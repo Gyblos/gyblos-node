@@ -68,15 +68,19 @@ including when its listing no longer fits the request. A pin still wins.
 
 A seller that is a candidate only because of this rule is paid only from the
 channel it has. That is every one the buyer did not configure, and a configured
-one whose remembered records had expired, until the list shows it again. If that
-channel cannot cover the question, the buyer makes no new deposit with it: it
-chooses again among the other sellers, under the same limits. With none left,
-the one-second wait of ADR 0035 applies: if the list then shows the seller, it
-is a listed seller again and can get its new deposit; if it shows another, the
-question goes there; otherwise the question fails with
-`PAYMENT_SESSION_REPLACEMENT_REQUIRED`. A seller the question was only waiting
-for does not hold it; a pin does, unless the buyer allowed another seller. A
-deposit the buyer confirmed for that question is honored.
+one whose remembered records had expired. The mark stays until the list shows
+the seller, also after the 90 seconds and the 10 minutes, because asking the
+seller makes its records current again. If that channel cannot cover the
+question, the buyer makes no new deposit with it: it chooses again among the
+other sellers whose prices are no higher than that seller's, as for any
+replacement. With none, the one-second wait of ADR 0035 applies: if the list
+then shows the seller, it is a listed seller again and can get its new deposit.
+If nobody within that price is left, a dearer seller within the buyer's own
+limits gets the question, because without this rule it would have gone there at
+once; never instead of a seller the buyer pinned. Otherwise the question fails
+with `PAYMENT_SESSION_REPLACEMENT_REQUIRED`. A seller the question was only
+waiting for does not hold it; a pin does, unless the buyer allowed another
+seller. A deposit the buyer confirmed for that question is honored.
 
 A seller that cannot be reached is forgotten at once, without the usual
 30-second cooldown, so it is used again as soon as the index lists it. A seller

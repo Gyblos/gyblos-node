@@ -9,6 +9,7 @@ import { answeredSellers } from '@gyblos/buyer/known-sellers';
 import { listingRenewal } from '@gyblos/buyer/listing-renewal';
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
 import type { LocalSellerStats } from '@gyblos/buyer/selection-stats';
+import type { SellerFailureReporter } from '@gyblos/buyer/seller-failures';
 
 import { memoryEndpoint } from './support/memory-endpoint';
 import {
@@ -54,7 +55,12 @@ void test('a configured seller used only because it just answered keeps its chan
   const host = await renewalRig(t, () => [() => shown()]);
   const { owner, nodeId } = host.run.catalog;
   const { selection } = host.config.request;
-  const answers = answeredSellers(async () => [nodeId]);
+  let at = 0;
+  let usable = [nodeId];
+  const answers = answeredSellers(
+    async () => usable,
+    () => at,
+  );
   const offer = { owner, nodeId, selection };
   const answered = answers.recording({
     execute: async (_quote: { offer: typeof offer }) => {},
@@ -62,8 +68,20 @@ void test('a configured seller used only because it just answered keeps its chan
   await answers.known(new Set([nodeId]));
   await answered.execute({ offer });
   const winner = () => host.select(undefined, { known: answers.known });
-  for (let question = 0; question < 2; question++)
+  for (let minute = 0; minute < 12; minute++) {
     assert.equal((await winner()).unlisted, true);
+    at += MINUTE_MS;
+    await answered.execute({ offer });
+  }
+  usable = [];
+  assert.equal((await winner()).unlisted, true);
+  usable = [nodeId];
+  await answers
+    .watching<{ onSellerFailure?: SellerFailureReporter }>({})
+    .onSellerFailure?.({ nodeId, phase: 'CONNECT', code: 'TIMEOUT' });
+  assert.equal((await winner()).unlisted, true);
+  at += 2 * MINUTE_MS;
+  assert.equal((await winner()).unlisted, true);
   shown = listing(host.run);
   assert.equal((await winner()).unlisted, undefined);
   shown = empty;

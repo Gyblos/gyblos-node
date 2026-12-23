@@ -358,9 +358,12 @@ function eligibleConfig(
   const eligible = new Set([...kept, ...current]);
   const configured = new Set(config.sellers.map((seller) => seller.nodeId));
   const unlisted = new Set(
-    [...kept].filter(
+    [...kept, ...(hidden ?? [])].filter(
       (nodeId) =>
-        !configured.has(nodeId) || !current.has(nodeId) || hidden?.has(nodeId),
+        eligible.has(nodeId) &&
+        (!configured.has(nodeId) ||
+          !current.has(nodeId) ||
+          hidden?.has(nodeId)),
     ),
   );
   for (const nodeId of unlisted) hidden?.add(nodeId);

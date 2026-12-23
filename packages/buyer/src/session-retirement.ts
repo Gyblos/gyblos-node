@@ -1,14 +1,9 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
-import {
-  fallbackPriceCeilings,
-  parseBuyerRoutingPolicy,
-  type BuyerRoutingPolicy,
-} from '@gyblos/core/buyer-routing';
+import type { BuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import type { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
-import { limitPrices } from '@gyblos/node/buyer-quote-execution';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import type { RpcFetch } from '@gyblos/node/request-timing';
@@ -25,10 +20,10 @@ import {
 import * as observer from './channel-reconcile-observer';
 import { idleFreeing, spareIdle } from './idle-sparing';
 import { longRefusals } from './long-refusals';
-import { pinnedFallback, unpinned } from './pinned-policy';
+import { pinnedFallback } from './pinned-policy';
 import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
 import {
-  picker,
+  fallbackCeilings,
   preferred,
   sellerRefusal,
   unlisted,
@@ -277,15 +272,6 @@ function chooser<T>(
       ...asked,
     );
 }
-function fallbackCeilings<T>(
-  config: RetirementConfig,
-  winner: Parameters<BuyerRoutePorts<T>['paid']>[0],
-  { priceCeilings }: Parameters<BuyerRoutePorts<T>['select']>[2],
-) {
-  if (config.session === undefined) return priceCeilings;
-  const routing = parseBuyerRoutingPolicy(config.routing);
-  return fallbackPriceCeilings(routing, limitPrices(winner), priceCeilings);
-}
 async function alternative<T>(
   select: BuyerRoutePorts<T>['select'],
   usable: () => Promise<string[]>,
@@ -370,13 +356,14 @@ export function refusals(
             const open = sellerRefusal(error, winner.nodeId);
             if (!open && !retiredBy(error, winner)) throw error;
             next =
-              open && policy && unlisted(winner)
+              policy && unlisted(winner)
                 ? await withoutDeposit(
                     { select: choose, relist: ports.relist },
+                    config,
                     tried,
                     winner,
                     signal,
-                    unpinned(config, winner.nodeId, policy),
+                    policy,
                   )
                 : await another(winner, signal, open);
             if (!next && open) throw error;

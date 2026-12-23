@@ -26,6 +26,8 @@ interface Market {
   busy?: boolean;
   pinned?: boolean;
   fallback?: boolean;
+  dear?: string;
+  closed?: boolean;
 }
 
 async function ask(t: TestContext, market: Market) {
@@ -47,12 +49,21 @@ async function ask(t: TestContext, market: Market) {
   let listed = market.before;
   let busy = market.busy === true;
   let waited = false;
+  let closed = market.closed === true;
+  const priced = (nodeId: string) =>
+    nodeId === market.dear
+      ? { ...quote, offer: { ...quote.offer, prices } }
+      : quote;
   const paid: string[] = [];
   const ports: BuyerRoutePorts<string> = {
     free: async () => assert.fail('free route'),
-    async select(excluded, _signal, { pinnedNodeId }) {
+    async select(excluded, _signal, { pinnedNodeId, priceCeilings }) {
       const nodeId = [...new Set(['A', ...listed])].find(
-        (id) => !excluded.has(id) && (pinnedNodeId ?? id) === id,
+        (id) =>
+          !excluded.has(id) &&
+          (pinnedNodeId ?? id) === id &&
+          BigInt(priced(id).offer.prices.inputAtomicPerMtok) <=
+            BigInt(priceCeilings.inputAtomicPerMtok),
       );
       if (!nodeId)
         throw new FreeSelectionFailure({
@@ -60,7 +71,7 @@ async function ask(t: TestContext, market: Market) {
           code: BUYER_SELECTION_CODES.NO_OFFER,
         });
       const mark = listed.includes(nodeId) ? {} : { unlisted: true as const };
-      return { nodeId, quote, ...mark };
+      return { nodeId, quote: priced(nodeId), ...mark };
     },
     async relist() {
       if (waited || !market.after) return false;
@@ -73,6 +84,10 @@ async function ask(t: TestContext, market: Market) {
       if (busy) {
         busy = false;
         throw new UnsentSellerBusyError(winner.nodeId, true);
+      }
+      if (closed) {
+        closed = false;
+        throw new retiring.RetiredSellerChannel(winner.nodeId);
       }
       if (!listed.includes(winner.nodeId))
         throw new UnsentSellerChoiceError(
@@ -123,4 +138,25 @@ void test('a pin to an unlisted seller whose channel is short holds, unless the 
   }
   const loose = await ask(t, { before: ['B'], pinned: true, fallback: true });
   assert.equal(await loose.answer, 'B');
+});
+
+void test('a dearer seller is asked only after the ones within the first price, and never instead of a pin', async (t) => {
+  const cheaper = await ask(t, { before: ['B', 'C'], dear: 'B' });
+  assert.equal(await cheaper.answer, 'C');
+  const only = await ask(t, { before: ['B'], dear: 'B' });
+  assert.equal(await only.answer, 'B');
+  const pin = { dear: 'B', pinned: true, fallback: true };
+  const back = await ask(t, { before: ['B'], after: ['A', 'B'], ...pin });
+  assert.equal(await back.answer, 'A');
+  const held = await ask(t, { before: ['B'], ...pin });
+  await assert.rejects(held.answer, replacement);
+});
+
+void test('a hidden seller whose channel was already closed waits for the list too', async (t) => {
+  const same = await ask(t, { before: [], after: ['A'], closed: true });
+  assert.equal(await same.answer, 'A');
+  const other = await ask(t, { before: ['B'], closed: true });
+  assert.equal(await other.answer, 'B');
+  const nobody = await ask(t, { before: [], after: [], closed: true });
+  await assert.rejects(nobody.answer, replacement);
 });
