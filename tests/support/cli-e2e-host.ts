@@ -111,10 +111,7 @@ export async function cliE2eHost(
     price: CliE2ePrice = CLI_E2E_PRICES.LOW,
     feePayerLamports: bigint = CLI_E2E.sellerLamports,
     completion: Completion = contractCompletion('ok'),
-    options: {
-      thinking?: 'enable_thinking' | 'chat_template';
-      model?: string;
-    } = {},
+    options: Parameters<typeof cliE2eSellerConfig>[5] = {},
   ) {
     const engine = await startFakeOpenAi(completion);
     engines.push(engine);

@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
 import { CLI_E2E_PRICES } from '../support/cli-e2e-host';
-import { CLI_E2E_SLOW } from '../support/cli-e2e-slow';
 import { journeyElectronInstalled } from '../support/desktop-journey-app';
+import { JOURNEY_DEPOSIT } from '../support/desktop-journey-constants';
 import {
   JOURNEY_MODELS,
   journeyNetwork,
@@ -65,7 +65,7 @@ void test(
       context,
       {
         models: [JOURNEY_MODELS.FIRST, JOURNEY_MODELS.SECOND],
-        usdc: CLI_E2E_SLOW.deposit,
+        usdc: JOURNEY_DEPOSIT,
         prices: new Map([[JOURNEY_MODELS.SECOND, CLI_E2E_PRICES.HIGH]]),
       },
       oneDepositJourney,

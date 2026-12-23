@@ -57,6 +57,8 @@ export interface JourneyState {
   paths: Record<string, string>;
 }
 
+export const JOURNEY_DEPOSIT = 1_000_000n;
+
 export const JOURNEY_TIMES = {
   pollMs: 200,
   clickMs: 300,

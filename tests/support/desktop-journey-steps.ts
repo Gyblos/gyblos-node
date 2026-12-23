@@ -8,7 +8,11 @@ import {
   type JourneyLedger,
 } from './desktop-journey-billing';
 import { journeyChat } from './desktop-journey-chat';
-import { JOURNEY_COMMANDS, JOURNEY_TIMES } from './desktop-journey-constants';
+import {
+  JOURNEY_DEPOSIT as DEPOSIT,
+  JOURNEY_COMMANDS,
+  JOURNEY_TIMES,
+} from './desktop-journey-constants';
 import { JOURNEY_MODELS, type JourneyNetwork } from './desktop-journey-network';
 import type { JourneyReport } from './desktop-journey-report';
 import { journeyScreen, type JourneyScreen } from './desktop-journey-screen';
@@ -19,7 +23,7 @@ const FIRST_COMPUTER = 'first-computer';
 const SECOND_COMPUTER = 'second-computer';
 const REFUSAL_STATUS = 400;
 const PARTIAL = 'Half an answer';
-const { charge: CHARGE, deposit: DEPOSIT } = CLI_E2E_SLOW;
+const { charge: CHARGE } = CLI_E2E_SLOW;
 const TOP_UP = 20_000n;
 const { FIRST, SECOND, WAITED, INTERRUPTED } = JOURNEY_MODELS;
 
