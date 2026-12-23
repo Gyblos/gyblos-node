@@ -128,7 +128,9 @@ export function reviewedSelection<T>(
       return (doubts = await sellers());
     },
     async select(excluded, signal, policy) {
-      const asked = doubts.filter((nodeId) => !excluded.has(nodeId));
+      const { pinnedNodeId } = policy;
+      const left = doubts.filter((nodeId) => !excluded.has(nodeId));
+      const asked = left.filter((id) => !pinnedNodeId || id === pinnedNodeId);
       if (asked.length > 0 && othersFailed && !reviewed) {
         reviewed = true;
         await bounded(
@@ -142,7 +144,7 @@ export function reviewedSelection<T>(
       try {
         return await select(excluded, signal, policy);
       } catch (error) {
-        othersFailed = asked.length === 0;
+        othersFailed = left.length === 0;
         throw error;
       }
     },

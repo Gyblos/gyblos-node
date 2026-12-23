@@ -1183,9 +1183,10 @@ downgrade.
   [wire specification](../packages/protocol/SPEC.md) owns the formats.
 - Admission: endpoint connection and rate limits and request quotas apply before
   the session's own one-call budget. A new paid connection replaces the same
-  buyer's earlier one when that one has no request in progress. The seller's
-  worker belongs to the financial service, not the connection, so closing the
-  buyer's connection doesn't stop settlement.
+  buyer's earlier one when that one has no request in progress, or only the
+  request that buyer stopped. The seller's worker belongs to the financial
+  service, not the connection, so closing the buyer's connection doesn't stop
+  settlement.
 - Trust: hosts supply identity, catalog, request and budget verification and
   finalized-chain observers as trusted ports, never as callbacks from discovery.
   They verify the RPC genesis before providing chain signers. Mainnet terms are
