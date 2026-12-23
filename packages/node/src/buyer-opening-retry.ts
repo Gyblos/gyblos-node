@@ -14,7 +14,11 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import type { OpeningProgress } from './batch-buyer-types';
-import { connectionLost, remoteBusy } from './buyer-paid-error';
+import {
+  connectionLost,
+  remoteBusy,
+  sellerUnreached,
+} from './buyer-paid-error';
 import { OPENING_PROGRESS_PHASES } from './constants';
 import { bounded, growingPause } from './operation';
 
@@ -55,17 +59,9 @@ export class UnsentOpeningError extends BatchChannelError {
       | typeof SESSION_CODES.OPENING_PENDING
       | typeof SESSION_CODES.OPENING_RETURNED
       | typeof SESSION_CODES.FEE_PAYER_RENT,
-    readonly acknowledged = false,
     readonly proven = true,
   ) {
     super(code);
-  }
-  get canReleaseInference() {
-    return (
-      this.acknowledged ||
-      this.code === SESSION_CODES.OPENING_ABSENT ||
-      this.code === SESSION_CODES.FEE_PAYER_RENT
-    );
   }
 }
 function refusedForFunds<T>(send: () => Promise<T>): () => Promise<T> {
@@ -75,7 +71,7 @@ function refusedForFunds<T>(send: () => Promise<T>): () => Promise<T> {
     } catch (error) {
       const { code } = batchError(error);
       if (code === SESSION_CODES.FEE_PAYER_RENT)
-        throw new UnsentOpeningError(code, false, false);
+        throw new UnsentOpeningError(code, false);
       throw error;
     }
   };
@@ -163,13 +159,14 @@ export async function recoverBuyerOpening<T>(
           await evidence.refused().catch(() => undefined);
           throw error;
         }
-        if (knownOpen && remoteBusy(error)) throw error;
+        if (knownOpen && (remoteBusy(error) || sellerUnreached(error)))
+          throw error;
         if (knownOpen && batchError(error).code === SESSION_CODES.CLOSED)
           throw new UnsentSessionPreflightError(SESSION_CODES.CLOSED);
         signal.throwIfAborted();
       }
     }
-    return { replay: open, evidence };
+    return { replay: open, evidence, knownOpen };
   });
   if (!first.replay) {
     if (first.confirm && evidence) {
@@ -177,7 +174,7 @@ export async function recoverBuyerOpening<T>(
       if (status === OPENING_STATUS.PRESENT) return first.value;
       throw (
         unsentOpening(status) ??
-        new UnsentOpeningError(SESSION_CODES.OPENING_PENDING, true)
+        new UnsentOpeningError(SESSION_CODES.OPENING_PENDING)
       );
     }
     return first.value;
@@ -192,13 +189,22 @@ export async function recoverBuyerOpening<T>(
       await bounded(verify(verifying), verifying);
       return await permit(first.replay);
     } catch (error) {
-      if (error instanceof UnsentOpeningError || remoteBusy(error)) throw error;
+      if (
+        error instanceof UnsentOpeningError ||
+        remoteBusy(error) ||
+        (first.knownOpen && sellerUnreached(error))
+      )
+        throw error;
     }
   }
   throw (
     unsentOpening(status) ??
     new UnsentOpeningError(SESSION_CODES.OPENING_PENDING)
   );
+}
+export async function recordOpened(buyer: SessionBuyer) {
+  if (buyer.snapshot().cumulativeAtomic === '0')
+    await buyer.openingRecovery?.landed();
 }
 const waitedOpenings = new WeakSet<OpeningRecovery>();
 export async function observeOpening(

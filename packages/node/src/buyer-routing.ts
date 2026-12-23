@@ -296,7 +296,7 @@ async function attempt<T>(
       throw error;
     }
     signal.throwIfAborted();
-    limitRefusals(state, request);
+    limitRefusals(state, request, error);
     if (state.options.policy.onBusy === BUYER_BUSY_POLICIES.WAIT)
       return await refreshWaiting(state, request, winner, signal, true);
     if (!error.waitable) {
@@ -323,6 +323,7 @@ function run<T>(
     ports,
     excluded: new Set(),
     owner: Symbol(),
+    startedAt: (state.options.now ?? Date.now)(),
     scope,
     pinnedNodeId: state.options.pinnedNodeId,
     priceCeilings: { ...(scope?.priceCeilings ?? state.options.priceCeilings) },

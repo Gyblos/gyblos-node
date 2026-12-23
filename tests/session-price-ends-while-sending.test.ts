@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
-import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
+import {
+  BUYER_BUSY_POLICIES,
+  BUYER_ROUTING_CODES,
+  SELLER_SELECTION_CODES,
+} from '@gyblos/core/constants';
 import { DeclinedChannelRequest } from '@gyblos/node/batch-buyer';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
@@ -16,6 +21,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { BLOCK_TEXT } from './support/batch-block-product';
 import {
   endingPrice,
+  FAILS_AT,
   failure,
   PRICE_ENDS,
   shown,
@@ -123,6 +129,39 @@ for (const problem of ['the seller gives none', 'it is higher'] as const)
       await session.oneOpenChannel();
     });
 
+for (const [end, expected] of [
+  [BEFORE, true],
+  [ON_THE_WAY, false],
+] as const)
+  void test(`a question whose price ends ${end}, from a seller that then refuses the connection, ${expected ? 'was not sent' : 'may not be called not sent'}`, async (t) => {
+    const session = await endingPrice(
+      t,
+      false,
+      [end],
+      true,
+      parseBuyerRoutingPolicy({
+        onBusy: BUYER_BUSY_POLICIES.WAIT,
+        queueWaitMs: 1000,
+      }),
+    );
+    const { answer, dispatch } = await session.ask({}, () => {
+      session.refuseConnections(true);
+      return session.winner();
+    });
+    const view = shown(await failure(answer), dispatch);
+    if (expected)
+      assert.deepEqual(
+        [view.code, view.neverSent],
+        [PAID_EXECUTION_CODES.PEER, true],
+      );
+    else assert.deepEqual(view, DECLINED);
+    assert.equal(session.offer.generations(), 1);
+    session.refuseConnections(false);
+    const next = await session.ask();
+    assert.equal((await next.answer).text, 'ok!');
+    await session.oneOpenChannel();
+  });
+
 void test('a question that a person stops while the buyer checks its ended price is not asked again', async (t) => {
   const session = await endingPrice(t, false, [ON_THE_WAY]);
   session.onDispatch(({ method }) => {
@@ -160,17 +199,51 @@ void test('a question that a person stops as the buyer gives back its reservatio
 });
 
 for (const code of [SESSION_CODES.BUSY, PAID_EXECUTION_CODES.BUSY])
-  void test(`a question from the app that a busy seller refused (${code}) can be asked again with the same permission`, async (t) => {
+  void test(`a question from the app that a busy seller received and refused (${code}) is not called unsent or in doubt, and can be asked again with the same permission`, async (t) => {
     const session = await endingPrice(t, false, []);
     const intent = await session.armed();
     const reserve = t.mock.method(session.f.a.seller(), 'reserve', async () => {
       throw new BatchChannelError(code);
     });
-    const refused = await failure((await session.ask({ intent })).answer);
+    const full = await session.ask({ intent });
+    const refused = await failure(full.answer);
     assert.ok(refused instanceof UnsentSellerBusyError);
+    assert.deepEqual(shown(refused, full.dispatch), {
+      ...DECLINED,
+      code: BUYER_ROUTING_CODES.BUSY,
+    });
+    assert.equal(shown(refused).neverSent, true);
     assert.equal(reserve.mock.callCount(), 1);
     reserve.mock.restore();
     const { answer } = await session.ask({ intent });
     assert.equal((await answer).text, 'ok!');
+    await session.oneOpenChannel();
+  });
+
+for (const [when, ends] of [
+  ['on an open channel', []],
+  ['after a new price', [BEFORE]],
+] as const)
+  void test(`a question from the app whose connection is refused once ${when} is answered with the same permission`, async (t) => {
+    const session = await endingPrice(t, false, [...ends]);
+    const intent = await session.armed();
+    const refuseOnce = () =>
+      session.breaks(FAILS_AT.CONNECTION, () => {
+        throw new Error('synthetic connection refused');
+      });
+    if (!ends.length) {
+      refuseOnce();
+      const { answer } = await session.ask({ intent });
+      const refused = await failure(answer);
+      assert.ok(refused instanceof UnsentSellerBusyError && refused.unreached);
+    }
+    let prices = 0;
+    const { answer } = await session.ask({ intent }, () => {
+      if (++prices === 1) refuseOnce();
+      return session.winner();
+    });
+    assert.equal((await answer).text, 'ok!');
+    assert.equal(prices, ends.length && 2);
+    assert.equal(session.offer.generations(), 2);
     await session.oneOpenChannel();
   });

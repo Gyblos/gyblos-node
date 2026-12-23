@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 
 import { reserveApiKey } from '@gyblos/buyer/api-key-execution';
+import { patientWait } from '@gyblos/buyer/busy-wait';
+import { listingRenewal } from '@gyblos/buyer/listing-renewal';
 import type { ChatRequestDispatch } from '@gyblos/buyer/model-routes';
 import { paidRequote, requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
@@ -17,6 +19,7 @@ import {
   type SessionState,
 } from '@gyblos/buyer/session-manager';
 import { executePaidSession } from '@gyblos/buyer/session-startup-ports';
+import type { BuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { desktopBuyerFailure } from '@gyblos/desktop/buyer-error';
 import {
   createBuyerApiKeys,
@@ -31,7 +34,10 @@ import {
 } from '@gyblos/protocol/batch-channel';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
-import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+import {
+  OPENING_STATUS,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
 
 import { blockTestMeter, configureBlockEngine } from './batch-block-product';
 import { policy } from './desktop-paid-chat';
@@ -80,6 +86,7 @@ export async function endingPrice(
   blocks: boolean,
   ends: PriceEnd[],
   open = true,
+  routing?: BuyerRoutingPolicy,
 ) {
   await temporaryHome(t);
   const f = await multisellerLoopback(
@@ -91,6 +98,9 @@ export async function endingPrice(
     blocks,
   );
   t.after(f.close);
+  Object.assign(f.a.buyerOptions, {
+    openingStatus: async () => OPENING_STATUS.PRESENT,
+  });
   const offer = f.offers[0]!;
   if (blocks) configureBlockEngine(offer);
   const state: SessionState = {
@@ -120,7 +130,10 @@ export async function endingPrice(
   );
   let last: BatchChannelRequest['method'] | undefined;
   let broken: { at: FailurePoint; fail: () => void } | undefined;
+  let refused = false;
   const reach = (at: FailurePoint) => {
+    if (refused && at === FAILS_AT.CONNECTION)
+      throw new Error('synthetic connection refused');
     if (broken?.at !== at || last !== BATCH_METHODS.OPEN) return;
     const { fail } = broken;
     broken = undefined;
@@ -137,6 +150,7 @@ export async function endingPrice(
     endpoint: {
       ...f.options.endpoint,
       async connect(...args) {
+        reach(FAILS_AT.CONNECTION);
         const connection = await f.options.endpoint.connect(...args);
         return {
           ...connection,
@@ -187,10 +201,13 @@ export async function endingPrice(
       intent?: string;
       permission?: BuyerApiKeyOperation;
       signal?: AbortSignal;
+      sellerWait?: (waiting: boolean) => void;
     } = {},
     select = () => winner(),
   ) => {
     const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
+    const signal = by.signal ?? t.signal;
+    const renewal = listingRenewal(undefined, patientWait({ routing }));
     const answer = requotedPaidAttempt(
       (current, requoted) =>
         executePaidSession(
@@ -203,7 +220,7 @@ export async function endingPrice(
           state,
           current,
           offer.input,
-          by.signal ?? t.signal,
+          signal,
           undefined,
           () => {},
           by.permission,
@@ -214,7 +231,9 @@ export async function endingPrice(
           requoted,
         ),
       await winner(),
-      paidRequote(select, t.signal, false, buyer.unresolved),
+      paidRequote(select, signal, false, buyer.unresolved),
+      undefined,
+      (busy) => renewal.turn(busy, signal, { sellerWait: by.sellerWait }),
     );
     return { dispatch, answer };
   };
@@ -226,11 +245,15 @@ export async function endingPrice(
     winner,
     onDispatch: (run: (request: BatchChannelRequest) => void) =>
       void dispatched.push(run),
+    refuseConnections(value: boolean) {
+      refused = value;
+    },
     quotes: () => quotes,
     list(value: boolean) {
       listed = value;
     },
     breaks(at: FailurePoint, fail: () => void) {
+      last = undefined;
       broken = { at, fail };
     },
     async armed() {

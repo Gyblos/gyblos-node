@@ -17,8 +17,13 @@ import {
 
 import { closeBatchChannel } from './batch-buyer-close';
 import type { BuyerBatchContext } from './batch-buyer-types';
+import { rejectUnreached } from './buyer-channel-prepare';
 import { ExpiredFundedQuoteError } from './buyer-opening-retry';
-import { remoteBusy, UnsentSellerBusyError } from './buyer-paid-error';
+import {
+  remoteBusy,
+  sellerUnreached,
+  UnsentSellerBusyError,
+} from './buyer-paid-error';
 import { growingPause } from './operation';
 
 type DeclinedCode =
@@ -94,6 +99,9 @@ async function verifyUnsent<Remote extends BatchDestination>(
     .catch(() => {
       throw failure;
     });
+  if (sellerUnreached(failure))
+    await context.options.onDeclined?.(!signal.aborted);
+  rejectUnreached(context.terms.sellerNodeId, failure);
   if (failure.code !== PAID_EXECUTION_CODES.EXPIRED) throw failure;
   return askAgain(
     context,

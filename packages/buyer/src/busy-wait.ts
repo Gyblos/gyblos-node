@@ -37,6 +37,7 @@ class WaitedSellers {
   pollMs: number = BUYER_ROUTING_DEFAULTS.queueFirstPollMs;
   private until: number;
   private busy = false;
+  private unreached = false;
   private heardAt = Number.NEGATIVE_INFINITY;
   private silent = 0;
   constructor(
@@ -52,6 +53,9 @@ class WaitedSellers {
   get wereBusy() {
     return Number.isFinite(this.heardAt);
   }
+  get saidBusy() {
+    return this.wereBusy && !this.unreached;
+  }
   get open() {
     const { queueSilentPolls } = BUYER_ROUTING_DEFAULTS;
     return (
@@ -61,8 +65,9 @@ class WaitedSellers {
       this.now() + this.pollMs < this.until
     );
   }
-  heard(nodeId: string) {
+  heard(nodeId: string, unreached = false) {
     const now = this.now();
+    this.unreached = unreached;
     if (this.policy?.onBusy === BUYER_BUSY_POLICIES.WAIT && !this.wereBusy)
       this.until = Math.min(this.until, now + this.policy.queueWaitMs);
     this.heardAt = now;
@@ -108,7 +113,8 @@ export function busyWait(
   let last: { error: unknown } | undefined;
   return {
     open: () => sellers.open,
-    mark: (nodeId: string) => sellers.heard(nodeId),
+    mark: (nodeId: string, unreached = false) =>
+      sellers.heard(nodeId, unreached),
     refusal: () => last,
     saw: (nodeId: string) => seen.has(nodeId),
     page: <T>(key: string, read: () => Promise<T>) =>
@@ -150,7 +156,7 @@ export function busyWait(
       if (!sellers.open) return false;
       last = { error };
       sellers.asking();
-      if (sellers.wereBusy) sellerBusy?.();
+      if (sellers.saidBusy) sellerBusy?.();
       rest?.(sellers.nodeIds);
       sellerWait?.(true);
       try {

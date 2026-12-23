@@ -8,6 +8,7 @@ import {
   desktopBuyerFailure,
 } from '@gyblos/desktop/buyer-error';
 import { CHAT_FAILURE } from '@gyblos/desktop/chat-archive-model';
+import { NEVER_SENT_REASON } from '@gyblos/desktop/never-sent';
 import { UsdcApiKeyDetails } from '@gyblos/desktop/usdc-api-key-details';
 import {
   emptyUsdcApi,
@@ -209,7 +210,7 @@ for (const [code, neverSent, reason] of [
   [PAID_EXECUTION_CODES.EXPIRED, true, PAID_EXECUTION_CODES.EXPIRED],
   [PAID_EXECUTION_CODES.EXPIRED, false, undefined],
   [BUYER_API.TOKENIZER_UNAVAILABLE, true, BUYER_API.TOKENIZER_UNAVAILABLE],
-  [PAID_EXECUTION_CODES.PEER, true, PAID_EXECUTION_CODES.PEER],
+  [PAID_EXECUTION_CODES.PEER, true, NEVER_SENT_REASON.SELLER_UNAVAILABLE],
   [SESSION_CODES.CLOSED, true, SESSION_CODES.CLOSED],
   [SESSION_CODES.EXPIRED, true, SESSION_CODES.EXPIRED],
   [SESSION_CODES.STATUS_UNKNOWN, true, SESSION_CODES.STATUS_UNKNOWN],

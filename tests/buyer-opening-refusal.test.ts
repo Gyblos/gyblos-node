@@ -75,7 +75,7 @@ void test('the answer says that nothing was charged only when the buyer proved i
   for (const proven of [true, false])
     assert.equal(
       await shownReason(
-        new UnsentOpeningError(SESSION_CODES.FEE_PAYER_RENT, false, proven),
+        new UnsentOpeningError(SESSION_CODES.FEE_PAYER_RENT, proven),
         proven,
       ),
       proven
@@ -155,7 +155,7 @@ void test('a deposit still on its way keeps its reason when the question gave up
       NEVER_SENT_REASON.DEPOSIT_PENDING,
     ],
     [
-      new UnsentOpeningError(SESSION_CODES.FEE_PAYER_RENT, false, false),
+      new UnsentOpeningError(SESSION_CODES.FEE_PAYER_RENT, false),
       false,
       NEVER_SENT_REASON.SELLER_UNAVAILABLE,
     ],
