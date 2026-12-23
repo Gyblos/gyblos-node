@@ -170,7 +170,9 @@ USDC uses the mainnet RPC and other mints use the devnet RPC.
 A seller gets an owner key, a node key and two payment keys: the authorizer and
 the fee payer (`facilitator.json`). Its payout address is the owner, so any
 offer can be free or priced. Running setup again on a seller that has no payment
-keys adds them and keeps its NodeId, owner and registration. The installer runs
+keys adds them and keeps its NodeId, owner and registration. If its node or
+owner key file is missing, setup changes nothing and answers
+`ROLE_KEYS_MISSING`: restore the file from the backup first. The installer runs
 setup on every run for this reason.
 
 | File                                                | Role   | Contents                                                                                                               |
@@ -1213,13 +1215,14 @@ stored rate without raising the baseline. Choose one option at most, including
 `--accept-price-change`. See [payment sessions](payment-sessions.md).
 
 With the default policy, the first price of a seller and model is written before
-its question is sent. With `--accept-price-change`, the first price and any
-accepted rise are written after the question is sent. A write names the row it
-replaces, and the file refuses it when that row has changed since the question
-read it, so two questions that start together cannot both record a price: the
-refused one is not sent, or, after it was sent, is not recorded. A full file
-refuses a question. An index read that stopped before its last page refuses a
-first question unless `--accept-price-change` is set.
+its question is sent. `start --prepare` writes it too, before any question. With
+`--accept-price-change`, the first price and any accepted rise are written after
+the question is sent. A write names the row it replaces, and the file refuses it
+when that row has changed since the question read it, so two questions that
+start together cannot both record a price: the refused one is not sent, or,
+after it was sent, is not recorded. A full file refuses a question. An index
+read that stopped before its last page refuses a first question unless
+`--accept-price-change` is set.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in

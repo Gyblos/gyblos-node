@@ -8,7 +8,7 @@ import {
 } from './aggregate-chain';
 import { CHAIN_INDEX, type CollectorChain } from './constants';
 import type { CollectorDatabase } from './d1-client';
-import { chainCursor } from './schema';
+import { chainIndexQuery, chainIndexState } from './stats-chain-index-read';
 import type { StatsWindowReader } from './stats-store';
 import { bucketOf, type StatsWindow } from './windows';
 
@@ -63,13 +63,7 @@ function chainQueries(
         paidOutAtomic: text('paid_out'),
       })
       .from(payoutBuckets(read, bucket, chain)),
-    orm
-      .select({
-        backfillDone: chainCursor.backfillDone,
-        updatedAt: chainCursor.updatedAt,
-      })
-      .from(chainCursor)
-      .limit(1),
+    chainIndexQuery(orm, chain),
   ] as const;
 }
 
@@ -78,18 +72,14 @@ export async function chainWindow(
   window: StatsWindow,
   chain: CollectorChain,
 ): ReturnType<StatsWindowReader['chainWindow']> {
-  const [instructions, undecodable, settled, payouts, [cursor]] =
-    await orm.batch(chainQueries(orm, window, chain));
+  const [instructions, undecodable, settled, payouts, index] = await orm.batch(
+    chainQueries(orm, window, chain),
+  );
   return {
     instructions,
     undecodable,
     settled,
     payouts,
-    index: cursor
-      ? {
-          backfillDone: cursor.backfillDone === 1,
-          updatedAt: cursor.updatedAt,
-        }
-      : null,
+    index: chainIndexState(index),
   };
 }

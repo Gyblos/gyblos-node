@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
@@ -8,7 +8,6 @@ import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
 import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { switchingCredit } from '@gyblos/node/buyer-funding';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
-import { BUYER_POOL_REFUSAL } from '@gyblos/node/constants';
 import {
   createBatchBuyer,
   inspectBatchPool,
@@ -173,7 +172,7 @@ void test('an opening that ends while its row is being read is read again', asyn
   });
 });
 
-void test('a wallet check waits for the deposit of another seller, never for the one being opened', async (t) => {
+void test('a wallet check never waits for a deposit in doubt with another seller, and refuses when that record is missing', async (t) => {
   const { fixture, terms, home } = await unsigned(t);
   const policy = {
     version: BUYER_API.VERSION,
@@ -200,8 +199,9 @@ void test('a wallet check waits for the deposit of another seller, never for the
   });
   const environment = { GYBLOS_HOME: home };
   assert.equal(await switchingCredit(environment, policy, choice(terms)), null);
-  assert.deepEqual(
-    await switchingCredit(environment, policy, choice(fixture.b.terms)),
-    { poolLimited: true, poolRefusal: BUYER_POOL_REFUSAL.PENDING },
-  );
+  const other = () =>
+    switchingCredit(environment, policy, choice(fixture.b.terms));
+  assert.equal(await other(), null);
+  await rm(batchPoolChannelPaths(fixture.paths, terms.sellerNodeId).state);
+  await assert.rejects(other(), { code: SESSION_CODES.UNVERIFIED });
 });

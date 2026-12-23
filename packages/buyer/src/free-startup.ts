@@ -87,7 +87,7 @@ export type BuyerExecutionFactory = (context: {
   ): Promise<BuyerChannelClose>;
   token?: string;
   apiKeys?: BuyerApiKeys;
-  bindKeysBlocked?(blocked: () => Promise<boolean>): void;
+  bindKeysBlocked?: import('./api-key-follow-up').BindKeyReview;
   confirmKeyCharge?: ConfirmKeyCharge;
   keyFollowUp?: KeyFollowUp;
   requestMs?: number;

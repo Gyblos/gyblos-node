@@ -2,6 +2,7 @@
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
+import type { BindKeyReview } from './api-key-follow-up';
 import { reportOpeningFailure } from './channel-reconcile-observer';
 import { ownedChat, paidChatMode } from './chat-owned';
 import { listingGuardFor } from './confirmed-listing';
@@ -24,8 +25,13 @@ import {
   type BuyerStartupOptions,
 } from './session-requirements';
 import * as retiring from './session-retirement';
-import { routeScope, sessionRouter } from './session-routing';
-import { choiceCeilings } from './session-seller-choice';
+import {
+  chosenScope,
+  doubtfulWithKeys,
+  reviewedSelection,
+  sellerDoubts,
+  sessionRouter,
+} from './session-routing';
 import { sessionPorts, sessionSelection } from './session-startup-ports';
 import { welcomeBudget, welcomeRoute } from './welcome-execution';
 
@@ -74,15 +80,17 @@ function sessionExecutor(
       model?.sellerChoice,
       renewal,
     );
-    const select = withQuestion(
-      sessionPort,
-      manager.questionFor(input, request.selection.modelId),
-    );
     let unfit = false;
-    const long = retiring.refusals(state, {
-      ...config,
-      chosen: Boolean(model?.sellerChoice),
-    });
+    const chosen = Boolean(model?.sellerChoice);
+    const { select, doubtful } = reviewedSelection(
+      withQuestion(
+        sessionPort,
+        manager.questionFor(input, request.selection.modelId),
+      ),
+      chosen ? undefined : doubtfulWithKeys(manager, state),
+      sellerDoubts(manager, state),
+    );
+    const long = retiring.refusals(state, { ...config, chosen, doubtful });
     const ports = sessionPorts({
       context,
       manager,
@@ -102,11 +110,7 @@ function sessionExecutor(
       renewal,
     });
     const routed = await router
-      .execute(
-        ports,
-        signal,
-        routeScope(request, choiceCeilings(prices, model?.sellerChoice)),
-      )
+      .execute(ports, signal, chosenScope(request, prices, model?.sellerChoice))
       .catch(long.fail((error) => retries.selectionError(error, unfit)));
     return { ...routed.result, execution: routed.kind };
   };
@@ -119,8 +123,10 @@ function startKeyGate(
 ) {
   const lifetime = new AbortController();
   return {
-    bind: (blocked: () => Promise<boolean>) => {
+    bind: ((blocked, review, sellers) => {
       state.keysBlocked = blocked;
+      state.reviewKeys = review;
+      state.keySellers = sellers;
       const report = reportOpeningFailure(context.diagnostics);
       void manager
         .returnExpired(
@@ -132,7 +138,7 @@ function startKeyGate(
         .catch((error: unknown) => {
           if (!lifetime.signal.aborted) report(error);
         });
-    },
+    }) satisfies BindKeyReview,
     stop: () => lifetime.abort(),
   };
 }
@@ -180,8 +186,10 @@ export async function startSessionQuoteRuntime(
   state.releaseOpening = manager.resolveOpening;
   state.releaseHeldOpening = manager.releaseHeldOpening;
   state.checkHeldOpening = manager.checkHeldOpening;
+  state.closedReview = manager;
   const preparing = startChannelPreparation(context, options, manager, state);
-  const router = sessionRouter(context, manager.unresolved);
+  const router = sessionRouter(context, sellerDoubts(manager, state));
+  void manager.followDoubts().catch(() => undefined);
   const inspect = (run: () => ReturnType<typeof manager.reconcile>) => {
     if (router.activeRequests()) return sessionFail(SESSION_CODES.BUSY);
     return run();

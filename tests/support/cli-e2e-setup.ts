@@ -1,9 +1,28 @@
+import { readFile } from 'node:fs/promises';
+
+import {
+  ROLE_FILES,
+  rolePathIn,
+  type HomeEnvironment,
+} from '@gyblos/config/home';
 import { type SolanaNetwork } from '@gyblos/config/network';
-import { MODEL_IDS } from '@gyblos/protocol/constants';
+import { parseRoleConfig } from '@gyblos/node/roles';
+import { MODEL_IDS, type P2PRole } from '@gyblos/protocol/constants';
 
 import { FAKE_OPENAI_MODEL } from './fake-openai';
 
 export const CLI_E2E_MODEL = MODEL_IDS.LLAMA_3_3_70B;
+
+export async function cliE2eRole(environment: HomeEnvironment, role: P2PRole) {
+  return parseRoleConfig(
+    JSON.parse(
+      await readFile(
+        rolePathIn(environment, role, ROLE_FILES.roleConfig),
+        'utf8',
+      ),
+    ),
+  );
+}
 
 export const CLI_E2E_OFFERS = {
   PAID: 'paid',
@@ -21,6 +40,11 @@ export interface CliE2ePrice {
   readonly output: string;
 }
 export const CLI_E2E_CONTEXT_TOKENS = 32768;
+export interface CliE2eSellerOptions {
+  readonly thinking?: 'enable_thinking' | 'chat_template';
+  readonly model?: string;
+  readonly beforeStart?: readonly string[];
+}
 
 export function cliE2eSellerConfig(
   network: SolanaNetwork,
@@ -28,7 +52,7 @@ export function cliE2eSellerConfig(
   engineUrl: string,
   offer: CliE2eOffer,
   price: CliE2ePrice,
-  options: { thinking?: 'enable_thinking' | 'chat_template' } = {},
+  options: CliE2eSellerOptions = {},
 ) {
   return [
     'version = 1',
@@ -38,7 +62,7 @@ export function cliE2eSellerConfig(
     'publish = true',
     `url = "${indexUrl}"`,
     '[[offers]]',
-    `model = "${CLI_E2E_MODEL}"`,
+    `model = "${options.model ?? CLI_E2E_MODEL}"`,
     'reasoning = ["off"]',
     `engine = { kind = "openai", url = "${engineUrl}", upstream_model = "${FAKE_OPENAI_MODEL}", context_tokens = ${CLI_E2E_CONTEXT_TOKENS}${options.thinking ? `, thinking = "${options.thinking}"` : ''} }`,
     offer === CLI_E2E_OFFERS.FREE

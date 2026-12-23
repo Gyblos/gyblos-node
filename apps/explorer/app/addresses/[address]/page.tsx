@@ -1,4 +1,3 @@
-import { Wallet } from 'lucide-react';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 
@@ -7,6 +6,8 @@ import { FigureStrip } from '../../../components/board/figure-strip';
 import { TextLink } from '../../../components/board/text-link';
 import { BuyerChannels } from '../../../components/channels';
 import { CopyButton } from '../../../components/copy-button';
+import { FACTS } from '../../../components/facts';
+import { AddressIcon } from '../../../components/icons';
 import { MarkTile } from '../../../components/mark-tile';
 import { DetailFrame } from '../../../components/page-frame';
 import { sellerLabel } from '../../../components/seller-cell';
@@ -141,7 +142,7 @@ export default async function AddressPage({
   const context = txContext(snapshot, table.treasury, format, query);
   const known = programRole(address, table);
   const head = {
-    mark: <MarkTile icon={<Wallet aria-hidden />} tone="payout" size="lg" />,
+    mark: <MarkTile icon={AddressIcon} tone="payout" size="lg" />,
     title: short(address, DISPLAY.signatureEdge, DISPLAY.signatureEdge),
     code: true,
     aside: <CopyButton value={address} label="address" />,
@@ -162,7 +163,7 @@ export default async function AddressPage({
       <FigureStrip
         items={[
           {
-            label: 'Received',
+            ...FACTS.received,
             value: (
               <span className="text-money">
                 <Flow figure={receivedFigure(received, address)} />
@@ -170,15 +171,15 @@ export default async function AddressPage({
             ),
           },
           {
-            label: 'Payouts',
+            ...FACTS.payouts,
             value: <Flow figure={payoutsFigure(received, address)} />,
           },
           {
-            label: 'Transactions',
+            ...FACTS.transactions,
             value: <Flow figure={countFigure(table.total)} />,
           },
           {
-            label: 'Channels as a buyer',
+            ...FACTS.buyerChannels,
             value: <Flow figure={countFigure(channels.total)} />,
           },
         ]}

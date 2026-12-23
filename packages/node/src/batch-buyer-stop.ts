@@ -38,8 +38,10 @@ export async function stopAbandoned<Remote extends BatchDestination>(
   try {
     while (await bounded(client.stop({ channelId, requestId }), limit))
       await sleep(BUYER_STOP.retryMs, undefined, { signal: limit });
+    return true;
   } catch {
     signal.throwIfAborted();
+    return false;
   } finally {
     client.close();
   }

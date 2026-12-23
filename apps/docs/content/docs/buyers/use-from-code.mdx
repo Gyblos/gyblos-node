@@ -10,7 +10,7 @@ give them the app's **Base URL** and an **API key**. You don't install anything 
 Your prompt reaches the seller that answers it. That seller's machine runs the model and can read your
 prompt. Don't send passwords, keys or other secrets. See [Data and privacy](/en/reference/data-and-privacy).
 
-If a paid reply is interrupted, keep the partial text and send a new question. With renewal authorized, the buyer checks the charge and refund and can open one replacement with the same seller. After a signed partial reply, the buyer asks the seller to settle the channel. Keep the same conversation and API key. The next paid question can take longer while the buyer confirms settlement and the new deposit. While payment is uncertain, paid calls stay blocked.
+If a paid reply is interrupted, keep the partial text and send a new question. After a signed partial reply, the buyer asks the seller to settle the channel, checks the charge and refund, and can open a new channel with the same seller. Keep the same conversation and API key. While a payment is uncertain, only its seller is blocked: automatic selection uses other sellers, free or paid, and the deposit in doubt is never spent twice. The buyer asks that seller by itself what happened, and uses it again once the answer is clear.
 
 If your tool retries the interrupted question with the same API key, automatic routing also blocks that retry when it finds a free seller. Send a new question to continue. In Desktop you can explicitly select Free to ask the original question again.
 
@@ -378,7 +378,7 @@ On a paid request, once the paid route has started, a deadline expiry answers 50
 
 When the wallet cannot fund a payment channel, even after idle channels are closed to free their deposit (`continue` mode with automatic channels), the buyer refuses the request before anything is sent: HTTP 402 `INSUFFICIENT_WALLET_BALANCE` with `x-should-retry: false`, `gyblos_never_sent: true`, and the amounts plus the wallet's public `deposit_address` to fund. Deposit the missing USDC and resend the same request.
 
-The table gives the HTTP status before the response headers are sent. For a key review, the buyer sends `x-should-retry: false`. Configure your client to stop automatic retries while the ledger requires review. For a key review in a Responses JSON body, the Gyblos code appears in `error.code` for a verified unsent request or `error.gyblos_code` after possible dispatch.
+The table gives the HTTP status before the response headers are sent. A key reservation whose charge isn't known yet stops requests to its own seller only; other sellers keep answering. A request fixed to that seller answers 503 `PAID_BUYER_UNRESOLVED_PAYMENT` with `gyblos_never_sent: true`, and you can send it again later: the buyer clears the doubt by itself. For `BUYER_KEY_NEEDS_REVIEW`, the buyer sends `x-should-retry: false`. Configure your client to stop automatic retries for that code. For a key review in a Responses JSON body, the Gyblos code appears in `error.code` for a verified unsent request or `error.gyblos_code` after possible dispatch.
 
 When a seller's engine fails before sending any output, the buyer releases that request, the tool receives 503 `PAID_EXECUTION_ENGINE_UNAVAILABLE`, and your keys stay active. Nothing was charged for it.
 

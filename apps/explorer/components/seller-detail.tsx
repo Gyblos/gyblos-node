@@ -33,6 +33,7 @@ import { Flow } from './board/animated-number';
 import { FigureStrip, Sides } from './board/figure-strip';
 import { DataTable } from './data-table';
 import { FirstTokenCard, RequestsCard } from './detail-charts';
+import { FACTS } from './facts';
 import { ModelLogo } from './model-logo';
 import {
   CONTEXT_COLUMN,
@@ -43,6 +44,7 @@ import {
   priceCells,
   priceItem,
 } from './offer-cells';
+import { payoutsRead } from './payouts-read';
 import { PriceSince, txColumns, txContext, txRows } from './transactions';
 import {
   EmptyPanel,
@@ -111,7 +113,7 @@ export async function SellerUsage({
       <FigureStrip
         items={[
           {
-            label: 'Received',
+            ...FACTS.received,
             value: (
               <Received
                 owner={profile.ownerShared ? null : profile.owner}
@@ -120,7 +122,7 @@ export async function SellerUsage({
             ),
           },
           {
-            label: 'Requests',
+            ...FACTS.requests,
             value: (
               <Sides
                 value={requestsFigure(
@@ -132,19 +134,19 @@ export async function SellerUsage({
             ),
           },
           {
-            label: 'Success',
+            ...FACTS.success,
             value: <Sides value={sidesFigure(success.paid, success.free)} />,
           },
           {
-            label: 'First token',
+            ...FACTS.firstToken,
             value: <Sides value={sidesFigure(first.paid, first.free)} />,
           },
           {
-            label: 'Tokens/s',
+            ...FACTS.speed,
             value: <Sides value={sidesFigure(speed.paid, speed.free)} />,
           },
           {
-            label: 'Uptime, 7 days',
+            ...FACTS.uptime,
             value:
               profile.weekUptime === null
                 ? NONE
@@ -242,9 +244,11 @@ export async function SellerOffersSection({
 export async function SellerPayments({
   owner,
   snapshot,
+  days,
 }: {
   owner: string | null;
   snapshot: DiscoverySnapshot;
+  days: RangeDays;
 }) {
   if (snapshot.error)
     return (
@@ -262,23 +266,33 @@ export async function SellerPayments({
       </Section>
     );
   const { network } = await requestNetwork();
-  const [page, { format }] = await Promise.all([
+  const [page, { format }, { chain }] = await Promise.all([
     getTransactionTable(
       readQuery({}, PAGES.transactions),
       { recipient: owner },
       network,
     ),
     requestTimeZone(),
+    readPeriod(days),
   ]);
   const shown = page.transactions.slice(0, DETAIL.payments);
   const { total } = page;
+  const part =
+    total !== null && total > shown.length
+      ? `${count(shown.length)} of ${count(total)}`
+      : null;
+  const readTo = page.error ? null : await payoutsRead(chain);
   return (
     <Section
       title="Payments"
       note={
-        total !== null && total > shown.length
-          ? `${count(shown.length)} of ${count(total)}`
-          : null
+        part && readTo ? (
+          <>
+            <span className="mr-2.5 max-md:hidden">{part}</span> {readTo}
+          </>
+        ) : (
+          (part ?? readTo)
+        )
       }
       more={{ href: addressHref(owner), label: 'All payments' }}
     >
@@ -316,17 +330,17 @@ export function SellerRecord({
           ...(name
             ? [
                 {
-                  label: 'Name',
+                  ...FACTS.name,
                   value: <bdi className="break-words">{name}</bdi>,
                 },
               ]
             : []),
           {
-            label: 'Node ID',
+            ...FACTS.nodeId,
             value: <LongCode value={nodeId} label="node ID" />,
           },
           {
-            label: 'Owner address',
+            ...FACTS.owner,
             value: owner ? (
               <>
                 <LongCode
@@ -346,16 +360,21 @@ export function SellerRecord({
             ),
           },
           {
-            label: 'First seen',
+            ...FACTS.firstSeen,
             value: firstSeenAt ? format.zoned(firstSeenAt) : NONE,
           },
           ...(profile.status === 'online' || !lastSeenAt
             ? []
-            : [{ label: 'Last seen', value: format.zoned(lastSeenAt) }]),
+            : [
+                {
+                  ...FACTS.lastSeen,
+                  value: format.zoned(lastSeenAt),
+                },
+              ]),
           ...(profile.github
             ? [
                 {
-                  label: 'GitHub',
+                  ...FACTS.github,
                   value: (
                     <a
                       href={gistUrl(profile.github)}

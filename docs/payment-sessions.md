@@ -130,13 +130,14 @@ seller; an unknown NodeId is refused before anything is sent),
 document per turn). With sellers in `config.toml`, the NodeId must be one of
 them. With none, it can be any seller the index lists; to pay one, set price
 limits with `gyblos buyer auto` too. `start` and `free` accept `--seller` and
-`--no-auto-channel` too. For a seller in `config.toml`,
-`start --seller <nodeId> --prepare` opens that seller's channel before the first
-question ([ADR 0017](adr/0017-prepare-paid-channel-on-selection.md)); a seller
-found only in the index gets its channel with the first question. `chat` and
-`start` also accept `--accept-price-change`, which accepts a seller's higher
-price for a model and replaces the confirmed price, but only after the paid
-question is sent.
+`--no-auto-channel` too. `start --seller <nodeId> --prepare` opens that seller's
+channel before the first question
+([ADR 0017](adr/0017-prepare-paid-channel-on-selection.md)); it deposits nothing
+when the seller does not serve the model within the price limits, when one input
+and one output token cost more than the maximum per answer, or when a question
+would be refused because the price changed. `chat` and `start` also accept
+`--accept-price-change`, which accepts a seller's higher price for a model and
+replaces the confirmed price, but only after the paid question is sent.
 
 The CLI applies one of the following policies for the current process. The
 existing behavior stays in effect when neither new option is given.
@@ -160,19 +161,21 @@ existing behavior stays in effect when neither new option is given.
 
 By default, every paid question is checked against that confirmed price: the
 first one records the index price, or with `--accept-price-change` the price its
-quote gives. On the automatic route a first question is refused as
-`PAYMENT_SESSION_UNVERIFIED` unless accept is set when the index read stopped
-before its last page, even if the seller's row is in the part that was read, or
-when no discovery index is configured. A seller with no index entry records its
-quote's price only when the whole index was read. A higher live price is refused
-as `PAYMENT_SESSION_PRICE_CHANGED` before anything is sent. A lower one is paid
-and reported on stderr once the question is sent, and writes nothing. A quote
-with both prices at zero is not checked. While no confirmed price exists, a
-seller whose index rows for the model disagree with each other (variant,
-quantization, context length or price), or with the variant, quantization or
-context length it quotes, is refused as `PAYMENT_SESSION_UNVERIFIED`. With
-`--seller`, a seller the index does not list is refused the same way unless
-`--accept-price-change` is set; the refusal names both ways out.
+quote gives. `start --prepare` makes the same check and records the index price
+too, before any question, unless accept is set. On the automatic route a first
+question is refused as `PAYMENT_SESSION_UNVERIFIED` unless accept is set when
+the index read stopped before its last page, even if the seller's row is in the
+part that was read, or when no discovery index is configured. A seller with no
+index entry records its quote's price only when the whole index was read. A
+higher live price is refused as `PAYMENT_SESSION_PRICE_CHANGED` before anything
+is sent. A lower one is paid and reported on stderr once the question is sent,
+and writes nothing. A quote with both prices at zero is not checked. While no
+confirmed price exists, a seller whose index rows for the model disagree with
+each other (variant, quantization, context length or price), or with the
+variant, quantization or context length it quotes, is refused as
+`PAYMENT_SESSION_UNVERIFIED`. With `--seller`, a seller the index does not list
+is refused the same way unless `--accept-price-change` is set; the refusal names
+both ways out.
 
 Limits of the confirmed-price store:
 
@@ -298,7 +301,8 @@ pool.
   refusal suitable for an owner confirmation. One explicit owner confirmation
   can fund exactly one replacement deposit; delegated API-key callers can't
   confirm. A replacement that was prepared but not yet funded needs the same
-  authorization before a later request funds it. Uncertain payments still block.
+  authorization before a later request funds it. An uncertain payment still
+  blocks its seller.
 - `"stop"` stores no channel. Every client uses only channels that are still
   open; a seller without one, or whose channel runs out, settles, expires or
   can't be verified, refuses requests before any deposit or dispatch. The
@@ -409,8 +413,8 @@ channel or when buyer withdrawal force-closes the retired generation after the
 withdrawal grace. Until its final settlement is independently verified and
 recorded, the retired channel's full deposit counts against the continue limit;
 afterwards it stops counting. Its signed usage stays recorded as evidence. An
-uncertain payment on that channel still blocks every request until it is
-reconciled; it is never retired. A seller with a retired channel keeps its
+uncertain payment on that channel still blocks requests to its seller until it
+is reconciled; it is never retired. A seller with a retired channel keeps its
 catalog row, so the row is never freed for another seller.
 
 ### Multiple sellers
@@ -529,26 +533,62 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
 - `/settle` tries every seller and reports an aggregate only when every proof
   exists. One offline seller can't fake a total or stop the others from closing.
 
-An uncertain request on any channel blocks new free and paid requests across all
-sellers until recovery resolves it. A single-seller journal from before the pool
-existed is adopted in place and counted first; it is never moved or overwritten.
-A renewed single-seller journal joins with its closed generations' verified
-charges recorded as evidence, not as committed amount; every read cross-checks
-the catalog against the journal and fails closed on any mismatch.
+An uncertain request blocks new free and paid requests to its own seller until
+recovery resolves it. Requests to every other seller continue at once and don't
+wait for it. The deposit of the channel in doubt stays committed: it counts
+against the wallet, the continue limit and `max_channels`, also while the wallet
+still shows a deposit that is on its way. The reasons are in
+[ADR 0050](adr/0050-payment-in-doubt-blocks-one-seller.md). A payment record
+that can't be read or written, or that contradicts the catalog, still stops
+every request.
+
+A single-seller journal from before the pool existed is adopted in place and
+counted first; it is never moved or overwritten. A renewed single-seller journal
+joins with its closed generations' verified charges recorded as evidence, not as
+committed amount; every read cross-checks the catalog against the journal and
+fails closed on any mismatch.
 
 A request sent without an answer is settled with its seller, not by the buyer
 alone. The buyer asks that seller for its snapshot, retrying a few times over up
-to about 15 seconds, and releases the request only when the seller still has
-that channel open and its total matches the buyer's, so the seller has charged
-nothing the buyer does not know about. Until that proof arrives, or the channel
-settles on chain, the pool stays blocked. For a request the buyer never signed,
-`/settle` does not close the channel while the seller refuses the proof, stays
-silent, or answers for another channel. A seller that answers with a different
-total or state keeps the request and the pool blocked as
-`PAYMENT_SESSION_UNVERIFIED`, and nothing is released. If the seller stays
-silent, or answers for another channel, the retries end as
-`PAYMENT_SESSION_STATUS_UNKNOWN` instead of `PAYMENT_SESSION_UNVERIFIED`, and
-requests to other sellers also fail with that code.
+to about 15 seconds. It does so at startup, in the background (after one second
+at first, then with waits that double up to one minute) and when a new request
+wants that seller. The seller's proof is a snapshot with that channel still open
+and the buyer's total: the seller has charged nothing the buyer does not know
+about.
+
+- If the seller no longer holds the request, the buyer releases it and keeps the
+  channel.
+- An updated seller drops it on the buyer's stop notice or next request, as
+  described below, and the channel stays open.
+- If an earlier seller still holds it, or a seller answers the next request as
+  busy with that amount still reserved, the buyer closes the channel with the
+  total both agree on. The rest of the deposit returns to the wallet and the
+  next request opens a new channel. A request refused this way was never sent.
+- A seller can also answer busy for a moment because it is attending another
+  buyer. When nothing is reserved, the buyer keeps the channel and closes it
+  only if the seller refuses the next request on it the same way.
+- A busy refusal that arrives after part of the answer was shown proves nothing:
+  the request stays in doubt.
+
+Until that proof arrives, or the channel settles on chain, that seller stays
+blocked and nothing is released. A seller that answers with a different total or
+state is reported as `PAYMENT_SESSION_UNVERIFIED`. If the seller stays silent,
+or answers for another channel, the retries end as
+`PAYMENT_SESSION_STATUS_UNKNOWN`. Automatic selection leaves the seller out
+while another one qualifies. When it is the only one left, the buyer first waits
+up to 10 seconds for that proof and then asks it. A request fixed to it is
+refused unsent with that code. For a request the buyer never signed, `/settle`
+does not close the channel while the seller refuses the proof, stays silent, or
+answers for another channel.
+
+After a buyer is killed in the middle of an answer, the seller can keep the old
+connection, and answer busy, for about 30 seconds.
+
+An answer that was cut after part of it was signed ends with the seller's close.
+Once that charge and refund are verified, the channel is a closed channel like
+any other: automatic selection can use any seller, paid or free, and the same
+seller can open a new channel. The interrupted question itself stays refused for
+the same key.
 
 The seller keeps an unaccepted request until the same buyer sends its next one
 on that channel. A buyer can't start another request while it holds a signature
@@ -822,9 +862,10 @@ and the refusal came before any generation. The next request reads the channel,
 finds it closed and opens a new one.
 
 Free execution loads no payment signer, paid tokenizer or payment RPC and
-creates no journal, deposit or settlement. It still reads payment state: an
-unresolved payment, unsafe state or another process's payment lock blocks free
-calls too. The buyer never clears or takes over a lock to run a free call.
+creates no journal, deposit or settlement. It still reads payment state: unsafe
+state or another process's payment lock blocks free calls too, and an unresolved
+payment blocks the free calls to its own seller. The buyer never clears or takes
+over a lock to run a free call.
 
 The buyer endpoint requires its private bearer token on every request, because
 it can spend. Tools use separate [bounded API keys](buyer-api-keys.md). A
@@ -886,9 +927,10 @@ Rerouting rules:
   connection or local read timeout before output, up to two resends within its
   deadline.
 
-A healthy request on seller A doesn't block seller B. If A becomes uncertain,
-new requests stop; B finishes if its prompt was already sent and is cancelled
-otherwise. Settlement and reconciliation refuse while requests are active.
+A healthy request on seller A doesn't block seller B, and neither does an
+uncertain one: only new requests to A stop, and a request that waited for A
+looks for another seller. Settlement and reconciliation refuse while requests
+are active.
 
 ### Waiting for the selected seller
 

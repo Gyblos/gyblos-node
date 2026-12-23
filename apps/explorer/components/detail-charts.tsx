@@ -7,6 +7,8 @@ import { SIDE_SERIES } from './activity';
 import { BarChart, BarChartCard } from './board/bar-chart-card';
 import type { ChartPoint } from './board/constants';
 import { SideLegend } from './board/figure-strip';
+import { IconLabel } from './board/icon';
+import { FirstTokenIcon, RequestsIcon } from './icons';
 
 const ALL_LABELS_UP_TO = 6;
 
@@ -21,7 +23,10 @@ export function RequestsCard({
 }) {
   const label = `Requests per ${unit}`;
   return (
-    <BarChartCard label={label} legend={<SideLegend />}>
+    <BarChartCard
+      label={<IconLabel icon={RequestsIcon}>{label}</IconLabel>}
+      legend={<SideLegend />}
+    >
       <BarChart
         label={label}
         points={points}
@@ -47,8 +52,8 @@ export function FirstTokenCard({
   return (
     <BarChartCard
       label={
-        <span className="flex flex-wrap items-baseline gap-x-2">
-          {title}
+        <span className="flex flex-wrap items-center gap-x-2">
+          <IconLabel icon={FirstTokenIcon}>{title}</IconLabel>
           {note ? (
             <span className="text-xs whitespace-nowrap text-dim">{note}</span>
           ) : null}

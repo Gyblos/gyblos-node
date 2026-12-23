@@ -203,15 +203,24 @@ afterwards.
 | `PAID_BUYER_SELLER_PAUSED`    | 429                                                         | The seller is not taking paid questions from this buyer right now; nothing was sent. It takes them again within an hour. Use another seller until then.                                                                                         |
 | `INSUFFICIENT_WALLET_BALANCE` | 402                                                         | The wallet cannot fund the channel deposit; nothing was sent or signed. The body carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (public address) and `gyblos_never_sent: true`, with `x-should-retry: false` |
 | `BUYER_KEY_REVOKED`           | 403                                                         | The key was revoked; nothing was sent                                                                                                                                                                                                           |
-| `BUYER_KEY_NEEDS_REVIEW`      | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger requires review before accepting new requests.                                                                                                                                                                                   |
+| `BUYER_KEY_NEEDS_REVIEW`      | 503 (Chat Completions, Anthropic Messages), 400 (Responses) | The key ledger could not be saved, or a reservation is unclear.                                                                                                                                                                                 |
 
-The review covers the whole key ledger, not one key. While the ledger requires
-review, the buyer API does not probe pending channel openings for absence.
-Explicit recovery (the withdraw command) still runs that proof on them. Channel
-close refuses a channel that is still opening, so it does not run the proof on
-one. Every chat request that reaches execution is refused with
-`BUYER_KEY_NEEDS_REVIEW` before seller selection, including a request pinned to
-one seller and a request that does not use a key. A request rejected by
+A reservation under review stops requests to its own seller only. Other sellers,
+free or paid, keep answering, and the reserved amount stays counted against the
+key's limit. Automatic selection leaves that seller out while another one
+qualifies. A request fixed to that seller, with or without a key, first asks for
+its proof; without it, the request is refused before it is sent with 503
+`PAID_BUYER_UNRESOLVED_PAYMENT` and `gyblos_never_sent: true`. That refusal
+carries no `x-should-retry: false`, because the buyer clears the review by
+itself and a later retry can succeed. While a seller has a reservation under
+review, the buyer does not probe that seller's pending channel opening for
+absence. Explicit recovery (the withdraw command) still runs that proof on it.
+Channel close refuses a channel that is still opening, so it does not run the
+proof on one.
+
+`BUYER_KEY_NEEDS_REVIEW` is for the key ledger itself: when it cannot be saved,
+every chat request that reaches execution is refused with it before seller
+selection, including a request that does not use a key. A request rejected by
 validation or admission first gets its own error instead. The model list and
 token count routes are not chat requests and are not refused with
 `BUYER_KEY_NEEDS_REVIEW`.
@@ -288,35 +297,38 @@ same key.
 
 A cancellation proven to precede financial preparation and dispatch releases its
 own reservation. An interrupted paid reservation, a failed write or an
-inconsistent state fails closed. Unknown reservations also block operator
-inference and the creation of new keys. Revocation stays available and does not
-clear an obligation. The buyer checks the matching channel for finalized
-settlement after an interrupted request, at startup and on the next request.
-Checks start immediately and again at two and six seconds, with a ten-second
-deadline. While an abandoned reservation is still unproven and its channel has
-not expired, the buyer runs that full check again, with the same evidence, one
-check at a time, until the settlement is visible or the channel expires. For the
-first five minutes a check starts 15 seconds after the previous one ends; after
-that the wait doubles at each check up to five minutes, so a settlement that
-only shows later clears within about five minutes. Each such check contacts the
-seller and reads the network like the first one. When a check proves the charge
-but the channel itself still shows the request as uncertain, for example because
-a close is still in progress, the buyer keeps reconciling that channel on the
-same schedule, with the same evidence and locks, until the channel clears or
-expires; a reconciliation refused during a close simply waits for the next
-check, and the channel stays blocked meanwhile. A reservation whose channel has
-no readable expiry gets no follow-up check of its own, after three consecutive
-failed reads of the channel pool the buyer stops these checks until it restarts,
-and shutdown stops them; the next request, a manual check or the expiry
-reconciliation still applies. Each abandoned reservation can be released or
-charged its attributable amount when the settlement matches the private usage
-records. A settlement using an earlier recorded voucher can establish a full,
-partial or zero charge for a request with a verified execution digest and
-cumulative spending baseline. Older reservations without an execution digest
-require proof of zero charge. Missing or conflicting proof keeps spending paused
-for both Desktop and coding tools. The buyer operator can request another check
-from Payments. A status check cannot fund a replacement or resubmit the original
-prompt.
+inconsistent state fails closed. An unknown reservation blocks requests to its
+own seller, from every key and from the operator, and the creation of new keys;
+requests to other sellers continue. Its amount stays counted against the key's
+limit. Revocation stays available and does not clear an obligation. After a
+restart, a reservation whose question no pool row, journal or closed channel of
+its seller holds is released at zero: the buyer records a question before it
+sends it. The buyer checks the matching channel for finalized settlement after
+an interrupted request, at startup and on the next request. Checks start
+immediately and again at two and six seconds, with a ten-second deadline. While
+an abandoned reservation is still unproven and its channel has not expired, the
+buyer runs that full check again, with the same evidence, one check at a time,
+until the settlement is visible or the channel expires. For the first five
+minutes a check starts 15 seconds after the previous one ends; after that the
+wait doubles at each check up to five minutes, so a settlement that only shows
+later clears within about five minutes. Each such check contacts the seller and
+reads the network like the first one. When a check proves the charge but the
+channel itself still shows the request as uncertain, for example because a close
+is still in progress, the buyer keeps reconciling that channel on the same
+schedule, with the same evidence and locks, until the channel clears or expires;
+a reconciliation refused during a close simply waits for the next check, and the
+channel stays blocked meanwhile. A reservation whose channel has no readable
+expiry gets no follow-up check of its own, after three consecutive failed reads
+of the channel pool the buyer stops these checks until it restarts, and shutdown
+stops them; the next request, a manual check or the expiry reconciliation still
+applies. Each abandoned reservation can be released or charged its attributable
+amount when the settlement matches the private usage records. A settlement using
+an earlier recorded voucher can establish a full, partial or zero charge for a
+request with a verified execution digest and cumulative spending baseline. Older
+reservations without an execution digest require proof of zero charge. Missing
+or conflicting proof keeps spending with that seller paused for both Desktop and
+coding tools. The buyer operator can request another check from Payments. A
+status check cannot fund a replacement or resubmit the original prompt.
 
 > **Warning:** Never delete the permission ledger or its lock to resume
 > spending, and never restore an older copy. Doing so erases recorded

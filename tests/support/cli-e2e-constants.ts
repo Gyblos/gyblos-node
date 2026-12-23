@@ -7,6 +7,7 @@ export const CLI_E2E_ENV = {
   stderrTerminal: 'CLI_E2E_STDERR_TERMINAL',
   buyerAuth: 'CLI_E2E_BUYER_AUTH_URL',
   gists: 'CLI_E2E_GISTS_URL',
+  tokenizer: 'CLI_E2E_TOKENIZER',
   clock: 'CLI_E2E_CLOCK_FILE',
   expiredCheckMs: 'CLI_E2E_EXPIRED_CHECK_MS',
   pollMs: 'CLI_E2E_POLL_MS',
