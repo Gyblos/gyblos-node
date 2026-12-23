@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import { SellerRefusal } from '@gyblos/buyer/control';
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
+import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
 import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
 
@@ -25,7 +26,9 @@ async function market(t: test.TestContext, free = false) {
   let answersAfter = Infinity;
   let otherLeft = false;
   let slowMs = 0;
+  let lateMs = 0;
   const stats = new Map(held.dependencies.stats);
+  const snapshots = createSnapshotCache();
   const connect = async ({ nodeId }: { nodeId: string }) => {
     asked.push(nodeId === heldId ? 'held' : 'other');
     if (nodeId !== heldId) {
@@ -65,10 +68,11 @@ async function market(t: test.TestContext, free = false) {
       {
         ...held.dependencies,
         stats,
+        snapshots,
         connect,
         pause: async (ms) => {
           pauses.push(ms);
-          if (slowMs) await delay(ms);
+          if (slowMs || lateMs) await delay(ms + lateMs);
         },
       },
     );
@@ -81,6 +85,12 @@ async function market(t: test.TestContext, free = false) {
     pauses,
     asked,
     setAside: () => stats.get(heldId)?.cooldownUntil != null,
+    free: () => {
+      refusal = undefined;
+    },
+    pausesEndLate: (ms: number) => {
+      lateMs = ms;
+    },
     answersIn: (ms: number) => {
       slowMs = ms;
     },
@@ -109,15 +119,17 @@ for (const { code, method } of [
   });
 
 for (const code of [CONTROL_CODES.BUSY, CONTROL_CODES.STALE])
-  void test(`a seller that keeps answering ${code} is left after three short waits, and the next question does not wait`, async (t) => {
+  void test(`a seller that keeps answering ${code} is left after three short waits, is not waited for again, and answers once it is free`, async (t) => {
     const host = await market(t);
     host.refuse(code, 'getCatalog');
     assert.equal(await host.select(), 'other');
     assert.deepEqual(host.pauses, [first, second, third]);
     assert.equal(host.asked.filter((who) => who === 'other').length, 1);
-    assert.equal(host.setAside(), true);
+    assert.equal(host.setAside(), false);
     assert.equal(await host.select(), 'other');
     assert.equal(host.pauses.length, 3);
+    host.free();
+    assert.equal(await host.select(), 'held');
   });
 
 void test('a busy seller that takes long to say so cannot hold a question', async (t) => {
@@ -130,7 +142,7 @@ void test('a busy seller that takes long to say so cannot hold a question', asyn
   const waited = 6_000;
   const margin = 1_000;
   assert.ok(performance.now() - began < first + waited + margin);
-  assert.equal(host.setAside(), true);
+  assert.equal(host.setAside(), false);
 });
 
 void test('a busy seller of a free conversation is set aside as before', async (t) => {
@@ -174,4 +186,24 @@ void test('a busy seller without a channel is not waited for', async (t) => {
   host.refuse(CONTROL_CODES.BUSY, 'getCatalog', 1);
   assert.equal(await host.select({ previousSeller: undefined }), 'other');
   assert.deepEqual(host.pauses, []);
+});
+
+void test('a pause that ends after the limit keeps the price of the other seller', async (t) => {
+  const host = await market(t);
+  host.pausesEndLate(6_000);
+  host.refuse(CONTROL_CODES.BUSY, 'getCatalog');
+  assert.equal(await host.select(), 'other');
+  assert.deepEqual(host.pauses, [first]);
+});
+
+void test('a seller that is busy and slow to answer is not set aside when nobody else can answer', async (t) => {
+  const host = await market(t);
+  host.otherLeaves();
+  host.answersIn(900);
+  host.refuse(CONTROL_CODES.BUSY, 'requestOffer');
+  await host.select();
+  assert.equal(host.setAside(), false);
+  host.answersIn(1_600);
+  await host.select();
+  assert.equal(host.setAside(), false);
 });
