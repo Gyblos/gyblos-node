@@ -3,7 +3,6 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import type { BindKeyReview } from './api-key-follow-up';
-import { patientWait, toldOnce } from './busy-wait';
 import { reportOpeningFailure } from './channel-reconcile-observer';
 import { ownedChat, paidChatMode } from './chat-owned';
 import { listingGuardFor } from './confirmed-listing';
@@ -13,8 +12,7 @@ import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
 import { answeredSellers } from './known-sellers';
 import { recordChosenListing } from './listing-record';
-import { listingRenewal } from './listing-renewal';
-import { routedRequest } from './model-routes';
+import { routedRequest, type RoutedModel } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
 import { stopAnswers } from './paid-stop';
 import { delegatedFreeResends } from './quote-selection';
@@ -35,23 +33,24 @@ import {
   sessionRouter,
 } from './session-routing';
 import { sessionPorts, sessionSelection } from './session-startup-ports';
+import { turnWaiting } from './turn-waiting';
 import { welcomeBudget, welcomeRoute } from './welcome-execution';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 
-function turnWaiting(
+function guardFor(
   options: BuyerStartupOptions,
-  config: Parameters<typeof patientWait>[0],
-  model: Parameters<Awaited<ReturnType<BuyerExecutionFactory>>['execute']>[3],
+  { pinnedNodeId, discovery }: Context['prepared']['config'],
+  { maxAtomic, priceCeilings }: ReturnType<typeof routedRequest>,
+  model: RoutedModel | undefined,
 ) {
-  const sellerBusy = toldOnce(options.onSellerBusy);
-  const renewal = listingRenewal(undefined, patientWait(config), {
-    sellerBusy,
-    sellerWait: (waiting) => {
-      if (!model?.dispatch?.dispatched) model?.sellerWait?.(waiting);
-    },
-  });
-  return { renewal, sellerBusy };
+  return listingGuardFor(
+    options,
+    pinnedNodeId,
+    maxAtomic,
+    model?.sellerChoice,
+    discovery?.paidAuto ? priceCeilings : undefined,
+  );
 }
 
 function sessionExecutor(
@@ -79,14 +78,9 @@ function sessionExecutor(
     const retries = delegatedFreeResends(
       Boolean(permission && context.dependencies.resendAfterSend),
     );
-    const listingGuard = listingGuardFor(
-      options,
-      config.pinnedNodeId,
-      request.maxAtomic,
-      model?.sellerChoice,
-      config.discovery?.paidAuto ? request.priceCeilings : undefined,
-    );
-    const { renewal, sellerBusy } = turnWaiting(options, config, model);
+    const listingGuard = guardFor(options, config, request, model);
+    const waiting = turnWaiting(config, options.onSellerBusy, model);
+    const { renewal } = waiting;
     const sessionPort = sessionSelection(
       context,
       answers.watching(options),
@@ -131,8 +125,7 @@ function sessionExecutor(
       listingGuard,
       renewal,
     });
-    ports.sellerBusy = sellerBusy;
-    ports.relist = renewal.turn;
+    Object.assign(ports, waiting.ports);
     const routed = await router
       .execute(ports, signal, chosenScope(request, prices, model?.sellerChoice))
       .catch(long.fail((error) => retries.selectionError(error, unfit)));

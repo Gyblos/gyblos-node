@@ -4,10 +4,7 @@ import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import type { BuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import type { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
-import {
-  UnsentSellerBusyError,
-  type BuyerRoutePorts,
-} from '@gyblos/node/buyer-routing';
+import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import type { RpcFetch } from '@gyblos/node/request-timing';
 import {
@@ -25,6 +22,7 @@ import { idleFreeing, spareIdle } from './idle-sparing';
 import { longRefusals } from './long-refusals';
 import { pinnedFallback } from './pinned-policy';
 import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
+import { busySellers } from './turn-waiting';
 import {
   fallbackCeilings,
   preferred,
@@ -307,21 +305,11 @@ async function alternative<T>(
   );
 }
 type Winner = Parameters<BuyerRoutePorts<unknown>['paid']>[0];
-function busySellers(
-  usable: () => Promise<string[]>,
-  { sawBusy }: RetirementConfig,
-) {
-  const busy = new Set<string>();
-  return {
-    note(error: unknown) {
-      if (error instanceof UnsentSellerBusyError) busy.add(error.nodeId);
-    },
-    paysSoon: async (refusing: string) =>
-      (await usable().catch(() => [])).some(
-        (id) => id !== refusing && (busy.has(id) || sawBusy?.(id)),
-      ),
-  };
-}
+type Another<T> = (
+  winner: Winner,
+  signal: AbortSignal,
+  open: boolean,
+) => Promise<Awaited<ReturnType<BuyerRoutePorts<T>['select']>> | undefined>;
 export function refusals(
   state: RetirementState,
   config: RetirementConfig,
@@ -340,11 +328,7 @@ export function refusals(
       let policy: Parameters<typeof ports.select>[2] | undefined;
       let refused = false;
       const choose = chooser(pick, state, config, omitted);
-      const another = async (
-        winner: Winner,
-        signal: AbortSignal,
-        open: boolean,
-      ) =>
+      const another: Another<T> = async (winner, signal, open) =>
         policy && unlisted(winner)
           ? withoutDeposit(
               { select: choose, relist: ports.relist },
@@ -378,6 +362,7 @@ export function refusals(
           return winner;
         },
         async paid(winner, signal, ...rest) {
+          let waits = false;
           refuseStopped(state, winner);
           try {
             return await ports.paid(winner, signal, ...rest);
@@ -387,13 +372,10 @@ export function refusals(
             const open = sellerRefusal(error, winner.nodeId);
             if (!open && !retiredBy(error, winner)) throw error;
             next = await another(winner, signal, open);
-            if (!next && open) {
-              if (!(await busy.paysSoon(winner.nodeId))) throw error;
-              refused = true;
-              return undefined;
-            }
+            waits = !next && open;
+            if (waits && !(await busy.paysSoon(winner.nodeId))) throw error;
           }
-          if (!next || next.nodeId === winner.nodeId) {
+          if (!waits && (!next || next.nodeId === winner.nodeId)) {
             const again = handOff(state, next) ?? winner;
             next = undefined;
             refuseStopped(state, again);
