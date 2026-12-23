@@ -140,6 +140,11 @@ export function journeyChat(
         result = await ask(model, question);
       }
       const cost = usdcAmount(network.cost(model));
+      if (result.shown === ANSWER)
+        await screen.until(async () => {
+          result.shown = replyTo(await screen.text(), question);
+          return result.shown.endsWith(' USDC');
+        }, JOURNEY_TIMES.settleMs);
       const shown = result.shown.replace(/ \d+ tokens /, ' ');
       const arrived = result.shown.startsWith(ANSWER) && result.generated === 1;
       if (arrived) network.charge(network.cost(model));
