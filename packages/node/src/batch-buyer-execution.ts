@@ -56,9 +56,9 @@ import {
 import { verifyDecline } from './buyer-declined-request';
 import {
   ExpiredFundedQuoteError,
+  recordOpened,
   recoverBuyerOpening,
   rejectUnopenedQuote,
-  UnsentOpeningError,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
 import { remoteBusy } from './buyer-paid-error';
@@ -290,12 +290,12 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     options.financialPermission,
     openingSink(options.onOpeningProgress, quote.offer.requestId),
   ).catch(async (error: unknown) => {
-    if (error instanceof UnsentOpeningError && error.canReleaseInference)
-      await release?.().catch(() => undefined);
+    await release?.().catch(() => undefined);
     rejectUnreached(terms.sellerNodeId, error);
     throw error;
   });
-  await verify(signal).catch(async (error: unknown) => {
+  const checked = recordOpened(options.buyer).then(() => verify(signal));
+  await checked.catch(async (error: unknown) => {
     await release?.().catch(() => undefined);
     rejectExpiredFunded(error);
   });

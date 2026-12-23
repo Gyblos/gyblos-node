@@ -59,17 +59,9 @@ export class UnsentOpeningError extends BatchChannelError {
       | typeof SESSION_CODES.OPENING_PENDING
       | typeof SESSION_CODES.OPENING_RETURNED
       | typeof SESSION_CODES.FEE_PAYER_RENT,
-    readonly acknowledged = false,
     readonly proven = true,
   ) {
     super(code);
-  }
-  get canReleaseInference() {
-    return (
-      this.acknowledged ||
-      this.code === SESSION_CODES.OPENING_ABSENT ||
-      this.code === SESSION_CODES.FEE_PAYER_RENT
-    );
   }
 }
 function refusedForFunds<T>(send: () => Promise<T>): () => Promise<T> {
@@ -79,7 +71,7 @@ function refusedForFunds<T>(send: () => Promise<T>): () => Promise<T> {
     } catch (error) {
       const { code } = batchError(error);
       if (code === SESSION_CODES.FEE_PAYER_RENT)
-        throw new UnsentOpeningError(code, false, false);
+        throw new UnsentOpeningError(code, false);
       throw error;
     }
   };
@@ -182,7 +174,7 @@ export async function recoverBuyerOpening<T>(
       if (status === OPENING_STATUS.PRESENT) return first.value;
       throw (
         unsentOpening(status) ??
-        new UnsentOpeningError(SESSION_CODES.OPENING_PENDING, true)
+        new UnsentOpeningError(SESSION_CODES.OPENING_PENDING)
       );
     }
     return first.value;
@@ -209,6 +201,10 @@ export async function recoverBuyerOpening<T>(
     unsentOpening(status) ??
     new UnsentOpeningError(SESSION_CODES.OPENING_PENDING)
   );
+}
+export async function recordOpened(buyer: SessionBuyer) {
+  if (buyer.snapshot().cumulativeAtomic === '0')
+    await buyer.openingRecovery?.landed();
 }
 const waitedOpenings = new WeakSet<OpeningRecovery>();
 export async function observeOpening(
