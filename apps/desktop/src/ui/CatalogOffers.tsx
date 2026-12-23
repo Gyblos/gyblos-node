@@ -9,6 +9,7 @@ import {
   COMPARE_LIMIT,
   EVERY_MODEL,
   nextSort,
+  sellerOffers,
   toggleCompared,
   type CatalogFilters,
   type CatalogGroup,
@@ -37,13 +38,14 @@ type Props = {
   selected: string;
   automatic: boolean;
   buyerModels: readonly string[];
+  name: string | undefined;
+  onOpen(name: string | undefined): void;
   onAuto(name: string): void;
   onSelect(id: string): void;
   clearQuery(): void;
 };
 
 export function CatalogOffers(props: Props) {
-  const [name, setName] = useState<string>();
   const [filters, setFilters] = useState(EVERY_MODEL);
   const [favorites, setFavorites] = useState(savedFavorites);
   const [comparing, setComparing] = useState(false);
@@ -90,23 +92,28 @@ export function CatalogOffers(props: Props) {
         selectedId={props.selected}
         automatic={props.automatic}
         choice={choice}
-        open={setName}
+        open={props.onOpen}
         clear={() => {
           setFilters(EVERY_MODEL);
           props.clearQuery();
         }}
       />
-      <SellerChoice {...props} name={name} close={() => setName(undefined)} />
+      <SellerChoice
+        {...props}
+        groups={groups}
+        close={() => props.onOpen(undefined)}
+      />
     </>
   );
 }
 
 function SellerChoice({
   name,
+  groups,
   close,
   ...props
-}: Props & { name?: string; close(): void }) {
-  const offers = props.models.filter((model) => model.name === name);
+}: Props & { groups: readonly CatalogGroup[]; close(): void }) {
+  const offers = name ? sellerOffers(groups, props.models, name) : [];
   return (
     <MotionPresence>
       {name && offers.length > 0 && (

@@ -94,6 +94,17 @@ function compare(sort: CatalogSort, left: CatalogGroup, right: CatalogGroup) {
   }
 }
 
+export function sellerOffers(
+  groups: readonly CatalogGroup[],
+  models: readonly CatalogModel[],
+  name: string,
+): readonly CatalogModel[] {
+  return (
+    groups.find((group) => group.name === name)?.offers ??
+    models.filter((model) => model.name === name)
+  );
+}
+
 export function catalogGroups(
   models: readonly CatalogModel[],
   filters: CatalogFilters,

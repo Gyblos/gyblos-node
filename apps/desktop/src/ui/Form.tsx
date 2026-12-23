@@ -72,7 +72,12 @@ export function CopyField({
           type={secret ? 'password' : 'text'}
           value={value}
         />
-        <CopyAction label={actionLabel} disabled={disabled} onCopy={onCopy} />
+        <CopyAction
+          label={actionLabel}
+          disabled={disabled}
+          iconOnly={iconOnly}
+          onCopy={onCopy}
+        />
       </div>
     </div>
   );

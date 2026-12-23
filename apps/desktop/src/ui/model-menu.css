@@ -263,9 +263,6 @@ html .app.desktop-frame .gy-picker .gy-labs .model-mark > span {
 html .app.desktop-frame .gy-picker .gy-labs .model-mark[data-family='gemma'] {
   color: var(--ink);
 }
-.gy-picker .gy-picks {
-  margin-top: auto;
-}
 .gy-browser {
   display: flex;
   flex-direction: column;

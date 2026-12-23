@@ -15,6 +15,7 @@ import { Facts, Pair } from './Management';
 import { savedFavorites, toggleSavedFavorite } from './model-favorites';
 import { chatModelFamily } from './model-mark';
 import {
+  groupMatches,
   menuGroups,
   publisherName,
   type ModelMenuGroup,
@@ -71,13 +72,11 @@ export function ModelMenu({
     (group) =>
       (!filter.publisher || group.publisher === filter.publisher) &&
       (!filter.favorites || favorites.has(group.name)) &&
-      `${group.name} ${modelTitle(group.name)} ${group.publisher}`
-        .toLowerCase()
-        .includes(needle),
+      groupMatches(group, query),
   );
   const active =
     shown.find((group) => group.name === (sellers ?? inspected)) ??
-    shown.find((group) => group.selected) ??
+    (needle ? undefined : shown.find((group) => group.selected)) ??
     shown[0];
   const open = groups.find((group) => group.name === sellers);
   const apply = (next: Filter) => {

@@ -1,3 +1,7 @@
+import { groupPrice } from './model-price';
+import { modelTitle } from './model-title';
+import type { CatalogModel } from './model-types';
+
 export type QuickItem = { id: string; label: string };
 export const QUICK_KIND = {
   PAGE: 'page',
@@ -22,4 +26,17 @@ export function quickActions(
   return needle
     ? [...pages, ...models, ...chats]
     : [...pages, ...chats, ...models];
+}
+
+export function quickModels(models: readonly CatalogModel[]) {
+  return [...new Set(models.map(({ name }) => name))].map((name) => {
+    const offers = models.filter((model) => model.name === name);
+    return {
+      id: name,
+      label: modelTitle(name),
+      detail: groupPrice(offers),
+      listing: offers[0],
+      free: offers.find((offer) => offer.free),
+    };
+  });
 }

@@ -76,7 +76,7 @@ void test('wallet copy and hide use icon actions with inline confirmation and pr
   assert.ok(key.includes('copyPrivateKey(secret)'));
   assert.ok(key.includes('if (event.repeat) event.preventDefault()'));
   assert.ok((await render('WalletOnboardingSteps.tsx')).includes('iconOnly'));
-  assert.match(await render('Form.tsx'), /iconOnly/);
+  assert.match(await render('Form.tsx'), /iconOnly=\{iconOnly\}/);
   const copy = await render('CopyButton.tsx');
   assert.match(copy, /iconOnly/);
   assert.match(copy, /role="status"/);

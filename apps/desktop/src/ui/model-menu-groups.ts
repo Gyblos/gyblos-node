@@ -2,6 +2,7 @@ import { FAMILY_NAMES } from '@gyblos/protocol/model-family';
 
 import { MODEL_SOURCE } from './constants';
 import { chatModelFamily } from './model-mark';
+import { modelTitle } from './model-title';
 import type { ModelOption } from './model-types';
 
 const TOKENS_PER_K = 1024;
@@ -37,6 +38,14 @@ export function contextRange(offers: readonly ModelOption[]) {
   const largest = shortTokens(Math.max(...sizes));
   if (smallest === largest) return largest;
   return `${largest.endsWith('K') ? smallest.replace('K', '') : smallest}–${largest}`;
+}
+
+export function groupMatches(group: ModelMenuGroup, query: string) {
+  const sellers = group.offers.flatMap(({ seller }) => seller ?? []);
+  return [group.name, modelTitle(group.name), group.publisher, ...sellers]
+    .join(' ')
+    .toLowerCase()
+    .includes(query.trim().toLowerCase());
 }
 
 export function menuGroups(

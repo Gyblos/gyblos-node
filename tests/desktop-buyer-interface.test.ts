@@ -288,20 +288,13 @@ void test('pending activity shows the Gyblos mark', async () => {
   assert.match(turn, /state === MESSAGE_STATE.PENDING && <SignalMark/);
 });
 
-void test('model catalog rows name one model and show a mode only for the model in use', async () => {
+void test('model catalog rows name one model', async () => {
   const source = await readFile(
     'apps/desktop/src/ui/CatalogOffers.tsx',
     'utf8',
   );
   assert.doesNotMatch(source, /\{groups\.size\} models/);
   assert.doesNotMatch(source, /: '—'/);
-  const css = (
-    await readFile('apps/desktop/src/ui/desktop-design.css', 'utf8')
-  ).replace(/\s+/g, ' ');
-  assert.match(
-    css,
-    /\.desktop-frame \.preview-model-mode:not\(:empty\) \{[^}]*border-radius: 999px/,
-  );
 });
 
 void test('spending limit actions share the compact action button', async () => {

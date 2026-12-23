@@ -254,9 +254,6 @@ html .app.desktop-frame .content .preview-compact-amount input {
 .desktop-frame .preview-simple-table tr[data-active='true'] > * {
   background: var(--soft);
 }
-.desktop-frame .preview-simple-table th .preview-model-mode {
-  margin-left: 8px;
-}
 .desktop-frame .preview-simple-table tr[data-pinned='true'] > th {
   box-shadow: inset 2px 0 0 var(--accent);
 }
@@ -301,21 +298,6 @@ html .app.desktop-frame .content .preview-compact-amount input {
   .desktop-frame .pk-segmented-track > span {
     transition: none;
   }
-}
-html .app.desktop-frame .preview-check-circle {
-  display: inline-grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--pk-success);
-  color: var(--bg);
-}
-html .app.desktop-frame .preview-menu-trail {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
 }
 html
   .app.desktop-frame
@@ -387,9 +369,4 @@ html .app.desktop-frame .preview-menu-actions .dropdown-footer span {
 }
 html .app.desktop-frame .preview-trigger-caret {
   color: var(--muted);
-}
-html .app.desktop-frame .pk-badge-line {
-  display: flex;
-  flex-basis: 100%;
-  gap: 4px;
 }

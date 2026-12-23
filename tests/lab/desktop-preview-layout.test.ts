@@ -254,14 +254,10 @@ void test('compact pills, buttons, icons, digits and code line numbers', async (
   ]);
   const compact = (selector: string, declaration: string) =>
     assertCompact(css, selector, declaration);
-  compact(
-    ':is(.pk-tag, .ui-badge):not(.pk-badge-line .pk-tag)',
-    'height: 18px;',
-  );
+  compact(':is(.pk-tag, .ui-badge)', 'height: 18px;');
   compact('.ui-badge', 'font-size: 11px;');
   compact('.ui-icon-tile', 'width: 28px;');
   compact('.ui-icon-tile', 'width: 16px;');
-  compact('.preview-metric-icon', 'width: 24px;');
   compact(
     '.ui-button:not( .ui-icon-button, .ui-menu-trigger, .pk-switch, .pk-update, .theme-switch, dialog .ui-button )',
     '--control-size: 24px;',

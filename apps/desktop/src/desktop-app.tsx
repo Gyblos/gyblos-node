@@ -267,6 +267,7 @@ export function DesktopApp() {
   const [chatController] = useState(() => new ChatController('first-chat'));
   const conversationStorage = useChatArchive(chatController);
   const [quickActionsOpen, setQuickActionsOpen] = useState(false);
+  const [sellersOf, setSellersOf] = useState<string>();
   const [chatBusy, setChatBusy] = useState(false);
   const [connectedTools] = useState<ToolId[]>([]);
   const content = useRef<HTMLDivElement>(null);
@@ -491,6 +492,10 @@ export function DesktopApp() {
               navigate(UI_VIEW.CHAT);
               choose(offer);
             }}
+            onSellers={(name) => {
+              navigate(UI_VIEW.MODELS);
+              setSellersOf(name);
+            }}
           />
         )}
       </MotionPresence>
@@ -546,6 +551,8 @@ export function DesktopApp() {
           {view === UI_VIEW.MODELS && (
             <Models
               selected={model.id}
+              sellersOf={sellersOf}
+              onSellers={setSellersOf}
               onSelect={choose}
               catalog={announcements}
               networkModels={networkModels}

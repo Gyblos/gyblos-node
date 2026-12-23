@@ -22,11 +22,15 @@ type ModelsProps = {
     choose(name: string): void;
   } | null;
   selected: string;
+  sellersOf: string | undefined;
+  onSellers(name: string | undefined): void;
   onSelect(model: CatalogModel): void;
   catalog: ReturnType<typeof useNetworkCatalog>;
 };
 export function Models({
   selected,
+  sellersOf,
+  onSellers,
   onSelect,
   catalog,
   networkModels,
@@ -56,6 +60,8 @@ export function Models({
       <CatalogOffers
         policy={auto?.policy}
         models={networkModels}
+        name={sellersOf}
+        onOpen={onSellers}
         query={query}
         clearQuery={() => setQuery('')}
         selected={selected}

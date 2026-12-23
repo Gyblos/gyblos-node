@@ -5,10 +5,14 @@ import { MAIN_NAV, UI_VIEW } from './constants';
 import { ChatCircle, GearSix } from './Icons';
 import { Modal } from './Modal';
 import { chatModelFamily } from './model-mark';
-import { modelTitle } from './model-title';
 import type { CatalogModel, View } from './model-types';
 import { ModelMark } from './ModelMark';
-import { QUICK_KIND, quickActions, type QuickAction } from './quick-actions';
+import {
+  QUICK_KIND,
+  quickActions,
+  quickModels,
+  type QuickAction,
+} from './quick-actions';
 import { SidebarIcon } from './SidebarIcon';
 import { Button, SearchField } from './UI';
 
@@ -20,7 +24,6 @@ const PAGES = [
 const DETAIL = {
   [QUICK_KIND.PAGE]: 'Go to',
   [QUICK_KIND.CHAT]: 'Conversation',
-  [QUICK_KIND.MODEL]: 'Model',
 } as const;
 
 type Props = {
@@ -30,15 +33,12 @@ type Props = {
   navigate(view: View): void;
   onOpenChat(id: string): void;
   onModel(offer: CatalogModel): void;
+  onSellers(name: string): void;
 };
 
 function useQuickLists({ chat, models }: Pick<Props, 'chat' | 'models'>) {
   const { sessions } = useSyncExternalStore(chat.subscribe, chat.getSnapshot);
-  const offers = new Map<string, CatalogModel>();
-  for (const model of models) {
-    const known = offers.get(model.name);
-    if (!known || (model.free && !known.free)) offers.set(model.name, model);
-  }
+  const options = quickModels(models);
   const chats = sessions
     .map(({ id, title, messages, draft }) => ({
       id,
@@ -46,15 +46,14 @@ function useQuickLists({ chat, models }: Pick<Props, 'chat' | 'models'>) {
     }))
     .filter(({ label }) => label)
     .reverse();
-  const names = [...offers.keys()].map((name) => ({
-    id: name,
-    label: modelTitle(name),
-  }));
-  return { offers, lists: { pages: PAGES, chats, models: names } };
+  return {
+    options: new Map(options.map((option) => [option.id, option])),
+    lists: { pages: PAGES, chats, models: options },
+  };
 }
 
 export function QuickActions(props: Props) {
-  const { offers, lists } = useQuickLists(props);
+  const { options, lists } = useQuickLists(props);
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const items = quickActions(lists, query);
@@ -69,8 +68,10 @@ export function QuickActions(props: Props) {
     if (kind === QUICK_KIND.CHAT) props.onOpenChat(id);
     const page = PAGES.find((item) => item.id === id);
     if (kind === QUICK_KIND.PAGE && page) props.navigate(page.id);
-    const offer = offers.get(id);
-    if (kind === QUICK_KIND.MODEL && offer) props.onModel(offer);
+    if (kind !== QUICK_KIND.MODEL) return;
+    const free = options.get(id)?.free;
+    if (free) props.onModel(free);
+    else props.onSellers(id);
   };
   return (
     <Modal title="Quick actions" size="sm" close={props.close}>
@@ -111,9 +112,13 @@ export function QuickActions(props: Props) {
             aria-selected={position === selected}
             onClick={() => run(item)}
           >
-            <QuickIcon item={item} offer={offers.get(item.id)} />
+            <QuickIcon item={item} offer={options.get(item.id)?.listing} />
             <span>{item.label}</span>
-            <small>{DETAIL[item.kind]}</small>
+            <small>
+              {item.kind === QUICK_KIND.MODEL
+                ? options.get(item.id)?.detail
+                : DETAIL[item.kind]}
+            </small>
           </Button>
         ))}
       </div>

@@ -117,7 +117,6 @@ export const CHAT_PREVIEW = {
 export const MENU_GEOMETRY = {
   WIDTH: 280,
   MIN_TOP: 80,
-  QUICK_MODELS: 3,
   FLYOUT_GAP: 6,
   REPOSITION: 'gyblos-menu-position',
 } as const;

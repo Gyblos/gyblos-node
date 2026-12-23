@@ -45,6 +45,8 @@
     "./failed-turn": "./src/ui/FailedTurn.tsx",
     "./developer-mode": "./src/ui/developer-mode.ts",
     "./quick-actions": "./src/ui/quick-actions.ts",
+    "./chat-usage": "./src/ui/chat-usage.ts",
+    "./menu-keyboard": "./src/ui/menu-keyboard.ts",
     "./response-summary": "./src/ui/ResponseSummary.tsx",
     "./model-menu-groups": "./src/ui/model-menu-groups.ts",
     "./model-title": "./src/ui/model-title.ts",
