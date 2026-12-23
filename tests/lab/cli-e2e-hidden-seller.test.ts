@@ -30,7 +30,7 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 const SILENT_MS = 25_000;
 const RELISTING_MS = 200;
 const SHORT_MS = 6_000;
-const SHORT_WITH_DEPOSIT_MS = 15_000;
+const SHORT_WITH_DEPOSIT_MS = 10_000;
 const CASE = {
   skip: NATIVE_CAPABILITY.transportSkip,
   timeout: CLI_E2E.hostMs,
