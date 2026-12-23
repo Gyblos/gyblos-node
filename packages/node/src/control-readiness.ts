@@ -117,10 +117,22 @@ class SellerReadiness {
   readonly readiness = (): QuoteReadiness => ({
     generation: this.generation,
     busy:
-      this.active > this.draining || this.checking?.signal.aborted === false,
+      this.active > this.draining ||
+      (this.checking?.signal.aborted === false && !this.current()),
     observedAt: this.observedAt,
-    validUntil: this.stopped || this.draining ? 0 : this.validUntil,
+    validUntil:
+      this.stopped || this.draining || this.held() ? 0 : this.validUntil,
   });
+  private current(now = this.now()) {
+    return this.observedAt <= now && this.validUntil > now;
+  }
+  private held() {
+    return this.active === 0 && this.checking?.signal.aborted === true;
+  }
+  private invalidate() {
+    this.validUntil = 0;
+    this.generation++;
+  }
   async tick(): Promise<boolean> {
     const renewal = this.renewal;
     const now = this.now();
@@ -134,8 +146,8 @@ class SellerReadiness {
           (renewal.renewBeforeMs ?? SELLER_READINESS.renewBeforeMs))
     )
       return false;
-    this.validUntil = 0;
-    const generation = ++this.generation;
+    if (!this.current(now)) this.invalidate();
+    const { generation } = this;
     const controller = new AbortController();
     this.checking = controller;
     const cancelled = new Promise<false>((resolve) => {
@@ -143,10 +155,10 @@ class SellerReadiness {
         once: true,
       });
     });
-    const timer = setTimeout(
-      () => controller.abort(),
-      renewal.timeoutMs ?? SELLER_READINESS.timeoutMs,
-    );
+    const timer = setTimeout(() => {
+      this.invalidate();
+      controller.abort();
+    }, renewal.timeoutMs ?? SELLER_READINESS.timeoutMs);
     const clearDeadline = () => clearTimeout(timer);
     controller.signal.addEventListener('abort', clearDeadline, { once: true });
     const operation = Promise.resolve()
@@ -158,10 +170,16 @@ class SellerReadiness {
         (result) => this.accept(result, generation, now, controller),
         () => false,
       )
+      .then((passed) => {
+        if (!passed && !controller.signal.aborted) this.invalidate();
+        return passed;
+      })
       .finally(() => {
         clearTimeout(timer);
         controller.signal.removeEventListener('abort', clearDeadline);
-        if (this.checking === controller) this.checking = undefined;
+        const held = this.held();
+        this.checking = undefined;
+        if (held) void this.available?.();
       });
     // Keep checking occupied until actual settlement; an ignored abort cannot spawn another check.
     return Promise.race([operation, cancelled]);
@@ -206,21 +224,15 @@ class SellerReadiness {
       )
         await onAvailable?.();
     };
-    const invalidate = () => {
-      this.validUntil = 0;
-      this.generation++;
-    };
+    const invalidate = () => this.invalidate();
     this.available = () => available().catch(invalidate);
     const run = () => {
       this.loop = undefined;
-      void this.tick()
-        .then(available)
-        .catch(invalidate)
-        .finally(() => {
-          if (!this.stopped) schedule();
-        });
+      void this.tick().then(available).catch(invalidate).finally(schedule);
+      if (this.checking) schedule();
     };
     const schedule = () => {
+      if (this.stopped || this.loop) return;
       this.loop = setTimeout(
         run,
         this.renewal!.tickMs ?? SELLER_READINESS.tickMs,
@@ -234,7 +246,7 @@ class SellerReadiness {
     schedule();
   }
   private ended() {
-    if (this.validUntil === 0) this.wake?.();
+    if (this.validUntil <= this.now()) this.wake?.();
     else void this.available?.();
   }
   async stop() {
