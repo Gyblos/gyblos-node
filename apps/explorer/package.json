@@ -47,6 +47,7 @@
     "./seller-page": "./lib/seller-page.ts",
     "./seller-profile": "./lib/seller-profile.ts",
     "./stats-window": "./lib/stats-window.ts",
+    "./styles": "./styles.ts",
     "./time-zone": "./lib/time-zone.ts",
     "./usage": "./lib/usage.ts",
     "./validate": "./lib/validate.ts",
