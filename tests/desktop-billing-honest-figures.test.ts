@@ -33,6 +33,8 @@ void test('Available says the wallet is empty instead of ready to use', () => {
   assert.equal(availableDetail(balance('0'), true), 'Checking balance…');
 });
 
+const uncertain = [{ id: 'cut', sessionId: 'cut', maxAtomic: '100' }];
+
 void test('Spent keeps its usual detail while its figure is known', () => {
   assert.equal(detail({ known: true }), NORMAL);
 });
@@ -40,6 +42,10 @@ void test('Spent keeps its usual detail while its figure is known', () => {
 void test('Spent says a payment is being checked when chat or key spending is under review', () => {
   const summary = { ...emptyX402(), blocked: true };
   assert.equal(detail({ buyer: { policy, summary } }), CHECKING);
+  assert.equal(
+    detail({ buyer: { policy, summary: { ...emptyX402(), uncertain } } }),
+    CHECKING,
+  );
   const keys = {
     ...emptyUsdcApi(),
     policyId: policy.policyId,
@@ -145,6 +151,7 @@ void test('Spent follows the chat budget while one is active and stays unknown u
   for (const summary of [
     { ...single, blocked: true },
     { ...single, available: false },
+    { ...single, uncertain },
   ])
     assert.equal(chatSpentAtomic({ policy, summary }, 15), null);
   assert.equal(chatSpentAtomic({ policy: null, summary: single }, 15), null);

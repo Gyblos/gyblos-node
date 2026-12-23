@@ -1,4 +1,5 @@
 import type { BuyerFunding } from '../funding/model';
+import { committedAtomic } from '../x402-model';
 import { composerFigures, type ComposerLimit } from './composer-funding';
 import type { X402View } from './useX402';
 
@@ -35,7 +36,10 @@ export function ComposerFunding({
     heldAtomic: held,
     openingAtomic: opening,
     cap: capped
-      ? { spentAtomic: summary.spentAtomic, limitAtomic: summary.limitAtomic }
+      ? {
+          spentAtomic: String(committedAtomic(summary)),
+          limitAtomic: summary.limitAtomic,
+        }
       : null,
     blocked: summary.blocked || (summary.active && !matchingBudget),
   });

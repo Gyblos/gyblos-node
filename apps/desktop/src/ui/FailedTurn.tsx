@@ -83,7 +83,7 @@ function useRecoveryStatus(shared: boolean, buyer?: X402View) {
     const budgetStatus =
       status?.error || !status?.summary.available
         ? 'The status check was unavailable.'
-        : status.summary.blocked
+        : status.summary.blocked || status.summary.uncertain
           ? 'The desktop budget still has spending under review.'
           : 'The desktop budget reports no pending review.';
     setObservation(
