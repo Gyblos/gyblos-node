@@ -47,10 +47,15 @@ void test('docs: the requests-at-once guide states the key, bounds and default o
   assert.ok(limits(`[limits]\n${KEY} = ${MOST}\n`).ok);
   assert.ok(!limits(`[limits]\n${KEY} = ${MOST + 1}\n`).ok);
   assert.ok(!limits(`[limits]\n${KEY} = 0\n`).ok);
-  const schema = JSON.parse(
+  const { [KEY]: schema, max_connections: connections } = JSON.parse(
     await read('packages/node/schemas/gyblos.schema.json'),
-  ).definitions.limits.properties[KEY];
+  ).definitions.limits.properties;
   assert.deepEqual([schema.minimum, schema.maximum], [1, MOST]);
+  assert.ok(
+    connections.description.includes(
+      `at least ${MIN_CONNECTIONS_PER_SLOT} per request`,
+    ),
+  );
   for (const { suffix, bounds, unset } of LOCALES) {
     const guide = await read(`${DOCS}/sellers/requests-at-once${suffix}.mdx`);
     const example = /```toml\n([\s\S]*?)```/.exec(guide)?.[1];
