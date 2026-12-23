@@ -73,10 +73,10 @@ export function batchLiveOffer(
   )
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
   const readiness = live.readiness();
-  if (readiness.busy)
-    return opening ? live : batchFail(PAID_EXECUTION_CODES.BUSY);
-  if (readiness.observedAt > now || readiness.validUntil <= now)
-    return batchFail(PAID_EXECUTION_CODES.ENGINE);
+  const ready = readiness.observedAt <= now && readiness.validUntil > now;
+  if (readiness.busy && !(opening && ready))
+    return batchFail(PAID_EXECUTION_CODES.BUSY);
+  if (!ready) return batchFail(PAID_EXECUTION_CODES.ENGINE);
   return live;
 }
 export interface BatchStop {

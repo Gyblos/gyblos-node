@@ -142,26 +142,28 @@ void test('a new buyer opens its channel while the seller serves another buyer',
   assert.ok('terms' in (await serving));
 });
 
-void test('a new buyer opens its channel while the model answers or is being checked', async (t) => {
+void test('a new buyer opens its channel while the model answers', async (t) => {
   const f = await twoBuyers(t);
   t.after(f.host.close);
   await f.send(BATCH_METHODS.PREPARE);
   f.offers.busy(true);
-  f.offers.down(true);
   assert.ok(opened(await f.send(BATCH_METHODS.OPEN)));
   assert.deepEqual(f.rig.calls, ['deposit']);
 });
 
-void test('a seller whose model failed takes no deposit', async (t) => {
-  const f = await twoBuyers(t);
-  t.after(f.host.close);
-  f.offers.down(true);
-  await assert.rejects(f.send(BATCH_METHODS.OPEN), {
-    code: PAID_EXECUTION_CODES.ENGINE,
+for (const [name, checking, code] of [
+  ['failed', false, PAID_EXECUTION_CODES.ENGINE],
+  ['failed and is being checked', true, PAID_EXECUTION_CODES.BUSY],
+] as const)
+  void test(`a seller whose model ${name} takes no deposit`, async (t) => {
+    const f = await twoBuyers(t);
+    t.after(f.host.close);
+    f.offers.down(true);
+    f.offers.busy(checking);
+    await assert.rejects(f.send(BATCH_METHODS.OPEN), { code });
+    assert.equal(f.creates(), 0);
+    assert.deepEqual(f.rig.calls, []);
   });
-  assert.equal(f.creates(), 0);
-  assert.deepEqual(f.rig.calls, []);
-});
 
 void test('a second new buyer waits while the seller opens a channel for the first', async (t) => {
   const f = await twoBuyers(t);
