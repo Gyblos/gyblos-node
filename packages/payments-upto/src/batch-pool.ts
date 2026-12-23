@@ -25,11 +25,11 @@ import {
   spendableAtomic,
   type PoolContext,
 } from './batch-pool-authority';
+import { markInterruptedOpenings } from './batch-pool-interrupted';
 import {
   budget,
   covers,
   holdsNoDeposit,
-  markInterruptedOpenings,
   noteLive,
   poolLive,
   returnedRow,
