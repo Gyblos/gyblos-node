@@ -454,7 +454,7 @@ export async function startSeller(
         if (!(error instanceof ControlError && TRANSIENT.has(error.code)))
           throw error;
       });
-      await publication?.resume();
+      void publication?.resume();
     });
     disposers.push(() => offers.stop());
     const offerTicket = EndpointTicket.fromAddr(endpointAddress).toString();
