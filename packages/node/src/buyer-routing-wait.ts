@@ -37,7 +37,8 @@ export interface RouteCore {
   idlers: ReturnType<typeof createIdleWaiters>;
 }
 export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
-  ports: { sellerWait?(waiting: boolean): void };
+  ports: { sellerWait?(waiting: boolean): void; sellerBusy?(): void };
+  busyTold?: true;
   excluded: Set<string>;
   owner: symbol;
   scope?: BuyerRouteScope;
@@ -150,6 +151,11 @@ async function requireSettled(
   if (await bounded(unresolved(state, nodeId), signal))
     throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
 }
+function tellBusy(request: RouteRequest) {
+  if (request.busyTold) return;
+  request.busyTold = true;
+  request.ports.sellerBusy?.();
+}
 export async function waitForSeller(
   state: RouteCore,
   request: RouteRequest,
@@ -163,7 +169,10 @@ export async function waitForSeller(
   )).signal;
   request.pinnedNodeId = nodeId;
   request.waitingFor = nodeId;
-  if (remote) state.queue.release(nodeId, request.owner);
+  if (remote) {
+    state.queue.release(nodeId, request.owner);
+    tellBusy(request);
+  }
   const observe =
     request.kind === undefined ? request.ports.sellerWait : undefined;
   observe?.(true);
@@ -196,6 +205,7 @@ export async function idle(
   const observe =
     request.kind === undefined ? request.ports.sellerWait : undefined;
   observe?.(true);
+  if (remote) tellBusy(request);
   try {
     if (remote) await waitForRemoteSeller(signal);
     await state.idlers.idle(nodeId, request.owner, signal);

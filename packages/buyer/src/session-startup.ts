@@ -108,6 +108,7 @@ function sessionExecutor(
       select,
       listingGuard,
       renewal,
+      sellerBusy: options.onSellerBusy,
     });
     const routed = await router
       .execute(ports, signal, chosenScope(request, prices, model?.sellerChoice))

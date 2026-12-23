@@ -70,6 +70,7 @@ export interface BuyerRouteOptions<
 }
 export interface BuyerRoutePorts<T> {
   sellerWait?(waiting: boolean): void;
+  sellerBusy?(): void;
   takeFreeResend?(): boolean;
   takeRefusal?(): boolean;
   relist?(error: unknown, signal: AbortSignal): Promise<boolean>;
