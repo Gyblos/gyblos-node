@@ -28,7 +28,11 @@ import {
 } from '@gyblos/transport-iroh/batch-client';
 
 import { UnopenedQuoteError } from './buyer-opening-retry';
-import { remoteBusy, UnsentSellerBusyError } from './buyer-paid-error';
+import {
+  connectionLost,
+  remoteBusy,
+  UnsentSellerBusyError,
+} from './buyer-paid-error';
 import type { BuyerSessionOptions } from './buyer-session';
 
 export class RefusedChannelPreparation extends BatchChannelError {}
@@ -259,7 +263,7 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
         throw new UnsentChannelPeerError(terms.sellerNodeId);
       if (error.code === PAID_EXECUTION_CODES.EXPIRED)
         throw new UnopenedQuoteError(terms.sellerNodeId);
-      if (remoteBusy(error))
+      if (remoteBusy(error) || (connectionLost(error) && !signal.aborted))
         throw new UnsentSellerBusyError(terms.sellerNodeId, true);
     }
     rejectRefusedQuestion(terms.sellerNodeId, error, signal, extended);
