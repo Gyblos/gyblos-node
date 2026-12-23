@@ -23,9 +23,11 @@ import {
   installHost,
   LONG_TIMER_MS,
   seen,
+  SETTLE_MS,
   SHORT_TIMER_MS,
   sleep,
 } from './desktop-money-host';
+import { refundCases } from './desktop-money-refund';
 
 type ReactPorts = {
   createElement(
@@ -37,20 +39,21 @@ type ReactPorts = {
   createRoot(root: HTMLElement): { render(element: unknown): void };
 };
 
-const SETTLE_MS = 600;
-
 let setBusy: (busy: boolean) => void = () => {};
 let setPayer: (payer: string) => void = () => {};
+let setActive: (active: boolean) => void = () => {};
 let setPreparedAt: (at: number) => void = () => {};
 function page({ createElement, useState }: ReactPorts) {
   const [busy, change] = useState(false);
   setBusy = change;
   const [payer, changePayer] = useState(wallet.payer);
   setPayer = changePayer;
+  const [active, changeActive] = useState(true);
+  setActive = changeActive;
   const [preparedAt, changePreparedAt] = useState(0);
   setPreparedAt = changePreparedAt;
   const { shown, loading } = useChatFunding({
-    active: true,
+    active,
     payer,
     offerId: 'offer',
     busy,
@@ -109,6 +112,7 @@ async function openLong() {
 }
 
 const cases: Record<string, () => Promise<void>> = {
+  ...refundCases(listAgain, () => setActive(false)),
   [MONEY_CASE.DEPOSIT]: async () => {
     setBusy(true);
     await sleep(SHORT_TIMER_MS);
@@ -287,34 +291,6 @@ const cases: Record<string, () => Promise<void>> = {
     wallet.channels = [channel(false, '1000000'), channel(true)];
     setBusy(true);
     await sleep(SETTLE_MS);
-  },
-  [MONEY_CASE.UNSEEN_REFUND]: async () => {
-    const held = channel(false, '200000');
-    wallet.channels = [held];
-    wallet.chainAtomic = '2800000';
-    await listAgain();
-    wallet.atomic = '2800000';
-    seen.sleptMs = CHANNEL_ROWS.openingTotalMs;
-    await listAgain();
-    const next = { ...channel(true), channelId: OTHER_PAYER };
-    wallet.channels = [held, next];
-    await listAgain();
-    wallet.atomic = '1800000';
-    wallet.channels = [
-      held,
-      { ...channel(false, '0'), channelId: OTHER_PAYER },
-    ];
-    await listAgain();
-    wallet.channels = wallet.channels.slice(1);
-    await listAgain();
-  },
-  [MONEY_CASE.EQUAL_TOP_UP]: async () => {
-    wallet.channels = [channel(false, '0')];
-    wallet.chainAtomic = '4000000';
-    await listAgain();
-    wallet.atomic = '3000000';
-    requestBuyerFundingRefresh();
-    await sleep(MONEY_PAGE.OPENING_LIMIT_MS + SETTLE_MS);
   },
   [MONEY_CASE.OPENING_OTHER_WALLET]: async () => {
     await openOne();

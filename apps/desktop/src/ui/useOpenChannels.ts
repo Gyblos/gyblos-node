@@ -80,6 +80,9 @@ export function useOpenChannels(
       changedAfter: key !== null && key !== moneyKey ? started : changedAfter,
     }));
   }, [balanceAtomic, balanceSince]);
+  const poll = useCallback(() => {
+    if (settled.current === sequence.current) void refresh();
+  }, [refresh]);
   useEffect(
     () => () => {
       sequence.current++;
@@ -95,24 +98,23 @@ export function useOpenChannels(
     if (Date.now() >= until) return;
     const timer = setInterval(() => {
       if (Date.now() >= until) clearInterval(timer);
-      else if (settled.current === sequence.current) void refresh();
+      else poll();
     }, CHANNEL_ROWS.preparedPollMs);
     return () => clearInterval(timer);
-  }, [enabled, preparedAt, refresh]);
+  }, [enabled, preparedAt, poll]);
   const { list } = read;
   const money = channelMoney(list);
   const { opening, openingAtomic } = money;
   const waiting = enabled && (opening || BigInt(openingAtomic ?? '0') > 0n);
   useEffect(() => {
     if (!waiting) return;
-    const timer = setInterval(() => {
-      if (settled.current === sequence.current) void refresh();
-    }, CHANNEL_ROWS.pollMs);
+    const timer = setInterval(poll, CHANNEL_ROWS.pollMs);
     return () => clearInterval(timer);
-  }, [waiting, refresh]);
+  }, [waiting, poll]);
   return {
     ...money,
     refresh,
+    poll,
     changedAfter: read.changedAfter,
     balanceAtomic: read.balanceAtomic,
     balanceSince: read.balanceSince,

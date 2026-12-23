@@ -6,6 +6,7 @@ import { MONEY_CASE, MONEY_PAGE, wallet } from './desktop-money-case';
 
 export const LONG_TIMER_MS = 1000;
 export const SHORT_TIMER_MS = 40;
+export const SETTLE_MS = 600;
 export const seen = { lists: 0, reads: 0, watched: 0, sleptMs: 0 };
 
 function shortened(ms: number) {

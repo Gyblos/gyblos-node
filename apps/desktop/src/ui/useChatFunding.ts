@@ -48,46 +48,54 @@ function useNewerBalance(
   return failedAfter;
 }
 
-type Reading = Parameters<typeof knownTotal>[1] & Pick<LandedMoney, 'landed'>;
+type Reading = Parameters<typeof knownTotal>[1] &
+  Pick<LandedMoney, 'landed'> & { settled: boolean };
 
 function useUnseenRefund(
+  active: boolean,
   wallet: Pick<BuyerFunding, 'payer' | 'network'> | null,
   read: Reading,
-  refresh: () => Promise<void>,
+  poll: () => void,
 ) {
-  const { balanceAtomic, landed, since } = read;
-  const settled = read.agreed && read.openingAtomic === '0';
-  const reading =
-    settled && balanceAtomic !== null ? { balanceAtomic, landed, since } : null;
-  const owner = wallet && wallet.payer + wallet.network;
   const [last, setLast] = useState<(LandedMoney & { since: number }) | null>(
     null,
   );
-  const [lastOwner, setLastOwner] = useState(owner);
-  const [unseen, setUnseen] = useState(false);
-  const [waived, setWaived] = useState(false);
+  const [lastOwner, setLastOwner] = useState<string | null>(null);
+  const [doubted, setDoubted] = useState<string | null>(null);
+  const [waived, setWaived] = useState<string | null>(null);
+  const { balanceAtomic, landed, since } = read;
+  const owner = wallet && wallet.payer + wallet.network;
   const changed = owner !== null && owner !== lastOwner;
+  const reading =
+    read.settled && balanceAtomic !== null && read.openingAtomic === '0'
+      ? { balanceAtomic, landed, since }
+      : null;
   const compared = changed ? null : last;
-  let doubt = !changed && unseen;
-  if (reading) doubt = !!compared && refundUnseen(compared, reading);
-  const confirmed = reading && (!doubt || waived) ? reading : compared;
+  let doubt = changed ? null : doubted;
+  if (reading)
+    doubt =
+      compared && refundUnseen(compared, reading)
+        ? reading.balanceAtomic + ' ' + read.channels
+        : null;
+  const unseen = doubt !== null && doubt !== waived;
+  const confirmed = reading && read.agreed && !unseen ? reading : compared;
   if (changed) setLastOwner(owner);
   if (confirmed?.since !== last?.since) setLast(confirmed);
-  if (doubt !== unseen) setUnseen(doubt);
-  if (!doubt && waived) setWaived(false);
+  if (doubt !== doubted) setDoubted(doubt);
+  if (doubt === null && waived !== null) setWaived(null);
   useEffect(() => {
-    if (!unseen) return;
-    const poll = setInterval(() => void refresh(), CHANNEL_ROWS.pollMs);
-    const limit = setTimeout(
-      () => setWaived(true),
-      CHANNEL_ROWS.unseenRefundMs,
-    );
-    return () => {
-      clearInterval(poll);
-      clearTimeout(limit);
-    };
-  }, [unseen, refresh]);
-  return doubt && !waived;
+    if (doubted === null) return;
+    const waive = () => setWaived(doubted);
+    const timer = setTimeout(waive, CHANNEL_ROWS.unseenRefundMs);
+    return () => clearTimeout(timer);
+  }, [doubted]);
+  const waiting = active && unseen;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(poll, CHANNEL_ROWS.pollMs);
+    return () => clearInterval(timer);
+  }, [waiting, poll]);
+  return unseen;
 }
 
 function useKnownTotal(
@@ -169,15 +177,15 @@ export function useChatFunding({
     listedWith: openChannels.balanceAtomic,
     changedAfter,
   });
+  const settled = agreement === MONEY_AGREEMENT.AGREED;
   const read = {
     ...openChannels,
     balanceAtomic,
     since,
-    agreed:
-      agreement === MONEY_AGREEMENT.AGREED &&
-      openChannels.balanceSince === since,
+    settled,
+    agreed: settled && openChannels.balanceSince === since,
   };
-  const unseenRefund = useUnseenRefund(wallet, read, openChannels.refresh);
+  const unseenRefund = useUnseenRefund(active, wallet, read, openChannels.poll);
   const known = useKnownTotal(active, busy, wallet, {
     ...read,
     agreed: read.agreed && !unseenRefund,

@@ -1,3 +1,4 @@
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 
@@ -25,7 +26,8 @@ export const CHANNEL_ROWS = {
   preparedPollMs: 5000,
   preparedWatchMs: 60_000,
   openingTotalMs: 60_000,
-  unseenRefundMs: 120_000,
+  unseenRefundMs:
+    BATCH_SESSION_DEFAULTS.idleMs + 2 * BATCH_SESSION_DEFAULTS.expiredCheckMs,
   hexRadix: 16,
   hexDigits: 2,
 } as const;

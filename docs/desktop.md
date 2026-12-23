@@ -157,13 +157,17 @@ transfer of exactly the same amount made after that last reading. A seller can
 close an idle channel by itself, and its refund can reach the wallet before the
 app lists the channel as closed. When the balance grows by exactly what one or
 more listed channels would return (`refundUnseen`), Total reads "Checking…" and
-the bar lists the channels every ten seconds, until the list or the balance
-explains the amount or two minutes pass; a top-up of that same amount waits the
-same way. A refund that arrives together with another unexplained movement, or
-before the first reading after the app starts, is not recognized. When a deposit
-enters, opens in or leaves a channel, and when the first list names a live
-channel, Total waits for a balance read that started after the change
-(`moneyAgreement`), so a new deposit is never counted twice. A read that
+the bar lists the channels every ten seconds while Chat is open, until the list
+or the balance explains the amount. After twelve minutes (`unseenRefundMs`) the
+amount counts as other money: by then the reconciler has checked a channel idle
+for ten minutes on chain. New readings do not restart that wait, and a top-up of
+that same amount waits the same way. The match is exact, so a refund is not
+recognized when it arrives together with another unexplained movement, when the
+seller settled less than the app recorded, or before the first reading after the
+app starts; Total then counts it twice until the app sees the channel closed.
+When a deposit enters, opens in or leaves a channel, and when the first list
+names a live channel, Total waits for a balance read that started after the
+change (`moneyAgreement`), so a new deposit is never counted twice. A read that
 overlaps an older one counts as old, because the main process may answer both
 with the older result. If the new read fails, the balance is marked "· last
 checked" and the read is tried again at the pace below. Spending from an open
