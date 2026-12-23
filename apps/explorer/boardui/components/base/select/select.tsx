@@ -1,5 +1,7 @@
 'use client';
 
+import ArrowDownIcon from '@hugeicons/core-free-icons/ArrowDown01Icon';
+import { HugeiconsIcon } from '@hugeicons/react';
 import {
   createContext,
   useContext,
@@ -26,7 +28,6 @@ import {
   useDismissOnOutsidePress,
   useTriggerToggle,
 } from '../../../utils/use-dismiss-on-outside-press';
-import { ChevronDownSmall } from '../../foundations/icons/chevrons';
 import {
   ScrollFade,
   useScrollFade,
@@ -91,6 +92,21 @@ function triggerStyles(size: SelectSize, triggerClassName?: string) {
   );
 }
 
+function SelectArrow({ size, isOpen }: { size: SelectSize; isOpen: boolean }) {
+  return (
+    <HugeiconsIcon
+      icon={ArrowDownIcon}
+      strokeWidth={2}
+      aria-hidden
+      className={cx(
+        'shrink-0 text-text-secondary transition-transform duration-200 ease motion-reduce:transition-none',
+        size === 'sm' ? 'size-3.5' : 'size-4',
+        isOpen && 'rotate-180',
+      )}
+    />
+  );
+}
+
 export function Select<T extends object>({
   label,
   className,
@@ -141,13 +157,7 @@ export function Select<T extends object>({
             >
               {renderValue}
             </AriaSelectValue>
-            <ChevronDownSmall
-              className={cx(
-                'shrink-0 text-text-secondary transition-transform duration-200 ease motion-reduce:transition-none',
-                size === 'sm' ? 'size-3.5' : 'size-4',
-                isOpen && 'rotate-180',
-              )}
-            />
+            <SelectArrow size={size} isOpen={isOpen} />
           </AriaButton>
           <AriaPopover
             ref={popoverRef}

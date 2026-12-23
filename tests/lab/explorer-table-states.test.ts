@@ -134,7 +134,7 @@ void test('a range nobody measured shows no zero and no claim of inactivity', as
   };
   const paths = ['/?range=7', '/models?range=7', `${modelHref(model)}?range=7`];
   const requests = (html: string) =>
-    /Requests<\/dt><dd[^>]*>(.*?)<\/dd>/s
+    /Requests(?:<\/span>)*<\/dt><dd[^>]*>(.*?)<\/dd>/s
       .exec(html)?.[1]
       ?.replace(/<!--.*?-->|<[^>]+>/gs, '');
   const { pages } = await explorer.render(unmeasured, paths);
@@ -195,9 +195,63 @@ void test('the sellers list counts every request of a seller once, also for a mo
     ([, row = '']) =>
       figures([...row.matchAll(/<td\b[^>]*>(.*?)<\/td>/gs)][column]?.[1]),
   );
-  const own = figures(/Requests<\/dt><dd[^>]*>(.*?)<\/dd>/s.exec(detail)?.[1]);
+  const own = figures(
+    /Requests(?:<\/span>)*<\/dt><dd[^>]*>(.*?)<\/dd>/s.exec(detail)?.[1],
+  );
   assert.deepEqual(own, ['Paid 2', 'Free 7']);
   assert.deepEqual(counts, [own, []]);
+});
+
+void test('payout totals say up to when the payouts were read, only while a channel can still pay', async () => {
+  const nodeId = 'ab'.repeat(32);
+  const others = sources('populated');
+  const record = { nodeId, owner: '1'.repeat(32), models: [] };
+  const readTo = (payoutsReadTo: number | null) => (url: URL) => {
+    if (url.pathname === '/sellers')
+      return { next: null, sellers: [{ catalog: { record } }] };
+    if (url.pathname === '/stats/chain/txs')
+      return {
+        programId: '',
+        treasury: '',
+        transactions: [],
+        next: null,
+        total: 0,
+        page: 1,
+      };
+    const payload = others?.(
+      url.pathname.startsWith('/stats/sellers/')
+        ? new URL('/stats/network' + url.search, url)
+        : url,
+    );
+    if (url.pathname !== '/stats/chain') return payload;
+    const answer = payload as { index: object };
+    return { ...answer, index: { ...answer.index, payoutsReadTo } };
+  };
+  const paths = [
+    '/?range=7&metric=paidOut',
+    '/?range=7',
+    '/stats?range=7',
+    `/sellers/${nodeId}?range=7`,
+  ];
+  const notes = async (at: number | null) => {
+    const { pages } = await explorer.render(readTo(at), paths);
+    return pages.map((page) =>
+      assembled(page)
+        .replace(/<script\b.*?<\/script>/gs, '')
+        .replace(/<!--.*?-->/gs, '')
+        .match(/(?:Payouts )?read up to [^<]*/g),
+    );
+  };
+  const recent = Date.now() - 30 * 60_000;
+  const time = new Date(recent).toISOString().slice(11, 16);
+  for (const [at, text] of [
+    [recent, time],
+    [Date.UTC(2026, 10, 20, 20, 31), '2026-11-20 20:31'],
+  ] as const) {
+    const own = [`Payouts read up to ${text}`];
+    assert.deepEqual(await notes(at), [own, null, own, own]);
+  }
+  assert.deepEqual(await notes(null), [null, null, null, null]);
 });
 
 void test('a search never says "no match" while the network status cannot be read', async () => {
@@ -219,7 +273,7 @@ void test('Explorer keeps the unavailable panels when the sources fail', async (
   const { overview, html: unavailable } = await pageHtml('unavailable');
   const panels = (html: string) =>
     html.match(
-      /<p>Source unavailable\.[^<]*(?:<!--.*?-->[^<]*)*<\/p><button[^>]*>Try again</g,
+      /<span>Source unavailable\.[^<]*(?:<!--.*?-->[^<]*)*<\/span><\/p><button[^>]*><svg\b.*?<\/svg>Try again</gs,
     )?.length ?? 0;
   assert.equal(panels(overview), 4);
   assert.equal(panels(unavailable), 4);

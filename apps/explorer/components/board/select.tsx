@@ -3,7 +3,7 @@
 // A single-value select, after BoardUI's Select (MIT, see ./LICENSE): a button trigger with a chevron
 // that turns while open, and a floating list with the same row surface for hover and selection. Built on
 // React Aria, so it is keyboard- and screen-reader-complete; disabled options stay listed with a hint.
-import { Check } from 'lucide-react';
+import CheckIcon from '@hugeicons/core-free-icons/Tick02Icon';
 import type { ReactNode } from 'react';
 
 import {
@@ -11,6 +11,7 @@ import {
   SelectItem,
 } from '../../boardui/components/base/select/select';
 import { cx } from './cx';
+import { Icon } from './icon';
 import { SURFACE } from './styles';
 
 export interface SelectOption<Id extends string> {
@@ -109,7 +110,9 @@ function OptionRow<Id extends string>({
           </span>
         ) : null}
       </span>
-      {selected ? <Check aria-hidden className="size-3.5 text-signal" /> : null}
+      {selected ? (
+        <Icon icon={CheckIcon} className="size-3.5 text-signal" />
+      ) : null}
     </>
   );
 }

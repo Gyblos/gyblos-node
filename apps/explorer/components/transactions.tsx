@@ -1,15 +1,3 @@
-import {
-  ArrowDownToLine,
-  CirclePlus,
-  FileCheck2,
-  Hourglass,
-  LockKeyhole,
-  Receipt,
-  Undo2,
-  Wallet,
-  type LucideIcon,
-} from 'lucide-react';
-
 import type { getTransactionTable } from '../lib/chain-txs';
 import {
   sellerOwners,
@@ -28,6 +16,7 @@ import { short, type ZoneFormat } from '../lib/format';
 import type { ExplorerQuery } from '../lib/paging';
 import { githubByNode, namesByNode, sellerHref } from '../lib/seller-identity';
 import { cx } from './board/cx';
+import { Icon, type Drawing } from './board/icon';
 import { TextLink } from './board/text-link';
 import {
   DataTable,
@@ -35,20 +24,29 @@ import {
   type EntryRow,
   type TableRow,
 } from './data-table';
+import {
+  ClosedIcon,
+  CloseRequestedIcon,
+  DepositIcon,
+  PaidOutIcon,
+  RentReturnedIcon,
+  SettledIcon,
+  TopUpIcon,
+} from './icons';
 import { MarkTile, type MarkTone } from './mark-tile';
 import { Pager } from './pager';
 import { SellerCell, sellerLabel } from './seller-cell';
 import { Addr, CODE, EmptyPanel, NONE, Unavailable } from './ui';
 
-const KINDS: Record<ChainTxKind, { icon: LucideIcon; tone: MarkTone }> = {
-  open: { icon: ArrowDownToLine, tone: 'deposit' },
-  top_up: { icon: CirclePlus, tone: 'deposit' },
-  settle: { icon: Receipt, tone: 'neutral' },
-  settle_and_seal: { icon: FileCheck2, tone: 'neutral' },
-  request_close: { icon: Hourglass, tone: 'neutral' },
-  seal: { icon: LockKeyhole, tone: 'neutral' },
-  distribute: { icon: Wallet, tone: 'payout' },
-  reclaim: { icon: Undo2, tone: 'neutral' },
+const KINDS: Record<ChainTxKind, { icon: Drawing; tone: MarkTone }> = {
+  open: { icon: DepositIcon, tone: 'deposit' },
+  top_up: { icon: TopUpIcon, tone: 'deposit' },
+  settle: { icon: SettledIcon, tone: 'neutral' },
+  settle_and_seal: { icon: SettledIcon, tone: 'neutral' },
+  request_close: { icon: CloseRequestedIcon, tone: 'neutral' },
+  seal: { icon: ClosedIcon, tone: 'neutral' },
+  distribute: { icon: PaidOutIcon, tone: 'payout' },
+  reclaim: { icon: RentReturnedIcon, tone: 'neutral' },
 };
 const ICON_INK: Record<MarkTone, string> = {
   neutral: 'text-dim',
@@ -64,14 +62,7 @@ export function KindTile({
   kind: ChainTxKind;
   size?: 'sm' | 'lg';
 }) {
-  const { icon: Icon, tone } = KINDS[kind];
-  return (
-    <MarkTile
-      icon={<Icon aria-hidden />}
-      tone={tone}
-      {...(size ? { size } : {})}
-    />
-  );
+  return <MarkTile {...KINDS[kind]} {...(size ? { size } : {})} />;
 }
 
 export function KindLabel({
@@ -79,14 +70,14 @@ export function KindLabel({
 }: {
   row: Pick<TxRow, 'kind' | 'label' | 'detail'>;
 }) {
-  const { icon: Icon, tone } = KINDS[row.kind];
+  const { icon, tone } = KINDS[row.kind];
   return (
     <span
       className="inline-flex items-center gap-2 align-top"
       title={row.detail.join(', ') || undefined}
     >
       <Icon
-        aria-hidden
+        icon={icon}
         className={cx('size-[15px] shrink-0', ICON_INK[tone])}
       />
       {row.label}

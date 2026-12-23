@@ -1,6 +1,5 @@
 'use client';
 
-import { RiInformationFill } from '@remixicon/react';
 import type { ReactNode, Ref } from 'react';
 import {
   Label as AriaLabel,
@@ -15,14 +14,12 @@ export interface LabelProps extends AriaLabelProps {
 
   isInvalid?: boolean;
 
-  tooltip?: boolean | string;
   ref?: Ref<HTMLLabelElement>;
 }
 
 export function Label({
   isRequired = false,
   isInvalid: _isInvalid,
-  tooltip,
   className,
   children,
   ...props
@@ -46,12 +43,6 @@ export function Label({
         >
           *
         </span>
-      )}
-      {tooltip && (
-        <RiInformationFill
-          className="size-4 shrink-0 text-foreground-icon-quaternary"
-          aria-hidden
-        />
       )}
     </AriaLabel>
   );
