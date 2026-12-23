@@ -141,6 +141,16 @@ function chargedQuestion(record: Generation) {
     ? cut.questionDigest
     : undefined;
 }
+function unpaidLastPart(record: Generation) {
+  const cut = cutQuestion(record);
+  return (
+    record.state === SESSION_STATES.CLOSED &&
+    !!record.settlement?.transaction &&
+    cut?.pending?.intent.terminal === true &&
+    record.settlement.chargedAtomic ===
+      (cut.accepted?.bill.cumulativeAtomic ?? cut.baseAtomic)
+  );
+}
 function settledQuestion(record: Generation) {
   return record.settlement?.chargedAtomic === record.cumulativeAtomic &&
     record.voucher?.maxClaimableAmount === record.cumulativeAtomic
@@ -192,9 +202,11 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
       ? interrupted.requestId
       : undefined;
   const notCreated = batchOpeningAbsent(record) !== undefined;
+  const unpaid = unpaidLastPart(record);
   const recoverable =
     !notCreated &&
     !partial &&
+    !unpaid &&
     pending.some(
       (request) =>
         request.bill !== null ||
@@ -206,7 +218,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
   const archivedProof =
     record.state === SESSION_STATES.CLOSED &&
     !!record.settlement?.transaction &&
-    record.settlement.chargedAtomic === record.cumulativeAtomic &&
+    (unpaid || record.settlement.chargedAtomic === record.cumulativeAtomic) &&
     !recoverable;
   return {
     ...(renewalLimitReached(record) && {

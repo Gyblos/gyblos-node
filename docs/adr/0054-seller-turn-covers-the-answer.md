@@ -49,7 +49,8 @@ The buyer:
   time ran out. The text of a last part that the seller holds back until it is
   paid cannot be shown. The buyer asks the seller what it has accepted, and if
   that part is not in it, never sends its signature again and closes the channel
-  without paying for the part;
+  without paying for the part. Once the chain proves that close, the buyer owes
+  nothing for the part, and the same seller can open a new channel;
 - hands the same signed deposit over again, every half second, when the seller
   answers busy or closes the connection. It stops when the quote ends and then
   looks for the deposit on chain, as after any lost reply. It never signs a

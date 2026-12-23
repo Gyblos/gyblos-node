@@ -636,7 +636,8 @@ An answer that was cut after part of it was signed ends with the seller's close.
 Once that charge and refund are verified, the channel is a closed channel like
 any other: automatic selection can use any seller, paid or free, and the same
 seller can open a new channel. The interrupted question itself stays refused for
-the same key.
+the same key. The same holds when the last part was signed but never shown nor
+paid; if nothing of that answer was charged, the question can be asked again.
 
 The seller keeps an unaccepted request until the same buyer sends its next one
 on that channel. A buyer can't start another request while it holds a signature

@@ -2,11 +2,15 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
-import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import {
+  inspectBatchPool,
+  inspectBatchSession,
+} from '@gyblos/payments-upto/batch-session';
 import {
   BATCH_METHODS,
   BatchChannelError,
 } from '@gyblos/protocol/batch-channel';
+import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import {
@@ -185,18 +189,17 @@ for (const [name, settle] of [
     'closing one channel',
     async (pool: Pool, seller: string, signal: AbortSignal) => {
       const { settlement } = await pool.closeChannel(seller, signal);
-      return settlement?.chargedAtomic;
+      assert.equal(settlement?.chargedAtomic, '56');
     },
   ],
   [
     'checking a pending payment',
     async (pool: Pool, seller: string) => {
       assert.equal(await pool.unresolved(seller), false);
-      return undefined;
     },
   ],
 ] as const)
-  void test(`${name} does not charge a last part that was signed but never shown`, async (t) => {
+  void test(`${name} does not charge a last part that was signed but never shown, and the seller can open a new channel`, async (t) => {
     const f = await multisellerLoopback(
       null,
       undefined,
@@ -237,10 +240,63 @@ for (const [name, settle] of [
     );
     lost.mock.restore();
     assert.equal(shown, 'aa bb ');
-    const charged = await settle(pool, f.a.terms.sellerNodeId, t.signal);
-    assert.ok(charged === undefined || charged === '56');
+    await settle(pool, f.a.terms.sellerNodeId, t.signal);
     assert.equal(seller.snapshot().cumulativeAtomic, '56');
+    f.a.time(f.a.now() + 1);
+    await assert.rejects(
+      pool.execute(
+        await f.offers[0]!.quote(2),
+        {
+          ...f.offers[0]!.input,
+          messages: [{ role: 'user', content: 'another question' }],
+        },
+        t.signal,
+      ),
+      { code: SESSION_CODES.BINDING },
+    );
+    const row = (await inspectBatchPool(f.paths)).find(
+      (entry) => entry.terms.sellerNodeId === f.a.terms.sellerNodeId,
+    );
+    assert.equal(row?.stored?.snapshot.channelId, '');
+    assert.equal(row.priorSpentAtomic, '56');
   });
+
+void test('a channel closed before the only part of an answer was paid owes nothing for it', async (t) => {
+  const f = await blockProduct({
+    offer: (offers) =>
+      offers.generate(async (input) => {
+        await input.onText?.('x');
+        return {
+          text: 'x',
+          finishReason: ENGINE_DONE_REASONS.STOP,
+          usage: {
+            inputTokens: 2,
+            outputTokens: 1,
+            totalDurationNs: 0,
+            loadDurationNs: 0,
+            inputDurationNs: 0,
+            outputDurationNs: 0,
+          },
+        };
+      }),
+  });
+  t.after(f.close);
+  const refusing = t.mock.method(f.f.seller(), 'acceptBlock', async () => {
+    throw new Error('synthetic lost signature');
+  });
+  await assert.rejects(
+    f.buyer.execute(await f.offers.quote(1), f.offers.input, t.signal),
+  );
+  refusing.mock.restore();
+  await f.buyer.settled();
+  await f.wire.settled();
+  assert.equal((await f.buyer.close()).chargedAtomic, '0');
+  const stored = await inspectBatchSession(f.f.buyerOptions.paths);
+  assert.notEqual(stored?.snapshot.cumulativeAtomic, '0');
+  assert.equal(stored?.archivedProof, true);
+  assert.equal(stored.recoverable, false);
+  assert.equal(stored.interruptedQuestions, undefined);
+});
 
 void test('a part that was signed is shown when the question is cancelled right after', async (t) => {
   const f = await blockProduct();
