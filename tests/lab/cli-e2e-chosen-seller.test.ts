@@ -9,6 +9,7 @@ import {
   cliE2eHost,
 } from '../support/cli-e2e-host';
 import { cliE2eAnySeller, cliE2eListed } from '../support/cli-e2e-listed';
+import { chatRefusal, PINNED_TEXTS } from '../support/cli-e2e-refusals';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const REJECTED = 'PINNED_SELLER_REJECTED';
@@ -90,15 +91,24 @@ void test(
       assert.deepEqual([stopped.error, stopped.neverSent], [REJECTED, true]);
       assert.equal((await buyer.current().stop()).code, 0);
 
+      const refusal = (nodeId: string) => chatRefusal(buyer, nodeId);
+      const offline = await refusal(chosen.role.nodeId);
+      assert.ok(offline.includes(PINNED_TEXTS.offline), offline);
+
       await buyer.start(['--seller', costly.role.nodeId]);
       const above = await buyer.ask('synthetic question above the limits');
       assert.deepEqual([above.error, above.neverSent], [REJECTED, true]);
       assert.equal((await buyer.current().stop()).code, 0);
 
+      const price = await refusal(costly.role.nodeId);
+      assert.ok(price.includes(PINNED_TEXTS.price), price);
+
       await buyer.start(['--seller', 'ab'.repeat(32)]);
       const unknown = await buyer.ask('synthetic question for nobody');
       assert.deepEqual([unknown.error, unknown.neverSent], [REJECTED, true]);
       assert.equal((await buyer.current().stop()).code, 0);
+      const nobody = await refusal('ab'.repeat(32));
+      assert.ok(nobody.includes(PINNED_TEXTS.unknown), nobody);
       assert.deepEqual(
         [other.generations(), chosen.generations(), costly.generations()],
         [others + 1, paid, expensive],

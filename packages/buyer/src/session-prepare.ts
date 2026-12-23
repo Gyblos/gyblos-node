@@ -231,7 +231,12 @@ export function startChannelPreparation(
         outcome: DIAGNOSTIC_OUTCOMES.FAILURE,
         cause: diagnosticCause(error),
       });
-      options.onPreparationFailure?.(preparationRefusal(error));
+      void (options.explainRefusal?.(error) ?? Promise.resolve(error)).then(
+        (explained) => {
+          if (!lifetime.signal.aborted)
+            options.onPreparationFailure?.(preparationRefusal(explained));
+        },
+      );
     });
   };
   const pinned = context.prepared.config.pinnedNodeId;

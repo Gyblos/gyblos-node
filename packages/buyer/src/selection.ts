@@ -52,7 +52,10 @@ export type BuyerControlClient = Pick<
 export type SelectionDecision =
   | { ok: true; winner: WinningQuote }
   | { ok: false; code: typeof BUYER_SELECTION_CODES.NO_OFFER }
-  | Exclude<SellerSelectionResult, { ok: true }>;
+  | (Exclude<SellerSelectionResult, { ok: true }> & { pinned?: KnownSeller });
+type SelectedSellers =
+  | Extract<SellerSelectionResult, { ok: true }>
+  | Exclude<SelectionDecision, { ok: true }>;
 export interface VerifiedSelectionDependencies {
   connect: (seller: StaticControlSeller) => Promise<BuyerControlClient>;
   buyer: string;
@@ -250,7 +253,7 @@ function chooseSellers(
   dependencies: VerifiedSelectionDependencies,
   recalled: Map<string, SignedPublicV2>,
   stale: Set<string>,
-): SellerSelectionResult {
+): SelectedSellers {
   const selected = selectSellers({
     request: config.request,
     sellers: snapshots.filter((item) => item !== undefined),
@@ -264,7 +267,14 @@ function chooseSellers(
         randomInt(BUYER_SELECTION.randomRange) / BUYER_SELECTION.randomRange),
   });
   if (!selected.ok)
-    return unselected(selected, recalled, dependencies, stale, config);
+    return unselected(
+      selected,
+      recalled,
+      dependencies,
+      stale,
+      config,
+      snapshots,
+    );
   return selected;
 }
 function unselected(
@@ -273,7 +283,8 @@ function unselected(
   dependencies: VerifiedSelectionDependencies,
   stale: Set<string>,
   config: BuyerSelectionConfig,
-): Exclude<SellerSelectionResult, { ok: true }> {
+  snapshots: readonly (KnownSeller | undefined)[],
+): Exclude<SelectionDecision, { ok: true }> {
   const selection = config.request.selection;
   if (selected.code === SELLER_SELECTION_CODES.PINNED_REJECTED) {
     const pinned = config.pinnedNodeId;
@@ -282,7 +293,8 @@ function unselected(
       dependencies.snapshots?.drop(pinned);
       stale.add(pinned);
     }
-    return selected;
+    const seen = snapshots.find((item) => item?.catalog.nodeId === pinned);
+    return seen ? { ...selected, pinned: seen } : selected;
   }
   if (selected.code !== SELLER_SELECTION_CODES.NO_CANDIDATES) return selected;
   for (const [nodeId, signed] of recalled)
