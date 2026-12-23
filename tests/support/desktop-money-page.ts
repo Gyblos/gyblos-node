@@ -112,7 +112,7 @@ async function openLong() {
 }
 
 const cases: Record<string, () => Promise<void>> = {
-  ...refundCases(listAgain, () => setActive(false)),
+  ...refundCases(listAgain, (active) => setActive(active)),
   [MONEY_CASE.DEPOSIT]: async () => {
     setBusy(true);
     await sleep(SHORT_TIMER_MS);

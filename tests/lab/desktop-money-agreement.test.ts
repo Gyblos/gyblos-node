@@ -282,6 +282,12 @@ void test('the wait for a refund stops listing channels when the buyer leaves th
   assert.equal(listsAfter, 0);
 });
 
+void test('a refund is not counted twice when the buyer comes back to the chat much later', async () => {
+  const { frames } = await run(MONEY_CASE.REFUND_BACK_LATE);
+  assert.doesNotMatch(frames.join('\n'), /Total USDC 3\.60 /);
+  assert.match(frames.at(-1)!, /Total USDC 2\.80 /);
+});
+
 void test('a top-up equal to an open channel is counted after a while, even with new readings', async () => {
   const { frames, listsAfter } = await run(MONEY_CASE.EQUAL_TOP_UP);
   assert.ok(totals(frames).includes('Checking…'), frames.join('\n'));

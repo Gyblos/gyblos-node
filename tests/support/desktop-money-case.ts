@@ -28,6 +28,7 @@ export const MONEY_CASE = {
   REFUND_WHILE_OPENING: 'refund-while-opening',
   REFUND_SLOW_LIST: 'refund-slow-list',
   REFUND_LEFT_CHAT: 'refund-left-chat',
+  REFUND_BACK_LATE: 'refund-back-late',
   EQUAL_TOP_UP: 'equal-top-up',
   SELLER_UNREAD: 'seller-unread',
   BUYER_STOPPED: 'buyer-stopped',

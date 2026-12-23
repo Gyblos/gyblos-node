@@ -77,7 +77,7 @@ function useUnseenRefund(
       compared && refundUnseen(compared, reading)
         ? reading.balanceAtomic + ' ' + read.channels
         : null;
-  const unseen = doubt !== null && doubt !== waived;
+  const unseen = doubt !== null && (doubt !== waived || !read.agreed);
   const confirmed = reading && read.agreed && !unseen ? reading : compared;
   if (changed) setLastOwner(owner);
   if (confirmed?.since !== last?.since) setLast(confirmed);

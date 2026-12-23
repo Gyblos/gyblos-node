@@ -19,7 +19,7 @@ async function receive(atomic: string) {
 
 export const refundCases = (
   listAgain: () => Promise<void>,
-  leaveChat: () => void,
+  showChat: (active: boolean) => void,
 ): Record<string, () => Promise<void>> => ({
   [MONEY_CASE.UNSEEN_REFUND]: async () => {
     const held = channel(false, '200000');
@@ -71,8 +71,19 @@ export const refundCases = (
     seen.lists = 0;
     await receive('2800000');
     seen.watched = seen.lists;
-    leaveChat();
+    showChat(false);
     await sleep(SETTLE_MS);
+  },
+  [MONEY_CASE.REFUND_BACK_LATE]: async () => {
+    wallet.channels = [channel(false, '200000')];
+    await listAgain();
+    await receive('2800000');
+    showChat(false);
+    await sleep(MONEY_PAGE.OPENING_LIMIT_MS + SETTLE_MS);
+    wallet.channels = [];
+    wallet.listMs = SETTLE_MS / 2;
+    showChat(true);
+    await sleep(2 * SETTLE_MS);
   },
   [MONEY_CASE.EQUAL_TOP_UP]: async () => {
     wallet.channels = [channel(false, '0')];
