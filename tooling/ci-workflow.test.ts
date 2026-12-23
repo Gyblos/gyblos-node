@@ -175,6 +175,15 @@ void test('ci workflow: the static jobs carry no job-level condition, so every t
   }
 });
 
+void test('ci workflow: a push to develop repeats no suite the merge queue ran on that commit', () => {
+  for (const name of ['test', 'lab', 'build', 'windows'])
+    assert.match(
+      jobSteps(name).header,
+      /^ {4}if: .* && needs\.changes\.outputs\.tier != 'post-merge'$/m,
+      `${name} must not run in the post-merge tier`,
+    );
+});
+
 const WINDOWS_CONDITION =
   "needs.changes.outputs.windows == 'true' && needs.changes.outputs.tier != 'post-merge'";
 const WINDOWS_CLI_TESTS = [
