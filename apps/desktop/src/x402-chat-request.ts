@@ -6,7 +6,7 @@ import {
   OFFER_PRICING_KINDS,
 } from '@gyblos/protocol/constants';
 
-import { DesktopBuyerFailure } from './buyer-error';
+import { CreditTurnFailure, DesktopBuyerFailure } from './buyer-error';
 import { CHAT_FAILURE } from './constants';
 import {
   cancelQueuedChat,
@@ -37,6 +37,15 @@ export class DesktopChatRequest extends AbortController {
       'The buyer cancelled the queued question before sending it.',
       true,
     );
+  }
+  async creditFailure(error: unknown) {
+    if (await this.confirmed) return this.unsentFailure();
+    const known =
+      error instanceof DesktopBuyerFailure &&
+      (error.neverSent ||
+        error.code === CHAT_FAILURE.DECLINED ||
+        error.code === CHAT_FAILURE.KEY_REVIEW);
+    return known ? error : new CreditTurnFailure(error);
   }
   async post(
     connection: Awaited<ReturnType<typeof buyerConnection>>,

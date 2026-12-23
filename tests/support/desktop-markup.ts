@@ -20,3 +20,16 @@ export function renderView<Props>(
 ) {
   return renderMarkup(react.createElement(view, props));
 }
+
+export function renderedText<Props>(
+  view: (props: Props) => unknown,
+  props: Props,
+) {
+  return renderView(view, props)
+    .replace(/<[^>]+>/g, '|')
+    .replaceAll('&#x27;', "'")
+    .replaceAll('&quot;', '"')
+    .split('|')
+    .map((part) => part.trim())
+    .filter(Boolean);
+}

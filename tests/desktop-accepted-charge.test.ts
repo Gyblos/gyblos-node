@@ -265,11 +265,14 @@ void test('the chat stops calling a charge unknown once it is recorded', () => {
   assert.equal(chat.getSnapshot(), before);
 });
 
-void test('a charged turn with no text still says that no answer arrived', () => {
+void test('a charged turn with no text says that no answer arrived and what it cost', () => {
   const { chat, answer } = stoppedTurn('');
   chat.recordCharges([record]);
   assert.deepEqual(answer().metrics?.cost, COST);
-  assert.match(shown(answer()), /No answer arrived\./);
+  assert.match(
+    shown(answer()),
+    /No answer arrived, but you were charged 0\.00001 USDC\./,
+  );
 });
 
 void test('a recorded charge leaves completed answers and the saved chat valid', () => {

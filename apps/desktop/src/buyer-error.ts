@@ -74,6 +74,11 @@ export class DesktopBuyerFailure extends Error {
     this.name = 'DesktopBuyerFailure';
   }
 }
+export class CreditTurnFailure extends Error {
+  constructor(override readonly cause: unknown) {
+    super('Answer covered by the welcome credit did not complete');
+  }
+}
 function explanation(code: BuyerCode, reason: unknown, free: boolean) {
   if (code === CHAT_FAILURE.KEY_REVIEW)
     return 'An API key reservation needs review. Desktop and connected tools are paused until its spending status is confirmed.';

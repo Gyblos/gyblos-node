@@ -274,7 +274,11 @@ export class X402Client {
         onDelta,
         listed,
         flags,
-      );
+      ).catch(async (error: unknown) => {
+        throw external.welcomeOnly
+          ? await external.creditFailure(error)
+          : error;
+      });
     }
     validateChoice(listed, connection.policy, current);
     await waitForPaidBuyer(connection, this.request, external.signal);

@@ -130,6 +130,19 @@ html .app.desktop-frame .gy-picker .gy-option .ui-item-title > :not(strong) {
   flex: none;
   white-space: nowrap;
 }
+html
+  .app.desktop-frame
+  .gy-picker
+  .gy-option
+  .ui-item-title
+  > .gy-author:not(strong) {
+  flex: 0 1 auto;
+  min-width: 3rem;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+}
 .gy-option .gy-star {
   color: var(--muted);
   opacity: 0;
