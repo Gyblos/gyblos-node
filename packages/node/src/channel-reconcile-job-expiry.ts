@@ -16,6 +16,7 @@ import {
 } from '@gyblos/runtime/diagnostics';
 
 import type { createPoolAdmissions } from './buyer-pool-admission';
+import { closeCached } from './buyer-pool-return';
 import {
   passTimers,
   startupRows,
@@ -175,9 +176,7 @@ async function reconcileRow(
     if (action !== CHANNEL_ACTIONS.RECOVER || !ports.options.withdrawExpired)
       return false;
     failure = { phase: phases.WITHDRAW, code: codes.WITHDRAW_FAILED };
-    const cached = ports.managers.get(id);
-    ports.managers.delete(id);
-    await cached?.close();
+    await closeCached(ports.managers, id);
     signal.throwIfAborted();
     const recovery = AbortSignal.any([
       signal,

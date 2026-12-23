@@ -22,7 +22,7 @@ import {
 import { buyerQuestionDigest } from './batch-block-buyer';
 import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import { UnsentSellerBusyError } from './buyer-paid-error';
-import { admitRetiredLegacy } from './buyer-pool-return';
+import { admitRetiredLegacy, closeCached } from './buyer-pool-return';
 import { checkWalletBalance, walletRefusal } from './buyer-wallet-check';
 import { createExpiries } from './channel-reconcile-job-checks';
 import { preparedOutcome, type SellerPreparation } from './opening-preparation';
@@ -279,9 +279,7 @@ export async function sellerRow(
   );
   if (row) return row;
   await admitRetiredLegacy(quote, pool);
-  const cached = state.managers.get(nodeId);
-  state.managers.delete(nodeId);
-  await cached?.close();
+  await closeCached(state.managers, nodeId);
 }
 export async function countedPool(
   options: { policy: Pick<BuyerSessionPolicy, 'maxChannels'> },
