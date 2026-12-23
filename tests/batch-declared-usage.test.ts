@@ -16,7 +16,7 @@ import {
   FREE_METERING,
 } from '@gyblos/node/constants';
 import type { BuyerReceiptEvidence } from '@gyblos/node/receipts';
-import { BATCH_CHANNEL, batchFail } from '@gyblos/protocol/batch-channel';
+import { BATCH_CHANNEL, BATCH_METHODS, batchFail } from '@gyblos/protocol/batch-channel';
 import {
   CONTROL_METERING_MODES,
   ENGINE_KINDS,
@@ -390,4 +390,46 @@ void test('an overbilled callback that throws leaves the approval and the bill u
     f.f.buyer.snapshot().cumulativeAtomic,
     String(chargeV2({ input: 7, output: 300 }, PRICES)),
   );
+});
+
+void test('a declared input count above the byte ceiling is refused and the seller is reported as overbilled', async (t) => {
+  const overbilled: string[] = [];
+  const f = await blockProduct({
+    offer: declaredSeller(4),
+    declared: true,
+    onOverbilled: (nodeId) => overbilled.push(nodeId),
+  });
+  t.after(f.close);
+  const ceiling = 'synthetic input'.length + FREE_METERING.declaredTemplateTokens;
+  const inflated = ceiling + 1;
+  const original = f.service.exchange.bind(f.service);
+  t.mock.method(
+    f.service,
+    'exchange',
+    async (...args: Parameters<typeof original>) => {
+      const reply = await original(...args);
+      if (args[0].method === BATCH_METHODS.EXECUTE) {
+        const row = reply as { value?: { usage?: { inputTokens?: number } } };
+        if (row.value?.usage && typeof row.value.usage.inputTokens === 'number')
+          row.value.usage.inputTokens = inflated;
+      }
+      return reply;
+    },
+  );
+  await assert.rejects(
+    f.buyer.execute(await f.offers.quote(1, DECLARED), input(f.offers)),
+  );
+  assert.deepEqual(overbilled, ['34'.repeat(32)]);
+});
+
+void test('a declared input count within the byte ceiling is approved without an overbilled report', async (t) => {
+  const overbilled: string[] = [];
+  const f = await blockProduct({
+    offer: declaredSeller(4),
+    declared: true,
+    onOverbilled: (nodeId) => overbilled.push(nodeId),
+  });
+  t.after(f.close);
+  await f.buyer.execute(await f.offers.quote(1, DECLARED), input(f.offers));
+  assert.deepEqual(overbilled, []);
 });

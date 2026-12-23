@@ -65,6 +65,7 @@ import { BUYER_OVERBILLED_DIAGNOSTICS } from './constants';
 import {
   declaredCharge,
   declaredInflated,
+  declaredInputAboveCeiling,
   verifyDeclaredUsage,
 } from './declared-usage';
 import { bounded } from './operation';
@@ -105,16 +106,17 @@ function verifiedCharge<Remote extends BatchDestination>(
   result: FreeExecutionResult,
 ) {
   let usage;
+  const declared = quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED;
   try {
-    usage =
-      quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED
-        ? verifyDeclaredUsage(input, result)
-        : verifyInferenceUsage(input, result, context.options.meter);
+    usage = declared
+      ? verifyDeclaredUsage(input, result)
+      : verifyInferenceUsage(input, result, context.options.meter);
   } catch {
+    if (declared && declaredInputAboveCeiling(input, result))
+      reportOverbilled(context);
     return batchFail(SESSION_CODES.UNVERIFIED);
   }
   const { inputTokens, outputTokens } = usage;
-  const declared = quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED;
   if (declared && declaredInflated(usage, result)) reportOverbilled(context);
   if (outputTokens && declared) return declaredCharge(usage, quote.offer);
   return outputTokens

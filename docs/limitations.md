@@ -161,9 +161,10 @@ For seller fees and channel closure, see
   is recounted. Other models bill the provider's declared usage, which the buyer
   bounds by bytes and does not verify per seller. Declared input may not exceed
   the UTF-8 bytes of the prompt and tool definitions plus 64 tokens per message.
-  A larger count is refused and not paid, but the seller is not stopped yet;
-  stopping it is a follow-up. The stop compares output only, so input never
-  stops a seller. The Gyblos seller cuts its own declared input to that ceiling,
+  A larger count is refused and not paid, and the seller is reported as
+  overbilled before the refusal, so later paid requests stop routing to it. An
+  input count within the ceiling never stops a seller by itself; the estimate
+  stop compares output only. The Gyblos seller cuts its own declared input to that ceiling,
   so an honest seller whose provider template adds more than 64 tokens per
   message is billed at the ceiling. Declared output above twice Gyblos's own
   estimate of the answer (one token per four UTF-8 bytes, plus 64 tokens per
