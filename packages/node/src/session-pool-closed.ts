@@ -13,13 +13,16 @@ import {
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
 import { endedChannel } from './buyer-pool-return';
+import { bounded } from './operation';
 import { catalog, manager, type PoolState } from './session-pool-state';
 
 async function sellerEntry<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   nodeId: string,
+  signal: AbortSignal,
 ) {
-  return (await (await catalog(state)).list()).find(
+  const pool = await bounded(catalog(state), signal);
+  return (await bounded(pool.list(), signal)).find(
     (entry) => entry.terms.sellerNodeId === nodeId,
   );
 }
@@ -29,7 +32,7 @@ async function closeCredited<Remote extends BatchDestination>(
   { offer }: SignedOfferV2,
   signal: AbortSignal,
 ) {
-  const entry = await sellerEntry(state, offer.nodeId);
+  const entry = await sellerEntry(state, offer.nodeId, signal);
   if (!entry?.stored) return false;
   const settled = await openingProgress(
     openingSink(state.options.onOpeningProgress, offer.requestId),
@@ -53,7 +56,7 @@ export async function finishPreviousClose<Remote extends BatchDestination>(
   signal: AbortSignal,
 ) {
   const { nodeId } = quote.offer;
-  const entry = await sellerEntry(state, nodeId);
+  const entry = await sellerEntry(state, nodeId, signal);
   if (
     !endedChannel(entry, state.options.now()) ||
     state.options.retired?.(entry?.stored?.snapshot.channelId ?? '')
