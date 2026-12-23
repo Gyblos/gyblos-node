@@ -76,7 +76,6 @@ const isUnsentChannelError = (error: unknown) =>
   error instanceof UnsentOpeningError ||
   error instanceof UnsentSessionPreflightError ||
   error instanceof UnsentSellerChoiceError ||
-  error instanceof UnsentChannelRequestError ||
   error instanceof UnsentChannelPeerError;
 
 export function unaffordableSessionQuote(
@@ -195,6 +194,8 @@ export function classifyPaidError(
         'The seller did not accept a long request (more than 128 output tokens or 64 KiB of input). It may run an older Gyblos version that must be updated, have long requests turned off, or require paying in parts on a channel opened without them. Ask for 128 output tokens or fewer with a shorter input, or use another seller.',
     };
   if (error instanceof UnsentOpeningError) return unsentOpeningView(error);
+  if (error instanceof UnsentChannelRequestError)
+    return unavailable(error.code, !dispatch?.asked);
   if (isUnsentChannelError(error)) return unavailable(error.code, true);
   if (error instanceof DeclinedChannelRequest)
     return unavailable(error.code, false);
