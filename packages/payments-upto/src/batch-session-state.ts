@@ -124,12 +124,16 @@ export function renewalLimitReached(record: BatchRecord) {
   );
 }
 type Generation = BatchRecord | NonNullable<BatchRecord['history']>[number];
-function cutQuestion(record: Generation) {
+function unfinishedParts(record: Generation) {
   const pending = Object.values(record.requests).filter(
     (request) => !request.accepted,
   );
-  if (pending.length !== 1) return undefined;
-  const progress = record.blocks?.[pending[0]!.requestId];
+  return pending.length === 1
+    ? record.blocks?.[pending[0]!.requestId]
+    : undefined;
+}
+function cutQuestion(record: Generation) {
+  const progress = unfinishedParts(record);
   return progress && blockCharge(progress) > 0n ? progress : undefined;
 }
 function chargedQuestion(record: Generation) {
@@ -141,14 +145,17 @@ function chargedQuestion(record: Generation) {
     ? cut.questionDigest
     : undefined;
 }
-function unpaidLastPart(record: Generation) {
-  const cut = cutQuestion(record);
+function owesNoPart(record: Generation) {
+  const parts = unfinishedParts(record);
+  const part = parts?.pending;
   return (
     record.state === SESSION_STATES.CLOSED &&
     !!record.settlement?.transaction &&
-    cut?.pending?.intent.terminal === true &&
+    parts?.questionDigest !== undefined &&
+    !!part &&
+    (part.intent.terminal || part.voucher === null) &&
     record.settlement.chargedAtomic ===
-      (cut.accepted?.bill.cumulativeAtomic ?? cut.baseAtomic)
+      (parts.accepted?.bill.cumulativeAtomic ?? parts.baseAtomic)
   );
 }
 function settledQuestion(record: Generation) {
@@ -202,11 +209,11 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
       ? interrupted.requestId
       : undefined;
   const notCreated = batchOpeningAbsent(record) !== undefined;
-  const unpaid = unpaidLastPart(record);
+  const nothingOwed = owesNoPart(record);
   const recoverable =
     !notCreated &&
     !partial &&
-    !unpaid &&
+    !nothingOwed &&
     pending.some(
       (request) =>
         request.bill !== null ||
@@ -218,7 +225,8 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
   const archivedProof =
     record.state === SESSION_STATES.CLOSED &&
     !!record.settlement?.transaction &&
-    (unpaid || record.settlement.chargedAtomic === record.cumulativeAtomic) &&
+    (nothingOwed ||
+      record.settlement.chargedAtomic === record.cumulativeAtomic) &&
     !recoverable;
   return {
     ...(renewalLimitReached(record) && {
@@ -257,6 +265,16 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
       pending.length > 0,
     recoverable,
   };
+}
+
+export function batchSessionSpent({
+  terms,
+  snapshot,
+  settlementRefundAtomic,
+}: BatchStoredSession) {
+  return settlementRefundAtomic === undefined
+    ? snapshot.cumulativeAtomic
+    : String(BigInt(terms.depositAtomic) - BigInt(settlementRefundAtomic));
 }
 
 export function priorBatchSpent(record: BatchRecord): bigint {

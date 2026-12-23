@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
+import { listBuyerChannels } from '@gyblos/node/buyer-channels';
+import { buyerRecoveryChannels } from '@gyblos/node/buyer-recovery-channels';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import {
   inspectBatchPool,
@@ -19,7 +22,9 @@ import {
   configureBlockEngine,
 } from './support/batch-block-product';
 import { batchPrepareFixture } from './support/batch-prepare';
+import { sessionRig } from './support/batch-session';
 import { multisellerLoopback } from './support/multiseller-session';
+import { blockIntent } from './support/session-block-intent';
 
 type Pool = ReturnType<typeof createBuyerSessionPool>;
 const ANSWER = 'ok!';
@@ -242,6 +247,15 @@ for (const [name, settle] of [
     assert.equal(shown, 'aa bb ');
     await settle(pool, f.a.terms.sellerNodeId, t.signal);
     assert.equal(seller.snapshot().cumulativeAtomic, '56');
+    const home = { GYBLOS_HOME: join(f.a.root, 'multi') };
+    const [listed] = await listBuyerChannels(home, f.a.now());
+    assert.equal(listed?.usedAtomic, '56');
+    assert.equal(
+      BigInt(listed.usedAtomic) + BigInt(listed.returnsAtomic ?? '0'),
+      BigInt(listed.depositAtomic),
+    );
+    const [recovery] = await buyerRecoveryChannels(home);
+    assert.equal(recovery?.spentAtomic, '56');
     f.a.time(f.a.now() + 1);
     await assert.rejects(
       pool.execute(
@@ -328,3 +342,27 @@ void test('a part that was signed is shown when the question is cancelled right 
   assert.equal((await f.buyer.close()).chargedAtomic, '32');
   assert.equal(shown, 'aa ');
 });
+
+for (const terminal of [true, false])
+  void test(`a channel closed before a saved part was signed owes nothing for it (last part: ${terminal})`, async (t) => {
+    const f = await sessionRig();
+    t.after(f.dispose);
+    await f.open();
+    const request = f.request(1);
+    await f.buyer.beginBlocks(request, 'ab'.repeat(32));
+    await f.seller().reserveBlocks(request, f.terms.buyerNodeId);
+    const part = blockIntent(request, 0, '10', terminal);
+    await f.seller().checkpoint(part);
+    let checks = 0;
+    await assert.rejects(
+      f.buyer.approveBlock(part, '10', () => {
+        if (++checks === 2) throw new Error('synthetic end of time');
+      }),
+    );
+    await f.seller().close();
+    await f.buyer.reconcile((id) => f.observeAt(f.sellerOptions.paths, id));
+    const stored = await inspectBatchSession(f.buyerOptions.paths);
+    assert.equal(stored?.snapshot.cumulativeAtomic, '0');
+    assert.equal(stored.archivedProof, true);
+    assert.equal(stored.recoverable, false);
+  });
