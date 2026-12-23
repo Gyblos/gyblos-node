@@ -1397,7 +1397,7 @@
   "tests/identity-resolve.test.ts": 8,
   "tests/identity-role-home.test.ts": 2,
   "tests/identity-rpc-http.test.ts": 2,
-  "tests/identity-rpc-transport.test.ts": 4,
+  "tests/identity-rpc-transport.test.ts": 2,
   "tests/identity-state-admission.test.ts": 1,
   "tests/identity-state.test.ts": 1,
   "tests/identity-trust-policy.test.ts": 2,
