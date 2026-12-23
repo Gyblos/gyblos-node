@@ -37,6 +37,7 @@ export {
 export {
   openingFundsRequirement,
   rpcOpeningFunds,
+  selfFundedOpeningFunds,
 } from './batch-opening-funds';
 export {
   recoverBatchBuyer,

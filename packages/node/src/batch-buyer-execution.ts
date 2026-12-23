@@ -45,7 +45,6 @@ import {
 import {
   RefusedChannelPreparation,
   rejectRefusedQuestion,
-  remotePreparationBusy,
   UnsentChannelRequestError,
   UnsentLongRequestError,
 } from './buyer-channel-prepare';
@@ -57,6 +56,7 @@ import {
   UnsentOpeningError,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
+import { remoteBusy } from './buyer-paid-error';
 import { BUYER_OVERBILLED_DIAGNOSTICS } from './constants';
 import {
   declaredCharge,
@@ -162,11 +162,11 @@ export async function verifyPreparation<Remote extends BatchDestination>(
   } catch (error) {
     rejectRefusedQuestion(terms.sellerNodeId, error, signal, extended);
     if (
-      remotePreparationBusy(error) &&
+      remoteBusy(error) &&
       !options.buyer.snapshot().channelId &&
       !options.buyer.openingRecovery?.pending()
     )
-      throw new RefusedChannelPreparation(error.code, true);
+      throw new RefusedChannelPreparation(batchError(error).code, true);
     throw error;
   }
 }

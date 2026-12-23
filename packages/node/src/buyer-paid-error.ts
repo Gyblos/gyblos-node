@@ -1,6 +1,8 @@
 // The paid buyer's static refusals, raised before any payment.
 import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
 import { batchError } from '@gyblos/protocol/batch-channel';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { BatchClientError } from '@gyblos/transport-iroh/batch-client';
 
 import { PAID_BUYER_CODES, type PaidBuyerCode } from './constants';
@@ -29,6 +31,14 @@ export class InsufficientWalletBalanceError extends Error {
   }
 }
 
+export function remoteBusy(error: unknown): boolean {
+  return (
+    error instanceof BatchClientError &&
+    error.remote &&
+    (error.code === SESSION_CODES.BUSY ||
+      error.code === PAID_EXECUTION_CODES.BUSY)
+  );
+}
 export class PaidUndeliveredError extends BatchClientError {
   constructor(
     failure: unknown,

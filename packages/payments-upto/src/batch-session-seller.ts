@@ -234,7 +234,7 @@ async function sendOpening(
     );
   const funds =
     options.openingFunds &&
-    waitBatch(options.openingFunds(), options.operationMs);
+    waitBatch(options.openingFunds(lease.ended), options.operationMs);
   void funds?.catch(() => undefined);
   try {
     const observed = lease.depositProven(

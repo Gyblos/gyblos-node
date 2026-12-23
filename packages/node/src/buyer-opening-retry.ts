@@ -14,6 +14,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import type { OpeningProgress } from './batch-buyer-types';
+import { remoteBusy } from './buyer-paid-error';
 import { OPENING_PROGRESS_PHASES } from './constants';
 import { bounded } from './operation';
 
@@ -79,6 +80,22 @@ function refusedForFunds<T>(send: () => Promise<T>): () => Promise<T> {
     }
   };
 }
+function handOver<T>(
+  send: () => Promise<T>,
+  signal: AbortSignal,
+): () => Promise<T> {
+  return async () => {
+    for (;;)
+      try {
+        return await send();
+      } catch (error) {
+        if (!remoteBusy(error)) throw error;
+        await delay(BATCH_SESSION_DEFAULTS.openingResendMs, undefined, {
+          signal,
+        });
+      }
+  };
+}
 export function openingProgress(
   onProgress?: (progress: OpeningPhaseProgress) => void,
 ) {
@@ -129,7 +146,8 @@ export async function recoverBuyerOpening<T>(
     const awaitingFirstCharge = buyer.snapshot().cumulativeAtomic === '0';
     const knownOpen = buyer.snapshot().state === SESSION_STATES.OPEN;
     const open = refusedForFunds(await prepare());
-    const send = awaitingFirstCharge ? () => progress.during(open) : open;
+    const handed = knownOpen ? open : handOver(open, signal);
+    const send = awaitingFirstCharge ? () => progress.during(handed) : handed;
     if (!evidence) return { value: await send() };
     if (await evidence.claim()) {
       try {
@@ -142,6 +160,7 @@ export async function recoverBuyerOpening<T>(
           await evidence.refused().catch(() => undefined);
           throw error;
         }
+        if (knownOpen && remoteBusy(error)) throw error;
         if (knownOpen && batchError(error).code === SESSION_CODES.CLOSED)
           throw new UnsentSessionPreflightError(SESSION_CODES.CLOSED);
         signal.throwIfAborted();
@@ -170,7 +189,7 @@ export async function recoverBuyerOpening<T>(
       await bounded(verify(verifying), verifying);
       return await permit(first.replay);
     } catch (error) {
-      if (error instanceof UnsentOpeningError) throw error;
+      if (error instanceof UnsentOpeningError || remoteBusy(error)) throw error;
     }
   }
   throw (

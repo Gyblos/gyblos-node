@@ -48,7 +48,7 @@ import {
   stoppedResult,
 } from './stopped-generation';
 
-export function batchLiveOffer(
+export function batchListedOffer(
   offer: InferenceOfferV2,
   offers: readonly LiveSellerOffer[],
   now: number,
@@ -71,6 +71,14 @@ export function batchLiveOffer(
     !live.offer.reasoning.includes(offer.reasoning)
   )
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
+  return live;
+}
+export function batchLiveOffer(
+  offer: InferenceOfferV2,
+  offers: readonly LiveSellerOffer[],
+  now: number,
+) {
+  const live = batchListedOffer(offer, offers, now);
   const readiness = live.readiness();
   if (readiness.busy) return batchFail(PAID_EXECUTION_CODES.BUSY);
   if (readiness.observedAt > now || readiness.validUntil <= now)

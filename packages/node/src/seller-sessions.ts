@@ -25,7 +25,7 @@ import type {
 } from '@gyblos/transport-iroh/batch-server';
 
 import { isBlockSeller } from './batch-block-ports';
-import { batchLiveOffer } from './batch-generation';
+import { batchListedOffer, batchLiveOffer } from './batch-generation';
 import { createSellerBatchSession } from './batch-seller';
 import { SELLER_CHANNEL_DIAGNOSTICS } from './constants';
 import {
@@ -57,6 +57,7 @@ export interface SellerSessionOptions {
 }
 export interface SellerSessionHost {
   ownsSession?: () => boolean;
+  channelOpen?: () => boolean;
   chargedAtomic?: () => string | undefined;
   service: BatchChannelService;
   close(): Promise<void>;
@@ -142,6 +143,19 @@ async function refuseBusyOrRebind(
   await state.current!.session.dispose();
   state.current = undefined;
 }
+function requireOffer(
+  options: SellerSessionOptions,
+  request: BatchChannelRequest,
+  offer: Awaited<ReturnType<typeof verifyBatchQuote>>,
+  blockMode: boolean,
+) {
+  const listed =
+    request.method === BATCH_METHODS.OPEN ? batchListedOffer : batchLiveOffer;
+  const live = listed(offer, options.offers(), options.now());
+  if (blockMode && !live.meter.stablePrefix)
+    return batchFail(SESSION_CODES.UNAVAILABLE);
+  requireBlocksForLongRequest(request, live, blockMode);
+}
 async function operation(
   options: SellerSessionOptions,
   state: { current?: Binding },
@@ -178,11 +192,8 @@ async function operation(
       options.now(),
     );
     signal.throwIfAborted();
-    const live = batchLiveOffer(offer, options.offers(), options.now());
-    if (blockMode && !live.meter.stablePrefix)
-      return batchFail(SESSION_CODES.UNAVAILABLE);
-    requireBlocksForLongRequest(request, live, Boolean(blockMode));
     const opening = request.method === BATCH_METHODS.OPEN;
+    requireOffer(options, request, offer, Boolean(blockMode));
     await refuseBusyOrRebind(state, replacing, opening);
     const check = () => {
       signal.throwIfAborted();
@@ -266,6 +277,13 @@ export async function startSellerSessions(
         return state.current?.session.snapshot().cumulativeAtomic;
       } catch {
         return undefined;
+      }
+    },
+    channelOpen: () => {
+      try {
+        return state.current?.session.snapshot().state === SESSION_STATES.OPEN;
+      } catch {
+        return false;
       }
     },
     ownsSession: () => {

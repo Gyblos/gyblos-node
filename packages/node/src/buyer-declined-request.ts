@@ -1,3 +1,6 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
   BATCH_METHODS,
   BatchChannelError,
@@ -16,7 +19,7 @@ import {
 
 import { closeBatchChannel } from './batch-buyer-close';
 import type { BuyerBatchContext } from './batch-buyer-types';
-import { UnsentSellerBusyError } from './buyer-paid-error';
+import { remoteBusy, UnsentSellerBusyError } from './buyer-paid-error';
 
 type DeclinedCode =
   typeof SESSION_CODES.REQUEST_DECLINED | typeof PAID_EXECUTION_CODES.ENGINE;
@@ -47,6 +50,21 @@ function refusedAgain(buyer: SessionBuyer, held: boolean) {
   else emptyRefusals.set(buyer, refusal);
   return again;
 }
+async function provenSnapshot<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  channelId: string,
+  signal: AbortSignal,
+) {
+  for (;;)
+    try {
+      return await context.rpc(BATCH_METHODS.SNAPSHOT, { channelId }, signal);
+    } catch (error) {
+      if (!remoteBusy(error)) throw error;
+      await delay(BATCH_SESSION_DEFAULTS.openingResendMs, undefined, {
+        signal,
+      });
+    }
+}
 export async function verifyDecline<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   request: SessionRequest,
@@ -58,7 +76,8 @@ export async function verifyDecline<Remote extends BatchDestination>(
   const { channelId } = buyer.snapshot();
   const refused =
     failure instanceof BatchClientError && failure.remote && failure.sent;
-  const busy = refused && failure.code === SESSION_CODES.BUSY;
+  const busy = refused && remoteBusy(failure);
+  const ownChannel = busy && failure.code === SESSION_CODES.BUSY;
   if (
     !refused ||
     (busy ? shown : !declinedCode(failure.code)) ||
@@ -66,21 +85,20 @@ export async function verifyDecline<Remote extends BatchDestination>(
   )
     throw failure;
   try {
-    const result = await context.rpc(
-      BATCH_METHODS.SNAPSHOT,
-      { channelId },
-      signal,
-    );
+    const result = await provenSnapshot(context, channelId, signal);
     if (
       !('snapshot' in result) ||
       result.snapshot.state !== SESSION_STATES.OPEN ||
       result.snapshot.channelId !== channelId ||
-      (!busy && result.snapshot.reservedAtomic !== '0') ||
+      (!ownChannel && result.snapshot.reservedAtomic !== '0') ||
       result.snapshot.cumulativeAtomic !== buyer.snapshot().cumulativeAtomic
     )
       throw failure;
     await buyer.releaseDeclined(channelId, request);
-    if (busy && refusedAgain(buyer, result.snapshot.reservedAtomic !== '0'))
+    if (
+      ownChannel &&
+      refusedAgain(buyer, result.snapshot.reservedAtomic !== '0')
+    )
       await closeBatchChannel(context, signal);
   } catch {
     throw failure;
