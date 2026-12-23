@@ -28,6 +28,7 @@ import {
   type StartChannelWork,
 } from './buyer-channel-prepare';
 import { UnopenedQuoteError } from './buyer-opening-retry';
+import { remoteBusy } from './buyer-paid-error';
 import { UnsentSellerBusyError } from './buyer-routing';
 import type { Current, State } from './buyer-session';
 import {
@@ -197,7 +198,8 @@ export async function prepareRenewal<Remote extends BatchDestination>(
         switching,
       }),
     );
-  if (!retired) await settlePrevious(snapshot, opened, signal, start);
+  if (!retired)
+    await settlePrevious(snapshot, opened, signal, start, switching);
   const terms = replacement();
   signal.throwIfAborted();
   await disconnectChannel(opened);
@@ -214,12 +216,22 @@ async function settlePrevious<Remote extends BatchDestination>(
   opened: Current<Remote>,
   signal: AbortSignal,
   start: StartChannelWork,
+  switching: boolean,
 ) {
-  if (!snapshot.channelId) return undefined;
-  return (
-    (await opened.host.reconcile(signal)) ??
-    start(() => opened.host.close(signal))
-  );
+  if (!snapshot.channelId) return;
+  try {
+    if (await opened.host.reconcile(signal)) return;
+    await start(() => opened.host.close(signal));
+  } catch (cause) {
+    if (
+      switching ||
+      signal.aborted ||
+      !(cause instanceof BatchChannelError) ||
+      remoteBusy(cause)
+    )
+      throw cause;
+    throw new UnsentChannelRequestError(opened.terms.sellerNodeId, cause);
+  }
 }
 
 async function checkReplacementLimits<Remote extends BatchDestination>(
