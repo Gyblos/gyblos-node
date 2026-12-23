@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { cliE2eSendGate } from '../support/cli-e2e-clock';
-import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
-import { observeRenewedCatalog } from '../support/cli-e2e-discovery';
+import { CLI_E2E } from '../support/cli-e2e-constants';
 import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
@@ -24,7 +24,7 @@ const SMALL = { deposit: SMALL_DEPOSIT, maxAtomic: 9000n };
 const WIDE = { deposit: 2n * SMALL_DEPOSIT, maxAtomic: 5000n };
 const RENEWAL_BUDGET = '100000';
 const ASK = { whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK } as const;
-const CATALOG_MS = '60000';
+const HOLD_MS = 9_000;
 
 type Buyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
 type Seller = Awaited<ReturnType<CliE2eHost['seller']>>;
@@ -95,7 +95,6 @@ void test(
       const kept = await channelOf(buyer, second);
 
       assert.equal((await first.current().stop()).code, 0);
-      first.env[CLI_E2E_ENV.catalogMs] = CATALOG_MS;
       await first.start();
       await cliE2eListed(host, first);
       const sent = host.chain.sent().length;
@@ -108,7 +107,7 @@ void test(
         gate.arrived,
         renewing.then((reply) => assert.fail(JSON.stringify(reply))),
       ]);
-      await observeRenewedCatalog(host, buyer, first);
+      await delay(HOLD_MS);
       gate.release();
       const renewed = await renewing;
       assert.equal(renewed.execution, 'paid', JSON.stringify(renewed));

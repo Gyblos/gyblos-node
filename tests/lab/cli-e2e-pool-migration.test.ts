@@ -235,6 +235,7 @@ void test(
       });
       assert.equal(seller.generations(), generations);
       assert.equal((await buyer.current().stop()).code, 0);
+      await delay(CLI_E2E_FINALITY_MS);
       assert.equal(await buyer.balance(), funded - DEPOSIT);
 
       let steps = 0;
