@@ -2,6 +2,7 @@ import { DiscoveryError, publishRecord } from '@gyblos/discovery-http';
 import { createDiscoveryIndex } from '@gyblos/discovery-index/app';
 import { PUBLISH_MODES } from '@gyblos/discovery-index/constants';
 import { createMemoryStorage } from '@gyblos/discovery-index/storage';
+import { SELLER_PUBLIC_RECORDS } from '@gyblos/node/constants';
 import { createSellerPublisher } from '@gyblos/node/publisher';
 
 import { allLimiters } from './discovery-index-fixture';
@@ -10,13 +11,14 @@ import { sellerPublicationFixture } from './seller-publication';
 const ORIGIN = 'https://index.example';
 const TICK_SECONDS = 10;
 const ANSWER_SECONDS = 3;
+const OBSERVATION_SECONDS = 130;
 
 export async function publicationMinutes(
   busyTurns: readonly boolean[],
   minutes: number,
 ) {
   const run = await sellerPublicationFixture(undefined, {
-    catalogMs: 600_000,
+    ...SELLER_PUBLIC_RECORDS,
     readiness: true,
   });
   const { nodeId } = run.catalog;
@@ -49,7 +51,12 @@ export async function publicationMinutes(
   const at = (second: number, busy: boolean) => {
     const now = start + second * 1000;
     run.setNow(now);
-    run.setReadiness({ busy, observedAt: now, validUntil: now + 700_000 });
+    run.setReadiness({
+      busy,
+      generation: 1 + Math.floor(second / OBSERVATION_SECONDS),
+      observedAt: now,
+      validUntil: now + 240_000,
+    });
   };
   const listed = async () => {
     const sellers = await storage.list({
@@ -62,6 +69,7 @@ export async function publicationMinutes(
   };
   let free = 0;
   let visible = 0;
+  let listedWhileBusy = 0;
   try {
     at(0, false);
     publisher.start();
@@ -74,7 +82,9 @@ export async function publicationMinutes(
       const busy =
         busyTurn && (phase === TICK_SECONDS - 1 || phase < ANSWER_SECONDS);
       at(second, busy);
+      if (!busy && phase === 0) await run.records.refresh();
       if (phase === 0) await publisher.tick();
+      if (busy && phase === 0 && (await listed())) listedWhileBusy++;
       if (busyTurn && phase === ANSWER_SECONDS) {
         await run.records.refresh();
         await publisher.resume();
@@ -83,7 +93,7 @@ export async function publicationMinutes(
       free++;
       if (await listed()) visible++;
     }
-    return { refused, free, visible };
+    return { refused, free, visible, listedWhileBusy };
   } finally {
     await publisher.stop();
     await run.close();

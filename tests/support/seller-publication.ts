@@ -11,7 +11,7 @@ import { controlFixture } from './control-fixture';
 
 export async function sellerPublicationFixture(
   identity?: { nodeId: string; signer: Signer },
-  { catalogMs = 6000, readiness = false } = {},
+  { catalogMs = 6000, renewBeforeMs = 2000, readiness = false } = {},
 ) {
   const source = await controlFixture();
   if (identity) {
@@ -35,7 +35,7 @@ export async function sellerPublicationFixture(
     validUntil: () => source.context.readiness().validUntil,
     ...(readiness ? { readiness: () => source.context.readiness() } : {}),
     catalogMs,
-    renewBeforeMs: 2000,
+    renewBeforeMs,
   });
   return {
     ...source,
