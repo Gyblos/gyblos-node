@@ -12,6 +12,7 @@ export const CONTROL_CUTS = {
   HALFWAY: 'half of the answer has arrived',
   LATE: 'the seller takes long to answer',
   SILENT: 'the seller never answers',
+  INVALID: 'the seller answers with something that is not an answer',
 } as const;
 export type ControlCut = (typeof CONTROL_CUTS)[keyof typeof CONTROL_CUTS];
 export const CONTROL_CUT_LATE_MS = 700;
@@ -74,6 +75,7 @@ function cutConnection(
       CONTROL_CUTS.HALFWAY,
       CONTROL_CUTS.LATE,
       CONTROL_CUTS.SILENT,
+      CONTROL_CUTS.INVALID,
     );
     return cut ? cutAnswer(connection, stream, cut) : stream;
   };
@@ -88,6 +90,11 @@ function cutAnswer(
     recv,
     send: {
       writeAll: async (bytes: number[]) => {
+        if (cut === CONTROL_CUTS.INVALID)
+          return send.writeAll([
+            ...bytes.slice(0, 4),
+            ...bytes.slice(4).fill(0),
+          ]);
         if (cut === CONTROL_CUTS.SILENT) await connection.closed();
         if (cut === CONTROL_CUTS.LATE) await delay(CONTROL_CUT_LATE_MS);
         if (cut === CONTROL_CUTS.HALFWAY) {

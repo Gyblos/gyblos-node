@@ -177,6 +177,44 @@ void test(
 );
 
 void test(
+  'a complete answer that is not valid is not asked again',
+  NATIVE,
+  () =>
+    cutRun(async (run) => {
+      const before = await arm(run, CONTROL_CUTS.INVALID, 1);
+      await assert.rejects(
+        within(ASK[CONTROL_METHODS.OFFER](run)),
+        ControlError,
+      );
+      assert.deepEqual(run.cuts, []);
+      assert.equal(run.seen().questions, before.questions + 1);
+    }),
+);
+
+void test(
+  'a cancelled question leaves nothing that keeps the next connection open',
+  NATIVE,
+  () =>
+    cutRun(async (run) => {
+      await run.client.close();
+      const cancelled = transportTo(run);
+      run.cuts.push(CONTROL_CUTS.SILENT);
+      await assert.rejects(
+        within(cancelled.exchange(run.request, AbortSignal.timeout(100))),
+        { code: CONTROL_CODES.CANCELLED },
+      );
+      await cancelled.close();
+      await cancelled.settled();
+      const next = transportTo(run);
+      await within(next.exchange(run.request));
+      const connection = run.dialed().at(-1)!;
+      assert.equal(connection.closeReason(), null);
+      await next.close();
+      assert.notEqual(connection.closeReason(), null);
+    }),
+);
+
+void test(
   'a promo code whose first answer was lost still gives its discount, and is used once',
   NATIVE,
   () =>

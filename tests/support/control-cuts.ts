@@ -25,6 +25,7 @@ export async function cutControlFixture() {
   return Object.assign(run, {
     cuts,
     seen: () => ({ connections: seen.connections, questions: seen.questions }),
+    dialed: () => [...dialed],
     async hangUp() {
       for (const connection of seen.open) connection.close(0n, []);
       await within(Promise.all([...dialed].map((one) => one.closed())));
