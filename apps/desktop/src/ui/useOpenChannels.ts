@@ -5,6 +5,7 @@ import {
   CHANNEL_ROWS,
   channelMoneyKey,
   hasOpeningChannel,
+  hasReturningChannel,
   openChannelsAtomic,
   openingChannelsAtomic,
 } from './channel-rows';
@@ -13,15 +14,27 @@ import { balanceReadsStarted } from './useBuyerFunding';
 type OpenChannels = {
   list: DesktopChannelList | null;
   balanceAtomic: string | null;
+  balanceSince: number;
   moneyKey: string;
   changedAfter: number;
 };
 const NONE_READ: OpenChannels = {
   list: null,
   balanceAtomic: null,
+  balanceSince: 0,
   moneyKey: '',
   changedAfter: 0,
 };
+
+function channelMoney(list: DesktopChannelList | null) {
+  const rows = list?.channels;
+  return {
+    heldAtomic: rows ? String(openChannelsAtomic(rows)) : null,
+    openingAtomic: rows ? String(openingChannelsAtomic(rows)) : null,
+    opening: !!rows && hasOpeningChannel(rows),
+    returning: !!rows && hasReturningChannel(rows),
+  };
+}
 
 export function useOpenChannels(
   enabled: boolean,
@@ -29,10 +42,12 @@ export function useOpenChannels(
   {
     payer,
     balanceAtomic = null,
+    balanceSince = 0,
     preparedAt = 0,
   }: {
     payer?: string;
     balanceAtomic?: string | null;
+    balanceSince?: number;
     preparedAt?: number;
   } = {},
 ) {
@@ -55,10 +70,11 @@ export function useOpenChannels(
     setRead(({ moneyKey, changedAfter }) => ({
       list,
       balanceAtomic,
+      balanceSince,
       moneyKey: key ?? moneyKey,
       changedAfter: key !== null && key !== moneyKey ? started : changedAfter,
     }));
-  }, [balanceAtomic]);
+  }, [balanceAtomic, balanceSince]);
   useEffect(
     () => () => {
       sequence.current++;
@@ -79,10 +95,8 @@ export function useOpenChannels(
     return () => clearInterval(timer);
   }, [enabled, preparedAt, refresh]);
   const { list } = read;
-  const opening = list ? hasOpeningChannel(list.channels) : false;
-  const openingAtomic = list
-    ? String(openingChannelsAtomic(list.channels))
-    : null;
+  const money = channelMoney(list);
+  const { opening, openingAtomic } = money;
   const waiting = enabled && (opening || BigInt(openingAtomic ?? '0') > 0n);
   useEffect(() => {
     if (!waiting) return;
@@ -92,11 +106,10 @@ export function useOpenChannels(
     return () => clearInterval(timer);
   }, [waiting, refresh]);
   return {
-    heldAtomic: list ? String(openChannelsAtomic(list.channels)) : null,
-    openingAtomic,
-    opening,
+    ...money,
     refresh,
     changedAfter: read.changedAfter,
     balanceAtomic: read.balanceAtomic,
+    balanceSince: read.balanceSince,
   };
 }

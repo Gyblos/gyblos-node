@@ -1,3 +1,6 @@
+import type { DesktopChannel } from '@gyblos/desktop/channels-model';
+import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
+
 export const MONEY_CASE = {
   DEPOSIT: 'deposit',
   DEPOSIT_UNREAD: 'deposit-unread',
@@ -11,9 +14,40 @@ export const MONEY_CASE = {
   SPEND: 'spend',
   PICK: 'pick',
   PICK_IDLE: 'pick-idle',
+  OPENING: 'opening',
+  OPENING_TOP_UP: 'opening-top-up',
+  OPENING_LONG: 'opening-long',
+  OPENING_OTHER_WALLET: 'opening-other-wallet',
+  SELLER_UNREAD: 'seller-unread',
+  BUYER_STOPPED: 'buyer-stopped',
 } as const;
 export type MoneyCase = (typeof MONEY_CASE)[keyof typeof MONEY_CASE];
 export const MONEY_PAGE = {
   SEPARATOR: ' | ',
   RESULT_ID: 'money-result',
+  OPENING_LIMIT_MS: 1800,
 } as const;
+export const PAYER = 'BcCTMCyWh1GHxKTfavFh5tTJ1pRNwtkdiRnXH78MDEb';
+export const OTHER_PAYER = 'So11111111111111111111111111111111111111112';
+
+export const moneyChannel = (
+  depositPending: boolean,
+  usedAtomic = depositPending ? '0' : '10000',
+): DesktopChannel => ({
+  sellerNodeId: 'ab'.repeat(32),
+  seller: PAYER,
+  channelId: PAYER,
+  state: depositPending
+    ? BUYER_CHANNEL_STATES.OPENING
+    : BUYER_CHANNEL_STATES.OPEN,
+  usedAtomic,
+  depositAtomic: '1000000',
+  depositPending,
+  expiresAt: Number.MAX_SAFE_INTEGER,
+  returnsAtomic: null,
+  withdrawDelaySeconds: 0,
+  legacy: false,
+  withdrawRequested: false,
+  models: [],
+  closedAt: null,
+});

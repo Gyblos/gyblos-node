@@ -141,27 +141,35 @@ open channels · USDC** from one calculation with Billing: `composerFigures` in
 `composer-funding.ts` takes the wallet balance from the funding observation and
 the open-channel sum from `useOpenChannels`, which reads `desktop:channels-list`
 and is read again when a request starts or ends and when the wallet balance
-changes. Total is Available plus In open channels, and reads "Unknown" while a
-deposit is opening, because that deposit may still be in the wallet. When a
-deposit enters, opens in or leaves a channel, and when the first list names a
-live channel, Total waits for a balance read that started after the change
-(`moneyAgreement`), so a new deposit is never counted twice. A read that
-overlaps an older one counts as old, because the main process may answer both
-with the older result. If the new read fails, the balance is marked "· last
-checked" and the read is tried again at the pace below. Spending from an open
-channel moves no wallet money, so it needs no new balance read. While a channel
-is opening, the bar lists the channels again every ten seconds. When the buyer
-accepts to prepare the channel of a seller you picked, the bar lists them at
-once and then every five seconds for one minute, so the deposit shows before you
-ask anything. When a wallet balance read fails, `composerFigures` keeps the last
-verified balance from the observation, marked "· last checked", and Total reads
-"Unknown", because that amount plus a deposit made since it would count the
-deposit twice. `balanceRetryDelay` in `status-balance.ts` retries the read in
-the background after 5 seconds, 15 seconds, one minute and then every two
-minutes until the balance is known, also when no answer came at all, without
-clearing the figures shown (`BALANCE_RETRY` in `ui/constants.ts`). The main
-process asks the running buyer for the balance (`GET /v1/gyblos/balance`), so a
-signed-in mainnet buyer reads it through the
+changes. Total is Available plus In open channels. While a deposit is opening,
+the wallet balance may still include it, so the bar compares the balance with
+the last one it confirmed before the opening (`knownTotal`): the same balance
+means the deposit is still in the wallet, and Available leaves it out; a balance
+lower by exactly the deposit means it has left. In both cases Total stays the
+confirmed one. Total reads "Unknown" when anything else moved, when a channel is
+returning its money, when the app started during the opening, and after one
+minute of opening. A balance cannot tell the deposit from another transfer of
+exactly the same amount in that minute. When a deposit enters, opens in or
+leaves a channel, and when the first list names a live channel, Total waits for
+a balance read that started after the change (`moneyAgreement`), so a new
+deposit is never counted twice. A read that overlaps an older one counts as old,
+because the main process may answer both with the older result. If the new read
+fails, the balance is marked "· last checked" and the read is tried again at the
+pace below. Spending from an open channel moves no wallet money, so it needs no
+new balance read. While a channel is opening, the bar lists the channels again
+every ten seconds. When the buyer accepts to prepare the channel of a seller you
+picked, the bar lists them at once and then every five seconds for one minute,
+so the deposit shows before you ask anything. When the picked seller cannot be
+checked, the bar reads the wallet balance alone and shows it; the seller stays
+unchecked, so the question is still held back. When a wallet balance read fails,
+`composerFigures` keeps the last verified balance from the observation, marked
+"· last checked", and Total reads "Unknown", because that amount plus a deposit
+made since it would count the deposit twice. `balanceRetryDelay` in
+`status-balance.ts` retries the read in the background after 5 seconds, 15
+seconds, one minute and then every two minutes until the balance is known, also
+when no answer came at all, without clearing the figures shown (`BALANCE_RETRY`
+in `ui/constants.ts`). The main process asks the running buyer for the balance
+(`GET /v1/gyblos/balance`), so a signed-in mainnet buyer reads it through the
 [RPC proxy](rpc-proxy.md#buyer-routing); it reads the configured RPC itself only
 when the buyer does not answer. When the buyer starts paying from another
 wallet, for example after a restore, or stops while it switches, the main

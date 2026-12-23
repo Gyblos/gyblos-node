@@ -1,6 +1,10 @@
 import type { BuyerFunding } from '../funding/model';
 import { committedAtomic } from '../x402-model';
-import { composerFigures, type ComposerLimit } from './composer-funding';
+import {
+  composerFigures,
+  type ComposerLimit,
+  type KnownTotal,
+} from './composer-funding';
 import type { X402View } from './useX402';
 
 const DEGREES_PER_PERCENT = 3.6;
@@ -11,17 +15,21 @@ export function ComposerFunding({
   funding,
   held,
   opening = null,
+  known = null,
   settling = false,
+  reading = false,
 }: {
   buyer: X402View;
   checking: boolean;
   funding: BuyerFunding | null;
   held: string | null;
   opening?: string | null;
+  known?: KnownTotal | null;
   settling?: boolean;
+  reading?: boolean;
 }) {
   const { policy, summary, error } = buyer.state;
-  const pending = checking || (!policy && !error && !buyer.settled);
+  const pending = checking || reading || (!policy && !error && !buyer.settled);
   const matchingBudget =
     !!policy && summary.policy?.policyId === policy.policyId;
   const capped =
@@ -35,6 +43,7 @@ export function ComposerFunding({
     lastBalanceAtomic: funding?.lastBalanceAtomic ?? null,
     heldAtomic: held,
     openingAtomic: opening,
+    known,
     cap: capped
       ? {
           spentAtomic: String(committedAtomic(summary)),

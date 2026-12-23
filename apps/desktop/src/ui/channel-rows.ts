@@ -24,6 +24,7 @@ export const CHANNEL_ROWS = {
   pollMs: 10_000,
   preparedPollMs: 5000,
   preparedWatchMs: 60_000,
+  openingTotalMs: 60_000,
   hexRadix: 16,
   hexDigits: 2,
 } as const;
@@ -204,6 +205,12 @@ export function channelMoneyKey(list: DesktopChannelList | null) {
 
 export function hasOpeningChannel(rows: readonly DesktopChannel[]) {
   return rows.some((row) => row.state === BUYER_CHANNEL_STATES.OPENING);
+}
+
+export function hasReturningChannel(rows: readonly DesktopChannel[]) {
+  return liveChannels(rows).some(
+    (row) => !row.depositPending && !channelClosable(row),
+  );
 }
 
 export function channelHoldings(rows: readonly DesktopChannel[]) {

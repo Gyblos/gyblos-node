@@ -85,6 +85,7 @@ async function run(name: MoneyCase) {
   const result: unknown = JSON.parse(match[1]);
   assert.ok(result && typeof result === 'object');
   assert.ok('frames' in result && Array.isArray(result.frames));
+  assert.ok('chain' in result && Array.isArray(result.chain));
   assert.ok('delays' in result && Array.isArray(result.delays));
   assert.ok('listsAfter' in result && 'reads' in result);
   assert.ok('watched' in result);
@@ -93,6 +94,7 @@ async function run(name: MoneyCase) {
     watched: result.watched,
     listsAfter: result.listsAfter,
     frames: result.frames.map(String),
+    chain: result.chain.map(String),
     delays: result.delays.map(Number),
   };
 }
@@ -178,4 +180,67 @@ void test('the chat stops watching for a picked channel after a while', async ()
   const { watched, listsAfter } = await run(MONEY_CASE.PICK_IDLE);
   assert.ok(Number(watched) > 1, 'it watched before stopping');
   assert.equal(listsAfter, 0);
+});
+
+const totals = (frames: readonly string[]) =>
+  frames.map((frame) => / Total USDC (\S+) /.exec(frame)?.[1] ?? '');
+
+void test('Total stays the money on chain while a channel opens, before and after the deposit leaves the wallet', async () => {
+  const { frames, chain } = await run(MONEY_CASE.OPENING);
+  const shown = totals(frames);
+  const opening = frames.filter((frame) => frame.includes('1.00 opening'));
+  assert.ok(opening.some((frame) => frame.startsWith('2.00 USDC ')));
+  assert.ok(opening.some((frame) => frame.startsWith('1.00 USDC ')));
+  for (const frame of opening)
+    assert.match(frame, /Total USDC 2\.00 .*Available USDC 1\.00 /);
+  assert.ok(!shown.includes('Unknown'), frames.join('\n'));
+  shown.forEach((total, index) => {
+    if (total === 'Checking…') return;
+    assert.equal(
+      total,
+      chain[index] === '2000000' ? '2.00' : '1.99',
+      frames[index],
+    );
+  });
+  assert.match(frames.at(-1)!, /^1\.00 USDC .*\| Total USDC 1\.99 /);
+});
+
+void test('money that arrives while a channel opens leaves Total unknown instead of short', async () => {
+  const { frames } = await run(MONEY_CASE.OPENING_TOP_UP);
+  assert.ok(frames.some((frame) => /1\.00 opening/.test(frame)));
+  assert.match(
+    frames.at(-1)!,
+    /^2\.00 USDC .*\| Total USDC Unknown .*Available USDC 2\.00 .*1\.00 opening/,
+  );
+});
+
+void test('a channel that keeps opening too long goes back to an unknown Total', async () => {
+  const { frames } = await run(MONEY_CASE.OPENING_LONG);
+  assert.ok(
+    frames.some((frame) => /Total USDC 2\.00 .*1\.00 opening/.test(frame)),
+  );
+  assert.match(frames.at(-1)!, /Total USDC Unknown .*1\.00 opening/);
+});
+
+void test('a Total remembered for one wallet is never shown for another', async () => {
+  const { frames } = await run(MONEY_CASE.OPENING_OTHER_WALLET);
+  assert.match(frames.at(-1)!, /Total USDC Unknown .*1\.00 opening/);
+});
+
+void test('a seller that cannot be checked does not hide the wallet balance', async () => {
+  const { frames } = await run(MONEY_CASE.SELLER_UNREAD);
+  assert.ok(!totals(frames).includes('Unknown'), frames.join('\n'));
+  assert.doesNotMatch(frames.join('\n'), /2\.99/);
+  assert.match(
+    frames.at(-1)!,
+    /^1\.00 USDC .*\| Total USDC 1\.99 .*Available USDC 1\.00 /,
+  );
+});
+
+void test('a buyer that does not answer still shows no wallet balance', async () => {
+  const { frames } = await run(MONEY_CASE.BUYER_STOPPED);
+  assert.match(
+    frames.at(-1)!,
+    /Balance unavailable .*Total USDC Unknown .*Available USDC Unknown /,
+  );
 });

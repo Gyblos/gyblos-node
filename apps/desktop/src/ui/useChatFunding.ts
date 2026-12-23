@@ -1,11 +1,19 @@
 import { useEffect, useState } from 'react';
 
-import { MONEY_AGREEMENT, moneyAgreement } from './composer-funding';
+import type { BuyerFunding } from '../funding/model';
+import { CHANNEL_ROWS } from './channel-rows';
+import {
+  knownTotal,
+  MONEY_AGREEMENT,
+  moneyAgreement,
+  type KnownTotal,
+} from './composer-funding';
 import { balanceRetryDelay } from './status-balance';
 import {
   balanceReadsIdle,
   observeBuyerFunding,
   useBuyerFunding,
+  useUnreadWallet,
 } from './useBuyerFunding';
 import { useOpenChannels } from './useOpenChannels';
 
@@ -38,6 +46,27 @@ function useNewerBalance(
   return failedAfter;
 }
 
+function useKnownTotal(
+  active: boolean,
+  wallet: Pick<BuyerFunding, 'payer' | 'network'> | null,
+  reading: Parameters<typeof knownTotal>[1],
+) {
+  const [known, setKnown] = useState<KnownTotal | null>(null);
+  const [knownFor, setKnownFor] = useState('');
+  const opening = BigInt(reading.openingAtomic ?? '0') > 0n;
+  const owner = wallet ? wallet.payer + wallet.network : knownFor;
+  const kept = owner === knownFor && (active || opening) ? known : null;
+  const next = knownTotal(kept, reading);
+  if (owner !== knownFor) setKnownFor(owner);
+  if (next !== known) setKnown(next);
+  useEffect(() => {
+    if (!opening) return;
+    const timer = setTimeout(() => setKnown(null), CHANNEL_ROWS.openingTotalMs);
+    return () => clearTimeout(timer);
+  }, [opening]);
+  return opening ? next : null;
+}
+
 export function useChatFunding({
   active,
   payer,
@@ -51,16 +80,18 @@ export function useChatFunding({
   busy: boolean;
   preparedAt?: number;
 }) {
-  const { funding, since, loading, refresh, verify } = useBuyerFunding(
-    payer,
-    offerId,
-    active && !!payer,
-    { followRefresh: true },
-  );
-  const balanceAtomic = funding?.balanceAtomic ?? null;
+  const own = useBuyerFunding(payer, offerId, active && !!payer, {
+    followRefresh: true,
+  });
+  const { funding, loading, refresh, verify } = own;
+  const unread = active && !!payer && !loading && funding === null;
+  const unreadWallet = useUnreadWallet(unread, payer, own.since);
+  const { funding: wallet, since } = unreadWallet ?? own;
+  const balanceAtomic = wallet?.balanceAtomic ?? null;
   const openChannels = useOpenChannels(active && !loading, busy, {
     payer,
     balanceAtomic,
+    balanceSince: since,
     preparedAt,
   });
   const { changedAfter } = openChannels;
@@ -76,6 +107,15 @@ export function useChatFunding({
     listedWith: openChannels.balanceAtomic,
     changedAfter,
   });
+  const known = useKnownTotal(active, wallet, {
+    balanceAtomic,
+    heldAtomic: openChannels.heldAtomic,
+    openingAtomic: openChannels.openingAtomic,
+    agreed:
+      agreement === MONEY_AGREEMENT.AGREED &&
+      openChannels.balanceSince === since,
+    returning: openChannels.returning,
+  });
   return {
     funding,
     loading,
@@ -84,16 +124,18 @@ export function useChatFunding({
     openChannels,
     shown: {
       funding:
-        funding && balanceAtomic && agreement === MONEY_AGREEMENT.UNREAD
+        wallet && balanceAtomic && agreement === MONEY_AGREEMENT.UNREAD
           ? {
-              ...funding,
+              ...wallet,
               balanceAtomic: null,
               lastBalanceAtomic: balanceAtomic,
             }
-          : funding,
+          : wallet,
+      reading: unread && !unreadWallet,
       held: openChannels.heldAtomic,
       opening: openChannels.openingAtomic,
-      settling: agreement === MONEY_AGREEMENT.SETTLING,
+      known,
+      settling: agreement === MONEY_AGREEMENT.SETTLING && known === null,
     },
   };
 }
