@@ -40,7 +40,7 @@ void test('the reason shown to the person is the fixed text of a refused questio
   );
   assert.equal(
     preparationRefusal(new PaymentSessionError(SESSION_CODES.LIMIT)),
-    SESSION_CODES.LIMIT,
+    `${SESSION_CODES.LIMIT}. The payment channel or a spending limit cannot cover this question.`,
   );
   for (const error of [new Error('PRIVATE_SENTINEL'), 'PRIVATE_SENTINEL'])
     assert.equal(preparationRefusal(error), errorDiagnostic(error));

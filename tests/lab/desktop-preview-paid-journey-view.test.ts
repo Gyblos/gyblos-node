@@ -72,7 +72,7 @@ void test('the top-up dialog names the network only in developer mode, one subti
     assert.ok(html.includes('>' + label + '<'), label);
   assert.match(
     html,
-    /about 18,000 answers with <span class="preview-model-name"><span class="model-mark"[^>]*>[\s\S]*?<\/span>DeepSeek V4\.1 Flash<\/span>/,
+    /about 18,000 answers with <span class="preview-model-name"><span class="model-mark"[^>]*>[\s\S]*?<\/span>DeepSeek V4\.1 Flash 1214<\/span>/,
   );
   assert.ok(html.includes('>Gyb…Kz3<'), 'the address is middle-truncated');
   assert.ok(
@@ -102,7 +102,7 @@ void test('the pick route opens the shared model dropdown without repeating the 
   const main = journeyMain(ready);
   assert.doesNotMatch(main, /gy-balance/);
   assert.match(main, /Balance 2\.00 USDC/);
-  const deepseek = row(ready, 'DeepSeek V4.1 Flash');
+  const deepseek = row(ready, 'DeepSeek V4.1 Flash 1214');
   assert.match(deepseek, /aria-checked="true"/);
   assert.match(deepseek, /0\.14/);
   assert.match(deepseek, /0\.28/);
@@ -250,7 +250,10 @@ void test('journey navigation changes only the query of the current page', async
 
 void test('the journey models come from the desktop catalog, so DeepSeek keeps its catalog price', async () => {
   const kit = await source('views/PreviewKit.tsx.preview');
-  assert.match(kit, /journeyCatalogModel\(MODEL_IDS\.DEEPSEEK_V4_1_FLASH\)/);
+  assert.match(
+    kit,
+    /journeyCatalogModel\(MODEL_IDS\.DEEPSEEK_V4_1_FLASH_1214\)/,
+  );
   assert.match(
     kit,
     /input: Math\.round\(JOURNEY_DEEPSEEK\.input \* PREVIEW_FUNDING\.ATOMIC_PER_USDC\)/,

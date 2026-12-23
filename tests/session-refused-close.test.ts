@@ -51,7 +51,8 @@ function shown(error: unknown) {
     { code: view.code, [BUYER_API.NEVER_SENT_FIELD]: view.neverSent },
     policy,
   );
-  return { code: view.code, neverSent: view.neverSent, message };
+  const { code, neverSent, detail, uncharged } = view;
+  return { code, neverSent, detail, uncharged, message };
 }
 
 async function openChannel({
@@ -67,6 +68,8 @@ async function openChannel({
 const UNAVAILABLE = {
   code: SESSION_CODES.UNAVAILABLE,
   neverSent: true,
+  detail: undefined,
+  uncharged: undefined,
   message: neverSentText(NEVER_SENT_REASON.NOT_PREPARED),
 };
 
