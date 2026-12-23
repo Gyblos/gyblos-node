@@ -5,6 +5,8 @@ import {
 } from '@gyblos/protocol/constants';
 import { resolveModel } from '@gyblos/protocol/models';
 
+import { SELLER_DOCS } from './constants';
+
 export interface InitAnswers {
   engine: EngineKind;
   url: string;
@@ -61,7 +63,7 @@ export function ollamaTag(model: string) {
 export function initToml(answers: InitAnswers, network: SolanaNetwork) {
   const custom = isCustom(answers.model);
   return [
-    '# Written by `gyblos seller init`. Check it with `gyblos doctor`; docs/configuration.md lists every key.',
+    `# Written by \`gyblos seller init\`. Check it with \`gyblos doctor\`; ${SELLER_DOCS.CONFIGURATION} lists every key.`,
     '',
     'version = 1',
     '',

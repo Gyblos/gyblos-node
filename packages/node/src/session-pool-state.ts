@@ -2,6 +2,7 @@ import type {
   BatchBuyerPool,
   BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
+import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import type { PreparedChannel } from './buyer-channel-prepare';
@@ -41,6 +42,7 @@ export interface PoolState<Remote extends BatchDestination> {
   closing?: Promise<void>;
   operationMs: number;
   reconciliation?: ReturnType<typeof startChannelReconciliation>;
+  doubts?: { add(sellerNodeId: string): void };
 }
 export function catalog<Remote extends BatchDestination>(
   state: PoolState<Remote>,
@@ -53,6 +55,27 @@ export function catalog<Remote extends BatchDestination>(
     });
   }
   return bounded(state.pool, state.lifetime.signal);
+}
+export function resolveUnsent<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  id: string,
+  requestId: string,
+) {
+  return state.admission.serial(async () =>
+    (await (state.pool ?? catalog(state))).resolve(id, requestId),
+  );
+}
+export async function resolveUnsentQuestion<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  id: string,
+  requestId: string,
+) {
+  try {
+    if (state.lifetime.signal.aborted) await state.managers.get(id)?.close();
+    return await resolveUnsent(state, id, requestId);
+  } catch {
+    return false;
+  }
 }
 export function manager<Remote extends BatchDestination>(
   state: PoolState<Remote>,
@@ -87,6 +110,21 @@ export function manager<Remote extends BatchDestination>(
     state.managers.set(id, found);
   }
   return found;
+}
+export async function previousLanded<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  quote: SignedOfferV2,
+  signal: AbortSignal,
+) {
+  const existing = (await (await catalog(state)).list()).find(
+    (entry) => entry.terms.sellerNodeId === quote.offer.nodeId,
+  );
+  if (!existing?.stored?.openingPending) return false;
+  const host = manager(state, existing);
+  if (!(await host.waitOpening(quote, signal))) return false;
+  if (existing.requestId === null && !existing.uncertain)
+    await host.recordLanded();
+  return true;
 }
 export function maintained<Remote extends BatchDestination, T>(
   state: PoolState<Remote>,

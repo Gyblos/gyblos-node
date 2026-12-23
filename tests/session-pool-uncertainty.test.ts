@@ -1,4 +1,3 @@
-// A possibly sent request blocks every seller and free routing; financial recovery never repeats its prompt.
 import assert from 'node:assert/strict';
 import { chmod } from 'node:fs/promises';
 import { test } from 'node:test';
@@ -11,7 +10,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { multisellerLoopback } from './support/multiseller-session';
 
-void test('failed delivery in A retains the global commitment and blocks B and free selection without retry', async (t) => {
+void test('failed delivery in A retains its commitment and blocks only A without retry', async (t) => {
   const fixture = await multisellerLoopback();
   const buyer = createBuyerSessionPool(fixture.options);
   t.after(async () => {
@@ -29,18 +28,26 @@ void test('failed delivery in A retains the global commitment and blocks B and f
     ),
   );
   assert.equal(await buyer.unresolved(), true);
+  const seller = fixture.a.terms.sellerNodeId;
+  assert.equal(await buyer.unresolved(seller), true);
+  assert.equal(await buyer.unresolved(fixture.b.terms.sellerNodeId), false);
   await assert.rejects(
     buyer.execute(
-      await fixture.offers[1]!.quote(2),
-      fixture.offers[1]!.input,
+      await fixture.offers[0]!.quote(2),
+      fixture.offers[0]!.input,
       new AbortController().signal,
     ),
     { code: SESSION_CODES.UNVERIFIED },
   );
+  await buyer.execute(
+    await fixture.offers[1]!.quote(3),
+    fixture.offers[1]!.input,
+    new AbortController().signal,
+  );
   await assert.rejects(
     executeBuyerQuote({
       enter: () => () => {},
-      unresolved: buyer.unresolved,
+      unresolved: () => buyer.unresolved(seller),
       select: async () => assert.fail('must not select'),
       free: async () => assert.fail('must not infer'),
       paid: async () => assert.fail('must not infer'),
@@ -48,10 +55,14 @@ void test('failed delivery in A retains the global commitment and blocks B and f
     { code: PAID_BUYER_CODES.UNRESOLVED },
   );
   assert.equal(fixture.offers[0]!.generations(), 1);
-  assert.equal(fixture.offers[1]!.generations(), 0);
-  assert.equal((await inspectBatchPool(fixture.paths)).length, 1);
+  assert.equal(fixture.offers[1]!.generations(), 1);
+  const rows = await inspectBatchPool(fixture.paths);
+  assert.equal(rows.length, 2);
+  const doubtful = rows.find((row) => row.terms.sellerNodeId === seller);
+  assert.equal(doubtful?.uncertain, true);
+  assert.equal(doubtful.refundedAtomic, '0');
   assert.deepEqual(fixture.a.calls, ['deposit']);
-  assert.deepEqual(fixture.b.calls, []);
+  assert.deepEqual(fixture.b.calls, ['deposit']);
 });
 void test('a failed durable intent write cannot construct financial services or lose the allocated budget', async (t) => {
   const fixture = await multisellerLoopback();

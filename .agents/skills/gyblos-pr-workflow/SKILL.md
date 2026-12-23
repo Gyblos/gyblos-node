@@ -106,6 +106,14 @@ commands, or read a real .local/. Read AGENTS.md first. Report findings as
 P1 (must fix: wrong behavior, security, broken rule), P2 (should fix before
 merge), P3 (optional), each with file:line, evidence and a suggested fix.
 End with one verdict: READY, READY AFTER P2, or NOT READY.
+Install dependencies first, then keep product code off real services. Before
+running it, set NODE_USE_ENV_PROXY=1 HTTP_PROXY=http://127.0.0.1:9
+HTTPS_PROXY=http://127.0.0.1:9 NO_PROXY=127.0.0.1,localhost, a temporary HOME and
+GYBLOS_HOME, and for commands run by hand
+GYBLOS_RELAYS=https://relay.example.invalid. Pass them to every child process;
+`env -i` drops them. They do not stop UDP or raw sockets. Never run
+`gyblos buyer login`. Run read-only gh and git in a separate shell with your
+normal HOME and no proxies.
 ```
 
 Focus lines, one per reviewer:
@@ -119,7 +127,7 @@ Focus lines, one per reviewer:
   journals and paths are unchanged. For behavior changes, check the red/green
   test covers the change and nothing else changed."
 - **Security:** "Check input validation at boundaries, payment and journal
-  safety (no retry after authorization, uncertain payments block), secrets and
+  safety (no retry after authorization, an uncertain payment blocks its seller), secrets and
   private data in the diff, loopback-only listeners, import-time side effects,
   and anything that would touch real keys, `.local/`, funds or devnet."
 

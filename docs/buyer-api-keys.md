@@ -166,8 +166,9 @@ and writes a copy for each tool you connect, pointing that tool at it:
   app users, to press **Connect again** in the app. The same text reaches
   `gyblos buyer` callers, so it names the app only conditionally.
 
-The `gyblos buyer agent` command is unchanged: its configuration still names an
-environment variable (`--token-env`).
+The `gyblos buyer agent` command names an environment variable in its
+configuration (`--token-env`) and reads the context sizes from the running
+buyer.
 
 No extra inference server starts. Switching models uses the same buyer, key and
 limits.
@@ -286,35 +287,38 @@ same key.
 
 A cancellation proven to precede financial preparation and dispatch releases its
 own reservation. An interrupted paid reservation, a failed write or an
-inconsistent state fails closed. Unknown reservations also block operator
-inference and the creation of new keys. Revocation stays available and does not
-clear an obligation. The buyer checks the matching channel for finalized
-settlement after an interrupted request, at startup and on the next request.
-Checks start immediately and again at two and six seconds, with a ten-second
-deadline. While an abandoned reservation is still unproven and its channel has
-not expired, the buyer runs that full check again, with the same evidence, one
-check at a time, until the settlement is visible or the channel expires. For the
-first five minutes a check starts 15 seconds after the previous one ends; after
-that the wait doubles at each check up to five minutes, so a settlement that
-only shows later clears within about five minutes. Each such check contacts the
-seller and reads the network like the first one. When a check proves the charge
-but the channel itself still shows the request as uncertain, for example because
-a close is still in progress, the buyer keeps reconciling that channel on the
-same schedule, with the same evidence and locks, until the channel clears or
-expires; a reconciliation refused during a close simply waits for the next
-check, and the channel stays blocked meanwhile. A reservation whose channel has
-no readable expiry gets no follow-up check of its own, after three consecutive
-failed reads of the channel pool the buyer stops these checks until it restarts,
-and shutdown stops them; the next request, a manual check or the expiry
-reconciliation still applies. Each abandoned reservation can be released or
-charged its attributable amount when the settlement matches the private usage
-records. A settlement using an earlier recorded voucher can establish a full,
-partial or zero charge for a request with a verified execution digest and
-cumulative spending baseline. Older reservations without an execution digest
-require proof of zero charge. Missing or conflicting proof keeps spending paused
-for both Desktop and coding tools. The buyer operator can request another check
-from Payments. A status check cannot fund a replacement or resubmit the original
-prompt.
+inconsistent state fails closed. An unknown reservation blocks requests to its
+own seller, from every key and from the operator, and the creation of new keys;
+requests to other sellers continue. Its amount stays counted against the key's
+limit. Revocation stays available and does not clear an obligation. After a
+restart, a reservation whose question no pool row, journal or closed channel of
+its seller holds is released at zero: the buyer records a question before it
+sends it. The buyer checks the matching channel for finalized settlement after
+an interrupted request, at startup and on the next request. Checks start
+immediately and again at two and six seconds, with a ten-second deadline. While
+an abandoned reservation is still unproven and its channel has not expired, the
+buyer runs that full check again, with the same evidence, one check at a time,
+until the settlement is visible or the channel expires. For the first five
+minutes a check starts 15 seconds after the previous one ends; after that the
+wait doubles at each check up to five minutes, so a settlement that only shows
+later clears within about five minutes. Each such check contacts the seller and
+reads the network like the first one. When a check proves the charge but the
+channel itself still shows the request as uncertain, for example because a close
+is still in progress, the buyer keeps reconciling that channel on the same
+schedule, with the same evidence and locks, until the channel clears or expires;
+a reconciliation refused during a close simply waits for the next check, and the
+channel stays blocked meanwhile. A reservation whose channel has no readable
+expiry gets no follow-up check of its own, after three consecutive failed reads
+of the channel pool the buyer stops these checks until it restarts, and shutdown
+stops them; the next request, a manual check or the expiry reconciliation still
+applies. Each abandoned reservation can be released or charged its attributable
+amount when the settlement matches the private usage records. A settlement using
+an earlier recorded voucher can establish a full, partial or zero charge for a
+request with a verified execution digest and cumulative spending baseline. Older
+reservations without an execution digest require proof of zero charge. Missing
+or conflicting proof keeps spending with that seller paused for both Desktop and
+coding tools. The buyer operator can request another check from Payments. A
+status check cannot fund a replacement or resubmit the original prompt.
 
 > **Warning:** Never delete the permission ledger or its lock to resume
 > spending, and never restore an older copy. Doing so erases recorded

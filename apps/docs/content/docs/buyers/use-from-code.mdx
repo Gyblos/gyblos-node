@@ -10,7 +10,7 @@ give them the app's **Base URL** and an **API key**. You don't install anything 
 Your prompt reaches the seller that answers it. That seller's machine runs the model and can read your
 prompt. Don't send passwords, keys or other secrets. See [Data and privacy](/en/reference/data-and-privacy).
 
-If a paid reply is interrupted, keep the partial text and send a new question. With renewal authorized, the buyer checks the charge and refund and can open one replacement with the same seller. After a signed partial reply, the buyer asks the seller to settle the channel. Keep the same conversation and API key. The next paid question can take longer while the buyer confirms settlement and the new deposit. While payment is uncertain, paid calls stay blocked.
+If a paid reply is interrupted, keep the partial text and send a new question. After a signed partial reply, the buyer asks the seller to settle the channel, checks the charge and refund, and can open a new channel with the same seller. Keep the same conversation and API key. While a payment is uncertain, only its seller is blocked: automatic selection uses other sellers, free or paid, and the deposit in doubt is never spent twice. The buyer asks that seller by itself what happened, and uses it again once the answer is clear.
 
 If your tool retries the interrupted question with the same API key, automatic routing also blocks that retry when it finds a free seller. Send a new question to continue. In Desktop you can explicitly select Free to ask the original question again.
 
@@ -119,8 +119,9 @@ clears and the app discards the unsaved key. Unless a tool still holds its key f
 it, so create a new key. Any other switch of buyer only hides the notice.
 
 OpenCode's automatic conversation titles are disabled in the generated configuration; otherwise every new
-session would make an extra charged request. Claude Code's settings use the smallest served context size so
-compaction starts in time for every configured model.
+session would make an extra charged request. Claude Code needs a model with at least 16,384 tokens of
+context. Its settings leave out smaller models when a larger one is served, and use the smallest context size of
+the rest so compaction starts in time for each of them. A model whose size is not known counts as 8,192 tokens.
 
 When the app can't learn a model's context size, the configuration uses 8,192 context tokens and caps the
 output at 4,096 tokens or the buyer's answer limit, whichever is lower. This fallback is not a verified

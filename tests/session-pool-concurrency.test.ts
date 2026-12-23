@@ -6,7 +6,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
-import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { batchDeferred } from './support/batch-deferred';
@@ -153,7 +152,7 @@ void test('remote busy before a prompt clears only its unsent intent and permits
   );
   assert.deepEqual(fixture.a.calls, ['deposit']);
 });
-void test('uncertainty in A preserves an already sent B response and blocks every new request', async (t) => {
+void test('uncertainty in A preserves an already sent B response and blocks only new requests to A', async (t) => {
   const fixture = await multisellerLoopback();
   const buyer = createBuyerSessionPool(fixture.options);
   const aStarted = batchDeferred<void>();
@@ -199,14 +198,19 @@ void test('uncertainty in A preserves an already sent B response and blocks ever
   assert.equal((await b).value.text, 'ok!');
   await assert.rejects(
     buyer.execute(
-      await fixture.offers[1]!.quote(3),
-      fixture.offers[1]!.input,
+      await fixture.offers[0]!.quote(3),
+      fixture.offers[0]!.input,
       AbortSignal.timeout(3000),
     ),
     { code: SESSION_CODES.UNVERIFIED },
   );
+  await buyer.execute(
+    await fixture.offers[1]!.quote(4),
+    fixture.offers[1]!.input,
+    AbortSignal.timeout(3000),
+  );
   assert.equal(fixture.offers[0]!.generations(), 1);
-  assert.equal(fixture.offers[1]!.generations(), 1);
+  assert.equal(fixture.offers[1]!.generations(), 2);
 });
 
 void test('concurrent new sellers cannot both allocate the same remaining shared deposit authority', async (t) => {
@@ -255,7 +259,7 @@ function settled(task: Promise<unknown>) {
   );
 }
 
-async function uncertainACancelsHeldB(t: TestContext, setupDelayMs: number) {
+async function uncertainALeavesHeldB(t: TestContext, setupDelayMs: number) {
   const fixture = await multisellerLoopback();
   const paused = batchDeferred<void>();
   const resume = batchDeferred<void>();
@@ -321,21 +325,21 @@ async function uncertainACancelsHeldB(t: TestContext, setupDelayMs: number) {
   );
   failA.resolve();
   await assert.rejects(aRun);
-  await assert.rejects(bRun, { code: PAID_EXECUTION_CODES.CANCELLED });
-  assert.equal(fixture.offers[1]!.generations(), 0);
   resume.resolve();
+  assert.equal((await bRun).value.finishReason, ENGINE_DONE_REASONS.STOP);
+  assert.equal(fixture.offers[1]!.generations(), 1);
 }
 
 void test(
-  'A becoming uncertain cancels B held immediately before its first prompt write',
+  'A becoming uncertain leaves B alone while held immediately before its first prompt write',
   { timeout: 30_000 },
-  (t) => uncertainACancelsHeldB(t, 0),
+  (t) => uncertainALeavesHeldB(t, 0),
 );
 
 void test(
-  'A becoming uncertain cancels B held before its first prompt write after a slow channel setup',
+  'A becoming uncertain leaves B alone while held before its first prompt write after a slow channel setup',
   { timeout: 30_000 },
-  (t) => uncertainACancelsHeldB(t, SLOW_SETUP_MS),
+  (t) => uncertainALeavesHeldB(t, SLOW_SETUP_MS),
 );
 
 void test(

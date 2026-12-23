@@ -12,31 +12,46 @@ import {
   verifyUnsentPoolQuote,
 } from './buyer-channel-prepare';
 import { checkPoolBudget, sellerRow } from './buyer-pool-admission';
-import { admitReturningSeller, returnableSeller } from './buyer-pool-return';
+import {
+  admitReturningSeller,
+  closeCached,
+  returnableSeller,
+} from './buyer-pool-return';
 import { openingWithRelease } from './channel-reconcile-job-idle';
+import { bounded } from './operation';
 import { newSessionTerms, replacementConfigured } from './session-policy';
+import { checkDoubt, settleDoubt } from './session-pool-doubt';
 import { catalog, manager, type PoolState } from './session-pool-state';
 
-export function poolTerms<Remote extends BatchDestination>(
+export async function poolTerms<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   quote: SignedOfferV2,
   signal: AbortSignal,
-  unresolved: (state: PoolState<Remote>) => Promise<boolean>,
 ) {
+  const id = quote.offer.nodeId;
+  if (await bounded(settleDoubt(state, id), signal))
+    return sessionFail(state.admission.reason(id));
   return state.admission.serial(async () => {
-    if (await unresolved(state)) return sessionFail(state.admission.reason());
+    await checkDoubt(state, id);
     signal.throwIfAborted();
     const pool = await catalog(state);
     const existing = await sellerRow(pool, quote, state);
     const stored = existing?.stored;
+    const returnable = returnableSeller(existing);
     const retired =
+      !returnable &&
       state.options.retired?.(stored?.snapshot.channelId ?? '') === true;
+    const lapsed =
+      !!existing &&
+      stored?.empty === true &&
+      state.options.now() >= existing.terms.expiresAt;
+    if (lapsed) await closeCached(state.managers, quote.offer.nodeId);
     const fresh =
       !existing ||
       !!stored?.notCreated ||
       !!stored?.openingReturned ||
-      (!retired &&
-        returnableSeller(existing) &&
+      lapsed ||
+      (returnable &&
         (await admitReturningSeller(state.options, quote, state.managers)));
     if (
       existing &&
@@ -45,9 +60,7 @@ export function poolTerms<Remote extends BatchDestination>(
       state.options.now() >= existing.terms.expiresAt
     )
       await manager(state, existing).checkOpening(signal);
-    const renewing =
-      (retired || stored?.settledPartial === true) &&
-      replacementConfigured(state.options.policy);
+    const renewing = retired && replacementConfigured(state.options.policy);
     const proposed =
       fresh && !renewing
         ? await openingWithRelease(state, pool, quote, signal, manager)

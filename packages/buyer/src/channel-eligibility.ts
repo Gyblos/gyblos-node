@@ -15,7 +15,6 @@ import {
 } from '@gyblos/node/session-policy';
 import {
   inspectBatchPool,
-  poolFundingPending,
   poolRenewalFits,
   type BatchPoolEntry,
   type BatchStoredSession,
@@ -31,6 +30,11 @@ import {
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
+import {
+  blocksPoolRequest,
+  opensHere,
+  type PoolRequestSelection,
+} from './channel-pool-request';
 import { priorChannel, readChannelRow } from './channel-reconcile-journal';
 import type { ObserveChannel } from './channel-reconcile-observer';
 
@@ -69,14 +73,12 @@ export async function replacementConfirmedFor(
   if (!confirmed || delegated || !intent) return false;
   return (await storedSeller()) === nodeId && armed(intent);
 }
-interface Selection {
+interface Selection extends PoolRequestSelection {
   payer: string;
   network: string;
   mint: string;
-  nodeId: string;
   owner: string;
   maxAtomic?: string;
-  requestId?: string;
   picker?: boolean;
   replacementAuthorized?: boolean;
   replacementConfirmed?: boolean;
@@ -91,7 +93,6 @@ interface Selection {
   credentialBlocked?: boolean;
   retiredSellerIds?: ReadonlySet<string>;
   retiredChannel?(channelId: string): boolean;
-  activeRequest?(id: string, sellerNodeId: string): boolean;
   renewalFits?: boolean;
 }
 function unavailable(blocker: PaidChannelBlocker | null) {
@@ -141,15 +142,6 @@ function retiredClosure(
   const settled = stored?.snapshot.cumulativeAtomic;
   return settled === undefined || BigInt(settled) === 0n;
 }
-function blocksPoolRequest(row: BatchPoolEntry, selection: Selection) {
-  if (!poolFundingPending(row)) return false;
-  return (
-    !row.requestId ||
-    !selection.activeRequest?.(row.requestId, row.terms.sellerNodeId) ||
-    (row.terms.sellerNodeId === selection.nodeId &&
-      row.requestId !== selection.requestId)
-  );
-}
 function remainingChannel(
   terms: PaymentSessionTerms,
   snapshot: import('@gyblos/protocol/payment-session').SessionSnapshot,
@@ -179,7 +171,9 @@ function closedChannel(
 ) {
   const policy = selection.renewalPolicy;
   if (!stored.archivedProof && !settledLegacy(stored, matching))
-    return unavailable(SESSION_CODES.STATUS_UNKNOWN);
+    return unavailable(
+      stored.settled ? SESSION_CODES.CLOSED : SESSION_CODES.STATUS_UNKNOWN,
+    );
   if (!policy || opensNoChannel(policy) || !returnableSeller(matching))
     return unavailable(SESSION_CODES.CLOSED);
   if (
@@ -296,9 +290,13 @@ export async function paidChannelEligibility(
     return unavailable(SESSION_CODES.BINDING);
   const pool = batchPoolPathsIn(environment);
   try {
-    const row = await readChannelRow(pool, selection.nodeId, signal);
+    const read = () => readChannelRow(pool, selection.nodeId, signal);
+    const blocked = ({ entries }: Awaited<ReturnType<typeof read>>) =>
+      entries.some((row) => blocksPoolRequest(row, selection));
+    let row = await read();
+    if (blocked(row)) row = await read();
     const { entries, matching, stored } = row;
-    if (entries.some((row) => blocksPoolRequest(row, selection)))
+    if (blocked(row))
       return unavailable(
         retiredClosure(selection, stored)
           ? SESSION_CODES.CLOSED
@@ -346,18 +344,10 @@ async function eligibleStored(
   const switching = terms.sellerNodeId !== selection.nodeId;
   if (!switching && terms.owner !== selection.owner)
     return unavailable(SESSION_CODES.BINDING);
-  if (
-    !switching &&
-    stored.settledPartial &&
-    selection.renewalPolicy &&
-    replacementConfigured(selection.renewalPolicy)
-  )
-    return settledReplacement(
-      stored,
-      selection.renewalPolicy,
-      selection.replacementConfirmed === true,
-      await renewalFits(pool, selection),
-    );
+  if (opensHere(matching, selection))
+    return snapshot.channelId
+      ? remainingChannel(terms, snapshot)
+      : unavailable(null);
   if (
     (stored.pending || stored.recoverable) &&
     !settledLegacy(stored, matching)
@@ -373,10 +363,11 @@ async function eligibleStored(
     opensNoChannel(selection.renewalPolicy)
   )
     return unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
+  const expired = now() >= terms.expiresAt;
   if (selection.retiredChannel?.(snapshot.channelId))
-    return unavailable(
-      now() >= terms.expiresAt ? SESSION_CODES.EXPIRED : SESSION_CODES.CLOSED,
-    );
+    return unavailable(expired ? SESSION_CODES.EXPIRED : SESSION_CODES.CLOSED);
+  if (stored.openingPending && snapshot.cumulativeAtomic === '0' && !expired)
+    return selectedChannel(stored, selection);
   const current = await bounded(
     observe(paths, terms, snapshot.channelId, signal),
     signal,

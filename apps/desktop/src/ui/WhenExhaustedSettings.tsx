@@ -13,8 +13,9 @@ import { MaxChannelsSetting } from './MaxChannelsSetting';
 import { ChoiceCard, IconButton } from './UI';
 import type { X402View } from './useX402';
 import {
+  continueLimitAtomic,
   continueLimitDraft,
-  continueLimitFieldError,
+  continueLimitError,
   WHEN_EXHAUSTED_OPTIONS,
 } from './when-exhausted';
 
@@ -67,10 +68,10 @@ function ContinueLimitRow({
   const [draft, setDraft] = useState<{ saved: string; value: string }>();
   const value =
     draft?.saved === saved ? draft.value : continueLimitDraft(saved);
-  const error = continueLimitFieldError(value, saved, setting.depositAtomic);
+  const error = continueLimitError(value, setting.depositAtomic);
   const message = error || setting.failure;
   function commit() {
-    const atomic = channelDepositAtomic(value);
+    const atomic = continueLimitAtomic(value);
     if (error || atomic === null || String(atomic) === saved) return;
     void setting.save({
       mode: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
@@ -102,6 +103,7 @@ function ContinueLimitRow({
             parse={channelDepositAtomic}
             format={atomicToUsdc}
             step={BigInt(setting.depositAtomic)}
+            placeholder="No limit"
             invalid={!!error}
             describedBy={
               message ? 'continue-limit-error' : 'continue-limit-help'

@@ -71,7 +71,8 @@ A seller that charges needs a dependable mainnet RPC: see [Your own RPC](/en/sel
 
 Apply the change as described in
 [Operate and update](/en/sellers/operate#apply-configuration-or-environment-changes). Before restarting,
-`gyblos config validate` shows the price on the offer line, for example `0.05 in / 0.20 out USDC per Mtok`. After the restart,
+`gyblos config validate --config ~/.gyblos/config.toml` (Windows:
+`gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"`) shows the price on the offer line, for example `0.05 in / 0.20 out USDC per Mtok`. After the restart,
 `gyblos doctor` lists it under `Listing:` as `offer[1] paid qwen3:0.6b`, and `gyblos seller status` reports
 `RUNNING`.
 

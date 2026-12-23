@@ -30,6 +30,8 @@ import { matchBatchTerms } from '@gyblos/protocol/batch-channel';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { controlObject } from '@gyblos/protocol/control-validation';
 import {
+  PaymentSessionError,
+  SESSION_CODES,
   SESSION_STATES,
   type PaymentSessionTerms,
   type SessionSettlement,
@@ -79,6 +81,18 @@ export function httpMultiLedger(payer: KeyPairSigner) {
       await afterKeyProof();
       return settlement;
     },
+    renew: (expectedChannelId, terms, switchSeller, retire, pooled) =>
+      switchSeller
+        ? Promise.reject(new PaymentSessionError(SESSION_CODES.BINDING))
+        : renewBatchSession({
+            paths,
+            expectedChannelId,
+            terms,
+            retire,
+            pooled,
+            now: Date.now,
+            observe: (id) => observedSettlement(paths, settled.get(id)),
+          }),
     create: (terms) =>
       createBatchBuyer({
         terms,
@@ -218,8 +232,36 @@ export async function httpMultiSellerPayments(
   );
   const paths = batchSessionPathsIn(process.env, P2P_ROLES.SELLER);
   const authorizer = await roleSigner(P2P_ROLES.SELLER, 'authorizer');
+  const observe = async (id: string) => {
+    const result = await ipc.call(HTTP_MULTI_METHODS.OBSERVE, id);
+    if (result === null) return undefined;
+    const value = controlObject(result, [
+      'channelId',
+      'chargedAtomic',
+      'refundedAtomic',
+      'transaction',
+    ]);
+    assert.equal(typeof value.channelId, 'string');
+    assert.equal(typeof value.chargedAtomic, 'string');
+    assert.equal(typeof value.refundedAtomic, 'string');
+    assert.equal(typeof value.transaction, 'string');
+    return observedSettlement(paths, {
+      channelId: String(value.channelId),
+      chargedAtomic: String(value.chargedAtomic),
+      refundedAtomic: String(value.refundedAtomic),
+      transaction: String(value.transaction),
+    });
+  };
   const backend: SellerSessionBackend = {
     inspect: () => inspectBatchSession(paths),
+    renew: (expectedChannelId, terms) =>
+      renewBatchSession({
+        paths,
+        expectedChannelId,
+        terms,
+        now: Date.now,
+        observe,
+      }),
     async create(terms) {
       const service = await createBatchSeller({
         terms,
@@ -231,26 +273,7 @@ export async function httpMultiSellerPayments(
             HTTP_MULTI_METHODS.OPENED,
             opening.voucher!.channelId,
           )) === true,
-        observe: async (id) => {
-          const result = await ipc.call(HTTP_MULTI_METHODS.OBSERVE, id);
-          if (result === null) return undefined;
-          const value = controlObject(result, [
-            'channelId',
-            'chargedAtomic',
-            'refundedAtomic',
-            'transaction',
-          ]);
-          assert.equal(typeof value.channelId, 'string');
-          assert.equal(typeof value.chargedAtomic, 'string');
-          assert.equal(typeof value.refundedAtomic, 'string');
-          assert.equal(typeof value.transaction, 'string');
-          return observedSettlement(paths, {
-            channelId: String(value.channelId),
-            chargedAtomic: String(value.chargedAtomic),
-            refundedAtomic: String(value.refundedAtomic),
-            transaction: String(value.transaction),
-          });
-        },
+        observe,
         chainStatus: channelReads(() => CHANNEL_OPEN).read,
         facilitator: async () => ({
           verify: async (payment) => {

@@ -172,7 +172,6 @@ export async function prepareRenewal<Remote extends BatchDestination>(
       options.now(),
       switching,
       canRenew,
-      stored?.settledPartial === true,
       retired,
     );
   const verify = (terms: PaymentSessionTerms) =>
@@ -183,7 +182,7 @@ export async function prepareRenewal<Remote extends BatchDestination>(
     throw new UnsentChannelLimitError(quote.offer.nodeId);
   const replacement = () =>
     newSessionTerms(quote, options.policy, options.now());
-  if (snapshot.state !== SESSION_STATES.CLOSED || stored.settledPartial) {
+  if (snapshot.state !== SESSION_STATES.CLOSED) {
     const expected = replacement();
     if (switching || replacementConfigured(options.policy))
       await checkWallet(state, opened, expected, signal, retired, switching);
@@ -274,21 +273,19 @@ function checkRenewalTerms(
   now: number,
   switching: boolean,
   canRenew: boolean,
-  settledPartial: boolean,
   retired: boolean,
 ) {
   if (
     !canRenew ||
     (switching && !retired) ||
-    (snapshot.state !== SESSION_STATES.OPEN &&
-      !(settledPartial && snapshot.state === SESSION_STATES.CLOSED)) ||
+    snapshot.state !== SESSION_STATES.OPEN ||
     snapshot.reservedAtomic !== '0'
   )
     throw new UnsentSellerChoiceError(
       SESSION_CODES.STATUS_UNKNOWN,
       proposed.sellerNodeId,
     );
-  if (!settledPartial && !retired && now >= previous.expiresAt)
+  if (!retired && now >= previous.expiresAt)
     throw new UnsentSellerChoiceError(
       SESSION_CODES.EXPIRED,
       proposed.sellerNodeId,

@@ -20,7 +20,7 @@ const PACKAGE_PATH = '^packages/';
 const CORE_PATH = '^packages/core/';
 const PROTOCOL_PATH = '^packages/protocol/';
 const NODE_BUYER_MODULE_PATH =
-  '^packages/node/src/(?:buyer(?:-|\\.)|channel-reconcile-(?:job-expiry|opening-state)\\.ts$)';
+  '^packages/node/src/(?:buyer(?:-|\\.)|(?:channel-reconcile-(?:job-expiry|opening-state)|opening-preparation)\\.ts$)';
 export const PRODUCT_PATH = '^(?:packages/|apps/)';
 const CONFIG_CHAIN_PATH = '^packages/config/src/chain\\.ts$';
 const CHAIN_PATH = `(^|/)@x402/svm(?:/|$)|${CONFIG_CHAIN_PATH}`;

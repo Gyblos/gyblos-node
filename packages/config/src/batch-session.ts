@@ -24,6 +24,8 @@ export const BATCH_SESSION_DEFAULTS = {
   sellerProofAttempts: 4,
   sellerProofAttemptMs: 3 * 1000,
   sellerProofRetryMs: 1000,
+  doubtRetryMs: 1000,
+  doubtRetryMaxMs: 60 * 1000,
   // After this seller sent a deposit, how long it keeps looking for the channel a slow RPC has not
   // shown yet, and how often, before answering unavailable.
   openingConfirmMs: OPENING_CONFIRM_MS,

@@ -16,7 +16,11 @@ import {
   type ChannelSettings,
 } from './channel-settings';
 import type { X402Budget } from './x402-budget';
-import type { DesktopSellerChoice, X402Client } from './x402-client';
+import type {
+  DesktopSellerChoice,
+  RenewSellerChoice,
+  X402Client,
+} from './x402-client';
 import { actionFailure, exhaustedSeller } from './x402-failure';
 import {
   effectiveX402Policy,
@@ -90,6 +94,7 @@ function sendResponse(
   choice?: DesktopSellerChoice,
   route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],
   replacementConfirmed = false,
+  renew?: RenewSellerChoice,
 ) {
   return client.send(
     id,
@@ -106,6 +111,7 @@ function sendResponse(
     choice,
     route,
     replacementConfirmed,
+    renew,
   );
 }
 function buyerAction(owner: Owner, event: Sender, args: readonly unknown[]) {
@@ -331,11 +337,8 @@ export function createX402Handlers(
         typeof input.prompt === 'string'
       ) {
         const confirmed = replacementConfirmation(input);
-        const { selected, route } = await selectionFor(
-          client,
-          input,
-          resolveOffer,
-        );
+        const select = () => selectionFor(client, input, resolveOffer);
+        const { selected, route } = await select();
         seller = selectedSeller(selected);
         const reply = await sendResponse(
           client,
@@ -347,6 +350,7 @@ export function createX402Handlers(
           selected,
           route,
           confirmed,
+          async () => (await select()).selected,
         );
         return {
           ...(await summary()),

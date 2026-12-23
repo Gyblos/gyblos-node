@@ -76,7 +76,8 @@ Un vendedor que cobra necesita un RPC de mainnet confiable: consulta [Tu propio 
 
 Aplica el cambio como se explica en
 [Opera y actualiza](/es/sellers/operate#aplica-cambios-de-configuración-o-entorno). Antes de reiniciar,
-`gyblos config validate` muestra el precio en la línea de la oferta, por ejemplo
+`gyblos config validate --config ~/.gyblos/config.toml` (Windows:
+`gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"`) muestra el precio en la línea de la oferta, por ejemplo
 `0.05 in / 0.20 out USDC per Mtok`. Después del reinicio, `gyblos doctor` la muestra en `Listing:` como
 `offer[1] paid qwen3:0.6b`, y `gyblos seller status` indica `RUNNING`.
 

@@ -77,6 +77,7 @@ Un perfil nuevo sigue con el mismo vendedor de forma predeterminada, sin límite
 En la app de escritorio, abre **Settings → Payment channels** y elige una opción en **When a channel runs out**:
 **Continue with the same seller**, **Ask me** o **Stop: only use my open channels**. Con **Continue with the
 same seller**, fija el **Continue limit** (al menos un depósito de canal) y pulsa Enter o sal del campo.
+Un campo vacío muestra **No limit**. Para quitar un límite que fijaste, vacía el campo y pulsa Enter o sal de él: el saldo de tu billetera vuelve a ser el límite.
 **Stop** necesita un canal abierto en ese momento. Como las demás opciones de canal, el cambio espera a que
 terminen las solicitudes pendientes y reinicia el comprador local. **Billing → Limits** muestra la
 opción actual solo para consulta.
@@ -115,7 +116,7 @@ Tu comprador revisa los canales en grupos pequeños al iniciarse y cada minuto. 
 
 Si el vendedor ya cerró un canal vencido, el comprador registra el reembolso y ese depósito deja de contar para tu límite, sin que hagas nada. Si el vendedor todavía no lo cerró diez minutos después de vencer, el comprador lo cierra por su cuenta: pide el cierre, espera el periodo de gracia del canal (15 minutos por defecto) y recupera la parte no gastada, pagando las comisiones de red. El comprador omite los canales con una solicitud en curso.
 
-Si el vendedor desaparece durante un pago, el comprador también puede iniciar el cierre automático diez minutos después del vencimiento. La solicitud interrumpida debe coincidir con la de tus registros locales. Pagas las comisiones de red en SOL. El vendedor conserva todo el periodo de gracia para reclamar el pago. Las nuevas solicitudes de pago siguen bloqueadas hasta que el comprador verifique el cargo final y el reembolso.
+Si el vendedor desaparece durante un pago, el comprador también puede iniciar el cierre automático diez minutos después del vencimiento. La solicitud interrumpida debe coincidir con la de tus registros locales. Pagas las comisiones de red en SOL. El vendedor conserva todo el periodo de gracia para reclamar el pago. Las solicitudes nuevas a ese vendedor siguen bloqueadas hasta que el comprador verifique el cargo final y el reembolso; los demás vendedores siguen funcionando.
 
 Si una versión anterior del comprador envió la apertura de un canal sin registrar solicitudes, cargos ni reservas, el comprador puede comprobar si el depósito nunca llegó o si se devolvió por completo. Mientras persista la incertidumbre, el comprador no puede retirar fondos ni cerrar ese canal por inactividad.
 

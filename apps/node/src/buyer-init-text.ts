@@ -44,6 +44,31 @@ function countsTokens(modelId: string) {
     return false;
   }
 }
+export function missingPriceLimits(
+  {
+    request,
+    sellers,
+    discovery,
+  }: {
+    request: Pick<BuyerInitPlan['request'], 'priceCeilings'>;
+    sellers: readonly unknown[];
+    discovery?: Pick<BuyerInitPlan['discovery'], 'paidAuto'>;
+  },
+  path: string,
+) {
+  const { inputAtomicPerMtok: input, outputAtomicPerMtok: output } =
+    request.priceCeilings;
+  const set =
+    'set the highest prices you accept, in USDC per million tokens (0 accepts only sellers that charge nothing for that part)';
+  const missing = isZero(input) || isZero(output);
+  if (sellers.length)
+    return missing
+      ? `${set}: edit input_usdc_per_mtok and output_usdc_per_mtok in ${JSON.stringify(path)}.`
+      : undefined;
+  return missing || !discovery?.paidAuto
+    ? `${set}, for example: \`gyblos buyer auto ${isZero(input) ? EXAMPLE_PRICES.input : atomicToUsdc(BigInt(input))} ${isZero(output) ? EXAMPLE_PRICES.output : atomicToUsdc(BigInt(output))}\`.`
+    : undefined;
+}
 export function buyerInitClosing(
   plan: BuyerInitPlan,
   network: SolanaNetwork,
@@ -61,19 +86,8 @@ export function buyerInitClosing(
     steps.push(
       'Set the most one answer may cost, for example 0.10 USDC: `gyblos buyer max 0.10`.',
     );
-  const { inputAtomicPerMtok: input, outputAtomicPerMtok: output } =
-    plan.request.priceCeilings;
-  const set =
-    'Set the highest prices you accept, in USDC per million tokens (0 accepts only sellers that charge nothing for that part)';
-  const missing = isZero(input) || isZero(output);
-  if (plan.sellers.length && missing)
-    steps.push(
-      `${set}: edit input_usdc_per_mtok and output_usdc_per_mtok in ${JSON.stringify(path)}.`,
-    );
-  if (!plan.sellers.length && (missing || !plan.discovery.paidAuto))
-    steps.push(
-      `${set}, for example: \`gyblos buyer auto ${isZero(input) ? EXAMPLE_PRICES.input : atomicToUsdc(BigInt(input))} ${isZero(output) ? EXAMPLE_PRICES.output : atomicToUsdc(BigInt(output))}\`.`,
-    );
+  const prices = missingPriceLimits(plan, path);
+  if (prices) steps.push(`${prices[0]!.toUpperCase()}${prices.slice(1)}`);
   return [
     'Buyer settings saved privately.',
     ...(plan.sellers.length

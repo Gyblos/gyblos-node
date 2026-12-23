@@ -74,6 +74,7 @@ A new profile continues with the same seller by default, with no continue limit:
 In the desktop app, open **Settings → Payment channels** and pick one option under **When a channel runs out**:
 **Continue with the same seller**, **Ask me** or **Stop: only use my open channels**. With **Continue with the
 same seller**, set the **Continue limit** (at least one channel deposit), then press Enter or leave the field.
+An empty field reads **No limit**. To remove a limit you set, clear the field, then press Enter or leave it: your wallet balance is the limit again.
 **Stop** needs a channel that is open now. Like the other channel settings, a change waits for pending requests
 and restarts the local buyer. **Billing → Limits** shows the current choice read-only.
 
@@ -111,7 +112,7 @@ Your buyer checks channels at startup and every minute in small groups. It also 
 
 When the seller has already closed an expired channel, the buyer records the refund and that deposit stops counting against your limit, with nothing for you to do. If the seller still hasn't closed it ten minutes after it expired, the buyer closes it on its own: it requests the close, waits out the channel's grace period (15 minutes by default) and gets the unspent part back, paying the network fees. The buyer skips channels with a request in flight.
 
-If the seller disappears during a payment, your buyer can also start closing the channel automatically ten minutes after expiry. The interrupted request must match the one in your local records. You pay network fees in SOL. The seller still has the full grace period to claim payment. New paid requests stay blocked until your buyer verifies the final charge and refund.
+If the seller disappears during a payment, your buyer can also start closing the channel automatically ten minutes after expiry. The interrupted request must match the one in your local records. You pay network fees in SOL. The seller still has the full grace period to claim payment. New requests to that seller stay blocked until your buyer verifies the final charge and refund; other sellers keep working.
 
 If an earlier version of the buyer sent the opening transaction but recorded no usage request, charge or reservation, the buyer can still check whether the deposit never landed or was refunded in full. While the outcome is uncertain, the buyer cannot withdraw funds or close that channel for inactivity.
 

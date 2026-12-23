@@ -41,8 +41,9 @@ For seller fees and channel closure, see
 **Uncertain outcomes**
 
 - A timeout, a 503 or a missing history entry doesn't prove that no payment
-  happened. Uncertain payments block new ones until reconciled. There is no
-  automatic retry or provider switch after settlement was attempted.
+  happened. An uncertain payment blocks new questions to its seller until
+  reconciled, and its deposit stays committed. There is no automatic retry or
+  provider switch after settlement was attempted.
 - A buyer can be charged and still not receive the answer, for example after a
   disconnect.
 - A lost reply to a closure or refund send keeps the signed transaction's
@@ -61,7 +62,7 @@ For seller fees and channel closure, see
   the same user, and no multi-host lock. An interrupted `recovery.lock` needs
   manual investigation.
 - A full or read-only disk can lose a call row; the earlier journal then still
-  blocks new payments.
+  blocks new payments to that seller.
 
 **Test scope**
 
@@ -255,6 +256,11 @@ defaults below are configurable within hard ceilings
   and one active request per NodeId, two active requests globally, eight pending
   handshakes (two per source address), and 30 requests per NodeId within a
   shared 256-request minute.
+- A buyer that ends abruptly while a seller is still serving its paid request
+  cannot connect to that seller again until the dead connection times out, about
+  30 seconds. When nothing was being served, the new paid connection replaces
+  the dead one at once. A seller that has not updated applies the 30 seconds in
+  both cases.
 - Free challenges and failed requests count. About nine identities sending 30
   free requests each can deny new peers for the rest of the minute, with no
   payment. There is no Sybil resistance or availability guarantee.

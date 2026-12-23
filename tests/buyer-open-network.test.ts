@@ -6,8 +6,8 @@ import test from 'node:test';
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import {
   automaticPoolRoute,
+  automaticRequest,
   selectConfiguredThenOpen,
-  selectForSettledPartial,
 } from '@gyblos/buyer/quote-selection';
 import {
   parseBuyerSelectionConfig,
@@ -313,6 +313,20 @@ void test('Auto discovers the same busy indexed seller again while waiting', () 
   });
 });
 
+void test('a maximum without price limits asks sellers of the index only for free answers', () => {
+  const { discovery } = config(0, true);
+  const priced = { ...discovery!, paidAuto: true as const };
+  const { sellers } = config(1, true);
+  const indexed = { discovery, sellers: [] };
+  assert.deepEqual(automaticRequest(indexed, request), { ...request, ...FREE });
+  for (const settings of [
+    { discovery: priced, sellers: [] },
+    { discovery, sellers },
+    { sellers },
+  ])
+    assert.deepEqual(automaticRequest(settings, request), request);
+});
+
 void test('a seller chosen for one run is found in the index, and no other seller is while it is chosen', () => {
   const discovery = { ...config(0, true).discovery!, paidAuto: true as const };
   const chosen = { discovery, pinnedNodeId: sellerNodeId };
@@ -328,34 +342,4 @@ void test('a seller chosen for one run is found in the index, and no other selle
     automaticPoolRoute({ pinnedNodeId: sellerNodeId }, route),
     route,
   );
-});
-
-void test('a finalized partial restricts paid Auto to its original seller, even with another sticky seller', async () => {
-  const route = { open: true as const, previousSeller: 'other' };
-  const result = await selectForSettledPartial(
-    request,
-    route,
-    sellerNodeId,
-    new Set(),
-    new AbortController().signal,
-    async (_candidate, choice) => choice?.pinnedNodeId ?? 'other',
-  );
-  assert.equal(result, sellerNodeId);
-});
-void test('when the renewal seller is unavailable, Auto can select a different verified free listing', async () => {
-  const route = { open: true as const, previousSeller: 'other' };
-  const result = await selectForSettledPartial(
-    request,
-    route,
-    sellerNodeId,
-    new Set(),
-    new AbortController().signal,
-    async (candidate, choice) => {
-      if (choice?.pinnedNodeId === sellerNodeId) throw unavailable();
-      assert.equal(candidate.maxAtomic, '0');
-      assert.deepEqual(candidate.priceCeilings, FREE.priceCeilings);
-      return 'free listing';
-    },
-  );
-  assert.equal(result, 'free listing');
 });

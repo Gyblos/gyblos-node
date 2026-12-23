@@ -26,7 +26,8 @@ opening that the first question would otherwise run, with no question attached.
   background on its own lifetime, so the opening keeps its full time budget and
   no HTTP deadline cuts it short. A failure is recorded as a content-free
   diagnostic (component `buyer-channel`, operation `prepare-channel`); the
-  command line prints only its code.
+  command line prints the code and fixed text of a question refused for the same
+  reason.
 - Before the pool is touched, the preparation passes the same channel check as a
   question: channel eligibility, the start check (ADR 0013), the credential
   gate, retired sellers and the sellers the buyer stopped paying. It is refused
@@ -49,8 +50,21 @@ opening that the first question would otherwise run, with no question attached.
   it too, even for a first channel a question could open, because a preparation
   spends before the user has asked anything.
 - While a preparation runs, questions to other sellers and free questions go on;
-  a question to the seller being prepared waits as for any busy seller, and
-  closing the buyer stops the preparation.
+  a question to the seller being prepared waits for that preparation and is then
+  answered on its channel, without a second opening or deposit, and closing the
+  buyer stops the preparation.
+- A seller accepts one control connection per buyer, so requests that name the
+  same seller ask it for a quote one after the other. A question sent as soon as
+  the user picks a model does not compete with its own preparation.
+- Once the deposit is confirmed, the preparation records the channel as open. A
+  deposit that lands after its preparation gave up, or after the buyer closed,
+  is recorded by the [reconciliation job](../channel-reconcile.md). A buyer that
+  was killed leaves its request on the row; the job frees it at the next start,
+  because the channel journal shows that the request was never written.
+- A deposit that is only slow never refuses a question. After a restart, a
+  question to the seller whose deposit is on its way, or another preparation of
+  it, waits for finalized evidence of that deposit, and questions to other
+  sellers go on.
 - The seller is an explicit choice, so an idle channel may be freed for it on
   the first attempt, under ADR 0016. Nothing is freed for a free model or when
   the policy refuses a new channel.
@@ -61,7 +75,8 @@ opening that the first question would otherwise run, with no question attached.
 
 - The first paid question after a pick does not wait for the deposit when the
   wallet can fund it.
-- A preparation that fails shows its reason to the desktop and the command line
-  only as a reason code; the question path still reports its own errors.
+- A preparation that fails shows its reason to the desktop only as a reason
+  code, and to the command line as described above; the question path still
+  reports its own errors.
 - A channel that opens during a preparation and is not used stays open as an
   idle channel, as any channel opened by a question would.

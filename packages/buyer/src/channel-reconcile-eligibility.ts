@@ -1,6 +1,10 @@
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import { bounded } from '@gyblos/node/operation';
-import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import {
+  inspectBatchPool,
+  type BatchPoolEntry,
+} from '@gyblos/payments-upto/batch-session';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { paidChannelEligibility } from './channel-eligibility';
 import type {
@@ -9,7 +13,7 @@ import type {
   ReconcileOpening,
 } from './channel-reconcile-observer';
 
-interface ChannelReview {
+export interface ChannelReview {
   reconcileNow(seller: string, signal: AbortSignal): Promise<void>;
 }
 
@@ -21,11 +25,12 @@ export async function reconciledEligibility(
   signal: AbortSignal,
   reconcile: ReconcileOpening | ChannelReview | undefined,
   keysBlocked: CredentialGate,
+  closed?: ChannelReview,
 ): ReturnType<typeof paidChannelEligibility> {
   if (
     reconcile &&
     !selection.credentialBlocked &&
-    !(await bounded(keysBlocked(), signal)) &&
+    !(await bounded(keysBlocked(selection.nodeId), signal)) &&
     (!selection.pinnedNodeId || selection.pinnedNodeId === selection.nodeId)
   ) {
     if (typeof reconcile !== 'function')
@@ -40,15 +45,34 @@ export async function reconciledEligibility(
         await reconcile(pool, entries, { ...selection, keysBlocked }, signal);
     }
   }
-  return paidChannelEligibility(
-    environment,
-    {
-      ...selection,
-      credentialBlocked:
-        selection.credentialBlocked || (await bounded(keysBlocked(), signal)),
-    },
-    now,
-    observe,
-    signal,
+  const read = async () =>
+    paidChannelEligibility(
+      environment,
+      {
+        ...selection,
+        credentialBlocked:
+          selection.credentialBlocked ||
+          (await bounded(keysBlocked(selection.nodeId), signal)),
+      },
+      now,
+      observe,
+      signal,
+    );
+  const found = await read();
+  if (!closed || found.blocker !== SESSION_CODES.CLOSED) return found;
+  await bounded(closed.reconcileNow(selection.nodeId, signal), signal).catch(
+    () => signal.throwIfAborted(),
   );
+  return read();
+}
+
+export function poolOpeningProbe(
+  reconcile: ReconcileOpening,
+  keysBlocked: CredentialGate,
+) {
+  return {
+    keysBlocked,
+    probeOpening: (row: BatchPoolEntry, signal: AbortSignal) =>
+      reconcile(batchPoolPathsIn(process.env), [row], { keysBlocked }, signal),
+  };
 }
