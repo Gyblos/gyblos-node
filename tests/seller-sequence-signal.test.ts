@@ -49,7 +49,7 @@ void test(
             child.kill('SIGKILL');
           }
           assert.deepEqual(await inspectSellerSequence(options), {
-            lockPresent: false,
+            lockBlocked: false,
           });
           const again = await openSellerSequence(options);
           assert.ok((await again.next()) > 0);

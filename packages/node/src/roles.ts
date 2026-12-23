@@ -3,7 +3,7 @@
 // owner as payout, so any offer can be free or priced; setup adds them to a seller created without them,
 // keeping its NodeId, owner and registration. The paid fields exist all together or not at all.
 import { generateKeyPairSync } from 'node:crypto';
-import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
 import { SecretKey } from '@number0/iroh';
@@ -47,6 +47,7 @@ import {
 } from './constants';
 import { NodeError } from './errors';
 import { assertRoleHome } from './home';
+import { ensureRoleKey } from './role-key-create';
 import { privateBytes, privateKeyMetadata } from './role-key-file';
 import { windowsKeysPrivate, windowsRoleAccess } from './role-windows';
 
@@ -109,21 +110,14 @@ export function roleDirectory(role: P2PRole) {
 
 async function wallet(role: P2PRole, key: RoleKey) {
   const path = file(role, ROLE_KEY_FILES[key]);
-  try {
-    await lstat(path);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  await ensureRoleKey(path, () => {
     const pair = generateKeyPairSync('ed25519');
     const key = pair.privateKey.export({ format: 'jwk' });
-    await writeFile(
-      path,
-      JSON.stringify([
-        ...Buffer.from(key.d!, 'base64url'),
-        ...Buffer.from(key.x!, 'base64url'),
-      ]),
-      { flag: 'wx', mode: FILE_MODES.privateFile },
-    );
-  }
+    return [
+      ...Buffer.from(key.d!, 'base64url'),
+      ...Buffer.from(key.x!, 'base64url'),
+    ];
+  });
   return createKeyPairSignerFromBytes(
     await privateBytes(path, KEY_LIMITS.keyPairBytes),
   );
@@ -314,16 +308,9 @@ export async function setupRole(options: SetupOptions) {
     mode: FILE_MODES.privateDirectory,
   });
   await restrict();
-  try {
-    await lstat(file(role, ROLE_FILES.nodeKey));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    await writeFile(
-      file(role, ROLE_FILES.nodeKey),
-      JSON.stringify(SecretKey.generate().toBytes()),
-      { flag: 'wx', mode: FILE_MODES.privateFile },
-    );
-  }
+  await ensureRoleKey(file(role, ROLE_FILES.nodeKey), () =>
+    SecretKey.generate().toBytes(),
+  );
   const common: CommonRole = {
     schemaVersion: ROLE_CONFIG_SCHEMA_VERSION,
     rpcUrl,

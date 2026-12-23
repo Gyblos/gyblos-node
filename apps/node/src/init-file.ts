@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto';
 import { constants, link, lstat, open, rename, rm } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
+import { NO_HARD_LINK_CODES } from '@gyblos/runtime/constants';
+
 import { INIT_ERRORS, INIT_FILE_MODE, type InitErrorCode } from './constants';
 
 // A new file only, never through a symlink.
@@ -37,14 +39,6 @@ export async function checkTarget(path: string, force: boolean) {
   if (!force) throw new InitError(INIT_ERRORS.FILE_EXISTS);
 }
 
-// Codes link() gives where the filesystem has no hard links (FAT, exFAT, some network mounts).
-const NO_HARD_LINKS = new Set([
-  'EPERM',
-  'ENOTSUP',
-  'EOPNOTSUPP',
-  'EXDEV',
-  'ENOSYS',
-]);
 const errorCode = (error: unknown) =>
   error instanceof Error && 'code' in error ? error.code : undefined;
 
@@ -81,7 +75,7 @@ export async function writeConfigFile(
     if (force) await rename(temporary, path);
     else
       await linkFile(temporary, path).catch(async (error: unknown) => {
-        if (!NO_HARD_LINKS.has(String(errorCode(error)))) throw error;
+        if (!NO_HARD_LINK_CODES.has(String(errorCode(error)))) throw error;
         await writeNew(path, text);
       });
     // Windows cannot flush a directory handle; its rename is already durable there.
