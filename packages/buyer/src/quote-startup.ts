@@ -17,6 +17,7 @@ import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
 import { listingRenewal } from './listing-renewal';
 import { dispatchSent, routedRequest } from './model-routes';
+import { pinnedRefusals } from './pinned-refusal';
 import {
   delegatedFreeResends,
   selectConfiguredThenOpen,
@@ -195,12 +196,18 @@ async function startQuoteRuntime(
   };
 }
 export function quoteBuyerExecution(options: Options): BuyerExecutionFactory {
-  return async (context) =>
-    withBuyerApiKeys(
-      await startQuoteRuntime(context, {
-        ...options,
-        rpcFetch: context.rpcFetch,
-      }),
+  return async (context) => {
+    const started = { ...options, rpcFetch: context.rpcFetch };
+    if (!options.explainSellerRefusal)
+      return withBuyerApiKeys(
+        await startQuoteRuntime(context, started),
+        context,
+      );
+    const refusals = pinnedRefusals(context.prepared, started);
+    const runtime = await startQuoteRuntime(context, refusals.options);
+    return withBuyerApiKeys(
+      { ...runtime, execute: refusals.explained(runtime.execute) },
       context,
     );
+  };
 }

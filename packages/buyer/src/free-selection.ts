@@ -20,6 +20,7 @@ import {
   type FreeWinner,
 } from './free-execution';
 import {
+  coolingUntil,
   recordFault,
   sellerFault,
   statsFor,
@@ -41,6 +42,7 @@ import type { KnownAnswers } from './known-sellers';
 import { listingRenewal, type ListingRenewal } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { markUnlisted, withListedPrices } from './offer-race';
+import { promoAnswers } from './promo-notice';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
 import { rememberedFor, type SnapshotCache } from './selection-cache';
@@ -185,6 +187,13 @@ export interface FreeSelectionOptions {
   renewal?: ListingRenewal;
   known?: KnownAnswers;
 }
+function promoControl(
+  options: FreeSelectionOptions,
+  { buyerAccessToken }: PreparedSelection,
+) {
+  const { mark, onPromo } = promoAnswers();
+  return { mark, control: { ...options, buyerAccessToken, onPromo } };
+}
 export { restoredSellerAddress, sellerAddress } from './seller-address';
 export { relayAllowed } from './seller-address';
 export async function permitsWinner(
@@ -285,7 +294,7 @@ export async function selectWinner(
 ): Promise<FreeWinner> {
   const now = options.now ?? Date.now;
   const policy = prepared.config;
-  const control = { ...options, buyerAccessToken: prepared.buyerAccessToken };
+  const { mark, control } = promoControl(options, prepared);
   const verification = buyerIdentityVerification(prepared.identity);
   const base = routedPolicy(policy, excluded, request, route);
   const indexed = indexCapture();
@@ -355,7 +364,7 @@ export async function selectWinner(
   const winner = indexed.winner(result.winner, found);
   if (!(await permitsWinner(prepared, winner, now())))
     throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
-  return withListedPrices(markUnlisted(config, winner), result.winner);
+  return mark(withListedPrices(markUnlisted(config, winner), result.winner));
 }
 
 // A winner for the request, preferring the seller that served its conversation before.
@@ -375,18 +384,6 @@ async function selectSticky(
   });
   if (key) sticky.chose(key, winner.nodeId);
   return winner;
-}
-
-// The earliest moment a seller in cooldown can be tried again; undefined when none is cooling down.
-function coolingUntil(
-  sellers: readonly { nodeId: string }[],
-  stats: ReadonlyMap<string, { cooldownUntil: number | null }>,
-  now: number,
-) {
-  const ends = sellers
-    .map((seller) => stats.get(seller.nodeId)?.cooldownUntil ?? null)
-    .filter((end): end is number => end !== null && end > now);
-  return ends.length > 0 ? Math.min(...ends) : undefined;
 }
 
 export async function closeBuyerEndpoint(endpoint: { close(): Promise<void> }) {
