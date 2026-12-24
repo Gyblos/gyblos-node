@@ -60,6 +60,7 @@ export const BUYER_SIDECAR = {
   RECOVERED: 'buyer-recovered',
   CLOSE_CHANNEL: 'close-channel',
   CHANNEL_CLOSED: 'buyer-channel-closed',
+  SELLER_WAIT: 'buyer-seller-wait',
   NETWORK_ENVIRONMENT: 'GYBLOS_BUYER_NETWORK',
 } as const;
 export const BUYER_SIDECAR_EXIT = {

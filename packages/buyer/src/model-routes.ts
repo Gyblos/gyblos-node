@@ -24,6 +24,7 @@ import {
   OPENROUTER,
 } from './constants';
 import { FreeBuyerError, invalidChat } from './free-chat-error';
+import type { SellerBusyNotice } from './seller-busy-notice';
 
 export interface ModelRoute {
   // The name clients send as `model`, and the ones it also answers to.
@@ -39,7 +40,6 @@ export interface ModelRoute {
 // What a request needs to find and quote a seller for one model.
 export type RoutedModel = Pick<ModelRoute, 'selection' | 'maxTokens'> & {
   progress?: () => void;
-  sellerWait?(waiting: boolean): void;
   openingIntent?: string;
   replacementConfirmed?: true;
   freeOnly?: boolean;
@@ -52,8 +52,10 @@ export type RoutedModel = Pick<ModelRoute, 'selection' | 'maxTokens'> & {
 export interface ChatRequestDispatch {
   paid: boolean;
   dispatched: boolean;
+  questionSent?: true;
   asked?: true;
   refused?: true;
+  notice?: SellerBusyNotice;
 }
 
 export const provenRefusal = (dispatch: ChatRequestDispatch | undefined) =>
@@ -64,10 +66,21 @@ export function attemptRouteStarted(
   paid: boolean,
 ) {
   if (dispatch) dispatch.paid = paid;
+  dispatch?.notice?.asking();
 }
+
+export const told = (model: RoutedModel | undefined) => ({
+  sellerBusy: model?.dispatch?.notice?.busy,
+});
 
 export function dispatchSent(dispatch: ChatRequestDispatch | undefined) {
   if (dispatch) dispatch.dispatched = true;
+}
+
+export function questionSent(dispatch: ChatRequestDispatch | undefined) {
+  dispatchSent(dispatch);
+  if (dispatch) dispatch.questionSent = true;
+  dispatch?.notice?.asking();
 }
 
 export function dispatchWrite(

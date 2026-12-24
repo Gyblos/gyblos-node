@@ -36,11 +36,11 @@ for (const method of ['getCatalog', 'getPresence'] as const)
     };
     read.mock.mockImplementationOnce(busy, 0);
     read.mock.mockImplementationOnce(busy, 1);
-    const waiting: boolean[] = [];
+    let told = 0;
     const executions: string[] = [];
     const result = await router.execute(
       {
-        sellerWait: (value) => waiting.push(value),
+        sellerBusy: () => told++,
         select: async (_excluded, signal, route) => {
           assert.equal(route.pinnedNodeId, pinnedNodeId);
           const decision = await selectBusyAwareBuyerQuote(
@@ -67,7 +67,7 @@ for (const method of ['getCatalog', 'getPresence'] as const)
       },
       AbortSignal.timeout(15000),
     );
-    assert.deepEqual(waiting, [true, false]);
+    assert.equal(told, 1);
     assert.deepEqual(executions, [pinnedNodeId]);
     assert.equal(result.result, pinnedNodeId);
     assert.equal(read.mock.callCount(), 3);

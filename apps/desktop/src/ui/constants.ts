@@ -15,6 +15,10 @@ export const BALANCE_RETRY = {
   steadyMs: 120_000,
 } as const;
 
+export const SEND_CHECK = {
+  retryMs: [2_000, 4_000, 8_000, 12_000],
+} as const;
+
 export const BALANCE_WATCH = {
   returnMs: 100,
   addingFundsMs: 5_000,
@@ -314,6 +318,8 @@ export const TURN_ACTIVITY = {
   TICK_MS: 125,
   REVEAL_MS: 180,
   SHOW_CLOCK_MS: 1000,
+  WAITING: 'Waiting for response',
+  SELLER_BUSY: 'The seller is busy with other requests.',
 } as const;
 
 export const ONBOARDING = {

@@ -59,11 +59,13 @@ export class X402Budget {
     });
     return this.state!;
   }
-  private async recover(state: State) {
+  private async recover(state: State, unsent = false) {
     const { pending, openingIntent } = state;
     if (!pending || !openingIntent) return state;
-    if (await this.opening?.retire(openingIntent).catch(() => false))
-      return this.release(state);
+    const retired = await this.opening
+      ?.retire(openingIntent)
+      .catch(() => false);
+    if (retired || unsent) return this.release(state);
     const ref = await this.opening
       ?.reference(openingIntent)
       .catch(() => undefined);
@@ -126,10 +128,10 @@ export class X402Budget {
       ? this.recover(state)
       : state;
   }
-  recoverOpening() {
+  recoverOpening(unsent = false) {
     return this.serial(async () => {
       this.liveIntent = undefined;
-      await this.recover(await this.load());
+      await this.recover(await this.load(), unsent);
     });
   }
   private serial<T>(work: () => Promise<T>) {

@@ -45,12 +45,10 @@ export interface RouteCore {
 }
 export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
   ports: {
-    sellerWait?(waiting: boolean): void;
-    sellerBusy?(): void;
+    sellerBusy?(busy: boolean): void;
     relist?(error: unknown, signal: AbortSignal): Promise<boolean>;
   };
   refusal?: UnsentSellerBusyError;
-  busyTold?: true;
   startedAt: number;
   refusedAt?: number;
   unreached?: boolean;
@@ -198,9 +196,7 @@ async function requireSettled(
     throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
 }
 function tellBusy(request: RouteRequest) {
-  if (request.busyTold || request.unreached) return;
-  request.busyTold = true;
-  request.ports.sellerBusy?.();
+  request.ports.sellerBusy?.(!request.unreached);
 }
 export async function waitForSeller(
   state: RouteCore,
@@ -219,19 +215,12 @@ export async function waitForSeller(
     state.queue.release(nodeId, request.owner);
     tellBusy(request);
   }
-  const observe =
-    request.kind === undefined ? request.ports.sellerWait : undefined;
-  observe?.(true);
-  try {
-    return await skipUnresolved(state, request, nodeId, async () => {
-      await state.queue.acquire(nodeId, request.owner, wait);
-      if (remote) await waitForRemoteSeller(wait);
-      await requireSettled(state, nodeId, wait);
-      wait.throwIfAborted();
-    });
-  } finally {
-    observe?.(false);
-  }
+  return skipUnresolved(state, request, nodeId, async () => {
+    await state.queue.acquire(nodeId, request.owner, wait);
+    if (remote) await waitForRemoteSeller(wait);
+    await requireSettled(state, nodeId, wait);
+    wait.throwIfAborted();
+  });
 }
 export function occupied(
   state: RouteCore,
@@ -248,16 +237,11 @@ export async function idle(
   signal: AbortSignal,
   remote = false,
 ) {
-  const observe =
-    request.kind === undefined ? request.ports.sellerWait : undefined;
-  observe?.(true);
-  if (remote) tellBusy(request);
-  try {
-    if (remote) await waitForRemoteSeller(signal);
-    await state.idlers.idle(nodeId, request.owner, signal);
-  } finally {
-    observe?.(false);
+  if (remote) {
+    tellBusy(request);
+    await waitForRemoteSeller(signal);
   }
+  await state.idlers.idle(nodeId, request.owner, signal);
   const settled = await skipUnresolved(state, request, nodeId, () =>
     requireSettled(state, nodeId, signal),
   );

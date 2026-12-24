@@ -22,7 +22,7 @@ import {
 } from './funding/client';
 import { requestBuyerApiKeys } from './usdc-api-client';
 import { X402Budget } from './x402-budget';
-import { DesktopChatRequest } from './x402-chat-request';
+import { DesktopChatRequest, stoppedBeforeSending } from './x402-chat-request';
 import {
   assertBuyerOwner,
   assertFreeBudget,
@@ -41,6 +41,7 @@ import {
 } from './x402-http';
 import { DESKTOP_X402, PaidSellerLimitError } from './x402-model';
 import { finishChat, buyerResponseObject as object } from './x402-reply';
+import type { ListenBuyer } from './x402-seller-wait';
 import { readBuyerStream } from './x402-stream';
 
 export { buyerEndpoint } from './x402-http';
@@ -53,10 +54,12 @@ export interface CreditPort {
 export class X402Client {
   private connection: Awaited<ReturnType<typeof buyerConnection>> | null = null;
   private busy = false;
+  private stoppedId?: string;
   private closed = false;
   private controller: DesktopChatRequest | null = null;
   private requestId: string | null = null;
   private pending: Promise<unknown> | null = null;
+  listen?: ListenBuyer;
   private readonly keyRequests = new Map<Promise<unknown>, AbortController>();
   constructor(
     readonly budget: X402Budget,
@@ -210,7 +213,9 @@ export class X402Client {
     });
   }
   stop(id: string) {
-    return this.requestId === id && !!this.controller?.stop();
+    if (this.requestId === id) return !!this.controller?.stop();
+    this.stoppedId = id;
+    return false;
   }
   send(
     id: string,
@@ -220,14 +225,20 @@ export class X402Client {
     route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],
     replacementConfirmed = false,
     renew?: RenewSellerChoice,
+    onSellerBusy?: (busy: boolean) => void,
   ) {
+    if (this.stoppedId === id) return Promise.reject(stoppedBeforeSending());
     if (this.busy || this.closed || !this.connection)
       return Promise.reject(new Error('Local buyer is unavailable'));
     if (!prompt.trim() || Buffer.byteLength(prompt) > DESKTOP_X402.MAX_PROMPT)
       return Promise.reject(new Error('Message is empty or too large'));
     this.busy = true;
     const connection = this.connection;
-    const controller = new DesktopChatRequest(replacementConfirmed);
+    const controller = new DesktopChatRequest(
+      replacementConfirmed,
+      this.listen,
+      onSellerBusy,
+    );
     this.controller = controller;
     this.requestId = id;
     const work = this.execute(
@@ -241,7 +252,7 @@ export class X402Client {
       renew,
     );
     this.pending = work;
-    return work.finally(() => {
+    return controller.settled(work).finally(() => {
       this.busy = false;
       this.controller = null;
       this.requestId = null;
@@ -317,7 +328,7 @@ export class X402Client {
       );
     } catch (error) {
       const confirmed = await external.confirmed;
-      if (intent) await this.budget.recoverOpening();
+      if (intent) await this.budget.recoverOpening(confirmed);
       else if (!sent || (confirmed && (await this.budget.summary()).blocked))
         await this.budget.cancelUnsent(id);
       else if (
@@ -325,7 +336,7 @@ export class X402Client {
         (await this.budget.summary()).blocked
       )
         await this.budget.releaseFree(id);
-      throw confirmed ? external.unsentFailure() : error;
+      throw confirmed ? stoppedBeforeSending() : error;
     }
   }
   private async executeReserved(

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { MAINNET, MAINNET_USDC, SOLANA_NETWORKS } from '@gyblos/config/network';
@@ -126,6 +127,7 @@ async function sendWith({
   respond = () => assert.fail('no request expected'),
   welcome = false,
   stopped = false,
+  lookupMs = 0,
   nodeId = WELCOME.node,
   granted = true,
 }: {
@@ -134,6 +136,7 @@ async function sendWith({
   respond?: (path: string) => Response | Promise<Response>;
   welcome?: boolean;
   stopped?: boolean;
+  lookupMs?: number;
   nodeId?: string;
   granted?: boolean;
 }) {
@@ -165,7 +168,10 @@ async function sendWith({
     undefined,
     undefined,
     undefined,
-    () => ({ ...seller, modelId: current.model, nodeId }),
+    async () => {
+      if (lookupMs) await setTimeout(lookupMs);
+      return { ...seller, modelId: current.model, nodeId };
+    },
   );
   const id = randomUUID();
   const sending = handle({ sender: frame, senderFrame: frame }, [
@@ -178,7 +184,7 @@ async function sendWith({
       shownPrices: { inputAtomicPerMtok: '20', outputAtomicPerMtok: '80' },
     },
   ]);
-  if (stopped) setTimeout(() => client.stop(id), 20);
+  if (stopped) void setTimeout(20).then(() => client.stop(id));
   const result = await sending;
   await client.close();
   return result;
@@ -234,6 +240,22 @@ void test('a question the local buyer could not prepare asks for a restart', asy
     assert.deepEqual(shown(turn(result)), expected);
   }
 });
+
+for (const lookupMs of [0, 60])
+  void test(`Stop while the app ${lookupMs ? 'looks up the seller' : 'waits for the local buyer'} says that the question was not sent`, async () => {
+    const paths: string[] = [];
+    const result = await sendWith({
+      stopped: true,
+      lookupMs,
+      respond: async (path) => {
+        paths.push(path);
+        await setTimeout(60);
+        return new Response(null, { status: 204 });
+      },
+    });
+    assert.deepEqual(paths, lookupMs ? [] : [BUYER_API.PAID_PREPARATION_PATH]);
+    assert.equal(result.failureReason, CHAT_FAILURE.NOT_SENT);
+  });
 
 const mainnet: Policy = {
   ...policy,
@@ -304,8 +326,9 @@ void test('stopping a covered question says the credit covered it', async () => 
     welcome: true,
     stopped: true,
     respond: () =>
-      new Promise((_resolve, reject) =>
-        setTimeout(() => reject(new Error('aborted')), 60),
+      new Promise(
+        (_resolve, reject) =>
+          void setTimeout(60).then(() => reject(new Error('aborted'))),
       ),
   });
   assert.deepEqual(shown(turn(result, { stop: true })), NO_ANSWER);

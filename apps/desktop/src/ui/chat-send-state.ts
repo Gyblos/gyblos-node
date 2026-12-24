@@ -155,6 +155,7 @@ export function chatSendState(props: Props) {
       unsupportedListing,
     }),
     pinnedPaid,
+    channelPending: pinnedPaid && (loading || channelUnchecked(funding)),
     channelNotice: pinnedPaid
       ? loading
         ? 'Checking finalized channel status…'

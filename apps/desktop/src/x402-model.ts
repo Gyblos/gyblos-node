@@ -353,13 +353,14 @@ export interface X402Result {
   reply?: X402ResultReply;
   error?: string;
 }
-export interface X402Progress {
-  id: string;
-  text: string;
-}
+export type X402Progress = { id: string } & (
+  { text: string } | { sellerBusy: boolean }
+);
 export function parseX402Progress(input: unknown): X402Progress | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   const value = input as Record<string, unknown>;
+  if (x402Id(value.id) && typeof value.sellerBusy === 'boolean')
+    return { id: value.id, sellerBusy: value.sellerBusy };
   if (
     !x402Id(value.id) ||
     typeof value.text !== 'string' ||

@@ -41,7 +41,6 @@ async function waitingBuyer(
   const policy = parseBuyerRoutingPolicy(options.routing);
   let clock = 0;
   const pauses: number[] = [];
-  const waiting: boolean[] = [];
   const resting: string[][] = [];
   const freeAt = options.busyPolls ?? 3;
   rig.run.setReadiness({ busy: freeAt > 0 });
@@ -77,8 +76,7 @@ async function waitingBuyer(
           rig.select(renewal, { excluded, signal: current, route }),
         relist: (error, current) =>
           renewal.turn(error, current, {
-            sellerWait: (value) => waiting.push(value),
-            sellerBusy: () => told++,
+            sellerBusy: (busy) => void (told += Number(busy)),
             rest: (nodeIds) => void resting.push([...nodeIds]),
           }),
         free: async () => assert.fail('priced quote'),
@@ -93,7 +91,6 @@ async function waitingBuyer(
     rig,
     ask,
     pauses,
-    waiting,
     resting,
     paid: () => paid,
     told: () => told,
@@ -105,8 +102,6 @@ void test('a question whose only seller is busy waits its turn and is answered o
   assert.equal((await buyer.ask()).result, 'answered');
   assert.equal(buyer.paid(), 1);
   assert.equal(buyer.pauses.length, 6);
-  assert.equal(buyer.waiting.length, 12);
-  assert.equal(buyer.waiting.at(-1), false);
   const [seller] = buyer.rig.stats().keys();
   assert.deepEqual(buyer.resting, Array(6).fill([seller]));
   assert.ok(buyer.told() > 0);
@@ -159,7 +154,6 @@ void test('cancelling ends the wait at once and asks nobody again', async (t) =>
   await assert.rejects(buyer.ask(caller.signal), /left/);
   assert.equal(waitingFor?.aborted, true);
   assert.equal(buyer.pauses.length, 1);
-  assert.deepEqual(buyer.waiting, [true, false]);
   assert.equal(buyer.paid(), 0);
 });
 
@@ -283,7 +277,9 @@ void test('only a seller that said busy is called busy, not one that could not b
   );
   let told = 0;
   const turn = (error: Error) =>
-    renewal.turn(error, t.signal, { sellerBusy: () => told++ });
+    renewal.turn(error, t.signal, {
+      sellerBusy: (busy) => void (told += Number(busy)),
+    });
   const noPrice = new FreeSelectionFailure({
     ok: false,
     code: BUYER_SELECTION_CODES.NO_OFFER,

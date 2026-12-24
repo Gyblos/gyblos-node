@@ -29,7 +29,7 @@ import { selectWinner } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { lostPlaces, placeTaken, TakenPlace } from './free-turn';
 import { estimatedInputTokens, fittedAnswer } from './input-size';
-import { dispatchSent, routedRequest } from './model-routes';
+import { questionSent, routedRequest } from './model-routes';
 import type { SessionRequest } from './profile-login';
 import type { BuyerProfile } from './profile-session';
 import { afterTaken } from './quote-selection';
@@ -226,7 +226,7 @@ export function welcomeRoute(
       return stop();
     await manager.checkInterruptedQuestion(input, permission?.keyId, signal);
     manager.checkBeforeExternalExecution(nodeId);
-    const { renewal } = turnWaiting(prepared.config, options, model, {
+    const { renewal } = turnWaiting(prepared.config, options, model?.dispatch, {
       releaseConnection: () => {},
     });
     const chosen = choice ? prepareChosenSeller(prepared, choice) : undefined;
@@ -271,7 +271,7 @@ export function welcomeRoute(
       beforeExecute() {
         if (!sessionAccess.valid()) return stop();
         manager.checkBeforeExternalExecution(nodeId);
-        dispatchSent(model?.dispatch);
+        questionSent(model?.dispatch);
       },
     });
   };

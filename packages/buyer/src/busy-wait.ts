@@ -17,8 +17,7 @@ import {
 } from './seller-failures';
 
 export interface WaitNotices {
-  sellerWait?: ((waiting: boolean) => void) | undefined;
-  sellerBusy?: (() => void) | undefined;
+  sellerBusy?: ((busy: boolean) => void) | undefined;
   rest?: ((nodeIds: ReadonlySet<string>) => void) | undefined;
 }
 const LAPSED: ReadonlySet<SellerFailure['code']> = new Set([
@@ -151,21 +150,18 @@ export function busyWait(
     async turn(
       error: unknown,
       signal: AbortSignal,
-      { sellerWait, sellerBusy, rest }: WaitNotices = {},
+      { sellerBusy, rest }: WaitNotices = {},
     ) {
       if (!sellers.open) return false;
       last = { error };
       sellers.asking();
-      if (sellers.saidBusy) sellerBusy?.();
+      sellerBusy?.(sellers.saidBusy);
       rest?.(sellers.nodeIds);
-      sellerWait?.(true);
       try {
         await pause(sellers.pollMs * (1 - queuePollSpread * random()), signal);
       } catch (cause) {
         signal.throwIfAborted();
         throw cause;
-      } finally {
-        sellerWait?.(false);
       }
       sellers.pollMs = Math.min(sellers.pollMs * 2, queuePollMs);
       return true;
@@ -177,8 +173,8 @@ export const patientWait = ({ routing }: { routing?: BuyerRoutingPolicy }) =>
 
 export function toldOnce(tell: (() => void) | undefined) {
   let told = false;
-  return () => {
-    if (told) return;
+  return (busy: boolean) => {
+    if (told || !busy) return;
     told = true;
     tell?.();
   };

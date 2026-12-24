@@ -105,7 +105,6 @@ function sellerChoiceInput(
   streaming: boolean,
   selectedSellerAllowed: boolean,
   welcomeOnly: boolean,
-  sellerWait?: (waiting: boolean) => void,
 ) {
   if (
     !body ||
@@ -131,7 +130,6 @@ function sellerChoiceInput(
     maxTokens: Math.min(settings.maxTokens, sellerChoice.contextTokens),
     sellerChoice,
     ...(welcomeOnly && { welcomeOnly }),
-    ...(sellerWait && { sellerWait }),
     ...(intent && { openingIntent: intent }),
     ...replacementConfirmation(confirmed, intent),
   };
@@ -155,7 +153,6 @@ export function routedInput(
   streaming: boolean,
   selectedSellerAllowed: boolean,
   explicitFree = false,
-  sellerWait?: (waiting: boolean) => void,
 ) {
   const welcome = welcomeInput(body, selectedSellerAllowed);
   const mode = parseDesktopMode(welcome.body, settings, selectedSellerAllowed);
@@ -169,7 +166,6 @@ export function routedInput(
       streaming,
       selectedSellerAllowed,
       welcome.only,
-      sellerWait,
     );
   if (selectedSellerAllowed && !freeOnly && !auto)
     throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
@@ -201,7 +197,6 @@ export function routedInput(
     route: {
       ...route,
       ...(welcome.only && { welcomeOnly: true }),
-      ...(sellerWait && { sellerWait }),
       ...(freeOnly && { freeOnly: true, explicitFree }),
       ...(openingIntent && { openingIntent }),
       ...confirmation,

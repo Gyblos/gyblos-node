@@ -1,14 +1,16 @@
-import type { MutableRefObject } from 'react';
-
 import type { ReasoningLevel } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
-import { pinnedFundingNotice, type BuyerFunding } from '../funding/model';
+import { CHAT_FAILURE } from '../constants';
+import type { BuyerFunding } from '../funding/model';
+import { NOT_SENT_TEXT } from '../never-sent';
 import { X402_ACTION } from '../x402-model';
+import { channelRefusal } from './channel-check';
 import type { ChatController } from './chat-controller';
 import type { ChatMessage, ChatSession } from './chat-state';
 import type { DemoAuthorizationStatus } from './demo-account';
 import type { ChatModel, ModelOption } from './model-types';
+import { pendingPayment } from './pending-payment';
 import type { ToolId } from './tools';
 import type { X402View } from './useX402';
 import { replacementRequest, replacementResendable } from './when-exhausted';
@@ -29,8 +31,7 @@ export type SendContext = {
   canSend: boolean;
   busy: boolean;
   confirmedPolicy?: string;
-  verify: () => Promise<BuyerFunding | null>;
-  verification: MutableRefObject<symbol | null>;
+  observe: () => Promise<BuyerFunding | null>;
   chosenTools: readonly ToolId[];
   allowedTools: readonly ToolId[];
   onAuthorize: () => DemoAuthorizationStatus;
@@ -80,24 +81,11 @@ export async function submitTurn(
   replacementConfirmed: boolean,
 ) {
   if (!context.canSend || !context.session.draft.trim()) return;
-  const { chat, session, x402, model, composerModel, x402Ready, pinnedPaid } =
-    context;
+  const { chat, session, x402, composerModel, x402Ready } = context;
   if (!x402) return sendUnpaidTurn(context);
-  if (!x402Ready) {
+  if (!x402Ready && !x402.busy) {
     context.onReviewX402?.();
     return;
-  }
-  if (pinnedPaid) {
-    if (context.verification.current) return;
-    const token = Symbol();
-    context.verification.current = token;
-    const observation = await context.verify();
-    if (context.verification.current !== token) return;
-    context.verification.current = null;
-    if (
-      pinnedFundingNotice(observation, x402.state.policy, x402.state.channels)
-    )
-      return;
   }
   prepareSend(context);
   const id = crypto.randomUUID();
@@ -108,31 +96,43 @@ export async function submitTurn(
     x402.state.summary.sessionId ?? undefined,
   );
   if (!conversation) return;
-  void x402
-    .run(
-      paymentRequest(context, x402, id, replacementConfirmed),
-      (text, arrivedAt) => chat.appendBuyer(conversation, id, text, arrivedAt),
-    )
-    .then((result) => {
-      if (result?.reply)
-        chat.completePayment(
-          conversation,
-          id,
-          result.reply.text,
-          composerModel,
-          result.reply.metrics,
-          result.reply.continued,
-        );
-      else
-        chat.failPayment(
-          conversation,
-          id,
-          result?.error ??
-            'Response unavailable. Review the chat budget in Billing before trying again.',
-          result?.failureReason,
-          result?.seller,
-        );
-    });
+  const request = paymentRequest(context, x402, id, replacementConfirmed);
+  const pending = pendingPayment(chat, conversation, id);
+  const refused =
+    context.pinnedPaid &&
+    (await channelRefusal(context.observe, x402.state, pending));
+  if (refused) {
+    chat.failPayment(conversation, id, refused.notice, refused.reason);
+    return;
+  }
+  const result = pending.live()
+    ? await x402.run(
+        request,
+        (text, arrivedAt) =>
+          chat.appendBuyer(conversation, id, text, arrivedAt),
+        pending,
+      )
+    : undefined;
+  if (result === undefined)
+    chat.failPayment(conversation, id, NOT_SENT_TEXT, CHAT_FAILURE.NOT_SENT);
+  else if (result?.reply)
+    chat.completePayment(
+      conversation,
+      id,
+      result.reply.text,
+      composerModel,
+      result.reply.metrics,
+      result.reply.continued,
+    );
+  else
+    chat.failPayment(
+      conversation,
+      id,
+      result?.error ??
+        'Response unavailable. Review the chat budget in Billing before trying again.',
+      result?.failureReason,
+      result?.seller,
+    );
 }
 
 function paymentRequest(

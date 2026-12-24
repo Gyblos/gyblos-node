@@ -110,6 +110,7 @@ function sendResponse(
     route,
     replacementConfirmed,
     renew,
+    progress && ((sellerBusy) => progress({ id, sellerBusy })),
   );
 }
 function buyerAction(owner: Owner, event: Sender, args: readonly unknown[]) {

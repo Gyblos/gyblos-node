@@ -105,14 +105,13 @@ export function Chat({
   const usingX402 = !!x402;
   const policy = x402?.state.policy;
   const payer = policy?.payer;
-  const { funding, loading, refresh, verify, openChannels, shown } =
-    useChatFunding({
-      active: active && usingX402,
-      payer,
-      offerId: model.offerId,
-      busy: !!x402?.busy,
-      preparedAt,
-    });
+  const { funding, loading, refresh, openChannels, shown } = useChatFunding({
+    active: active && usingX402,
+    payer,
+    offerId: model.offerId,
+    busy: !!x402?.busy,
+    preparedAt,
+  });
   const notice = session.noticeIsTurnFailure ? '' : session.notice;
   const run = session.run;
   const loadingHistory = storageState === CHAT_STORAGE_STATE.LOADING;
@@ -130,11 +129,11 @@ export function Chat({
     send;
   const canSend =
     !limitNotice &&
-    !channelNotice &&
+    (!channelNotice || send.channelPending) &&
     !loadingHistory &&
     online &&
     !busy &&
-    (!usingX402 || !x402?.busy);
+    (!x402?.busy || !!policy);
   const turns = groupTurns(session.messages);
   const scroll = useChatScroller({
     active,
@@ -151,13 +150,11 @@ export function Chat({
     send,
     canSend,
     loadingHistory,
-    online,
     busy,
     active,
     activeId,
     connectedTools,
     confirmedPolicy,
-    verify,
     onAuthorize,
     scroll,
   });
@@ -359,7 +356,10 @@ export function Chat({
                 ? run
                   ? 'Draft kept, stop or wait to send'
                   : 'Draft kept, wait for the response'
-                : 'Enter to send, Shift+Enter for a new line')}
+                : busy ||
+                    (canSend && (!usingX402 || send.x402Ready || x402?.busy))
+                  ? 'Enter to send, Shift+Enter for a new line'
+                  : '\u00a0')}
           </p>
         </div>
       </div>

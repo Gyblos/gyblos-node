@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
 import { freeErrorView } from '@gyblos/buyer/chat-errors';
+import {
+  sellerBusyNotice,
+  type SellerBusyNotice,
+} from '@gyblos/buyer/seller-busy-notice';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import type { prepareSellerChannel } from '@gyblos/buyer/session-prepare';
 import { executeWelcome, welcomeRoute } from '@gyblos/buyer/welcome-execution';
@@ -149,7 +153,17 @@ async function creditQuestion(
     sent,
     notices: () => told,
     balances: () => balances,
-    ask: () => ask(INPUT, AbortSignal.timeout(20_000), async () => {}),
+    ask: (notice?: SellerBusyNotice) =>
+      ask(
+        INPUT,
+        AbortSignal.timeout(20_000),
+        async () => {},
+        notice && {
+          ...run.request.params,
+          selection: config.request.selection,
+          dispatch: { paid: false, dispatched: false, notice },
+        },
+      ),
   };
 }
 
@@ -161,11 +175,15 @@ void test('a welcome credit question waits for a seller with no place when it as
     600,
   );
   t.after(() => clearTimeout(freed));
-  const { text } = await question.ask();
+  const told: boolean[] = [];
+  const { text } = await question.ask(
+    sellerBusyNotice((busy) => told.push(busy)),
+  );
   assert.equal(text, ANSWER.text);
   assert.equal(question.sent.length, 1);
   assert.equal(question.balances(), 1);
   assert.equal(question.notices(), 1);
+  assert.deepEqual(told, [true]);
 });
 
 void test('a welcome credit question whose place was taken after its price asks for a new price', async (t) => {

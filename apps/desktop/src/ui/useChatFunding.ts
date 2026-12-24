@@ -181,7 +181,7 @@ export function useChatFunding({
   const own = useBuyerFunding(payer, offerId, active && !!payer, {
     followRefresh: true,
   });
-  const { funding, loading, refresh, verify } = own;
+  const { funding, loading, refresh } = own;
   const unread = active && !!payer && !loading && funding === null;
   const unreadWallet = useUnreadWallet(unread, payer, own.since);
   const { funding: wallet, since } = unreadWallet ?? own;
@@ -222,7 +222,6 @@ export function useChatFunding({
     funding,
     loading,
     refresh,
-    verify,
     openChannels,
     shown: {
       funding:
