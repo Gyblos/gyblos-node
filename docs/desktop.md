@@ -322,29 +322,29 @@ two complete reads in a row. A read that failed or came back incomplete does not
 count, and nothing is listed until the app has two complete reads: when it opens
 it reads the catalog again one second after the first. While Billing or the
 recovery window is open the list is checked again every 15 seconds, so a seller
-that comes back is taken off it. Starting a withdraw needs the paying wallet the connected buyer is
-bound to, and its key must be available; otherwise nothing stops. The app stops
-the idle buyer, runs one withdraw step for that channel only in a separate
-utility process that receives the paying key over its private port, then starts
-the buyer again. The first step requests closure; once the channel's grace
-period has passed the app runs the second step, which seals the channel and
-returns the unspent deposit. A started withdraw stays listed, waiting and then
-done. It is saved in the network's buyer home as `desktop-recovery-v1.json`
-before each step, so it resumes after a restart while its channel is still in
-the buyer's pool; finished withdraws of channels that left the pool are pruned
-from that file. A busy buyer or an unavailable paying key retries a started
-withdraw after 30 seconds; on the first step they, like a refusal, leave nothing
-saved, so the channel is listed as gone again. A step that throws retries after
-30 seconds, doubling up to 30 minutes, while the row stays waiting. A later step
-that is refused, and any step that returns no result, an unreadable result or a
-failed withdraw, is not retried on its own, and a restart does not resume it;
-only Start runs it again, and the row shows when it can be started. Each
-remaining transaction is estimated at 5000 lamports, shown next to the paying
-wallet's SOL balance. Recovery applies the same checks as
-`pnpm buyer:withdraw:paid`, records failures as content-free local diagnostics,
-and leaves every other channel untouched. A channel generation retired after its
-seller settled early is not listed; its deposit returns through the seller's
-close.
+that comes back is taken off it. Starting a withdraw needs the paying wallet the
+connected buyer is bound to, and its key must be available; otherwise nothing
+stops. The app stops the idle buyer, runs one withdraw step for that channel
+only in a separate utility process that receives the paying key over its private
+port, then starts the buyer again. The first step requests closure; once the
+channel's grace period has passed the app runs the second step, which seals the
+channel and returns the unspent deposit. A started withdraw stays listed,
+waiting and then done. It is saved in the network's buyer home as
+`desktop-recovery-v1.json` before each step, so it resumes after a restart while
+its channel is still in the buyer's pool; finished withdraws of channels that
+left the pool are pruned from that file. A busy buyer or an unavailable paying
+key retries a started withdraw after 30 seconds; on the first step they, like a
+refusal, leave nothing saved, so the channel is listed as gone again. A step
+that throws retries after 30 seconds, doubling up to 30 minutes, while the row
+stays waiting. A later step that is refused, and any step that returns no
+result, an unreadable result or a failed withdraw, is not retried on its own,
+and a restart does not resume it; only Start runs it again, and the row shows
+when it can be started. Each remaining transaction is estimated at 5000
+lamports, shown next to the paying wallet's SOL balance. Recovery applies the
+same checks as `pnpm buyer:withdraw:paid`, records failures as content-free
+local diagnostics, and leaves every other channel untouched. A channel
+generation retired after its seller settled early is not listed; its deposit
+returns through the seller's close.
 
 The managed buyer listens on loopback port `4033`, so its Base URL stays the
 same across restarts, and its operator token stays in the host. If the port is
