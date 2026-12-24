@@ -60,7 +60,7 @@ export function stepsLogged(cwd: string): string[] {
 }
 
 const refusal = ({ status, failure = '' }: GatewayRequest) =>
-  `${status} ${/"(?:gyblos_)?code":"([A-Z_]+)"/.exec(failure)?.[1] ?? failure}`;
+  `${status} ${/"code":"([^"]+)"/.exec(failure)?.[1] ?? failure}`;
 const counted = (names: readonly string[]) =>
   Object.fromEntries(
     names.map((name) => [name, names.filter((same) => same === name).length]),

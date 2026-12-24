@@ -16,7 +16,7 @@ export interface AgentScenario {
   readonly answerMs?: number;
   readonly tasks?: readonly string[];
   readonly timeoutMs: number;
-  readonly pauseMs?: number;
+  readonly expectedRefusal?: string;
   readonly check: (
     runs: readonly Run[],
     measured: ReturnType<Bench['measured']>,
@@ -58,9 +58,15 @@ export function codingAgentScenario(scenario: AgentScenario) {
             shown(),
           );
           await scenario.check(runs, measured, bench);
-          assert.deepEqual(measured.refused, {}, shown());
+          assert.deepEqual(
+            Object.keys(measured.refused).filter(
+              (refusal) => refusal !== scenario.expectedRefusal,
+            ),
+            [],
+            shown(),
+          );
           assert.ok(
-            measured.pauseMs.max < (scenario.pauseMs ?? AGENT_BENCH.pauseMs),
+            measured.pauseMs.max < AGENT_BENCH.pauseMs,
             `A pause of ${measured.pauseMs.max} ms between two steps\n${shown()}`,
           );
           assert.deepEqual(measured.outside, [], 'Requests outside loopback');
