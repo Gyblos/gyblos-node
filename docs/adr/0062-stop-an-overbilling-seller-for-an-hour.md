@@ -54,7 +54,7 @@ seller was available.
 - Some languages are split very differently by each tokenizer. There the limit
   favors the honest seller, and a count can pass the middle one by more. With
   the earlier rule in parentheses: Hindi 3.2 (3.2), Greek 2.9 (2.3), Vietnamese
-  2.8 (2.3), Hebrew 2.7 (1.8), Russian 2.7 (2.9), Arabic 2.7 (2.4), Ukrainian
+  2.8 (2.3), Hebrew 2.8 (1.8), Russian 2.7 (2.9), Arabic 2.7 (2.4), Ukrainian
   2.5 (2.4) and Thai 2.5 (2.9).
 - A clock set back never makes a stop longer. It can end one early.
 - A buyer from an earlier release keeps its own rule. A seller on an earlier
