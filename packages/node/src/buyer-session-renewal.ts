@@ -32,10 +32,11 @@ import { UnopenedQuoteError } from './buyer-opening-retry';
 import { UnsentSellerBusyError } from './buyer-routing';
 import type { Current, State } from './buyer-session';
 import {
+  canUseCurrent,
+  longerThanRemains,
   replacementPermitted,
   unauthorizedStage,
 } from './buyer-session-consent';
-import { canUseCurrent, shorterFits } from './buyer-session-room';
 import { checkWalletBalance } from './buyer-wallet-check';
 import {
   checkPreviousOpening,
@@ -128,7 +129,12 @@ export async function prepareRenewal<Remote extends BatchDestination>(
   if (
     !known &&
     !switching &&
-    shorterFits(opened.terms, opened.financial.snapshot(), quote, options.now())
+    longerThanRemains(
+      opened.terms,
+      opened.financial.snapshot(),
+      quote,
+      options.now(),
+    )
   )
     throw new UnsentChannelLimitError(quote.offer.nodeId);
   if (!switching && (await unauthorizedStage(options, opened, quote)))
