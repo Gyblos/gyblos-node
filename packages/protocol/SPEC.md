@@ -402,7 +402,7 @@ counts against each query's own deadline.
 
 The seller registers `gyblos/control/1` alongside the configured execution
 channels. Control requests never forward to an execution channel. Catalogs map the startup-cached, warmed engine identity explicitly
-to its public model; only implemented reasoning levels (currently `off`) are
+to its public model; only the offer's reasoning levels that its engine implements are
 announced. Busy/readiness state is observed from normal inference lifecycle,
 without querying or loading an engine on the control channel. Catalog and
 readiness expire at the existing warmup deadline; restart is required to

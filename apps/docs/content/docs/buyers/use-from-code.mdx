@@ -256,7 +256,16 @@ The default is `off`. Check `reasoning_levels` in `GET /v1/models` when the buye
 
 Levels are `off`, `low`, `medium` and `high`. `none` counts as `off`, `minimal` as `low`, and `xhigh` and `max` as `high`. A positive budget up to 1024 tokens requests `low`, up to 2048 requests `medium` and a larger budget requests `high`. An effort wins over a budget, and thinking without either requests `medium`. Actual token use can vary.
 
-The configuration Gyblos writes for Claude Code and Pi sends the level you pick in each agent. By default, Claude Code asks for `high` and Pi for `medium`, so an answer can cost more with a seller that offers those levels. To spend less, choose a lower level in the agent, for example `claude --effort low` or `pi --thinking off`. If you set up either agent with an earlier version of Gyblos, set it up again.
+With the configuration Gyblos writes, each coding agent sends the level you pick in it:
+
+| Agent       | If you pick nothing | How to pick a level                                               |
+| ----------- | ------------------- | ----------------------------------------------------------------- |
+| Claude Code | `high`              | `claude --effort low`                                             |
+| pi          | `medium`            | `pi --thinking off`                                               |
+| Codex CLI   | No level, so `off`  | `codex --profile gyblos-<model> -c model_reasoning_effort="high"` |
+| OpenCode    | No level, so `off`  | Ctrl+T switches between `low`, `medium` and `high`                |
+
+Claude Code and pi ask for reasoning by default, so an answer can cost more with a seller that offers those levels. To spend less, choose a lower level in the agent. If you set up Claude Code, pi or OpenCode with an earlier version of Gyblos, set it up again.
 
 ## Tools [#tools]
 

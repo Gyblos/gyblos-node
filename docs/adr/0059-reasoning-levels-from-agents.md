@@ -35,8 +35,8 @@ today, and Claude Code sends a level with every request.
   configured maximum. Reasoning counts within the output limit, and the buyer
   refuses a bill above it. With the old reserve, each answer with reasoning
   would have needed a new channel.
-- The settings Gyblos writes for Claude Code and Pi send the level the user
-  picks in the agent.
+- The settings Gyblos writes for Claude Code, Pi and OpenCode send the level the
+  user picks in the agent. Codex sends its level without a setting.
 
 ## Alternatives considered
 
@@ -50,8 +50,8 @@ today, and Claude Code sends a level with every request.
 ## Consequences
 
 - Claude Code asks for `high` and Pi for `medium` unless the user chooses
-  another level, so an answer can cost more once sellers offer those levels. The
-  quote's maximum still bounds it.
+  another level (Codex and OpenCode ask for none), so an answer can cost more
+  once sellers offer those levels. The quote's maximum still bounds it.
 - The closest level wins over the seller a conversation already uses. When that
   seller offers only `off` and another offers the level, the conversation can
   move and open another channel. A free seller only offers `off`, so a buyer

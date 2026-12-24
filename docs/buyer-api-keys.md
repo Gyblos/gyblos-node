@@ -134,6 +134,13 @@ and writes a copy for each tool you connect, pointing that tool at it:
 - The renderer receives only file paths (settings, key file, backup and Codex
   profiles) and, for Claude Code, the exact `claude --settings "<file>"`
   command.
+- Each tool sends the reasoning level the user picks in it. OpenCode's models
+  carry `reasoning: true`, which OpenCode 1 needs to offer its levels; pi's
+  models carry `reasoning`, `supportsReasoningEffort` and a `thinkingLevelMap`;
+  Claude Code gets `CLAUDE_CODE_ALWAYS_ENABLE_EFFORT`. Codex needs no setting.
+  With no level picked, Claude Code asks for `high` and pi for `medium`; Codex
+  and OpenCode ask for none
+  ([ADR 0059](adr/0059-reasoning-levels-from-agents.md)).
 - OpenCode's automatic conversation titles are disabled in the generated
   configuration; otherwise every new session would make an extra charged
   request. Other OpenCode agent settings are preserved.
