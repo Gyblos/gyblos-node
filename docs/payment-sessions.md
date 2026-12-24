@@ -273,19 +273,19 @@ configured maximum. When the provider reports the usage, the input is estimated
 from the text, with a margin, instead of counting every byte as a token. An
 answer longer than 4,096 tokens is shortened, down to 4,096, before it needs a
 new deposit or passes the maximum, and before the input plus the answer pass the
-model's context. A channel answers one question at a time, so a
-question that waited its turn gets a new quote for what the channel still holds
-when the first one no longer fits; the channel is replaced, a new one is asked
-about, or the question is refused only when 4,096 tokens do not fit either. On
-an API key with a limit, a long answer also leaves 4,096 tokens for each of the
-other requests the endpoint takes at once. A request with reasoning, or whose input cannot be counted in
-time, reserves the configured maximum. While a pinned tokenizer loads for the
-first time, the answer waits for it, up to a fixed limit. A channel whose
-remaining deposit covers the reserve serves the question without a new deposit;
-otherwise the `when_exhausted` rules below apply. The desktop picker checks the
-smallest such amount (one input token and the configured output, capped at 4096)
-at the chosen seller's listing prices, or at the saved ceilings when no listing
-is known.
+model's context. A channel answers one question at a time, so a question that
+waited its turn gets a new quote for what the channel still holds when the first
+one no longer fits; the channel is replaced, a new one is asked about, or the
+question is refused only when 4,096 tokens do not fit either. On an API key with
+a limit, a long answer also leaves 4,096 tokens for each of the other requests
+the endpoint takes at once. A request with reasoning, or whose input cannot be
+counted in time, reserves the configured maximum. While a pinned tokenizer loads
+for the first time, the answer waits for it, up to a fixed limit. A channel
+whose remaining deposit covers the reserve serves the question without a new
+deposit; otherwise the `when_exhausted` rules below apply. The desktop picker
+checks the smallest such amount (one input token and the configured output,
+capped at 4096) at the chosen seller's listing prices, or at the saved ceilings
+when no listing is known.
 
 ### Long conversations
 

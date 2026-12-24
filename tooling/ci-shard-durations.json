@@ -570,6 +570,7 @@
   "tests/lab/cli-e2e-idle-release.test.ts": 45000000000,
   "tests/lab/cli-e2e-lifecycle.test.ts": 38000000000,
   "tests/lab/cli-e2e-long-answers.test.ts": 119000000000,
+  "tests/lab/cli-e2e-long-conversation.test.ts": 20000000000,
   "tests/lab/cli-e2e-max-free.test.ts": 50000000000,
   "tests/lab/cli-e2e-minute-limit.test.ts": 72000000000,
   "tests/lab/cli-e2e-network-choice.test.ts": 21000000000,
