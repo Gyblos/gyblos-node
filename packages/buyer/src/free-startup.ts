@@ -178,6 +178,7 @@ function buyerHttp(
         sellerChoice: execution?.sellerChoice,
         parallel: execution?.parallel ?? BUYER_LIMITS.maxConcurrent,
         paidAuto: discovery?.paidAuto,
+        paidAnswers: session !== undefined && request.maxAtomic !== '0',
         selection: request.selection,
         maxTokens: request.maxTokens,
         ...(models ? { models } : {}),

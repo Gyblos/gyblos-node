@@ -2,6 +2,7 @@ import { DECLARED_METER } from '@gyblos/node/free-meter';
 import {
   CONTROL_METERING_MODES,
   ENGINE_DONE_REASONS,
+  type EngineDoneReason,
 } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
 
@@ -21,6 +22,7 @@ export function declaredSeller(
   outputTokens: number,
   text = 'hola mundo',
   reasoningTokens?: number,
+  finishReason: EngineDoneReason = ENGINE_DONE_REASONS.STOP,
 ) {
   return (offers: Awaited<ReturnType<typeof batchOfferFixture>>) => {
     offers.live.meter = DECLARED_METER;
@@ -30,10 +32,10 @@ export function declaredSeller(
       prices: PRICES,
     } as typeof offers.live.offer;
     offers.generate(async (input) => {
-      await input.onText?.(text);
+      if (text) await input.onText?.(text);
       return {
         text,
-        finishReason: ENGINE_DONE_REASONS.STOP,
+        finishReason,
         usage: {
           inputTokens: 7,
           outputTokens,

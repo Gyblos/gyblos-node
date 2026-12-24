@@ -158,8 +158,8 @@ export async function cliE2eApiKey(buyer: CliE2eBuyer, limitAtomic: string) {
     return parseBuyerApiKeysReply(await answer.json()).snapshot.keys[0];
   };
   return {
-    secret: created.secret,
     ...cliE2eQuestions({ ...buyer, token: async () => created.secret }),
+    secret: created.secret,
     listed,
   };
 }

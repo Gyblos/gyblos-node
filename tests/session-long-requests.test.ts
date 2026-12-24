@@ -4,7 +4,11 @@ import { test } from 'node:test';
 import { PROMPT_READING, TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import { SELLER_LONG_REQUESTS } from '@gyblos/config/batch-session';
 import { parseNodeConfig } from '@gyblos/node/node-config';
-import { createLongRequestBudget } from '@gyblos/node/seller-long-requests';
+import { answerMs } from '@gyblos/node/paid-answer-time';
+import {
+  createLongRequestBudget,
+  observeOutput,
+} from '@gyblos/node/seller-long-requests';
 import { sellerSettings } from '@gyblos/node/seller-settings';
 import {
   AGENT_REQUEST_LIMITS,
@@ -167,14 +171,22 @@ void test('long requests that end without being cut never count against the buye
   assert.ok(budget.admit(long, BUYER));
 });
 
-void test('one unpaid request can use the whole budget', async () => {
+void test('one unpaid answer, however long it ran, leaves room for another', async () => {
   const { long } = await requests();
   let now = 0;
   const budget = createLongRequestBudget(true, () => now);
-  const cut = budget.admit(long, BUYER);
-  assert.ok(cut);
-  now += SELLER_LONG_REQUESTS.unpaidBudgetMs;
-  cut.unpaid();
+  const runOut = () => {
+    const cut = budget.admit(long, BUYER);
+    assert.ok(cut);
+    now += answerMs({
+      ...long.params.input,
+      maxTokens: BATCH_CHANNEL.maxOutputTokens,
+    });
+    cut.unpaid(BATCH_CHANNEL.maxOutputTokens);
+  };
+  runOut();
+  assert.ok(budget.admit(long, BUYER));
+  runOut();
   assert.throws(
     () => budget.admit(long, BUYER),
     code(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED),
@@ -294,4 +306,35 @@ void test('config.toml turns long paid requests off with a boolean that defaults
         parsed.issues.some((issue) => issue.path === 'limits.long_requests'),
       );
   }
+});
+
+void test('an unpaid answer weighs by its length, and a single one never closes the seller to its buyer', async () => {
+  const { short } = await requests();
+  const budget = createLongRequestBudget(true, () => 0);
+  const cut = (tokens: number, buyer: string) =>
+    budget.admit(short, buyer)?.unpaid(tokens);
+  cut(BATCH_CHANNEL.maxOutputTokens, BUYER);
+  cut(BATCH_CHANNEL.maxOutputTokens, BUYER);
+  assert.throws(
+    () => budget.admit(short, BUYER),
+    code(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED),
+  );
+  for (let index = 0; index < SELLER_LONG_REQUESTS.maxCuts; index++)
+    cut(BATCH_CHANNEL.standardOutputTokens, OTHER);
+  assert.throws(
+    () => budget.admit(short, OTHER),
+    code(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED),
+  );
+});
+
+void test('a paid answer that ends with nothing to charge counts, unless its buyer stopped it', () => {
+  const declined = new BatchChannelError(SESSION_CODES.REQUEST_DECLINED);
+  const { signal } = new AbortController();
+  const stopped = AbortSignal.abort();
+  const cut = (long: boolean, halt?: AbortSignal) =>
+    observeOutput(undefined, undefined, long).cut(declined, signal, halt);
+  assert.equal(cut(true), true);
+  assert.equal(cut(true, signal), true);
+  assert.equal(cut(true, stopped), false);
+  assert.equal(cut(false), false);
 });

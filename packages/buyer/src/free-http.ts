@@ -66,6 +66,7 @@ import {
 import { httpDiagnostics, httpRequestLifecycle } from './http-diagnostics';
 import { listModels } from './model-list';
 import { namesNoModel, requestedTexts } from './model-routes';
+import { withPaidAnswers } from './paid-answer-limit';
 import { bearerAuthorizer } from './paid-token';
 import {
   localIdentity,
@@ -87,6 +88,8 @@ export interface BuyerSessionAccess {
   watch(controller: AbortController, dispatched: () => boolean): () => void;
 }
 
+type EndpointSettings = ChatSettings & { paidAnswers?: boolean };
+
 const asksModels = (request: IncomingMessage) =>
   request.method === 'GET' &&
   isModelsRoute(request.url) &&
@@ -96,10 +99,10 @@ const asksTokenCount = (request: IncomingMessage) =>
   isCountTokensRoute(request.url) &&
   request.headers.origin === undefined;
 function visibleSettings(
-  settings: ChatSettings,
+  settings: EndpointSettings,
   keyId: string | undefined,
   apiKeys: BuyerApiKeys | undefined,
-): ChatSettings {
+): EndpointSettings {
   const freeOnly = keyId !== undefined && (apiKeys?.freeOnly(keyId) ?? true);
   return {
     ...settings,
@@ -136,7 +139,7 @@ function stopping(scoped: ChatExecutors, stops: string[] | undefined) {
 }
 async function chatInput(
   request: IncomingMessage,
-  settings: ChatSettings,
+  settings: EndpointSettings,
   streaming: boolean,
   api: ChatApi,
   signal: AbortSignal,
@@ -152,7 +155,10 @@ async function chatInput(
       routedInput(
         api,
         body,
-        await routedSettings(settings, signal),
+        withPaidAnswers(
+          await routedSettings(settings, signal),
+          settings.paidAnswers === true && !selectedSellerAllowed,
+        ),
         streaming,
         selectedSellerAllowed,
         request.headers[BUYER_API.EXPLICIT_FREE_HEADER] ===
@@ -163,7 +169,7 @@ async function chatInput(
 async function serveChat(
   request: IncomingMessage,
   response: ServerResponse,
-  settings: ChatSettings,
+  settings: EndpointSettings,
   scoped: ReturnType<typeof scheduledExecutors>,
   mask: PersonalMask,
   api: ChatApi,
@@ -241,7 +247,7 @@ async function serveChat(
 }
 export function freeBuyerHandler(
   execute: FreeChatExecutor,
-  settings: ChatSettings,
+  settings: EndpointSettings,
   requestMs: number = FREE_BUYER.requestMs,
   stream?: FreeChatStreamExecutor,
   classify?: ChatErrorClassifier,
@@ -315,7 +321,7 @@ export function freeBuyerHandler(
 }
 export async function startFreeBuyerHttp(
   execute: FreeChatExecutor,
-  settings: ChatSettings,
+  settings: EndpointSettings,
   options: {
     port?: number;
     requestMs?: number;

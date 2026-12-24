@@ -26,7 +26,7 @@ import {
 import type { createBuyerControlClient } from './control';
 import type { WinningQuote } from './offer-race';
 import { selectionBackoff, type SellerBackoff } from './selection-backoff';
-import type { SnapshotCache } from './selection-cache';
+import type { LongAnswerRefusals, SnapshotCache } from './selection-cache';
 import { channelWait } from './selection-channel-wait';
 import {
   BuyerSelectionError,
@@ -77,6 +77,7 @@ export interface VerifiedSelectionDependencies {
   refresh?: SelectionRefresh;
   // Snapshots kept from earlier requests (selection-cache.ts); absent, every request asks every seller.
   snapshots?: SnapshotCache;
+  longRefusals?: LongAnswerRefusals;
   // Longer cooldowns for sellers failing again and again (selection-backoff.ts); absent, always 30 s.
   backoff?: SellerBackoff;
   // Told why each seller dropped out; it never affects which seller wins.

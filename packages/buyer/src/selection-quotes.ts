@@ -1,8 +1,7 @@
 // The quote race of one selection: each candidate asked for a signed quote on the connection its
 // snapshot came from, or on a new one starting from a remembered catalog; stats and failures recorded.
-import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import type { SellerCandidate } from '@gyblos/core/seller-selection';
-import { CONTROL_CODES, REASONING_LEVELS } from '@gyblos/protocol/constants';
+import { CONTROL_CODES } from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
 
 import {
@@ -12,6 +11,7 @@ import {
   SELLER_FAILURE_PHASES,
 } from './constants';
 import { SellerRefusal, staleSellerCatalog } from './control';
+import { answerTerms, quoteAnswer } from './long-answer';
 import { QuoteTimeout, raceControlOffers } from './offer-race';
 import type {
   BuyerControlClient,
@@ -254,23 +254,19 @@ async function candidateClient(
   await client.useCatalog?.(catalog);
   return { client, remembered: true };
 }
-async function questionCeiling(
-  config: BuyerSelectionConfig,
-  candidate: SellerCandidate,
-  ceiling: string,
-) {
-  const question = config.question;
-  if (!question || candidate.reasoning !== REASONING_LEVELS.OFF) return ceiling;
-  const inputTokens = await question.inputTokens().catch(() => undefined);
-  if (inputTokens === undefined) return ceiling;
-  const { inputAtomicPerMtok, outputAtomicPerMtok } = candidate.listing.pricing;
-  return questionMaximumAtomic(
-    inputTokens,
-    question.maxTokens,
-    { inputAtomicPerMtok, outputAtomicPerMtok },
-    ceiling,
-  );
-}
+const quoteFields = (
+  request: BuyerSelectionConfig['request'],
+  buyer: string,
+  { reasoning }: Pick<SellerCandidate, 'reasoning'>,
+) => ({
+  buyer,
+  selection: request.selection,
+  reasoning,
+  priceCeilings: request.priceCeilings,
+  network: request.network,
+  asset: request.asset,
+  ...(request.tools ? { tools: true as const } : {}),
+});
 async function requestCandidate(
   candidate: SellerCandidate,
   race: RaceState,
@@ -284,7 +280,7 @@ async function requestCandidate(
 ) {
   const { stale } = race;
   const start = now();
-  const request = config.request;
+  const asked = quoteFields(config.request, dependencies.buyer, candidate);
   let remembered = false;
   let quoteSignal: AbortSignal | undefined;
   try {
@@ -297,24 +293,21 @@ async function requestCandidate(
       signal,
     );
     remembered = opened.remembered;
-    const maxAtomic = candidate.free
-      ? '0'
-      : await questionCeiling(config, candidate, request.maxAtomic);
+    const terms = await answerTerms(config, candidate);
     quoteSignal = AbortSignal.any([querySignal, AbortSignal.timeout(windowMs)]);
-    const quote = await requestSized(
-      opened.client,
-      {
-        buyer: dependencies.buyer,
-        selection: request.selection,
-        reasoning: candidate.reasoning,
-        maxTokens: request.maxTokens,
-        maxAtomic,
-        priceCeilings: request.priceCeilings,
-        network: request.network,
-        asset: request.asset,
-        ...(request.tools ? { tools: true as const } : {}),
-      },
-      { config, nodeId: candidate.nodeId, signal: quoteSignal },
+    const current = quoteSignal;
+    const quote = await quoteAnswer(
+      terms,
+      (answer) =>
+        requestSized(
+          opened.client,
+          { ...asked, ...answer },
+          { config, nodeId: candidate.nodeId, signal: current },
+        ),
+      candidate.nodeId,
+      now,
+      current,
+      dependencies.longRefusals,
     );
     if (querySignal.aborted || quoteSignal.aborted)
       throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);

@@ -14,6 +14,7 @@ import { answeredSellers } from './known-sellers';
 import { recordChosenListing } from './listing-record';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
+import { fundedQuestion } from './paid-answer';
 import { stopAnswers } from './paid-stop';
 import { delegatedFreeResends } from './quote-selection';
 import { classifyPaidError } from './session-errors';
@@ -93,13 +94,12 @@ function sessionExecutor(
       renewal,
       answers,
     );
+    const funds = { manager, config, permission };
+    const question = fundedQuestion(funds, input, request);
     let unfit = false;
     const chosen = Boolean(model?.sellerChoice);
     const { select, doubtful } = reviewedSelection(
-      withQuestion(
-        sessionPort,
-        manager.questionFor(input, request.selection.modelId),
-      ),
+      withQuestion(sessionPort, question),
       chosen ? undefined : doubtfulWithKeys(manager, state),
       sellerDoubts(manager, state),
     );
@@ -121,6 +121,7 @@ function sessionExecutor(
       onUnfit: () => void (unfit = true),
       retries,
       long,
+      question,
       select,
       listingGuard,
       renewal,

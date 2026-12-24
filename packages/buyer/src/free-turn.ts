@@ -65,9 +65,10 @@ export function lostPlaces() {
     wait?: { mark(nodeId: string, unreached: boolean): void },
   ) => {
     returning.delete(nodeId);
-    if (++misses > BUYER_ROUTING_DEFAULTS.maxLostPlaces) return;
+    if (++misses > BUYER_ROUTING_DEFAULTS.maxLostPlaces) return false;
     wait?.mark(nodeId, true);
     lost.add(nodeId);
+    return true;
   };
   return {
     answer: () => answer,
@@ -86,7 +87,8 @@ export function lostPlaces() {
         return await run();
       } catch (error) {
         if (error instanceof TakenPlace) add(error);
-        else if (error instanceof UnsentSellerBusyError) miss(error.nodeId);
+        else if (error instanceof UnsentSellerBusyError && !miss(error.nodeId))
+          return undefined;
         throw error;
       }
     },

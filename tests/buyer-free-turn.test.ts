@@ -193,6 +193,16 @@ void test('a buyer that also pays sends a free question again when its connectio
   assert.ok(held.every((reserved) => !reserved));
 });
 
+void test('a buyer that also pays does not ask a seller whose connection always fails without end', async (t) => {
+  const { outcome, executions, held } = await throughRouter(t, Infinity, {
+    failure: unreached,
+    key: true,
+  });
+  assert.ok(outcome instanceof Error);
+  assert.equal(executions, BUYER_ROUTING_DEFAULTS.maxLostPlaces + 1);
+  assert.ok(held.every((reserved) => !reserved));
+});
+
 void test('a buyer that also pays waits the same way for a free seller', async (t) => {
   const { outcome, executions } = await throughRouter(t, 2);
   assert.equal(outcome, ANSWER.text);

@@ -1,6 +1,7 @@
 // Recounts the entire quote-bound conversation before any session reservation or financial construction;
 // a declared offer, which has no public tokenizer, is estimated from its bytes instead.
 import {
+  BATCH_CHANNEL,
   BatchChannelError,
   batchExecutionInput,
   batchFail,
@@ -8,6 +9,7 @@ import {
 import {
   CONTROL_METERING_MODES,
   REASONING_LEVELS,
+  V2_PRICING,
 } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
@@ -19,13 +21,55 @@ import { toolMessageBytes, toolsBytes } from '@gyblos/protocol/tools';
 import { DECLARED_ESTIMATE } from './constants';
 import { chargeV2 } from './pricing-v2';
 
-// A declared offer's prompt, before execution: its bytes at a typical bytes-per-token ratio.
-function declaredEstimate(input: ReturnType<typeof batchExecutionInput>) {
-  const bytes = input.messages.reduce<number>(
+type Conversation = Pick<FreeExecutionBuildInput, 'messages' | 'tools'>;
+
+const conversationBytes = (input: Conversation) =>
+  input.messages.reduce<number>(
     (sum, message) => sum + toolMessageBytes(message),
     toolsBytes(input.tools),
   );
-  return Math.ceil(bytes / DECLARED_ESTIMATE.bytesPerToken);
+
+// A declared offer's prompt, before execution: its bytes at a typical bytes-per-token ratio.
+function declaredEstimate(input: Conversation) {
+  return Math.ceil(conversationBytes(input) / DECLARED_ESTIMATE.bytesPerToken);
+}
+
+type AnswerOffer = Pick<
+  SignedOfferV2['offer'],
+  'maxTokens' | 'maxAtomic' | 'model' | 'prices'
+>;
+
+function affordableTokens(offer: AnswerOffer, inputTokens: number) {
+  const output = BigInt(offer.prices.outputAtomicPerMtok);
+  if (output === 0n) return offer.maxTokens;
+  const input = BigInt(offer.prices.inputAtomicPerMtok) * BigInt(inputTokens);
+  const budget =
+    BigInt(offer.maxAtomic) * BigInt(V2_PRICING.tokensPerUnit) - input;
+  return budget > 0n ? Number(budget / output) : 0;
+}
+
+export function fittedSessionAnswer(
+  offer: AnswerOffer,
+  input: Conversation & { maxTokens: number },
+  recounted?: number,
+) {
+  const inputTokens = recounted ?? declaredEstimate(input);
+  const dense =
+    recounted ??
+    Math.ceil(conversationBytes(input) / DECLARED_ESTIMATE.denseBytesPerToken);
+  const asked = Math.min(input.maxTokens, offer.maxTokens);
+  const standard = Math.min(asked, BATCH_CHANNEL.standardOutputTokens);
+  const context = offer.model.contextTokens;
+  const long = Math.min(
+    asked,
+    context - dense,
+    affordableTokens(offer, inputTokens),
+  );
+  if (long >= standard) return long;
+  const room = Math.min(standard, context - inputTokens);
+  return room >= Math.min(standard, DECLARED_ESTIMATE.minimumAnswer)
+    ? room
+    : standard;
 }
 
 export class SessionContextOverflow extends BatchChannelError {
@@ -33,6 +77,8 @@ export class SessionContextOverflow extends BatchChannelError {
     super(PAID_EXECUTION_CODES.LIMIT);
   }
 }
+
+export class ShortenedAnswer extends SessionContextOverflow {}
 
 export function recountSessionInput(
   quote: SignedOfferV2,

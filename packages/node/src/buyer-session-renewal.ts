@@ -32,6 +32,8 @@ import { UnopenedQuoteError } from './buyer-opening-retry';
 import { UnsentSellerBusyError } from './buyer-routing';
 import type { Current, State } from './buyer-session';
 import {
+  canUseCurrent,
+  longerThanRemains,
   replacementPermitted,
   unauthorizedStage,
 } from './buyer-session-consent';
@@ -124,6 +126,17 @@ export async function prepareRenewal<Remote extends BatchDestination>(
 ) {
   const options = state.options;
   const known = retiredChannel(options, opened);
+  if (
+    !known &&
+    !switching &&
+    longerThanRemains(
+      opened.terms,
+      opened.financial.snapshot(),
+      quote,
+      options.now(),
+    )
+  )
+    throw new UnsentChannelLimitError(quote.offer.nodeId);
   if (!switching && (await unauthorizedStage(options, opened, quote)))
     throw new UnsentSellerChoiceError(
       SESSION_CODES.REPLACEMENT_REQUIRED,
@@ -261,23 +274,6 @@ async function verifyReplacementQuote<Remote extends BatchDestination>(
       throw new UnopenedQuoteError(quote.offer.nodeId);
     throw new UnsentChannelRequestError(quote.offer.nodeId, error);
   }
-}
-
-function canUseCurrent(
-  terms: PaymentSessionTerms,
-  snapshot: SessionSnapshot,
-  maximum: string,
-  now: number,
-) {
-  if (now >= terms.expiresAt) return false;
-  if (!snapshot.channelId) return true;
-  return (
-    snapshot.state === SESSION_STATES.OPEN &&
-    BigInt(snapshot.cumulativeAtomic) +
-      BigInt(snapshot.reservedAtomic) +
-      BigInt(maximum) <=
-      BigInt(terms.depositAtomic)
-  );
 }
 
 function checkRenewalTerms(

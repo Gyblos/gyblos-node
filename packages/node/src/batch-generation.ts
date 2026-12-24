@@ -41,6 +41,7 @@ import { runBatchSellerExecution } from './batch-session';
 import { createBatchStreamOutput } from './batch-stream-output';
 import { SELLER_ENGINE_FAILURE } from './constants';
 import { boundDeclaredUsage, declaredCharge } from './declared-usage';
+import { answerMs, answerPulse, outOfTime } from './paid-answer-time';
 import type { LiveSellerOffer } from './seller-offer-set';
 import {
   generateUntilStopped,
@@ -207,6 +208,7 @@ interface AnswerSteps {
   running: ReturnType<typeof runningUsage>;
   onGenerated?: (duration: number) => void;
   onFragment?: () => Promise<void>;
+  pulse: ReturnType<typeof answerPulse>;
   learn: (answer: InferenceResult) => void;
 }
 function completeAnswer({
@@ -218,14 +220,19 @@ function completeAnswer({
   running,
   onGenerated,
   onFragment,
+  pulse,
   learn,
 }: AnswerSteps) {
   let emitted = false;
   let emittedReasoning = false;
   return async (
     signal: AbortSignal,
-    deliver: (delivery: () => Promise<void>) => Promise<void>,
+    write: (delivery: () => Promise<void>) => Promise<void>,
   ) => {
+    const deliver = async (delivery: () => Promise<void>) => {
+      await pulse.settled();
+      await write(delivery);
+    };
     check();
     const generated = await generateInference({
       engine: live.engine,
@@ -238,7 +245,13 @@ function completeAnswer({
       check,
       generated: onGenerated,
       onRunningUsage: running.onRunningUsage,
-      ...(onFragment ? { onFragment: () => deliver(onFragment) } : {}),
+      ...(onFragment
+        ? {
+            answerMs: answerMs(input),
+            onBegan: pulse.began,
+            onFragment: () => deliver(onFragment),
+          }
+        : {}),
       onText: async (text) => {
         if (text) emitted = true;
         await deliver(() => output.onText(text));
@@ -295,6 +308,7 @@ function batchGeneration(
   );
   const received = delivered ?? output.delivered;
   const running = runningUsage(received);
+  const pulse = answerPulse(onFragment);
   return {
     stop: output.stop,
     generate: () =>
@@ -302,7 +316,14 @@ function batchGeneration(
         signal: window.signal,
         halt,
         stopped: () =>
-          stoppedResult(live, input, inputTokens, received(), running),
+          stoppedResult(
+            live,
+            input,
+            inputTokens,
+            received(),
+            running,
+            outOfTime(halt),
+          ),
         generate: completeAnswer({
           live,
           input,
@@ -312,9 +333,10 @@ function batchGeneration(
           running,
           onGenerated,
           onFragment,
+          pulse,
           learn,
         }),
-      }),
+      }).finally(pulse.close),
     measure: (
       generated: import('@gyblos/inference').Generated<ExecutionResult>,
     ) =>
