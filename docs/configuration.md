@@ -340,12 +340,13 @@ model with only a thinking on/off switch uses `off` and `high`.
 | Custom model, or catalog model not verified | Any list from the closed set, with the warning `REASONING_UNVERIFIED`                   | `["off"]`, same warning |
 
 Free execution and recounted offers support only `off`. A compatible buyer can
-request an exact non-`off` level on a paid declared session/4 offer with an
-OpenAI-compatible thinking switch. The seller streams reasoning and bills it as
-output. Under `off`, an engine that emits reasoning fails the answer. Older
-buyers may reject reasoning streams and older sellers may only offer `off`. The
-1024, 2048 and 3072 token budgets remain unvalidated. Keep production offers at
-`off` until a paid run has validated each level.
+request a non-`off` level on a paid declared session/4 offer with an
+OpenAI-compatible thinking switch; when no seller offers that level, it uses the
+closest lower one. The seller streams reasoning and bills it as output. Under
+`off`, an engine that emits reasoning fails the answer. Older buyers may reject
+reasoning streams and older sellers may only offer `off`. The thinking budgets
+remain unvalidated. Keep production offers at `off` until a paid run has
+validated each level.
 
 The bill is at most the UTF-8 bytes of the delivered text, streamed reasoning
 and tool calls, plus 64 tokens for the answer and for each tool call, and at
@@ -461,14 +462,16 @@ OpenAI-compatible APIs):
 - A hosted model that thinks by default can be told to stop with
   `thinking = "enable_thinking"` on its `openai` engine. For `off` the seller
   then adds `enable_thinking: false` at the top level of each request; a
-  non-`off` level adds `enable_thinking: true` and a `thinking_budget` of 1024
-  (`low`), 2048 (`medium`) or 3072 (`high`) tokens. On a loopback server, the
-  existing switch for recounted Qwen3 models is still sent. Alibaba Model
-  Studio's compatible mode documents `enable_thinking` for its hybrid models; a
-  thinking-only model cannot turn thinking off. Set the switch only for a
-  provider that accepts these fields; a strict provider could refuse the
-  request. A config that still sets `disable_thinking` is refused and names
-  `thinking` and `reasoning` as its replacement.
+  non-`off` level adds `enable_thinking: true` and a `thinking_budget` of a
+  quarter (`low`), half (`medium`) or three quarters (`high`) of the request's
+  answer limit, so room is always left for the answer. With a limit of 4096
+  tokens that is 1024, 2048 or 3072. On a loopback server, the existing switch
+  for recounted Qwen3 models is still sent. Alibaba Model Studio's compatible
+  mode documents `enable_thinking` for its hybrid models; a thinking-only model
+  cannot turn thinking off. Set the switch only for a provider that accepts
+  these fields; a strict provider could refuse the request. A config that still
+  sets `disable_thinking` is refused and names `thinking` and `reasoning` as its
+  replacement.
 - OpenAI's own API (`api.openai.com` and its regional hosts) gets
   `max_completion_tokens`; other servers get `max_tokens`.
 
@@ -586,7 +589,7 @@ seller registration. On mainnet:
 | `SELLER_OFFERS_MISSING`                                                            | No file, or no `[[offers]]`                                                                                                                        |
 | `SELLER_OFFER_MODEL_UNSUPPORTED`                                                   | The engine cannot serve this model                                                                                                                 |
 | `SELLER_OFFER_ENGINE_UNSUPPORTED`                                                  | The engine URL or kind is not allowed for this engine                                                                                              |
-| `SELLER_OFFER_REASONING_UNSUPPORTED`                                               | A reasoning level other than `off`                                                                                                                 |
+| `SELLER_OFFER_REASONING_UNSUPPORTED`                                               | A reasoning level the engine can't serve                                                                                                           |
 | `SELLER_OFFER_API_KEY_MISSING`                                                     | `api_key_env` is required, or names an unset or empty variable                                                                                     |
 | `SELLER_OFFER_API_KEY_UNSAFE`                                                      | `api_key_env` names a `GYBLOS_*` variable or the relay token's variable                                                                            |
 | `SELLER_PAID_EXECUTION_UNAVAILABLE`                                                | A paid offer, but the caller wired no payment server (a library caller of `@gyblos/node`)                                                          |

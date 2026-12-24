@@ -305,8 +305,9 @@ by weighted sampling:
   failures outweigh a low price.
 - Each owner contributes at most one NodeId. One slot goes to a seller with no
   local history; a competitive previous seller keeps the first slot.
-- Lower reasoning levels of the same model are used only when the buyer allows
-  them, closest first, after every exact-level candidate. The offer race never
+- Lower reasoning levels of the same model are used closest first, after every
+  exact-level candidate, and the answer reports the level used
+  ([ADR 0056](adr/0056-reasoning-levels-from-agents.md)). The offer race never
   accepts a downgrade while an exact candidate's offer is pending or available.
 - A pinned seller skips sampling, never the filters. A pinned seller in cooldown
   is refused with its cooldown end.

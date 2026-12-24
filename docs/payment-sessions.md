@@ -986,7 +986,8 @@ selection and the signed quote. Then the quote decides:
 The configured `request.max_usdc` is a spending ceiling, not a paid-mode switch:
 a positive ceiling also accepts a free offer. The chosen executor receives the
 same verified winner and signed quote and never selects again. Routing adds no
-free-first preference and no reasoning downgrade.
+free-first preference. The quote may carry a lower reasoning level than the one
+asked for only when no seller offers a closer one, and never a higher level.
 
 A paid request also needs a quote on the network of the buyer role's mint:
 mainnet for mainnet USDC, devnet otherwise (`BUYER_PAYMENT_NETWORK_MISMATCH`

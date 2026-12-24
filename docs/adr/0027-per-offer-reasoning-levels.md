@@ -2,6 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-18
+- Amended by: [ADR 0056](0056-reasoning-levels-from-agents.md), for the thinking
+  budgets
 - Owners: Gyblos maintainers
 
 ## Context
@@ -27,9 +29,9 @@ server behind a chat template takes `chat_template_kwargs` and a
   - `chat_template`: `chat_template_kwargs.enable_thinking` (true unless the
     level is `off`) and `reasoning.effort` (`none` for `off`, otherwise the
     level). For a local server behind a chat template.
-- The budgets are `low` 1024, `medium` 2048 and `high` 3072 tokens. Total output
-  stays at 4096 tokens in this phase, so the budget always leaves room for the
-  answer.
+- The budgets are `low` 1024, `medium` 2048 and `high` 3072 tokens for an answer
+  limit of 4096 tokens. [ADR 0056](0056-reasoning-levels-from-agents.md) makes
+  them a share of the request's answer limit.
 - A non-`off` level on an `openai` offer without `thinking` is refused at
   configuration (`REASONING_NEEDS_THINKING` at `offers[i].reasoning`). `off` on
   such an offer is allowed and sends nothing: the operator asserts the model

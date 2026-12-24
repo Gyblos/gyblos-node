@@ -256,13 +256,15 @@ reintentos HTTP y de stream.
 
 ## Razonamiento [#reasoning]
 
-El valor predeterminado es `off`. Consulta `reasoning_levels` en `GET /v1/models` cuando el comprador conoce las ofertas. Auto solo elige ofertas del nivel pedido. Si el vendedor fijado no lo ofrece, la solicitud falla antes del pago. El razonamiento cuenta para el límite y el precio de salida, incluso si lo ocultas.
+El valor predeterminado es `off`. Consulta `reasoning_levels` en `GET /v1/models` cuando el comprador conoce las ofertas. Si ningún vendedor ofrece el nivel que pides, Gyblos usa el más cercano hacia abajo, hasta `off`, y nunca uno más alto. Las respuestas gratuitas siempre usan `off`. Cuando tu solicitud indica un nivel, la respuesta informa el que se usó en `gyblos_reasoning_level`; en un stream, llega con el uso al final. El razonamiento cuenta para el límite y el precio de salida, incluso si lo ocultas.
 
 - **Chat Completions** acepta `"reasoning_effort": "low"` o `"reasoning": {"effort": "low"}` de OpenRouter. Lee `message.reasoning` o `delta.reasoning`. Con `exclude: true` dentro de `reasoning`, se oculta el texto.
-- **Messages** acepta `"thinking": {"type": "enabled", "budget_tokens": 2048}`. Recibes bloques `thinking` y eventos `thinking_delta`.
+- **Messages** acepta `"output_config": {"effort": "low"}` o `"thinking": {"type": "enabled", "budget_tokens": 2048}`. Recibes bloques `thinking` y eventos `thinking_delta`.
 - **Responses** acepta `"reasoning": {"effort": "high"}`. Lee el resumen del elemento `reasoning` o los eventos `response.reasoning_summary_text.delta`.
 
-Los niveles son `off`, `low`, `medium` y `high`. Un presupuesto positivo de hasta 1024 tokens pide `low`, hasta 2048 pide `medium` y uno mayor pide `high`. Son niveles, no garantías de consumo.
+Los niveles son `off`, `low`, `medium` y `high`. `none` cuenta como `off`, `minimal` como `low`, y `xhigh` y `max` como `high`. Un presupuesto positivo de hasta 1024 tokens pide `low`, hasta 2048 pide `medium` y uno mayor pide `high`. Son niveles, no garantías de consumo.
+
+La configuración que Gyblos escribe para Claude Code y Pi envía el nivel que eliges en cada agente. Por defecto, Claude Code pide `high` y Pi pide `medium`, así que una respuesta puede costar más con un vendedor que ofrezca esos niveles. Para gastar menos, elige un nivel más bajo en el agente, por ejemplo `claude --effort low` o `pi --thinking off`. Si configuraste alguno de los dos antes de este cambio, vuelve a configurarlo.
 
 ## Herramientas [#herramientas]
 

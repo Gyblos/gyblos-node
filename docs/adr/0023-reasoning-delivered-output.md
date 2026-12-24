@@ -57,6 +57,8 @@ change. New vectors are added as `batch-stream-reasoning-v4.json`.
   does not know the `reasoning` event. A seller therefore offers a non-`off`
   level only when the operator configures one, and the buyer selects a level
   only when the seller offers it.
+  [ADR 0056](0056-reasoning-levels-from-agents.md) says which lower level it
+  uses when none does.
 - Billing that counts delivered reasoning is a separate change, the third part
   of the umbrella issue, recorded in
   [ADR 0028](0028-bill-streamed-reasoning-as-declared-output.md). Release order
