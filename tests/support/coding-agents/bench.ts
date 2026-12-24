@@ -8,6 +8,7 @@ import { ROUTES } from '@gyblos/config';
 import { FREE_OUTPUT_TOKENS } from '@gyblos/config/limits';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import type { BuyerBusyPolicy } from '@gyblos/core/constants';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 
 import { cliE2eApiKey } from '../cli-e2e-ask';
 import { CLI_E2E_ENV } from '../cli-e2e-constants';
@@ -64,7 +65,9 @@ export function stepsLogged(cwd: string): string[] {
 }
 
 const refusal = ({ status, failure = '' }: GatewayRequest) =>
-  `${status} ${/"code":"([^"]+)"/.exec(failure)?.[1] ?? failure}`;
+  failure.includes('prompt is too long')
+    ? `${status} ${BUYER_API.CONTEXT_LENGTH_EXCEEDED}`
+    : `${status} ${/"code":"([^"]+)"/.exec(failure)?.[1] ?? failure}`;
 const counted = (names: readonly string[]) =>
   Object.fromEntries(
     names.map((name) => [name, names.filter((same) => same === name).length]),
