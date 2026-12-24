@@ -57,12 +57,12 @@ function guardFor(
 async function prepareChosen(
   manager: ReturnType<typeof makeManager>,
   options: BuyerStartupOptions,
-  model: Parameters<Awaited<ReturnType<BuyerExecutionFactory>>['execute']>[3],
+  chosen: Parameters<typeof recordChosenListing>[1] | undefined,
   signal: AbortSignal,
 ) {
-  if (!model?.sellerChoice) return;
+  if (!chosen) return;
   await manager.prepareChoice(signal);
-  recordChosenListing(options.recordListing, model.sellerChoice);
+  recordChosenListing(options.recordListing, chosen);
 }
 
 function sessionExecutor(
@@ -84,7 +84,7 @@ function sessionExecutor(
     const { credit, request } = await welcomeBudget(base, access, only);
     if (credit) return welcome(input, signal, onDelta, model, permission);
     if (!permission && request.maxAtomic !== '0')
-      await prepareChosen(manager, options, model, signal);
+      await prepareChosen(manager, options, model?.sellerChoice, signal);
     const resends = Boolean(permission && context.dependencies.resendAfterSend);
     const retries = delegatedFreeResends(resends);
     const listingGuard = guardFor(options, config, request, model);
