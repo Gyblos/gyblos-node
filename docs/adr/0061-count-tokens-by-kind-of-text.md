@@ -19,7 +19,7 @@ and returns two numbers. It is pure and needs no tokenizer.
 
 - `credible`: at least what each measured tokenizer counts in ordinary content.
   Use it to judge a declared count, with a small fixed allowance: a tokenizer
-  can count one or two more in an answer of a few words.
+  can count a few more in an answer of a few words or in a short list.
 - `ceiling`: also covers text that tokenizers split into more parts than usual,
   such as words joined without spaces. Use it to set money aside or to accept a
   question before running it.
@@ -35,7 +35,8 @@ longer, because one of those tokenizers composes the text first.
 
 - In 7,380 counts over 1,230 files of this repository, none passes `credible`.
   Twice one token per four bytes falls short in 298 of them. None passes it
-  either in names, dates and amounts of money written in about 100 languages.
+  either in names, dates and amounts of money written in about 100 languages; a
+  list of language names in Uyghur, one per line, passes it by 6 percent.
 - In the median TypeScript, Markdown and JSON file, `credible` is 1.5 to 1.7
   times the highest count. In numbers, SVG, hexadecimal and base64 it is 1.0 to
   1.3 times.
