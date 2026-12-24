@@ -43,7 +43,7 @@ import {
 import { lostPlaces, placeTaken, TakenPlace } from './free-turn';
 import { estimatedInputTokens, fittedAnswer } from './input-size';
 import type { ListingRenewal } from './listing-renewal';
-import { dispatchSent, type RoutedModel } from './model-routes';
+import { questionSent, told, type RoutedModel } from './model-routes';
 import type { SelectionDecision } from './selection';
 import type { StaticControlSeller } from './selection-config';
 
@@ -157,7 +157,7 @@ export async function executeBuyerFree(
           ...(renewal ? { renewal } : {}),
         })
         .catch(async (error) => {
-          if (!resent && (await renewal?.turn(error, signal, model))) {
+          if (!resent && (await renewal?.turn(error, signal, told(model)))) {
             lost.askAgain();
             return undefined;
           }
@@ -183,7 +183,7 @@ export async function executeBuyerFree(
           winner,
           signal,
           onDelta,
-          () => dispatchSent(model?.dispatch),
+          () => questionSent(model?.dispatch),
           dependencies.resendAfterSend === true && lost.mayResend(),
         );
         if (result instanceof Unfit) {

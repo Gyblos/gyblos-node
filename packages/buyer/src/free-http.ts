@@ -65,7 +65,7 @@ import {
 } from './free-sse';
 import { httpDiagnostics, httpRequestLifecycle } from './http-diagnostics';
 import { listModels } from './model-list';
-import { namesNoModel } from './model-routes';
+import { namesNoModel, requestedTexts } from './model-routes';
 import { bearerAuthorizer } from './paid-token';
 import {
   localIdentity,
@@ -141,12 +141,12 @@ async function chatInput(
   api: ChatApi,
   signal: AbortSignal,
   selectedSellerAllowed: boolean,
-  sellerWait?: (waiting: boolean) => void,
 ) {
   const body = await readBody(request, signal);
   const named = selectedSellerAllowed || !namesNoModel(body);
   return withReread(
     named ? settings.catalogRoutes : undefined,
+    () => requestedTexts(body),
     signal,
     async () =>
       routedInput(
@@ -157,7 +157,6 @@ async function chatInput(
         selectedSellerAllowed,
         request.headers[BUYER_API.EXPLICIT_FREE_HEADER] ===
           OFFER_PRICING_KINDS.FREE,
-        sellerWait,
       ),
   );
 }
@@ -184,7 +183,7 @@ async function serveChat(
   );
   const controller = lifecycle.controller;
   const unwatch = scoped.watch(controller);
-  cancellation?.register(scoped.entered, controller);
+  cancellation?.register(scoped.dispatch, controller);
   try {
     const { input, payload, route, model } = await chatInput(
       request,
@@ -193,7 +192,6 @@ async function serveChat(
       api,
       controller.signal,
       selectedSellerAllowed,
-      cancellation?.sellerWait,
     );
     if (
       route.openingIntent &&
@@ -283,7 +281,6 @@ export function freeBuyerHandler(
       response,
       desktop,
       !!authorize && !!settings.sellerChoice && caller.owner,
-      desktop.pending,
       active >= FREE_BUYER.maxHttpRequests,
     );
     if (!admission) {

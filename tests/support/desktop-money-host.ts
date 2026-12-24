@@ -72,6 +72,7 @@ export function installHost() {
           (wallet.sellerSilent && offerId !== undefined);
         if (wallet.misses > 0) wallet.misses--;
         const atomic = await walletRead();
+        wallet.listsFail = false;
         if (silent) return null;
         return {
           network: MAINNET,
@@ -88,8 +89,18 @@ export function installHost() {
         seen.lists++;
         const channels = [...wallet.channels];
         await sleep(wallet.listMs);
+        if (wallet.listsFail) return null;
         return { channels, solLamports: null };
       },
     },
   });
+}
+
+export function text(id: string) {
+  const section = document.getElementById(id);
+  if (!section) return '';
+  const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT);
+  let words = '';
+  while (walker.nextNode()) words += ' ' + (walker.currentNode.nodeValue ?? '');
+  return words.replace(/\s+/g, ' ').trim();
 }

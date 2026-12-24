@@ -17,7 +17,9 @@ import {
   sellerNodeId,
 } from '@gyblos/explorer/seller-page';
 import {
+  buyerWait,
   SELLER_STATUS_LABELS,
+  sellerFigures,
   sellerProfile,
   sellerTotals,
   unknownSeller,
@@ -156,6 +158,38 @@ void test('a seller stats window is checked at the boundary and names each bucke
   const unknownState = statsAnswer();
   Reflect.set(unknownState.buckets[0]!, 'coverage', 'later');
   assert.throws(() => parseStats(unknownState));
+});
+
+const waits = (...counts: number[]) => ({
+  samples: counts.reduce((sum, value) => sum + value, 0),
+  p50Ms: null,
+  p95Ms: null,
+  bucketsMs: [1000, 5000, 10_000],
+  counts,
+});
+
+void test('the buyer wait of a seller is the median over all its models, paid and free apart', () => {
+  const answer = statsAnswer();
+  const [served, offered] = answer.models;
+  Reflect.set(served!.free!, 'firstText', waits(3, 0, 0, 0));
+  Reflect.set(offered!, 'free', { ...side(4), firstText: waits(0, 0, 4, 0) });
+  Reflect.set(offered!.paid!, 'firstText', waits(0, 2, 0, 0));
+  const stats = parseStats(answer);
+  assert.equal(buyerWait(stats.models, 'free'), 10_000);
+  assert.equal(buyerWait(stats.models, 'paid'), 5000);
+  assert.deepEqual(sellerFigures(stats).buyerWait, {
+    paid: { value: 5, kind: 'count', prefix: '< ', suffix: ' s' },
+    free: { value: 10, kind: 'count', prefix: '< ', suffix: ' s' },
+  });
+});
+
+void test('a seller without a buyer report has no buyer wait, never a zero', () => {
+  const answer = statsAnswer();
+  Reflect.set(answer.models[1]!.paid!, 'firstText', null);
+  const stats = parseStats(answer);
+  assert.equal(buyerWait(stats.models, 'free'), null);
+  assert.equal(buyerWait(stats.models, 'paid'), null);
+  assert.equal(sellerFigures(stats).buyerWait, null);
 });
 
 const offer = (

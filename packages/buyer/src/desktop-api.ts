@@ -35,6 +35,7 @@ export interface BuyerDesktopOptions {
   token?: string;
   reconcilePool?: () => Promise<void>;
   preparePaidChat?: () => Promise<void>;
+  onSellerWait?: (queueId: string, busy: boolean) => void;
   desktopPolicy?: Pick<
     BuyerApiPolicy,
     | 'network'
@@ -264,12 +265,17 @@ export function createDesktopApi(
     inspectChannel,
     prepareChannel,
     readBalance,
-  }: Pick<BuyerDesktopOptions, 'preparePaidChat' | 'reconcilePool'> &
+    onSellerWait,
+  }: Pick<
+    BuyerDesktopOptions,
+    'preparePaidChat' | 'reconcilePool' | 'onSellerWait'
+  > &
     OwnerPorts = {},
 ) {
   const pending: QueuedChats = new Map();
   return {
     pending,
+    onSellerWait,
     async handled(
       request: IncomingMessage,
       response: ServerResponse,

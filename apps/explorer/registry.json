@@ -185,7 +185,7 @@
       "name": "figure-strip",
       "type": "registry:component",
       "title": "Figure strip",
-      "description": "A row of four to six labeled figures, with paid and free side by side where both exist.",
+      "description": "A row of four to seven labeled figures, with paid and free side by side where both exist.",
       "registryDependencies": ["board-base", "animated-number", "icon"],
       "files": [
         {

@@ -19,7 +19,7 @@ import {
 function turnMessage(result: ChatTurnResult) {
   if (result.wallet) return walletShortfallText(result.wallet).trim();
   if (result.code) return `Error: ${result.code}`;
-  return uncertainMessage(result.neverSent).trim();
+  return uncertainMessage(result).trim();
 }
 
 function turnDetail(

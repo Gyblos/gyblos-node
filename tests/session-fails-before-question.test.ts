@@ -7,6 +7,7 @@ import { UnsentChannelRequestError } from '@gyblos/node/buyer-session';
 import {
   BATCH_METHODS,
   BatchChannelError,
+  type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
@@ -106,9 +107,33 @@ for (const blocks of [false, true])
         await failure(answer);
         permission.abandon();
         assert.notEqual(dispatch.asked, true);
+        assert.equal(dispatch.questionSent, undefined);
         assert.deepEqual(await key.state(), NOTHING_HELD);
       });
     }
+
+for (const blocks of [false, true])
+  void test(`only the write that carries the question${blocks ? ' paid in parts' : ''} marks it as sent`, async (t) => {
+    const session = await endingPrice(t, blocks, []);
+    const marks: [BatchChannelRequest['method'], boolean][] = [];
+    let current: Awaited<ReturnType<Session['ask']>>['dispatch'] | undefined;
+    session.onDispatch(({ method }) =>
+      marks.push([method, current?.questionSent === true]),
+    );
+    const { answer, dispatch } = await session.ask();
+    current = dispatch;
+    await answer;
+    const { PREPARE, OPEN, EXECUTE } = BATCH_METHODS;
+    const steps = new Set<string>([PREPARE, OPEN, EXECUTE]);
+    assert.deepEqual(
+      marks.filter(([method]) => steps.has(method)),
+      [
+        [PREPARE, false],
+        [OPEN, false],
+        [EXECUTE, true],
+      ],
+    );
+  });
 
 void test('no code makes a question that did not leave the buyer look sent', async (t) => {
   const session = await endingPrice(t, false, []);

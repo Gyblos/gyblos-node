@@ -26,6 +26,9 @@ export const CHANNEL_ROWS = {
   preparedPollMs: 5000,
   preparedWatchMs: 60_000,
   openingTotalMs: 60_000,
+  firstListMs: 3000,
+  openingChecks: 30,
+  openingStories: 8,
   unseenRefundMs:
     BATCH_SESSION_DEFAULTS.idleMs + 2 * BATCH_SESSION_DEFAULTS.expiredCheckMs,
   hexRadix: 16,
@@ -229,11 +232,9 @@ export function landedChannelsKey(rows: readonly DesktopChannel[]) {
     .join(' ');
 }
 
-export function hasReturningChannel(rows: readonly DesktopChannel[]) {
-  return liveChannels(rows).some(
-    (row) => !row.depositPending && !channelClosable(row),
-  );
-}
+export const channelReturning = (
+  row: Pick<DesktopChannel, 'state' | 'depositPending' | 'refundSettled'>,
+) => !row.depositPending && !row.refundSettled && !channelClosable(row);
 
 export function channelHoldings(rows: readonly DesktopChannel[]) {
   const live = liveChannels(rows);

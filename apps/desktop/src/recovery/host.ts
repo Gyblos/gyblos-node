@@ -25,7 +25,7 @@ import {
 } from './constants';
 import { recoveryHandlers } from './handlers';
 import { recoveryIntentStore } from './intents';
-import { recoveryRows } from './rows';
+import { fundedRecoveryRows } from './rows';
 import { recoveryRunner } from './runner';
 import { channelWithdraws } from './withdraw';
 
@@ -116,13 +116,13 @@ function recoveryRowsReader(
       }),
       policy ? localFundingRole(environment, policy).catch(() => null) : null,
     ]);
-    const solLamports =
-      policy && role
-        ? await buyerSolBalance(policy.payer, role.rpcUrl, policy.mint).catch(
-            () => null,
-          )
-        : null;
-    return recoveryRows({ channels, listed, intents: current, solLamports });
+    return fundedRecoveryRows(
+      { channels, listed, intents: current },
+      async () =>
+        policy && role
+          ? buyerSolBalance(policy.payer, role.rpcUrl, policy.mint)
+          : null,
+    );
   };
 }
 const CHANNELS = [

@@ -25,7 +25,7 @@ async function endedWhileOpening(
   t.after(f.close);
   const first = await f.quote(1);
   const { nodeId } = first.offer;
-  const waiting: boolean[] = [];
+  let waits = 0;
   let clock = 0;
   let asks = 0;
   const renewal = listingRenewal(
@@ -38,7 +38,7 @@ async function endedWhileOpening(
         current.throwIfAborted();
       },
     }),
-    { sellerWait: (value) => waiting.push(value) },
+    { rest: () => waits++ },
   );
   const select = relisting(renewal, async () => {
     if (++asks <= BUSY_ASKS) throw new UnsentSellerBusyError(nodeId, true);
@@ -55,7 +55,7 @@ async function endedWhileOpening(
     { nodeId, quote: first },
     paidRequote(select, signal, false, noUnresolved),
   );
-  return { asking, sent, waiting, asks: () => asks };
+  return { asking, sent, waits: () => waits, asks: () => asks };
 }
 
 void test('a price that ends while the channel opens is asked for again until the full seller has a place', async (t) => {
@@ -63,8 +63,7 @@ void test('a price that ends while the channel opens is asked for again until th
   assert.equal(await buyer.asking, 'answered');
   assert.deepEqual(buyer.sent, [false, true]);
   assert.equal(buyer.asks(), BUSY_ASKS + 1);
-  assert.equal(buyer.waiting.length, 2 * BUSY_ASKS);
-  assert.equal(buyer.waiting.at(-1), false);
+  assert.equal(buyer.waits(), BUSY_ASKS);
 });
 
 void test('cancelling ends the wait for a new price at once', async (t) => {
@@ -75,7 +74,7 @@ void test('cancelling ends the wait for a new price at once', async (t) => {
   await assert.rejects(buyer.asking, /left/);
   assert.equal(buyer.asks(), 1);
   assert.deepEqual(buyer.sent, [false]);
-  assert.deepEqual(buyer.waiting, [true, false]);
+  assert.equal(buyer.waits(), 1);
 });
 
 void test('a buyer set to refuse busy sellers does not wait for a new price', async (t) => {

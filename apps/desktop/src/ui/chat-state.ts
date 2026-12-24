@@ -31,7 +31,12 @@ export { CHAT_PHASE, MESSAGE_STATE } from './constants';
 
 export type ChatPhase = (typeof CHAT_PHASE)[keyof typeof CHAT_PHASE];
 export type MessageState = (typeof MESSAGE_STATE)[keyof typeof MESSAGE_STATE];
-export type TurnTiming = { started: number; first?: number; ended?: number };
+export type TurnTiming = {
+  started: number;
+  first?: number;
+  ended?: number;
+  sellerBusy?: boolean;
+};
 export type ChatMessage = {
   activity?: TurnTiming;
   failureReason?: ChatFailureReason;

@@ -56,6 +56,7 @@
     "./selection-refresh-constants": "./src/selection-refresh-constants.ts",
     "./selection-config": "./src/selection-config.ts",
     "./buyer-config-file": "./src/buyer-config-file.ts",
+    "./seller-busy-notice": "./src/seller-busy-notice.ts",
     "./model-routes": "./src/model-routes.ts",
     "./catalog-routes": "./src/catalog-routes.ts",
     "./selection-stats": "./src/selection-stats.ts",

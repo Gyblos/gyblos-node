@@ -19,6 +19,7 @@ import {
 } from './status-balance';
 import { Button, StatCard, StatGrid } from './UI';
 import type { useBuyerFunding } from './useBuyerFunding';
+import { useCountedOnce } from './useOpeningMoney';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 import type { X402View } from './useX402';
 
@@ -111,7 +112,7 @@ function BalanceCards({
   channels: Channels;
   spent: { atomic: bigint | null; detail: string };
 }) {
-  const { funding, loading } = observation;
+  const { funding, unsure } = useCountedOnce(observation.funding);
   const available = statusBalanceDigits(funding);
   const held = channelsOverviewView(channels.list, channels.failed);
   return (
@@ -120,7 +121,7 @@ function BalanceCards({
         label="Available USDC"
         help="USDC in your wallet that is not held in a channel. New channels are paid from here."
         value={available}
-        detail={availableDetail(funding, loading)}
+        detail={availableDetail(funding, observation.loading || unsure)}
       />
       <StatCard
         label="USDC in open channels"

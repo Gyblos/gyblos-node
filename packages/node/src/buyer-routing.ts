@@ -71,8 +71,7 @@ export interface BuyerRouteOptions<
   ): Promise<TokenPricesV2 | undefined>;
 }
 export interface BuyerRoutePorts<T> {
-  sellerWait?(waiting: boolean): void;
-  sellerBusy?(): void;
+  sellerBusy?(busy: boolean): void;
   takeFreeResend?(): boolean;
   takeRefusal?(): boolean;
   waitsForDeposit?(): boolean;

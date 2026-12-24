@@ -18,6 +18,7 @@ import {
   type OrderedFunding,
 } from './buyer-funding-reads';
 import { subscribeBuyerFundingRefresh } from './buyer-funding-refresh';
+import { createOpeningMoney } from './opening-money';
 import { balanceRetryDelay } from './status-balance';
 
 async function loadBuyerFunding(payer?: string, offerId?: string) {
@@ -35,6 +36,12 @@ function shared() {
   return sharedBalance;
 }
 
+let sharedOpening: ReturnType<typeof createOpeningMoney> | undefined;
+export function openingMoney() {
+  sharedOpening ??= createOpeningMoney();
+  return sharedOpening;
+}
+
 export const balanceReadsStarted = () => shared().started();
 export const balanceReadsIdle = () => shared().whenIdle();
 
@@ -45,7 +52,10 @@ export async function observeBuyerFunding(
   const order = shared().begin();
   const funding = await loadBuyerFunding(payer, offerId);
   const since = shared().end(order);
-  if (funding) shared().publish(order, funding, since);
+  if (funding) {
+    openingMoney().read(funding, order, since);
+    shared().publish(order, funding, since);
+  }
   return { order, since, funding };
 }
 

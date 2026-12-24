@@ -122,6 +122,7 @@ export interface BuyerStartupOptions extends MeterStartupOptions {
   onPriceDrop?: (drop: PriceDrop) => void;
   onOpeningProgress?: (progress: OpeningProgress) => void;
   onSellerBusy?: () => void;
+  onSellerWait?: (queueId: string, busy: boolean) => void;
   telemetry?: import('@gyblos/protocol/telemetry').TelemetrySink;
   pool?: (
     role: RoleConfig,
@@ -147,6 +148,7 @@ export interface BuyerStartupOptions extends MeterStartupOptions {
 export type BuyerRuntimePorts = Pick<
   BuyerStartupOptions,
   | 'onRequestTiming'
+  | 'onSellerWait'
   | 'buyerAccessToken'
   | 'sessionAccess'
   | 'recoveryOnly'

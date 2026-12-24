@@ -47,7 +47,6 @@ function budgetReady(
       x402.state.policy.maxAtomic,
     ) &&
     !x402.state.summary.blocked &&
-    !x402.busy &&
     (freeOnly ||
       !x402.state.summary.active ||
       x402.state.summary.policy?.policyId === x402.state.policy.policyId)
@@ -155,6 +154,7 @@ export function chatSendState(props: Props) {
       unsupportedListing,
     }),
     pinnedPaid,
+    channelPending: pinnedPaid && (loading || channelUnchecked(funding)),
     channelNotice: pinnedPaid
       ? loading
         ? 'Checking finalized channel status…'

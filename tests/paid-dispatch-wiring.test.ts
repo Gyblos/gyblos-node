@@ -194,6 +194,7 @@ void test('beforeInference marks the selected request dispatched', async (t) => 
     'digest',
   );
   assert.equal(dispatch.dispatched, true);
+  assert.equal(dispatch.questionSent, undefined);
 });
 
 void test('a PREPARE/OPEN write to a seller marks the request dispatched', async (t) => {
@@ -214,6 +215,7 @@ void test('a PREPARE/OPEN write to a seller marks the request dispatched', async
   dispatchWrite(selections, opening);
   assert.equal(dispatch.dispatched, true);
   assert.equal(dispatch.asked, undefined);
+  assert.equal(dispatch.questionSent, undefined);
 });
 
 void test('sessionTransport marks the selected request dispatched on an OPEN write, not on quote-less writes', async (t) => {
@@ -317,6 +319,7 @@ void test('routePorts: a paid attempt rerouted to the free port whose seller rec
     (error: unknown) => error instanceof UnsentSellerBusyError,
   );
   assert.equal(dispatch.paid, true);
+  assert.equal(dispatch.questionSent, undefined);
   const timeout = new DOMException('Request timed out', 'TimeoutError');
   setTimeout(() => controller.abort(timeout), 20);
   const freeQuote = {
@@ -336,6 +339,7 @@ void test('routePorts: a paid attempt rerouted to the free port whose seller rec
   );
   assert.equal(dispatch.paid, false);
   assert.equal(dispatch.dispatched, true);
+  assert.equal(dispatch.questionSent, true);
   const view = classifyPaidError(timeout, dispatch);
   assert.equal(view?.code, FREE_BUYER_CODES.TIMEOUT);
   assert.equal(view?.neverSent, false);

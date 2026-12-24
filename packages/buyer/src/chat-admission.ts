@@ -8,7 +8,7 @@ import { replyError } from './chat-errors';
 import { FREE_BUYER, FREE_BUYER_CODES } from './constants';
 import type { createDesktopApi } from './desktop-api';
 import { FreeBuyerError } from './free-chat';
-import { queuedRequest, type QueuedChats } from './queued-cancellation';
+import { queuedRequest } from './queued-cancellation';
 
 function isJson(request: IncomingMessage) {
   const type = request.headers['content-type']?.split(';')[0]?.trim();
@@ -45,7 +45,6 @@ export function admitChat(
   response: ServerResponse,
   desktop: ReturnType<typeof createDesktopApi>,
   owner: boolean,
-  pending: QueuedChats,
   full: boolean,
 ) {
   const channelRoute =
@@ -53,13 +52,14 @@ export function admitChat(
   const localApi = desktop.accepts(request, isJson(request))
     ? defaultChatApi
     : undefined;
-  const selectedSellerAllowed = Boolean(owner && localApi && channelRoute);
-  const cancellation = selectedSellerAllowed
-    ? queuedRequest(request, pending)
+  const ownerChat = Boolean(owner && localApi);
+  const selectedSellerAllowed = ownerChat && channelRoute;
+  const cancellation = ownerChat
+    ? queuedRequest(request, desktop.pending, desktop.onSellerWait)
     : undefined;
   if (
     (channelRoute && !selectedSellerAllowed) ||
-    (cancellation && pending.has(cancellation.id))
+    (cancellation && desktop.pending.has(cancellation.id))
   ) {
     replyError(response, new FreeBuyerError(FREE_BUYER_CODES.INVALID));
     return;
