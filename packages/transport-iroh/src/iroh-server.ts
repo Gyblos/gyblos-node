@@ -259,11 +259,9 @@ export function serveIroh(
     const peer = connection.remoteId().toString();
     const alpn = Buffer.from(connection.alpn()).toString();
     const paid = isPaidAlpn(alpn) && batchSessions !== undefined;
+    const refusal = () => refusalClose(alpn, limiter.limitedMs(peer));
     const leases = leasesFor(peer, alpn, paid);
-    if (!leases) {
-      connection.close(...refusalClose(alpn, limiter.limitedMs(peer)));
-      return;
-    }
+    if (!leases) return connection.close(...refusal());
     connections.add(connection);
     const controller = new AbortController();
     void connection.closed().then(
@@ -297,7 +295,10 @@ export function serveIroh(
           connection,
           freeExecution,
           controller.signal,
-          () => (routeAllowed(connection) ? limiter.enter(peer) : undefined),
+          () =>
+            routeAllowed(connection)
+              ? (limiter.enter(peer) ?? void connection.close(...refusal()))
+              : undefined,
           () => closed,
           () => routeAllowed(connection),
           alpn === FREE_STREAM.alpn,

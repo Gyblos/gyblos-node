@@ -1168,6 +1168,11 @@ Rerouting rules:
   delegated request to a verified free offer can move to another verified free
   seller after a lost connection or local read timeout before output, up to two
   resends within its deadline.
+- A free question that the seller didn't take goes back to waiting for its turn,
+  on that seller or another: the connection failed before the question was sent,
+  or the seller had every place taken and closed it saying that it is busy. It
+  stops after nine such failures. An earlier seller closes without a reason, and
+  the buyer then asks only other sellers.
 
 A healthy request on seller A doesn't block seller B, and neither does an
 uncertain one: only new requests to A stop, and a request that waited for A
@@ -1193,6 +1198,11 @@ different sellers, and the rest wait in the buyer instead of failing:
   status 200, so it ends with an error event without that field. A wait for a
   seller that does not fit in what is left is not started, and the question ends
   with the reason of that seller.
+- When a question does not fit in what its API key has left, and the missing
+  part is reserved by other questions of that key that are running, it goes back
+  to the line until one of them ends. It is refused at once when it would not
+  fit without those reservations, or when the reservation is under review. The
+  key never spends more than its limit.
 - A question that is cancelled leaves the line at once and is never sent.
 - With `on_busy = "wait"` or `"reject"`, only the line works this way: at a
   seller that serves another question of this buyer, `wait` keeps its

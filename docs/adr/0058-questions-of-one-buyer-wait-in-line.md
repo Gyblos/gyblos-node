@@ -32,6 +32,15 @@ serves one question of each buyer at a time.
   question was never sent, or an error event if the stream already started. When
   a seller asks for more time than what is left, the question ends at once with
   the reason of that seller, which says when to ask again.
+- A question often reserves far more than it ends up costing, sometimes all that
+  its key has left. Another question of that key that does not fit only because
+  of reservations of running questions leaves its running place and waits until
+  one of them ends. The buyer cannot always tell beforehand what a question will
+  need, so one that would not fit either way can wait for them before it is
+  refused. Reservations under review do not count, because they may not return.
+- A seller that says it is busy is not rested, whatever the question that asked
+  it had left to wait. Resting it made the next questions fail as if every
+  seller had failed.
 - A question that is cancelled gives its place back and is never sent.
 
 ## Consequences

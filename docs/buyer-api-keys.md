@@ -274,7 +274,9 @@ Before preparing a payment, the buyer:
 2. Limits the signed quote's ceiling to the smaller of its configured request
    cap and the key's remaining allowance.
 3. Durably reserves the verified quote maximum before dispatch, so concurrent
-   requests cannot reserve the same allowance.
+   requests cannot reserve the same allowance. A request that does not fit only
+   because of them waits
+   ([Questions in line](payment-sessions.md#questions-in-line)).
 4. On a known completion, records the verified amount and releases only the
    unused reservation, before it delivers the response.
 
