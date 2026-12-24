@@ -22,7 +22,7 @@ import { TOKEN_SAMPLES } from '../support/token-samples';
 const CONTEXT = 262_144;
 const CARRIED_CONTEXT = 209_715;
 const TURNS = 160;
-const LINES = TOKEN_SAMPLES.code;
+const LINES = TOKEN_SAMPLES.code.repeat(8);
 
 function agentTurns() {
   const messages: object[] = [
