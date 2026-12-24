@@ -26,12 +26,9 @@ export const BUDGET_LEVELS = {
   mediumTokens: 2048,
 } as const;
 const EFFORT_LEVELS: ReadonlyMap<unknown, ReasoningLevel> = new Map([
+  ...Object.values(REASONING_LEVELS).map((level) => [level, level] as const),
   ['none', REASONING_LEVELS.OFF],
-  ['off', REASONING_LEVELS.OFF],
   ['minimal', REASONING_LEVELS.LOW],
-  ['low', REASONING_LEVELS.LOW],
-  ['medium', REASONING_LEVELS.MEDIUM],
-  ['high', REASONING_LEVELS.HIGH],
   ['xhigh', REASONING_LEVELS.HIGH],
   ['max', REASONING_LEVELS.HIGH],
 ]);

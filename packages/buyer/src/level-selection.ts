@@ -37,8 +37,9 @@ export function selectAtLevel(
       lowestReasoning: null,
     };
     const pinned = route?.pinnedNodeId ?? prepared.config.pinnedNodeId;
-    const failedWith = (error: unknown, code: string) =>
-      error instanceof FreeSelectionFailure && error.decision.code === code;
+    const failedWith = (error: unknown, ...codes: string[]) =>
+      error instanceof FreeSelectionFailure &&
+      codes.includes(error.decision.code);
     const heldBySilence = (error: unknown) =>
       silent &&
       pinned === undefined &&
@@ -54,7 +55,8 @@ export function selectAtLevel(
           ? await attempt(off)
           : winner;
       } catch (error) {
-        if (first && failedWith(error, SELLER_SELECTION_CODES.NO_CANDIDATES))
+        const { NO_CANDIDATES, LEVEL_UNSUPPORTED } = SELLER_SELECTION_CODES;
+        if (first && failedWith(error, NO_CANDIDATES, LEVEL_UNSUPPORTED))
           throw first;
         if (!heldBySilence(error)) throw error;
         first ??= error;

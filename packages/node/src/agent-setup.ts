@@ -202,7 +202,7 @@ export function claudeCodeEnvironment(endpoint: AgentEndpoint) {
   const [url, ...models] = claudeCodeVariables(endpoint);
   return [
     `export ${url![0]}=${url![1]}`,
-    'unset ANTHROPIC_API_KEY',
+    'unset ANTHROPIC_API_KEY CLAUDE_CODE_DISABLE_THINKING',
     `export ANTHROPIC_AUTH_TOKEN=${key}`,
     ...models.map(([name, value]) => `export ${name}=${value}`),
   ].join('\n');

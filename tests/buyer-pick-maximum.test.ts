@@ -62,14 +62,9 @@ void test('the pick is never above the configured maximum', () => {
   assert.equal(pickMaximumAtomic(request('100'), choice()), '100');
 });
 
-void test('a request with reasoning keeps the configured maximum', () => {
-  assert.equal(
-    pickMaximumAtomic(
-      { ...request(), reasoning: REASONING_LEVELS.LOW },
-      choice(),
-    ),
-    '1000000',
-  );
+void test('a request with reasoning is picked at the same maximum as one without', () => {
+  const reasoned = { ...request(), reasoning: REASONING_LEVELS.LOW };
+  assert.equal(pickMaximumAtomic(reasoned, choice()), '1202');
 });
 
 void test('a free request keeps the zero maximum', () => {

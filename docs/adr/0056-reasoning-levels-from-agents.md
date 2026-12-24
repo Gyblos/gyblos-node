@@ -54,8 +54,12 @@ today, and Claude Code sends a level with every request.
   quote's maximum still bounds it.
 - The closest level wins over the seller a conversation already uses. When that
   seller offers only `off` and another offers the level, the conversation can
-  move, open another channel and wait up to one quote window for a silent
-  seller. Asking for `off` avoids all three.
+  move and open another channel. A free seller only offers `off`, so a buyer
+  that allows paid answers can pay for one it used to get free. Asking for `off`
+  avoids both.
+- Sellers that list a level and stay silent can delay an answer by up to two
+  selections, each about 3 seconds, or about 13 when a remembered seller does
+  not connect. Each silent seller is then left out for a while.
 - A budget in tokens that a client sends only selects a level. The seller's
   budget can be larger than the client's number.
 - The budgets are not yet validated against live providers. That needs a paid

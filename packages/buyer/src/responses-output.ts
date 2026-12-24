@@ -65,21 +65,21 @@ function outputItems(messageId: string, result: ChatResult) {
     ...callItems(result),
   ];
 }
-const usage = (result: ChatResult) => ({
-  input_tokens: result.usage.inputTokens,
-  input_tokens_details: { cached_tokens: 0 },
-  output_tokens: result.usage.outputTokens,
-  ...(!(
-    result.usage.reasoningTokens === undefined &&
-    result.reasoningLevel &&
-    result.reasoningLevel !== REASONING_LEVELS.OFF
-  ) && {
-    output_tokens_details: {
-      reasoning_tokens: result.usage.reasoningTokens ?? 0,
-    },
-  }),
-  total_tokens: result.usage.inputTokens + result.usage.outputTokens,
-});
+function usage({ usage: used, reasoningLevel }: ChatResult) {
+  const uncounted =
+    used.reasoningTokens === undefined &&
+    reasoningLevel !== undefined &&
+    reasoningLevel !== REASONING_LEVELS.OFF;
+  return {
+    input_tokens: used.inputTokens,
+    input_tokens_details: { cached_tokens: 0 },
+    output_tokens: used.outputTokens,
+    ...(!uncounted && {
+      output_tokens_details: { reasoning_tokens: used.reasoningTokens ?? 0 },
+    }),
+    total_tokens: used.inputTokens + used.outputTokens,
+  };
+}
 const shell = (id: string, model: string, created: number) => ({
   id,
   object: 'response',

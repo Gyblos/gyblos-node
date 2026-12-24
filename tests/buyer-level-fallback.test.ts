@@ -200,21 +200,21 @@ void test('a refusal, a pinned seller or a request without a level is never aske
 });
 
 void test('a repeated selection that finds no seller keeps the first failure', async () => {
-  const gone = selecting((_wanted, index) =>
-    index === 1
-      ? 'silent'
-      : new FreeSelectionFailure({
-          ok: false,
-          code: SELLER_SELECTION_CODES.NO_CANDIDATES,
-        }),
-  );
-  await assert.rejects(
-    gone.run(asking(HIGH)),
-    (error: unknown) =>
-      error instanceof FreeSelectionFailure &&
-      error.decision.code === BUYER_SELECTION_CODES.NO_OFFER,
-  );
-  assert.equal(gone.asked.length, 2);
+  for (const code of [
+    SELLER_SELECTION_CODES.NO_CANDIDATES,
+    SELLER_SELECTION_CODES.LEVEL_UNSUPPORTED,
+  ]) {
+    const gone = selecting((_wanted, index) =>
+      index === 1 ? 'silent' : new FreeSelectionFailure({ ok: false, code }),
+    );
+    await assert.rejects(
+      gone.run(asking(HIGH)),
+      (error: unknown) =>
+        error instanceof FreeSelectionFailure &&
+        error.decision.code === BUYER_SELECTION_CODES.NO_OFFER,
+    );
+    assert.equal(gone.asked.length, 2);
+  }
 });
 
 void test('a promotion that makes a paid level free is asked again at off, the only free level', async () => {

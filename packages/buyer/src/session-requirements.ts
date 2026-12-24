@@ -303,17 +303,10 @@ export function questionBoundFor(load: ReturnType<typeof sessionMeter>) {
 }
 
 export function pickMaximumAtomic(
-  request: Pick<
-    SellerRequest,
-    'maxAtomic' | 'maxTokens' | 'reasoning' | 'priceCeilings'
-  >,
+  request: Pick<SellerRequest, 'maxAtomic' | 'maxTokens' | 'priceCeilings'>,
   listing?: TokenPricesV2,
 ) {
-  if (
-    isFreeAtomic(request.maxAtomic) ||
-    request.reasoning !== REASONING_LEVELS.OFF
-  )
-    return request.maxAtomic;
+  if (isFreeAtomic(request.maxAtomic)) return request.maxAtomic;
   const prices = listing
     ? {
         inputAtomicPerMtok: listing.inputAtomicPerMtok,

@@ -104,7 +104,7 @@ void test('a paid endpoint token is referenced by its variable name, never writt
   assert.match(codexBlock(paid), /env_key = "GYBLOS_API_KEY"/);
   const claude = claudeCodeEnvironment(paid);
   assert.match(claude, /AUTH_TOKEN="\$GYBLOS_API_KEY"/);
-  assert.match(claude, /^unset ANTHROPIC_API_KEY$/m);
+  assert.match(claude, /^unset ANTHROPIC_API_KEY /m);
   assert.match(claude, /CLAUDE_CODE_MAX_CONTEXT_TOKENS=131072/);
   assert.doesNotMatch(codexBlock(ENDPOINT), /env_key/);
 });

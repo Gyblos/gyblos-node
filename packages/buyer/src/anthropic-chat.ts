@@ -135,7 +135,7 @@ export const anthropicStop = (
 // The answer's content blocks: its text, then a tool_use block per call.
 const anthropicContent = (result: ChatResult) => [
   ...(result.reasoning
-    ? [{ type: 'thinking', thinking: result.reasoning }]
+    ? [{ type: 'thinking', thinking: result.reasoning, signature: '' }]
     : []),
   ...(result.text || (!result.reasoning && !result.toolCalls?.length)
     ? [{ type: 'text', text: result.text }]
@@ -186,7 +186,7 @@ function contentBlocks() {
         type: 'content_block_start',
         index,
         content_block: thinking
-          ? { type: 'thinking', thinking: '' }
+          ? { type: 'thinking', thinking: '', signature: '' }
           : { type: 'text', text: '' },
       })
     );

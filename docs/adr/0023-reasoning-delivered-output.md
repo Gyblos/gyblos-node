@@ -2,6 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-18
+- Amended by: [ADR 0056](0056-reasoning-levels-from-agents.md), which ends the
+  interim buyer refusals
 - Owners: Gyblos maintainers
 
 ## Context

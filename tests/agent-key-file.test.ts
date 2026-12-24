@@ -120,7 +120,7 @@ void test('Claude Code settings point at the endpoint and read the key with a he
   );
   assert.match(
     claudeCodeEnvironment({ origin, models, tokenEnv: 'GYBLOS_API_KEY' }),
-    /^export ANTHROPIC_BASE_URL=http:\/\/127\.0\.0\.1:4031\nunset ANTHROPIC_API_KEY\nexport ANTHROPIC_AUTH_TOKEN="\$GYBLOS_API_KEY"\nexport ANTHROPIC_MODEL=synthetic-root\n/,
+    /^export ANTHROPIC_BASE_URL=http:\/\/127\.0\.0\.1:4031\nunset ANTHROPIC_API_KEY CLAUDE_CODE_DISABLE_THINKING\nexport ANTHROPIC_AUTH_TOKEN="\$GYBLOS_API_KEY"\nexport ANTHROPIC_MODEL=synthetic-root\n/,
   );
 });
 

@@ -5,7 +5,7 @@ export function maskedExecutors(
   scope: ChatExecutors,
   mask: PersonalMask,
 ): ChatExecutors {
-  const received = (result: ChatResult): ChatResult => ({
+  const shownResult = (result: ChatResult): ChatResult => ({
     ...result,
     text: mask.shown(result.text),
     ...(result.reasoning && { reasoning: mask.shown(result.reasoning) }),
@@ -20,7 +20,7 @@ export function maskedExecutors(
     model,
     permission,
   ) =>
-    received(
+    shownResult(
       await scope.execute(
         mask.sent(input),
         signal,
@@ -37,22 +37,35 @@ export function maskedExecutors(
       const channel = mask.stream();
       const thoughts = mask.stream();
       let digest: string | undefined;
+      let received = '';
+      let thought = '';
+      const think = async (shown: string) => {
+        thought += shown;
+        if (shown) await onDelta(shown, digest, true);
+      };
       const result = await inner(
         mask.sent(input),
         signal,
         async (fragment, requestDigest, thinking) => {
           digest = requestDigest ?? digest;
-          const shown = (thinking ? thoughts : channel).next(fragment);
-          if (shown) await onDelta(shown, digest, thinking);
+          if (thinking) {
+            received += fragment;
+            return think(thoughts.next(fragment));
+          }
+          await think(thoughts.flush());
+          const shown = channel.next(fragment);
+          if (shown) await onDelta(shown, digest);
         },
         model,
         permission,
       );
-      const end = thoughts.flush();
-      if (end) await onDelta(end, digest, true);
+      await think(thoughts.flush());
       const tail = channel.flush();
       if (tail) await onDelta(tail, digest);
-      return received(result);
+      return {
+        ...shownResult(result),
+        ...(thought && received === result.reasoning && { reasoning: thought }),
+      };
     },
   };
 }
