@@ -10,11 +10,8 @@ import {
 } from '@gyblos/buyer/constants';
 import { FreeBuyerError, parseFreeChat } from '@gyblos/buyer/free-chat';
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
-import {
-  CONTROL_CODES,
-  FREE_CHAT_ROLES,
-  FREE_EXECUTION,
-} from '@gyblos/protocol/constants';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
+import { CONTROL_CODES, FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import { ControlError } from '@gyblos/protocol/control-validation';
 
 import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
@@ -76,7 +73,7 @@ void test('a refused free chat names the field and why, never the prompt', async
       {
         ...CHAT,
         messages: [
-          { role: 'user', content: 'x'.repeat(FREE_EXECUTION.inputBytes + 1) },
+          { role: 'user', content: 'x'.repeat(BATCH_CHANNEL.inputBytes + 1) },
         ],
       },
       'messages',

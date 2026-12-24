@@ -40,7 +40,7 @@ import type {
   BatchDestination,
   BatchEndpoint,
 } from './batch-client-types';
-import { readBatchFrame } from './batch-io';
+import { readBatchFrame, writeBatchPieces } from './batch-io';
 import { clientProgress } from './batch-progress';
 import { readBatchStreamResponse } from './batch-stream-client';
 import { HTTP_OVER_IROH } from './constants';
@@ -202,7 +202,10 @@ async function requestReply<Remote extends BatchDestination>(
     throw new BatchChannelError(SESSION_CODES.UNAVAILABLE);
   state.options.beforeDispatch?.(request);
   beforeWrite(); // Even a rejected write may have transmitted bytes.
-  await track(state, stream.send.writeAll([...bytes]));
+  await track(
+    state,
+    writeBatchPieces(stream, bytes, () => route(state, current, signal)),
+  );
   route(state, current, signal);
   if (
     request.method === BATCH_METHODS.EXECUTE &&

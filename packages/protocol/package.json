@@ -46,6 +46,7 @@
     "./pricing-v2": "./src/pricing-v2.ts",
     "./vectors/control-v2-mtok.json": "./vectors/control-v2-mtok.json",
     "./vectors/control-v2-long-answer.json": "./vectors/control-v2-long-answer.json",
+    "./vectors/control-v2-long-input.json": "./vectors/control-v2-long-input.json",
     "./free-execution": "./src/free-execution.ts",
     "./free-execution-framing": "./src/free-execution-framing.ts",
     "./vectors/free-execution-v4.json": "./vectors/free-execution-v4.json",

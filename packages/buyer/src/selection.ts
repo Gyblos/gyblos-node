@@ -24,6 +24,7 @@ import {
   type SellerFailurePhase,
 } from './constants';
 import type { createBuyerControlClient } from './control';
+import { pastOlderSellers, readingSellers } from './long-answer';
 import type { WinningQuote } from './offer-race';
 import { selectionBackoff, type SellerBackoff } from './selection-backoff';
 import type { LongAnswerRefusals, SnapshotCache } from './selection-cache';
@@ -124,7 +125,7 @@ export async function selectVerifiedBuyerQuote(
       dependencies.pause ??
       ((ms: number, cancel?: AbortSignal) =>
         delay(ms, undefined, { signal: cancel }));
-    let result = await once();
+    let result = await pastOlderSellers(config, await once(), once, signal);
     if (!result.ok && stale.size && !renewing.size && !signal?.aborted)
       result = await once();
     for (const waitMs of BUYER_SELECTION.renewalWaitsMs) {
@@ -183,12 +184,8 @@ async function selectOnce(
   const clients = new Map<string, BuyerControlClient>();
   try {
     const recalled = new Map<string, SignedPublicV2>();
-    const sellers =
-      config.pinnedNodeId === undefined
-        ? config.sellers
-        : config.sellers.filter(
-            (seller) => seller.nodeId === config.pinnedNodeId,
-          );
+    const sellers = readingSellers(config, dependencies.longRefusals, now());
+    if (!sellers) return { ok: false, code: BUYER_SELECTION_CODES.NO_OFFER };
     const snapshots = await refreshSnapshots(
       { ...config, sellers },
       dependencies,

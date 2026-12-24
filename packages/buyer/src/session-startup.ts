@@ -14,7 +14,7 @@ import { answeredSellers } from './known-sellers';
 import { recordChosenListing } from './listing-record';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
-import { fundedQuestion } from './paid-answer';
+import { fundedQuestion, tooLong } from './paid-answer';
 import { stopAnswers } from './paid-stop';
 import { delegatedFreeResends } from './quote-selection';
 import { classifyPaidError } from './session-errors';
@@ -129,7 +129,11 @@ function sessionExecutor(
     Object.assign(ports, { sellerBusy: waiting.sellerBusy, relist });
     const routed = await router
       .execute(ports, signal, chosenScope(request, prices, model?.sellerChoice))
-      .catch(long.fail((error) => retries.selectionError(error, unfit)));
+      .catch(
+        long.fail((error) =>
+          retries.selectionError(error, unfit || tooLong(question)),
+        ),
+      );
     return { ...routed.result, execution: routed.kind };
   };
 }

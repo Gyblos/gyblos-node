@@ -66,6 +66,9 @@ export function fundedQuestion(
     : question;
 }
 
+export const tooLong = ({ longInput }: QuestionBound) =>
+  Boolean(longInput?.refusedBy.size);
+
 export type AnswerFit = (
   offer: InferenceOfferV2,
 ) => Promise<FreeExecutionBuildInput>;

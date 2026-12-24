@@ -1,6 +1,7 @@
 // Prerequisites for the buyer's authenticated channel host and verified session quotes.
 import { INFERENCE_REQUEST_LIMITS } from '@gyblos/config';
 import { chainForMint } from '@gyblos/config/chain';
+import { reservedInputTokens } from '@gyblos/core/input-reserve';
 import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import type { SellerRequest } from '@gyblos/core/seller-selection';
 import { recountSessionInput } from '@gyblos/core/session-input';
@@ -28,6 +29,7 @@ import type { BatchBuyerPool } from '@gyblos/payments-upto/batch-session';
 import {
   BATCH_CHANNEL,
   batchFail,
+  requiresLongInput,
   verifyBatchQuote,
   withBatchOutputLimit,
 } from '@gyblos/protocol/batch-channel';
@@ -285,9 +287,15 @@ export async function checkDesktopPool(
 export function questionBoundFor(load: ReturnType<typeof sessionMeter>) {
   return (input: FreeExecutionBuildInput, modelId: string): QuestionBound => ({
     maxTokens: withBatchOutputLimit(input).maxTokens,
+    ...(requiresLongInput(input) && {
+      longInput: { refusedBy: new Set<string>() },
+    }),
     inputTokens: async () => {
       if (!usesPinnedTokenizer(modelId))
-        return DECLARED_METER.chat(input.messages, input.tools);
+        return reservedInputTokens(
+          input,
+          DECLARED_METER.chat(input.messages, input.tools),
+        );
       const meter = await bounded(
         load(),
         AbortSignal.timeout(PAID_BUYER_HTTP_MS),

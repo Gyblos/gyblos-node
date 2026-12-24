@@ -49,6 +49,7 @@ export interface ControlOfferParams {
   // quote, before any prompt is sent. Only the size travels, never the text.
   inputTokens?: number;
   longAnswer?: true;
+  longInput?: true;
   promoCode?: string;
 }
 interface Query {

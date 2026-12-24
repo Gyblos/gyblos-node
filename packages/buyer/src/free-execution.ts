@@ -41,7 +41,11 @@ import {
   failBuyerTelemetry,
 } from './free-telemetry';
 import { lostPlaces, placeTaken, TakenPlace } from './free-turn';
-import { estimatedInputTokens, fittedAnswer } from './input-size';
+import {
+  estimatedInputTokens,
+  fittedAnswer,
+  tooLongForFree,
+} from './input-size';
 import type { ListingRenewal } from './listing-renewal';
 import { questionSent, told, type RoutedModel } from './model-routes';
 import type { SelectionDecision } from './selection';
@@ -133,6 +137,7 @@ export async function executeBuyerFree(
   onDelta?: (text: string) => Promise<void>,
   model?: RoutedModel,
 ) {
+  if (tooLongForFree(input)) throw contextFull();
   const release = dependencies.enter?.();
   try {
     const signal = AbortSignal.any([
@@ -253,7 +258,7 @@ class Resent {
 }
 class Unfit {}
 const noSeller = () => new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
-const contextFull = () =>
+export const contextFull = () =>
   new FreeClientError(FREE_EXECUTION_CODES.LIMIT, false);
 // Failures after sending that another seller can fix: the seller dropped (the connection broke) or
 // stalled (this buyer's own timeout). Both count against that seller (free-memory.ts `sellerFault`).

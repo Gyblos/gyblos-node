@@ -3,6 +3,7 @@
 // answered by tool results, ending with the user or with results. Consecutive text turns of one role are
 // joined, as both APIs allow; images and other non-text parts are refused, never dropped. Refusals name the
 // field and a fixed reason, never the text.
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { isConversation, type ChatMessage } from '@gyblos/protocol/chat';
 import { FREE_CHAT_ROLES, FREE_EXECUTION } from '@gyblos/protocol/constants';
 import {
@@ -112,7 +113,7 @@ export function chatConversation(
     0,
   );
   if (
-    bytes > FREE_EXECUTION.inputBytes ||
+    bytes > BATCH_CHANNEL.inputBytes ||
     messages.some((message) => /[\uD800-\uDFFF]/u.test(message.content))
   )
     throw refuse(CHAT_MESSAGE_DETAILS.content);

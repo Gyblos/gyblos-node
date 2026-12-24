@@ -198,6 +198,17 @@ export function toolsBytes(tools: readonly ToolDefinition[] = []): number {
     0,
   );
 }
+export const conversationBytes = ({
+  messages,
+  tools,
+}: {
+  messages: readonly ToolChatMessage[];
+  tools?: readonly ToolDefinition[] | undefined;
+}) =>
+  messages.reduce(
+    (bytes, message) => bytes + toolMessageBytes(message),
+    toolsBytes(tools),
+  );
 export const hasToolTurns = (messages: readonly ToolChatMessage[]) =>
   messages.some((message) => 'toolCalls' in message || 'toolCallId' in message);
 

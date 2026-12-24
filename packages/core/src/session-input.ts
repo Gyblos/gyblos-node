@@ -16,18 +16,12 @@ import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { inferenceNeedsTools } from '@gyblos/protocol/inference';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import { toolMessageBytes, toolsBytes } from '@gyblos/protocol/tools';
+import { conversationBytes } from '@gyblos/protocol/tools';
 
 import { DECLARED_ESTIMATE } from './constants';
 import { chargeV2 } from './pricing-v2';
 
 type Conversation = Pick<FreeExecutionBuildInput, 'messages' | 'tools'>;
-
-const conversationBytes = (input: Conversation) =>
-  input.messages.reduce<number>(
-    (sum, message) => sum + toolMessageBytes(message),
-    toolsBytes(input.tools),
-  );
 
 // A declared offer's prompt, before execution: its bytes at a typical bytes-per-token ratio.
 function declaredEstimate(input: Conversation) {

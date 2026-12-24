@@ -3,7 +3,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { HTTP_STATUS } from '@gyblos/config';
-import { FREE_EXECUTION } from '@gyblos/protocol/constants';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { acceptLoopbackHost } from '@gyblos/runtime/loopback-host';
 
 import { chatErrorReason } from './chat-error-reason';
@@ -25,7 +25,7 @@ export async function readBody(
   for await (const chunk of request) {
     signal.throwIfAborted();
     size += chunk.length;
-    if (size > FREE_EXECUTION.requestBytes)
+    if (size > BATCH_CHANNEL.requestBytes)
       throw new FreeBuyerError(FREE_BUYER_CODES.TOO_LARGE);
     chunks.push(Buffer.from(chunk));
   }

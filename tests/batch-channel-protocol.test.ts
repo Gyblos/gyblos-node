@@ -135,8 +135,8 @@ void test('paid agent content and reserved output fit both the wire and the quot
       },
       { chat: () => tokens, output: () => 0 },
     );
-  assert.equal(recount(262144, 12288, 4096).inputTokens, 12288);
-  assert.throws(() => recount(262145, 12288, 4096));
+  assert.equal(recount(1048576, 12288, 4096).inputTokens, 12288);
+  assert.throws(() => recount(1048577, 12288, 4096));
   assert.throws(() => recount(262144, 12289, 4096));
   assert.equal(recount(1, 1, 16383).inputTokens, 1);
   assert.throws(() => recount(1, 2, 16383));

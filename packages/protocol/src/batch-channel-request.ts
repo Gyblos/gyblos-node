@@ -14,6 +14,7 @@ import {
 import { batchInputBoundary } from './batch-input';
 import {
   AGENT_REQUEST_LIMITS,
+  answerBudgetBytes,
   BATCH_CHANNEL,
   BATCH_METHODS,
   LEGACY_SESSION_LIMITS,
@@ -35,7 +36,7 @@ import {
 } from './payment-session';
 import { bytesHex } from './public-validation';
 import { signingBytes } from './signing';
-import { isToolConversation, toolMessageBytes, toolsBytes } from './tools';
+import { conversationBytes, isToolConversation } from './tools';
 
 function quoteFor(value: unknown): SignedOfferV2 {
   const row = controlObject(value, ['offer', 'signature']);
@@ -250,23 +251,31 @@ export function buildBatchExecutionRequest(
   );
 }
 
-function inputBytes(input: BatchExecutionRequest['input']) {
-  return input.messages.reduce(
-    (bytes, message) => bytes + toolMessageBytes(message),
-    toolsBytes(input.tools),
+export function requiresLongInput(
+  input: Parameters<typeof conversationBytes>[0],
+) {
+  const { messages, tools = [] } = input;
+  return (
+    conversationBytes(input) > BATCH_CHANNEL.standardInputBytes ||
+    new TextEncoder().encode(JSON.stringify([messages, tools])).length >
+      BATCH_CHANNEL.standardRequestBytes - BATCH_CHANNEL.envelopeBytes
   );
 }
+export const requestBudgetBytes = (input: BatchExecutionRequest['input']) =>
+  answerBudgetBytes(BATCH_CHANNEL.standardRequestBytes, input.maxTokens) +
+  (requiresLongInput(input) ? BATCH_CHANNEL.requestBytes : 0);
 export function requiresAgentLimits(input: BatchExecutionRequest['input']) {
   return (
     input.maxTokens > LEGACY_SESSION_LIMITS.maxOutputTokens ||
-    inputBytes(input) > LEGACY_SESSION_LIMITS.inputBytes
+    conversationBytes(input) > LEGACY_SESSION_LIMITS.inputBytes
   );
 }
 export function batchRequestMs(input: BatchExecutionRequest['input']) {
   if (!requiresAgentLimits(input)) return LEGACY_SESSION_LIMITS.requestMs;
   const reading =
-    Math.ceil(inputBytes(input) / AGENT_REQUEST_LIMITS.bytesPerInputToken) *
-    AGENT_REQUEST_LIMITS.msPerInputToken;
+    Math.ceil(
+      conversationBytes(input) / AGENT_REQUEST_LIMITS.bytesPerInputToken,
+    ) * AGENT_REQUEST_LIMITS.msPerInputToken;
   const answering =
     Math.max(0, input.maxTokens - LEGACY_SESSION_LIMITS.maxOutputTokens) *
     AGENT_REQUEST_LIMITS.msPerOutputToken;

@@ -26,7 +26,7 @@ import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 import { respondBlockApproval } from './batch-block-resume';
 import { streamBatchBlocks } from './batch-block-server';
 import type { BatchBlockExchange } from './batch-block-types';
-import { batchDeadline, readBatchMessage, writeBatchFrame } from './batch-io';
+import { batchDeadline, batchMessage, writeBatchFrame } from './batch-io';
 import { streamBatchResponse } from './batch-stream-server';
 import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
 import type { ControlStream } from './control-io';
@@ -68,6 +68,7 @@ export type BatchExchangeTail = [
 export interface BatchStreamLimits {
   blocks?: boolean;
   ingressMs?: number;
+  pieceMs?: number;
   requestMs?: number;
   egressMs?: number;
   progress?: () => void;
@@ -237,13 +238,14 @@ async function readRequest(
   cancel: (reason?: Error) => void,
   limits: BatchStreamLimits,
 ) {
-  const started = performance.now();
-  const maximumMs = limits.ingressMs ?? IROH_DEADLINES.ingressMs;
-  const raw = await batchDeadline(
-    readBatchMessage(stream, BATCH_CHANNEL.requestBytes, check),
-    maximumMs,
-    cancel,
-  );
+  let started = performance.now();
+  let maximumMs = limits.ingressMs ?? IROH_DEADLINES.ingressMs;
+  const message = batchMessage(stream, BATCH_CHANNEL.requestBytes, check);
+  while (await batchDeadline(message.read(), maximumMs, cancel)) {
+    started = performance.now();
+    maximumMs = limits.pieceMs ?? IROH_DEADLINES.ingressMs;
+  }
+  const raw = message.finish();
   check();
   const duplex =
     limits.blocks &&
@@ -296,6 +298,7 @@ export async function serveBatchChannelStream(
     () => cancel(new BatchChannelError(PAID_EXECUTION_CODES.TIMEOUT)),
     limits.requestMs ?? TRANSPORT_TIMEOUTS.requestMs,
   );
+  const progress = () => timer.refresh();
   const operation = Promise.resolve().then(async () => {
     check();
     const ingressStarted = performance.now();
@@ -321,7 +324,7 @@ export async function serveBatchChannelStream(
       controller.signal,
       check,
       cancel,
-      { ...limits, ingressMs, progress: () => timer.refresh() },
+      { ...limits, ingressMs, pieceMs: ingressLimit, progress },
       admitExecution,
     );
   });

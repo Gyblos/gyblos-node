@@ -11,7 +11,7 @@ import {
   SELLER_FAILURE_PHASES,
 } from './constants';
 import { SellerRefusal, staleSellerCatalog } from './control';
-import { answerTerms, quoteAnswer } from './long-answer';
+import { answerTerms, LongInputRefusal, quoteAnswer } from './long-answer';
 import { QuoteTimeout, raceControlOffers } from './offer-race';
 import type {
   BuyerControlClient,
@@ -129,7 +129,8 @@ async function requestSized(
     if (
       signal.aborted ||
       !(error instanceof SellerRefusal) ||
-      error.code !== CONTROL_CODES.INVALID
+      error.code !== CONTROL_CODES.INVALID ||
+      params.longInput
     )
       throw error;
     return client.requestOffer(params, signal);
@@ -331,7 +332,9 @@ async function requestCandidate(
       throw error;
     }
     releaseInBackground(race, candidate.nodeId, config, dependencies, signal);
-    if (!querySignal.aborted)
+    if (error instanceof LongInputRefusal)
+      config.question?.longInput?.refusedBy.add(candidate.nodeId);
+    else if (!querySignal.aborted)
       recordQuoteFailure(
         error,
         candidate.nodeId,
