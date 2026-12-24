@@ -43,8 +43,15 @@ const ANSWER = {
   finishReason: ENGINE_DONE_REASONS.STOP,
 };
 const taken = () => new FreeClientError(FREE_EXECUTION_CODES.BUSY, true, true);
+const unreached = () =>
+  new FreeClientError(FREE_EXECUTION_CODES.INTERNAL, false);
 
-async function freeSeller(t: TestContext, losses: number, partial = false) {
+async function freeSeller(
+  t: TestContext,
+  losses: number,
+  partial = false,
+  failure = taken,
+) {
   const rig = await renewalRig(t, (run) => [listing(run)], undefined, true);
   const state = { executions: 0 };
   const dependencies = {
@@ -57,7 +64,7 @@ async function freeSeller(t: TestContext, losses: number, partial = false) {
     ) => {
       if (state.executions++ >= losses) return ANSWER;
       if (partial) await onDelta?.('Hel');
-      throw taken();
+      throw failure();
     },
   };
   return { rig, state, dependencies };
@@ -70,9 +77,20 @@ async function throughRouter(
     key = false,
     partial = false,
     then,
-  }: { key?: boolean; partial?: boolean; then?: Error } = {},
+    failure,
+  }: {
+    key?: boolean;
+    partial?: boolean;
+    then?: Error;
+    failure?: () => FreeClientError;
+  } = {},
 ) {
-  const { rig, state, dependencies } = await freeSeller(t, losses, partial);
+  const { rig, state, dependencies } = await freeSeller(
+    t,
+    losses,
+    partial,
+    failure,
+  );
   const router = createBuyerRouter({
     policy: parseBuyerRoutingPolicy(undefined),
     priceCeilings: rig.config.request.priceCeilings,
@@ -134,6 +152,56 @@ void test('a free question whose place was taken after its price waits its turn'
   const answer = await executeBuyerFree(INPUT, dependencies);
   assert.equal(answer.text, ANSWER.text);
   assert.equal(state.executions, 3);
+});
+
+void test('a free question whose connection to its only seller fails before it is sent is sent again', async (t) => {
+  const { state, dependencies } = await freeSeller(t, 2, false, unreached);
+  const answer = await executeBuyerFree(INPUT, dependencies);
+  assert.equal(answer.text, ANSWER.text);
+  assert.equal(state.executions, 3);
+});
+
+void test('a seller whose connection for the question always fails is not asked without end', async (t) => {
+  const { state, dependencies } = await freeSeller(
+    t,
+    Infinity,
+    false,
+    unreached,
+  );
+  const renewal = () =>
+    listingRenewal(
+      1,
+      busyWait(parseBuyerRoutingPolicy(undefined), {
+        pause: async (_ms, signal) => signal.throwIfAborted(),
+      }),
+    );
+  const asked = executeBuyerFree(INPUT, { ...dependencies, renewal });
+  await assert.rejects(asked, (error) => {
+    const { status, neverSent } = freeErrorView(error);
+    return status === 503 && neverSent;
+  });
+  assert.equal(state.executions, BUYER_ROUTING_DEFAULTS.maxLostPlaces + 1);
+});
+
+void test('a buyer that also pays sends a free question again when its connection fails', async (t) => {
+  const { outcome, executions, held } = await throughRouter(t, 2, {
+    failure: unreached,
+    key: true,
+  });
+  assert.equal(outcome, ANSWER.text);
+  assert.equal(executions, 3);
+  assert.ok(held.every((reserved) => !reserved));
+});
+
+void test('a buyer that also pays does not ask a seller whose connection always fails without end', async (t) => {
+  const { outcome, executions, held } = await throughRouter(t, Infinity, {
+    failure: unreached,
+    key: true,
+  });
+  assert.ok(outcome instanceof FreeSelectionFailure);
+  assert.equal(outcome.decision.code, SELLER_SELECTION_CODES.NO_CANDIDATES);
+  assert.equal(executions, BUYER_ROUTING_DEFAULTS.maxLostPlaces + 1);
+  assert.ok(held.every((reserved) => !reserved));
 });
 
 void test('a buyer that also pays waits the same way for a free seller', async (t) => {
