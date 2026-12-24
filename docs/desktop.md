@@ -393,12 +393,13 @@ the reservation, even if the original response is lost. A Stop that arrives
 before Desktop hands the question to the buyer also ends it as not sent. Once an
 answer has started streaming, Stop aborts it immediately.
 
-Enter always takes the question at once. If the chosen seller's channel is still
-being checked, or another request of the app is running, the question waits in
-the chat as **Waiting for response** and leaves by itself, once, when that ends;
-Stop ends it as not sent. A channel check that cannot be read is tried again
-four times (`SEND_CHECK` in `apps/desktop/src/ui/constants.ts`), and then the
-question ends as not sent with its reason.
+When the hint says **Enter to send**, Enter takes the question at once. If the
+chosen seller's channel is still being checked, or another request of the app is
+running, the question waits in the chat as **Waiting for response** and leaves
+by itself, once, when that ends; Stop ends it as not sent. A channel check that
+cannot be read is tried again four times (`SEND_CHECK` in
+`apps/desktop/src/ui/constants.ts`), and then the question ends as not sent with
+its reason.
 
 While a question waits for a seller that said it is busy, the chat shows "The
 seller is busy with other requests." in place of **Waiting for response**, for

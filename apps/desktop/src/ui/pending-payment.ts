@@ -3,6 +3,7 @@ import type { ChatController } from './chat-controller';
 export type PendingPayment = {
   live(): boolean;
   stopped: Promise<void>;
+  check?: () => Promise<boolean>;
   sellerBusy?(busy: boolean): void;
 };
 

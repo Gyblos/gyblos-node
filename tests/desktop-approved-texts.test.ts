@@ -184,7 +184,11 @@ async function sendWith({
       shownPrices: { inputAtomicPerMtok: '20', outputAtomicPerMtok: '80' },
     },
   ]);
-  if (stopped) void setTimeout(20).then(() => client.stop(id));
+  if (stopped)
+    void setTimeout(20).then(() => {
+      client.stop(id);
+      client.stop(randomUUID());
+    });
   const result = await sending;
   await client.close();
   return result;
@@ -242,7 +246,7 @@ void test('a question the local buyer could not prepare asks for a restart', asy
 });
 
 for (const lookupMs of [0, 60])
-  void test(`Stop while the app ${lookupMs ? 'looks up the seller' : 'waits for the local buyer'} says that the question was not sent`, async () => {
+  void test(`Stop while the app ${lookupMs ? 'looks up the seller' : 'waits for the local buyer'} says that the question was not sent, also when another one is stopped next`, async () => {
     const paths: string[] = [];
     const result = await sendWith({
       stopped: true,

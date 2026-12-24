@@ -5,7 +5,7 @@ import { CHAT_FAILURE } from '../constants';
 import type { BuyerFunding } from '../funding/model';
 import { NOT_SENT_TEXT } from '../never-sent';
 import { X402_ACTION } from '../x402-model';
-import { channelRefusal } from './channel-check';
+import { channelRefusal, type ChannelRefusal } from './channel-check';
 import type { ChatController } from './chat-controller';
 import type { ChatMessage, ChatSession } from './chat-state';
 import type { DemoAuthorizationStatus } from './demo-account';
@@ -31,6 +31,7 @@ export type SendContext = {
   canSend: boolean;
   busy: boolean;
   confirmedPolicy?: string;
+  refreshFunding(): void;
   observe: () => Promise<BuyerFunding | null>;
   chosenTools: readonly ToolId[];
   allowedTools: readonly ToolId[];
@@ -83,7 +84,7 @@ export async function submitTurn(
   if (!context.canSend || !context.session.draft.trim()) return;
   const { chat, session, x402, composerModel, x402Ready } = context;
   if (!x402) return sendUnpaidTurn(context);
-  if (!x402Ready && !x402.busy) {
+  if (!x402Ready) {
     context.onReviewX402?.();
     return;
   }
@@ -98,23 +99,31 @@ export async function submitTurn(
   if (!conversation) return;
   const request = paymentRequest(context, x402, id, replacementConfirmed);
   const pending = pendingPayment(chat, conversation, id);
-  const refused =
-    context.pinnedPaid &&
-    (await channelRefusal(context.observe, x402.state, pending));
-  if (refused) {
-    chat.failPayment(conversation, id, refused.notice, refused.reason);
-    return;
-  }
-  const result = pending.live()
-    ? await x402.run(
-        request,
-        (text, arrivedAt) =>
-          chat.appendBuyer(conversation, id, text, arrivedAt),
+  const refusals: ChannelRefusal[] = [];
+  if (context.pinnedPaid)
+    pending.check = async () => {
+      const refused = await channelRefusal(
+        context.observe,
+        x402.state,
         pending,
-      )
-    : undefined;
+      );
+      if (refused) refusals.push(refused);
+      return !refused;
+    };
+  const result = await x402.run(
+    request,
+    (text, arrivedAt) => chat.appendBuyer(conversation, id, text, arrivedAt),
+    pending,
+  );
+  const [refused] = refusals;
+  if (refused) context.refreshFunding();
   if (result === undefined)
-    chat.failPayment(conversation, id, NOT_SENT_TEXT, CHAT_FAILURE.NOT_SENT);
+    chat.failPayment(
+      conversation,
+      id,
+      refused?.notice ?? NOT_SENT_TEXT,
+      refused?.reason ?? CHAT_FAILURE.NOT_SENT,
+    );
   else if (result?.reply)
     chat.completePayment(
       conversation,

@@ -7,7 +7,10 @@ import { ChatController } from '@gyblos/desktop/chat-controller';
 import { submitTurn, type SendContext } from '@gyblos/desktop/chat-send';
 import { MESSAGE_STATE } from '@gyblos/desktop/chat-state';
 import type { BuyerFunding } from '@gyblos/desktop/funding-model';
-import { pendingPayment } from '@gyblos/desktop/pending-payment';
+import {
+  pendingPayment,
+  type PendingPayment,
+} from '@gyblos/desktop/pending-payment';
 import { createRunQueue } from '@gyblos/desktop/run-queue';
 import { emptyX402, X402_ACTION } from '@gyblos/desktop/x402-model';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -44,20 +47,28 @@ function composer(
   const chat = new ChatController('chat');
   chat.setDraft('the question');
   const sent: Record<string, unknown>[] = [];
-  const stops: string[] = [];
   const answered = batchDeferred<void>();
+  const queue = createRunQueue();
+  if (busy) queue.enter();
   const x402 = cast<NonNullable<SendContext['x402']>>({
     busy,
     state: { policy, summary: emptyX402() },
-    run: async (input: Record<string, unknown>, _delta: unknown) => {
+    run: async (
+      input: Record<string, unknown>,
+      _delta: unknown,
+      pending: PendingPayment,
+    ) => {
+      if (!(await queue.next(pending))) return undefined;
       sent.push(input);
       await answered.promise;
+      queue.leave();
       return { reply: { text: 'the answer', metrics: undefined } };
     },
-    stop: async (id: string) => void stops.push(id),
   });
   const session = () => chat.getSnapshot().sessions[0]!;
   const none = () => {};
+  let reviews = 0;
+  let refreshes = 0;
   const context = (): SendContext =>
     cast<SendContext>({
       chat,
@@ -68,10 +79,12 @@ function composer(
       freeOnly: false,
       x402Ready: ready,
       pinnedPaid: true,
+      onReviewX402: () => reviews++,
       canSend: !session().paymentRun,
       busy: !!session().paymentRun,
       confirmedPolicy: policy.policyId,
       observe,
+      refreshFunding: () => refreshes++,
       chosenTools: [],
       allowedTools: [],
       captureComposer: none,
@@ -79,7 +92,16 @@ function composer(
       followLatest: none,
       focusComposer: none,
     });
-  return { chat, sent, stops, answered, session, context };
+  return {
+    chat,
+    sent,
+    answered,
+    session,
+    context,
+    queue,
+    reviews: () => reviews,
+    refreshes: () => refreshes,
+  };
 }
 
 void test('Enter shows the question at once and sends it alone, once, when the channel check ends', async () => {
@@ -107,6 +129,38 @@ void test('Enter shows the question at once and sends it alone, once, when the c
   await setImmediate();
   assert.equal(app.session().messages[1]?.text, 'the answer');
   assert.equal(app.sent.length, 1);
+});
+
+void test('Enter while the same seller still answers another question waits for it and then leaves by itself, and a budget that needs a review still asks for it', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let answering = true;
+  const waiting = composer(
+    async () => ({
+      ...funded,
+      ...(answering && { channelBlocker: SESSION_CODES.STATUS_UNKNOWN }),
+    }),
+    { busy: true },
+  );
+  void submitTurn(waiting.context(), false);
+  for (let turn = 0; turn < 12; turn++) {
+    await setImmediate();
+    t.mock.timers.tick(20_000);
+  }
+  assert.equal(waiting.session().draft, '');
+  assert.equal(waiting.session().messages[1]?.state, MESSAGE_STATE.PENDING);
+  assert.equal(waiting.sent.length, 0);
+  answering = false;
+  waiting.queue.leave();
+  await setImmediate();
+  assert.equal(waiting.sent.length, 1);
+  assert.equal(waiting.reviews(), 0);
+
+  const review = composer(async () => funded, { busy: true, ready: false });
+  void submitTurn(review.context(), false);
+  await setImmediate();
+  assert.equal(review.reviews(), 1);
+  assert.equal(review.sent.length, 0);
+  assert.equal(review.session().draft, 'the question');
 });
 
 void test('a check that cannot be read at first is read again and the question still leaves by itself', async (t) => {
@@ -143,6 +197,7 @@ for (const [name, funding, reason] of [
     assert.equal(app.session().messages[1]?.state, MESSAGE_STATE.FAILED);
     assert.equal(app.session().messages[1]?.failureReason, reason);
     assert.equal(app.session().draft, 'the question');
+    assert.equal(app.refreshes(), 1);
   });
 
 void test('Stop during the check ends the question as not sent, and it never leaves later', async () => {

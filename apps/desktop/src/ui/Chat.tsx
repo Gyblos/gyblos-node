@@ -155,6 +155,7 @@ export function Chat({
     activeId,
     connectedTools,
     confirmedPolicy,
+    refreshFunding: refresh,
     onAuthorize,
     scroll,
   });
@@ -356,8 +357,7 @@ export function Chat({
                 ? run
                   ? 'Draft kept, stop or wait to send'
                   : 'Draft kept, wait for the response'
-                : busy ||
-                    (canSend && (!usingX402 || send.x402Ready || x402?.busy))
+                : busy || (canSend && (!usingX402 || send.x402Ready))
                   ? 'Enter to send, Shift+Enter for a new line'
                   : '\u00a0')}
           </p>

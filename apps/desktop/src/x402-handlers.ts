@@ -94,12 +94,13 @@ function sendResponse(
   replacementConfirmed = false,
   renew?: RenewSellerChoice,
 ) {
+  const gone = () => owner.destroyed() || owner.mainFrame() !== frame;
   return client.send(
     id,
     prompt,
     progress
       ? (text) => {
-          if (owner.destroyed() || owner.mainFrame() !== frame) {
+          if (gone()) {
             client.stop(id);
             return;
           }
@@ -110,7 +111,10 @@ function sendResponse(
     route,
     replacementConfirmed,
     renew,
-    progress && ((sellerBusy) => progress({ id, sellerBusy })),
+    progress &&
+      ((sellerBusy) => {
+        if (!gone()) progress({ id, sellerBusy });
+      }),
   );
 }
 function buyerAction(owner: Owner, event: Sender, args: readonly unknown[]) {

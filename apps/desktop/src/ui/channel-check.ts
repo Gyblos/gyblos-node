@@ -15,12 +15,13 @@ import { SEND_CHECK } from './constants';
 import type { PendingPayment } from './pending-payment';
 import type { X402View } from './useX402';
 
+export type ChannelRefusal = { notice: string; reason: ChatFailureReason };
 type Buyer = Pick<X402View['state'], 'policy' | 'channels'>;
 
 function refusal(
   funding: BuyerFunding | null,
   { policy, channels }: Buyer,
-): { notice: string; reason: ChatFailureReason } | undefined {
+): ChannelRefusal | undefined {
   const notice = pinnedFundingNotice(funding, policy, channels);
   if (!notice) return undefined;
   const blocker = funding?.channelBlocker;

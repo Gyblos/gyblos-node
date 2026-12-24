@@ -92,6 +92,7 @@ export function dispatchWrite(
   const dispatch = selections.get(requestId)?.dispatch;
   dispatchSent(dispatch);
   if (!dispatch || request.method !== BATCH_METHODS.EXECUTE) return;
+  dispatch.questionSent = true;
   dispatch.asked = true;
   delete dispatch.refused;
 }

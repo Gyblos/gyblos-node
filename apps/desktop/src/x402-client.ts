@@ -54,7 +54,7 @@ export interface CreditPort {
 export class X402Client {
   private connection: Awaited<ReturnType<typeof buyerConnection>> | null = null;
   private busy = false;
-  private stoppedId?: string;
+  private readonly stopped = new Set<string>();
   private closed = false;
   private controller: DesktopChatRequest | null = null;
   private requestId: string | null = null;
@@ -214,7 +214,7 @@ export class X402Client {
   }
   stop(id: string) {
     if (this.requestId === id) return !!this.controller?.stop();
-    this.stoppedId = id;
+    this.stopped.add(id);
     return false;
   }
   send(
@@ -227,7 +227,7 @@ export class X402Client {
     renew?: RenewSellerChoice,
     onSellerBusy?: (busy: boolean) => void,
   ) {
-    if (this.stoppedId === id) return Promise.reject(stoppedBeforeSending());
+    if (this.stopped.has(id)) return Promise.reject(stoppedBeforeSending());
     if (this.busy || this.closed || !this.connection)
       return Promise.reject(new Error('Local buyer is unavailable'));
     if (!prompt.trim() || Buffer.byteLength(prompt) > DESKTOP_X402.MAX_PROMPT)

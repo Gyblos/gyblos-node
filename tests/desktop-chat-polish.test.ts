@@ -134,7 +134,7 @@ void test('wide hover layouts reveal answer actions on hover or focus, keep the 
 void test('the buyer view reports when its first balance read has settled', async () => {
   const source = await readFile('apps/desktop/src/ui/useX402.ts', 'utf8');
   assert.match(source, /const \[settled, setSettled\] = useState\(false\);/);
-  assert.match(source, /setBusy\(false\);\s*setSettled\(true\);/);
+  assert.match(source, /setBusy\(turns\.leave\(\)\);\s*setSettled\(true\);/);
   assert.match(
     source,
     /return \{ state, busy, settled, run, stop, flush, refresh \};/,

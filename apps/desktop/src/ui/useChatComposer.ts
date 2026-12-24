@@ -29,6 +29,7 @@ type Props = {
   activeId: string;
   connectedTools: ToolId[];
   confirmedPolicy?: string;
+  refreshFunding(): void;
   onAuthorize: () => DemoAuthorizationStatus;
   scroll: {
     captureComposer(): void;
@@ -63,6 +64,7 @@ export function useChatComposer(props: Props) {
     observe: async () =>
       (await observeBuyerFunding(x402?.state.policy?.payer, model.offerId))
         .funding,
+    refreshFunding: props.refreshFunding,
     onAuthorize: props.onAuthorize,
     ...scroll,
   };
