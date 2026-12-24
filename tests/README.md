@@ -348,8 +348,8 @@ goes on where it stopped. The results, with the prompts and answers, stay in
 
 The agents run commands written by the model. Their sandbox blocks reading the
 home folder, writing outside the folder of the run, signals to other processes,
-the keychain, opening apps, and the network, except the gateway of the run and
-loopback ports opened after it started.
+the keychain, opening apps, and the network, except the gateway of the run and,
+for OpenCode, the port of its own server.
 
 ### Interrupted OpenCode generation on a paid channel
 
