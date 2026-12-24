@@ -1,0 +1,256 @@
+import assert from 'node:assert/strict';
+import { request as httpRequest } from 'node:http';
+import test, { type TestContext } from 'node:test';
+
+import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import type { RoutedModel } from '@gyblos/buyer/model-routes';
+import { BUYER_LIMITS, DEVNET, DEVNET_USDC, ROUTES } from '@gyblos/config';
+import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import {
+  ENGINE_DONE_REASONS,
+  FREE_CHAT_ROLES,
+} from '@gyblos/protocol/constants';
+
+import { batchDeferred } from './support/batch-deferred';
+import { OPERATOR_TOKEN } from './support/buyer-http-auth';
+
+const PER_KEY = 16;
+const TOTAL = 32;
+const WAIT_MS = 600_000;
+const ANSWER_MS = 1000;
+const MODEL = 'synthetic';
+const scope = {
+  network: DEVNET,
+  mint: DEVNET_USDC,
+  payer: '11111111111111111111111111111111',
+};
+
+type Work = (
+  signal: AbortSignal,
+  model: RoutedModel | undefined,
+) => Promise<void>;
+
+async function line(t: TestContext, keyCount = 1, requestMs = 60_000) {
+  const keys = await createBuyerApiKeys({
+    scope,
+    files: { read: async () => undefined, write: async () => {} },
+  });
+  const secrets: string[] = [];
+  for (let index = 0; index < keyCount; index++)
+    secrets.push((await keys.create(`key ${index}`, '100')).secret);
+  const started: string[] = [];
+  const finish = new Map<string, () => void>();
+  const work = new Map<string, Work>();
+  let running = 0;
+  let most = 0;
+  const host = await startFreeBuyerHttp(
+    async (input, signal, _delta, model, permission) => {
+      const name = input.messages[0]!.content;
+      await permission?.reserve({
+        maxAtomic: '0',
+        requestId: name,
+        requestDigest: 'a'.repeat(64),
+        sellerNodeId: 'b'.repeat(64),
+      });
+      started.push(name);
+      most = Math.max(most, ++running);
+      const done = batchDeferred<void>();
+      finish.set(name, () => done.resolve());
+      try {
+        await (work.get(name)?.(signal, model) ?? done.promise);
+      } finally {
+        running--;
+      }
+      return {
+        text: name,
+        usage: { inputTokens: 1, outputTokens: 1 },
+        finishReason: ENGINE_DONE_REASONS.STOP,
+      };
+    },
+    {
+      selection: { modelId: MODEL, variant: null, quantization: null },
+      maxTokens: 10,
+    },
+    { port: 0, requestMs, token: OPERATOR_TOKEN, apiKeys: keys },
+  );
+  t.after(() => host.close());
+  const settle = async () => {
+    for (let turn = 0; turn < 30; turn++)
+      await new Promise((resolve) => setImmediate(resolve));
+  };
+  function ask(name: string, key = secrets[0]!) {
+    const answer = batchDeferred<{ status: number; body: string }>();
+    const call = httpRequest(new URL(ROUTES.inference, host.url), {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${key}`,
+      },
+    });
+    const seen = { status: 0 };
+    call.on('response', (response) => {
+      seen.status = response.statusCode ?? 0;
+      let body = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk: string) => (body += chunk));
+      response.on('end', () => answer.resolve({ status: seen.status, body }));
+    });
+    call.on('error', () => answer.resolve({ status: 0, body: '' }));
+    call.end(
+      JSON.stringify({
+        model: MODEL,
+        messages: [{ role: FREE_CHAT_ROLES.USER, content: name }],
+      }),
+    );
+    return { answer: answer.promise, call, seen };
+  }
+  async function askInOrder(names: string[], key?: string) {
+    const asked = [];
+    for (const name of names) {
+      asked.push(ask(name, key));
+      await settle();
+    }
+    return asked;
+  }
+  const pass = async (ms: number) => {
+    t.mock.timers.tick(ms);
+    await settle();
+  };
+  const end = async (name: string) => {
+    finish.get(name)?.();
+    await settle();
+  };
+  return {
+    ask,
+    askInOrder,
+    end,
+    most: () => most,
+    pass,
+    secrets,
+    settle,
+    started,
+    work,
+  };
+}
+function timedLine(t: TestContext) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  return line(t, 1, ANSWER_MS);
+}
+const names = (prefix: string, count: number) =>
+  Array.from({ length: count }, (_, index) => `${prefix}${index}`);
+
+void test('six questions of one key at once are all answered, two at a time', async (t) => {
+  const buyer = await line(t);
+  const all = names('a', 6);
+  const asked = await buyer.askInOrder(all);
+  assert.deepEqual(buyer.started, all.slice(0, 2));
+  for (const name of all) await buyer.end(name);
+  for (const { answer } of asked) assert.equal((await answer).status, 200);
+  assert.deepEqual(buyer.started, all);
+  assert.equal(buyer.most(), BUYER_LIMITS.maxConcurrent);
+});
+
+void test('one key holds 16 questions and all the keys 32; the next one gets 429', async (t) => {
+  const buyer = await line(t, 3);
+  const [first, second, third] = buyer.secrets;
+  const held = await buyer.askInOrder(names('a', PER_KEY), first);
+  const over = buyer.ask('one too many', first);
+  const refused = await over.answer;
+  assert.equal(refused.status, 429);
+  assert.match(refused.body, /FREE_BUYER_BUSY/u);
+  held.push(...(await buyer.askInOrder(names('b', PER_KEY), second)));
+  assert.equal(held.length, TOTAL);
+  assert.equal((await buyer.ask('full', third).answer).status, 429);
+  assert.ok(held.every(({ seen }) => seen.status === 0));
+  await buyer.end('a0');
+  assert.equal((await held[0]!.answer).status, 200);
+  const [entered] = await buyer.askInOrder(['c0'], third);
+  assert.equal(entered!.seen.status, 0);
+  for (const { call } of [...held, entered!]) call.destroy();
+});
+
+void test('a key with one question does not wait behind all the questions of another key', async (t) => {
+  const buyer = await line(t, 2);
+  const [busy, quiet] = buyer.secrets;
+  await buyer.askInOrder(names('a', 6), busy);
+  await buyer.askInOrder(['b0'], quiet);
+  await buyer.askInOrder(['owner'], OPERATOR_TOKEN);
+  for (let index = 0; index < 8; index++)
+    await buyer.end(buyer.started[index]!);
+  assert.deepEqual(buyer.started, [
+    'a0',
+    'a1',
+    'a2',
+    'b0',
+    'owner',
+    'a3',
+    'a4',
+    'a5',
+  ]);
+});
+
+void test('the time in the line is not taken from the answer', async (t) => {
+  const buyer = await timedLine(t);
+  const [, , waiting] = await buyer.askInOrder(['a0', 'a1', 'a2']);
+  await buyer.pass(ANSWER_MS - 1);
+  await buyer.end('a0');
+  await buyer.pass(ANSWER_MS - 1);
+  assert.equal(waiting!.seen.status, 0);
+  await buyer.end('a2');
+  assert.equal((await waiting!.answer).status, 200);
+});
+
+void test('a question can wait ten minutes in the line, and then it is an unsent 504', async (t) => {
+  const buyer = await timedLine(t);
+  const keepRunning: Work = (signal, model) =>
+    new Promise((resolve, reject) => {
+      const beat = () => {
+        model?.progress?.();
+        timer = setTimeout(beat, ANSWER_MS / 2);
+      };
+      let timer = setTimeout(beat, ANSWER_MS / 2);
+      signal.addEventListener('abort', () => {
+        clearTimeout(timer);
+        reject(new Error('left'));
+      });
+    });
+  buyer.work.set('a0', keepRunning);
+  buyer.work.set('a1', keepRunning);
+  const [first, second, waiting] = await buyer.askInOrder(['a0', 'a1', 'a2']);
+  for (
+    let passed = 0;
+    passed < WAIT_MS - ANSWER_MS / 2;
+    passed += ANSWER_MS / 2
+  )
+    t.mock.timers.tick(ANSWER_MS / 2);
+  await buyer.settle();
+  assert.equal(waiting!.seen.status, 0);
+  await buyer.pass(ANSWER_MS / 2);
+  const expired = await waiting!.answer;
+  assert.equal(expired.status, 504);
+  assert.equal(
+    JSON.parse(expired.body).error[BUYER_API.NEVER_SENT_FIELD],
+    true,
+  );
+  assert.deepEqual(buyer.started, ['a0', 'a1']);
+  assert.deepEqual([first!.seen.status, second!.seen.status], [0, 0]);
+  first!.call.destroy();
+  second!.call.destroy();
+});
+
+void test('a question that is cancelled in the line gives its place back and is never sent', async (t) => {
+  const buyer = await line(t);
+  const all = names('a', PER_KEY);
+  const held = await buyer.askInOrder(all);
+  assert.equal((await buyer.ask('full').answer).status, 429);
+  held[5]!.call.destroy();
+  await held[5]!.answer;
+  await buyer.settle();
+  const [entered] = await buyer.askInOrder(['late']);
+  assert.equal(entered!.seen.status, 0);
+  const expected = [...all.filter((name) => name !== 'a5'), 'late'];
+  for (const name of expected) await buyer.end(name);
+  assert.deepEqual(buyer.started, expected);
+  assert.equal((await entered!.answer).status, 200);
+});
