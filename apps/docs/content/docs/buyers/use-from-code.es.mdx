@@ -254,7 +254,7 @@ La API Responses rechaza `parallel_tool_calls: false` y el muestreo distinto del
 restricciones. Las versiones de Codex que las exigen no funcionan. En todos los clientes, desactiva los
 reintentos HTTP y de stream.
 
-## Razonamiento [#reasoning]
+## Razonamiento [#razonamiento]
 
 El valor predeterminado es `off`. Consulta `reasoning_levels` en `GET /v1/models` cuando el comprador conoce las ofertas. Si ningún vendedor ofrece el nivel que pides, Gyblos usa el más cercano hacia abajo, hasta `off`, y nunca uno más alto. Una conversación puede pasar a otro vendedor, con su propio canal, para obtener un nivel más cercano, y la respuesta puede tardar unos segundos más en empezar si un vendedor que ofrece el nivel no responde. Las respuestas gratuitas siempre usan `off`, así que, si tu clave permite respuestas de pago, indicar un nivel puede elegir un vendedor de pago en vez de uno gratuito. Cuando tu solicitud indica un nivel, la respuesta informa el que se usó en `gyblos_reasoning_level`; en un stream, llega con el uso al final. El razonamiento cuenta para el límite y el precio de salida, incluso si lo ocultas.
 
@@ -266,12 +266,12 @@ Los niveles son `off`, `low`, `medium` y `high`. `none` cuenta como `off`, `mini
 
 Con la configuración que escribe Gyblos, cada agente envía el nivel que eliges en él:
 
-| Agente      | Si no eliges nada         | Cómo elegir un nivel                                              |
-| ----------- | ------------------------- | ----------------------------------------------------------------- |
-| Claude Code | `high`                    | `claude --effort low`                                             |
-| pi          | `medium`                  | `pi --thinking off`                                               |
-| Codex CLI   | Ningún nivel, o sea `off` | `codex --profile gyblos-<model> -c model_reasoning_effort="high"` |
-| OpenCode    | Ningún nivel, o sea `off` | Ctrl+T alterna entre `low`, `medium` y `high`                     |
+| Agente      | Si no eliges nada         | Cómo elegir un nivel                                               |
+| ----------- | ------------------------- | ------------------------------------------------------------------ |
+| Claude Code | `high`                    | `claude --effort low`                                              |
+| pi          | `medium`                  | `pi --thinking off`                                                |
+| Codex CLI   | Ningún nivel, o sea `off` | `codex --profile gyblos-<modelo> -c model_reasoning_effort="high"` |
+| OpenCode    | Ningún nivel, o sea `off` | Ctrl+T alterna entre `low`, `medium` y `high`                      |
 
 Claude Code y pi piden razonamiento por defecto, así que una respuesta puede costar más con un vendedor que ofrezca esos niveles. Para gastar menos, elige un nivel más bajo en el agente. Si configuraste Claude Code, pi u OpenCode con una versión anterior de Gyblos, vuelve a configurarlo.
 

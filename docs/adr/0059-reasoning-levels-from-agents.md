@@ -26,6 +26,9 @@ today, and Claude Code sends a level with every request.
   the model reasoned. The command line prints it.
 - A free or welcome-credit answer is always at `off`, since neither path carries
   reasoning ([ADR 0023](0023-reasoning-delivered-output.md)).
+- So is an answer from a model whose tokens the buyer recounts (the catalog's
+  Qwen3 models): a level listed for one is ignored, so it can't displace the
+  sellers that serve it.
 - A seller sends its provider a thinking budget of a quarter (`low`), half
   (`medium`) or three quarters (`high`) of the request's answer limit. At 4096
   tokens these are the 1024, 2048 and 3072 of
