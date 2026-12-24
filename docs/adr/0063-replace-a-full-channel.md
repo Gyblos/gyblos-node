@@ -24,8 +24,9 @@ that was stopped before anything was signed, and the buyer forgot it.
   settlement and opens the new channel, all inside the same request. The
   `continue`, `ask` and `stop` rules apply as they do when the deposit is spent.
 - The buyer keeps the identifier and digest of a request that its seller
-  counted, in `releasedRequests` of its own journal, so both sides count the
-  same.
+  counted, in `releasedRequests` of its own journal, so it never counts fewer
+  than its seller. It can count a few more, when the seller refused a request
+  before counting it. The channel then ends a little earlier.
 - A seller can still end the channel first: it has another limit, an older
   release, or a close already in progress. When it refuses a question with
   `PAYMENT_SESSION_LIMIT` or `PAYMENT_SESSION_CLOSED` and nothing was shown, the
@@ -53,6 +54,9 @@ that was stopped before anything was signed, and the buyer forgot it.
 - A seller that counts more requests than the buyer can also close the channel
   between two questions. The buyer cannot tell that close from an idle one, so
   an API key without a continue limit then waits for a question from the owner,
-  as after any close by the seller. Both sides count the same from this release
-  on; a channel opened before it can still differ.
+  as after any close by the seller. This can happen with a seller that takes
+  fewer requests per channel, or on a channel opened before this release.
+- The new channel goes in the same journal, so the bounds of
+  [payment sessions](../payment-sessions.md) on the channels it keeps still
+  apply (#1345).
 - The limit itself stays. A later change can raise it.

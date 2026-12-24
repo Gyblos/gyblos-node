@@ -33,6 +33,7 @@ same bounds as the answer.
   `maxTokens`, and at most `maxAtomic`.
 - The declared overbill ratio is unchanged: a count above twice the estimate of
   the delivered output is still paid, and the buyer stops choosing that seller.
+  [ADR 0062](0062-stop-an-overbilling-seller-for-an-hour.md) replaces this rule.
 - A recounted offer is unchanged. It bills the tokenizer's count of the
   delivered output, and it refuses a non-`off` level before reservation.
 - Receipts carry `reasoningTokens` as a count, or `null` when the provider does

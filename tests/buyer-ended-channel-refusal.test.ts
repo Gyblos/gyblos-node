@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
   DeclinedEndedChannel,
   UnsentSessionPreflightError,
@@ -16,6 +17,7 @@ import { BATCH_STREAM } from '@gyblos/protocol/batch-stream';
 import {
   SESSION_CODES,
   SESSION_STATES,
+  type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
 import { batchPrepareFixture } from './support/batch-prepare';
@@ -26,10 +28,29 @@ type EndedCode = typeof SESSION_CODES.LIMIT | typeof SESSION_CODES.CLOSED;
 async function refusedAsEnded(
   t: { after(run: () => Promise<void>): void },
   code: EndedCode,
-  { paid = true, text = '' } = {},
+  {
+    paid = true,
+    text = '',
+    settlement,
+  }: {
+    paid?: boolean;
+    text?: string;
+    settlement?: (
+      final: SessionSettlement | undefined,
+    ) => SessionSettlement | undefined;
+  } = {},
 ) {
   const f = await batchPrepareFixture();
   t.after(f.close);
+  if (settlement) {
+    const { observe } = f.rig.sellerOptions;
+    f.observe(async (...asked) => settlement(await observe(...asked)));
+    const { maxOpeningConfirmMs } = BATCH_SESSION_DEFAULTS;
+    t.after(async () => {
+      Object.assign(BATCH_SESSION_DEFAULTS, { maxOpeningConfirmMs });
+    });
+    Object.assign(BATCH_SESSION_DEFAULTS, { maxOpeningConfirmMs: 500 });
+  }
   if (paid) await f.buyer.execute(await f.offers.quote(1), f.offers.input);
   const asked = f.offers.generations();
   f.intercept(async (...args) => {
@@ -68,6 +89,24 @@ for (const [title, options] of Object.entries({
 }))
   void test(`a seller that says that its channel takes no more ${title} does not get the question again`, async (t) => {
     const { error } = await refusedAsEnded(t, SESSION_CODES.LIMIT, options);
+    assert.equal(error instanceof DeclinedEndedChannel, false);
+    assert.equal(classifyPaidError(error)?.neverSent, false);
+  });
+
+for (const settled of [false, true])
+  void test(`a refused question is not asked again when the closed channel ${settled ? 'charged another total' : 'has no settlement'}`, async (t) => {
+    const { error } = await refusedAsEnded(t, SESSION_CODES.LIMIT, {
+      settlement: (final) =>
+        settled && final
+          ? {
+              ...final,
+              chargedAtomic: '1',
+              refundedAtomic: String(
+                BigInt(final.refundedAtomic) + BigInt(final.chargedAtomic) - 1n,
+              ),
+            }
+          : undefined,
+    });
     assert.equal(error instanceof DeclinedEndedChannel, false);
     assert.equal(classifyPaidError(error)?.neverSent, false);
   });

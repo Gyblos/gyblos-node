@@ -6,6 +6,7 @@ import type { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
+import type { OverbilledKind } from '@gyblos/node/constants';
 import type { RpcFetch } from '@gyblos/node/request-timing';
 import {
   BATCH_CHANNEL_STATUS,
@@ -20,6 +21,11 @@ import {
 import * as observer from './channel-reconcile-observer';
 import { idleFreeing, spareIdle } from './idle-sparing';
 import { longRefusals } from './long-refusals';
+import {
+  noteOverbilled,
+  overbilledStops,
+  type OverbilledSellers,
+} from './overbilled-sellers';
 import { pinnedFallback } from './pinned-policy';
 import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
 import { busySellers } from './turn-waiting';
@@ -44,7 +50,7 @@ const retiredBy = (error: unknown, { nodeId }: { nodeId: string }) =>
 export interface RetirementState {
   retirement?: { channels: Map<string, string>; discovered: Set<string> };
   undelivered?: Set<string>;
-  overbilled?: Set<string>;
+  overbilled?: OverbilledSellers;
   ended?: Set<string>;
   sparing?: Set<Set<string>>;
 }
@@ -52,21 +58,18 @@ function undeliveredOf(state: RetirementState) {
   return (state.undelivered ??= new Set());
 }
 export function stoppedSellers(state: RetirementState) {
-  return [...undeliveredOf(state), ...(state.overbilled ?? [])];
+  return [...undeliveredOf(state), ...overbilledStops(state.overbilled)];
 }
 function mark(values: Set<string>, value: string) {
   if (values.has(value)) return;
   bounded(values);
   values.add(value);
 }
-function markUndelivered(state: RetirementState, nodeId: string) {
-  mark(undeliveredOf(state), nodeId);
-}
-function markOverbilled(state: RetirementState, nodeId: string) {
-  mark((state.overbilled ??= new Set()), nodeId);
-}
 export function overbilledPort(state: RetirementState) {
-  return { onOverbilled: (nodeId: string) => markOverbilled(state, nodeId) };
+  return {
+    onOverbilled: (nodeId: string, kind: OverbilledKind) =>
+      noteOverbilled((state.overbilled ??= new Map()), nodeId, kind),
+  };
 }
 export function endedChannel(state: RetirementState) {
   return (channelId: string) => state.ended?.has(channelId) === true;
@@ -80,7 +83,7 @@ export function undeliveredPort(
   >
 > {
   return {
-    onUndelivered: (nodeId) => markUndelivered(state, nodeId),
+    onUndelivered: (nodeId) => mark(undeliveredOf(state), nodeId),
     onEnded: (channelId) => mark((state.ended ??= new Set()), channelId),
   };
 }
@@ -95,7 +98,7 @@ function recordUndelivered(
     error.revealed
   )
     return false;
-  markUndelivered(state, nodeId);
+  mark(undeliveredOf(state), nodeId);
   return true;
 }
 function retirementOf(state: RetirementState) {

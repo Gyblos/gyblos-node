@@ -8,7 +8,11 @@ import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 import { PaidBuyerError } from './buyer-paid-error';
-import { limitPrices, type BuyerQuoteWinner } from './buyer-quote-execution';
+import {
+  fallbackReference,
+  limitPrices,
+  type BuyerQuoteWinner,
+} from './buyer-quote-execution';
 import { PAID_BUYER_CODES } from './constants';
 
 // The exact listing one request prices (its selection, reasoning, network and asset), as an opaque key.
@@ -84,7 +88,7 @@ export function nextQuoteCeilings(
   if (freeResend) return winner.quote.offer.prices;
   if (policy.onBusy === BUYER_BUSY_POLICIES.WAIT && !waits)
     throw new PaidBuyerError(PAID_BUYER_CODES.UNAVAILABLE);
-  return fallbackPriceCeilings(policy, limitPrices(winner), current)!;
+  return fallbackPriceCeilings(policy, fallbackReference(winner), current)!;
 }
 
 export function exceedsCeilings(
