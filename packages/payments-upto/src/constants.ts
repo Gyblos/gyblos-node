@@ -52,6 +52,19 @@ export const BUYER_RECOVERY_RPC_METHODS = [
   BUYER_SEND_TRANSACTION,
   'getSignatureStatuses',
 ] as const;
+export const BUYER_RPC_READ_DIAGNOSTICS = {
+  component: 'buyer-rpc-read',
+  operation: 'read',
+  phases: BUYER_OBSERVATION_RPC_METHODS,
+  codes: {
+    UNREACHABLE: 'BUYER_RPC_READ_UNREACHABLE',
+    REFUSED: 'BUYER_RPC_READ_REFUSED',
+    RPC_ERROR: 'BUYER_RPC_READ_ERROR',
+    INVALID: 'BUYER_RPC_READ_INVALID',
+    TIMEOUT: 'BUYER_RPC_READ_TIMEOUT',
+  },
+} as const;
+export const BUYER_RPC_READ_RETRY = { retries: 2, baseMs: 250 } as const;
 
 // What a withdrawal run did with each open channel: the chain step taken, or why it waited.
 export const WITHDRAW_STEPS = {
