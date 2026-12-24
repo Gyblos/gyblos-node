@@ -27,6 +27,11 @@ import { respondBlockApproval } from './batch-block-resume';
 import { streamBatchBlocks } from './batch-block-server';
 import type { BatchBlockExchange } from './batch-block-types';
 import { batchDeadline, readBatchMessage, writeBatchFrame } from './batch-io';
+import {
+  meteredExecution,
+  UNMETERED,
+  type ExecutionQuota,
+} from './batch-quota';
 import { streamBatchResponse } from './batch-stream-server';
 import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
 import type { ControlStream } from './control-io';
@@ -95,15 +100,9 @@ async function respondExecution(
   check: () => void,
   cancel: (reason?: Error) => void,
   limits: BatchStreamLimits,
-  admitExecution: () => boolean,
+  quota: ExecutionQuota,
 ) {
-  const admitted: BatchChannelService = {
-    async exchange(...args) {
-      check();
-      if (!admitExecution()) throw new BatchChannelError(SESSION_CODES.LIMIT);
-      return service.exchange(...args);
-    },
-  };
+  const admitted = meteredExecution(service, quota, check);
   const stage: import('./batch-block-io').BlockStage = (
     operation,
     milliseconds,
@@ -159,7 +158,7 @@ async function respond(
   check: () => void,
   cancel: (reason?: Error) => void,
   limits: BatchStreamLimits,
-  admitExecution: () => boolean,
+  quota: ExecutionQuota,
 ) {
   const raw = await readRequest(stream, check, cancel, limits);
   check();
@@ -191,7 +190,7 @@ async function respond(
       check,
       cancel,
       limits,
-      admitExecution,
+      quota,
     );
   let response: BatchChannelResponse;
   try {
@@ -273,7 +272,7 @@ export async function serveBatchChannelStream(
   ) => (() => void) | undefined | Promise<(() => void) | undefined>,
   allowed: () => boolean = () => true,
   limits: BatchStreamLimits = {},
-  admitExecution: () => boolean = () => true,
+  quota: ExecutionQuota = UNMETERED,
 ): Promise<void> {
   const controller = new AbortController();
   let release: (() => void) | undefined;
@@ -322,7 +321,7 @@ export async function serveBatchChannelStream(
       check,
       cancel,
       { ...limits, ingressMs, progress: () => timer.refresh() },
-      admitExecution,
+      quota,
     );
   });
   try {
@@ -366,7 +365,7 @@ export function handleBatchChannelConnection(
   ) => (() => void) | undefined | Promise<(() => void) | undefined>,
   isClosed: () => boolean,
   allowed: () => boolean,
-  admitExecution: () => boolean,
+  quota: ExecutionQuota,
   blocks = false,
 ) {
   const controller = new AbortController();
@@ -388,7 +387,7 @@ export function handleBatchChannelConnection(
         enter,
         allowed,
         { blocks },
-        admitExecution,
+        quota,
       ),
     isClosed,
     { receiveBytes: BATCH_CHANNEL.requestBytes + CONTROL_LIMITS.prefixBytes },

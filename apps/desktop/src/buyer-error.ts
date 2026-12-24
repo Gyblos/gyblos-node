@@ -132,6 +132,7 @@ function explanation(code: BuyerCode, reason: unknown, free: boolean) {
   if (
     code === SELLER_SELECTION_CODES.NO_CANDIDATES ||
     code === SELLER_SELECTION_CODES.PINNED_IN_COOLDOWN ||
+    code === SELLER_SELECTION_CODES.RATE_LIMITED ||
     code === FREE_EXECUTION_CODES.BUSY
   )
     return 'The seller is not available right now. Wait or choose another model.';
