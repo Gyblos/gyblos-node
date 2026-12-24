@@ -1,3 +1,4 @@
+import { textTokenBounds } from '@gyblos/core/text-tokens';
 import { canonicalJson } from '@gyblos/protocol';
 import {
   BATCH_METHODS,
@@ -106,15 +107,17 @@ export function runningUsage(delivered: () => Delivered) {
     },
     usage(estimate: DeclaredEstimate, input: InferenceBuildInput) {
       const now = delivered();
+      const uncounted = {
+        text: now.text.slice(text),
+        reasoning: now.reasoning?.slice(reasoning) ?? '',
+      };
       return {
         inputTokens: last.inputTokens ?? estimate.input(input),
         outputTokens:
           (last.outputTokens ?? 0) +
-          estimate.output(
-            outputUnits({
-              text: now.text.slice(text),
-              reasoning: now.reasoning?.slice(reasoning),
-            }),
+          Math.min(
+            estimate.output(outputUnits(uncounted)),
+            textTokenBounds(uncounted.reasoning + uncounted.text).credible,
           ),
       };
     },

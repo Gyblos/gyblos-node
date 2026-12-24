@@ -129,6 +129,30 @@ void test('an impossible input count stops the seller for one hour at once', asy
   assert.equal((await run(seller.routed))?.result, 'A');
 });
 
+void test('an inflated answer that arrives during a stop does not end it', async () => {
+  const seller = await routing(['A']);
+  stopPaying(seller.state, 'A');
+  inflate(seller.state, 'A');
+  await refused(seller, 'A');
+});
+
+void test('the seller with an inflated answer keeps the question when the other one stops delivering', async () => {
+  const state: retiring.RetirementState = {};
+  const { ports } = await market(['A', 'B'], { refused: [] });
+  const find = ports.select;
+  ports.select = async (...asked) => {
+    const winner = await find(...asked);
+    if (winner.nodeId === 'B')
+      retiring.undeliveredPort(state).onUndelivered('B');
+    return winner;
+  };
+  inflate(state, 'A');
+  const routed = retiring
+    .refusals(state, POOL, async () => [], none)
+    .route(ports);
+  assert.equal((await run(routed))?.result, 'A');
+});
+
 void test('a free offer from a seller stopped for an overbilled paid answer is still selected', async () => {
   const state: retiring.RetirementState = {};
   const free = (await batchQuote(true)).quote;

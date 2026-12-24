@@ -43,7 +43,8 @@ longer, because one of those tokenizers composes the text first.
 - A model stuck in a loop can hold up to 2.4 times the usual tokens
   ("maybemaybe"). A piece of up to 32 characters repeated three times or more
   counts at the ceiling, also inside `credible`, when the whole loop has 16
-  characters or more. The rest of the text does not.
+  characters or more. The rest of the text does not. A loop of joined words with
+  a longer piece can pass `credible`.
 - Different words joined without spaces, such as lowercase hashtags, count 1.25
   tokens for each piece of the word.
 - `ceiling` is 2 to 3 times the highest count in most code and prose. The search
