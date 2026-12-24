@@ -50,6 +50,7 @@ export const MONEY_CASE = {
   REOPENED_BEFORE: 'reopened-before',
   REOPENED_AFTER: 'reopened-after',
   REOPENED_FAILS: 'reopened-fails',
+  REOPENED_UNLISTED: 'reopened-unlisted',
   REOPENED_STUCK: 'reopened-stuck',
   REOPENED_OUTAGE: 'reopened-outage',
 } as const;
@@ -95,6 +96,7 @@ export const wallet: {
   channels: DesktopChannel[];
   readMs: number;
   misses: number;
+  listMisses: number;
   payer: string;
   listMs: number;
 } = {
@@ -105,6 +107,7 @@ export const wallet: {
   channels: [],
   readMs: READ_MS,
   misses: 0,
+  listMisses: 0,
   payer: PAYER,
   listMs: LIST_MS,
 };

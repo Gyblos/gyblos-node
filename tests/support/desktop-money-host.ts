@@ -88,6 +88,7 @@ export function installHost() {
         seen.lists++;
         const channels = [...wallet.channels];
         await sleep(wallet.listMs);
+        if (wallet.listMisses-- > 0) return null;
         return { channels, solLamports: null };
       },
     },

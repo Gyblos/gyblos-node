@@ -199,7 +199,9 @@ new reading or list settles them. The app lists the channels and, when a change
 is not read yet, the balance every ten seconds for that. After five minutes
 without an answer (`openingChecks`) the balance reads "last checked" and Total
 "Unknown". A reading older than one minute, counted from its start, is taken
-again before it is used for an opening. A balance cannot tell the deposit from
+again before it is used for an opening. A first list that fails or takes more
+than three seconds does not hide the balance; the app keeps listing, and reads
+the balance again once a list arrives. A balance cannot tell the deposit from
 another movement of exactly the same amount. These amounts are only shown: what
 decides a payment, **Send** and the notices that ask for funds keep the wallet
 balance as read. A seller can close an idle channel by itself, and its refund

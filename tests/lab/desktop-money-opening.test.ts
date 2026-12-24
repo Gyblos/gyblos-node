@@ -133,6 +133,7 @@ void test('the status bar follows an opening after the buyer leaves the chat', a
 for (const [what, name, ends] of [
   ['before the deposit left', MONEY_CASE.REOPENED_BEFORE, settled],
   ['after the deposit left', MONEY_CASE.REOPENED_AFTER, settled],
+  ['and its first list fails', MONEY_CASE.REOPENED_UNLISTED, settled],
   ['and the opening fails', MONEY_CASE.REOPENED_FAILS, returned],
 ] as const)
   void test(`an app reopened during an opening, ${what}, says it is checking until the opening ends`, async () => {

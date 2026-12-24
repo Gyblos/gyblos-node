@@ -23,6 +23,7 @@ const WITH_SCREENS = [
   MONEY_CASE.REOPENED_BEFORE,
   MONEY_CASE.REOPENED_AFTER,
   MONEY_CASE.REOPENED_FAILS,
+  MONEY_CASE.REOPENED_UNLISTED,
   MONEY_CASE.REOPENED_STUCK,
   MONEY_CASE.REOPENED_OUTAGE,
 ] as const;
@@ -34,7 +35,9 @@ const open = moneyChannel(false, '0');
 export function reopenedWith(name: string) {
   if (!name.startsWith('reopened-')) return;
   wallet.channels = [sent];
-  if (name === MONEY_CASE.REOPENED_AFTER) wallet.atomic = '1000000';
+  if (name === MONEY_CASE.REOPENED_UNLISTED) wallet.listMisses = 1;
+  if (name === MONEY_CASE.REOPENED_AFTER || wallet.listMisses > 0)
+    wallet.atomic = '1000000';
 }
 
 type Create = (
@@ -147,6 +150,7 @@ export const openingCases = (
   },
   [MONEY_CASE.REOPENED_BEFORE]: () => show([open], '1000000'),
   [MONEY_CASE.REOPENED_AFTER]: () => show([open]),
+  [MONEY_CASE.REOPENED_UNLISTED]: () => show([open]),
   [MONEY_CASE.REOPENED_FAILS]: () => show([]),
   [MONEY_CASE.REOPENED_STUCK]: () => sleep(STUCK_MS),
   [MONEY_CASE.REOPENED_OUTAGE]: async () => {

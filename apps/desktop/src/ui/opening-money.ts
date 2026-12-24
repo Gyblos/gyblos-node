@@ -30,6 +30,7 @@ type State = {
   base: Known | null;
   now: Known | null;
   changedAt: number;
+  listedAt: number;
   doubted: number | null;
 };
 
@@ -44,6 +45,7 @@ export const NO_OPENING: State = {
   base: null,
   now: null,
   changedAt: 0,
+  listedAt: 0,
   doubted: null,
 };
 
@@ -151,6 +153,9 @@ export function listChannels(
     (key) => !state.due.has(key) || (state.done.has(key) && !done.has(key)),
   );
   const gone = [...state.due.keys()].some((key) => !due.has(key));
+  const named =
+    state.unlisted ||
+    list.some((row) => row.state !== BUYER_CHANNEL_STATES.CLOSED);
   const { base } = state;
   const next: State = {
     ...state,
@@ -167,6 +172,7 @@ export function listChannels(
       ),
     },
     changedAt: ended.size > 0 || gone ? at : state.changedAt,
+    listedAt: named && !state.rows ? at : state.listedAt,
   };
   const reading = state.now?.reading;
   if (!reading) return next;
@@ -208,14 +214,18 @@ export function openingView({
   done,
   now,
   changedAt,
+  listedAt,
   doubted,
 }: State) {
   const opening = [...due.keys()].some(
     (key) => key.startsWith(DEPOSIT) && !done.has(key),
   );
   const doubt = opening && doubted === now?.reading.order;
+  const deposited = [...due.keys()].some((key) => key.startsWith(DEPOSIT));
   const amounts = new Set(
-    now?.stories.map((story) => amountOf(due, story, DEPOSIT)) ?? [0n],
+    now && deposited
+      ? now.stories.map((story) => amountOf(due, story, DEPOSIT))
+      : [0n],
   );
   const [only = null] = amounts;
   const told =
@@ -224,13 +234,14 @@ export function openingView({
   const refunding = !!now?.stories.some((story) =>
     refunds.some((key) => done.has(key) === story.has(key)),
   );
+  const since = now?.reading.since ?? Infinity;
   return {
     inWallet: told ? only : null,
     listed: rows !== null,
     opening,
-    owed: !!now && (doubt || now.reading.since <= changedAt),
+    owed: doubt || since <= Math.max(changedAt, listedAt),
     refunding,
-    landing: told && !refunding && !!now && now.reading.since <= changedAt,
+    landing: told && !refunding && since <= changedAt && since > listedAt,
   };
 }
 
@@ -259,7 +270,7 @@ export function createOpeningMoney() {
   let checks = 0;
   const view = (): OpeningMoney => {
     const seen = openingView(state);
-    if (seen.inWallet !== null) checks = 0;
+    if (seen.inWallet !== null && !seen.owed) checks = 0;
     return {
       ...seen,
       elsewhere: screens > 0,
@@ -288,8 +299,9 @@ export function createOpeningMoney() {
       const wallet = wallets;
       const seen = state.now?.reading.order;
       return (rows: readonly Row[] | null, at: number, now = Date.now()) => {
-        if (wallet !== wallets || (!rows && state.rows)) return;
-        change(listChannels(state, rows ?? [], { seen, at, now }));
+        if (wallet !== wallets) return;
+        if (rows) change(listChannels(state, rows, { seen, at, now }));
+        else change({ ...state, unlisted: true });
       };
     },
     read(

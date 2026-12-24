@@ -51,7 +51,8 @@ export function useListsChannels(enabled: boolean) {
 }
 
 export function useOpeningWatch(payer: string | undefined, busy: boolean) {
-  const { inWallet, listed, opening, owed, elsewhere } = useOpeningMoney();
+  const { inWallet, listed, opening, owed, elsewhere, gaveUp } =
+    useOpeningMoney();
   useLayoutEffect(() => {
     if (payer) openingMoney().follow(payer);
   }, [payer]);
@@ -73,7 +74,7 @@ export function useOpeningWatch(payer: string | undefined, busy: boolean) {
     if (!waiting) return;
     const check = () => {
       if (!elsewhere || !listed) void listOnce();
-      if (owed) void observeBuyerFunding(payer);
+      if (owed && !gaveUp) void observeBuyerFunding(payer);
     };
     const cancel = whenVisible(check);
     const stop = everyWhileVisible(CHANNEL_ROWS.pollMs, () => {
@@ -84,5 +85,5 @@ export function useOpeningWatch(payer: string | undefined, busy: boolean) {
       cancel();
       stop();
     };
-  }, [waiting, elsewhere, listed, owed, payer]);
+  }, [waiting, elsewhere, listed, owed, gaveUp, payer]);
 }
