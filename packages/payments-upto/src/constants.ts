@@ -55,7 +55,7 @@ export const BUYER_RECOVERY_RPC_METHODS = [
 export const BUYER_RPC_READ_DIAGNOSTICS = {
   component: 'buyer-rpc-read',
   operation: 'read',
-  phases: BUYER_RECOVERY_RPC_METHODS,
+  phases: BUYER_OBSERVATION_RPC_METHODS,
   codes: {
     UNREACHABLE: 'BUYER_RPC_READ_UNREACHABLE',
     REFUSED: 'BUYER_RPC_READ_REFUSED',

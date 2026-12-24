@@ -55,8 +55,10 @@ function invalid(): never {
   throw new FailedRead(FAILED.INVALID);
 }
 type BuyerRpcMethod = (typeof BUYER_RECOVERY_RPC_METHODS)[number];
-export interface ObservationFailure {
-  method: BuyerRpcMethod;
+export interface ObservationFailure<
+  M extends BuyerRpcMethod = (typeof BUYER_OBSERVATION_RPC_METHODS)[number],
+> {
+  method: M;
   code: FailureCode;
 }
 const TRANSIENT_RPC_ERRORS: ReadonlySet<number> = new Set([
@@ -64,7 +66,10 @@ const TRANSIENT_RPC_ERRORS: ReadonlySet<number> = new Set([
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_MIN_CONTEXT_SLOT_NOT_REACHED,
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_NODE_UNHEALTHY,
 ]);
-function requestOf(payload: unknown, methods: readonly BuyerRpcMethod[]) {
+function requestOf<M extends BuyerRpcMethod>(
+  payload: unknown,
+  methods: readonly M[],
+) {
   if (
     !payload ||
     typeof payload !== 'object' ||
@@ -74,9 +79,9 @@ function requestOf(payload: unknown, methods: readonly BuyerRpcMethod[]) {
     payload.jsonrpc !== '2.0' ||
     !('method' in payload)
   )
-    return invalid();
+    return undefined;
   const method = methods.find((listed) => listed === payload.method);
-  return method ? { id: payload.id, method } : invalid();
+  return method && { id: payload.id, method };
 }
 function active(
   signal: AbortSignal,
@@ -202,6 +207,16 @@ export function createBuyerRecoveryRpc(url: string) {
     BUYER_RECOVERY_RPC_METHODS,
   );
 }
+function observed<M extends BuyerRpcMethod>(
+  failure: ObservationFailure<M>,
+  observe?: (failure: ObservationFailure<M>) => void,
+) {
+  try {
+    observe?.(failure);
+  } catch {
+    return;
+  }
+}
 function failedRead(error: unknown, signal: AbortSignal) {
   if (signal.aborted)
     return signal.reason instanceof DOMException &&
@@ -241,17 +256,17 @@ function dispatched(
     return pending;
   });
 }
-function boundedRpc(
+function boundedRpc<M extends BuyerRpcMethod>(
   url: string,
   fetcher: BuyerObservationFetch,
   now: () => number,
-  methods: readonly BuyerRpcMethod[],
-  onFailure?: (failure: ObservationFailure) => void,
+  methods: readonly M[],
+  onFailure?: (failure: ObservationFailure<M>) => void,
 ) {
   const send = rateLimitedFetch(fetcher);
   async function answer(
     payload: unknown,
-    { id, method }: ReturnType<typeof requestOf>,
+    { id, method }: { id: string; method: M },
     signal: AbortSignal,
     deadline: number,
   ): Promise<unknown> {
@@ -287,8 +302,8 @@ function boundedRpc(
       ...(external ? [external] : []),
     ]);
     const deadline = now() + TIMEOUTS.rpc;
-    if (!Number.isFinite(deadline)) return invalid();
     const request = requestOf(payload, methods);
+    if (!request || !Number.isFinite(deadline)) return unavailable();
     const { method } = request;
     const retries =
       method === BUYER_SEND_TRANSACTION ? 0 : BUYER_RPC_READ_RETRY.retries;
@@ -298,7 +313,7 @@ function boundedRpc(
       } catch (error) {
         const failed = failedRead(error, signal);
         if (!failed?.transient || attempt >= retries) {
-          if (failed) onFailure?.({ method, code: failed.reason });
+          if (failed) observed({ method, code: failed.reason }, onFailure);
           return unavailable();
         }
         await delay(BUYER_RPC_READ_RETRY.baseMs * 2 ** attempt, undefined, {
