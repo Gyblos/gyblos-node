@@ -135,6 +135,8 @@ function receivedBefore(first: unknown, failure: unknown): unknown {
 export function terminalRequoteError(error: unknown, nodeId: string): unknown {
   if (error instanceof InsufficientWalletBalanceError)
     return new FundedChannelShortfallError(error.shortfall);
+  if (error instanceof UnopenedQuoteError)
+    return new ExpiredFundedQuoteError(error.code);
   if (waitableBusy(error))
     return error.unreached
       ? new UnsentChannelPeerError(nodeId)

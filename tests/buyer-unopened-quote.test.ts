@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
 import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
 import { prepareSellerChannel } from '@gyblos/buyer/session-prepare';
+import { refusals } from '@gyblos/buyer/session-retirement';
 import {
   ClosedChannelQuoteError,
   ExpiredFundedQuoteError,
@@ -13,6 +14,7 @@ import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
 import { priced } from './support/requote-fixtures';
+import { none, POOL } from './support/session-retirement';
 
 void test('a question that has to close two channels is quoted again after each one, and the new quotes have a limit', async () => {
   for (const closes of [2, 4]) {
@@ -99,6 +101,27 @@ void test('a quote that expires after the deposit is quoted again even when a cl
     assert.deepEqual(attempts, [false, false, true]);
     assert.equal(requotes, 2);
   }
+});
+
+void test('an unopened quote after a deposit stays with the seller that was paid', async () => {
+  const failures = [
+    new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED),
+    new UnopenedQuoteError('seller-a'),
+  ];
+  const long = refusals({}, POOL, async () => [], none);
+  await assert.rejects(
+    long.paid('seller-a', () =>
+      requotedPaidAttempt(
+        async () => {
+          throw failures.shift()!;
+        },
+        { ...priced('first', '10', '20'), nodeId: 'seller-a' },
+        async () => ({ ...priced('second', '10', '20'), nodeId: 'seller-a' }),
+      ),
+    ),
+    { code: PAID_EXECUTION_CODES.EXPIRED },
+  );
+  assert.equal(long.takeRefusal(), false);
 });
 
 void test('picking a seller asks for a new quote after each channel it closes, and the new quotes have a limit', async () => {

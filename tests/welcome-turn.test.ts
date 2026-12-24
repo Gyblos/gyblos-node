@@ -14,6 +14,7 @@ import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { setupRole } from '@gyblos/node/roles';
 import {
+  CONTROL_METERING_MODES,
   ENGINE_DONE_REASONS,
   FREE_CHAT_ROLES,
   FREE_EXECUTION_CODES,
@@ -74,7 +75,13 @@ async function creditListing(t: TestContext) {
   };
   const selection = { ...run.request.params.selection, modelId: CREDIT.id };
   run.context.catalog = await signPublicV2(catalog, run.nodeSigner);
-  run.context.models = [{ ...run.context.models[0]!, selection }];
+  run.context.models = [
+    {
+      ...run.context.models[0]!,
+      selection,
+      meteringMode: CONTROL_METERING_MODES.DECLARED,
+    },
+  ];
   const presence = await signPublicV2(
     {
       ...run.known.presence!,

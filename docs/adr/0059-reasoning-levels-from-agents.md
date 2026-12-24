@@ -60,6 +60,8 @@ today, and Claude Code sends a level with every request.
 - Claude Code asks for `high` and Pi for `medium` unless the user chooses
   another level (Codex and OpenCode ask for none), so an answer can cost more
   once sellers offer those levels. The quote's maximum still bounds it.
+- When the money left shortens an answer to about 4096 tokens, `high` leaves
+  about 1024 of them for the text and the tool call.
 - The closest level wins over the seller a conversation already uses. When that
   seller offers only `off` and another offers the level, the conversation can
   move and open another channel. A free seller only offers `off`, so a buyer
