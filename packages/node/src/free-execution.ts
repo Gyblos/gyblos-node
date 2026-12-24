@@ -66,6 +66,7 @@ import {
 import type { FreeSellerOffer, SellerCatalogOffer } from './seller-offer';
 import {
   serveWelcome,
+  welcomeAnswer,
   type WelcomeOutput,
   type WelcomeSeller,
 } from './welcome-seller';
@@ -375,7 +376,7 @@ async function generateResponse(
     options.estimate?.learn(buyerNodeId, request.input, result, result.usage);
     streaming?.complete(result.text);
     receipt?.reasoning(result.usage.reasoningTokens);
-    if (request.credit && !result.text.trim() && !result.toolCalls?.length)
+    if (request.credit && !welcomeAnswer(result))
       return fail(FREE_EXECUTION_CODES.ENGINE);
     const { reasoning: _private, ...answer } = result;
     return parseFreeExecutionResponse({

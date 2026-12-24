@@ -20,7 +20,13 @@ import type { Signer } from '@gyblos/protocol/signing';
 
 import { PUBLIC_TEST_NOW, publicFixture } from './public-records';
 
-export async function controlFixture(free = false) {
+export interface ListedModel {
+  contextTokens: number;
+  inputAtomicPerMtok: string;
+  outputAtomicPerMtok: string;
+}
+
+export async function controlFixture(free = false, listed?: ListedModel) {
   const source = publicFixture();
   const owner = await generateKeyPairSigner();
   const ownerSigner: Signer = async (bytes) => {
@@ -33,12 +39,13 @@ export async function controlFixture(free = false) {
     owner: owner.address,
     models: source.catalog.models.map((model) => ({
       ...model,
+      ...(listed && { contextTokens: listed.contextTokens }),
       pricing: {
         network: model.pricing.network,
         asset: model.pricing.asset,
         unit: V2_PRICING.unit,
-        inputAtomicPerMtok: free ? '0' : '1',
-        outputAtomicPerMtok: free ? '0' : '2',
+        inputAtomicPerMtok: free ? '0' : (listed?.inputAtomicPerMtok ?? '1'),
+        outputAtomicPerMtok: free ? '0' : (listed?.outputAtomicPerMtok ?? '2'),
       },
       reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.LOW],
     })),
@@ -60,7 +67,10 @@ export async function controlFixture(free = false) {
       reasoning: REASONING_LEVELS.OFF,
       maxTokens: 100,
       maxAtomic: free ? '0' : '1000',
-      priceCeilings: { inputAtomicPerMtok: '3', outputAtomicPerMtok: '3' },
+      priceCeilings: {
+        inputAtomicPerMtok: listed?.inputAtomicPerMtok ?? '3',
+        outputAtomicPerMtok: listed?.outputAtomicPerMtok ?? '3',
+      },
       network: catalog.models[0]!.pricing.network,
       asset: catalog.models[0]!.pricing.asset,
       catalogDigest: await catalogDigestV2(catalog),
@@ -89,7 +99,7 @@ export async function controlFixture(free = false) {
         model: {
           name: 'internal/model',
           digest: 'sha256:synthetic',
-          contextTokens: 2048,
+          contextTokens: listed?.contextTokens ?? 2048,
         },
         capabilities: {
           reportsUsage: true,

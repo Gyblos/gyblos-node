@@ -23,7 +23,7 @@ export async function settledConfig(
   );
   return {
     ...config,
-    question: { maxTokens: config.question.maxTokens, inputTokens },
+    question: { ...config.question, inputTokens },
   };
 }
 

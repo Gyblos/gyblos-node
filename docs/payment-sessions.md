@@ -268,15 +268,45 @@ until the settlement is final; a failed read does not end the wait. After a
 close that the seller answered, the wait is at most `maxOpeningConfirmMs`.
 
 The next quote reserves the most that question can cost: its input plus up to
-4096 output tokens, at the seller's listing prices, never above the configured
-maximum. A request with reasoning, or whose input cannot be counted in time,
-reserves the configured maximum. While a pinned tokenizer loads for the first
-time, the answer waits for it, up to a fixed limit. A channel whose remaining
-deposit covers the reserve serves the question without a new deposit; otherwise
-the `when_exhausted` rules below apply. The desktop picker checks the smallest
-such amount (one input token and the configured output, capped at 4096) at the
-chosen seller's listing prices, or at the saved ceilings when no listing is
-known.
+32,768 output tokens, at the seller's listing prices, never above the configured
+maximum. An answer longer than 4,096 tokens is shortened, down to 4,096, before
+it needs a new deposit or passes the maximum, and before the input plus the
+answer pass the model's context. A channel answers one question at a time, so a
+question that waited its turn gets a new quote for what the channel still holds
+when the first one no longer fits; the channel is replaced, a new one is asked
+about, or the question is refused only when 4,096 tokens do not fit either. On
+an API key with a limit, a long answer also leaves 4,096 tokens for each of the
+other requests the endpoint takes at once. A request with reasoning, or whose
+input cannot be counted in time, reserves the configured maximum. While a pinned
+tokenizer loads for the first time, the answer waits for it, up to a fixed
+limit. A channel whose remaining deposit covers the reserve serves the question
+without a new deposit; otherwise the `when_exhausted` rules below apply. The
+desktop picker checks the smallest such amount (one input token and the
+configured output, capped at 4096) at the chosen seller's listing prices, or at
+the saved ceilings when no listing is known.
+
+### Long answers
+
+An answer of more than 4,096 tokens needs a seller that accepts it. The buyer
+says so in its quote request with `longAnswer: true`. A seller of an earlier
+release refuses that request before anything is paid, and the buyer asks the
+same seller again for 4,096 tokens. That refusal does not count as a failure of
+the seller, and the buyer remembers it for ten minutes, so it is not repeated on
+every question. A catalog does not say which release a seller runs, so the
+memory ends by time.
+
+A tool call that the engine cuts at the answer limit, or whose arguments pass 64
+KiB, reaches the client as an answer cut by length. The buyer pays the input and
+the text it received, never the arguments it did not. On a declared offer that
+text costs at most one token for every 4 bytes, the estimate the buyer checks a
+declared bill with. An answer still being written when the time of its request
+ends is delivered as cut by length too, and pays what arrived. If nothing
+arrived, nothing is charged.
+
+`request.max_tokens = 4096`, the value earlier releases wrote in the buyer
+settings, counts as the default: on the paid path the endpoint then takes
+answers of up to 32,768 tokens. The limit of money per answer still decides: no
+answer costs more than it.
 
 `when_exhausted` has three modes. An omitted key means `"continue"` with a 5
 USDC continuation limit; reading the file applies that default in memory without
@@ -791,7 +821,7 @@ session avoids a new deposit, not that cost. The conversation must fit:
 
 - the terminal's 64,000-byte limit for the whole history plus the new question;
 - the session's 256 KiB content bound (including tools), 1024 messages and up to
-  4,096 output tokens;
+  32,768 output tokens;
 - the model's context and the signed quote's budget.
 
 Input that doesn't fit is rejected before sending, never trimmed. The chat then
@@ -839,8 +869,9 @@ sellers before buyers when rolling out these higher bounds
 - The input is billed with the first answer block, so a long request cut while
   the seller still reads it pays nothing. A seller counts unpaid time per buyer,
   with one budget for every paid request: an answer cut without a signature
-  counts its duration, at least 75 seconds (so at most 8 per hour). A request
-  that the buyer stops with a notice
+  counts its duration, or 75 seconds for every 4,096 output tokens it delivered
+  when that is more, and never above 300 seconds (so at most 8 per hour). A
+  request that the buyer stops with a notice
   ([ADR 0047](adr/0047-stopped-answer-pays-delivered.md)) never counts, and
   neither does a failure of the seller's own engine, connection or internal
   state. An answer that ended but cannot be served can count too. So can a
