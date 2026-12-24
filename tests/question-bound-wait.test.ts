@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import {
-  prepareChosenMeter,
-  questionBoundFor,
-} from '@gyblos/buyer/session-requirements';
+import { prepareChosenMeter } from '@gyblos/buyer/session-meters';
+import { questionBoundFor } from '@gyblos/buyer/session-requirements';
 import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';

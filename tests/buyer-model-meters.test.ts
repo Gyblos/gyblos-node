@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { sessionMeter } from '@gyblos/buyer/session-requirements';
+import { sessionMeter } from '@gyblos/buyer/session-meters';
 import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { recountedMeter } from '@gyblos/node/free-meter';

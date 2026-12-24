@@ -1,5 +1,4 @@
 import {
-  CONTROL_METERING_MODES,
   MODEL_CLASSIFICATIONS,
   MODEL_IDS,
   PROTOCOL_ERROR_CODES,
@@ -7,7 +6,6 @@ import {
   TOKENIZER_ARTIFACT_LAYOUTS,
   TOKENIZER_PROFILES,
   type CatalogModelId,
-  type ControlMeteringMode,
   type ReasoningLevel,
   type TokenizerArtifactLayout,
   type TokenizerProfile,
@@ -255,20 +253,8 @@ export function pinnedTokenizer(
     : null;
 }
 
-// A model whose catalog pin is the public tokenizer and template the recount uses: its usage is recounted
-// exactly, whatever engine serves it. Any other model can only be sold on declared usage.
 export function usesPinnedTokenizer(value: string): boolean {
   return pinnedTokenizer(value) !== null;
-}
-
-export function matchesPinnedTokenizerMetering(
-  meteringMode: ControlMeteringMode,
-  modelId: string,
-): boolean {
-  return (
-    (meteringMode === CONTROL_METERING_MODES.RECOUNTED) ===
-    usesPinnedTokenizer(modelId)
-  );
 }
 
 export function usesCertifiedOutputPrefixes(value: string): boolean {

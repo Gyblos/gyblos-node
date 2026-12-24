@@ -95,7 +95,7 @@ export async function buildJourneyApp(directory: string) {
           plugin.onResolve(
             { filter: /^@gyblos\/node\/artifacts$/ },
             ({ importer }) =>
-              importer.endsWith('session-requirements.ts')
+              importer.endsWith('session-meters.ts')
                 ? { path: join(SUPPORT, 'desktop-journey-tokenizer.ts') }
                 : undefined,
           );

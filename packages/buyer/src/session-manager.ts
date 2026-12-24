@@ -62,13 +62,12 @@ import { pinnedConfirmation, retiredConfirmation } from './pinned-selection';
 import { channelRefusal, requotedChannel } from './requoted-channel';
 import { restoredSellerAddress } from './seller-address';
 import { keyCharges } from './session-key-proof';
+import { prepareChosenMeter, sessionMeter } from './session-meters';
 import {
   createSessionPreflight,
   pickMaximumAtomic,
-  prepareChosenMeter,
   questionBoundFor,
   sessionChains,
-  sessionMeter,
   type BuyerStartupOptions,
 } from './session-requirements';
 import * as retiring from './session-retirement';
