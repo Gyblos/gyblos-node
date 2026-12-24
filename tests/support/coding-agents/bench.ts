@@ -300,9 +300,14 @@ export async function agentBench(
         [String(charged), '0'],
         'key spend',
       );
-      assertCliE2eMoney(await cliE2eMoney(host, buyer), {
+      const seen = await cliE2eMoney(host, buyer);
+      const settled = seen.rows
+        .filter((row) => row.state === 'closed' && row.heldAtomic === 0n)
+        .reduce((total, row) => total + BigInt(row.usedAtomic), 0n);
+      assertCliE2eMoney(seen, {
         funded: AGENT_BENCH.funded,
         charged,
+        settled,
       });
       return charged;
     };

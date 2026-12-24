@@ -557,6 +557,7 @@
   "tests/lab/cli-e2e-close-pending-signature.test.ts": 129000000000,
   "tests/lab/cli-e2e-coding-agents-csv.test.ts": 340000000000,
   "tests/lab/cli-e2e-coding-agents-quick-steps.test.ts": 380000000000,
+  "tests/lab/cli-e2e-coding-agents-settled.test.ts": 70000000000,
   "tests/lab/cli-e2e-coding-agents-six-at-once.test.ts": 270000000000,
   "tests/lab/cli-e2e-coding-agents-steps.test.ts": 250000000000,
   "tests/lab/cli-e2e-coding-agents-svg.test.ts": 340000000000,
