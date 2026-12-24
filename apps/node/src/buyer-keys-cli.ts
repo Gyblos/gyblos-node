@@ -21,7 +21,6 @@ const USAGE =
 const REQUEST_TIMEOUT_MS = 10_000;
 const USDC_ATOMIC_PER_USDC = 1_000_000;
 const USDC_FRACTION_DIGITS = 6;
-const MAX_ATOMIC_DIGITS = 20;
 const KEY_ID_PREFIX_LENGTH = 8;
 const MAX_PORT = 65535;
 const KNOWN_FLAGS = new Set(['--port', '--limit', '--json']);
@@ -89,7 +88,7 @@ function usdcToAtomic(usdc: string): string {
   const whole: string = match[1] ?? '0';
   const fraction: string = (match[2] ?? '').padEnd(USDC_FRACTION_DIGITS, '0');
   const atomic = BigInt(whole) * BigInt(USDC_ATOMIC_PER_USDC) + BigInt(fraction);
-  if (atomic.toString().length > MAX_ATOMIC_DIGITS)
+  if (atomic.toString().length > BUYER_API.MAX_ATOMIC_DIGITS)
     throw new Error('USDC amount too large');
   return atomic.toString();
 }
@@ -178,6 +177,11 @@ function reportKeysError(ux: Ux, action: string, error: unknown): void {
   if (error instanceof BuyerApiKeyError) {
     console.error(ux.error(`Could not ${action}: ${error.code}`));
   } else if (error instanceof Error && error.message.startsWith('HTTP ')) {
+    console.error(ux.error(`Could not ${action}: ${error.message}`));
+  } else if (
+    error instanceof Error &&
+    (error.message.includes('USDC') || error.message.includes('amount'))
+  ) {
     console.error(ux.error(`Could not ${action}: ${error.message}`));
   } else {
     console.error(
