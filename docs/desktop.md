@@ -318,8 +318,11 @@ session before opening services.
 The app can withdraw one reusable channel of the current network by itself
 (`window.desktopRecovery`). A channel is listed when it is still open, has
 unspent deposit and its seller is missing from the network's verified catalog in
-two reads in a row; nothing is listed while that catalog is incomplete or failed
-to load. Starting a withdraw needs the paying wallet the connected buyer is
+two complete reads in a row. A read that failed or came back incomplete does not
+count, and nothing is listed until the app has two complete reads: when it opens
+it reads the catalog again one second after the first. While Billing or the
+recovery window is open the list is checked again every 15 seconds, so a seller
+that comes back is taken off it. Starting a withdraw needs the paying wallet the connected buyer is
 bound to, and its key must be available; otherwise nothing stops. The app stops
 the idle buyer, runs one withdraw step for that channel only in a separate
 utility process that receives the paying key over its private port, then starts
@@ -657,8 +660,16 @@ seller, for the same model and at no more than the price shown. A listing its
 seller no longer publishes, or a higher price, requires a fresh selection. A
 seller missing from one refresh stays usable until its signed listing expires,
 at most 90 seconds; after that the app reads that model's listings again, at
-most once every five seconds. If a refresh shows it at another price, the old
-listing is dropped.
+most once every five seconds for each model. If a refresh shows it at another
+price, the old listing is dropped.
+
+The menu keeps a listing for up to 70 seconds after the last read that had it,
+so a seller that is renewing its listing does not disappear for a moment. A
+listing kept this way is only shown: before anything is paid the app needs a
+current signed listing from that seller. It leaves the menu at once when the
+seller is listed at other terms, or when a new listing for the same model turns
+a free one into a paid one. A search that finds nobody looks once more, one
+second later, before it says so.
 
 A zero maximum per response blocks paid chat. Raise `request.max_usdc` in the
 buyer profile and restart the buyer. If you set a chat budget in Billing, its

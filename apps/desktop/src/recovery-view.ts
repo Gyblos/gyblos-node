@@ -89,10 +89,9 @@ export function recoverySolNotice(
   );
 }
 export function recoveryPolling(channels: readonly RecoveryChannel[]) {
-  return channels.some(
-    (channel) =>
-      channel.state === RECOVERY_STATE.WAITING ||
-      recoverySolNeeded(channel) !== '0',
+  return (
+    !channels.length ||
+    channels.some((channel) => channel.state !== RECOVERY_STATE.DONE)
   );
 }
 export function recoveryStartable(channel: RecoveryChannel, now: number) {

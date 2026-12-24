@@ -145,6 +145,7 @@ export async function readAnnouncements(
   sink?: DiagnosticSink,
   listed?: Set<string>,
   baseUrl: string = DISCOVERY_INDEX_URLS[network],
+  limit: number = NETWORK_CATALOG.MAX_ANNOUNCEMENTS,
 ): Promise<NetworkCatalog> {
   const operation = createDiagnostics({
     component: CATALOG_DIAGNOSTICS.component,
@@ -164,7 +165,7 @@ export async function readAnnouncements(
       fetch,
       now,
       signal: deadline,
-      limit: NETWORK_CATALOG.MAX_ANNOUNCEMENTS,
+      limit,
       timeoutMs: NETWORK_CATALOG.REQUEST_MS,
       cursor,
     });
@@ -226,6 +227,7 @@ export interface CatalogBrowseOptions {
   baseUrl?: string;
   onReadFailure?: (model: string) => void;
   named?: Set<string>;
+  limit?: number;
 }
 
 export async function browseAnnouncements(
@@ -271,6 +273,7 @@ export async function browseAnnouncements(
           undefined,
           listed,
           baseUrl,
+          options.limit,
         );
         pages[index] = page;
         rows += page.models.length;

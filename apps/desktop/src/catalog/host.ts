@@ -10,6 +10,7 @@ import {
 
 import { NETWORK_CATALOG_IPC } from './constants';
 import { registerCatalogHandlers } from './handlers';
+import { shownListings } from './shown-listings';
 
 export function registerNetworkCatalog(
   window: BrowserWindow | undefined,
@@ -55,12 +56,14 @@ export function registerNetworkCatalog(
   const catalog = createSession();
   const search = createSession();
   const resolve = createOfferResolver(catalog, search);
+  const shown = shownListings(Date.now);
   if (window)
     registerCatalogHandlers(
       (channel, handler) => ipcMain.handle(channel, handler),
       {
-        summary: () => catalog.browse(),
-        lookup: (model, automatic) => search.lookup(model, automatic),
+        summary: () => catalog.browse().then(shown),
+        lookup: (model, automatic) =>
+          search.lookup(model, automatic).then(shown),
       },
       {
         contents: window.webContents,

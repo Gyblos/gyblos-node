@@ -181,13 +181,21 @@ void test('recovery keeps polling while a row is short of SOL and re-enables onc
   await store.refresh();
   assert.equal(host.lists(), 2);
   assert.equal(recoverySolNeeded(store.snapshot().channels[0] ?? short), '0');
-  assert.equal(recoveryPolling(store.snapshot().channels), false);
   assert.equal(recoveryPolling([{ ...gone, solLamports: null }]), true);
   assert.equal(recoveryPolling([waiting]), true);
   assert.equal(
     recoveryPolling([
       { ...gone, state: RECOVERY_STATE.DONE, solLamports: '0' },
     ]),
+    false,
+  );
+});
+
+void test('recovery keeps checking whether a seller came back or left, and stops when every deposit returned', () => {
+  assert.equal(recoveryPolling([]), true);
+  assert.equal(recoveryPolling([gone]), true);
+  assert.equal(
+    recoveryPolling([{ ...gone, state: RECOVERY_STATE.DONE }]),
     false,
   );
 });

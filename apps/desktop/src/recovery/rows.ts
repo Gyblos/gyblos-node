@@ -66,3 +66,16 @@ export function recoveryRows(input: {
   }
   return rows.slice(0, RECOVERY_LIMITS.maxChannels);
 }
+
+export async function fundedRecoveryRows(
+  input: Omit<Parameters<typeof recoveryRows>[0], 'solLamports'>,
+  readSol: () => Promise<string | null>,
+) {
+  const rows = recoveryRows({ ...input, solLamports: null });
+  return rows.length
+    ? recoveryRows({
+        ...input,
+        solLamports: await readSol().catch(() => null),
+      })
+    : rows;
+}
