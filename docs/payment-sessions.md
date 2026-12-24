@@ -533,6 +533,12 @@ the first or the second time, the answer is `PAYMENT_SESSION_REQUEST_DECLINED`
 with `gyblos_never_sent: false`: nothing was charged. A person who stops the
 question while the buyer checks a refusal ends it, and it is not sent again.
 
+With `gyblos_uncharged: true`, that code says "The seller declined this question
+and charged nothing. Ask again.", and the terminal chat does not add that the
+request may have been sent. Without that proof, for example when only the seller
+says that it declined, or when part of the answer was already shown, the
+cautious text stays.
+
 The desktop app permits one send for each message. A refusal that charged
 nothing gives that permission back when the same question will be sent again,
 after an expired quote or a busy seller, unless the app has already taken the

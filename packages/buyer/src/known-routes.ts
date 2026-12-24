@@ -56,6 +56,7 @@ export function withKnownRoutes(
       return routes;
     },
     reread: catalog.reread,
+    empty: catalog.empty,
   };
 }
 

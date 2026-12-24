@@ -38,6 +38,7 @@ function solanaNetwork(value: string): SolanaNetwork {
 
 export interface CatalogRoutes {
   routes(): Promise<readonly ModelRoute[]>;
+  empty?(): boolean;
   reread?(): Promise<void>;
 }
 
@@ -138,6 +139,7 @@ function withConfiguredRoutes(
     routes: async () =>
       mergeConfiguredRoutes(await catalog.routes(), configured),
     reread: catalog.reread,
+    empty: catalog.empty,
   };
 }
 
@@ -223,7 +225,7 @@ function withRetained(
   );
 }
 
-export function createCatalogRoutes(settings: {
+interface CatalogReading {
   read: (
     signal: AbortSignal,
     onReadFailure: (model: string) => void,
@@ -233,10 +235,13 @@ export function createCatalogRoutes(settings: {
   paid?: boolean;
   readMs?: number;
   diagnostics?: DiagnosticSink;
-}): CatalogRoutes {
+}
+
+export function createCatalogRoutes(settings: CatalogReading): CatalogRoutes {
   let held: { until: number; routes: readonly ModelRoute[] } | undefined;
   let remembered: readonly AnnouncedModel[] = [];
   let retryAt = 0;
+  let empty = false;
   const diagnostics = createDiagnostics({
     component: BUYER_CATALOG_DIAGNOSTICS.component,
     operation: BUYER_CATALOG_DIAGNOSTICS.operation,
@@ -258,6 +263,7 @@ export function createCatalogRoutes(settings: {
       );
       if (signal.aborted || catalog.state === CATALOG_STATE.ERROR)
         throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
+      empty = catalog.state === CATALOG_STATE.EMPTY && !catalog.truncated;
       const claims = catalogClaims(catalog.models);
       remembered = rememberedModels(catalog.models, remembered, failed);
       const routes = withRetained(
@@ -275,6 +281,7 @@ export function createCatalogRoutes(settings: {
       held = { until: usualReadAt(settings.now(), extra, held?.until), routes };
       return routes;
     } catch (error) {
+      empty = false;
       retryAt = settings.now() + CATALOG_ROUTES.retryMs;
       diagnostics.start().report({
         phase: BUYER_CATALOG_DIAGNOSTICS.phases.REFRESH,
@@ -299,6 +306,7 @@ export function createCatalogRoutes(settings: {
       return read();
     },
     reread,
+    empty: () => empty,
   };
 }
 
@@ -370,7 +378,8 @@ export async function routedSettings<
 >(settings: Settings, signal?: AbortSignal): Promise<Settings> {
   if (!settings.catalogRoutes) return settings;
   if (signal?.aborted) throw signal.reason;
-  const models = (await untilAborted(settings.catalogRoutes.routes(), signal))
+  const listed = await untilAborted(settings.catalogRoutes.routes(), signal);
+  const models = listed
     .filter(settings.routeVisible ?? routeVisibility(true, false))
     .map((route) =>
       (settings.freeOnlyCaller ?? true) ? { ...route, freeOnly: true } : route,
@@ -379,7 +388,9 @@ export async function routedSettings<
     throw new FreeBuyerError(
       FREE_BUYER_CODES.MODEL,
       'model',
-      FREE_CHAT_DETAILS.unknownModel([]),
+      !listed.length && settings.catalogRoutes.empty?.()
+        ? FREE_CHAT_DETAILS.noModelOffered
+        : FREE_CHAT_DETAILS.unknownModel([]),
     );
   return { ...settings, models };
 }

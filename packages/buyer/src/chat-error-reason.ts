@@ -133,5 +133,13 @@ const reasons: Partial<Record<ChatErrorCode, string>> = {
   [BUYER_ROUTING_CODES.QUEUE_TIMEOUT]:
     "The request waited too long in the buyer's queue.",
 };
-export const chatErrorReason = (code: ChatErrorCode): string | undefined =>
-  Object.hasOwn(reasons, code) ? reasons[code] : undefined;
+const DECLINED_UNCHARGED =
+  'The seller declined this question and charged nothing. Ask again.';
+export const chatErrorReason = (
+  code: ChatErrorCode,
+  uncharged = false,
+): string | undefined => {
+  if (uncharged && code === SESSION_CODES.REQUEST_DECLINED)
+    return DECLINED_UNCHARGED;
+  return Object.hasOwn(reasons, code) ? reasons[code] : undefined;
+};
