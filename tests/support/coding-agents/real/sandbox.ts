@@ -1,0 +1,36 @@
+import { existsSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const TOOLS = fileURLToPath(
+  new URL('../../../../lab/tools/coding-agents/node_modules/', import.meta.url),
+);
+const quoted = (path: string) => {
+  if (/["\\\n]/.test(path)) throw new Error(`Unsupported path: ${path}`);
+  return `"${path}"`;
+};
+const under = (paths: readonly string[]) =>
+  paths
+    .filter((path) => existsSync(path))
+    .map((path) => `(subpath ${quoted(realpathSync(path))})`)
+    .join(' ');
+
+export const realSandbox = (folder: string, ports: readonly number[]) =>
+  [
+    '(version 1)',
+    '(allow default)',
+    '(deny network-outbound)',
+    ...ports.map(
+      (port) => `(allow network-outbound (remote ip "localhost:${port}"))`,
+    ),
+    '(deny file-write*)',
+    `(allow file-write* ${under([folder])} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/dtracehelper"))`,
+    `(deny file-read-data ${under([homedir(), '/tmp', '/var/folders', '/Volumes'])})`,
+    `(allow file-read-data ${under([folder, TOOLS, dirname(dirname(process.execPath))])})`,
+    '(deny signal)',
+    '(allow signal (target same-sandbox))',
+    '(deny appleevent-send)',
+    '(deny lsopen)',
+    '(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc") (global-name "com.apple.pasteboard.1") (global-name "com.apple.coreservices.launchservicesd"))',
+  ].join('');

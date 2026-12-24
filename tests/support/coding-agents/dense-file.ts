@@ -31,6 +31,7 @@ export function denseFileScenarios(name: string, text: string) {
     check: async ([run], _measured, { engine }) => {
       assert.equal(await readFile(join(run!.cwd, name), 'utf8'), text);
       assertStepLog(run!, 1);
+      assert.equal(engine.calls.length, 2);
       assert.ok(engine.calls[0]!.output > BYTES / 2);
     },
   });
@@ -44,7 +45,8 @@ export function denseFileScenarios(name: string, text: string) {
       return write(name, cuts ? halves(text)[step - 1]! : text, step);
     },
     check: async ([run], _measured, { engine }) => {
-      if (run!.finished) {
+      if (engine.calls.length > 1) {
+        assert.ok(run!.finished);
         assert.equal(await readFile(join(run!.cwd, name), 'utf8'), text);
         assertStepLog(run!, PIECES);
       }

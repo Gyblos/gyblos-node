@@ -323,6 +323,34 @@ any other host is blocked; it also fails the case when it uses the proxy
 settings of the agent, and a direct attempt is blocked without being reported.
 The suite does not prove the behavior of a real model.
 
+### Coding agents with a real model
+
+`pnpm lab:real-agents` gives the same four agents a real task, with answers from
+two models of OpenRouter. It costs real money, so only the owner of the key
+starts it; it never runs in CI. The chain, the seller and the buyer are the ones
+above, and no real USDC moves. It needs macOS.
+
+```sh
+pnpm lab:real-agents check   # one run, about 0.02 USD
+pnpm lab:real-agents full    # 24 runs, about 0.41 USD
+```
+
+The key is one line, `OPENROUTER_API_KEY=...`, in
+`~/.config/gyblos-agents/openrouter.env`, with mode 600. OpenRouter must limit
+the key to 5 USD or less. The command reads the file once and holds the key in
+memory, in the part that stands in for the seller's engine and calls OpenRouter.
+The seller, the buyer and the agents never receive it.
+
+Before each question the command reserves the most it could cost, and stops when
+4.50 USD are spent in total, or 0.10 USD in one check. An interrupted `full` run
+goes on where it stopped. The results, with the prompts and answers, stay in
+`~/gyblos-agents-results`.
+
+The agents run commands written by the model. Their sandbox blocks reading the
+home folder, writing outside the folder of the run, signals to other processes,
+the keychain, opening apps, and the network, except the gateway of the run and
+loopback ports opened after it started.
+
 ### Interrupted OpenCode generation on a paid channel
 
 On macOS with native Iroh available, run the installed OpenCode executable in an

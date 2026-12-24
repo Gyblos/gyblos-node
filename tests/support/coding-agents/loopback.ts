@@ -36,9 +36,9 @@ function start(
   command: readonly string[],
   options: LoopbackOptions,
 ): { child: ChildProcess; stop: () => void } {
-  const { cwd, env, gateway } = options;
+  const { cwd, env, gateway, profile = PROFILE } = options;
   if (process.platform === 'darwin') {
-    const child = spawn(SANDBOX, ['-p', PROFILE, ...command], {
+    const child = spawn(SANDBOX, ['-p', profile, ...command], {
       cwd,
       env,
       detached: true,
@@ -92,6 +92,8 @@ export interface LoopbackOptions {
   readonly env: Readonly<Record<string, string>>;
   readonly gateway: Pick<AgentGateway, 'port' | 'socketPath'>;
   readonly timeoutMs: number;
+  readonly profile?: string;
+  readonly signal?: AbortSignal;
 }
 
 export async function onlyLoopback(
@@ -111,6 +113,8 @@ export async function onlyLoopback(
     timedOut = true;
     stop();
   }, options.timeoutMs);
+  options.signal?.addEventListener('abort', stop);
+  if (options.signal?.aborted) stop();
   try {
     const [code]: unknown[] = await once(child, 'exit');
     return {
@@ -121,6 +125,7 @@ export async function onlyLoopback(
     };
   } finally {
     clearTimeout(timer);
+    options.signal?.removeEventListener('abort', stop);
     stop();
     child.stdout?.destroy();
     child.stderr?.destroy();
