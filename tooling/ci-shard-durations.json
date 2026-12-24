@@ -1043,6 +1043,7 @@
   "tests/lab/seller-parallel-openings.test.ts": 2548913125,
   "tests/lab/seller-startup-requests-at-once.test.ts": 3055667209,
   "tests/lab/cli-e2e-slow-chain-channel-requests-buyer.test.ts": 75000000000,
+  "tests/lab/cli-e2e-slow-chain-channel-requests-cut.test.ts": 90000000000,
   "tests/lab/cli-e2e-slow-chain-channel-requests-key.test.ts": 86000000000,
   "tests/lab/cli-e2e-slow-chain-channel-requests-fewer.test.ts": 77000000000
 }

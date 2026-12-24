@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+
 import { cliE2eApiKey } from './cli-e2e-ask';
+import { cliE2eSendGate } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
 import { cliE2eMoney } from './cli-e2e-money';
 import { paidReply } from './cli-e2e-seller-failures';
@@ -56,6 +59,44 @@ export async function answersPastTheRequestLimit(
     assert.equal(wallet + held + BigInt(REQUESTS) * charge, funded);
     assert.deepEqual(host.chain.errors(), []);
     assert.deepEqual(host.chain.failures(), []);
+  } finally {
+    await host.close();
+  }
+}
+
+export async function answersAfterTheSellerStopsWhileClosing() {
+  const { host, buyer, paid, funded } = await cliE2eSlowHost(1, undefined, {
+    [CLI_E2E_ENV.channelRequests]: String(REQUESTS),
+  });
+  delete buyer.env[CLI_E2E_ENV.channelRequests];
+  const seller = paid[0]!;
+  try {
+    await buyer.start();
+    const key = await cliE2eApiKey(buyer, String(deposit));
+    const ask = async (index: number) => {
+      const reply = await key.ask(`synthetic question ${index}`);
+      assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
+    };
+    for (let index = 1; index <= REQUESTS; index++) await ask(index);
+    const closing = cliE2eSendGate();
+    host.chain.beforeSend(closing.hook);
+    const cut = key.ask('synthetic question that meets the close');
+    await closing.arrived;
+    await seller.current().stop('SIGKILL');
+    closing.release();
+    const refused = await cut;
+    assert.equal(refused.error, SESSION_CODES.LIMIT, paidReply(buyer, refused));
+    await seller.start();
+    await ask(REQUESTS + 1);
+    await ask(REQUESTS + 2);
+    const asked = REQUESTS + 2;
+    assert.equal(seller.generations(), asked);
+    const used = await key.listed();
+    assert.equal(used?.reservedAtomic, '0');
+    assert.equal(used?.spentAtomic, String(BigInt(asked) * charge));
+    const { wallet, held } = await cliE2eMoney(host, buyer);
+    assert.equal(wallet + held + BigInt(REQUESTS) * charge, funded);
+    assert.deepEqual(host.chain.errors(), []);
   } finally {
     await host.close();
   }

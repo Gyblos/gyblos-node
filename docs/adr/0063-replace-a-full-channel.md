@@ -40,7 +40,9 @@ that was stopped before anything was signed, and the buyer forgot it.
   from an API key under `continue`, with or without a continue limit, as when
   its deposit is spent. A channel that refused a question as above can be
   replaced the same way until the buyer restarts, when the buyer counts fewer
-  requests than the seller. The key's own limit still applies.
+  requests than the seller. The refusal is enough: if that close is confirmed
+  only later, the next question from the key opens the new channel. The key's
+  own limit still applies.
 
 ## Consequences
 

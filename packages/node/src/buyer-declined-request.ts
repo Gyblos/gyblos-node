@@ -122,13 +122,13 @@ async function verifyEnded<Remote extends BatchDestination>(
   failure: BatchClientError,
 ): Promise<never> {
   const { channelId, cumulativeAtomic } = context.options.buyer.snapshot();
+  context.options.onEnded?.(channelId);
   const settled = await openingProgress(
     openingSink(context.options.onOpeningProgress, requestId),
   )
     .during(() => finishBatchClose(context, signal))
     .catch(() => undefined);
   if (settled?.chargedAtomic !== cumulativeAtomic) throw failure;
-  context.options.onEnded?.(channelId);
   return askAgain(
     context,
     requestId,
