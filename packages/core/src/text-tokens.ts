@@ -3,6 +3,7 @@ import { WORD_PIECES } from './word-pieces';
 
 const PART =
   /(?<blanks> +|\t+|\n+|\r+)|(?<word>[A-Z]?[a-z]+|[А-ЯЁ]?[а-яё]+|[A-Z]+|[А-ЯЁ]+)|(?<han>[一-鿿]+)|(?<kana>[ぁ-ヿ])|(?<accented>[à-ÿ])|(?<other>[Ͱ-Ͽ֐-ۿऀ-෿฀-๿Ḁ-ỿ가-힣])|[^]/gu;
+const LOOP = /([^]{1,32}?)\1{2,}/gu;
 const ARABIC = /[\u0600-ۿ]/;
 const HEBREW = /[֐-׿]/;
 const DEVANAGARI = /[ऀ-ॿ]/;
@@ -41,7 +42,8 @@ function wordTokens(word: string, before: string) {
     while (end > at + 1 && !WORD_PIECES.has(letters.slice(at, end))) end--;
     const piece = letters.slice(at, end);
     const tokens = piece.length === 1 ? letterTokens(piece, known) : known;
-    credible += tokens;
+    credible +=
+      piece === letters ? tokens : tokens * TEXT_TOKENS.splitPieceTokens;
     ceiling +=
       piece === letters
         ? tokens
@@ -87,21 +89,36 @@ function countPart(part: RegExpExecArray) {
   return { credible: tokens, ceiling: tokens };
 }
 
-export function textTokenBounds(text: string) {
-  const size = bytes(text);
+function countText(text: string) {
   const counted = { credible: 0, ceiling: 0 };
   for (const part of text.matchAll(PART)) {
     const { credible, ceiling } = countPart(part);
     counted.credible += credible;
     counted.ceiling += ceiling;
   }
+  return counted;
+}
+function loopedTokens(text: string) {
+  let extra = 0;
+  for (const [loop] of text.matchAll(LOOP)) {
+    if (loop.length < TEXT_TOKENS.loopLetters) continue;
+    const { credible, ceiling } = countText(loop);
+    extra += ceiling * (1 + TEXT_TOKENS.ceilingShare) - credible;
+  }
+  return extra;
+}
+
+export function textTokenBounds(text: string) {
+  const size = bytes(text);
+  const { credible, ceiling } = countText(text);
+  const most = ceiling * (1 + TEXT_TOKENS.ceilingShare);
   const within = (tokens: number) =>
     Math.min(
       size,
       Math.ceil(Math.max(tokens, size / TEXT_TOKENS.bytesPerToken)),
     );
   return {
-    credible: within(counted.credible),
-    ceiling: within(counted.ceiling * (1 + TEXT_TOKENS.ceilingShare)),
+    credible: within(Math.min(most, credible + loopedTokens(text))),
+    ceiling: within(most),
   };
 }

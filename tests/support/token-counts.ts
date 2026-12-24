@@ -13,15 +13,15 @@ export const TOKEN_COUNTS: Record<
   keyof typeof TOKEN_SAMPLES,
   { counts: number[]; credible: number; ceiling: number }
 > = {
-  code: { counts: [186, 194, 198, 186, 184, 184], credible: 346, ceiling: 466 },
-  english: { counts: [95, 95, 95, 94, 95, 95], credible: 125, ceiling: 207 },
+  code: { counts: [186, 194, 198, 186, 184, 184], credible: 362, ceiling: 466 },
+  english: { counts: [95, 95, 95, 94, 95, 95], credible: 136, ceiling: 207 },
   spanish: {
     counts: [116, 119, 108, 100, 118, 111],
-    credible: 181,
+    credible: 206,
     ceiling: 314,
   },
   chinese: { counts: [86, 75, 128, 102, 110, 83], credible: 211, ceiling: 237 },
-  russian: { counts: [111, 105, 98, 90, 100, 87], credible: 249, ceiling: 356 },
+  russian: { counts: [111, 105, 98, 90, 100, 87], credible: 305, ceiling: 356 },
   hindi: { counts: [127, 74, 47, 37, 69, 138], credible: 182, ceiling: 356 },
   japanese: { counts: [40, 42, 48, 46, 45, 42], credible: 82, ceiling: 92 },
   korean: { counts: [34, 37, 28, 32, 33, 50], credible: 69, ceiling: 149 },
@@ -47,12 +47,12 @@ export const TOKEN_COUNTS: Record<
   },
   svg: {
     counts: [1970, 1319, 1972, 1318, 1317, 1525],
-    credible: 2206,
+    credible: 2210,
     ceiling: 2384,
   },
   hex: {
     counts: [1687, 1154, 1705, 1140, 1136, 1303],
-    credible: 1724,
+    credible: 1767,
     ceiling: 1949,
   },
   base64: {
@@ -62,7 +62,7 @@ export const TOKEN_COUNTS: Record<
   },
   uuids: {
     counts: [985, 724, 992, 718, 716, 790],
-    credible: 1069,
+    credible: 1081,
     ceiling: 1109,
   },
   symbols: {
@@ -72,7 +72,7 @@ export const TOKEN_COUNTS: Record<
   },
   json: {
     counts: [1951, 1608, 1953, 1678, 1678, 1749],
-    credible: 2681,
+    credible: 2684,
     ceiling: 3005,
   },
   numbers: {
@@ -82,42 +82,42 @@ export const TOKEN_COUNTS: Record<
   },
   emoji: {
     counts: [192, 192, 276, 180, 240, 240],
-    credible: 420,
+    credible: 432,
     ceiling: 487,
   },
   letters: {
     counts: [1034, 1044, 1074, 979, 1024, 1024],
-    credible: 1177,
+    credible: 1472,
     ceiling: 1747,
   },
   capitals: {
     counts: [1113, 1103, 1212, 1083, 1107, 1113],
-    credible: 1633,
+    credible: 1966,
     ceiling: 2099,
   },
   mixedLetters: {
     counts: [1242, 1225, 1292, 1164, 1238, 1236],
-    credible: 1885,
+    credible: 2099,
     ceiling: 2099,
   },
   joinedLatin: {
     counts: [281, 281, 561, 281, 281, 281],
-    credible: 281,
+    credible: 754,
     ceiling: 754,
   },
   joinedWords: {
     counts: [598, 599, 599, 399, 598, 598],
-    credible: 250,
+    credible: 897,
     ceiling: 897,
   },
   joinedCyrillic: {
     counts: [560, 440, 440, 400, 440, 440],
-    credible: 441,
+    credible: 656,
     ceiling: 656,
   },
   joinedHan: {
     counts: [400, 200, 200, 200, 400, 400],
-    credible: 480,
+    credible: 538,
     ceiling: 538,
   },
   blanks: {

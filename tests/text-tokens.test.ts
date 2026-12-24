@@ -6,7 +6,18 @@ import { textTokenBounds } from '@gyblos/core/text-tokens';
 import { TOKEN_COUNTS, TOKENIZERS } from './support/token-counts';
 import { TOKEN_SAMPLES } from './support/token-samples';
 
-const JOINED_WORDS = ['joinedLatin', 'joinedWords', 'joinedCyrillic'];
+const LOOPS = [
+  ['maybe', 3000, 1799],
+  ['hello', 3000, 600],
+  ['return', 3000, 500],
+  ['ab', 3000, 1500],
+  ['x', 3000, 1500],
+  ['bardash ', 3000, 1125],
+  ['huldee ', 3000, 1714],
+  ['maybemaybemaybem ', 3000, 1588],
+  ['maybemaybemaybemaybemayb_', 3000, 1800],
+  ['\uc548\ub155', 1800, 2700],
+] as const;
 const MOST_TIMES_REAL = {
   english: 2,
   spanish: 2,
@@ -30,8 +41,30 @@ const covers = (name: string, counts: readonly number[], tokens: number) => {
 void test('no tokenizer counts more than the credible tokens of real content', () => {
   assert.equal(samples.length, Object.keys(TOKEN_SAMPLES).length);
   for (const { name, text, counts } of samples)
-    if (!JOINED_WORDS.includes(name))
-      covers(name, counts, textTokenBounds(text).credible);
+    covers(name, counts, textTokenBounds(text).credible);
+});
+
+void test('no tokenizer counts more than the credible tokens of a model stuck in a loop', () => {
+  for (const [unit, characters, most] of LOOPS) {
+    const text = unit.repeat(characters).slice(0, characters);
+    for (const [before, after] of [
+      ['', ''],
+      ['The answer is ', '\nand then it ends.'],
+    ]) {
+      const { credible, ceiling } = textTokenBounds(before + text + after);
+      assert.ok(credible >= most, `${unit}: ${credible} for ${most}`);
+      assert.ok(credible <= ceiling, unit);
+    }
+  }
+});
+
+void test('a loop inside an answer raises only its own part', () => {
+  const plain = TOKEN_SAMPLES.english;
+  const loop = 'maybe'.repeat(100);
+  const mixed = textTokenBounds(`${plain}\n${loop}\n${plain}`).credible;
+  const alone =
+    2 * textTokenBounds(plain).credible + textTokenBounds(loop).credible;
+  assert.ok(Math.abs(mixed - alone) <= 6, `${mixed} for ${alone}`);
 });
 
 void test('no tokenizer counts more than the ceiling of any text', () => {

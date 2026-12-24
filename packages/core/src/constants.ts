@@ -24,6 +24,7 @@ export const TEXT_TOKENS = {
   capitalLetters: 2,
   capitalTokens: 1.6,
   capitalPieceTokens: 1.1,
+  splitPieceTokens: 1.25,
   joinTokens: 0.85,
   hanTokens: 1.2,
   hanJoinTokens: 2,
@@ -35,6 +36,7 @@ export const TEXT_TOKENS = {
   otherTokens: 1.2,
   linesTokens: 1.5,
   blanksPerToken: 16,
+  loopLetters: 16,
 } as const;
 
 // Longest issued-to-expiry window a buyer accepts; the seller signs offers with exactly this lifetime.
