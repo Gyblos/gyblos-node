@@ -15,6 +15,7 @@ import {
 } from '@gyblos/core/engine-failures';
 import { boundedText, serverSentData } from '@gyblos/core/engine-http';
 import {
+  answerStream,
   deliverText,
   doneReasonFrom,
   errorFields,
@@ -27,7 +28,7 @@ import {
   visibleFragment,
   type JsonFields,
 } from '@gyblos/core/engine-provider';
-import { finishedToolCalls } from '@gyblos/core/engine-tools';
+import { endedToolAnswer } from '@gyblos/core/engine-tools';
 import {
   ENGINE_DONE_REASONS,
   ENGINE_ERROR_CODES,
@@ -226,8 +227,12 @@ async function readCompletion(
   };
   const thinks =
     (input.reasoning ?? REASONING_LEVELS.OFF) !== REASONING_LEVELS.OFF;
-  for await (const data of serverSentData(body, OPENAI_LIMITS.stream)) {
+  for await (const data of serverSentData(
+    body,
+    answerStream(OPENAI_LIMITS.stream, input),
+  )) {
     signal.throwIfAborted();
+    attempt.began?.();
     if (data === OPENAI_STREAM_END) break;
     const event = jsonFields(data);
     completion.toolProgress = false;
@@ -291,8 +296,6 @@ function resultOf(
 ): EngineResult {
   const { text, reasoning, finish, usage, calls } = completion;
   if (!finish) throw new BrokenStream();
-  if ((finish === TOOL_CALLS_DONE) !== calls.length > 0)
-    throw new FrameFailure();
   // Declared usage is the provider's or nothing: a completion without it is not served.
   // So is a completion with neither visible text nor calls: its budget went to hidden reasoning.
   if (!usage || (!text && !reasoning && !calls.length))
@@ -300,11 +303,15 @@ function resultOf(
   return {
     text,
     ...(reasoning ? { reasoning } : {}),
-    finishReason: finish,
-    ...(calls.length
-      ? { toolCalls: finishedToolCalls(calls, input.tools) }
-      : {}),
-    usage: usageOf(usage, started),
+    ...endedToolAnswer({
+      finish,
+      text,
+      reasoning,
+      calls,
+      tools: input.tools,
+      usage: usageOf(usage, started),
+      maxTokens: input.maxTokens,
+    }),
   };
 }
 

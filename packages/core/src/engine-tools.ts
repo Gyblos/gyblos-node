@@ -2,13 +2,20 @@
 // offered tool, has an id and a JSON object for its arguments. A malformed call is a frame failure, so
 // provider text never reaches an error.
 import {
+  ENGINE_DONE_REASONS,
+  type EngineDoneReason,
+} from '@gyblos/protocol/constants';
+import {
   jsonObjectText,
+  TOOL_CALLS_DONE,
+  TOOL_LIMITS,
   toolName,
   type ToolCall,
   type ToolDefinition,
 } from '@gyblos/protocol/tools';
 
 import { FrameFailure } from './engine-failures';
+import { estimatedTextTokens } from './text-estimate';
 
 export interface PartialToolCall {
   id: string;
@@ -33,5 +40,61 @@ export function finishedToolCalls(
     });
   } catch {
     throw new FrameFailure();
+  }
+}
+
+interface EndedAnswer<Usage extends { outputTokens: number }> {
+  finish: EngineDoneReason | typeof TOOL_CALLS_DONE;
+  text: string;
+  reasoning?: string;
+  calls: readonly PartialToolCall[];
+  tools: readonly ToolDefinition[] | undefined;
+  usage: Usage;
+  maxTokens: number;
+}
+
+function deliveredTokens({
+  text,
+  reasoning = '',
+  calls,
+  usage,
+}: EndedAnswer<{ outputTokens: number }>) {
+  const delivered = text.length + reasoning.length;
+  const withheld = calls.reduce(
+    (sum, call) => sum + call.name.length + call.arguments.length,
+    0,
+  );
+  const share = delivered / Math.max(1, delivered + withheld);
+  const counted = Math.round(usage.outputTokens * share);
+  return Math.max(1, Math.min(counted, estimatedTextTokens(reasoning, text)));
+}
+
+const oversized = (call: PartialToolCall) =>
+  new TextEncoder().encode(call.arguments).length > TOOL_LIMITS.jsonBytes;
+
+export function endedToolAnswer<Usage extends { outputTokens: number }>(
+  answer: EndedAnswer<Usage>,
+) {
+  const { finish, calls, tools, usage, maxTokens } = answer;
+  if (!calls.length) {
+    if (finish === TOOL_CALLS_DONE) throw new FrameFailure();
+    return { finishReason: finish, usage };
+  }
+  const cut = () => ({
+    finishReason: ENGINE_DONE_REASONS.LENGTH,
+    usage: { ...usage, outputTokens: deliveredTokens(answer) },
+  });
+  if (finish === ENGINE_DONE_REASONS.LENGTH) return cut();
+  if (finish !== TOOL_CALLS_DONE) throw new FrameFailure();
+  if (calls.some(oversized)) return cut();
+  try {
+    return {
+      finishReason: finish,
+      toolCalls: finishedToolCalls(calls, tools),
+      usage,
+    };
+  } catch (error) {
+    if (usage.outputTokens >= maxTokens) return cut();
+    throw error;
   }
 }

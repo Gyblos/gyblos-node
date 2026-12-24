@@ -1,6 +1,6 @@
 // Enforces one outstanding checkpoint; independent metering and durable approval remain required ports.
 import { batchError, batchFail } from './batch-channel-validation';
-import { BATCH_CHANNEL } from './batch/constants';
+import { answerBudgetBytes, BATCH_CHANNEL } from './batch/constants';
 import { canonicalJson } from './canonical';
 import { CONTROL_LIMITS, FREE_EXECUTION } from './constants';
 import { controlAtomic, controlInteger } from './control-validation';
@@ -69,7 +69,10 @@ function budget(state: Transcript, value: unknown) {
   state.wireBytes +=
     new TextEncoder().encode(canonicalJson(value)).length +
     CONTROL_LIMITS.prefixBytes;
-  if (state.wireBytes > SESSION_BLOCKS.frameBytes)
+  if (
+    state.wireBytes >
+    answerBudgetBytes(SESSION_BLOCKS.frameBytes, state.maxTokens)
+  )
     return batchFail(SESSION_CODES.LIMIT);
 }
 function checked(

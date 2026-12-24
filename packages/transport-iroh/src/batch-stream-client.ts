@@ -1,7 +1,9 @@
 // Reads session execution events under per-stage and absolute deadlines; EOF precedes any approval.
 import { TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import {
+  answerBudgetBytes,
   BATCH_CHANNEL,
+  BATCH_METHODS,
   batchFail,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
@@ -18,13 +20,20 @@ import type { ControlStream } from './control-io';
 
 export async function readBatchStreamResponse(
   stream: ControlStream,
-  request: BatchChannelRequest,
+  request: Extract<
+    BatchChannelRequest,
+    { method: typeof BATCH_METHODS.EXECUTE }
+  >,
   check: () => void,
   stage: <T>(operation: Promise<T>, milliseconds: number) => Promise<T>,
   onDelta: (text: string) => Promise<void>,
   progress: () => void,
 ) {
   const verifier = await createBatchStreamVerifier(request);
+  const maximum = answerBudgetBytes(
+    BATCH_CHANNEL.responseBytes,
+    request.params.input.maxTokens,
+  );
   let bytes = 0;
   for (;;) {
     check();
@@ -48,7 +57,7 @@ export async function readBatchStreamResponse(
     check();
     const length = new DataView(prefix.buffer).getUint32(0);
     bytes += prefix.length + length;
-    if (!length || bytes > BATCH_CHANNEL.responseBytes)
+    if (!length || length > BATCH_CHANNEL.responseBytes || bytes > maximum)
       return batchFail(SESSION_CODES.LIMIT);
     const frame = new Uint8Array(prefix.length + length);
     frame.set(prefix);

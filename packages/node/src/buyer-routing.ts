@@ -39,6 +39,7 @@ import {
   deferLocal,
   fallback,
   idle,
+  leaveGranted,
   limitRefusals,
   occupied,
   onlyUnresolved,
@@ -120,6 +121,7 @@ async function select<T>(
     const current = request.wait?.signal ?? signal;
     current.throwIfAborted();
     const pinned = request.pinnedNodeId;
+    leaveGranted(state, request, pinned);
     if (pinned && occupied(state, request, pinned)) {
       if (state.options.policy.onBusy === BUYER_BUSY_POLICIES.WAIT) {
         if (!(await waitForSeller(state, request, pinned, signal))) continue;

@@ -1,0 +1,12 @@
+{
+  "name": "@gyblos/lab-coding-agents",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pinned coding agents for tests/lab/cli-e2e-coding-agents-*.test.ts",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.357",
+    "@earendil-works/pi-coding-agent": "1.11.0",
+    "@openai/codex": "0.180.0",
+    "@opencode/cli": "2.6.7"
+  }
+}

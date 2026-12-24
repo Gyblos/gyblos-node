@@ -28,13 +28,15 @@ void test('paid conversations use session v4 with separate request and reply dom
 void test('conversation message, content and output bounds are independent of the free profile', async (t) => {
   const f = await batchConversation();
   t.after(f.close);
-  const quote = await f.quote(1, { maxTokens: 4097 });
+  const quote = await f.quote(1, {
+    maxTokens: BATCH_CHANNEL.maxOutputTokens + 1,
+  });
   const channel = '11111111111111111111111111111111';
   assert.throws(
     () =>
       buildBatchExecutionRequest(channel, quote, {
         ...CONVERSATION_INPUT,
-        maxTokens: 4097,
+        maxTokens: BATCH_CHANNEL.maxOutputTokens + 1,
       }),
     { code: PAID_EXECUTION_CODES.LIMIT },
   );

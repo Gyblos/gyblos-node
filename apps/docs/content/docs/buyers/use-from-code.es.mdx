@@ -139,13 +139,20 @@ error estándar de "contexto demasiado largo" y compacta la conversación en vez
 En Claude Code, `/model` cambia entre los modelos de Gyblos. Los agentes que envían muchas herramientas e instrucciones largas, como Claude
 Code, necesitan un vendedor que sirva un modelo más grande.
 
-Con un canal de pago, cada solicitud admite hasta 256 KiB de conversación y herramientas y permite pedir hasta 4.096 tokens de salida. La entrada y la respuesta reservada deben caber en el contexto del modelo del vendedor y en el límite de gasto firmado.
+Con un canal de pago, cada solicitud admite hasta 256 KiB de conversación y herramientas y permite pedir hasta 32.768 tokens de salida. La entrada y la respuesta reservada deben caber en el contexto del modelo del vendedor y en el límite de gasto firmado; una respuesta más larga se acorta para que quepa antes de rechazar la solicitud. Los vendedores con una versión anterior responden con hasta 4.096 tokens.
 
 `GET /v1/models` informa el `max_output_tokens` de cada modelo según la vía que lo atiende. Cuando solo
-vendedores de pago ofrecen el modelo, es el límite de respuesta del comprador acotado a 4.096, el límite del
-canal de pago. Cuando un vendedor gratuito puede atenderlo, o el comprador no conoce el catálogo de ningún
-vendedor para ese modelo, es el límite de respuesta del comprador; si en cambio responde un vendedor de pago, la respuesta
-se corta en ese límite o en 4.096, el que sea menor. `context_length` aparece
+vendedores de pago ofrecen el modelo y el límite de respuesta del comprador es el predeterminado, 4.096, es un
+cuarto del contexto del modelo, con un mínimo de 4.096 y un máximo de 32.768. Cuando un vendedor gratuito puede atenderlo, o el comprador no conoce el catálogo de ningún
+vendedor para ese modelo, es el límite de respuesta del comprador; si en cambio responde un vendedor de pago, tu
+solicitud puede pedir hasta 32.768. Un límite de respuesta distinto del predeterminado también rige para las
+respuestas de pago, y tu límite de gasto por respuesta rige siempre.
+
+Una llamada a herramienta que no cabe en el límite de respuesta termina como respuesta cortada por largo
+(`length`, `max_tokens` o `max_output_tokens`, según el formato). Pagas la conversación y el texto que
+recibiste, no la parte de la llamada que nunca llegó.
+
+`context_length` aparece
 solo cuando el comprador conoce los catálogos de sus vendedores; sin él, la app usa el valor de reserva de
 8.192 tokens descrito arriba.
 
@@ -247,8 +254,8 @@ console.log(message.content[0].text);
 | Imágenes, salida estructurada, varias respuestas por solicitud            | No: se rechazan con un error 400                             |
 
 Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minuto** y una respuesta tiene
-como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768; una respuesta por canal de pago
-nunca supera 4.096. Una respuesta más larga se corta en el límite con finish reason `length`.
+como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768, y una respuesta por canal de pago
+también. Una respuesta más larga se corta en el límite con finish reason `length`.
 
 La API Responses rechaza `parallel_tool_calls: false`, el muestreo distinto del predeterminado y el
 razonamiento no neutro antes de contactar a un vendedor, porque la solicitud firmada no puede llevar esas
@@ -345,6 +352,13 @@ Con una clave de API, el reenvío automático tras un corte de conexión o al ag
 Una conexión cortada puede no entregar ninguna cabecera de respuesta, así que desactiva los reintentos
 HTTP y de stream en tu herramienta. Si reenvías una solicitud tú mismo, empieza una nueva selección de
 vendedor.
+
+Algunas herramientas cortan una conexión que pasa 300 segundos en silencio. Cuando una solicitud de Chat
+Completions o Messages con streaming lleva 240 segundos en silencio, el comprador envía un comentario de
+stream vacío (`:`), y otro tras cada 240 segundos más. No tiene contenido y no cambia lo que pagas ni
+cuánto puede durar la solicitud. Después del primer comentario el estado HTTP ya es 200, así que un error
+posterior llega dentro del stream con menos detalle: por ejemplo, sin los campos `gyblos_never_sent` y
+`gyblos_uncharged`. La Responses API no lo envía, porque Codex espera más tiempo sin él.
 
 Algunos vendedores usan hardware lento. Cada vendedor mide qué tan rápido lee los prompts, y tu comprador
 le dice a cada vendedor que consulta el tamaño aproximado de la solicitud antes de elegir: solo el tamaño,
