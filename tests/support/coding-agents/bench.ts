@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { createServer } from 'node:net';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { ROUTES } from '@gyblos/config';
@@ -24,7 +22,13 @@ import { cliE2eUntil } from '../cli-e2e-wait';
 import { FAKE_OPENAI_MODEL } from '../fake-openai';
 import { taskFinished, taskOf, taskPrompt, type EngineCall } from './engine';
 import { agentGateway, type GatewayRequest } from './gateway';
-import { LOOPBACK_PATH, onlyLoopback } from './loopback';
+import { withFreshLogins } from './logins';
+import {
+  freePort,
+  LOOPBACK_PATH,
+  onlyLoopback,
+  withOwnServer,
+} from './loopback';
 import {
   AGENT_KEY_ENV,
   agentBinary,
@@ -52,23 +56,8 @@ const GENERATES: readonly string[] = [
   '/v1/responses',
 ];
 
-const WITH_OWN_SERVER = [
-  '"$1" serve --hostname 127.0.0.1 --port "$0" >/dev/null 2>&1 &',
-  'until curl -s -o /dev/null "http://127.0.0.1:$0"',
-  'do kill -0 $! || exit 1; sleep 0.2; done',
-  'exec "$@"',
-].join('\n');
 const ENGINE_TOKEN_ENV = 'LAB_ENGINE_TOKEN';
 
-async function freePort() {
-  const server = createServer().listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const address = server.address();
-  assert.ok(address && typeof address === 'object');
-  server.close();
-  await once(server, 'close');
-  return address.port;
-}
 export const STEP_LOG = 'log.txt';
 export function stepsLogged(cwd: string): string[] {
   try {
@@ -189,6 +178,8 @@ export async function agentBench<Engine extends AgentEngine>(
     closing.push(gateway.close);
     const prepared = join(folder, 'home');
     await mkdir(prepared);
+    for (const file of ['.zprofile', '.profile'])
+      await writeFile(join(prepared, file), `export PATH="${LOOPBACK_PATH}"\n`);
     await agent.prepare?.(prepared);
     const settings = await cliE2eUntil(
       async () => {
@@ -237,42 +228,40 @@ export async function agentBench<Engine extends AgentEngine>(
         agentBinary(agent),
         ...agent.args((options.prompt ?? taskPrompt)(task), model.id, port),
       ];
+      const ports = port === undefined ? [gateway.port] : [gateway.port, port];
       const served =
-        port === undefined
-          ? program
-          : ['/bin/sh', '-c', WITH_OWN_SERVER, String(port), ...program];
-      const outcome = await onlyLoopback(
-        shell
-          ? ['/bin/sh', '-c', '. "$0" && exec "$@"', shell, ...program]
-          : served,
-        {
-          cwd,
-          gateway,
-          timeoutMs,
-          ...(signal && { signal }),
-          ...(options.profile && {
-            profile: options.profile(
-              folder,
-              port === undefined ? [gateway.port] : [gateway.port, port],
-            ),
-          }),
-          env: {
-            HOME: home,
-            PATH: LOOPBACK_PATH,
-            SHELL: '/bin/sh',
-            TERM: 'dumb',
-            TMPDIR: folder,
-            TMPPREFIX: join(folder, 'zsh'),
-            CLAUDE_CODE_TMPDIR: folder,
-            npm_config_update_notifier: 'false',
-            ...(port !== undefined && { OPENCODE_PASSWORD: randomUUID() }),
-            HTTP_PROXY: gateway.origin,
-            HTTPS_PROXY: gateway.origin,
-            NO_PROXY: '127.0.0.1,localhost',
-            [AGENT_KEY_ENV]: key.secret,
-            ...agent.env,
+        port === undefined ? program : withOwnServer(program, port);
+      const outcome = await withFreshLogins(host, () =>
+        onlyLoopback(
+          shell
+            ? ['/bin/sh', '-c', '. "$0" && exec "$@"', shell, ...program]
+            : served,
+          {
+            cwd,
+            gateway,
+            timeoutMs,
+            ...(signal && { signal }),
+            ...(options.profile && {
+              profile: options.profile(folder, ports),
+            }),
+            env: {
+              HOME: home,
+              PATH: LOOPBACK_PATH,
+              SHELL: '/bin/sh',
+              TERM: 'dumb',
+              TMPDIR: folder,
+              TMPPREFIX: join(folder, 'zsh'),
+              CLAUDE_CODE_TMPDIR: folder,
+              npm_config_update_notifier: 'false',
+              ...(port !== undefined && { OPENCODE_PASSWORD: randomUUID() }),
+              HTTP_PROXY: gateway.origin,
+              HTTPS_PROXY: gateway.origin,
+              NO_PROXY: '127.0.0.1,localhost',
+              [AGENT_KEY_ENV]: key.secret,
+              ...agent.env,
+            },
           },
-        },
+        ),
       );
       return {
         ...outcome,

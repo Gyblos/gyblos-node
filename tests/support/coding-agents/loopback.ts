@@ -1,5 +1,7 @@
+import assert from 'node:assert/strict';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
+import { createServer } from 'node:net';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,6 +14,29 @@ const PROFILE =
 const NAMESPACE =
   'ip link set lo up && uid="$1" && gid="$2" && shift 2 && exec setpriv --reuid "$uid" --regid "$gid" --clear-groups --no-new-privs "$@"';
 const OUTPUT_CHARACTERS = 4_194_304;
+
+const WITH_OWN_SERVER = [
+  '"$1" serve --hostname 127.0.0.1 --port "$0" >/dev/null 2>&1 &',
+  'until curl -s -o /dev/null "http://127.0.0.1:$0"',
+  'do kill -0 $! || exit 1; sleep 0.2; done',
+  'exec "$@"',
+].join('\n');
+export const withOwnServer = (program: readonly string[], port: number) => [
+  '/bin/sh',
+  '-c',
+  WITH_OWN_SERVER,
+  String(port),
+  ...program,
+];
+export async function freePort() {
+  const server = createServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  server.close();
+  await once(server, 'close');
+  return address.port;
+}
 
 export const LOOPBACK_PATH = `${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`;
 
