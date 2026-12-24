@@ -134,7 +134,6 @@ void test('starting the buyer does not probe an opening whose request is still h
   const rig = await unsentRig(t, false);
   const seller = rig.rig.terms.sellerNodeId;
   const deposit = await landedDeposit(rig);
-  await rig.held.dispose();
   const answer = failedDepositAnswers(deposit, RENT_FAILURE);
   t.mock.method(
     globalThis,
@@ -151,6 +150,10 @@ void test('starting the buyer does not probe an opening whose request is still h
     1_500,
   );
   assert.equal(released, false);
+  assert.equal(
+    (await openingState(rig.rig.root, seller))?.requestId,
+    REQUEST_ID,
+  );
 });
 
 void test('a stalled RPC does not delay the buyer start', async (t) => {
