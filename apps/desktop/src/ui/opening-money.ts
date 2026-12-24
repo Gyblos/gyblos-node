@@ -88,7 +88,10 @@ function explain({ base, due, done }: State, reading: Reading): Known {
     reading,
     stories: told.length
       ? distinct(told)
-      : parts(new Set(due.keys())).filter(waits),
+      : parts(new Set(due.keys())).filter(
+          (part) =>
+            waits(part) && amountOf(due, part, DEPOSIT) <= reading.atomic,
+        ),
   };
 }
 
