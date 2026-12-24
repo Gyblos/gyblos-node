@@ -29,6 +29,7 @@
     "./promo-notice": "./src/promo-notice.ts",
     "./pinned-selection": "./src/pinned-selection.ts",
     "./session-errors": "./src/session-errors.ts",
+    "./shared-listing": "./src/shared-listing.ts",
     "./welcome-execution": "./src/welcome-execution.ts",
     "./session-free": "./src/session-free.ts",
     "./session-manager": "./src/session-manager.ts",

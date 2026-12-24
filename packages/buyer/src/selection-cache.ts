@@ -11,6 +11,7 @@ import {
 } from './selection-backoff';
 import type { StaticControlSeller } from './selection-config';
 import { BUYER_SELECTION_REFRESH } from './selection-refresh-constants';
+import { createSharedListings, type SharedListings } from './shared-listing';
 
 export interface SnapshotCache {
   // The seller's verified snapshot and its signed catalog, while both records stay current for at least
@@ -116,7 +117,11 @@ export function createSnapshotCache(): SnapshotCache {
 // not remembered: a revoked seller is refused on the very next request.
 const REMEMBERED = new WeakMap<
   object,
-  { snapshots: SnapshotCache; backoff: SellerBackoffMemory }
+  {
+    snapshots: SnapshotCache;
+    backoff: SellerBackoffMemory;
+    listings: SharedListings;
+  }
 >();
 export function rememberedFor(owner: object) {
   let remembered = REMEMBERED.get(owner);
@@ -126,6 +131,7 @@ export function rememberedFor(owner: object) {
       (remembered = {
         snapshots: createSnapshotCache(),
         backoff: createSellerBackoff(),
+        listings: createSharedListings(),
       }),
     );
   return remembered;

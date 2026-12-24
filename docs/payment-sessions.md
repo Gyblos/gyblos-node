@@ -1113,15 +1113,17 @@ Rerouting rules:
   pinned seller can't fall back, the request waits for that seller until its own
   cancellation or deadline instead of failing. The same applies when the seller
   answers busy at the price query or before anything is sent, because it serves
-  other buyers or its expired channel is being returned. If no other seller that
-  may answer is free, the request asks again, whether or not it names a seller:
-  after 250 ms at first, then after pauses that grow to 2 seconds, each a little
-  shorter at random. It stops when a seller can answer, when it is cancelled, or
-  20 seconds before its 180-second deadline, the time kept for the answer. While
-  it waits, nothing is sent and no channel opens. The terminal chat says once
-  per question that the seller is busy. `reject` ends at once. `wait` waits
-  `queue_wait_ms` for a price and, if the selected seller is still busy, up to
-  `queue_wait_ms` more in its queue, so almost twice that value in total.
+  other buyers or its expired channel is being returned. When this buyer's own
+  request ends, the seller goes to the request that has waited for it the
+  longest. If no other seller that may answer is free, the request asks again,
+  whether or not it names a seller: after 250 ms at first, then after pauses
+  that grow to 2 seconds, each a little shorter at random. It stops when a
+  seller can answer, when it is cancelled, or 20 seconds before its 180-second
+  deadline, the time kept for the answer. While it waits, nothing is sent and no
+  channel opens. The terminal chat says once per question that the seller is
+  busy. `reject` ends at once. `wait` waits `queue_wait_ms` for a price and, if
+  the selected seller is still busy, up to `queue_wait_ms` more in its queue, so
+  almost twice that value in total.
 - A seller that needs a deposit the wallet can't cover is no alternative to a
   busy seller that already holds the buyer's channel: the request waits for the
   busy one.
