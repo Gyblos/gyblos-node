@@ -61,9 +61,9 @@ siguientes pasos: inicia el comprador con `gyblos buyer start`, crea una clave d
 `gyblos buyer keys create`, y conecta tu herramienta con `gyblos buyer agent`.
 
 ```sh
-gyblos buyer quickstart --dry-run    # solo muestra info
-gyblos buyer quickstart --free-only  # omite la verificación de saldo, solo modelos gratuitos
-gyblos buyer quickstart --json       # salida legible por máquina
+gyblos buyer quickstart --dry-run    # show info only
+gyblos buyer quickstart --free-only  # skip the balance check, use free models only
+gyblos buyer quickstart --json       # machine-readable output
 ```
 
 ## Dirección de la billetera [#wallet-address]
@@ -332,15 +332,15 @@ pagadas no usan SOL de tu billetera: el vendedor paga las comisiones de Solana p
 ## Gestiona claves de API desde la CLI [#keys]
 
 ```sh
-gyblos buyer keys create <nombre> [--limit <usdc>] [--port <puerto>] [--json]
-gyblos buyer keys list [--port <puerto>] [--json]
-gyblos buyer keys revoke <id> [--port <puerto>] [--json]
+gyblos buyer keys create <name> [--limit <usdc>] [--port <port>] [--json]
+gyblos buyer keys list [--port <port>] [--json]
+gyblos buyer keys revoke <id> [--port <port>] [--json]
 ```
 
 Estos comandos hablan con el endpoint HTTP de un comprador en ejecución (puerto 4031 por defecto, se puede
 cambiar con `--port`). Necesitan que el comprador esté corriendo — inícialo primero con `gyblos buyer start`.
 
-- **`keys create <nombre>`** crea una clave de API delegada con límite de gasto opcional en USDC (por defecto `0`
+- **`keys create <name>`** crea una clave de API delegada con límite de gasto opcional en USDC (por defecto `0`
   = solo modelos gratuitos). La clave completa se muestra una vez — guárdala ahora, no se puede mostrar de nuevo.
 - **`keys list`** lista cada clave con su nombre, límite de gasto, monto gastado y estado (activa o revocada).
 - **`keys revoke <id>`** revoca una clave. Las claves revocadas dejan de funcionar inmediatamente.
