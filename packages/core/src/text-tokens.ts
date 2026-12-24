@@ -2,7 +2,7 @@ import { DECLARED_ESTIMATE, TEXT_TOKENS } from './constants';
 import { WORD_PIECES } from './word-pieces';
 
 const PART =
-  /(?<blanks> +|\t+|\n+)|(?<word>[A-Z]?[a-z]+|[А-ЯЁ]?[а-яё]+|[A-Z]+|[А-ЯЁ]+)|(?<han>[一-鿿]+)|(?<kana>[ぁ-ヿ])|(?<accented>[à-ÿ])|(?<other>[Ͱ-Ͽ֐-ۿऀ-૿஀-ൿ฀-๿Ḁ-ỿ가-힣])|[^]/gu;
+  /(?<blanks> +|\t+|\n+)|(?<word>[A-Z]?[a-z]+|[А-ЯЁ]?[а-яё]+|[A-Z]+|[А-ЯЁ]+)|(?<han>[一-鿿]+)|(?<kana>[ぁ-ヿ])|(?<accented>[à-ÿ])|(?<digit>(?=[؀-๿])\p{Nd})|(?<other>[Ͱ-Ͽ֐-ۿऀ-૿஀-ൿ฀-๿Ḁ-ỿ가-힣])|[^]/gu;
 const ARABIC = /[\u0600-ۿ]/;
 const HEBREW = /[֐-׿]/;
 const DEVANAGARI = /[ऀ-ॿ]/;
@@ -88,7 +88,7 @@ function partTokens({ 0: part, groups = {}, index, input }: RegExpExecArray) {
 }
 
 function countPart(part: RegExpExecArray) {
-  const { word, other, kana, accented } = part.groups ?? {};
+  const { word, digit, other, kana, accented } = part.groups ?? {};
   const before = part.input[part.index - 1] ?? '';
   if (word) return wordTokens(word, before);
   if (kana || accented) {
@@ -98,14 +98,25 @@ function countPart(part: RegExpExecArray) {
       ceiling: apart + TEXT_TOKENS.rareLetterTokens,
     };
   }
+  if (digit)
+    return { credible: TEXT_TOKENS.otherDigitTokens, ceiling: bytes(digit) };
   if (other)
     return { credible: otherLetterTokens(other), ceiling: bytes(other) };
   const tokens = partTokens(part);
   return { credible: tokens, ceiling: tokens };
 }
 
+function composedText(text: string) {
+  let composed = '';
+  for (let at = 0; at < text.length; at += TEXT_TOKENS.composedLetters)
+    composed += text
+      .slice(at, at + TEXT_TOKENS.composedLetters)
+      .normalize('NFC');
+  return composed;
+}
+
 export function textTokenBounds(received: string) {
-  const composed = received.normalize('NFC');
+  const composed = composedText(received);
   const text = bytes(composed) > bytes(received) ? composed : received;
   const size = bytes(text);
   const counted = { credible: 0, ceiling: 0 };
