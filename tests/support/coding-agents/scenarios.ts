@@ -65,9 +65,13 @@ export function codingAgentScenario(scenario: AgentScenario) {
             [],
             shown(),
           );
+          const pause = Math.max(
+            measured.pauseMs.max,
+            measured.toolBetweenStepsMs.max,
+          );
           assert.ok(
-            measured.pauseMs.max < AGENT_BENCH.pauseMs,
-            `A pause of ${measured.pauseMs.max} ms between two steps\n${shown()}`,
+            pause < AGENT_BENCH.pauseMs,
+            `A pause of ${pause} ms between two steps\n${shown()}`,
           );
           assert.deepEqual(measured.outside, [], 'Requests outside loopback');
           t.diagnostic(`charged ${await bench.money()} atomic USDC`);
