@@ -7,6 +7,7 @@ import {
   createSellerBatchSession,
   type SellerBatchSessionOptions,
 } from '@gyblos/node/batch-seller';
+import type { OverbilledKind } from '@gyblos/node/constants';
 import { recountedMeter } from '@gyblos/node/free-meter';
 import type { BuyerReceiptEvidence } from '@gyblos/node/receipts';
 import { createSellerStops } from '@gyblos/node/stopped-generation';
@@ -77,7 +78,7 @@ export async function blockProduct(
     blockTargetTokens?: number;
     depositAtomic?: string;
     onUndelivered?: (nodeId: string) => void;
-    onOverbilled?: (nodeId: string) => void;
+    onOverbilled?: (nodeId: string, kind: OverbilledKind) => void;
     stopping?: (requestId: string) => BuyerStopping | undefined;
     olderSeller?: boolean;
   } = {},
