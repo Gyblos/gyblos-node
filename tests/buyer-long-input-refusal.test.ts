@@ -100,15 +100,15 @@ void test('the announced context is what welcome credit carries while it pays', 
   }
 });
 
-void test('text far past the context of its model is refused without counting it', () => {
+void test('text far past the context of its model is refused without counting it', async () => {
   const { quote } = batchExecution;
   let counted = 0;
   const meter = { chat: () => ++counted, output: () => 0 };
   const most = quote.offer.model.contextTokens * 8;
-  recountSessionInput(quote, asking('x'.repeat(most)), meter);
+  await recountSessionInput(quote, asking('x'.repeat(most)), meter);
   assert.equal(counted, 1);
-  assert.throws(
-    () => recountSessionInput(quote, asking('x'.repeat(most + 1)), meter),
+  await assert.rejects(
+    recountSessionInput(quote, asking('x'.repeat(most + 1)), meter),
     { code: PAID_EXECUTION_CODES.LIMIT },
   );
   assert.equal(counted, 1);

@@ -137,7 +137,7 @@ void test('paid agent content and reserved output fit both the wire and the quot
     );
   const longest = 32768;
   const room = contextTokens - longest;
-  assert.equal(recount(1048576, room, longest).inputTokens, room);
-  assert.throws(() => recount(1048577, room, longest));
-  assert.throws(() => recount(262144, room + 1, longest));
+  assert.equal((await recount(1048576, room, longest)).inputTokens, room);
+  await assert.rejects(recount(1048577, room, longest));
+  await assert.rejects(recount(262144, room + 1, longest));
 });

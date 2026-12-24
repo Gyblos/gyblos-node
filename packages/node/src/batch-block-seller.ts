@@ -206,7 +206,7 @@ export async function createSellerBlockPlan(
     requestDigest: await sessionBlockRequestDigest(request),
     maxAtomic: request.quote.offer.maxAtomic,
   };
-  const { inputTokens } = recountSessionInput(
+  const { inputTokens } = await recountSessionInput(
     request.quote,
     request.input,
     live.meter,

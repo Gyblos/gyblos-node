@@ -43,7 +43,7 @@ function affordableTokens(offer: AnswerOffer, inputTokens: number) {
   return budget > 0n ? Number(budget / output) : 0;
 }
 
-export function fittedSessionAnswer(
+export async function fittedSessionAnswer(
   offer: AnswerOffer,
   input: Conversation & { maxTokens: number },
   recounted?: number,
@@ -58,7 +58,7 @@ export function fittedSessionAnswer(
   const long = Math.min(
     asked,
     context - dense,
-    affordableTokens(offer, recounted ?? reservedInputTokens(input)),
+    affordableTokens(offer, recounted ?? (await reservedInputTokens(input))),
   );
   if (long >= standard) return long;
   const room = Math.min(standard, context - inputTokens);
@@ -75,7 +75,7 @@ export class SessionContextOverflow extends BatchChannelError {
 
 export class ShortenedAnswer extends SessionContextOverflow {}
 
-export function recountSessionInput(
+export async function recountSessionInput(
   quote: SignedOfferV2,
   data: FreeExecutionBuildInput,
   meter: Pick<ChatTokenizer, 'chat' | 'output'> & {
@@ -96,7 +96,7 @@ export function recountSessionInput(
   try {
     if (mode === CONTROL_METERING_MODES.DECLARED) {
       inputTokens = declaredEstimate(input);
-      paidTokens = leastPaidInputTokens(input);
+      paidTokens = await leastPaidInputTokens(input);
     } else {
       if (
         inferenceNeedsTools(input) &&

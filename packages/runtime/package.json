@@ -16,6 +16,7 @@
     "./private-log-file": "./src/private-log-file.ts",
     "./process": "./src/process.ts",
     "./request-timing": "./src/request-timing.ts",
+    "./turns": "./src/turns.ts",
     "./private-file": "./src/private-file.ts",
     "./private-mode": "./src/private-mode.ts",
     "./windows-acl": "./src/windows-acl.ts",

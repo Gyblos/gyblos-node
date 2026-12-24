@@ -48,6 +48,10 @@ request so that sellers of earlier releases keep working.
   higher, so a person with a low limit for each answer can keep asking about
   code and prose. A buyer of this version makes the same check before opening a
   channel.
+- **Counting in turns.** Counting 1 MiB takes between 0.2 and 0.8 seconds on a
+  laptop and longer on a small server. Both sides count in short steps and let
+  other work run every 10 milliseconds, also inside one very long word, so a
+  long question does not hold up the others. The totals do not change.
 
 ## Alternatives
 

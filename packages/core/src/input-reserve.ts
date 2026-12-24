@@ -4,9 +4,10 @@ import {
   type ToolChatMessage,
   type ToolDefinition,
 } from '@gyblos/protocol/tools';
+import { inTurns } from '@gyblos/runtime/turns';
 
 import { DECLARED_ESTIMATE, INPUT_RESERVE } from './constants';
-import { textTokenBounds } from './text-tokens';
+import { textTokenSteps, type textTokenBounds } from './text-tokens';
 
 type Conversation = {
   messages: readonly ToolChatMessage[];
@@ -24,11 +25,11 @@ function* textsOf({ messages, tools = [] }: Conversation) {
     yield [tool.name, tool.description ?? '', tool.parameters];
 }
 
-function countedTokens(input: Conversation, bound: Bound) {
+function* countedTokens(input: Conversation, bound: Bound) {
   let tokens = 0;
   for (const texts of textsOf(input)) {
     tokens += INPUT_RESERVE.messageTokens;
-    for (const text of texts) tokens += textTokenBounds(text)[bound];
+    for (const text of texts) tokens += (yield* textTokenSteps(text))[bound];
   }
   return tokens;
 }
@@ -36,21 +37,25 @@ function countedTokens(input: Conversation, bound: Bound) {
 const typicalTokens = (input: Conversation) =>
   Math.ceil(conversationBytes(input) / DECLARED_ESTIMATE.bytesPerToken);
 
-export function reservedInputTokens(input: Conversation) {
+export async function reservedInputTokens(input: Conversation) {
   return Math.min(
     conversationBytes(input) +
       DECLARED_ESTIMATE.templateTokens * input.messages.length,
-    Math.max(typicalTokens(input), countedTokens(input, 'ceiling')),
+    Math.max(
+      typicalTokens(input),
+      await inTurns(countedTokens(input, 'ceiling')),
+    ),
   );
 }
 
-export function leastPaidInputTokens(input: Conversation) {
+export async function leastPaidInputTokens(input: Conversation) {
   return requiresLongInput(input)
     ? reservedInputTokens(input)
     : Math.max(
         typicalTokens(input),
         Math.ceil(
-          countedTokens(input, 'credible') * INPUT_RESERVE.shortQuestionShare,
+          (await inTurns(countedTokens(input, 'credible'))) *
+            INPUT_RESERVE.shortQuestionShare,
         ),
       );
 }

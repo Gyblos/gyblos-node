@@ -46,6 +46,7 @@ export const TEXT_TOKENS = {
   otherTokens: 1.2,
   otherDigitTokens: 2,
   composedLetters: 1024,
+  stepLetters: 1024,
   linesTokens: 1,
   newlinesPerToken: 4,
   blanksPerToken: 16,

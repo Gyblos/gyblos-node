@@ -68,7 +68,10 @@ const meter = { chat: () => 0, output: () => 0 };
 
 void test('a short conversation asks for the whole long answer', async () => {
   const quote = await offerOf();
-  assert.equal(fittedSessionAnswer(quote.offer, conversation(10)), LONGEST);
+  assert.equal(
+    await fittedSessionAnswer(quote.offer, conversation(10)),
+    LONGEST,
+  );
 });
 
 void test('near a full context the answer is shortened, and input plus answer never pass it', async () => {
@@ -83,8 +86,12 @@ void test('near a full context the answer is shortened, and input plus answer ne
         },
       };
       const input = conversation(Math.max(1, bytes));
-      const maxTokens = fittedSessionAnswer(near.offer, input);
-      const counted = recountSessionInput(near, { ...input, maxTokens }, meter);
+      const maxTokens = await fittedSessionAnswer(near.offer, input);
+      const counted = await recountSessionInput(
+        near,
+        { ...input, maxTokens },
+        meter,
+      );
       assert.ok(maxTokens >= 256);
       assert.ok(counted.inputTokens + maxTokens <= contextTokens);
     }
@@ -94,8 +101,8 @@ void test('near a full context the answer is shortened, and input plus answer ne
 void test('a conversation that leaves no room for an answer is still refused', async () => {
   const quote = await offerOf({ contextTokens: 65_700 });
   const input = conversation(262_144);
-  const maxTokens = fittedSessionAnswer(quote.offer, input);
-  assert.throws(() =>
+  const maxTokens = await fittedSessionAnswer(quote.offer, input);
+  await assert.rejects(
     recountSessionInput(quote, { ...input, maxTokens }, meter),
   );
 });
@@ -104,9 +111,9 @@ void test("the person's limit shortens the answer and is never passed", async ()
   for (const maxAtomic of ['7000', '10000', '30000', '47514']) {
     const quote = await offerOf({ maxAtomic });
     const input = conversation(4_000);
-    const maxTokens = fittedSessionAnswer(quote.offer, input);
+    const maxTokens = await fittedSessionAnswer(quote.offer, input);
     assert.ok(maxTokens >= STANDARD && maxTokens < LONGEST);
-    recountSessionInput(quote, { ...input, maxTokens }, meter);
+    await recountSessionInput(quote, { ...input, maxTokens }, meter);
     assert.ok(
       chargeV2({ input: 1_000, output: maxTokens }, PRICES) <=
         BigInt(maxAtomic),
@@ -117,8 +124,8 @@ void test("the person's limit shortens the answer and is never passed", async ()
 void test('a limit too low for the standard answer is refused as before, not shortened below it', async () => {
   const quote = await offerOf({ maxAtomic: '5000' });
   const input = conversation(4_000);
-  assert.equal(fittedSessionAnswer(quote.offer, input), STANDARD);
-  assert.throws(() =>
+  assert.equal(await fittedSessionAnswer(quote.offer, input), STANDARD);
+  await assert.rejects(
     recountSessionInput(quote, { ...input, maxTokens: STANDARD }, meter),
   );
 });

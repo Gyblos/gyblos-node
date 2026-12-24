@@ -120,7 +120,7 @@ void test('a question sets aside the tokens any sample really holds, within its 
 void test('a question never sets aside less than its seller checks for', async () => {
   const quote = await declaredQuote('1000000000');
   for (const text of ['z'.repeat(100_000), 'a b c '.repeat(9000), ' \n']) {
-    const { inputTokens } = recountSessionInput(
+    const { inputTokens } = await recountSessionInput(
       quote,
       { messages: [user(text)], maxTokens: 1 },
       { chat: () => 0 },

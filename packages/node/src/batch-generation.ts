@@ -101,7 +101,7 @@ export async function generateBatch(
   onFragment?: () => Promise<void>,
   stop: BatchStop = {},
 ) {
-  const { input, inputTokens } = recountSessionInput(
+  const { input, inputTokens } = await recountSessionInput(
     request.quote,
     request.input,
     live.meter,

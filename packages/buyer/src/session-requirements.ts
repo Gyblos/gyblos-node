@@ -250,7 +250,7 @@ export function createSessionPreflight(
       quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED
         ? undefined
         : await load();
-    recountSessionInput(quote, input, meter ?? NO_METER);
+    await recountSessionInput(quote, input, meter ?? NO_METER);
     const now = Date.now();
     await verifyBatchQuote(
       quote,

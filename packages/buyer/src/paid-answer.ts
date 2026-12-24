@@ -104,15 +104,15 @@ export function answerFit(
   question?: QuestionBound,
 ): AnswerFit {
   return async (offer) => {
-    const fitted = (count?: number) => ({
+    const fitted = async (count?: number) => ({
       ...input,
-      maxTokens: fittedSessionAnswer(offer, input, count),
+      maxTokens: await fittedSessionAnswer(offer, input, count),
     });
     if (offer.meteringMode !== CONTROL_METERING_MODES.RECOUNTED)
       return fitted();
     const bytes = DECLARED_METER.chat(input.messages, input.tools);
     const whole = Math.min(input.maxTokens, offer.maxTokens);
-    const most = fitted(bytes);
+    const most = await fitted(bytes);
     return most.maxTokens === whole &&
       bytes + whole <= offer.model.contextTokens
       ? most

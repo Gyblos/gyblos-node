@@ -27,7 +27,7 @@ function longestPiece(word: string) {
     ? TEXT_TOKENS.capitalLetters
     : TEXT_TOKENS.pieceLetters;
 }
-function wordTokens(word: string, before: string) {
+function* wordTokens(word: string, before: string) {
   const letters = word.toLowerCase();
   const longest = longestPiece(word);
   const capitals = LATIN_CAPITALS.test(word);
@@ -44,6 +44,7 @@ function wordTokens(word: string, before: string) {
         ? TEXT_TOKENS.capitalTokens
         : TEXT_TOKENS.cyrillicCapitalTokens;
   }
+  let pause: number = TEXT_TOKENS.stepLetters;
   for (let at = 0; at < letters.length;) {
     let end = Math.min(letters.length, at + longest);
     while (end > at + 1 && !WORD_PIECES.has(letters.slice(at, end))) end--;
@@ -53,6 +54,10 @@ function wordTokens(word: string, before: string) {
     ceiling +=
       piece === letters ? tokens : Math.max(tokens, piece.length / joined);
     at = end;
+    if (at >= pause) {
+      pause += TEXT_TOKENS.stepLetters;
+      yield;
+    }
   }
   return { credible, ceiling };
 }
@@ -87,10 +92,12 @@ function partTokens({ 0: part, groups = {}, index, input }: RegExpExecArray) {
   return han ? hanTokens(han, before) : bytes(part);
 }
 
+const letterBefore = ({ input, index }: RegExpExecArray) =>
+  input[index - 1] ?? '';
+
 function countPart(part: RegExpExecArray) {
-  const { word, digit, other, kana, accented } = part.groups ?? {};
-  const before = part.input[part.index - 1] ?? '';
-  if (word) return wordTokens(word, before);
+  const { digit, other, kana, accented } = part.groups ?? {};
+  const before = letterBefore(part);
   if (kana || accented) {
     const apart = BLANK.test(before) ? 1 : 0;
     return {
@@ -106,24 +113,34 @@ function countPart(part: RegExpExecArray) {
   return { credible: tokens, ceiling: tokens };
 }
 
-function composedText(text: string) {
+function* composedText(text: string) {
   let composed = '';
-  for (let at = 0; at < text.length; at += TEXT_TOKENS.composedLetters)
+  for (let at = 0; at < text.length; at += TEXT_TOKENS.composedLetters) {
     composed += text
       .slice(at, at + TEXT_TOKENS.composedLetters)
       .normalize('NFC');
+    yield;
+  }
   return composed;
 }
 
-export function textTokenBounds(received: string) {
-  const composed = composedText(received);
+export function* textTokenSteps(received: string) {
+  const composed = yield* composedText(received);
   const text = bytes(composed) > bytes(received) ? composed : received;
   const size = bytes(text);
   const counted = { credible: 0, ceiling: 0 };
+  let pause: number = TEXT_TOKENS.stepLetters;
   for (const part of text.matchAll(PART)) {
-    const { credible, ceiling } = countPart(part);
+    const word = part.groups?.word;
+    const { credible, ceiling } = word
+      ? yield* wordTokens(word, letterBefore(part))
+      : countPart(part);
     counted.credible += credible;
     counted.ceiling += ceiling;
+    if (part.index >= pause) {
+      pause = part.index + TEXT_TOKENS.stepLetters;
+      yield;
+    }
   }
   const within = (tokens: number) =>
     Math.min(
@@ -134,4 +151,11 @@ export function textTokenBounds(received: string) {
     credible: within(counted.credible),
     ceiling: within(counted.ceiling * (1 + TEXT_TOKENS.ceilingShare)),
   };
+}
+
+export function textTokenBounds(received: string) {
+  const steps = textTokenSteps(received);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
 }
