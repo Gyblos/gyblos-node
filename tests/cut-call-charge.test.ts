@@ -4,7 +4,10 @@ import { test } from 'node:test';
 import { endedToolAnswer } from '@gyblos/core/engine-tools';
 import { textTokenBounds } from '@gyblos/core/text-tokens';
 import { declaredInflated } from '@gyblos/node/declared-usage';
-import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  FREE_CHAT_ROLES,
+} from '@gyblos/protocol/constants';
 
 import answers from './fixtures/dense-answers.json' with { type: 'json' };
 
@@ -13,6 +16,10 @@ const TEXT =
   'I looked at the project and the loader reads its rows from one data file, so the simplest change is to write that file with the values you described. '.repeat(
     6,
   );
+const QUESTION = {
+  messages: [{ role: FREE_CHAT_ROLES.USER, content: 'Write the file.' }],
+  maxTokens: MAX_TOKENS,
+};
 const TEXT_TOKENS = 195;
 const TEXT_MOST = textTokenBounds(TEXT).credible;
 const CALLS = [
@@ -62,7 +69,7 @@ for (const [content, lettersPerToken] of Object.entries(LETTERS_PER_TOKEN))
         usage.outputTokens <= TEXT_MOST,
         `${usage.outputTokens} tokens for a text of about ${TEXT_TOKENS}`,
       );
-      assert.equal(declaredInflated(usage, delivered), false);
+      assert.equal(declaredInflated(QUESTION, usage, delivered), false);
     }
   });
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import test from 'node:test';
 
+import { QUESTION_LINE } from '@gyblos/buyer/question-line';
 import {
   parseBuyerSelectionConfig,
   type BuyerSelectionConfig,
@@ -177,7 +178,10 @@ void test(
     try {
       await started;
       const cancel = new AbortController();
-      const competing = Array.from({ length: 4 }, () => ask(64, cancel.signal));
+      const competing = Array.from(
+        { length: QUESTION_LINE.maxHeldPerKey },
+        () => ask(64, cancel.signal),
+      );
       const done = Promise.allSettled(competing);
       const overflow = await Promise.race(competing);
       assert.equal(overflow.status, 429);
@@ -193,7 +197,7 @@ void test(
       const results = await done;
       assert.equal(
         results.filter((answer) => answer.status === 'rejected').length,
-        3,
+        competing.length - 1,
       );
     } finally {
       host.engine.release();

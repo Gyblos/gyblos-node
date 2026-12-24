@@ -44,6 +44,7 @@ for (const { kind, text, tokens } of answers) {
       for (const [tokenizer, count] of Object.entries(tokens))
         assert.equal(
           declaredInflated(
+            input,
             { inputTokens: 10, outputTokens: count * REPEATS },
             delivered,
           ),
@@ -70,6 +71,7 @@ for (const { kind, text, tokens } of answers) {
       const outputTokens = Math.ceil(Math.max(...counts) * REPEATS * 2.5);
       assert.equal(
         declaredInflated(
+          input,
           { inputTokens: 10, outputTokens },
           { text: text.repeat(REPEATS) },
         ),
@@ -82,7 +84,11 @@ void test('a model stuck in a loop never costs an honest seller a mark', () => {
   const text = 'maybe'.repeat(600);
   for (const delivered of Object.values(shapes(text)))
     assert.equal(
-      declaredInflated({ inputTokens: 10, outputTokens: 1799 }, delivered),
+      declaredInflated(
+        input,
+        { inputTokens: 10, outputTokens: 1799 },
+        delivered,
+      ),
       false,
     );
 });
@@ -115,7 +121,7 @@ for (const learned of answers)
           );
           verifyDeclaredUsage(input, result);
           assert.equal(
-            declaredInflated(result.usage, result),
+            declaredInflated(input, result.usage, result),
             false,
             `${result.usage.outputTokens} for ${written} characters of ${kind}`,
           );
@@ -131,6 +137,7 @@ void test('each tool call has its own allowance', () => {
   }));
   const inflated = (outputTokens: number) =>
     declaredInflated(
+      input,
       { inputTokens: 10, outputTokens },
       { text: '', toolCalls },
     );

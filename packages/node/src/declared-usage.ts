@@ -17,7 +17,7 @@ import {
 } from '@gyblos/protocol/inference';
 import { checkToolCalls } from '@gyblos/protocol/tools';
 
-import { FREE_METERING } from './constants';
+import { DECLARED_INPUT_TEMPLATE, FREE_METERING } from './constants';
 import { DECLARED_METER } from './free-meter';
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -37,6 +37,33 @@ const deliveredParts = ({
 
 function inputCeiling(input: InferenceBuildInput) {
   return DECLARED_METER.chat(input.messages, input.tools);
+}
+
+function credibleInput({ messages, tools = [] }: InferenceBuildInput) {
+  const { conversationTokens, messageTokens, callTokens, toolTokens } =
+    DECLARED_INPUT_TEMPLATE;
+  const calls = messages.flatMap((message) =>
+    'toolCalls' in message ? message.toolCalls : [],
+  );
+  const sent = [
+    ...messages.flatMap((message) => [
+      message.content,
+      ...('toolCallId' in message ? [message.toolCallId] : []),
+    ]),
+    ...calls.flatMap((call) => [call.id, call.name, call.arguments]),
+    ...tools.flatMap((tool) => [
+      tool.name,
+      tool.description ?? '',
+      tool.parameters,
+    ]),
+  ];
+  return (
+    textTokenBounds(sent.join('')).credible +
+    conversationTokens +
+    messageTokens * messages.length +
+    callTokens * calls.length +
+    toolTokens * tools.length
+  );
 }
 
 // The most and fewest tokens an honest count of this request and delivery can reach.
@@ -69,7 +96,10 @@ export function boundDeclaredUsage(
     bounds.output,
   );
   return {
-    inputTokens: Math.max(1, Math.min(result.usage.inputTokens, bounds.input)),
+    inputTokens: Math.max(
+      1,
+      Math.min(result.usage.inputTokens, bounds.input, credibleInput(input)),
+    ),
     outputTokens,
     ...reasoningOf(result.usage, outputTokens),
   };
@@ -134,8 +164,13 @@ function credibleOutput(result: Delivered) {
   );
 }
 
-export const declaredInflated = (usage: InferenceUsage, result: Delivered) =>
-  usage.outputTokens > credibleOutput(result);
+export const declaredInflated = (
+  input: InferenceBuildInput,
+  usage: InferenceUsage,
+  result: Delivered,
+) =>
+  usage.outputTokens > credibleOutput(result) ||
+  usage.inputTokens > credibleInput(input);
 
 export function declaredInputAboveCeiling(
   input: InferenceBuildInput,

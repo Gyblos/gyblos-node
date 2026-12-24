@@ -43,7 +43,11 @@ import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 import { buyerApiKeyErrorView } from './api-key-http';
 import { freeErrorView } from './chat-errors';
 import { FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
-import { AfterFreeDispatch, FreeBuyerError } from './free-chat-error';
+import {
+  AfterFreeDispatch,
+  FreeBuyerError,
+  UnsentAdmissionTimeout,
+} from './free-chat-error';
 import type { ChatErrorView } from './free-http';
 import { UnpricedSellerError } from './listing-record';
 import { provenRefusal, type ChatRequestDispatch } from './model-routes';
@@ -198,6 +202,7 @@ function paidErrorView(
     return freeErrorView(
       new FreeClientError(FREE_EXECUTION_CODES.LIMIT, false),
     );
+  if (error instanceof UnsentAdmissionTimeout) return freeErrorView(error);
   if (error instanceof AfterFreeDispatch) {
     const refused = provenRefusal(dispatch);
     const paid = classifyPaidError(

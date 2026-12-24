@@ -26,7 +26,7 @@ export function noteOverbilled(
     -OVERBILLED_SELLER.answersToStop,
   );
   const stops =
-    kind === OVERBILLED_KINDS.INPUT ||
+    kind === OVERBILLED_KINDS.IMPOSSIBLE ||
     seen.length === OVERBILLED_SELLER.answersToStop;
   sellers.delete(nodeId);
   if (sellers.size >= BATCH_SESSION_DEFAULTS.maxSessions) {

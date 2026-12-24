@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test, type TestContext } from 'node:test';
 
-import { FREE_BUYER } from '@gyblos/buyer/constants';
 import { createLongAnswerRefusals } from '@gyblos/buyer/long-answer';
 import { LONG_ANSWER } from '@gyblos/buyer/long-answer-constants';
 import {
   selectVerifiedBuyerQuote,
   type VerifiedSelectionDependencies,
 } from '@gyblos/buyer/selection';
+import { BUYER_LIMITS } from '@gyblos/config';
 import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { CONTROL_CODES, CONTROL_DOMAINS } from '@gyblos/protocol/constants';
@@ -163,7 +163,7 @@ void test('a long quote reserves no more than the open channel holds, nor less t
 void test('a long quote on a key with a limit leaves a standard answer for each other request at once', async (t) => {
   const shared = await buyerOf(t);
   const standard = BigInt(shared.cost(STANDARD));
-  const others = standard * BigInt(FREE_BUYER.maxHttpRequests - 1);
+  const others = standard * BigInt(BUYER_LIMITS.maxConcurrent - 1);
   const middle = (standard + BigInt(shared.cost(LONGEST))) / 2n;
   for (const [left, maxTokens, maxAtomic] of [
     [others + middle, LONGEST, middle],

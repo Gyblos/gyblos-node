@@ -129,7 +129,7 @@ void test('a seller the buyer stopped paying is never prepared', async (t) => {
   const { quote, calls, state, run } = await preparing(t);
   overbilledPort(state).onOverbilled(
     quote.offer.nodeId,
-    OVERBILLED_KINDS.INPUT,
+    OVERBILLED_KINDS.IMPOSSIBLE,
   );
   await assert.rejects(run(), RetiredSellerChannel);
   assert.deepEqual(calls, []);

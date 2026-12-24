@@ -36,10 +36,12 @@ const inflate = (
 ) => {
   const { onOverbilled } = retiring.overbilledPort(state);
   for (let answer = 0; answer < times; answer += 1)
-    onOverbilled(nodeId, OVERBILLED_KINDS.OUTPUT);
+    onOverbilled(nodeId, OVERBILLED_KINDS.INFLATED);
 };
 const stopPaying = (state: retiring.RetirementState, nodeId: string) =>
-  retiring.overbilledPort(state).onOverbilled(nodeId, OVERBILLED_KINDS.INPUT);
+  retiring
+    .overbilledPort(state)
+    .onOverbilled(nodeId, OVERBILLED_KINDS.IMPOSSIBLE);
 async function refused(
   { state, routed, paid }: Awaited<ReturnType<typeof routing>>,
   nodeId: string,

@@ -247,7 +247,7 @@ void test('a free request waits for the seller busy with its sibling, not for a 
       sellers: [...config.sellers, ...offline.config.sellers],
     }),
   );
-  const admission = freeAdmission(2, 5000);
+  const admission = freeAdmission(2);
   const signal = new AbortController().signal;
   const pick = () => {
     const renewal = listingRenewal(60_000);

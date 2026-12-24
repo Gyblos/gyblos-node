@@ -119,12 +119,12 @@ function verifiedCharge<Remote extends BatchDestination>(
       : verifyInferenceUsage(input, result, context.options.meter);
   } catch {
     if (declared && declaredInputAboveCeiling(input, result))
-      reportOverbilled(context, OVERBILLED_KINDS.INPUT);
+      reportOverbilled(context, OVERBILLED_KINDS.IMPOSSIBLE);
     return batchFail(SESSION_CODES.UNVERIFIED);
   }
   const { inputTokens, outputTokens } = usage;
-  if (declared && declaredInflated(usage, result))
-    reportOverbilled(context, OVERBILLED_KINDS.OUTPUT);
+  if (declared && declaredInflated(input, usage, result))
+    reportOverbilled(context, OVERBILLED_KINDS.INFLATED);
   if (outputTokens && declared) return declaredCharge(usage, quote.offer);
   return outputTokens
     ? String(

@@ -213,6 +213,13 @@ export const FREE_METERING = {
   declaredMaxTokenBytes: 32,
 } as const;
 
+export const DECLARED_INPUT_TEMPLATE = {
+  conversationTokens: 640,
+  messageTokens: 8,
+  callTokens: 32,
+  toolTokens: 64,
+} as const;
+
 export const STOPPED_ENGINE_GRACE_MS = 250;
 export const ANSWER_PULSE_MS = 30_000;
 export const ANSWER_ENDING_MS = 10_000;
@@ -529,8 +536,8 @@ export const BUYER_SELLER_PROOF_DIAGNOSTICS = {
 } as const;
 
 export const OVERBILLED_KINDS = {
-  OUTPUT: 'output',
-  INPUT: 'input',
+  INFLATED: 'inflated',
+  IMPOSSIBLE: 'impossible',
 } as const;
 export type OverbilledKind =
   (typeof OVERBILLED_KINDS)[keyof typeof OVERBILLED_KINDS];

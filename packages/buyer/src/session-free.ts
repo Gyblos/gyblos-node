@@ -14,6 +14,7 @@ import { executeApiKeyFree, type reserveApiKey } from './api-key-execution';
 import { executeSelectedBuyerFree } from './free-execution';
 import type { ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
+import { unreachedSeller } from './free-turn';
 import { fittedAnswer } from './input-size';
 import type { delegatedFreeResends } from './quote-selection';
 import type { makeManager } from './session-manager';
@@ -60,6 +61,7 @@ export function freeSessionExecution(
           },
           onUnfit,
           retries.onResend,
+          unreachedSeller,
         ),
       ),
     );

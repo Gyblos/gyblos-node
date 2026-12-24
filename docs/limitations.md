@@ -162,19 +162,20 @@ For seller fees and channel closure, see
   bounds by bytes and does not verify per seller. Declared input may not exceed
   the UTF-8 bytes of the prompt and tool definitions plus 64 tokens per message.
   A larger count is refused and not paid, and paid requests stop routing to that
-  seller for an hour. An input count within the ceiling never stops a seller by
-  itself; the estimate stop compares output only. The Gyblos seller cuts its own
-  declared input to that ceiling, so an honest seller whose provider template
-  adds more than 64 tokens per message is billed at the ceiling. Declared output
-  above the most tokens the answer can credibly hold (counted by kind of text,
-  [ADR 0061](adr/0061-count-tokens-by-kind-of-text.md), plus 64 tokens per
-  answer and per tool call) is still paid, up to the answer's byte bound (the
-  UTF-8 bytes of its text and tool calls, plus 64 tokens for the answer and for
-  each tool call), the request's `maxTokens` and `maxAtomic`, and the buyer then
-  prefers another seller, unless the person picked that one or `on_busy` is not
-  `reroute`. The third such answer in 24 hours stops the seller for paid
-  requests for an hour, and each one after that, while three remain within 24
-  hours, for another hour
+  seller for an hour. Within that ceiling, the declared input is checked against
+  the text that was sent: the most tokens the conversation and its tools can
+  credibly hold, plus a margin for the chat template. The Gyblos seller cuts its
+  own declared input to the lower of both, so an honest seller whose provider
+  adds more than that is billed at the limit. Declared input above it, or
+  declared output above the most tokens the answer can credibly hold (counted by
+  kind of text, [ADR 0061](adr/0061-count-tokens-by-kind-of-text.md), plus 64
+  tokens per answer and per tool call) is still paid, up to the answer's byte
+  bound (the UTF-8 bytes of its text and tool calls, plus 64 tokens for the
+  answer and for each tool call), the request's `maxTokens` and `maxAtomic`, and
+  the buyer then prefers another seller, unless the person picked that one or
+  `on_busy` is not `reroute`. The third such answer in 24 hours stops the seller
+  for paid requests for an hour, and each one after that, while three remain
+  within 24 hours, for another hour
   ([ADR 0062](adr/0062-stop-an-overbilling-seller-for-an-hour.md)). The count is
   recorded when it is seen, before the buyer approves the bill, so a bill that
   then fails approval still counts. Its free offers stay available. The buyer
@@ -209,13 +210,11 @@ For seller fees and channel closure, see
 - Hidden tokens an engine bills beyond its delivered text (reasoning it does not
   send, for example) can exceed the credible count. Their bill is still paid,
   but three such answers in 24 hours stop the seller for an hour. This is
-  accepted for this release. Input is not compared with an estimate of the
-  conversation, so a digit-heavy earlier turn from another seller does not stop
-  an honest seller. An answer of 64 tokens or less cannot be flagged, so a
-  seller that overbills only short answers is not stopped. Each tool call adds
-  64 tokens to both the output bound and the credible count, and a turn may
-  carry up to 32 calls. A seller that declares many calls on a short answer
-  raises its bill without being flagged, the same way as padding.
+  accepted for this release. An answer of 64 tokens or less cannot be flagged
+  for its output, so a seller that overbills only short answers is not stopped.
+  Each tool call adds 64 tokens to both the output bound and the credible count,
+  and a turn may carry up to 32 calls. A seller that declares many calls on a
+  short answer raises its bill without being flagged, the same way as padding.
 - Streaming acceptance runs synthetic engines over native loopback. It doesn't
   establish real-model or production streaming performance.
 - The seller's memory reserve is an admission policy, not a guarantee: 1.5 GiB

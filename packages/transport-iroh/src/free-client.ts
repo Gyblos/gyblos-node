@@ -24,7 +24,7 @@ import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
 
 import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
 import type { ControlStream } from './control-io';
-import { noteExecution } from './control-refusal';
+import { closedBusy, noteExecution } from './control-refusal';
 import { FreeClientError, freeClientIo } from './free-client-errors';
 import { readFreeStreamResponse } from './free-stream-client';
 import { observedRoute, relayOnlyAllows } from './paths';
@@ -266,7 +266,7 @@ export function createFreeExecutionClient(
         state.operation = operation;
         return await Promise.race([operation, cancelled]);
       } catch (error) {
-        throw clientError(error, state.sent);
+        throw clientError(error, state);
       } finally {
         cancelExecution = undefined;
         clearTimeout(timer);
@@ -296,8 +296,11 @@ function clientCancellation(reason: FreeExecutionCode, state: FreeClientState) {
   );
 }
 
-function clientError(error: unknown, sent: boolean) {
-  if (error instanceof FreeClientError) return error;
+function clientError(error: unknown, { sent, connection }: FreeClientState) {
+  if (error instanceof FreeClientError)
+    return error.ioFailure && closedBusy(connection?.closeReason())
+      ? new FreeClientError(FREE_EXECUTION_CODES.BUSY, sent, true)
+      : error;
   if (!(error instanceof FreeExecutionError))
     return new FreeClientError(FREE_EXECUTION_CODES.INTERNAL, sent);
   return new FreeClientError(error.code, sent, error.remote, error);
