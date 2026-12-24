@@ -170,12 +170,19 @@ void test('a seller that gives no new quote after its channel closed ends as an 
     ),
   );
   assert.equal(answer, undefined);
+  const closed = (nodeId?: string) =>
+    new UnsentSellerChoiceError(SESSION_CODES.CLOSED, nodeId);
+  const ended = long.fail((error) => error);
+  for (const last of [
+    new PaidBuyerError(PAID_BUYER_CODES.UNAVAILABLE),
+    closed('seller-a'),
+    closed(),
+  ])
+    assert.throws(() => ended(last), { code: PAID_EXECUTION_CODES.EXPIRED });
+  const other = closed('seller-b');
   assert.throws(
-    () =>
-      long.fail((error) => error)(
-        new PaidBuyerError(PAID_BUYER_CODES.UNAVAILABLE),
-      ),
-    { code: PAID_EXECUTION_CODES.EXPIRED },
+    () => ended(other),
+    (error) => error === other,
   );
 });
 

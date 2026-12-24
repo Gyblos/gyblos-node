@@ -521,15 +521,15 @@ signed. It does so at most three times, and once more when a quote expires while
 the new deposit lands or as the question goes out. When the last of the three
 also ends, or the seller gives no new quote, the buyer asks another seller
 within the configured price ceilings, which may need a new deposit. The question
-ends with the expired quote, or with `PAYMENT_SESSION_CLOSED` when the last of
-the three ended with a closed channel, when no other seller is left, when the
-seller was pinned or picked, when this question already put a deposit in its
-channel or waited its turn for that seller, or when the seller refuses the
-shorter answer that the money available can pay for. A quote that meters its
-model in a way the buyer does not accept for it is refused before any deposit,
-and the buyer chooses among the other sellers. Each new quote is compared with
-the first one: its maximum cannot rise, and its rates stay within what the
-question allowed.
+ends instead when no other seller is left, when the seller was pinned or picked,
+when this question already put a deposit in its channel or waited its turn for
+that seller, or when the seller refuses the shorter answer that the money
+available can pay for. It then reports the expired quote, or
+`PAYMENT_SESSION_CLOSED` when its last quote ended with a closed channel. A
+quote that meters its model in a way the buyer does not accept for it is refused
+before any deposit, and the buyer chooses among the other sellers. Each new
+quote is compared with the first one: its maximum cannot rise, and its rates
+stay within what the question allowed.
 
 A quote can expire as the question goes out in two ways. The buyer can see it
 before it writes the question, and then nothing left the buyer. Or the seller
