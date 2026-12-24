@@ -5,7 +5,6 @@ import {
 } from '@gyblos/core/receipts';
 import type { BatchExecutionRequest } from '@gyblos/protocol/batch-channel';
 import {
-  CONTROL_METERING_MODES,
   OFFER_PRICING_KINDS,
   RECEIPT_CHANNEL_CODES,
   RECEIPT_OUTCOMES,
@@ -20,10 +19,7 @@ import { ReceiptChannelError } from '@gyblos/protocol/receipt-channel';
 import { conversationText, recordedFinishReason } from '@gyblos/protocol/tools';
 
 import type { BuyerBatchSessionOptions } from './batch-buyer-types';
-import type {
-  BuyerReceiptEvidence,
-  PaidBuyerReceiptEvidence,
-} from './receipt-buyer';
+import type { PaidBuyerReceiptEvidence } from './receipt-buyer';
 import type { PaidSellerReceiptOptions } from './receipt-seller';
 
 export function sessionReceiptPayment(
@@ -57,7 +53,7 @@ export function sessionReceiptPayment(
     },
   };
 }
-export function sessionReceiptEvidence(
+function sessionReceiptEvidence(
   request: BatchExecutionRequest,
   requestDigest: string,
   result: ExecutionResult,

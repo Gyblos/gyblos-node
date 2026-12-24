@@ -1,7 +1,7 @@
 // Opens bounded private identity metadata and atomically replaces it after durable writes.
 // No keys or payment journals; unsafe files/directories fail closed and are never repaired.
 import { randomUUID } from 'node:crypto';
-import { constants, type Stats } from 'node:fs';
+import { constants } from 'node:fs';
 import {
   lstat,
   mkdir,
