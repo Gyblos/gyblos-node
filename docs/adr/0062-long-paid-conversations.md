@@ -65,6 +65,13 @@ request so that sellers of earlier releases keep working.
   and 10 of 1 MiB when the conversation is source code, and 57, 29 and 14 when
   it is English text. With one token for every byte it would cover 44, 21 and 9,
   and 55, 26 and 11. Every step pays for the whole conversation again.
+- Above 256 KiB the amount set aside is about 2.4 times what source code really
+  costs. A person whose limit for each answer is lower than that amount is
+  refused before a channel opens, even when the charge would fit. With the
+  prices above, 512 KiB of source code needs a limit of about 0.11 USDC and is
+  charged about 0.04; 768 KiB needs about 0.16 and is charged about 0.06. This
+  is the price of a seller that is not left with an input it cannot charge, and
+  it is accepted for now.
 - A table of numbers holds about one token per byte. A question of up to 256 KiB
   with a low limit can be answered for half of what its input costs.
 - The count is a rule between versions. Raising it makes updated sellers refuse

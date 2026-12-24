@@ -160,6 +160,11 @@ cuando solo vendedores de pago ofrecen el modelo, y 52.428 cuando también lo of
 Tu herramienta envía de nuevo toda la conversación en cada paso, y la pagas completa cada vez. Compactar una
 conversación larga abarata los pasos siguientes.
 
+Por encima de 256 KiB, el límite que pones para cada respuesta debe ser mayor que lo que se te cobrará, porque
+Gyblos reserva un monto que cubre cualquier tipo de texto. Con código fuente es unas 2,4 veces el costo de la
+conversación. Por ejemplo, con un modelo a 0,29 USDC por millón de tokens de entrada y 1,45 por millón de salida,
+512 KiB de código necesitan un límite de unos 0,11 USDC y se cobran unos 0,04 USDC. Con 768 KiB se necesitan unos 0,16 USDC y se cobran unos 0,06 USDC. Con un límite menor, la solicitud se rechaza antes de cualquier pago.
+
 Una solicitud larga (más de 128 tokens de salida o 64 KiB de entrada) puede tardar hasta 20 minutos, y no llega
 nada antes de las primeras palabras de la respuesta. Si tu herramienta o tu código fija su propio tiempo
 límite, permite ese tiempo. Los vendedores que apagaron las solicitudes largas las rechazan antes de cualquier

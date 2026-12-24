@@ -152,6 +152,11 @@ sellers offer the model, and 52,428 when a free seller offers it too.
 Your tool sends the whole conversation again at each step, and you pay for all of it each time. Compacting a
 long conversation makes the next steps cheaper.
 
+Above 256 KiB, the limit you set for each answer must be higher than what you will be charged, because Gyblos sets
+aside an amount that covers any kind of text. For source code it is about 2.4 times the cost of the conversation.
+For example, with a model at 0.29 USDC per million input tokens and 1.45 per million output tokens, 512 KiB of code
+needs a limit of about 0.11 USDC and is charged about 0.04 USDC. With 768 KiB it needs about 0.16 USDC and is charged about 0.06 USDC. With a lower limit the request is refused before any payment.
+
 A long request (more than 128 output tokens or 64 KiB of input) can take up to 20 minutes, and nothing arrives
 before the first words of the answer. If your tool or code sets its own time limit, allow that long. Sellers
 that turned long requests off refuse them before any payment. Your buyer then tries another seller; if none
