@@ -5,8 +5,9 @@
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 import { controlInteger } from '@gyblos/protocol/control-validation';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
-import { hasToolTurns } from '@gyblos/protocol/tools';
+import { hasToolTurns, TOOL_CHOICES } from '@gyblos/protocol/tools';
 
+import { CHAT_FORMATS, refusedField, type ChatFormat } from './chat-fields';
 import { chatConversation, textOf, type ChatTurn } from './chat-messages';
 import { parseStop } from './chat-stop';
 import { openAiCalls, openAiToolChoice, openAiTools } from './chat-tools';
@@ -25,6 +26,7 @@ export interface FreeChatInput extends FreeExecutionBuildInput {
   stream?: true;
   // Honored by the buyer and never sent to a seller (see chat-stop.ts).
   stop?: string[];
+  oneCall?: true;
 }
 // The stop field when the request has sequences.
 export const stopInput = (value: unknown, field: string) => {
@@ -40,27 +42,13 @@ export function chatObject(value: unknown): Row {
   return value as Row;
 }
 
-export interface ChatFieldRules {
-  supported: readonly string[];
-  ignored: readonly string[];
-  neutral: Readonly<Record<string, (value: unknown) => boolean>>;
-}
-
-// Every field is supported, ignored, or refused unless it holds the value that changes nothing.
-export function checkFields(row: Row, fields: ChatFieldRules) {
-  for (const key of Object.keys(row)) {
-    if (fields.supported.includes(key) || fields.ignored.includes(key))
-      continue;
-    const neutral = fields.neutral[key];
-    if (neutral) {
-      if (!neutral(row[key]))
-        throw invalidChat(key, FREE_CHAT_DETAILS.unsupported(key));
-      continue;
-    }
-    throw invalidChat(
-      FREE_CHAT_FIELD_NAME.test(key) ? key : null,
-      FREE_CHAT_DETAILS.fields,
-    );
+export function checkFields(row: Row, format: ChatFormat) {
+  for (const [key, value] of Object.entries(row)) {
+    const name = refusedField(key, value, format);
+    if (name === undefined) continue;
+    if (!name.split('.').every((part) => FREE_CHAT_FIELD_NAME.test(part)))
+      throw invalidChat(null, FREE_CHAT_DETAILS.fields);
+    throw invalidChat(name, FREE_CHAT_DETAILS.unsupported(name));
   }
 }
 
@@ -72,7 +60,6 @@ export function checkModel(row: Row, selection: ModelSelection) {
     );
 }
 
-// Tools and a tool choice for the request; a choice of none without tools asks for nothing.
 export function toolInput(
   tools: FreeChatInput['tools'],
   toolChoice: FreeChatInput['toolChoice'],
@@ -82,7 +69,12 @@ export function toolInput(
   if (!allowed && (tools || hasToolTurns(messages)))
     throw invalidChat('tools', FREE_CHAT_DETAILS.unsupportedTools);
   if (!tools) {
-    if (toolChoice === undefined || toolChoice === 'none') return {};
+    if (
+      toolChoice === undefined ||
+      toolChoice === TOOL_CHOICES.NONE ||
+      toolChoice === TOOL_CHOICES.AUTO
+    )
+      return {};
     throw invalidChat('tool_choice', FREE_CHAT_DETAILS.toolChoice);
   }
   if (
@@ -199,7 +191,7 @@ export function parseFreeChat(
   allowTools = true,
 ): FreeChatInput {
   const row = chatObject(value);
-  checkFields(row, OPENAI_CHAT.fields);
+  checkFields(row, CHAT_FORMATS.CHAT);
   checkModel(row, selection);
   const stream = checkStream(row, allowStreaming);
   const messages = openAiConversation(row.messages);
@@ -213,6 +205,7 @@ export function parseFreeChat(
       allowTools,
     ),
     ...stopInput(row.stop, 'stop'),
+    ...(row.parallel_tool_calls === false && { oneCall: true }),
     ...stream,
   };
 }

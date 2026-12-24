@@ -1,0 +1,253 @@
+import assert from 'node:assert/strict';
+import test, { type TestContext } from 'node:test';
+
+import { FIELD_USES, REQUEST_FIELDS } from '@gyblos/buyer/chat-fields';
+import type { ChatResult } from '@gyblos/buyer/free-sse';
+import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
+
+import { operatorFetch } from './support/buyer-http-auth';
+import {
+  CALLS,
+  CODEX,
+  developer,
+  events,
+  host,
+  MODEL,
+  SHELL,
+  TEXT,
+  user,
+} from './support/buyer-responses';
+
+const PATHS = {
+  chat: '/v1/chat/completions',
+  messages: '/v1/messages',
+  responses: '/v1/responses',
+} as const;
+type Path = keyof typeof PATHS;
+type Fields = Readonly<Record<string, unknown>>;
+
+const TOOL = {
+  name: SHELL.name,
+  description: SHELL.description,
+};
+const ASK = [{ role: 'user', content: 'hi' }];
+const BASE: Readonly<Record<Path, Fields>> = {
+  chat: { model: MODEL, messages: ASK },
+  messages: { model: MODEL, max_tokens: 64, messages: ASK },
+  responses: { model: MODEL, input: 'hi' },
+};
+const TOOLS: Readonly<Record<Path, Fields>> = {
+  chat: {
+    tools: [
+      { type: 'function', function: { ...TOOL, parameters: SHELL.parameters } },
+    ],
+  },
+  messages: { tools: [{ ...TOOL, input_schema: SHELL.parameters }] },
+  responses: { tools: [SHELL] },
+};
+const ONE_CALL: Readonly<Record<Path, Fields>> = {
+  chat: { parallel_tool_calls: false },
+  messages: { tool_choice: { type: 'auto', disable_parallel_tool_use: true } },
+  responses: { parallel_tool_calls: false },
+};
+const EVERY_PATH = Object.keys(PATHS) as Path[];
+
+async function endpoint(t: TestContext, result: ChatResult = TEXT) {
+  const seen: FreeExecutionBuildInput[] = [];
+  const server = await host(result, seen);
+  t.after(server.close);
+  const send = (path: Path, fields: Fields) =>
+    operatorFetch(server.url.replace(PATHS.chat, PATHS[path]), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...BASE[path], ...fields }),
+    });
+  return { seen, send };
+}
+
+void test('Codex 0.180.0 compacts: no tools, automatic choice and one call at a time', async (t) => {
+  const { seen, send } = await endpoint(t);
+  const response = await send('responses', {
+    ...CODEX,
+    instructions: 'You are a coding agent.',
+    input: [
+      developer('Permissions'),
+      user('Do the steps.'),
+      {
+        type: 'function_call',
+        id: 'fc_1',
+        status: 'completed',
+        call_id: 'call_1',
+        name: SHELL.name,
+        arguments: '{"command":["ls"]}',
+      },
+      {
+        type: 'function_call_output',
+        id: 'fco_1',
+        call_id: 'call_1',
+        output: 'a.txt',
+      },
+      user('Write a summary of the conversation.'),
+    ],
+    tools: [],
+    tool_choice: 'auto',
+    parallel_tool_calls: false,
+    include: ['reasoning.encrypted_content'],
+    stream: true,
+  });
+  const body = await response.text();
+  assert.equal(response.status, 200, body);
+  assert.equal(events(body).at(-1).type, 'response.completed');
+  assert.equal(seen[0]!.tools, undefined);
+  assert.equal(seen[0]!.toolChoice, undefined);
+  assert.equal(seen[0]!.messages.length, 5);
+});
+
+void test('an automatic tool choice without tools asks for nothing', async (t) => {
+  const { seen, send } = await endpoint(t);
+  for (const [path, fields] of [
+    ['chat', { tools: [], tool_choice: 'auto' }],
+    ['chat', { tool_choice: 'auto' }],
+    ['messages', { tools: [], tool_choice: { type: 'auto' } }],
+    ['responses', { tools: [], tool_choice: 'auto' }],
+    ['responses', { tools: [{ type: 'web_search' }], tool_choice: 'auto' }],
+  ] as const) {
+    const response = await send(path, fields);
+    assert.equal(response.status, 200, `${path} ${await response.text()}`);
+    assert.equal(seen.at(-1)!.toolChoice, undefined);
+  }
+  for (const [path, tool_choice] of [
+    ['chat', 'required'],
+    ['messages', { type: 'any' }],
+    ['responses', 'required'],
+  ] as const) {
+    const response = await send(path, { tool_choice });
+    assert.equal(response.status, 400, path);
+    assert.equal((await response.json()).error.param, 'tool_choice');
+  }
+});
+
+void test('fields that do not change the answer are accepted and never reach a seller', async (t) => {
+  const { seen, send } = await endpoint(t);
+  const caching = {
+    prompt_cache_key: 'thread',
+    prompt_cache_options: { mode: 'implicit' },
+    prompt_cache_retention: '24h',
+    safety_identifier: 'synthetic',
+  };
+  for (const [path, fields] of [
+    ['chat', caching],
+    ['chat', { modalities: ['text'] }],
+    ['chat', { cache_control: { type: 'ephemeral' } }],
+    ['messages', { cache_control: { type: 'ephemeral' } }],
+    ['responses', caching],
+  ] as const) {
+    const plain = await send(path, {});
+    assert.equal(plain.status, 200, path);
+    const response = await send(path, fields);
+    assert.equal(response.status, 200, `${path} ${await response.text()}`);
+    assert.deepEqual(seen.at(-1), seen.at(-2), JSON.stringify(fields));
+  }
+});
+
+void test('a field that would change the answer is refused by its name, before any seller', async (t) => {
+  const { seen, send } = await endpoint(t);
+  const schema = { type: 'json_schema', schema: { type: 'object' } };
+  for (const [path, fields, name] of [
+    ['messages', { output_config: { format: schema } }, 'output_config.format'],
+    [
+      'messages',
+      { output_config: { effort: 'high', task_budget: { total: 1 } } },
+      'output_config.task_budget',
+    ],
+    ['messages', { output_config: 'high' }, 'output_config'],
+    ['responses', { reasoning: { effort: 'x' } }, 'reasoning.effort'],
+    ['messages', { output_format: schema }, 'output_format'],
+    ['messages', { container: 'c_1' }, 'container'],
+    ['chat', { response_format: schema }, 'response_format'],
+    ['chat', { modalities: ['text', 'audio'] }, 'modalities'],
+    ['chat', { audio: { voice: 'x' } }, 'audio'],
+    ['responses', { text: { format: schema } }, 'text.format'],
+    ['responses', { prompt: { id: 'p_1' } }, 'prompt'],
+    ['chat', { frobnicate: 1 }, 'frobnicate'],
+    ['messages', { frobnicate: 1 }, 'frobnicate'],
+    ['responses', { frobnicate: 1 }, 'frobnicate'],
+    ['chat', { parallel_tool_calls: 'false' }, 'parallel_tool_calls'],
+    ['responses', { parallel_tool_calls: 'false' }, 'parallel_tool_calls'],
+    [
+      'messages',
+      { tool_choice: { type: 'auto', disable_parallel_tool_use: 'yes' } },
+      'tool_choice.disable_parallel_tool_use',
+    ],
+  ] as const) {
+    const response = await send(path, { ...TOOLS[path], ...fields });
+    const { error } = await response.json();
+    assert.equal(response.status, 400, `${path} ${name}`);
+    assert.equal(error.param, name);
+    assert.equal(
+      error.message,
+      `${name} is not supported yet; remove it or send its default`,
+    );
+  }
+  assert.equal(seen.length, 0);
+});
+
+void test('every field of the table is answered as the table says, in the three formats', async (t) => {
+  const { seen, send } = await endpoint(t);
+  const nested = (name: string, value: unknown) =>
+    name
+      .split('.')
+      .reduceRight<unknown>(
+        (inner, key) => ({ [key]: inner }),
+        value,
+      ) as Fields;
+  const refuses = async (path: Path, name: string, value: unknown) => {
+    const count = seen.length;
+    const response = await send(path, nested(name, value));
+    assert.equal(response.status, 400, `${path} ${name}`);
+    assert.equal((await response.json()).error.param, name);
+    assert.equal(seen.length, count);
+  };
+  const unchanged = async (path: Path, name: string, value: unknown) => {
+    await send(path, {});
+    const response = await send(path, nested(name, value));
+    assert.equal(response.status, 200, `${path} ${name}`);
+    assert.deepEqual(seen.at(-1), seen.at(-2), `${path} ${name}`);
+  };
+  for (const [name, formats] of Object.entries(REQUEST_FIELDS))
+    for (const path of EVERY_PATH) {
+      const rule = formats[path];
+      if (!rule) {
+        if (!name.includes('.')) await refuses(path, name, { odd: true });
+      } else if (rule.use === FIELD_USES.REFUSED) {
+        await refuses(path, name, { odd: true });
+        for (const accepted of rule.accepts ?? [])
+          await unchanged(path, name, accepted);
+      } else if (rule.use !== FIELD_USES.HONORED)
+        await unchanged(path, name, { odd: true });
+    }
+});
+
+const [FIRST, SECOND] = CALLS.toolCalls!.map(({ id }) => id);
+
+for (const path of EVERY_PATH)
+  void test(`${path}: one call at a time returns only the first call`, async (t) => {
+    const { seen, send } = await endpoint(t, CALLS);
+    for (const stream of [false, true]) {
+      const both = await (await send(path, { ...TOOLS[path], stream })).text();
+      assert.ok(both.includes(FIRST!) && both.includes(SECOND!), both);
+      const response = await send(path, {
+        ...TOOLS[path],
+        ...ONE_CALL[path],
+        stream,
+      });
+      const one = await response.text();
+      assert.equal(response.status, 200, one);
+      assert.ok(one.includes(FIRST!), one);
+      assert.equal(one.includes(SECOND!), false, one);
+      assert.deepEqual(
+        Object.keys(seen.at(-1)!).filter((key) => key !== 'toolChoice'),
+        Object.keys(seen.at(-2)!),
+      );
+    }
+  });

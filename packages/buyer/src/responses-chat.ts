@@ -14,6 +14,7 @@ import {
   type ToolDefinition,
 } from '@gyblos/protocol/tools';
 
+import { CHAT_FORMATS } from './chat-fields';
 import { chatConversation, type ChatTurn } from './chat-messages';
 import { openAiTools } from './chat-tools';
 import {
@@ -203,7 +204,7 @@ export function parseResponsesChat(
   allowTools = true,
 ): FreeChatInput {
   const row = chatObject(value);
-  checkFields(row, RESPONSES_CHAT.fields);
+  checkFields(row, CHAT_FORMATS.RESPONSES);
   checkModel(row, selection);
   const stream = checkStream(row, allowStreaming);
   const instructions =
@@ -225,6 +226,7 @@ export function parseResponsesChat(
       messages,
       allowTools,
     ),
+    ...(row.parallel_tool_calls === false && { oneCall: true }),
     ...stream,
   };
 }

@@ -48,7 +48,7 @@ import { readBody } from './chat-body';
 import { replyError, replyJson, type ChatErrorClassifier } from './chat-errors';
 import { expireChat, streamFormat } from './chat-expiry';
 import { routedInput, type ChatSettings } from './chat-route-input';
-import { stoppedResult, stoppingStream } from './chat-stop';
+import { oneCallExecutors, stoppedResult, stoppingStream } from './chat-stop';
 import { CHAT_ROUTES, FREE_BUYER, FREE_BUYER_CODES } from './constants';
 import {
   createDesktopApi,
@@ -205,7 +205,8 @@ async function serveChat(
       !(await desktopOpening(process.env).armed(route.openingIntent))
     )
       throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
-    const run = stopping(maskedExecutors(scoped, mask), input.stop);
+    const answered = stopping(maskedExecutors(scoped, mask), input.stop);
+    const run = input.oneCall ? oneCallExecutors(answered) : answered;
     const routed = {
       ...route,
       progress: lifecycle.progress,

@@ -8,7 +8,12 @@ import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 
 import { CHAT_STOP, FREE_CHAT_DETAILS } from './constants';
 import { invalidChat } from './free-chat-error';
-import type { ChatResult, FreeChatStreamExecutor } from './free-sse';
+import type {
+  ChatExecutors,
+  ChatResult,
+  FreeChatExecutor,
+  FreeChatStreamExecutor,
+} from './free-sse';
 
 // A string or a list of strings; null, absent or an empty list asks for nothing.
 export function parseStop(value: unknown, field: string): string[] | undefined {
@@ -93,10 +98,24 @@ export function stoppingStream(
   };
 }
 
-// The request a seller receives: everything but the buyer's own stop sequences.
-export function withoutStop<Input extends FreeExecutionBuildInput>(
-  input: Input & { stop?: string[] },
+const firstCall = (result: ChatResult): ChatResult =>
+  result.toolCalls
+    ? { ...result, toolCalls: result.toolCalls.slice(0, 1) }
+    : result;
+export function oneCallExecutors({ execute, stream }: ChatExecutors) {
+  return {
+    execute: async (...args: Parameters<FreeChatExecutor>) =>
+      firstCall(await execute(...args)),
+    stream:
+      stream &&
+      (async (...args: Parameters<FreeChatStreamExecutor>) =>
+        firstCall(await stream(...args))),
+  };
+}
+
+export function sellerRequest<Input extends FreeExecutionBuildInput>(
+  input: Input & { stop?: string[]; oneCall?: true },
 ): Input {
-  const { stop: _stop, ...rest } = input;
+  const { stop: _stop, oneCall: _oneCall, ...rest } = input;
   return rest as Input;
 }

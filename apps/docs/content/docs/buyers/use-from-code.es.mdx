@@ -257,9 +257,8 @@ Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minu
 como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768, y una respuesta por canal de pago
 también. Una respuesta más larga se corta en el límite con finish reason `length`.
 
-La API Responses rechaza `parallel_tool_calls: false` y el muestreo distinto del predeterminado antes de contactar a un vendedor, porque la solicitud firmada no puede llevar esas
-restricciones. Las versiones de Codex que las exigen no funcionan. En todos los clientes, desactiva los
-reintentos HTTP y de stream.
+La API Responses rechaza el muestreo distinto del predeterminado antes de contactar a un vendedor, porque la
+solicitud firmada no puede llevarlo. En todos los clientes, desactiva los reintentos HTTP y de stream.
 
 ## Razonamiento [#razonamiento]
 
@@ -395,12 +394,17 @@ cada vez menos a medida que los vendedores se miden.
 
 ## Opciones y errores [#opciones-y-errores]
 
-| Opción                                                       | Comportamiento                                                                              |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `temperature`, `top_p`, `user`, `metadata`, `stream_options` | Se aceptan y se ignoran                                                                     |
-| `response_format`, `n`, `logprobs`                           | Se rechazan salvo que sean neutros: `text`, `1`, `false`                                    |
-| `stop` (hasta 4 cadenas) y `stop_sequences` de Anthropic     | Se respetan en tu equipo                                                                    |
-| Imágenes                                                     | Chat Completions y Anthropic las rechazan; Responses las reemplaza por un marcador de texto |
+| Opción                                                   | Comportamiento                                                                              |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `stop` (hasta 4 cadenas) y `stop_sequences` de Anthropic | Se respetan en tu equipo                                                                    |
+| Una llamada a herramienta por vez                        | Se respeta en tu equipo                                                                     |
+| Imágenes                                                 | Chat Completions y Anthropic las rechazan; Responses las reemplaza por un marcador de texto |
+| Los demás campos                                         | Consulta [Todos los campos de la solicitud](#campos-de-la-solicitud)                        |
+
+Para recibir una llamada a herramienta por vez, envía `parallel_tool_calls: false` (Anthropic:
+`disable_parallel_tool_use: true` dentro de `tool_choice`). Si el modelo pide varias llamadas en una respuesta,
+recibes solo la primera. El vendedor no recibe esta opción, así que `usage` y el precio incluyen las llamadas
+que quedan fuera.
 
 Gyblos aplica las secuencias de parada en tu equipo: la respuesta termina justo antes de la primera
 secuencia, con finish reason `stop` (Anthropic: `stop_reason: "stop_sequence"`). Una respuesta cortada no
@@ -444,6 +448,97 @@ problemas, consulta [Solución de problemas](/es/help/troubleshooting#escritorio
 Si el comprador confirma la cancelación antes de preparar el pago y enviar la solicitud, el importe reservado vuelve a estar disponible.
 
 Cuando tu herramienta cierra la conexión durante una respuesta de pago, la respuesta termina ahí. Pagas tu pregunta y el texto que tu comprador ya había recibido, y a la clave se le cobra ese importe en vez del máximo. Si no había llegado texto, no se cobra nada. Esto necesita un vendedor con una versión actual.
+
+## Todos los campos de la solicitud [#campos-de-la-solicitud]
+
+Cada campo tiene uno de estos resultados:
+
+- **Se respeta:** la respuesta lo sigue.
+- **Sin efecto:** se acepta. No cambia la respuesta.
+- **No se aplica:** se acepta, pero el vendedor no lo recibe, así que la respuesta no lo sigue.
+- **Se rechaza:** un error 400 nombra el campo y ningún vendedor recibe la solicitud. Algunos campos se aceptan
+  con el único valor que se muestra, que no cambia nada.
+
+Un guion significa que el formato no tiene ese campo. Los campos que no están en la tabla se rechazan igual.
+
+| Campo                                   | Chat Completions                   | Messages              | Responses                          |
+| --------------------------------------- | ---------------------------------- | --------------------- | ---------------------------------- |
+| `model`                                 | Se respeta                         | Se respeta            | Se respeta                         |
+| `models`                                | Se respeta                         | Se respeta            | Se respeta                         |
+| `messages`                              | Se respeta                         | Se respeta            | -                                  |
+| `system`                                | -                                  | Se respeta            | -                                  |
+| `input`                                 | -                                  | -                     | Se respeta                         |
+| `instructions`                          | -                                  | -                     | Se respeta                         |
+| `max_tokens`                            | Se respeta                         | Se respeta            | -                                  |
+| `max_completion_tokens`                 | Se respeta                         | -                     | -                                  |
+| `max_output_tokens`                     | -                                  | -                     | Se respeta                         |
+| `stream`                                | Se respeta                         | Se respeta            | Se respeta                         |
+| `stop`                                  | Se respeta                         | -                     | -                                  |
+| `stop_sequences`                        | -                                  | Se respeta            | -                                  |
+| `tools`                                 | Se respeta                         | Se respeta            | Se respeta                         |
+| `tool_choice`                           | Se respeta                         | Se respeta            | Se respeta                         |
+| `parallel_tool_calls`                   | Se respeta                         | -                     | Se respeta                         |
+| `tool_choice.disable_parallel_tool_use` | -                                  | Se respeta            | -                                  |
+| `reasoning_effort`                      | Se respeta                         | -                     | -                                  |
+| `reasoning`                             | Se respeta                         | -                     | Se respeta                         |
+| `reasoning.effort`                      | Se respeta                         | -                     | Se respeta                         |
+| `reasoning.summary`                     | -                                  | -                     | Se rechaza salvo `"auto"`          |
+| `thinking`                              | -                                  | Se respeta            | -                                  |
+| `output_config`                         | -                                  | Se respeta            | -                                  |
+| `output_config.effort`                  | -                                  | Se respeta            | -                                  |
+| `output_config.format`                  | -                                  | Se rechaza            | -                                  |
+| `output_format`                         | -                                  | Se rechaza            | -                                  |
+| `response_format`                       | Se rechaza salvo `{"type":"text"}` | -                     | -                                  |
+| `text`                                  | -                                  | -                     | Se respeta                         |
+| `text.format`                           | -                                  | -                     | Se rechaza salvo `{"type":"text"}` |
+| `text.verbosity`                        | -                                  | -                     | No se aplica                       |
+| `verbosity`                             | No se aplica                       | -                     | -                                  |
+| `temperature`                           | No se aplica                       | No se aplica          | Se rechaza salvo `1`               |
+| `top_p`                                 | No se aplica                       | No se aplica          | Se rechaza salvo `1`               |
+| `top_k`                                 | No se aplica                       | No se aplica          | -                                  |
+| `min_p`                                 | No se aplica                       | -                     | -                                  |
+| `top_a`                                 | No se aplica                       | -                     | -                                  |
+| `presence_penalty`                      | No se aplica                       | -                     | -                                  |
+| `frequency_penalty`                     | No se aplica                       | -                     | -                                  |
+| `repetition_penalty`                    | No se aplica                       | -                     | -                                  |
+| `seed`                                  | No se aplica                       | -                     | -                                  |
+| `logit_bias`                            | Se rechaza salvo `{}`              | -                     | -                                  |
+| `logprobs`                              | Se rechaza salvo `false`           | -                     | -                                  |
+| `top_logprobs`                          | Se rechaza                         | -                     | Se rechaza                         |
+| `n`                                     | Se rechaza salvo `1`               | -                     | -                                  |
+| `modalities`                            | Se rechaza salvo `["text"]`        | -                     | -                                  |
+| `audio`                                 | Se rechaza                         | -                     | -                                  |
+| `functions`                             | Se rechaza salvo `[]`              | -                     | -                                  |
+| `function_call`                         | Se rechaza salvo `"none"`          | -                     | -                                  |
+| `max_tool_calls`                        | -                                  | -                     | Se rechaza                         |
+| `plugins`                               | Se rechaza salvo `[]`              | -                     | -                                  |
+| `web_search_options`                    | Se rechaza                         | -                     | -                                  |
+| `mcp_servers`                           | -                                  | Se rechaza salvo `[]` | -                                  |
+| `container`                             | -                                  | Se rechaza            | -                                  |
+| `store`                                 | Sin efecto                         | -                     | Se rechaza salvo `false`           |
+| `background`                            | -                                  | -                     | Se rechaza salvo `false`           |
+| `previous_response_id`                  | -                                  | -                     | Se rechaza                         |
+| `conversation`                          | -                                  | -                     | Se rechaza                         |
+| `prompt`                                | -                                  | -                     | Se rechaza                         |
+| `truncation`                            | -                                  | -                     | Se rechaza salvo `"disabled"`      |
+| `context_management`                    | -                                  | No se aplica          | -                                  |
+| `cache_control`                         | Sin efecto                         | Sin efecto            | -                                  |
+| `prompt_cache_key`                      | Sin efecto                         | -                     | Sin efecto                         |
+| `prompt_cache_options`                  | Sin efecto                         | -                     | Sin efecto                         |
+| `prompt_cache_retention`                | Sin efecto                         | -                     | Sin efecto                         |
+| `safety_identifier`                     | Sin efecto                         | -                     | Sin efecto                         |
+| `user`                                  | Sin efecto                         | -                     | Sin efecto                         |
+| `metadata`                              | Sin efecto                         | Sin efecto            | Sin efecto                         |
+| `client_metadata`                       | -                                  | -                     | Sin efecto                         |
+| `service_tier`                          | Sin efecto                         | Sin efecto            | Sin efecto                         |
+| `stream_options`                        | Sin efecto                         | -                     | Sin efecto                         |
+| `include`                               | -                                  | -                     | Sin efecto                         |
+| `prediction`                            | Sin efecto                         | -                     | -                                  |
+| `provider`                              | No se aplica                       | -                     | -                                  |
+| `route`                                 | No se aplica                       | -                     | -                                  |
+| `transforms`                            | No se aplica                       | -                     | -                                  |
+| `usage`                                 | Sin efecto                         | -                     | -                                  |
+| `debug`                                 | Sin efecto                         | -                     | -                                  |
 
 ## Clientes hechos para OpenRouter [#clientes-hechos-para-openrouter]
 

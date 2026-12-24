@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {
-  FREE_BUYER_CODES,
-  OPENROUTER,
-  PAID_BUYER,
-} from '@gyblos/buyer/constants';
+import { FIELD_USES, REQUEST_FIELDS } from '@gyblos/buyer/chat-fields';
+import { FREE_BUYER_CODES, PAID_BUYER } from '@gyblos/buyer/constants';
 import { parseFreeChat } from '@gyblos/buyer/free-chat';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import type { ChatResult } from '@gyblos/buyer/free-sse';
@@ -35,7 +32,6 @@ const readChunks = async (response: { text(): Promise<string> }) =>
 
 void test('the OpenRouter compatibility contract is exactly the owned accept-and-ignore list', () => {
   assert.deepEqual(
-    [...OPENROUTER.ignored].sort(),
     [
       'provider',
       'route',
@@ -46,10 +42,13 @@ void test('the OpenRouter compatibility contract is exactly the owned accept-and
       'min_p',
       'top_a',
       'repetition_penalty',
-
       'verbosity',
       'prediction',
-    ].sort(),
+    ].filter((field) => {
+      const use = REQUEST_FIELDS[field]?.chat?.use;
+      return use !== FIELD_USES.NO_EFFECT && use !== FIELD_USES.NOT_APPLIED;
+    }),
+    [],
   );
 });
 

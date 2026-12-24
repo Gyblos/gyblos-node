@@ -1340,6 +1340,13 @@ details matter when you change or debug the endpoint:
   ignored, never sent to a seller. A `system` message later in the conversation
   is added to the leading instructions, as the Anthropic format does, instead of
   being refused; the Responses route keeps it in place as user text.
+- **Request fields.** `REQUEST_FIELDS` in `packages/buyer/src/chat-fields.ts` is
+  the one list of fields for the three formats. Each is honored, has no effect,
+  is accepted without being applied, or is refused with a 400 that names it; a
+  field that is not listed is refused. `tests/docs-request-fields.test.ts`
+  compares the table on the site with it. One tool call at a time
+  (`parallel_tool_calls: false`, or `disable_parallel_tool_use` in Messages) is
+  applied by the buyer, which keeps only the first call of the answer.
 - **Tool limits.** At most 128 tools; a name is 1 to 64 letters, digits, `_` or
   `-` and unique; an input schema is at most 64 KiB. More than 128 tools is
   refused for the whole list; the other limits name the tool by its index
@@ -1353,12 +1360,12 @@ details matter when you change or debug the endpoint:
   tools, and audio or file parts are refused with a 400 that names them. For
   Codex sessions, the `web_search` tool, `namespace` tool groups, `reasoning`
   and `web_search_call` records from another provider are left out, and images
-  become a short `[image omitted ...]` text. Non-default sampling settings and
-  `parallel_tool_calls: false` are refused, because the signed protocol cannot
-  express those constraints. A failure after the stream starts is
-  `response.failed` with code `invalid_prompt` and the Gyblos code in
-  `gyblos_code`. A conversation larger than the network carries, or one a seller
-  refuses as too long, gets `context_length_exceeded`, so Codex compacts it.
+  become a short `[image omitted ...]` text. Non-default sampling settings are
+  refused, because the signed protocol cannot express them. A failure after the
+  stream starts is `response.failed` with code `invalid_prompt` and the Gyblos
+  code in `gyblos_code`. A conversation larger than the network carries, or one
+  a seller refuses as too long, gets `context_length_exceeded`, so Codex
+  compacts it.
 - **Context fit.** Before sending, the buyer lowers `max_tokens` to what fits in
   the chosen seller's advertised context, estimating four bytes per token of the
   conversation and tools; the answer then ends with finish reason `length` if it

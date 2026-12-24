@@ -182,6 +182,8 @@ const ANTHROPIC_CHOICES: Readonly<Record<string, ToolChoice>> = {
   any: TOOL_CHOICES.REQUIRED,
   none: TOOL_CHOICES.NONE,
 };
+export const anthropicOneCall = (value: unknown) =>
+  isRow(value) && value.disable_parallel_tool_use === true;
 export function anthropicToolChoice(value: unknown): ToolChoice | undefined {
   if (absent(value)) return;
   if (isRow(value)) {
