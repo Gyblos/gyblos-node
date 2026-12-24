@@ -26,7 +26,7 @@ function repeats(character: string, previous: string) {
   );
 }
 
-export function textUnits(text: string) {
+function textUnits(text: string) {
   let units = 0;
   let previous = '';
   for (const character of text) {
@@ -40,7 +40,7 @@ export function textUnits(text: string) {
   return units;
 }
 
-export const inputUnits = (input: Conversation) =>
+const inputUnits = (input: Conversation) =>
   textUnits(
     [
       ...input.messages.map((message) => {

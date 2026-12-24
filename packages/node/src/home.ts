@@ -14,7 +14,7 @@ import {
 import { NODE_ERROR_CODES } from './constants';
 import { NodeError } from './errors';
 
-export const LEGACY_LAYOUT_GUIDE = 'docs/running-a-node.md#local-home';
+const LEGACY_LAYOUT_GUIDE = 'docs/running-a-node.md#local-home';
 
 export class LegacyLayoutError extends NodeError {
   constructor(
@@ -84,14 +84,5 @@ export function assertTokenizerHome(
   if (packagedHome(environment)) return Promise.resolve();
   return assertNoLegacyLayout(homeLayout(environment).artifacts.tokenizer, [
     LEGACY_LOCAL_PATHS.tokenizer,
-  ]);
-}
-
-export function assertOllamaModelsHome(
-  environment: HomeEnvironment = process.env,
-) {
-  if (packagedHome(environment)) return Promise.resolve();
-  return assertNoLegacyLayout(homeLayout(environment).artifacts.ollamaModels, [
-    LEGACY_LOCAL_PATHS.ollamaModels,
   ]);
 }

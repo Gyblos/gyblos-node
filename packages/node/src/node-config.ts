@@ -78,7 +78,7 @@ export type NodeConfigResult =
   | { ok: true; config: NodeConfig; warnings: NodeConfigWarning[] }
   | { ok: false; issues: NodeConfigIssue[] };
 
-export type TomlDocumentResult =
+type TomlDocumentResult =
   { ok: true; document: unknown } | { ok: false; issues: NodeConfigIssue[] };
 
 const ROOT_KEYS = [
@@ -267,7 +267,7 @@ function readTelemetry(value: unknown, path: ConfigPath, issues: IssueList) {
 }
 
 // Validates a document as parseTomlDocument returns it (integers as bigint) against schema version 1.
-export function validateNodeConfig(document: unknown): NodeConfigResult {
+function validateNodeConfig(document: unknown): NodeConfigResult {
   const issues = new IssueList();
   const root = table(document, [], issues);
   if (!root) return failure(issues.issues);

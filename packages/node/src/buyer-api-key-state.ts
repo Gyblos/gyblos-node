@@ -21,10 +21,10 @@ export interface BuyerApiKeyFiles {
   write(text: string): Promise<void>;
   close?(): Promise<void>;
 }
-export interface BuyerKeyRecord extends BuyerApiKeySummary {
+interface BuyerKeyRecord extends BuyerApiKeySummary {
   digest: string;
 }
-export interface BuyerKeyReservation {
+interface BuyerKeyReservation {
   id: string;
   keyId: string;
   maxAtomic: string;

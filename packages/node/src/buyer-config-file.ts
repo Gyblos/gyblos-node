@@ -34,9 +34,7 @@ export function buyerConfigPaths(environment: HomeEnvironment) {
   };
 }
 
-export async function readBuyerConfigText(
-  path: string,
-): Promise<string | undefined> {
+async function readBuyerConfigText(path: string): Promise<string | undefined> {
   try {
     return await readPrivateFile(path, BUYER_SELECTION_FILE.maxBytes);
   } catch {

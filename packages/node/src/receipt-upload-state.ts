@@ -15,7 +15,7 @@ export interface UploadState {
   entries: Map<string, UploadEntry>;
   rejectedWrites: number;
 }
-export interface UploadLimits {
+interface UploadLimits {
   maxEntries: number;
   maxBytes: number;
   retentionMs: number;

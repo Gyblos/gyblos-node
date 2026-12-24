@@ -30,7 +30,7 @@ export function checkedIdentityScope(value: unknown): IdentityRegistryScope {
     collection: controlAddress(input.collection),
   };
 }
-export function sameIdentityState(first: IdentityState, second: IdentityState) {
+function sameIdentityState(first: IdentityState, second: IdentityState) {
   return (
     first.binding.nodeId === second.binding.nodeId &&
     first.binding.owner === second.binding.owner &&

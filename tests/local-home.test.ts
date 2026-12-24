@@ -17,11 +17,7 @@ import {
   type HomeRole,
 } from '@gyblos/config';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
-import {
-  assertOllamaModelsHome,
-  assertRoleHome,
-  assertTokenizerHome,
-} from '@gyblos/node/home';
+import { assertRoleHome, assertTokenizerHome } from '@gyblos/node/home';
 import { P2P_ROLES, type P2PRole } from '@gyblos/protocol/constants';
 
 import { NATIVE_CAPABILITY } from './support/native-runtime';
@@ -141,7 +137,6 @@ void test('a fresh home passes the legacy guard for every role and artifact', as
     await assertRoleHome(P2P_ROLES.BUYER, DEFAULT_ENV);
     await assertRoleHome(P2P_ROLES.SELLER, DEFAULT_ENV);
     await assertTokenizerHome(DEFAULT_ENV);
-    await assertOllamaModelsHome(DEFAULT_ENV);
   });
 });
 
@@ -162,22 +157,13 @@ void test('legacy role data blocks both roles until the new role directory exist
   });
 });
 
-void test('legacy tokenizer and Ollama model caches block their artifact directories', async () => {
+void test('a legacy tokenizer cache blocks its artifact directory', async () => {
   await inTemporaryCwd(async () => {
     const layout = homeLayout(DEFAULT_ENV);
     await mkdir(LEGACY_LOCAL_PATHS.tokenizer, { recursive: true });
     await assert.rejects(
       assertTokenizerHome(DEFAULT_ENV),
       legacyError(LEGACY_LOCAL_PATHS.tokenizer, layout.artifacts.tokenizer),
-    );
-    await assertOllamaModelsHome(DEFAULT_ENV);
-    await mkdir(LEGACY_LOCAL_PATHS.ollamaModels, { recursive: true });
-    await assert.rejects(
-      assertOllamaModelsHome(DEFAULT_ENV),
-      legacyError(
-        LEGACY_LOCAL_PATHS.ollamaModels,
-        layout.artifacts.ollamaModels,
-      ),
     );
     await assertRoleHome(P2P_ROLES.BUYER, DEFAULT_ENV);
   });
@@ -197,26 +183,16 @@ void test('an explicit GYBLOS_HOME still refuses legacy data in the working dire
 void test('legacy detection never opens a FIFO or an unreadable legacy path', async () => {
   await inTemporaryCwd(async () => {
     await mkdir('.local/devnet', { recursive: true });
-    await mkdir('.local/ollama', { recursive: true });
     // Opening a FIFO without a writer would hang; lstat must not.
     execFileSync('mkfifo', [LEGACY_LOCAL_PATHS.roles]);
     await writeFile(LEGACY_LOCAL_PATHS.tokenizer, 'synthetic');
     await chmod(LEGACY_LOCAL_PATHS.tokenizer, 0o000);
-    await mkdir(LEGACY_LOCAL_PATHS.ollamaModels);
-    await chmod(LEGACY_LOCAL_PATHS.ollamaModels, 0o000);
-    try {
-      await assert.rejects(assertRoleHome(P2P_ROLES.BUYER, DEFAULT_ENV), {
-        code: NODE_ERROR_CODES.LEGACY_LOCAL_LAYOUT,
-      });
-      await assert.rejects(assertTokenizerHome(DEFAULT_ENV), {
-        code: NODE_ERROR_CODES.LEGACY_LOCAL_LAYOUT,
-      });
-      await assert.rejects(assertOllamaModelsHome(DEFAULT_ENV), {
-        code: NODE_ERROR_CODES.LEGACY_LOCAL_LAYOUT,
-      });
-    } finally {
-      await chmod(LEGACY_LOCAL_PATHS.ollamaModels, 0o700);
-    }
+    await assert.rejects(assertRoleHome(P2P_ROLES.BUYER, DEFAULT_ENV), {
+      code: NODE_ERROR_CODES.LEGACY_LOCAL_LAYOUT,
+    });
+    await assert.rejects(assertTokenizerHome(DEFAULT_ENV), {
+      code: NODE_ERROR_CODES.LEGACY_LOCAL_LAYOUT,
+    });
   });
 });
 

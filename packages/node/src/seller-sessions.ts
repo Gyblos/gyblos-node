@@ -19,7 +19,6 @@ import {
   type SessionSeller,
 } from '@gyblos/protocol/payment-session';
 import type {
-  BatchBlockExchange,
   BatchChannelService,
   BatchExchangeTail,
 } from '@gyblos/transport-iroh/batch-server';
