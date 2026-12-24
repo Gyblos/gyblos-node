@@ -249,6 +249,25 @@ void test('the same seller can be opened again before the last opening is read',
   assert.equal(money.snapshot().inWallet, 0n);
 });
 
+void test('a channel listed as open and then as opening again is still the same deposit', () => {
+  const { money, read, list } = wallet();
+  const again = row('new', DEPOSIT, { depositPending: true });
+  list([]);
+  read(1000n);
+  list([]);
+  list([opening()]);
+  read(900n);
+  list([row('new', DEPOSIT)]);
+  list([again]);
+  assert.equal(money.snapshot().inWallet, 0n);
+  assert.equal(money.snapshot().refunding, false);
+  read(900n);
+  list([again]);
+  list([row('new', DEPOSIT)]);
+  assert.equal(money.snapshot().inWallet, 0n);
+  assert.equal(money.snapshot().refunding, false);
+});
+
 void test('a reopened app does not guess, and a first deposit that leaves settles it', () => {
   const { money, read, list } = wallet();
   read(1000n);
