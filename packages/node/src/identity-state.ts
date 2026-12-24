@@ -41,7 +41,7 @@ import {
   recordIdentityDecision,
 } from './identity-state-schema';
 
-export interface BuyerIdentityInput {
+interface BuyerIdentityInput {
   nodeId: string;
   owner: string;
   manual?: { nodeId: string; owner: string };
