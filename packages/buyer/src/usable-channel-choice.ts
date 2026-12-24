@@ -11,7 +11,6 @@ import {
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import {
   UnsentChannelRequestError,
-  UnsentLongRequestError,
   UnsentSellerChoiceError,
 } from '@gyblos/node/buyer-session';
 import { REASONING_LEVELS } from '@gyblos/protocol/constants';
@@ -36,7 +35,7 @@ export function sellerRefusal(error: unknown, nodeId: string) {
 }
 const channelUnread = (error: unknown, nodeId: string) =>
   ((error instanceof UnsentChannelRequestError &&
-    !(error instanceof UnsentLongRequestError)) ||
+    error.code === SESSION_CODES.UNAVAILABLE) ||
     (error instanceof UnsentSellerChoiceError &&
       error.code === SESSION_CODES.STATUS_UNKNOWN)) &&
   error.nodeId === nodeId;
@@ -64,11 +63,16 @@ export function paysFromOpenChannel(
 ) {
   return requoted || (unlisted(winner) && !model?.replacementConfirmed);
 }
+export type BusyTurn = (
+  error: unknown,
+  signal: AbortSignal,
+  waiting: boolean,
+) => Promise<boolean>;
 interface FallbackConfig {
   session?: object;
   routing?: BuyerRoutingPolicy;
   pinnedNodeId?: string;
-  busyTurn?: (error: unknown, signal: AbortSignal) => Promise<boolean>;
+  busyTurn?: BusyTurn;
 }
 type Route = Parameters<BuyerRoutePorts<unknown>['select']>[2];
 function fallbackCeilings(
@@ -135,15 +139,18 @@ async function freeInstead<T>(
   if (pinnedNodeId === winner.nodeId) return undefined;
   const free = {
     ...route,
-    ...(pinnedNodeId && !excluded.has(pinnedNodeId) && { pinnedNodeId }),
+    pinnedNodeId:
+      pinnedNodeId && excluded.has(pinnedNodeId) ? undefined : pinnedNodeId,
     priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
   };
+  let waiting: boolean | undefined = false;
   for (;;)
     try {
       return await select(excluded, signal, free);
     } catch (error) {
       signal.throwIfAborted();
-      if (!(await config.busyTurn?.(error, signal))) return undefined;
+      waiting = await config.busyTurn?.(error, signal, waiting);
+      if (!waiting) return undefined;
     }
 }
 async function preferred<T>(

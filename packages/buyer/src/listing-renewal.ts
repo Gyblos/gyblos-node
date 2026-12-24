@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
 
 import { busyWait, type WaitNotices } from './busy-wait';
@@ -107,8 +108,12 @@ export const busyRefusals = ({
   wait,
 }: Pick<ListingRenewal, 'turn' | 'wait'>) => ({
   sawBusy: wait.saw,
-  busyTurn: async (error: unknown, signal: AbortSignal) =>
-    wait.busyNow().size > 0 && turn(error, signal),
+  busyTurn: async (error: unknown, signal: AbortSignal, waiting: boolean) =>
+    (waiting ||
+      wait.busyNow().size > 0 ||
+      (error instanceof FreeSelectionFailure &&
+        error.decision.code === SELLER_SELECTION_CODES.RATE_LIMITED)) &&
+    turn(error, signal),
 });
 
 export function relisting<Route, Winner>(

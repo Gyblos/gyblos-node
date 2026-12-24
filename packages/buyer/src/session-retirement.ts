@@ -34,6 +34,7 @@ import {
   refusalOf,
   unlisted,
   withoutDeposit,
+  type BusyTurn,
 } from './usable-channel-choice';
 
 export { paysFromOpenChannel } from './usable-channel-choice';
@@ -212,7 +213,7 @@ interface RetirementConfig {
   chosen?: boolean;
   doubtful?: () => Promise<string[]>;
   sawBusy?: (nodeId: string) => boolean;
-  busyTurn?: (error: unknown, signal: AbortSignal) => Promise<boolean>;
+  busyTurn?: BusyTurn;
 }
 export async function usableChannels(state: RetirementState) {
   const { channels } = retirementOf(state);

@@ -259,7 +259,11 @@ void test('a seller at its requests-per-minute limit does not cancel the fallbac
   assert.equal(wait.open(), false);
   const alone = selecting(() => limited);
   await assert.rejects(alone.run(asking(HIGH)), (error) => error === limited);
-  assert.equal(alone.asked.length, 1);
+  assert.equal(alone.asked.length, 2);
+  const free = selecting((wanted) =>
+    wanted.reasoning === OFF ? winnerAt(OFF, '0') : limited,
+  );
+  assert.equal((await free.run(asking(HIGH))).quote.offer.reasoning, OFF);
 });
 
 void test('when the sellers at a level all refuse, the request is asked once at off', async () => {

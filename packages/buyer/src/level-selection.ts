@@ -57,12 +57,11 @@ export function selectAtLevel(
       SELLER_SELECTION_CODES;
     const { NO_OFFER } = BUYER_SELECTION_CODES;
     const heldByLevel = (error: unknown) =>
-      (silent || refused) &&
       pinned === undefined &&
       !signal.aborted &&
-      failedWith(error, NO_OFFER, RATE_LIMITED);
-    const later = [request, off];
-    for (let wanted: typeof request | undefined = request; wanted;) {
+      (failedWith(error, RATE_LIMITED) ||
+        ((silent || refused) && failedWith(error, NO_OFFER)));
+    for (let wanted = request; ;) {
       silent = false;
       refused = false;
       try {
@@ -73,7 +72,7 @@ export function selectAtLevel(
           ? await attempt(off)
           : winner;
       } catch (error) {
-        if (!heldByLevel(error)) {
+        if (wanted === off || !heldByLevel(error)) {
           if (options.renewal?.wait.busyNow().size)
             options.renewal.wait.limited(undefined);
           throw first &&
@@ -81,10 +80,9 @@ export function selectAtLevel(
             ? first
             : error;
         }
+        wanted = silent && !first ? request : off;
         first ??= error;
-        wanted = silent ? later.shift() : later.splice(0).pop();
       }
     }
-    throw first;
   };
 }
