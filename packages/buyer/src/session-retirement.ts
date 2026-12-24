@@ -30,12 +30,11 @@ import { pinnedFallback } from './pinned-policy';
 import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
 import { busySellers } from './turn-waiting';
 import {
-  fallbackCeilings,
-  preferred,
-  sellerRefusal,
+  alternative,
+  refusalOf,
   unlisted,
   withoutDeposit,
-  withUsableChannel,
+  type BusyTurn,
 } from './usable-channel-choice';
 
 export { paysFromOpenChannel } from './usable-channel-choice';
@@ -214,6 +213,7 @@ interface RetirementConfig {
   chosen?: boolean;
   doubtful?: () => Promise<string[]>;
   sawBusy?: (nodeId: string) => boolean;
+  busyTurn?: BusyTurn;
 }
 export async function usableChannels(state: RetirementState) {
   const { channels } = retirementOf(state);
@@ -277,41 +277,15 @@ function chooser<T>(
       ...asked,
     );
 }
-async function alternative<T>(
-  select: BuyerRoutePorts<T>['select'],
-  usable: () => Promise<string[]>,
-  config: RetirementConfig,
-  softPin: boolean,
-  choice: {
-    policy: Parameters<BuyerRoutePorts<T>['select']>[2];
-    avoid: ReadonlySet<string>;
-    winner: Parameters<BuyerRoutePorts<T>['paid']>[0];
-    signal: AbortSignal;
-    open: boolean;
-  },
-) {
-  const { policy, winner, open } = choice;
-  if (
-    policy.pinnedNodeId === winner.nodeId &&
-    !softPin &&
-    !(open && policy.waitingFor === winner.nodeId)
-  )
-    return undefined;
-  const priceCeilings = fallbackCeilings(config, winner, policy);
-  if (!priceCeilings) return undefined;
-  return (open ? withUsableChannel : preferred)(
-    select,
-    usable,
-    choice.avoid,
-    choice.signal,
-    { ...policy, priceCeilings },
-  );
-}
+const omittedSellers = async (
+  state: RetirementState,
+  excluded: () => Promise<Set<string>>,
+) => new Set([...(await excluded()), ...undeliveredOf(state)]);
 type Winner = Parameters<BuyerRoutePorts<unknown>['paid']>[0];
 type Another<T> = (
   winner: Winner,
   signal: AbortSignal,
-  open: boolean,
+  refusal: ReturnType<typeof refusalOf>,
 ) => Promise<Awaited<ReturnType<BuyerRoutePorts<T>['select']>> | undefined>;
 export function refusals(
   state: RetirementState,
@@ -319,8 +293,7 @@ export function refusals(
   usable = () => usableChannels(state),
   excluded = () => journalExcluded(state),
 ) {
-  const omitted = async () =>
-    new Set([...(await excluded()), ...undeliveredOf(state)]);
+  const omitted = () => omittedSellers(state, excluded);
   const busy = busySellers(usable, config);
   return {
     ...longRefusals(),
@@ -332,8 +305,8 @@ export function refusals(
       let policy: Parameters<typeof ports.select>[2] | undefined;
       let refused = false;
       const choose = chooser(pick, state, config, omitted);
-      const another: Another<T> = async (winner, signal, open) =>
-        policy && unlisted(winner)
+      const another: Another<T> = async (winner, signal, refusal) =>
+        policy && !refusal.unread && unlisted(winner)
           ? withoutDeposit(
               { select: choose, relist: ports.relist },
               config,
@@ -343,12 +316,12 @@ export function refusals(
               policy,
             )
           : policy &&
-            alternative(pick, usable, config, pinnedFallback(config), {
+            alternative(pick, usable, config, {
               policy,
               avoid: new Set([...tried, ...(await omitted())]),
               winner,
               signal,
-              open,
+              ...refusal,
             });
       return spareIdle(state, config.chosen, usable, () => policy, {
         ...ports,
@@ -374,9 +347,11 @@ export function refusals(
           } catch (error) {
             busy.note(error);
             if (recordUndelivered(state, winner.nodeId, error)) throw error;
-            const open = sellerRefusal(error, winner.nodeId);
-            if (!open && !retiredBy(error, winner)) throw error;
-            next = await another(winner, signal, open);
+            const refusal = refusalOf(error, winner.nodeId);
+            const { open, unread } = refusal;
+            if (!open && !unread && !retiredBy(error, winner)) throw error;
+            next = await another(winner, signal, refusal);
+            if (!next && unread) throw error;
             if (!next && open) await busy.cannotPay(winner.nodeId, error);
           }
           if (!busy.short() && (!next || next.nodeId === winner.nodeId)) {

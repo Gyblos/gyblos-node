@@ -19,7 +19,7 @@ import { listedPrices, type FreeSellerOffer } from './seller-offer';
 import type { LiveSellerOffer } from './seller-offer-set';
 import type { WelcomeSeller } from './welcome-seller';
 
-export interface SellerFreeOffersOptions {
+interface SellerFreeOffersOptions {
   welcome?: WelcomeSeller;
   requireBuyerAccess?: boolean;
   receipts?: {

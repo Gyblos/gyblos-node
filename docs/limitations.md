@@ -171,21 +171,21 @@ For seller fees and channel closure, see
   answer and per tool call) is still paid, up to the answer's byte bound (the
   UTF-8 bytes of its text, streamed reasoning and tool calls, plus 64 tokens for
   the answer and for each tool call), the request's `maxTokens` and `maxAtomic`,
-  and the buyer then prefers another seller, unless the person picked that one
-  or `on_busy` is not `reroute`. The third such answer in 24 hours stops the
-  seller for paid requests for an hour, and each one after that, while three
-  remain within 24 hours, for another hour
-  ([ADR 0062](adr/0062-stop-an-overbilling-seller-for-an-hour.md)). The count is
-  recorded when it is seen, before the buyer approves the bill, so a bill that
-  then fails approval still counts. Its free offers stay available. The buyer
-  remembers up to sixteen overbilled sellers, and separately up to sixteen
-  undelivered ones, in memory. Each list releases its oldest first, and both are
-  forgotten when the buyer restarts. Saving Paid models in Billing also restarts
-  it. The stop follows the seller's node id, so a seller that serves under a new
-  node id is not stopped, and one operator with many identities can keep
-  receiving overbilled responses. A request that passed the stop check before
-  the seller was marked may still open a channel with it. A stop that lands
-  while a request waits on a busy seller fails that request with a routing
+  and the buyer then prefers another seller at the same reasoning level or a
+  closer one, unless the person picked that one or `on_busy` is not `reroute`.
+  The third such answer in 24 hours stops the seller for paid requests for an
+  hour, and each one after that, while three remain within 24 hours, for another
+  hour ([ADR 0062](adr/0062-stop-an-overbilling-seller-for-an-hour.md)). The
+  count is recorded when it is seen, before the buyer approves the bill, so a
+  bill that then fails approval still counts. Its free offers stay available.
+  The buyer remembers up to sixteen overbilled sellers, and separately up to
+  sixteen undelivered ones, in memory. Each list releases its oldest first, and
+  both are forgotten when the buyer restarts. Saving Paid models in Billing also
+  restarts it. The stop follows the seller's node id, so a seller that serves
+  under a new node id is not stopped, and one operator with many identities can
+  keep receiving overbilled responses. A request that passed the stop check
+  before the seller was marked may still open a channel with it. A stop that
+  lands while a request waits on a busy seller fails that request with a routing
   error; moving it instead is a follow-up. A stop marked after the seller was
   picked and before its quote is checked fails that request as unavailable. A
   stop marked during the quote check or the channel check moves that request to

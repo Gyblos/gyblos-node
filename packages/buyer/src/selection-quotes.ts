@@ -390,6 +390,7 @@ function recordQuoteFailure(
     nodeId,
     phase: SELLER_FAILURE_PHASES.QUOTE,
     code,
+    reasoning,
     ...(retryAt ? { retryAt } : {}),
   });
 }

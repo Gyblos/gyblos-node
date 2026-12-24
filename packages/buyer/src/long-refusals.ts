@@ -6,6 +6,7 @@ import {
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { selectionExhausted } from './free-execution';
+import { refusalOf } from './usable-channel-choice';
 
 type PassedOver = UnsentLongRequestError | UnopenedQuoteError;
 const passedOver = (error: unknown): error is PassedOver =>
@@ -21,11 +22,14 @@ const closedAgain = (refused: PassedOver, error: unknown) =>
 export function longRefusals() {
   let refused: PassedOver | undefined;
   let skipped = false;
+  let unpaid: { error: unknown } | undefined;
   return {
     async paid<T>(nodeId: string, run: () => Promise<T>) {
       try {
         return await run();
       } catch (error) {
+        const { open, unread } = refusalOf(error, nodeId);
+        unpaid = open || unread ? { error } : undefined;
         if (!passedOver(error) || error.nodeId !== nodeId) throw error;
         refused = error;
         skipped = true;
@@ -39,8 +43,9 @@ export function longRefusals() {
     },
     fail(map: (error: unknown) => unknown) {
       return (error: unknown): never => {
-        const ended =
-          refused && (selectionExhausted(error) || closedAgain(refused, error));
+        const exhausted = selectionExhausted(error);
+        if (unpaid && exhausted) throw map(unpaid.error);
+        const ended = refused && (exhausted || closedAgain(refused, error));
         throw map(ended ? refused : error);
       };
     },

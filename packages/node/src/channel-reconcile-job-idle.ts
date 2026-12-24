@@ -31,7 +31,7 @@ type SummaryPorts = Parameters<typeof summarizePool>[0];
 type IdleCode =
   (typeof BUYER_IDLE_DEPOSIT_DIAGNOSTICS.codes)[keyof typeof BUYER_IDLE_DEPOSIT_DIAGNOSTICS.codes];
 
-export interface IdleObserveOps {
+interface IdleObserveOps {
   touch: SummaryPorts['touch'];
   observe(entry: BatchPoolEntry): Promise<unknown>;
   resolve(entry: BatchPoolEntry): Promise<unknown>;

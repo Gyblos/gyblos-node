@@ -20,7 +20,7 @@ import type {
 import { BUYER_SELLER_PROOF_DIAGNOSTICS } from './constants';
 import { bounded } from './operation';
 
-export function sellerProof<Remote extends BatchDestination>(
+function sellerProof<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   signal: AbortSignal,
 ) {
