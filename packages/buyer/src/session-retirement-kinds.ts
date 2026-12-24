@@ -13,20 +13,26 @@ import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import {
+  overbilledLately,
+  stoppedForOverbilling,
+  type OverbilledSellers,
+} from './overbilled-sellers';
 import { pinnedFallback } from './pinned-policy';
 
 export interface StopSets {
   undelivered?: Set<string>;
-  overbilled?: Set<string>;
+  overbilled?: OverbilledSellers;
 }
 
 const isFree = (winner: BuyerQuoteWinner) =>
   buyerQuoteKind(winner.quote) === OFFER_PRICING_KINDS.FREE;
 
 export function refuseStopped(state: StopSets, winner: BuyerQuoteWinner) {
-  const stopped = [...(state.undelivered ?? [])];
-  if (!isFree(winner)) stopped.push(...(state.overbilled ?? []));
-  if (stopped.includes(winner.nodeId))
+  if (
+    state.undelivered?.has(winner.nodeId) ||
+    (!isFree(winner) && stoppedForOverbilling(state.overbilled, winner.nodeId))
+  )
     throw new UnsentSellerChoiceError(SESSION_CODES.UNAVAILABLE, winner.nodeId);
 }
 
@@ -47,21 +53,41 @@ export function stopGuard<T>(
     const skipped = new Set(excluded);
     let route = policy;
     let reference: TokenPricesV2 | undefined;
+    let doubted: BuyerQuoteWinner | undefined;
     for (;;) {
-      const winner = await select(skipped, signal, route);
+      let winner: BuyerQuoteWinner;
+      try {
+        winner = await select(skipped, signal, route);
+      } catch (error) {
+        signal.throwIfAborted();
+        if (doubted) return doubted;
+        throw error;
+      }
       const undelivered = state.undelivered?.has(winner.nodeId) ?? false;
       const overbilled =
-        !isFree(winner) && (state.overbilled?.has(winner.nodeId) ?? false);
-      if (!undelivered && !overbilled) return winner;
+        !isFree(winner) &&
+        stoppedForOverbilling(state.overbilled, winner.nodeId);
+      const doubtful =
+        !isFree(winner) &&
+        !undelivered &&
+        !overbilled &&
+        route.pinnedNodeId !== winner.nodeId &&
+        overbilledLately(state.overbilled, winner.nodeId);
+      if (!undelivered && !overbilled && !doubtful) return winner;
+      if (doubtful) doubted ??= winner;
+      const unavailable = () => {
+        if (doubted) return doubted;
+        throw new UnsentSellerChoiceError(
+          SESSION_CODES.UNAVAILABLE,
+          winner.nodeId,
+        );
+      };
       if (
         undelivered ||
         skipped.has(winner.nodeId) ||
         (!softPin && route.pinnedNodeId === winner.nodeId)
       )
-        throw new UnsentSellerChoiceError(
-          SESSION_CODES.UNAVAILABLE,
-          winner.nodeId,
-        );
+        return unavailable();
       skipped.add(winner.nodeId);
       reference ??= limitPrices(winner);
       const priceCeilings = fallbackPriceCeilings(
@@ -69,11 +95,7 @@ export function stopGuard<T>(
         reference,
         policy.priceCeilings,
       );
-      if (!priceCeilings)
-        throw new UnsentSellerChoiceError(
-          SESSION_CODES.UNAVAILABLE,
-          winner.nodeId,
-        );
+      if (!priceCeilings) return unavailable();
       route = { ...route, priceCeilings };
       if (route.pinnedNodeId === winner.nodeId)
         route = { ...route, pinnedNodeId: undefined };
