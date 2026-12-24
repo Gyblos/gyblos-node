@@ -66,6 +66,49 @@ void test('a paid execution recounts with the meter selected for its quote model
   assert.deepEqual([...new Set(models)], [MODEL_IDS.QWEN3_0_6B]);
 });
 
+void test('a paid execution without any meter source fails before financial construction', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  let creates = 0;
+  const invalid = Reflect.apply(createBuyerSessionManager, undefined, [
+    {
+      ...f.wire,
+      policy: {
+        depositAtomic: f.rig.terms.depositAtomic,
+        lifetimeMs: 3600000,
+        withdrawDelaySeconds: f.rig.terms.withdrawDelaySeconds,
+      },
+      inspect: f.inspect,
+      backend: async () => ({
+        inspect: f.inspect,
+        create: async () => {
+          creates++;
+          return f.rig.buyer;
+        },
+        observe: f.rig.sellerOptions.observe,
+      }),
+      destination: () => f.wire.destination,
+      meter: undefined,
+      meterFor: undefined,
+      now: f.rig.now,
+      unresolved: async () => false,
+      verify: async () => undefined,
+    },
+  ]);
+  const buyer: ReturnType<typeof createBuyerSessionManager> = invalid;
+  t.after(() => buyer.close());
+  await assert.rejects(
+    buyer.execute(
+      await f.quote(1),
+      f.offers.input,
+      AbortSignal.timeout(3000),
+    ),
+    { code: PAID_EXECUTION_CODES.UNSUPPORTED },
+  );
+  assert.equal(creates, 0);
+  assert.equal(f.rig.buyer.snapshot().cumulativeAtomic, '0');
+});
+
 void test('a declared execution does not load a tokenizer profile', async (t) => {
   const f = await batchConversation();
   t.after(f.close);

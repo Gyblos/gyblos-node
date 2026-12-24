@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { tokenizerProfileLayout } from '@gyblos/config';
+import { CONFIG_PATH_ERROR } from '@gyblos/config/constants';
 import { MODEL } from '@gyblos/engine-ollama/constants';
 import {
   MODEL_CLASSIFICATIONS,
   MODEL_IDS,
+  PROTOCOL_ERROR_CODES,
   TOKENIZER_ARTIFACT_LAYOUTS,
   TOKENIZER_PROFILES,
 } from '@gyblos/protocol/constants';
 import {
   MODEL_CATALOG,
+  pinnedTokenizerUsesChatTemplate,
   resolveModel,
   tokenizerProfileSpec,
   usesCertifiedOutputPrefixes,
@@ -116,6 +120,24 @@ void test('metering profiles specify artifact layout, input and output capabilit
     assistantTemplate: false,
     certifiedPrefix: false,
     streamCounter: false,
+  });
+});
+
+void test('tokenizer profile mismatches and unsafe directory names have typed codes', () => {
+  const entry = MODEL_CATALOG.find(
+    (model) => model.id === MODEL_IDS.QWEN3_6_35B_A3B,
+  );
+  assert.ok(entry?.tokenizer);
+  assert.throws(
+    () =>
+      pinnedTokenizerUsesChatTemplate({
+        ...entry.tokenizer,
+        chatTemplateSha256: null,
+      }),
+    { code: PROTOCOL_ERROR_CODES.INVALID_TOKENIZER_PROFILE },
+  );
+  assert.throws(() => tokenizerProfileLayout({}, '../private'), {
+    code: CONFIG_PATH_ERROR.INVALID_TOKENIZER_PROFILE,
   });
 });
 

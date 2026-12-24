@@ -14,10 +14,12 @@ import {
   modelTokenizer,
   prepareModelTokenizer,
 } from '@gyblos/node/artifacts';
+import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { createSellerEngine } from '@gyblos/node/engine-registry';
 import { liveSellerOffer } from '@gyblos/node/seller-offers';
 import {
   CONTROL_METERING_MODES,
+  ENGINE_ERROR_CODES,
   ENGINE_KINDS,
   MODEL_CLASSIFICATIONS,
   MODEL_IDS,
@@ -132,6 +134,13 @@ void test('Qwen3.6 recount uses exact reference input and output token counts', 
   assert.equal(meter.output, undefined);
   assert.equal(meter.stablePrefix, undefined);
   assert.equal(meter.streamCounter, undefined);
+  assert.throws(
+    () => createModelTokenizer({ ...artifacts, config: 'corrupt' }, pin),
+    {
+      code: ENGINE_ERROR_CODES.INVALID_RESPONSE,
+      message: /hash mismatch/,
+    },
+  );
 });
 
 void test('Qwen3.6 recount refuses tools and template-control input', async () => {
@@ -172,7 +181,10 @@ void test('Qwen3.6 recount refuses tools and template-control input', async () =
       /Unsupported content/,
     );
   }
-  assert.throws(() => renderQwen36Conversation([]), /No messages/);
+  assert.throws(() => renderQwen36Conversation([]), {
+    code: ENGINE_ERROR_CODES.REJECTED,
+    message: /No messages/,
+  });
   assert.throws(
     () =>
       renderQwen36Conversation([
@@ -249,7 +261,10 @@ void test('ensureModelTokenizer refuses a corrupt artifact when another is missi
   });
   await assert.rejects(
     ensureModelTokenizer(environment, MODEL_IDS.QWEN3_6_35B_A3B),
-    /hash mismatch/,
+    {
+      code: NODE_ERROR_CODES.TOKENIZER_ARTIFACT_INVALID,
+      message: /hash mismatch/,
+    },
   );
   assert.equal(fetched.mock.callCount(), 0);
   assert.equal(await readFile(layout.files.config, 'utf8'), 'corrupt');
