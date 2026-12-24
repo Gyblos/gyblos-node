@@ -612,14 +612,14 @@ key keeps the built-in value. Each count is an integer from 1 to a hard ceiling,
 so a typo cannot let one seller exhaust its machine. A value out of range is
 `INVALID_LIMIT`, and startup stops with `NODE_CONFIG_INVALID`.
 
-| Key                          | Default | Ceiling | Meaning                                                                               |
-| ---------------------------- | ------- | ------- | ------------------------------------------------------------------------------------- |
-| `max_concurrent_requests`    | unset   | 16      | Requests answered at the same time, free and paid together; unset means one per offer |
-| `max_connections`            | 8       | 64      | Open buyer connections in total                                                       |
-| `requests_per_minute`        | 30      | 120     | Requests per buyer NodeId per minute                                                  |
-| `global_requests_per_minute` | 256     | 1024    | Requests per minute across all buyers                                                 |
-| `max_free_buyers_per_day`    | 1024    | 65536   | Distinct buyers served free per UTC day, across all free offers                       |
-| `max_sessions`               | 16      | 16      | Open reusable payment sessions; see [payment sessions](payment-sessions.md#capacity)  |
+| Key                          | Default           | Ceiling | Meaning                                                                               |
+| ---------------------------- | ----------------- | ------- | ------------------------------------------------------------------------------------- |
+| `max_concurrent_requests`    | unset             | 16      | Requests answered at the same time, free and paid together; unset means one per offer |
+| `max_connections`            | 8                 | 64      | Open buyer connections in total                                                       |
+| `requests_per_minute`        | 120 paid, 30 free | 120     | Requests per buyer NodeId per minute; a value in the file applies to both             |
+| `global_requests_per_minute` | 330               | 1024    | Requests per minute across all buyers                                                 |
+| `max_free_buyers_per_day`    | 1024              | 65536   | Distinct buyers served free per UTC day, across all free offers                       |
+| `max_sessions`               | 16                | 16      | Open reusable payment sessions; see [payment sessions](payment-sessions.md#capacity)  |
 
 `max_concurrent_requests` is one number for the whole seller: free, paid and
 welcome-credit requests share it, and a buyer still has one request at a time. A
@@ -636,7 +636,8 @@ from that number:
   a price, one for the answer and one to stop it. Without
   `max_concurrent_requests`, a lower value is accepted, and a
   `global_requests_per_minute` in the file caps the derived connections.
-- `global_requests_per_minute` covers that pool, so it can exceed the 1,024
+- `global_requests_per_minute` covers that pool, plus one paying buyer at its
+  higher limit for each request answered at once, so it can exceed the 1,024
   ceiling, which applies only to a value in the file. From 9 requests on, no
   value in the file covers the default pool: leave the key out, or set a lower
   `max_connections` or `requests_per_minute`.
@@ -658,10 +659,17 @@ requests_per_minute = 60
 global_requests_per_minute = 1024
 ```
 
-Each connected buyer reserves its `requests_per_minute` from the global budget,
-so the budget must cover a full pool:
+Without `requests_per_minute`, a buyer gets 30 requests per minute, and up to
+120 when the seller answers and charges them. An answer that was not charged,
+free or refused, counts towards the 30. A value in the file is one limit for
+free and paid requests. The reasons are in
+[ADR 0060](adr/0060-requests-per-minute-of-a-paying-buyer.md).
+
+Each connected buyer reserves `requests_per_minute` (30 when the file omits it)
+from the global budget, and a paying buyer goes above that only with what nobody
+reserved, so the budget must cover a full pool:
 `max_connections × requests_per_minute ≤ global_requests_per_minute`, using the
-default for any key the file omits (the defaults give 8 × 30 = 240 ≤ 256).
+default for any key the file omits (the defaults give 8 × 30 = 240 ≤ 330).
 Otherwise later buyers would be refused and one buyer could hold the whole
 budget. The file is then refused with `INVALID_LIMIT` on the first key it sets
 among `global_requests_per_minute`, `requests_per_minute` and `max_connections`.
@@ -672,18 +680,24 @@ presence, quote) and receipt calls after it do not count against this budget or
 hold a generation slot. Their own per-buyer admission bounds them: 5 per second
 and 4 at a time. So 30 per minute means 30 answers per buyer.
 
+A buyer that reaches its limit is refused with the time left, at most one
+minute. It does not count as a failure of the seller: the buyer uses another
+seller or waits ([buyer routing](payment-sessions.md#buyer-routing)).
+
 A free request costs up to four connections (control, execution, one or two
 receipt calls), and each is attempted twice before its handshake (QUIC address
-validation). So the connection-attempt limits are four times the request rate
-per buyer (120 by default) and eight times before the handshake (256 per source
-and 2048 in total by default). They rise with a raised rate and never fall below
-their built-in values. Answering more than one request at a time raises only the
-total, through the global budget, and not the limits per buyer and per source:
-buyers connected directly from one address share about 32 free requests per
-minute, so raise `requests_per_minute` above 32 when many of yours do, together
-with `global_requests_per_minute` if it is in the file or the seller answers one
-request at a time. Relayed buyers are counted one by one. Up to 8 handshakes are
-pending at once, whatever `max_connections` is, so a large pool fills gradually.
+validation). A paid request on an open channel costs two. So the
+connection-attempt limits are four per free request and two per paid request
+above those (300 per buyer by default), and twice that before the handshake (600
+per source and 4,800 in total by default). They rise with a raised rate and
+never fall below their built-in values. Answering more than one request at a
+time raises only the total, through the global budget, and not the limits per
+buyer and per source: buyers connected directly from one address share about 75
+free requests per minute, so raise `requests_per_minute` above 75 when many of
+yours do, together with `global_requests_per_minute` if it is in the file or the
+seller answers one request at a time. Relayed buyers are counted one by one. Up
+to 8 handshakes are pending at once, whatever `max_connections` is, so a large
+pool fills gradually.
 
 Fixed values, not configurable:
 

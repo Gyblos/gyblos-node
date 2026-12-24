@@ -48,6 +48,33 @@ nothing that already exists. When it finishes, it lists what you would still nee
 next commands: `gyblos buyer login`, which chat requires, then `gyblos buyer chat`. `gyblos buyer init --json` asks nothing: it saves the default answers for the
 network and writes [one result document](#json-output).
 
+## Quickstart [#quickstart]
+
+```sh
+gyblos buyer quickstart
+```
+
+Shows your wallet address, its Solana network, your wallet's USDC balance and the USDC still held in your
+payment channels. When that amount is still moving, it says what is happening instead of a number: `opening`,
+`confirming a payment` or `closing, the rest returns to your wallet`; `--json` gives `null`. When no USDC is available anywhere, it says so, prints the address to fund and names any setup still
+missing, such as `gyblos buyer max` and `gyblos buyer auto`. It always prints the steps that connect a tool —
+sign in, start the buyer, create an API key, save the key and connect your tool — and exits 0, since free
+answers need no money. In `--json`, a channel amount that is not known is `null`, not `"0"`.
+
+```sh
+gyblos buyer quickstart --json       # machine-readable output
+```
+
+## Wallet address [#wallet-address]
+
+```sh
+gyblos buyer wallet address [--json]
+```
+
+Prints your buyer wallet's public address — the address you fund with USDC for paid inference — and its Solana
+network (for example `Solana mainnet`). Verifies the address matches the buyer role before displaying. The address
+is also copied to your clipboard on macOS, Linux and Windows.
+
 ## List sellers [#sellers]
 
 ```sh
@@ -121,6 +148,9 @@ succeed, or `{"ok": false, "version": 1, "code": ..., "message": ..., "remediati
 `detail` when they fail. `code` is one of the `CLI_FAILURE_CODES` values, and `detail.code` names the
 command's own reason, so a script can branch without reading the message. The exit code is the same as
 without `--json`: `buyer withdraw` and `channels close` still exit 2 when another run is needed.
+
+The newer commands `quickstart`, `wallet address` and `keys` also accept `--json` and write the same
+`{"ok": ...}` envelope: exactly one document on standard output, with a non-zero exit code on failure.
 
 `buyer chat --json` writes one document for each turn instead (with `data.stopped` set to `true` when you stopped the answer), with `data.text`, `data.usage` and
 `data.payment` when the turn completed. Standard output carries only these documents: the chat header, the streamed answer, the `You:` prompt and the status lines go to standard error, so a script reads the answer from `data.text`. A question rejected before it is sent writes a failure document with code `CLI_USAGE`, `detail.code` `BUYER_CHAT_REJECTED` and `gyblos_never_sent` set to `true`. When the chat cannot start, it writes one failure document and exits 1: `detail.reason` names the cause, such as `BUYER_LOGIN_REQUIRED`, or `BUYER_PAYMENT_JOURNAL_UNAVAILABLE` when another buyer is already running with the same home or a lock left there cannot be taken. With `--timing`, the document also has `data.timing`, and a failure's `detail` has `timing`. A turn that did
@@ -292,6 +322,31 @@ It prints the network, the wallet address, and the wallet's USDC and SOL balance
 home. If either balance can't be read, it exits with 1 and says why instead of printing zero. Paid answers don't use
 SOL from your wallet: the seller pays the Solana fees for each payment channel. See
 [SOL and network fees](/en/getting-started/sol-and-fees).
+
+## Manage API keys from the CLI [#keys]
+
+```sh
+gyblos buyer keys create <name> [--limit <usdc>] [--json]
+gyblos buyer keys list [--json]
+gyblos buyer keys revoke <id> [--json]
+```
+
+These commands talk to the running buyer's HTTP endpoint on its default port (4031). They require the buyer to be
+running — start it first with `gyblos buyer start`. Each command takes exact arguments: extra words are refused.
+
+- **`keys create <name>`** creates a delegated API key with an optional spending limit in USDC (default `0`
+  = free models only). It shows the full key id, the key itself and the limit. The key is shown only once — save
+  it now, it cannot be shown again.
+- **`keys list`** lists every key with its name, full id, spending limit in USDC (`Limit: free models only` when
+  the limit is 0), amount spent and state (active or revoked). Copy the full id from this list to revoke a key.
+- **`keys revoke <id>`** revokes a key. Revoked keys stop working immediately.
+
+If a create response is lost or times out, the command says it could not confirm the creation and tells you to
+check `gyblos buyer keys list` before creating another, because the key may already exist.
+
+The operator token (from `~/.gyblos/buyer/api-token`) authenticates these requests. Delegated keys cannot
+manage other keys. All responses are validated against the protocol schema before display. `--json` writes one
+[result document](#json-output).
 
 ## Check the buyer setup [#doctor]
 

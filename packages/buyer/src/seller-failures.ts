@@ -31,6 +31,7 @@ export interface SellerFailure {
   // When the seller will be tried again, if this failure cooled it down.
   retryAt?: number;
   reasoning?: ReasoningLevel;
+  limitedMs?: number;
 }
 export type SellerFailureReporter = (failure: SellerFailure) => unknown;
 

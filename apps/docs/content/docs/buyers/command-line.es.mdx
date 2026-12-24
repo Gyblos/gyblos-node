@@ -49,6 +49,35 @@ ningún pago ni cambia nada que ya exista. Al terminar, muestra lo que te faltar
 siguientes comandos: `gyblos buyer login`, necesario para el chat, y después `gyblos buyer chat`. `gyblos buyer init --json` no pregunta nada: guarda las respuestas por
 defecto para la red y escribe [un documento de resultado](#json-output).
 
+## Inicio rápido [#quickstart]
+
+```sh
+gyblos buyer quickstart
+```
+
+Muestra la dirección de tu billetera, su red de Solana, el saldo de USDC de tu billetera y el USDC que aún
+mantienen tus canales de pago. Si esa cantidad aún se está moviendo, dice qué ocurre en vez de un número:
+`opening` (abriendo), `confirming a payment` (confirmando un pago) o `closing, the rest returns to your wallet`
+(cerrando, el resto vuelve a tu billetera); `--json` da `null`. Cuando no hay USDC disponible en ninguna parte, lo dice,
+muestra la dirección para fondear y nombra la configuración que falta, como `gyblos buyer max` y
+`gyblos buyer auto`. Siempre muestra los pasos que conectan una herramienta — inicia sesión, arranca el
+comprador, crea una clave de API, guarda la clave y conecta tu herramienta — y sale con 0, ya que las
+respuestas gratis no necesitan dinero. En `--json`, una cantidad de canal que no se conoce es `null`, no `"0"`.
+
+```sh
+gyblos buyer quickstart --json       # machine-readable output
+```
+
+## Dirección de la billetera [#wallet-address]
+
+```sh
+gyblos buyer wallet address [--json]
+```
+
+Muestra la dirección pública de tu billetera de comprador — la dirección que fondeas con USDC para inferencia
+pagada — y su red de Solana (por ejemplo `Solana mainnet`). Verifica que la dirección coincida con el rol de
+comprador antes de mostrarla. La dirección también se copia al portapapeles en macOS, Linux y Windows.
+
 ## Lista vendedores [#sellers]
 
 ```sh
@@ -124,7 +153,11 @@ salen bien, o `{"ok": false, "version": 1, "code": ..., "message": ..., "remedia
 `detail` opcional si fallan. `code` es uno de los valores de `CLI_FAILURE_CODES`, y `detail.code` nombra el
 motivo propio del comando, así que un script puede ramificar sin leer el mensaje. El código de salida es el
 mismo que sin `--json`: `buyer withdraw` y `channels close` siguen saliendo con 2 cuando hace falta otra
-ejecución. `buyer chat --json` escribe un documento por turno (con `data.stopped` en `true` si detuviste la respuesta), con `data.text`, `data.usage` y
+ejecución.
+
+Los comandos más nuevos `quickstart`, `wallet address` y `keys` también aceptan `--json` y escriben el mismo
+envelope `{"ok": ...}`: exactamente un documento en la salida estándar, con código de salida no cero en caso de
+fallo. `buyer chat --json` escribe un documento por turno (con `data.stopped` en `true` si detuviste la respuesta), con `data.text`, `data.usage` y
 `data.payment` cuando el turno se completó. La salida estándar lleva solo esos documentos: el encabezado del chat, la respuesta en streaming, el indicador `You:` y las líneas de estado van a la salida de error estándar, así que un script lee la respuesta en `data.text`. Una pregunta rechazada antes de enviarse escribe un documento de fallo con código `CLI_USAGE`, `detail.code` `BUYER_CHAT_REJECTED` y `gyblos_never_sent` en `true`. Cuando el chat no puede arrancar, escribe un documento de fallo y sale con 1: `detail.reason` nombra la causa, como `BUYER_LOGIN_REQUIRED`, o `BUYER_PAYMENT_JOURNAL_UNAVAILABLE` cuando ya hay otro comprador en marcha con la misma carpeta o no se puede tomar un bloqueo que quedó en ella. Con `--timing`, el documento también tiene `data.timing`, y el `detail` de un fallo tiene `timing`. Un
 turno que no se completó es un documento de fallo cuyo `detail` nombra su `code` (`null` cuando el
 vendedor no dio ninguno) y lleva `gyblos_never_sent`, los campos del faltante de la billetera cuando los
@@ -301,6 +334,33 @@ Muestra la red, la dirección de la billetera y sus saldos de USDC y SOL, leído
 no se puede leer alguno de los dos saldos, sale con código 1 y dice por qué, en lugar de mostrar cero. Las respuestas
 pagadas no usan SOL de tu billetera: el vendedor paga las comisiones de Solana para cada canal de pago. Consulta
 [SOL y comisiones de red](/es/getting-started/sol-and-fees).
+
+## Gestiona claves de API desde la CLI [#keys]
+
+```sh
+gyblos buyer keys create <name> [--limit <usdc>] [--json]
+gyblos buyer keys list [--json]
+gyblos buyer keys revoke <id> [--json]
+```
+
+Estos comandos hablan con el endpoint HTTP del comprador en ejecución en su puerto por defecto (4031).
+Necesitan que el comprador esté corriendo — inícialo primero con `gyblos buyer start`. Cada comando acepta
+argumentos exactos: las palabras de más se rechazan.
+
+- **`keys create <name>`** crea una clave de API delegada con límite de gasto opcional en USDC (por defecto `0`
+  = solo modelos gratuitos). Muestra el id completo de la clave, la clave en sí y el límite. La clave se muestra
+  una sola vez — guárdala ahora, no se puede mostrar de nuevo.
+- **`keys list`** lista cada clave con su nombre, id completo, límite de gasto en USDC (`Limit: free models only`
+  cuando el límite es 0), monto gastado y estado (activa o revocada). Copia el id completo de esta lista para
+  revocar una clave.
+- **`keys revoke <id>`** revoca una clave. Las claves revocadas dejan de funcionar inmediatamente.
+
+Si la respuesta de una creación se pierde o supera el tiempo de espera, el comando dice que no pudo confirmar la
+creación y te indica revisar `gyblos buyer keys list` antes de crear otra, porque la clave puede ya existir.
+
+El token de operador (de `~/.gyblos/buyer/api-token`) autentica estas solicitudes. Las claves delegadas no
+pueden gestionar otras claves. Todas las respuestas se validan contra el esquema del protocolo antes de
+mostrarse. `--json` escribe un [documento de resultado](#json-output).
 
 ## Revisa la configuración del comprador [#doctor]
 

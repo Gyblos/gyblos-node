@@ -58,7 +58,9 @@ export type {
   SellerStats,
 } from './seller-selection-input';
 
-type CooldownCode = typeof SELLER_SELECTION_CODES.PINNED_IN_COOLDOWN;
+type CooldownCode =
+  | typeof SELLER_SELECTION_CODES.PINNED_IN_COOLDOWN
+  | typeof SELLER_SELECTION_CODES.RATE_LIMITED;
 export type SellerSelectionResult =
   | { ok: true; candidates: SellerCandidate[] }
   // Only the cooldown end is returned, never other caller input.

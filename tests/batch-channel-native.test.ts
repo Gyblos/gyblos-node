@@ -10,6 +10,7 @@ import {
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
 import { BATCH_STREAM } from '@gyblos/protocol/batch-stream';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -98,7 +99,7 @@ for (const scenario of ['peer-connection', 'global-request'] as const)
         );
         if (scenario === 'global-request')
           await assert.rejects(repeated, {
-            code: SESSION_CODES.LIMIT,
+            code: PAID_EXECUTION_CODES.BUSY,
             remote: true,
           });
         else await assert.rejects(repeated);

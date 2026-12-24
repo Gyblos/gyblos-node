@@ -40,6 +40,7 @@ import {
   PAID_BUYER_CODES,
   PAID_VERDICTS,
 } from './constants';
+import { skipWaiting } from './waiting-signal';
 
 export interface ChatTurnOptions {
   reasoning?: ReasoningLevel;
@@ -293,23 +294,22 @@ async function readStream(
   let requestDigest: string | undefined;
   try {
     while (true) {
-      const item = await reader.read();
-      if (item.done) break;
-      bytes += item.value.byteLength;
+      const { done: ended, value } = await reader.read();
+      if (ended) break;
+      bytes += value.byteLength;
       if (bytes > BOUNDS.responseBytes) throw new Error('bound');
-      pending += decoder.decode(item.value, { stream: true });
+      pending = skipWaiting(pending + decoder.decode(value, { stream: true }));
       let end = pending.indexOf('\n\n');
       while (end >= 0) {
         const event = pending.slice(0, end);
-        pending = pending.slice(end + 2);
+        pending = skipWaiting(pending.slice(end + 2));
         if (!event.startsWith('data: ') || done) throw new Error('frame');
         const data = event.slice('data: '.length);
         if (data === FREE_BUYER.streamDone) {
           if (!terminal) throw new Error('terminal');
           done = true;
         } else {
-          const value: unknown = JSON.parse(data);
-          const body = record(value);
+          const body = record(JSON.parse(data));
           try {
             requestDigest = frameDigest(
               body,

@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-16
-- Amended by: [ADR 0056](0056-reasoning-levels-from-agents.md), for requests
+- Amended by: [ADR 0059](0059-reasoning-levels-from-agents.md), for requests
   with reasoning
 - Owners: Gyblos maintainers
 

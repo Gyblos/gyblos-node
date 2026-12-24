@@ -90,17 +90,21 @@ La subida al recolector de métricas no tiene clave en `config.toml`; consulta l
 
 Todas las claves de `[limits]` son opcionales y solo se definen en el archivo. Estos conteos son enteros, de al menos 1:
 
-| Clave                        | Por defecto  | Máximo | Significado                                                      |
-| ---------------------------- | ------------ | ------ | ---------------------------------------------------------------- |
-| `max_concurrent_requests`    | 1 por oferta | 16     | Solicitudes respondidas al mismo tiempo, entre todas las ofertas |
-| `max_connections`            | 8            | 64     | Conexiones abiertas de compradores                               |
-| `requests_per_minute`        | 30           | 120    | Respuestas por NodeId de comprador por minuto                    |
-| `global_requests_per_minute` | 256          | 1024   | Respuestas entre todos los compradores por minuto                |
-| `max_free_buyers_per_day`    | 1024         | 65536  | Compradores distintos entre todas las ofertas gratis por día UTC |
-| `max_sessions`               | 16           | 16     | Sesiones de pago reutilizables abiertas a la vez (no conexiones) |
+| Clave                        | Por defecto            | Máximo | Significado                                                      |
+| ---------------------------- | ---------------------- | ------ | ---------------------------------------------------------------- |
+| `max_concurrent_requests`    | 1 por oferta           | 16     | Solicitudes respondidas al mismo tiempo, entre todas las ofertas |
+| `max_connections`            | 8                      | 64     | Conexiones abiertas de compradores                               |
+| `requests_per_minute`        | 120 pagadas, 30 gratis | 120    | Respuestas por NodeId de comprador por minuto                    |
+| `global_requests_per_minute` | 330                    | 1024   | Respuestas entre todos los compradores por minuto                |
+| `max_free_buyers_per_day`    | 1024                   | 65536  | Compradores distintos entre todas las ofertas gratis por día UTC |
+| `max_sessions`               | 16                     | 16     | Sesiones de pago reutilizables abiertas a la vez (no conexiones) |
+
+Sin `requests_per_minute`, un comprador tiene 30 solicitudes por minuto, y hasta 120 cuando tu vendedor las responde y
+las cobra. Si la defines, ese número vale igual para las gratuitas y las pagadas. A un comprador que llega al límite se
+le dice cuánto falta, y tu vendedor no queda marcado con una falla.
 
 `max_connections × requests_per_minute` no puede superar `global_requests_per_minute`, contando los valores por
-defecto de las claves omitidas. Una solicitud es una respuesta: las llamadas de cotización, catálogo y recibo
+defecto de las claves omitidas (30 para `requests_per_minute`). Una solicitud es una respuesta: las llamadas de cotización, catálogo y recibo
 que la rodean no cuentan. Doctor imprime los límites efectivos. Son independientes de los límites de tokens
 de cada oferta.
 
@@ -115,8 +119,8 @@ una, dos valores por defecto suben si los omites:
 - `global_requests_per_minute` pasa a cubrir todas esas conexiones, incluso por encima de 1024. Si recibes
   `INVALID_LIMIT` en esta clave, quítala del archivo.
 
-Los compradores que se conectan directamente desde la misma dirección IP comparten unas 32 solicitudes gratuitas
-por minuto. Si eso pasa con muchos de los tuyos, por ejemplo en una oficina, sube `requests_per_minute` a más de 32.
+Los compradores que se conectan directamente desde la misma dirección IP comparten unas 75 solicitudes gratuitas
+por minuto. Si eso pasa con muchos de los tuyos, por ejemplo en una oficina, sube `requests_per_minute` a más de 75.
 Si defines `global_requests_per_minute`, o tu vendedor responde una solicitud a la vez, sube también el límite global.
 
 `long_requests` es la única clave booleana de `[limits]`, `true` por defecto. Con `false` tu vendedor rechaza

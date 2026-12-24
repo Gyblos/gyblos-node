@@ -90,17 +90,21 @@ and [Data and privacy](/en/reference/data-and-privacy).
 
 All `[limits]` keys are optional and only set in the file. These counts are integers, at least 1:
 
-| Key                          | Default     | Maximum | Meaning                                                  |
-| ---------------------------- | ----------- | ------- | -------------------------------------------------------- |
-| `max_concurrent_requests`    | 1 per offer | 16      | Requests answered at the same time, across all offers    |
-| `max_connections`            | 8           | 64      | Open buyer connections                                   |
-| `requests_per_minute`        | 30          | 120     | Answers per buyer NodeId per minute                      |
-| `global_requests_per_minute` | 256         | 1024    | Answers across all buyers per minute                     |
-| `max_free_buyers_per_day`    | 1024        | 65536   | Distinct buyers across all free offers per UTC day       |
-| `max_sessions`               | 16          | 16      | Reusable payment sessions open at once (not connections) |
+| Key                          | Default           | Maximum | Meaning                                                  |
+| ---------------------------- | ----------------- | ------- | -------------------------------------------------------- |
+| `max_concurrent_requests`    | 1 per offer       | 16      | Requests answered at the same time, across all offers    |
+| `max_connections`            | 8                 | 64      | Open buyer connections                                   |
+| `requests_per_minute`        | 120 paid, 30 free | 120     | Answers per buyer NodeId per minute                      |
+| `global_requests_per_minute` | 330               | 1024    | Answers across all buyers per minute                     |
+| `max_free_buyers_per_day`    | 1024              | 65536   | Distinct buyers across all free offers per UTC day       |
+| `max_sessions`               | 16                | 16      | Reusable payment sessions open at once (not connections) |
+
+Without `requests_per_minute`, a buyer gets 30 requests per minute, and up to 120 when your seller answers and
+charges them. If you set it, that number applies to free and paid requests alike. A buyer that reaches the limit
+is told how long is left, and your seller is not marked as failing.
 
 `max_connections × requests_per_minute` must not exceed `global_requests_per_minute`, counting defaults for
-omitted keys. A request is one answer: the quote, catalog and receipt calls around it don't count. Doctor
+omitted keys (30 for `requests_per_minute`). A request is one answer: the quote, catalog and receipt calls around it don't count. Doctor
 prints the effective limits. They are separate from the token caps of each offer.
 
 `max_concurrent_requests` counts free, paid and welcome-credit requests together; `1` means one in total. Your
@@ -113,8 +117,8 @@ two defaults rise if you leave them out:
 - `global_requests_per_minute` becomes enough for all those connections, even above 1024. If you get
   `INVALID_LIMIT` on this key, remove it from the file.
 
-Buyers that connect directly from the same IP address share about 32 free requests per minute. If many of yours
-do, for example from one office, raise `requests_per_minute` above 32. If you set
+Buyers that connect directly from the same IP address share about 75 free requests per minute. If many of yours
+do, for example from one office, raise `requests_per_minute` above 75. If you set
 `global_requests_per_minute`, or your seller answers one request at a time, raise the global limit too.
 
 `long_requests` is the one boolean key in `[limits]`, `true` by default. Set it to `false` to refuse paid

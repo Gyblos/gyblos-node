@@ -1,4 +1,4 @@
-# ADR 0056: Translate agents' reasoning levels and use the closest lower one
+# ADR 0059: Translate agents' reasoning levels and use the closest lower one
 
 - Status: Proposed
 - Date: 2026-12-24

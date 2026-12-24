@@ -15,6 +15,9 @@ interface Output {
 
 export const USAGE = `Usage: gyblos buyer <command> [options]
 
+Get started:
+  gyblos buyer ${BUYER_COMMANDS.QUICKSTART} [--json]   (shows wallet, Solana network, balance, open channels and next steps)
+
 Account:
   gyblos buyer ${BUYER_COMMANDS.LOGIN}    (sign in with GitHub)
   gyblos buyer ${BUYER_COMMANDS.WHOAMI} [--json]
@@ -39,6 +42,8 @@ Spending:
   gyblos buyer ${BUYER_COMMANDS.WHEN_EXHAUSTED} continue <total USDC> | ask | stop [--json]
   gyblos buyer ${BUYER_COMMANDS.CODE} <promo code> | off [--json]   (saves a signed promo code for discounted or free quotes)
   gyblos buyer ${BUYER_COMMANDS.BALANCE} [--json]   (the buyer wallet's USDC and SOL)
+  gyblos buyer ${BUYER_COMMANDS.WALLET} address [--json]   (the buyer wallet's public address and Solana network, for funding)
+  gyblos buyer ${BUYER_COMMANDS.KEYS} create|list|revoke [--json]   (manage delegated API keys)
 
 Payment channels:
   gyblos buyer ${BUYER_COMMANDS.CHANNELS} [--json]   (lists payment channels with state, used/deposit, end and what returns to the wallet)
@@ -118,6 +123,12 @@ export const BUYER_ROUTES: BuyerRoutes = {
       stdout: (text) => process.stdout.write(text),
       stderr: (text) => process.stderr.write(text),
     }),
+  [BUYER_COMMANDS.WALLET]: async (args) =>
+    (await import('./buyer-wallet-cli')).walletCommand([...args]),
+  [BUYER_COMMANDS.KEYS]: async (args) =>
+    (await import('./buyer-keys-cli')).keysCommand([...args]),
+  [BUYER_COMMANDS.QUICKSTART]: async (args) =>
+    (await import('./buyer-quickstart')).quickstartCommand([...args]),
 };
 
 export async function run(

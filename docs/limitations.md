@@ -264,16 +264,16 @@ defaults below are configurable within hard ceilings
 
 - By default: eight connections in total, one control and one data connection
   and one active request per NodeId, two active requests globally, eight pending
-  handshakes (two per source address), and 30 requests per NodeId within a
-  shared 256-request minute.
+  handshakes (two per source address), and 30 requests per NodeId, or 120 when
+  they are answered and paid, within a shared 330-request minute.
 - A buyer that ends abruptly while a seller is still serving its paid request
   cannot connect to that seller again until the dead connection times out, about
   30 seconds. When nothing was being served, the new paid connection replaces
   the dead one at once. A seller that has not updated applies the 30 seconds in
   both cases.
-- Free challenges and failed requests count. About nine identities sending 30
-  free requests each can deny new peers for the rest of the minute, with no
-  payment. There is no Sybil resistance or availability guarantee.
+- Free challenges and failed requests count, as before. Several identities that
+  send free requests at once can deny new peers for the rest of the minute, with
+  no payment. There is no Sybil resistance or availability guarantee.
 - A disconnected peer has no reserved slot; reconnecting can wait for spare
   capacity or the next window.
 - Source budgets use full IP addresses (IPv6 isn't grouped by prefix) and relay

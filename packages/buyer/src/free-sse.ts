@@ -40,6 +40,7 @@ import { FreeBuyerError } from './free-chat';
 import type { RoutedModel } from './model-routes';
 import type { SelectionDecision } from './selection';
 import { slowSellerMessage } from './slow-seller';
+import { waitingSignal } from './waiting-signal';
 
 // What a paid request cost, as the buyer counted it and as the seller claimed; amounts are atomic
 // units of the test token. A free request carries none.
@@ -152,6 +153,7 @@ async function write(
 }
 // How a stream is spelled on the wire: OpenAI chunks, or Anthropic's named events.
 export interface ChatStreamFormat {
+  signalsWait?: boolean;
   // Written once, before the first text; may be empty.
   open(): string;
   delta(
@@ -181,14 +183,25 @@ export async function executeFreeSse(
   let reasoning = '';
   let textBytes = 0;
   let initial = true;
-  const begin = async () => {
-    active(response, signal);
+  let opened = false;
+  const head = () => {
     if (response.headersSent) return;
     response.writeHead(HTTP_STATUS.ok, {
       'content-type': FREE_BUYER.streamContentType,
       'cache-control': 'no-cache',
       [FREE_BUYER.noRetryHeader]: 'false',
     });
+  };
+  const waiting = waitingSignal(
+    response,
+    signal,
+    format.signalsWait ? head : undefined,
+  );
+  const begin = async () => {
+    active(response, signal);
+    if (opened) return;
+    opened = true;
+    head();
     const opening = format.open();
     if (opening) await write(response, opening, signal);
   };
@@ -215,9 +228,10 @@ export async function executeFreeSse(
         signal,
       );
       initial = false;
+      waiting.rest();
     },
     model,
-  );
+  ).finally(waiting.close);
   active(response, signal);
   if (text !== result.text || reasoning !== (result.reasoning ?? ''))
     throw new FreeBuyerError(FREE_BUYER_CODES.INTERNAL);

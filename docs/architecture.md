@@ -307,7 +307,7 @@ by weighted sampling:
   local history; a competitive previous seller keeps the first slot.
 - Lower reasoning levels of the same model are used closest first, after every
   exact-level candidate, and the answer reports the level used
-  ([ADR 0056](adr/0056-reasoning-levels-from-agents.md)). The offer race never
+  ([ADR 0059](adr/0059-reasoning-levels-from-agents.md)). The offer race never
   accepts a downgrade while an exact candidate's offer is pending or available.
 - A pinned seller skips sampling, never the filters. A pinned seller in cooldown
   is refused with its cooldown end.
