@@ -16,7 +16,6 @@ export interface AgentScenario {
   readonly answerMs?: number;
   readonly tasks?: readonly string[];
   readonly timeoutMs: number;
-  readonly expectedRefusal?: string;
   readonly check: (
     runs: readonly Run[],
     measured: ReturnType<Bench['measured']>,
@@ -58,12 +57,10 @@ export function codingAgentScenario(scenario: AgentScenario) {
             shown(),
           );
           await scenario.check(runs, measured, bench);
-          assert.deepEqual(
-            Object.keys(measured.refused).filter(
-              (refusal) => refusal !== scenario.expectedRefusal,
-            ),
-            [],
-            shown(),
+          assert.deepEqual(measured.refused, {}, shown());
+          assert.ok(
+            measured.firstAnswerMs < AGENT_BENCH.firstAnswerMs,
+            `The first answer took ${measured.firstAnswerMs} ms\n${shown()}`,
           );
           const pause = Math.max(
             measured.pauseMs.max,
@@ -82,6 +79,15 @@ export function codingAgentScenario(scenario: AgentScenario) {
     );
 }
 
+export function assertToolResults(bench: Bench, steps: number) {
+  for (const task of new Set(bench.engine.calls.map((call) => call.task)))
+    assert.deepEqual(
+      bench.engine.calls
+        .filter((call) => call.task === task)
+        .map((call) => call.toolResults),
+      Array.from({ length: steps + 1 }, (_, index) => index),
+    );
+}
 export function assertStepLog(run: Run, steps: number) {
   assert.deepEqual(
     stepsLogged(run.cwd),

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { LOCALHOST } from '@gyblos/config';
 
@@ -31,6 +32,38 @@ void (async () => {
 })();
 `;
 
+const BACKGROUND =
+  '(for n in $(seq 100); do echo "$n" >> beats; sleep 0.1; done) & sleep 0.5';
+
+void test(
+  'a program that an agent leaves in the background ends with the agent',
+  { skip: loopbackMissing(), timeout: 60_000 },
+  async () => {
+    const folder = await mkdtemp('/tmp/gyblos-agent-');
+    const gateway = await agentGateway(
+      `http://${LOCALHOST}:1`,
+      join(folder, 's'),
+    );
+    try {
+      const outcome = await onlyLoopback(['/bin/sh', '-c', BACKGROUND], {
+        cwd: folder,
+        gateway,
+        timeoutMs: 30_000,
+        env: { PATH: LOOPBACK_PATH },
+      });
+      assert.equal(outcome.code, 0, outcome.stderr);
+      const written = async () => (await stat(join(folder, 'beats'))).size;
+      const atExit = await written();
+      await delay(500);
+      assert.ok(atExit > 0);
+      assert.equal(await written(), atExit);
+    } finally {
+      await gateway.close();
+      await rm(folder, { recursive: true, force: true });
+    }
+  },
+);
+
 void test(
   'a coding agent under test reaches the buyer and nothing outside this computer',
   { skip: loopbackMissing(), timeout: 60_000 },
@@ -54,16 +87,16 @@ void test(
           OUTSIDE: DOCUMENTATION_ADDRESS,
         },
       });
-      assert.equal(outcome.code, 0, outcome.output);
-      const seen: Record<string, unknown> = JSON.parse(outcome.output);
+      assert.equal(outcome.code, 0, outcome.stderr);
+      const seen: Record<string, unknown> = JSON.parse(outcome.stdout);
       assert.equal(seen.inside, 'buyer');
       assert.ok(
         ['EPERM', 'ENETUNREACH'].includes(String(seen.address)),
-        outcome.output,
+        outcome.stdout,
       );
       assert.ok(
-        ['ENOTFOUND', 'EAI_AGAIN', 'EPERM'].includes(String(seen.name)),
-        outcome.output,
+        ['ENOTFOUND', 'EAI_AGAIN'].includes(String(seen.name)),
+        outcome.stdout,
       );
     } finally {
       await gateway.close();

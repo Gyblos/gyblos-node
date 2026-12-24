@@ -298,9 +298,10 @@ Pi to the end of a task, with the settings that `gyblos buyer agent` writes or
 prints and a buyer API key. The buyer, the seller and the channel are real; the
 chain is local and the engine is scripted, so no model, wallet or network is
 used. Each case checks the files the agent leaves, the exact charge (engine
-usage, key spend, channel and wallet), and that no step waits 10 seconds or
-more. It prints one JSON line with the engine calls, the retries of the tool and
-the time added per step.
+usage, key spend, channel and wallet), that no wait between two steps reaches 10
+seconds, and that the first answer, which opens the channel, takes less than 60
+seconds. It prints one JSON line with the engine calls, the retries of the tool
+and the time added per step.
 
 The tools are pinned in `lab/tools/coding-agents`, outside the workspace,
 because they take about 1 GB:
@@ -313,8 +314,9 @@ node --import tsx --test tests/lab/cli-e2e-coding-agents-steps.test.ts
 A missing tool skips its cases by name, and CI fails on a skip. Each agent runs
 in a temporary home and reaches only loopback: `sandbox-exec` on macOS, a
 network namespace on Linux, which needs `sudo` without a password. A request to
-any other host fails the case. The suite does not prove the behavior of a real
-model.
+any other host is blocked; it also fails the case when it uses the proxy
+settings of the agent, and a direct attempt is blocked without being reported.
+The suite does not prove the behavior of a real model.
 
 ### Interrupted OpenCode generation on a paid channel
 

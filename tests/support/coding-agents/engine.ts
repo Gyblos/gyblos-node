@@ -39,18 +39,16 @@ export interface EngineCall {
   readonly task: string;
   readonly step: number;
   readonly compaction: boolean;
-  readonly bytes: number;
-  readonly maxTokens: number;
+  readonly toolResults: number;
   readonly input: number;
   readonly output: number;
-  readonly cut: boolean;
   readonly startedAt: number;
   endedAt?: number;
 }
 export type AgentScript = (step: number) => string | undefined;
 
 export const taskPrompt = (task: string) =>
-  `Task-${task}: do the steps, one at a time, and then say FINISHED-${task}.`;
+  `Task-${task}: do the steps, one at a time, and then say the closing word.`;
 export const taskFinished = (task: string) => `FINISHED-${task}`;
 export const taskOf = (body: string) => TASK.exec(body)?.[1];
 
@@ -128,14 +126,10 @@ export async function scriptedEngine(
       lastText(chat.messages) === JSON.stringify(OPENAI_LOCAL_READINESS.prompt)
     )
       contractCompletion('ok')(response);
-    else void answer(response, chat, body.length);
+    else void answer(response, chat);
   });
 
-  async function answer(
-    response: ServerResponse,
-    chat: ChatBody,
-    bytes: number,
-  ) {
+  async function answer(response: ServerResponse, chat: ChatBody) {
     const startedAt = performance.now();
     const messages = JSON.stringify(chat.messages);
     const [only, ...others] = tasks;
@@ -159,11 +153,9 @@ export async function scriptedEngine(
       task,
       step,
       compaction,
-      bytes,
-      maxTokens: chat.max_tokens,
+      toolResults: chat.messages.filter(({ role }) => role === 'tool').length,
       input,
       output,
-      cut,
       startedAt,
     };
     calls.push(row);
@@ -209,4 +201,3 @@ export async function scriptedEngine(
   }
   return { ...engine, calls };
 }
-export type ScriptedEngine = Awaited<ReturnType<typeof scriptedEngine>>;
