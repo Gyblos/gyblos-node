@@ -16,6 +16,27 @@ export const DECLARED_ESTIMATE = {
   minimumAnswer: 256,
 } as const;
 
+export const TEXT_TOKENS = {
+  bytesPerToken: 4,
+  ceilingShare: 0.12,
+  pieceLetters: 13,
+  joinedLettersPerToken: 1.25,
+  capitalLetters: 2,
+  capitalTokens: 1.6,
+  capitalPieceTokens: 1.1,
+  joinTokens: 0.85,
+  hanTokens: 1.2,
+  hanJoinTokens: 2,
+  kanaTokens: 1.25,
+  arabicTokens: 1,
+  hebrewTokens: 1.35,
+  devanagariTokens: 1.4,
+  indicTokens: 1.65,
+  otherTokens: 1.2,
+  linesTokens: 1.5,
+  blanksPerToken: 16,
+} as const;
+
 // Longest issued-to-expiry window a buyer accepts; the seller signs offers with exactly this lifetime.
 export const OFFER_LIFETIME_MS = 4 * 60_000;
 
