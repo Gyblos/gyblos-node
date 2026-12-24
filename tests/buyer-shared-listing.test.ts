@@ -157,6 +157,72 @@ void test('a shared list does not count as seeing a seller again', async (t) => 
   assert.equal((await answers.known())[0]?.unseen, true);
 });
 
+async function paidSeller(t: TestContext, ...pages: Page[]) {
+  const { config, home, run } = await buyer(t);
+  const { owner, nodeId } = run.catalog;
+  const { selection } = config.request;
+  const listings = createSharedListings();
+  const answers = answeredSellers(async () => [nodeId]);
+  await answers.known(new Set([nodeId]));
+  const offer = { owner, nodeId, selection };
+  const manager = answers.recording({
+    execute: async (_quote: { offer: typeof offer }) => {},
+  });
+  await manager.execute({ offer });
+  let page = 0;
+  assert.ok(run.known.presence);
+  const { expiresAt } = run.known.presence;
+  return (leftMs: number, pinnedNodeId?: string) =>
+    discoverBuyerSellers(
+      {
+        ...config,
+        sellers: [],
+        pinnedNodeId,
+        identity: { rpcUrl: 'https://rpc.test' },
+        discovery: { ...config.discovery, open: true },
+      },
+      home.state,
+      {
+        fetch: async () => (pages[page++] ?? listing(run))(),
+        now: () => expiresAt - leftMs,
+        openRelay: 'https://relay.test',
+        verifyIdentity: async () => true,
+        listings,
+        known: answers.known,
+      },
+    );
+}
+
+void test('a paid seller whose entry expires in the shared list stays a candidate', async (t) => {
+  const find = await paidSeller(t);
+  assert.equal((await find(5000)).sellers.length, 1);
+  const found = await find(-1000);
+  assert.equal(found.sellers.length, 1);
+  assert.equal(found.unlisted?.size, 1);
+});
+
+void test('a limit on reading the list is an error when the entry of the seller chosen by hand has expired', async (t) => {
+  const host = await discoveryRun();
+  t.after(() => host.wire.close());
+  const find = await paidSeller(t, listing(host), limited);
+  const { nodeId } = host.catalog;
+  assert.equal((await find(5000, nodeId)).sellers.length, 1);
+  await assert.rejects(find(-1000, nodeId), rateLimited);
+});
+
+void test('any other failure of the list is still an error', async (t) => {
+  const { select, pass } = await buyer(
+    t,
+    listed,
+    () => () => new Response(null, { status: 503 }),
+  );
+  await select();
+  pass(SHARED_MS);
+  await assert.rejects(select(), {
+    code: DISCOVERY_ERROR_CODES.UNAVAILABLE,
+  });
+});
+
 void test('a reading that ends late does not replace a newer one', async (t) => {
   const staying = await discoveryRun();
   t.after(() => staying.wire.close());
@@ -174,7 +240,7 @@ void test('a reading that ends late does not replace a newer one', async (t) => 
     const shown: string[] = [];
     await listings.read(
       config,
-      reread,
+      { reread, at: run.context.now },
       async (visit) => {
         await ready;
         await visit(sellers.map(known));
