@@ -77,8 +77,9 @@ const spread = (values: readonly number[]) => ({
 
 export async function agentBench(
   agent: CodingAgent,
-  options: AgentEngineOptions,
+  options: AgentEngineOptions & { readonly depositAtomic?: bigint },
 ) {
+  const { depositAtomic } = options;
   const host = await cliE2eHost({}, undefined, undefined, AGENT_BENCH.hostMs);
   const closing: (() => Promise<unknown>)[] = [host.close];
   const close = async () => {
@@ -124,12 +125,22 @@ export async function agentBench(
       host.index.baseUrl,
       host.registry.url,
     );
-    const buyer = await host.buyer([seller], undefined, {
-      usdcAtomic: AGENT_BENCH.funded,
-      answers: answers.map((answer) =>
-        answer === '64' ? String(FREE_OUTPUT_TOKENS.default) : answer,
-      ),
-    });
+    const buyer = await host.buyer(
+      [seller],
+      (config) => {
+        if (depositAtomic !== undefined)
+          config.session = {
+            ...config.session!,
+            depositAtomic: String(depositAtomic),
+          };
+      },
+      {
+        usdcAtomic: AGENT_BENCH.funded,
+        answers: answers.map((answer) =>
+          answer === '64' ? String(FREE_OUTPUT_TOKENS.default) : answer,
+        ),
+      },
+    );
     await buyer.start();
     const key = await cliE2eApiKey(buyer, AGENT_BENCH.keyLimit);
     const gateway = await agentGateway(buyer.url, join(folder, 's'));
@@ -301,13 +312,13 @@ export async function agentBench(
         'key spend',
       );
       const seen = await cliE2eMoney(host, buyer);
-      const settled = seen.rows
-        .filter((row) => row.state === 'closed' && row.heldAtomic === 0n)
+      const inOpenChannels = seen.rows
+        .filter((row) => row.heldAtomic > 0n)
         .reduce((total, row) => total + BigInt(row.usedAtomic), 0n);
       assertCliE2eMoney(seen, {
         funded: AGENT_BENCH.funded,
-        charged,
-        settled,
+        charged: seen.used,
+        settled: charged - inOpenChannels,
       });
       return charged;
     };
