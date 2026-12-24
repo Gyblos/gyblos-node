@@ -313,7 +313,7 @@ export async function agentBench(
         (total, call) =>
           total +
           (BigInt(call.input) * price.input +
-            BigInt(call.output) * price.output +
+            BigInt(call.paidOutput) * price.output +
             MILLION -
             1n) /
             MILLION,

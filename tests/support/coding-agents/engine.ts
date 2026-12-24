@@ -44,6 +44,7 @@ export interface EngineCall {
   readonly cut: boolean;
   readonly input: number;
   readonly output: number;
+  readonly paidOutput: number;
   readonly startedAt: number;
   endedAt?: number;
 }
@@ -174,6 +175,7 @@ export async function scriptedEngine(
       cut,
       input,
       output,
+      paidOutput: cut && call ? 1 : output,
       startedAt,
     };
     calls.push(row);
