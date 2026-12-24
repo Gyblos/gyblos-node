@@ -20,7 +20,7 @@ import {
   taskFinished,
   taskOf,
   taskPrompt,
-  type AgentScript,
+  type AgentEngineOptions,
 } from './engine';
 import { agentGateway, type GatewayRequest } from './gateway';
 import { LOOPBACK_PATH, onlyLoopback } from './loopback';
@@ -77,8 +77,7 @@ const spread = (values: readonly number[]) => ({
 
 export async function agentBench(
   agent: CodingAgent,
-  script: AgentScript,
-  answerMs?: number,
+  options: AgentEngineOptions,
 ) {
   const host = await cliE2eHost({}, undefined, undefined, AGENT_BENCH.hostMs);
   const closing: (() => Promise<unknown>)[] = [host.close];
@@ -93,9 +92,8 @@ export async function agentBench(
     closing.push(() => rm(folder, { recursive: true, force: true }));
     const workOf = (task: string) => join(folder, `task-${task}`);
     const engine = await scriptedEngine(
-      script,
+      options,
       (task) => stepsLogged(workOf(task)).length,
-      answerMs,
     );
     const seller = await host.seller(
       undefined,
@@ -290,7 +288,7 @@ export async function agentBench(
         (total, call) =>
           total +
           (BigInt(call.input) * price.input +
-            BigInt(call.output) * price.output +
+            BigInt(call.paidOutput) * price.output +
             MILLION -
             1n) /
             MILLION,

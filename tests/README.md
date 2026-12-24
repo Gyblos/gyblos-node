@@ -304,6 +304,10 @@ the first answer, which opens the channel, takes less than 60 seconds. It prints
 one JSON line with the engine calls, the retries of the tool and the time added
 per step.
 
+The CSV and SVG cases write a file of 40 KB, dense with numbers, in one tool
+call. In the second case of each file the answer reaches the output limit: a
+tool may stop there, but only what arrived is charged.
+
 The tools are pinned in `lab/tools/coding-agents`, outside the workspace,
 because they take about 1 GB:
 
