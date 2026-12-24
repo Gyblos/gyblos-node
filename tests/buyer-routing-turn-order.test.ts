@@ -88,7 +88,13 @@ void test('a question that waits for its seller goes before the ones that arrive
   await first;
   for (const name of ['later 1', 'later 2', 'later 3']) await ask(ports(name));
   assert.equal((await waiting).result, 'waiting');
-  assert.deepEqual(order, ['first', 'waiting', 'later 1', 'later 2', 'later 3']);
+  assert.deepEqual(order, [
+    'first',
+    'waiting',
+    'later 1',
+    'later 2',
+    'later 3',
+  ]);
 });
 
 void test('a question cancelled just after its turn arrives hands the seller to the next one', async (t) => {
