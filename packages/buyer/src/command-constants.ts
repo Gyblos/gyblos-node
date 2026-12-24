@@ -19,6 +19,9 @@ export const BUYER_COMMANDS = {
   CHANNELS: 'channels',
   CODE: 'code',
   UPDATE: 'update',
+  WALLET: 'wallet',
+  KEYS: 'keys',
+  QUICKSTART: 'quickstart',
 } as const;
 
 export const BUYER_LOGOUT_FLAGS = { ALL: '--all' } as const;
@@ -26,6 +29,12 @@ export const BUYER_INIT_FLAGS = {
   ADVANCED: '--advanced',
   HELP: '--help',
   NETWORK: '--network',
+} as const;
+export const BUYER_WALLET_COMMANDS = { ADDRESS: 'address' } as const;
+export const BUYER_KEYS_COMMANDS = {
+  CREATE: 'create',
+  LIST: 'list',
+  REVOKE: 'revoke',
 } as const;
 export const BUYER_HELP_FLAGS: readonly string[] = [
   BUYER_INIT_FLAGS.HELP,

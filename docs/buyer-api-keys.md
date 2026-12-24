@@ -362,3 +362,53 @@ and opens that seller's channel in the background, under the same checks and
 policy as a question, with no question attached. A failed preparation is
 recorded as a diagnostic and leaves the first question to open the channel as
 usual.
+
+## Manage keys from the command line
+
+Instead of the desktop app, you can manage keys from the terminal with
+`gyblos buyer keys`. These commands talk to the running buyer's HTTP endpoint on
+its fixed default port (`http://127.0.0.1:4031`):
+
+```sh
+gyblos buyer keys create <name> [--limit <usdc>] [--json]
+gyblos buyer keys list [--json]
+gyblos buyer keys revoke <id> [--json]
+```
+
+- `keys create` creates a delegated key with an optional spending limit in USDC
+  (default `0` = free models only). It shows the full key id, the secret and the
+  limit. The secret is shown once — save it immediately, it cannot be displayed
+  again. If the create response is lost, times out or answers 5xx, the command
+  says it could not confirm the creation and tells you to check
+  `gyblos buyer keys list` before creating another, because the key may already
+  exist. A 4xx reply is definitive and reported as a failure.
+- `keys list` shows every key with its name, full id, limit in USDC
+  (`Limit: free models only` when the limit is `0`), spent amount and state.
+  Copy the full id from this list to revoke a key.
+- `keys revoke` revokes a key immediately. If the response is lost, times out or
+  answers 5xx, it says it could not confirm the revocation and tells you to
+  check `gyblos buyer keys list`, because the key may already be revoked. A 4xx
+  reply is definitive and reported as a failure.
+
+Each command takes exact arguments: extra words are refused. `--json` writes one
+result document (`{ ok, version, data }` on success,
+`{ ok, version, code, message, remediation }` on failure), the same envelope the
+other buyer commands use.
+
+The commands read the operator token from `~/.gyblos/buyer/api-token`
+(read-only; never creates one) and fetch the current policy ID from the buyer's
+status endpoint for the `If-Match` header. The buyer must be running
+(`gyblos buyer start`). All HTTP responses are validated against the protocol
+schema (`parseBuyerApiKeysReply`, `parseBuyerApiPolicy`) before display, and
+requests use `redirect: "error"` to prevent redirect-based attacks.
+
+`gyblos buyer quickstart` shows the wallet address, its Solana network, the
+wallet's USDC balance and the USDC held in payment channels in any state that
+still holds money (opening, in use, open, expiring, returning; an amount in
+doubt shows as `unknown`). With no USDC anywhere it prints funding instructions
+and names missing setup (`gyblos buyer max`, `gyblos buyer auto`). It always
+lists the steps that sign in, start the buyer, create a key, save it and connect
+a tool, and exits 0 — free answers need no money. In `--json` a channel amount
+that is not known is `null`, not `"0"`. `gyblos buyer wallet address` prints the
+wallet's public address and Solana network after verifying it matches the buyer
+role.
