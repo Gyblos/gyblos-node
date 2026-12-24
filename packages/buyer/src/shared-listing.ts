@@ -16,37 +16,44 @@ type Load = (visit: Visit) => Promise<{ complete: boolean; fetched: boolean }>;
 
 const { queueIndexMs } = BUYER_ROUTING_DEFAULTS;
 const now = () => performance.now();
+const live = (at: number) => (entry: DiscoveredSeller) =>
+  entry.catalog.expiresAt > at && entry.presence.expiresAt > at;
 const isLimited = (error: unknown) =>
   error instanceof DiscoveryError &&
   error.code === DISCOVERY_ERROR_CODES.RATE_LIMITED;
 
 export function createSharedListings() {
   const listings = new Map<string, Listing>();
-  const recent = ({ request, pinnedNodeId }: BuyerSelectionConfig) => {
+  const recent = (
+    { request, pinnedNodeId }: BuyerSelectionConfig,
+    at: number,
+  ) => {
     for (const [modelId, { readAt }] of listings)
       if (now() - readAt >= PUBLIC_RECORD_LIMITS.presenceLifetimeMs)
         listings.delete(modelId);
     const held = listings.get(request.selection.modelId);
     const lists = ({ catalog }: DiscoveredSeller) =>
       catalog.nodeId === pinnedNodeId;
-    const usable = held?.pages
+    const pages = held?.pages.map((entries) => entries.filter(live(at))) ?? [];
+    const usable = pages
       .flat()
       .some(pinnedNodeId === undefined ? () => true : lists);
-    return usable ? held : undefined;
-  };
-  const replay = async ({ pages, complete }: Listing, visit: Visit) => {
-    for (const entries of pages) await visit(entries);
-    return complete;
+    return held && usable ? { held, pages } : undefined;
   };
   return {
     async read(
       config: BuyerSelectionConfig,
-      reread: boolean,
+      { reread, at }: { reread: boolean; at: () => number },
       load: Load,
       visit: Visit,
     ) {
-      const held = reread ? undefined : recent(config);
-      if (held && now() < held.sharedUntil) return replay(held, visit);
+      const usable = () => (reread ? undefined : recent(config, at()));
+      const shared = usable();
+      const replay = async ({ pages, held }: NonNullable<typeof shared>) => {
+        for (const entries of pages) await visit(entries);
+        return held.complete;
+      };
+      if (shared && now() < shared.held.sharedUntil) return replay(shared);
       const readAt = now();
       const pages: DiscoveredSeller[][] = [];
       try {
@@ -65,9 +72,10 @@ export function createSharedListings() {
           });
         return complete;
       } catch (error) {
-        if (!held || !isLimited(error)) throw error;
-        held.sharedUntil = now() + queueIndexMs;
-        return replay(held, visit);
+        const last = isLimited(error) ? usable() : undefined;
+        if (!last) throw error;
+        last.held.sharedUntil = now() + queueIndexMs;
+        return replay(last);
       }
     },
   };

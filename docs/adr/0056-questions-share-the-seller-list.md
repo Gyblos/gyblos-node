@@ -31,18 +31,21 @@ The questions of one buyer share the last reading of each model's list:
   again, until it is 90 seconds old, the lifetime of a presence. The index is
   asked again after 10 seconds.
 - A shared reading is used only when it lists a seller, and the pinned seller
-  when there is one. Otherwise the buyer reads again, and a refused read is an
-  error, never proof that the seller is not listed.
+  when there is one. Entries that expired since the reading do not count, so a
+  paid seller that is missing for that reason is kept as
+  [ADR 0053](0053-known-seller-off-the-list.md) says. Otherwise the buyer reads
+  again, and a refused read is an error, never proof that the seller is not
+  listed.
 - The second read, the one made before a seller or a model is reported as
   missing, is always a new one. It replaces the shared reading, so a seller that
   is gone from it does not come back. A reading that ends late never replaces a
   newer one.
-- A shared reading does not count as seeing a seller again
-  ([ADR 0053](0053-known-seller-off-the-list.md)).
+- A shared reading does not count as seeing a seller again (ADR 0053).
 
 ## Consequences
 
-- The number of index reads no longer grows with the number of questions.
+- The number of index reads depends on time, not on the number of questions.
+  Questions that find the reading too old at the same moment can each read once.
 - A newly listed seller that nobody chose by hand can take up to 10 seconds more
   to be considered.
 - Prices are not affected: every quote is still signed by the seller, and

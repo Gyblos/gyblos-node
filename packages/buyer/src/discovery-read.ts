@@ -62,7 +62,7 @@ export async function readAllPages(
   };
   const reread = options.pageSize !== undefined;
   const complete = options.listings
-    ? await options.listings.read(config, reread, load, visit)
+    ? await options.listings.read(config, { reread, at: now }, load, visit)
     : (await load(visit)).complete;
   options.indexRead?.(complete);
   return complete;
