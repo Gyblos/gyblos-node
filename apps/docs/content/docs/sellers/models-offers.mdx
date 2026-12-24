@@ -76,6 +76,12 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000, max_output_tokens = 81
 
 All offer keys are in the [configuration reference](/en/reference/configuration#offer-fields).
 
+## Several requests at once [#several-requests-at-once]
+
+By default each offer answers one request at a time. If your engine can work on several, `max_concurrent_requests`
+lets your seller answer up to 16. [How many requests at once](/en/sellers/requests-at-once) explains how to choose
+the number and what to set in your engine.
+
 ## Models and engines [#changing-the-model-or-engine]
 
 Changing `model` does not download a model or start an engine; the installer downloads only `qwen3:0.6b`.
@@ -95,7 +101,7 @@ You can offer any model your machine or provider serves. Two things decide how i
 - **A model outside the catalog needs `custom = true`.** The catalog holds the Qwen3 family
   (`qwen3-0.6b`, `qwen3-1.7b`, `qwen3-4b`, `qwen3-8b`, `qwen3-14b`, `qwen3-32b`, `qwen3-30b-a3b`,
   `qwen3-235b-a22b`, with aliases such as `qwen3:8b`) and a few more IDs: `gpt-oss-20b`, `gpt-oss-120b`,
-  `llama-3.3-70b`, `gemma-4-26b`, `deepseek-v4.1-flash`, `kimi-k3`, `glm-5.3-flash`, `qwen3.8-27b`,
+  `llama-3.3-70b`, `gemma-4-26b`, `deepseek-v4.1-flash-1214`, `kimi-k3`, `glm-5.3-flash`, `qwen3.8-27b`,
   `qwen3.6-35b-a3b` and `inkling-2-mini`. Any other name, such as `llama3.2:3b` or `gemma3:4b`, fails with `UNKNOWN_MODEL` unless
   the offer sets `custom = true`.
 - **Ollama serves it through its OpenAI-compatible API.** Use `engine.kind = "openai"` with Ollama's `/v1`
@@ -132,7 +138,9 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   loaded (on Docker, `docker compose exec ollama ollama ps`). Keep `context_tokens` at or below it.
 - Keep reasoning `off` on this engine until a release both bills streamed reasoning and gives buyers support for it. Turn thinking off in the model if it has a switch.
   A non-`off` level makes the seller stream reasoning, which the product buyer refuses before it pays; a declared offer bills it as output tokens within the bill's cap; usage past
-  the cap is not paid. A recounted bill never includes hidden reasoning.
+  the cap is not paid. A recounted bill never includes hidden reasoning. On a declared offer under
+  `off`, the seller drops any reasoning the provider still sends, but the provider's count can include it, so the
+  buyer can pay for it within that cap.
 - For a hosted model that thinks by default, set `thinking = "enable_thinking"` on the engine. For `off` the
   seller sends `enable_thinking: false` at the top level of each request; a non-`off` level sends
   `enable_thinking: true` with a `thinking_budget` of 1024, 2048 or 3072 tokens. Use it only with a provider
@@ -142,7 +150,7 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   prepare its pinned artifacts with `gyblos tokenizer --model qwen3.6-35b-a3b` (Docker seller:
   `docker compose run --rm seller tokenizer --model qwen3.6-35b-a3b`). Its recount is text-only in this
   release, so a request that offers callable tools or carries tool turns is refused. The catalog's `gpt-oss-20b` and `gpt-oss-120b`
-  cannot turn reasoning off, so this engine cannot serve them yet. For every other model, including the other
+  cannot turn reasoning off, so Gyblos buyers refuse them today. For every other model, including the other
   catalog IDs, the usage is declared by the seller and capped by the text's size. Only buyers on
   0.1.0-beta.13 or later accept such an offer.
 - Ollama's `qwen3:4b` and `qwen3:30b-a3b` tags are not catalog aliases: they can name builds with another

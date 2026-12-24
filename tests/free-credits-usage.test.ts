@@ -340,8 +340,8 @@ void test('welcome credit is one time-limited USD balance across four models at 
   for (const [index, [modelId, input, output]] of (
     [
       [CREDIT_MODELS.KIMI_K3, 3744000, 18720000],
-      [CREDIT_MODELS.GLM_5_3, 1768000, 5512000],
-      [CREDIT_MODELS.DEEPSEEK_V4_1_FLASH, 374400, 1508000],
+      [CREDIT_MODELS.QWEN3_8_FLASH, 180000, 570000],
+      [CREDIT_MODELS.DEEPSEEK_V4_1_FLASH_1214, 374400, 1508000],
       [CREDIT_MODELS.QWEN4_35B_A3B, 83200, 468000],
     ] as const
   ).entries()) {

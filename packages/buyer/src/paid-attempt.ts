@@ -1,11 +1,21 @@
-import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
-import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
+import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
+import {
+  BUYER_ROUTING_CODES,
+  SELLER_SELECTION_CODES,
+} from '@gyblos/core/constants';
+import {
+  DeclinedExpiredQuote,
+  ExpiredFundedQuoteError,
+  UnopenedQuoteError,
+  UnsentChannelPeerError,
+} from '@gyblos/node/batch-buyer';
 import {
   InsufficientWalletBalanceError,
   PaidBuyerError,
 } from '@gyblos/node/buyer-paid-error';
 import {
   buyerQuoteKind,
+  limitPrices,
   type BuyerQuoteWinner,
 } from '@gyblos/node/buyer-quote-execution';
 import {
@@ -47,6 +57,8 @@ import {
 } from './constants';
 import { errorDiagnostic } from './diagnostics';
 import { FreeSelectionFailure } from './free-execution';
+import { UNOPENED_QUOTE_RETRIES } from './requote-constants';
+import { classifyPaidError } from './session-errors';
 import { RetiredSellerChannel } from './session-retirement';
 import { refusePriceRise } from './session-seller-choice';
 import {
@@ -70,28 +82,63 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
   winner: Winner,
   requote: (winner: Winner) => Promise<Winner>,
   diagnostics?: DiagnosticSink,
+  waitsTurn?: (busy: UnsentSellerBusyError) => Promise<boolean>,
 ): Promise<T> {
-  try {
-    return await run(winner, false);
-  } catch (error) {
-    if (!(error instanceof ExpiredFundedQuoteError)) throw error;
-    const attempt = await requote(winner);
+  const renewed = async (unopened: number): Promise<T> =>
+    attempt(await requote(winner).catch(fundedRequoteFailure), unopened, true);
+  const attempt = async (
+    current: Winner,
+    unopened: number,
+    requoted: boolean,
+  ): Promise<T> => {
     try {
-      return await run(attempt, true);
-    } catch (failure) {
-      reportRequoteFailure(
-        diagnostics,
-        PAID_REQUOTE_DIAGNOSTICS.phases.ATTEMPT,
-        failure,
-      );
-      throw terminalRequoteError(failure, attempt.nodeId);
+      return await run(current, requoted);
+    } catch (error) {
+      if (requoted) {
+        if (waitableBusy(error) && (await waitsTurn?.(error)))
+          return renewed(unopened);
+        reportRequoteFailure(
+          diagnostics,
+          PAID_REQUOTE_DIAGNOSTICS.phases.ATTEMPT,
+          error,
+        );
+        throw terminalRequoteError(error, current.nodeId);
+      }
+      if (
+        error instanceof ExpiredFundedQuoteError ||
+        error instanceof DeclinedExpiredQuote
+      )
+        return renewed(unopened).catch((failure: unknown) => {
+          throw receivedBefore(error, failure);
+        });
+      if (
+        !(error instanceof UnopenedQuoteError) ||
+        unopened === UNOPENED_QUOTE_RETRIES
+      )
+        throw error;
+      return attempt(await requote(winner), unopened + 1, false);
     }
-  }
+  };
+  return attempt(winner, 0, false);
+}
+
+const waitableBusy = (error: unknown): error is UnsentSellerBusyError =>
+  error instanceof UnsentSellerBusyError && error.waitable;
+
+function receivedBefore(first: unknown, failure: unknown): unknown {
+  return first instanceof DeclinedExpiredQuote &&
+    classifyPaidError(failure)?.neverSent
+    ? first
+    : failure;
 }
 
 export function terminalRequoteError(error: unknown, nodeId: string): unknown {
   if (error instanceof InsufficientWalletBalanceError)
     return new FundedChannelShortfallError(error.shortfall);
+  if (waitableBusy(error))
+    return error.unreached
+      ? new UnsentChannelPeerError(nodeId)
+      : new BuyerRoutingError(BUYER_ROUTING_CODES.BUSY);
   if (
     error instanceof UnsentSellerBusyError ||
     error instanceof RetiredSellerChannel ||
@@ -102,13 +149,20 @@ export function terminalRequoteError(error: unknown, nodeId: string): unknown {
   return error;
 }
 
+function fundedRequoteFailure(error: unknown): never {
+  throw error instanceof UnsentSellerBusyError
+    ? new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED)
+    : error;
+}
+
 function requoteFailure(error: unknown): unknown {
   if (error instanceof InsufficientWalletBalanceError)
     return new FundedChannelShortfallError(error.shortfall);
   if (
-    error instanceof UnsentSellerChoiceError &&
-    (error.code === SESSION_CODES.PRICE_CHANGED ||
-      error.code === SESSION_CODES.BINDING)
+    error instanceof UnsentSellerBusyError ||
+    (error instanceof UnsentSellerChoiceError &&
+      (error.code === SESSION_CODES.PRICE_CHANGED ||
+        error.code === SESSION_CODES.BINDING))
   )
     return error;
   return new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
@@ -223,7 +277,7 @@ async function refuseRepricedRise<Winner extends BuyerQuoteWinner>(
     });
     signal.throwIfAborted();
     if (next?.nodeId === previous.nodeId)
-      requotedPrice(previous.quote.offer.prices, next);
+      requotedPrice(limitPrices(previous), next);
   }
 }
 
@@ -231,13 +285,13 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
   select: RouteSelect<Winner>,
   signal: AbortSignal,
   sellerChoice: boolean,
-  unresolved: () => Promise<boolean>,
+  unresolved: (nodeId: string) => Promise<boolean>,
   diagnostics?: DiagnosticSink,
   reread: RouteSelect<Winner> = select,
   authorizedCeilings?: TokenPricesV2,
 ): (previous: Winner) => Promise<Winner> {
   return async (previous) => {
-    if (await bounded(unresolved(), signal))
+    if (await bounded(unresolved(previous.nodeId), signal))
       throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
     const next = await select(new Set(), signal, {
       pinnedNodeId: previous.nodeId,
@@ -259,7 +313,7 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
     refuseMaxRise(previous, next);
     return sellerChoice
       ? next
-      : requotedPrice(authorizedCeilings ?? previous.quote.offer.prices, next);
+      : requotedPrice(authorizedCeilings ?? limitPrices(previous), next);
   };
 }
 

@@ -10,6 +10,7 @@ export const DESKTOP_X402 = {
   LEGACY_BUYER_POLICY_VERSION: 1,
   CHANNEL: 'desktop:x402',
   PROGRESS_CHANNEL: 'desktop:x402-progress',
+  PAYER_CHANNEL: 'desktop:x402-payer',
   MAX_BYTES: 1048576,
   MAX_RECORDS: 1000,
   MAX_ID: 128,

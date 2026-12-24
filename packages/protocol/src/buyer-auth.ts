@@ -10,8 +10,9 @@ import {
   type BuyerAuthError,
 } from './buyer-auth-constants';
 import { canonicalJson } from './canonical';
+import { CONTROL_LIMITS } from './constants';
 import { WELCOME_OFFER_DIGEST } from './free-credit-constants';
-import { publicObject } from './public-validation';
+import { bytesHex, publicObject } from './public-validation';
 import { signingBytes, type Signer } from './signing';
 
 export {
@@ -235,7 +236,8 @@ async function verifiedToken(
       typeof iat !== 'number' ||
       !Number.isSafeInteger(iat) ||
       iat < 0 ||
-      iat * LIMIT.msPerSecond > nowMs
+      nowMs < 0 ||
+      iat * LIMIT.msPerSecond - nowMs > CONTROL_LIMITS.clockSkewMs
     )
       return undefined;
     const subject = subjectOf(claims);
@@ -321,6 +323,17 @@ export function buyerProofBytes(
       offerDigest: WELCOME_OFFER_DIGEST,
     }),
   });
+}
+
+export async function signBuyerProof(
+  route: BuyerProofRoute,
+  buyerNodeId: string,
+  token: string,
+  signer: Signer,
+) {
+  const proof = await signer(buyerProofBytes(route, buyerNodeId, token));
+  if (proof.length !== LIMIT.signatureBytes) return invalid();
+  return bytesHex(proof);
 }
 
 export interface BuyerRpcAccess {

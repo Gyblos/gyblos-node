@@ -5,6 +5,12 @@ import {
   type ChainInstructionKind,
   type CollectorChain,
 } from './constants';
+import {
+  CHAIN_TX_KIND_GROUPS,
+  CHAIN_TX_PARAMS as PARAMS,
+  type ChainTxKindGroup,
+} from './stats-chain-txs-constants';
+import { hourInstant } from './windows';
 
 export interface ChainTxCursor {
   slot: number;
@@ -47,17 +53,22 @@ export interface NumberedChainTxPage {
   rows: ChainTxRow[];
 }
 
+export interface ChainTxFilters {
+  recipient: string | null;
+  channel: string | null;
+  kind: ChainTxKindGroup | null;
+  start: number | null;
+}
+
 export interface ChainTxReader {
   solana: CollectorChain;
   numberedTransactions(
     query: ChainTxQuery,
     page: number,
   ): Promise<NumberedChainTxPage>;
-  transactions(page: {
-    before: ChainTxCursor | null;
-    rows: number;
-    recipient: string | null;
-  }): Promise<ChainTxRow[]>;
+  transactions(
+    page: ChainTxFilters & { before: ChainTxCursor | null; rows: number },
+  ): Promise<ChainTxRow[]>;
 }
 export type ChainTx = Omit<
   ChainTxRow,
@@ -77,22 +88,23 @@ export interface ChainTxPage {
   total?: number;
   page?: number;
 }
-export interface ChainTxQuery {
+export interface ChainTxQuery extends ChainTxFilters {
   page?: number;
   before: ChainTxCursor | null;
   limit: number;
-  recipient: string | null;
 }
 
 const CURSOR =
   /^(0|[1-9]\d{0,14})-([1-9A-HJ-NP-Za-km-z]{32,88})-(0|[1-9]\d{0,2})$/;
 const LIMIT = /^[1-9]\d{0,2}$/;
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-const PARAMS = CHAIN_TX_PAGE.params;
 const PARAM_ORDER: readonly string[] = [
   PARAMS.BEFORE,
   PARAMS.LIMIT,
   PARAMS.RECIPIENT,
+  PARAMS.CHANNEL,
+  PARAMS.KIND,
+  PARAMS.START,
   PARAMS.PAGE,
 ];
 
@@ -129,6 +141,21 @@ export function parseRecipient(
     : undefined;
 }
 
+const isKindGroup = (value: string): value is ChainTxKindGroup =>
+  Object.hasOwn(CHAIN_TX_KIND_GROUPS, value);
+
+function parseFilters(params: URLSearchParams): ChainTxFilters | undefined {
+  const recipient = parseRecipient(params.get(PARAMS.RECIPIENT));
+  const channel = parseRecipient(params.get(PARAMS.CHANNEL));
+  const kind = params.get(PARAMS.KIND);
+  const text = params.get(PARAMS.START);
+  const start = text === null ? null : hourInstant(text);
+  if (recipient === undefined || channel === undefined || start === undefined)
+    return undefined;
+  if (kind === null) return { recipient, channel, kind, start };
+  return isKindGroup(kind) ? { recipient, channel, kind, start } : undefined;
+}
+
 export function parseChainTxQuery(
   params: URLSearchParams,
 ): ChainTxQuery | undefined {
@@ -142,13 +169,12 @@ export function parseChainTxQuery(
   const limit = parseLimit(params.get(PARAMS.LIMIT));
   const text = params.get(PARAMS.BEFORE);
   const before = text === null ? null : parseCursor(text);
-  const recipient = parseRecipient(params.get(PARAMS.RECIPIENT));
-  if (limit === undefined || before === undefined || recipient === undefined)
-    return undefined;
+  const filters = parseFilters(params);
+  if (limit === undefined || before === undefined || !filters) return undefined;
   const page = params.get(PARAMS.PAGE);
-  if (page === null) return { before, limit, recipient };
+  if (page === null) return { before, limit, ...filters };
   if (before || !/^[1-9]\d{0,5}$/.test(page)) return undefined;
-  return { before, limit, recipient, page: Number(page) };
+  return { before, limit, ...filters, page: Number(page) };
 }
 
 export function recipientOwners(json: string | null): string[] {
@@ -218,6 +244,9 @@ export async function chainTransactions(
       before: query.before,
       rows: query.limit + 1,
       recipient: query.recipient,
+      channel: query.channel,
+      kind: query.kind,
+      start: query.start,
     }));
   const page = rows.slice(0, query.limit);
   const last = page.at(-1);

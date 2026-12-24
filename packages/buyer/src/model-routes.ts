@@ -4,7 +4,10 @@
 // Without a `models` list, the request's single selection is the one model, as before.
 import { FREE_OUTPUT_TOKENS } from '@gyblos/config';
 import type { SellerRequest } from '@gyblos/core/seller-selection';
-import type { BatchChannelRequest } from '@gyblos/protocol/batch-channel';
+import {
+  BATCH_METHODS,
+  type BatchChannelRequest,
+} from '@gyblos/protocol/batch-channel';
 import { parseModelSelection } from '@gyblos/protocol/control-requests';
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 import {
@@ -49,7 +52,12 @@ export type RoutedModel = Pick<ModelRoute, 'selection' | 'maxTokens'> & {
 export interface ChatRequestDispatch {
   paid: boolean;
   dispatched: boolean;
+  asked?: true;
+  refused?: true;
 }
+
+export const provenRefusal = (dispatch: ChatRequestDispatch | undefined) =>
+  dispatch?.asked === true && dispatch.refused === true;
 
 export function attemptRouteStarted(
   dispatch: ChatRequestDispatch | undefined,
@@ -66,10 +74,13 @@ export function dispatchWrite(
   selections: ReadonlyMap<string, { dispatch?: ChatRequestDispatch }>,
   request: BatchChannelRequest,
 ) {
-  if ('quote' in request.params)
-    dispatchSent(
-      selections.get(request.params.quote.offer.requestId)?.dispatch,
-    );
+  if (!('quote' in request.params)) return;
+  const { requestId } = request.params.quote.offer;
+  const dispatch = selections.get(requestId)?.dispatch;
+  dispatchSent(dispatch);
+  if (!dispatch || request.method !== BATCH_METHODS.EXECUTE) return;
+  dispatch.asked = true;
+  delete dispatch.refused;
 }
 
 function routeName(value: unknown): string {

@@ -68,13 +68,27 @@ before enabling any seller. Keep claims disabled until acceptance.
 
 The seller verifies the signed quote, buyer node proof, USDC mint and current
 listed rates. It reserves the signed maximum before generation, then checks the
-quote deadline and engine readiness again. It reports metered input and output
-before releasing a complete answer. No text is streamed in advance. Generation
-failure reports zero usage. An interrupted report may be sent once more with the
-same signature. No reserve or generation is retried. An unknown reserve result
-or two unsuccessful reports can leave an outstanding reservation. Reconcile the
-use ID with the designated seller before any operator adjustment. Never assume a
-missing response means zero use.
+quote deadline and engine readiness again. Streaming clients receive text as the
+engine generates it. Upgrade all designated sellers before the clients because
+older sellers reject credit on `gyblos/free-stream/4`. Complete requests still
+wait for settlement.
+
+On completion the seller reports measured input and output. A final provider
+count received with the last fragment survives a failed write. The declared
+meter checks visible text, reasoning and tool output, including incomplete
+arguments. A truncated tool call cannot execute even when its usage is valid. If
+no final count is available when an answer is cut, by a disconnect or by the
+engine, the seller recounts the generated prefix with its local tokenizer,
+including the fragment whose write failed. Without a local tokenizer it reports
+the same
+[estimate as a stopped paid answer](adr/0047-stopped-answer-pays-delivered.md),
+never above the reservation. A cut before any text refunds the reservation.
+After streaming text a report failure preserves the answer and emits a
+content-free `CREDIT_REPORT_FAILED` diagnostic. An interrupted report may be
+sent once more with the same signature. No reserve or generation is retried. An
+unknown reserve result or two unsuccessful reports can leave an outstanding
+reservation. Reconcile the use ID with the designated seller before any operator
+adjustment. Never assume a missing response means zero use.
 
 ## Claim rules
 
@@ -134,16 +148,16 @@ uses a synthetic test key.
 
 Worker variables. Integers must be plain decimal strings within the range.
 
-| Variable                        | Required | Default                                             | Meaning                                                       |
-| ------------------------------- | -------- | --------------------------------------------------- | ------------------------------------------------------------- |
-| `CREDIT_AUTH_PUBLIC_KEY`        | yes      | none                                                | Base58 public key of the trusted buyer authentication issuer. |
-| `CREDIT_GRANT_PUBLIC_KEY`       | yes      | none                                                | Base58 Ed25519 public key that verifies grants.               |
-| `CREDIT_DESIGNATED_SELLERS`     | no       | empty                                               | Base58 node keys paired by position with CREDIT_MODELS.       |
-| `CREDIT_MODELS`                 | no       | `kimi-k3,glm-5.3,deepseek-v4.1-flash,qwen4-35b-a3b` | Unique model identifiers, comma-separated.                    |
-| `CREDIT_GRANT_VALUE_USD_MICROS` | no       | `10000000`                                          | Positive grant value for new claims in millionths of USD.     |
-| `CREDIT_GRANT_TTL_DAYS`         | no       | `30`                                                | Days from the explicit claim, 1 to 365.                       |
-| `CREDIT_CLAIM_CAP`              | no       | `100`                                               | Positive campaign-wide account limit.                         |
-| `CREDIT_MIN_ACCOUNT_AGE_MONTHS` | no       | `6`                                                 | Minimum GitHub account age in calendar months, from 1 to 120. |
+| Variable                        | Required | Default                                                        | Meaning                                                       |
+| ------------------------------- | -------- | -------------------------------------------------------------- | ------------------------------------------------------------- |
+| `CREDIT_AUTH_PUBLIC_KEY`        | yes      | none                                                           | Base58 public key of the trusted buyer authentication issuer. |
+| `CREDIT_GRANT_PUBLIC_KEY`       | yes      | none                                                           | Base58 Ed25519 public key that verifies grants.               |
+| `CREDIT_DESIGNATED_SELLERS`     | no       | empty                                                          | Base58 node keys paired by position with CREDIT_MODELS.       |
+| `CREDIT_MODELS`                 | no       | `kimi-k3,qwen3.8-flash,deepseek-v4.1-flash-1214,qwen4-35b-a3b` | Unique model identifiers, comma-separated.                    |
+| `CREDIT_GRANT_VALUE_USD_MICROS` | no       | `10000000`                                                     | Positive grant value for new claims in millionths of USD.     |
+| `CREDIT_GRANT_TTL_DAYS`         | no       | `30`                                                           | Days from the explicit claim, 1 to 365.                       |
+| `CREDIT_CLAIM_CAP`              | no       | `100`                                                          | Positive campaign-wide account limit.                         |
+| `CREDIT_MIN_ACCOUNT_AGE_MONTHS` | no       | `6`                                                            | Minimum GitHub account age in calendar months, from 1 to 120. |
 
 The mainnet example in `apps/free-credits/wrangler.jsonc` maps each model to the
 Ed25519 node key at the same index. Convert the public hex ID to base58 without
@@ -247,6 +261,36 @@ These steps need the founder. None runs from a validation check.
 For a contributor check, `pnpm workers:check` runs a dry-run bundle of the
 Worker, and `pnpm credits:db:generate` regenerates the migration from
 `schema.ts` (see [code standards](code-standards.md#d1-migrations)).
+
+### Changing the model list
+
+A new list changes the campaign digest, which is compiled into the app, the
+`gyblos` CLI and buyer auth, and computed by the credit Worker. While they
+differ, status and Claim are refused and no welcome question starts, for any
+model. Each step needs approval:
+
+1. Deploy the credit Worker and buyer auth, one right after the other. From then
+   on, builds with the earlier digest cannot claim against the earlier list.
+2. Push the release tag. One workflow publishes the seller image, the app and
+   the `gyblos` npm package when enabled, so the services must already carry the
+   new list.
+3. Update the seller whose model changed, after its running credit answers
+   finish. Until then it refuses credit for the new pair; the other models work,
+   provided their sellers already stream welcome answers
+   ([Seller execution](#seller-execution)).
+
+Do not update the seller first: the earlier app and services still agree, so an
+account could claim for a model that seller no longer covers.
+
+A build with the earlier digest cannot use the credit until it updates. Its
+Billing page hides the credit section, including the switch to USDC, so a buyer
+who had chosen the credit can use only free sellers in that build. To pause
+claims during a rollout, restrict `CREDIT_CLAIM_ACCESS`. Until access is
+restored, every account outside the list also cannot see or spend credit it
+already claimed, on any model, and Billing hides the switch to USDC.
+
+Issued grants name no model, so they keep their balance and expiry and cover the
+new list. Open reservations still settle while their seller stays designated.
 
 ## Known limits
 

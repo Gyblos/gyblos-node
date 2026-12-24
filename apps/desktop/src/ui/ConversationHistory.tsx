@@ -1,11 +1,3 @@
-import {
-  ChatCircle,
-  Check,
-  FunnelSimple,
-  MagnifyingGlass,
-  PushPin,
-  X,
-} from '@phosphor-icons/react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import type { ChatController } from './chat-controller';
@@ -13,6 +5,14 @@ import type { ChatSession } from './chat-state';
 import { USAGE_CALENDAR } from './constants';
 import { ConversationRowMenu } from './ConversationMenu';
 import { Dropdown } from './Dropdown';
+import {
+  ChatCircle,
+  Check,
+  FunnelSimple,
+  MagnifyingGlass,
+  PushPin,
+  X,
+} from './Icons';
 import { Button, IconButton, MenuItem, SearchField } from './UI';
 
 const FILTER = {

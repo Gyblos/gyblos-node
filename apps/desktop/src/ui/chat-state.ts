@@ -11,7 +11,9 @@ import {
   type PaymentMethod,
 } from '../constants';
 import { isNotSentReason } from '../never-sent';
-import type { ResponseMetrics } from '../response-metrics';
+import { observedResponse, type ResponseMetrics } from '../response-metrics';
+import { chargeCost } from '../x402-cost';
+import type { X402Record } from '../x402-model';
 import { chatReasoningChoice } from './chat-reasoning';
 import {
   CHAT_PHASE,
@@ -279,6 +281,40 @@ export function completePaidRun(
     ),
   };
 }
+export function recordCharge(
+  message: ChatMessage,
+  records: readonly X402Record[],
+): ChatMessage {
+  if (
+    message.metrics ||
+    (message.state !== MESSAGE_STATE.STOPPED &&
+      message.state !== MESSAGE_STATE.FAILED)
+  )
+    return message;
+  const record = records.find(({ id }) => `${id}-assistant` === message.id);
+  return record && !record.free
+    ? {
+        ...message,
+        metrics: observedResponse(null, chargeCost(record, record.policy)),
+      }
+    : message;
+}
+export function recordCharges(
+  snapshot: ChatSnapshot,
+  records: readonly X402Record[],
+): ChatSnapshot {
+  const sessions = snapshot.sessions.map((session) => {
+    const messages = session.messages.map((item) =>
+      recordCharge(item, records),
+    );
+    return messages.some((item, index) => item !== session.messages[index])
+      ? { ...session, messages }
+      : session;
+  });
+  return sessions.some((item, index) => item !== snapshot.sessions[index])
+    ? { ...snapshot, sessions }
+    : snapshot;
+}
 export function failPaidRun(
   session: ChatSession,
   id: string,
@@ -288,13 +324,14 @@ export function failPaidRun(
   seller?: string,
 ): ChatSession {
   if (session.paymentRun?.id !== id) {
-    if (!isNotSentReason(failureReason)) return session;
+    const credit = failureReason === CHAT_FAILURE.WELCOME_CREDIT;
+    if (!credit && !isNotSentReason(failureReason)) return session;
     const stopped = session.messages.find(
       (message) =>
         message.id === id + '-assistant' &&
         message.paymentMethod === PAYMENT_METHOD.USDC &&
         message.state === MESSAGE_STATE.STOPPED &&
-        !message.text,
+        (credit || !message.text),
     );
     if (!stopped) return session;
     return {

@@ -23,6 +23,7 @@ import {
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import {
   acquireProcessLock,
+  processLockHeld,
   readPrivateFile,
   writePrivateFile,
 } from '@gyblos/runtime/private-file';
@@ -191,6 +192,28 @@ function profileStorage(environment: HomeEnvironment, now: () => number) {
   return { read, update, withRefresh, reportCleanup, setWelcomeMode };
 }
 
+type SessionVersion = { revision: string; refreshToken: string };
+
+function suspended(
+  profile: Profile | undefined,
+  all: boolean,
+  expected?: SessionVersion,
+): Profile | undefined {
+  if (
+    expected &&
+    (profile?.revision !== expected.revision ||
+      profile.session?.refreshToken !== expected.refreshToken)
+  )
+    return refuse();
+  if (!profile) return undefined;
+  return {
+    revision: randomUUID(),
+    accountId: profile.accountId,
+    useUsdc: profile.useUsdc,
+    revokedAll: all || profile.revokedAll === true,
+  };
+}
+
 export function buyerProfile(
   environment: HomeEnvironment,
   nodeId: string,
@@ -207,6 +230,10 @@ export function buyerProfile(
     reportCleanup,
     checked,
     setWelcomeMode,
+    refreshInProgress: () =>
+      processLockHeld(
+        rolePathIn(environment, P2P_ROLES.BUYER, ROLE_FILES.buyerRefreshLock),
+      ),
     async renewable(time: number) {
       const session = (await read())?.session;
       return (
@@ -250,16 +277,10 @@ export function buyerProfile(
         };
       });
     },
-    async suspend(all = false) {
-      const previous = await update((profile) => {
-        if (!profile) return undefined;
-        return {
-          revision: randomUUID(),
-          accountId: profile.accountId,
-          useUsdc: profile.useUsdc,
-          revokedAll: all || profile.revokedAll === true,
-        };
-      });
+    async suspend(all = false, expected?: SessionVersion) {
+      const previous = await update((profile) =>
+        suspended(profile, all, expected),
+      );
       return previous?.session;
     },
   };

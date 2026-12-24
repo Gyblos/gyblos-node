@@ -2,7 +2,10 @@ import {
   fallbackPriceCeilings,
   type BuyerRoutingPolicy,
 } from '@gyblos/core/buyer-routing';
-import { buyerQuoteKind } from '@gyblos/node/buyer-quote-execution';
+import {
+  buyerQuoteKind,
+  limitPrices,
+} from '@gyblos/node/buyer-quote-execution';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
@@ -23,7 +26,7 @@ export interface FreeSessionManager {
     keyId: string | undefined,
     signal: AbortSignal,
   ) => Promise<unknown>;
-  checkBeforeExternalExecution?: () => void;
+  checkBeforeExternalExecution?: (sellerNodeId: string) => void;
 }
 
 export function freeSessionExecution(
@@ -44,18 +47,20 @@ export function freeSessionExecution(
         current,
       );
     return executeApiKeyFree(permission, winner.quote, current, () =>
-      executeSelectedBuyerFree(
-        input,
-        context.dependencies,
-        winner,
-        current,
-        onDelta,
-        () => {
-          manager.checkBeforeExternalExecution?.();
-          sending?.();
-        },
-        onUnfit,
-        retries.onResend,
+      retries.lost.counted(() =>
+        executeSelectedBuyerFree(
+          input,
+          context.dependencies,
+          winner,
+          current,
+          onDelta,
+          () => {
+            manager.checkBeforeExternalExecution?.(winner.nodeId);
+            sending?.();
+          },
+          onUnfit,
+          retries.onResend,
+        ),
       ),
     );
   };
@@ -85,7 +90,7 @@ export function fittingSelect(
         priceCeilings:
           fallbackPriceCeilings(
             policy,
-            winner.quote.offer.prices,
+            limitPrices(winner),
             route.priceCeilings,
           ) ?? route.priceCeilings,
       };

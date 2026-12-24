@@ -27,16 +27,20 @@ import { FreeBuyerError } from './free-chat-error';
 import type { FreeBuyerDependencies, FreeWinner } from './free-execution';
 import { selectWinner } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
+import { lostPlaces, placeTaken, TakenPlace } from './free-turn';
 import { estimatedInputTokens, fittedAnswer } from './input-size';
 import { dispatchSent, routedRequest } from './model-routes';
 import type { SessionRequest } from './profile-login';
 import type { BuyerProfile } from './profile-session';
+import { afterTaken } from './quote-selection';
 import type { makeManager } from './session-manager';
+import type { BuyerStartupOptions } from './session-requirements';
 import {
   choiceLimits,
   prepareChosenSeller,
   verifyChosenOffer,
 } from './session-seller-choice';
+import { turnWaiting } from './turn-waiting';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 type Execute = Awaited<ReturnType<BuyerExecutionFactory>>['execute'];
@@ -80,6 +84,7 @@ export function welcomeAccess(
 }
 
 interface Spend {
+  onDelta?: (text: string) => Promise<void>;
   signal: AbortSignal;
   input: FreeExecutionBuildInput;
   modelId: string;
@@ -89,15 +94,42 @@ interface Spend {
   select: (maximum: number) => Promise<FreeWinner>;
   execute: FreeBuyerDependencies['execute'];
   beforeExecute: () => void;
+  turn: (taken: TakenPlace, signal: AbortSignal) => Promise<boolean>;
   permission?: BuyerApiKeyOperation;
 }
+type Credit = Awaited<ReturnType<Spend['balance']>>;
 
 export async function executeWelcome(options: Spend) {
-  const { signal, input, nodeId, modelId, permission } = options;
+  const { signal } = options;
   signal.throwIfAborted();
-  const { grant, valueUsdMicros } = await options.balance(signal);
-  if (!valueUsdMicros) return stop();
-  const winner = await options.select(valueUsdMicros);
+  const credit = await options.balance(signal);
+  if (!credit.valueUsdMicros) return stop();
+  const lost = lostPlaces();
+  for (;;) {
+    const winner = await options
+      .select(credit.valueUsdMicros)
+      .catch((error: unknown) => {
+        const answer = lost.answer();
+        throw answer ? afterTaken(answer, error) : error;
+      });
+    const response = await spendOnce(options, credit, winner).catch(
+      (error: unknown) => {
+        if (error instanceof TakenPlace) return error;
+        throw error;
+      },
+    );
+    if (!(response instanceof TakenPlace)) return response ?? stop();
+    lost.add(response);
+    if (!(await options.turn(response, signal))) throw response.answer;
+  }
+}
+
+async function spendOnce(
+  options: Spend,
+  { grant, valueUsdMicros }: Credit,
+  winner: FreeWinner,
+) {
+  const { signal, input, nodeId, modelId, permission } = options;
   const { quote } = winner;
   const { offer } = quote;
   if (
@@ -119,27 +151,33 @@ export async function executeWelcome(options: Spend) {
     { ...input, maxTokens },
     { grant, useSignature },
   );
-  const response = await executeApiKeyFree(
-    permission,
-    quote,
-    signal,
-    async () => {
-      signal.throwIfAborted();
-      markRequestWinner();
-      const result = await options.execute(
+  const { onDelta } = options;
+  let delivered = false;
+  return executeApiKeyFree(permission, quote, signal, async () => {
+    signal.throwIfAborted();
+    markRequestWinner();
+    const result = await options
+      .execute(
         winner,
         body,
         signal,
-        undefined,
+        onDelta &&
+          (async (text) => {
+            delivered = true;
+            await onDelta(text);
+          }),
         (path) => {
           options.beforeExecute();
           markRequestDispatch(path);
         },
-      );
-      return { ...result, execution: OFFER_PRICING_KINDS.FREE };
-    },
-  );
-  return response ?? stop();
+      )
+      .catch((error: unknown) => {
+        if (!delivered && !signal.aborted && placeTaken(error))
+          throw new TakenPlace(nodeId, error);
+        throw error;
+      });
+    return { ...result, execution: OFFER_PRICING_KINDS.FREE };
+  });
 }
 
 export async function welcomeBudget<
@@ -165,7 +203,10 @@ export function welcomeRoute(
   context: Context,
   manager: ReturnType<typeof makeManager>,
   buyer: string,
-  desktopChosenPrices?: boolean,
+  options: Pick<
+    BuyerStartupOptions,
+    'desktopChosenPrices' | 'onSellerBusy'
+  > = {},
 ): Execute {
   return async (input, signal, onDelta, model, permission) => {
     const { prepared, endpoint, relayOnly, sessionAccess } = context;
@@ -184,9 +225,13 @@ export function welcomeRoute(
     )
       return stop();
     await manager.checkInterruptedQuestion(input, permission?.keyId, signal);
-    manager.checkBeforeExternalExecution();
+    manager.checkBeforeExternalExecution(nodeId);
+    const { renewal } = turnWaiting(prepared.config, options, model, {
+      releaseConnection: () => {},
+    });
     const chosen = choice ? prepareChosenSeller(prepared, choice) : undefined;
-    const answer = await executeWelcome({
+    return executeWelcome({
+      onDelta,
       signal,
       input,
       permission,
@@ -194,27 +239,30 @@ export function welcomeRoute(
       modelId,
       sign: await nodeKeySigner(P2P_ROLES.BUYER),
       balance: access.balance,
+      turn: renewal.turn,
       async select(available) {
         const limit =
           permission?.ceiling(request.maxAtomic) ?? request.maxAtomic;
         const maxAtomic =
           BigInt(limit) > BigInt(available) ? String(available) : limit;
         if (maxAtomic === '0') return stop();
-        const winner = await selectWinner(
-          chosen?.prepared ?? prepared,
-          { endpoint, buyer, relayOnly },
-          new Set(),
-          signal,
-          {
-            ...request,
-            maxAtomic,
-            inputTokens: estimatedInputTokens(input),
-            priceCeilings: choice
-              ? choiceLimits({ desktopChosenPrices }, choice, request, request)
-              : request.priceCeilings,
-            ...(inferenceNeedsTools(input) ? { tools: true as const } : {}),
-          },
-          { pinnedNodeId: nodeId, open: true },
+        const winner = await renewal.serve(signal, () =>
+          selectWinner(
+            chosen?.prepared ?? prepared,
+            { endpoint, buyer, relayOnly, renewal },
+            new Set(),
+            signal,
+            {
+              ...request,
+              maxAtomic,
+              inputTokens: estimatedInputTokens(input),
+              priceCeilings: choice
+                ? choiceLimits(options, choice, request, request)
+                : request.priceCeilings,
+              ...(inferenceNeedsTools(input) ? { tools: true as const } : {}),
+            },
+            { pinnedNodeId: nodeId, open: true },
+          ),
         );
         if (choice) verifyChosenOffer(choice, winner);
         return chosen ? { ...winner, seller: chosen.seller } : winner;
@@ -222,11 +270,9 @@ export function welcomeRoute(
       execute: context.dependencies.execute,
       beforeExecute() {
         if (!sessionAccess.valid()) return stop();
-        manager.checkBeforeExternalExecution();
+        manager.checkBeforeExternalExecution(nodeId);
         dispatchSent(model?.dispatch);
       },
     });
-    if (answer.text) await onDelta?.(answer.text);
-    return answer;
   };
 }

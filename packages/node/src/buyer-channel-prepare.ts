@@ -8,6 +8,7 @@ import {
   BATCH_CHANNEL,
   BATCH_METHODS,
   BatchChannelError,
+  batchError,
   batchFail,
   matchBatchTerms,
   requiresAgentLimits,
@@ -33,7 +34,17 @@ import {
 } from '@gyblos/transport-iroh/batch-client';
 
 import type { BuyerBatchContext } from './batch-buyer-types';
-import { UnsentSellerBusyError } from './buyer-routing';
+import {
+  UnopenedQuoteError,
+  UnsentOpeningError,
+  UnsentSessionPreflightError,
+} from './buyer-opening-retry';
+import {
+  connectionLost,
+  remoteBusy,
+  sellerUnreached,
+  UnsentSellerBusyError,
+} from './buyer-paid-error';
 import type { BuyerSessionOptions } from './buyer-session';
 
 export interface ModelMeters {
@@ -67,16 +78,6 @@ export function verifyOpeningQuote<Remote extends BatchDestination>(
     terms,
     options.endpoint.id().toString(),
     options.now(),
-  );
-}
-export function remotePreparationBusy(
-  error: unknown,
-): error is BatchClientError {
-  return (
-    error instanceof BatchClientError &&
-    error.remote &&
-    (error.code === SESSION_CODES.BUSY ||
-      error.code === PAID_EXECUTION_CODES.BUSY)
   );
 }
 function requiresCertifiedPrefixes(quote: SignedOfferV2) {
@@ -134,10 +135,11 @@ export class UnsentChannelRequestError extends Error {
     cause: unknown,
   ) {
     super('Channel request was not sent', { cause });
-    this.code =
-      cause instanceof BatchChannelError || cause instanceof PaymentSessionError
-        ? cause.code
-        : SESSION_CODES.UNAVAILABLE;
+    const own =
+      cause instanceof PaymentSessionError ||
+      (cause instanceof BatchChannelError &&
+        (!cause.remote || remoteBusy(cause)));
+    this.code = own ? cause.code : SESSION_CODES.UNAVAILABLE;
   }
 }
 
@@ -148,15 +150,59 @@ export class UnsentLongRequestError extends UnsentChannelRequestError {
   }
 }
 
-export function refusedLongRequest(
+export class UnsentPausedSellerError extends UnsentLongRequestError {
+  constructor(nodeId: string, cause: unknown) {
+    super(nodeId, cause);
+    this.name = 'UnsentPausedSellerError';
+  }
+}
+
+function refusedLongRequest(
   nodeId: string,
   error: unknown,
   signal: AbortSignal,
 ) {
   if (signal.aborted) return error;
-  if (remotePreparationBusy(error))
-    return new UnsentSellerBusyError(nodeId, true);
+  if (remoteBusy(error)) return new UnsentSellerBusyError(nodeId, true);
+  if (batchError(error).code === PAID_EXECUTION_CODES.EXPIRED)
+    return new UnopenedQuoteError(nodeId);
   return new UnsentLongRequestError(nodeId, error);
+}
+
+export function rejectRefusedQuestion(
+  nodeId: string,
+  error: unknown,
+  signal: AbortSignal,
+  extended: boolean,
+) {
+  rejectUnreached(nodeId, error);
+  if (
+    error instanceof BatchClientError &&
+    error.remote &&
+    error.code === PAID_EXECUTION_CODES.BUDGET_EXHAUSTED
+  )
+    throw new UnsentPausedSellerError(nodeId, error);
+  if (extended) throw refusedLongRequest(nodeId, error, signal);
+}
+
+export function rejectUnfinishedClose(
+  nodeId: string,
+  cause: unknown,
+  signal: AbortSignal,
+  switching: boolean,
+): never {
+  if (
+    signal.aborted ||
+    remoteBusy(cause) ||
+    !(cause instanceof BatchChannelError)
+  )
+    throw cause;
+  if (!switching) rejectUnreached(nodeId, cause);
+  const failure =
+    !cause.remote && cause.code === PAID_EXECUTION_CODES.TIMEOUT
+      ? cause
+      : new PaymentSessionError(SESSION_CODES.UNAVAILABLE, { cause });
+  throw switching ? failure : new UnsentChannelRequestError(nodeId, failure);
 }
 
 async function withChannelAuthorization<T>(
@@ -210,12 +256,11 @@ export async function verifyUnsentPoolQuote(
   try {
     return await verifyBatchQuote(quote, terms, peer, now);
   } catch (error) {
-    if (
-      error instanceof BatchChannelError &&
-      !error.remote &&
-      error.code === SESSION_CODES.LIMIT
-    )
+    if (!(error instanceof BatchChannelError) || error.remote) throw error;
+    if (error.code === SESSION_CODES.LIMIT)
       throw new UnsentChannelLimitError(quote.offer.nodeId);
+    if (error.code === PAID_EXECUTION_CODES.EXPIRED)
+      throw new UnopenedQuoteError(quote.offer.nodeId);
     throw error;
   }
 }
@@ -224,6 +269,37 @@ export class UnsentChannelPeerError extends BatchChannelError {
   constructor(readonly nodeId: string) {
     super(PAID_EXECUTION_CODES.PEER);
   }
+}
+export function rejectUnreached(nodeId: string, error: unknown) {
+  if (sellerUnreached(error))
+    throw new UnsentSellerBusyError(nodeId, true, true);
+}
+const SAID_UNSENT = [
+  UnsentChannelLimitError,
+  UnsentChannelPeerError,
+  UnsentOpeningError,
+  UnsentSellerChoiceError,
+  UnsentSessionPreflightError,
+];
+const timedOut = (cause: unknown) =>
+  cause instanceof DOMException && cause.name === 'TimeoutError';
+export function unsentQuestion(
+  nodeId: string,
+  error: unknown,
+  signal: AbortSignal,
+) {
+  const failed =
+    error instanceof PaymentSessionError || error instanceof BatchChannelError;
+  if (
+    SAID_UNSENT.some((kind) => error instanceof kind) ||
+    !(failed || timedOut(error))
+  )
+    return error;
+  const late = timedOut(error) || timedOut(signal.reason);
+  return new UnsentChannelRequestError(
+    nodeId,
+    late ? new BatchChannelError(PAID_EXECUTION_CODES.TIMEOUT) : error,
+  );
 }
 export type PreparedChannel = Awaited<ReturnType<typeof prepareNewChannel>>;
 export async function prepareNewChannel<Remote extends BatchDestination>(
@@ -292,10 +368,13 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
     if (error instanceof BatchClientError) {
       if (error.code === PAID_EXECUTION_CODES.PEER)
         throw new UnsentChannelPeerError(terms.sellerNodeId);
-      if (remotePreparationBusy(error))
-        throw new UnsentSellerBusyError(terms.sellerNodeId, true);
+      if (error.code === PAID_EXECUTION_CODES.EXPIRED)
+        throw new UnopenedQuoteError(terms.sellerNodeId);
+      const unreached = connectionLost(error) && !signal.aborted;
+      if (remoteBusy(error) || unreached)
+        throw new UnsentSellerBusyError(terms.sellerNodeId, true, unreached);
     }
-    if (extended) throw refusedLongRequest(terms.sellerNodeId, error, signal);
+    rejectRefusedQuestion(terms.sellerNodeId, error, signal, extended);
     throw error;
   } finally {
     await client.close();

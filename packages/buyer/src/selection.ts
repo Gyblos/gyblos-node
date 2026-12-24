@@ -27,6 +27,7 @@ import type { createBuyerControlClient } from './control';
 import type { WinningQuote } from './offer-race';
 import { selectionBackoff, type SellerBackoff } from './selection-backoff';
 import type { SnapshotCache } from './selection-cache';
+import { channelWait } from './selection-channel-wait';
 import {
   BuyerSelectionError,
   type BuyerSelectionConfig,
@@ -51,7 +52,10 @@ export type BuyerControlClient = Pick<
 export type SelectionDecision =
   | { ok: true; winner: WinningQuote }
   | { ok: false; code: typeof BUYER_SELECTION_CODES.NO_OFFER }
-  | Exclude<SellerSelectionResult, { ok: true }>;
+  | (Exclude<SellerSelectionResult, { ok: true }> & { pinned?: KnownSeller });
+type SelectedSellers =
+  | Extract<SellerSelectionResult, { ok: true }>
+  | Exclude<SelectionDecision, { ok: true }>;
 export interface VerifiedSelectionDependencies {
   connect: (seller: StaticControlSeller) => Promise<BuyerControlClient>;
   buyer: string;
@@ -92,23 +96,25 @@ export async function selectVerifiedBuyerQuote(
     dependencies.onSellerFailure,
     signal,
   );
-  const active = {
+  const stale = new Set<string>();
+  const observed = {
     ...dependencies,
     backoff: pending.backoff,
     onSellerFailure: pending.onSellerFailure,
   };
+  const wait = channelWait(config, observed, stale);
+  const active = { ...observed, onSellerFailure: wait.onSellerFailure };
   let alternativeNodeId: string | undefined;
   // One caller owns both catalog attempts and work retired before deferred failure reports.
   const settling: Promise<unknown>[] = [];
-  const finish = await dependencies.refresh?.begin();
+  const finish = await dependencies.refresh?.begin(config.pinnedNodeId, signal);
   try {
-    const stale = new Set<string>();
     const renewing = new Set<string>();
     const renewed = new Set<string>();
-    const once = () =>
+    const once = (own = config, limit = {}) =>
       selectOnce(
-        config,
-        { ...active, renewing, renewed },
+        own,
+        { ...active, ...limit, renewing, renewed },
         stale,
         settling,
         signal,
@@ -128,6 +134,12 @@ export async function selectVerifiedBuyerQuote(
       renewing.clear();
       result = await once();
     }
+    result = await wait.settle(
+      result,
+      (own, snapshotMs) => once(own, { snapshotMs }),
+      pause,
+      signal,
+    );
     if (result.ok) {
       alternativeNodeId = result.winner.candidate.nodeId;
       keepWarm(config, dependencies, alternativeNodeId);
@@ -241,7 +253,7 @@ function chooseSellers(
   dependencies: VerifiedSelectionDependencies,
   recalled: Map<string, SignedPublicV2>,
   stale: Set<string>,
-): SellerSelectionResult {
+): SelectedSellers {
   const selected = selectSellers({
     request: config.request,
     sellers: snapshots.filter((item) => item !== undefined),
@@ -255,7 +267,14 @@ function chooseSellers(
         randomInt(BUYER_SELECTION.randomRange) / BUYER_SELECTION.randomRange),
   });
   if (!selected.ok)
-    return unselected(selected, recalled, dependencies, stale, config);
+    return unselected(
+      selected,
+      recalled,
+      dependencies,
+      stale,
+      config,
+      snapshots,
+    );
   return selected;
 }
 function unselected(
@@ -264,7 +283,8 @@ function unselected(
   dependencies: VerifiedSelectionDependencies,
   stale: Set<string>,
   config: BuyerSelectionConfig,
-): Exclude<SellerSelectionResult, { ok: true }> {
+  snapshots: readonly (KnownSeller | undefined)[],
+): Exclude<SelectionDecision, { ok: true }> {
   const selection = config.request.selection;
   if (selected.code === SELLER_SELECTION_CODES.PINNED_REJECTED) {
     const pinned = config.pinnedNodeId;
@@ -273,7 +293,8 @@ function unselected(
       dependencies.snapshots?.drop(pinned);
       stale.add(pinned);
     }
-    return selected;
+    const seen = snapshots.find((item) => item?.catalog.nodeId === pinned);
+    return seen ? { ...selected, pinned: seen } : selected;
   }
   if (selected.code !== SELLER_SELECTION_CODES.NO_CANDIDATES) return selected;
   for (const [nodeId, signed] of recalled)

@@ -165,8 +165,8 @@ An operation is the unit every surface shares.
 - **Stable JSON.** The serialized result is a contract: field names and codes
   change only with a version change.
 - **Safety is unchanged.** An operation never retries a payment, clears a
-  journal or releases a lock to succeed. Uncertain payments still block further
-  calls until reconciled ([recovery.md](recovery.md)).
+  journal or releases a lock to succeed. An uncertain payment still blocks
+  further calls to its seller until reconciled ([recovery.md](recovery.md)).
 
 An initial subset, to show the shape. The full set is every seller and buyer
 command that exists when the step lands, under the names decided there:

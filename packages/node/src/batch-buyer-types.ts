@@ -22,14 +22,19 @@ export interface OpeningProgress {
   readonly elapsedMs: number;
 }
 
+export interface BuyerStopping {
+  halt: AbortSignal;
+  cut?(): void;
+}
 export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
   openingQuote?: SignedOfferV2;
   settleInterrupted?: boolean;
   diagnostics?: DiagnosticSink;
   credentialId?(requestId: string): string | undefined;
+  stopping?(requestId: string): BuyerStopping | undefined;
   financialPermission?<T>(run: () => Promise<T>): Promise<T>;
   unsentRelease?(requestId: string): (() => Promise<void>) | undefined;
-  onDeclined?(): Promise<void>;
+  onDeclined?(askedAgain: boolean): Promise<void>;
   onUndelivered?(nodeId: string): void;
   onOverbilled?(nodeId: string): void;
   onOpeningProgress?(progress: OpeningProgress): void;

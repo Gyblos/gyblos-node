@@ -4,6 +4,7 @@ export { createBatchSeller } from './batch-session-seller';
 export { batchFacilitatorFor } from './batch-session-facilitator';
 export {
   inspectBatchSession,
+  batchSessionSpent,
   batchSessionTerminal,
   type BatchStoredSession,
 } from './batch-session-state';
@@ -12,14 +13,17 @@ export {
   openBatchSellerBackend,
 } from './batch-session-backend';
 export {
+  acceptedRequestCharge,
   declinedKeyCharge,
   finalizedRequestCharge,
   finalizedKeyCharge,
+  unrecordedKeyCharge,
 } from './batch-request-review';
 export {
   batchSessionObserver,
   historicalSettlementReader,
 } from './channel-reconcile-evidence-observer';
+export { untilFinal } from './channel-reconcile-evidence-landed';
 export {
   openBatchSellerRegistry,
   type BatchSellerRegistry,
@@ -34,6 +38,7 @@ export {
 export {
   openingFundsRequirement,
   rpcOpeningFunds,
+  selfFundedOpeningFunds,
 } from './batch-opening-funds';
 export {
   recoverBatchBuyer,
@@ -47,6 +52,7 @@ export type {
   BatchSellerBackend,
   BatchBuyerOptions,
   BatchSellerOptions,
+  UnconfirmedDeposit,
 } from './batch-session-types';
 
 export {

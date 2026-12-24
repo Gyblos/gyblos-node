@@ -16,6 +16,7 @@ declare global {
     desktopX402?: {
       run(input: unknown): Promise<X402Result>;
       onProgress(listener: (value: X402Progress) => void): () => void;
+      onPayer(listener: () => void): () => void;
     };
   }
 }
@@ -25,6 +26,15 @@ const frames: FrameScheduler = {
     return () => cancelAnimationFrame(handle);
   },
 };
+function useBuyerStatus(
+  run: (input: unknown) => Promise<unknown>,
+  refresh: () => Promise<boolean>,
+) {
+  useEffect(() => {
+    void run({ action: X402_ACTION.STATUS });
+  }, [run]);
+  useEffect(() => window.desktopX402?.onPayer(() => void refresh()), [refresh]);
+}
 export function useX402() {
   const [state, setState] = useState<X402Result>(() => ({
     summary: { ...emptyX402(), available: false, blocked: true },
@@ -104,9 +114,7 @@ export function useX402() {
       return false;
     }
   }, []);
-  useEffect(() => {
-    void run({ action: X402_ACTION.STATUS });
-  }, [run]);
+  useBuyerStatus(run, refresh);
   return { state, busy, settled, run, stop, flush, refresh };
 }
 export type X402View = ReturnType<typeof useX402>;

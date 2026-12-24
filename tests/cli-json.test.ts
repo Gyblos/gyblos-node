@@ -6,6 +6,7 @@ import test from 'node:test';
 
 import { runCli, type CliContext } from '@gyblos/node-app/cli';
 import { main as tokenizerMain } from '@gyblos/node-app/tokenizer';
+import { SELLER_LIMIT_CEILINGS } from '@gyblos/node/constants';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import {
@@ -215,6 +216,25 @@ void test('seller status --json writes the running seller as one document', () =
     assert.equal(data.result, 'RUNNING');
     assert.equal(data.nodeId, home.nodeId);
     assert.equal(result.stdout.includes(home.home), false);
+  }));
+
+void test('seller status --json gives the requests answered at once, or null when none is valid', () =>
+  withHome(async (home) => {
+    await installUnit(home);
+    const most = SELLER_LIMIT_CEILINGS.maxConcurrentRequests;
+    for (const [written, shown] of [
+      [most, most],
+      [most + 1, null],
+      [undefined, null],
+    ] as const) {
+      await daemonReady(home, undefined, { maxConcurrentRequests: written });
+      const result = await run(['seller', 'status', '--json'], {
+        env: { GYBLOS_HOME: home.home },
+        cwd: home.root,
+        status: system(home),
+      });
+      assert.equal(payload(result.stdout).maxConcurrentRequests, shown);
+    }
   }));
 
 void test('seller status --json reports a stopped seller as data and exits 1', () =>

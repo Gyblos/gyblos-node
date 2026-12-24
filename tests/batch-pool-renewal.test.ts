@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
+import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import {
   inspectBatchPool,
@@ -9,10 +11,16 @@ import {
 } from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_CODES,
+  SESSION_STATES,
   UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
 
 import { multisellerLoopback } from './support/multiseller-session';
+
+const WITHDRAWAL_MARKERS = {
+  REQUESTED: 'gyblos:withdrawal',
+  INTENDED: 'gyblos:withdrawal:intent',
+} as const;
 
 async function settled(
   t: { after(run: () => Promise<void>): void },
@@ -63,6 +71,30 @@ void test('a settled pool channel renews in its own slot and keeps its charge as
   assert.equal((await pool.list()).length, 2);
   await renew();
 });
+
+for (const marker of Object.values(WITHDRAWAL_MARKERS))
+  void test(`a channel the buyer asked to withdraw renews once it is settled, never before (${marker})`, async (t) => {
+    const { f, row, pool, renew } = await settled(t, '40000');
+    const { state } = batchPoolChannelPaths(f.paths, row.terms.sellerNodeId);
+    const saved = JSON.parse(await readFile(state, 'utf8'));
+    saved.pending[marker] = '{}';
+    await writeFile(
+      state,
+      JSON.stringify({
+        ...saved,
+        state: SESSION_STATES.OPEN,
+        settlement: null,
+      }),
+    );
+    await assert.rejects(renew(), { code: SESSION_CODES.UNVERIFIED });
+    await writeFile(state, JSON.stringify(saved));
+    await renew();
+    const after = (await pool.list()).find(
+      (entry) => entry.terms.sellerNodeId === row.terms.sellerNodeId,
+    );
+    assert.equal(after?.stored?.snapshot.channelId, '');
+    assert.equal(after.priorSpentAtomic, row.stored!.snapshot.cumulativeAtomic);
+  });
 
 void test('the live limit and the wallet refuse a renewal before the catalog or channel changes', async (t) => {
   let empty = false;

@@ -13,7 +13,11 @@ import {
   startFreeBuyer,
 } from '@gyblos/buyer/free-startup';
 import type { SellerFailure } from '@gyblos/buyer/seller-failures';
-import { FREE_OUTPUT_TOKENS, PORTS } from '@gyblos/config';
+import {
+  FREE_OUTPUT_TOKENS,
+  PORTS,
+  type HomeEnvironment,
+} from '@gyblos/config';
 import { BUYER_DEPOSIT_MINIMUM_HINT } from '@gyblos/config/batch-session';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
@@ -22,10 +26,17 @@ import type { RelayConfigurationCode } from '@gyblos/transport-iroh/constants';
 import { RelayConfigurationError } from '@gyblos/transport-iroh/relays';
 
 import {
+  busyBuyer,
+  missingBuyer,
+  UNREADABLE_RECORDS,
+} from './buyer-home-state';
+import {
   listingFlags,
   listingOptions,
   validListingFlags,
 } from './buyer-listing-options';
+import { unsafeBuyerHome } from './buyer-unsafe-home';
+import { CLI_FAILURE_CODES } from './cli-constants';
 
 const BUYER_DOCS = 'docs/running-a-node.md "Free v2 buyer endpoint"';
 // Next steps by reason; static text only, never a path from the environment.
@@ -71,15 +82,16 @@ const HINTS: Readonly<Record<FreeBuyerStartupReason, string>> = {
     'the --seller nodeId is not one of the configured sellers; run `gyblos buyer sellers` to list them',
   [FREE_BUYER_STARTUP.TOKENIZER]:
     'the public tokenizer is missing or altered; run `gyblos buyer setup` for the shared Qwen3 profile or `gyblos tokenizer --model <model>` for another pinned one',
-  [FREE_BUYER_STARTUP.JOURNAL]:
-    'the payment journal is unreadable or another buyer is running; stop the other buyer first',
+  [FREE_BUYER_STARTUP.JOURNAL]: UNREADABLE_RECORDS,
   [FREE_BUYER_STARTUP.LOGIN_REQUIRED]:
-    'sign in with gyblos buyer login, then retry',
+    'sign in with `gyblos buyer login`, then retry',
   [FREE_BUYER_STARTUP.PAID_TOKEN]: `${PAID_BUYER.tokenFile} in the buyer home must be a private (0600) regular file you own holding a token; remove it to generate a new one`,
   [FREE_BUYER_STARTUP.UNKNOWN]: 'unexpected startup failure',
 };
 const RELAY_HINT =
   'check GYBLOS_RELAYS and, if set, GYBLOS_RELAY_TOKEN (docs/running-a-node.md "Relays")';
+
+export const startupHint = (reason: FreeBuyerStartupReason) => HINTS[reason];
 
 export function startupReason(
   error: unknown,
@@ -102,7 +114,29 @@ export function startupMessage(error: unknown) {
   const reason = startupReason(error);
   const hint =
     reason in HINTS ? HINTS[reason as FreeBuyerStartupReason] : RELAY_HINT;
-  return `${FREE_BUYER_CODES.CONFIG} ${reason}: ${hint}`;
+  return `Could not start the buyer: ${hint}`;
+}
+
+export async function startupFailure(
+  error: unknown,
+  environment: HomeEnvironment = process.env,
+) {
+  const reason = startupReason(error);
+  const home =
+    (await unsafeBuyerHome(environment)) ??
+    (reason === FREE_BUYER_STARTUP.ROLE_MISSING
+      ? await missingBuyer(environment)
+      : await busyBuyer(error, environment));
+  if (home)
+    return { entry: home.entry, message: home.cause, reason: home.code };
+  return {
+    entry:
+      reason === FREE_BUYER_STARTUP.LOGIN_REQUIRED
+        ? CLI_FAILURE_CODES.CREDENTIALS_REJECTED
+        : CLI_FAILURE_CODES.CONFIG_INVALID,
+    message: startupMessage(error),
+    reason,
+  };
 }
 
 // One stderr line per seller that dropped out of a selection: a short NodeId, the phase and a code.
@@ -143,7 +177,7 @@ function parseFreeArgs(argv: readonly string[] | undefined) {
     return parsed;
   } catch {
     console.error(
-      "Usage: gyblos buyer start|free [--seller <nodeId>] [--no-auto-channel] [--accept-price-change | --price-tolerance 5 | --auto-price-ceilings]; start --seller <nodeId> --prepare opens that seller's paid channel before the first question\n",
+      "Usage: gyblos buyer start|free [--seller <nodeId>] [--no-auto-channel] [--accept-price-change | --seller <nodeId> --price-tolerance 5 | --auto-price-ceilings]; start --seller <nodeId> --prepare opens that seller's paid channel before the first question\n",
     );
     process.exitCode = 1;
     return undefined;
@@ -173,15 +207,15 @@ export async function main(
       ...(parsed.values.prepare
         ? {
             prepareChannel: true,
-            onPreparationFailure: (code: string) =>
-              console.error(`Channel not prepared: ${code}`),
+            onPreparationFailure: (reason: string) =>
+              console.error(`Channel not prepared: ${reason}`),
           }
         : {}),
       ...(parsed.values['no-auto-channel'] ? { automaticChannels: false } : {}),
       ...listingOptions(parsed.values, (line) => console.error(line)),
     });
   } catch (error) {
-    console.error(startupMessage(error));
+    console.error((await startupFailure(error)).message);
     process.exitCode = 1;
     return;
   }

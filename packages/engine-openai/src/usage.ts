@@ -1,4 +1,5 @@
 import {
+  elapsedNanoseconds,
   isJsonFields,
   providerCount,
   type JsonFields,
@@ -21,5 +22,18 @@ export function providerUsage(usage: JsonFields) {
     inputTokens: providerCount(usage.prompt_tokens),
     outputTokens,
     ...reasoningTokensOf(usage.completion_tokens_details, outputTokens),
+  };
+}
+
+export function usageOf(
+  usage: ReturnType<typeof providerUsage>,
+  started: number,
+) {
+  return {
+    ...usage,
+    totalDurationNs: elapsedNanoseconds(started),
+    loadDurationNs: 0,
+    inputDurationNs: 0,
+    outputDurationNs: 0,
   };
 }

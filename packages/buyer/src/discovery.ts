@@ -28,6 +28,7 @@ import type { BuyerDiscoveryConfig } from './discovery-config';
 import { verifyOpen, type OpenOptions, type OpenRun } from './discovery-open';
 import { readIndexPages } from './discovery-pages';
 import type { BuyerDiscoveryState } from './discovery-storage';
+import { keepKnown, readListed, type KnownAnswers } from './known-sellers';
 import {
   BuyerSelectionError,
   type BuyerSelectionConfig,
@@ -106,6 +107,11 @@ export interface DiscoverOptions extends OpenOptions {
   random?: () => number;
   verified?: (seller: KnownSeller) => void;
   indexRead?: (complete: boolean) => void;
+  unlisted?: () => void;
+  known?: KnownAnswers;
+  lookAgain?: () => boolean;
+  pageSize?: number;
+  page?: <T>(key: string, read: () => Promise<T>) => Promise<T>;
 }
 
 // Every page of the index's sellers of this request's model, up to the configured page bound.
@@ -122,16 +128,19 @@ async function readAllPages(
     // through every remembered entry of a trusted seller (within one page the client keeps one entry per
     // NodeId). The persistent store enforces
     // the high-water mark and retains live candidate IDs when the index repeats a held presence.
-    return fetchSellers({
-      baseUrl: config.discovery.baseUrl,
-      model: config.request.selection.modelId,
-      fetch: options.fetch,
-      now,
-      signal,
-      timeoutMs: options.timeoutMs ?? BUYER_DISCOVERY.timeoutMs,
-      limit: BUYER_DISCOVERY.pageSize,
-      cursor,
-    });
+    const limit = options.pageSize ?? BUYER_DISCOVERY.pageSize;
+    const page = () =>
+      fetchSellers({
+        baseUrl: config.discovery.baseUrl,
+        model: config.request.selection.modelId,
+        fetch: options.fetch,
+        now,
+        signal,
+        timeoutMs: options.timeoutMs ?? BUYER_DISCOVERY.timeoutMs,
+        limit,
+        cursor,
+      });
+    return options.page?.(`${limit} ${cursor ?? ''}`, page) ?? page();
   };
   const coverage = await readIndexPages(
     read,
@@ -140,6 +149,7 @@ async function readAllPages(
     visit,
   );
   options.indexRead?.(coverage.complete);
+  return coverage.complete;
 }
 
 // A NodeId the index lists: its newest entry, and every entry in index order. Once its identity is
@@ -229,6 +239,26 @@ async function verifiedConfiguredSellers(
     if (trusted[index] === true) accepted.push(seller);
   return accepted;
 }
+function awaitsListing(
+  config: BuyerSelectionConfig,
+  options: OpenOptions,
+  accepted: readonly StaticControlSeller[],
+  listed: ReadonlySet<string>,
+) {
+  const pinned = config.pinnedNodeId;
+  const missing = ({ nodeId }: Pick<StaticControlSeller, 'nodeId'>) =>
+    !listed.has(nodeId);
+  if (!pinned && accepted.some(missing)) return true;
+  if (!pinned)
+    return Boolean(config.discovery?.open && options.openRelay && !listed.size);
+  return (
+    !listed.has(pinned) &&
+    (config.sellers.some(({ nodeId }) => nodeId === pinned)
+      ? accepted.some(({ nodeId }) => nodeId === pinned)
+      : options.openRelay !== undefined && !options.excluded?.has(pinned))
+  );
+}
+
 export async function discoverBuyerSellers(
   config: BuyerSelectionConfig & { discovery: BuyerDiscoveryConfig },
   state: BuyerDiscoveryState,
@@ -246,6 +276,7 @@ export async function discoverBuyerSellers(
     discovered: new Map(),
     memory: openMemory(state),
     lookups: 0,
+    kept: new Set(),
     now: now(),
   };
   const remembered: KnownSeller[] = [];
@@ -259,8 +290,10 @@ export async function discoverBuyerSellers(
   // identity check failed is never looked up again as an open one under the index's owner.
   const configured = new Set(config.sellers.map((seller) => seller.nodeId));
   const open: DiscoveredSeller[] = [];
+  const listed = new Set<string>();
   const visit = async (entries: DiscoveredSeller[]) => {
     for (const entry of entries) {
+      listed.add(entry.catalog.nodeId);
       if (
         config.discovery?.paidAuto &&
         config.pinnedNodeId &&
@@ -276,7 +309,12 @@ export async function discoverBuyerSellers(
     signal.throwIfAborted();
   };
   try {
-    await readAllPages(config, options, now, signal, visit);
+    const pages = (from: DiscoverOptions, end: AbortSignal) =>
+      readAllPages(config, from, now, end, visit);
+    const complete = await readListed(config, options, listed, pages, signal);
+    if (complete && awaitsListing(config, options, accepted, listed))
+      options.unlisted?.();
+    await keepKnown(config, options, accepted, listed, run, signal);
     const drawn =
       config.discovery.open && options.openRelay
         ? drawOpen(
@@ -306,6 +344,7 @@ export async function discoverBuyerSellers(
     state,
     [...accepted, ...run.discovered.values()],
     now(),
+    run,
   );
 }
 
@@ -315,13 +354,26 @@ function eligibleConfig(
   state: BuyerDiscoveryState,
   candidates: StaticControlSeller[],
   now: number,
+  { kept, hidden }: Pick<OpenRun, 'kept' | 'hidden'>,
 ): BuyerSelectionConfig {
-  const eligible = new Set(
+  const current = new Set(
     state.eligible(candidates, now).map((seller) => seller.nodeId),
   );
+  const eligible = new Set([...kept, ...current]);
   const configured = new Set(config.sellers.map((seller) => seller.nodeId));
+  const unlisted = new Set(
+    [...kept, ...(hidden ?? [])].filter(
+      (nodeId) =>
+        eligible.has(nodeId) &&
+        (!configured.has(nodeId) ||
+          !current.has(nodeId) ||
+          hidden?.has(nodeId)),
+    ),
+  );
+  for (const nodeId of unlisted) hidden?.add(nodeId);
   return {
     ...config,
+    ...(unlisted.size ? { unlisted } : {}),
     sellers: [
       ...config.sellers,
       ...candidates.filter((seller) => !configured.has(seller.nodeId)),

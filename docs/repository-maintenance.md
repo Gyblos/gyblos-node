@@ -99,9 +99,8 @@ the same four contexts on its `merge_group` run.
 
 - **CI** is split into tiers: a pull request runs the merge gate, a merge queue
   entry runs what the change affects on the combined tree, a push to `develop`
-  runs typecheck, lint and the CLI end-to-end suite, and a nightly scheduled run
-  repeats the full matrix. [CI tiers](ci-tiers.md) lists every check and the
-  tier that runs it.
+  runs typecheck and lint, and a nightly scheduled run repeats the full matrix.
+  [CI tiers](ci-tiers.md) lists every check and the tier that runs it.
 - **CI** runs Linux checks plus targeted Windows checks. On the full Windows
   path, Linux builds the package while Windows installs dependencies and runs
   its desktop tests. A Windows-only rerun uses the same run's latest package

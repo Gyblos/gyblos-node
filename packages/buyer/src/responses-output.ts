@@ -101,6 +101,8 @@ export function responsesCompletion(model: string, result: ChatResult) {
   );
 }
 
+const stops = (body: ChatErrorBody) => !body.neverSent && !body.repeatable;
+
 // A conversation over this endpoint's size or message count, or one a seller refused as longer than it
 // serves before generating anything, is reported with the code Codex reads as a full context, so it
 // compacts the history and goes on instead of stopping.
@@ -111,10 +113,10 @@ export const responsesError = (body: ChatErrorBody) => ({
     param: body.param,
     code: contextFull(body)
       ? RESPONSES_CODES.contextFull
-      : !body.neverSent
+      : stops(body)
         ? RESPONSES_CODES.stopped
         : body.code,
-    ...(!body.neverSent || contextFull(body)
+    ...(stops(body) || contextFull(body)
       ? { [RESPONSES_CODES.field]: body.code }
       : {}),
     ...body.extra,

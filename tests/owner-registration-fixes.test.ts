@@ -320,7 +320,7 @@ void test(
   },
 );
 
-void test('registration recovery still obeys an explicit absolute deadline and rejects invalid deadlines before RPC', async () => {
+void test('registration recovery still obeys an explicit absolute deadline and rejects invalid deadlines before RPC', async (t) => {
   const fake = await startFakeRpc(new Map());
   try {
     const input = {
@@ -334,10 +334,24 @@ void test('registration recovery still obeys an explicit absolute deadline and r
         'unknown',
       );
     assert.deepEqual(fake.state.calls, []);
+    const deadline = new AbortController();
+    const timeout = t.mock.method(
+      AbortSignal,
+      'timeout',
+      () => deadline.signal,
+    );
     fake.state.delayMethods.set('getGenesisHash', 250);
+    fake.state.holdForCall = () => {
+      deadline.abort();
+      return undefined;
+    };
     assert.equal(
       (await checkOwnerRegistration({ ...input, timeoutMs: 25 })).status,
       'unknown',
+    );
+    assert.deepEqual(
+      timeout.mock.calls.map((call) => call.arguments),
+      [[25]],
     );
     assert.deepEqual(fake.state.calls, ['getGenesisHash']);
   } finally {

@@ -38,9 +38,21 @@ void test('restart keeps the installed unit and its limits; without a service it
     commands.length = 0;
     const restarted = await service(run, ['restart'], system);
     assert.equal(restarted.code, 0, restarted.output);
-    assert.deepEqual(commands, [
+    const recovery = [
+      ['systemctl', '--user', 'reset-failed', 'gyblos-seller.service'],
       ['systemctl', '--user', 'restart', 'gyblos-seller.service'],
-    ]);
+    ];
+    assert.deepEqual(commands, recovery);
+    commands.length = 0;
+    const unloaded = await service(run, ['restart'], {
+      ...system,
+      run: async (argv) => {
+        commands.push([...argv]);
+        return argv.includes('reset-failed') ? 1 : 0;
+      },
+    });
+    assert.equal(unloaded.code, 0, unloaded.output);
+    assert.deepEqual(commands, recovery);
     assert.equal(await readFile(path, 'utf8'), before);
     await writeFile(path, before.replace(/ seller start$/m, ' start'));
     commands.length = 0;

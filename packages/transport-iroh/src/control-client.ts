@@ -6,14 +6,14 @@ import {
   CONTROL_CODES,
   CONTROL_LIMITS,
 } from '@gyblos/protocol/constants';
-import { controlFail } from '@gyblos/protocol/control-validation';
+import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
 
-import { HTTP_OVER_IROH } from './constants';
 import {
   controlDeadline,
   readControlFrame,
   writeControlFrame,
 } from './control-io';
+import { joinControlLink } from './control-link';
 import { relayOnlyAllows } from './paths';
 
 export interface ControlTransport {
@@ -30,70 +30,50 @@ export function createControlTransport(
   options: { queryMs: number; relayOnly?: boolean },
 ): ControlTransport & { settled(): Promise<void> } {
   const lifetime = new AbortController();
-  const operations = new Set<Promise<unknown>>();
-  let current: Connection | undefined;
+  const link = joinControlLink(endpoint, expectedNodeId);
   let querying = false;
-  let pendingConnect = false;
-  function retire() {
-    current?.close(HTTP_OVER_IROH.streamCloseCode, []);
-    current = undefined;
-  }
+  let replaced = false;
+  const ask = (value: unknown, deadline: AbortSignal) =>
+    link.run(
+      () => endpoint.connect(remote, [...Buffer.from(CONTROL_ALPN)]),
+      (connection) =>
+        exchangeControlStream(
+          connection,
+          value,
+          expectedNodeId,
+          options.relayOnly,
+        ),
+      options.queryMs,
+      deadline,
+    );
   return {
     localNodeId: endpoint.id().toString(),
     remoteNodeId: expectedNodeId,
     async exchange(value, signal) {
       if (lifetime.signal.aborted) return controlFail(CONTROL_CODES.CANCELLED);
-      if (querying || pendingConnect) return controlFail(CONTROL_CODES.LIMIT);
+      if (querying) return controlFail(CONTROL_CODES.LIMIT);
       querying = true;
-      let expired = false;
-      const close = () => {
-        expired = true;
-        retire();
-      };
       try {
         return await controlDeadline(
           (deadline) =>
-            trackControlOperation(operations, async () => {
-              if (!current || current.closeReason() !== null) {
-                pendingConnect = true;
-                let connection: Connection;
-                try {
-                  connection = await endpoint.connect(remote, [
-                    ...Buffer.from(CONTROL_ALPN),
-                  ]);
-                } finally {
-                  pendingConnect = false;
-                }
-                if (expired || deadline.aborted || lifetime.signal.aborted) {
-                  connection.close(HTTP_OVER_IROH.streamCloseCode, []);
-                  return controlFail(CONTROL_CODES.CANCELLED);
-                }
-                current = connection;
-              }
-              return exchangeControlStream(
-                current,
-                value,
-                expectedNodeId,
-                options.relayOnly,
-              );
+            ask(value, deadline).catch((error: unknown) => {
+              if (replaced || deadline.aborted || error instanceof ControlError)
+                throw error;
+              replaced = true;
+              return ask(value, deadline);
             }),
           options.queryMs,
-          close,
+          link.cancel,
           signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal,
         );
-      } catch (error) {
-        retire();
-        throw error;
       } finally {
         querying = false;
       }
     },
-    async settled() {
-      await Promise.allSettled(operations);
-    },
+    settled: link.settled,
     async close() {
       lifetime.abort();
-      retire(); // Caller owns the endpoint, which may also carry HTTP v1.
+      link.leave(); // Caller owns the endpoint, which may also carry HTTP v1.
     },
   };
 }
@@ -101,19 +81,6 @@ export function createControlTransport(
 function assertControlRoute(connection: Connection, relayOnly?: boolean) {
   if (relayOnly && !relayOnlyAllows(connection))
     return controlFail(CONTROL_CODES.POLICY);
-}
-
-function trackControlOperation<T>(
-  operations: Set<Promise<unknown>>,
-  run: () => Promise<T>,
-) {
-  const operation = run();
-  operations.add(operation);
-  void operation.then(
-    () => operations.delete(operation),
-    () => operations.delete(operation),
-  );
-  return operation;
 }
 
 async function exchangeControlStream(

@@ -5,8 +5,12 @@ import {
   reconciledEligibility,
   type ReleaseOpening,
 } from '@gyblos/buyer/channel-observer';
+import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
-import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
+import {
+  inspectBatchSession,
+  openBatchBuyerPool,
+} from '@gyblos/payments-upto/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { batchDeferred } from './support/batch-deferred';
@@ -108,6 +112,45 @@ void test('a proven absence whose release is refused is released on the next che
 
   assert.equal(second.blocker, null);
   assert.equal(attempts, 2);
+});
+
+void test('a deposit proven never to land stops holding wallet balance before its row is released', async (t) => {
+  const now = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'fetch', async () =>
+    assert.fail('External RPC forbidden'),
+  );
+  const rig = await batchNativeFinancial(() => now, {
+    buyerNodeId: '12'.repeat(32),
+    sellerNodeId: '34'.repeat(32),
+  });
+  t.after(() => rig.seller().dispose());
+  const holds: (number | undefined)[] = [];
+  const held = await openBatchBuyerPool({
+    paths: batchPoolPathsIn({ GYBLOS_HOME: rig.root }),
+    now: () => now,
+    backend: async () => ({
+      inspect: async () => undefined,
+      create: async () => assert.fail('No replacement backend'),
+      observe: async () => undefined,
+      availableBalance: async (_terms, _signal, unconfirmed) => {
+        holds.push(unconfirmed?.length);
+        return '1000';
+      },
+    }),
+  });
+  t.after(() => held.dispose());
+  await neverLandedOpening(rig, now, held);
+  const spendable = () =>
+    held.spendableBalance?.(
+      { ...rig.terms, sellerNodeId: '56'.repeat(32) },
+      new AbortController().signal,
+    );
+  await spendable();
+  const local = sessionNativeRpc(rig.vm);
+  await eligibility(rig, now, local.rpc, [], async () => false);
+  await spendable();
+  assert.deepEqual(holds, [1, 0]);
 });
 
 void test('an opening that cannot be proven absent stays blocked: RPC outage and a signature on the channel', async (t) => {

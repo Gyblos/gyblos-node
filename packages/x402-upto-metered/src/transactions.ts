@@ -133,6 +133,15 @@ async function landed(
   }
 }
 
+function refusedWithSimulation(error: unknown) {
+  return (
+    isSolanaError(
+      error,
+      SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
+    ) && isSolanaError(error.cause)
+  );
+}
+
 // Signed by the fee payer, who also pays the fee; a preflight refusal costs no fee and is
 // CHAIN_REJECTED.
 export async function uptoSend(
@@ -193,12 +202,7 @@ export async function uptoSend(
       .send({ abortSignal: AbortSignal.timeout(UPTO_WITHDRAW.rpcMs) });
     if (returned !== signature) return uncertain;
   } catch (error) {
-    if (
-      isSolanaError(
-        error,
-        SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
-      )
-    )
+    if (refusedWithSimulation(error))
       throw new UptoError(UPTO_ERROR_CODES.CHAIN_REJECTED);
     return uncertain;
   }

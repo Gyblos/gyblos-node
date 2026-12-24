@@ -50,7 +50,7 @@ void test('desktop does not warm a tokenizer for an unpinned default model', asy
         return validMeter;
       },
     },
-    MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+    MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
   );
   await Promise.resolve();
   assert.equal(calls, 0);

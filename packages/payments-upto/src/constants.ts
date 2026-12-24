@@ -22,7 +22,9 @@ export const BATCH_BUYER_CHECKPOINTS = {
   OPENING_VOUCHER: 'gyblos:opening:voucher',
   WITHDRAWAL: 'gyblos:withdrawal',
   WITHDRAWAL_INTENT: 'gyblos:withdrawal:intent',
+  CLOSE_SETTLED: 'gyblos:close:settled',
 } as const;
+export const OPENING_REFUSED_PREFIX = 'refused:';
 export const UPTO_BUYER_DISTINCT_PARTIES = 4;
 export const SESSION_NETWORKS = [
   SOLANA_DEVNET_CAIP2,
@@ -38,6 +40,7 @@ export const BUYER_OBSERVATION_RPC_METHODS = [
   'getSignaturesForAddress',
   BUYER_TRANSACTION_READ,
   'getAccountInfo',
+  'getMultipleAccounts',
   'minimumLedgerSlot',
   'getFirstAvailableBlock',
   'isBlockhashValid',

@@ -36,7 +36,7 @@ export function CategoryControl({
   ];
 
   return (
-    <div className="mb-2.5 max-w-full overflow-x-auto p-0.5">
+    <div className="max-w-full overflow-x-auto">
       <SegmentedControl
         label="Model category"
         options={options}

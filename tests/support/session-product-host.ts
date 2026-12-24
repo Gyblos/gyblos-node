@@ -48,6 +48,7 @@ export async function sessionProductHost(
   },
   capacity?: {
     maxSessions?: number;
+    maxConcurrentRequests?: number;
     routing?: BuyerSelectionConfig['routing'];
   },
   budget?: {
@@ -113,10 +114,16 @@ export async function sessionProductHost(
     const finance = await sessionProductPayments(roles, budget?.beforeDeposit);
     await paidSellerConfiguration(pricing, outputPerMtok);
     const configuration = process.env.GYBLOS_CONFIG!;
-    if (capacity?.maxSessions !== undefined)
+    const limits = [
+      ['max_sessions', capacity?.maxSessions],
+      ['max_concurrent_requests', capacity?.maxConcurrentRequests],
+    ].flatMap(([key, value]) =>
+      value === undefined ? [] : [`${key} = ${value}`],
+    );
+    if (limits.length)
       await writeFile(
         configuration,
-        `${await readFile(configuration, 'utf8')}\n[limits]\nmax_sessions = ${capacity.maxSessions}\n`,
+        `${await readFile(configuration, 'utf8')}\n[limits]\n${limits.join('\n')}\n`,
         { mode: FILE_MODES.privateFile },
       );
     await writeFile(

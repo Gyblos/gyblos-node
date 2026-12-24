@@ -1,15 +1,17 @@
 import {
   LOGIN_ACTION as A,
+  LOGIN_REFRESH_EARLY_MS,
   parseLoginState,
   LOGIN_STATE as S,
   WELCOME_STATUS,
   type LoginAction,
   type LoginState,
+  type Welcome,
 } from '@gyblos/config/desktop-login';
 import type { SolanaNetwork } from '@gyblos/config/network';
 import { BUYER_AUTH_LIMITS } from '@gyblos/protocol/buyer-auth';
 
-import { DESKTOP_LOGIN as IPC } from './constants';
+import { DESKTOP_LOGIN } from './constants';
 
 export function allowedLoginAction(
   state: LoginState,
@@ -78,37 +80,62 @@ async function copyDeviceCode(
   }
 }
 
+type ActiveLogin = Extract<LoginState, { phase: typeof S.ACTIVE }>;
+const live = (state: LoginState): state is ActiveLogin =>
+  state.phase === S.ACTIVE && state.expiresAt > Date.now();
+export const creditMode = (state: LoginState) =>
+  live(state) && state.useUsdc === false;
+
+function creditMemory(read: () => void) {
+  let credit: Welcome | undefined;
+  return {
+    note({ welcome, useUsdc }: ActiveLogin) {
+      if (welcome) credit = welcome;
+      else if (useUsdc === false) read();
+    },
+    granted: () =>
+      credit?.status === WELCOME_STATUS.GRANTED &&
+      credit.valueUsdMicros > 0 &&
+      credit.expiresAt > Date.now(),
+  };
+}
+
 export function loginSession(ports: LoginPorts) {
   let state: LoginState = { phase: S.CHECK };
   let opened = false;
   let closing = false;
-  const { clear, schedule } = accessTimers();
+  const credit = creditMemory(() => ports.post(A.CREDIT_STATUS));
+  const { clear, schedule, resume, retry } = accessTimers(
+    () => !stopped() && opened && state.phase !== S.ENDING,
+    () => ports.post(A.REFRESH),
+    () => display({ phase: S.CHECK }),
+  );
   const stopped = () => ports.closed() || closing;
   function restart() {
     if (stopped()) return;
     closing = true;
+    clear();
     ports.restart();
   }
   function display(next: LoginState) {
     state = next;
     ports.display(state);
   }
-  function active(next: Extract<LoginState, { phase: typeof S.ACTIVE }>) {
+  function active(next: ActiveLogin) {
     const remaining = next.expiresAt - Date.now();
+    if (opened && remaining <= 0) {
+      clear();
+      return resume();
+    }
     if (remaining <= 0 || remaining > BUYER_AUTH_LIMITS.accessMs)
       throw new Error('Expired desktop session.');
     if (!opened) {
       ports.unlock();
       opened = true;
     }
-    schedule(
-      remaining,
-      () => {
-        if (!stopped() && state.phase === S.ACTIVE) ports.post(A.REFRESH);
-      },
-      restart,
-    );
     display(next);
+    schedule(next.expiresAt);
+    credit.note(next);
   }
   function accept(input: unknown) {
     if (state.phase === S.RECOVERY) return;
@@ -120,7 +147,7 @@ export function loginSession(ports: LoginPorts) {
       return;
     }
     ports.observe(next);
-    if (opened && next.phase === S.FAILED) return;
+    if (opened && next.phase === S.FAILED) return retry();
     if (opened && next.phase !== S.ENDING) return restart();
     display(next);
   }
@@ -141,6 +168,9 @@ export function loginSession(ports: LoginPorts) {
       return !stopped() && copyDeviceCode(state, write);
     },
     stopped,
+    authorized: () => !stopped() && opened && live(state),
+    creditGranted: () => creditMode(state) && credit.granted(),
+    resume,
     receive: checkedMessage(accept, disconnect),
     clear,
     send,
@@ -150,19 +180,47 @@ export function loginSession(ports: LoginPorts) {
   };
 }
 
-function accessTimers() {
+function accessTimers(
+  enabled: () => boolean,
+  renew: () => void,
+  lock: () => void,
+) {
   let refresh: NodeJS.Timeout | undefined;
   let expiry: NodeJS.Timeout | undefined;
+  let pending = false;
+  let until = 0;
   function clear() {
     clearTimeout(refresh);
     clearTimeout(expiry);
+    pending = false;
   }
-  function schedule(remaining: number, renew: () => void, restart: () => void) {
+  function request() {
+    if (pending || !enabled()) return;
+    pending = true;
+    renew();
+  }
+  function resume() {
+    if (!enabled()) return;
+    const remaining = until - Date.now();
+    clearTimeout(refresh);
+    clearTimeout(expiry);
+    if (remaining <= 0) lock();
+    else expiry = setTimeout(resume, remaining);
+    if (remaining <= LOGIN_REFRESH_EARLY_MS) request();
+    else refresh = setTimeout(request, remaining - LOGIN_REFRESH_EARLY_MS);
+  }
+  function schedule(expiresAt: number) {
     clear();
-    refresh = setTimeout(renew, Math.max(0, remaining - IPC.EARLY_MS));
-    expiry = setTimeout(restart, remaining);
+    until = expiresAt;
+    resume();
   }
-  return { clear, schedule };
+  function retry() {
+    if (!pending || !enabled()) return;
+    pending = false;
+    clearTimeout(refresh);
+    refresh = setTimeout(request, DESKTOP_LOGIN.REFRESH_RETRY_MS);
+  }
+  return { clear, schedule, resume, retry };
 }
 
 function checkedMessage(

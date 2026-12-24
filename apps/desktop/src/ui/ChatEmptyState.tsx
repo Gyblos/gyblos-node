@@ -1,7 +1,6 @@
-import { ChatCircle, Code, Sparkle } from '@phosphor-icons/react';
-
 import { ConnectEntry } from './ConnectEntry';
 import { BUTTON_VARIANT } from './constants';
+import { ChatCircle, Code, Sparkle } from './Icons';
 import { SIGNAL_STATE, SignalMark } from './Signal';
 import { Button } from './UI';
 

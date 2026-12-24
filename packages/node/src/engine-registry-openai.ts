@@ -3,11 +3,13 @@
 // pins is recounted; any other is declared by its provider. A loopback server runs on this machine and is
 // warmed like Ollama; a remote API is only described for readiness, so readiness never spends the
 // seller's credit. The API key is read from the variable the offer names and reaches only the engine.
+import { DIAGNOSTICS } from '@gyblos/config';
 import {
   OPENAI_LOCAL_READINESS,
   OPENAI_THINKING_SWITCHES,
 } from '@gyblos/engine-openai/constants';
 import { createOpenAiEngine } from '@gyblos/engine-openai/engine';
+import { openAiParallelRequests } from '@gyblos/engine-openai/parallel';
 import {
   CONTROL_METERING_MODES,
   REASONING_LEVELS,
@@ -32,6 +34,7 @@ export const OPENAI_READINESS = {
   },
   residencyMs: OPENAI_LOCAL_READINESS.residencyMs,
   localResources: true,
+  minimumFreeBytes: DIAGNOSTICS.loadedEngineHeadroomBytes,
 } as const satisfies EngineReadinessPolicy;
 
 function switchable(offer: SellerEngineOffer) {
@@ -89,7 +92,16 @@ export const OPENAI_ENGINE_FACTORY: EngineFactory = {
             tokenizer: () => modelTokenizer(environment, offer.model.id),
           }
         : { mode: CONTROL_METERING_MODES.DECLARED },
-      readiness: isLocalEngineUrl(url) ? OPENAI_READINESS : REMOTE_READINESS,
+      ...(isLocalEngineUrl(url)
+        ? {
+            readiness: OPENAI_READINESS,
+            parallelRequests: () =>
+              openAiParallelRequests(
+                { base: offer.engine.url, ...(apiKey ? { apiKey } : {}) },
+                fetch,
+              ),
+          }
+        : { readiness: REMOTE_READINESS }),
     };
   },
 };

@@ -8,6 +8,7 @@ import { inferenceNeedsTools } from '@gyblos/protocol/inference';
 
 import { executeApiKeyFree } from './api-key-execution';
 import { withBuyerApiKeys } from './api-key-runtime';
+import { patientWait } from './busy-wait';
 import { ownedChat, paidChatMode } from './chat-owned';
 import { PAID_BUYER, PAID_BUYER_CODES, PAID_BUYER_HTTP_MS } from './constants';
 import { executeSelectedBuyerFree } from './free-execution';
@@ -15,7 +16,10 @@ import { selectWinner, type FreeSelectionOptions } from './free-selection';
 import type { ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
+import { TakenPlace } from './free-turn';
+import { listingRenewal } from './listing-renewal';
 import { dispatchSent, routedRequest } from './model-routes';
+import { pinnedRefusals } from './pinned-refusal';
 import {
   delegatedFreeResends,
   selectConfiguredThenOpen,
@@ -86,6 +90,13 @@ async function selectQuoted(
       ),
   );
 }
+function backInTurn({ wait }: ReturnType<typeof listingRenewal>) {
+  return (error: unknown) => {
+    if (!(error instanceof TakenPlace)) throw error;
+    wait.mark(error.nodeId);
+    return undefined;
+  };
+}
 function quoteExecutor(
   context: Context,
   options: Options,
@@ -98,50 +109,63 @@ function quoteExecutor(
       Boolean(permission && context.dependencies.resendAfterSend),
     );
     const request = routedRequest(context.prepared.config.request, model);
+    const renewal = listingRenewal(
+      undefined,
+      patientWait(context.prepared.config),
+      { rest: retries.lost.askAgain },
+    );
     const routed = await executeBuyerQuote<ChatResult>(
       {
         enter: state.enter,
         unresolved: () => buyerPaymentsUnresolved(),
+        retry: retries.lost.returns,
         select: (excluded, selectionSignal) =>
-          selectQuoted(
-            context,
-            {
-              endpoint: context.endpoint,
-              buyer,
-              relayOnly: context.relayOnly,
-              onSellerFailure: options.onSellerFailure,
-            },
-            excluded,
-            selectionSignal,
-            retries.request({
-              ...request,
-              maxAtomic:
-                permission?.ceiling(request.maxAtomic) ?? request.maxAtomic,
-              ...(inferenceNeedsTools(input) ? { tools: true } : {}),
-            }),
-          ).catch(
-            onBuyerSelectionFailure(
-              selectionSignal,
-              context.dependencies,
-              Boolean(onDelta),
-              model?.selection,
+          renewal
+            .serve(selectionSignal, () =>
+              selectQuoted(
+                context,
+                {
+                  endpoint: context.endpoint,
+                  buyer,
+                  relayOnly: context.relayOnly,
+                  onSellerFailure: options.onSellerFailure,
+                  renewal,
+                },
+                retries.lost.excluding(excluded),
+                selectionSignal,
+                retries.request({
+                  ...request,
+                  maxAtomic:
+                    permission?.ceiling(request.maxAtomic) ?? request.maxAtomic,
+                  ...(inferenceNeedsTools(input) ? { tools: true } : {}),
+                }),
+              ),
+            )
+            .catch(
+              onBuyerSelectionFailure(
+                selectionSignal,
+                context.dependencies,
+                Boolean(onDelta),
+                model?.selection,
+              ),
             ),
-          ),
         free: (winner, executionSignal) =>
           executeApiKeyFree(permission, winner.quote, executionSignal, () =>
-            executeSelectedBuyerFree(
-              input,
-              context.dependencies,
-              winner,
-              executionSignal,
-              onDelta,
-              () => dispatchSent(model?.dispatch),
-              () => {
-                unfit = true;
-              },
-              retries.onResend,
+            retries.lost.counted(() =>
+              executeSelectedBuyerFree(
+                input,
+                context.dependencies,
+                winner,
+                executionSignal,
+                onDelta,
+                () => dispatchSent(model?.dispatch),
+                () => {
+                  unfit = true;
+                },
+                retries.onResend,
+              ),
             ),
-          ),
+          ).catch(backInTurn(renewal)),
         paid: async () => {
           throw new PaidBuyerError(PAID_BUYER_CODES.UNSUPPORTED);
         },
@@ -188,12 +212,18 @@ async function startQuoteRuntime(
   };
 }
 export function quoteBuyerExecution(options: Options): BuyerExecutionFactory {
-  return async (context) =>
-    withBuyerApiKeys(
-      await startQuoteRuntime(context, {
-        ...options,
-        rpcFetch: context.rpcFetch,
-      }),
+  return async (context) => {
+    const started = { ...options, rpcFetch: context.rpcFetch };
+    if (!options.explainSellerRefusal)
+      return withBuyerApiKeys(
+        await startQuoteRuntime(context, started),
+        context,
+      );
+    const refusals = pinnedRefusals(context.prepared, started);
+    const runtime = await startQuoteRuntime(context, refusals.options);
+    return withBuyerApiKeys(
+      { ...runtime, execute: refusals.explained(runtime.execute) },
       context,
     );
+  };
 }

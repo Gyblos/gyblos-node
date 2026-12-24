@@ -3,146 +3,18 @@ import assert from 'node:assert/strict';
 import test, { after, afterEach, before } from 'node:test';
 
 import { modelHref } from '@gyblos/explorer/offers';
-import { AGGREGATES } from '@gyblos/metrics-collector/constants';
 
 import { startExplorer, type Explorer } from '../support/explorer-next';
-
-const utcDay = (time: number) => new Date(time).toISOString().slice(0, 10);
-const now = Date.now();
-const activeDay = utcDay(now - AGGREGATES.dayMs);
-const inactiveDay = utcDay(now - 2 * AGGREGATES.dayMs);
-
-type State = 'empty' | 'populated' | 'unavailable';
-
-const latency = {
-  samples: 0,
-  p50Ms: null,
-  p95Ms: null,
-  bucketsMs: [],
-  counts: [],
-};
-const freeSide = {
-  requests: { headline: 7, bilateral: 7, sellerOnly: 0, disputed: 0 },
-  outcomes: { completed: 3, failed: 4, cancelled: 0 },
-  successRate: 3 / 7,
-  tokens: { input: 1, output: 2, reasoning: 0, reasoningUnknown: 0 },
-  sellerLatency: { firstToken: latency, total: latency },
-};
-
-function windowBuckets(query: URLSearchParams, state: State, now: number) {
-  const cuts = query.get('cuts')?.split(',').map(Number) ?? [];
-  const points = [query.get('start'), ...cuts, query.get('end')].map(Number);
-  return points.slice(1).map((end, index) => ({
-    start: points[index]!,
-    end,
-    coverage: end > now ? 'partial' : 'final',
-    free:
-      state === 'populated' && utcDay(points[index]!) === activeDay
-        ? freeSide
-        : null,
-  }));
-}
-
-const STATS = ['network', 'models', 'chain'].map((name) => `/stats/${name}`);
-
-function stats(path: string, query: URLSearchParams, state: State) {
-  const generatedAt = Date.now();
-  const range = query.get('range') ? { range: query.get('range') } : {};
-  if (query.has('start'))
-    return {
-      ...range,
-      start: Number(query.get('start')),
-      end: Number(query.get('end')),
-      aggregatedAt: generatedAt,
-      formulaVersion: AGGREGATES.formulaVersion,
-      index: { backfillDone: true, updatedAt: generatedAt },
-      buckets: windowBuckets(query, state, generatedAt),
-      models: [],
-    };
-  const to = query.get('to');
-  const from = query.get('from') ?? to;
-  assert.ok(from && to, 'a complete-day read requests explicit UTC bounds');
-  const days = [];
-  for (
-    let day = Date.parse(from);
-    day <= Date.parse(to);
-    day += AGGREGATES.dayMs
-  )
-    days.push({ day: utcDay(day), free: null, paid: null, demand: [] });
-  return path === '/stats/network'
-    ? { ...range, from, to, days, aggregatedAt: null, formulaVersion: null }
-    : { ...range, from, to, models: [] };
-}
-
-function sources(state: State) {
-  const generatedAt = Date.now();
-  const modelId = 'qwen3-fixture-model';
-  const model = {
-    modelId,
-    contextTokens: 4096,
-    pricing: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
-  };
-  const models = state === 'populated' ? [model] : [];
-  const payloads = new Map<string, unknown>([
-    [
-      '/models/catalog',
-      {
-        generatedAt,
-        models: [
-          {
-            id: modelId,
-            sellers: 1,
-            family: 'qwen',
-            lab: 'Alibaba · Qwen',
-            source: 'rules',
-            categories: [],
-          },
-        ],
-      },
-    ],
-    [
-      '/sellers',
-      {
-        next: null,
-        sellers: [
-          {
-            catalog: {
-              record: {
-                nodeId: 'fixture-node',
-                owner: 'fixture-owner',
-                models,
-              },
-            },
-          },
-        ],
-      },
-    ],
-    [
-      '/network',
-      {
-        generatedAt,
-        truncated: false,
-        counts: { online: 1, total: 1, offline: 0, unpublished: 0 },
-        nodes: [],
-      },
-    ],
-    ['/uptime', { firstSeenAt: generatedAt, windows: [] }],
-  ]);
-  if (state === 'unavailable') return null;
-  return (url: URL) =>
-    STATS.includes(url.pathname)
-      ? stats(url.pathname, url.searchParams, state)
-      : payloads.get(url.pathname);
-}
+import { sources, type State } from '../support/explorer-sources';
 
 async function pageHtml(state: State) {
-  const { pages, css } = await explorer.render(sources(state), [
+  const { pages } = await explorer.render(sources(state), [
     '/?range=7',
     '/sellers?range=7',
     '/stats?range=7',
   ]);
   const [overview = '', ...rest] = pages;
-  return { overview, html: rest.join(''), css };
+  return { overview, html: rest.join('') };
 }
 
 function tableFor(html: string, column: string) {
@@ -155,15 +27,30 @@ function tableFor(html: string, column: string) {
   assert.fail('Table missing: ' + column);
 }
 
-function emptyBody(html: string, column: string) {
-  const { head, body } = tableFor(html, column);
-  const firstRow = head.split('</tr>')[0] ?? '';
-  const width = [...firstRow.matchAll(/<th\b[^>]*>/g)].reduce(
-    (sum, [cell]) => sum + Number(/colSpan="(\d+)"/i.exec(cell)?.[1] ?? 1),
-    0,
+function assembled(html: string) {
+  const parts = new Map<string, string>();
+  const page = html.replace(
+    /(?:<div hidden id="|<table hidden><t(?:r|body) id=")(S:\w+)">(.*?)(?:<\/div>|<\/t(?:r|body)><\/table>)(?=<script\b|<div hidden id="S:|<table hidden>)/gs,
+    (_match, id: string, content: string) => {
+      parts.set(id, content);
+      return '';
+    },
   );
-  assert.equal(/colSpan="(\d+)"/i.exec(body)?.[1], String(width));
-  return body;
+  const places = new Map(
+    [...html.matchAll(/\$R[CS]\("([^"]+)","([^"]+)"/g)].map(
+      ([, first = '', second = '']) =>
+        parts.has(first) ? [second, first] : [first, second],
+    ),
+  );
+  const filled = (text: string): string =>
+    text.replace(
+      /<template id="([^"]+)"><\/template>/g,
+      (template, place: string) => {
+        const part = parts.get(places.get(place) ?? '');
+        return part === undefined ? template : filled(part);
+      },
+    );
+  return filled(page);
 }
 
 let explorer: Explorer;
@@ -183,9 +70,7 @@ void test('Explorer pages expose one focusable main target after the first skip 
     const main = /<main\b[^>]*>(.*?)<\/main>/s.exec(html)?.[0];
     assert.ok(main);
     assert.equal(html.match(/<h1\b/g)?.length, 1);
-    const heading = /<h1\b[^>]*>/.exec(main)?.[0];
-    assert.ok(heading);
-    assert.doesNotMatch(heading, /\b(?:hidden|sr-only)\b/);
+    assert.match(main, /<h1\b/);
     assert.match(main, /^<main\b[^>]*\bid="main-content"/);
     assert.match(main, /^<main\b[^>]*\btabindex="-1"/i);
     assert.doesNotMatch(main, /<(header|footer)\b/);
@@ -199,83 +84,200 @@ void test('Explorer pages expose one focusable main target after the first skip 
   }
 });
 
-void test('Explorer gives offerless Sellers and inactive Daily one spanning row each', async () => {
-  const { html: empty } = await pageHtml('empty');
-  assert.match(
-    emptyBody(empty, 'Input / 1M'),
-    /^<tr><td[^>]*\bexplorer-table-empty\b[^>]*\bcolSpan="\d+"[^>]*><span>No offers from online sellers\.<\/span><\/td><\/tr>$/i,
-  );
-  assert.match(
-    emptyBody(empty, 'Seller first token p50'),
-    /^<tr><td[^>]*\bexplorer-table-empty\b[^>]*\bcolSpan="\d+"[^>]*><span>No activity in this range\.<\/span><\/td><\/tr>$/i,
-  );
+void test('a list without rows is one sentence in a panel, with no header and no pager', async () => {
+  const { overview, html: empty } = await pageHtml('empty');
+  assert.match(overview, /<p[^>]*>No offers from online sellers\.<\/p>/);
+  assert.match(empty, /<p[^>]*>No offers from online sellers\.<\/p>/);
+  assert.match(empty, /<p[^>]*>No activity recorded in this range\.<\/p>/);
+  assert.doesNotMatch(overview + empty, /<table\b|0 rows/);
+  assert.doesNotMatch(overview + empty, /aria-label="[^"]* pages"/);
 });
 
-void test('Explorer shows offer and active-day rows without empty rows', async () => {
-  const { overview, html: populated, css } = await pageHtml('populated');
-  const offers = tableFor(overview, 'Model / variant').body;
-  assert.match(offers, /fixture-model/);
-  assert.match(offers, /Alibaba · Qwen/);
-  assert.match(offers, /href="\/sellers\/fixture-node/);
-  assert.doesNotMatch(overview, />Details<|>Weeks</);
-  const { head, body: sellers } = tableFor(populated, 'Input / 1M');
-  assert.match(head, />First seen</);
-  assert.doesNotMatch(populated, /Online since/);
-  const daily = tableFor(populated, 'Seller first token p50').body;
+void test('Explorer shows offers and active days, as tables and as phone lists', async () => {
+  const { overview, html: populated } = await pageHtml('populated');
+  assert.match(overview, /qwen3-fixture-model/);
+  assert.match(overview, /href="\/sellers\/fixture-node/);
+  const { head, body: sellers } = tableFor(populated, 'Received');
+  for (const column of ['Input', 'Output', 'Uptime, 7 days'])
+    assert.ok(head.includes(column), column);
   assert.match(sellers, /fixture-model/);
-  assert.match(populated, /Last 7 complete UTC days/);
-  assert.match(populated, /id="usage"/);
-  assert.match(populated, /id="payments"/);
-  assert.match(populated, /id="daily-on-chain"/);
-  assert.doesNotMatch(
-    populated,
-    /aria-label="Daily breakdowns"|role="tablist"/,
-  );
+  const { body: daily } = tableFor(populated, 'Paid to sellers');
   assert.equal(daily.match(/<tr\b/g)?.length, 1);
-  assert.ok(daily.includes(activeDay));
-  assert.match(daily, />42\.9%<\/td>/);
-  assert.ok(!daily.includes(inactiveDay));
-  assert.doesNotMatch(sellers + daily, /colSpan=/i);
-  const tables = [...populated.matchAll(/<table\b/g)];
-  const edges = [
-    ...populated.matchAll(
-      /<\/table><\/div><div aria-hidden="true" class="explorer-table-edge"><\/div><\/div>/g,
-    ),
+  assert.match(daily, />7</);
+  assert.match(populated, /42\.9%/);
+  for (const name of ['Sellers online', 'Day by day']) {
+    assert.ok(populated.includes(`>${name}</caption>`), name);
+    assert.match(populated, new RegExp(`<ul\\b[^>]*aria-label="${name}"`));
+  }
+});
+
+void test('a range nobody measured shows no zero and no claim of inactivity', async () => {
+  const others = sources('populated');
+  const unmeasured = (url: URL) => {
+    const payload = others?.(url);
+    const answer = payload as { buckets?: object[] } | undefined;
+    return answer?.buckets
+      ? {
+          ...answer,
+          buckets: answer.buckets.map((bucket) => ({
+            ...bucket,
+            coverage: 'unknown',
+            free: null,
+          })),
+        }
+      : payload;
+  };
+  const model = {
+    modelId: 'qwen3-fixture-model',
+    variant: null,
+    quantization: null,
+  };
+  const paths = ['/?range=7', '/models?range=7', `${modelHref(model)}?range=7`];
+  const requests = (html: string) =>
+    /Requests(?:<\/span>)*<\/dt><dd[^>]*>(.*?)<\/dd>/s
+      .exec(html)?.[1]
+      ?.replace(/<!--.*?-->|<[^>]+>/gs, '');
+  const { pages } = await explorer.render(unmeasured, paths);
+  const [home = '', models = '', detail = ''] = pages;
+  assert.match(home, /No requests recorded in this range\./);
+  const { body } = tableFor(models, 'Requests');
+  assert.doesNotMatch(body, />0</);
+  assert.equal(requests(detail), '–');
+  const measured = await explorer.render(others, paths.slice(1));
+  assert.match(tableFor(measured.pages[0] ?? '', 'Requests').body, />0</);
+  assert.doesNotMatch(requests(measured.pages[1] ?? '') ?? '–', /–/);
+});
+
+void test('the sellers list counts every request of a seller once, also for a model it no longer offers', async () => {
+  const nodeId = 'ab'.repeat(32);
+  const others = sources('populated');
+  const offer = (modelId: string) => ({
+    modelId,
+    contextTokens: 4096,
+    pricing: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
+  });
+  const models = [offer('qwen3-fixture-new'), offer('qwen3-fixture-other')];
+  const record = { nodeId, owner: 'fixture-owner', models };
+  const answer = (url: URL) => {
+    if (url.pathname === '/sellers')
+      return { next: null, sellers: [{ catalog: { record } }] };
+    if (url.pathname !== `/stats/sellers/${nodeId}`) return others?.(url);
+    const stats = others?.(new URL('/stats/network' + url.search, url)) as {
+      buckets: { free: { requests: object } | null }[];
+    };
+    return {
+      ...stats,
+      buckets: stats.buckets.map((bucket) => ({
+        ...bucket,
+        paid: bucket.free && {
+          ...bucket.free,
+          requests: { ...bucket.free.requests, headline: 2 },
+        },
+      })),
+    };
+  };
+  const { pages } = await explorer.render(answer, [
+    '/sellers?range=7',
+    `/sellers/${nodeId}?range=7`,
+  ]);
+  const [list = '', detail = ''] = pages;
+  const figures = (html = '') =>
+    [
+      ...html.matchAll(
+        /title="(Paid|Free)".*?role="img" aria-label="([^"]*)"/gs,
+      ),
+    ].map(([, side, value]) => `${side} ${value}`);
+  const { head, body } = tableFor(assembled(list), 'Received');
+  const column = [...head.matchAll(/<th\b[^>]*>(.*?)<\/th>/gs)].findIndex(
+    ([, label = '']) => label.includes('Requests'),
+  );
+  const counts = [...body.matchAll(/<tr\b[^>]*>(.*?)<\/tr>/gs)].map(
+    ([, row = '']) =>
+      figures([...row.matchAll(/<td\b[^>]*>(.*?)<\/td>/gs)][column]?.[1]),
+  );
+  const own = figures(
+    /Requests(?:<\/span>)*<\/dt><dd[^>]*>(.*?)<\/dd>/s.exec(detail)?.[1],
+  );
+  assert.deepEqual(own, ['Paid 2', 'Free 7']);
+  assert.deepEqual(counts, [own, []]);
+});
+
+void test('payout totals say up to when the payouts were read, only while a channel can still pay', async () => {
+  const nodeId = 'ab'.repeat(32);
+  const others = sources('populated');
+  const record = { nodeId, owner: '1'.repeat(32), models: [] };
+  const readTo = (payoutsReadTo: number | null) => (url: URL) => {
+    if (url.pathname === '/sellers')
+      return { next: null, sellers: [{ catalog: { record } }] };
+    if (url.pathname === '/stats/chain/txs')
+      return {
+        programId: '',
+        treasury: '',
+        transactions: [],
+        next: null,
+        total: 0,
+        page: 1,
+      };
+    const payload = others?.(
+      url.pathname.startsWith('/stats/sellers/')
+        ? new URL('/stats/network' + url.search, url)
+        : url,
+    );
+    if (url.pathname !== '/stats/chain') return payload;
+    const answer = payload as { index: object };
+    return { ...answer, index: { ...answer.index, payoutsReadTo } };
+  };
+  const paths = [
+    '/?range=7&metric=paidOut',
+    '/?range=7',
+    '/stats?range=7',
+    `/sellers/${nodeId}?range=7`,
   ];
-  assert.ok(tables.length > 0);
-  assert.equal(edges.length, tables.length);
-  assert.doesNotMatch(populated, /Scroll horizontally|explorer-table-hint/);
-  assert.match(css, /\.explorer-table-edge\s*\{[^}]*display:\s*none;/);
-  assert.match(
-    css,
-    /\.explorer-table-scroll\[data-scrollable\]:not\(\[data-scroll-end\]\)\s*\+\s*\.explorer-table-edge\s*\{\s*display:\s*block;/,
-  );
-  assert.match(
-    css,
-    /@media\s*\(forced-colors:\s*active\)\s*\{\s*\.explorer-table-edge\s*\{\s*border-right:\s*3px double CanvasText;/,
-  );
+  const notes = async (at: number | null) => {
+    const { pages } = await explorer.render(readTo(at), paths);
+    return pages.map((page) =>
+      assembled(page)
+        .replace(/<script\b.*?<\/script>/gs, '')
+        .replace(/<!--.*?-->/gs, '')
+        .match(/(?:Payouts )?read up to [^<]*/g),
+    );
+  };
+  const recent = Date.now() - 30 * 60_000;
+  const time = new Date(recent).toISOString().slice(11, 16);
+  for (const [at, text] of [
+    [recent, time],
+    [Date.UTC(2026, 10, 20, 20, 31), '2026-11-20 20:31'],
+  ] as const) {
+    const own = [`Payouts read up to ${text}`];
+    assert.deepEqual(await notes(at), [own, null, own, own]);
+  }
+  assert.deepEqual(await notes(null), [null, null, null, null]);
+});
+
+void test('a search never says "no match" while the network status cannot be read', async () => {
+  const others = sources('populated');
+  const without = (url: URL) =>
+    url.pathname === '/network' ? undefined : others?.(url);
+  const read = async (answer: (url: URL) => unknown) => {
+    const { pages } = await explorer.render(answer, ['/search?q=offline']);
+    return JSON.parse(pages[0] ?? '') as unknown;
+  };
+  assert.deepEqual(await read(without), { groups: [], complete: false });
+  assert.deepEqual(await read((url) => others?.(url)), {
+    groups: [],
+    complete: true,
+  });
 });
 
 void test('Explorer keeps the unavailable panels when the sources fail', async () => {
   const { overview, html: unavailable } = await pageHtml('unavailable');
-  assert.match(overview, /Receipt data unavailable/);
-  assert.match(
-    overview,
-    />Current offers<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
-  );
-  assert.match(
-    overview,
-    />Latest operations<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
-  );
-  assert.match(
-    unavailable,
-    />Network<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
-  );
-  assert.match(
-    unavailable,
-    />Usage<\/h2><\/div><\/div><div[^>]*>Source unavailable\.<\/div>/,
-  );
-  assert.doesNotMatch(unavailable, /<table\b/);
+  const panels = (html: string) =>
+    html.match(
+      /<span>Source unavailable\.[^<]*(?:<!--.*?-->[^<]*)*<\/span><\/p><button[^>]*><svg\b.*?<\/svg>Try again</gs,
+    )?.length ?? 0;
+  assert.equal(panels(overview), 4);
+  assert.equal(panels(unavailable), 4);
+  assert.doesNotMatch(overview + unavailable, /<table\b/);
 });
 
 void test('operation and address pages identify themselves and stay out of search indexes', async () => {
@@ -287,7 +289,7 @@ void test('operation and address pages identify themselves and stay out of searc
     address,
   ]);
   const expected = [
-    [operation, 'Operation 5555'],
+    [operation, 'Transaction 5555'],
     [address, 'Address 1111'],
   ] as const;
   for (const [index, [path, name]] of expected.entries()) {

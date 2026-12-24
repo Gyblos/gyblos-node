@@ -8,6 +8,7 @@ sections name it where behavior or setup differs.
 If you install a seller with the installer, Docker image or npm package, follow
 the public handbook instead:
 [install a seller](https://docs.gyblos.com/en/sellers/beta-guide),
+[sell from your own vLLM server](https://docs.gyblos.com/en/sellers/vllm),
 [register and publish](https://docs.gyblos.com/en/sellers/register-publish),
 [operate it](https://docs.gyblos.com/en/sellers/operate), the
 [CLI reference](https://docs.gyblos.com/en/reference/cli) and the
@@ -169,7 +170,9 @@ USDC uses the mainnet RPC and other mints use the devnet RPC.
 A seller gets an owner key, a node key and two payment keys: the authorizer and
 the fee payer (`facilitator.json`). Its payout address is the owner, so any
 offer can be free or priced. Running setup again on a seller that has no payment
-keys adds them and keeps its NodeId, owner and registration. The installer runs
+keys adds them and keeps its NodeId, owner and registration. If its node or
+owner key file is missing, setup changes nothing and answers
+`ROLE_KEYS_MISSING`: restore the file from the backup first. The installer runs
 setup on every run for this reason.
 
 | File                                                | Role   | Contents                                                                                                               |
@@ -194,8 +197,9 @@ Prerequisites:
   dependencies installed (`pnpm install --frozen-lockfile`).
 - [Ollama](https://ollama.com) installed (`ollama --version`), or an OpenAI- or
   Anthropic-compatible engine URL.
-- About 1.5 GiB of free memory for the engine above the seller itself; startup
-  checks it.
+- About 1.5 GiB of free memory for the engine above the seller itself, or 0.5
+  GiB for a loopback `openai` engine such as vLLM, which should already hold its
+  model; startup checks it.
 
 Run a dedicated Ollama, used only for selling, on loopback. Leave it running in
 its own terminal:
@@ -203,6 +207,9 @@ its own terminal:
 ```sh
 OLLAMA_HOST=127.0.0.1:11435 OLLAMA_MODELS=$HOME/.gyblos-ollama OLLAMA_NO_CLOUD=1 OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 ollama serve
 ```
+
+To answer several requests at once, raise `OLLAMA_NUM_PARALLEL` together with
+`max_concurrent_requests` ([seller limits](configuration.md#seller-limits)).
 
 In another terminal, set up the seller and start it:
 
@@ -288,10 +295,12 @@ Ctrl-C presses, and SIGTERM from a supervisor, are ignored with a notice during
 that stop, so wait for the prompt.
 
 If a stop hangs, Ctrl-\\ (SIGQUIT) ends the process, but it can interrupt the
-withdrawal or a state write and leave a sequence lock. A Ctrl-C during startup,
-a crash or `kill -9` can also leave a lock. Run `pnpm gyblos doctor` and follow
-the guarded [sequence recovery procedure](discovery.md#seller-duties). Never
-reset the persisted sequence high-water mark.
+withdrawal or a state write and leave a sequence lock. A crash, closing the
+terminal or `kill -9` can also leave a lock. The next start replaces it when
+nobody can be using it. If the seller still refuses, run `pnpm gyblos doctor`
+and follow the guarded
+[sequence recovery procedure](discovery.md#seller-duties). Never reset the
+persisted sequence high-water mark.
 
 ### Running the seller as a service
 
@@ -337,12 +346,12 @@ pnpm gyblos seller service uninstall
 
 On Linux the unit stops the seller with SIGINT and waits 120 s for withdrawal.
 It restarts the seller on failure but gives up after 5 failed starts in 10
-minutes; `systemctl --user reset-failed gyblos-seller` clears that once you fix
-the cause. A user unit stops when you log out and does not start at boot unless
-lingering is on (`sudo loginctl enable-linger ACCOUNT`, once). On a server where
-the seller has its own account, enable lingering, then run the commands in a
-login shell of that account (`sudo -iu ACCOUNT`). Replace `ACCOUNT` with that
-account's name.
+minutes; `gyblos seller service restart` clears that once you fix the cause. An
+engine that is still loading is not a failure: the seller waits for it. A user
+unit stops when you log out and does not start at boot unless lingering is on
+(`sudo loginctl enable-linger ACCOUNT`, once). On a server where the seller has
+its own account, enable lingering, then run the commands in a login shell of
+that account (`sudo -iu ACCOUNT`). Replace `ACCOUNT` with that account's name.
 
 On Windows there is no background service: `gyblos seller service` (install,
 uninstall and restart) reports `SERVICE_PLATFORM_UNSUPPORTED`. Run the seller in
@@ -430,12 +439,13 @@ output is described in the
 [CLI reference](https://docs.gyblos.com/en/reference/cli#status-and-registration).
 
 `Result: RUNNING` (exit 0) needs an active service and a ready daemon.
-`STARTING`, `FAILING`, `STOPPED` and `NOT_CONFIRMED` (no service to confirm the
-process) exit 1. `FAILING` names the failed phase, its static code and a hint,
-such as `SELLER_RELAY_OFFLINE` when no Gyblos relay answered (check HTTPS and
-UDP 7842). Receipt counts cover at most 256 records over 7 days, so a busy
-seller sees a lower bound. It writes nothing and prints no buyer, prompt, key or
-home location.
+`STARTING`, `WAITING`, `FAILING`, `STOPPED` and `NOT_CONFIRMED` (no service to
+confirm the process) exit 1. `WAITING` means that the service runs and no engine
+is ready yet: it names the code, and the seller keeps trying. `FAILING` names
+the failed phase, its static code and a hint, such as `SELLER_RELAY_OFFLINE`
+when no Gyblos relay answered (check HTTPS and UDP 7842). Receipt counts cover
+at most 256 records over 7 days, so a busy seller sees a lower bound. It writes
+nothing and prints no buyer, prompt, key or home location.
 
 From a checkout, `gyblos seller status` service detection covers the systemd
 unit or launch agent that `seller service install` wrote. Inside the seller
@@ -630,7 +640,8 @@ How `compose.yaml` is built:
 - The seller container has `mem_limit: 2g` and one CPU, because startup needs
   1.5 GiB of headroom in its own cgroup above the seller itself. Ollama's model
   memory counts in its own container. The host needs cgroup v2, and startup also
-  checks 1.5 GiB of available memory on the host or Docker Desktop VM.
+  checks 1.5 GiB of available memory on the host or Docker Desktop VM. Both are
+  0.5 GiB for a loopback `openai` engine.
 - A remote engine (an OpenAI- or Anthropic-compatible URL) needs no Ollama
   service: point the offer at it, put its `api_key_env` variable in `seller.env`
   and remove `ollama` and `network_mode` from the compose file.
@@ -995,6 +1006,7 @@ installed.
 
 ```sh
 pnpm buyer:init
+pnpm gyblos buyer login
 pnpm buyer:chat
 ```
 
@@ -1002,7 +1014,8 @@ pnpm buyer:chat
    USDC with `--network devnet`) and saves `config.toml`. By default it accepts
    free quotes from any seller registered in the index. See
    [buyer-init.md](buyer-init.md).
-2. `buyer:chat` starts its own local buyer on an ephemeral port and opens a
+2. `gyblos buyer login` signs in with GitHub, which chat requires.
+3. `buyer:chat` starts its own local buyer on an ephemeral port and opens a
    terminal chat. It prints the model, the mode (`automatic (free quotes only)`
    or `automatic (free or paid by signed quote)`) and the spending limit, then
    streams each answer. It keeps confirmed turns in memory and sends the whole
@@ -1036,10 +1049,15 @@ and errors are in
 [Connect your coding tools](https://docs.gyblos.com/en/buyers/use-from-code).
 `pnpm buyer:agent <opencode|pi|codex|claude>` prints (or with `--write` updates)
 a coding agent's configuration for every model the buyer serves;
-`--context <tokens>` passes the sellers' context size (it must match the
-verified model limits; without it the generator uses the same 8,192-token
-fallback as the desktop app) and `--token-env <NAME>` names the variable holding
-the endpoint token.
+`--token-env <NAME>` names the variable holding the endpoint token. The command
+asks the running buyer (`GET /v1/models`) for each model's context size, the
+smallest one among the sellers it can use. `--context <tokens>` replaces that
+size for every model. When the buyer is not running or knows no size, the
+command says so and uses the same 8,192-token fallback as the desktop app. The
+Claude Code settings leave out models below 16,384 tokens when another model
+reaches it, because Claude Code answers "Prompt is too long" to everything with
+less; the command names the models it leaves out. A model of unknown size counts
+as 8,192 tokens. Claude Code's answer limit is at most half of its context.
 
 The automatic buyer can also issue bounded API keys
 ([buyer-api-keys.md](buyer-api-keys.md)) and keep reusable payment sessions
@@ -1157,16 +1175,26 @@ above `0`; a free key gets the same 404 as an unknown name. It stops with an
 error when the catalog cannot be read, or when no model is visible to the owner.
 Each model is named by its id, with `:variant` and `@quantization` added when
 the seller sets them; a name that two different selections produce is left out.
-The list is read from the index at most once every 30 seconds, with at most 4
-model reads at a time, and a read that does not finish within 30 seconds is
-abandoned. A failed read keeps the last list, and a model whose own read failed
-keeps its last route and announced names, unless a listing now claims its name.
-After a failed read, the next read waits 5 seconds; with no list yet, requests
-get 503 `FREE_BUYER_NO_OFFER` until a read succeeds. A request that names no
-model gets the 404 with the names served: there is no default model. With no
-model the caller can see, every name gets the 404. `[channels]` is required for
-a positive `max_usdc` or with `paid_auto`; guided setup includes a deposit of 1
-USDC and a 23 hour 50 minute lifetime, and existing paid profiles can
+The list is read from the index every 30 seconds at most, when a request needs
+it. A seller can leave the index while it answers, so before a request for a
+model the list lacks gets the 404, the buyer reads the list once more. It does
+so only 10 seconds or more after the last reading, because the index repeats an
+answer for that long, and once between two usual readings. The next usual
+reading keeps its time, or waits until 10 seconds after the extra one. No seller
+is asked and nothing is reserved before that. The model of a seller that
+answered a paid question in the last 90 seconds, has a usable channel with this
+buyer and was on the list in the last 10 minutes, stays in the list while the
+index does not show it ([discovery.md](discovery.md#buyer-runtime-integration)).
+A reading has at most 4 model reads at a time, and a read that does not finish
+within 30 seconds is abandoned. A failed read keeps the last list, and a model
+whose own read failed keeps its last route and announced names, unless a listing
+now claims its name. After a failed read, the next read waits 5 seconds; with no
+list yet, requests get 503 `FREE_BUYER_NO_OFFER` until a read succeeds. A
+request that names no model gets the 404 with the names served: there is no
+default model. With no model the caller can see, every name gets the 404.
+`[channels]` is required for a positive `max_usdc` or with `paid_auto`; guided
+setup includes a deposit of 1 USDC and a 23 hour 50 minute lifetime, and
+existing paid profiles can
 [add the channel settings](payment-sessions.md#explicit-startup-policy).
 Optional keys the example leaves out: `[request.selection]` also holds the
 optional `variant` and `quantization`, `[request]` accepts `lowest_reasoning`
@@ -1204,13 +1232,14 @@ stored rate without raising the baseline. Choose one option at most, including
 `--accept-price-change`. See [payment sessions](payment-sessions.md).
 
 With the default policy, the first price of a seller and model is written before
-its question is sent. With `--accept-price-change`, the first price and any
-accepted rise are written after the question is sent. A write names the row it
-replaces, and the file refuses it when that row has changed since the question
-read it, so two questions that start together cannot both record a price: the
-refused one is not sent, or, after it was sent, is not recorded. A full file
-refuses a question. An index read that stopped before its last page refuses a
-first question unless `--accept-price-change` is set.
+its question is sent. `start --prepare` writes it too, before any question. With
+`--accept-price-change`, the first price and any accepted rise are written after
+the question is sent. A write names the row it replaces, and the file refuses it
+when that row has changed since the question read it, so two questions that
+start together cannot both record a price: the refused one is not sent, or,
+after it was sent, is not recorded. A full file refuses a question. An index
+read that stopped before its last page refuses a first question unless
+`--accept-price-change` is set.
 
 How selection works: the buyer verifies catalog, presence and withdrawal
 signatures and bindings, picks candidates, then asks for signed quotes in
@@ -1218,11 +1247,13 @@ parallel without sending the prompt. Seller snapshots have a 10-second
 collection budget. A peer that times out does not discard healthy snapshots. If
 a seller answers a catalog or presence query with `BUSY`, the buyer waits 250 ms
 and retries the snapshot once on the same connection within that budget. A
-second `BUSY` skips the seller for this pass without a cooldown. For a pinned
-seller with `on_busy = "wait"`, it starts the bounded wait for that same seller
-before any prompt is sent. A downgrade cannot win while an exact candidate is
-pending. Quotes reserve no capacity. A seller that has not answered when the
-window closes is cooled down like one that refused.
+second `BUSY` skips the seller for this pass without a cooldown. If no other
+seller can answer, the question
+[waits its turn](payment-sessions.md#when-the-selected-seller-is-busy). For a
+pinned seller with `on_busy = "wait"`, it starts the bounded wait for that same
+seller before any prompt is sent. A downgrade cannot win while an exact
+candidate is pending. Quotes reserve no capacity. A seller that has not answered
+when the window closes is cooled down like one that refused.
 
 `selection-stats.json` beside it stores only local quote successes and failures,
 latency, cooldown and nullable wait metadata, written by staged replacement with
@@ -1244,18 +1275,20 @@ Set `request.reasoning` to `"off"`, leave `request.lowest_reasoning` unset, and
 set `request.max_tokens` to at most 32768 (default 4096, the sellers' default
 answer limit; a seller refuses to quote above its own `free.max_output_tokens`).
 
-If startup fails, it prints `FREE_BUYER_CONFIGURATION_REQUIRED` with a reason
-and a next step, for example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
+If startup fails, it prints one sentence with what happened and the next step,
+without a code. `gyblos buyer chat --json` also carries the reason in
+`detail.reason` (`detail.code` is `FREE_BUYER_CONFIGURATION_REQUIRED`), for
+example `BUYER_ROLE_MISSING` (run `gyblos buyer init`, or
 `gyblos setup --role buyer` when the buyer settings already exist),
-`SELECTION_CONFIG_MISSING` or `SELECTION_CONFIG_INVALID`,
-`SELECTION_STATS_INVALID`, `DISCOVERY_STATE_UNAVAILABLE`,
-`IDENTITY_STATE_UNAVAILABLE`, `SELECTION_MAX_TOKENS_TOO_HIGH`,
-`SELECTION_REASONING_UNSUPPORTED`, `BUYER_NODE_KEY_MISMATCH`, a relay code such
-as `INVALID_RELAY_TOKEN_LENGTH`, `BUYER_PORT_IN_USE` or
-`BUYER_API_TOKEN_INVALID`. The latter means `api-token` is invalid or unsafe. It
-must be a private 0600 regular file with one link, owned by you and holding a
-valid token. The buyer never repairs that file because the token might have been
-exposed. No path or file content is printed.
+`BUYER_LOGIN_REQUIRED`, `SELECTION_CONFIG_MISSING` or
+`SELECTION_CONFIG_INVALID`, `SELECTION_STATS_INVALID`,
+`DISCOVERY_STATE_UNAVAILABLE`, `IDENTITY_STATE_UNAVAILABLE`,
+`SELECTION_MAX_TOKENS_TOO_HIGH`, `SELECTION_REASONING_UNSUPPORTED`,
+`BUYER_NODE_KEY_MISMATCH`, a relay code such as `INVALID_RELAY_TOKEN_LENGTH`,
+`BUYER_PORT_IN_USE` or `BUYER_API_TOKEN_INVALID`. The latter means `api-token`
+is invalid or unsafe. It must be a private 0600 regular file with one link,
+owned by you and holding a valid token. The buyer never repairs that file
+because the token might have been exposed. No path or file content is printed.
 
 #### Endpoint behavior
 
@@ -1319,13 +1352,24 @@ details matter when you change or debug the endpoint:
   to retry. On a paid request, once the paid route has started (after preflight
   and channel checks) a deadline expiry answers 504 `PAID_EXECUTION_TIMEOUT`; a
   deadline before the paid route starts still answers `FREE_BUYER_TIMEOUT`.
-  `gyblos_never_sent` is true only when the request is proven not to have been
-  dispatched to any seller (no PREPARE, OPEN or EXECUTE write left the buyer); a
-  dispatched or unknown request gets `gyblos_never_sent: false`. An unexpected
-  failure returns 500. Whenever the prompt may already have reached a seller, or
-  the request is the caller's fault, the error carries `x-should-retry: false`.
-  Clients that retry 5xx on their own must check it: a retry would resend the
-  prompt, possibly to another seller.
+  `gyblos_never_sent` is true only when it is proven that no seller got the
+  question. The buyer may already have prepared or opened the channel: those
+  messages do not carry the question. A question that was sent, or whose state
+  is unknown, gets `gyblos_never_sent: false`. An unexpected failure
+  returns 500. Whenever the prompt may already have reached a seller, or the
+  request is the caller's fault, the error carries `x-should-retry: false`. The
+  exception is a busy seller whose refusal the buyer proved uncharged: see
+  [payment sessions](payment-sessions.md#buyer-routing). Clients that retry 5xx
+  on their own must check it: a retry would resend the prompt, possibly to
+  another seller.
+- **Proved uncharged.** `gyblos_uncharged: true` is present only when the buyer
+  established the failure itself and this question cost nothing: a channel that
+  did not open, was refunded or is not confirmed yet, a channel or limit the
+  buyer checked before sending, or a question that the seller declined, or
+  refused as busy, for which the buyer had approved no payment. It speaks of the
+  question, not of a channel deposit, which `code` describes. Without the field,
+  `code` may only repeat what the seller said, and the desktop app says nothing
+  for it about a deposit, a refund, a charge, a limit or a closed channel.
 - **Refusals.** `FREE_BUYER_INVALID_REQUEST` (400) names the field in
   `error.param` and says why in `error.message`, using fixed text or the
   operator's own limits, never the prompt. In the Anthropic format errors take
@@ -1471,8 +1515,11 @@ network or asset not the role's network and mint),
 whether the model has a pinned tokenizer; declared quotes buy any model without
 one), `BUYER_PAID_MODELS_UNSUPPORTED` (the explicit paid entry `startPaidBuyer`
 serves only `request.selection`; the automatic buyer serves the `models` list),
-`BUYER_WALLET_KEY_INVALID`, `BUYER_TOKENIZER_UNAVAILABLE` and
-`BUYER_PAYMENT_JOURNAL_UNAVAILABLE`.
+`BUYER_WALLET_KEY_INVALID`, `BUYER_TOKENIZER_UNAVAILABLE`,
+`BUYER_PAYMENT_JOURNAL_UNAVAILABLE` (another buyer is running with this home, or
+the lock an earlier one left there cannot be taken; the message says which) and
+`PRIVATE_FILE_UNAVAILABLE` (the payment records cannot be read; never delete
+them).
 
 ## Control queries
 
@@ -1481,18 +1528,23 @@ The seller exposes `catalog.get`, `presence.get` and `offer.request` on the
 inference, takes a payment or reserves capacity, and never triggers a warmup.
 The catalog lists every ready offer; a request for an unsupported reasoning
 level or a busy offer is refused. A background lifecycle renews availability
-through private warmups and memory checks. A live check reports `BUSY`. Once
-aborted, the check stops reporting `BUSY` and the offer remains expired. The
-seller discards late results and waits for the engine to finish before starting
-another check. Only a new successful check restores availability. If the engine
-never finishes the aborted check, the offer stays out of selection indefinitely.
+through private warmups and memory checks. While the previous check is still
+valid, a running check changes nothing: the seller goes on giving prices and
+answering, and a question cancels the check. With no valid check left, a running
+check reports `BUSY`. A check that fails or reaches its deadline expires the
+offer at once, and only a new successful check restores it. The seller discards
+late results and waits for the engine to finish before starting another check.
+Until the engine finishes a cancelled check, the offer is unavailable unless it
+is answering the question that cancelled it. While every place is taken by
+answers, the text they produce renews the offer instead of a check. If the
+engine never finishes it, the offer stays out of selection indefinitely.
 
-An aborted generation also stops reporting `BUSY` for its own work. While it
-remains unsettled, the seller keeps the offer unavailable and starts neither a
-new generation nor a warmup on it. A late result is discarded. Once the engine
-finishes, a caller cancellation preserves the remaining lifetime of the previous
-observation. A seller deadline requires a new successful check. An engine that
-never finishes keeps the offer out of selection indefinitely. See
+An aborted generation keeps its place until the engine finishes it. Meanwhile
+the offer is out of the catalog and answers `BUSY`, and the seller starts
+neither a new generation nor a warmup on it. A late result is discarded. Once
+the engine finishes, a caller cancellation preserves the remaining lifetime of
+the previous observation. A seller deadline requires a new successful check. An
+engine that never finishes keeps the offer out of selection indefinitely. See
 [discovery.md](discovery.md#model-readiness) for timing and cancellation limits.
 
 The programmatic `@gyblos/buyer/control` client connects to one chosen seller
@@ -1625,14 +1677,15 @@ allocation, but not more of the shared offer cap.
 
 Token caps belong to each free offer, and each offer has its own readiness: one
 offer generating or renewing never makes another's quotes busy. Across the whole
-seller, quotes are single-use through expiry, one generation runs at a time, and
-`max_free_buyers_per_day` counts buyers across all offers. A quote for an offer
-the catalog no longer lists is refused with `CONTROL_MODEL_UNSUPPORTED`; a
-selection no offer serves gets `FREE_EXECUTION_UNSUPPORTED`. Startup rejects
-quotes issued at or before its startup time, so the seller needs a trustworthy
-wall clock across restarts. Disconnecting or retrying never refunds uncertain
-work or reuses a consumed quote. No fallback happens after any prompt bytes were
-sent, and nothing on this channel authorizes payment.
+seller, quotes are single-use through expiry, `[limits] max_concurrent_requests`
+can set how many requests run at a time, and `max_free_buyers_per_day` counts
+buyers across all offers. A quote for an offer the catalog no longer lists is
+refused with `CONTROL_MODEL_UNSUPPORTED`; a selection no offer serves gets
+`FREE_EXECUTION_UNSUPPORTED`. Startup rejects quotes issued at or before its
+startup time, so the seller needs a trustworthy wall clock across restarts.
+Disconnecting or retrying never refunds uncertain work or reuses a consumed
+quote. No fallback happens after any prompt bytes were sent, and nothing on this
+channel authorizes payment.
 
 ### Metering modes
 
@@ -1673,9 +1726,12 @@ when no answer arrived, so repeated cancellations across cheap NodeIds can
 exhaust the shared daily budget.
 
 Buyer cancellation or a failed response write during generation leaves cached
-engine readiness intact. An engine failure or a seller deadline invalidates
-readiness. The seller rechecks as soon as the engine is idle, and quotes stay
-closed until a check succeeds.
+engine readiness intact. A seller that leaves discovery while it answers signs
+its catalog and publishes it again as soon as the answer ends, unless that would
+exceed the index quota or an earlier publication failed; then a later check
+publishes it. An engine failure or a seller deadline invalidates readiness. The
+seller rechecks as soon as the engine is idle, and quotes stay closed until a
+check succeeds.
 
 Free quotes keep the shared quote shape: `authorizer` and `feePayer` hold the
 owner's address as placeholders, and both prices and `maxAtomic` are zero. These

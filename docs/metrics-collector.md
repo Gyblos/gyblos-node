@@ -650,7 +650,8 @@ statements for the network answer, six for the seller answer, three in one batch
 for models, two for chain, whatever the range; the chain transaction list is one
 statement per page. Histograms are summed and lists are capped in SQL. The one
 read whose cost grows with history is the network answer's buyer totals: one
-grouped count over every first-seen buyer row, whatever the range.
+grouped count over every first-seen buyer row, whatever the range. The chain
+answer's `payoutsReadTo` reads the followed channels, whatever the range.
 
 ### Time windows
 
@@ -702,8 +703,8 @@ is read as a window, so a day range mixed with them answers `400 INVALID_QUERY`.
   rows are computed for the request, so `formulaVersion` is the current formula
   and `aggregatedAt` the time the answer was computed. Program-wide transaction
   counts exist only per UTC day (from the signature list), so window buckets
-  have no `program`. A bucket ends after the index last moved when
-  `index.updatedAt` is before its `end`.
+  have no `program`. When `index.updatedAt` ([chain stats](#chain-stats)) is
+  before a bucket's `end`, the chain was not read to the end of that bucket yet.
 
 Each network and seller bucket has `coverage`, from the aggregation state of the
 UTC days it overlaps:
@@ -753,10 +754,36 @@ capture start, never from an earlier `start`.
 CAIP-2 id of the deployment's network), `programId`, `mint` (that network's
 USDC) and `index`. The index reports its configured history start
 (`historyFloorMs`, epoch milliseconds), whether it finished reading back to that
-start (`backfillDone`), and when the index last moved (`updatedAt`). The index
-is `null` before its first run. Until `backfillDone`, older days may still be
-missing. `days` lists every day of the range with `program` and `gyblosClaimed`,
-each `null` without activity that day:
+start (`backfillDone`), and when the chain was last read (`updatedAt`): the
+scheduled time of the last run that stored part of the program's signature list
+or found nothing new in it, so it keeps moving on a quiet chain. After the first
+run, a run that is skipped, or whose list read fails or gets no calls before
+storing anything, leaves it alone. The index is `null` before its first run.
+Until `backfillDone`, older days may still be missing.
+
+A recent `updatedAt` does not mean that everything before it is already in the
+answer:
+
+- a transaction not finalized yet when the run read the list, and the rest of a
+  burst too large for one run, come with later runs;
+- `days` comes from the aggregates, and each scheduled run aggregates before it
+  reads the chain, so what a run stores reaches `days` with the next run (the
+  window form reads the index tables and does not wait);
+- the settlements and payouts of a followed channel are read when the channel is
+  polled, at most every 30 minutes and later when many channels wait
+  ([chain index](#chain-index)), so they can reach `gyblosClaimed` after
+  `updatedAt` has passed them. `payoutsReadTo` (epoch milliseconds) says up to
+  when they are read: the oldest complete poll among the followed USDC channels
+  that can still pay, or the open of one without any, and never after the last
+  run that read all the new signatures of the program's list. A poll or a list
+  read that stops half way does not move it. It is `null` when no known channel
+  can still pay and while `backfillDone` is false. A channel whose account is
+  distributed or closed counts until the payout that follows its seal is
+  indexed, and one dropped for flooding its list never counts. It describes the
+  index tables, so what it covers reaches `days` with the next run.
+
+`days` lists every day of the range with `program` and `gyblosClaimed`, each
+`null` without activity that day:
 
 - `program` (anyone's traffic, from the signature list only): `transactions`
   (successful and failed) and `failed`;
@@ -779,10 +806,10 @@ chain, so payer and payee counts are not withheld.
 a distribute the index read pays the Gyblos treasury; see
 [Gyblos traffic is a claim](#chain-index)), newest first by slot, then
 signature, then instruction index. It reads the chain index tables only, never
-writes, and takes no day range. It first selects the page's rows, then computes
-amounts for those rows only, reading settle history only for channels with a
-settle on the page and only up to the page's newest slot. Query parameters, each
-at most once and in this order:
+writes, and takes no day range, only an optional `start`. It first selects the
+page's rows, then computes amounts for those rows only, reading settle history
+only for channels with a settle on the page and only up to the page's newest
+slot. Query parameters, each at most once and in this order:
 
 - `before`: the `next` cursor of the previous page,
   `<slot>-<signature>-<instructionIndex>`;
@@ -795,20 +822,44 @@ at most once and in this order:
   reads Gyblos instructions newest first until the page is full, so a rare
   recipient costs a scan of the history, which grows with it as the unfiltered
   page's does.
+- `channel`: a Solana address in the same form; only the rows of that payment
+  channel. It reads that channel's instructions through their index. A valid
+  address the list does not hold, a channel that is not Gyblos included, answers
+  an empty page.
+- `kind`: one group of instruction kinds (`CHAIN_TX_KIND_GROUPS` in
+  `src/stats-chain-txs-constants.ts`): `deposit` (`open`, `top_up`), `settled`
+  (`settle`, `settle_and_seal`), `payout` (`distribute`) or `reclaim`
+  (`reclaim`). `request_close` and `seal` belong to no group. It has no index of
+  its own: like `recipient`, it reads newest first until the page is full, and
+  its condition is written so that SQLite keeps that order instead of scanning
+  every instruction.
+- `start`: Unix milliseconds on a whole UTC hour, in the same form as the
+  `start` of a [stats window](#time-windows); only instructions whose block time
+  is at or after it. A row without a block time is left out whenever `start` is
+  given, `start=0` included. A `start` later than every row answers an empty
+  page. It needs no index of its own: the count reads the block time index from
+  `start` on, and the page reads newest first until it is full, so a page that
+  the range cannot fill reads the rest of the history.
 - `page`: a one-based page number from 1 to 999999, mutually exclusive with
-  `before`. The answer adds `total` (matching instructions) and `page` (the page
-  returned). An empty feed or a page beyond the end returns page 1. The count
-  and the page come from one database snapshot. SQL applies the offset before
-  calculating amounts, so only the selected page and its one lookahead row
-  require amount calculations.
+  `before`. The answer adds `total` (instructions that match every filter) and
+  `page` (the page returned). An empty feed or a page beyond the end returns
+  page 1. The count and the page come from one database snapshot. SQL applies
+  the offset before calculating amounts, so only the selected page and its one
+  lookahead row require amount calculations.
+
+`recipient`, `channel`, `kind` and `start` combine with each other, with the
+cursor and with numbered pages, and publish nothing the unfiltered list does
+not. `channel`, `kind` and `start` only choose rows: each row keeps the
+`amountAtomic`, `split` and `batched` it has without them.
 
 Numbers are canonical (`0` or no leading zero). Any other parameter (an unnamed
 one included), a repeated one, another order, `limit=25` (the default is sent by
 omitting it), a percent-encoded character, a `limit` outside 1 to 50, a
-malformed cursor or a `recipient` that is not a canonical 32-byte base58 address
-answers `400 INVALID_QUERY`, so each page has one cache key. Caching, the read
-budget and `503 COLLECTOR_UNAVAILABLE` are as for the other stats routes. The
-answer:
+malformed cursor, a `recipient` or `channel` that is not a canonical 32-byte
+base58 address, a `kind` outside the groups above or a `start` that is not a
+canonical whole hour answers `400 INVALID_QUERY`, so each page has one cache
+key. Caching, the read budget and `503 COLLECTOR_UNAVAILABLE` are as for the
+other stats routes. The answer:
 
 ```json
 {
@@ -1116,10 +1167,12 @@ is `no-store`, and it writes nothing.
 
 Each stored stretch is written in one transaction with the cursor that covers it
 (`collector_chain_cursor`, a channel's `follow_until`), so every signature is
-counted once and a failed run resumes where it stopped. The cursor also keeps
-the slots of `newest_signature` and `gap_until`: a page holding older signatures
-(a lagging node that ignored `until`) is refused rather than counted twice. A
-lease (`lease_until`, 15 minutes) makes a run that overlaps another skip
+counted once and a failed run resumes where it stopped. A forward read that
+finds nothing new writes the same cursor back with the run's time (`updated_at`)
+and nothing else, so it marks no day dirty. The cursor also keeps the slots of
+`newest_signature` and `gap_until`: a page holding older signatures (a lagging
+node that ignored `until`) is refused rather than counted twice. A lease
+(`lease_until`, 15 minutes) makes a run that overlaps another skip
 (`skipped=true` in its log line). The lease is taken before the cursor is read,
 and every write of the run carries its lease token: the cursor, the program
 counts, the follow positions, the transaction rows and the account states all
@@ -1147,6 +1200,11 @@ clears the row while the run still owns it; a failed release is logged
 separately as `release`, after the run's own failure if there was one. A secret
 that is set but rejected logs `COLLECTOR_CHAIN_INDEX_FAILED config`.
 
+`read_to`, on the cursor and on each followed channel, is the time of the last
+run that read everything new in that list. It moves with `updated_at` when there
+is nothing new, and stays when a read fails or stops half way; `followed_at`
+moves with every poll.
+
 **How a transaction is read** (`src/chain/decode.ts`, @x402/svm 2.28): every
 top-level program instruction by its one-byte discriminator — open (1), settle
 (2), top_up (3), settle_and_seal (4), request_close (5), seal (6), distribute
@@ -1171,7 +1229,7 @@ are not read; their token changes are.
 | `collector_chain_instructions`  | Program instruction        | Kind, channel, parties, amount, voucher cumulative, splits.                                             |
 | `collector_chain_token_deltas`  | Transaction × owner × mint | Net token change; the basis of settled USDC, fees and refunds.                                          |
 | `collector_chain_channels`      | Channel                    | Parties and terms from open; deposit, settled, payout, status from its account; whether it is followed. |
-| `collector_chain_cursor`        | Run state                  | Newest signature known, the open gap, where history stopped, done.                                      |
+| `collector_chain_cursor`        | Run state                  | Newest signature known, the open gap, where history stopped, done, when the list was last read.         |
 | `collector_chain_program_daily` | UTC day                    | The whole program's listed transactions and failed ones (none read).                                    |
 
 **Channel state.** After storing, the run reads the account of every channel a
@@ -1312,6 +1370,7 @@ applied. Apply migrations to the remote database only with founder approval.
 | `src/schema-aggregates.ts`     | `0017_seller_speed.sql`                      | `collector_agg_seller_speed_daily` and `collector_agg_seller_speed_hourly`, the decode speed histograms per seller, model and paid flag; additive, apply before deploying the Worker, and formula 7 recomputes every day once                       |
 | `src/schema-aggregates.ts`     | `0018_seller_first_text.sql`                 | `collector_agg_seller_first_text_daily` and `collector_agg_seller_first_text_hourly`, the buyer end-to-end time to first text per seller, model and paid flag; additive, apply before deploying the Worker, and formula 8 recomputes every day once |
 | `src/schema-probe.ts`          | `0019_seller_probe.sql`                      | `collector_probe_observations`, `collector_agg_probe_hourly` and `collector_agg_probe_daily`, the [seller probe](#seller-probe) apart from real use; additive, apply before deploying the Worker                                                    |
+| `src/schema-chain.ts`          | `0020_chain_read_to.sql`                     | Adds `read_to` to `collector_chain_cursor` and `collector_chain_channels`: the last run that read everything new in that list                                                                                                                       |
 
 Drizzle cannot declare `WITHOUT ROWID`, so tables created by generated
 migrations are ordinary rowid tables, and a change that makes drizzle-kit
@@ -1404,7 +1463,7 @@ agg.day1             55          9            3        6           8
 agg.days31           1135        39           33       6           128
 window.network30     6           1            1        2           0
 window.networkAll    6           1            1        2           0
-window.chain30       5           1            1        8           5
+window.chain30       5           1            1        9           5
 ```
 
 Each pending day is one batch of 36 statements; the run adds its scan batch, the
@@ -1424,6 +1483,11 @@ Buyer observations with `firstTextMs` need a collector that knows the field: an
 older one refuses the whole upload, because ingest rejects any undeclared field,
 and the buyer drops observations it cannot send. Apply migration 0018 and deploy
 the collector before releasing buyers that send it.
+
+`payoutsReadTo` needs migration 0020, applied before deploying: it adds the
+`read_to` columns that every run writes. The field stays `null` until the first
+run of that version, and a channel counts from its open until its next poll, so
+the time can look old for about 30 minutes after deploying.
 
 The seller probe needs migration 0019 and a collector that reads
 `COLLECTOR_SELLER_PROBE_NODE_IDS`, with the probe's NodeId set in that secret,

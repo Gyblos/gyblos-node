@@ -68,10 +68,21 @@ async function printHelp(request: HelpRequest) {
   else process.stdout.write(text);
 }
 
+function readerClosed(error: NodeJS.ErrnoException) {
+  if (error.code !== 'EPIPE') throw error;
+}
+
+function outliveReader(stream: NodeJS.WriteStream) {
+  if (!stream.listeners('error').includes(readerClosed))
+    stream.on('error', readerClosed);
+}
+
 export async function run(
   args: readonly string[],
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ) {
+  outliveReader(process.stdout);
+  outliveReader(process.stderr);
   const request = helpRequest(args);
   if (request && !(await answersOwnHelp(args))) return printHelp(request);
   const [command, ...rest] = args;

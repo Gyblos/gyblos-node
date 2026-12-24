@@ -24,6 +24,7 @@ import {
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import type { ChannelSettings } from '../channel-settings';
+import { MONEY_COPY } from '../money-copy';
 import { networkLabel } from '../network-view';
 import { OPTIONAL_FUNDING_FIELDS } from './constants';
 import { refusedInChat, welcomeCovered } from './exhausted';
@@ -52,6 +53,7 @@ export interface BuyerFunding {
   poolLimited?: true;
   poolRefusal?: BuyerPoolRefusal;
   poolCommittedAtomic?: string;
+  idleAtomic?: string;
   channelBlocker?: PaidChannelBlocker;
   solLamports?: string | null;
 }
@@ -118,7 +120,9 @@ export function knownShortRenewal(
   return observations.some((item) => !!item?.renewalDepositAtomic);
 }
 export function addFundsTitle(funding: BuyerFunding | null) {
-  return funding ? 'Add funds · ' + networkLabel(funding.network) : 'Add funds';
+  return funding
+    ? 'Add funds on ' + networkLabel(funding.network)
+    : 'Add funds';
 }
 export function pilotFunding(balanceAtomic: string) {
   const cap = BigInt(MAINNET_PILOT_MAX_USDC_ATOMIC);
@@ -128,6 +132,8 @@ export function pilotFunding(balanceAtomic: string) {
     channels: Number(balance / cap),
   };
 }
+export const channelUnchecked = (funding: BuyerFunding | null) =>
+  !funding || funding.channelBlocker === SESSION_CODES.STATUS_UNKNOWN;
 export function sellerChannelStatus(funding: BuyerFunding | null) {
   const blocker = funding?.channelBlocker;
   if (blocker === SESSION_CODES.CLOSED)
@@ -144,8 +150,8 @@ export function sellerChannelStatus(funding: BuyerFunding | null) {
     };
   if (!funding || blocker === SESSION_CODES.STATUS_UNKNOWN)
     return {
-      label: 'Needs review',
-      description: 'Spending is paused until the buyer can verify the channel.',
+      label: MONEY_COPY.channelCheckLabel,
+      description: MONEY_COPY.channelCheckDetail,
     };
   if (blocker)
     return {
@@ -197,6 +203,19 @@ export function sellerResponseLimit(
     funding?.channelRemainingAtomic ??
     deposit
   );
+}
+export function fundedByIdle(funding: BuyerFunding): BuyerFunding {
+  if (funding.idleAtomic === undefined || funding.balanceAtomic === null)
+    return funding;
+  return {
+    ...funding,
+    balanceAtomic: String(
+      BigInt(funding.balanceAtomic) + BigInt(funding.idleAtomic),
+    ),
+    poolLimited: undefined,
+    poolRefusal: undefined,
+    poolCommittedAtomic: undefined,
+  };
 }
 type FundingPolicy = {
   payer: string;
@@ -260,7 +279,9 @@ export function pinnedFundingNotice(
     ? funding.channelBlocker
     : SESSION_CODES.STATUS_UNKNOWN;
   if (blocker) return channelBlockerMessage(blocker);
-  const available = policy ? autoFundingAvailable(policy, [funding]) : null;
+  const available = policy
+    ? autoFundingAvailable(policy, [funding && fundedByIdle(funding)])
+    : null;
   if (
     available === true ||
     (available === false && !knownShortRenewal([funding]))
@@ -364,6 +385,9 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
         ...(poolCommittedOf(row.poolCommittedAtomic) && {
           poolCommittedAtomic: poolCommittedOf(row.poolCommittedAtomic),
         }),
+      }),
+      ...(row.idleAtomic !== undefined && {
+        idleAtomic: controlAtomic(row.idleAtomic),
       }),
       ...(row.solLamports !== undefined && {
         solLamports:

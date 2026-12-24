@@ -12,6 +12,7 @@ import type { ReadinessRecord } from '@gyblos/node/engine-readiness';
 import { parseNodeConfig } from '@gyblos/node/node-config';
 import { prepareSellerOffers } from '@gyblos/node/seller-offers';
 import { sellerSettings } from '@gyblos/node/seller-settings';
+import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
 import type { MemorySnapshot } from '@gyblos/runtime/memory';
 
 import { startFakeOllama } from './support/fake-ollama';
@@ -71,7 +72,7 @@ void test('a stopped engine at the offer URL fails startup before advertisement'
       snapshot: async () => SNAPSHOT,
       record: async () => undefined,
     }),
-    /warmup failed/,
+    { code: ENGINE_ERROR_CODES.UNAVAILABLE },
   );
 });
 

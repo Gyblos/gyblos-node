@@ -270,9 +270,9 @@ reason.
   count should go down. A new `pending` entry needs a reason in the pull
   request.
 - `out-of-harness`: the local harness cannot run the command by design, because
-  it needs the network, an operating-system service manager or a release
-  artifact, or because it is a process entry point rather than a user command
-  (such as `--version`). The reason says where the command is covered instead.
+  it needs the network or a release artifact, or because it is a process entry
+  point rather than a user command (such as `--version`). The reason says where
+  the command is covered instead.
 
 ## Running it
 
@@ -286,10 +286,7 @@ commands. It also counts the source files the literal rule read and the reviewed
 sites and owner tables it checked. The check is part of `pnpm lint`, so
 `pnpm check` runs it.
 
-The manifest covers 9 commands. The seller and buyer cases exercise `setup`,
-`seller start`, `buyer init`, `buyer start`, `buyer chat`,
-`buyer when-exhausted`, `buyer withdraw`, `buyer channels close` and
-`buyer agent`. Another 19 commands are pending and 9 are out of harness.
+This page repeats no count: run the command to see the current ones.
 
 The end-to-end cases themselves run in the lab suite:
 
@@ -310,12 +307,12 @@ cases when the native transport is unavailable. The migration cases also need
   pushes to them; it is one member of the `pnpm lint` check that the `static`
   and `static-tools` jobs split. The `check` job requires both. Which branches
   require `check` is set by the branch rulesets.
-- Up to three Linux `lab` shards run `tests/lab/**/*.test.ts`: every file for
+- Up to five Linux `lab` shards run `tests/lab/**/*.test.ts`: every file for
   `main` and the nightly run, and
   [the files the change affects](ci-tiers.md#tests-follow-the-change) for a pull
-  request into `develop` and its merge queue entry. For a push to `develop` they
-  run just `tests/lab/cli-e2e-*.test.ts`. A shard checks out and installs the
-  pinned single-slot buyer only when its own selection includes a
+  request into `develop` and its merge queue entry. None runs for a push to
+  `develop`: the merge queue tested that commit. A shard checks out and installs
+  the pinned single-slot buyer only when its own selection includes a
   `tests/lab/cli-e2e-*.test.ts` case, and every shard sets
   `CLI_E2E_LEGACY_ROOT`. [The shard runner](../tooling/ci-shards-cli.ts) prints
   counts for each CLI E2E file and fails if Node reports a skipped or TODO case

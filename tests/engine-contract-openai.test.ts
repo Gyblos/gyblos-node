@@ -234,6 +234,28 @@ void test('engine-openai: a 429 for insufficient quota is quota exhaustion, neve
     },
   ));
 
+void test('engine-openai: a request the provider refuses to run is a rejection, not an unavailable engine', async () => {
+  for (const [status, code] of [
+    [400, ENGINE_ERROR_CODES.REJECTED],
+    [422, ENGINE_ERROR_CODES.REJECTED],
+    [404, ENGINE_ERROR_CODES.UNAVAILABLE],
+    [503, ENGINE_ERROR_CODES.UNAVAILABLE],
+  ] as const)
+    await withServer(
+      (response) => {
+        response
+          .writeHead(status, HEADERS)
+          .end('{"error":{"message":"UPSTREAM-SECRET-MARKER"}}');
+      },
+      async (server) => {
+        const error = await failure(engineAt(server.base));
+        assert.ok(error instanceof EngineError);
+        assert.equal(error.code, code, String(status));
+        assertPrivate(error);
+      },
+    );
+});
+
 void test('engine-openai follows no redirect, so the key never reaches another location', () =>
   withServer(
     (response) => {
@@ -321,10 +343,26 @@ void test('engine-openai accepts the stop and length names compatible servers us
     async (server) => {
       const error = await failure(engineAt(server.base));
       assert.ok(error instanceof EngineError);
-      assert.equal(error.code, ENGINE_ERROR_CODES.INTERRUPTED);
+      assert.equal(error.code, ENGINE_ERROR_CODES.INVALID_RESPONSE);
     },
   );
 });
+
+for (const [name, ending, code] of [
+  [
+    'an ending that does not match its calls',
+    finish('tool_calls') + usage() + DONE,
+    ENGINE_ERROR_CODES.INVALID_RESPONSE,
+  ],
+  ['no ending', DONE, ENGINE_ERROR_CODES.INTERRUPTED],
+  ['a broken frame', 'data: {"choices":[\n\n', ENGINE_ERROR_CODES.INTERRUPTED],
+] as const)
+  void test(`engine-openai: ${name} after text is ${code}`, () =>
+    withServer(stream(chunk('Hello') + ending), async (server) => {
+      const error = await failure(engineAt(server.base));
+      assert.ok(error instanceof EngineError);
+      assert.equal(error.code, code);
+    }));
 
 void test('engine-openai accepts usage sent alone, without choices', () =>
   withServer(

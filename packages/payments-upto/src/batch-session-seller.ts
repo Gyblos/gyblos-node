@@ -17,6 +17,7 @@ import {
   acceptSellerBlock,
   checkpointSeller,
   releaseUnbilledSeller,
+  reserveSuperseding,
   resumeSellerBlock,
 } from './batch-block-seller';
 import {
@@ -111,6 +112,7 @@ export async function createBatchSeller(
   }
   const context: BatchSellerContext = {
     blockExecutions: new Set(),
+    wholeExecutions: new Set(),
     options,
     store,
     requirements,
@@ -125,10 +127,7 @@ export async function createBatchSeller(
     resumeBlock: (approval, peer) =>
       exclusive(() => resumeSellerBlock(context, approval, peer)),
     reserveBlocks: (request, peer) =>
-      exclusive(async () => {
-        await reserveSeller(context, request, peer, true);
-        context.blockExecutions.add(request.requestId);
-      }),
+      exclusive(() => reserveSeller(context, request, peer, true)),
     checkpoint: (intent) => exclusive(() => checkpointSeller(context, intent)),
     acceptBlock: (intent, voucher, peer) =>
       exclusive(() => acceptSellerBlock(context, intent, voucher, peer)),
@@ -235,7 +234,7 @@ async function sendOpening(
     );
   const funds =
     options.openingFunds &&
-    waitBatch(options.openingFunds(), options.operationMs);
+    waitBatch(options.openingFunds(lease.ended), options.operationMs);
   void funds?.catch(() => undefined);
   try {
     const observed = lease.depositProven(
@@ -290,6 +289,7 @@ async function finishSeller(
   requestId: string,
   chargedAtomic: string,
 ): Promise<SessionBill> {
+  context.wholeExecutions.delete(requestId);
   const amount = atomic(chargedAtomic);
   let bill: SessionBill | undefined;
   await context.store.update((state) => {
@@ -393,5 +393,5 @@ async function reserveSeller(
     options.operationMs,
   );
   requireVerifiedPayer(verdict, options.terms.buyer);
-  await reserve(store, request, options.now(), blocks);
+  await reserveSuperseding(context, request, blocks);
 }

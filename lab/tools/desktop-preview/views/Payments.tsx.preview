@@ -1,6 +1,6 @@
 import { WelcomeCredit as CreditView } from './WelcomeCredit';
 import { WELCOME_STATUS as W } from '@gyblos/config/desktop-login';
-import { ArrowsClockwise, Key, Receipt, Vault, Wallet } from '@phosphor-icons/react';
+import { ArrowsClockwise, Key, Plus, Wallet } from './Icons';
 import { useState, type KeyboardEvent } from 'react';
 import { ActionButton } from './ActionButton';
 import { BillingChannels } from './BillingChannels';
@@ -9,9 +9,11 @@ import { useUsdcApiKeys } from './useUsdcApiKeys';
 import { X402_ACTION, x402Amount, x402Asset, x402BudgetInput } from '../x402-model';
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import { WALLET_STATUS } from '../wallet/model';
-import { PREVIEW_EXHAUSTED } from '../../../../lab/tools/desktop-preview/constants';
+import { PREVIEW_EXHAUSTED, PREVIEW_PAID } from '../../../../lab/tools/desktop-preview/constants';
+import { previewPaidModelsOn } from '../../../../lab/tools/desktop-preview/constants';
+import { PREVIEW_MONEY_COPY, previewSpentState } from '../../../../lab/tools/desktop-preview/money-messages';
 import { BUTTON_VARIANT, UI_VIEW } from './constants';
-import { CompactAmount, FUNDS_HOST, Notice, openPreviewFunds, previewHeldAtomic, previewLiveChannels, usePreviewChannels, type PreviewChannel, PreviewInlineSpinner, PREVIEW_EXHAUSTED_OPTIONS, PreviewCopyButton, PreviewFundsDialog, previewUsdcDigits, SegmentedBar, showPreviewToast, Switch, Tag, TONE, usePreviewBalance, usePreviewSetting, useSpending } from './PreviewKit';
+import { CompactAmount, FUNDS_HOST, Notice, openPreviewFunds, previewChannelMoney, previewLiveChannels, usePreviewChannels, type PreviewChannel, PreviewInlineSpinner, PREVIEW_EXHAUSTED_OPTIONS, PreviewCopyButton, PreviewFundsDialog, previewUsdcDigits, SegmentedBar, showPreviewToast, Switch, Tag, TONE, usePreviewBalance, usePreviewSetting, useSpending } from './PreviewKit';
 import { FormActions, ValueField } from './Form';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
@@ -83,9 +85,9 @@ function Billing(props: Props) {
   return (
     <PagePanel>
       <TabBar tab={tab} onTab={setTab} />
-      <div id="preview-tab-panel" role="tabpanel" aria-labelledby={'preview-tab-' + tab} className="preview-tab-panel">
+      <div key={tab} id="preview-tab-panel" role="tabpanel" aria-labelledby={'preview-tab-' + tab} className="preview-tab-panel">
         {tab === 'overview' && <>
-          <BalanceSummary channels={channels} />
+          <BalanceSummary channels={channels} onLimits={() => setTab('limits')} />
           <WelcomeCredit />
           <PaidModels />
           <ChannelsSummary channels={channels} onOpen={() => setTab('channels')} />
@@ -161,9 +163,9 @@ function Limits({ buyer, onBudget, onConnections }: {
   function continuationSummary() {
     const option = PREVIEW_EXHAUSTED_OPTIONS.find((item) => item.value === whenExhausted);
     const title = option?.title ?? 'Continue with the same seller';
-    return whenExhausted === PREVIEW_EXHAUSTED.CONTINUE
-      ? title + ' · ' + previewUsdcDigits(BigInt(continueAtomic)) + ' USDC limit · Managed in Settings'
-      : title + ' · Managed in Settings';
+    return whenExhausted === PREVIEW_EXHAUSTED.CONTINUE && continueAtomic !== null
+      ? title + ', ' + previewUsdcDigits(BigInt(continueAtomic)) + ' USDC limit, managed in Settings'
+      : title + ', managed in Settings';
   }
   return (
     <>
@@ -218,7 +220,7 @@ function Limits({ buyer, onBudget, onConnections }: {
           <div>
             <span>
               API key limits
-              <small className="ui-help-text">{active.length === 1 ? '1 active key' : active.length + ' active keys'}, each with its own limit inside the spending limit.</small>
+              <small className="ui-help-text">{active.length === 1 ? '1 active key' : active.length + ' active keys'}, each with its own limit{limited ? ' inside the spending limit' : ''}.</small>
             </span>
             <ActionButton icon={<Key size={16} />} label="Open API keys" onClick={onConnections} />
           </div>
@@ -247,7 +249,9 @@ function LimitRow({ buyer, policy, spent, current, limited }: {
     ? dirty ? 'Enter a spending limit.' : ''
     : atomic === null
     ? 'Enter an amount with up to 6 decimals.'
-    : atomic !== null && atomic < spent
+    : atomic === 0n
+    ? 'Enter an amount above 0 USDC.'
+    : atomic < spent
       ? 'Must cover the ' + accountAmount(String(spent)) + ' already spent.'
       : '';
   const save = () => {
@@ -275,7 +279,7 @@ function LimitRow({ buyer, policy, spent, current, limited }: {
             <Button variant={BUTTON_VARIANT.PRIMARY} disabled={!!error || buyer.busy} onClick={save}>Save</Button>
           </div>
         )}
-        <CompactAmount id="spending-limit-input" unit="USDC" value={amount} onChange={setAmount} placeholder="0"
+        <CompactAmount id="spending-limit-input" unit="USDC" value={amount} onChange={setAmount} placeholder="No limit"
           parse={value => atomicOf(value, policy)} format={value => x402Amount(String(value), policy)}
           step={atomicOf('0.5', policy) ?? 1n} invalid={!!error} describedBy="spending-limit-help"
           onEnter={save} onEscape={() => setAmount(initial)} />
@@ -302,24 +306,18 @@ function WalletOverview({
       <div className="preview-method-copy">
         <span className="preview-method-name">
           <h3>USDC wallet</h3>
-          <Tag tone={!ready ? TONE.NEUTRAL : wallet.backupVerified ? TONE.SUCCESS : TONE.WARNING} dot>
-            {ready
-              ? wallet.backupVerified
-                ? 'Backup verified'
-                : 'Backup needed'
-              : wallet.status === WALLET_STATUS.LOCKED ? 'Locked' : 'Not available'}
-          </Tag>
+          {!(ready && wallet.backupVerified) && (
+            <Tag tone={ready ? TONE.WARNING : TONE.NEUTRAL} dot>
+              {ready ? 'Backup needed' : wallet.status === WALLET_STATUS.LOCKED ? 'Locked' : 'Not available'}
+            </Tag>
+          )}
         </span>
         <span className="ui-help-text">
           {buyer ? 'Pay per reply' : 'Buyer not started'}
         </span>
       </div>
       <div className="preview-method-actions">
-        <Button
-          variant={BUTTON_VARIANT.PRIMARY}
-          disabled={!address}
-          onClick={onAddFunds}
-        >
+        <Button disabled={!address} onClick={onAddFunds}>
           Add funds
         </Button>
         <Button onClick={onDetails}>Details</Button>
@@ -354,37 +352,42 @@ function usdcAtomic(value: string) {
   if (!match) return null;
   return BigInt(match[1]!) * ATOMIC_PER_USDC + BigInt((match[2] ?? '').padEnd(6, '0'));
 }
-function BalanceSummary({ channels }: { channels: readonly PreviewChannel[] }) {
+function BalanceSummary({ channels, onLimits }: { channels: readonly PreviewChannel[]; onLimits(): void }) {
   const balance = BigInt(usePreviewBalance());
-  const { spent } = useSpending();
-  const locked = previewHeldAtomic(channels);
-  const live = previewLiveChannels(channels).length;
+  const { spent, remaining, limited } = useSpending();
+  const money = previewChannelMoney(channels);
+  const unknownSpent = previewSpentState(new URLSearchParams(location.search));
   return (
     <section className="ui-section preview-spending" aria-label="Balance">
       <div className="ui-section-title">
         <h2>Balance</h2>
         <span className="preview-dirty-actions">
           <ActionButton icon={<ArrowsClockwise size={16} />} label="Refresh" onClick={() => showPreviewToast('Balance updated')} />
-          <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => openPreviewFunds(FUNDS_HOST.PAYMENTS)}>Add funds</Button>
+          <Button variant={BUTTON_VARIANT.PRIMARY} onClick={() => openPreviewFunds(FUNDS_HOST.PAYMENTS)}><Plus size={16} aria-hidden="true" /> Add funds</Button>
         </span>
       </div>
       <StatGrid>
-        <StatCard label="Available · USDC" help="USDC in your wallet that is not held in a channel. New channels are paid from here." value={usdcShort(balance)} detail="Ready to use" icon={Wallet} />
-        <StatCard label="In open channels · USDC" help="Deposits held for sellers you are using. What you do not use comes back when the channel closes." value={usdcShort(locked)} detail={live === 1 ? '1 channel' : live + ' channels'} icon={Vault} />
-        <StatCard label="Spent · USDC" help="USDC paid for chat replies and API key requests. Free models cost nothing." value={usdcShort(spent)} detail="Chat and API keys" icon={Receipt} />
+        <StatCard label="Available USDC" help="USDC in your wallet that is not held in a channel. New channels are paid from here." value={usdcShort(balance)} detail={balance > 0n ? 'Ready to use' : PREVIEW_MONEY_COPY.noBalance} />
+        <StatCard label="USDC in open channels" help="Deposits held for sellers you are using. What you do not use comes back when the channel closes." value={money.figure} detail={money.detail} />
+        <StatCard label="Spent USDC" help="USDC paid for chat replies and API key requests. Free models cost nothing." value={unknownSpent ? null : usdcShort(spent)} detail={unknownSpent ? PREVIEW_MONEY_COPY.spent[unknownSpent] : 'Chat and API keys'} />
       </StatGrid>
+      <div className="gy-budget">
+        <span>{limited ? usdcText(remaining) + ' USDC left under your spending limit' : 'No spending limit set'}</span>
+        <Button onClick={onLimits}>{limited ? 'Review limits' : 'Set a limit'}</Button>
+      </div>
     </section>
   );
 }
 const PAID_STATE = { READY: 'ready', SESSION: 'session', EXTERNAL: 'external' } as const;
 type PaidDraft = { enabled: boolean; perAnswer: string; input: string; output: string };
-const PAID_SAVED: PaidDraft = { enabled: false, perAnswer: '0.01', input: '0.50', output: '2.00' };
+const PAID_LIMITS = { perAnswer: '0.01', input: '0.50', output: '2.00' };
 function PaidModels() {
-  const fixture = new URLSearchParams(location.search).get('paid');
+  const query = new URLSearchParams(location.search);
+  const fixture = query.get(PREVIEW_PAID.QUERY);
   const [session, setSession] = useState(fixture === PAID_STATE.SESSION);
   const external = fixture === PAID_STATE.EXTERNAL;
-  const [saved, setSaved] = useState<PaidDraft>(PAID_SAVED);
-  const [draft, setDraft] = useState<PaidDraft>(PAID_SAVED);
+  const [saved, setSaved] = useState<PaidDraft>({ ...PAID_LIMITS, enabled: previewPaidModelsOn(query) });
+  const [draft, setDraft] = useState<PaidDraft>(saved);
   const [saving, setSaving] = useState(false);
   const locked = session || external || saving;
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
@@ -414,12 +417,11 @@ function PaidModels() {
       </div>
     );
   };
-  const status = external ? 'Managed by your buyer' : saved.enabled ? 'On' : 'Free models only';
   return (
     <section className="ui-section" aria-label="Paid models">
       <div className="ui-section-title">
         <h2>Paid models</h2>
-        <Tag tone={saved.enabled && !external ? TONE.SUCCESS : TONE.NEUTRAL} dot>{status}</Tag>
+        {external && <Tag>Managed by your buyer</Tag>}
       </div>
       <div className="preview-settings-rows">
         <div>
@@ -440,7 +442,6 @@ function PaidModels() {
               Sellers are chosen automatically
               <small className="ui-help-text">Chat and API keys use Auto: Gyblos picks a verified seller within these prices and tries another if one fails. In chat you can still pick a seller from the model menu.</small>
             </span>
-            <Tag tone={TONE.INFO}>Auto</Tag>
           </div>
         </>}
         {(dirty || saving) && (
@@ -472,7 +473,6 @@ function PaidModels() {
   );
 }
 function ChannelsSummary({ channels, onOpen }: { channels: readonly PreviewChannel[]; onOpen(): void }) {
-  const held = previewHeldAtomic(channels);
   const live = previewLiveChannels(channels).length;
   return (
     <section className="ui-section" aria-label="Channels summary">
@@ -480,9 +480,7 @@ function ChannelsSummary({ channels, onOpen }: { channels: readonly PreviewChann
         <div>
           <span>
             Open channels
-            <small className="ui-help-text">{live
-              ? (live === 1 ? '1 channel' : live + ' channels') + ' · ' + usdcShort(held) + ' USDC held for sellers'
-              : 'No open channels.'}</small>
+            <small className="ui-help-text">{live ? (live === 1 ? '1 channel' : live + ' channels') + ', ' + previewChannelMoney(channels).summary : 'No open channels.'}</small>
           </span>
           <Button onClick={onOpen}>View channels</Button>
         </div>

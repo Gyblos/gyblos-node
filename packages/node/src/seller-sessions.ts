@@ -24,6 +24,7 @@ import type {
   BatchExchangeTail,
 } from '@gyblos/transport-iroh/batch-server';
 
+import { isBlockSeller } from './batch-block-ports';
 import { batchLiveOffer } from './batch-generation';
 import { createSellerBatchSession } from './batch-seller';
 import { SELLER_CHANNEL_DIAGNOSTICS } from './constants';
@@ -56,6 +57,7 @@ export interface SellerSessionOptions {
 }
 export interface SellerSessionHost {
   ownsSession?: () => boolean;
+  channelOpen?: () => boolean;
   chargedAtomic?: () => string | undefined;
   service: BatchChannelService;
   close(): Promise<void>;
@@ -126,11 +128,12 @@ async function refuseBusyOrRebind(
   replacing: boolean,
   opening: boolean,
 ) {
+  const before = state.current?.session.snapshot().state;
   if (
     replacing &&
-    state.current?.session.snapshot().state === SESSION_STATES.OPEN
+    (before === SESSION_STATES.OPEN || before === SESSION_STATES.CLOSING)
   )
-    await state.current.session.observeSettlement?.();
+    await state.current!.session.observeSettlement?.();
   const snapshot = state.current?.session.snapshot();
   const preparing =
     snapshot?.state === SESSION_STATES.OPENING && snapshot.channelId === '';
@@ -139,6 +142,18 @@ async function refuseBusyOrRebind(
   if (!preparing || replacing || !opening) return;
   await state.current!.session.dispose();
   state.current = undefined;
+}
+function requireOffer(
+  options: SellerSessionOptions,
+  request: BatchChannelRequest,
+  offer: Awaited<ReturnType<typeof verifyBatchQuote>>,
+  blockMode: boolean,
+) {
+  const opening = request.method === BATCH_METHODS.OPEN;
+  const live = batchLiveOffer(offer, options.offers(), options.now(), opening);
+  if (blockMode && !live.meter.stablePrefix)
+    return batchFail(SESSION_CODES.UNAVAILABLE);
+  requireBlocksForLongRequest(request, live, blockMode);
 }
 async function operation(
   options: SellerSessionOptions,
@@ -176,19 +191,13 @@ async function operation(
       options.now(),
     );
     signal.throwIfAborted();
-    const live = batchLiveOffer(offer, options.offers(), options.now());
-    if (blockMode && !live.meter.stablePrefix)
-      return batchFail(SESSION_CODES.UNAVAILABLE);
-    requireBlocksForLongRequest(request, live, Boolean(blockMode));
-    await refuseBusyOrRebind(
-      state,
-      replacing,
-      request.method === BATCH_METHODS.OPEN,
-    );
+    const opening = request.method === BATCH_METHODS.OPEN;
+    requireOffer(options, request, offer, Boolean(blockMode));
+    await refuseBusyOrRebind(state, replacing, opening);
     const check = () => {
       signal.throwIfAborted();
       const now = options.now();
-      validateOfferV2Time(offer, now);
+      if (!opening) validateOfferV2Time(offer, now);
       if (now >= terms.expiresAt) return batchFail(SESSION_CODES.LIMIT);
     };
     check();
@@ -216,7 +225,12 @@ async function operation(
     }
   }
   if (!state.current) return batchFail(SESSION_CODES.UNAVAILABLE);
-  return state.current.service.exchange(request, peer, signal, ...tail);
+  const { session, service } = state.current;
+  if (request.method !== BATCH_METHODS.OPEN)
+    return service.exchange(request, peer, signal, ...tail);
+  if (blockMode && !isBlockSeller(session))
+    return batchFail(SESSION_CODES.UNAVAILABLE);
+  return { snapshot: await session.open(request.params.payload) };
 }
 export async function startSellerSessions(
   options: SellerSessionOptions,
@@ -262,6 +276,13 @@ export async function startSellerSessions(
         return state.current?.session.snapshot().cumulativeAtomic;
       } catch {
         return undefined;
+      }
+    },
+    channelOpen: () => {
+      try {
+        return state.current?.session.snapshot().state === SESSION_STATES.OPEN;
+      } catch {
+        return false;
       }
     },
     ownsSession: () => {

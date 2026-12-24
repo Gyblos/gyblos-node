@@ -28,6 +28,7 @@
     "./stats-chain-channels-constants": "./src/stats-chain-channels-constants.ts",
     "./stats-chain-channels-read": "./src/stats-chain-channels-read.ts",
     "./stats-chain-txs": "./src/stats-chain-txs.ts",
+    "./stats-chain-txs-constants": "./src/stats-chain-txs-constants.ts",
     "./stats-chain-txs-read": "./src/stats-chain-txs-read.ts",
     "./rpc-probe": "./src/rpc-probe.ts",
     "./chain/base58": "./src/chain/base58.ts",

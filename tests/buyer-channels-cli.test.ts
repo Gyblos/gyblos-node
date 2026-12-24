@@ -11,6 +11,7 @@ import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 import { acquireProcessLock } from '@gyblos/runtime/private-file';
 
+import { saveBuyerSettingsFile } from './support/buyer-config';
 import { multisellerLoopback } from './support/multiseller-session';
 
 function capture() {
@@ -29,6 +30,7 @@ function capture() {
 void test('gyblos buyer channels on a home with no channels prints an empty listing', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'gyb-buyer-channels-'));
   t.after(() => rm(home, { recursive: true, force: true }));
+  await saveBuyerSettingsFile({ GYBLOS_HOME: home });
   const text = capture();
   const code = await channelsMain([], {
     ...text.deps,

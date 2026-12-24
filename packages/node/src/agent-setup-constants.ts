@@ -14,6 +14,7 @@ export const AGENT_SETUP = {
   freeKey: 'gyblos-local',
   // Conservative configuration fallback, not a verified capacity claim for an unknown seller.
   contextTokens: 8192,
+  claudeContextTokens: 16_384,
   maxContextTokens: 10_000_000,
   maxModels: 32,
   namePattern: /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$/,

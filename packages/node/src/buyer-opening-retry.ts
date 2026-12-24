@@ -3,8 +3,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BatchChannelError, batchError } from '@gyblos/protocol/batch-channel';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   OPENING_STATUS,
+  PaymentSessionError,
   SESSION_CODES,
   SESSION_STATES,
   type OpeningStatus,
@@ -12,14 +14,43 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import type { OpeningProgress } from './batch-buyer-types';
+import {
+  connectionLost,
+  remoteBusy,
+  sellerUnreached,
+} from './buyer-paid-error';
 import { OPENING_PROGRESS_PHASES } from './constants';
-import { bounded } from './operation';
+import { bounded, growingPause } from './operation';
 
 type OpeningPhaseProgress = Omit<OpeningProgress, 'requestId'>;
 type OpeningRecovery = NonNullable<SessionBuyer['openingRecovery']>;
 
 export class UnsentSessionPreflightError extends BatchChannelError {}
 export class ExpiredFundedQuoteError extends UnsentSessionPreflightError {}
+export class UnopenedQuoteError extends UnsentSessionPreflightError {
+  constructor(
+    readonly nodeId: string,
+    code:
+      | typeof PAID_EXECUTION_CODES.EXPIRED
+      | typeof SESSION_CODES.CLOSED = PAID_EXECUTION_CODES.EXPIRED,
+  ) {
+    super(code);
+  }
+}
+export function rejectUnopenedQuote(nodeId: string) {
+  return (error: unknown): never => {
+    const ended =
+      error instanceof PaymentSessionError && error.cause ? error.cause : error;
+    if (batchError(ended).code === PAID_EXECUTION_CODES.EXPIRED)
+      throw new UnopenedQuoteError(nodeId);
+    throw error;
+  };
+}
+export class ClosedChannelQuoteError extends UnopenedQuoteError {
+  constructor(nodeId: string) {
+    super(nodeId, SESSION_CODES.CLOSED);
+  }
+}
 
 export class UnsentOpeningError extends BatchChannelError {
   constructor(
@@ -28,16 +59,9 @@ export class UnsentOpeningError extends BatchChannelError {
       | typeof SESSION_CODES.OPENING_PENDING
       | typeof SESSION_CODES.OPENING_RETURNED
       | typeof SESSION_CODES.FEE_PAYER_RENT,
-    readonly acknowledged = false,
+    readonly proven = true,
   ) {
     super(code);
-  }
-  get canReleaseInference() {
-    return (
-      this.acknowledged ||
-      this.code === SESSION_CODES.OPENING_ABSENT ||
-      this.code === SESSION_CODES.FEE_PAYER_RENT
-    );
   }
 }
 function refusedForFunds<T>(send: () => Promise<T>): () => Promise<T> {
@@ -45,13 +69,33 @@ function refusedForFunds<T>(send: () => Promise<T>): () => Promise<T> {
     try {
       return await send();
     } catch (error) {
-      if (batchError(error).code === SESSION_CODES.FEE_PAYER_RENT)
-        throw new UnsentOpeningError(SESSION_CODES.FEE_PAYER_RENT);
+      const { code } = batchError(error);
+      if (code === SESSION_CODES.FEE_PAYER_RENT)
+        throw new UnsentOpeningError(code, false);
       throw error;
     }
   };
 }
-function openingProgress(
+function handOver<T>(
+  send: () => Promise<T>,
+  signal: AbortSignal,
+): () => Promise<T> {
+  return async () => {
+    const pause = growingPause(
+      BATCH_SESSION_DEFAULTS.busyResendMs,
+      BATCH_SESSION_DEFAULTS.busyResendMaxMs,
+      signal,
+    );
+    for (;;)
+      try {
+        return await send();
+      } catch (error) {
+        if (!remoteBusy(error) && !connectionLost(error)) throw error;
+        await pause();
+      }
+  };
+}
+export function openingProgress(
   onProgress?: (progress: OpeningPhaseProgress) => void,
 ) {
   const started = performance.now();
@@ -101,7 +145,8 @@ export async function recoverBuyerOpening<T>(
     const awaitingFirstCharge = buyer.snapshot().cumulativeAtomic === '0';
     const knownOpen = buyer.snapshot().state === SESSION_STATES.OPEN;
     const open = refusedForFunds(await prepare());
-    const send = awaitingFirstCharge ? () => progress.during(open) : open;
+    const handed = knownOpen ? open : handOver(open, signal);
+    const send = awaitingFirstCharge ? () => progress.during(handed) : handed;
     if (!evidence) return { value: await send() };
     if (await evidence.claim()) {
       try {
@@ -110,14 +155,18 @@ export async function recoverBuyerOpening<T>(
         if (
           error instanceof UnsentOpeningError &&
           error.code === SESSION_CODES.FEE_PAYER_RENT
-        )
+        ) {
+          await evidence.refused().catch(() => undefined);
+          throw error;
+        }
+        if (knownOpen && (remoteBusy(error) || sellerUnreached(error)))
           throw error;
         if (knownOpen && batchError(error).code === SESSION_CODES.CLOSED)
           throw new UnsentSessionPreflightError(SESSION_CODES.CLOSED);
         signal.throwIfAborted();
       }
     }
-    return { replay: open, evidence };
+    return { replay: open, evidence, knownOpen };
   });
   if (!first.replay) {
     if (first.confirm && evidence) {
@@ -125,7 +174,7 @@ export async function recoverBuyerOpening<T>(
       if (status === OPENING_STATUS.PRESENT) return first.value;
       throw (
         unsentOpening(status) ??
-        new UnsentOpeningError(SESSION_CODES.OPENING_PENDING, true)
+        new UnsentOpeningError(SESSION_CODES.OPENING_PENDING)
       );
     }
     return first.value;
@@ -140,7 +189,12 @@ export async function recoverBuyerOpening<T>(
       await bounded(verify(verifying), verifying);
       return await permit(first.replay);
     } catch (error) {
-      if (error instanceof UnsentOpeningError) throw error;
+      if (
+        error instanceof UnsentOpeningError ||
+        remoteBusy(error) ||
+        (first.knownOpen && sellerUnreached(error))
+      )
+        throw error;
     }
   }
   throw (
@@ -148,7 +202,12 @@ export async function recoverBuyerOpening<T>(
     new UnsentOpeningError(SESSION_CODES.OPENING_PENDING)
   );
 }
-async function observeOpening(
+export async function recordOpened(buyer: SessionBuyer) {
+  if (buyer.snapshot().cumulativeAtomic === '0')
+    await buyer.openingRecovery?.landed();
+}
+const waitedOpenings = new WeakSet<OpeningRecovery>();
+export async function observeOpening(
   evidence: OpeningRecovery,
   signal: AbortSignal,
   progress: ReturnType<typeof openingProgress>,
@@ -162,11 +221,13 @@ async function observeOpening(
     const status = await bounded(evidence.status(window), window).catch(
       () => OPENING_STATUS.UNKNOWN,
     );
-    if (status !== OPENING_STATUS.UNKNOWN) return status;
+    if (status !== OPENING_STATUS.UNKNOWN || waitedOpenings.has(evidence))
+      return status;
     progress.tick();
     await delay(waitMs, undefined, { signal: window }).catch(() => undefined);
     waitMs = Math.min(waitMs * 2, BATCH_SESSION_DEFAULTS.openingConfirmPollMs);
   }
+  if (!signal.aborted) waitedOpenings.add(evidence);
   return OPENING_STATUS.UNKNOWN;
 }
 function unsentOpening(status: OpeningStatus) {

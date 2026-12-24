@@ -5,7 +5,7 @@ import { timedStep } from '@gyblos/runtime/request-timing';
 import { primaryRelayUrl } from '@gyblos/transport-iroh/endpoint';
 
 import { discoverBuyerSellers, type DiscoverOptions } from './discovery';
-import type { PreparedSelection } from './free-selection';
+import type { FreeSelectionOptions, PreparedSelection } from './free-selection';
 import type { BuyerSelectionConfig, QuestionBound } from './selection-config';
 
 // Resolve configured sellers and opt-in index candidates through the verified discovery path.
@@ -14,6 +14,7 @@ export async function withDiscovered(
   base: ReturnType<typeof routedPolicy>,
   options: DiscoverOptions,
   excluded: ReadonlySet<string> | undefined,
+  { known, renewal }: Pick<FreeSelectionOptions, 'known' | 'renewal'> = {},
 ) {
   const configured = base.discovery;
   const found = prepared.discovery;
@@ -22,7 +23,13 @@ export async function withDiscovered(
   return timedStep({ phase: REQUEST_TIMING.phases.CATALOG }, () =>
     discoverBuyerSellers({ ...base, discovery: configured }, found, {
       ...options,
+      known,
+      ...renewal?.reading(),
       ...(open ? { openRelay: primaryRelayUrl(), excluded } : {}),
+    }).catch((error: unknown) => {
+      options.signal?.throwIfAborted();
+      if (renewal) return renewal.failed(error);
+      throw error;
     }),
   );
 }

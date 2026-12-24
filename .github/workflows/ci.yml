@@ -26,7 +26,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       tier: ${{ steps.diff.outputs.tier }}
-      cli_e2e_only: ${{ steps.diff.outputs.cli_e2e_only }}
       code: ${{ steps.diff.outputs.code }}
       tests: ${{ steps.affected.outputs.tests }}
       test_shards: ${{ steps.affected.outputs.test_shards }}
@@ -165,12 +164,11 @@ jobs:
   # `pnpm test:lab` split by file; the pattern matches its script in package.json.
   lab:
     needs: changes
-    if: needs.changes.outputs.lab_shards != '[]'
+    if: needs.changes.outputs.lab_shards != '[]' && needs.changes.outputs.tier != 'post-merge'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       TEST_FILES: ${{ needs.changes.outputs.tests }}
-      LAB_PATTERN: ${{ needs.changes.outputs.cli_e2e_only == 'true' && 'tests/lab/cli-e2e-*.test.ts' || 'tests/lab/**/*.test.ts' }}
     strategy:
       fail-fast: false
       matrix:
@@ -190,7 +188,7 @@ jobs:
       - name: Select this shard's files
         id: selection
         run: |
-          selected=$(node --import tsx tooling/ci-shards-cli.ts --files ${{ matrix.shard }}/${{ strategy.job-total }} "$LAB_PATTERN")
+          selected=$(node --import tsx tooling/ci-shards-cli.ts --files ${{ matrix.shard }}/${{ strategy.job-total }} "tests/lab/**/*.test.ts")
           case "$selected" in
             *tests/lab/cli-e2e-*) echo 'cli_e2e=true' >> "$GITHUB_OUTPUT" ;;
             *) echo 'cli_e2e=false' >> "$GITHUB_OUTPUT" ;;
@@ -205,7 +203,7 @@ jobs:
         run: |
           mv legacy-buyer "$RUNNER_TEMP/legacy-buyer"
           pnpm --dir "$RUNNER_TEMP/legacy-buyer" install --frozen-lockfile
-      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/${{ strategy.job-total }} "$LAB_PATTERN"
+      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/${{ strategy.job-total }} "tests/lab/**/*.test.ts"
         env:
           CLI_E2E_LEGACY_ROOT: ${{ runner.temp }}/legacy-buyer
 
@@ -227,7 +225,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm desktop:build
-      - run: node --import tsx --test lab/tools/desktop-preview/channel-exhausted.test.ts lab/tools/desktop-preview/minimum-layout.test.ts lab/tools/desktop-preview/private-key.test.ts lab/tools/desktop-preview/short-wallet.test.ts lab/tools/desktop-preview/wallet-onboarding.test.ts lab/tools/desktop-preview/welcome-credit.test.ts lab/tools/desktop-preview/window-chrome.test.ts
+      - run: node --import tsx --test "lab/tools/desktop-preview/**/*.test.ts"
       # The release's path: pinned Node and iroh downloads, then the packaged seller runs.
       - name: Build the packaged seller for linux-x64
         run: |
@@ -267,8 +265,8 @@ jobs:
         run: |
           test "$(gyblos --version)" = 0.0.0-ci.1
           gyblos buyer --help
-      - name: Windows CLI owner-only keys, buyer discovery storage and seller setup
-        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts
+      - name: Windows CLI owner-only keys, buyer discovery storage, seller setup and process locks
+        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/process-lock-crash.test.ts tests/open-file-holders.test.ts
       # The running seller on Windows: the real daemon over native loopback with a synthetic engine, its
       # files, and the free transport. No network or devnet. The buyer-side lab acceptance joins once the
       # buyer's own files work on Windows.

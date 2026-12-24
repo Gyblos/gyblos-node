@@ -83,7 +83,11 @@ void test('seller channel review keeps wallet evidence separate from verified re
     sellerChannelStatus({ ...snapshot, balanceAtomic: null }).label,
     'Ready',
   );
-  assert.equal(sellerChannelStatus(null).label, 'Needs review');
+  assert.deepEqual(sellerChannelStatus(null), {
+    label: 'Could not check',
+    description:
+      "We couldn't check your channel with this seller. Try again in a minute.",
+  });
   assert.equal(
     sellerChannelStatus({
       ...snapshot,
@@ -95,7 +99,7 @@ void test('seller channel review keeps wallet evidence separate from verified re
   for (const [channelBlocker, label] of [
     [SESSION_CODES.EXPIRED, 'Expired'],
     [SESSION_CODES.CLOSED, 'Settled'],
-    [SESSION_CODES.STATUS_UNKNOWN, 'Needs review'],
+    [SESSION_CODES.STATUS_UNKNOWN, 'Could not check'],
     [SESSION_CODES.REPLACEMENT_REQUIRED, 'Needs review'],
   ] as const) {
     assert.equal(

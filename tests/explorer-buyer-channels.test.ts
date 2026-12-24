@@ -123,18 +123,18 @@ void test('a channel row names its listed seller, amounts in USDC and how it clo
     label: 'Closed',
     openedAt: closed.openedAt,
     closedAt: closed.closedAt,
-    deposit: '1.000000',
-    spent: '0.000213',
-    refund: '0.999787',
+    deposit: 1_000_000n,
+    spent: 213n,
+    refund: 999_787n,
     close: {
-      label: 'Settle',
+      label: 'Settled',
       signature: '555555…555555',
       href: `https://explorer.solana.com/tx/${SIGNATURE}?cluster=devnet`,
     },
   });
   assert.deepEqual(
     [running!.seller, running!.label, running!.refund, running!.close],
-    [null, 'Open', '—', null],
+    [null, 'Open', null, null],
   );
   const withdrawn = channelRow(
     parseChainChannels(answer([{ ...closed, closeKind: 'seal' }])).channels[0]!,
@@ -142,7 +142,7 @@ void test('a channel row names its listed seller, amounts in USDC and how it clo
     NETWORKS.mainnet,
   );
   assert.deepEqual(withdrawn.close, {
-    label: 'Withdraw',
+    label: 'Withdrawn',
     signature: '555555…555555',
     href: `https://explorer.solana.com/tx/${SIGNATURE}`,
   });
@@ -196,5 +196,5 @@ void test('a channel page past the end shows page 1, as the other numbered table
   assert.equal(table.channels.length, 2);
   assert.equal(table.pager.page, 1);
   assert.equal(table.pager.pages, 1);
-  assert.equal(table.pager.rows, 'Rows 1–2 of 2');
+  assert.equal(table.pager.rows, '1–2 of 2');
 });

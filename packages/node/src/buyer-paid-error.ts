@@ -1,6 +1,8 @@
 // The paid buyer's static refusals, raised before any payment.
 import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
 import { batchError } from '@gyblos/protocol/batch-channel';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { BatchClientError } from '@gyblos/transport-iroh/batch-client';
 
 import { PAID_BUYER_CODES, type PaidBuyerCode } from './constants';
@@ -29,6 +31,23 @@ export class InsufficientWalletBalanceError extends Error {
   }
 }
 
+export function remoteBusy(error: unknown): boolean {
+  return (
+    error instanceof BatchClientError &&
+    error.remote &&
+    (error.code === SESSION_CODES.BUSY ||
+      error.code === PAID_EXECUTION_CODES.BUSY)
+  );
+}
+export function connectionLost(error: unknown): error is BatchClientError {
+  return (
+    error instanceof BatchClientError &&
+    !error.remote &&
+    error.code === PAID_EXECUTION_CODES.INTERNAL
+  );
+}
+export const sellerUnreached = (error: unknown) =>
+  connectionLost(error) && error.unreached;
 export class PaidUndeliveredError extends BatchClientError {
   constructor(
     failure: unknown,
@@ -42,13 +61,19 @@ export class PaidUndeliveredError extends BatchClientError {
   }
 }
 export class UnsentSellerBusyError extends Error {
-  readonly code = BUYER_ROUTING_CODES.BUSY;
+  readonly code:
+    typeof BUYER_ROUTING_CODES.BUSY | typeof PAID_EXECUTION_CODES.PEER;
   readonly neverSent = true;
   constructor(
     readonly nodeId: string,
     readonly waitable = false,
+    readonly unreached = false,
   ) {
-    super(BUYER_ROUTING_CODES.BUSY);
+    const code = unreached
+      ? PAID_EXECUTION_CODES.PEER
+      : BUYER_ROUTING_CODES.BUSY;
+    super(code);
+    this.code = code;
     this.name = 'UnsentSellerBusyError';
   }
 }

@@ -10,10 +10,10 @@ import { BUYER_INIT_INPUT } from '@gyblos/buyer/constants';
 import { FREE_OUTPUT_TOKENS } from '@gyblos/config';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { solanaChain } from '@gyblos/config/chain';
-import { MILLISECONDS_PER_MINUTE } from '@gyblos/config/constants';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
 import {
+  answerBuyerInitField,
   buildBuyerInit,
   buyerInitDefaults,
   BuyerInitError,
@@ -37,6 +37,7 @@ import { atomicToUsdc } from '@gyblos/node/node-config';
 import { setupRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { buyerInitClosing, buyerInitSummary } from './buyer-init-text';
 import { failureEntry } from './cli-failure';
 import { jsonArguments, jsonFailure, jsonSuccess } from './cli-json';
 import { EXIT } from './constants';
@@ -60,7 +61,7 @@ const FIELDS: readonly {
   },
   {
     key: BUYER_INIT_FIELDS.SELLER_OWNER,
-    label: 'Seller owner wallet (verified against 8004 at runtime)',
+    label: 'Seller owner wallet (checked against the public seller registry)',
     hint: 'Use the seller owner’s valid Solana address from the same trusted source as the NodeId.',
   },
   {
@@ -87,7 +88,7 @@ const FIELDS: readonly {
   },
   {
     key: BUYER_INIT_FIELDS.MAX_USDC,
-    label: 'Maximum spend per request in USDC (ceiling, not a payment mode)',
+    label: 'Maximum spend per answer in USDC (0 uses free answers only)',
     hint: `Use a nonnegative USDC amount up to the ${atomicToUsdc(BigInt(BUYER_SESSION_DEFAULT_POLICY.depositAtomic))} USDC channel deposit, with micro-USDC precision; no leading zeros or exponents. Trailing fractional zeros are allowed.`,
   },
   {
@@ -174,12 +175,12 @@ export async function runBuyerInit(
   const preflight = await terminal.preflight();
   if (preflight.exists) {
     terminal.write(
-      `Buyer settings already exist at ${JSON.stringify(preflight.path)}. Edit the buyer config.toml to reconfigure (an older selection.json alone is converted on first start); keep the buyer home, keys and journals. A separate GYBLOS_HOME creates a separate identity.\n`,
+      `Buyer settings already exist at ${JSON.stringify(preflight.path)}.\n`,
     );
     throw new BuyerInitError(BUYER_INIT_CODES.EXISTS);
   }
   terminal.write(
-    `Configure a ${network} buyer. Nothing is sent to a seller or chain.\n${network === SOLANA_NETWORKS.MAINNET ? `Mainnet pays in real USDC; each payment channel holds at most ${atomicToUsdc(BigInt(MAINNET_PILOT_MAX_USDC_ATOMIC))} USDC.\n` : ''}Leave the seller empty to use any seller registered in the index (free answers), or name one seller you trust.\nDefaults accept free quotes only.\nPress Enter to accept the value in brackets. Use --advanced to configure the model, limits, or endpoints.\n`,
+    `Configure a ${network} buyer. Setup pays nothing and asks no seller anything.\n${network === SOLANA_NETWORKS.MAINNET ? `Paid answers on mainnet cost real USDC; each payment channel holds at most ${atomicToUsdc(BigInt(MAINNET_PILOT_MAX_USDC_ATOMIC))} USDC.\n` : ''}Press Enter at the first question to use any registered seller, or name one seller you trust.\nUnless you set a maximum above 0, the buyer uses free answers only and spends nothing.\nPress Enter to accept the value in brackets. Use --advanced to choose the model, limits or addresses.\n`,
   );
   const answers = buyerInitDefaults(network);
   for (const field of FIELDS.filter((field) => fields.includes(field.key))) {
@@ -196,47 +197,42 @@ export async function runBuyerInit(
       value = await readField(terminal, field, answers[field.key]);
     }
     if (value === undefined) {
-      terminal.write('Cancelled. No initialization requested.\n');
+      terminal.write('Cancelled. Nothing was saved.\n');
       return;
     }
-    answers[field.key] = value;
+    answerBuyerInitField(answers, field.key, value);
   }
   const plan = buildBuyerInit(answers, network);
-  terminal.write(
-    `\nModel: ${plan.request.selection.modelId}; reasoning: ${plan.request.reasoning}.\nVariant: ${answers.variant || `[${BUYER_INIT_INPUT.EMPTY_LABEL}]`}; Quantization: ${answers.quantization || `[${BUYER_INIT_INPUT.EMPTY_LABEL}]`}.\nMaximum output tokens: ${answers.maxTokens}.\nBudget ceiling: ${answers.maxUsdc} USDC per request. Prices: ${answers.inputUsdcPerMtok} input / ${answers.outputUsdcPerMtok} output USDC per million tokens.\nChannel deposit: ${atomicToUsdc(BigInt(plan.session.depositAtomic))} USDC. Channel lifetime: ${plan.session.lifetimeMs / MILLISECONDS_PER_MINUTE} minutes.\nSellers: ${plan.sellers.length ? plan.sellers[0]!.nodeId : plan.discovery.paidAuto ? 'Auto: registered sellers within the displayed price and spending limits' : 'any seller registered in the index, free answers only'}.\nFree signed quotes cause no payment transactions, including with a positive ceiling.\n8004 identity verification remains enabled. Existing settings will be refused.\n`,
-  );
+  terminal.write(buyerInitSummary(answers, plan));
   const confirmation = await terminal.read(
     'Save these settings and prepare the local buyer identity? [y/N]: ',
   );
   if (!isConfirmation(confirmation)) {
-    terminal.write('Cancelled. No initialization requested.\n');
+    terminal.write('Cancelled. Nothing was saved.\n');
     return;
   }
   await terminal.initialize(answers);
-  terminal.write(
-    `Buyer settings saved privately. Start with: gyblos buyer chat\nUse GYBLOS_RELAYS if your seller uses another approved relay.\nPositive-price execution also needs its existing funded ${network} wallet and verified tokenizer; this command prepares neither funds nor downloads.\n`,
-  );
+  terminal.write(buyerInitClosing(plan, network, preflight.path));
 }
 const INITIALIZATION_HINTS: Readonly<Record<BuyerInitError['code'], string>> = {
   [BUYER_INIT_CODES.INVALID]:
-    'Review the form values; see docs/buyer-init.md. Existing state was preserved.',
+    'Review the values you entered. Nothing was changed.',
   [BUYER_INIT_CODES.EXISTS]:
-    'Existing settings were preserved. Edit the buyer config.toml to reconfigure; keep the buyer home, keys and journals.',
+    'Your settings were preserved. To change them, edit the buyer config.toml (an older selection.json becomes config.toml the first time the buyer starts); keep the buyer home, keys and journals. For a second buyer, use a separate GYBLOS_HOME.',
   [BUYER_INIT_CODES.UNAVAILABLE]:
-    'Check private paths and whether another initialization is running. If the existing role uses another mint, use a separate GYBLOS_HOME; keep the old home for recovery. See docs/buyer-init.md.',
+    'Check private paths and whether another initialization is running. If the existing role uses another mint, use a separate GYBLOS_HOME; keep the old home for recovery.',
   [BUYER_INIT_CODES.NETWORK_CHANGE]:
     "This buyer home was set up on another network (its role.json uses that network's USDC mint). Run this command with --network set to that network, or use a separate GYBLOS_HOME. Nothing was saved.",
   [BUYER_INIT_CODES.NETWORK]:
-    'The buyer RPC in role.json (GYBLOS_RPC_URL when the role was created) must answer and serve the network chosen with --network. The buyer settings were not saved; point rpcUrl in role.json at an RPC of that network, or use a separate GYBLOS_HOME. See docs/buyer-init.md.',
+    'The buyer RPC in role.json (GYBLOS_RPC_URL when the role was created) must answer and serve the network chosen with --network. The buyer settings were not saved; point rpcUrl in role.json at an RPC of that network, or use a separate GYBLOS_HOME.',
 };
 export function buyerInitMessage(error: unknown) {
   if (!(error instanceof BuyerInitError))
     return 'Buyer initialization failed. Existing state was preserved.';
   const field = FIELDS.find((item) => item.key === error.field);
-  const hint = field
+  return field
     ? `${field.label}: ${field.hint}`
     : INITIALIZATION_HINTS[error.code];
-  return `${error.code}: ${hint}`;
 }
 export function terminalInitialize(
   network: SolanaNetwork,
@@ -329,7 +325,7 @@ export async function main(args: string[]) {
       return jsonFailure(
         output,
         failureEntry(BUYER_INIT_CODES.INVALID),
-        `${BUYER_INIT_CODES.INVALID}: ${USAGE}`,
+        USAGE,
         EXIT.failure,
         { code: BUYER_INIT_CODES.INVALID },
       );

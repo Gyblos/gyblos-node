@@ -121,10 +121,10 @@ idle seller makes none. Whether a poll landed inside a measured chat depended on
 when the chat ran relative to the poll timer, which starts when the channel
 opens. The test sets the poll interval past its whole run, which also stretches
 the buyer's background refresh that a one-request chat never uses, so the counts
-are exact: 42 for the cold answer (14 buyer, 28 seller) and 8 for the warm one
-(all buyer, none from the seller). The buyer's timing counts only its own reads.
-Seller reads are not on the seller's timing yet, so the seller cannot report
-them as a request timing.
+are exact: 36 for the cold answer (15 buyer, one of them after the answer, and
+21 seller) and 8 for the warm one (all buyer, none from the seller). The buyer's
+timing counts only its own reads. Seller reads are not on the seller's timing
+yet, so the seller cannot report them as a request timing.
 
 ## Privacy and tests
 

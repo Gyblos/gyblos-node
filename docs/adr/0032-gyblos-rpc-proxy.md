@@ -1,7 +1,7 @@
 # ADR 0032: Route signed-in mainnet buyers through a Gyblos RPC proxy
 
 - Status: Accepted
-- Date: 2026-12-20, amended 2026-12-21
+- Date: 2026-12-20, amended 2026-12-21 and 2026-12-22
 - Owners: Gyblos maintainers
 
 ## Context
@@ -82,19 +82,25 @@ buyer through it changes who answers the trust root.
   wallet check before a deposit, opening a channel, the channel checks and
   settlement observation. Even there, a transaction read (`getTransaction`) and
   a batch always go to the configured URL. The opening absence proof and the
-  hints that bound it, the opening reconciler, withdrawal and recovery read the
-  configured URL directly, so they never use the proxy. The buyer composes this
-  once at startup (`routedRpc` in `packages/buyer/src/rpc-route.ts`) and passes
-  the fetch down; the channel backend takes it beside a separate direct client
-  for the absence proof and its hints (`absenceRpc` in `openBatchBuyerBackend`).
-  Asking for an RPC token never delays a call: until one is ready, and while a
-  refused token backs off, calls use the configured URL.
+  hints that bound it, the opening reconciler, the channel refresh between
+  questions ([ADR 0040](0040-warm-paid-requests-without-chain-reads.md)),
+  withdrawal and recovery read the configured URL directly, so they never use
+  the proxy. The buyer composes this once at startup (`routedRpc` in
+  `packages/buyer/src/rpc-route.ts`) and passes the fetch down; the channel
+  backend takes it beside a separate direct client for the absence proof and its
+  hints (`absenceRpc` in `openBatchBuyerBackend`). Asking for an RPC token never
+  delays a call: until one is ready, and while a refused token backs off, calls
+  use the configured URL.
 - **Fallback.** When the proxy answers with a non-2xx status, refuses the
   method, or cannot be reached, the buyer sends the same request to the public
   mainnet URL, inside the remaining deadline of the original call. A
   `sendTransaction` resend carries the same signed bytes, so the same signature
-  cannot pay twice. A user-chosen URL has no fallback. A proxy answer that is
-  2xx, including an upstream JSON-RPC error, is final and is not retried.
+  cannot pay twice. A user-chosen URL has no fallback. A read waits at most one
+  second for the proxy, and after a proxy failure the buyer skips the proxy for
+  five minutes, then lets one call try it again ([details](../rpc-proxy.md)):
+  the first live run showed that the proxy saves rate limits, not time, and that
+  a slow provider delayed every read. A proxy answer that is 2xx, including an
+  upstream JSON-RPC error, is final and is not retried.
 - **Privacy.** The proxy sees each request body (addresses, signatures, signed
   transactions), the client IP, the buyer node ID and the GitHub account ID in
   the RPC token. It logs no bodies, no addresses and no keys: Worker invocation
@@ -185,3 +191,21 @@ afterwards.
 [The RPC proxy document](../rpc-proxy.md#payment-evidence-and-latency) lists
 every evidence read and whether an answer waits for it, and
 `tests/lab/paid-evidence-reads.test.ts` holds the counts it gives.
+
+## Amendment 2026-12-22
+
+The desktop wallet balance also goes through the proxy (#1608). The desktop main
+process read it straight from the public RPC, so a rate limit there left a
+signed-in user with an unknown balance while paid questions still worked. The
+buyer process now reads the balance with the fetch of its paid path and serves
+it to the desktop on its owner-only local API (`GET /v1/gyblos/balance`), so one
+process holds the RPC token and the pause after a proxy failure. The desktop
+reads the configured RPC itself only when the buyer does not answer; it waits as
+long as the buyer's slowest read may take, so a slow RPC is not read twice.
+
+This balance is shown to the user and decides whether the desktop lets the user
+pick or ask a paid seller; it is not payment evidence: the buyer's own check
+before a deposit, settlement and lost-deposit evidence keep the rules above. The
+proxy now also sees the wallet address of a signed-in desktop user who has not
+paid for a request, and each balance read takes two calls from the daily
+budgets.

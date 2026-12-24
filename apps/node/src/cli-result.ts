@@ -5,7 +5,7 @@ import {
   type CliFailureEntry,
 } from './cli-constants';
 import { URL_HIDDEN, urlOrigin } from './cli-format';
-import { EXIT } from './constants';
+import { EXIT, PUBLIC_PAGES } from './constants';
 
 export { CLI_FAILURE_CODES, CLI_RESULT_VERSION } from './cli-constants';
 export type { CliFailureCode, CliFailureEntry } from './cli-constants';
@@ -33,6 +33,7 @@ const URL_TAIL = /[.,;:!?)\]}"']+$/;
 const RENDER_FAILED = 'the result could not be rendered as JSON';
 
 function redactUrl(url: string): string {
+  if (PUBLIC_PAGES.has(url)) return url;
   let scheme: string;
   try {
     scheme = new URL(url).protocol;

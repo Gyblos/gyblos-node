@@ -1,8 +1,8 @@
 // Starts the isolated free buyer using local role identity and selection policy, without paid bootstrap.
 import {
+  BUYER_LIMITS,
   BUYER_RELAY_ONLY_ENV,
   FREE_OUTPUT_TOKENS,
-  TRANSPORT_LIMITS,
 } from '@gyblos/config';
 import {
   BUYER_AUTH_KEYS,
@@ -30,7 +30,6 @@ import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
-import { catalogServed, catalogSettingsFor } from './catalog-routes';
 import { ownedChat, type OwnedChat } from './chat-owned';
 import { FREE_BUYER_STARTUP } from './constants';
 import { configuredBuyerAccess } from './desktop-api';
@@ -39,6 +38,8 @@ import { startFreeBuyerHttp, type ChatErrorClassifier } from './free-http';
 import { buyerReceipts } from './free-receipt-runtime';
 import { closeBuyerEndpoint, freeBuyerDependencies } from './free-selection';
 import type { ChatResult } from './free-sse';
+import { servedCatalog } from './known-routes';
+import type { KnownAnswers } from './known-sellers';
 import type { RoutedModel } from './model-routes';
 import { sessionRequest } from './profile-login';
 import { buyerProfile } from './profile-session';
@@ -77,6 +78,7 @@ export type BuyerExecutionFactory = (context: {
     permission?: BuyerApiKeyOperation,
   ): Promise<ChatResult>;
   sellerChoice?: boolean;
+  known?: KnownAnswers;
   preparePaidChat?: () => Promise<void>;
   prepareChannel?: import('./channel-eligibility-http').PrepareBuyerChannel;
   inspectChannel?: import('./channel-eligibility-http').InspectBuyerChannel;
@@ -87,7 +89,7 @@ export type BuyerExecutionFactory = (context: {
   ): Promise<BuyerChannelClose>;
   token?: string;
   apiKeys?: BuyerApiKeys;
-  bindKeysBlocked?(blocked: () => Promise<boolean>): void;
+  bindKeysBlocked?: import('./api-key-follow-up').BindKeyReview;
   confirmKeyCharge?: ConfirmKeyCharge;
   keyFollowUp?: KeyFollowUp;
   requestMs?: number;
@@ -164,10 +166,7 @@ function buyerHttp(
   role?: RoleConfig,
   diagnostics?: DiagnosticSink,
   contextTokens?: FreeBuyerDependencies['contextTokens'],
-  {
-    onRequestTiming,
-    sessionAccess,
-  }: Pick<BuyerRuntimePorts, 'onRequestTiming' | 'sessionAccess'> = {},
+  ports: BuyerRuntimePorts = {},
 ) {
   const { request, models, session, discovery } = config;
   return listenOrRefuse(() =>
@@ -176,14 +175,12 @@ function buyerHttp(
         run(input, signal, undefined, model, permission),
       {
         sellerChoice: execution?.sellerChoice,
-        parallel: TRANSPORT_LIMITS.maxConcurrent,
+        parallel: BUYER_LIMITS.maxConcurrent,
         paidAuto: discovery?.paidAuto,
         selection: request.selection,
         maxTokens: request.maxTokens,
         ...(models ? { models } : {}),
-        ...(discovery && catalogServed(config)
-          ? catalogSettingsFor(request, discovery, models, diagnostics)
-          : {}),
+        ...servedCatalog(config, diagnostics, execution?.known),
         ...(contextTokens ? { contextTokens } : {}),
         // The selected execution policy, not its price, determines admission after capability validation.
         tools: true,
@@ -193,14 +190,15 @@ function buyerHttp(
         stream: run,
         apiKeys: execution?.apiKeys,
         diagnostics,
-        onRequestTiming,
-        sessionAccess,
+        onRequestTiming: ports.onRequestTiming,
+        sessionAccess: ports.sessionAccess,
         ...configuredBuyerAccess(
           request,
           execution?.token ? role : undefined,
           token,
           session,
           config,
+          ports.rpcFetch,
         ),
         requestMs: execution?.requestMs,
         classify: execution?.classify,
@@ -290,7 +288,7 @@ async function startOwnedFreeBuyer(
   diagnostics?: DiagnosticSink,
 ) {
   const telemetryEnabled = await loadLocalTelemetry(process.env);
-  const prepared = await buyerSelection(options);
+  const prepared = await buyerSelection(options, options.recoveryOnly);
   prepared.buyerAccessToken = options.buyerAccessToken;
   const { request } = prepared.config;
   checkFreeRequest(request);
@@ -323,7 +321,7 @@ async function startOwnedFreeBuyer(
       buyer: role.buyer,
       relayOnly,
       // Free-only requests may run side by side, each on its own seller; paid modes admit their own.
-      parallel: options.execution ? 1 : TRANSPORT_LIMITS.maxConcurrent,
+      parallel: options.execution ? 1 : BUYER_LIMITS.maxConcurrent,
     });
     execution = await options.execution?.({
       sessionAccess: options.sessionAccess,

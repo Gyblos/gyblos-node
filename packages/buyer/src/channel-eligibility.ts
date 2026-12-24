@@ -1,10 +1,9 @@
-import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import {
   batchPoolPathsIn,
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
-import { returnableSeller } from '@gyblos/node/buyer-pool-return';
+import { endedChannel } from '@gyblos/node/buyer-pool-return';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 import { bounded } from '@gyblos/node/operation';
 import {
@@ -15,15 +14,11 @@ import {
 } from '@gyblos/node/session-policy';
 import {
   inspectBatchPool,
-  poolFundingPending,
   poolRenewalFits,
   type BatchPoolEntry,
   type BatchStoredSession,
 } from '@gyblos/payments-upto/batch-session';
-import type {
-  PaidChannelBlocker,
-  PaidChannelEligibility,
-} from '@gyblos/protocol/buyer-api';
+import type { PaidChannelEligibility } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import {
   SESSION_CODES,
@@ -31,6 +26,17 @@ import {
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
+import {
+  closedChannel,
+  closedWithoutProof,
+  unavailable,
+  type ClosedSelection,
+} from './channel-closed';
+import {
+  blocksPoolRequest,
+  opensHere,
+  type PoolRequestSelection,
+} from './channel-pool-request';
 import { priorChannel, readChannelRow } from './channel-reconcile-journal';
 import type { ObserveChannel } from './channel-reconcile-observer';
 
@@ -69,33 +75,17 @@ export async function replacementConfirmedFor(
   if (!confirmed || delegated || !intent) return false;
   return (await storedSeller()) === nodeId && armed(intent);
 }
-interface Selection {
+interface Selection extends PoolRequestSelection, ClosedSelection {
   payer: string;
   network: string;
   mint: string;
-  nodeId: string;
   owner: string;
   maxAtomic?: string;
-  requestId?: string;
-  picker?: boolean;
-  replacementAuthorized?: boolean;
-  replacementConfirmed?: boolean;
-  renewalPolicy?: Pick<
-    BuyerSessionPolicy,
-    | 'depositAtomic'
-    | 'renewalBudgetAtomic'
-    | 'automaticChannels'
-    | 'whenExhausted'
-  >;
   pinnedNodeId?: string;
   credentialBlocked?: boolean;
   retiredSellerIds?: ReadonlySet<string>;
   retiredChannel?(channelId: string): boolean;
-  activeRequest?(id: string, sellerNodeId: string): boolean;
   renewalFits?: boolean;
-}
-function unavailable(blocker: PaidChannelBlocker | null) {
-  return { blocker, channelRemainingAtomic: null };
 }
 function retiredSeller(stored: BatchStoredSession | undefined, nodeId: string) {
   return stored?.retiredSellerNodeIds?.includes(nodeId) === true;
@@ -141,15 +131,6 @@ function retiredClosure(
   const settled = stored?.snapshot.cumulativeAtomic;
   return settled === undefined || BigInt(settled) === 0n;
 }
-function blocksPoolRequest(row: BatchPoolEntry, selection: Selection) {
-  if (!poolFundingPending(row)) return false;
-  return (
-    !row.requestId ||
-    !selection.activeRequest?.(row.requestId, row.terms.sellerNodeId) ||
-    (row.terms.sellerNodeId === selection.nodeId &&
-      row.requestId !== selection.requestId)
-  );
-}
 function remainingChannel(
   terms: PaymentSessionTerms,
   snapshot: import('@gyblos/protocol/payment-session').SessionSnapshot,
@@ -168,33 +149,6 @@ function remainingChannel(
     channelRemainingAtomic: String(remaining),
     channelId: snapshot.channelId ?? undefined,
   };
-}
-function settledLegacy(stored: BatchStoredSession, row?: BatchPoolEntry) {
-  return stored.settled === true && row?.legacy === true;
-}
-function closedChannel(
-  stored: BatchStoredSession,
-  matching: BatchPoolEntry | undefined,
-  selection: Selection,
-) {
-  const policy = selection.renewalPolicy;
-  if (!stored.archivedProof && !settledLegacy(stored, matching))
-    return unavailable(SESSION_CODES.STATUS_UNKNOWN);
-  if (!policy || opensNoChannel(policy) || !returnableSeller(matching))
-    return unavailable(SESSION_CODES.CLOSED);
-  if (
-    stored.snapshot.cumulativeAtomic !== '0' &&
-    !(selection.replacementAuthorized ?? selection.picker) &&
-    !replacementNeedsConsent(policy) &&
-    (policy.renewalBudgetAtomic === undefined ||
-      policy.renewalBudgetAtomic === NO_SPENDING_CAP_ATOMIC)
-  )
-    return unavailable(SESSION_CODES.CLOSED);
-  return unavailable(
-    replacementNeedsConsent(policy) && !selection.replacementConfirmed
-      ? SESSION_CODES.REPLACEMENT_REQUIRED
-      : null,
-  );
 }
 function selectedChannel(
   stored: BatchStoredSession,
@@ -296,9 +250,13 @@ export async function paidChannelEligibility(
     return unavailable(SESSION_CODES.BINDING);
   const pool = batchPoolPathsIn(environment);
   try {
-    const row = await readChannelRow(pool, selection.nodeId, signal);
+    const read = () => readChannelRow(pool, selection.nodeId, signal);
+    const blocked = ({ entries }: Awaited<ReturnType<typeof read>>) =>
+      entries.some((row) => blocksPoolRequest(row, selection));
+    let row = await read();
+    if (blocked(row)) row = await read();
     const { entries, matching, stored } = row;
-    if (entries.some((row) => blocksPoolRequest(row, selection)))
+    if (blocked(row))
       return unavailable(
         retiredClosure(selection, stored)
           ? SESSION_CODES.CLOSED
@@ -346,25 +304,22 @@ async function eligibleStored(
   const switching = terms.sellerNodeId !== selection.nodeId;
   if (!switching && terms.owner !== selection.owner)
     return unavailable(SESSION_CODES.BINDING);
-  if (
-    !switching &&
-    stored.settledPartial &&
-    selection.renewalPolicy &&
-    replacementConfigured(selection.renewalPolicy)
-  )
-    return settledReplacement(
-      stored,
-      selection.renewalPolicy,
-      selection.replacementConfirmed === true,
-      await renewalFits(pool, selection),
-    );
+  if (opensHere(matching, selection))
+    return snapshot.channelId
+      ? remainingChannel(terms, snapshot)
+      : unavailable(null);
+  const at = now();
   if (
     (stored.pending || stored.recoverable) &&
-    !settledLegacy(stored, matching)
+    !closedWithoutProof(stored, matching, at)
   )
     return unavailable(SESSION_CODES.STATUS_UNKNOWN);
-  if (snapshot.state === SESSION_STATES.CLOSED)
-    return closedChannel(stored, matching, selection);
+  if (
+    snapshot.state === SESSION_STATES.CLOSED ||
+    (endedChannel(matching, at) &&
+      !selection.retiredChannel?.(snapshot.channelId))
+  )
+    return closedChannel(stored, matching, selection, at);
   if (!snapshot.channelId || (stored.openingPending && switching))
     return unavailable(SESSION_CODES.STATUS_UNKNOWN);
   if (
@@ -373,10 +328,11 @@ async function eligibleStored(
     opensNoChannel(selection.renewalPolicy)
   )
     return unavailable(SESSION_CODES.REPLACEMENT_REQUIRED);
+  const expired = now() >= terms.expiresAt;
   if (selection.retiredChannel?.(snapshot.channelId))
-    return unavailable(
-      now() >= terms.expiresAt ? SESSION_CODES.EXPIRED : SESSION_CODES.CLOSED,
-    );
+    return unavailable(expired ? SESSION_CODES.EXPIRED : SESSION_CODES.CLOSED);
+  if (stored.openingPending && snapshot.cumulativeAtomic === '0' && !expired)
+    return selectedChannel(stored, selection);
   const current = await bounded(
     observe(paths, terms, snapshot.channelId, signal),
     signal,

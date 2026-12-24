@@ -32,7 +32,7 @@ import {
 } from './recovery/constants';
 import { RecoveryPayerError } from './recovery/errors';
 import { X402Budget } from './x402-budget';
-import { X402Client } from './x402-client';
+import { X402Client, type CreditPort } from './x402-client';
 import { buyerEnvironment, ManagedBuyer } from './x402-managed';
 import {
   channelTermsRefusal,
@@ -241,6 +241,7 @@ function syncPayingWallet(
   client: X402Client,
   post: (message: unknown) => boolean,
   rebind: (address: string) => Promise<void>,
+  window: BrowserWindow,
 ) {
   const sync = payerSync({
     active: () => wallet.active(),
@@ -255,6 +256,10 @@ function syncPayingWallet(
       }
     },
     rebind: (address) => rebindOutcome(() => rebind(address)),
+    bound: () => {
+      if (!window.isDestroyed())
+        window.webContents.mainFrame.send(DESKTOP_X402.PAYER_CHANNEL);
+    },
   });
   return { sync, unsubscribe: wallet.onChange(() => sync(true)) };
 }
@@ -304,7 +309,8 @@ export function registerDesktopX402(
   wallet: PayingWallet,
   network: SolanaNetwork,
   sink: import('@gyblos/runtime/diagnostics').DiagnosticSink | undefined,
-  welcome: () => Promise<boolean>,
+  welcome: CreditPort,
+  authorized: () => boolean,
 ) {
   const { budget, release } = ownedBudget(profile);
   const client = new X402Client(budget, fetch, network, sink, welcome);
@@ -323,10 +329,12 @@ export function registerDesktopX402(
     client,
     post,
     (address) => managed.rebindPayer(address),
+    window,
   );
   connected = () => void sync();
   const detach = resolveOffer
     ? registerBuyerIpc({
+        authorized,
         window,
         environment,
         client,

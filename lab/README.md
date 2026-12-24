@@ -5,16 +5,17 @@ checks (gates), synthetic acceptance runs and operational tools. Product code
 never imports `lab/`. "Gate" is a lab word only; pull requests have required
 checks, not gates.
 
-| Path                        | Contents                                                                                                                                   |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `lab/harness`               | `@gyblos/lab-harness`: gate commands, acceptance runs and their fixtures.                                                                  |
-| `lab/tools`                 | `pnpm identity:fixtures`; the authorized-only `pnpm identity:devnet-run` and `pnpm lab:real-opencode` real-network end-to-end (see below). |
-| `lab/tools/agent-replay`    | `pnpm lab:agent-replay`: an agent session against local sellers (see below).                                                               |
-| `lab/tools/scenario`        | `pnpm lab:scenario`: deterministic payment-session transcripts over the offline CLI rig ([docs](../docs/lab-scenario.md)).                 |
-| `lab/tools/desktop-preview` | `pnpm lab:screenshots`: headless screenshots of every preview screen at two viewports and both themes ([docs](../docs/lab-scenario.md)).   |
-| `tests/support`             | The authorized-only `pnpm lab:devnet-cli` devnet seller and buyer run (see below), built on the CLI end-to-end support.                    |
-| `lab/evidence`              | Curated, redacted reports from earlier authorized runs ([Published evidence](#published-evidence)).                                        |
-| `lab/docs`                  | The pages listed below.                                                                                                                    |
+| Path                         | Contents                                                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `lab/harness`                | `@gyblos/lab-harness`: gate commands, acceptance runs and their fixtures.                                                                  |
+| `lab/tools`                  | `pnpm identity:fixtures`; the authorized-only `pnpm identity:devnet-run` and `pnpm lab:real-opencode` real-network end-to-end (see below). |
+| `lab/tools/agent-replay`     | `pnpm lab:agent-replay`: an agent session against local sellers (see below).                                                               |
+| `lab/tools/scenario`         | `pnpm lab:scenario`: deterministic payment-session transcripts over the offline CLI rig ([docs](../docs/lab-scenario.md)).                 |
+| `lab/tools/concurrency-load` | `pnpm lab:concurrency`: several simultaneous buyers against one real seller process and one engine ([docs](../docs/lab-concurrency.md)).   |
+| `lab/tools/desktop-preview`  | `pnpm lab:screenshots`: headless screenshots of every preview screen at two viewports and both themes ([docs](../docs/lab-scenario.md)).   |
+| `tests/support`              | The authorized-only `pnpm lab:devnet-cli` devnet seller and buyer run (see below), built on the CLI end-to-end support.                    |
+| `lab/evidence`               | Curated, redacted reports from earlier authorized runs ([Published evidence](#published-evidence)).                                        |
+| `lab/docs`                   | The pages listed below.                                                                                                                    |
 
 ## Lab pages
 
@@ -31,9 +32,10 @@ offline suites report counts.
 `pnpm lab:devnet-cli` is an authorized-only check on the public devnet, never a
 CI suite. It runs the real `gyblos` seller and buyer CLIs against devnet through
 a loopback RPC proxy, with the CLI end-to-end pieces kept local: a fake engine,
-an in-memory discovery index, a synthetic identity registry and the loopback
-transport. Nothing is published to `discovery.gyblos.com` or the collector, and
-the child processes can reach only loopback.
+an in-memory discovery index, a synthetic identity registry, a synthetic buyer
+sign-in and the loopback transport. Nothing is published to
+`discovery.gyblos.com` or the collector, and the child processes can reach only
+loopback.
 
 It creates fresh temporary seller and buyer homes with new devnet-only wallets,
 prints the seller facilitator and buyer addresses with the devnet SOL and devnet

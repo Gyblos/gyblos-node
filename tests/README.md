@@ -42,6 +42,19 @@ since individual test cases can overlap. A file that cannot pass in that setup
 keeps the lifetime observed in a green run. Every lab test file needs a weight:
 `pnpm tooling:test` fails when one is missing.
 
+A case that runs the real commands (`tests/lab/cli-e2e-*.test.ts`) must finish
+on CI in under half of its `timeout`: 90 seconds for `CLI_E2E.caseMs`. Each
+command is a new process that takes 3 to 4 seconds on a busy runner, so a case
+that runs about 20 of them is already too long. Check the time in the `lab` job
+log of the pull request. When a case is over half, split it into one case per
+cause, each with its own host and all of its checks. Do not raise the limit.
+
+Every wait needs its own limit that fails with a message, such as `cliE2eUntil`.
+When a case passes its `timeout`, its `finally` does not run while a wait is
+still pending, so the child processes stay and the file runs until CI cancels
+the group. Lint rejects one form: a `while` loop whose only step awaits `delay`,
+`sleep`, `setTimeout` or `setImmediate`, with no clock and no signal.
+
 ## Layout
 
 Node finds test files by glob; there is no allowlist. Every case is a top-level
@@ -189,8 +202,8 @@ unavailable.
 `http-multiseller-acceptance.test.ts` runs the real buyer HTTP entry against two
 product seller processes. It covers concurrent execution and reuse after a buyer
 restart, the verified final charge and refund, queue expiry, HTTP disconnect, a
-shared-budget race, and an uncertain payment on one seller that blocks new
-requests and survives restart without replaying a prompt. Cancellation waits for
+shared-budget race, and an uncertain payment on one seller that blocks only that
+seller and survives restart without replaying a prompt. Cancellation waits for
 the server-side close; no case passes by timing out. Only numeric and status
 evidence leaves the scenarios. It is local composition evidence, not a
 live-chain, deployed-program, real-engine or power-loss acceptance.
@@ -242,6 +255,8 @@ public tokenizer artifacts without an engine. Set `GYBLOS_TEST_TOKENIZER_HOME`
 to an owned `/tmp/gyb-paid-chat-tokenizer-*` (or `/private/tmp/...`) home
 prepared with `prepareModelTokenizer`. The test re-checks both artifact hashes
 and refuses any other location. Without the variable it is skipped.
+`tests/lab/cli-e2e-channel-prepare.test.ts` serves the same files to the real
+commands when the variable is set, and a small word counter otherwise.
 
 ### Delegated channel renewal with OpenCode and fetch
 

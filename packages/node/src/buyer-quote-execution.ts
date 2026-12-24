@@ -16,10 +16,10 @@ import { markRequestWinner } from './request-timing';
 export interface BuyerQuoteWinner {
   nodeId: string;
   quote: SignedOfferV2;
+  listedPrices?: TokenPricesV2;
 }
 export interface BuyerQuoteDependencies<T> {
   enter(): () => void;
-  // Local-only, fail closed; unresolved signed payments block both modes, including after discard.
   unresolved(): Promise<boolean>;
   retry?(nodeId: string): boolean;
   // This trusted port verifies identity, signatures, correlation, freshness and buyer policy.
@@ -37,6 +37,16 @@ export interface BuyerQuoteDependencies<T> {
     signal: AbortSignal,
     progress: () => void,
   ): Promise<T | undefined>;
+}
+export function limitPrices({
+  quote,
+  listedPrices,
+}: {
+  quote: { offer: { prices: TokenPricesV2 } };
+  listedPrices?: TokenPricesV2;
+}): TokenPricesV2 {
+  const { prices } = quote.offer;
+  return isFreePrices(prices) ? prices : (listedPrices ?? prices);
 }
 export function isFreePrices(prices: TokenPricesV2): boolean {
   return (

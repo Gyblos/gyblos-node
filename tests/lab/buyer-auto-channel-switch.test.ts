@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { buyerChannel } from '../support/buyer-channel';
+import { HTTP_MULTI_METHODS } from '../support/http-multiseller-constants';
 import { httpMultisellerHost } from '../support/http-multiseller-host';
 import {
   httpMultiAnswer,
@@ -28,6 +29,7 @@ void test(
     const original = await buyerChannel(a.role.nodeId);
     assert.ok(original?.snapshot.channelId);
     listed = b.role.nodeId;
+    await a.call(HTTP_MULTI_METHODS.STOP);
     const delegated = await ask(64);
     assert.equal(delegated.status, 200, await delegated.clone().text());
     await delegated.arrayBuffer();

@@ -5,181 +5,59 @@ import test from 'node:test';
 
 const ROOT = resolve(import.meta.dirname, '../apps/explorer');
 
-void test('the activity metric selector keeps a dense multi-column grid at every viewport width', () => {
-  const source = readFileSync(
-    join(ROOT, 'components/overview-chart.tsx'),
-    'utf8',
-  );
-  const match = source.match(/className="([^"]*)"\s+role="group"/);
-  assert.ok(match, 'the metric selector group has no class list');
-  const classes = match[1]!.split(/\s+/);
-  assert.ok(
-    classes.includes('grid-cols-2'),
-    `small phones need two columns so the fixed-width baseline chip never overflows: ${match[1]}`,
-  );
-  assert.ok(
-    classes.includes('min-[420px]:grid-cols-3'),
-    `three columns only where the card interior fits the chip: ${match[1]}`,
-  );
-});
-
-void test('plain stat cards adapt to narrow containers without breaking the subgrid', () => {
-  const source = readFileSync(
-    join(ROOT, 'components/board/stat-card.tsx'),
-    'utf8',
-  );
-  const frame = source.match(/const frame =\s*\n?\s*'([^']*)'/);
-  assert.ok(frame, 'the plain card frame class string is missing');
-  assert.ok(
-    !frame[1]!.split(/\s+/).includes('@container'),
-    'a size container on the frame establishes an independent formatting context, which kills grid-rows-subgrid',
-  );
-  const row = source.match(/className="([^"]*flex items-center gap-2[^"]*)"/);
-  assert.ok(row, 'the plain card label row class list is missing');
-  assert.ok(
-    row[1]!.split(/\s+/).includes('@container'),
-    'the label row is not the narrow-container query context',
-  );
-  const tile = source.match(
-    /className="([^"]*bg-stat-card-icon-background[^"]*)"/,
-  );
-  assert.ok(tile, 'the icon tile class list is missing');
-  assert.ok(
-    tile[1]!.split(/\s+/).includes('@max-[7rem]:hidden'),
-    'the icon tile does not drop below 7rem containers',
-  );
-  const label = source.match(/cx\(\s*'min-w-0 flex-1([^']*)'/);
-  assert.ok(label, 'the plain card label composition is missing');
-  assert.ok(
-    label[1]!.includes('@max-[7rem]:text-caption-1-medium'),
-    'the label does not shrink below 7rem containers',
-  );
-});
+const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 
 void test('interactive controls share one coarse-pointer height', () => {
-  const styles = readFileSync(join(ROOT, 'components/board/styles.ts'), 'utf8');
-  const control = styles.match(/control:\s*\n?\s*'([^']*)'/);
-  assert.ok(control, 'the control surface class string is missing');
-  const classes = control[1]!.split(/\s+/);
-  assert.ok(
-    classes.includes('h-8'),
-    `every control is one coarse-pointer height, 32px: ${control[1]}`,
+  const styles = read('components/board/styles.ts');
+  assert.match(styles, /control:\s*'h-8 rounded-md /);
+  const buttons = read('components/board/button.tsx');
+  assert.match(buttons, /CONTROL_BUTTON =\s*'inline-flex h-8 /);
+  assert.match(buttons, /icon: 'inline-grid size-8 .*pointer-fine:size-6'/);
+  assert.match(buttons, /text: 'inline-flex h-8 .*pointer-fine:h-6'/);
+  const select = read('components/board/select.tsx');
+  assert.ok(select.includes("size === 'sm' && 'h-8 pointer-fine:h-7'"));
+  const segmented = read('components/board/segmented-control.tsx');
+  assert.match(segmented, /className="h-8 items-center /);
+  assert.ok(!/min-h-11|min-w-11/.test(segmented));
+  const track = read(
+    'boardui/components/base/segmented-control/segmented-control.tsx',
   );
   assert.ok(
-    !classes.includes('h-11'),
-    'the shared control surface must not keep primary-touch sizing',
+    /inset-0 overflow-hidden rounded-md/.test(track),
+    'the selection thumb stays inside a rounded layer matching the track',
   );
-  const select = readFileSync(
-    join(ROOT, 'components/board/select.tsx'),
-    'utf8',
+  const menu = read('boardui/components/base/dropdown/menu-styles.ts');
+  assert.ok(menu.includes('min-h-8 pointer-fine:min-h-0'));
+});
+
+void test('the selected option of a segmented control has the same gap on every side', () => {
+  const track = read(
+    'boardui/components/base/segmented-control/segmented-control.tsx',
   );
-  assert.ok(
-    /size === 'sm' && 'h-8/.test(select),
-    'small selects inherit the shared 32px coarse height',
+  assert.match(track, /SOLID_TRACK = 'bg-segmented-control-background p-0\.5'/);
+  const control = read('components/board/segmented-control.tsx');
+  assert.match(control, /className="h-8 items-center border border-edge"/);
+  const [, option] = /className="h-\[(\d+)px\] /.exec(control) ?? [];
+  const [box, border, gap] = [32, 1, 2];
+  assert.equal(Number(option), box - 2 * (border + gap));
+});
+
+void test('the options of a segmented control are words only', () => {
+  assert.doesNotMatch(read('components/board/segmented-control.tsx'), /icon/i);
+});
+
+void test('a strip of six figures gives each one half of a phone', () => {
+  assert.match(
+    read('components/board/figure-strip.tsx'),
+    /6: 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-6'/,
   );
-  assert.ok(
-    select.includes('pointer-fine:h-7'),
-    'small selects keep their compact 28px height on precise pointers',
-  );
-  const pagination = readFileSync(
-    join(ROOT, 'boardui/components/base/pagination/pagination.tsx'),
-    'utf8',
-  );
-  assert.ok(
-    !/(^|[^\w-])size-11/.test(pagination),
-    'pagination cells and steps must not use primary-touch sizing',
-  );
-  const buttons = readFileSync(
-    join(ROOT, 'components/board/button.tsx'),
-    'utf8',
-  );
-  const stepper = buttons.match(/stepper:\s*'([^']*)'/);
-  assert.ok(stepper, 'the stepper button class list is missing');
-  assert.ok(
-    !/size-11/.test(stepper[1]!),
-    'month steppers must not use primary-touch sizing',
-  );
-  const helpVariant = buttons.match(/help:\s*'([^']*)'/);
-  assert.ok(helpVariant, 'the help button class list is missing');
-  assert.ok(
-    !/size-11/.test(helpVariant[1]!),
-    'inspection triggers share the dense 32px coarse size',
-  );
-  const chart = readFileSync(
-    join(ROOT, 'components/overview-chart.tsx'),
-    'utf8',
-  );
-  assert.ok(
-    !/size-11/.test(chart),
-    'month chevrons must not use primary-touch sizing',
-  );
-  const help = readFileSync(join(ROOT, 'components/section-help.tsx'), 'utf8');
-  assert.ok(
-    !/size-11/.test(help),
-    'inspection triggers share the dense 32px coarse size',
-  );
-  const segmented = readFileSync(
-    join(ROOT, 'components/board/segmented-control.tsx'),
-    'utf8',
-  );
-  assert.ok(
-    !/min-h-11|min-w-11/.test(segmented),
-    'segmented options must not use primary-touch sizing',
-  );
-  const segmentedTrack = readFileSync(
-    join(
-      ROOT,
-      'boardui/components/base/segmented-control/segmented-control.tsx',
-    ),
-    'utf8',
-  );
-  assert.ok(
-    segmentedTrack.includes('p-0 pointer-fine:p-1'),
-    'the segmented track adds no extra padding on coarse pointers, so the ' +
-      'control outer box matches the 32px controls around it',
-  );
-  assert.ok(
-    /inset-0 overflow-hidden rounded-md/.test(segmentedTrack),
-    'the selection thumb must be clipped inside a rounded layer matching ' +
-      'the track curve, or an edge pill paints past the rounded track',
-  );
-  const header = readFileSync(join(ROOT, 'components/site-header.tsx'), 'utf8');
-  assert.ok(
-    !/min-h-9|size-9|min-h-11|size-11/.test(header),
-    'primary rows share the same 32px coarse height as every control',
-  );
-  const nav = readFileSync(join(ROOT, 'components/nav-links.tsx'), 'utf8');
-  assert.ok(
-    !/min-h-9|min-h-11/.test(nav),
-    'navigation rows share the same 32px coarse height as every control',
-  );
-  assert.ok(
-    nav.includes('AriaMenuTrigger') &&
-      nav.includes('AriaPopover') &&
-      nav.includes('AriaMenuItem'),
-    'the compact page menu is a floating popover, not an in-flow list',
-  );
-  assert.ok(
-    !nav.includes('sm:block') && !nav.includes('sm:hidden'),
-    'page links go inline only at md, where the whole bar fits one row',
-  );
-  assert.ok(
-    nav.includes('MENU_POPOVER_ORIGIN_END'),
-    'the right-aligned pages menu must grow from its top-right corner, ' +
-      'not the default top-left origin',
-  );
-  const menu = readFileSync(
-    join(ROOT, 'boardui/components/base/dropdown/menu-styles.ts'),
-    'utf8',
-  );
-  assert.ok(
-    menu.includes('min-h-8'),
-    'select option rows keep the 32px coarse height inside the popover',
-  );
-  assert.ok(
-    menu.includes('pointer-fine:min-h-0'),
-    'select option rows fall back to compact height on precise pointers',
-  );
+});
+
+void test('phones reach every page from a bottom tab bar with touch-size targets', () => {
+  const nav = read('components/site-nav.tsx');
+  assert.match(nav, /sticky bottom-0 [^"]*env\(safe-area-inset-bottom\)/);
+  assert.match(nav, /min-h-11/);
+  assert.ok(nav.includes('md:hidden') && nav.includes('max-md:hidden'));
 });
 
 void test('control density follows the pointer, never the window width', () => {
@@ -208,135 +86,25 @@ void test('control density follows the pointer, never the window width', () => {
 });
 
 void test('radii follow the surface-control-nested scale', () => {
-  const styles = readFileSync(join(ROOT, 'components/board/styles.ts'), 'utf8');
+  const styles = read('components/board/styles.ts');
+  assert.ok(styles.includes("panel: 'rounded-lg bg-panel'"));
+  for (const path of [
+    'boardui/components/base/segmented-control/segmented-control.tsx',
+    'boardui/components/base/dropdown/menu-styles.ts',
+    'components/board/button.tsx',
+  ]) {
+    const source = read(path);
+    const radii = source.match(/rounded-(\[[^\]]+\]|[a-z0-9]+)/g) ?? [];
+    assert.deepEqual(
+      radii.filter((radius) => !['rounded-md', 'rounded-sm'].includes(radius)),
+      [],
+      path,
+    );
+  }
   assert.ok(
-    styles.includes("card: 'rounded-lg bg-panel'"),
-    'card surfaces use the 8px surface radius',
-  );
-  assert.ok(
-    styles.includes("panel: 'rounded-lg bg-panel'"),
-    'panels separate by tone, not border, at the surface radius',
-  );
-  assert.ok(
-    styles.includes('rounded-md'),
-    'the control surface uses the 6px control radius',
-  );
-  const pagination = readFileSync(
-    join(ROOT, 'boardui/components/base/pagination/pagination.tsx'),
-    'utf8',
-  );
-  const radii = pagination.match(/rounded-(sm|lg|2lg|xl)/g) ?? [];
-  assert.deepEqual(
-    radii,
-    [],
-    `pagination keeps off-scale radii: ${radii.join(', ')}`,
-  );
-  const segmented = readFileSync(
-    join(
-      ROOT,
-      'boardui/components/base/segmented-control/segmented-control.tsx',
+    read('boardui/components/base/dropdown/menu-styles.ts').includes(
+      'rounded-sm',
     ),
-    'utf8',
-  );
-  assert.ok(
-    !segmented.includes('rounded-2lg') && !segmented.includes('rounded-lg'),
-    'the segmented control wrapper keeps an off-scale radius',
-  );
-  const menu = readFileSync(
-    join(ROOT, 'boardui/components/base/dropdown/menu-styles.ts'),
-    'utf8',
-  );
-  const menuRadii = menu.match(/rounded-(\[?[a-z0-9]+\]?)/g) ?? [];
-  assert.deepEqual(
-    menuRadii.filter(
-      (r) => !['rounded-md', 'rounded-sm', 'rounded-lg'].includes(r),
-    ),
-    [],
-    `select dropdown keeps off-scale radii: ${menuRadii.join(', ')}`,
-  );
-  assert.ok(
-    menu.includes('rounded-sm'),
     'menu items nested inside the popover use the nested radius',
-  );
-  const button = readFileSync(
-    join(ROOT, 'components/board/button.tsx'),
-    'utf8',
-  );
-  const stepper = button.match(/stepper:\s*'([^']*)'/);
-  assert.ok(stepper, 'the stepper button class list is missing');
-  assert.ok(
-    stepper[1]!.includes('rounded-md'),
-    'steppers do not use the control radius',
-  );
-  const help = readFileSync(join(ROOT, 'components/section-help.tsx'), 'utf8');
-  assert.ok(
-    help.includes('variant="help"'),
-    'the help button uses the shared help variant',
-  );
-  const helpVariant = button.match(/help:\s*'([^']*)'/);
-  assert.ok(helpVariant, 'the help button class list is missing');
-  assert.ok(
-    helpVariant[1]!.includes('rounded-md'),
-    'a standalone button never drops below the control radius',
-  );
-});
-
-void test('the selected stat card signals selection without a loud ring', () => {
-  const source = readFileSync(
-    join(ROOT, 'components/board/stat-card.tsx'),
-    'utf8',
-  );
-  const pressed = source.match(/selection\.pressed && '([^']*)'/);
-  assert.ok(pressed, 'the pressed-card class list is missing');
-  assert.ok(
-    pressed[1]!.includes('ring-signal/'),
-    `the selection ring stays the signal accent but softened: ${pressed[1]}`,
-  );
-  assert.ok(
-    !/ring-1 ring-inset ring-signal'/.test(source),
-    'the selection ring must not run at full intensity',
-  );
-});
-
-void test('the buyers card wrapper mirrors its stat card row spans', () => {
-  const card = readFileSync(
-    join(ROOT, 'components/board/stat-card.tsx'),
-    'utf8',
-  );
-  const buyers = readFileSync(join(ROOT, 'components/buyers-card.tsx'), 'utf8');
-  const wrapperSpans = [...buyers.matchAll(/row-span-(\d+)/g)].map(
-    (match) => match[1],
-  );
-  assert.ok(
-    wrapperSpans.length > 0 &&
-      wrapperSpans.every((span) => card.includes(`row-span-${span}`)),
-    'the buyers card wrapper must reserve only row spans its inner ' +
-      'stat card variant uses, or siblings fall off the grid row again',
-  );
-  assert.ok(
-    /variant === 'footer'\s*\?\s*'row-span-4'\s*:\s*'row-span-3'/.test(buyers),
-    'the footer variant keeps the four-row span while plain keeps three',
-  );
-});
-
-void test('delta badges scale up in card contexts', () => {
-  const pill = readFileSync(
-    join(ROOT, 'boardui/components/application/dashboard/stat-cards.tsx'),
-    'utf8',
-  );
-  assert.ok(
-    /size\?:\s*'sm'\s*\|\s*'md'/.test(pill) ||
-      /size:\s*'sm'\s*\|\s*'md'/.test(pill),
-    'DeltaPill has no size prop for card vs compact contexts',
-  );
-  const card = readFileSync(
-    join(ROOT, 'components/board/stat-card.tsx'),
-    'utf8',
-  );
-  assert.ok(
-    /<DeltaChip[^>]*size="md"/.test(card) ||
-      /<Pills[^>]*size/.test(card) ||
-      /size:\s*'md'/.test(card),
-    'stat card delta badges do not use the larger card size',
   );
 });

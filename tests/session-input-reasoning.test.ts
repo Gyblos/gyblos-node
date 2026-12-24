@@ -54,7 +54,7 @@ void test('declared metering may carry a non-off quote for an unpinned model', a
   const { quote, input } = await quoteAt(
     REASONING_LEVELS.HIGH,
     CONTROL_METERING_MODES.DECLARED,
-    MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+    MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
   );
   assert.equal(
     typeof recountSessionInput(quote, input, METER).inputTokens,
@@ -77,7 +77,7 @@ void test('metering mode matches pinned tokenizer support at the execution input
   const recountedUnpinned = await quoteAt(
     REASONING_LEVELS.OFF,
     CONTROL_METERING_MODES.RECOUNTED,
-    MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+    MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
   );
   assert.throws(
     () =>

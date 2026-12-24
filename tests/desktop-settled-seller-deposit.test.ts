@@ -245,7 +245,7 @@ void test('a settled seller with an uncertain row is refused a new deposit', asy
   );
 });
 
-void test('a settled seller is refused while another seller has a funding request pending', async (t) => {
+void test('a settled seller takes a new deposit while another seller has a payment in doubt, and that deposit still counts', async (t) => {
   const { fixture, manager } = await paidPool(t, null);
   await pay(t.signal, manager, fixture, 0);
   await pay(t.signal, manager, fixture, 1);
@@ -254,18 +254,18 @@ void test('a settled seller is refused while another seller has a funding reques
   await assertArchivedA(fixture);
   await manager.close();
   await markUncertain(fixture, fixture.b.terms.sellerNodeId);
-  assert.equal(
-    await poolAllowsSellerDeposit(
+  const allowed = (total?: string) =>
+    poolAllowsSellerDeposit(
       fixture.paths,
       fixture.a.terms.sellerNodeId,
-      undefined,
+      total,
       DEPOSIT,
-    ),
-    false,
-  );
+    );
+  assert.equal(await allowed(), true);
+  assert.equal(await allowed(DEPOSIT), false);
 });
 
-void test('without a spending cap the desktop precheck refuses a new deposit while another seller has a funding request pending', async (t) => {
+void test('without a spending cap the desktop precheck allows a new deposit while another seller has a payment in doubt', async (t) => {
   const { fixture, manager } = await paidPool(t, null);
   await pay(t.signal, manager, fixture, 0);
   await pay(t.signal, manager, fixture, 1);
@@ -297,13 +297,13 @@ void test('without a spending cap the desktop precheck refuses a new deposit whi
     inputAtomicPerMtok: '1',
     outputAtomicPerMtok: '2',
   };
-  assert.deepEqual(
+  assert.equal(
     await switchingCredit(
       { GYBLOS_HOME: join(fixture.a.root, 'multi') },
       policy,
       seller,
     ),
-    { poolLimited: true, poolRefusal: BUYER_POOL_REFUSAL.PENDING },
+    null,
   );
 });
 

@@ -31,7 +31,6 @@ void test('24h is the last 24 hours on the hour grid and includes the hour in pr
   assert.equal(slots.at(-1)?.day, '2026-11-28 03:00');
   assert.equal(slots.at(-1)?.note, 'so far');
   assert.ok(slots.some((slot) => slot.day === '2026-11-28 00:00'));
-  assert.equal(range.displayRange(1), 'last 24 hours');
 });
 
 void test('7d cuts at local midnights, with a partial first and last local day', () => {
@@ -74,26 +73,6 @@ void test('a zone off the hour grid cuts its days at the whole hour holding loca
   assert.equal(labels.at(-1), '2026-11-28');
 });
 
-void test('the previous window has the same length and ends where the range starts', () => {
-  const now = Date.parse('2026-11-28T06:10:00Z');
-  const window = range.rollingWindow(7, now, SANTIAGO);
-  const previous = range.previousWindow(window);
-  assert.equal(previous.end, window.start);
-  assert.equal(previous.end - previous.start, window.end - window.start);
-  assert.equal(
-    range.windowQuery(previous),
-    `?start=${previous.start}&end=${previous.end}`,
-  );
-  assert.match(
-    range.windowQuery(window),
-    new RegExp(
-      `^\\?start=${window.start}&end=${window.end}&cuts=\\d+(,\\d+)*$`,
-    ),
-  );
-  const all = range.rollingWindow('all', now, SANTIAGO);
-  assert.ok(range.windowQuery(all).startsWith('?range=all&start='));
-});
-
 void test('the collector accepts every window the explorer asks for', async () => {
   const now = Date.parse('2026-11-28T06:10:00Z');
   const ask = windowCollector(createCollectorD1(), now);
@@ -110,14 +89,6 @@ void test('the collector accepts every window the explorer asks for', async () =
       assert.equal(
         (await ask(`/v1/stats/models${range.windowQuery(window, false)}`))
           .status,
-        200,
-      );
-      assert.equal(
-        (
-          await ask(
-            `/v1/stats/network${range.windowQuery(range.previousWindow(window))}`,
-          )
-        ).status,
         200,
       );
     }

@@ -163,7 +163,10 @@ export async function readForward(run: ChainRun) {
   const { newest: known, newestSlot } = run.cursor;
   if (!known || run.cursor.gapUntil || run.rpc.remaining() <= 0) return 0;
   const page = await listPage(run, { until: known });
-  if (!page.length) return 0;
+  if (!page.length) {
+    await saveCursor(run, { ...run.cursor, readTo: run.now });
+    return 0;
+  }
   refuseOlder(page, newestSlot);
   const top = page[0]!;
   const counted = page.filter(withinFloor);
@@ -172,6 +175,7 @@ export async function readForward(run: ChainRun) {
       ...run.cursor,
       newest: top.signature,
       newestSlot: top.slot,
+      readTo: run.now,
     });
     return 0;
   }
@@ -183,6 +187,7 @@ export async function readForward(run: ChainRun) {
     gapUntilSlot: complete ? null : newestSlot,
     gapBefore: complete ? null : stored.at(-1)!.signature,
     gapFull: !complete && fullyCoveredFullPage(page, stored),
+    readTo: complete ? run.now : run.cursor.readTo,
   }));
 }
 
@@ -215,6 +220,7 @@ async function backfillPage(run: ChainRun) {
   const start = {
     newest: run.cursor.newest ?? top?.signature ?? null,
     newestSlot: run.cursor.newest ? run.cursor.newestSlot : (top?.slot ?? null),
+    readTo: run.cursor.newest ? run.cursor.readTo : run.now,
   };
   if (!page.length) {
     await saveCursor(run, { ...run.cursor, ...start, backfillDone: true });

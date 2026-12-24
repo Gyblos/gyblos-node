@@ -1,20 +1,29 @@
 import { appendFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
+import { basename } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { Connection } from '@number0/iroh';
 
-import { PORTS, SELLER_READINESS } from '@gyblos/config';
+import { BUYER_CHANNEL_OBSERVATION } from '@gyblos/buyer/constants';
+import { BUYER_SELECTION_REFRESH } from '@gyblos/buyer/selection-refresh-constants';
+import { PORTS, SELLER_DISCOVERY, SELLER_READINESS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
 import { trustAcceptanceIssuer } from '@gyblos/lab-harness/acceptance/buyer-session';
-import { SELLER_PUBLIC_RECORDS } from '@gyblos/node/constants';
+import { VERIFY_GITHUB } from '@gyblos/node-app/constants';
+import {
+  SELLER_PUBLIC_RECORDS,
+  TOKENIZER_ORIGIN,
+} from '@gyblos/node/constants';
 import { isMain } from '@gyblos/runtime';
 import { currentRequestTimer } from '@gyblos/runtime/request-timing';
 
 import { cliE2eNow } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
 import { chainReadMethods } from './cli-e2e-latency';
+import { installCliE2eTokenizer } from './cli-e2e-tokenizer';
+import { sampleEventLoop } from './concurrency-load/loop-sampler';
 
 const LOOPBACK_HOSTS: readonly string[] = ['127.0.0.1', 'localhost', '[::1]'];
 
@@ -39,6 +48,8 @@ export function installCliE2eHooks() {
   const issuer = process.env[CLI_E2E_ENV.issuer];
   if (issuer) trustAcceptanceIssuer(issuer);
   const shim = new URL('./cli-e2e-endpoint.ts', import.meta.url).href;
+  const refusals = new URL('./cli-e2e-refused-methods.ts', import.meta.url)
+    .href;
   registerHooks({
     resolve(specifier, context, next) {
       if (
@@ -46,9 +57,16 @@ export function installCliE2eHooks() {
         context.parentURL !== shim
       )
         return { url: shim, shortCircuit: true };
+      if (
+        process.env[CLI_E2E_ENV.refusedMethod] &&
+        specifier === './seller-session-directory' &&
+        context.parentURL !== refusals
+      )
+        return { url: refusals, shortCircuit: true };
       return next(specifier, context);
     },
   });
+  const tokenizer = installCliE2eTokenizer();
   const original = globalThis.fetch;
   const readLog = process.env[CLI_E2E_ENV.readLog];
   const chainReadMs = Number(process.env[CLI_E2E_ENV.chainReadMs] ?? 0);
@@ -56,9 +74,17 @@ export function installCliE2eHooks() {
     const buyerAuth = process.env[CLI_E2E_ENV.buyerAuth];
     if (buyerAuth && requestUrl(input).origin === BUYER_AUTH_ORIGIN)
       return original(new URL(requestUrl(input).pathname, buyerAuth), init);
+    const gists = process.env[CLI_E2E_ENV.gists];
+    if (gists && requestUrl(input).origin === VERIFY_GITHUB.gistRawOrigin)
+      return original(new URL(requestUrl(input).pathname, gists), init);
+    if (tokenizer && requestUrl(input).origin === TOKENIZER_ORIGIN)
+      return original(
+        new URL(basename(requestUrl(input).pathname), tokenizer.url),
+        init,
+      );
     if (!LOOPBACK_HOSTS.includes(requestUrl(input).hostname)) {
       process.stderr.write(CLI_E2E.externalBlocked + '\n');
-      throw new Error('External fetch forbidden in the CLI E2E.');
+      throw new TypeError('External fetch forbidden in the CLI E2E.');
     }
     const methods =
       requestUrl(input).origin === process.env.GYBLOS_RPC_URL
@@ -96,6 +122,21 @@ export function installCliE2eHooks() {
       value: Number(catalogMs),
       enumerable: true,
     });
+  const publishTickMs = process.env[CLI_E2E_ENV.publishTickMs];
+  if (publishTickMs)
+    Object.defineProperty(SELLER_DISCOVERY, 'tickMs', {
+      value: Number(publishTickMs),
+      enumerable: true,
+    });
+  const channelWindow = process.env[CLI_E2E_ENV.channelWindow];
+  if (channelWindow)
+    Object.assign(BUYER_CHANNEL_OBSERVATION, JSON.parse(channelWindow));
+  const selectionRefreshMs = process.env[CLI_E2E_ENV.selectionRefreshMs];
+  if (selectionRefreshMs)
+    Object.defineProperty(BUYER_SELECTION_REFRESH, 'intervalMs', {
+      value: Number(selectionRefreshMs),
+      enumerable: true,
+    });
   const expiredCheckMs = process.env[CLI_E2E_ENV.expiredCheckMs];
   if (expiredCheckMs)
     Object.defineProperty(BATCH_SESSION_DEFAULTS, 'expiredCheckMs', {
@@ -108,6 +149,9 @@ export function installCliE2eHooks() {
       value: Number(readinessTickMs),
       enumerable: true,
     });
+  const loopFile = process.env[CLI_E2E_ENV.loopFile];
+  if (loopFile)
+    sampleEventLoop(loopFile, Number(process.env[CLI_E2E_ENV.loopMs]));
   if (process.env[CLI_E2E_ENV.terminal] === '1')
     Object.defineProperty(process.stdin, 'isTTY', { value: true });
   if (process.env[CLI_E2E_ENV.stderrTerminal] === '1')

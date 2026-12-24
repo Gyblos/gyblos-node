@@ -23,7 +23,7 @@ void test('declared preflight never loads the tokenizer; recounted preflight sti
   const declared = await fixture.quote(1, {
     meteringMode: CONTROL_METERING_MODES.DECLARED,
     selection: {
-      modelId: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+      modelId: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
       variant: null,
       quantization: null,
     },

@@ -50,6 +50,7 @@ export interface ControlSellerTrust {
   relayAllowed: (origin: string) => boolean;
   now?: () => number;
   promoCode?: string;
+  onPromo?: (accepted: boolean) => void;
 }
 export async function scopedPromoCode(
   code: string | undefined,
@@ -66,8 +67,17 @@ export async function scopedPromoCode(
 }
 // A refusal the seller itself sent, as opposed to one this buyer raised while checking its answer.
 export class SellerRefusal extends ControlError {}
+class RenewedSellerCatalog extends ControlError {}
 export function staleSellerCatalog(error: unknown) {
-  return error instanceof SellerRefusal && error.code === CONTROL_CODES.STALE;
+  return (
+    error instanceof RenewedSellerCatalog ||
+    (error instanceof SellerRefusal && error.code === CONTROL_CODES.STALE)
+  );
+}
+function renewedSellerCatalog(error: unknown): never {
+  if (error instanceof ControlError && error.code === CONTROL_CODES.STALE)
+    throw new RenewedSellerCatalog(error.code);
+  throw error;
 }
 function requestId() {
   return randomBytes(CONTROL_LIMITS.requestIdBytes).toString('hex');
@@ -195,7 +205,7 @@ class BuyerControlClient {
       ...this.trust,
       now: this.now(),
       catalog: current.record,
-    });
+    }).catch(renewedSellerCatalog);
     if (
       record.kind !== PUBLIC_RECORD_KINDS.PRESENCE ||
       record.sequence <= this.presenceSequence
@@ -231,11 +241,13 @@ class BuyerControlClient {
       });
     const query = await build(scoped);
     try {
-      return await this.accept(
+      const offer = await this.accept(
         await this.exchange(query, signal),
         query,
         current,
       );
+      if (scoped !== undefined) this.trust.onPromo?.(true);
+      return offer;
     } catch (error) {
       if (
         scoped !== undefined &&
@@ -245,7 +257,13 @@ class BuyerControlClient {
           error.code === CONTROL_CODES.INVALID)
       ) {
         const plain = await build();
-        return this.accept(await this.exchange(plain, signal), plain, current);
+        const offer = await this.accept(
+          await this.exchange(plain, signal),
+          plain,
+          current,
+        );
+        this.trust.onPromo?.(false);
+        return offer;
       }
       throw error;
     }
@@ -323,6 +341,7 @@ export async function connectFreeControl(
     buyerAccessToken?: AccessSource;
     relayOnly: boolean;
     promoCode?: string;
+    onPromo?: (nodeId: string, accepted: boolean) => void;
   },
   now: () => number,
 ) {
@@ -339,6 +358,7 @@ export async function connectFreeControl(
       ...(options.promoCode === undefined
         ? {}
         : { promoCode: options.promoCode }),
+      onPromo: (accepted) => options.onPromo?.(seller.nodeId, accepted),
     },
     options.relayOnly,
   );

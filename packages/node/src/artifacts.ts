@@ -97,6 +97,10 @@ export async function modelTokenizer(
   );
 }
 
+const downloadFailed = (cause: unknown): never => {
+  throw new NodeError(NODE_ERROR_CODES.TOKENIZER_DOWNLOAD_FAILED, { cause });
+};
+
 // Count actual decoded bytes so absent or misleading response headers cannot bypass the cap.
 async function boundedArtifactBody(response: Response) {
   if (!response.ok || !response.body)
@@ -106,7 +110,7 @@ async function boundedArtifactBody(response: Response) {
   let size = 0;
   try {
     while (true) {
-      const { done, value } = await reader.read();
+      const { done, value } = await reader.read().catch(downloadFailed);
       if (done) break;
       size += value.byteLength;
       if (size > TOKENIZER_DOWNLOAD_MAX_BYTES) {
@@ -138,7 +142,7 @@ export async function prepareModelTokenizer(
       {
         signal: AbortSignal.timeout(TOKENIZER_DOWNLOAD_TIMEOUT_MS),
       },
-    );
+    ).catch(downloadFailed);
     bodies.set(name, await boundedArtifactBody(response));
   }
   const tokenizer = bodies.get('tokenizer');

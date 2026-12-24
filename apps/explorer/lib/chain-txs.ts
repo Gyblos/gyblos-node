@@ -2,6 +2,8 @@ import {
   chainTxsUrl,
   parseChainTxs,
   type ChainTxPage,
+  type TxFilters,
+  type TxRead,
 } from './chain-txs-shape';
 import { type ExplorerNetwork } from './config';
 import { CHAIN_TXS, PAGING } from './constants';
@@ -10,16 +12,14 @@ import { queryHref, txPager, type ExplorerQuery } from './paging';
 import { num, record, SourceShapeError } from './validate';
 
 export async function getChainTxs(
-  before: string | null,
-  recipient: string | null,
-  limit: number,
+  read: TxRead,
   network: ExplorerNetwork,
 ): Promise<ChainTxPage> {
   try {
     return {
       ...parseChainTxs(
         await fetchJson(
-          chainTxsUrl(network.collectorUrl, before, recipient, limit),
+          chainTxsUrl(network.collectorUrl, read),
           'collector chain transactions',
         ),
       ),
@@ -55,18 +55,17 @@ function cursorPager(query: ExplorerQuery, batch: ChainTxPage) {
     hrefs,
     previousLabel: 'Newest',
     nextLabel: 'Older',
-    showPages: !batch.next && !query.before,
   };
 }
 
 export async function getTransactionTable(
   query: ExplorerQuery,
-  recipient: string | null,
+  filters: TxFilters,
   network: ExplorerNetwork,
 ) {
   const requested = query.pages.transactions ?? 1;
   if (!query.before) {
-    const url = new URL(chainTxsUrl(network.collectorUrl, null, recipient));
+    const url = new URL(chainTxsUrl(network.collectorUrl, filters));
     url.searchParams.set(CHAIN_TXS.pageParam, String(requested));
     try {
       const raw = await fetchJson(url.href, 'collector operation page');
@@ -95,24 +94,22 @@ export async function getTransactionTable(
         first: start + 1,
         last: start + batch.transactions.length,
       };
-      return { ...batch, error: null, pager: txPager(query, page) };
+      return { ...batch, error: null, total, pager: txPager(query, page) };
     } catch {
-      return getCursorTable(query, recipient, network);
+      return getCursorTable(query, filters, network);
     }
   }
-  return getCursorTable(query, recipient, network);
+  return getCursorTable(query, filters, network);
 }
 
 async function getCursorTable(
   query: ExplorerQuery,
-  recipient: string | null,
+  filters: TxFilters,
   network: ExplorerNetwork,
 ) {
   const batch = await getChainTxs(
-    query.before,
-    recipient,
-    CHAIN_TXS.pageRows,
+    { ...filters, before: query.before },
     network,
   );
-  return { ...batch, pager: cursorPager(query, batch) };
+  return { ...batch, total: null, pager: cursorPager(query, batch) };
 }

@@ -69,7 +69,7 @@ void test('a USDC API key reserves before spending and retains its lifetime cap 
   await free.complete('0', BUYER_KEY_CHARGE.SETTLED);
   await restored.close();
 });
-void test('unknown paid reservations survive a restart and cannot be bypassed by creating another key', async () => {
+void test('unknown paid reservations survive a restart and stay with their key when another one is created', async () => {
   const files = storage();
   const keys = await createBuyerApiKeys({ files, scope });
   const first = await keys.create('Synthetic', '100');
@@ -77,11 +77,15 @@ void test('unknown paid reservations survive a restart and cannot be bypassed by
   await keys.close();
   const restored = await createBuyerApiKeys({ files, scope });
   assert.equal((await restored.snapshot()).blocked, true);
+  const second = await restored.create('Another tool', '100');
   await assert.rejects(
-    restored.create('Replacement', '100'),
+    restored.operation(second.id).reserve(quote('1')),
     /BUYER_KEY_NEEDS_REVIEW/,
   );
-  assert.throws(() => restored.operation(first.id), /BUYER_KEY_NEEDS_REVIEW/);
+  await assert.rejects(
+    restored.operation(first.id).reserve(quote('1')),
+    /BUYER_KEY_NEEDS_REVIEW/,
+  );
   await restored.revoke(first.id);
   assert.equal(restored.authenticate(first.secret), undefined);
   assert.equal((await restored.snapshot()).keys[0]?.reservedAtomic, '100');

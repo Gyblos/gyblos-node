@@ -54,8 +54,8 @@ export async function buyerSessionPoolChain(
     }),
     now: Date.now,
     fund: poolWalletFunding(
-      async (terms, signal) =>
-        (await open(paths.legacy)).availableBalance?.(terms, signal) ?? null,
+      async (...read) =>
+        (await open(paths.legacy)).availableBalance?.(...read) ?? null,
     ),
     backend: open,
   });
@@ -77,5 +77,6 @@ export function buyerExpiredWithdraw(
       rpcUrl: role.rpcUrl,
       policy: { network: chainForMint(role.mint).caip2, mint: role.mint },
       signal,
+      waitForFinal: false,
     });
 }

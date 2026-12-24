@@ -3,11 +3,12 @@ import { test } from 'node:test';
 
 import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { cliE2eSendGate } from '../support/cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
-import { discoveredCatalog } from '../support/cli-e2e-discovery';
+import { observeRenewedCatalog } from '../support/cli-e2e-discovery';
 import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
@@ -15,7 +16,6 @@ import {
   type CliE2eHost,
 } from '../support/cli-e2e-host';
 import { cliE2eListed } from '../support/cli-e2e-listed';
-import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const SMALL_DEPOSIT = 10_000n;
@@ -101,19 +101,16 @@ void test(
       await cliE2eListed(host, first);
       const sent = host.chain.sent().length;
 
+      buyer.env[CLI_E2E_ENV.selectionRefreshMs] = String(CLI_E2E.hostMs);
       await buyer.start(['--seller', first.role.nodeId]);
       const gate = cliE2eSendGate();
       host.chain.beforeSend(gate.hook);
       const renewing = buyer.ask('synthetic question after exhaustion');
-      await gate.arrived;
-      const quoted = await discoveredCatalog(buyer, first.role.nodeId);
-      await cliE2eUntil(
-        async () =>
-          (await discoveredCatalog(buyer, first.role.nodeId)) !== quoted ||
-          undefined,
-        () => buyer.current().finished()?.stderr,
-        'the seller catalog renewed during the replacement',
-      );
+      await Promise.race([
+        gate.arrived,
+        renewing.then((reply) => assert.fail(JSON.stringify(reply))),
+      ]);
+      await observeRenewedCatalog(host, buyer, first);
       gate.release();
       const renewed = await renewing;
       assert.equal(renewed.execution, 'paid', JSON.stringify(renewed));
@@ -137,6 +134,47 @@ void test(
       assert.equal(reused.payment?.continuation, undefined);
       assert.equal(host.chain.sent().length, sent + 2);
       assert.equal((await channelOf(buyer, second)).channelId, kept.channelId);
+      assert.deepEqual(host.chain.errors(), []);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'a question that cannot wait for the close of its spent channel says that it was not sent, and the next one is answered',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CASE_MS },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const seller = await host.seller(
+        CLI_E2E_OFFERS.PAID,
+        CLI_E2E_PRICES.HIGH,
+      );
+      const buyer = await host.buyer(
+        [seller],
+        smallChannels({ renewalBudgetAtomic: RENEWAL_BUDGET }),
+      );
+      await exhaust(buyer, seller);
+      const generations = seller.generations();
+      const sent = host.chain.sent().length;
+      const gate = cliE2eSendGate();
+      host.chain.beforeSend(gate.hook);
+      const refused = await buyer.ask('synthetic question after exhaustion');
+      assert.deepEqual(refused, {
+        status: 504,
+        error: PAID_EXECUTION_CODES.TIMEOUT,
+        neverSent: true,
+      });
+      assert.equal(seller.generations(), generations);
+      assert.equal(host.chain.sent().length, sent);
+      gate.release();
+      const next = await buyer.ask('synthetic question after the close');
+      assert.equal(next.execution, 'paid', JSON.stringify(next));
+      assert.equal(next.payment?.cumulativeAtomic, String(CHARGE));
+      assert.equal(seller.generations(), generations + 1);
+      assert.equal(host.chain.sent().length, sent + 2);
       assert.deepEqual(host.chain.errors(), []);
       assert.equal(host.externalBlocked(), false);
     } finally {

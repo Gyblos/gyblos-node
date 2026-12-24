@@ -12,9 +12,12 @@ import {
   RECEIPT_CHANNEL,
 } from '@gyblos/protocol/constants';
 import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
+import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import type { BindEndpointOptions } from '@gyblos/transport-iroh/endpoint';
 
 import { CLI_E2E_ENV } from './cli-e2e-constants';
+import { cutControlFromFile } from './cli-e2e-control-cuts';
+import { dialThroughLocalRelay } from './cli-e2e-relay';
 
 export {
   assertConfiguredRelay,
@@ -42,7 +45,7 @@ export async function bindEndpoint(
       ...(options.control ? [CONTROL_ALPN] : []),
       ...(options.receipts ? [RECEIPT_CHANNEL.alpn] : []),
       ...(options.freeExecution ? [FREE_EXECUTION.alpn, FREE_STREAM.alpn] : []),
-      ...(options.batchSessions ? [BATCH_CHANNEL.alpn] : []),
+      ...(options.batchSessions ? [BATCH_CHANNEL.alpn, SESSION_STOP.alpn] : []),
       ...(options.batchSessions && options.batchBlocks
         ? [SESSION_BLOCKS.alpn]
         : []),
@@ -62,6 +65,8 @@ export async function bindEndpoint(
     throw new Error('CLI E2E endpoint must bind loopback only.');
   }
   endpoint.online = async () => {};
+  dialThroughLocalRelay(endpoint);
+  if (options.control) cutControlFromFile(endpoint);
   const file = process.env[CLI_E2E_ENV.addresses];
   if (options.control && file)
     await appendFile(

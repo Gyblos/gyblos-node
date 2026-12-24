@@ -74,6 +74,7 @@ export const BUYER_MODELS = {
 } as const;
 export const CATALOG_ROUTES = {
   refreshMs: NETWORK_CATALOG.REFRESH_MS,
+  rereadMs: 10_000,
   retryMs: 5_000,
   readMs: 30_000,
 } as const;
@@ -125,11 +126,13 @@ export const BUYER_SELECTION = {
 export const BUYER_DISCOVERY = {
   stateFile: 'discovery-state-v2.json',
   lockFile: 'discovery-state-v2.lock',
-  lockStaleMs: 30_000,
   schemaVersion: 1,
   maxPages: 8,
   wrapStart: { radix: 16, digits: 8, nodeIdDigits: 64 },
   pageSize: 200,
+  rereadPageSize: 199,
+  rereadTimeoutMs: 3000,
+  renewalWaitMs: 1000,
   timeoutMs: 10000,
   maxStateBytes: 1048576,
   maxStateRows: 1024,
@@ -164,6 +167,8 @@ export const BUYER_OPENING_RECONCILE = {
 export const BUYER_CHANNEL_OBSERVATION = {
   backgroundMs: BATCH_SESSION_DEFAULTS.pollMs,
   staleMs: 60_000,
+  refreshMs: 40_000,
+  idleMs: 480_000,
 } as const;
 
 export type ErrorDiagnosticCode =
@@ -254,7 +259,8 @@ export const PAID_WITHDRAW_CODES = {
   },
 } as const;
 export const BUYER_SETTINGS_MESSAGES = {
-  INIT_REQUIRED: 'Run `gyblos buyer init` first.',
+  INIT_REQUIRED:
+    'No buyer settings found in this home. Run `gyblos buyer init` first. It keeps a wallet and payment records that are already here.',
   MISSING: 'Missing buyer settings.',
 } as const;
 export const BUYER_BALANCE_CODES = {
@@ -386,7 +392,6 @@ export const BUYER_LISTING_DIAGNOSTICS = {
     RELEASE_FAILED: 'BUYER_LISTING_LOCK_RELEASE_FAILED',
   },
 } as const;
-
 export const PROFILE_DIAGNOSTICS = {
   component: 'buyer',
   operation: 'profile',

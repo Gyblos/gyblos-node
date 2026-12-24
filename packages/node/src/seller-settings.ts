@@ -229,7 +229,7 @@ function resolveSeller(
     },
     publication,
     // File only: [limits] has no environment variables or flags.
-    limits: sellerLimits(file?.limits),
+    limits: sellerLimits(file?.limits, settings.offers.length),
   };
   return {
     base,
