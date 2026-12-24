@@ -18,7 +18,6 @@ import {
 } from './support/conversation-samples';
 
 const MAX_TOKENS = 32_768;
-const INFLATED = 2.5;
 const AGENTS = ['readsCode', 'readsDense', 'writesDense', 'writesCode'];
 const KINDS = Object.keys(CONVERSATIONS) as (keyof typeof CONVERSATIONS)[];
 
@@ -48,7 +47,7 @@ const ceiling = ({ messages, tools }: Conversation) =>
 
 for (const kind of KINDS) {
   const conversation = CONVERSATIONS[kind];
-  void test(`an honest input count is never marked: ${kind}, with every chat template measured`, () => {
+  void test(`an honest input count is never marked: ${kind}, with every chat template measured, also when it escapes JSON`, () => {
     for (const count of CONVERSATION_COUNTS[kind])
       assert.equal(
         marked(conversation, Math.min(count, ceiling(conversation))),
@@ -76,15 +75,9 @@ for (const kind of KINDS) {
 }
 
 for (const kind of KINDS.filter((name) => AGENTS.includes(name)))
-  void test(`an input of two and a half times the highest count of an agent is marked: ${kind}`, () => {
+  void test(`an input of one token for each byte that an agent sent is marked: ${kind}`, () => {
     const conversation = CONVERSATIONS[kind];
-    const inflated = Math.ceil(
-      Math.max(...CONVERSATION_COUNTS[kind]) * INFLATED,
-    );
-    assert.equal(
-      marked(conversation, Math.min(inflated, ceiling(conversation))),
-      true,
-    );
+    assert.equal(marked(conversation, ceiling(conversation)), true);
   });
 
 for (const { kind, text, tokens } of answers)

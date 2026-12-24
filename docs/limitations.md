@@ -166,13 +166,14 @@ For seller fees and channel closure, see
   the text that was sent: the most tokens the conversation and its tools can
   credibly hold, plus a margin for the chat template. The Gyblos seller cuts its
   own declared input to the lower of both, so an honest seller whose provider
-  adds more than that is billed at the limit. Declared input above it, or
-  declared output above the most tokens the answer can credibly hold (counted by
-  kind of text, [ADR 0061](adr/0061-count-tokens-by-kind-of-text.md), plus 64
-  tokens per answer and per tool call) is still paid, up to the answer's byte
-  bound (the UTF-8 bytes of its text and tool calls, plus 64 tokens for the
-  answer and for each tool call), the request's `maxTokens` and `maxAtomic`, and
-  the buyer then prefers another seller, unless the person picked that one or
+  adds more than that is billed at the limit. Declared input above it is still
+  paid, up to the byte ceiling. Declared output above the most tokens the answer
+  can credibly hold (counted by kind of text,
+  [ADR 0061](adr/0061-count-tokens-by-kind-of-text.md), plus 64 tokens per
+  answer and per tool call) is still paid, up to the answer's byte bound (the
+  UTF-8 bytes of its text and tool calls, plus 64 tokens for the answer and for
+  each tool call), the request's `maxTokens` and `maxAtomic`. In both cases the
+  buyer then prefers another seller, unless the person picked that one or
   `on_busy` is not `reroute`. The third such answer in 24 hours stops the seller
   for paid requests for an hour, and each one after that, while three remain
   within 24 hours, for another hour

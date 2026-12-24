@@ -159,6 +159,11 @@ const {
   arabic,
   thai,
 } = TOKEN_SAMPLES;
+const HTML = Array.from(
+  { length: 60 },
+  (_, row) =>
+    `<tr class="row"><td>${row}</td><td><a href="/item/${row}?a=1&b=2">Item ${row}</a></td></tr>`,
+).join('\n');
 const DENSE = [csv, svg, hex, base64, uuids, numbers, symbols];
 const LANGUAGES = [
   spanish,
@@ -188,6 +193,12 @@ export const CONVERSATIONS = {
   readsLanguages: agent(reads([...LANGUAGES, emoji]), 3),
   writesDense: agent(writes([csv, svg, json, base64]), 1),
   writesCode: agent(writes([code, code, code]), 1),
+  writesHtml: agent(writes([HTML]), 1),
+  readsLongLanguages: agent(
+    reads(Array.from({ length: 6 }, () => LANGUAGES).flat()),
+    1,
+  ),
+  writesChinese: agent(writes(Array.from({ length: 12 }, () => chinese)), 1),
   emptySteps: agent(
     Array.from({ length: 80 }, () => ({ name: 'list', input: {}, output: '' })),
     4,
