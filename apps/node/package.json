@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./cli": "./src/cli.ts",
+    "./cli-ux": "./src/cli-ux.ts",
     "./init-file": "./src/init-file.ts",
     "./cli-service": "./src/cli-service.ts",
     "./cli-status": "./src/cli-status.ts",
@@ -44,6 +45,7 @@
     "@gyblos/node": "workspace:*",
     "@gyblos/protocol": "workspace:*",
     "@gyblos/runtime": "workspace:*",
-    "@gyblos/transport-iroh": "workspace:*"
+    "@gyblos/transport-iroh": "workspace:*",
+    "chalk": "6.0.1"
   }
 }
