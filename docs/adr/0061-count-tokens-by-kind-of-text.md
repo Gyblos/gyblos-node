@@ -34,8 +34,8 @@ longer, because one of those tokenizers composes the text first.
 ## Consequences
 
 - In 7,380 counts over 1,230 files of this repository, none passes `credible`.
-  Twice one token per four bytes falls short in 298 of them. None passes it in
-  country names, language names and dates written in 89 languages either.
+  Twice one token per four bytes falls short in 298 of them. None passes it
+  either in names, dates and amounts of money written in about 100 languages.
 - In the median TypeScript, Markdown and JSON file, `credible` is 1.5 to 1.7
   times the highest count. In numbers, SVG, hexadecimal and base64 it is 1.0 to
   1.3 times.

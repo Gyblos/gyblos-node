@@ -80,6 +80,17 @@ void test('the bounds of each sample keep their values', () => {
     assert.deepEqual(textTokenBounds(text), { credible, ceiling }, name);
 });
 
+void test('a long run of marks is counted in time that grows with its size', () => {
+  const marks = (size: number) => `a${'\u0301\u0316'.repeat(size)}`;
+  const timed = (text: string) => {
+    const started = performance.now();
+    textTokenBounds(text);
+    return performance.now() - started;
+  };
+  timed(marks(4096));
+  assert.ok(timed(marks(64 * 1024)) < 1500);
+});
+
 void test('an empty text holds no tokens', () => {
   assert.deepEqual(textTokenBounds(''), { credible: 0, ceiling: 0 });
 });

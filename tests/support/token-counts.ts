@@ -26,7 +26,7 @@ export const TOKEN_COUNTS: Record<
   japanese: { counts: [40, 42, 48, 46, 45, 42], credible: 82, ceiling: 119 },
   korean: { counts: [34, 37, 28, 32, 33, 50], credible: 69, ceiling: 149 },
   arabic: { counts: [43, 39, 31, 34, 39, 44], credible: 111, ceiling: 201 },
-  hebrew: { counts: [33, 40, 39, 34, 88, 88], credible: 115, ceiling: 161 },
+  hebrew: { counts: [33, 40, 39, 34, 88, 88], credible: 122, ceiling: 161 },
   greek: { counts: [117, 63, 52, 54, 53, 57], credible: 162, ceiling: 252 },
   thai: { counts: [51, 34, 54, 38, 49, 100], credible: 129, ceiling: 317 },
   bengali: { counts: [133, 49, 51, 38, 152, 154], credible: 190, ceiling: 329 },
@@ -99,6 +99,41 @@ export const TOKEN_COUNTS: Record<
     credible: 3036,
     ceiling: 3036,
   },
+  arabicDigits: {
+    counts: [5353, 4167, 3036, 3017, 3470, 5158],
+    credible: 5353,
+    ceiling: 5353,
+  },
+  persianDigits: {
+    counts: [5353, 2730, 3036, 2780, 2584, 3028],
+    credible: 5353,
+    ceiling: 5353,
+  },
+  hindiDigits: {
+    counts: [5353, 2987, 3036, 2688, 2987, 5353],
+    credible: 5353,
+    ceiling: 7670,
+  },
+  bengaliDigits: {
+    counts: [5353, 2855, 3036, 2662, 5353, 5353],
+    credible: 5353,
+    ceiling: 7670,
+  },
+  tamilDigits: {
+    counts: [5353, 5353, 5353, 5353, 5353, 5353],
+    credible: 5353,
+    ceiling: 7670,
+  },
+  thaiDigits: {
+    counts: [5353, 3918, 5158, 4741, 4319, 5353],
+    credible: 5353,
+    ceiling: 7670,
+  },
+  pointedHebrew: {
+    counts: [72, 42, 59, 48, 77, 77],
+    credible: 80,
+    ceiling: 108,
+  },
   emoji: {
     counts: [192, 192, 276, 180, 240, 240],
     credible: 420,
@@ -167,7 +202,7 @@ export const TOKEN_COUNTS: Record<
   },
   composedHebrew: {
     counts: [200, 80, 120, 80, 100, 120],
-    credible: 162,
+    credible: 174,
     ceiling: 240,
   },
   blanks: {
