@@ -33,16 +33,17 @@ longer, because one of those tokenizers composes the text first.
 
 ## Consequences
 
-- In 7,380 counts over 1,230 files of this repository, none passes `credible`.
-  Twice one token per four bytes falls short in 298 of them. None passes it in
-  country names, language names and dates written in 89 languages either.
+- In 7,200 counts, the first 20,000 characters of 1,200 files of this repository
+  with six tokenizers, none passes `credible`. Twice one token per four bytes
+  falls short in 117 of them. None passes it either in names, dates and amounts
+  of money written in about 100 languages.
 - On average in TypeScript, Markdown and JSON files, `credible` is 1.6 to 1.9
-  times the middle count. In numbers, SVG, hexadecimal and base64 it is 1.0 to
-  1.3 times.
+  times the middle count. In tables of numbers, SVG, hexadecimal and base64 it
+  is 1.2 to 1.6 times the middle count, and 1.0 to 1.3 times the highest.
 - A model stuck in a loop can hold up to 2.4 times the usual tokens
   ("maybemaybe"). A piece of up to 32 characters repeated three times or more
-  counts at the ceiling, also inside `credible`, and the rest of the text does
-  not.
+  counts at the ceiling, also inside `credible`, when the whole loop has 16
+  characters or more. The rest of the text does not.
 - Different words joined without spaces, such as lowercase hashtags, count 1.25
   tokens for each piece of the word.
 - `ceiling` is 2 to 3 times the highest count in most code and prose. The search

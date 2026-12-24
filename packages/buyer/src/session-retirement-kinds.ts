@@ -2,6 +2,7 @@ import {
   fallbackPriceCeilings,
   parseBuyerRoutingPolicy,
 } from '@gyblos/core/buyer-routing';
+import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
 import {
   buyerQuoteKind,
   limitPrices,
@@ -49,6 +50,7 @@ export function stopGuard<T>(
 ): BuyerRoutePorts<T>['select'] {
   const softPin = pinnedFallback(config);
   const routing = parseBuyerRoutingPolicy(config.routing);
+  const moves = routing.onBusy === BUYER_BUSY_POLICIES.REROUTE;
   return async (excluded, signal, policy) => {
     const skipped = new Set(excluded);
     let route = policy;
@@ -71,9 +73,13 @@ export function stopGuard<T>(
         !isFree(winner) &&
         !undelivered &&
         !overbilled &&
+        moves &&
         route.pinnedNodeId !== winner.nodeId &&
         overbilledLately(state.overbilled, winner.nodeId);
-      if (!undelivered && !overbilled && !doubtful) return winner;
+      if (!undelivered && !overbilled && !doubtful)
+        return doubted
+          ? { ...winner, fallbackPrices: limitPrices(doubted) }
+          : winner;
       if (doubtful) doubted ??= winner;
       const unavailable = () => {
         if (doubted) return doubted;

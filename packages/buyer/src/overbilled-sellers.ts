@@ -5,19 +5,23 @@ import { OVERBILLED_SELLER } from './overbilled-constants';
 
 interface Overbilled {
   seen: number[];
-  stoppedUntil: number;
+  stoppedAt: number;
 }
 export type OverbilledSellers = Map<string, Overbilled>;
 
+const within = (at: number, ms: number) => {
+  const passed = Date.now() - at;
+  return passed >= 0 && passed < ms;
+};
 const recent = ({ seen }: Overbilled) =>
-  seen.filter((at) => Date.now() - at < OVERBILLED_SELLER.rememberMs);
+  seen.filter((at) => within(at, OVERBILLED_SELLER.rememberMs));
 
 export function noteOverbilled(
   sellers: OverbilledSellers,
   nodeId: string,
   kind: OverbilledKind,
 ) {
-  const known = sellers.get(nodeId) ?? { seen: [], stoppedUntil: 0 };
+  const known = sellers.get(nodeId) ?? { seen: [], stoppedAt: -Infinity };
   const seen = [...recent(known), Date.now()].slice(
     -OVERBILLED_SELLER.answersToStop,
   );
@@ -31,16 +35,18 @@ export function noteOverbilled(
   }
   sellers.set(nodeId, {
     seen,
-    stoppedUntil: stops
-      ? Date.now() + OVERBILLED_SELLER.stopMs
-      : known.stoppedUntil,
+    stoppedAt: stops ? Date.now() : known.stoppedAt,
   });
 }
 
 export const stoppedForOverbilling = (
   sellers: OverbilledSellers | undefined,
   nodeId: string,
-) => (sellers?.get(nodeId)?.stoppedUntil ?? 0) > Date.now();
+) =>
+  within(
+    sellers?.get(nodeId)?.stoppedAt ?? -Infinity,
+    OVERBILLED_SELLER.stopMs,
+  );
 
 export const overbilledStops = (sellers: OverbilledSellers | undefined) =>
   [...(sellers?.keys() ?? [])].filter((nodeId) =>

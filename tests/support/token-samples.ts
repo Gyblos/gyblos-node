@@ -63,6 +63,10 @@ const uuids = () => {
     [8, 4, 4, 4, 12].map((size) => text(HEX, size)).join('-'),
   );
 };
+const digits = (zero: string) =>
+  numbers().replace(/\d/g, (digit) =>
+    String.fromCharCode(zero.charCodeAt(0) + Number(digit)),
+  );
 const words = (set: string, seed: number) => {
   const { text } = draw(seed);
   return Array.from({ length: 300 }, () => text(set, 6)).join(' ');
@@ -142,6 +146,13 @@ export const TOKEN_SAMPLES = {
   symbols: draw(67).text('{}[]()<>;:,.!?&|^%$#@*+-=/~', 1200),
   json: json(),
   numbers: numbers(),
+  arabicDigits: digits('٠'),
+  persianDigits: digits('۰'),
+  hindiDigits: digits('०'),
+  bengaliDigits: digits('০'),
+  tamilDigits: digits('௦'),
+  thaiDigits: digits('๐'),
+  pointedHebrew: 'בְּרֵאשִׁית בָּרָא אֱלֹהִים אֵת הַשָּׁמַיִם וְאֵת הָאָרֶץ',
   emoji: '🚀 done ✅, next step 🔥🔥 → deploy 🎉\n'.repeat(12),
   letters: words(LETTERS, 7),
   capitals: words(LETTERS.toUpperCase(), 8),
