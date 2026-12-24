@@ -1064,7 +1064,8 @@ silence, because Claude Code and OpenCode close a connection that is silent for
 300 seconds. It covers every wait: the local queue, a busy seller and a long
 tool call, which reaches the client whole at the end. It is not content: it
 doesn't renew the request's deadline, count as output or affect the charge. It
-commits the 200 status, so a later failure is reported inside the stream. The
+commits the 200 status, so a later failure is reported inside the stream, with
+its code and message but without the fields that only the JSON error has. The
 Responses API never gets it: Codex still waited for the headers after 620
 seconds, but it closes an open stream that has no events for 300. The app's chat
 and the paid terminal chat do not get it either: they need the full error body

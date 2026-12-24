@@ -7,7 +7,8 @@ import { chatTurn } from '@gyblos/buyer/chat-cli-turn';
 import { CHAT_ROUTES, PAID_BUYER } from '@gyblos/buyer/constants';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import type { FreeChatStreamExecutor } from '@gyblos/buyer/free-sse';
-import { ROUTES } from '@gyblos/config';
+import { DEVNET, DEVNET_USDC, ROUTES } from '@gyblos/config';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   ENGINE_DONE_REASONS,
   FREE_CHAT_ROLES,
@@ -44,6 +45,12 @@ async function buyer(t: TestContext, stream: FreeChatStreamExecutor) {
       port: 0,
       requestMs: QUIET_MS * 10,
       token: OPERATOR_TOKEN,
+      desktopPolicy: {
+        network: DEVNET,
+        mint: DEVNET_USDC,
+        payer: '11111111111111111111111111111111',
+        maxAtomic: '0',
+      },
       stream: async (...args) => {
         started.resolve();
         return stream(...args);
@@ -192,6 +199,18 @@ void test('the paid chat of the terminal does not get the comment', async (t) =>
   assert.deepEqual(seen, { status: 0, text: '' });
   finish.resolve();
   await ended;
+});
+
+void test('the chat of the app does not get the comment', async (t) => {
+  const { finish, stream } = held();
+  const { ask, quiet } = await buyer(t, stream);
+  const { seen, ended } = await ask(BUYER_API.CHAT_PATH);
+  await quiet(QUIET_MS * 2);
+  assert.deepEqual(seen, { status: 0, text: '' });
+  finish.resolve();
+  await ended;
+  assert.equal(seen.status, 200);
+  assert.ok(!seen.text.includes(SIGNAL));
 });
 
 void test('the free chat of the terminal reads past the comment', async () => {
