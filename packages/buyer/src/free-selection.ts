@@ -46,11 +46,7 @@ import { markUnlisted, withListedPrices } from './offer-race';
 import { promoAnswers } from './promo-notice';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
-import {
-  rememberedFor,
-  selectionMemory,
-  type SnapshotCache,
-} from './selection-cache';
+import * as memory from './selection-cache';
 import {
   BUYER_FAILOVER,
   type BuyerSelectionConfig,
@@ -64,6 +60,7 @@ import type { prepareBuyerSelection } from './selection-runtime';
 import { mergeSelectionStats } from './selection-stats';
 import { relayAllowed, sellerAddress } from './seller-address';
 import type { SellerFailureReporter } from './seller-failures';
+import { limitedSellers } from './seller-limit';
 import { refusedDetail } from './slow-seller';
 
 export function freeBuyerDependencies(
@@ -74,7 +71,7 @@ export function freeBuyerDependencies(
   const admission = freeAdmission(options.parallel ?? 1);
   const sticky = stickySellers(BUYER_SELECTION.stickyConversations);
   const now = options.now ?? Date.now;
-  const remembered = { ...rememberedFor(prepared.stats), ...options };
+  const remembered = { ...memory.rememberedFor(prepared.stats), ...options };
   const policy = prepared.config;
   requireReasoningOff(policy);
   const sellers = new Map(
@@ -186,7 +183,7 @@ export interface FreeSelectionOptions {
   // Free requests that may run side by side, each on its own seller; 1 when absent.
   parallel?: number;
   // Seller snapshots remembered across requests; the free buyer keeps one for its lifetime.
-  snapshots?: SnapshotCache;
+  snapshots?: memory.SnapshotCache;
   // Repeated failures of each seller, for longer cooldowns; the free buyer keeps one for its lifetime.
   backoff?: SellerBackoffMemory;
   renewal?: ListingRenewal;
@@ -325,6 +322,7 @@ export async function selectWinner(
     if (prior) stats.set(route.waitingFor, { ...prior, cooldownUntil: null });
   }
   const watch = options.renewal?.wait.watching(options.onSellerFailure);
+  const limits = limitedSellers(watch ?? options, now);
   const result = await selectBusyAwareBuyerQuote(
     config,
     {
@@ -340,9 +338,9 @@ export async function selectWinner(
             })
         : undefined,
       connect: (seller) => connectFreeControl(seller, control, now),
-      ...selectionMemory(prepared.stats, options.snapshots),
+      ...memory.selectionMemory(prepared.stats, options.snapshots),
       ...(backoff ? { backoff: backoff.backoff } : {}),
-      onSellerFailure: watch?.onSellerFailure ?? options.onSellerFailure,
+      onSellerFailure: limits.onSellerFailure,
       onPinnedBusy: options.onPinnedBusy,
     },
     signal,
@@ -359,7 +357,7 @@ export async function selectWinner(
   for (const [nodeId, row] of live)
     (configured.has(nodeId) ? prepared.stats.rows : unsaved).set(nodeId, row);
   await prepared.stats.save();
-  if (!result.ok) throw new FreeSelectionFailure(result, retryAt);
+  if (!result.ok) throw limits.refused(result, retryAt, options.renewal);
   const found = configured.has(result.winner.candidate.nodeId)
     ? undefined
     : config.sellers.find(

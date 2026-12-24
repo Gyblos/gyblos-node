@@ -50,6 +50,8 @@ export function installCliE2eHooks() {
   const shim = new URL('./cli-e2e-endpoint.ts', import.meta.url).href;
   const refusals = new URL('./cli-e2e-refused-methods.ts', import.meta.url)
     .href;
+  const noClipboard = new URL('./cli-e2e-no-clipboard.ts', import.meta.url)
+    .href;
   registerHooks({
     resolve(specifier, context, next) {
       if (
@@ -57,6 +59,8 @@ export function installCliE2eHooks() {
         context.parentURL !== shim
       )
         return { url: shim, shortCircuit: true };
+      if (specifier === './cli-clipboard' && context.parentURL !== noClipboard)
+        return { url: noClipboard, shortCircuit: true };
       if (
         process.env[CLI_E2E_ENV.refusedMethod] &&
         specifier === './seller-session-directory' &&

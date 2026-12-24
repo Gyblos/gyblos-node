@@ -37,10 +37,15 @@ const asking = (content: string, tool = ''): InferenceBuildInput => ({
 });
 const funded = (input: InferenceBuildInput) =>
   fundedQuestion(
-    { questionFor: questionBoundFor(() => Promise.reject(new Error())) },
+    {
+      manager: {
+        questionFor: questionBoundFor(() => Promise.reject(new Error())),
+      },
+      config: {},
+      permission: undefined,
+    },
     input,
     { selection: { modelId: 'some-model', variant: null, quantization: null } },
-    {},
   );
 
 void test('a conversation no request can carry gets the full context error before any quote', () => {

@@ -27,13 +27,14 @@ import {
   type StaticControlSeller,
 } from './selection-config';
 import { closedInTime, settledValues } from './selection-settled';
-import { retryBusySnapshot } from './selection-snapshot-retry';
+import { forgetStale, retryBusySnapshot } from './selection-snapshot-retry';
 import type { LocalSellerStats } from './selection-stats';
 import {
   sellerFailureCode as failureCode,
   reportSellerFailure,
   type SellerFailureCode,
 } from './seller-failures';
+import { reportedLimit } from './seller-limit';
 
 // The seller's verified snapshot and the signed catalog it came from.
 export async function verifiedSnapshot(
@@ -283,11 +284,6 @@ async function freshSnapshot(
   return known;
 }
 
-function forgetStale(dependencies: SnapshotDependencies, nodeId: string) {
-  dependencies.renewing?.add(nodeId);
-  dependencies.snapshots?.drop(nodeId);
-  return null;
-}
 async function snapshotBatch(
   config: BuyerSelectionConfig,
   dependencies: SnapshotDependencies,
@@ -348,6 +344,8 @@ async function snapshotBatch(
             ].some((code) => error.code === code)
           )
             throw error;
+          if (reportedLimit(error, seller.nodeId, dependencies))
+            return undefined;
           const retryAt = staleSellerCatalog(error)
             ? forgetStale(dependencies, seller.nodeId)
             : connectFailed(

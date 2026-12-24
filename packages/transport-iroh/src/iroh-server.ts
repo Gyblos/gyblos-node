@@ -32,6 +32,7 @@ import {
 } from './batch-server';
 import { handleStopConnection } from './batch-stop-server';
 import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
+import { refusalClose } from './control-refusal';
 import { handleControlConnection, type ControlService } from './control-server';
 import { withDeadline } from './deadline';
 import {
@@ -210,7 +211,10 @@ export function serveIroh(
       },
       () => closed,
       () => routeAllowed(connection),
-      () => limiter.consume(peer),
+      {
+        admit: () => limiter.consume(peer),
+        delivered: () => limiter.delivered(peer),
+      },
       blocks,
     );
   }
@@ -257,7 +261,7 @@ export function serveIroh(
     const paid = isPaidAlpn(alpn) && batchSessions !== undefined;
     const leases = leasesFor(peer, alpn, paid);
     if (!leases) {
-      connection.close(streamCloseCode, []);
+      connection.close(...refusalClose(alpn, limiter.limitedMs(peer)));
       return;
     }
     connections.add(connection);

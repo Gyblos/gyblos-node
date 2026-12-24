@@ -31,7 +31,7 @@ import {
   answerFit,
   askingFor,
   fittedPreflight,
-  withinWallet,
+  withinFunds,
   type AnswerFit,
 } from './paid-answer';
 import { paidRequote, requotedPaidAttempt, settleAnswer } from './paid-attempt';
@@ -326,7 +326,7 @@ function paidRoute(
           ),
         );
       return requotedPaidAttempt(
-        withinWallet(run, requote(BATCH_CHANNEL.standardOutputTokens)),
+        withinFunds(run, requote),
         winner,
         requote(winner.quote.offer.maxTokens),
         context.diagnostics,

@@ -94,7 +94,8 @@ function sessionExecutor(
       renewal,
       answers,
     );
-    const question = fundedQuestion(manager, input, request, config);
+    const funds = { manager, config, permission };
+    const question = fundedQuestion(funds, input, request);
     let unfit = false;
     const chosen = Boolean(model?.sellerChoice);
     const { select, doubtful } = reviewedSelection(

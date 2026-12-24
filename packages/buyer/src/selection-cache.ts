@@ -15,6 +15,7 @@ import {
 } from './selection-backoff';
 import type { StaticControlSeller } from './selection-config';
 import { BUYER_SELECTION_REFRESH } from './selection-refresh-constants';
+import { createSharedListings, type SharedListings } from './shared-listing';
 
 export type { LongAnswerRefusals } from './long-answer';
 
@@ -126,6 +127,7 @@ const REMEMBERED = new WeakMap<
     snapshots: SnapshotCache;
     backoff: SellerBackoffMemory;
     longRefusals: LongAnswerRefusals;
+    listings: SharedListings;
   }
 >();
 export function rememberedFor(owner: object) {
@@ -137,6 +139,7 @@ export function rememberedFor(owner: object) {
         snapshots: createSnapshotCache(),
         backoff: createSellerBackoff(),
         longRefusals: createLongAnswerRefusals(),
+        listings: createSharedListings(),
       }),
     );
   return remembered;

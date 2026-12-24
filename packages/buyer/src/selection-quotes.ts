@@ -30,6 +30,7 @@ import {
   sellerFailureCode,
   type SellerFailureCode,
 } from './seller-failures';
+import { reportedLimit } from './seller-limit';
 
 // After the race, every losing query is cancelled; the caller's cleanup waits for those to settle (a
 // cancelled query settles at once), so each one has already handed its connection to background closing
@@ -68,7 +69,6 @@ function coolAfterQuote(
     elapsedMs: number;
     now: number;
     held: string | undefined;
-    signal?: AbortSignal;
   },
 ) {
   const { dependencies } = context;
@@ -343,7 +343,6 @@ async function requestCandidate(
         now,
         start,
         quoteSignal,
-        signal,
       );
     if (quoteSignal?.aborted && !querySignal.aborted) throw new QuoteTimeout();
     throw error;
@@ -357,8 +356,8 @@ function recordQuoteFailure(
   now: () => number,
   start: number,
   quoteSignal: AbortSignal | undefined,
-  signal?: AbortSignal,
 ) {
+  if (reportedLimit(error, nodeId, dependencies)) return;
   // Its catalog may have changed or it may be gone: the next request verifies it again. A seller
   // that only lost the race keeps its snapshot.
   dependencies.snapshots?.drop(nodeId);
@@ -385,7 +384,6 @@ function recordQuoteFailure(
     elapsedMs: now() - start,
     now: now(),
     held: channelSeller(config),
-    signal,
   });
   reportSellerFailure(dependencies.onSellerFailure, {
     nodeId,

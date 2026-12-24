@@ -45,6 +45,7 @@ import { clientProgress } from './batch-progress';
 import { readBatchStreamResponse } from './batch-stream-client';
 import { HTTP_OVER_IROH } from './constants';
 import { controlDeadline } from './control-io';
+import { noteExecution } from './control-refusal';
 import { withDeadline } from './deadline';
 import { observedRoute, relayOnlyAllows } from './paths';
 
@@ -201,6 +202,8 @@ async function requestReply<Remote extends BatchDestination>(
   )
     throw new BatchChannelError(SESSION_CODES.UNAVAILABLE);
   state.options.beforeDispatch?.(request);
+  if (request.method === BATCH_METHODS.EXECUTE)
+    noteExecution(state.endpoint, state.sellerNodeId);
   beforeWrite(); // Even a rejected write may have transmitted bytes.
   await track(
     state,
