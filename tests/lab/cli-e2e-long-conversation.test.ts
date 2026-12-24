@@ -9,7 +9,6 @@ import { CLI_E2E } from '../support/cli-e2e-constants';
 import {
   CLI_E2E_MODEL,
   CLI_E2E_OFFERS,
-  CLI_E2E_PRICES,
   cliE2eHost,
 } from '../support/cli-e2e-host';
 import {
@@ -21,6 +20,7 @@ import { TOKEN_SAMPLES } from '../support/token-samples';
 
 const CONTEXT = 262_144;
 const CARRIED_CONTEXT = 209_715;
+const PRICE = { input: '0.5', output: '2' };
 const TURNS = 160;
 const LINES = TOKEN_SAMPLES.code.repeat(8);
 
@@ -56,7 +56,7 @@ void test(
     try {
       const seller = await host.seller(
         CLI_E2E_OFFERS.PAID,
-        CLI_E2E_PRICES.LOW,
+        PRICE,
         undefined,
         undefined,
         {
@@ -66,7 +66,7 @@ void test(
               indexUrl,
               engineUrl,
               CLI_E2E_OFFERS.PAID,
-              CLI_E2E_PRICES.LOW,
+              PRICE,
               {},
             ).replace(String(CLI_E2E_CONTEXT_TOKENS), String(CONTEXT)),
         },
