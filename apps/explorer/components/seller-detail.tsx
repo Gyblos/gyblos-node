@@ -3,13 +3,6 @@ import { sidePoints } from '../lib/chart-points';
 import { addressHref, gistUrl } from '../lib/config';
 import { DETAIL, PAGES, PRICE_UNIT, UNAVAILABLE } from '../lib/constants';
 import type { DiscoverySnapshot } from '../lib/discovery';
-import {
-  latencyFigure,
-  rateFigure,
-  requestsFigure,
-  sidesFigure,
-  speedFigure,
-} from '../lib/figures';
 import { count, type ZoneFormat } from '../lib/format';
 import { sumLatency } from '../lib/latency';
 import { modelView } from '../lib/model-catalog';
@@ -22,12 +15,11 @@ import { requestNetwork } from '../lib/request-network';
 import { requestTimeZone } from '../lib/request-time-zone';
 import { requestWindow } from '../lib/request-window';
 import {
-  sellerSpeed,
+  sellerFigures,
   sellerTotals,
   type SellerProfile,
 } from '../lib/seller-profile';
 import { getSellerStats } from '../lib/seller-stats';
-import { requestsKnown } from '../lib/usage';
 import { readPeriod } from './activity-report';
 import { Flow } from './board/animated-number';
 import { FigureStrip, Sides } from './board/figure-strip';
@@ -97,15 +89,8 @@ export async function SellerUsage({
   query: ExplorerQuery;
 }) {
   const { period, stats } = await readSeller(profile.nodeId, query.days);
-  const { paid, free, active } = sellerTotals(stats.days);
-  const figure = <Value,>(
-    read: (side: typeof paid, name: 'paid' | 'free') => Value,
-  ) => ({ paid: read(paid, 'paid'), free: read(free, 'free') });
-  const success = figure((side) => rateFigure(side.successRate));
-  const first = figure((side) => latencyFigure(side.firstToken));
-  const speed = figure((_side, name) =>
-    speedFigure(sellerSpeed(stats.models, name)),
-  );
+  const { active } = sellerTotals(stats.days);
+  const figures = sellerFigures(stats);
   const latency = (name: 'paid' | 'free') =>
     sumLatency(active.map((row) => row[name]?.sellerLatency.firstToken));
   return (
@@ -123,27 +108,23 @@ export async function SellerUsage({
           },
           {
             ...FACTS.requests,
-            value: (
-              <Sides
-                value={requestsFigure(
-                  paid.requests,
-                  free.requests,
-                  requestsKnown(stats.days),
-                )}
-              />
-            ),
+            value: <Sides value={figures.requests} />,
           },
           {
             ...FACTS.success,
-            value: <Sides value={sidesFigure(success.paid, success.free)} />,
+            value: <Sides value={figures.success} />,
           },
           {
             ...FACTS.firstToken,
-            value: <Sides value={sidesFigure(first.paid, first.free)} />,
+            value: <Sides value={figures.firstToken} />,
+          },
+          {
+            ...FACTS.buyerWait,
+            value: <Sides value={figures.buyerWait} />,
           },
           {
             ...FACTS.speed,
-            value: <Sides value={sidesFigure(speed.paid, speed.free)} />,
+            value: <Sides value={figures.speed} />,
           },
           {
             ...FACTS.uptime,
