@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import * as retiring from '@gyblos/buyer/session-retirement';
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import { OVERBILLED_KINDS } from '@gyblos/node/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { batchQuote } from './support/batch-quote';
 import { market, none, POOL, run } from './support/session-retirement';
 
 function shortWallet() {
@@ -163,4 +165,44 @@ void test('an unpinned request does not free the deposit of a seller that is not
   await assert.rejects(run(routed), InsufficientWalletBalanceError);
   assert.deepEqual(paid, ['A', 'A']);
   assert.deepEqual(freed, []);
+});
+
+void test('the new quote that frees the deposit of a stopped seller is refused when its maximum or its prices rise', async () => {
+  const { quote } = await batchQuote();
+  const { maxAtomic, prices } = quote.offer;
+  const dearer = [
+    { maxAtomic: String(BigInt(maxAtomic) + 1n) },
+    {
+      prices: {
+        ...prices,
+        outputAtomicPerMtok: String(BigInt(prices.outputAtomicPerMtok) + 1n),
+      },
+    },
+  ];
+  for (const rise of dearer) {
+    const state = stoppedHolder('C');
+    const { ports, paid } = await market(['A'], {
+      refused: [],
+      failures: new Set(['D']),
+    });
+    const freed: string[] = [];
+    const seller = freeingSeller(state, ports, freed);
+    const routed = retiring
+      .refusals(state, POOL, async () => ['C', 'D'], none)
+      .route({
+        ...seller,
+        async select(...asked) {
+          const winner = await seller.select(...asked);
+          if (paid.length === 0) return winner;
+          const offer = { ...winner.quote.offer, ...rise };
+          return { ...winner, quote: { ...winner.quote, offer } };
+        },
+      });
+    await assert.rejects(run(routed), {
+      code: SESSION_CODES.PRICE_CHANGED,
+      nodeId: 'A',
+    });
+    assert.deepEqual(paid, ['A']);
+    assert.deepEqual(freed, []);
+  }
 });
