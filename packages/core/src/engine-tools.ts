@@ -15,7 +15,7 @@ import {
 } from '@gyblos/protocol/tools';
 
 import { FrameFailure } from './engine-failures';
-import { estimatedTextTokens } from './text-estimate';
+import { textTokenBounds } from './text-tokens';
 
 export interface PartialToolCall {
   id: string;
@@ -66,7 +66,10 @@ function deliveredTokens({
   );
   const share = delivered / Math.max(1, delivered + withheld);
   const counted = Math.round(usage.outputTokens * share);
-  return Math.max(1, Math.min(counted, estimatedTextTokens(reasoning, text)));
+  return Math.max(
+    1,
+    Math.min(counted, textTokenBounds(reasoning + text).credible),
+  );
 }
 
 const oversized = (call: PartialToolCall) =>

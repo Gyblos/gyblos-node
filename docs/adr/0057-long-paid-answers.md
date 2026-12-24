@@ -48,13 +48,13 @@ The founder approved the design for 0.1.0-beta.20.
 - **Cut calls.** A tool call cut at the answer limit ends as an answer cut by
   length. The buyer pays the input and the text it received: recounted with the
   model's tokenizer, or, on a declared offer, the share of the provider's count
-  that is text, at least one token and at most one for every 4 bytes. That limit
-  is the estimate the buyer checks a declared bill with, because arguments such
-  as numbers or base64 take more tokens per letter than text. It does not pay
-  the arguments, which never arrive. A free answer cut by length returns nothing
-  to the daily limits, and welcome credit still pays the provider's final count
-  when some text arrived, or the share that is text without one, and nothing
-  when no text arrived.
+  that is text, at least one token and at most the count the buyer believes for
+  that text ([0061](0061-count-tokens-by-kind-of-text.md)). The limit is there
+  because arguments such as numbers or base64 can take more tokens per letter
+  than the text before them. It does not pay the arguments, which never arrive.
+  A free answer cut by length returns nothing to the daily limits, and welcome
+  credit still pays the provider's final count when some text arrived, or the
+  share that is text without one, and nothing when no text arrived.
 - **Time.** An engine that gives no first sign keeps the limit of 170 seconds.
   Once it has begun, a paid request with tools allows a silence of 25 ms per
   requested token, and the seller keeps sending the progress frame that earlier

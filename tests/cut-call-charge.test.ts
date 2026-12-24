@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { DECLARED_ESTIMATE } from '@gyblos/core/constants';
 import { endedToolAnswer } from '@gyblos/core/engine-tools';
+import { textTokenBounds } from '@gyblos/core/text-tokens';
 import { declaredInflated } from '@gyblos/node/declared-usage';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+
+import answers from './fixtures/dense-answers.json' with { type: 'json' };
 
 const MAX_TOKENS = 8192;
 const TEXT =
@@ -12,7 +14,8 @@ const TEXT =
     6,
   );
 const TEXT_TOKENS = 195;
-const TEXT_ESTIMATE = Math.ceil(TEXT.length / DECLARED_ESTIMATE.bytesPerToken);
+const TEXT_MOST = textTokenBounds(TEXT).credible;
+const SHORT_CALL = { arguments: 'y'.repeat(120), tokens: 30 };
 const LETTERS_PER_TOKEN = {
   code: 3.67,
   Chinese: 1.68,
@@ -43,7 +46,7 @@ const cut = (
   });
 
 for (const [content, lettersPerToken] of Object.entries(LETTERS_PER_TOKEN))
-  void test(`text before a cut call with ${content} is charged at most its own estimate`, () => {
+  void test(`text before a cut call with ${content} is charged at most the count the buyer believes`, () => {
     for (const delivered of [
       { text: TEXT, reasoning: '' },
       { text: '', reasoning: TEXT },
@@ -53,14 +56,37 @@ for (const [content, lettersPerToken] of Object.entries(LETTERS_PER_TOKEN))
       assert.equal(finishReason, ENGINE_DONE_REASONS.LENGTH);
       assert.ok(usage.outputTokens >= 1);
       assert.ok(
-        usage.outputTokens <= TEXT_ESTIMATE,
+        usage.outputTokens <= TEXT_MOST,
         `${usage.outputTokens} tokens for a text of about ${TEXT_TOKENS}`,
       );
       assert.equal(declaredInflated(usage, delivered), false);
     }
   });
 
+for (const { kind, text, tokens } of answers)
+  void test(`${kind} before a cut call is charged as what was delivered`, () => {
+    for (const [tokenizer, count] of Object.entries(tokens))
+      for (const delivered of [
+        { text, reasoning: '' },
+        { text: '', reasoning: text },
+      ]) {
+        const { usage } = endedToolAnswer({
+          finish: ENGINE_DONE_REASONS.LENGTH,
+          ...delivered,
+          calls: [{ id: 'c1', name: 'write', arguments: SHORT_CALL.arguments }],
+          tools: [{ name: 'write', parameters: '{"type":"object"}' }],
+          usage: { inputTokens: 40, outputTokens: count + SHORT_CALL.tokens },
+          maxTokens: MAX_TOKENS,
+        });
+        assert.ok(
+          Math.abs(usage.outputTokens - count) <= count * 0.15,
+          `${tokenizer}: ${usage.outputTokens} for ${count}`,
+        );
+        assert.equal(declaredInflated(usage, delivered), false);
+      }
+  });
+
 void test('a few words before a cut call are not charged as part of the call', () => {
-  assert.equal(cut({ text: 'Done.' }, 0.01).usage.outputTokens, 2);
+  assert.equal(cut({ text: 'Done.' }, 0.01).usage.outputTokens, 3);
   assert.equal(cut({ text: '' }, 1).usage.outputTokens, 1);
 });
