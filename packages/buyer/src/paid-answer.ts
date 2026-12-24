@@ -185,10 +185,9 @@ export function withinFunds<Winner extends BuyerQuoteWinner, T>(
           throw error;
         const last =
           shortest || error instanceof InsufficientWalletBalanceError;
-        return shorten(
-          await requote(last ? standard : maxTokens)(current),
-          true,
-        );
+        const next = await requote(last ? standard : maxTokens)(current);
+        if (last && next.quote.offer.maxTokens >= maxTokens) throw error;
+        return shorten(next, true);
       }
     };
     return shorten(winner, false);
