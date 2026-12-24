@@ -214,6 +214,23 @@ void test('Stop during the check ends the question as not sent, and it never lea
   assert.equal(app.session().draft, 'the question');
 });
 
+void test('an action that ends during a channel check does not leave the app busy when the check refuses', async () => {
+  const busy: boolean[] = [];
+  const queue = createRunQueue((value) => busy.push(value));
+  const checked = batchDeferred<boolean>();
+  const asked = queue.next({
+    live: () => true,
+    stopped: new Promise(() => {}),
+    check: () => checked.promise,
+  });
+  await setImmediate();
+  queue.enter();
+  queue.leave();
+  checked.resolve(false);
+  assert.equal(await asked, false);
+  assert.equal(busy.at(-1), false);
+});
+
 void test('questions that wait for the buyer leave one at a time, and a stopped one never leaves', async () => {
   const queue = createRunQueue();
   queue.enter();

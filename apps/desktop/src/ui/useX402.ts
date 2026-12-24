@@ -62,7 +62,7 @@ export function useX402() {
   const [busy, setBusy] = useState(false);
   const [settled, setSettled] = useState(false);
   const runs = useRef(0);
-  const [turns] = useState(createRunQueue);
+  const [turns] = useState(() => createRunQueue(setBusy));
   const coalescers = useRef(new Map<string, StreamCoalescer>());
   const run = useCallback(
     async (
@@ -73,7 +73,6 @@ export function useX402() {
       if (!pending) turns.enter();
       else if (!(await turns.next(pending))) return undefined;
       runs.current++;
-      setBusy(true);
       const deltaId = requestId(input);
       const follow = followed(deltaId, onDelta, pending);
       if (follow && deltaId !== undefined)
@@ -96,7 +95,7 @@ export function useX402() {
         follow?.coalescer.flush();
         if (deltaId !== undefined) coalescers.current.delete(String(deltaId));
         follow?.stop();
-        setBusy(turns.leave());
+        turns.leave();
         setSettled(true);
       }
     },

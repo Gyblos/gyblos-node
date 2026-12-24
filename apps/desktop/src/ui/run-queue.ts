@@ -1,17 +1,18 @@
 import type { PendingPayment } from './pending-payment';
 
-export function createRunQueue() {
+export function createRunQueue(onBusy?: (busy: boolean) => void) {
   let active = 0;
   const waiting = new Set<() => void>();
   const leave = () => {
     active--;
     for (const wake of waiting) wake();
     waiting.clear();
-    return active > 0;
+    onBusy?.(active > 0);
   };
   return {
     enter() {
       active++;
+      onBusy?.(true);
     },
     leave,
     async next({ live, stopped, check }: PendingPayment) {
@@ -26,7 +27,8 @@ export function createRunQueue() {
       try {
         ready = (await check?.()) !== false && live();
       } finally {
-        if (!ready) leave();
+        if (ready) onBusy?.(true);
+        else leave();
       }
       return ready;
     },
