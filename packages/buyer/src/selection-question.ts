@@ -1,3 +1,4 @@
+import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import type { SellerCandidate } from '@gyblos/core/seller-selection';
 import { bounded } from '@gyblos/node/operation';
 
@@ -29,4 +30,21 @@ export function channelSeller({
   previousSeller,
 }: Pick<BuyerSelectionConfig, 'request' | 'previousSeller'>) {
   return request.maxAtomic === '0' ? undefined : previousSeller;
+}
+
+export async function questionCeiling(
+  { question }: BuyerSelectionConfig,
+  candidate: SellerCandidate,
+  ceiling: string,
+) {
+  if (!question) return ceiling;
+  const inputTokens = await question.inputTokens().catch(() => undefined);
+  if (inputTokens === undefined) return ceiling;
+  const { inputAtomicPerMtok, outputAtomicPerMtok } = candidate.listing.pricing;
+  return questionMaximumAtomic(
+    inputTokens,
+    question.maxTokens,
+    { inputAtomicPerMtok, outputAtomicPerMtok },
+    ceiling,
+  );
 }

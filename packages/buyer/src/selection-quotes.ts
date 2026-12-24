@@ -1,6 +1,5 @@
 // The quote race of one selection: each candidate asked for a signed quote on the connection its
 // snapshot came from, or on a new one starting from a remembered catalog; stats and failures recorded.
-import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import type { SellerCandidate } from '@gyblos/core/seller-selection';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
@@ -22,7 +21,11 @@ import {
   type BuyerSelectionConfig,
 } from './selection-config';
 import { aborted, openCandidate, startDials } from './selection-dials';
-import { channelSeller, settledConfig } from './selection-question';
+import {
+  channelSeller,
+  questionCeiling,
+  settledConfig,
+} from './selection-question';
 import { recordQuote } from './selection-snapshots';
 import {
   quoteFailureCode,
@@ -255,21 +258,6 @@ async function candidateClient(
   race.clients.set(candidate.nodeId, client);
   await client.useCatalog?.(catalog);
   return { client, remembered: true };
-}
-async function questionCeiling(
-  config: BuyerSelectionConfig,
-  candidate: SellerCandidate,
-  ceiling: string,
-) {
-  const { question } = config;
-  const inputTokens = await question?.inputTokens().catch(() => undefined);
-  if (!question || inputTokens === undefined) return ceiling;
-  return questionMaximumAtomic(
-    inputTokens,
-    question.maxTokens,
-    candidate.listing.pricing,
-    ceiling,
-  );
 }
 async function requestCandidate(
   candidate: SellerCandidate,
