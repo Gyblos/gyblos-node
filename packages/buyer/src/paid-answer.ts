@@ -64,14 +64,18 @@ export function openFunds(
   };
 }
 
-export function fundedQuestion(
+interface QuestionFunds {
   manager: {
     questionFor(input: FreeExecutionBuildInput, modelId: string): QuestionBound;
-  },
+  };
+  config: Pick<BuyerSelectionConfig, 'session'>;
+  permission: Pick<BuyerApiKeyOperation, 'ceiling'> | undefined;
+}
+
+export function fundedQuestion(
+  { manager, config: { session }, permission }: QuestionFunds,
   input: FreeExecutionBuildInput,
   { selection }: Pick<SellerRequest, 'selection'>,
-  { session }: Pick<BuyerSelectionConfig, 'session'>,
-  permission?: Pick<BuyerApiKeyOperation, 'ceiling'>,
 ): QuestionBound {
   const question = manager.questionFor(input, selection.modelId);
   return {

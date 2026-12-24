@@ -46,11 +46,7 @@ import { markUnlisted, withListedPrices } from './offer-race';
 import { promoAnswers } from './promo-notice';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
-import {
-  rememberedFor,
-  selectionMemory,
-  type SnapshotCache,
-} from './selection-cache';
+import * as memory from './selection-cache';
 import {
   BUYER_FAILOVER,
   type BuyerSelectionConfig,
@@ -75,7 +71,7 @@ export function freeBuyerDependencies(
   const admission = freeAdmission(options.parallel ?? 1);
   const sticky = stickySellers(BUYER_SELECTION.stickyConversations);
   const now = options.now ?? Date.now;
-  const remembered = { ...rememberedFor(prepared.stats), ...options };
+  const remembered = { ...memory.rememberedFor(prepared.stats), ...options };
   const policy = prepared.config;
   requireReasoningOff(policy);
   const sellers = new Map(
@@ -187,7 +183,7 @@ export interface FreeSelectionOptions {
   // Free requests that may run side by side, each on its own seller; 1 when absent.
   parallel?: number;
   // Seller snapshots remembered across requests; the free buyer keeps one for its lifetime.
-  snapshots?: SnapshotCache;
+  snapshots?: memory.SnapshotCache;
   // Repeated failures of each seller, for longer cooldowns; the free buyer keeps one for its lifetime.
   backoff?: SellerBackoffMemory;
   renewal?: ListingRenewal;
@@ -342,7 +338,7 @@ export async function selectWinner(
             })
         : undefined,
       connect: (seller) => connectFreeControl(seller, control, now),
-      ...selectionMemory(prepared.stats, options.snapshots),
+      ...memory.selectionMemory(prepared.stats, options.snapshots),
       ...(backoff ? { backoff: backoff.backoff } : {}),
       onSellerFailure: limits.onSellerFailure,
       onPinnedBusy: options.onPinnedBusy,
