@@ -317,31 +317,35 @@ session before opening services.
 
 The app can withdraw one reusable channel of the current network by itself
 (`window.desktopRecovery`). A channel is listed when it is still open, has
-unspent deposit and its seller is missing from the network's verified catalog
-after its last signed paid listing expired, at most 90 seconds; nothing is
-listed while that catalog is incomplete or failed to load. Starting a withdraw
-needs the paying wallet the connected buyer is bound to, and its key must be
-available; otherwise nothing stops. The app stops the idle buyer, runs one
-withdraw step for that channel only in a separate utility process that receives
-the paying key over its private port, then starts the buyer again. The first
-step requests closure; once the channel's grace period has passed the app runs
-the second step, which seals the channel and returns the unspent deposit. A
-started withdraw stays listed, waiting and then done. It is saved in the
-network's buyer home as `desktop-recovery-v1.json` before each step, so it
-resumes after a restart while its channel is still in the buyer's pool; finished
-withdraws of channels that left the pool are pruned from that file. A busy buyer
-or an unavailable paying key retries a started withdraw after 30 seconds; on the
-first step they, like a refusal, leave nothing saved, so the channel is listed
-as gone again. A step that throws retries after 30 seconds, doubling up to 30
-minutes, while the row stays waiting. A later step that is refused, and any step
-that returns no result, an unreadable result or a failed withdraw, is not
-retried on its own, and a restart does not resume it; only Start runs it again,
-and the row shows when it can be started. Each remaining transaction is
-estimated at 5000 lamports, shown next to the paying wallet's SOL balance.
-Recovery applies the same checks as `pnpm buyer:withdraw:paid`, records failures
-as content-free local diagnostics, and leaves every other channel untouched. A
-channel generation retired after its seller settled early is not listed; its
-deposit returns through the seller's close.
+unspent deposit and its seller is missing from the network's verified catalog in
+two complete reads at least 25 seconds apart. That is longer than the index
+keeps a page cached plus the time a seller waits to publish again, so one
+renewal does not hide a seller from both. A read that failed or came back
+incomplete does not count, and nothing is listed until the app has both reads,
+about 45 seconds after it opens. While Billing or the recovery window is open
+the list is checked again every 15 seconds, so a seller that comes back is taken
+off it. Starting a withdraw needs the paying wallet the connected buyer is bound
+to, and its key must be available; otherwise nothing stops. The app stops the
+idle buyer, runs one withdraw step for that channel only in a separate utility
+process that receives the paying key over its private port, then starts the
+buyer again. The first step requests closure; once the channel's grace period
+has passed the app runs the second step, which seals the channel and returns the
+unspent deposit. A started withdraw stays listed, waiting and then done. It is
+saved in the network's buyer home as `desktop-recovery-v1.json` before each
+step, so it resumes after a restart while its channel is still in the buyer's
+pool; finished withdraws of channels that left the pool are pruned from that
+file. A busy buyer or an unavailable paying key retries a started withdraw after
+30 seconds; on the first step they, like a refusal, leave nothing saved, so the
+channel is listed as gone again. A step that throws retries after 30 seconds,
+doubling up to 30 minutes, while the row stays waiting. A later step that is
+refused, and any step that returns no result, an unreadable result or a failed
+withdraw, is not retried on its own, and a restart does not resume it; only
+Start runs it again, and the row shows when it can be started. Each remaining
+transaction is estimated at 5000 lamports, shown next to the paying wallet's SOL
+balance. Recovery applies the same checks as `pnpm buyer:withdraw:paid`, records
+failures as content-free local diagnostics, and leaves every other channel
+untouched. A channel generation retired after its seller settled early is not
+listed; its deposit returns through the seller's close.
 
 The managed buyer listens on loopback port `4033`, so its Base URL stays the
 same across restarts, and its operator token stays in the host. If the port is
@@ -656,8 +660,18 @@ reads the listing again, and the buyer accepts a new quote only from the same
 seller, for the same model and at no more than the price shown. A listing its
 seller no longer publishes, or a higher price, requires a fresh selection. A
 seller missing from one refresh stays usable until its signed listing expires,
-at most 90 seconds; if it comes back at another price, the old listing is
-dropped at once.
+at most 90 seconds; after that the app reads that model's listings again, at
+most once every five seconds for each model. If a refresh shows it at another
+price, the old listing leaves the list; the buyer never pays more than the price
+shown.
+
+The menu keeps a listing for up to 70 seconds after the last read that had it,
+so a seller that is renewing its listing does not disappear for a moment. A
+listing kept this way is only shown: before anything is paid the app needs a
+current signed listing from that seller. It leaves the menu at once when the
+seller is listed at other terms, or when a new listing for the same model turns
+a free one into a paid one. A search that finds nobody looks once more, one
+second later, before it says so.
 
 A zero maximum per response blocks paid chat. Raise `request.max_usdc` in the
 buyer profile and restart the buyer. If you set a chat budget in Billing, its

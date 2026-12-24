@@ -33,7 +33,6 @@ import {
   RECOVERY_ERRORS,
   RECOVERY_FUNDING,
   recoveryFundingStep,
-  recoveryPolling,
   recoveryRowLine,
   recoverySolNeeded,
   recoverySolNotice,
@@ -168,7 +167,7 @@ void test('a recovery the host leaves unstarted says so, and a stopped one shows
   );
 });
 
-void test('recovery keeps polling while a row is short of SOL and re-enables once SOL arrives', async () => {
+void test('recovery re-enables a row once its SOL arrives', async () => {
   const short = { ...gone, solLamports: '0' };
   const host = recoveryBridge([[short], [gone]], null);
   const store = createRecoveryStore(host.bridge);
@@ -177,19 +176,9 @@ void test('recovery keeps polling while a row is short of SOL and re-enables onc
     recoverySolNeeded(store.snapshot().channels[0] ?? gone),
     '10000',
   );
-  assert.equal(recoveryPolling(store.snapshot().channels), true);
   await store.refresh();
   assert.equal(host.lists(), 2);
   assert.equal(recoverySolNeeded(store.snapshot().channels[0] ?? short), '0');
-  assert.equal(recoveryPolling(store.snapshot().channels), false);
-  assert.equal(recoveryPolling([{ ...gone, solLamports: null }]), true);
-  assert.equal(recoveryPolling([waiting]), true);
-  assert.equal(
-    recoveryPolling([
-      { ...gone, state: RECOVERY_STATE.DONE, solLamports: '0' },
-    ]),
-    false,
-  );
 });
 
 void test('a recovery error belongs to its channel and clears when its dialog closes', async () => {
