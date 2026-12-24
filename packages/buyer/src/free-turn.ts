@@ -32,6 +32,8 @@ export class Unreached {
   readonly reached = false;
 }
 export type NotTaken = TakenPlace | Unreached;
+export const notTaken = (result: unknown): result is NotTaken =>
+  result instanceof TakenPlace || result instanceof Unreached;
 export const unsentOutcome = ({ remote, code }: FreeClientError) =>
   !remote && NOT_SENT.has(code) ? new Unreached() : undefined;
 
@@ -78,6 +80,12 @@ export function lostPlaces() {
     answer: () => answer,
     add,
     miss,
+    lose: (
+      result: NotTaken,
+      nodeId: string,
+      wait?: { mark(nodeId: string, unreached?: boolean): void },
+    ) =>
+      result instanceof TakenPlace ? add(result, wait) : miss(nodeId, wait),
     mayResend: () => asked.size + resends < FREE_BUYER.maxResends,
     resent: () => void resends++,
     async counted<T>(run: () => Promise<T>) {

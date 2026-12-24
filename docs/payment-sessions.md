@@ -276,14 +276,14 @@ question that waited its turn gets a new quote for what the channel still holds
 when the first one no longer fits; the channel is replaced, a new one is asked
 about, or the question is refused only when 4,096 tokens do not fit either. On
 an API key with a limit, a long answer also leaves 4,096 tokens for each of the
-other requests the endpoint takes at once. Reasoning counts within those output
-tokens. A request whose input cannot be counted in time reserves the configured
-maximum. While a pinned tokenizer loads for the first time, the answer waits for
-it, up to a fixed limit. A channel whose remaining deposit covers the reserve
-serves the question without a new deposit; otherwise the `when_exhausted` rules
-below apply. The desktop picker checks the smallest such amount (one input token
-and the configured output, capped at 4096) at the chosen seller's listing
-prices, or at the saved ceilings when no listing is known.
+other questions that run at once. Reasoning counts within those output tokens. A
+request whose input cannot be counted in time reserves the configured maximum.
+While a pinned tokenizer loads for the first time, the answer waits for it, up
+to a fixed limit. A channel whose remaining deposit covers the reserve serves
+the question without a new deposit; otherwise the `when_exhausted` rules below
+apply. The desktop picker checks the smallest such amount (one input token and
+the configured output, capped at 4096) at the chosen seller's listing prices, or
+at the saved ceilings when no listing is known.
 
 ### Long answers
 
@@ -522,10 +522,11 @@ the new deposit lands or as the question goes out. When the last of the three
 also ends, or the seller gives no new quote, the buyer asks another seller
 within the configured price ceilings, which may need a new deposit. The question
 ends instead when no other seller is left, when the seller was pinned or picked,
-when this question already put a deposit in its channel or waited its turn for
-that seller, or when the seller refuses the shorter answer that the money
-available can pay for. It then reports the expired quote, or
-`PAYMENT_SESSION_CLOSED` when its last quote ended with a closed channel. A
+when this question already put a deposit in its channel, or when the seller
+refuses the shorter answer that the money available can pay for. A question that
+waited its turn for the seller goes only to another seller it was also waiting
+for. When it ends, it reports the expired quote, or `PAYMENT_SESSION_CLOSED`
+when a closed channel ended every quote and the seller kept giving new ones. A
 quote that meters its model in a way the buyer does not accept for it is refused
 before any deposit, and the buyer chooses among the other sellers. Each new
 quote is compared with the first one: its maximum cannot rise, and its rates
@@ -1222,6 +1223,40 @@ A healthy request on seller A doesn't block seller B, and neither does an
 uncertain one: only new requests to A stop, and a request that waited for A
 looks for another seller. Settlement and reconciliation refuse while requests
 are active.
+
+### Questions in line
+
+A coding agent can send several questions at once. Two run at a time, on
+different sellers, and the rest wait in the buyer instead of failing:
+
+- One API key holds up to 16 questions, running or waiting, and the buyer up to
+  32 for all its keys. The next one gets HTTP 429 `FREE_BUYER_BUSY`.
+- The keys take turns, so a key with one question does not wait behind all the
+  questions of another key.
+- The time in line, and the time waiting for a seller that serves another
+  question of this buyer, is not taken from the 180 seconds of the answer, which
+  start again after the wait.
+- All the waits of one question share ten minutes: the line, the wait for this
+  buyer's own questions, and the waits for a busy seller or for its requests per
+  minute. After ten minutes in line the question ends with HTTP 504 and
+  `gyblos_never_sent: true`. A stream that already got the waiting comment has
+  status 200, so it ends with an error event without that field. A wait for a
+  seller that does not fit in what is left is not started, and the question ends
+  with the reason of that seller.
+- When a question does not fit in what its API key has left, and the missing
+  part is reserved by other questions of that key that are running, it goes back
+  to the line until one of them ends. It never waits for a reservation under
+  review. When its cost is known and it would not fit without those reservations
+  either, it is refused at once; when the cost is not known yet, it can wait for
+  them first and be refused after. The key never spends more than its limit.
+- A question that is cancelled leaves the line at once and is never sent.
+- With `on_busy = "wait"` or `"reject"`, only the line works this way: at a
+  seller that serves another question of this buyer, `wait` keeps its
+  `queue_wait_ms` and `reject` ends at once. A question paid with the welcome
+  credit waits for its seller within the time of its answer, and ends at once,
+  unsent, when other questions hold everything its key has left.
+
+The desktop app ends its own questions after 180 seconds, also in line.
 
 ### Waiting for the selected seller
 

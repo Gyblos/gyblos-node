@@ -253,9 +253,9 @@ console.log(message.content[0].text);
 | Modo agente de Cursor                                                     | No: llama desde la nube de Cursor                            |
 | Imágenes, salida estructurada, varias respuestas por solicitud            | No: se rechazan con un error 400                             |
 
-Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minuto** y una respuesta tiene
-como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768, y una respuesta por canal de pago
-también. Una respuesta más larga se corta en el límite con finish reason `length`.
+Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minuto**, o **120** cuando pagas
+por ellas. Una respuesta tiene como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768, y
+una respuesta por canal de pago también. Una respuesta más larga se corta en el límite con finish reason `length`.
 
 La API Responses rechaza `parallel_tool_calls: false` y el muestreo distinto del predeterminado antes de contactar a un vendedor, porque la solicitud firmada no puede llevar esas
 restricciones. Las versiones de Codex que las exigen no funcionan. En todos los clientes, desactiva los
@@ -365,7 +365,7 @@ Lo que pasa cuando un vendedor falla depende de cuánto avanzó la respuesta:
 | El vendedor informa más del doble de la estimación propia de Gyblos sobre su respuesta              | La respuesta llega y se cobra dentro de tus límites. Gyblos deja de elegir a ese vendedor para las solicitudes de pago siguientes, y sus ofertas gratis siguen disponibles, hasta que reinicies tu comprador o se detengan después otros dieciséis vendedores por cobro excesivo. Las solicitudes de pago van a otro vendedor del mismo modelo. Una solicitud de pago fijada a ese vendedor se rechaza, salvo que tu comprador permita que una solicitud fijada pase a otro vendedor. Si no hay otro vendedor disponible, la solicitud falla |
 | El vendedor declara un conteo de tokens de entrada por encima del techo de bytes de la conversación | La solicitud se rechaza y no se paga. Gyblos deja de elegir a ese vendedor para las solicitudes de pago siguientes, y sus ofertas gratis siguen disponibles, hasta que reinicies tu comprador o se detengan después otros dieciséis vendedores por cobro excesivo                                                                                                                                                                                                                                                                            |
 
-Cuando tu agente envía varias solicitudes juntas, el comprador puede admitir hasta cuatro a la vez. Cada solicitud espera un turno dentro de su plazo original. Al cancelar una solicitud en cola, se retira antes de contactar al vendedor. Una cola llena devuelve HTTP 429. Si el vendedor está renovando su catálogo, el comprador puede esperar la renovación dentro de la misma solicitud.
+Cuando tu agente envía varias solicitudes juntas, el comprador responde dos a la vez, en vendedores distintos, y las demás esperan en fila. Cada clave de API puede tener 16 solicitudes, en curso o en espera, y el comprador 32 en total; la siguiente devuelve HTTP 429. Las claves se turnan. La espera no consume el tiempo de la respuesta. Una solicitud espera diez minutos como máximo; después termina con un error de tiempo agotado y no se cobra nada. Al cancelar una solicitud en fila, se retira antes de contactar al vendedor. Si el vendedor está renovando su catálogo, el comprador puede esperar la renovación dentro de la misma solicitud.
 
 Con una clave de API, el reenvío automático tras un corte de conexión o al agotarse la espera local por la primera respuesta se limita a ofertas gratuitas verificadas y termina en cuanto tu herramienta recibe contenido. Un posible envío pagado termina los reintentos automáticos.
 

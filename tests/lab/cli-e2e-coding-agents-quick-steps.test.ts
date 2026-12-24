@@ -9,10 +9,11 @@ import {
 
 const STRETCH = 40;
 const STEPS = 2 * STRETCH;
-const MINUTE_MS = 60_000;
+const STRETCH_MS = 72_000;
+const PAUSE_MS = 5_000;
 
 codingAgentScenario({
-  name: '40 quick steps in under a minute, twice in a row',
+  name: '80 quick steps at more than 30 a minute',
   timeoutMs: 240_000,
   script: (step) => (step <= STEPS ? logStep(step) : undefined),
   check: ([run], measured, bench) => {
@@ -24,6 +25,8 @@ codingAgentScenario({
       .slice(STRETCH)
       .map((call, index) => call.startedAt - calls[index]!.startedAt);
     const slowest = Math.round(Math.max(...stretches));
-    assert.ok(slowest < MINUTE_MS, `40 steps took ${slowest} ms`);
+    assert.ok(slowest < STRETCH_MS, `${STRETCH} steps took ${slowest} ms`);
+    const pause = measured.pauseMs.max;
+    assert.ok(pause < PAUSE_MS, `A pause of ${pause} ms between two steps`);
   },
 });

@@ -6,6 +6,10 @@ import { BUYER_SELECTION_CODES, SELLER_FAILURE_PHASES } from './constants';
 import { FreeSelectionFailure } from './free-execution';
 import type { selectWinner } from './free-selection';
 
+export const NO_REASONING = {
+  reasoning: REASONING_LEVELS.OFF,
+  lowestReasoning: null,
+} as const;
 export function selectAtLevel(
   select: typeof selectWinner,
 ): typeof selectWinner {
@@ -31,11 +35,7 @@ export function selectAtLevel(
         wanted,
         route,
       );
-    const off = {
-      ...request,
-      reasoning: REASONING_LEVELS.OFF,
-      lowestReasoning: null,
-    };
+    const off = { ...request, ...NO_REASONING };
     const pinned = route?.pinnedNodeId ?? prepared.config.pinnedNodeId;
     const failedWith = (error: unknown, ...codes: string[]) =>
       error instanceof FreeSelectionFailure &&
