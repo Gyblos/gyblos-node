@@ -24,6 +24,7 @@ import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
 
 import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
 import type { ControlStream } from './control-io';
+import { noteExecution } from './control-refusal';
 import { FreeClientError, freeClientIo } from './free-client-errors';
 import { readFreeStreamResponse } from './free-stream-client';
 import { observedRoute, relayOnlyAllows } from './paths';
@@ -149,6 +150,7 @@ async function runFreeRequest(
     route: observedRoute(connected),
     relayUrl: relay ?? null,
   });
+  noteExecution(endpoint, identity.nodeId);
   state.sent = true;
   await stage(
     (async () => {

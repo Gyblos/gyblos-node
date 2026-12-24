@@ -43,9 +43,9 @@ void test('HTTP-over-Iroh wire limits and internal deadlines keep their values',
 void test('operator-tunable transport limits, timeouts and ports keep their values', () => {
   assert.deepEqual(TRANSPORT_LIMITS, {
     // A free request costs up to four connections, each attempted twice before its handshake.
-    connectionAttemptsPerWindow: 2048,
-    connectionAttemptsPerSource: 256,
-    connectionAttemptsPerPeer: 120,
+    connectionAttemptsPerWindow: 4800,
+    connectionAttemptsPerSource: 600,
+    connectionAttemptsPerPeer: 300,
     maxConcurrent: 2,
     maxPeerConcurrent: 1,
     maxConnections: 8,
@@ -55,7 +55,8 @@ void test('operator-tunable transport limits, timeouts and ports keep their valu
     maxEgressConcurrent: 8,
     maxPeers: 128,
     requestsPerWindow: 30,
-    globalRequestsPerWindow: 256,
+    paidRequestsPerWindow: 120,
+    globalRequestsPerWindow: 330,
     rateWindowMs: 60000,
   });
   assert.deepEqual(BUYER_LIMITS, { maxConcurrent: 2 });
