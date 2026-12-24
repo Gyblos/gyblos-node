@@ -299,9 +299,10 @@ prints and a buyer API key. The buyer, the seller and the channel are real; the
 chain is local and the engine is scripted, so no model, wallet or network is
 used. Each case checks the files the agent leaves, the exact charge (engine
 usage, key spend, channel and wallet), that no wait between two steps reaches 10
-seconds, and that the first answer, which opens the channel, takes less than 60
-seconds. It prints one JSON line with the engine calls, the retries of the tool
-and the time added per step.
+seconds (20 with six sessions at once, whose questions wait in line), and that
+the first answer, which opens the channel, takes less than 60 seconds. It prints
+one JSON line with the engine calls, the retries of the tool and the time added
+per step.
 
 The tools are pinned in `lab/tools/coding-agents`, outside the workspace,
 because they take about 1 GB:
