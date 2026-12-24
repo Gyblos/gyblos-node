@@ -169,12 +169,12 @@ For seller fees and channel closure, see
   above the most tokens the answer can credibly hold (counted by kind of text,
   [ADR 0061](adr/0061-count-tokens-by-kind-of-text.md), plus 64 tokens per
   answer and per tool call) is still paid, up to the answer's byte bound (the
-  UTF-8 bytes of its text and tool calls, plus 64 tokens for the answer and for
-  each tool call), the request's `maxTokens` and `maxAtomic`, and the buyer then
-  prefers another seller, unless the person picked that one or `on_busy` is not
-  `reroute`. The third such answer in 24 hours stops the seller for paid
-  requests for an hour, and each one after that, while three remain within 24
-  hours, for another hour
+  UTF-8 bytes of its text, streamed reasoning and tool calls, plus 64 tokens for
+  the answer and for each tool call), the request's `maxTokens` and `maxAtomic`,
+  and the buyer then prefers another seller, unless the person picked that one
+  or `on_busy` is not `reroute`. The third such answer in 24 hours stops the
+  seller for paid requests for an hour, and each one after that, while three
+  remain within 24 hours, for another hour
   ([ADR 0062](adr/0062-stop-an-overbilling-seller-for-an-hour.md)). The count is
   recorded when it is seen, before the buyer approves the bill, so a bill that
   then fails approval still counts. Its free offers stay available. The buyer
@@ -194,18 +194,19 @@ For seller fees and channel closure, see
   instead. A stop marked after the channel check does not stop that request,
   which may still be sent to the seller; it applies to later requests.
 - Declared output and input within their bounds are not verified per seller, and
-  padding is not detected. A seller can fill its delivered text with bytes,
-  which raises its credible count and its output bound together, so it can bill
-  up to the request's maximum on every answer. Without padding, an output count
-  up to the credible one is accepted, so a declared seller can bill about twice
-  an honest count on every answer in prose or code, about 1.2 to 1.6 times in
-  tables of numbers, SVG, hexadecimal and base64, and about 2.5 to 3.2 times in
-  languages that tokenizers split very differently, such as Hindi, Greek,
-  Vietnamese, Hebrew, Russian, Arabic, Ukrainian and Thai. One answer can go
-  above these averages. The stop does not bound either case. Exact per-seller
-  verification and exact tokenizers per model are the fixes, both tracked as
-  follow-ups. Until they ship, each answer is capped by the request's maximum
-  and the channel deposit, and the buyer's signed limit caps the total spend.
+  padding is not detected. A seller can fill its delivered text or reasoning
+  with bytes, even when the client hides the reasoning, which raises its
+  credible count and its output bound together, so it can bill up to the
+  request's maximum on every answer. Without padding, an output count up to the
+  credible one is accepted, so a declared seller can bill about twice an honest
+  count on every answer in prose or code, about 1.2 to 1.6 times in tables of
+  numbers, SVG, hexadecimal and base64, and about 2.5 to 3.2 times in languages
+  that tokenizers split very differently, such as Hindi, Greek, Vietnamese,
+  Hebrew, Russian, Arabic, Ukrainian and Thai. One answer can go above these
+  averages. The stop does not bound either case. Exact per-seller verification
+  and exact tokenizers per model are the fixes, both tracked as follow-ups.
+  Until they ship, each answer is capped by the request's maximum and the
+  channel deposit, and the buyer's signed limit caps the total spend.
 - Hidden tokens an engine bills beyond its delivered text (reasoning it does not
   send, for example) can exceed the credible count. Their bill is still paid,
   but three such answers in 24 hours stop the seller for an hour. This is

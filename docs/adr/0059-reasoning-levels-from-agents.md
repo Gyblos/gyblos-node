@@ -21,6 +21,9 @@ today, and Claude Code sends a level with every request.
   that seller stays silent for the whole quote window, the buyer selects once
   more without it, and then once at `off`. Nothing has been paid or sent by
   then. A pinned seller is never asked again this way.
+- A seller with an answer counted as inflated
+  ([ADR 0062](0062-stop-an-overbilling-seller-for-an-hour.md)) gives way only to
+  one at the same or a closer level, until it is stopped.
 - An answer to a request that named a level reports the level used in
   `gyblos_reasoning_level`. It is the level of the signed quote, not proof that
   the model reasoned. The command line prints it.

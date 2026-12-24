@@ -526,10 +526,10 @@ when this question already put a deposit in its channel, or when the seller
 refuses the shorter answer that the money available can pay for. A question that
 waited its turn for the seller goes only to another seller it was also waiting
 for. When it ends, it reports the expired quote, or `PAYMENT_SESSION_CLOSED`
-when a closed channel ended every quote and the seller kept giving new ones. A
-quote that meters its model in a way the buyer does not accept for it is refused
-before any deposit, and the buyer chooses among the other sellers. Each new
-quote is compared with the first one: its maximum cannot rise, and its rates
+when a closed channel ended the last quote and the seller had kept giving new
+ones. A quote that meters its model in a way the buyer does not accept for it is
+refused before any deposit, and the buyer chooses among the other sellers. Each
+new quote is compared with the first one: its maximum cannot rise, and its rates
 stay within what the question allowed.
 
 A quote can expire as the question goes out in two ways. The buyer can see it
