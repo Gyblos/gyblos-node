@@ -5,7 +5,7 @@ import {
 } from '@gyblos/core/buyer-routing';
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import {
-  limitPrices,
+  fallbackReference,
   type BuyerQuoteWinner,
 } from '@gyblos/node/buyer-quote-execution';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
@@ -62,7 +62,11 @@ export function fallbackCeilings(
 ) {
   if (config.session === undefined) return priceCeilings;
   const routing = parseBuyerRoutingPolicy(config.routing);
-  return fallbackPriceCeilings(routing, limitPrices(winner), priceCeilings);
+  return fallbackPriceCeilings(
+    routing,
+    fallbackReference(winner),
+    priceCeilings,
+  );
 }
 export async function withoutDeposit<T>(
   { select, relist }: Pick<BuyerRoutePorts<T>, 'select' | 'relist'>,

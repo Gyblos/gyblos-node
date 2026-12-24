@@ -234,10 +234,6 @@ export const DECLARED_LEARNING = {
   firstWideCode: 0x2e80,
 } as const;
 
-export const DECLARED_OVERBILL = {
-  maxRatio: 2,
-} as const;
-
 export const NODE_CONFIG_LIMITS = {
   fileBytes: 64 * 1024,
   maxDepth: 8,
@@ -531,6 +527,13 @@ export const BUYER_SELLER_PROOF_DIAGNOSTICS = {
   phase: 'verify',
   code: 'SELLER_PROOF_UNREACHABLE',
 } as const;
+
+export const OVERBILLED_KINDS = {
+  OUTPUT: 'output',
+  INPUT: 'input',
+} as const;
+export type OverbilledKind =
+  (typeof OVERBILLED_KINDS)[keyof typeof OVERBILLED_KINDS];
 
 export const BUYER_OVERBILLED_DIAGNOSTICS = {
   component: 'buyer-channel',

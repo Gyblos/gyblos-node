@@ -2,6 +2,7 @@ import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 
 import { patientWait, toldOnce } from './busy-wait';
+import { heldQuestion } from './held-question';
 import { listingRenewal } from './listing-renewal';
 import type { ChatRequestDispatch } from './model-routes';
 
@@ -16,11 +17,15 @@ export function turnWaiting(
     once(busy);
     dispatch?.notice?.busy(busy);
   };
-  const renewal = listingRenewal(undefined, patientWait(config), {
+  const renewal = listingRenewal(undefined, patientWait(config, { dispatch }), {
     sellerBusy,
     rest: (nodeIds) => nodeIds.forEach(releaseConnection),
   });
-  return { renewal, sellerBusy };
+  const hold = heldQuestion(dispatch, renewal.wait);
+  return {
+    renewal,
+    ports: { sellerBusy, hold, busySellers: renewal.wait.busyNow },
+  };
 }
 
 type Relist = NonNullable<BuyerRoutePorts<unknown>['relist']>;
