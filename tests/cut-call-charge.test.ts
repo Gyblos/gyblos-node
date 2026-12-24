@@ -90,7 +90,7 @@ for (const { kind, text, tokens } of answers)
           Math.abs(usage.outputTokens - count) <= count * call.within,
           `${tokenizer}: ${usage.outputTokens} for ${count}`,
         );
-        assert.equal(declaredInflated(usage, delivered), false);
+        assert.equal(declaredInflated(QUESTION, usage, delivered), false);
       }
   });
 
