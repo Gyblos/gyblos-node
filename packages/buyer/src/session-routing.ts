@@ -16,6 +16,7 @@ import type {
   TokenPricesV2,
 } from '@gyblos/protocol/control-types';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import { sellerWaitMs } from '@gyblos/transport-iroh/control-refusal';
 
 import type { KeyReviewState } from './api-key-follow-up';
 import {
@@ -196,6 +197,7 @@ export function sessionRouter(
         ).catch((error: unknown) => {
           signal.throwIfAborted();
           if (
+            sellerWaitMs(error) !== undefined ||
             staleSellerCatalog(error) ||
             (error instanceof SellerRefusal &&
               error.code === CONTROL_CODES.BUSY)
