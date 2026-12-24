@@ -1,9 +1,6 @@
 import { buyerBalanceReport } from '@gyblos/buyer/buyer-balance';
-import { startFreeBuyer } from '@gyblos/buyer/free-startup';
-import { paidToken } from '@gyblos/buyer/paid-token';
-import { PAID_BUYER } from '@gyblos/buyer/constants';
 import { readBuyerKeyFile } from '@gyblos/node/buyer-payer';
-import { loadRole, rolePath } from '@gyblos/node/roles';
+import { loadRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { copyToClipboard } from './cli-clipboard';
@@ -14,8 +11,8 @@ import { EXIT } from './constants';
 const USAGE =
   'Usage: gyblos buyer quickstart [--dry-run] [--free-only] [--json]';
 const USDC_DECIMALS = 1_000_000n;
-const API_KEYS_PATH = '/v1/gyblos/api-keys';
-const API_KEY_TIMEOUT_MS = 10_000;
+const USDC_FRACTION_DIGITS = 6;
+const KNOWN_FLAGS = new Set(['--dry-run', '--free-only', '--json']);
 
 interface QuickstartOptions {
   dryRun: boolean;
@@ -23,27 +20,42 @@ interface QuickstartOptions {
   json: boolean;
 }
 
-function parseQuickstartArgs(argv: readonly string[]): QuickstartOptions {
+function parseQuickstartArgs(argv: readonly string[]): QuickstartOptions | undefined {
   const { json, args } = jsonArguments(argv);
-  return {
-    dryRun: args.includes('--dry-run'),
-    freeOnly: args.includes('--free-only'),
-    json,
-  };
+  const dryRun = args.includes('--dry-run');
+  const freeOnly = args.includes('--free-only');
+  for (const arg of args) {
+    if (arg.startsWith('--') && !KNOWN_FLAGS.has(arg)) return undefined;
+  }
+  return { dryRun, freeOnly, json };
 }
 
 function formatUsdc(atomic: string): string {
-  return (BigInt(atomic) / USDC_DECIMALS).toString();
+  const value = BigInt(atomic);
+  const whole = value / USDC_DECIMALS;
+  const fraction = value % USDC_DECIMALS;
+  if (fraction === 0n) return whole.toString();
+  const fracStr = fraction
+    .toString()
+    .padStart(USDC_FRACTION_DIGITS, '0')
+    .replace(/0+$/, '');
+  return `${whole}.${fracStr}`;
 }
 
 function showWallet(
   ux: Ux,
   address: string,
+  network: string,
   balance: Awaited<ReturnType<typeof buyerBalanceReport>> | undefined,
   freeOnly: boolean,
 ): boolean {
   process.stdout.write(`${ux.info('Wallet')}\n`);
   process.stdout.write(`${ux.keyValue('Address', address)}\n`);
+
+  if (freeOnly) {
+    process.stdout.write(`${ux.keyValue('Mode', 'free models only')}\n`);
+    return true;
+  }
 
   if (!balance) {
     process.stdout.write(
@@ -57,11 +69,13 @@ function showWallet(
   process.stdout.write(
     `${ux.keyValue('Balance', hasBalance ? balanceText : `${balanceText} ${ux.warning('(empty)')}`)}\n`,
   );
-  process.stdout.write(`${ux.keyValue('Network', balance.network)}\n`);
+  process.stdout.write(`${ux.keyValue('Network', network)}\n`);
 
-  if (!hasBalance && !freeOnly) {
+  if (!hasBalance) {
     process.stdout.write(`\n${ux.warning('No USDC balance detected.')}\n`);
-    process.stdout.write(`\n  To use paid inference, send devnet USDC to:\n`);
+    process.stdout.write(
+      `\n  To use paid inference, send ${network} USDC to:\n`,
+    );
     process.stdout.write(`  ${ux.bold(address)}\n`);
     process.stdout.write(
       `\n  Then run: ${ux.bold('gyblos buyer quickstart')}\n`,
@@ -74,114 +88,16 @@ function showWallet(
   return true;
 }
 
-async function createApiKey(
-  url: string,
-  token: string,
-  name: string,
-): Promise<{ id: string; secret: string } | undefined> {
-  try {
-    const response = await fetch(`${url}${API_KEYS_PATH}`, {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${token}`,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({ action: 'create', name, limitAtomic: '0' }),
-      signal: AbortSignal.timeout(API_KEY_TIMEOUT_MS),
-    });
-    if (!response.ok) return undefined;
-    const data = (await response.json()) as {
-      created?: { id: string; secret: string };
-    };
-    return data.created;
-  } catch {
-    return undefined;
-  }
+interface BuyerContext {
+  role: Awaited<ReturnType<typeof loadRole>> & { role: typeof P2P_ROLES.BUYER };
+  address: string;
+  balance: Awaited<ReturnType<typeof buyerBalanceReport>> | undefined;
 }
 
-async function startEndpointAndCreateKey(
+async function loadBuyerContext(
   ux: Ux,
-): Promise<{ host: Awaited<ReturnType<typeof startFreeBuyer>>; apiKey: { id: string; secret: string } | undefined } | undefined> {
-  process.stdout.write(`\n${ux.info('Starting buyer endpoint...')}\n`);
-
-  let host: Awaited<ReturnType<typeof startFreeBuyer>>;
-  try {
-    host = await startFreeBuyer({
-      onSellerFailure: (failure) =>
-        console.error(ux.dim(`  seller: ${failure}`)),
-    });
-  } catch (error) {
-    console.error(
-      ux.error(
-        `Could not start the buyer: ${error instanceof Error ? error.message : 'unknown error'}`,
-      ),
-    );
-    process.exitCode = EXIT.failure;
-    return undefined;
-  }
-
-  process.stdout.write(`${ux.success(`Endpoint running at ${host.url}`)}\n`);
-
-  const tokenPath = rolePath(P2P_ROLES.BUYER, PAID_BUYER.tokenFile);
-  let token: string;
-  try {
-    token = await paidToken(tokenPath);
-  } catch {
-    console.error(ux.error('Could not read the operator token.'));
-    await host.close();
-    process.exitCode = EXIT.failure;
-    return undefined;
-  }
-
-  process.stdout.write(`\n${ux.info('Creating API key...')}\n`);
-  const apiKey = await createApiKey(host.url, token, 'quickstart');
-  return { host, apiKey };
-}
-
-function showReadyBox(
-  ux: Ux,
-  url: string,
-  apiKey: { id: string; secret: string } | undefined,
-): void {
-  if (!apiKey) {
-    console.error(
-      ux.error('Could not create an API key. The buyer endpoint may need paid mode.'),
-    );
-    process.stdout.write(
-      `\n${ux.dim('The endpoint is running. Create a key later with:')}\n`,
-    );
-    process.stdout.write(`  ${ux.bold('gyblos buyer keys create <name>')}\n`);
-    return;
-  }
-
-  void copyToClipboard(apiKey.secret);
-  process.stdout.write(
-    `\n${ux.box([
-      '  Your Gyblos endpoint is ready!',
-      '',
-      `  Base URL:  ${url}`,
-      `  API Key:   ${apiKey.secret}`,
-      '',
-      '  Connect your tool:',
-      '    gyblos buyer agent codex --write',
-      '    gyblos buyer agent claude --write',
-      '',
-      '  Press Ctrl+C to stop the endpoint.',
-    ])}\n`,
-  );
-  process.stdout.write(ux.dim('  (API key copied to clipboard)\n'));
-}
-
-export async function quickstartCommand(
-  argv: readonly string[],
-): Promise<void> {
-  const options = parseQuickstartArgs(argv);
-  const ux = createUx({ json: options.json, isTTY: process.stdout.isTTY });
-
-  if (!options.json) {
-    process.stdout.write(`\n${ux.title('Gyblos Buyer Quickstart')}\n\n`);
-  }
-
+  freeOnly: boolean,
+): Promise<BuyerContext | undefined> {
   let role;
   try {
     role = await loadRole(P2P_ROLES.BUYER, process.env);
@@ -190,75 +106,120 @@ export async function quickstartCommand(
       ux.error('No buyer setup found. Run `gyblos buyer init` first.'),
     );
     process.exitCode = EXIT.failure;
-    return;
+    return undefined;
   }
 
   if (role.role !== P2P_ROLES.BUYER) {
     console.error(ux.error('This home is not a buyer role.'));
     process.exitCode = EXIT.failure;
-    return;
+    return undefined;
   }
 
   const key = await readBuyerKeyFile(process.env);
   if (key === null) {
     console.error(ux.error('No wallet found. Run `gyblos buyer init` first.'));
     process.exitCode = EXIT.failure;
-    return;
+    return undefined;
+  }
+
+  try {
+    if (key.address !== role.buyer) {
+      console.error(
+        ux.error('Wallet key does not match the buyer role. Run `gyblos buyer doctor`.'),
+      );
+      process.exitCode = EXIT.failure;
+      return undefined;
+    }
+  } finally {
+    key.bytes.fill(0);
   }
 
   let balance: Awaited<ReturnType<typeof buyerBalanceReport>> | undefined;
-  try {
-    balance = await buyerBalanceReport(process.env);
-  } catch {
-    balance = undefined;
+  if (!freeOnly) {
+    try {
+      balance = await buyerBalanceReport(process.env);
+      if (balance.wallet !== role.buyer) {
+        console.error(
+          ux.error('Balance wallet does not match the buyer role. Run `gyblos buyer doctor`.'),
+        );
+        process.exitCode = EXIT.failure;
+        return undefined;
+      }
+    } catch {
+      balance = undefined;
+    }
   }
+
+  return { role, address: role.buyer, balance };
+}
+
+function showNextSteps(ux: Ux): void {
+  process.stdout.write(`\n${ux.info('Next steps')}\n`);
+  process.stdout.write(`  ${ux.bold('1.')} Start the buyer endpoint:\n`);
+  process.stdout.write(`     ${ux.dim('gyblos buyer start')}\n`);
+  process.stdout.write(`  ${ux.bold('2.')} Create an API key (in another terminal):\n`);
+  process.stdout.write(`     ${ux.dim('gyblos buyer keys create my-key --limit 5')}\n`);
+  process.stdout.write(`  ${ux.bold('3.')} Connect your tool:\n`);
+  process.stdout.write(`     ${ux.dim('gyblos buyer agent codex --write')}\n`);
+}
+
+export async function quickstartCommand(
+  argv: readonly string[],
+): Promise<void> {
+  const options = parseQuickstartArgs(argv);
+  if (!options) {
+    console.error(USAGE);
+    process.exitCode = EXIT.failure;
+    return;
+  }
+
+  const ux = createUx({ json: options.json, isTTY: process.stdout.isTTY });
+
+  if (!options.json) {
+    process.stdout.write(`\n${ux.title('Gyblos Buyer Quickstart')}\n\n`);
+  }
+
+  const context = await loadBuyerContext(ux, options.freeOnly);
+  if (!context) return;
 
   if (options.json) {
     process.stdout.write(
       `${JSON.stringify({
-        address: key.address,
-        balance: balance
+        address: context.address,
+        balance: context.balance
           ? {
-              usdcAtomic: balance.usdcAtomic,
-              solLamports: balance.solLamports,
-              network: balance.network,
+              usdcAtomic: context.balance.usdcAtomic,
+              solLamports: context.balance.solLamports,
+              network: context.balance.network,
             }
           : null,
         dryRun: options.dryRun,
+        freeOnly: options.freeOnly,
       })}\n`,
     );
     return;
   }
 
-  const canProceed = showWallet(ux, key.address, balance, options.freeOnly);
+  const network = context.balance?.network ?? 'unknown';
+  const canProceed = showWallet(
+    ux,
+    context.address,
+    network,
+    context.balance,
+    options.freeOnly,
+  );
 
-  void copyToClipboard(key.address).then((copied) => {
-    if (copied)
-      process.stdout.write(ux.dim('  (address copied to clipboard)\n'));
-  });
+  if (!options.freeOnly) {
+    void copyToClipboard(context.address).then((copied) => {
+      if (copied)
+        process.stdout.write(ux.dim('  (address copied to clipboard)\n'));
+    });
+  }
 
   if (!canProceed) {
     process.exitCode = EXIT.failure;
     return;
   }
 
-  if (options.dryRun) {
-    process.stdout.write(`\n${ux.dim('[dry-run] Stopping here.')}\n`);
-    return;
-  }
-
-  const result = await startEndpointAndCreateKey(ux);
-  if (!result) return;
-
-  showReadyBox(ux, result.host.url, result.apiKey);
-
-  const shutdown = new Promise<void>((resolve) => {
-    process.on('SIGINT', () => resolve());
-    process.on('SIGTERM', () => resolve());
-  });
-  process.stdout.write(
-    `\n${ux.dim('Endpoint running. Press Ctrl+C to stop.')}\n`,
-  );
-  await shutdown;
-  await result.host.close();
+  showNextSteps(ux);
 }

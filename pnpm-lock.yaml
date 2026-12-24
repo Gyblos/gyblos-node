@@ -575,7 +575,7 @@ importers:
         specifier: workspace:*
         version: link:../../packages/transport-iroh
       chalk:
-        specifier: ^6.0.1
+        specifier: 6.0.1
         version: 6.0.1
 
   apps/receipt-collector:

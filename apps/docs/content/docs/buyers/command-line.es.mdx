@@ -56,12 +56,12 @@ gyblos buyer quickstart
 ```
 
 Muestra la dirección de tu billetera, el saldo de USDC y la red de un vistazo. Si tu saldo es cero, muestra
-instrucciones claras de fondeo con tu dirección (también copiada al portapapeles). Sin `--dry-run`, inicia el
-endpoint del comprador, crea una clave de API y muestra un recuadro listo para usar con tu Base URL y clave
-(también copiadas al portapapeles). El endpoint sigue corriendo hasta que pulses Ctrl+C.
+instrucciones claras de fondeo con tu dirección (también copiada al portapapeles). Luego muestra los
+siguientes pasos: inicia el comprador con `gyblos buyer start`, crea una clave de API con
+`gyblos buyer keys create`, y conecta tu herramienta con `gyblos buyer agent`.
 
 ```sh
-gyblos buyer quickstart --dry-run    # solo muestra info, no inicia el comprador
+gyblos buyer quickstart --dry-run    # solo muestra info
 gyblos buyer quickstart --free-only  # omite la verificación de saldo, solo modelos gratuitos
 gyblos buyer quickstart --json       # salida legible por máquina
 ```
@@ -73,7 +73,8 @@ gyblos buyer wallet address [--json]
 ```
 
 Muestra la dirección pública de la billetera de tu comprador — la dirección que fondes con USDC para
-inferencia de pago. La dirección también se copia al portapapeles en macOS, Linux y Windows.
+inferencia de pago. Verifica que la dirección coincida con el rol del comprador antes de mostrarla. La
+dirección también se copia al portapapeles en macOS, Linux y Windows.
 
 ## Lista vendedores [#sellers]
 
@@ -337,12 +338,13 @@ Estos comandos hablan con el endpoint HTTP de un comprador en ejecución (puerto
 cambiar con `--port`). Necesitan que el comprador esté corriendo — inícialo primero con `gyblos buyer start`.
 
 - **`keys create <nombre>`** crea una clave de API delegada con límite de gasto opcional en USDC (por defecto `0`
-  = solo modelos gratuitos). La clave completa se muestra una vez y se copia al portapapeles.
+  = solo modelos gratuitos). La clave completa se muestra una vez — guárdala ahora, no se puede mostrar de nuevo.
 - **`keys list`** lista cada clave con su nombre, límite de gasto, monto gastado y estado (activa o revocada).
 - **`keys revoke <id>`** revoca una clave. Las claves revocadas dejan de funcionar inmediatamente.
 
 El token de operador (de `~/.gyblos/buyer/api-token`) autentica estas solicitudes. Las claves delegadas no
-pueden gestionar otras claves.
+pueden gestionar otras claves. Todas las respuestas se validan contra el esquema del protocolo antes de
+mostrarse.
 
 ## Revisa la configuración del comprador [#doctor]
 

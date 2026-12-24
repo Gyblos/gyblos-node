@@ -55,12 +55,12 @@ gyblos buyer quickstart
 ```
 
 Shows your wallet address, USDC balance and network at a glance. If your balance is zero, it prints clear
-funding instructions with your address (also copied to your clipboard). Without `--dry-run`, it starts the
-buyer endpoint, creates an API key and shows a ready-to-use box with your Base URL and key (also copied to
-your clipboard). The endpoint keeps running until you press Ctrl+C.
+funding instructions with your address (also copied to your clipboard). Then it shows the next steps:
+start the buyer with `gyblos buyer start`, create an API key with `gyblos buyer keys create`, and connect
+your tool with `gyblos buyer agent`.
 
 ```sh
-gyblos buyer quickstart --dry-run    # show info only, don't start the buyer
+gyblos buyer quickstart --dry-run    # show info only
 gyblos buyer quickstart --free-only  # skip the balance check, use free models only
 gyblos buyer quickstart --json       # machine-readable output
 ```
@@ -71,8 +71,9 @@ gyblos buyer quickstart --json       # machine-readable output
 gyblos buyer wallet address [--json]
 ```
 
-Prints your buyer wallet's public address — the address you fund with USDC for paid inference. The address
-is also copied to your clipboard on macOS, Linux and Windows.
+Prints your buyer wallet's public address — the address you fund with USDC for paid inference. Verifies the
+address matches the buyer role before displaying. The address is also copied to your clipboard on macOS,
+Linux and Windows.
 
 ## List sellers [#sellers]
 
@@ -328,12 +329,12 @@ These commands talk to a running buyer's HTTP endpoint (default port 4031, overr
 require the buyer to be running — start it first with `gyblos buyer start`.
 
 - **`keys create <name>`** creates a delegated API key with an optional spending limit in USDC (default `0`
-  = free models only). The full key is shown once and copied to your clipboard.
+  = free models only). The full key is shown once — save it now, it cannot be shown again.
 - **`keys list`** lists every key with its name, spending limit, amount spent and state (active or revoked).
 - **`keys revoke <id>`** revokes a key. Revoked keys stop working immediately.
 
 The operator token (from `~/.gyblos/buyer/api-token`) authenticates these requests. Delegated keys cannot
-manage other keys.
+manage other keys. All responses are validated against the protocol schema before display.
 
 ## Check the buyer setup [#doctor]
 
