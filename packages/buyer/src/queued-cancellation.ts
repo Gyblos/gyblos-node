@@ -73,6 +73,7 @@ export function cancelQueuedRequest(
   return true;
 }
 
+type WaitClock = Required<Pick<ChatRequestDispatch, 'hold' | 'allowance'>>;
 type Executors = ReturnType<typeof buyerApiKeyExecutors>;
 
 export function scheduledExecutors(
@@ -100,7 +101,8 @@ export function scheduledExecutors(
     dispatch,
     watch: (controller) =>
       sessionAccess?.watch(controller, () => dispatch.dispatched),
-    clock(hold: () => () => void) {
+    clock({ hold, allowance }: WaitClock) {
+      dispatch.allowance = allowance;
       dispatch.hold = () => {
         const resume = hold();
         waits++;
@@ -120,7 +122,7 @@ export function scheduledExecutors(
   } satisfies Executors & {
     dispatch: ChatRequestDispatch;
     watch(controller: AbortController): (() => void) | undefined;
-    clock(hold: () => () => void): void;
+    clock(waits: WaitClock): void;
     queued(): boolean;
   };
 }

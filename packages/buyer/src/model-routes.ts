@@ -24,6 +24,7 @@ import {
   OPENROUTER,
 } from './constants';
 import { FreeBuyerError, invalidChat } from './free-chat-error';
+import type { WaitAllowance } from './question-line';
 import type { SellerBusyNotice } from './seller-busy-notice';
 
 export interface ModelRoute {
@@ -57,6 +58,7 @@ export interface ChatRequestDispatch {
   refused?: true;
   notice?: SellerBusyNotice;
   hold?: () => () => void;
+  allowance?: WaitAllowance;
 }
 
 export const provenRefusal = (dispatch: ChatRequestDispatch | undefined) =>

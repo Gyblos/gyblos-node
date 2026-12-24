@@ -92,7 +92,7 @@ export function freeBuyerDependencies(
             options.receipts!.exchange(address(seller), evidence, signal);
         }
       : undefined,
-    renewal: () => listingRenewal(undefined, patientWait(policy)),
+    renewal: (model) => listingRenewal(undefined, patientWait(policy, model)),
     enter: () => admission.enter(),
     done: (winner) => admission.done(winner.nodeId),
     select: (excluded, signal, needs) =>

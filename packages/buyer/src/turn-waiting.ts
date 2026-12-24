@@ -17,7 +17,7 @@ export function turnWaiting(
     once(busy);
     dispatch?.notice?.busy(busy);
   };
-  const renewal = listingRenewal(undefined, patientWait(config), {
+  const renewal = listingRenewal(undefined, patientWait(config, { dispatch }), {
     sellerBusy,
     rest: (nodeIds) => nodeIds.forEach(releaseConnection),
   });

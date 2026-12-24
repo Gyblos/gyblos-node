@@ -111,7 +111,7 @@ function quoteExecutor(
     const request = routedRequest(context.prepared.config.request, model);
     const renewal = listingRenewal(
       undefined,
-      patientWait(context.prepared.config),
+      patientWait(context.prepared.config, model),
       { ...told(model), rest: retries.lost.askAgain },
     );
     const routed = await executeBuyerQuote<ChatResult>(

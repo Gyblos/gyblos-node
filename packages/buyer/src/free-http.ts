@@ -183,7 +183,7 @@ async function serveChat(
   );
   const controller = lifecycle.controller;
   const unwatch = scoped.watch(controller);
-  scoped.clock(lifecycle.hold);
+  scoped.clock(lifecycle);
   cancellation?.register(scoped.dispatch, controller);
   try {
     const { input, payload, route, model } = await chatInput(

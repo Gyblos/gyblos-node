@@ -116,7 +116,7 @@ export interface FreeBuyerDependencies {
       hold?: (() => () => void) | undefined;
     },
   ): Promise<FreeWinner>;
-  renewal?: () => ListingRenewal;
+  renewal?: (model?: RoutedModel) => ListingRenewal;
   // The context every eligible seller of a routed model accepts, from verified catalogs; undefined when
   // none is known. Never quotes or sends a prompt.
   contextTokens?: RouteContext;
@@ -146,7 +146,7 @@ export async function executeBuyerFree(
     let unfit = false;
     let fitted = false;
     const lost = lostPlaces();
-    const renewal = dependencies.renewal?.();
+    const renewal = dependencies.renewal?.(model);
     const hold = heldQuestion(model?.dispatch, renewal?.wait, clock);
     while (!signal.aborted) {
       const winner = await dependencies

@@ -4,6 +4,10 @@ export const QUESTION_LINE = {
   waitMs: 600_000,
 } as const;
 
+export interface WaitAllowance {
+  left(): number;
+  spend(ms: number): void;
+}
 type Key = string | undefined;
 
 function fairTurns(parallel: number) {

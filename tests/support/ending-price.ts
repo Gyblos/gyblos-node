@@ -207,7 +207,10 @@ export async function endingPrice(
   ) => {
     const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
     const signal = by.signal ?? t.signal;
-    const renewal = listingRenewal(undefined, patientWait({ routing }));
+    const renewal = listingRenewal(
+      undefined,
+      patientWait({ routing }, undefined),
+    );
     const answer = requotedPaidAttempt(
       (current, requoted) =>
         executePaidSession(

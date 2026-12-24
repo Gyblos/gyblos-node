@@ -3,9 +3,14 @@ import { channel } from 'node:diagnostics_channel';
 import { request as httpRequest } from 'node:http';
 import test, { type TestContext } from 'node:test';
 
+import { busyWait } from '@gyblos/buyer/busy-wait';
+import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import { listingRenewal } from '@gyblos/buyer/listing-renewal';
 import type { RoutedModel } from '@gyblos/buyer/model-routes';
+import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { BUYER_LIMITS, DEVNET, DEVNET_USDC, ROUTES } from '@gyblos/config';
+import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
@@ -80,7 +85,13 @@ async function line(t: TestContext, keyCount = 1, requestMs = 60_000) {
       selection: { modelId: MODEL, variant: null, quantization: null },
       maxTokens: 10,
     },
-    { port: 0, requestMs, token: OPERATOR_TOKEN, apiKeys: keys },
+    {
+      port: 0,
+      requestMs,
+      token: OPERATOR_TOKEN,
+      apiKeys: keys,
+      classify: classifyPaidError,
+    },
   );
   t.after(() => host.close());
   let received = 0;
@@ -145,9 +156,10 @@ async function line(t: TestContext, keyCount = 1, requestMs = 60_000) {
     work,
   };
 }
-function timedLine(t: TestContext) {
+function timedLine(t: TestContext, requestMs = ANSWER_MS) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
-  return line(t, 1, ANSWER_MS);
+  t.mock.method(performance, 'now', () => Date.now());
+  return line(t, 1, requestMs);
 }
 const names = (prefix: string, count: number) =>
   Array.from({ length: count }, (_, index) => `${prefix}${index}`);
@@ -273,6 +285,82 @@ void test('the ten minutes count the line and the wait at a seller together', as
     JSON.parse(expired.body).error[BUYER_API.NEVER_SENT_FIELD],
     true,
   );
+});
+
+const LIMIT_MS = 42_000;
+const LIMITED = 'SELLER_RATE_LIMITED';
+const limitedOnce: Work = async (signal, model) => {
+  const cooldownUntil = Date.now() + LIMIT_MS;
+  const limited = new FreeSelectionFailure(
+    { ok: false, code: LIMITED, cooldownUntil },
+    cooldownUntil,
+  );
+  const renewal = listingRenewal(
+    undefined,
+    busyWait(parseBuyerRoutingPolicy(undefined), {
+      pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      allowance: model?.dispatch?.allowance,
+    }),
+  );
+  renewal.wait.limited(LIMIT_MS);
+  if (!(await renewal.turn(limited, signal))) throw limited;
+};
+async function limitedAfter(t: TestContext, lineMs: number) {
+  const buyer = await timedLine(t, WAIT_MS * 2);
+  buyer.work.set('a2', limitedOnce);
+  const [, , waiting] = await buyer.askInOrder(['a0', 'a1', 'a2']);
+  await buyer.pass(lineMs);
+  await buyer.end('a0');
+  await buyer.end('a1');
+  assert.deepEqual(buyer.started, ['a0', 'a1', 'a2']);
+  return { buyer, waiting: waiting! };
+}
+
+void test("a seller's limit per minute is waited after the line while both fit in ten minutes", async (t) => {
+  const { buyer, waiting } = await limitedAfter(t, WAIT_MS - LIMIT_MS - 1);
+  await buyer.pass(LIMIT_MS - 1);
+  assert.equal(waiting.seen.status, 0);
+  await buyer.pass(1);
+  assert.equal((await waiting.answer).status, 200);
+});
+
+void test('a limit per minute that does not fit in the ten minutes is told at once', async (t) => {
+  const { waiting } = await limitedAfter(t, WAIT_MS - LIMIT_MS);
+  await new Promise((resolve) => realTimeout(resolve, 50));
+  assert.equal(waiting.seen.status, 429);
+  const refused = await waiting.answer;
+  assert.match(refused.body, /Ask again in 42 s\./u);
+  assert.match(refused.body, new RegExp(LIMITED, 'u'));
+});
+
+void test("the wait for a seller's limit is taken from the ten minutes of the line", async (t) => {
+  const buyer = await timedLine(t, WAIT_MS * 2);
+  buyer.work.set('a0', async (signal, model) => {
+    await limitedOnce(signal, model);
+    model?.dispatch?.hold?.();
+    return abandoned(signal);
+  });
+  const [waiting] = await buyer.askInOrder(['a0']);
+  await buyer.pass(LIMIT_MS);
+  await buyer.pass(WAIT_MS - LIMIT_MS - 1);
+  assert.equal(waiting!.seen.status, 0);
+  await buyer.pass(1);
+  await new Promise((resolve) => realTimeout(resolve, 50));
+  assert.equal(waiting!.seen.status, 504);
+});
+
+void test("a wait for this buyer's own question does not shorten the wait for a seller's limit", async () => {
+  let clock = 0;
+  const wait = busyWait(parseBuyerRoutingPolicy(undefined), {
+    now: () => clock,
+    pause: async (ms) => void (clock += ms),
+  });
+  clock = WAIT_MS / 2;
+  wait.extend(clock);
+  wait.limited(LIMIT_MS);
+  const { signal } = new AbortController();
+  assert.equal(await wait.turn(new Error('synthetic limit'), signal), true);
+  assert.equal(clock, WAIT_MS / 2 + LIMIT_MS);
 });
 
 void test('a question that is cancelled in the line gives its place back and is never sent', async (t) => {

@@ -207,10 +207,17 @@ export function httpRequestLifecycle(
   };
   const timer = idleTimeout(late, requestMs);
   let waitMs: number = QUESTION_LINE.waitMs;
+  const allowance = {
+    left: () => waitMs,
+    spend(ms: number) {
+      waitMs = Math.max(0, waitMs - ms);
+    },
+  };
   let waiting: NodeJS.Timeout | undefined;
   response.once('close', disconnected);
   return {
     controller,
+    allowance,
     progress: () => timer.refresh(),
     hold() {
       const since = Date.now();
@@ -218,7 +225,7 @@ export function httpRequestLifecycle(
       waiting = setTimeout(late, waitMs);
       return () => {
         clearTimeout(waiting);
-        waitMs -= Math.max(0, Date.now() - since);
+        allowance.spend(Math.max(0, Date.now() - since));
         timer.refresh();
       };
     },
