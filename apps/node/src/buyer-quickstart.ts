@@ -20,7 +20,9 @@ interface QuickstartOptions {
   json: boolean;
 }
 
-function parseQuickstartArgs(argv: readonly string[]): QuickstartOptions | undefined {
+function parseQuickstartArgs(
+  argv: readonly string[],
+): QuickstartOptions | undefined {
   const { json, args } = jsonArguments(argv);
   const dryRun = args.includes('--dry-run');
   const freeOnly = args.includes('--free-only');
@@ -130,7 +132,9 @@ async function loadBuyerContext(
   try {
     if (key.address !== role.buyer) {
       console.error(
-        ux.error('Wallet key does not match the buyer role. Run `gyblos buyer doctor`.'),
+        ux.error(
+          'Wallet key does not match the buyer role. Run `gyblos buyer doctor`.',
+        ),
       );
       process.exitCode = EXIT.failure;
       return undefined;
@@ -141,7 +145,9 @@ async function loadBuyerContext(
         balance = await buyerBalanceReport(process.env);
         if (balance.wallet !== key.address) {
           console.error(
-            ux.error('Balance wallet does not match the wallet key. Run `gyblos buyer doctor`.'),
+            ux.error(
+              'Balance wallet does not match the wallet key. Run `gyblos buyer doctor`.',
+            ),
           );
           process.exitCode = EXIT.failure;
           return undefined;
@@ -161,8 +167,12 @@ function showNextSteps(ux: Ux): void {
   process.stdout.write(`\n${ux.info('Next steps')}\n`);
   process.stdout.write(`  ${ux.bold('1.')} Start the buyer endpoint:\n`);
   process.stdout.write(`     ${ux.dim('gyblos buyer start')}\n`);
-  process.stdout.write(`  ${ux.bold('2.')} Create an API key (in another terminal):\n`);
-  process.stdout.write(`     ${ux.dim('gyblos buyer keys create my-key --limit 5')}\n`);
+  process.stdout.write(
+    `  ${ux.bold('2.')} Create an API key (in another terminal):\n`,
+  );
+  process.stdout.write(
+    `     ${ux.dim('gyblos buyer keys create my-key --limit 5')}\n`,
+  );
   process.stdout.write(`  ${ux.bold('3.')} Connect your tool:\n`);
   process.stdout.write(`     ${ux.dim('gyblos buyer agent codex --write')}\n`);
 }

@@ -13,9 +13,8 @@ void test('quickstart shows wallet address and balance', async () => {
   try {
     const address = await setupBuyer(home, DEVNET_USDC);
     await inHome(home, async () => {
-      const { quickstartCommand } = await import(
-        '@gyblos/node-app/buyer-quickstart'
-      );
+      const { quickstartCommand } =
+        await import('@gyblos/node-app/buyer-quickstart');
       const lines: string[] = [];
       const original = process.stdout.write;
       process.stdout.write = ((text: string) => {
@@ -43,9 +42,8 @@ void test('quickstart fails when no buyer home exists', async () => {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-quickstart-empty-'));
   try {
     await inHome(home, async (errors) => {
-      const { quickstartCommand } = await import(
-        '@gyblos/node-app/buyer-quickstart'
-      );
+      const { quickstartCommand } =
+        await import('@gyblos/node-app/buyer-quickstart');
       await quickstartCommand(['--dry-run']);
       assert.ok(errors.length > 0, 'expected an error on stderr');
       assert.notEqual(process.exitCode, 0);
@@ -60,9 +58,8 @@ void test('quickstart supports --json output', async () => {
   try {
     const address = await setupBuyer(home, DEVNET_USDC);
     await inHome(home, async () => {
-      const { quickstartCommand } = await import(
-        '@gyblos/node-app/buyer-quickstart'
-      );
+      const { quickstartCommand } =
+        await import('@gyblos/node-app/buyer-quickstart');
       const lines: string[] = [];
       const original = process.stdout.write;
       process.stdout.write = ((text: string) => {

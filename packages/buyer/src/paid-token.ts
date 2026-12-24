@@ -65,9 +65,7 @@ export async function paidToken(path: string): Promise<string> {
   }
 }
 
-export async function readPaidToken(
-  path: string,
-): Promise<string | undefined> {
+export async function readPaidToken(path: string): Promise<string | undefined> {
   return readToken(path);
 }
 

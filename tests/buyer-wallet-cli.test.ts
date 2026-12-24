@@ -13,9 +13,8 @@ void test('wallet address prints the buyer wallet address', async () => {
   try {
     const address = await setupBuyer(home, DEVNET_USDC);
     await inHome(home, async (errors) => {
-      const { walletCommand } = await import(
-        '@gyblos/node-app/buyer-wallet-cli'
-      );
+      const { walletCommand } =
+        await import('@gyblos/node-app/buyer-wallet-cli');
       const lines: string[] = [];
       const original = process.stdout.write;
       process.stdout.write = ((text: string) => {
@@ -40,9 +39,8 @@ void test('wallet address fails when no buyer home exists', async () => {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-wallet-empty-'));
   try {
     await inHome(home, async (errors) => {
-      const { walletCommand } = await import(
-        '@gyblos/node-app/buyer-wallet-cli'
-      );
+      const { walletCommand } =
+        await import('@gyblos/node-app/buyer-wallet-cli');
       await walletCommand(['address']);
       assert.ok(errors.length > 0, 'expected an error on stderr');
       assert.notEqual(process.exitCode, 0);
@@ -57,9 +55,8 @@ void test('wallet address supports --json output', async () => {
   try {
     const address = await setupBuyer(home, DEVNET_USDC);
     await inHome(home, async () => {
-      const { walletCommand } = await import(
-        '@gyblos/node-app/buyer-wallet-cli'
-      );
+      const { walletCommand } =
+        await import('@gyblos/node-app/buyer-wallet-cli');
       const lines: string[] = [];
       const original = process.stdout.write;
       process.stdout.write = ((text: string) => {
@@ -84,9 +81,8 @@ void test('wallet with no subcommand prints usage', async () => {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-wallet-usage-'));
   try {
     await inHome(home, async (errors) => {
-      const { walletCommand } = await import(
-        '@gyblos/node-app/buyer-wallet-cli'
-      );
+      const { walletCommand } =
+        await import('@gyblos/node-app/buyer-wallet-cli');
       await walletCommand([]);
       assert.ok(errors.length > 0, 'expected usage on stderr');
     });

@@ -1,5 +1,5 @@
-import { readPaidToken } from '@gyblos/buyer/paid-token';
 import { PAID_BUYER } from '@gyblos/buyer/constants';
+import { readPaidToken } from '@gyblos/buyer/paid-token';
 import { PORTS } from '@gyblos/config';
 import { rolePath } from '@gyblos/node/roles';
 import { BUYER_API, parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
@@ -87,7 +87,8 @@ function usdcToAtomic(usdc: string): string {
   if (!match) throw new Error('Invalid USDC amount');
   const whole: string = match[1] ?? '0';
   const fraction: string = (match[2] ?? '').padEnd(USDC_FRACTION_DIGITS, '0');
-  const atomic = BigInt(whole) * BigInt(USDC_ATOMIC_PER_USDC) + BigInt(fraction);
+  const atomic =
+    BigInt(whole) * BigInt(USDC_ATOMIC_PER_USDC) + BigInt(fraction);
   if (atomic.toString().length > BUYER_API.MAX_ATOMIC_DIGITS)
     throw new Error('USDC amount too large');
   return atomic.toString();
@@ -161,9 +162,7 @@ function showKeyList(ux: Ux, reply: KeysReply): void {
   }
   process.stdout.write(`${ux.info('API Keys')}\n`);
   for (const entry of keys) {
-    const status = entry.revoked
-      ? ux.error('revoked')
-      : ux.success('active');
+    const status = entry.revoked ? ux.error('revoked') : ux.success('active');
     process.stdout.write(
       `  ${ux.bold(entry.name)} ${ux.dim(`(${entry.id.slice(0, KEY_ID_PREFIX_LENGTH)}...)`)} ${status}\n`,
     );
@@ -230,7 +229,11 @@ async function handleCreate(
     const limitAtomic = usdcToAtomic(limitUsdc);
     const policyId = await fetchStatusPolicyId(baseUrl, token);
     if (!policyId) {
-      reportKeysError(ux, 'create key (could not read buyer policy)', undefined);
+      reportKeysError(
+        ux,
+        'create key (could not read buyer policy)',
+        undefined,
+      );
       return;
     }
     const reply = await apiKeysRequest(
@@ -295,7 +298,11 @@ async function handleRevoke(
   try {
     const policyId = await fetchStatusPolicyId(baseUrl, token);
     if (!policyId) {
-      reportKeysError(ux, 'revoke key (could not read buyer policy)', undefined);
+      reportKeysError(
+        ux,
+        'revoke key (could not read buyer policy)',
+        undefined,
+      );
       return;
     }
     await apiKeysRequest(
@@ -334,7 +341,11 @@ export async function keysCommand(argv: readonly string[]): Promise<void> {
     return;
   }
 
-  if (subcommand !== 'list' && subcommand !== 'create' && subcommand !== 'revoke') {
+  if (
+    subcommand !== 'list' &&
+    subcommand !== 'create' &&
+    subcommand !== 'revoke'
+  ) {
     console.error(USAGE);
     process.exitCode = EXIT.failure;
     return;

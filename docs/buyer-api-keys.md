@@ -381,13 +381,13 @@ gyblos buyer keys revoke <id> [--json]
 - `keys list` shows every key with its name, limit, spent amount and state.
 - `keys revoke` revokes a key immediately.
 
-The commands read the operator token from `~/.gyblos/buyer/api-token` (read-only;
-never creates one) and fetch the current policy ID from the buyer's status
-endpoint for the `If-Match` header. The buyer must be running
+The commands read the operator token from `~/.gyblos/buyer/api-token`
+(read-only; never creates one) and fetch the current policy ID from the buyer's
+status endpoint for the `If-Match` header. The buyer must be running
 (`gyblos buyer start`). All HTTP responses are validated against the protocol
 schema (`parseBuyerApiKeysReply`, `parseBuyerApiPolicy`) before display, and
 requests use `redirect: "error"` to prevent redirect-based attacks.
 
-`gyblos buyer quickstart` shows the wallet address and USDC balance with
-funding instructions, then lists next steps. `gyblos buyer wallet address`
-prints the wallet's public address after verifying it matches the buyer role.
+`gyblos buyer quickstart` shows the wallet address and USDC balance with funding
+instructions, then lists next steps. `gyblos buyer wallet address` prints the
+wallet's public address after verifying it matches the buyer role.
