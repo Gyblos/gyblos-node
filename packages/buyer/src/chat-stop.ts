@@ -102,7 +102,7 @@ const firstCall = (result: ChatResult): ChatResult =>
   result.toolCalls
     ? { ...result, toolCalls: result.toolCalls.slice(0, 1) }
     : result;
-export function oneCallExecutors({ execute, stream }: ChatExecutors) {
+function oneCallExecutors({ execute, stream }: ChatExecutors) {
   return {
     execute: async (...args: Parameters<FreeChatExecutor>) =>
       firstCall(await execute(...args)),
@@ -111,6 +111,25 @@ export function oneCallExecutors({ execute, stream }: ChatExecutors) {
       (async (...args: Parameters<FreeChatStreamExecutor>) =>
         firstCall(await stream(...args))),
   };
+}
+function stopping(
+  scoped: ChatExecutors,
+  stops: string[] | undefined,
+): ChatExecutors {
+  if (!stops) return scoped;
+  const { execute, stream } = scoped;
+  return {
+    execute: async (...args: Parameters<FreeChatExecutor>) =>
+      stoppedResult(await execute(...args), stops),
+    stream: stream && stoppingStream(stream, stops),
+  };
+}
+export function buyerApplied(
+  scoped: ChatExecutors,
+  { stop, oneCall }: { stop?: string[]; oneCall?: true },
+) {
+  const answered = stopping(scoped, stop);
+  return oneCall ? oneCallExecutors(answered) : answered;
 }
 
 export function sellerRequest<Input extends FreeExecutionBuildInput>(

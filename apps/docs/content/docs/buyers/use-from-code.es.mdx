@@ -135,7 +135,7 @@ contexto y limita la salida a 4.096 tokens o al límite de respuesta del comprad
 Este valor de reserva no es una capacidad verificada del vendedor. El comprador acorta el límite de
 respuesta para que quepa en el vendedor que elige. Si la conversación no cabe, tu herramienta recibe un
 error estándar de "contexto demasiado largo" y compacta la conversación en vez de detenerse. Codex no puede hacerlo en medio de una tarea, así que su
-configuración lo hace compactar antes, a los 49.152 tokens o menos. Si conectaste Codex con una versión anterior de Gyblos, elige **Connect again**. Hazlo también cuando cambien los modelos.
+configuración lo hace compactar antes, a los 40.960 tokens o menos. Si conectaste Codex con una versión anterior de Gyblos, elige **Connect again**. Hazlo también cuando cambien los modelos.
 
 En Claude Code, `/model` cambia entre los modelos de Gyblos. Los agentes que envían muchas herramientas e instrucciones largas, como Claude
 Code, necesitan un vendedor que sirva un modelo más grande.
@@ -460,7 +460,9 @@ Cada campo tiene uno de estos resultados:
 - **Se rechaza:** un error 400 nombra el campo y ningún vendedor recibe la solicitud. Algunos campos se aceptan
   con el único valor que se muestra, que no cambia nada.
 
-Un guion significa que el formato no tiene ese campo. Los campos que no están en la tabla se rechazan igual.
+Un guion significa que el formato no acepta ese campo. Se rechaza, igual que los campos que no están en la tabla.
+Un nivel de razonamiento o un tipo de `thinking` que Gyblos no conoce se ignora en Chat Completions y Messages.
+`strict` en una herramienta se acepta, pero el vendedor no lo recibe.
 
 | Campo                                   | Chat Completions                   | Messages              | Responses                          |
 | --------------------------------------- | ---------------------------------- | --------------------- | ---------------------------------- |
@@ -522,7 +524,7 @@ Un guion significa que el formato no tiene ese campo. Los campos que no están e
 | `conversation`                          | -                                  | -                     | Se rechaza                         |
 | `prompt`                                | -                                  | -                     | Se rechaza                         |
 | `truncation`                            | -                                  | -                     | Se rechaza salvo `"disabled"`      |
-| `context_management`                    | -                                  | No se aplica          | -                                  |
+| `context_management`                    | -                                  | No se aplica          | Se rechaza                         |
 | `cache_control`                         | Sin efecto                         | Sin efecto            | -                                  |
 | `prompt_cache_key`                      | Sin efecto                         | -                     | Sin efecto                         |
 | `prompt_cache_options`                  | Sin efecto                         | -                     | Sin efecto                         |

@@ -30,7 +30,7 @@ const readChunks = async (response: { text(): Promise<string> }) =>
     .filter((block) => block.includes('data: {'))
     .map((block) => JSON.parse(block.slice(block.indexOf('data: ') + 6)));
 
-void test('the OpenRouter compatibility contract is exactly the owned accept-and-ignore list', () => {
+void test('the OpenRouter compatibility fields are accepted in Chat Completions', () => {
   assert.deepEqual(
     [
       'provider',

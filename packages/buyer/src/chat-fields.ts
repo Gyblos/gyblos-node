@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import { effortNames } from './chat-constants';
 
 export const CHAT_FORMATS = {
@@ -102,7 +104,7 @@ export const REQUEST_FIELDS: Readonly<Record<string, FieldRow>> = {
   conversation: { responses: refused() },
   prompt: { responses: refused() },
   truncation: { responses: refused('disabled') },
-  context_management: { messages: notApplied },
+  context_management: { messages: notApplied, responses: refused() },
   cache_control: { chat: noEffect, messages: noEffect },
   prompt_cache_key: openAi(noEffect),
   prompt_cache_options: openAi(noEffect),
@@ -123,8 +125,6 @@ export const REQUEST_FIELDS: Readonly<Record<string, FieldRow>> = {
 };
 
 const RULES = new Map(Object.entries(REQUEST_FIELDS));
-const same = (left: unknown, right: unknown) =>
-  JSON.stringify(left) === JSON.stringify(right);
 
 export function refusedField(
   name: string,
@@ -135,7 +135,10 @@ export function refusedField(
   const rule = RULES.get(name)?.[format];
   if (!rule) return open ? undefined : name;
   if (value === null || value === undefined) return undefined;
-  if (rule.accepts && !rule.accepts.some((accepted) => same(accepted, value)))
+  if (
+    rule.accepts &&
+    !rule.accepts.some((accepted) => isDeepStrictEqual(accepted, value))
+  )
     return name;
   if (typeof value !== 'object' || Array.isArray(value))
     return rule.closed ? name : undefined;

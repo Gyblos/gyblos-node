@@ -394,7 +394,7 @@ void test('a Codex profile carries the context size when it is known', () => {
   assert.match(first!.text, /model_context_window = 8192\n/);
   assert.match(
     second!.text,
-    /\nmodel_context_window = 131072\nmodel_auto_compact_token_limit = 49152\n/,
+    /\nmodel_context_window = 131072\nmodel_auto_compact_token_limit = 40960\n/,
   );
   assert.equal(mergedCodexProfile('new', second!.text), 'new');
 });

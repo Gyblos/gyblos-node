@@ -57,13 +57,15 @@ async function endpoint(t: TestContext, result: ChatResult = TEXT) {
   const seen: FreeExecutionBuildInput[] = [];
   const server = await host(result, seen);
   t.after(server.close);
-  const send = (path: Path, fields: Fields) =>
+  const sendText = (path: Path, body: string) =>
     operatorFetch(server.url.replace(PATHS.chat, PATHS[path]), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...BASE[path], ...fields }),
+      body,
     });
-  return { seen, send };
+  const send = (path: Path, fields: Fields) =>
+    sendText(path, JSON.stringify({ ...BASE[path], ...fields }));
+  return { seen, send, sendText };
 }
 
 void test('Codex 0.180.0 compacts: no tools, automatic choice and one call at a time', async (t) => {
@@ -246,6 +248,68 @@ void test('a conversation that only passes the limit with its tools is too long,
     else assert.equal(error.code, 'context_length_exceeded');
   }
   assert.equal(seen.length, EVERY_PATH.length);
+});
+
+void test('Codex compacts a history whose oldest messages it had to drop', async (t) => {
+  const { seen, send } = await endpoint(t);
+  const call = {
+    type: 'function_call',
+    call_id: 'call_1',
+    name: SHELL.name,
+    arguments: '{"command":["ls"]}',
+  };
+  const output = {
+    type: 'function_call_output',
+    call_id: 'call_1',
+    output: 'a.txt',
+  };
+  const answer = { type: 'message', role: 'assistant', content: 'Done.' };
+  for (const start of [[call, output], [answer]]) {
+    const response = await send('responses', {
+      instructions: 'You are a coding agent.',
+      input: [...start, user('Write a summary of the conversation.')],
+    });
+    assert.equal(response.status, 200, await response.text());
+    assert.deepEqual(
+      seen.at(-1)!.messages.map(({ role }) => role),
+      start.length === 2
+        ? ['system', 'user', 'assistant', 'tool', 'user']
+        : ['system', 'user', 'assistant', 'user'],
+    );
+  }
+  const orphan = await send('responses', { input: [output, user('hi')] });
+  assert.equal(orphan.status, 400);
+});
+
+void test('a key with a dot is not read as a field inside another one', async (t) => {
+  const { seen, send } = await endpoint(t);
+  for (const [path, key] of [
+    ['chat', 'reasoning.effort'],
+    ['messages', 'output_config.effort'],
+    ['messages', 'tool_choice.disable_parallel_tool_use'],
+    ['responses', 'text.verbosity'],
+  ] as const) {
+    const response = await send(path, { [key]: 'high' });
+    assert.equal(response.status, 400, key);
+  }
+  assert.equal(seen.length, 0);
+});
+
+void test('a deeply nested value is refused by name, not answered as an internal error', async (t) => {
+  const { sendText } = await endpoint(t);
+  const levels = 60_000;
+  const deep = '['.repeat(levels) + ']'.repeat(levels);
+  for (const [path, field] of [
+    ['chat', 'response_format'],
+    ['chat', 'plugins'],
+    ['messages', 'mcp_servers'],
+    ['responses', 'temperature'],
+  ] as const) {
+    const body = JSON.stringify({ ...BASE[path], [field]: 'deep' });
+    const response = await sendText(path, body.replace('"deep"', deep));
+    const { error } = await response.json();
+    assert.deepEqual([response.status, error.param], [400, field]);
+  }
 });
 
 const [FIRST, SECOND] = CALLS.toolCalls!.map(({ id }) => id);

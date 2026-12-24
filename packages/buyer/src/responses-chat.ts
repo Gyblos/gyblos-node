@@ -136,7 +136,9 @@ function conversation(input: unknown, instructions: string[]): ChatTurn[] {
       );
   }
   flush();
-  return turns;
+  return turns.length && turns[0]?.role !== 'user'
+    ? [{ role: 'user', text: RESPONSES_CHAT.trimmedPlaceholder }, ...turns]
+    : turns;
 }
 
 // Function tools in the Responses shape (flat: {type, name, description?, parameters?, strict?}), read

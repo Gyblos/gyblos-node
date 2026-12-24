@@ -49,6 +49,7 @@ export function chatObject(value: unknown): Row {
 
 export function checkFields(row: Row, format: ChatFormat) {
   for (const [key, value] of Object.entries(row)) {
+    if (key.includes('.')) throw invalidChat(null, FREE_CHAT_DETAILS.fields);
     const name = refusedField(key, value, format);
     if (name === undefined) continue;
     if (!name.split('.').every((part) => FREE_CHAT_FIELD_NAME.test(part)))

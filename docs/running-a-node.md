@@ -1343,9 +1343,10 @@ details matter when you change or debug the endpoint:
 - **Input limit.** Messages and tools together may hold 256 KiB. More is
   answered as a full context before any seller is asked, so Claude Code,
   OpenCode and Pi compact. Codex does not compact on that error during a task,
-  so its profile sets `model_auto_compact_token_limit` to three quarters of the
-  limit at four bytes per token (`AGENT_SETUP.codexCompactTokens`), or to what
-  the model's context leaves for input if that is less.
+  so its profile sets `model_auto_compact_token_limit` to 40,960 tokens, which
+  stays under the limit up to 6.4 bytes per token
+  (`AGENT_SETUP.codexCompactTokens`), or to what the model's context leaves for
+  input if that is less.
 - **Request fields.** `REQUEST_FIELDS` in `packages/buyer/src/chat-fields.ts` is
   the one list of fields for the three formats. Each is honored, has no effect,
   is accepted without being applied, or is refused with a 400 that names it; a
@@ -1370,8 +1371,9 @@ details matter when you change or debug the endpoint:
   refused, because the signed protocol cannot express them. A failure after the
   stream starts is `response.failed` with code `invalid_prompt` and the Gyblos
   code in `gyblos_code`. A conversation larger than the network carries, or one
-  a seller refuses as too long, gets `context_length_exceeded`, so Codex
-  compacts it.
+  a seller refuses as too long, gets `context_length_exceeded`. Codex then drops
+  its oldest items until its compaction request fits; a history that no longer
+  starts with a user message gets `[earlier messages omitted]` as its first one.
 - **Context fit.** Before sending, the buyer lowers `max_tokens` to what fits in
   the chosen seller's advertised context, estimating four bytes per token of the
   conversation and tools; the answer then ends with finish reason `length` if it

@@ -14,7 +14,7 @@ export const OPENCODE_VARIANTS = Object.fromEntries(
   [LOW, MEDIUM, HIGH].map((level) => [level, { reasoningEffort: level }]),
 );
 
-const CODEX_INPUT_SHARE = 0.75;
+const CODEX_INPUT_SHARE = 0.625;
 const BYTES_PER_TOKEN = 4;
 export const AGENT_SETUP = {
   provider: 'gyblos',
