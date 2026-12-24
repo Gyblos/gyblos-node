@@ -295,3 +295,22 @@ void test('config.toml turns long paid requests off with a boolean that defaults
       );
   }
 });
+
+void test('an unpaid answer weighs by its length, and a single one never closes the seller to its buyer', async () => {
+  const { short } = await requests();
+  const budget = createLongRequestBudget(true, () => 0);
+  const cut = (tokens: number, buyer: string) =>
+    budget.admit(short, buyer)?.unpaid(tokens);
+  cut(BATCH_CHANNEL.maxOutputTokens, BUYER);
+  cut(BATCH_CHANNEL.maxOutputTokens, BUYER);
+  assert.throws(
+    () => budget.admit(short, BUYER),
+    code(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED),
+  );
+  for (let index = 0; index < SELLER_LONG_REQUESTS.maxCuts; index++)
+    cut(BATCH_CHANNEL.standardOutputTokens, OTHER);
+  assert.throws(
+    () => budget.admit(short, OTHER),
+    code(PAID_EXECUTION_CODES.BUDGET_EXHAUSTED),
+  );
+});

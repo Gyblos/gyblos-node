@@ -1,10 +1,12 @@
 import { SELLER_LONG_REQUESTS } from '@gyblos/config/batch-session';
 import {
+  BATCH_CHANNEL,
   BATCH_METHODS,
   batchError,
   batchFail,
   requiresAgentLimits,
   type BatchChannelRequest,
+  type BatchChannelResult,
 } from '@gyblos/protocol/batch-channel';
 import type { BatchStreamTextEvent } from '@gyblos/protocol/batch-stream';
 import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
@@ -14,6 +16,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { BatchBlockExchange } from '@gyblos/transport-iroh/batch-server';
 
 import { SELLER_ENGINE_FAILURE } from './constants';
+import { createDeclaredEstimate, outputUnits } from './declared-estimate';
 import type { LiveSellerOffer } from './seller-offer-set';
 
 const PAID_QUESTIONS: readonly string[] = [
@@ -104,15 +107,21 @@ function recordCut(
   unapproved: PendingCuts,
   peer: string,
   started: number,
+  tokens: number,
   now: () => number,
 ) {
   pruneCuts(cuts, unapproved, now);
   if (!cuts.has(peer) && cuts.size >= SELLER_LONG_REQUESTS.maxBuyers)
     evictStalest(cuts, unapproved);
   const at = now();
+  const answers = Math.min(
+    SELLER_LONG_REQUESTS.maxCuts / 2,
+    Math.max(1, Math.ceil(tokens / BATCH_CHANNEL.standardOutputTokens)),
+  );
   const ms = Math.max(
     at - started,
-    SELLER_LONG_REQUESTS.unpaidBudgetMs / SELLER_LONG_REQUESTS.maxCuts,
+    (answers * SELLER_LONG_REQUESTS.unpaidBudgetMs) /
+      SELLER_LONG_REQUESTS.maxCuts,
   );
   const cut = { at, ms };
   cuts.set(
@@ -128,10 +137,11 @@ function recordUnapproved(
   unapproved: PendingCuts,
   peer: string,
   started: number,
+  tokens: number,
   request: ExecuteRequest,
   now: () => number,
 ) {
-  const cut = recordCut(cuts, unapproved, peer, started, now);
+  const cut = recordCut(cuts, unapproved, peer, started, tokens, now);
   unapproved.set(peer, [
     ...(unapproved.get(peer) ?? []),
     {
@@ -182,8 +192,16 @@ export function createLongRequestBudget(enabled: boolean, now: () => number) {
       if (request.method !== BATCH_METHODS.EXECUTE) return undefined;
       const started = now();
       return {
-        unpaid() {
-          recordUnapproved(cuts, unapproved, peer, started, request, now);
+        unpaid(tokens = 0) {
+          recordUnapproved(
+            cuts,
+            unapproved,
+            peer,
+            started,
+            tokens,
+            request,
+            now,
+          );
         },
       };
     },
@@ -213,6 +231,7 @@ export function observeOutput(
 ) {
   let published = false;
   let undelivered = false;
+  const delivered = { text: '' };
   const deliver = async (text: boolean, delivery: () => Promise<void>) => {
     if (text) published = true;
     try {
@@ -223,6 +242,10 @@ export function observeOutput(
     }
   };
   return {
+    unpaidTokens: (reply?: BatchChannelResult) =>
+      reply && 'value' in reply
+        ? reply.value.usage.outputTokens
+        : createDeclaredEstimate().output(outputUnits(delivered)),
     cut(error: unknown, signal: AbortSignal, halt: AbortSignal | undefined) {
       const { code } = batchError(error);
       if (signal.aborted || undelivered) return true;
@@ -234,8 +257,10 @@ export function observeOutput(
       );
     },
     onDelta: onDelta
-      ? (text: string, event: BatchStreamTextEvent) =>
-          deliver(Boolean(text), () => onDelta(text, event))
+      ? (text: string, event: BatchStreamTextEvent) => {
+          delivered.text += text;
+          return deliver(Boolean(text), () => onDelta(text, event));
+        }
       : undefined,
     blocks: blocks
       ? (

@@ -12,6 +12,7 @@ import {
 } from '@gyblos/core/engine-failures';
 import { boundedText, serverSentData } from '@gyblos/core/engine-http';
 import {
+  answerStream,
   deliverText,
   doneReasonFrom,
   elapsedNanoseconds,
@@ -214,7 +215,10 @@ async function readCompletion(
   attempt: EngineAttempt,
 ) {
   const completion: Completion = { text: '', input: {}, calls: new Map() };
-  for await (const data of serverSentData(body, ANTHROPIC_LIMITS.stream)) {
+  for await (const data of serverSentData(
+    body,
+    answerStream(ANTHROPIC_LIMITS.stream, input),
+  )) {
     signal.throwIfAborted();
     attempt.began?.();
     const event = jsonFields(data);

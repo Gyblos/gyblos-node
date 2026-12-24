@@ -8,6 +8,7 @@ import {
 import {
   jsonObjectText,
   TOOL_CALLS_DONE,
+  TOOL_LIMITS,
   toolName,
   type ToolCall,
   type ToolDefinition,
@@ -66,6 +67,9 @@ function deliveredTokens({
   return Math.max(1, Math.round(usage.outputTokens * share));
 }
 
+const oversized = (call: PartialToolCall) =>
+  new TextEncoder().encode(call.arguments).length > TOOL_LIMITS.jsonBytes;
+
 export function endedToolAnswer<Usage extends { outputTokens: number }>(
   answer: EndedAnswer<Usage>,
 ) {
@@ -80,6 +84,7 @@ export function endedToolAnswer<Usage extends { outputTokens: number }>(
   });
   if (finish === ENGINE_DONE_REASONS.LENGTH) return cut();
   if (finish !== TOOL_CALLS_DONE) throw new FrameFailure();
+  if (calls.some(oversized)) return cut();
   try {
     return {
       finishReason: finish,

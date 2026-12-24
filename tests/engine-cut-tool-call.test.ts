@@ -38,7 +38,7 @@ const ANTHROPIC_CALL =
   }) +
   anthropic.blockStop(1);
 
-async function fromOpenAi(body: string) {
+async function fromOpenAi(body: string, request = REQUEST) {
   const server = await openai.startFakeOpenAi((response) => {
     response.writeHead(200, openai.HEADERS).end(body);
   });
@@ -48,12 +48,12 @@ async function fromOpenAi(body: string) {
       model: openai.FAKE_OPENAI_MODEL,
       contextTokens: 32_768,
       recountable: false,
-    }).generate(REQUEST);
+    }).generate(request);
   } finally {
     await server.close();
   }
 }
-async function fromAnthropic(body: string) {
+async function fromAnthropic(body: string, request = REQUEST) {
   const server = await anthropic.startFakeAnthropic((response) => {
     response.writeHead(200, anthropic.HEADERS).end(body);
   });
@@ -63,7 +63,7 @@ async function fromAnthropic(body: string) {
       model: anthropic.FAKE_ANTHROPIC_MODEL,
       contextTokens: 32_768,
       apiKey: 'synthetic',
-    }).generate(REQUEST);
+    }).generate(request);
   } finally {
     await server.close();
   }
@@ -138,4 +138,53 @@ void test('a malformed call below the answer limit is still an invalid engine an
       error instanceof EngineError &&
       error.code === ENGINE_ERROR_CODES.INVALID_RESPONSE,
   );
+});
+
+const LONG_REQUEST = { ...REQUEST, maxTokens: 32_768 };
+const openAiCall = (fragment: string) =>
+  openai.chunk('', {
+    content: null,
+    tool_calls: [
+      { index: 0, id: 'c1', function: { name: 'bash', arguments: fragment } },
+    ],
+  });
+
+void test('a finished call with arguments over the wire limit ends as an answer cut by length', async () => {
+  const command = JSON.stringify({ command: 'x'.repeat(40_000) });
+  const oversized = [command.slice(0, -2), 'y'.repeat(40_000), '"}'];
+  const result = await fromOpenAi(
+    openai.chunk(INTRO) +
+      oversized.map(openAiCall).join('') +
+      openai.finish('tool_calls') +
+      openai.usage(PROMPT_TOKENS, 20_000) +
+      openai.DONE,
+    LONG_REQUEST,
+  );
+  assert.equal(result.finishReason, ENGINE_DONE_REASONS.LENGTH);
+  assert.equal(result.toolCalls, undefined);
+  assert.equal(result.text, INTRO);
+  assert.ok(result.usage.outputTokens < 10);
+});
+
+void test('a long answer streamed one token per event is read whole', async () => {
+  const words = 10_000;
+  const padding = 'x'.repeat(250);
+  const openAiBody =
+    openai.chunk('word ', { padding }).repeat(words) +
+    openai.finish('stop') +
+    openai.usage(PROMPT_TOKENS, words) +
+    openai.DONE;
+  assert.ok(openAiBody.length > 2 * 1024 * 1024);
+  const first = await fromOpenAi(openAiBody, LONG_REQUEST);
+  assert.equal(first.text.length, words * 5);
+  const second = await fromAnthropic(
+    anthropic.start(PROMPT_TOKENS) +
+      anthropic.block() +
+      (anthropic.text('word ') + `: ${padding}\n\n`).repeat(words) +
+      anthropic.blockStop() +
+      anthropic.end('end_turn', words) +
+      anthropic.STOP,
+    LONG_REQUEST,
+  );
+  assert.equal(second.text.length, words * 5);
 });

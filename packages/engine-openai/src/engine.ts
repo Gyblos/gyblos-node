@@ -15,6 +15,7 @@ import {
 } from '@gyblos/core/engine-failures';
 import { boundedText, serverSentData } from '@gyblos/core/engine-http';
 import {
+  answerStream,
   deliverText,
   doneReasonFrom,
   errorFields,
@@ -226,7 +227,10 @@ async function readCompletion(
   };
   const thinks =
     (input.reasoning ?? REASONING_LEVELS.OFF) !== REASONING_LEVELS.OFF;
-  for await (const data of serverSentData(body, OPENAI_LIMITS.stream)) {
+  for await (const data of serverSentData(
+    body,
+    answerStream(OPENAI_LIMITS.stream, input),
+  )) {
     signal.throwIfAborted();
     attempt.began?.();
     if (data === OPENAI_STREAM_END) break;
