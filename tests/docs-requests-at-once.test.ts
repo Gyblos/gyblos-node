@@ -126,3 +126,28 @@ void test('docs: the guide names the Ollama version and setting of the Docker se
     assert.ok(guide.includes(setting));
   }
 });
+
+void test('docs: the config schema and the buyer guide state the default requests per minute of the code', async () => {
+  const { transport } = sellerLimits();
+  const {
+    requestsPerWindow: free,
+    paidRequestsPerWindow: paid,
+    globalRequestsPerWindow: total,
+  } = transport;
+  const { requests_per_minute: buyer, global_requests_per_minute: all } =
+    JSON.parse(await read('packages/node/schemas/gyblos.schema.json'))
+      .definitions.limits.properties;
+  assert.ok(
+    buyer.description.includes(
+      `default ${paid} for paid requests and ${free} for the rest`,
+    ),
+  );
+  assert.ok(all.description.includes(`default ${total},`));
+  for (const [suffix, rate] of [
+    ['', `**${free} answers per minute**, or **${paid}** when you pay`],
+    ['.es', `**${free} respuestas por minuto**, o **${paid}** cuando pagas`],
+  ] as const) {
+    const guide = await read(`${DOCS}/buyers/use-from-code${suffix}.mdx`);
+    assert.ok(guide.replace(/\s+/g, ' ').includes(rate), suffix);
+  }
+});
