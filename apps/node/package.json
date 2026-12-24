@@ -6,6 +6,7 @@
   "exports": {
     "./cli": "./src/cli.ts",
     "./cli-ux": "./src/cli-ux.ts",
+    "./cli-clipboard": "./src/cli-clipboard.ts",
     "./buyer-wallet-cli": "./src/buyer-wallet-cli.ts",
     "./buyer-quickstart": "./src/buyer-quickstart.ts",
     "./init-file": "./src/init-file.ts",
