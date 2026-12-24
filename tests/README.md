@@ -291,6 +291,33 @@ cancellation without retry. Financial factories fail if called, and a fetch
 allowlist rejects any other I/O. It doesn't prove live agents, provider behavior
 or tokenizer billing.
 
+### Coding agents on a paid seller
+
+`tests/lab/cli-e2e-coding-agents-*.test.ts` run Codex, Claude Code, OpenCode and
+Pi to the end of a task, with the settings that `gyblos buyer agent` writes or
+prints and a buyer API key. The buyer, the seller and the channel are real; the
+chain is local and the engine is scripted, so no model, wallet or network is
+used. Each case checks the files the agent leaves, the exact charge (engine
+usage, key spend, channel and wallet), that no wait between two steps reaches 10
+seconds, and that the first answer, which opens the channel, takes less than 60
+seconds. It prints one JSON line with the engine calls, the retries of the tool
+and the time added per step.
+
+The tools are pinned in `lab/tools/coding-agents`, outside the workspace,
+because they take about 1 GB:
+
+```sh
+pnpm --dir lab/tools/coding-agents install --frozen-lockfile
+node --import tsx --test tests/lab/cli-e2e-coding-agents-steps.test.ts
+```
+
+A missing tool skips its cases by name, and CI fails on a skip. Each agent runs
+in a temporary home and reaches only loopback: `sandbox-exec` on macOS, a
+network namespace on Linux, which needs `sudo` without a password. A request to
+any other host is blocked; it also fails the case when it uses the proxy
+settings of the agent, and a direct attempt is blocked without being reported.
+The suite does not prove the behavior of a real model.
+
 ### Interrupted OpenCode generation on a paid channel
 
 On macOS with native Iroh available, run the installed OpenCode executable in an
