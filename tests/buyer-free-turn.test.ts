@@ -198,7 +198,8 @@ void test('a buyer that also pays does not ask a seller whose connection always 
     failure: unreached,
     key: true,
   });
-  assert.ok(outcome instanceof Error);
+  assert.ok(outcome instanceof FreeSelectionFailure);
+  assert.equal(outcome.decision.code, SELLER_SELECTION_CODES.NO_CANDIDATES);
   assert.equal(executions, BUYER_ROUTING_DEFAULTS.maxLostPlaces + 1);
   assert.ok(held.every((reserved) => !reserved));
 });

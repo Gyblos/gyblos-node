@@ -45,6 +45,7 @@ import {
   onlyUnresolved,
   selectionPolicy,
   skipDoubtful,
+  stopWaiting,
   unresolved,
   waitAgain,
   waitForSeller,
@@ -225,13 +226,14 @@ async function busyWinner<T>(
   if (!(await idle(state, request, winner.nodeId, signal))) return undefined;
   return retrySeller(state, request, winner, signal);
 }
-function ceilingsAfter<T>(
+function passOver<T>(
   state: State,
   request: Request<T>,
   winner: BuyerQuoteWinner,
 ) {
+  stopWaiting(state, request);
   const free = request.kind === OFFER_PRICING_KINDS.FREE;
-  return nextQuoteCeilings(
+  request.priceCeilings = nextQuoteCeilings(
     state.options.policy,
     winner,
     request.priceCeilings,
@@ -261,7 +263,6 @@ async function attempt<T>(
   (request.wait?.signal ?? signal).throwIfAborted();
   if (occupied(state, request, winner.nodeId))
     return busyWinner(state, request, winner, signal);
-  request.wait?.signal.throwIfAborted();
   request.kind = buyerQuoteKind(winner.quote);
   state.owners.set(winner.nodeId, request.owner);
   state.references.remember(winner, request.owner, request.scope?.key);
@@ -271,8 +272,7 @@ async function attempt<T>(
       current.throwIfAborted();
       request.wait?.dispose();
       request.wait = undefined;
-      if (request.waitingFor) request.pinnedNodeId = state.options.pinnedNodeId;
-      request.waitingFor = undefined;
+      stopWaiting(state, request);
       request.progress?.();
     };
     const result = await run(
@@ -283,7 +283,7 @@ async function attempt<T>(
       request.priceCeilings,
     );
     if (result === undefined && !request.ports.takeRefusal?.())
-      request.priceCeilings = ceilingsAfter(state, request, winner);
+      passOver(state, request, winner);
     return result;
   } catch (error) {
     if (
