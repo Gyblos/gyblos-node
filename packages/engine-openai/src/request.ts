@@ -1,6 +1,5 @@
 import {
   REASONING_LEVELS,
-  THINKING_BUDGETS,
   type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 import type { EngineInput } from '@gyblos/protocol/engine';
@@ -8,6 +7,7 @@ import type { EngineInput } from '@gyblos/protocol/engine';
 import {
   OPENAI_HOST,
   OPENAI_NO_REASONING_EFFORT,
+  OPENAI_THINKING_SHARES,
   OPENAI_THINKING_SWITCHES,
   type OpenAiThinkingSwitch,
 } from './constants';
@@ -21,13 +21,17 @@ const isOpenAi = (base: string) => {
 function thinkingFields(
   thinking: OpenAiThinkingSwitch | undefined,
   level: ReasoningLevel,
+  maxTokens: number,
 ) {
   if (thinking === OPENAI_THINKING_SWITCHES.ENABLE_THINKING)
     return level === REASONING_LEVELS.OFF
       ? { enable_thinking: false }
       : {
           enable_thinking: true,
-          thinking_budget: THINKING_BUDGETS[level],
+          thinking_budget: Math.max(
+            1,
+            Math.floor(maxTokens * OPENAI_THINKING_SHARES[level]),
+          ),
         };
   if (thinking === OPENAI_THINKING_SWITCHES.CHAT_TEMPLATE)
     return {
@@ -56,5 +60,9 @@ export const completionRequest = (
     include_usage: true,
     ...(runningCounts ? { continuous_usage_stats: true } : {}),
   },
-  ...thinkingFields(settings.thinking, input.reasoning ?? REASONING_LEVELS.OFF),
+  ...thinkingFields(
+    settings.thinking,
+    input.reasoning ?? REASONING_LEVELS.OFF,
+    input.maxTokens,
+  ),
 });

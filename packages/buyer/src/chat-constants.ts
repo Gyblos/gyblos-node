@@ -21,6 +21,10 @@ export const FREE_CHAT_FIELDS = {
 // An unsupported field is named back only when it looks like a plain field name.
 export const FREE_CHAT_FIELD_NAME = /^[A-Za-z0-9_]{1,64}$/;
 
+export const BUDGET_LEVELS = {
+  lowTokens: 1024,
+  mediumTokens: 2048,
+} as const;
 const EFFORT_LEVELS: ReadonlyMap<unknown, ReasoningLevel> = new Map([
   ['none', REASONING_LEVELS.OFF],
   ['off', REASONING_LEVELS.OFF],

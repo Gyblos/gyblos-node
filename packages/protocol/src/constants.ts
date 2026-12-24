@@ -159,11 +159,6 @@ export const REASONING_LEVELS = {
   MEDIUM: 'medium',
   HIGH: 'high',
 } as const;
-export const THINKING_BUDGETS = {
-  [REASONING_LEVELS.LOW]: 1024,
-  [REASONING_LEVELS.MEDIUM]: 2048,
-  [REASONING_LEVELS.HIGH]: 3072,
-} as const;
 export type ReasoningLevel =
   (typeof REASONING_LEVELS)[keyof typeof REASONING_LEVELS];
 export const CONTROL_CODES = {

@@ -115,14 +115,15 @@ export function piProvider(endpoint: AgentEndpoint) {
     models: models.map((model) => ({
       id: model.id,
       name: model.id,
-      reasoning: false,
+      reasoning: true,
+      thinkingLevelMap: { xhigh: 'xhigh', max: 'max' },
       input: ['text'],
       contextWindow: context(model),
       maxTokens: model.maxOutputTokens,
       compat: {
         supportsStore: false,
         supportsDeveloperRole: false,
-        supportsReasoningEffort: false,
+        supportsReasoningEffort: true,
         supportsStrictMode: false,
       },
     })),
@@ -228,7 +229,7 @@ function claudeCodeVariables(endpoint: AgentEndpoint): [string, string][] {
       'CLAUDE_CODE_MAX_OUTPUT_TOKENS',
       String(Math.min(first.maxOutputTokens, Math.floor(contextTokens / 2))),
     ],
-    ['CLAUDE_CODE_DISABLE_THINKING', '1'],
+    ['CLAUDE_CODE_ALWAYS_ENABLE_EFFORT', '1'],
   ];
 }
 

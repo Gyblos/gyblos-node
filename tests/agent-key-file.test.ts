@@ -107,7 +107,7 @@ void test('Claude Code settings point at the endpoint and read the key with a he
       ANTHROPIC_CUSTOM_MODEL_OPTION: 'synthetic-other',
       CLAUDE_CODE_MAX_CONTEXT_TOKENS: '4096',
       CLAUDE_CODE_MAX_OUTPUT_TOKENS: '32',
-      CLAUDE_CODE_DISABLE_THINKING: '1',
+      CLAUDE_CODE_ALWAYS_ENABLE_EFFORT: '1',
     },
   });
   assert.equal(

@@ -1,10 +1,9 @@
 import {
   REASONING_LEVELS,
-  THINKING_BUDGETS,
   type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 
-import { effortLevel } from './chat-constants';
+import { BUDGET_LEVELS, effortLevel } from './chat-constants';
 
 function object(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -14,8 +13,8 @@ function object(value: unknown): Record<string, unknown> {
 function budgetLevel(value: unknown): ReasoningLevel | undefined {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0)
     return undefined;
-  if (value <= THINKING_BUDGETS.low) return REASONING_LEVELS.LOW;
-  if (value <= THINKING_BUDGETS.medium) return REASONING_LEVELS.MEDIUM;
+  if (value <= BUDGET_LEVELS.lowTokens) return REASONING_LEVELS.LOW;
+  if (value <= BUDGET_LEVELS.mediumTokens) return REASONING_LEVELS.MEDIUM;
   return REASONING_LEVELS.HIGH;
 }
 export function requestedReasoning(body: unknown) {

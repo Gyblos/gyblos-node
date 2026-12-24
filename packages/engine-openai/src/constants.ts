@@ -1,7 +1,10 @@
 // Routes, bounds and deadlines of the OpenAI-compatible chat completions client, and the private warmup
 // a server on the seller's own machine runs before its offer is advertised.
 import { TIMEOUTS } from '@gyblos/config';
-import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  REASONING_LEVELS,
+} from '@gyblos/protocol/constants';
 
 // Relative to the offer's base URL, which ends in the API version (for example https://host/v1).
 export const OPENAI_ROUTES = {
@@ -50,6 +53,11 @@ export const OPENAI_THINKING_SWITCHES = {
 } as const;
 export type OpenAiThinkingSwitch =
   (typeof OPENAI_THINKING_SWITCHES)[keyof typeof OPENAI_THINKING_SWITCHES];
+export const OPENAI_THINKING_SHARES = {
+  [REASONING_LEVELS.LOW]: 1 / 4,
+  [REASONING_LEVELS.MEDIUM]: 1 / 2,
+  [REASONING_LEVELS.HIGH]: 3 / 4,
+} as const;
 export const OPENAI_NO_REASONING_EFFORT = 'none';
 
 export const OPENAI_LOCAL_READINESS = {

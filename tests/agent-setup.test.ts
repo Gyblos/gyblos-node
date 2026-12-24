@@ -64,6 +64,10 @@ void test('every tool gets every model with its limits, on the local endpoint', 
       ['gpt-oss-20b', 2000, 131072],
     ],
   );
+  for (const { reasoning, compat, thinkingLevelMap } of pi.models) {
+    assert.equal(reasoning && compat.supportsReasoningEffort, true);
+    assert.deepEqual(thinkingLevelMap, { xhigh: 'xhigh', max: 'max' });
+  }
   const codex = codexBlock(ENDPOINT);
   assert.match(codex, /wire_api = "responses"/);
   assert.match(codex, /stream_max_retries = 0/);
