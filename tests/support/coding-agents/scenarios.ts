@@ -2,21 +2,25 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { NATIVE_CAPABILITY } from '../native-runtime';
-import { AGENT_BENCH, agentBench, STEP_LOG, stepsLogged } from './bench';
-import type { AgentScript } from './engine';
+import {
+  AGENT_BENCH,
+  agentBench,
+  STEP_LOG,
+  stepsLogged,
+  type AgentBenchOptions,
+} from './bench';
 import { loopbackMissing } from './loopback';
 import { agentMissing, CODING_AGENTS, type CodingAgent } from './tools';
 
 type Bench = Awaited<ReturnType<typeof agentBench>>;
 type Run = Awaited<ReturnType<Bench['run']>>;
 
-export interface AgentScenario {
+export interface AgentScenario extends AgentBenchOptions {
   readonly name: string;
-  readonly script: AgentScript;
-  readonly answerMs?: number;
   readonly tasks?: readonly string[];
   readonly timeoutMs: number;
   readonly expectedRefusal?: string;
+  readonly pauseMs?: number;
   readonly check: (
     runs: readonly Run[],
     measured: ReturnType<Bench['measured']>,
@@ -33,11 +37,7 @@ export function codingAgentScenario(scenario: AgentScenario) {
       `${agent.tool}: ${scenario.name}`,
       { skip: skipped(agent), timeout: AGENT_BENCH.caseMs },
       async (t) => {
-        const bench = await agentBench(
-          agent,
-          scenario.script,
-          scenario.answerMs,
-        );
+        const bench = await agentBench(agent, scenario);
         try {
           const began = performance.now();
           const runs = await Promise.all(
@@ -74,7 +74,7 @@ export function codingAgentScenario(scenario: AgentScenario) {
             measured.toolBetweenStepsMs.max,
           );
           assert.ok(
-            pause < AGENT_BENCH.pauseMs,
+            pause < (scenario.pauseMs ?? AGENT_BENCH.pauseMs),
             `A pause of ${pause} ms between two steps\n${shown()}`,
           );
           assert.deepEqual(measured.outside, [], 'Requests outside loopback');

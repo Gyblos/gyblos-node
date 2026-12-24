@@ -3,8 +3,11 @@ import { readFileSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { ROUTES } from '@gyblos/config';
 import { FREE_OUTPUT_TOKENS } from '@gyblos/config/limits';
+import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
+import type { BuyerBusyPolicy } from '@gyblos/core/constants';
 
 import { cliE2eApiKey } from '../cli-e2e-ask';
 import { CLI_E2E_ENV } from '../cli-e2e-constants';
@@ -75,10 +78,17 @@ const spread = (values: readonly number[]) => ({
   max: Math.round(Math.max(0, ...values)),
 });
 
+export interface AgentBenchOptions {
+  readonly script: AgentScript;
+  readonly answerMs?: number;
+  readonly charactersPerToken?: number;
+  readonly perMinute?: number;
+  readonly onBusy?: BuyerBusyPolicy;
+}
+
 export async function agentBench(
   agent: CodingAgent,
-  script: AgentScript,
-  answerMs?: number,
+  options: AgentBenchOptions,
 ) {
   const host = await cliE2eHost({}, undefined, undefined, AGENT_BENCH.hostMs);
   const closing: (() => Promise<unknown>)[] = [host.close];
@@ -93,9 +103,8 @@ export async function agentBench(
     closing.push(() => rm(folder, { recursive: true, force: true }));
     const workOf = (task: string) => join(folder, `task-${task}`);
     const engine = await scriptedEngine(
-      script,
+      options,
       (task) => stepsLogged(workOf(task)).length,
-      answerMs,
     );
     const seller = await host.seller(
       undefined,
@@ -117,6 +126,9 @@ export async function agentBench(
             'reasoning = ["off"]',
             `engine = { kind = "openai", url = "${engineUrl}", upstream_model = "${FAKE_OPENAI_MODEL}", context_tokens = ${AGENT_BENCH.contextTokens} }`,
             `price = { input_per_mtok = "${AGENT_BENCH.seller.input}", output_per_mtok = "${AGENT_BENCH.seller.output}", currency = "USDC" }`,
+            ...(options.perMinute === undefined
+              ? []
+              : ['[limits]', `requests_per_minute = ${options.perMinute}`]),
             '',
           ].join('\n'),
       },
@@ -126,7 +138,11 @@ export async function agentBench(
       host.index.baseUrl,
       host.registry.url,
     );
-    const buyer = await host.buyer([seller], undefined, {
+    const { onBusy } = options;
+    const patience = (config: BuyerSelectionConfig) => {
+      if (onBusy) config.routing = parseBuyerRoutingPolicy({ onBusy });
+    };
+    const buyer = await host.buyer([seller], patience, {
       usdcAtomic: AGENT_BENCH.funded,
       answers: answers.map((answer) =>
         answer === '64' ? String(FREE_OUTPUT_TOKENS.default) : answer,
