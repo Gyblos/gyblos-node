@@ -20,7 +20,7 @@ import type { Signer } from '@gyblos/protocol/signing';
 
 import { PUBLIC_TEST_NOW, publicFixture } from './public-records';
 
-export async function controlFixture(free = false) {
+export async function controlFixture(free = false, modelId?: string) {
   const source = publicFixture();
   const owner = await generateKeyPairSigner();
   const ownerSigner: Signer = async (bytes) => {
@@ -33,6 +33,7 @@ export async function controlFixture(free = false) {
     owner: owner.address,
     models: source.catalog.models.map((model) => ({
       ...model,
+      ...(modelId && { modelId }),
       pricing: {
         network: model.pricing.network,
         asset: model.pricing.asset,

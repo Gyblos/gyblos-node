@@ -22,8 +22,9 @@ export async function selectionFixture(
     context,
   // Changes the seller's service, e.g. to answer like an older release.
   wrap: (service: ControlService) => ControlService = (service) => service,
+  modelId?: string,
 ) {
-  const source = await controlFixture(free);
+  const source = await controlFixture(free, modelId);
   const service = wrap(
     createSellerControlService({
       context: adjust(source.context),

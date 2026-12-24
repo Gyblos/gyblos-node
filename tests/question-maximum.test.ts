@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
 import { chargeV2, questionMaximumAtomic } from '@gyblos/core/pricing-v2';
-import { REASONING_LEVELS } from '@gyblos/protocol/constants';
+import { MODEL_IDS, REASONING_LEVELS } from '@gyblos/protocol/constants';
 
 import { selectionFixture } from './support/buyer-selection';
 
@@ -55,13 +55,18 @@ void test('every bill up to the counted input and maxTokens output is at most th
 
 void test('a question with reasoning reserves what it can cost, like one without', async (t) => {
   const reserved = async (reasoning: 'off' | 'low') => {
-    const run = await selectionFixture(false, (context) => ({
-      ...context,
-      models: context.models.map((model) => ({
-        ...model,
-        reasoning: [reasoning],
-      })),
-    }));
+    const run = await selectionFixture(
+      false,
+      (context) => ({
+        ...context,
+        models: context.models.map((model) => ({
+          ...model,
+          reasoning: [reasoning],
+        })),
+      }),
+      undefined,
+      MODEL_IDS.GPT_OSS_20B,
+    );
     t.after(() => run.wire.close());
     const decision = await selectVerifiedBuyerQuote(
       {
