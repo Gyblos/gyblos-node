@@ -1,6 +1,3 @@
-// A tool call the engine cut at its output limit, through the real paid session with a synthetic engine: the
-// buyer approves the input and the text it received, never the arguments it did not. Then the three client
-// formats: the answer ends as cut by length, with no call and no error.
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
