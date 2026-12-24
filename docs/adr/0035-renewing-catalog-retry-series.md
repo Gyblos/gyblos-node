@@ -61,6 +61,18 @@ size, because the index caches each distinct answer for 10 seconds, and has a
 3-second deadline. If it fails, the first refusal stands and the request reads
 the index no more.
 
+The gap can also hide the model before any selection. A buyer that serves the
+models of the network reads their names first, and a name missing from that list
+was refused with a 404 without looking for a seller. The buyer now waits until
+`BUYER_DISCOVERY.renewalWaitMs` after the reading that lacked the name, reads
+the sellers of that model with the second page size and deadline, and tries the
+name once more. The list of names has one address, so another page size cannot
+avoid its cached answer; the sellers of one model can. The result belongs to
+that reading of the list: a name is looked up once, requests share the wait, and
+`MODEL_LOOKUP.maxReads` index reads are made at most until the next reading. A
+name with a provider prefix, a suffix or a variant can use several of them, the
+plain name first.
+
 Two refusals reach the request in another form, and both wait the same way:
 
 - A paid attempt whose first quote expired asks the same seller for a new one
@@ -81,6 +93,11 @@ Two refusals reach the request in another form, and both wait the same way:
   later than before, plus the second selection, whose index reads take at most 3
   seconds each. The missing seller does not have to be new to the buyer: one it
   last saw too long ago is in the same position.
+- A name that nobody offers is refused about one second later than before, plus
+  the index reads, once for each reading of the list. Meanwhile it holds one of
+  the HTTP requests the buyer serves at once. A name past the limit is refused
+  at once, so a client that sends many wrong names can use up the lookups of
+  that reading, and a hidden model then gets the 404 it got before.
 - A read that missed a seller counts for the whole request. A later refusal for
   another reason, such as price, can still wait the second once.
 - The second read is best effort. Its answer is cached too, so a buyer whose

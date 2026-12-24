@@ -187,7 +187,7 @@ export function endpointRoutes(settings: {
 // The spellings a requested name may take for a route: as sent, without an OpenRouter routing suffix
 // (:free, :nitro, :floor) and without a provider prefix (qwen/…), so clients written for OpenRouter find
 // the same model. Exact names come first, so a route whose own name has a slash or suffix still wins.
-function spellings(name: string): string[] {
+export function spellings(name: string): string[] {
   const suffix = OPENROUTER.routingSuffixes.find(
     (end) => name.endsWith(end) && name.length > end.length,
   );
@@ -195,7 +195,7 @@ function spellings(name: string): string[] {
   const slash = plain.indexOf('/');
   return [name, plain, ...(slash > 0 ? [plain.slice(slash + 1)] : [])];
 }
-function requestedRouteFor(
+export function requestedRouteFor(
   routes: readonly ModelRoute[],
   name: unknown,
 ): ModelRoute | undefined {
@@ -221,6 +221,9 @@ function requestedNames(body: unknown): unknown[] {
     throw invalidChat(OPENROUTER.fallbackField, FREE_CHAT_DETAILS.models);
   return [Reflect.get(body, 'model'), ...fallbacks];
 }
+
+export const requestedTexts = (body: unknown) =>
+  requestedNames(body).filter((name) => typeof name === 'string');
 
 export function namesNoModel(body: unknown): boolean {
   return (

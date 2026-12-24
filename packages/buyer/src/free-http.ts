@@ -65,7 +65,7 @@ import {
 } from './free-sse';
 import { httpDiagnostics, httpRequestLifecycle } from './http-diagnostics';
 import { listModels } from './model-list';
-import { namesNoModel } from './model-routes';
+import { namesNoModel, requestedTexts } from './model-routes';
 import { bearerAuthorizer } from './paid-token';
 import {
   localIdentity,
@@ -146,6 +146,7 @@ async function chatInput(
   const named = selectedSellerAllowed || !namesNoModel(body);
   return withReread(
     named ? settings.catalogRoutes : undefined,
+    () => requestedTexts(body),
     signal,
     async () =>
       routedInput(

@@ -212,6 +212,16 @@ export async function readAnnouncements(
   };
 }
 
+export async function readModelOffers(
+  input: Omit<Parameters<typeof fetchSellers>[0], 'cursor' | 'lastSequence'> & {
+    network: SolanaNetwork;
+  },
+): Promise<AnnouncedModel[]> {
+  const { network, ...query } = input;
+  const { sellers } = await fetchSellers(query);
+  return project(sellers, query.model, query.now(), network).models;
+}
+
 export interface CatalogBrowseOptions {
   baseUrl?: string;
   onReadFailure?: (model: string) => void;

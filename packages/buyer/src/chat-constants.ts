@@ -56,6 +56,7 @@ export const OPENROUTER = {
   // the same model here. Suffixes that change the answer, such as :online (web search), do not.
   routingSuffixes: [':free', ':nitro', ':floor'],
 } as const;
+export const MODEL_LOOKUP = { maxReads: 8 } as const;
 
 // Stop sequences the buyer honors on the answer it shows: at most this many, each this long at most.
 export const CHAT_STOP = {
