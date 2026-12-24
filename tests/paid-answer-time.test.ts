@@ -13,6 +13,7 @@ import {
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import type { EngineInput } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { blockProduct } from './support/batch-block-product';
 import {
@@ -130,7 +131,7 @@ void test('the end of the paid time is told apart from a stop asked by the buyer
 });
 
 for (const text of ['One part of it', ''])
-  void test(`an answer still being written when its paid time ends ${text ? 'arrives and is paid as cut by length' : 'with nothing delivered is not charged'}`, async (t) => {
+  void test(`an answer still being written when its paid time ends ${text ? 'arrives and is paid as cut by length' : 'with nothing delivered is declined and leaves no money reserved'}`, async (t) => {
     const f = await blockProduct({
       offer: (offers) => {
         declaredSeller(1)(offers);
@@ -155,8 +156,20 @@ for (const text of ['One part of it', ''])
     t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
     const answer = f.buyer.execute(quote, inputFor(400)(f.offers));
     if (!text) {
-      await assert.rejects(answer, { code: PAID_EXECUTION_CODES.TIMEOUT });
-      assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '0');
+      await assert.rejects(answer, { code: SESSION_CODES.REQUEST_DECLINED });
+      t.mock.timers.reset();
+      await f.buyer.settled();
+      await f.wire.settled();
+      for (const side of [f.f.buyer, f.f.seller()]) {
+        assert.equal(side.snapshot().cumulativeAtomic, '0');
+        assert.equal(side.snapshot().reservedAtomic, '0');
+      }
+      declaredSeller(1)(f.offers);
+      await f.buyer.execute(
+        await f.offers.quote(2, LONG),
+        inputFor(400)(f.offers),
+      );
+      assert.notEqual(f.f.buyer.snapshot().cumulativeAtomic, '0');
       return;
     }
     const { value } = { value: await answer };

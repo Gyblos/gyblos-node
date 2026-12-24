@@ -118,10 +118,10 @@ function recordCut(
     SELLER_LONG_REQUESTS.maxCuts / 2,
     Math.max(1, Math.ceil(tokens / BATCH_CHANNEL.standardOutputTokens)),
   );
-  const ms = Math.max(
-    at - started,
-    (answers * SELLER_LONG_REQUESTS.unpaidBudgetMs) /
-      SELLER_LONG_REQUESTS.maxCuts,
+  const { unpaidBudgetMs, maxCuts } = SELLER_LONG_REQUESTS;
+  const ms = Math.min(
+    unpaidBudgetMs / 2,
+    Math.max(at - started, (answers * unpaidBudgetMs) / maxCuts),
   );
   const cut = { at, ms };
   cuts.set(
@@ -249,8 +249,8 @@ export function observeOutput(
     cut(error: unknown, signal: AbortSignal, halt: AbortSignal | undefined) {
       const { code } = batchError(error);
       if (signal.aborted || undelivered) return true;
-      if (halt?.aborted && code === SESSION_CODES.REQUEST_DECLINED)
-        return false;
+      if (code === SESSION_CODES.REQUEST_DECLINED)
+        return !halt?.aborted && (long || published);
       if (code === PAID_EXECUTION_CODES.TIMEOUT) return long || published;
       return (
         published && (!SELLER_FAULTS.includes(code) || invalidAnswer(error))

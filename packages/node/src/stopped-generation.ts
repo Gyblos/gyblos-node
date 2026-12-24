@@ -129,10 +129,8 @@ export function stoppedResult(
   running: ReturnType<typeof runningUsage>,
   timedOut?: Error,
 ): InferenceResult {
-  if (!delivered.text && !delivered.reasoning) {
-    if (timedOut) throw timedOut;
+  if (!delivered.text && !delivered.reasoning)
     return batchFail(SESSION_CODES.REQUEST_DECLINED);
-  }
   const usage =
     live.meter.mode === CONTROL_METERING_MODES.DECLARED
       ? boundDeclaredUsage(input, {
