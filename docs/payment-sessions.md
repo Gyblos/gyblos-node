@@ -862,8 +862,9 @@ sellers before buyers when rolling out these higher bounds
 - The input is billed with the first answer block, so a long request cut while
   the seller still reads it pays nothing. A seller counts unpaid time per buyer,
   with one budget for every paid request: an answer cut without a signature
-  counts its duration, at least 75 seconds (so at most 8 per hour). A request
-  that the buyer stops with a notice
+  counts its duration, or 75 seconds for every 4,096 output tokens it delivered
+  when that is more, and never above 300 seconds (so at most 8 per hour). A
+  request that the buyer stops with a notice
   ([ADR 0047](adr/0047-stopped-answer-pays-delivered.md)) never counts, and
   neither does a failure of the seller's own engine, connection or internal
   state. An answer that ended but cannot be served can count too. So can a

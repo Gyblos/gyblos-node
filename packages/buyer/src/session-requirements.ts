@@ -26,6 +26,7 @@ import {
 } from '@gyblos/node/session-policy';
 import type { BatchBuyerPool } from '@gyblos/payments-upto/batch-session';
 import {
+  BATCH_CHANNEL,
   batchFail,
   verifyBatchQuote,
   withBatchOutputLimit,
@@ -315,8 +316,9 @@ export function pickMaximumAtomic(
         outputAtomicPerMtok: listing.outputAtomicPerMtok,
       }
     : request.priceCeilings;
-  const maxTokens = withBatchOutputLimit({
-    maxTokens: request.maxTokens,
-  }).maxTokens;
+  const maxTokens = Math.min(
+    request.maxTokens,
+    BATCH_CHANNEL.standardOutputTokens,
+  );
   return questionMaximumAtomic(0, maxTokens, prices, request.maxAtomic);
 }

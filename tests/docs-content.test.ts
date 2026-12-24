@@ -305,6 +305,21 @@ void test('the coding agent guide states the context fallback and paid answer bo
     );
     assert.match(text, /`max_output_tokens`/, `${name}: models limit`);
   }
+  for (const [name, separator] of [
+    ['get-paid.mdx', ','],
+    ['get-paid.es.mdx', '.'],
+  ] as const) {
+    const text = await readFile(join(CONTENT, 'sellers', name), 'utf8');
+    const bound = BATCH_CHANNEL.maxOutputTokens
+      .toLocaleString('en-US')
+      .replace(',', separator);
+    assert.ok(
+      ['output tokens', 'tokens de salida'].some((unit) =>
+        text.includes(`${bound} ${unit}`),
+      ),
+      `${name}: paid answer bound`,
+    );
+  }
   const guide = (await read('docs/running-a-node.md')).replace(/\s+/g, ' ');
   assert.ok(
     guide.includes(

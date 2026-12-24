@@ -16,9 +16,9 @@ import {
   parseControlQuery,
 } from '@gyblos/protocol/control-requests';
 import { signingBytes } from '@gyblos/protocol/signing';
-import type { ControlService } from '@gyblos/transport-iroh/control-server';
 
 import { selectionFixture } from './support/buyer-selection';
+import { olderSeller } from './support/older-seller';
 
 const LONGEST = BATCH_CHANNEL.maxOutputTokens;
 const STANDARD = BATCH_CHANNEL.standardOutputTokens;
@@ -30,22 +30,6 @@ const LISTED = {
 };
 const PLENTY = '1000000000';
 type Asked = { maxTokens: number; maxAtomic: string; longAnswer?: true };
-
-function olderSeller(service: ControlService): ControlService {
-  return {
-    ...service,
-    respond(value, peer, signal) {
-      const query = value as { params?: Record<string, unknown> };
-      return service.respond(
-        query.params && Object.hasOwn(query.params, 'longAnswer')
-          ? { ...query, params: { ...query.params, longAnswer: 'unknown' } }
-          : value,
-        peer,
-        signal,
-      );
-    },
-  };
-}
 
 async function buyerOf(
   t: TestContext,
@@ -64,7 +48,7 @@ async function buyerOf(
   const run = await selectionFixture(
     false,
     undefined,
-    older ? olderSeller : undefined,
+    older ? olderSeller() : undefined,
     LISTED,
   );
   t.after(() => run.wire.close());

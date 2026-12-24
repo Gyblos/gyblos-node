@@ -46,7 +46,11 @@ import { markUnlisted, withListedPrices } from './offer-race';
 import { promoAnswers } from './promo-notice';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
-import { rememberedFor, type SnapshotCache } from './selection-cache';
+import {
+  rememberedFor,
+  selectionMemory,
+  type SnapshotCache,
+} from './selection-cache';
 import {
   BUYER_FAILOVER,
   type BuyerSelectionConfig,
@@ -336,8 +340,7 @@ export async function selectWinner(
             })
         : undefined,
       connect: (seller) => connectFreeControl(seller, control, now),
-      ...rememberedFor(prepared.stats),
-      ...(options.snapshots ? { snapshots: options.snapshots } : {}),
+      ...selectionMemory(prepared.stats, options.snapshots),
       ...(backoff ? { backoff: backoff.backoff } : {}),
       onSellerFailure: watch?.onSellerFailure ?? options.onSellerFailure,
       onPinnedBusy: options.onPinnedBusy,

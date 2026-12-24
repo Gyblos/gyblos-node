@@ -26,7 +26,7 @@ const PRICES = {
   inputAtomicPerMtok: '290000',
   outputAtomicPerMtok: '1450000',
 };
-const conversation = (bytes: number, maxTokens = LONGEST) => ({
+const conversation = (bytes: number, maxTokens: number = LONGEST) => ({
   messages: [{ role: 'user' as const, content: 'x'.repeat(bytes) }],
   maxTokens,
 });
@@ -216,4 +216,17 @@ void test('a recounted offer is not counted when its bytes already leave room fo
   assert.equal(counts, 0);
   assert.equal((await fit(recounted(LONGEST))).maxTokens, LONGEST - 5);
   assert.equal(counts, 1);
+});
+
+void test('a recounted offer is shortened to what fits even when a standard answer was asked', async () => {
+  const quote = await offerOf({ contextTokens: 40_960 });
+  const fit = answerFit(conversation(60_000, STANDARD), {
+    maxTokens: STANDARD,
+    inputTokens: async () => 38_000,
+  });
+  const { maxTokens } = await fit({
+    ...quote.offer,
+    meteringMode: CONTROL_METERING_MODES.RECOUNTED,
+  });
+  assert.equal(maxTokens, 2_960);
 });

@@ -4,7 +4,10 @@ import {
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
 import { priceGuard } from '@gyblos/core/price-guard';
-import { SessionContextOverflow } from '@gyblos/core/session-input';
+import {
+  SessionContextOverflow,
+  ShortenedAnswer,
+} from '@gyblos/core/session-input';
 import { UnsentSessionPreflightError } from '@gyblos/node/batch-buyer';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
 import {
@@ -105,6 +108,7 @@ export async function selectAffordableAutoQuote<
   const skipped = new Set(excluded);
   let preflightFailure: Error | undefined;
   let riseFailure: Error | undefined;
+  let shortened: Winner | undefined;
   const terminalFailure = (failure: Error) =>
     riseFailure && unaffordableSessionQuote(failure) ? riseFailure : failure;
   for (;;) {
@@ -114,6 +118,7 @@ export async function selectAffordableAutoQuote<
       winner = await select(skipped);
     } catch (error) {
       signal.throwIfAborted();
+      if (shortened && error instanceof FreeSelectionFailure) return shortened;
       if (preflightFailure && error instanceof FreeSelectionFailure)
         throw Object.assign(terminalFailure(preflightFailure), {
           cause: error,
@@ -121,8 +126,10 @@ export async function selectAffordableAutoQuote<
       throw error;
     }
     signal.throwIfAborted();
-    if (preflightFailure && skipped.has(winner.nodeId))
+    if (preflightFailure && skipped.has(winner.nodeId)) {
+      if (shortened) return shortened;
       throw terminalFailure(preflightFailure);
+    }
     if (buyerQuoteKind(winner.quote) === OFFER_PRICING_KINDS.FREE)
       return winner;
     try {
@@ -137,10 +144,13 @@ export async function selectAffordableAutoQuote<
       )
         throw error;
       skipped.add(winner.nodeId);
+      if (error instanceof ShortenedAnswer) shortened ??= winner;
       if (unaffordableSessionQuote(error))
         riseFailure = riseFailure ?? (await riseRefusal?.(winner));
-      if (skipped.size - excluded.size >= BUYER_SELECTION.maxSellers)
+      if (skipped.size - excluded.size >= BUYER_SELECTION.maxSellers) {
+        if (shortened) return shortened;
         throw terminalFailure(error);
+      }
       preflightFailure = error;
     }
   }

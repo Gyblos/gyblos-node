@@ -1,6 +1,9 @@
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import type { SellerRequest } from '@gyblos/core/seller-selection';
-import { fittedSessionAnswer } from '@gyblos/core/session-input';
+import {
+  fittedSessionAnswer,
+  ShortenedAnswer,
+} from '@gyblos/core/session-input';
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerQuoteWinner } from '@gyblos/node/buyer-quote-execution';
 import type {
@@ -78,8 +81,11 @@ export function answerFit(
     });
     if (offer.meteringMode !== CONTROL_METERING_MODES.RECOUNTED)
       return fitted();
-    const most = fitted(DECLARED_METER.chat(input.messages, input.tools));
-    return most.maxTokens === Math.min(input.maxTokens, offer.maxTokens)
+    const bytes = DECLARED_METER.chat(input.messages, input.tools);
+    const whole = Math.min(input.maxTokens, offer.maxTokens);
+    const most = fitted(bytes);
+    return most.maxTokens === whole &&
+      bytes + whole <= offer.model.contextTokens
       ? most
       : fitted(await question?.inputTokens().catch(() => undefined));
   };
@@ -98,9 +104,18 @@ export function fittedPreflight(
   return {
     preflight: async (
       quote: SignedOfferV2,
-      _input: FreeExecutionBuildInput,
+      input: FreeExecutionBuildInput,
       signal: AbortSignal,
-    ) => manager.preflight(quote, await fit(quote.offer), signal),
+    ) => {
+      const fitted = await fit(quote.offer);
+      await manager.preflight(quote, fitted, signal);
+      const standard = Math.min(
+        input.maxTokens,
+        quote.offer.maxTokens,
+        BATCH_CHANNEL.standardOutputTokens,
+      );
+      if (fitted.maxTokens < standard) throw new ShortenedAnswer();
+    },
   };
 }
 

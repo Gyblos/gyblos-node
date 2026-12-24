@@ -78,6 +78,8 @@ export class SessionContextOverflow extends BatchChannelError {
   }
 }
 
+export class ShortenedAnswer extends SessionContextOverflow {}
+
 export function recountSessionInput(
   quote: SignedOfferV2,
   data: FreeExecutionBuildInput,

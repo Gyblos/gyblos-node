@@ -30,20 +30,30 @@ The founder approved the design for 0.1.0-beta.20.
   buyer cannot see that the seller was updated.
 - **Fitting.** The answer is shortened before the question is refused: to the
   room the context leaves, and to the money the person's limit, the open channel
-  and the wallet leave, never below 4,096 tokens for money.
+  and the wallet leave, never below 4,096 tokens for money. Automatic selection
+  first looks for a seller with room for 4,096 tokens, or for the answer when it
+  is shorter, and uses a fuller one only when no other is left.
 - **Stored 4,096.** Earlier releases wrote `max_tokens = 4096` in the buyer
   settings without asking. On the paid path of the local endpoint it counts as
   the default and not as a choice. The limit of money per answer is unchanged
   and always wins.
 - **Cut calls.** A tool call cut at the answer limit ends as an answer cut by
-  length. The buyer pays the input and the share of the output that is text it
-  received, at least one token. It does not pay the arguments, which never
-  arrive.
+  length. The buyer pays the input and the text it received: recounted with the
+  model's tokenizer, or, on a declared offer, the share of the provider's count
+  that is text, at least one token. It does not pay the arguments, which never
+  arrive. A free answer cut by length returns nothing to the daily limits, and
+  welcome credit still pays what the provider counted, as before.
 - **Time.** An engine that gives no first sign keeps the limit of 170 seconds.
   Once it has begun, a paid request with tools allows a silence of 25 ms per
   requested token, and the seller keeps sending the progress frame that earlier
   buyers already read. Ten seconds before the request's own deadline, the seller
-  stops the engine and delivers what was written, cut by length.
+  stops the engine and delivers what was written, cut by length. The same
+  happens shortly before the channel expires. If nothing was written, the seller
+  declines the request, so neither side keeps money reserved. A request of the
+  former size, at most 128 output tokens and 64 KiB, keeps its deadline.
+- **Unpaid answers.** In the seller's count of unpaid time per buyer, an answer
+  weighs its duration, or 75 seconds for every 4,096 output tokens it delivered
+  when that is more, and never above 300 seconds.
 
 ## Alternatives
 
@@ -59,7 +69,8 @@ The founder approved the design for 0.1.0-beta.20.
 
 - An agent that sends no limit asks for up to 32,768 tokens, so a question
   reserves more of the deposit than before. It is charged only for what it used.
-- The first question to an earlier seller asks for its price twice.
+- A question to an earlier seller asks for its price once more, at most every
+  ten minutes for each seller.
 - Tool call arguments stay within 64 KiB. A longer call ends as cut by length.
 - An engine that stops responding in the middle of an answer with tools is
   noticed later than before.

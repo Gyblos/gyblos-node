@@ -1467,7 +1467,7 @@ calls on its complete result or stream terminal. The entire input is bounded at
 consume the input bound. A stream carries at most 65536 events, and its encoded
 frames stay within 1 MiB for every 4096 output tokens, or part of them, that the
 request asks for; one frame never exceeds 1 MiB. A quote for more than 4096
-tokens carries `longAnswer: true`, below. Prices are
+tokens carries `longAnswer: true`, above. Prices are
 unchanged; long requests add the admission rules below. Deltas remain text. Calls are held until the terminal,
 validated against the offered tools and choice, and included in independent
 usage verification before any new cumulative voucher is signed. Incomplete or
@@ -1632,9 +1632,9 @@ unacknowledged. Failure/early EOF poisons the transcript; late ACKs cannot repai
 an unfinished stream.
 
 All messages use existing four-byte big-endian canonical JSON framing and strict
-UTF-8/depth/unknown-field checks. A frame and aggregate seller transcript retain
-the existing 1 MiB response budget; delivered text retains the existing output
-byte limit. The aggregate is 1 MiB for every 4096 output tokens, or part of them,
+UTF-8/depth/unknown-field checks. A frame retains the existing 1 MiB
+response budget; delivered text retains the existing output byte limit. The
+aggregate seller transcript is 1 MiB for every 4096 output tokens, or part of them,
 that the request asks for. There are at most `maxOutputTokens + 1` checkpoints, retaining the
 128-token execution bound; the extra checkpoint allows a terminal result after
 an already approved text prefix. The original absolute deadline, ingress/egress

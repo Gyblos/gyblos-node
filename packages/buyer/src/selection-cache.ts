@@ -141,3 +141,7 @@ export function rememberedFor(owner: object) {
     );
   return remembered;
 }
+export function selectionMemory(owner: object, own?: SnapshotCache) {
+  const { snapshots, longRefusals } = rememberedFor(owner);
+  return { snapshots: own ?? snapshots, longRefusals };
+}
