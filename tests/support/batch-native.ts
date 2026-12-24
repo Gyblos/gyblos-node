@@ -11,8 +11,10 @@ import { PROTOCOL_FEE } from '@gyblos/config';
 import { batchSessionPathsIn } from '@gyblos/config/home-payments';
 import {
   batchFacilitatorFor,
+  batchSessionObserver,
   createBatchBuyer,
   createBatchSeller,
+  inspectBatchSession,
   type BatchSellerOptions,
 } from '@gyblos/payments-upto/batch-session';
 import { settlementShares } from '@gyblos/protocol/payment-binding';
@@ -23,6 +25,7 @@ import type {
 
 import { batchChannelState } from './batch-channel-state';
 import { nativeVm } from './paid-native-vm';
+import { sessionNativeRpc } from './session-native-rpc';
 
 export async function batchNativeFinancial(
   now: () => number,
@@ -94,14 +97,15 @@ export async function batchNativeFinancial(
         before.treasury + BigInt(shares.feeAtomic)
     )
       return undefined;
-    return {
-      channelId,
-      chargedAtomic: channel.settledAtomic,
-      refundedAtomic: String(
-        BigInt(terms.depositAtomic) - BigInt(channel.settledAtomic),
-      ),
-      transaction: transaction.signature,
-    };
+    const paths = sellerOptions.paths;
+    const stored = await inspectBatchSession(paths);
+    if (stored?.snapshot.channelId !== channelId) return undefined;
+    return batchSessionObserver({
+      terms: stored.terms,
+      paths,
+      rpcUrl: 'http://127.0.0.1:9',
+      rpc: sessionNativeRpc(vm).rpc,
+    }).settlement(channelId);
   };
   const buyerOptions = {
     terms,
@@ -121,9 +125,10 @@ export async function batchNativeFinancial(
     paths: batchSessionPathsIn({ GYBLOS_HOME: root }, 'seller'),
     facilitator: batchFacilitatorFor(vm.signer, terms),
     observe,
-    closing: async (id) =>
-      (await channelState(id))?.status ===
-      UPTO_CHANNEL_ACCOUNT.statuses.CLOSING,
+    chainStatus: async (id) => {
+      const found = await channelState(id);
+      return found && { status: found.status, slot: vm.slot() };
+    },
     observeOpening: async (opening) => {
       const channel = await channelState(opening.voucher!.channelId);
       if (

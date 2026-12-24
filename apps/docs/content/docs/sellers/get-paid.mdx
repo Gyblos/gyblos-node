@@ -71,7 +71,8 @@ A seller that charges needs a dependable mainnet RPC: see [Your own RPC](/en/sel
 
 Apply the change as described in
 [Operate and update](/en/sellers/operate#apply-configuration-or-environment-changes). Before restarting,
-`gyblos config validate` shows the price on the offer line, for example `0.05 in / 0.20 out USDC per Mtok`. After the restart,
+`gyblos config validate --config ~/.gyblos/config.toml` (Windows:
+`gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"`) shows the price on the offer line, for example `0.05 in / 0.20 out USDC per Mtok`. After the restart,
 `gyblos doctor` lists it under `Listing:` as `offer[1] paid qwen3:0.6b`, and `gyblos seller status` reports
 `RUNNING`.
 
@@ -124,12 +125,12 @@ usage its provider reports, such as a hosted API, answers in one piece and is bi
 Paying the last part first changed the protocol, and this version and earlier ones can't pay each other in parts.
 Update your seller before buyers update their apps.
 
-Each answer has a time limit that grows with its size, up to 20 minutes. The input is billed with the first
-part of the answer, so a buyer that cuts a long request while your seller is still reading it pays nothing.
-Your seller counts that unpaid time per buyer, at least 75 seconds for each long or callable-tool request that
-ends without payment, except a seller-side failure before any output reaches the buyer. A request that reaches
-its time limit counts even when no output reached the buyer. After 10 minutes of it in one hour, it refuses
-those requests from that buyer until the hour passes.
+Each answer has a time limit that grows with its size, up to 20 minutes. The input is billed with the first part
+of the answer, so a buyer that cuts a long request while your seller is still reading it pays nothing. Your
+seller counts unpaid time per buyer, at least 75 seconds for each paid request, of any size, that the buyer cuts
+without signing. A buyer that stops an answer normally pays for the text it received and never counts, and
+neither does a failure of your own engine or seller. An answer that ends but can't be used can count too. After
+10 minutes in one hour, your seller refuses that buyer's paid requests until the hour passes.
 
 To refuse long requests altogether:
 

@@ -1,8 +1,11 @@
 // Public local-buyer API names; these do not change the signed inference protocol.
 export const BUYER_API = {
+  CHANNEL_PICKER_VALUE: '1',
+  CHANNEL_PICKER_HEADER: 'gyblos-channel-picker',
   CHANNEL_ELIGIBILITY_PATH: '/v1/gyblos/channel-eligibility',
   CHANNEL_PREPARE_PATH: '/v1/gyblos/prepare-channel',
   STATUS_PATH: '/v1/gyblos/status',
+  BALANCE_PATH: '/v1/gyblos/balance',
   RECONCILE_POOL_HEADER: 'gyblos-pool-reconciliation',
   RECONCILE_POOL_PATH: '/v1/gyblos/reconcile-pool',
   PAID_PREPARATION_PATH: '/v1/gyblos/prepare-paid-chat',
@@ -14,6 +17,7 @@ export const BUYER_API = {
   AUTO: 'auto',
   EXPLICIT_FREE_HEADER: 'gyblos-explicit-free',
   AUTO_FIELD: 'gyblos_auto',
+  WELCOME_ONLY_FIELD: 'gyblos_welcome_only',
   FREE_ONLY_FIELD: 'gyblos_free_only',
   OPENING_INTENT_FIELD: 'gyblos_opening_intent',
   REPLACEMENT_CONFIRMED_FIELD: 'gyblos_replacement_confirmed',
@@ -24,6 +28,7 @@ export const BUYER_API = {
   ERROR_CODE_FIELD: 'gyblos_code',
   CONTEXT_LENGTH_EXCEEDED: 'context_length_exceeded',
   NEVER_SENT_FIELD: 'gyblos_never_sent',
+  UNCHARGED_FIELD: 'gyblos_uncharged',
   VERSION: 2,
   POLICY_CHANGED_STATUS: 412,
   POLICY_CHANGED_CODE: 'BUYER_POLICY_CHANGED',
@@ -55,6 +60,7 @@ export const BUYER_SIDECAR = {
   RECOVERED: 'buyer-recovered',
   CLOSE_CHANNEL: 'close-channel',
   CHANNEL_CLOSED: 'buyer-channel-closed',
+  SELLER_WAIT: 'buyer-seller-wait',
   NETWORK_ENVIRONMENT: 'GYBLOS_BUYER_NETWORK',
 } as const;
 export const BUYER_SIDECAR_EXIT = {

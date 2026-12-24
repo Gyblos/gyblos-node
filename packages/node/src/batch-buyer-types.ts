@@ -22,6 +22,10 @@ export interface OpeningProgress {
   readonly elapsedMs: number;
 }
 
+export interface BuyerStopping {
+  halt: AbortSignal;
+  cut?(): void;
+}
 export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
   // The first quote declares usage: blocks need the model's tokenizer, so a channel it opens runs without
   // them. A channel that already checkpoints keeps doing so.
@@ -29,9 +33,10 @@ export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
   settleInterrupted?: boolean;
   diagnostics?: DiagnosticSink;
   credentialId?(requestId: string): string | undefined;
+  stopping?(requestId: string): BuyerStopping | undefined;
   financialPermission?<T>(run: () => Promise<T>): Promise<T>;
   unsentRelease?(requestId: string): (() => Promise<void>) | undefined;
-  onDeclined?(): Promise<void>;
+  onDeclined?(askedAgain: boolean): Promise<void>;
   onUndelivered?(nodeId: string): void;
   onOverbilled?(nodeId: string): void;
   onOpeningProgress?(progress: OpeningProgress): void;
@@ -57,7 +62,10 @@ export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
   // Existing discovery/catalog/request/budget and independent 8004/manual-override verification.
   verify: (quote: SignedOfferV2, signal: AbortSignal) => Promise<void>;
   // Must prove finalized transaction and amounts independently, never from the seller's reply alone.
-  observe: (channelId: string) => Promise<SessionSettlement | undefined>;
+  observe: (
+    channelId: string,
+    signal?: AbortSignal,
+  ) => Promise<SessionSettlement | undefined>;
 }
 
 export interface BuyerBatchContext<Remote extends BatchDestination> {

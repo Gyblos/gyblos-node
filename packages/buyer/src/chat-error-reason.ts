@@ -4,6 +4,7 @@ import {
 } from '@gyblos/core/constants';
 import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
 import type { ChatErrorCode } from './free-sse';
@@ -88,6 +89,8 @@ const reasons: Partial<Record<ChatErrorCode, string>> = {
   [PAID_EXECUTION_CODES.BUDGET_EXHAUSTED]:
     'The request exceeded the allowed budget.',
   [PAID_BUYER_CODES.TOKENIZER]: "The buyer's tokenizer is unavailable.",
+  [PAID_BUYER_CODES.SELLER_PAUSED]:
+    'This seller is not taking your paid questions right now. It takes them again within an hour.',
   [PAID_BUYER_CODES.UNRESOLVED]: 'An earlier payment still needs recovery.',
   [PAID_BUYER_CODES.UNAVAILABLE]:
     'No paid seller offer is available for this model.',
@@ -101,10 +104,42 @@ const reasons: Partial<Record<ChatErrorCode, string>> = {
     'The wallet cannot fund the channel deposit; fund its deposit_address and resend the request.',
   [PAID_BUYER_CODES.BALANCE_FREEING]:
     'Your question was not sent: an idle channel could not be checked or closed in time to free its deposit, and that channel may still be closing. Send again later, or close it with `gyblos buyer channels close`.',
+  [SESSION_CODES.OPENING_ABSENT]: 'The payment channel could not be opened.',
+  [SESSION_CODES.OPENING_PENDING]: 'The payment channel is not confirmed yet.',
+  [SESSION_CODES.OPENING_RETURNED]: 'The payment channel did not open.',
+  [SESSION_CODES.REQUEST_DECLINED]:
+    'The seller declined this request on the payment channel.',
+  [SESSION_CODES.INVALID]: 'The payment channel request was invalid.',
+  [SESSION_CODES.BINDING]:
+    'The seller or its terms do not match the payment channel.',
+  [SESSION_CODES.PRICE_CHANGED]: "The seller's price changed.",
+  [SESSION_CODES.BUSY]: 'The payment channel is busy with another question.',
+  [SESSION_CODES.CLOSED]: 'The payment channel has closed.',
+  [SESSION_CODES.EXPIRED]: 'The payment channel has expired.',
+  [SESSION_CODES.REPLACEMENT_REQUIRED]:
+    'The payment channel must be replaced before this question can be sent.',
+  [SESSION_CODES.STATUS_UNKNOWN]:
+    'The payment channel status could not be verified.',
+  [SESSION_CODES.LIMIT]:
+    'The payment channel or a spending limit cannot cover this question.',
+  [SESSION_CODES.UNVERIFIED]:
+    'The payment channel could not be verified. Check it with `gyblos buyer channels`.',
+  [SESSION_CODES.UNAVAILABLE]:
+    'The payment channel could not be prepared or checked.',
+  [SESSION_CODES.FEE_PAYER_RENT]:
+    'The seller cannot open payment channels right now because its fee payer is short of SOL.',
   [BUYER_ROUTING_CODES.INVALID]: 'The routing input was invalid.',
   [BUYER_ROUTING_CODES.BUSY]: 'The selected seller or channel is busy.',
   [BUYER_ROUTING_CODES.QUEUE_TIMEOUT]:
     "The request waited too long in the buyer's queue.",
 };
-export const chatErrorReason = (code: ChatErrorCode): string | undefined =>
-  Object.hasOwn(reasons, code) ? reasons[code] : undefined;
+const DECLINED_UNCHARGED =
+  'The seller declined this question and charged nothing. Ask again.';
+export const chatErrorReason = (
+  code: ChatErrorCode,
+  uncharged = false,
+): string | undefined => {
+  if (uncharged && code === SESSION_CODES.REQUEST_DECLINED)
+    return DECLINED_UNCHARGED;
+  return Object.hasOwn(reasons, code) ? reasons[code] : undefined;
+};

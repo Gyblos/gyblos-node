@@ -22,7 +22,7 @@ import {
   type BuyerSelectionConfig,
 } from './selection-config';
 import { aborted, openCandidate, startDials } from './selection-dials';
-import { settledConfig } from './selection-question';
+import { channelSeller, settledConfig } from './selection-question';
 import { recordQuote } from './selection-snapshots';
 import {
   quoteFailureCode,
@@ -67,6 +67,7 @@ function coolAfterQuote(
     dependencies: VerifiedSelectionDependencies;
     elapsedMs: number;
     now: number;
+    held: string | undefined;
     signal?: AbortSignal;
   },
 ) {
@@ -74,6 +75,7 @@ function coolAfterQuote(
   // Neither refusal is a fault: the seller serves other requests (without tools, or smaller ones).
   if (code === CONTROL_CODES.TOOLS || code === CONTROL_CODES.TOO_SLOW)
     return null;
+  if (code === CONTROL_CODES.BUSY && nodeId === context.held) return null;
   return recordQuote(
     dependencies.stats,
     nodeId,
@@ -386,6 +388,7 @@ function recordQuoteFailure(
     dependencies,
     elapsedMs: now() - start,
     now: now(),
+    held: channelSeller(config),
     signal,
   });
   reportSellerFailure(dependencies.onSellerFailure, {

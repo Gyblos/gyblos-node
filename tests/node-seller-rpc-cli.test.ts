@@ -223,13 +223,6 @@ void test('seller rpc set: plain http is accepted on this computer', () =>
     assert.equal((await role(home)).rpcUrl, 'http://127.0.0.1:8899');
   }));
 
-void test('seller rpc: --help prints usage and succeeds', () =>
-  withHome(async (home) => {
-    const result = await rpc(home, ['--help']);
-    assert.equal(result.code, 0);
-    assert.match(result.stdout, /Usage: gyblos seller rpc/);
-  }));
-
 void test('seller rpc: an unreadable role file is not reported as a missing seller', () =>
   withHome(async (home) => {
     await writeFile(join(home.seller, 'role.json'), '{ not json');

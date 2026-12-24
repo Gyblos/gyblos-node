@@ -118,7 +118,7 @@ type DesktopServices = {
   chats: ReturnType<typeof registerChatArchive> | null;
   x402: ReturnType<typeof registerDesktopX402> | null;
   shuttingDown?: Promise<void>;
-  finishLogin?: () => Promise<void>;
+  finishLogin?: ReturnType<typeof registerLogin>;
   recovery: (() => void) | null;
   promo: (() => void) | null;
   diagnostics: Awaited<ReturnType<typeof openLocalDiagnostics>> | null;
@@ -139,6 +139,12 @@ async function createDesktopServices(smoke: boolean): Promise<DesktopServices> {
           P2P_ROLES.BUYER,
           profile,
         ),
+  };
+}
+function creditPort(services: DesktopServices) {
+  return {
+    mode: async () => services.finishLogin?.credit.mode() === true,
+    granted: () => services.finishLogin?.credit.granted() === true,
   };
 }
 function installDesktopServices(
@@ -173,6 +179,7 @@ function installDesktopServices(
       registerDesktopOnboarding(window, signal, profile);
       services.chats = registerChatArchive(window, profile);
     }
+    const authorized = () => services.finishLogin?.authorized() === true;
     const openBuyer = (selected: SolanaNetwork) => {
       if (services.shuttingDown) return;
       const home = desktopNetworkProfile(profile, selected);
@@ -185,9 +192,12 @@ function installDesktopServices(
         wallet,
         selected,
         sink,
+        creditPort(services),
+        authorized,
       );
       services.x402 = x402;
       services.recovery = registerDesktopRecovery({
+        authorized: () => recoveryOnly || authorized(),
         window,
         profile: home,
         environment: { GYBLOS_HOME: home },
@@ -201,6 +211,7 @@ function installDesktopServices(
       if (recoveryOnly) return;
       services.promo?.();
       services.promo = registerDesktopPromo({
+        authorized,
         window,
         directory: __dirname,
         profile: home,

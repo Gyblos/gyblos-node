@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { composerFigures } from '@gyblos/desktop/composer-funding';
+import {
+  composerFigures,
+  MONEY_AGREEMENT,
+  moneyAgreement,
+} from '@gyblos/desktop/composer-funding';
 
 const CAP = { spentAtomic: '1000000', limitAtomic: '4000000' };
 
@@ -89,4 +93,55 @@ void test('blocked spending asks the buyer to review the payment', () => {
     blocked: true,
   });
   assert.deepEqual(figures.limit, { review: true });
+});
+
+void test('a deposit that is opening is named as opening and is part of Total', () => {
+  const opening = composerFigures({
+    balanceAtomic: '0',
+    heldAtomic: '0',
+    openingAtomic: '2000000',
+    cap: null,
+    blocked: false,
+  });
+  assert.equal(opening.available, '0.00');
+  assert.equal(opening.held, '2.00 opening');
+  assert.equal(opening.total, '2.00');
+  const mixed = composerFigures({
+    balanceAtomic: '0',
+    heldAtomic: '750000',
+    openingAtomic: '1000000',
+    cap: null,
+    blocked: false,
+  });
+  assert.equal(mixed.held, '0.75 + 1.00 opening');
+  assert.equal(mixed.total, '1.75');
+});
+
+void test('Total waits for a balance read that started after the channel money changed', () => {
+  const read = {
+    balanceAtomic: '2000000',
+    since: 3,
+    failedAfter: null,
+    listedWith: '2000000',
+    changedAfter: 0,
+  };
+  assert.equal(moneyAgreement(read), MONEY_AGREEMENT.AGREED);
+  const changed = { ...read, changedAfter: 3 };
+  assert.equal(moneyAgreement(changed), MONEY_AGREEMENT.SETTLING);
+  assert.equal(
+    moneyAgreement({ ...changed, failedAfter: 3 }),
+    MONEY_AGREEMENT.UNREAD,
+  );
+  assert.equal(
+    moneyAgreement({ ...changed, since: 4 }),
+    MONEY_AGREEMENT.AGREED,
+  );
+  assert.equal(
+    moneyAgreement({ ...read, listedWith: '3000000' }),
+    MONEY_AGREEMENT.SETTLING,
+  );
+  assert.equal(
+    moneyAgreement({ ...changed, balanceAtomic: null }),
+    MONEY_AGREEMENT.AGREED,
+  );
 });

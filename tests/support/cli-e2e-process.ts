@@ -42,7 +42,7 @@ export function cliE2eStart(
   const name = options.desktop
     ? 'cli-e2e-desktop-child.ts'
     : 'cli-e2e-child.ts';
-  const child = spawn(
+  return cliE2eProcess(
     process.execPath,
     [
       '--import',
@@ -54,12 +54,24 @@ export function cliE2eStart(
           : CHILD,
       ...args,
     ],
-    {
-      cwd: options.cwd,
-      env: options.env,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    },
+    options,
   );
+}
+
+export function cliE2eProcess(
+  program: string,
+  args: readonly string[],
+  options: {
+    cwd: string;
+    env: NodeJS.ProcessEnv;
+    answers?: readonly string[];
+  },
+) {
+  const child = spawn(program, args, {
+    cwd: options.cwd,
+    env: options.env,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
   let stdout = '';
   let stderr = '';
   const collect = (append: (text: string) => void) => (part: Buffer) => {
@@ -70,8 +82,8 @@ export function cliE2eStart(
     append(part.toString('utf8'));
   };
   const pending = [...(options.answers ?? [])];
-  const answer = () => {
-    if (!stdout.endsWith(': ')) return;
+  const answer = (text: string) => {
+    if (!text.endsWith(': ')) return;
     const next = pending.shift();
     if (next === undefined) return;
     child.stdin.write(next + '\n');
@@ -81,12 +93,15 @@ export function cliE2eStart(
     'data',
     collect((text) => {
       stdout += text;
-      answer();
+      answer(stdout);
     }),
   );
   child.stderr.on(
     'data',
-    collect((text) => (stderr += text)),
+    collect((text) => {
+      stderr += text;
+      answer(stderr);
+    }),
   );
   if (options.answers?.length === 0) child.stdin.end();
   const exited = once(child, 'exit').then(
@@ -128,14 +143,17 @@ export async function cliE2eRun(
     timeoutMs?: number;
   },
 ) {
-  const started = cliE2eStart(args, {
-    ...options,
-    answers: options.answers ?? [],
-  });
-  const timer = setTimeout(
-    () => started.child.kill('SIGKILL'),
-    options.timeoutMs ?? CLI_E2E.stepMs,
+  return cliE2eOutcome(
+    cliE2eStart(args, { ...options, answers: options.answers ?? [] }),
+    options.timeoutMs,
   );
+}
+
+export async function cliE2eOutcome(
+  started: CliE2eProcess,
+  timeoutMs: number = CLI_E2E.stepMs,
+) {
+  const timer = setTimeout(() => started.child.kill('SIGKILL'), timeoutMs);
   try {
     const outcome = await started.exited;
     assert.notEqual(outcome.signal, 'SIGKILL', 'CLI step timed out');
@@ -143,4 +161,9 @@ export async function cliE2eRun(
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function cliE2eSucceeds(...step: Parameters<typeof cliE2eRun>) {
+  const outcome = await cliE2eRun(...step);
+  assert.equal(outcome.code, 0, outcome.stderr);
 }

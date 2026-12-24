@@ -74,6 +74,7 @@ export const BUYER_MODELS = {
 } as const;
 export const CATALOG_ROUTES = {
   refreshMs: NETWORK_CATALOG.REFRESH_MS,
+  rereadMs: 10_000,
   retryMs: 5_000,
   readMs: 30_000,
 } as const;
@@ -94,6 +95,7 @@ export const BUYER_SELECTION = {
   maxConfirmedListings: BUYER_CONFIG_LIMITS.confirmedListings,
   maxDecisions: 1024,
   snapshotMs: 10000,
+  snapshotBusyRetryMs: 250,
   windowMs: 3000,
   // How long another seller's quote waits for the one that served this conversation before.
   preferMs: 500,
@@ -117,22 +119,26 @@ export const BUYER_SELECTION = {
   snapshotMarginMs: 15_000,
   // Sellers remembered at once; the memory starts over when full.
   maxCachedSellers: 1024,
+  renewalWaitsMs: [250, 750, 2000, 3000, 4000],
 } as const;
 
 // Discovery replay metadata is separate from payment authorization journals and selection telemetry.
 export const BUYER_DISCOVERY = {
   stateFile: 'discovery-state-v2.json',
   lockFile: 'discovery-state-v2.lock',
-  lockStaleMs: 30_000,
   schemaVersion: 1,
   maxPages: 8,
   wrapStart: { radix: 16, digits: 8, nodeIdDigits: 64 },
   pageSize: 200,
+  rereadPageSize: 199,
+  rereadTimeoutMs: 3000,
+  renewalWaitMs: 1000,
   timeoutMs: 10000,
   maxStateBytes: 1048576,
   maxStateRows: 1024,
   evictAfterMs: 3_600_000,
   openLookups: 16,
+  openLookupConcurrency: 4,
   openRefusals: 1024,
   openRefusalMs: 300_000,
 } as const;
@@ -155,8 +161,15 @@ export const BUYER_OPENING_RECONCILE_DIAGNOSTICS = {
     PRIVATE_FILE_CODES.UNAVAILABLE,
   ],
 } as const;
-export const BUYER_OPENING_RECONCILE = { budgetMs: 5_000 } as const;
-export const BUYER_CHANNEL_OBSERVATION = { openReuseMs: 1_000 } as const;
+export const BUYER_OPENING_RECONCILE = {
+  budgetMs: BATCH_SESSION_DEFAULTS.openingProbeMs,
+} as const;
+export const BUYER_CHANNEL_OBSERVATION = {
+  backgroundMs: BATCH_SESSION_DEFAULTS.pollMs,
+  staleMs: 60_000,
+  refreshMs: 40_000,
+  idleMs: 480_000,
+} as const;
 
 export type ErrorDiagnosticCode =
   | ProtocolErrorCode
@@ -220,7 +233,7 @@ export type FreeBuyerCode =
 export { PAID_BUYER_CODES, type PaidBuyerCode } from '@gyblos/node/constants';
 // Paid reconciliation's exit codes: 0 when nothing blocks payments.
 export const PAID_WITHDRAW_EXIT = { FAILED: 1, AGAIN: 2 } as const;
-export const PAID_WITHDRAW_FLAGS = { YES: '--yes', HELP: '--help' } as const;
+export const PAID_WITHDRAW_FLAGS = { YES: '--yes' } as const;
 // Why paid withdrawal stopped, with what to fix; printed alone, never with paths or URLs.
 export const PAID_WITHDRAW_CODES = {
   NETWORK:
@@ -246,8 +259,13 @@ export const PAID_WITHDRAW_CODES = {
   },
 } as const;
 export const BUYER_SETTINGS_MESSAGES = {
-  INIT_REQUIRED: 'Run `gyblos buyer init` first.',
+  INIT_REQUIRED:
+    'No buyer settings found in this home. Run `gyblos buyer init` first. It keeps a wallet and payment records that are already here.',
   MISSING: 'Missing buyer settings.',
+} as const;
+export const BUYER_BALANCE_CODES = {
+  MISSING: 'BUYER_BALANCE_MISSING',
+  UNAVAILABLE: 'BUYER_BALANCE_UNAVAILABLE',
 } as const;
 export const isFreeAtomic = (maxAtomic: string) => maxAtomic === '0';
 export const PAID_BUYER = {
@@ -346,15 +364,6 @@ export const BUYER_EXECUTION_FIELD = BUYER_API.EXECUTION_FIELD;
 
 // The guided form uses this explicit marker to clear a nullable field without changing blank defaults.
 export const BUYER_INIT_INPUT = { CLEAR: '-', EMPTY_LABEL: 'none' } as const;
-export const BUYER_INIT_FLAGS = {
-  ADVANCED: '--advanced',
-  HELP: '--help',
-  NETWORK: '--network',
-} as const;
-export const BUYER_HELP_FLAGS: readonly string[] = [
-  BUYER_INIT_FLAGS.HELP,
-  '-h',
-];
 
 // Operational HTTP diagnostics, separate from inference observations and receipts.
 export const BUYER_HTTP_DIAGNOSTICS = {
@@ -383,7 +392,6 @@ export const BUYER_LISTING_DIAGNOSTICS = {
     RELEASE_FAILED: 'BUYER_LISTING_LOCK_RELEASE_FAILED',
   },
 } as const;
-
 export const PROFILE_DIAGNOSTICS = {
   component: 'buyer',
   operation: 'profile',

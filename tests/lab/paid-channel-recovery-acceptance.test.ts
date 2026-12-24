@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
-import { PAID_BUYER } from '@gyblos/buyer/constants';
+import { PAID_BUYER, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { bounded } from '@gyblos/node/operation';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
-  BUYER_KEY_CODES,
   parseBuyerApiKeysReply,
 } from '@gyblos/protocol/buyer-api-keys';
 import { ENGINE_DONE_REASONS, MODEL_IDS } from '@gyblos/protocol/constants';
@@ -16,17 +15,18 @@ import {
   controlObject,
 } from '@gyblos/protocol/control-validation';
 import type { EngineInput, EngineResult } from '@gyblos/protocol/engine';
-import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
   type SessionCode,
 } from '@gyblos/protocol/payment-session';
 
+import { blockTestMeter } from '../support/batch-block-product';
 import { buyerChannel } from '../support/buyer-channel';
 import { probeChannelEligibility } from '../support/channel-eligibility-probe';
 import { HTTP_MULTI } from '../support/http-multiseller-constants';
 import { httpMultiHttpObservation } from '../support/http-multiseller-http';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
+import { interruptedGeneration } from '../support/opencode-interruption';
 import { PAID_ACCEPTANCE } from '../support/paid-acceptance-constants';
 import { paidAcceptanceMeter } from '../support/paid-acceptance-engine';
 import { retireChannelAsAdvanced } from '../support/retire-channel-advanced';
@@ -42,6 +42,25 @@ const LONG_ANSWER = {
   maxTokens: 4096,
   contextTokens: 8192,
 };
+
+async function streamed(
+  input: EngineInput,
+  text: string,
+): Promise<EngineResult> {
+  await input.onText?.(text);
+  return {
+    text,
+    finishReason: ENGINE_DONE_REASONS.STOP,
+    usage: {
+      inputTokens: 2,
+      outputTokens: [...text].length,
+      inputDurationNs: 0,
+      outputDurationNs: 0,
+      totalDurationNs: 0,
+      loadDurationNs: 0,
+    },
+  };
+}
 
 type Host = Awaited<ReturnType<typeof sessionProductHost>>;
 type Owner = (url: URL, init?: RequestInit) => Promise<Response>;
@@ -135,20 +154,7 @@ void test(
         observe: () => {},
         generate: async (input: EngineInput): Promise<EngineResult> => {
           served++;
-          const text = served === 1 ? PAID_ACCEPTANCE.text : 'brief';
-          await input.onText?.(text);
-          return {
-            text,
-            finishReason: ENGINE_DONE_REASONS.STOP,
-            usage: {
-              inputTokens: 2,
-              outputTokens: [...text].length,
-              inputDurationNs: 0,
-              outputDurationNs: 0,
-              totalDurationNs: 0,
-              loadDurationNs: 0,
-            },
-          };
+          return streamed(input, served === 1 ? PAID_ACCEPTANCE.text : 'brief');
         },
       },
     });
@@ -232,47 +238,47 @@ void test(
   'an uncertain outcome keeps the spending block on both clients with no automatic paid replay, across restart',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: 90000 },
   async (t) => {
+    const cut = new AbortController();
+    let questions = 0;
     const { host, first, second } = await twoClients(t, {
-      conversation: LONG_ANSWER,
+      conversation: {
+        ...LONG_ANSWER,
+        meter: { ...blockTestMeter, output: blockTestMeter.count },
+        generate: async (input) => {
+          if (++questions > 1) {
+            setTimeout(() => cut.abort(), 500);
+            return interruptedGeneration(input.onText, input.signal!);
+          }
+          return streamed(input, 'done');
+        },
+      },
       outputPerMtok: '2.34',
     });
     const opened = await first.ask(64, deadline());
     assert.equal(opened.status, 200, await opened.clone().text());
-    host.finance.loseAcknowledgment();
-    const uncertain = await second.ask(4096, deadline());
-    assert.equal(uncertain.status, 503, await uncertain.clone().text());
-    const lost = await uncertain.json();
-    assert.equal(lost.error?.code, PAID_EXECUTION_CODES.INTERNAL);
-    assert.equal(lost.error?.[BUYER_API.NEVER_SENT_FIELD], false);
+    host.finance.refuseClose(true);
+    await assert.rejects(second.ask(4096, cut.signal), { name: 'AbortError' });
     assert.deepEqual(host.finance.calls, ['deposit']);
-    const calls = [...host.finance.calls];
-    const attempts = host.engine.attempts();
-    assert.equal(attempts, 2);
+    assert.equal(questions, 2);
     for (const client of [second, first]) {
       const denied = await client.ask(64, deadline());
       assert.equal(denied.status, 503, await denied.clone().text());
       const reply = await denied.json();
-      assert.equal(reply.error?.code, BUYER_KEY_CODES.REVIEW);
+      assert.equal(reply.error?.code, PAID_BUYER_CODES.UNRESOLVED);
       assert.equal(reply.error?.[BUYER_API.NEVER_SENT_FIELD], true);
     }
     await host.restartBuyer();
     const denied = await second.ask(64, deadline());
     assert.equal(denied.status, 503, await denied.clone().text());
     const reply = await denied.json();
-    assert.equal(reply.error?.code, BUYER_KEY_CODES.REVIEW);
+    assert.equal(reply.error?.code, PAID_BUYER_CODES.UNRESOLVED);
     assert.equal(reply.error?.[BUYER_API.NEVER_SENT_FIELD], true);
-    assert.deepEqual(host.finance.calls, calls);
-    assert.equal(host.engine.attempts(), attempts);
+    assert.deepEqual(host.finance.calls, ['deposit']);
+    assert.equal(questions, 2);
     const snapshot = await keysSnapshot(host, first.owner);
     assert.equal(snapshot.blocked, true);
-    assert.equal(snapshot.keys[0]?.reservedAtomic, '0');
-    const bound = '9974';
-    assert.ok(BigInt(bound) <= BigInt(PAID_ACCEPTANCE.maxAtomic));
-    assert.equal(
-      snapshot.keys.filter((key) => key.reservedAtomic === bound).length,
-      1,
-      'the uncertain reservation is retained at its question bound',
-    );
+    const held = snapshot.keys.map((key) => key.reservedAtomic);
+    assert.deepEqual(held, ['0', '9971'], 'the question bound stays reserved');
   },
 );
 

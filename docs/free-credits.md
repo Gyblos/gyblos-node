@@ -1,191 +1,296 @@
-# Free signup credits
+# Welcome credit
 
-This page covers the free-credits Worker, `apps/free-credits` (package
-`@gyblos/free-credits`), the first part of issue #1171. A GitHub account can
-claim one signup grant. The grant is a token budget, valued in USD, that a buyer
-can spend only on a free offer of a Gyblos-designated seller. No USDC moves and
-no payment channel is opened. The Worker owns claims and balances; designated
-sellers report consumption back to it.
+The first 100 eligible GitHub accounts to choose **Claim** receive one USD 10
+balance each, valid for 30 days from that action. The default campaign
+authorizes up to USD 1,000 at offer prices. This is inference credit only. It
+cannot be transferred, withdrawn or exchanged for USDC. It opens no payment
+channel and does not qualify as paid buyer activity. Exhaustion must never
+trigger a wallet charge.
 
-The seller side (honoring a grant on a designated free offer) and the buyer
-command (`gyblos buyer`) land in later pull requests. The Worker is not
-deployed; deploys, remote D1 migrations and the GitHub OAuth App are founder
-actions (see [Operator setup](#operator-setup)).
+The Worker in `apps/free-credits` serves `https://credits.gyblos.com` from the
+`mainnet` environment. Access stays closed until its `CREDIT_CLAIM_ACCESS`
+secret allows it ([pilot access](#pilot-access)). The seller switch defaults to
+off. Existing free offers are separate.
+
+Billing records the choice in the local buyer profile. Claim selects welcome
+credit first. Only an explicit **Switch to USDC… → Use USDC** confirmation
+selects wallet payments for future requests. A change never resubmits a request,
+opens a channel or authorizes spending above existing limits.
+
+The managed desktop checks the resolved seller node and model before allowing
+selection without wallet funds. Its channel chat request carries
+`gyblos_welcome_only: true` and no opening intent. The buyer rejects this
+request if the buyer reads a different payment choice at admission. The desktop
+records a successful answer at zero wallet cost. After an interrupted claim,
+even an eligible status can precede a late grant. Billing keeps the explicit
+wallet switch available without silently restoring wallet payments.
 
 ## Flow
 
-1. `POST /v1/claims/start` with `{ "buyer" }` starts a GitHub OAuth device flow
-   with no scopes. The Worker answers with `claimToken`, `userCode`,
-   `verificationUri`, `expiresIn` and `interval`. The device code is not in the
-   response: it is inside `claimToken`, a token signed by the Gyblos grant key
-   that binds the device code to the buyer address. The caller shows the user
-   code to the person.
-2. The person enters the user code at GitHub's device page.
-3. `POST /v1/claims/complete` with `{ "claimToken" }` polls GitHub once. A token
-   that does not verify against the grant key is refused with `INVALID_CLAIM`.
-   The Worker answers `{ "status": "pending", "interval" }` until the person has
-   authorized. Then it reads the account (`GET /user`), applies the claim rules
-   and answers `{ "status": "granted", "grant", "expiresAt" }`. The grant is
-   bound to the buyer named in the claim token.
+1. Sign-in records the numeric GitHub account ID and creation time. It never
+   allocates a place. A signed request to `POST /v1/credits/status` checks
+   eligibility or retrieves the remaining balance on the original buyer node.
+   Each node ID in Billing links to that seller in Gyblos Explorer.
+2. **Billing → View offer → Claim** sends `POST /v1/credits/claim`. Each route
+   requires a refresh token and its own buyer node proof. The optional
+   `AUTH_CREDITS` binding passes a short-lived signed assertion to
+   `/v1/claims/complete`. The credit Worker receives no OAuth code, access
+   token, refresh token or prompt. The node proof and issuer assertion both bind
+   the published campaign digest. Changing the amount, duration, cap, minimum
+   account age or ordered model and seller pairs requires updating the digest in
+   the client and issuer release. A mismatch blocks both status and Claim before
+   any place is allocated.
+3. Only a signed assertion with `claim: true` allocates a place. The first
+   committed claims win. Read the status after an interrupted claim to recover
+   the original grant on the same buyer node. The renderer sees only status,
+   remaining value and expiry. At expiry, new reservations stop immediately.
+   Outstanding reports can still settle.
 4. For each use, the buyer signs a use authorization and the designated seller
    signs a reserve authorization over the same use. `POST /v1/grants/reserve`
    with `{ "grant", "use", "useSignature", "sellerSignature" }` debits the
-   reservation and answers `{ "useId", "reservedTokens" }`.
+   reservation and answers `{ "useId", "reservedUsdMicros" }`.
 5. After serving, the seller signs a report over
-   `{ useId, seller, actualTokens }`. `POST /v1/grants/report` with
-   `{ "useId", "seller", "actualTokens", "sellerSignature" }` refunds the unused
-   part once and answers `{ "useId", "refundedTokens" }`.
+   `{ useId, seller, inputTokens, outputTokens }`. `POST /v1/grants/report` with
+   `{ "useId", "seller", "inputTokens", "outputTokens", "sellerSignature" }`
+   refunds the unused part once and answers `{ "useId", "refundedUsdMicros" }`.
 
 Every route serves HTTPS only, accepts JSON bodies up to 4096 bytes and fails
 closed with a static error code when a binding, secret or variable is missing.
 The bodies and codes are listed in [Errors](#errors).
+
+## Seller execution
+
+Only an operator of a designated Mainnet seller can enable the handler with
+`GYBLOS_WELCOME_CREDIT=1`. It uses the existing seller node signer. The model
+and node must match one row of `WELCOME_NODES` and the Worker configuration. The
+release targets `https://credits.gyblos.com`. Verify its ownership and routing
+before enabling any seller. Keep claims disabled until acceptance.
+
+The seller verifies the signed quote, buyer node proof, USDC mint and current
+listed rates. It reserves the signed maximum before generation, then checks the
+quote deadline and engine readiness again. Streaming clients receive text as the
+engine generates it. Upgrade all designated sellers before the clients because
+older sellers reject credit on `gyblos/free-stream/4`. Complete requests still
+wait for settlement.
+
+On completion the seller reports measured input and output. A final provider
+count received with the last fragment survives a failed write. The declared
+meter checks visible text, reasoning and tool output, including incomplete
+arguments. A truncated tool call cannot execute even when its usage is valid. If
+no final count is available when an answer is cut, by a disconnect or by the
+engine, the seller recounts the generated prefix with its local tokenizer,
+including the fragment whose write failed. Without a local tokenizer it reports
+the same
+[estimate as a stopped paid answer](adr/0047-stopped-answer-pays-delivered.md),
+never above the reservation. A cut before any text refunds the reservation.
+After streaming text a report failure preserves the answer and emits a
+content-free `CREDIT_REPORT_FAILED` diagnostic. An interrupted report may be
+sent once more with the same signature. No reserve or generation is retried. An
+unknown reserve result or two unsuccessful reports can leave an outstanding
+reservation. Reconcile the use ID with the designated seller before any operator
+adjustment. Never assume a missing response means zero use.
 
 ## Claim rules
 
 - The GitHub account must be at least `CREDIT_MIN_ACCOUNT_AGE_MONTHS` calendar
   months old (default 6). Age counts from the same day of the month: an account
   created on March 1 is six months old on September 1.
-- One claim per GitHub numeric account id, ever. The claim row keeps only the
-  numeric id, the grant id and the UTC day of the claim.
-- At most `CREDIT_DAILY_CLAIM_CAP` claims are granted per UTC day across all
-  accounts (default 50). The slot is taken only after the account checks pass.
-  It is released when the claim is refused, when the grant cannot be signed or
-  stored, or when the claim row is known not to have been written. While the
-  outcome of a failed claim write is unknown, the slot stays taken (see Known
-  limits).
-- Each grant expires `CREDIT_GRANT_TTL_DAYS` days after issue (default 30).
-- The IP limiter (`CREDITS_IP_LIMITER`, 20 requests per 60 seconds per
-  `CF-Connecting-IP`) runs before GitHub is called on both claim routes.
+- One lifetime claim per numeric GitHub account id. The campaign counts
+  committed claims across all days. Spending the balance never frees a place. A
+  single D1 batch inserts the grant, admits the account only below the cap and
+  removes an unclaimed grant if the account or campaign is full.
+- A missing seller list disables claims. The IP limiter runs before parsing when
+  a client IP is available. Without an IP, the limiter uses the signed buyer
+  node address after verification. The issuer limits login traffic separately.
 - The grant limiter (`CREDITS_GRANT_LIMITER`, 30 requests per 60 seconds per
   grant id) runs on reserve.
 
 ## Budget
 
-A grant's budget is
-`floor(CREDIT_GRANT_VALUE_USD_MICROS × 1_000_000 / CREDIT_TOKEN_PRICE_USD_MICROS_PER_MILLION)`
-tokens, computed with exact integer arithmetic. For example, the default 10 USD
-grant (`10000000` micros) at a designated offer priced at `5000000` micros per
-million tokens gives `2000000` tokens.
-
-The price is a required variable with no default. When it is missing or invalid,
-the Worker fails closed and no claim is granted. A configuration whose budget is
-below 1 token or above 1,000,000,000,000 tokens also fails closed.
+One balance covers all eligible models across designated sellers. A use contains
+`grantId`, a unique `useId`, `seller`, `modelId`, `inputUsdMicrosPerMillion`,
+`outputUsdMicrosPerMillion` and `maxUsdMicros`. The buyer and seller sign the
+same terms. Reserve the maximum before execution. The Worker calculates the
+charge in millionths of USD as
+`ceil((inputTokens × inputRate + outputTokens × outputRate) / 1,000,000)` using
+the reserved rates and integer arithmetic. It rejects overages and returns the
+unused amount once. Model and seller lists govern eligibility. The designated
+seller must verify the offer rates and report accurate counts.
 
 ## Grant token
 
-A grant is `gyblos-credit-v1.<payload>.<signature>`, where `<payload>` is the
-base64 of the canonical JSON of the payload and `<signature>` is the base64
-Ed25519 signature. The payload fields are `version`, `grantId`, `buyer`,
-`budgetTokens`, `valueUsdMicros`, `priceUsdMicrosPerMillionTokens`, `issuedAt`
-and `expiresAt`.
+A grant is `gyblos-credit-v2.<payload>.<signature>`. Both fields use base64. The
+canonical JSON payload contains `version`, `grantId`, `buyer`, `valueUsdMicros`
+and `issuedAt`. The Ed25519 signature covers the domain and payload bytes.
 
 Each signed message is its domain string followed by the canonical JSON of its
 value. The domains are:
 
 | Message | Domain prefix                   | Signed by                 |
 | ------- | ------------------------------- | ------------------------- |
-| Grant   | `gyblos/free-credit-grant/v1`   | Gyblos grant key          |
-| Claim   | `gyblos/free-credit-claim/v1`   | Gyblos grant key          |
-| Use     | `gyblos/free-credit-use/v1`     | Buyer (the grant's buyer) |
-| Reserve | `gyblos/free-credit-reserve/v1` | Designated seller         |
-| Report  | `gyblos/free-credit-report/v1`  | Designated seller         |
+| Grant   | `gyblos/free-credit-grant/v2`   | Gyblos grant key          |
+| Claim   | `gyblos/free-credit-claim/v2`   | Buyer auth signing key    |
+| Use     | `gyblos/free-credit-use/v2`     | Buyer (the grant's buyer) |
+| Reserve | `gyblos/free-credit-reserve/v2` | Designated seller         |
+| Report  | `gyblos/free-credit-report/v2`  | Designated seller         |
 
-A claim token is `gyblos-claim-v1.<payload>.<signature>`, with the same encoding
-as a grant. Its payload fields are `buyer` and `deviceCode`. Each domain string
-ends with a newline. A signature for one domain does not verify for another, so
-a claim token cannot be presented as a grant or the reverse. A token whose
-payload is not in canonical JSON is refused even when its signature matches. The
-golden vector `packages/protocol/vectors/free-credit-grant-v1.json` pins the
-grant bytes and uses a synthetic test key.
+A claim token is `gyblos-claim-v2.<payload>.<signature>`, with the same encoding
+as a grant. Its payload fields are `claim`, `offerDigest`, `buyer`, `accountId`,
+`createdAt` and `issuedAt`. Timestamps are Unix milliseconds. Assertions expire
+after 60 seconds. Each domain string ends with a newline. A signature for one
+domain does not verify for another, so a claim token cannot be presented as a
+grant or the reverse. A token whose payload is not in canonical JSON is refused
+even when its signature matches. The golden vector
+`packages/protocol/vectors/free-credit-grant-v2.json` pins the grant bytes and
+uses a synthetic test key.
 
 ## Configuration
 
 Worker variables. Integers must be plain decimal strings within the range.
 
-| Variable                                    | Required | Default    | Meaning                                                                |
-| ------------------------------------------- | -------- | ---------- | ---------------------------------------------------------------------- |
-| `CREDIT_GITHUB_CLIENT_ID`                   | yes      | none       | Client id of the GitHub OAuth App with device flow enabled.            |
-| `CREDIT_GRANT_PUBLIC_KEY`                   | yes      | none       | Base58 Ed25519 public key that verifies grants.                        |
-| `CREDIT_DESIGNATED_SELLERS`                 | no       | empty      | Comma-separated base58 seller addresses allowed to reserve and report. |
-| `CREDIT_TOKEN_PRICE_USD_MICROS_PER_MILLION` | yes      | none       | USD micros per million tokens of the designated free offer.            |
-| `CREDIT_GRANT_VALUE_USD_MICROS`             | no       | `10000000` | Grant value in USD micros (10 USD).                                    |
-| `CREDIT_GRANT_TTL_DAYS`                     | no       | `30`       | Grant lifetime in days, from 1 to 365.                                 |
-| `CREDIT_DAILY_CLAIM_CAP`                    | no       | `50`       | Claims granted per UTC day across all accounts.                        |
-| `CREDIT_MIN_ACCOUNT_AGE_MONTHS`             | no       | `6`        | Minimum GitHub account age in calendar months, from 1 to 120.          |
+| Variable                        | Required | Default                                                        | Meaning                                                       |
+| ------------------------------- | -------- | -------------------------------------------------------------- | ------------------------------------------------------------- |
+| `CREDIT_AUTH_PUBLIC_KEY`        | yes      | none                                                           | Base58 public key of the trusted buyer authentication issuer. |
+| `CREDIT_GRANT_PUBLIC_KEY`       | yes      | none                                                           | Base58 Ed25519 public key that verifies grants.               |
+| `CREDIT_DESIGNATED_SELLERS`     | no       | empty                                                          | Base58 node keys paired by position with CREDIT_MODELS.       |
+| `CREDIT_MODELS`                 | no       | `kimi-k3,qwen3.8-flash,deepseek-v4.1-flash-1214,qwen4-35b-a3b` | Unique model identifiers, comma-separated.                    |
+| `CREDIT_GRANT_VALUE_USD_MICROS` | no       | `10000000`                                                     | Positive grant value for new claims in millionths of USD.     |
+| `CREDIT_GRANT_TTL_DAYS`         | no       | `30`                                                           | Days from the explicit claim, 1 to 365.                       |
+| `CREDIT_CLAIM_CAP`              | no       | `100`                                                          | Positive campaign-wide account limit.                         |
+| `CREDIT_MIN_ACCOUNT_AGE_MONTHS` | no       | `6`                                                            | Minimum GitHub account age in calendar months, from 1 to 120. |
+
+The mainnet example in `apps/free-credits/wrangler.jsonc` maps each model to the
+Ed25519 node key at the same index. Convert the public hex ID to base58 without
+changing its bytes. A wallet address cannot identify a node. The configuration
+test compares every pair with the desktop offer. Change both together before
+enabling a different campaign.
 
 The defaults live in `apps/free-credits/src/constants.ts` (`CREDIT_DEFAULTS` and
 `CREDIT_LIMITS`).
 
-With an empty `CREDIT_DESIGNATED_SELLERS`, no seller can reserve, so grants
-exist but cannot be spent.
-
 ## Bindings and secrets
 
-| Name                       | Kind         | Notes                                                                      |
-| -------------------------- | ------------ | -------------------------------------------------------------------------- |
-| `CREDITS_DB`               | D1 database  | Not in `wrangler.jsonc` yet; the founder creates the database and binding. |
-| `CREDITS_IP_LIMITER`       | rate limiter | Namespace `42621030` (production) and `42621032` (`mainnet`).              |
-| `CREDITS_GRANT_LIMITER`    | rate limiter | Namespace `42621031` (production) and `42621033` (`mainnet`).              |
-| `CREDIT_GRANT_PRIVATE_KEY` | secret       | Base64 PKCS#8 Ed25519 private key that signs grants.                       |
+| Name                       | Kind         | Notes                                                                                                          |
+| -------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------- |
+| `CREDITS_DB`               | D1 database  | `gyblos-credits-mainnet`, bound in the `mainnet` environment.                                                  |
+| `CREDITS_IP_LIMITER`       | rate limiter | Namespace `42621041` in `mainnet`; `42621039` in the unused default environment.                               |
+| `CREDITS_GRANT_LIMITER`    | rate limiter | Namespace `42621042` in `mainnet`; `42621040` in the unused default environment.                               |
+| `CREDIT_CLAIM_ACCESS`      | secret       | Absent by default. Set a private list of GitHub account IDs for a pilot or the exact word `public` for launch. |
+| `CREDIT_GRANT_PRIVATE_KEY` | secret       | Base64 PKCS#8 Ed25519 private key that signs grants.                                                           |
 
 The rate-limit namespace ids must be checked as unused in the Cloudflare account
 before the first deploy.
 
 ## Storage
 
-- `credit_grants`: grant id, buyer address, budget, remaining tokens, expiry and
+- `credit_grants` stores grant id, buyer address, original and remaining USD
+  micros, creation time and expiration time.
+- `credit_claims` links numeric GitHub account id to grant id, UTC day and
   creation time.
-- `credit_claims`: GitHub numeric account id, grant id, UTC claim day and
-  creation time.
-- `credit_daily_claims`: UTC day and the number of claims granted that day.
-- `credit_reservations`: reservation id, grant id, seller address, reserved and
-  actual tokens, state (`reserved` or `reported`) and timestamps.
+- `credit_reservations` stores use and grant ids, seller, model, rates, reserved
+  and actual USD micros, state and timestamps.
 
 The Worker stores no GitHub login, access token, email address or IP address.
-The device flow access token is used for one request to read the account and is
-not stored. GitHub keeps the OAuth authorization until the person revokes it in
-their GitHub settings. Invocation logs and traces are off in `wrangler.jsonc`.
+The authentication issuer only passes a signed assertion to this service.
+Invocation logs and traces are off in `wrangler.jsonc`.
 
 ## Errors
 
 Every refusal is `{ "error": "<CODE>" }` with the status below.
 
-| Code                                                                                                                                                                                                      | Status |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| `CREDITS_UNAVAILABLE`, `GITHUB_UNAVAILABLE`                                                                                                                                                               | 503    |
-| `HTTPS_REQUIRED`, `INVALID_REQUEST`                                                                                                                                                                       | 400    |
-| `BODY_TOO_LARGE`                                                                                                                                                                                          | 413    |
-| `UNSUPPORTED_MEDIA_TYPE`                                                                                                                                                                                  | 415    |
-| `RATE_LIMITED`, `DAILY_LIMIT_REACHED`                                                                                                                                                                     | 429    |
-| `ACCOUNT_TOO_NEW`, `ACCESS_DENIED`, `INVALID_CLAIM`, `INVALID_GRANT`, `GRANT_EXPIRED`, `BUYER_SIGNATURE_INVALID`, `SELLER_NOT_DESIGNATED`, `SELLER_SIGNATURE_INVALID`, `UNKNOWN_GRANT`, `SELLER_MISMATCH` | 403    |
-| `ALREADY_CLAIMED`, `USE_ALREADY_RECORDED`, `USE_ALREADY_REPORTED`                                                                                                                                         | 409    |
-| `DEVICE_CODE_EXPIRED`                                                                                                                                                                                     | 410    |
-| `NOT_FOUND`, `USE_NOT_FOUND`                                                                                                                                                                              | 404    |
-| `BUDGET_EXHAUSTED`                                                                                                                                                                                        | 402    |
-| `USAGE_EXCEEDS_RESERVATION`                                                                                                                                                                               | 422    |
+| Code                                                                                                                                                                                                           | Status |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `CREDITS_UNAVAILABLE`                                                                                                                                                                                          | 503    |
+| `HTTPS_REQUIRED`, `INVALID_REQUEST`                                                                                                                                                                            | 400    |
+| `BODY_TOO_LARGE`                                                                                                                                                                                               | 413    |
+| `UNSUPPORTED_MEDIA_TYPE`                                                                                                                                                                                       | 415    |
+| `RATE_LIMITED`, `CAMPAIGN_FULL`                                                                                                                                                                                | 429    |
+| `ACCOUNT_TOO_NEW`, `GRANT_EXPIRED`, `INVALID_CLAIM`, `INVALID_GRANT`, `MODEL_NOT_ELIGIBLE`, `BUYER_SIGNATURE_INVALID`, `SELLER_NOT_DESIGNATED`, `SELLER_SIGNATURE_INVALID`, `UNKNOWN_GRANT`, `SELLER_MISMATCH` | 403    |
+| `ALREADY_CLAIMED`, `USE_ALREADY_RECORDED`, `USE_ALREADY_REPORTED`                                                                                                                                              | 409    |
+| `NOT_FOUND`, `USE_NOT_FOUND`                                                                                                                                                                                   | 404    |
+| `BUDGET_EXHAUSTED`                                                                                                                                                                                             | 402    |
+| `USAGE_EXCEEDS_RESERVATION`                                                                                                                                                                                    | 422    |
+
+## Pilot access
+
+With the founder's approval, set the credit Worker's secret
+`CREDIT_CLAIM_ACCESS` before connecting `AUTH_CREDITS`. Use distinct positive
+decimal GitHub account IDs separated by commas, without spaces or leading zeros.
+Each must be a safe integer. Never commit the list or put it in logs. Omitting
+the secret, an empty entry or any malformed entry disables both status and Claim
+for everyone. An excluded account sees the same unavailable response. Sign-in
+remains available.
+
+Check that an excluded account cannot claim or see a balance and that a listed
+eligible account can claim once. Pilot claims consume real places and start the
+same expiry clock. To launch, replace the secret with exactly `public` after
+approval. The client and campaign digest stay unchanged. Restore the private
+list or remove the secret to close access. This does not revoke issued grants or
+disable reservation and reporting. To stop new usage, also drain and disable the
+participating sellers while retaining the ability to report outstanding uses.
 
 ## Operator setup
 
 These steps need the founder. None runs from a validation check.
 
-1. Create the GitHub OAuth App with device flow enabled. Set
-   `CREDIT_GITHUB_CLIENT_ID`.
+1. After approval, apply the account age migration to the existing `AUTH_DB`
+   before deploying buyer auth
+   ([why](buyer-auth.md#rollout-and-existing-sessions)). Configure
+   `CREDIT_AUTH_PUBLIC_KEY` with the buyer auth public key in base58. Use
+   separate keys per environment. Buyer auth binds `AUTH_CREDITS` to
+   `gyblos-credits-mainnet`, which routes status and explicit claims to the
+   credit Worker. Deploy the credit Worker with `CREDIT_CLAIM_ACCESS` absent or
+   set to the pilot list before deploying that binding.
 2. Generate an Ed25519 key pair. Store the PKCS#8 base64 private key as the
    secret `CREDIT_GRANT_PRIVATE_KEY` and the base58 public key as
    `CREDIT_GRANT_PUBLIC_KEY`.
-3. Set `CREDIT_TOKEN_PRICE_USD_MICROS_PER_MILLION` and, once a designated free
-   offer exists, `CREDIT_DESIGNATED_SELLERS`.
-4. Create the D1 databases and add the `CREDITS_DB` binding. Apply migrations
-   with `wrangler d1 migrations apply` only after founder approval. Never run
-   `push`, `pull` or `introspect` against D1.
+3. Set `CREDIT_DESIGNATED_SELLERS` to the seller node keys in base58 and verify
+   the model list and campaign defaults before enabling claims.
+4. `CREDITS_DB` is bound in the `mainnet` environment, so pass `--env mainnet`
+   to every D1 command. A new environment needs its own fresh empty database.
+   The welcome migration replaces token columns and removes the daily counter.
+   It cannot convert existing balances. Stop if any legacy data exists. Apply
+   migrations with `wrangler d1 migrations apply` only after founder approval.
+   Never run `push`, `pull` or `introspect` against D1.
 5. Confirm the rate-limit namespace ids are free, then deploy the Worker
    (`gyblos-credits`, or `gyblos-credits-mainnet` for the `mainnet` environment)
-   and decide its route. Turn on "Always Use HTTPS" for the custom domain: the
-   Worker refuses plain HTTP itself, but the redirect belongs to the zone.
+   and verify its custom domain. Turn on "Always Use HTTPS" for the custom
+   domain: the Worker refuses plain HTTP itself, but the redirect belongs to the
+   zone.
 
 For a contributor check, `pnpm workers:check` runs a dry-run bundle of the
 Worker, and `pnpm credits:db:generate` regenerates the migration from
 `schema.ts` (see [code standards](code-standards.md#d1-migrations)).
+
+### Changing the model list
+
+A new list changes the campaign digest, which is compiled into the app, the
+`gyblos` CLI and buyer auth, and computed by the credit Worker. While they
+differ, status and Claim are refused and no welcome question starts, for any
+model. Each step needs approval:
+
+1. Deploy the credit Worker and buyer auth, one right after the other. From then
+   on, builds with the earlier digest cannot claim against the earlier list.
+2. Push the release tag. One workflow publishes the seller image, the app and
+   the `gyblos` npm package when enabled, so the services must already carry the
+   new list.
+3. Update the seller whose model changed, after its running credit answers
+   finish. Until then it refuses credit for the new pair; the other models work,
+   provided their sellers already stream welcome answers
+   ([Seller execution](#seller-execution)).
+
+Do not update the seller first: the earlier app and services still agree, so an
+account could claim for a model that seller no longer covers.
+
+A build with the earlier digest cannot use the credit until it updates. Its
+Billing page hides the credit section, including the switch to USDC, so a buyer
+who had chosen the credit can use only free sellers in that build. To pause
+claims during a rollout, restrict `CREDIT_CLAIM_ACCESS`. Until access is
+restored, every account outside the list also cannot see or spend credit it
+already claimed, on any model, and Billing hides the switch to USDC.
+
+Issued grants name no model, so they keep their balance and expiry and cover the
+new list. Open reservations still settle while their seller stays designated.
 
 ## Known limits
 
@@ -193,46 +298,23 @@ Worker, and `pnpm credits:db:generate` regenerates the migration from
   not at all. A failed report leaves the use `reserved`, and a retry refunds it
   exactly once.
 - A reserve is one D1 batch: the debit and the reservation row apply together or
-  not at all. If the batch commits but its response is lost, the tokens stay
+  not at all. If the batch commits but its response is lost, the funds stay
   debited under a `reserved` row. A retry is refused as already recorded, and
   the seller's report refunds the unused part.
-- A claim write that fails after its row commits is answered with the grant in
-  the same request: the Worker reads the claim row back and returns the grant it
-  names. If the response is lost on the network after success, a retry is
-  refused as `ALREADY_CLAIMED`, and the grant is not issued again. Whether to
-  re-issue to the same buyer is a product decision.
-- If a claim write fails and its read-back also fails, the reply is 503 with no
-  grant. If the write had committed, the account is claimed and a retry is
-  refused as `ALREADY_CLAIMED`. If it had not, the signed grant stays in
-  `credit_grants` with no claim and no token, and a retry starts a new claim. In
-  that case the daily slot also stays taken, so the cap counts one claim too
-  many. No token is delivered twice.
-- The seller reports `actualTokens` itself, and the Worker cannot check it.
-  Reporting 0 refunds the whole reservation. A single use is capped at 1,000,000
-  tokens.
+- When the claim commits but the response is lost, status on the original node
+  retrieves the same grant. A second claim never renews the balance.
+- Counts and rates come from trusted designated sellers. Reporting zero usage
+  refunds the entire reservation.
 - The age rule counts the account creation date only. Any account at least the
   configured number of months old passes, including dormant accounts.
-- Starts and polls share the IP limit. Each claim makes one start and at least
-  one poll, so 20 requests per minute per location allow about 12 polls at the
-  5-second interval.
-- Reserved tokens stay spent when no report arrives. The Worker has no
+- Reserved amounts stay spent when no report arrives. The Worker has no
   reservation deadline. A deadline needs a product decision on late reports.
 - Use ids are global: a reservation id is the seller's use id, unique across all
   grants, so a second grant that reuses a use id is refused as already recorded.
-  Scoping ids to the grant needs the grant id in the seller's report and is part
-  of the seller pull request.
-- The claim token is a bearer value until it is completed. Whoever holds it can
-  complete the claim, but the grant always goes to the buyer named inside it.
-- Phishing residual: someone can start a claim naming their own buyer address
-  and ask a person to enter the user code. The claim then goes to that buyer,
-  for the account that entered the code. The one-claim-per-account rule, the age
-  rule and the daily cap bound this. Whether to add another control is a founder
-  decision.
+  The buyer uses a fresh 128-bit quote request ID for each use.
 - The signing domains do not name a network. A grant signed for one deployment
   verifies wherever the same grant key is trusted. A key per network would close
   this; the decision is open.
-- Starts are not budgeted globally: the IP limiter counts per location, and no
-  global budget bounds calls to GitHub's device endpoint.
 - Removing a seller from `CREDIT_DESIGNATED_SELLERS` makes its later reports
   fail with `SELLER_NOT_DESIGNATED`, which strands the refunds of its uses until
   it is designated again.

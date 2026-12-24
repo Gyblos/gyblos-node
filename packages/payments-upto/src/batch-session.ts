@@ -4,6 +4,7 @@ export { createBatchSeller } from './batch-session-seller';
 export { batchFacilitatorFor } from './batch-session-facilitator';
 export {
   inspectBatchSession,
+  batchSessionSpent,
   batchSessionTerminal,
   type BatchStoredSession,
 } from './batch-session-state';
@@ -12,24 +13,32 @@ export {
   openBatchSellerBackend,
 } from './batch-session-backend';
 export {
+  acceptedRequestCharge,
   declinedKeyCharge,
   finalizedRequestCharge,
   finalizedKeyCharge,
+  unrecordedKeyCharge,
 } from './batch-request-review';
-export { batchSessionObserver } from './batch-session-observer';
+export {
+  batchSessionObserver,
+  historicalSettlementReader,
+} from './channel-reconcile-evidence-observer';
+export { untilFinal } from './channel-reconcile-evidence-landed';
 export {
   openBatchSellerRegistry,
   type BatchSellerRegistry,
   type BatchSellerRegistryEntry,
 } from './batch-seller-registry';
 export { renewBatchSession } from './batch-session-renewal';
+export { untouchedChannel } from './channel-reconcile-evidence-reuse';
 export {
   proveUnsentBatchOpening,
   type UnsentOpeningFlights,
-} from './batch-opening-absence';
+} from './channel-reconcile-evidence-absence';
 export {
   openingFundsRequirement,
   rpcOpeningFunds,
+  selfFundedOpeningFunds,
 } from './batch-opening-funds';
 export {
   recoverBatchBuyer,
@@ -43,6 +52,7 @@ export type {
   BatchSellerBackend,
   BatchBuyerOptions,
   BatchSellerOptions,
+  UnconfirmedDeposit,
 } from './batch-session-types';
 
 export {
@@ -72,6 +82,7 @@ export {
   BATCH_SDK_DIAGNOSTIC_CODES,
   BATCH_SETTLE_CHAIN_ERRORS,
   OPENING_RELEASE_FAILED,
+  SELLER_CHAIN_STALE,
   WITHDRAW_PHASES,
   type WithdrawPhase,
 } from './constants';

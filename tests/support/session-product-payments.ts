@@ -27,7 +27,9 @@ import {
   type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
+import { CHANNEL_OPEN, channelReads } from './channel-status';
 import type { paidAcceptanceRoles } from './paid-acceptance-config';
+import { observedSettlement } from './settlement-observation';
 import { singleBuyerRegistry } from './single-buyer-registry';
 
 export async function sessionProductPayments(
@@ -47,7 +49,7 @@ export async function sessionProductPayments(
   let acknowledgmentSkips = 0;
   let approvals = 0;
   let walletBalance: string | null = '1000000';
-  let refuseClose = false;
+  let refuseClose: boolean | (() => Promise<void>) = false;
   const acknowledged = () => {
     approvals++;
     if (acknowledgmentSkips) {
@@ -66,13 +68,14 @@ export async function sessionProductPayments(
     'inspectBatchSession' in sessions
       ? sessions.inspectBatchSession(paths(role))
       : Promise.resolve(undefined);
-  const observe = async (id: string) => settled.get(id);
+  const observe = async (id: string) =>
+    observedSettlement(paths(P2P_ROLES.SELLER), settled.get(id));
   const buyerAt = (
     child: ReturnType<typeof batchSessionPathsIn>,
   ): BuyerSessionBackend => ({
     inspect: () => sessions.inspectBatchSession(child),
     availableBalance: async () => walletBalance,
-    observe,
+    observe: (id) => observedSettlement(child, settled.get(id)),
     renew: (expectedChannelId, terms, switchSeller, retire, pooled) =>
       switchSeller
         ? Promise.reject(new PaymentSessionError(SESSION_CODES.BINDING))
@@ -83,7 +86,7 @@ export async function sessionProductPayments(
             retire,
             pooled,
             now,
-            observe,
+            observe: (id) => observedSettlement(child, settled.get(id)),
           }),
     create: async (terms) => {
       buyerCreates++;
@@ -121,7 +124,7 @@ export async function sessionProductPayments(
         observe,
         observeOpening: async (opening) =>
           opened.has(opening.voucher!.channelId),
-        closing: async () => false,
+        chainStatus: channelReads(() => CHANNEL_OPEN).read,
         facilitator: async () => ({
           async verify(payment) {
             const raw = payment.payload.voucher;
@@ -143,8 +146,10 @@ export async function sessionProductPayments(
             };
           },
           async settle(payment) {
-            if (refuseClose && payment.payload.type !== 'deposit')
+            if (refuseClose && payment.payload.type !== 'deposit') {
+              if (typeof refuseClose === 'function') await refuseClose();
               throw new Error('Synthetic close refused');
+            }
             calls.push(String(payment.payload.type));
             const raw = payment.payload.voucher as {
               channelId: string;
@@ -195,7 +200,7 @@ export async function sessionProductPayments(
   };
   return {
     registry,
-    observeSettlement: observe,
+    observeSettlement: async (id: string) => settled.get(id),
     walletBalance(value: string | null) {
       walletBalance = value;
     },
@@ -222,7 +227,7 @@ export async function sessionProductPayments(
       close: async () => {},
     }),
     calls,
-    refuseClose(value: boolean) {
+    refuseClose(value: boolean | (() => Promise<void>)) {
       refuseClose = value;
     },
     settled,

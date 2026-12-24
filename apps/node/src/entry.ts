@@ -1,5 +1,7 @@
 import type { HomeRole } from '@gyblos/config/home';
 
+import { helpRequest, helpUsage, type HelpRequest } from './cli-help';
+import { jsonSuccess, stdoutOutput } from './cli-json';
 import { UPDATE } from './cli-update';
 import { CLI_JSON_FLAG, SELLER_STATUS, SELLER_UPDATE } from './constants';
 
@@ -49,12 +51,42 @@ async function usage(args: readonly string[]) {
   return (await import('./cli')).main([...args]);
 }
 
+async function answersOwnHelp(args: readonly string[]) {
+  return (
+    args[0] === ENTRY_COMMANDS.BUYER &&
+    (await import('./buyer-entry')).isBuyerOwnHelp(args[1])
+  );
+}
+
+async function printHelp(request: HelpRequest) {
+  const usage =
+    request.path[0] === ENTRY_COMMANDS.BUYER
+      ? (await import('./buyer-entry')).USAGE
+      : (await import('./cli')).USAGE;
+  const text = helpUsage(usage, request.path);
+  if (request.json) jsonSuccess(stdoutOutput(), { usage: text });
+  else process.stdout.write(text);
+}
+
+function readerClosed(error: NodeJS.ErrnoException) {
+  if (error.code !== 'EPIPE') throw error;
+}
+
+function outliveReader(stream: NodeJS.WriteStream) {
+  if (!stream.listeners('error').includes(readerClosed))
+    stream.on('error', readerClosed);
+}
+
 export async function run(
   args: readonly string[],
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ) {
+  outliveReader(process.stdout);
+  outliveReader(process.stderr);
+  const request = helpRequest(args);
+  if (request && !(await answersOwnHelp(args))) return printHelp(request);
   const [command, ...rest] = args;
-  void remind(args, environment).catch(() => undefined);
+  if (!request) void remind(args, environment).catch(() => undefined);
   switch (command) {
     // Each command loads only its own modules, so the long-running daemon never loads the CLI.
     case ENTRY_COMMANDS.SELLER:

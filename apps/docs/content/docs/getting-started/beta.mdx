@@ -10,16 +10,16 @@ real funds.
 
 ## What you can do today [#what-you-can-do-today]
 
-| Task                         | Today                                                                                                                                                                                                              |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Chat with models             | Desktop app, free offers. No wallet or funds needed.                                                                                                                                                               |
-| Connect coding tools         | An API key from the desktop app, with a spend limit. Free and priced offers.                                                                                                                                       |
-| Run a seller                 | Docker seller, or native seller without Docker. The installer serves Qwen3 0.6B on Ollama, reasoning off.                                                                                                          |
-| Offer free inference         | Daily total and per-buyer token caps.                                                                                                                                                                              |
-| Charge for inference         | Reusable payment channels on [mainnet](/en/sellers/get-paid#mainnet), paid in real USDC. See [Get paid](/en/sellers/get-paid).                                                                                     |
-| Register and publish         | Registering in the 8004 agent registry costs about 0.01 SOL once.                                                                                                                                                  |
-| Use other engines and models | Advanced configuration. A file that passes validation does not prove the model serves well.                                                                                                                        |
-| Test without real funds      | Devnet, with free devnet SOL and devnet USDC. Buyers choose **Testnet** in the desktop app or use [`gyblos buyer init --network devnet`](/en/buyers/command-line#devnet); sellers install with `--network devnet`. |
+| Task                         | Today                                                                                                                                                                                                                                                         |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chat with models             | Desktop app, free offers. You sign in with GitHub; no wallet or funds needed.                                                                                                                                                                                 |
+| Connect coding tools         | An API key from the desktop app, with a spend limit. Free and priced offers.                                                                                                                                                                                  |
+| Run a seller                 | Docker seller, or native seller without Docker. The installer serves Qwen3 0.6B on Ollama, reasoning off.                                                                                                                                                     |
+| Offer free inference         | Daily total and per-buyer token caps.                                                                                                                                                                                                                         |
+| Charge for inference         | Reusable payment channels on [mainnet](/en/sellers/get-paid#mainnet), paid in real USDC. See [Get paid](/en/sellers/get-paid).                                                                                                                                |
+| Register and publish         | Registering in the 8004 agent registry costs about 0.01 SOL once.                                                                                                                                                                                             |
+| Use other engines and models | Advanced configuration. A file that passes validation does not prove the model serves well.                                                                                                                                                                   |
+| Test without real funds      | Devnet, with free devnet SOL and devnet USDC. Buyers turn on **Developer mode** in the desktop app's Settings and choose **Testnet**, or use [`gyblos buyer init --network devnet`](/en/buyers/command-line#devnet); sellers install with `--network devnet`. |
 
 Gyblos has not had an independent security audit. Anyone can sell. Each payment channel opens with 1 USDC. For safety, 1 USDC is also the maximum for now; you can lower it to 0.01 USDC. Choosing a higher amount is planned. Keep only what you need in a mainnet wallet.
 
@@ -33,7 +33,8 @@ For the [desktop app](/en/buyers/desktop-app):
 
 - macOS on Apple Silicon (M1 or newer) or Linux (x64). There is no build for
   Intel Macs.
-- Internet access to the discovery index, Solana and the Gyblos relays.
+- A GitHub account, for both free and paid models. See [Sign in with GitHub](/en/buyers/desktop-app#sign-in).
+- Internet access to GitHub, the discovery index, Solana, and the Gyblos relays and services.
 
 To [connect your coding tools](/en/buyers/use-from-code) you need nothing more: the app gives you the API
 key and Base URL.
@@ -55,7 +56,8 @@ Intel Macs and Linux with musl (Alpine) need Docker. On a Mac with Apple Silicon
 faster, because Docker cannot use the GPU. See [Seller quickstart](/en/sellers/beta-guide) for each path.
 
 With a local engine, the seller advertises its offer only while at least **1.5 GiB** of memory stays free
-beyond the seller itself. Below that it keeps running but stays unlisted. The model needs memory too.
+beyond the seller itself, or **0.5 GiB** when the engine is of kind `openai`, such as vLLM. Below that it keeps
+running but stays unlisted. The model needs memory too.
 
 On Linux, membership in the `docker` group gives an account root-level control of the machine. When the
 installer cannot use Docker it suggests adding your account to that group. Do that only if this account

@@ -54,6 +54,7 @@ void test('the registry theme has the CSS tokens colors, light and dark, and the
     ...declarations(css, '@media (prefers-color-scheme: dark)'),
   };
   const theme = declarations(css, '@theme inline {');
+  const scale = declarations(css, '@theme {');
   const registry = JSON.parse(read('registry.json')) as {
     items: {
       name: string;
@@ -82,28 +83,7 @@ void test('the registry theme has the CSS tokens colors, light and dark, and the
         `${scheme} ${name}`,
       );
   }
-  const colors = Object.fromEntries(
-    Object.entries(theme).filter(([name]) => name.startsWith('color-')),
-  );
-  const fonts = Object.fromEntries(
-    Object.entries(theme).filter(([name]) => name.startsWith('font-')),
-  );
-  assert.deepEqual(
-    Object.fromEntries(
-      Object.entries(vars.theme).filter(([name]) => name.startsWith('color-')),
-    ),
-    colors,
-  );
-  assert.deepEqual(
-    Object.fromEntries(
-      Object.entries(vars.theme).filter(([name]) => name.startsWith('font-')),
-    ),
-    fonts,
-  );
-  assert.deepEqual(
-    Object.keys(vars.theme).sort(),
-    [...Object.keys(colors), ...Object.keys(fonts)].sort(),
-  );
+  assert.deepEqual(vars.theme, { ...theme, ...scale });
 });
 
 void test('llms.txt states the range presets, the buyer threshold, the longest range and the sources', () => {
@@ -113,10 +93,10 @@ void test('llms.txt states the range presets, the buyer threshold, the longest r
       llms.includes(`\`${option === 1 ? RANGE.dayParam : option}\``),
       String(option),
     );
-  for (const { param } of Object.values(RANGE.sections))
+  for (const param of [RANGE.param, ...RANGE.legacyParams])
     assert.ok(llms.includes(`\`${param}\``), param);
   assert.ok(llms.includes(`defaults to \`${RANGE.defaultDays}\``));
-  assert.ok(llms.includes(`An older \`${RANGE.param}\` link`));
+  assert.ok(llms.includes(`\`${RANGE.param}=${RANGE.legacyRange}\``));
   assert.ok(llms.includes(` below ${DISPLAY.minPublicBuyers} `));
   assert.ok(llms.includes(`"< ${DISPLAY.minPublicBuyers}"`));
   assert.equal(DISPLAY.minPublicBuyers, AGGREGATES.minPublicBuyers);
@@ -152,14 +132,11 @@ void test('llms.txt states the table paging parameters and the seller page', () 
   for (const param of [
     ...Object.values(PAGING.params),
     ...Object.values(PAGING.sortParams),
-    ...Object.values(RANGE.sections).map((section) => section.param),
     ...Object.values(PAGES),
   ])
     assert.ok(llms.includes(`\`${param}\``), param);
   assert.ok(llms.includes(`\`${PAGES.sellers}/<NodeId>\``));
   assert.ok(
-    llms.includes(
-      "A section's range switch returns only that section's tables to page 1",
-    ),
+    llms.includes("Changing the range or a filter returns the page's tables"),
   );
 });

@@ -16,16 +16,17 @@ only.
 Iroh channels (ALPNs). A seller registers each one only when its host composes
 the matching service (`packages/transport-iroh/src/endpoint.ts`).
 
-| ALPN                   | Version | Status                                                                                           | Golden vectors                                                                                                                                             | Section                                                                   |
-| ---------------------- | ------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `gyblos/control/1`     | 1       | Active; carries v2 public records and offers                                                     | `control-v2.json`, `control-v2-mtok.json`                                                                                                                  | [Control contracts](#control-contracts-and-iroh-runtime)                  |
-| `gyblos/free/4`        | 4       | Active                                                                                           | `free-execution-v4.json`                                                                                                                                   | [Free inference execution v4](#free-inference-execution-v4)               |
-| `gyblos/free-stream/4` | 4       | Active                                                                                           | `free-stream-v4.json`                                                                                                                                      | [Free streaming execution v4](#free-streaming-execution-v4)               |
-| `gyblos/session/4`     | 4       | Active when the seller has reusable sessions                                                     | `batch-channel-v4.json`, `batch-prepare-v4.json`, `batch-startup-v4.json`, `batch-stream-reasoning-v4.json`, `batch-stream-v4.json`, `batch-tools-v4.json` | [Active common tool-aware execution](#active-common-tool-aware-execution) |
-| `gyblos/session/6`     | 6       | Active alongside `gyblos/session/4` (response blocks, sealed final block)                        | `session-blocks-v6.json`                                                                                                                                   | [Session block checkpoints](#reusable-session-block-checkpoints-v6)       |
-| `gyblos/receipt/1`     | 1       | Active                                                                                           | `receipt-channel-v1.json`                                                                                                                                  | [Receipt exchange channel v1](#receipt-exchange-channel-v1)               |
-| `gyblos/http/1`        | 1       | HTTP over Iroh; endpoints register it by default, but the seller node and buyer apps turn it off | —                                                                                                                                                          | [Canonical JSON and signing bytes](#canonical-json-and-signing-bytes)     |
-| `gyblos/http/2`        | —       | Reserved identifier; never registered                                                            | —                                                                                                                                                          | [Control contracts](#control-contracts-and-iroh-runtime)                  |
+| ALPN                    | Version | Status                                                                                           | Golden vectors                                                                                                                                             | Section                                                                   |
+| ----------------------- | ------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `gyblos/control/1`      | 1       | Active; carries v2 public records and offers                                                     | `control-v2.json`, `control-v2-mtok.json`                                                                                                                  | [Control contracts](#control-contracts-and-iroh-runtime)                  |
+| `gyblos/free/4`         | 4       | Active                                                                                           | `free-execution-v4.json`                                                                                                                                   | [Free inference execution v4](#free-inference-execution-v4)               |
+| `gyblos/free-stream/4`  | 4       | Active                                                                                           | `free-stream-v4.json`                                                                                                                                      | [Free streaming execution v4](#free-streaming-execution-v4)               |
+| `gyblos/session/4`      | 4       | Active when the seller has reusable sessions                                                     | `batch-channel-v4.json`, `batch-prepare-v4.json`, `batch-startup-v4.json`, `batch-stream-reasoning-v4.json`, `batch-stream-v4.json`, `batch-tools-v4.json` | [Active common tool-aware execution](#active-common-tool-aware-execution) |
+| `gyblos/session/6`      | 6       | Active alongside `gyblos/session/4` (response blocks, sealed final block)                        | `session-blocks-v6.json`                                                                                                                                   | [Session block checkpoints](#reusable-session-block-checkpoints-v6)       |
+| `gyblos/session-stop/1` | 1       | Active alongside `gyblos/session/4`                                                              | `session-stop-v1.json`                                                                                                                                     | [Session stop notice v1](#session-stop-notice-v1)                         |
+| `gyblos/receipt/1`      | 1       | Active                                                                                           | `receipt-channel-v1.json`                                                                                                                                  | [Receipt exchange channel v1](#receipt-exchange-channel-v1)               |
+| `gyblos/http/1`         | 1       | HTTP over Iroh; endpoints register it by default, but the seller node and buyer apps turn it off | —                                                                                                                                                          | [Canonical JSON and signing bytes](#canonical-json-and-signing-bytes)     |
+| `gyblos/http/2`         | —       | Reserved identifier; never registered                                                            | —                                                                                                                                                          | [Control contracts](#control-contracts-and-iroh-runtime)                  |
 
 Retired channels: `gyblos/session/1`, `/2` and `/3` (vectors
 `batch-*-v1.json` to `batch-*-v3.json`), `gyblos/session/5` (vectors
@@ -45,7 +46,7 @@ Signed records and envelopes outside the Iroh channels:
 | Profile claim               | v1                               | `profile-claim-v1.json`                            | [Profile claim v1](#profile-claim-v1)                                                                |
 | Model verification          | v1                               | `model-verification-v1.json`                       | [Model verification v1](#model-verification-v1)                                                      |
 | Promo code token            | v1                               | `promo-code-v1.json`                               | [Control contracts](#control-contracts-and-iroh-runtime)                                             |
-| Free credit tokens          | v1 (grant and claim)             | `free-credit-grant-v1.json`                        | [Free credit tokens, version 1](#free-credit-tokens-version-1)                                       |
+| Free credit tokens          | v2 grant and claim               | `free-credit-grant-v2.json`                        | [Free credit tokens, version 2](#free-credit-tokens-version-2)                                       |
 
 ## Contents
 
@@ -54,7 +55,7 @@ Signed records and envelopes outside the Iroh channels:
 - [Signatures, contracts and compatibility](#signatures-contracts-and-compatibility)
 - [Public discovery records, version 1](#public-discovery-records-version-1)
 - [Control contracts and Iroh runtime](#control-contracts-and-iroh-runtime)
-- [Free credit tokens, version 1](#free-credit-tokens-version-1)
+- [Free credit tokens, version 2](#free-credit-tokens-version-2)
 - [Free inference execution v4](#free-inference-execution-v4)
 - [Usage receipts v1](#usage-receipts-v1)
 - [Receipt exchange channel v1](#receipt-exchange-channel-v1)
@@ -64,6 +65,7 @@ Signed records and envelopes outside the Iroh channels:
 - [Reusable single-seller session channel v1 (retired)](#reusable-single-seller-session-channel-v1-retired)
 - [Active common tool-aware execution](#active-common-tool-aware-execution)
 - [Reusable session block checkpoints (v6)](#reusable-session-block-checkpoints-v6)
+- [Session stop notice v1](#session-stop-notice-v1)
 - [Paid receipt/v2: signed channel reference](#paid-receiptv2-signed-channel-reference)
 - [Receipt upload envelope v1](#receipt-upload-envelope-v1)
 - [Receipt upload envelope v2](#receipt-upload-envelope-v2)
@@ -391,9 +393,12 @@ frame and EOF, signing and response write. Control connection inactivity is
 10 seconds; the shared pre-ALPN handshake timeout remains 30 seconds. Request
 receive windows are bounded; oversized lengths are rejected before requesting
 the body. A rejected or timed-out stream closes its connection; no queue or
-late response is published. The buyer retains at most one pending native dial
-until it settles, closing any late connection after cancellation. A buyer
-client serializes its queries without a queue and reuses one connection.
+late response is published. The buyer keeps ownership of each pending native
+dial until it settles, closing any late connection after cancellation; the
+request rate limits how many can be pending. The clients of
+one buyer endpoint share one connection for each seller: their queries take
+turns on it in arrival order, inside the rate the seller accepts, and the wait
+counts against each query's own deadline.
 
 The seller registers `gyblos/control/1` alongside the configured execution
 channels. Control requests never forward to an execution channel. Catalogs map the startup-cached, warmed engine identity explicitly
@@ -439,21 +444,48 @@ publicly specified TEST 1 key from RFC 8032 section 7.1. Sign the supplied
 presence record under the v2 presence domain, then sign the declaration bytes
 above. Both computed signatures must match the vector.
 
-## Free credit tokens, version 1
+## Buyer session node proof
+
+For each device poll, refresh, RPC token request and credit request send `nodeProof`, a 64-byte
+Ed25519 signature in lowercase hex. Sign the UTF-8 bytes of
+`gyblos/buyer-session-proof/v1\n` (ending with one LF) followed by canonical
+JSON of `{ buyerNodeId, route, token }`. The node ID is the 32-byte Ed25519
+public key in lowercase hex. Use the exact route `/v1/sessions/complete` with
+its device token. Use the refresh token for `/v1/sessions/refresh`, `/v1/sessions/rpc`,
+`/v1/credits/status` and `/v1/credits/claim`. A status proof cannot authorize a claim.
+Both credit routes include `offerDigest` in the signed object. This is lowercase
+hex SHA-256 of canonical JSON over `claimCap`, `grantTtlDays`, `grantValueUsdMicros`,
+`minAccountAgeMonths`, `models` and `designatedSellers` in release order. Both tokens are 32 bytes in lowercase hex. The issuer looks up
+the expected public key from the stored challenge or session and verifies
+before use. The same challenge proof may be used for pending polls until
+consumption or expiry. A rotated token needs a new signature. The proof carries
+no time or nonce, and RPC and credit routes do not rotate the refresh token. Each signed
+request body stays valid until that refresh token rotates or expires. Keep it
+as private as the refresh token. Access credential encoding is unchanged.
+
+## Free credit tokens, version 2
 
 `@gyblos/protocol/free-credit` defines the signed tokens of the free signup
 credit service (`apps/free-credits`; see `docs/free-credits.md`). A grant token
-is `gyblos-credit-v1.<payload>.<signature>` and a claim token is
-`gyblos-claim-v1.<payload>.<signature>`. Each payload is the base64 of the
+is `gyblos-credit-v2.<payload>.<signature>` and a claim token is
+`gyblos-claim-v2.<payload>.<signature>`. Each payload is the base64 of the
 canonical JSON of its value, and each signature is the base64 of a 64-byte
 Ed25519 signature over the domain string followed by that canonical JSON. The
-domains are `gyblos/free-credit-grant/v1\n`, `gyblos/free-credit-claim/v1\n`,
-`gyblos/free-credit-use/v1\n`, `gyblos/free-credit-reserve/v1\n` and
-`gyblos/free-credit-report/v1\n`, so a signature for one never verifies as
+domains are `gyblos/free-credit-grant/v2\n`, `gyblos/free-credit-claim/v2\n`,
+`gyblos/free-credit-use/v2\n`, `gyblos/free-credit-reserve/v2\n` and
+`gyblos/free-credit-report/v2\n`, so a signature for one never verifies as
 another. A parser refuses a token with other than three segments, a payload that
 is not strict base64 or not exactly its canonical JSON, or a signature that is
-not 64 bytes. `vectors/free-credit-grant-v1.json` pins the grant signing bytes
+not 64 bytes. `vectors/free-credit-grant-v2.json` pins the grant signing bytes
 and a token, made with a synthetic RFC 8032 test key.
+
+A claim binds the numeric GitHub account id, account creation and issue times in Unix milliseconds and buyer node address. The buyer auth issuer signs the boolean `claim` and the same `offerDigest` as the buyer proof together with those fields. A status query sets it to false and cannot allocate a grant. No GitHub credential is included.
+
+A grant binds a buyer to an initial value in USD micros. The Worker enforces the stored expiry at reservation time.
+Use and reserve sign the same grant id, use id, seller, model id, input and
+output rates per million tokens in USD micros and maximum debit in USD micros.
+The report signs the use id, seller and separate input and output token counts.
+See [the Worker contract](../../docs/free-credits.md#budget) for settlement.
 
 ## Free inference execution v4
 
@@ -505,10 +537,21 @@ same endpoint limits. `gyblos/http/2` remains reserved and unregistered.
 
 An existing `SignedOfferV2` still signs `protocol: "gyblos/http/2"`: this is the
 unchanged quote-family marker, **not an instruction to dial or register that
-reserved ALPN**. Only an authenticated offer with both atomic-per-million
+reserved ALPN**. For an ordinary free request, only an authenticated offer with both atomic-per-million
 prices `"0"` and `maxAtomic: "0"` is eligible for the explicitly free channel.
 Never rewrite/re-sign the quote, strip its terms or convert it to v1. Paid
 quotes are refused even when the buyer declares a zero budget elsewhere.
+
+The optional `credit` extension on complete and streaming requests carries exactly `grant`
+and `useSignature`. The request digest covers both. A legacy peer rejects
+the extra field. The extension requires a priced, nonzero-budget quote. Both peers reconstruct the v2 credit use
+from the grant ID, quote request ID, seller node key in base58, selection model
+ID, both quoted rates and maximum in USD micros. The buyer node signs the use.
+Its public key must match the grant and the authenticated peer. The designated
+seller signs the same use for the credit Worker, which verifies the grant,
+both signatures, expiry, model, seller and remaining budget. The seller must
+receive a matching reservation before generating. No wallet authorization,
+channel or paid receipt participates in this extension.
 
 ### Request and response
 
@@ -521,6 +564,7 @@ Request fields (required unless marked optional; unknown fields at every level a
 - `version: 4`, and `requestId` equal to the quote's validated 128-bit lowercase
   hexadecimal requestId. A fresh execution identifier cannot make a quote reusable.
 - `quote`: the unmodified seller-signed `SignedOfferV2` envelope.
+- Optional `credit` for welcome requests only, as defined above.
 - `input`: `messages`, `selection`, `reasoning`, `maxTokens`. `selection` is the
   quote's exact public `{modelId, variant, quantization}`; the quote already
   binds its internal engine `model` description. Neither identifier is an
@@ -603,9 +647,10 @@ Shape rules, checked by `parseFreeExecutionResponse` without context:
   `FREE_EXECUTION_STOP_REASONS`: `quota_exhausted`, `rate_limited`,
   `engine_unavailable`, `engine_interrupted`, `engine_timeout`,
   `engine_invalid_response`. `ENGINE_ERROR_STOP_REASON` maps each uniform engine
-  error to one reason. An upstream authentication failure is reported as
-  `engine_unavailable`: the credential state of a seller's provider account is
-  not revealed to buyers. The seller keeps the exact engine code locally.
+  error to one reason. An upstream authentication failure and a request the
+  provider rejects are both reported as `engine_unavailable`: neither the
+  credential state of a seller's provider account nor the rejection is revealed
+  to buyers. The seller keeps the exact engine code locally.
 - `delivered`, when present, is exactly `{outputTokens}` with a safe integer
   from 1 to the public context bound (`PUBLIC_RECORD_LIMITS.maxContextTokens`),
   and appears only beside `FREE_EXECUTION_SELLER_CANNOT_CONTINUE`.
@@ -667,7 +712,7 @@ this protocol-only PR enforces socket deadlines or resource admission.
 
 ### Quote authentication, replay and free caps
 
-Before any engine generation, the seller verifies its own configured owner and
+For an ordinary free request, the seller verifies its own configured owner and
 NodeId against the quote and verifies the owner's signature; enforces zero
 clock skew (`issuedAt <= now < expiresAt`); matches authenticated Iroh peer to
 `buyerNodeId`; checks free prices/budget, exact selection/reasoning and token
@@ -774,7 +819,12 @@ The seller never registers HTTP over Iroh. The free-configured seller starts no
 facilitator, does not check the devnet payment program or load the auxiliary
 payment signers, and advertises only control and free ALPNs. Transport allows one control connection and one data connection per
 authenticated peer at a time (the global connection pool and the per-peer
-request quota stay shared). The buyer still closes its control connection
+request quota stay shared). A new paid connection from the same authenticated
+peer closes and replaces its previous paid connection when no request is being
+served on it, or when that peer has already sent a stop notice for the request
+being served. Any other request in progress keeps its connection and the new one
+is refused. A new stop connection always replaces the same peer's previous one.
+The buyer still closes its control connection
 before dialing the data channel; the separate data allowance covers the moment
 when the seller, over a relay, has not yet observed that close.
 
@@ -789,7 +839,14 @@ startup or full publish-to-answer lab acceptance is claimed by these tests.
 all existing vectors intact, without overloading the control ALPN or enabling
 `gyblos/http/2`. The seller shares one policy/admission instance across both
 free execution ALPNs: the buyer-bound quote/requestId is consumed once across
-modes, not once per mode. Free still requires both prices and maxAtomic zero.
+modes, not once per mode. Ordinary free execution requires both prices and maxAtomic zero.
+
+With the signed `credit` extension the seller reserves the maximum before
+generating or sending deltas. It reports usage after generation, including
+measured partial usage on disconnect. An unavailable final count leaves the
+reservation open if the seller cannot recount locally. A failed report after
+deltas does not invalidate a successful inference. The buyer must not replay
+the request on the complete ALPN or switch to a wallet payment on failure.
 
 Each response event is canonical UTF-8 JSON prefixed with a four-byte big-endian
 length. Events carry version 4, requestId, requestDigest and a zero-based,
@@ -1783,6 +1840,30 @@ stale backups or a seller absent for the entire on-chain withdrawal grace. An
 online seller/recovery worker must still claim signed totals in time. Public
 uptime and dual-signed receipts are reputation evidence, not a source of refunds;
 this session composition does not yet collect dual-signed paid usage receipts.
+
+## Session stop notice v1
+
+`gyblos/session-stop/1` lets a buyer end its own running `gyblos/session/4` or
+`gyblos/session/6` request early. It runs on its own connection, so the paid
+stream stays open for the terminal and the approval.
+
+- One bidirectional stream carries one length-prefixed canonical JSON frame each
+  way, bounded by `SESSION_STOP.frameBytes`. Unknown fields, versions and
+  malformed identifiers are refused.
+- Request: `{ "version": 1, "channelId", "requestId" }`. Reply:
+  `{ "version": 1, "stopped" }`. `stopped` is `true` only while the seller is
+  running that request for the buyer that opened the connection. The notice
+  names no buyer, and a notice from any other peer answers `false` and changes
+  nothing.
+- The notice carries no signature and no amount. It authorizes no payment: the
+  stopped request ends with the ordinary terminal and bill, or is declined with
+  `PAYMENT_SESSION_REQUEST_DECLINED` when nothing was delivered.
+- The notice can arrive before the seller starts the request. The buyer repeats
+  it on the same connection until it is acknowledged or the answer ends.
+- A seller without the protocol refuses the connection's ALPN and keeps every
+  other connection.
+
+Independent vectors are in `session-stop-v1.json`.
 
 ## Paid receipt/v2: signed channel reference
 

@@ -31,6 +31,7 @@ import {
   type DoctorStatus,
   type NodeErrorCode,
 } from './constants';
+import { engineCapacity, engineDependencies } from './engine-capacity';
 import { createSellerEngine } from './engine-registry';
 import { NodeError } from './errors';
 import { assertRoleHome, assertTokenizerHome } from './home';
@@ -190,7 +191,7 @@ async function roleChecks(environment: HomeEnvironment) {
       nodeId: config.nodeId,
     });
     // Every sequence allocation takes this lock exclusively, so a leftover one blocks all publishing.
-    sequence = inspected.lockPresent
+    sequence = inspected.lockBlocked
       ? fail(DOCTOR_CODES.SEQUENCE_LOCK_PRESENT)
       : OK;
   } catch (error) {
@@ -269,11 +270,6 @@ async function paymentsCheck(
     'other-network': fail(NODE_ERROR_CODES.SELLER_PAYMENT_NETWORK_MISMATCH),
   }[verdict];
 }
-
-const engineDependencies = (options: DoctorOptions) => ({
-  fetch: options.probes?.fetch ?? globalThis.fetch,
-  environment: options.environment,
-});
 
 // Needed unless every offer is known to be declared by its provider.
 async function tokenizerCheck(
@@ -371,6 +367,7 @@ export async function sellerDoctor(
       engines.push(await engineCheck(engine, options));
     for (const result of engineStatuses(engines))
       add(DOCTOR_CHECKS.ENGINE, result);
+    checks.push(...(await engineCapacity(config.settings, engines, options)));
   } else add(DOCTOR_CHECKS.ENGINE, notChecked);
   add(
     DOCTOR_CHECKS.RELAYS,

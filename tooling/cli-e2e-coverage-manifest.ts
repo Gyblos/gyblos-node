@@ -18,7 +18,7 @@ import {
   type CliTableOwner,
 } from './cli-literal-words';
 
-const { OUT_OF_HARNESS, PENDING } = CLI_E2E_EXCEPTION_KINDS;
+const { OUT_OF_HARNESS } = CLI_E2E_EXCEPTION_KINDS;
 
 const CLI_TABLE_OWNERS: Readonly<
   Record<keyof CliCommandTables, CliTableOwner>
@@ -110,13 +110,19 @@ export function cliWords(
   return new Set([...commandWordsOf(paths), ...values]);
 }
 
-const SERVICE_MANAGER =
-  'Registers the seller with the operating system service manager (systemd user unit or launchd agent), which the E2E harness does not run; tests/node-service-cli.test.ts and tests/node-service-restart.test.ts cover it.';
-
 export const CLI_E2E_COVERAGE: CliE2eCoverage = {
   tests: {
-    setup: ['tests/support/cli-e2e-host.ts'],
-    'seller start': ['tests/lab/cli-e2e-lifecycle.test.ts'],
+    setup: ['tests/support/cli-e2e-host.ts', 'tests/lab/cli-e2e-help.test.ts'],
+    tokenizer: ['tests/lab/cli-e2e-channel-prepare.test.ts'],
+    'buyer setup': ['tests/lab/cli-e2e-help.test.ts'],
+    'seller start': [
+      'tests/lab/cli-e2e-lifecycle.test.ts',
+      'tests/lab/cli-e2e-seller-records.test.ts',
+    ],
+    'seller service install': ['tests/support/cli-e2e-first-day.ts'],
+    'seller service restart': ['tests/support/cli-e2e-first-day.ts'],
+    'seller service uninstall': ['tests/support/cli-e2e-first-day.ts'],
+    'seller status': ['tests/lab/cli-e2e-engine-loading.test.ts'],
     'buyer init': [
       'tests/support/cli-e2e-host.ts',
       'tests/lab/cli-e2e-network-choice.test.ts',
@@ -130,11 +136,44 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       'tests/lab/cli-e2e-chat-prices.test.ts',
       'tests/lab/cli-e2e-chat-shortfall.test.ts',
       'tests/lab/cli-e2e-request-timing.test.ts',
+      'tests/lab/cli-e2e-chat-json.test.ts',
     ],
     'buyer when-exhausted': ['tests/lab/cli-e2e-pool-exhausted.test.ts'],
     'buyer login': ['tests/lab/cli-e2e-buyer-profile.test.ts'],
     'buyer logout': ['tests/lab/cli-e2e-buyer-profile.test.ts'],
     'buyer whoami': ['tests/lab/cli-e2e-buyer-profile.test.ts'],
+    'buyer max': ['tests/lab/cli-e2e-buyer-max-balance.test.ts'],
+    'seller register': ['tests/lab/cli-e2e-seller-register.test.ts'],
+    'seller rpc': ['tests/lab/cli-e2e-seller-rpc.test.ts'],
+    'seller rpc set': ['tests/lab/cli-e2e-seller-rpc.test.ts'],
+    'seller rpc reset': ['tests/lab/cli-e2e-seller-rpc.test.ts'],
+    'seller verify github': ['tests/lab/cli-e2e-seller-verify.test.ts'],
+    'seller name': ['tests/lab/cli-e2e-seller-name.test.ts'],
+    doctor: ['tests/lab/cli-e2e-seller-doctor.test.ts'],
+    'config validate': ['tests/lab/cli-e2e-config-validate.test.ts'],
+    'buyer code': [
+      'tests/lab/cli-e2e-promo-paid.test.ts',
+      'tests/lab/cli-e2e-promo-code.test.ts',
+      'tests/lab/cli-e2e-buyer-causes.test.ts',
+    ],
+    'seller promo mint': [
+      'tests/lab/cli-e2e-seller-promo.test.ts',
+      'tests/lab/cli-e2e-promo-code.test.ts',
+    ],
+    'seller promo list': [
+      'tests/lab/cli-e2e-seller-promo.test.ts',
+      'tests/lab/cli-e2e-promo-code.test.ts',
+    ],
+    'buyer free': ['tests/lab/cli-e2e-buyer-commands.test.ts'],
+    'buyer sellers': ['tests/lab/cli-e2e-buyer-commands.test.ts'],
+    'buyer auto': ['tests/lab/cli-e2e-buyer-commands.test.ts'],
+    'buyer max-channels': ['tests/lab/cli-e2e-buyer-commands.test.ts'],
+    logs: [
+      'tests/lab/cli-e2e-seller-logs.test.ts',
+      'tests/lab/cli-e2e-buyer-commands.test.ts',
+    ],
+    'buyer balance': ['tests/lab/cli-e2e-buyer-max-balance.test.ts'],
+    'buyer doctor': ['tests/lab/cli-e2e-buyer-doctor.test.ts'],
     'buyer withdraw': ['tests/lab/cli-e2e-pool-restart.test.ts'],
     'buyer channels': ['tests/lab/cli-e2e-channel-close.test.ts'],
     'buyer channels close': ['tests/lab/cli-e2e-channel-close.test.ts'],
@@ -144,12 +183,6 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
     ],
   },
   exceptions: {
-    'seller service install': { kind: OUT_OF_HARNESS, reason: SERVICE_MANAGER },
-    'seller service uninstall': {
-      kind: OUT_OF_HARNESS,
-      reason: SERVICE_MANAGER,
-    },
-    'seller service restart': { kind: OUT_OF_HARNESS, reason: SERVICE_MANAGER },
     'seller update': {
       kind: OUT_OF_HARNESS,
       reason:
@@ -164,101 +197,6 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       kind: OUT_OF_HARNESS,
       reason:
         'Prints the release version; the build job in .github/workflows/ci.yml runs the packaged gyblos --version and compares it with the build version.',
-    },
-    tokenizer: {
-      kind: OUT_OF_HARNESS,
-      reason:
-        'Downloads the pinned tokenizer over the network, which the E2E child forbids; tests/node-tokenizer.test.ts covers it.',
-    },
-    'buyer setup': {
-      kind: OUT_OF_HARNESS,
-      reason:
-        'Prepares the pinned tokenizer for the buyer over the network, which the E2E child forbids; tests/buyer-setup.test.ts covers it.',
-    },
-    'seller status': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that runs seller status; the harness reads the status file directly instead.',
-    },
-    'seller register': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that registers the seller against the identity registry the harness already fakes.',
-    },
-    'seller rpc': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that shows the Solana RPC URL the seller uses.',
-    },
-    'seller rpc set': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that sets the Solana RPC URL the seller uses.',
-    },
-    'seller rpc reset': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that returns the Solana RPC URL to the public default.',
-    },
-    'seller verify github': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case with a loopback gist, because the E2E child blocks external fetch.',
-    },
-    'seller promo mint': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that mints a signed code and a buyer redeems it at quote time.',
-    },
-    'seller promo list': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that lists the codes a seller has minted.',
-    },
-    'seller name': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that sets, shows and clears the public seller name.',
-    },
-    logs: {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that prints the seller and buyer logs after a run.',
-    },
-    doctor: {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that runs doctor against a running seller; unit coverage is in tests/node-doctor-cli.test.ts.',
-    },
-    'config validate': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case for config validate; the lifecycle test covers the refusal inside seller start, not this command.',
-    },
-    'buyer free': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case for the free-only buyer endpoint; the paid cases start the buyer with buyer start.',
-    },
-    'buyer sellers': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that lists sellers with model, price and status.',
-    },
-    'buyer auto': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that sets and clears the automatic price limits.',
-    },
-    'buyer max-channels': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that sets how many seller channels open at once.',
-    },
-    'buyer code': {
-      kind: PENDING,
-      reason:
-        'Follow-up: an E2E case that saves a promo code and checks that a discounted quote uses it.',
     },
   },
 };

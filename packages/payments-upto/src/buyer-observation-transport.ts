@@ -4,12 +4,14 @@ import {
   parseJsonWithBigInts,
   stringifyJsonWithBigInts,
 } from '@solana/rpc-spec-types';
+import {
+  hasUptoTokenAmount,
+  hasUptoTokenAttribution,
+  hasUptoTransactionStatus,
+} from 'x402-upto-metered';
 
 import { TIMEOUTS } from '@gyblos/config';
-import {
-  PAYMENT_ERROR_CODES,
-  PUBLIC_RECORD_LIMITS,
-} from '@gyblos/protocol/constants';
+import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
 
 import { beforeAbort } from './buyer-observation-rpc';
@@ -17,6 +19,8 @@ import {
   BUYER_OBSERVATION,
   BUYER_OBSERVATION_RPC_METHODS,
   BUYER_RECOVERY_RPC_METHODS,
+  BUYER_SEND_TRANSACTION,
+  BUYER_TRANSACTION_READ,
 } from './constants';
 import { rateLimitedFetch } from './rpc-rate-limit';
 
@@ -93,10 +97,8 @@ function tokenBalances(value: unknown): boolean {
   if (value === null) return true;
   if (!value || typeof value !== 'object' || !('meta' in value)) return false;
   const meta = value.meta;
-  if (meta === null) return true;
   if (
-    !meta ||
-    typeof meta !== 'object' ||
+    !hasUptoTransactionStatus(meta) ||
     !('preTokenBalances' in meta) ||
     !('postTokenBalances' in meta)
   )
@@ -104,27 +106,11 @@ function tokenBalances(value: unknown): boolean {
   return [meta.preTokenBalances, meta.postTokenBalances].every(
     (balances) =>
       Array.isArray(balances) &&
-      balances.every((balance: unknown) => {
-        if (
-          !balance ||
-          typeof balance !== 'object' ||
-          !('uiTokenAmount' in balance)
-        )
-          return false;
-        const amount = balance.uiTokenAmount;
-        if (
-          !amount ||
-          typeof amount !== 'object' ||
-          !('amount' in amount) ||
-          typeof amount.amount !== 'string'
-        )
-          return false;
-        return (
-          amount.amount.length <= PUBLIC_RECORD_LIMITS.maxAtomicDigits &&
-          /^(0|[1-9][0-9]*)$/.test(amount.amount) &&
-          BigInt(amount.amount) <= BigInt(PUBLIC_RECORD_LIMITS.maxAtomic)
-        );
-      }),
+      balances.every(
+        (balance: unknown) =>
+          hasUptoTokenAmount(balance) &&
+          (meta.err !== null || hasUptoTokenAttribution(balance)),
+      ),
   );
 }
 function envelope(text: string, id: string, method: string): unknown {
@@ -141,7 +127,7 @@ function envelope(text: string, id: string, method: string): unknown {
     Object.hasOwn(value, 'error')
   )
     return invalid();
-  if (method === 'getTransaction' && !tokenBalances(value.result))
+  if (method === BUYER_TRANSACTION_READ && !tokenBalances(value.result))
     return invalid();
   return value;
 }
@@ -191,8 +177,8 @@ function boundedRpc(
         typeof payload.method !== 'string'
       )
         return invalid();
-      response = await beforeAbort(signal, () => {
-        const pending = send(url, {
+      const dispatch = () =>
+        send(url, {
           method: 'POST',
           body: stringifyJsonWithBigInts(payload),
           signal,
@@ -202,15 +188,20 @@ function boundedRpc(
             'content-type': 'application/json; charset=utf-8',
           },
         });
-        void pending.then(
-          (late) => {
-            if (late instanceof Response && signal.aborted)
-              late.body?.cancel().catch(() => {});
-          },
-          () => {},
-        );
-        return pending;
-      });
+      response =
+        payload.method === BUYER_SEND_TRANSACTION
+          ? await dispatch()
+          : await beforeAbort(signal, () => {
+              const pending = dispatch();
+              void pending.then(
+                (late) => {
+                  if (late instanceof Response && signal.aborted)
+                    late.body?.cancel().catch(() => {});
+                },
+                () => {},
+              );
+              return pending;
+            });
       if (!(response instanceof Response) || !response.ok || signal.aborted)
         return invalid();
       active(signal, deadline, now);

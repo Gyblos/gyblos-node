@@ -30,6 +30,7 @@ export const CHAT_FAILURE = {
   CHANNEL_ASK: 'channel-ask',
   CHANNEL_STOP: 'channel-stop',
   CONTINUE_LIMIT: 'continue-limit',
+  WELCOME_CREDIT: 'welcome-credit-turn',
   WALLET_SHORT: PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE,
 } as const;
 export type ChatFailureReason =
@@ -280,11 +281,13 @@ export const INSTALL_LOCATION = {
 } as const;
 
 export const DESKTOP_LOGIN = {
+  COPY: 'desktop:login-copy',
+  OPEN: 'desktop:login-open',
   ACTION: 'desktop:login-action',
   STATE: 'desktop:login-state',
   READ: 'desktop:login-read',
-  EARLY_MS: 45000,
   LOGOUT_MS: 70000,
+  REFRESH_RETRY_MS: 10000,
   HELP: 'Recover funds and close channels',
   DIAGNOSTICS: {
     component: 'desktop-login',

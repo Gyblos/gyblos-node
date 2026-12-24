@@ -80,6 +80,8 @@ export type EnvelopeKind = (typeof ENVELOPE_KINDS)[keyof typeof ENVELOPE_KINDS];
 export const COLLECTOR_INTERNAL_ERROR = 'COLLECTOR_INTERNAL_ERROR';
 export const COLLECTOR_AGGREGATION_FAILED = 'COLLECTOR_AGGREGATION_FAILED';
 export const COLLECTOR_NETWORK_INVALID = 'COLLECTOR_NETWORK_INVALID';
+export const SELLER_PROBES_BINDING = 'COLLECTOR_SELLER_PROBE_NODE_IDS';
+export const SELLER_PROBES_INVALID = 'COLLECTOR_SELLER_PROBES_INVALID';
 export const COLLECTOR_HEADERS = {
   CACHE_CONTROL: 'Cache-Control',
   CONTENT_TYPE: 'Content-Type',
@@ -169,7 +171,7 @@ export const GLOBAL_LIMIT_KEY = 'global';
 export const AGGREGATES = {
   // 2: origin and failure breakdowns (recomputes every day once).
   // 3: per-model observations (recomputes every day once).
-  formulaVersion: 6,
+  formulaVersion: 8,
   // Upper bounds of the latency histogram buckets, in ms; one more bucket holds everything above.
   // Fixed so histograms can be summed across hours, days, sellers and models.
   latencyBucketsMs: [
@@ -178,6 +180,7 @@ export const AGGREGATES = {
   // Upper bounds of the engine speed histogram buckets, in output tokens per second of generation;
   // one more bucket holds everything above.
   tokensPerSecondBuckets: [1, 2, 5, 10, 20, 50, 100, 200, 500, 1_000],
+  tpotBucketsMs: [5, 10, 20, 50, 100, 200, 500, 1_000, 2_000, 5_000],
   // Raw rows changed up to this long before the previous scan are scanned again, so an upload
   // committed while a scan ran is never missed. Recomputing a day twice is harmless.
   scanOverlapMs: 900_000,
@@ -304,11 +307,12 @@ export const CHAIN_LAYOUT = {
   channelPayoutAt: 28,
 } as const;
 // Channel account status byte, and the state after the account is reclaimed (gone).
+export const CHAIN_CHANNEL_DISTRIBUTED = 'distributed';
 export const CHAIN_CHANNEL_STATUSES = [
   'open',
   'sealed',
   'closing',
-  'distributed',
+  CHAIN_CHANNEL_DISTRIBUTED,
 ] as const;
 export const CHAIN_CHANNEL_CLOSED = 'closed';
 export const CHAIN_TX_PAGE = {

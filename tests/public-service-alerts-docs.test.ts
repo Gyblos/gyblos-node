@@ -7,6 +7,7 @@ import {
   HEARTBEAT_FAILED,
   NETWORK_ROLLUP_FAILED,
 } from '@gyblos/discovery-index/constants';
+import { DATED_NOTE, UNAVAILABLE } from '@gyblos/explorer/constants';
 import {
   COLLECTOR_AGGREGATION_FAILED,
   COLLECTOR_CHAIN_INDEX_FAILED,
@@ -94,4 +95,22 @@ void test('the public service alert runbook keeps account-specific alert materia
     /hooks\.slack\.com|discord(?:app)?\.com\/api\/webhooks|api\.telegram\.org/,
   );
   assert.doesNotMatch(text, /\b[0-9a-f]{32,}\b/i);
+});
+
+void test('the explorer pages still show the texts the uptime monitors look for', async () => {
+  const runbook = await readFile(RUNBOOK, 'utf8');
+  const keyword = (row: number) =>
+    new RegExp(`^\\| ${row} .*Keyword[^:]*: \`([^\`]+)\``, 'm').exec(
+      runbook,
+    )?.[1];
+  assert.equal(keyword(9), DATED_NOTE);
+  assert.ok(UNAVAILABLE.startsWith(keyword(10) ?? 'missing'));
+  const [sellers, note, home] = await Promise.all(
+    ['app/sellers/page.tsx', 'components/ui.tsx', 'app/page.tsx'].map((path) =>
+      readFile(new URL(`../apps/explorer/${path}`, import.meta.url), 'utf8'),
+    ),
+  );
+  assert.match(sellers!, /<DatedNote snapshot=\{snapshot\} \/>/);
+  assert.match(note!, /\{DATED_NOTE\} \{format\.zoned\(snapshot\.datedAt\)\}/);
+  assert.doesNotMatch(home!, /DatedNote/);
 });

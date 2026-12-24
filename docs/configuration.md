@@ -313,26 +313,26 @@ assistant, starting and ending with the user.
 catalog model supports, from the closed set `off`, `low`, `medium`, `high`. A
 model with only a thinking on/off switch uses `off` and `high`.
 
-| Catalog id            | Levels                  | Default | Primary source                                                                                                                                                                                       |
-| --------------------- | ----------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `qwen3-30b-a3b`       | `off`, `high`           | `off`   | [Qwen3-30B-A3B model card](https://huggingface.co/Qwen/Qwen3-30B-A3B): `enable_thinking` switch                                                                                                      |
-| `qwen3-235b-a22b`     | `off`, `high`           | `off`   | [Qwen3-235B-A22B model card](https://huggingface.co/Qwen/Qwen3-235B-A22B): same switch                                                                                                               |
-| `qwen3-0.6b`          | `off`, `high`           | `off`   | [Qwen3-0.6B model card](https://huggingface.co/Qwen/Qwen3-0.6B): same switch                                                                                                                         |
-| `qwen3-1.7b`          | `off`, `high`           | `off`   | [Qwen3-1.7B model card](https://huggingface.co/Qwen/Qwen3-1.7B): same switch                                                                                                                         |
-| `qwen3-4b`            | `off`, `high`           | `off`   | [Qwen3-4B model card](https://huggingface.co/Qwen/Qwen3-4B): same switch                                                                                                                             |
-| `qwen3-8b`            | `off`, `high`           | `off`   | [Qwen3-8B model card](https://huggingface.co/Qwen/Qwen3-8B): same switch                                                                                                                             |
-| `qwen3-14b`           | `off`, `high`           | `off`   | [Qwen3-14B model card](https://huggingface.co/Qwen/Qwen3-14B): same switch                                                                                                                           |
-| `qwen3-32b`           | `off`, `high`           | `off`   | [Qwen3-32B model card](https://huggingface.co/Qwen/Qwen3-32B): same switch                                                                                                                           |
-| `gpt-oss-120b`        | `low`, `medium`, `high` | `low`   | [gpt-oss model card](https://cdn.openai.com/pdf/419b6906-9da6-406c-a19d-1bb078ac7637/oai_gpt-oss_model_card.pdf) and [harmony guide](https://developers.openai.com/cookbook/articles/openai-harmony) |
-| `gpt-oss-20b`         | `low`, `medium`, `high` | `low`   | Same, and the [gpt-oss-20b model card](https://huggingface.co/openai/gpt-oss-20b)                                                                                                                    |
-| `llama-3.3-70b`       | `off`                   | `off`   | [Llama-3.3-70B-Instruct model card](https://huggingface.co/meta-llama/Llama-3.3-70B-Instruct): no reasoning mode                                                                                     |
-| `gemma-4-26b`         | `off`, `high`           | `off`   | [gemma-4-26B-A4B-it model card](https://huggingface.co/google/gemma-4-26B-A4B-it): `<\|think\|>` token turns thinking on or off                                                                      |
-| `deepseek-v4.1-flash` | not verified            |         | [DeepSeek-V4.1-Flash model card](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash): effort is an integer from 1 to 100, no documented off                                                      |
-| `kimi-k3`             | not verified            |         | [Kimi-K3 model card](https://huggingface.co/moonshotai/Kimi-K3): always thinking, `low`, `high` or `max`                                                                                             |
-| `glm-5.3-flash`       | not verified            |         | [GLM-5.3-Flash model card](https://huggingface.co/zai-org/GLM-5.3-Flash): `low`, `high` or `max`, no documented off                                                                                  |
-| `qwen3.8-27b`         | not verified            |         | [Qwen3.8-27B model card](https://huggingface.co/Qwen/Qwen3.8-27B): `enable_thinking` switch plus `xhigh`, `medium` or `low` effort                                                                   |
-| `inkling-2-mini`      | not verified            |         | [Inkling-2-Mini model card](https://huggingface.co/thinkingmachines/Inkling-2-Mini): reasoning effort with no documented off                                                                         |
-| `qwen3.6-35b-a3b`     | not verified            |         | [Qwen3.6-35B-A3B model card](https://huggingface.co/Qwen/Qwen3.6-35B-A3B): thinking by default, `enable_thinking` switch                                                                             |
+| Catalog id                 | Levels                  | Default | Primary source                                                                                                                                                                                       |
+| -------------------------- | ----------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `qwen3-30b-a3b`            | `off`, `high`           | `off`   | [Qwen3-30B-A3B model card](https://huggingface.co/Qwen/Qwen3-30B-A3B): `enable_thinking` switch                                                                                                      |
+| `qwen3-235b-a22b`          | `off`, `high`           | `off`   | [Qwen3-235B-A22B model card](https://huggingface.co/Qwen/Qwen3-235B-A22B): same switch                                                                                                               |
+| `qwen3-0.6b`               | `off`, `high`           | `off`   | [Qwen3-0.6B model card](https://huggingface.co/Qwen/Qwen3-0.6B): same switch                                                                                                                         |
+| `qwen3-1.7b`               | `off`, `high`           | `off`   | [Qwen3-1.7B model card](https://huggingface.co/Qwen/Qwen3-1.7B): same switch                                                                                                                         |
+| `qwen3-4b`                 | `off`, `high`           | `off`   | [Qwen3-4B model card](https://huggingface.co/Qwen/Qwen3-4B): same switch                                                                                                                             |
+| `qwen3-8b`                 | `off`, `high`           | `off`   | [Qwen3-8B model card](https://huggingface.co/Qwen/Qwen3-8B): same switch                                                                                                                             |
+| `qwen3-14b`                | `off`, `high`           | `off`   | [Qwen3-14B model card](https://huggingface.co/Qwen/Qwen3-14B): same switch                                                                                                                           |
+| `qwen3-32b`                | `off`, `high`           | `off`   | [Qwen3-32B model card](https://huggingface.co/Qwen/Qwen3-32B): same switch                                                                                                                           |
+| `gpt-oss-120b`             | `low`, `medium`, `high` | `low`   | [gpt-oss model card](https://cdn.openai.com/pdf/419b6906-9da6-406c-a19d-1bb078ac7637/oai_gpt-oss_model_card.pdf) and [harmony guide](https://developers.openai.com/cookbook/articles/openai-harmony) |
+| `gpt-oss-20b`              | `low`, `medium`, `high` | `low`   | Same, and the [gpt-oss-20b model card](https://huggingface.co/openai/gpt-oss-20b)                                                                                                                    |
+| `llama-3.3-70b`            | `off`                   | `off`   | [Llama-3.3-70B-Instruct model card](https://huggingface.co/meta-llama/Llama-3.3-70B-Instruct): no reasoning mode                                                                                     |
+| `gemma-4-26b`              | `off`, `high`           | `off`   | [gemma-4-26B-A4B-it model card](https://huggingface.co/google/gemma-4-26B-A4B-it): `<\|think\|>` token turns thinking on or off                                                                      |
+| `deepseek-v4.1-flash-1214` | not verified            |         | [DeepSeek-V4.1-Flash-1214 encoding guide](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/blob/main/encoding/README.md): effort from 1 to 100, plus a mode without thinking              |
+| `kimi-k3`                  | not verified            |         | [Kimi-K3 model card](https://huggingface.co/moonshotai/Kimi-K3): always thinking, `low`, `high` or `max`                                                                                             |
+| `glm-5.3-flash`            | not verified            |         | [GLM-5.3-Flash model card](https://huggingface.co/zai-org/GLM-5.3-Flash): `low`, `high` or `max`, no documented off                                                                                  |
+| `qwen3.8-27b`              | not verified            |         | [Qwen3.8-27B model card](https://huggingface.co/Qwen/Qwen3.8-27B): `enable_thinking` switch plus `xhigh`, `medium` or `low` effort                                                                   |
+| `inkling-2-mini`           | not verified            |         | [Inkling-2-Mini model card](https://huggingface.co/thinkingmachines/Inkling-2-Mini): reasoning effort with no documented off                                                                         |
+| `qwen3.6-35b-a3b`          | not verified            |         | [Qwen3.6-35B-A3B model card](https://huggingface.co/Qwen/Qwen3.6-35B-A3B): thinking by default, `enable_thinking` switch                                                                             |
 
 | Model in the offer                          | Listed `reasoning`                                                                      | Omitted `reasoning`     |
 | ------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------- |
@@ -398,10 +398,21 @@ What the seller does with each part of the file:
 
 The seller serves every `[[offers]]` entry, each through its engine plugin. One
 entry its plugin cannot serve stops startup with that entry's code. Startup
-warms the offers one at a time and starts as soon as one is ready. It warms the
-others again every minute in the background. The signed catalog lists only the
-offers that are ready: an offer leaves it while it renews or after a failed
-check, and returns with its next good observation.
+warms the offers one at a time and starts as soon as one is ready. While none is
+ready, `gyblos seller start` keeps waiting for an engine that may still be
+loading (`ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`, `ENGINE_INTERRUPTED`,
+`ENGINE_RATE_LIMITED`, `ENGINE_REQUEST_REJECTED`) or for memory
+(`SELLER_MEMORY_HEADROOM`): it tries again after 5 seconds, then at growing
+intervals of at most a minute, without a time limit. A wrong URL or model name
+looks the same as an engine that is loading, so the log and
+`gyblos seller status` (`WAITING`) show the code and what to check. A rejected
+request also keeps waiting, although it usually needs a settings fix. The file
+is read once, so restart the seller after fixing it. With several offers, the
+seller waits while any of them may still load, and shows first a code that
+waiting cannot fix. When none may still load, startup stops. Once started, it
+warms the offers that were not ready again every minute in the background. The
+signed catalog lists only the offers that are ready: an offer leaves it while it
+renews or after a failed check, and returns with its next good observation.
 
 The daemon prints a startup refusal as one line with its code, the `[[offers]]`
 entry it concerns and a hint. `gyblos seller status` shows the code until a
@@ -417,9 +428,10 @@ start succeeds.
 
 Every engine refuses plain `http` to `localhost`, `host.docker.internal` or any
 host other than a literal loopback address, and a URL with a query or fragment,
-with `SELLER_OFFER_ENGINE_UNSUPPORTED`. A LAN server needs `https`. Only a
-declared OpenAI-compatible engine with a thinking switch can serve non-`off`
-levels.
+with `SELLER_OFFER_ENGINE_UNSUPPORTED`. A LAN server needs `https`. An engine
+serves reasoning `["off"]` only (`SELLER_OFFER_REASONING_UNSUPPORTED`
+otherwise), except `openai` with `thinking` set and a model other than the
+catalog's Qwen3 hybrids.
 
 `ollama`:
 
@@ -562,22 +574,29 @@ seller registration. On mainnet:
 
 ### Startup codes
 
-| Code                                  | Cause                                                                                                                                 |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_CONFIG_INVALID`                 | The file or environment is invalid; run `gyblos config validate` for details                                                          |
-| `SELLER_SETTING_UNSUPPORTED`          | The file sets `node.data_dir`, `node.rpc_url` or `node.payout_wallet`                                                                 |
-| `SELLER_OFFERS_MISSING`               | No file, or no `[[offers]]`                                                                                                           |
-| `SELLER_OFFER_MODEL_UNSUPPORTED`      | The engine cannot serve this model                                                                                                    |
-| `SELLER_OFFER_ENGINE_UNSUPPORTED`     | The engine URL or kind is not allowed for this engine                                                                                 |
-| `SELLER_OFFER_REASONING_UNSUPPORTED`  | A reasoning level the engine cannot serve                                                                                             |
-| `SELLER_OFFER_API_KEY_MISSING`        | `api_key_env` is required, or names an unset or empty variable                                                                        |
-| `SELLER_OFFER_API_KEY_UNSAFE`         | `api_key_env` names a `GYBLOS_*` variable or the relay token's variable                                                               |
-| `SELLER_PAID_EXECUTION_UNAVAILABLE`   | A paid offer, but the caller wired no payment server (a library caller of `@gyblos/node`)                                             |
-| `SELLER_PAYMENT_ROLE_MISSING`         | A paid offer on a role without a payout and payment keys                                                                              |
-| `SELLER_PAYMENT_DESCRIPTION_INVALID`  | The payout is the fee payer or authorizer key                                                                                         |
-| `SELLER_PAYMENT_NETWORK_MISMATCH`     | The role's RPC is not on `node.network`, or a mainnet role does not sell mainnet USDC                                                 |
-| `SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE` | A payout, treasury or fee payer token account is missing and could not be created, or is frozen                                       |
-| `SELLER_RELAY_OFFLINE`                | After the file is accepted: no Gyblos relay answered within 30 s. Check internet access (HTTPS and UDP 7842) or a refused relay token |
+| Code                                                                               | Cause                                                                                                                                              |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_CONFIG_INVALID`                                                              | The file or environment is invalid; run `gyblos config validate` for details                                                                       |
+| `SELLER_SETTING_UNSUPPORTED`                                                       | The file sets `node.data_dir`, `node.rpc_url` or `node.payout_wallet`                                                                              |
+| `SELLER_ROLE_MISSING`                                                              | This home has no seller keys yet; `gyblos doctor` prints the setup command                                                                         |
+| `SELLER_ROLE_NOT_SELLER`                                                           | This home holds a buyer role; a seller needs its own `GYBLOS_HOME`                                                                                 |
+| `ROLE_KEYS_MISSING`                                                                | A key file of this home is missing; restore it from a backup, because setup cannot create the same key again                                       |
+| `PAYMENT_SESSION_UNAVAILABLE`                                                      | The payment records are in use by another seller on the same home, or cannot be read. Never delete them                                            |
+| `PAYMENT_SESSION_UNVERIFIED`, `PAYMENT_SESSION_BINDING`, `PAYMENT_SESSION_INVALID` | A payment record could not be verified: it may be missing or damaged, or Solana did not answer. Keep every file                                    |
+| `SELLER_OFFERS_MISSING`                                                            | No file, or no `[[offers]]`                                                                                                                        |
+| `SELLER_OFFER_MODEL_UNSUPPORTED`                                                   | The engine cannot serve this model                                                                                                                 |
+| `SELLER_OFFER_ENGINE_UNSUPPORTED`                                                  | The engine URL or kind is not allowed for this engine                                                                                              |
+| `SELLER_OFFER_REASONING_UNSUPPORTED`                                               | A reasoning level other than `off`                                                                                                                 |
+| `SELLER_OFFER_API_KEY_MISSING`                                                     | `api_key_env` is required, or names an unset or empty variable                                                                                     |
+| `SELLER_OFFER_API_KEY_UNSAFE`                                                      | `api_key_env` names a `GYBLOS_*` variable or the relay token's variable                                                                            |
+| `SELLER_PAID_EXECUTION_UNAVAILABLE`                                                | A paid offer, but the caller wired no payment server (a library caller of `@gyblos/node`)                                                          |
+| `SELLER_PAYMENT_ROLE_MISSING`                                                      | A paid offer on a role without a payout and payment keys                                                                                           |
+| `SELLER_PAYMENT_DESCRIPTION_INVALID`                                               | The payout is the fee payer or authorizer key                                                                                                      |
+| `SELLER_PAYMENT_NETWORK_MISMATCH`                                                  | The role's RPC is not on `node.network`, or a mainnet role does not sell mainnet USDC                                                              |
+| `SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE`                                              | A payout, treasury or fee payer token account is missing and could not be created, or is frozen                                                    |
+| `SELLER_MEMORY_HEADROOM`                                                           | While no offer is ready: this machine or the service memory limit has under 1.5 GiB free (0.5 GiB for an `openai` engine). The seller waits for it |
+| `SELLER_ENGINE_WARMUP_FAILED`                                                      | The private check of an engine failed for a reason without an `ENGINE_*` code; `engine-readiness.json` holds it                                    |
+| `SELLER_RELAY_OFFLINE`                                                             | After the file is accepted: no Gyblos relay answered within 30 s. Check internet access (HTTPS and UDP 7842) or a refused relay token              |
 
 ## Seller limits
 
@@ -586,19 +605,44 @@ key keeps the built-in value. Each count is an integer from 1 to a hard ceiling,
 so a typo cannot let one seller exhaust its machine. A value out of range is
 `INVALID_LIMIT`, and startup stops with `NODE_CONFIG_INVALID`.
 
-| Key                          | Default | Ceiling | Meaning                                                                              |
-| ---------------------------- | ------- | ------- | ------------------------------------------------------------------------------------ |
-| `max_connections`            | 8       | 64      | Open buyer connections in total                                                      |
-| `requests_per_minute`        | 30      | 120     | Requests per buyer NodeId per minute                                                 |
-| `global_requests_per_minute` | 256     | 1024    | Requests per minute across all buyers                                                |
-| `max_free_buyers_per_day`    | 1024    | 65536   | Distinct buyers served free per UTC day, across all free offers                      |
-| `max_sessions`               | 16      | 16      | Open reusable payment sessions; see [payment sessions](payment-sessions.md#capacity) |
+| Key                          | Default | Ceiling | Meaning                                                                               |
+| ---------------------------- | ------- | ------- | ------------------------------------------------------------------------------------- |
+| `max_concurrent_requests`    | unset   | 16      | Requests answered at the same time, free and paid together; unset means one per offer |
+| `max_connections`            | 8       | 64      | Open buyer connections in total                                                       |
+| `requests_per_minute`        | 30      | 120     | Requests per buyer NodeId per minute                                                  |
+| `global_requests_per_minute` | 256     | 1024    | Requests per minute across all buyers                                                 |
+| `max_free_buyers_per_day`    | 1024    | 65536   | Distinct buyers served free per UTC day, across all free offers                       |
+| `max_sessions`               | 16      | 16      | Open reusable payment sessions; see [payment sessions](payment-sessions.md#capacity)  |
+
+`max_concurrent_requests` is one number for the whole seller: free, paid and
+welcome-credit requests share it, and a buyer still has one request at a time. A
+request that finds the seller full is refused before anything is reserved, and
+the seller stays listed. `1` means one request in total, even with several
+offers. The engine must accept at least as many requests, for example with
+`OLLAMA_NUM_PARALLEL`. Without the key, each offer answers one request at a time
+and different offers answer at the same time, so a seller counts as many
+requests as it has offers, up to 16. Above 1 request, omitted keys are derived
+from that number:
+
+- `max_connections` is 4 per request, and at least 8. An explicit value below 3
+  per request is `INVALID_LIMIT`: each request can use one connection to ask for
+  a price, one for the answer and one to stop it. Without
+  `max_concurrent_requests`, a lower value is accepted, and a
+  `global_requests_per_minute` in the file caps the derived connections.
+- `global_requests_per_minute` covers that pool, so it can exceed the 1,024
+  ceiling, which applies only to a value in the file. From 9 requests on, no
+  value in the file covers the default pool: leave the key out, or set a lower
+  `max_connections` or `requests_per_minute`.
+- The transport runs two operations per request. Answers, approvals and channel
+  openings share them; openings run beside the answers and use at most half.
+
+The reasons are in [ADR 0049](adr/0049-seller-generation-slots.md).
 
 `long_requests` is the one boolean key: `true` by default. `false` refuses paid
 requests above 128 output tokens or 64 KiB of input before any deposit, so
 buyers send them to another seller; shorter requests are unaffected. Any other
 type is `WRONG_TYPE`. See [payment sessions](payment-sessions.md#long-requests)
-for the deadlines and the per-buyer limit on unpaid long requests.
+for the deadlines and the per-buyer limit on unpaid requests.
 
 ```toml
 [limits]
@@ -626,17 +670,25 @@ receipt calls), and each is attempted twice before its handshake (QUIC address
 validation). So the connection-attempt limits are four times the request rate
 per buyer (120 by default) and eight times before the handshake (256 per source
 and 2048 in total by default). They rise with a raised rate and never fall below
-their built-in values. Up to 8 handshakes are pending at once, whatever
-`max_connections` is, so a large pool fills gradually.
+their built-in values. Answering more than one request at a time raises only the
+total, through the global budget, and not the limits per buyer and per source:
+buyers connected directly from one address share about 32 free requests per
+minute, so raise `requests_per_minute` above 32 when many of yours do, together
+with `global_requests_per_minute` if it is in the file or the seller answers one
+request at a time. Relayed buyers are counted one by one. Up to 8 handshakes are
+pending at once, whatever `max_connections` is, so a large pool fills gradually.
 
 Fixed values, not configurable:
 
-- The seller runs one generation at a time. Each buyer has one request in
-  flight, and the seller at most two (one running, one queued; one for a free
-  offer).
-- Each buyer keeps one control and one data connection. A buyer that switches a
-  channel between checkpointed and whole-response requests closes one data
-  connection before it opens the other.
+- Each buyer has one request in flight. A seller that answers one request at a
+  time also gives all paid calls one turn; with more, each buyer has its own.
+- Each buyer keeps one control and one data connection. Questions asked at the
+  same time share the control connection and take turns on it. A buyer that
+  switches a channel between checkpointed and whole-response requests closes one
+  data connection before it opens the other. A new paid connection replaces the
+  same buyer's previous one when no request is being served on it, so a buyer
+  that ended without closing its connection can pay again at once. A connection
+  with a request in progress is never replaced.
 - Wire sizes and deadlines protect the protocol, not capacity.
 
 `[limits]` is file-only: no `GYBLOS_*` variable sets it, and the buyer ignores
@@ -655,18 +707,19 @@ reads, so a passing doctor and a starting seller never look at different files.
 It runs, read-only, the checks startup would fail on, and prints one line per
 check (`OK`, `WARN` or `FAIL`) with a static code and a hint:
 
-| Check       | What it verifies                                                                                                                                                                                                                                                                                                                                                   |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `config`    | The file and environment as seller startup reads them, with the same [startup codes](#startup-codes); file problems are listed with their key paths                                                                                                                                                                                                                |
-| `home`      | No legacy `.local` layout under the role or tokenizer directories                                                                                                                                                                                                                                                                                                  |
-| `role`      | The seller `role.json` exists and is valid (`ROLE_MISSING` hints `node:setup`)                                                                                                                                                                                                                                                                                     |
-| `keys`      | The owner and node key files are regular, non-symlinked files owned by you with mode 0600. Metadata only, so a corrupt key is found only at startup                                                                                                                                                                                                                |
-| `sequence`  | The seller directory is mode 0700 and its public-sequence file is valid for this node. A leftover sequence lock fails, because it blocks every publication; inspect it, never delete it blindly                                                                                                                                                                    |
-| `tokenizer` | The pinned tokenizer files are present and match their hashes (`TOKENIZER_UNAVAILABLE` hints `node:tokenizer`); `NOT_NEEDED` when every offer's usage is declared by its provider                                                                                                                                                                                  |
-| `engine[N]` | One line per `[[offers]]` entry N, counted from 1: the engine answers at its URL with its model, without generating. Fails only when no offer's engine answers; otherwise warns (`ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`). A remote API is called only with `--online`, because the call carries its API key; without it the line warns `REMOTE_ENGINE_NOT_CHECKED` |
-| `relays`    | Relay URLs and token as the endpoint would build them; the token is never printed                                                                                                                                                                                                                                                                                  |
-| `payments`  | Only with a paid offer: the payout and payment keys, as startup checks them. With `--online`, also that the role's RPC serves the seller's network and the token accounts: warns `PAYMENT_ACCOUNTS_MISSING` (startup creates them) or `PAYMENT_ACCOUNTS_UNCHECKED` (no answer), fails `PAYMENT_ACCOUNTS_UNUSABLE` (frozen or not a token account)                  |
-| `clock`     | Only with `--online` and publication on: this clock against the discovery index's HTTP `Date` header. `CLOCK_SKEWED` warns when it is over 2 s off; buyers and the index refuse records issued over 5 s ahead, so turn on automatic time sync (NTP). `CLOCK_UNCHECKED` when the index gives no time or answers in over 1 s                                         |
+| Check         | What it verifies                                                                                                                                                                                                                                                                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `config`      | The file and environment as seller startup reads them, with the same [startup codes](#startup-codes); file problems are listed with their key paths                                                                                                                                                                                                                |
+| `home`        | No legacy `.local` layout under the role or tokenizer directories                                                                                                                                                                                                                                                                                                  |
+| `role`        | The seller `role.json` exists and is valid (`ROLE_MISSING` prints the exact `gyblos setup` command)                                                                                                                                                                                                                                                                |
+| `keys`        | The owner and node key files are regular, non-symlinked files owned by you with mode 0600. Metadata only, so a corrupt key is found only at startup                                                                                                                                                                                                                |
+| `sequence`    | The seller directory is mode 0700 and its public-sequence file is valid for this node. A sequence lock that the seller will not replace fails, because it blocks every publication; inspect it, never delete it blindly                                                                                                                                            |
+| `tokenizer`   | The pinned tokenizer files are present and match their hashes (`TOKENIZER_UNAVAILABLE` hints `node:tokenizer`); `NOT_NEEDED` when every offer's usage is declared by its provider                                                                                                                                                                                  |
+| `engine[N]`   | One line per `[[offers]]` entry N, counted from 1: the engine answers at its URL with its model, without generating. Fails only when no offer's engine answers; otherwise warns (`ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`). A remote API is called only with `--online`, because the call carries its API key; without it the line warns `REMOTE_ENGINE_NOT_CHECKED` |
+| `capacity[N]` | Only with `max_concurrent_requests` above 1 and a loopback `openai` engine that reports its own limit: llama.cpp (`total_slots` in `/props`) or SGLang (`max_running_requests` in `/server_info`). `ENGINE_LIMIT_LOWER` warns when that limit is lower. vLLM and Ollama report none, so there is no line for them                                                  |
+| `relays`      | Relay URLs and token as the endpoint would build them; the token is never printed                                                                                                                                                                                                                                                                                  |
+| `payments`    | Only with a paid offer: the payout and payment keys, as startup checks them. With `--online`, also that the role's RPC serves the seller's network and the token accounts: warns `PAYMENT_ACCOUNTS_MISSING` (startup creates them) or `PAYMENT_ACCOUNTS_UNCHECKED` (no answer), fails `PAYMENT_ACCOUNTS_UNUSABLE` (frozen or not a token account)                  |
+| `clock`       | Only with `--online` and publication on: this clock against the discovery index's HTTP `Date` header. `CLOCK_SKEWED` warns when it is over 2 s off; buyers and the index refuse records issued over 5 s ahead, so turn on automatic time sync (NTP). `CLOCK_UNCHECKED` when the index gives no time or answers in over 1 s                                         |
 
 For paid offers, `doctor --online` warns with `FEE_PAYER_UNFUNDED` below 0.01
 SOL on the seller's network if the token accounts are ready or missing. That

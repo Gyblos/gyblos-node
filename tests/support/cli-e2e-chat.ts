@@ -14,6 +14,8 @@ import {
 import { cliE2eSellerConfig } from './cli-e2e-setup';
 import { CONTRACT_TEXT } from './engine-contract';
 
+export { questionRequests } from './cli-e2e-engine';
+
 type CliE2eSeller = Awaited<ReturnType<CliE2eHost['seller']>>;
 
 export const CHAT_ROOMY_CEILINGS = {
@@ -21,8 +23,11 @@ export const CHAT_ROOMY_CEILINGS = {
   outputAtomicPerMtok: usdcToAtomic('400').toString(),
 };
 const ANSWER = CONTRACT_TEXT.join('');
-const APPROVED =
-  /^Approved this question: (\d+); cumulative: (\d+) of (\d+) atomic units; settlement pending\.$/gm;
+const USDC_AMOUNT = String.raw`(\d+(?:\.\d{1,6})?) USDC`;
+const APPROVED = new RegExp(
+  String.raw`^Approved this question: ${USDC_AMOUNT}; cumulative: (\d+(?:\.\d{1,6})?) of ${USDC_AMOUNT}; settlement pending\.$`,
+  'gm',
+);
 const PROGRESS = /^Preparing payment, phase opening, (\d+) s elapsed\./gm;
 
 export interface ChatApproval {
@@ -37,33 +42,10 @@ export function chatAnswerCount(stdout: string): number {
 
 export function chatApprovals(stdout: string): ChatApproval[] {
   return [...stdout.matchAll(APPROVED)].map((match) => ({
-    approvedAtomic: match[1]!,
-    cumulativeAtomic: match[2]!,
-    depositAtomic: match[3]!,
+    approvedAtomic: usdcToAtomic(match[1]!).toString(),
+    cumulativeAtomic: usdcToAtomic(match[2]!).toString(),
+    depositAtomic: usdcToAtomic(match[3]!).toString(),
   }));
-}
-
-function lastUserContent(body: string): unknown {
-  const parsed: unknown = JSON.parse(body);
-  if (typeof parsed !== 'object' || parsed === null || !('messages' in parsed))
-    return undefined;
-  const messages: unknown = parsed.messages;
-  if (!Array.isArray(messages)) return undefined;
-  const last: unknown = messages.at(-1);
-  if (typeof last !== 'object' || last === null || !('content' in last))
-    return undefined;
-  return last.content;
-}
-
-export function questionRequests(
-  seen: readonly { readonly url: string; readonly body: string }[],
-  question: string,
-): number {
-  return seen.filter(
-    (request) =>
-      request.url === '/v1/chat/completions' &&
-      lastUserContent(request.body) === question,
-  ).length;
 }
 
 export function chatProgressSeconds(stderr: string): number[] {

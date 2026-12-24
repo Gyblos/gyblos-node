@@ -1,23 +1,20 @@
 // Bounded routing across independently persisted seller sessions; the private catalog owns all budget credit.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { recountSessionInput } from '@gyblos/core/session-input';
-import { batchSessionTerminal } from '@gyblos/payments-upto/batch-session';
 import { requiresAgentLimits } from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { controlInteger } from '@gyblos/protocol/control-validation';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
-import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
-import {
-  BatchClientError,
-  type BatchDestination,
-} from '@gyblos/transport-iroh/batch-client';
+import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import {
   channelTurnAuthority,
   prepareOpening,
+  unsentQuestion,
   verifyUnsentPoolQuote,
 } from './buyer-channel-prepare';
+import { connectionLost, remoteBusy } from './buyer-paid-error';
 import {
   allocateFunded,
   checkPoolInterrupted,
@@ -25,70 +22,41 @@ import {
   createPoolAdmissions,
   type PoolLease,
 } from './buyer-pool-admission';
-import { startExpiryCheck } from './buyer-pool-expiry';
 import { closePool, closeSeller, summarizePool } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
-import { withOpeningPorts } from './opening-ports';
+import { startChannelReconciliation } from './channel-reconcile-job-expiry';
+import {
+  poolResolver,
+  withOpeningPorts,
+} from './channel-reconcile-opening-ports';
+import { waitForPreparation } from './opening-preparation';
 import { bounded } from './operation';
 import { opensNoChannel, replacementNeedsConsent } from './session-policy';
 import {
+  closedBeforeQuestion,
+  closedChannelError,
+  finishPreviousClose,
+} from './session-pool-closed';
+import {
+  checkBilling,
+  checkDoubt,
+  doubtfulSellers,
+  followDoubts,
+  settleDoubt,
+} from './session-pool-doubt';
+import {
+  awaitsDeposit,
   catalog,
   maintained,
   manager,
+  previousLanded,
+  resolveUnsent,
+  resolveUnsentQuestion,
   type Options,
   type PoolState,
 } from './session-pool-state';
 import { poolTerms } from './session-pool-terms';
 
-async function unresolved<Remote extends BatchDestination>(
-  state: PoolState<Remote>,
-) {
-  const revision = state.admission.revision();
-  if (await state.options.unresolved()) {
-    state.admission.block(true);
-    return true;
-  }
-  const entries = await state.options.inspect();
-  if (entries.length === 0) return state.admission.block(false, revision);
-  const pool = await catalog(state);
-  let pending = false;
-  const signal = AbortSignal.any([
-    state.lifetime.signal,
-    AbortSignal.timeout(BATCH_SESSION_DEFAULTS.operationMs),
-  ]);
-  for (const entry of await pool.list()) {
-    signal.throwIfAborted();
-    const owned = state.admission.leases.get(entry.terms.sellerNodeId);
-    if (state.admission.ownsRequest(entry.requestId, entry.terms.sellerNodeId))
-      continue;
-    if (owned?.registered && !owned.running) {
-      pending = true;
-      continue;
-    }
-    if (batchSessionTerminal(entry.stored)) {
-      await pool.resolve(entry.terms.sellerNodeId);
-      continue;
-    }
-    if (entry.uncertain || entry.requestId !== null || entry.stored?.pending) {
-      if (state.admission.touched(entry)) return state.admission.block(true);
-      await state.admission.recover(async () => {
-        await bounded(manager(state, entry).unresolved(), signal);
-        if (entry.legacy && !entry.stored?.pending)
-          await bounded(manager(state, entry).reconcile(signal), signal);
-      });
-      /* Original intent remains; only financial recovery or finality can clear it. */
-      if (!(await pool.resolve(entry.terms.sellerNodeId))) pending = true;
-      if (
-        (await pool.list()).find(
-          (candidate) =>
-            candidate.terms.sellerNodeId === entry.terms.sellerNodeId,
-        )?.stored?.pending
-      )
-        pending = true;
-    }
-  }
-  return state.admission.block(pending, revision);
-}
 async function execute<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   quote: SignedOfferV2,
@@ -106,12 +74,14 @@ async function execute<Remote extends BatchDestination>(
     input,
     state.options.credentialId?.(quote.offer.requestId),
     signal,
+    state.admission.ownsRequest,
   );
+  await finishPreviousClose(state, quote, signal);
   const { terms, fresh, quoted } = await poolTerms(
     state,
     quote,
     signal,
-    unresolved,
+    state.options.freeIdle?.(quote.offer.requestId) !== false,
   );
   const authority = channelTurnAuthority(
     state.options.authorizeRequest,
@@ -129,7 +99,7 @@ async function execute<Remote extends BatchDestination>(
       )
     : undefined;
   const entry = await state.admission.serial(async () => {
-    if (await unresolved(state)) return sessionFail(state.admission.reason());
+    await checkDoubt(state, quote.offer.nodeId);
     signal.throwIfAborted();
     await verifyUnsentPoolQuote(
       quote,
@@ -141,7 +111,9 @@ async function execute<Remote extends BatchDestination>(
     const entry = await authority.start(() => allocateFunded(pool, terms));
     state.admission.reserved.delete(terms.sellerNodeId);
     signal.throwIfAborted();
-    await pool.begin(terms.sellerNodeId, quote.offer.requestId);
+    await pool
+      .begin(terms.sellerNodeId, quote.offer.requestId)
+      .catch(closedBeforeQuestion(terms.sellerNodeId));
     lease.registered = true;
     return entry;
   });
@@ -151,9 +123,37 @@ async function execute<Remote extends BatchDestination>(
     signal,
     onDelta,
   );
-  if (!(await (await catalog(state)).resolve(entry.terms.sellerNodeId)))
-    return sessionFail(SESSION_CODES.UNVERIFIED);
+  const { sellerNodeId } = entry.terms;
+  const settled = await catalog(state)
+    .then((pool) => pool.resolve(sellerNodeId))
+    .catch(() => false);
+  if (!settled) await doubt(state, sellerNodeId);
   return result;
+}
+async function doubt<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  id: string,
+) {
+  state.admission.uncertain(id);
+  await state.admission
+    .serial(async () => {
+      await (await catalog(state)).resolve(id);
+    })
+    .catch(() => undefined);
+}
+async function closeChannel<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  nodeId: string,
+  signal: AbortSignal,
+) {
+  const signed = (await state.options.inspect()).some(
+    ({ terms, stored }) =>
+      terms.sellerNodeId === nodeId && stored?.pending && stored.recoverable,
+  );
+  if (signed) await bounded(settleDoubt(state, nodeId), signal);
+  return maintained(state, signal, (ports) =>
+    closeSeller(ports, nodeId, signal),
+  );
 }
 async function run<Remote extends BatchDestination>(
   state: PoolState<Remote>,
@@ -163,12 +163,15 @@ async function run<Remote extends BatchDestination>(
   onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
 ) {
   const id = quote.offer.nodeId;
+  const { preparing } = state.admission;
+  for (let first = preparing.get(id); first; first = preparing.get(id))
+    await waitForPreparation(first, quote, state.options, signal);
   const lease = state.admission.enter(id, quote.offer.requestId);
-  const current = AbortSignal.any([
-    signal,
-    state.lifetime.signal,
-    lease.controller.signal,
-  ]);
+  const current = AbortSignal.any([signal, state.lifetime.signal]);
+  const said = async (error: unknown) =>
+    (await awaitsDeposit(state, id))
+      ? error
+      : unsentQuestion(id, error, current);
   return state.admission.track(
     Promise.resolve().then(async () => {
       try {
@@ -177,31 +180,24 @@ async function run<Remote extends BatchDestination>(
         lease.running = false;
         if (lease.registered) {
           if (
-            !lease.sent &&
-            (await state.admission.serial(async () =>
-              (await catalog(state)).resolve(id, lease.requestId),
-            ))
+            (!lease.sent || error instanceof UnsentSellerBusyError) &&
+            (await resolveUnsentQuestion(state, id, lease.requestId))
           ) {
-            if (
-              error instanceof BatchClientError &&
-              error.remote &&
-              (error.code === SESSION_CODES.BUSY ||
-                error.code === PAID_EXECUTION_CODES.BUSY)
-            )
-              throw new UnsentSellerBusyError(id, true);
-            throw error;
+            const unreached = connectionLost(error) && !current.aborted;
+            if (remoteBusy(error) || unreached)
+              throw new UnsentSellerBusyError(id, true, unreached);
+            throw await said(
+              await closedChannelError(state, quote, current, error),
+            );
           }
-          state.admission.uncertain();
-          await state.admission
-            .serial(async () => {
-              await (await catalog(state)).resolve(id);
-            })
-            .catch(() => undefined);
+          await doubt(state, id);
+          throw error;
         }
-        throw error;
+        throw await said(error);
       } finally {
         state.admission.reserved.delete(id);
         state.admission.leave(id, lease);
+        if (state.admission.isBlocked(id)) state.doubts?.add(id);
       }
     }),
   );
@@ -213,20 +209,17 @@ async function prepare<Remote extends BatchDestination>(
 ) {
   const id = quote.offer.nodeId;
   const signal = AbortSignal.any([caller, state.lifetime.signal]);
-  state.admission.check();
+  state.admission.check(id);
   return state.admission.prepare(id, quote.offer.requestId, async () => {
     try {
       await state.options.verify(quote, signal);
-      const existing = (await (await catalog(state)).list()).find(
-        (entry) => entry.terms.sellerNodeId === id,
-      );
-      if (existing?.stored?.openingPending)
-        await manager(state, existing).checkOpening(signal);
+      if (await previousLanded(state, quote, signal)) return false;
+      await finishPreviousClose(state, quote, signal);
       const { terms, fresh, quoted } = await poolTerms(
         state,
         quote,
         signal,
-        unresolved,
+        false,
       );
       if (!fresh) return false;
       if (
@@ -244,8 +237,7 @@ async function prepare<Remote extends BatchDestination>(
           (work) => work(),
         );
         const entry = await state.admission.serial(async () => {
-          if (await unresolved(state))
-            return sessionFail(state.admission.reason());
+          await checkDoubt(state, id);
           signal.throwIfAborted();
           await verifyUnsentPoolQuote(
             quote,
@@ -260,24 +252,28 @@ async function prepare<Remote extends BatchDestination>(
             true,
           );
           const allocated = await allocateFunded(pool, terms);
+          state.admission.reserved.delete(id);
           await pool.begin(id, quote.offer.requestId);
           return allocated;
         });
-        await manager(state, entry, preparation).open(quote, signal);
+        const host = manager(state, entry, preparation);
+        await host.open(quote, signal);
         if (!(await (await catalog(state)).resolve(id, quote.offer.requestId)))
           return sessionFail(SESSION_CODES.UNVERIFIED);
+        await host.recordLanded();
         return true;
       } catch (error) {
-        const settled = await state.admission
-          .serial(async () =>
-            (await catalog(state)).resolve(id, quote.offer.requestId),
-          )
-          .catch(() => false);
-        if (!settled) state.admission.uncertain();
+        const settled = await resolveUnsent(
+          state,
+          id,
+          quote.offer.requestId,
+        ).catch(() => false);
+        if (!settled) state.admission.uncertain(id);
         throw error;
       }
     } finally {
       state.admission.reserved.delete(id);
+      if (state.admission.isBlocked(id)) state.doubts?.add(id);
     }
   });
 }
@@ -295,27 +291,47 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
       BATCH_SESSION_DEFAULTS.operationMs,
     ),
   };
-  state.expiry = startExpiryCheck(
+  const doubts = followDoubts(state);
+  state.doubts = doubts;
+  const resolve = poolResolver(() => catalog(state), state.admission.resolving);
+  state.reconciliation = startChannelReconciliation(
     {
       options,
       admission: state.admission,
+      checkBilling: (revision, signal) => checkBilling(state, revision, signal),
       managers: state.managers,
       host: (entry) => manager(state, entry),
-      resolve: async (id) => (await catalog(state)).resolve(id),
+      resolve: (entry, signal) =>
+        resolve(
+          entry.terms.sellerNodeId,
+          entry.stored?.snapshot.channelId,
+          entry.requestId,
+          signal,
+        ),
       operationMs: state.operationMs,
     },
     state.lifetime.signal,
   );
-  return withOpeningPorts(state.managers, () => catalog(state), {
-    returnExpired: state.expiry.run,
+  return withOpeningPorts(state.managers, () => catalog(state), resolve, {
+    returnExpired: state.reconciliation.run,
+    reconcileNow: state.reconciliation.reconcileNow,
     checkBeforeExternalExecution: state.admission.check,
     checkInterruptedQuestion: (
       input: FreeExecutionBuildInput,
       keyId: string | undefined,
       signal: AbortSignal,
-    ) => checkPoolInterrupted(options.inspect(), input, keyId, signal),
+    ) =>
+      checkPoolInterrupted(
+        options.inspect(),
+        input,
+        keyId,
+        signal,
+        state.admission.ownsRequest,
+      ),
     ownsRequest: state.admission.ownsRequest,
-    unresolved: () => state.admission.serial(() => unresolved(state)),
+    unresolved: (id: string) => settleDoubt(state, id),
+    followDoubts: doubts.start,
+    doubtful: () => doubtfulSellers(state),
     execute: (
       quote: SignedOfferV2,
       input: FreeExecutionBuildInput,
@@ -324,12 +340,17 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
     ) => run(state, quote, input, signal, onDelta),
     prepare: (quote: SignedOfferV2, signal: AbortSignal) =>
       state.admission.track(prepare(state, quote, signal)),
-    reconcile: (signal: AbortSignal) =>
-      maintained(state, signal, (ports) => summarizePool(ports, signal, false)),
+    reconcile: (signal: AbortSignal, sellerNodeId?: string) =>
+      maintained(
+        state,
+        signal,
+        (ports) => summarizePool(ports, signal, false, sellerNodeId),
+        sellerNodeId,
+      ),
     settle: (signal: AbortSignal) =>
       maintained(state, signal, (ports) => summarizePool(ports, signal, true)),
     closeChannel: (nodeId: string, signal: AbortSignal) =>
-      maintained(state, signal, (ports) => closeSeller(ports, nodeId, signal)),
+      closeChannel(state, nodeId, signal),
     close: () => (state.closing ??= closePool(state)),
   });
 }

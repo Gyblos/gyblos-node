@@ -45,6 +45,13 @@ free = { daily_token_cap = 100000, per_buyer_cap = 2000 }
 - Los contadores viven en memoria y se reinician cuando se reinicia el vendedor. Los límites por comprador son
   de mejor esfuerzo: alguien puede crear otra identidad de comprador.
 
+Gyblos sondea las ofertas gratuitas para publicar cifras de sondeo de los vendedores con poco tráfico
+([Datos y privacidad](/es/reference/data-and-privacy#sondeo)). Cada sondeo es una solicitud corta por modelo,
+como mucho una vez por hora, que pide como mucho 64 tokens de salida. Cuenta como la solicitud de cualquier
+comprador: sus tokens de entrada y salida salen de tu total diario, y el sondeo cuenta como uno de tus
+compradores gratuitos cada día. Cuando tu límite diario o por comprador lo rechaza, el sondeo salta tu oferta
+hasta su siguiente ejecución y no reintenta.
+
 ## Longitud de respuesta y contexto [#longitud-de-respuesta-y-contexto]
 
 Dos ajustes opcionales deciden lo larga que puede ser una solicitud:
@@ -69,6 +76,12 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000, max_output_tokens = 81
 
 Todas las claves de una oferta están en la [referencia de configuración](/es/reference/configuration#campos-de-la-oferta).
 
+## Varias solicitudes a la vez [#varias-solicitudes-a-la-vez]
+
+Por defecto, cada oferta responde una solicitud a la vez. Si tu motor puede trabajar en varias,
+`max_concurrent_requests` permite que tu vendedor responda hasta 16.
+[Cuántas solicitudes a la vez](/es/sellers/requests-at-once) explica cómo elegir el número y qué configurar en tu motor.
+
 ## Modelos y motores [#cambiar-de-modelo-o-motor]
 
 Cambiar `model` no descarga ningún modelo ni inicia ningún motor; el instalador solo descarga `qwen3:0.6b`.
@@ -88,7 +101,7 @@ Puedes ofrecer cualquier modelo que sirva tu máquina o tu proveedor. Dos cosas 
 - **Un modelo fuera del catálogo necesita `custom = true`.** El catálogo tiene la familia Qwen3
   (`qwen3-0.6b`, `qwen3-1.7b`, `qwen3-4b`, `qwen3-8b`, `qwen3-14b`, `qwen3-32b`, `qwen3-30b-a3b`,
   `qwen3-235b-a22b`, con alias como `qwen3:8b`) y algunos IDs más: `gpt-oss-20b`, `gpt-oss-120b`,
-  `llama-3.3-70b`, `gemma-4-26b`, `deepseek-v4.1-flash`, `kimi-k3`, `glm-5.3-flash`, `qwen3.8-27b`,
+  `llama-3.3-70b`, `gemma-4-26b`, `deepseek-v4.1-flash-1214`, `kimi-k3`, `glm-5.3-flash`, `qwen3.8-27b`,
   `qwen3.6-35b-a3b` y `inkling-2-mini`. Cualquier otro nombre, como `llama3.2:3b` o `gemma3:4b`, falla con `UNKNOWN_MODEL` si
   la oferta no pone `custom = true`.
 - **Ollama lo sirve con su API compatible con OpenAI.** Usa `engine.kind = "openai"` con la URL `/v1` de

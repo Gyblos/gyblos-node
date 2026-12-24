@@ -27,12 +27,13 @@ In short:
 - **Check a saved file** proves an earlier file and password recover the current
   wallet. The app remembers a passed check for the current address.
 - **Restore backup** adds the backed-up wallet next to the current one; it never
-  replaces it. **Use wallet** switches the active address.
+  replaces it. **Use wallet** switches the active address. A restore that opened
+  the wallet from its file counts as a checked recovery file.
 - The recovery file covers the key that pays sellers: the active wallet. **Add
   funds** shows its address with or without a checked recovery file; until a
-  save or check passes for it, **Billing** shows a reminder. Backup status is
-  not a spending authorization, and the wallet summary's `fundingEnabled` field
-  stays `false`.
+  save, check or restore passes for it, **Billing** shows a reminder. Backup
+  status is not a spending authorization, and the wallet summary's
+  `fundingEnabled` field stays `false`.
 
 > **Warning:** The password is the only way to open the file. If you lose the
 > file or the password, this recovery route is gone, and nobody can recover it
@@ -86,16 +87,28 @@ details.
 ## Restore a wallet
 
 1. In **Wallet details**, choose **Restore backup**.
-2. Enter the **Recovery password**, choose **Open recovery file and restore…**
-   and select the recovery file. The app adds the recovered wallet as a separate
-   protected store; the original wallet and the active selection stay unchanged.
+2. Choose **Choose recovery file…**, select the file and check its name. Enter
+   its **Recovery password** and choose **Restore wallet**. In Settings, the
+   original wallet and active selection stay unchanged.
 3. Choose **Use wallet** on the restored wallet to make it the active address.
    The local buyer moves to it while it has made no payment; see
    [Paying wallet](desktop.md#paying-wallet).
 
-Restoring does not mark the restored wallet's recovery file checked. Save a
-recovery file while it is the active wallet. Backup requests carry the displayed
-address, and a stale address is refused before any file dialog opens.
+A restore marks the restored wallet's recovery file checked once the file and
+password have opened that wallet and the app has read the installed copy back
+with the same address. A restore that stops before that point marks nothing, and
+neither does adding a raw key (`adopt`) or choosing a file whose wallet is
+already on the device. If a later step fails or the app closes after the check
+is recorded, for example while it moves the local buyer's previous key, the
+wallet stays installed and marked, because its file did open it. If the app
+closes before that, or the check cannot be recorded, the restored wallet stays
+usable and the **Billing** reminder stays.
+
+Wallets restored by an earlier version keep the reminder. Nothing on disk proves
+how such a wallet arrived: its record has the same form as an adopted key, and
+the `restored` setup marker names no address. **Check a saved file** with the
+original file clears it. Backup requests carry the displayed address, and a
+stale address is refused before any file dialog opens.
 
 ## File format (version 1)
 
@@ -128,8 +141,12 @@ The format has had no independent cryptographic audit.
 
 ## Host boundary
 
-The renderer sends an action, a password and an address, and receives a fixed
-status. It never receives a key, a path, file contents or decrypted material.
+The host reads a bounded encrypted snapshot after native selection. Only the
+file name reaches the renderer. Changing files, leaving the form, successful
+import or shutdown clears the snapshot. The renderer never receives a wallet
+key, directory path, backup contents or decrypted material through this flow. On
+an empty installation the host restores directly into the absent destination
+after local confirmation. It never creates an intermediate identity.
 
 - The bridge accepts only bounded requests from the main window's current main
   frame. The startup window renders only the loader and cannot perform wallet

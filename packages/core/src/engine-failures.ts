@@ -15,6 +15,7 @@ export class FrameFailure extends Error {
     this.name = 'FrameFailure';
   }
 }
+export class BrokenStream extends FrameFailure {}
 // A frame or the total output exceeded a hard bound, whether or not text was delivered.
 export class BoundFailure extends Error {
   constructor() {
@@ -28,6 +29,8 @@ const STATUS_CODES: Readonly<Partial<Record<number, EngineErrorCode>>> = {
   [HTTP_STATUS.forbidden]: ENGINE_ERROR_CODES.AUTH,
   [HTTP_STATUS.paymentRequired]: ENGINE_ERROR_CODES.QUOTA_EXHAUSTED,
   [HTTP_STATUS.tooManyRequests]: ENGINE_ERROR_CODES.RATE_LIMITED,
+  [HTTP_STATUS.badRequest]: ENGINE_ERROR_CODES.REJECTED,
+  [HTTP_STATUS.unprocessableContent]: ENGINE_ERROR_CODES.REJECTED,
 };
 export function statusFailure(status: number) {
   return new EngineError(
@@ -44,10 +47,6 @@ export interface EngineAttempt {
   callback?: { error: unknown };
 }
 
-// Follows the Engine port precedence, then the adapter table: deadline is TIMEOUT; an EngineError
-// already classified (status, model check) stays; a bound is INVALID_RESPONSE even after text; any
-// other failure after text is INTERRUPTED; before text an upstream error frame or a connection-level
-// failure is UNAVAILABLE and malformed output is INVALID_RESPONSE.
 export function engineFailure(error: unknown, attempt: EngineAttempt): unknown {
   if (attempt.caller?.aborted) return attempt.caller.reason;
   if (attempt.callback) return attempt.callback.error;
@@ -56,14 +55,14 @@ export function engineFailure(error: unknown, attempt: EngineAttempt): unknown {
   if (error instanceof EngineError) return error;
   if (error instanceof BoundFailure)
     return new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
-  if (attempt.fragments > 0)
-    return new EngineError(ENGINE_ERROR_CODES.INTERRUPTED);
-  if (error instanceof FrameFailure)
+  const answered = attempt.fragments > 0;
+  if (error instanceof FrameFailure && !error.upstream)
     return new EngineError(
-      error.upstream
-        ? ENGINE_ERROR_CODES.UNAVAILABLE
+      answered && error instanceof BrokenStream
+        ? ENGINE_ERROR_CODES.INTERRUPTED
         : ENGINE_ERROR_CODES.INVALID_RESPONSE,
     );
+  if (answered) return new EngineError(ENGINE_ERROR_CODES.INTERRUPTED);
   // A rejected connection or body read before any text.
   return new EngineError(ENGINE_ERROR_CODES.UNAVAILABLE);
 }

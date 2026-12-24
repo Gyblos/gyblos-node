@@ -16,6 +16,10 @@ import {
   type IdentityState,
 } from '@gyblos/core/identity-policy';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
+import {
+  acquireProcessLock,
+  type ProcessLock,
+} from '@gyblos/runtime/private-file';
 
 import { assertRoleHome } from './home';
 import {
@@ -23,7 +27,6 @@ import {
   type BuyerIdentityAdmission,
 } from './identity-state-admission';
 import {
-  acquireIdentityLock,
   identityDirectory,
   readIdentityFile,
   syncIdentityDirectory,
@@ -66,78 +69,79 @@ export async function openBuyerIdentityState(
     let exists = initial !== undefined;
     let failed = false;
     let pending = Promise.resolve();
-    return {
-      async known(nodeId: string) {
+    const decide = async (
+      input: BuyerIdentityInput,
+      kept: boolean,
+    ): Promise<IdentityPolicyDecision | undefined> => {
+      const previous = pending;
+      let release = () => {};
+      pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await previous;
+      let owner: ProcessLock | undefined;
+      try {
         if (failed) identityStateUnavailable();
-        try {
-          const bytes = await readIdentityFile(path);
-          return (
-            bytes !== undefined && parseIdentityStates(bytes, scope).has(nodeId)
-          );
-        } catch {
-          return false;
+        await identityDirectory(directory);
+        owner = await acquireProcessLock(lock);
+        const bytes = await readIdentityFile(path);
+        if (exists && bytes === undefined) identityStateUnavailable();
+        const current =
+          bytes === undefined
+            ? new Map<string, IdentityState>()
+            : parseIdentityStates(bytes, scope);
+        const baseline = encodeIdentityStates(current, scope);
+        assertIdentityMonotonic(held, current, admit.evicted);
+        if (kept && !current.has(input.nodeId)) {
+          held = current;
+          exists = bytes !== undefined;
+          return undefined;
         }
-      },
+        const decision = evaluateIdentityPolicy({
+          ...input,
+          scope,
+          previous: current.get(input.nodeId),
+        });
+        if (
+          !admit.admit(
+            current,
+            input.nodeId,
+            decision.ok && decision.state !== undefined,
+          )
+        ) {
+          // Preserve every observed floor even when this new identity is refused without writing.
+          held = current;
+          exists = bytes !== undefined;
+          return { ok: false, code: IDENTITY_POLICY_CODES.LIMIT };
+        }
+        recordIdentityDecision(current, decision);
+        const encoded = encodeIdentityStates(current, scope);
+        if (bytes !== undefined && encoded === baseline)
+          await syncIdentityDirectory(directory);
+        else await writeIdentityFile(path, encoded);
+        held = current;
+        exists = true;
+        return decision;
+      } catch {
+        failed = true;
+        return identityStateUnavailable();
+      } finally {
+        try {
+          await owner?.release();
+        } catch {
+          failed = true;
+          identityStateUnavailable();
+        } finally {
+          release();
+        }
+      }
+    };
+    return {
+      evaluateKept: (input: BuyerIdentityInput) => decide(input, true),
       async evaluate(
         input: BuyerIdentityInput,
       ): Promise<IdentityPolicyDecision> {
-        const previous = pending;
-        let release = () => {};
-        pending = new Promise<void>((resolve) => {
-          release = resolve;
-        });
-        await previous;
-        let unlock;
-        try {
-          if (failed) identityStateUnavailable();
-          await identityDirectory(directory);
-          unlock = await acquireIdentityLock(lock);
-          const bytes = await readIdentityFile(path);
-          if (exists && bytes === undefined) identityStateUnavailable();
-          const current =
-            bytes === undefined
-              ? new Map<string, IdentityState>()
-              : parseIdentityStates(bytes, scope);
-          const baseline = encodeIdentityStates(current, scope);
-          assertIdentityMonotonic(held, current, admit.evicted);
-          const decision = evaluateIdentityPolicy({
-            ...input,
-            scope,
-            previous: current.get(input.nodeId),
-          });
-          if (
-            !admit.admit(
-              current,
-              input.nodeId,
-              decision.ok && decision.state !== undefined,
-            )
-          ) {
-            // Preserve every observed floor even when this new identity is refused without writing.
-            held = current;
-            exists = bytes !== undefined;
-            return { ok: false, code: IDENTITY_POLICY_CODES.LIMIT };
-          }
-          recordIdentityDecision(current, decision);
-          const encoded = encodeIdentityStates(current, scope);
-          if (bytes !== undefined && encoded === baseline)
-            await syncIdentityDirectory(directory);
-          else await writeIdentityFile(path, encoded);
-          held = current;
-          exists = true;
-          return decision;
-        } catch {
-          failed = true;
-          return identityStateUnavailable();
-        } finally {
-          try {
-            await unlock?.();
-          } catch {
-            failed = true;
-            identityStateUnavailable();
-          } finally {
-            release();
-          }
-        }
+        return (await decide(input, false)) ?? identityStateUnavailable();
       },
     };
   } catch {

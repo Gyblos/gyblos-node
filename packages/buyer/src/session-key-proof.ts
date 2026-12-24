@@ -5,22 +5,30 @@ import {
 import type { ConfirmKeyCharge } from '@gyblos/node/buyer-api-keys';
 import { reviewPayment } from '@gyblos/node/buyer-payment-review';
 import {
-  batchSessionObserver,
   declinedKeyCharge,
   finalizedKeyCharge,
+  historicalSettlementReader,
   inspectBatchPool,
+  unrecordedKeyCharge,
 } from '@gyblos/payments-upto/batch-session';
 
+import {
+  KeyReviewFollowUp,
+  type KeyPoolLookup,
+  type SellerReconcile,
+} from './api-key-follow-up';
 import type { BuyerExecutionFactory } from './free-startup';
 import type { BuyerStartupOptions } from './session-requirements';
 
-export function keyProof(
+function keyProof(
   context: Parameters<BuyerExecutionFactory>[0],
   options: BuyerStartupOptions,
-  reconcile?: (signal: AbortSignal) => Promise<unknown>,
-  release?: (signal: AbortSignal) => Promise<unknown>,
+  reconcile?: SellerReconcile,
+  release?: SellerReconcile,
+  followUp?: Pick<KeyReviewFollowUp, 'followProven'>,
 ): ConfirmKeyCharge {
-  return async (ref, scope, deadline) => {
+  const historicalSettlement = historicalSettlementReader();
+  return async (ref, scope, deadline, earlierRun) => {
     const pool = batchPoolPathsIn(process.env);
     const entries = await inspectBatchPool(pool, { includeLegacy: false });
     const slot = entries.find(
@@ -32,9 +40,11 @@ export function keyProof(
         : pool.legacy;
     const buyerNodeId = context.endpoint.id().toString();
     return reviewPayment(async (signal) => {
-      await release?.(signal).catch(() => undefined);
+      await release?.(signal, ref.sellerNodeId).catch(() => undefined);
       const declined = await declinedKeyCharge(paths, ref, scope, buyerNodeId);
       if (declined !== undefined) return declined;
+      if (earlierRun && (await unrecordedKeyCharge(pool, ref)) !== undefined)
+        return '0';
       const charge = await finalizedKeyCharge(
         paths,
         ref,
@@ -42,15 +52,57 @@ export function keyProof(
         buyerNodeId,
         (terms, channelId) =>
           options.observeSettlement
-            ? options.observeSettlement(channelId)
-            : batchSessionObserver({
-                paths,
-                terms,
-                rpcUrl: context.role.rpcUrl,
-              }).settlement(channelId, signal),
+            ? options.observeSettlement(channelId, signal)
+            : historicalSettlement(
+                {
+                  paths,
+                  terms,
+                  rpcUrl: context.role.rpcUrl,
+                },
+                channelId,
+                signal,
+              ),
       );
-      if (charge !== undefined) await reconcile?.(signal);
+      if (charge === undefined) return undefined;
+      await reconcile?.(signal, ref.sellerNodeId);
+      followUp?.followProven(ref.sellerNodeId, ref.requestId);
       return charge;
     }, deadline);
+  };
+}
+export function keyCharges(
+  context: Parameters<BuyerExecutionFactory>[0],
+  options: BuyerStartupOptions,
+  renewal: boolean,
+  reconcile: SellerReconcile,
+) {
+  const keyFollowUp = new KeyReviewFollowUp(keyPoolRows(), reconcile);
+  return {
+    confirmKeyCharge: keyProof(
+      context,
+      options,
+      renewal ? reconcile : undefined,
+      reconcile,
+      keyFollowUp,
+    ),
+    keyFollowUp,
+  };
+}
+function keyPoolRows(): KeyPoolLookup {
+  return async () => {
+    const entries = await inspectBatchPool(batchPoolPathsIn(process.env));
+    return (sellerNodeId) => {
+      const rows = entries.filter(
+        (entry) => entry.terms.sellerNodeId === sellerNodeId,
+      );
+      const row = rows.find((entry) => !entry.legacy) ?? rows[0];
+      return (
+        row && {
+          expiresAt: row.terms.expiresAt,
+          requestId: row.requestId,
+          uncertain: row.uncertain,
+        }
+      );
+    };
   };
 }

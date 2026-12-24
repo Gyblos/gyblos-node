@@ -24,8 +24,12 @@ import {
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import type { ChannelSettings } from '../channel-settings';
+import { MONEY_COPY } from '../money-copy';
 import { networkLabel } from '../network-view';
-import { refusedInChat } from './exhausted';
+import { OPTIONAL_FUNDING_FIELDS } from './constants';
+import { refusedInChat, welcomeCovered } from './exhausted';
+
+export { welcomeCovered } from './exhausted';
 
 export const FUNDING = {
   balance: 'desktop:buyer-funding',
@@ -36,6 +40,7 @@ export const FUNDING = {
   circle: 'https://faucet.circle.com/',
 } as const;
 export interface BuyerFunding {
+  welcome?: true;
   network: typeof DEVNET | typeof MAINNET;
   payer: string;
   balanceAtomic: string | null;
@@ -48,6 +53,7 @@ export interface BuyerFunding {
   poolLimited?: true;
   poolRefusal?: BuyerPoolRefusal;
   poolCommittedAtomic?: string;
+  idleAtomic?: string;
   channelBlocker?: PaidChannelBlocker;
   solLamports?: string | null;
 }
@@ -114,7 +120,9 @@ export function knownShortRenewal(
   return observations.some((item) => !!item?.renewalDepositAtomic);
 }
 export function addFundsTitle(funding: BuyerFunding | null) {
-  return funding ? 'Add funds · ' + networkLabel(funding.network) : 'Add funds';
+  return funding
+    ? 'Add funds on ' + networkLabel(funding.network)
+    : 'Add funds';
 }
 export function pilotFunding(balanceAtomic: string) {
   const cap = BigInt(MAINNET_PILOT_MAX_USDC_ATOMIC);
@@ -124,6 +132,8 @@ export function pilotFunding(balanceAtomic: string) {
     channels: Number(balance / cap),
   };
 }
+export const channelUnchecked = (funding: BuyerFunding | null) =>
+  !funding || funding.channelBlocker === SESSION_CODES.STATUS_UNKNOWN;
 export function sellerChannelStatus(funding: BuyerFunding | null) {
   const blocker = funding?.channelBlocker;
   if (blocker === SESSION_CODES.CLOSED)
@@ -140,8 +150,8 @@ export function sellerChannelStatus(funding: BuyerFunding | null) {
     };
   if (!funding || blocker === SESSION_CODES.STATUS_UNKNOWN)
     return {
-      label: 'Needs review',
-      description: 'Spending is paused until the buyer can verify the channel.',
+      label: MONEY_COPY.channelCheckLabel,
+      description: MONEY_COPY.channelCheckDetail,
     };
   if (blocker)
     return {
@@ -194,6 +204,19 @@ export function sellerResponseLimit(
     deposit
   );
 }
+export function fundedByIdle(funding: BuyerFunding): BuyerFunding {
+  if (funding.idleAtomic === undefined || funding.balanceAtomic === null)
+    return funding;
+  return {
+    ...funding,
+    balanceAtomic: String(
+      BigInt(funding.balanceAtomic) + BigInt(funding.idleAtomic),
+    ),
+    poolLimited: undefined,
+    poolRefusal: undefined,
+    poolCommittedAtomic: undefined,
+  };
+}
 type FundingPolicy = {
   payer: string;
   depositAtomic?: string;
@@ -221,6 +244,7 @@ export function autoFundingAvailable(
   if (!deposit || !observations.length) return null;
   const capacity = observations.map((item) => {
     if (!item || item.payer !== policy.payer) return null;
+    if (welcomeCovered(item)) return true;
     if (item.channelBlocker) return item.channelBlocker;
     const escrow = item.channelRemainingAtomic;
     if (channelCovered(item)) return true;
@@ -246,15 +270,18 @@ export function pinnedFundingNotice(
   channels?: ChannelSettings,
 ) {
   if (
-    funding &&
-    refusedInChat(funding, channels, policy?.automaticChannels !== false)
+    (funding?.payer === policy?.payer && welcomeCovered(funding)) ||
+    (funding &&
+      refusedInChat(funding, channels, policy?.automaticChannels !== false))
   )
     return undefined;
   const blocker = funding
     ? funding.channelBlocker
     : SESSION_CODES.STATUS_UNKNOWN;
   if (blocker) return channelBlockerMessage(blocker);
-  const available = policy ? autoFundingAvailable(policy, [funding]) : null;
+  const available = policy
+    ? autoFundingAvailable(policy, [funding && fundedByIdle(funding)])
+    : null;
   if (
     available === true ||
     (available === false && !knownShortRenewal([funding]))
@@ -307,15 +334,6 @@ function poolCommittedOf(value: unknown) {
 }
 export function parseBuyerFunding(value: unknown): BuyerFunding | null {
   try {
-    const optional = [
-      'channelId',
-      'channelBlocker',
-      'poolLimited',
-      'poolRefusal',
-      'poolCommittedAtomic',
-      'renewalDepositAtomic',
-      'solLamports',
-    ];
     const present = (key: string) =>
       value !== null && typeof value === 'object' && Object.hasOwn(value, key);
     const row = controlObject(value, [
@@ -324,7 +342,7 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
       'balanceAtomic',
       'faucetAvailable',
       'channelRemainingAtomic',
-      ...optional.filter(present),
+      ...OPTIONAL_FUNDING_FIELDS.filter(present),
       ...(present('lastBalanceAtomic')
         ? ['lastBalanceAtomic', 'lastBalanceAt']
         : []),
@@ -368,10 +386,15 @@ export function parseBuyerFunding(value: unknown): BuyerFunding | null {
           poolCommittedAtomic: poolCommittedOf(row.poolCommittedAtomic),
         }),
       }),
+      ...(row.idleAtomic !== undefined && {
+        idleAtomic: controlAtomic(row.idleAtomic),
+      }),
       ...(row.solLamports !== undefined && {
         solLamports:
           row.solLamports === null ? null : controlAtomic(row.solLamports),
       }),
+      ...(row.welcome === true &&
+        row.network === MAINNET && { welcome: true as const }),
       faucetAvailable: row.faucetAvailable,
       payer: controlAddress(row.payer),
       balanceAtomic:

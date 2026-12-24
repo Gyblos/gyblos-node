@@ -6,8 +6,12 @@ import { AssistantHeading, AssistantProgress } from './ChatMessageParts';
 import { ChatUserMessage } from './ChatUserMessage';
 import { BUTTON_VARIANT, MODELS } from './constants';
 import { FormField, FormInput } from './Form';
+import { LogoArt } from './LogoArt';
 import { chatModelFamily } from './model-mark';
+import { ModelMark } from './ModelMark';
 import { PaymentMethodSelector } from './PaymentMethodSelector';
+import { TONE } from './status-tone';
+import { Tag } from './Tag';
 import { Badge, Button } from './UI';
 
 export function DesignSystem() {
@@ -55,6 +59,7 @@ export function DesignSystem() {
           onChange={setSelected}
         />
       </section>
+      <ModelExamples />
       <section className="ui-section" aria-label="Conversation">
         <h3 className="ui-subheading">Conversation</h3>
         <div className="chat-transcript">
@@ -76,5 +81,24 @@ export function DesignSystem() {
         These examples do not change your payment method or start a session.
       </p>
     </div>
+  );
+}
+
+function ModelExamples() {
+  return (
+    <section className="ui-section" aria-label="Models and states">
+      <h3 className="ui-subheading">Models and states</h3>
+      <div className="ui-inline-actions">
+        <ModelMark family={chatModelFamily(MODELS[0])} name={MODELS[0].name} />
+        <span>{MODELS[0].name}</span>
+        <Tag tone={TONE.SUCCESS} dot>
+          Open
+        </Tag>
+        <Tag tone={TONE.WARNING} dot>
+          Closing
+        </Tag>
+      </div>
+      <LogoArt family="qwen" />
+    </section>
   );
 }

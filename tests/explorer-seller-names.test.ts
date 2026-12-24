@@ -76,9 +76,12 @@ void test('sellerDisplayName drops control characters and keeps safe names', () 
   assert.equal(sellerDisplayName(''), null);
 });
 
-void test('the not-online table renders only filtered seller names', () => {
+void test('the sellers lists render only filtered seller names', () => {
   const source = readFileSync(
-    resolve(import.meta.dirname, '../apps/explorer/components/not-online.tsx'),
+    resolve(
+      import.meta.dirname,
+      '../apps/explorer/components/seller-lists.tsx',
+    ),
     'utf8',
   );
   assert.match(source, /sellerDisplayName\(node\.name\)/);

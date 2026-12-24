@@ -65,6 +65,16 @@ export const SELLER_SELECTION_CODES = {
 export type SellerSelectionCode =
   (typeof SELLER_SELECTION_CODES)[keyof typeof SELLER_SELECTION_CODES];
 
+export const PINNED_REJECTIONS = {
+  PRICE: 'price',
+  MAXIMUM: 'maximum',
+  MODEL: 'model',
+  UNKNOWN: 'unknown',
+  OFFLINE: 'offline',
+} as const;
+export type PinnedRejection =
+  (typeof PINNED_REJECTIONS)[keyof typeof PINNED_REJECTIONS];
+
 export const PINNED_PRICE_MARGIN_PERCENT = 5 as const;
 
 export const PRICE_GUARD_VERDICTS = {
@@ -124,13 +134,6 @@ export const FREE_EXECUTION_ADMISSION = {
   utcDayMs: 86_400_000,
   maxReplayEntries: 4096,
   maxBuyers: 1024,
-  maxConcurrent: 1,
-} as const;
-
-// Paid requests: one generation at a time, like free, and request ids remembered until their quote
-// expires. A paid buyer is never capped per day: each request is paid for.
-export const PAID_EXECUTION_ADMISSION = {
-  maxReplayEntries: 4096,
   maxConcurrent: 1,
 } as const;
 
@@ -260,3 +263,15 @@ export const BUYER_ROUTING_CODES = {
 } as const;
 export type BuyerRoutingCode =
   (typeof BUYER_ROUTING_CODES)[keyof typeof BUYER_ROUTING_CODES];
+
+export const CHANNEL_ACTIONS = {
+  HOLD: 'hold',
+  PROBE: 'probe-opening',
+  RELEASE: 'release-unsent',
+  CREDIT: 'credit-settlement',
+  OBSERVE: 'observe-settlement',
+  RECOVER: 'recover-expired',
+} as const;
+
+export type ChannelAction =
+  (typeof CHANNEL_ACTIONS)[keyof typeof CHANNEL_ACTIONS];

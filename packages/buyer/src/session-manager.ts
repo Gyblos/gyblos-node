@@ -6,10 +6,7 @@ import {
   recordChannelModel,
   withChannelUsage,
 } from '@gyblos/node/buyer-channel-usage';
-import {
-  type BuyerSessionOptions,
-  type createBuyerSessionManager,
-} from '@gyblos/node/buyer-session';
+import type { BuyerSessionOptions } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import { poolDepositLimit } from '@gyblos/node/session-policy';
@@ -21,7 +18,6 @@ import {
 } from '@gyblos/payments-upto/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import { batchFail } from '@gyblos/protocol/batch-channel';
-import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES, buyerKeyFail } from '@gyblos/protocol/buyer-api-keys';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
@@ -30,34 +26,42 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { reserveApiKey } from './api-key-execution';
+import type { KeyReviewState } from './api-key-follow-up';
+import { channelChecksAt } from './channel-checks';
 import {
   poolChannelSeller,
   replacementConfirmedFor,
   sellerReplacementAuthorized,
 } from './channel-eligibility';
+import type { InspectBuyerChannel } from './channel-eligibility-http';
+import {
+  poolOpeningProbe,
+  reconciledEligibility,
+  type ChannelReview,
+} from './channel-reconcile-eligibility';
 import {
   credentialGateFor,
   openingReconcilerFor,
-  reconciledEligibility,
   type CheckHeld,
   type ReleaseHeld,
   type ReleaseOpening,
-} from './channel-observer';
+} from './channel-reconcile-observer';
 import { desktopPermissions, selectionConfirmed } from './desktop-permissions';
 import {
-  permitsWinner,
+  admitsWinner,
   relayAllowed,
   selectWinner,
   sellerAddress,
 } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
-import { dispatchWrite, type ChatRequestDispatch } from './model-routes';
+import { dispatchWrite } from './model-routes';
+import { selectionPorts, type TurnPorts } from './paid-stop';
 import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation, retiredConfirmation } from './pinned-selection';
 import { channelRefusal, requotedChannel } from './requoted-channel';
 import { restoredSellerAddress } from './seller-address';
-import { keyProof } from './session-key-proof';
+import { keyCharges } from './session-key-proof';
 import {
   createSessionPreflight,
   pickMaximumAtomic,
@@ -78,22 +82,21 @@ type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
   permission?: BuyerApiKeyOperation;
   replacementConfirmed?: boolean;
   progress?: () => void;
-  dispatch?: ChatRequestDispatch;
-};
+} & TurnPorts;
 
-export interface SessionState extends retiring.RetirementState {
+export interface SessionState extends retiring.RetirementState, KeyReviewState {
   activeRequest?: (id: string, seller: string) => boolean;
   releaseOpening?: ReleaseOpening;
   releaseHeldOpening?: ReleaseHeld;
   checkHeldOpening?: CheckHeld;
+  closedReview?: ChannelReview;
   unsentOpenings?: UnsentOpeningFlights;
-  keysBlocked?: () => Promise<boolean>;
   openingIntent?: AsyncLocalStorage<string | undefined>;
   selections: Map<string, SelectionEntry>;
   sending: Map<string, () => void>;
   meter?: ChatTokenizer;
 }
-function trustedQuote(
+export function trustedQuote(
   context: Context,
   state: SessionState,
 ): BuyerSession['verify'] {
@@ -109,10 +112,11 @@ function trustedQuote(
       !selected ||
       canonicalJson(selected.quote) !== canonicalJson(quote) ||
       !seller ||
-      !(await permitsWinner(prepared, selected, Date.now())) ||
       !(await verifyBuyerIdentity(prepared.identity, seller, signal))
     )
       return sessionFail(SESSION_CODES.UNVERIFIED);
+    if (!(await admitsWinner(prepared, selected, Date.now())))
+      return batchFail(PAID_EXECUTION_CODES.EXPIRED);
     signal.throwIfAborted();
   };
 }
@@ -175,35 +179,25 @@ function sessionDestination(
 function inspectPool() {
   return inspectBatchPool(batchPoolPathsIn(process.env));
 }
-async function previousSeller(
-  policy: NonNullable<Context['prepared']['config']['session']>,
-  now: () => number,
-) {
+async function previousSeller(now: () => number) {
   const usable = (await inspectPool()).flatMap((row) => {
     const stored = row.stored;
     if (!stored || now() >= row.terms.expiresAt) return [];
-    const partial =
-      !!policy.renewalBudgetAtomic && stored.settledPartial === true;
-    return partial || !batchSessionTerminal(stored)
-      ? [{ nodeId: row.terms.sellerNodeId, partial, at: row.terms.expiresAt }]
-      : [];
+    return batchSessionTerminal(stored)
+      ? []
+      : [{ nodeId: row.terms.sellerNodeId, at: row.terms.expiresAt }];
   });
-  const latest = usable.sort((first, second) => second.at - first.at)[0];
-  return latest && { nodeId: latest.nodeId, partial: latest.partial };
+  return usable.sort((first, second) => second.at - first.at)[0]?.nodeId;
 }
 function pickerChannel(
   context: Context,
   options: BuyerStartupOptions,
   state: SessionState,
-) {
+  manager: ReturnType<typeof createBuyerSessionPool>,
+): InspectBuyerChannel {
   const config = context.prepared.config;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
-  const reconcile = openingReconcilerFor(state, {
-    rpcUrl: context.role.rpcUrl,
-    diagnostics: context.diagnostics,
-    retired: () => retiring.retiredSellers(state),
-  });
-  return async (choice: BuyerSellerChoice, signal: AbortSignal) => {
+  return async (choice, signal, picker) => {
     if (context.role.role !== P2P_ROLES.BUYER)
       return sessionFail(SESSION_CODES.BINDING);
     const known = config.sellers.find(
@@ -221,6 +215,7 @@ function pickerChannel(
       process.env,
       {
         ...choice,
+        picker,
         payer: context.role.buyer,
         network: config.request.network,
         mint: config.request.asset,
@@ -232,7 +227,7 @@ function pickerChannel(
       options.channelClock ?? Date.now,
       observe,
       signal,
-      reconcile,
+      manager,
       credentialGateFor(state),
     );
   };
@@ -241,14 +236,10 @@ function checkSelectedChannel(
   context: Context,
   options: BuyerStartupOptions,
   state: SessionState,
+  reconcile: ReturnType<typeof openingReconcilerFor>,
 ) {
   const { config } = context.prepared;
   const observe = retiring.observe(state, options, context.role.rpcUrl);
-  const reconcile = openingReconcilerFor(state, {
-    rpcUrl: context.role.rpcUrl,
-    diagnostics: context.diagnostics,
-    retired: () => retiring.retiredSellers(state),
-  });
   return async (
     quote: SignedOfferV2,
     signal: AbortSignal,
@@ -288,6 +279,7 @@ function checkSelectedChannel(
       ]),
       reconcile,
       credentialGateFor(state),
+      state.closedReview,
     );
     const eligible = requoted ? requotedChannel(result) : result;
     if (eligible.blocker === BUYER_KEY_CODES.REVIEW)
@@ -318,6 +310,13 @@ function sessionTransport(state: SessionState, relayOnly: boolean): Transport {
   };
 }
 export { desktopPermissions, selectionConfirmed, sessionTransport };
+function openingChecks(context: Context, state: SessionState) {
+  return openingReconcilerFor(state, {
+    rpcUrl: context.role.rpcUrl,
+    diagnostics: context.diagnostics,
+    retired: () => retiring.retiredSellers(state),
+  });
+}
 export function makeManager(
   context: Context,
   options: BuyerStartupOptions,
@@ -325,14 +324,14 @@ export function makeManager(
   state: SessionState,
 ) {
   const { prepared, role, endpoint, relayOnly } = context;
-  const checkChannel = checkSelectedChannel(context, options, state);
+  const reconcile = openingChecks(context, state);
+  const checkChannel = checkSelectedChannel(context, options, state, reconcile);
+  const checks = channelChecksAt(context.role.rpcUrl, options.rpcFetch);
   const chains = sessionChains(options);
-  const common: Parameters<
-    typeof createBuyerSessionManager<ReturnType<typeof sellerAddress>>
-  >[0] = {
+  const common: BuyerSession = {
     policy,
     diagnostics: context.diagnostics,
-    unsentRelease: (id) => state.selections.get(id)?.permission?.releaseUnsent,
+    ...selectionPorts(state),
     onOpeningProgress: options.onOpeningProgress,
     ...desktopPermissions(state, prepared.config.discovery?.paidAuto === true),
     openingSupportsBlocks: options.pool === undefined ? true : undefined,
@@ -345,10 +344,10 @@ export function makeManager(
     transport: sessionTransport(state, relayOnly),
     unresolved: async () => false,
     ...retiring.channels(state, checkChannel),
+    channelCurrent: checks.channelCurrent,
     ...retiring.undeliveredPort(state),
     ...retiring.overbilledPort(state),
     authorizeRequest: sessionAuthorization(state),
-    credentialId: (id) => state.selections.get(id)?.permission?.keyId,
     verify: trustedQuote(context, state),
     receipt: sessionReceipts(context, state),
   };
@@ -356,7 +355,8 @@ export function makeManager(
     createBuyerSessionPool({
       ...common,
       inspect: inspectPool,
-      pool: () => chains.pool(role, poolDepositLimit(policy)),
+      ...poolOpeningProbe(reconcile, credentialGateFor(state)),
+      pool: () => checks.proving(chains.pool(role, poolDepositLimit(policy))),
       retiredTotals: () => retiredLegacyTotal(batchPoolPathsIn(process.env)),
       withdrawExpired: chains.withdraw(role),
     }),
@@ -375,22 +375,21 @@ export function makeManager(
   return {
     ...manager,
     checkChannel: retiring.check(state, checkChannel),
-    inspectChannel: pickerChannel(context, options, state),
+    ...checks.managed(manager),
+    inspectChannel: pickerChannel(context, options, state, manager),
     pinned: pinnedConfirmation(context, options, state),
     retired: retiredConfirmation(context, options, state),
-    confirmKeyCharge: keyProof(
+    ...keyCharges(
       context,
       options,
-      policy.renewalBudgetAtomic && 'reconcile' in manager
-        ? manager.reconcile
-        : undefined,
+      !!policy.renewalBudgetAtomic && 'reconcile' in manager,
       manager.reconcile,
     ),
-    previousSeller: () => previousSeller(policy, Date.now),
+    previousSeller: () => previousSeller(Date.now),
     questionFor: questionBoundFor(loadMeter),
-    preparePaidChat: () => loadMeter().then(() => undefined),
-    prepareChoice: (expiresAt: number, signal: AbortSignal) =>
-      prepareChosenMeter(expiresAt, loadMeter, signal),
+    preparePaidChat: async () => void (state.meter = await loadMeter()),
+    prepareChoice: (signal: AbortSignal) =>
+      prepareChosenMeter(loadMeter, signal),
     async preflight(...args: Parameters<typeof check>) {
       // A declared quote loads no meter; keep the one a recounted quote loaded.
       const meter = await check(...args);

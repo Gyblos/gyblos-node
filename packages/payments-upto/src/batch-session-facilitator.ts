@@ -1,6 +1,6 @@
 // Composes the pinned batch SDK with durable pending operations and a reconstructed receiver binding.
 // No rent-cleanup worker or network process starts here; the host supplies its chain signer.
-import type { FacilitatorSvmSigner } from '@x402/svm';
+import { isBatchPayload, type FacilitatorSvmSigner } from '@x402/svm';
 import {
   BatchSvmScheme,
   InMemoryBatchChannelStorage,
@@ -20,6 +20,7 @@ import type { BatchSellerOptions } from './batch-session-types';
 export function batchFacilitatorFor(
   signer: FacilitatorSvmSigner,
   terms: PaymentSessionTerms,
+  verifier = signer,
 ): BatchSellerOptions['facilitator'] {
   return async (pending, channel) => {
     const requirements = await requirementsFor(terms);
@@ -36,17 +37,29 @@ export function batchFacilitatorFor(
         callerIdentity: '',
         splits: paymentSplits(terms),
       });
-    return new BatchSvmScheme(signer, {
-      ...PAYMENT_TRANSACTION_LIMITS,
-      pendingSettlementStore: pending,
-      channelStorage,
-      maxIdleSecs: 0,
-      allowZeroChargeVoucher: true,
-      computeUnitPriceMicroLamports:
-        PAYMENT_TRANSACTION_PRICING.computeUnitPriceMicroLamports,
-      facilitatorTransactionVersion:
-        PAYMENT_TRANSACTION_PRICING.transactionVersion,
-      transactionVersions: [PAYMENT_TRANSACTION_PRICING.transactionVersion],
-    });
+    const scheme = (chain: FacilitatorSvmSigner) =>
+      new BatchSvmScheme(chain, {
+        ...PAYMENT_TRANSACTION_LIMITS,
+        pendingSettlementStore: pending,
+        channelStorage,
+        maxIdleSecs: 0,
+        allowZeroChargeVoucher: true,
+        computeUnitPriceMicroLamports:
+          PAYMENT_TRANSACTION_PRICING.computeUnitPriceMicroLamports,
+        facilitatorTransactionVersion:
+          PAYMENT_TRANSACTION_PRICING.transactionVersion,
+        transactionVersions: [PAYMENT_TRANSACTION_PRICING.transactionVersion],
+      });
+    const settling = scheme(signer);
+    if (verifier === signer) return settling;
+    const verifying = scheme(verifier);
+    return {
+      verify: (payload, requirements) =>
+        verifying.verify(payload, requirements),
+      settle: (payload, requirements) =>
+        isBatchPayload(payload.payload) && payload.payload.type === 'deposit'
+          ? verifying.settle(payload, requirements)
+          : settling.settle(payload, requirements),
+    };
   };
 }

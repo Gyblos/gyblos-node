@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { observeControlReadiness } from '@gyblos/node/control-readiness';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { BATCH_STREAM } from '@gyblos/protocol/batch-stream';
 import {
+  ENGINE_ERROR_CODES,
   FREE_CHAT_ROLES,
   FREE_EXECUTION_CODES,
 } from '@gyblos/protocol/constants';
@@ -17,6 +19,86 @@ import { serveFreeExecutionStream } from '@gyblos/transport-iroh/free-server';
 
 import { batchDeferred } from './support/batch-deferred';
 import { batchStreamFixture } from './support/batch-stream-fixture';
+import { streamResult } from './support/free-stream-seller';
+
+void test('aborted generations drain without admitting more work or accepting late results', async () => {
+  const first = batchDeferred<void>();
+  const second = batchDeferred<void>();
+  let calls = 0;
+  const observed = observeControlReadiness(
+    {
+      describe: async () => assert.fail(),
+      capabilities: () => assert.fail(),
+      async generate() {
+        calls++;
+        if (calls === 1) await first.promise;
+        else if (calls === 2) await second.promise;
+        return streamResult();
+      },
+    },
+    100,
+    () => 1,
+  );
+  const a = new AbortController();
+  const b = new AbortController();
+  a.signal.addEventListener('abort', (event) =>
+    event.stopImmediatePropagation(),
+  );
+  const input = { prompt: 'synthetic', maxTokens: 1 };
+  const runningA = observed.engine.generate({ ...input, signal: a.signal });
+  const runningB = observed.engine.generate({ ...input, signal: b.signal });
+  assert.equal(calls, 2);
+  a.abort();
+  assert.equal(observed.readiness().busy, true);
+  b.abort();
+  assert.equal(observed.readiness().busy, false);
+  for (let index = 0; index < 3; index++)
+    await assert.rejects(observed.engine.generate(input), {
+      code: ENGINE_ERROR_CODES.UNAVAILABLE,
+    });
+  assert.equal(calls, 2);
+  first.resolve();
+  await assert.rejects(runningA, (error) => error === a.signal.reason);
+  assert.equal(observed.readiness().validUntil, 0);
+  second.resolve();
+  await assert.rejects(runningB, (error) => error === b.signal.reason);
+  assert.equal(observed.readiness().validUntil, 100);
+  await observed.engine.generate(input);
+  assert.equal(calls, 3);
+  await observed.stop();
+});
+
+void test('records are refreshed as soon as an answer ends, without waiting a tick or checking the engine', async () => {
+  const model = { name: 'synthetic', contextTokens: 100 };
+  const observed = observeControlReadiness(
+    {
+      describe: async () => model,
+      capabilities: () => assert.fail(),
+      generate: async () => streamResult(),
+    },
+    100,
+    () => 1,
+    {
+      model,
+      tickMs: 60_000,
+      renewBeforeMs: 1,
+      check: async () => assert.fail(),
+    },
+  );
+  const refreshed = batchDeferred<void>();
+  let updates = 0;
+  observed.start(async () => {
+    updates++;
+    refreshed.resolve();
+  });
+  try {
+    await observed.engine.generate({ prompt: 'synthetic', maxTokens: 1 });
+    await Promise.race([refreshed.promise, delay(1000)]);
+    assert.equal(updates, 1);
+  } finally {
+    await observed.stop();
+  }
+});
 
 async function frame(free: boolean, blocks: boolean) {
   if (free) {

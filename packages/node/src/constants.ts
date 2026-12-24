@@ -27,6 +27,9 @@ export const NODE_ERROR_CODES = {
   TOKENIZER_DOWNLOAD_FAILED: 'TOKENIZER_DOWNLOAD_FAILED',
   TOKENIZER_DOWNLOAD_TOO_LARGE: 'TOKENIZER_DOWNLOAD_TOO_LARGE',
   INVALID_ROLE_CONFIGURATION: 'INVALID_ROLE_CONFIGURATION',
+  SELLER_ROLE_MISSING: 'SELLER_ROLE_MISSING',
+  SELLER_ROLE_NOT_SELLER: 'SELLER_ROLE_NOT_SELLER',
+  ROLE_KEYS_MISSING: 'ROLE_KEYS_MISSING',
   INVALID_OFFER_TRUST: 'INVALID_OFFER_TRUST',
   INVALID_SIGNED_OFFER: 'INVALID_SIGNED_OFFER',
   LEGACY_LOCAL_LAYOUT: 'LEGACY_LOCAL_LAYOUT',
@@ -66,6 +69,8 @@ export const NODE_ERROR_CODES = {
   SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE: 'SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE',
   // The Iroh endpoint did not come online (no relay within 30 s): a refused relay token or no network.
   SELLER_RELAY_OFFLINE: 'SELLER_RELAY_OFFLINE',
+  SELLER_MEMORY_HEADROOM: 'SELLER_MEMORY_HEADROOM',
+  SELLER_ENGINE_WARMUP_FAILED: 'SELLER_ENGINE_WARMUP_FAILED',
   // The buyer role's RPC does not serve devnet, so paid buying refuses to start.
   BUYER_PAYMENT_NETWORK_MISMATCH: 'BUYER_PAYMENT_NETWORK_MISMATCH',
   // The buyer wallet key is missing, unreadable or not the one role.json names.
@@ -84,6 +89,7 @@ export const DOCTOR_CHECKS = {
   SEQUENCE: 'sequence',
   TOKENIZER: 'tokenizer',
   ENGINE: 'engine',
+  CAPACITY: 'capacity',
   RELAYS: 'relays',
   // Only for a seller with paid offers.
   PAYMENTS: 'payments',
@@ -116,6 +122,7 @@ export const DOCTOR_CODES = {
   NOT_NEEDED: 'NOT_NEEDED',
   // A remote engine is called only with --online.
   REMOTE_ENGINE_NOT_CHECKED: 'REMOTE_ENGINE_NOT_CHECKED',
+  ENGINE_LIMIT_LOWER: 'ENGINE_LIMIT_LOWER',
   // This clock differs from the discovery index's by more than DOCTOR_CLOCK.warnMs.
   CLOCK_SKEWED: 'CLOCK_SKEWED',
   // The discovery index did not answer with its time, or answered too slowly to measure it.
@@ -183,6 +190,7 @@ export const NODE_CONFIG_FILENAME = 'config.toml';
 // The `status` values the seller daemon writes to its status.json; `gyblos seller status` reads them.
 export const SELLER_DAEMON_STATES = {
   STARTING: 'starting',
+  WAITING: 'waiting',
   READY: 'ready',
   // Startup threw; status.json keeps the phase and, for a NodeError, its static code.
   FAILED: 'failed',
@@ -203,6 +211,25 @@ export const DOCKER_HOST_ALIAS = 'host.docker.internal';
 export const FREE_METERING = {
   declaredTemplateTokens: 64,
   declaredMaxTokenBytes: 32,
+} as const;
+
+export const STOPPED_ENGINE_GRACE_MS = 250;
+
+export const BUYER_STOP = {
+  noticeMs: 1000,
+  retryMs: 50,
+  settleMs: 5000,
+} as const;
+
+export const DECLARED_LEARNING = {
+  unitsPerToken: 5,
+  minUnitsPerToken: 2,
+  maxUnitsPerToken: 5.5,
+  minSampleUnits: 200,
+  memoryUnits: 200_000,
+  maxBuyers: 64,
+  lastAsciiCode: 0x7f,
+  firstWideCode: 0x2e80,
 } as const;
 
 export const DECLARED_OVERBILL = {
@@ -232,15 +259,18 @@ export const NODE_CONFIG_LIMITS = {
   tokenRunCharacters: 16,
 } as const;
 
-// Hard ceilings for config.toml [limits], so a typo cannot let one seller exhaust its machine. Every
-// value must be at least 1; omitted keys keep TRANSPORT_LIMITS and FREE_EXECUTION_ADMISSION.
 export const SELLER_LIMIT_CEILINGS = {
+  maxConcurrentRequests: BATCH_SESSION_DEFAULTS.maxSessions,
   maxConnections: 64,
   requestsPerMinute: 120,
   globalRequestsPerMinute: 1024,
   maxFreeBuyersPerDay: 65_536,
   maxSessions: BATCH_SESSION_DEFAULTS.maxSessions,
 } as const;
+
+export const POOL_CONNECTIONS_PER_SLOT = 4;
+export const MIN_CONNECTIONS_PER_SLOT = 3;
+export const OPERATIONS_PER_SLOT = 2;
 
 // config.toml prices are USDC per million tokens; protocol v2 will charge atomic units (10^-6 USDC) per
 // million tokens, so the conversion is exact.
@@ -344,6 +374,7 @@ export const NODE_CONFIG_FLAGS = {
 export const BUYER_IDENTITY = {
   freshLookupMs: 300_000,
   maxFreshLookupMs: 3_600_000,
+  refreshLeadMs: 60_000,
 } as const;
 
 // Durable identity floors are never evicted; full stores fail closed.
@@ -419,7 +450,13 @@ export const GENESIS_READ_MS = 10000;
 // Buyer orchestration values shared by every host, with no process or network actions.
 export const BUYER_PAYMENT_REVIEW = {
   offsetsMs: [0, 2000, 6000],
+  acceptedMs: 500,
+  busySellerMs: 1000,
   deadlineMs: 10000,
+  followUpMs: 15000,
+  followUpReadFailures: 3,
+  followUpFastForMs: 300000,
+  followUpMaxMs: 300000,
   concurrency: 4,
 } as const;
 export const BUYER_PAID_TIMEOUTS = {
@@ -441,6 +478,7 @@ export const PAID_BUYER_CODES = {
   PAYER_LOCKED: 'PAID_BUYER_PAYER_LOCKED',
   INSUFFICIENT_WALLET_BALANCE: 'INSUFFICIENT_WALLET_BALANCE',
   BALANCE_FREEING: 'PAID_BUYER_BALANCE_FREEING',
+  SELLER_PAUSED: 'PAID_BUYER_SELLER_PAUSED',
 } as const;
 export type PaidBuyerCode =
   (typeof PAID_BUYER_CODES)[keyof typeof PAID_BUYER_CODES];
@@ -478,6 +516,13 @@ export const BUYER_CHANNEL_DIAGNOSTICS = {
   code: 'INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED',
 } as const;
 
+export const BUYER_APPROVAL_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'approve-answer',
+  phase: 'send',
+  code: 'ANSWER_APPROVAL_PENDING',
+} as const;
+
 export const BUYER_SELLER_PROOF_DIAGNOSTICS = {
   component: 'buyer-channel',
   operation: 'seller-proof',
@@ -512,6 +557,13 @@ export const BUYER_IDLE_DEPOSIT_DIAGNOSTICS = {
     CLOSE_FAILED: 'IDLE_DEPOSIT_CLOSE_FAILED',
     CLOSE_UNSETTLED: 'IDLE_DEPOSIT_CLOSE_UNSETTLED',
   },
+} as const;
+
+export const BUYER_PREVIOUS_CLOSE_DIAGNOSTICS = {
+  component: BUYER_IDLE_DEPOSIT_DIAGNOSTICS.component,
+  operation: 'finish-previous-close',
+  phases: BUYER_IDLE_DEPOSIT_DIAGNOSTICS.phases,
+  codes: { UNFINISHED: 'PREVIOUS_CLOSE_UNFINISHED' },
 } as const;
 
 export const BUYER_CHANNEL_STATES = {
@@ -636,7 +688,9 @@ export const SELLER_CHANNEL_DIAGNOSTICS = {
   // A failed opening could not release its never-funded channel, so the buyer stays blocked.
   releaseFailedCode: 'SELLER_OPENING_RELEASE_FAILED',
   unbilledReleaseFailedCode: 'SELLER_UNBILLED_RELEASE_FAILED',
+  chainStaleCode: 'SELLER_CHAIN_STALE',
 } as const;
+export const SELLER_ENGINE_FAILURE = Symbol.for('gyblos.seller.engineFailure');
 export const SELLER_UNBILLED_RELEASE_FAILED = Symbol.for(
   'gyblos.seller.unbilledReleaseFailed',
 );

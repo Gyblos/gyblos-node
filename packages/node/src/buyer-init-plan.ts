@@ -83,7 +83,15 @@ export function validateBuyerInitField(
         controlInteger(Number(text), 1, FREE_OUTPUT_TOKENS.max);
         return text;
       }
-      case BUYER_INIT_FIELDS.MAX_USDC:
+      case BUYER_INIT_FIELDS.MAX_USDC: {
+        const text = controlText(value, BUYER_INIT_LIMITS.inputCharacters);
+        if (
+          BigInt(atomic(text)) >
+          BigInt(BUYER_SESSION_DEFAULT_POLICY.depositAtomic)
+        )
+          throw new BuyerInitError(BUYER_INIT_CODES.INVALID);
+        return text;
+      }
       case BUYER_INIT_FIELDS.INPUT_PRICE:
       case BUYER_INIT_FIELDS.OUTPUT_PRICE: {
         const text = controlText(value, BUYER_INIT_LIMITS.inputCharacters);
@@ -114,7 +122,7 @@ export function buyerInitDefaults(
   return {
     modelId: MODEL_IDS.QWEN3_0_6B,
     variant: '',
-    quantization: MODEL.quantization,
+    quantization: buyerInitQuantization(MODEL_IDS.QWEN3_0_6B),
     maxTokens: String(FREE_OUTPUT_TOKENS.default),
     maxUsdc: '0',
     inputUsdcPerMtok: '0',
@@ -125,6 +133,17 @@ export function buyerInitDefaults(
     discoveryUrl: solanaChain(network).discoveryUrl,
     rpcUrl: solanaChain(network).rpcUrl,
   };
+}
+const buyerInitQuantization = (modelId: string) =>
+  modelId === MODEL_IDS.QWEN3_0_6B ? MODEL.quantization : '';
+export function answerBuyerInitField(
+  answers: BuyerInitAnswers,
+  key: BuyerInitField,
+  value: string,
+) {
+  answers[key] = value;
+  if (key === BUYER_INIT_FIELDS.MODEL_ID)
+    answers.quantization = buyerInitQuantization(value);
 }
 function safeUrl(value: unknown) {
   const text = controlText(value, BUYER_INIT_LIMITS.inputCharacters);

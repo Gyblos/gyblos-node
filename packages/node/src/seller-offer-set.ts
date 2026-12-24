@@ -1,10 +1,3 @@
-// The seller's warmed offers and which of them its catalog lists: exactly those whose own readiness is
-// observed and valid now. An offer that renews or fails leaves the listing and returns only with a new
-// valid observation, so a signed catalog never names an offer that is not ready. The catalog's readiness
-// is busy only when every listed offer is busy (or, with none listed, when one is checking), valid until
-// the earliest listed validity, and its generation moves only when membership or an observation
-// changes, so one offer's generation activity never makes the catalog stale. With one offer it equals
-// that offer's readiness in everything but the generation number.
 import {
   sameSelection,
   type QuoteReadiness,
@@ -12,11 +5,12 @@ import {
 import type { Engine } from '@gyblos/protocol/engine';
 
 import type { ControlOffer, ControlOffers } from './control-offers';
+import type { GenerationHold } from './control-readiness';
+import type { DeclaredEstimate } from './declared-estimate';
 import type { FreeMeter } from './free-meter';
 import type { SellerCatalogOffer } from './seller-offer';
 
 export interface SellerOfferObservation {
-  // Background renewal; onAvailable runs after a check leaves the offer valid and idle.
   start(onAvailable?: () => Promise<unknown>): void;
   stop(): Promise<void>;
 }
@@ -28,7 +22,9 @@ export interface LiveSellerOffer extends ControlOffer {
   // The readiness-tracking engine: generation marks this offer busy.
   engine: Engine;
   meter: FreeMeter;
+  estimate?: DeclaredEstimate;
   observation: SellerOfferObservation;
+  reserve: () => GenerationHold | undefined;
 }
 
 const valid = (state: QuoteReadiness, now: number) =>
@@ -72,9 +68,7 @@ export class SellerOfferSet implements ControlOffers {
     const considered = members.length ? members : states;
     return {
       generation: this.generation,
-      busy: members.length
-        ? members.every(({ state }) => state.busy)
-        : states.some(({ state }) => state.busy),
+      busy: !members.length && states.some(({ state }) => state.busy),
       observedAt: Math.max(
         0,
         ...considered.map(({ state }) => state.observedAt),

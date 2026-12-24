@@ -14,9 +14,11 @@ import type {
 } from '@gyblos/protocol/control-types';
 
 import {
+  PINNED_REJECTIONS,
   SELLER_BADGE_ORDER,
   SELLER_SELECTION_CODES,
   SELLER_SELECTION_POLICY,
+  type PinnedRejection,
   type SellerSelectionCode,
   type SellerSelectionPolicy,
 } from './constants';
@@ -127,6 +129,24 @@ export function listingFitsBudget(
         { inputAtomicPerMtok, outputAtomicPerMtok },
       )
   );
+}
+export function pinnedRejection(
+  request: SellerRequest,
+  seller: KnownSeller,
+  now: number,
+): PinnedRejection | undefined {
+  if (!passesSellerFilters(seller, request, now)) return undefined;
+  const { modelId } = request.selection;
+  if (!seller.catalog.models.some((item) => item.modelId === modelId))
+    return PINNED_REJECTIONS.MODEL;
+  const listing = findListing(seller.catalog, request.selection);
+  if (!listing || !passesListingFilters(listing, request)) return undefined;
+  const { pricing } = listing;
+  if (!listingFitsBudget(pricing, pricing, request.maxAtomic))
+    return PINNED_REJECTIONS.MAXIMUM;
+  return listingFitsBudget(pricing, request.priceCeilings, request.maxAtomic)
+    ? undefined
+    : PINNED_REJECTIONS.PRICE;
 }
 function findListing(catalog: PublicCatalogV2, selection: ModelSelection) {
   return catalog.models.find(

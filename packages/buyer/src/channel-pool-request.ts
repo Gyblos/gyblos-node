@@ -1,0 +1,39 @@
+import {
+  poolFundingPending,
+  type BatchPoolEntry,
+} from '@gyblos/payments-upto/batch-session';
+import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+
+export interface PoolRequestSelection {
+  nodeId: string;
+  requestId?: string;
+  activeRequest?(id: string, sellerNodeId: string): boolean;
+}
+export function opensHere(
+  row: BatchPoolEntry | undefined,
+  selection: PoolRequestSelection,
+) {
+  const stored = row?.stored;
+  return (
+    !!stored &&
+    row.terms.sellerNodeId === selection.nodeId &&
+    row.requestId !== null &&
+    row.requestId !== selection.requestId &&
+    !stored.pending &&
+    stored.snapshot.cumulativeAtomic === '0' &&
+    (stored.snapshot.state === SESSION_STATES.OPENING ||
+      stored.snapshot.state === SESSION_STATES.OPEN)
+  );
+}
+export function blocksPoolRequest(
+  row: BatchPoolEntry,
+  selection: PoolRequestSelection,
+) {
+  if (row.terms.sellerNodeId !== selection.nodeId || !poolFundingPending(row))
+    return false;
+  return (
+    !row.requestId ||
+    !selection.activeRequest?.(row.requestId, row.terms.sellerNodeId) ||
+    (row.requestId !== selection.requestId && !opensHere(row, selection))
+  );
+}

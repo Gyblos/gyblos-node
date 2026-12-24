@@ -31,6 +31,7 @@ node "$(dirname "$0")/semver-newer.ts" "$version" >/dev/null 2>&1 ||
   die 'releases run only in the release workflow: push the tag v<version> from main.'
 
 cd "$(git rev-parse --show-toplevel)"
+sh scripts/check-release-notes.sh "$version"
 revision=$(git rev-parse HEAD)
 short=$(git rev-parse --short=12 HEAD)
 # origin/main comes from the workflow's full-history checkout; no credentials are needed here.

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import type { OpeningProgress } from '@gyblos/node/batch-buyer';
 import { OPENING_PROGRESS_PHASES } from '@gyblos/node/constants';
 import {
@@ -15,6 +16,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { batchPrepareFixture } from './support/batch-prepare';
+import { FEE_PAYER_REFUSAL } from './support/cli-e2e-refusals';
 
 for (const status of Object.values(OPENING_STATUS)) {
   void test(`uncertain OPEN checks the original deposit: ${status}`, async (t) => {
@@ -56,6 +58,7 @@ for (const status of Object.values(OPENING_STATUS)) {
       assert.equal(f.offers.generations(), 0);
     }
     assert.ok(observations >= (status === OPENING_STATUS.UNKNOWN ? 2 : 1));
+    assert.equal(f.refusedOpenings(), 0);
   });
 }
 
@@ -263,12 +266,47 @@ void test('a remote refusal for the fee payer is final: the opening is neither r
     }
     return f.service.exchange(...args);
   });
+  const refusal: unknown = await f.buyer
+    .execute(await f.offers.quote(1), f.offers.input)
+    .catch((error: unknown) => error);
+  const view = classifyPaidError(refusal);
+  assert.equal(view?.code, SESSION_CODES.FEE_PAYER_RENT);
+  assert.equal(view.neverSent, true);
+  assert.equal(view.detail, FEE_PAYER_REFUSAL);
+  assert.equal(opens, 1);
+  assert.equal(polled, 0);
+  assert.equal(f.refusedOpenings(), 1);
+  assert.equal(f.offers.generations(), 0);
+});
+
+void test('after a remote fee payer refusal, the next question checks the deposit on chain before the buyer pays that seller', async (t) => {
+  const steps: string[] = [];
+  const f = await batchPrepareFixture(async () => {
+    steps.push('chain');
+    return OPENING_STATUS.ABSENT;
+  });
+  t.after(f.close);
+  let refuse = true;
+  f.intercept(async (...args) => {
+    const [request] = args;
+    if (request.method === BATCH_METHODS.OPEN) {
+      steps.push('open');
+      if (refuse)
+        throw new BatchChannelError(SESSION_CODES.FEE_PAYER_RENT, true);
+    }
+    return f.service.exchange(...args);
+  });
   await assert.rejects(
     f.buyer.execute(await f.offers.quote(1), f.offers.input),
     { code: SESSION_CODES.FEE_PAYER_RENT },
   );
-  assert.equal(opens, 1);
-  assert.equal(polled, 0);
+  assert.deepEqual(steps, ['open']);
+  refuse = false;
+  await assert.rejects(
+    f.buyer.execute(await f.offers.quote(2), f.offers.input),
+    { code: SESSION_CODES.OPENING_ABSENT },
+  );
+  assert.deepEqual(steps, ['open', 'chain']);
   assert.equal(f.offers.generations(), 0);
 });
 
@@ -297,3 +335,31 @@ void test('a deposit that is still unseen after three checks is awaited, not rep
   assert.equal(f.offers.generations(), 1);
   assert.deepEqual(f.rig.calls, ['deposit']);
 });
+
+for (const status of [OPENING_STATUS.PRESENT, OPENING_STATUS.ABSENT]) {
+  void test(`a closed refusal of an unproven opening still checks the deposit: ${status}`, async (t) => {
+    const f = await batchPrepareFixture(async () => status);
+    t.after(f.close);
+    let opens = 0;
+    f.intercept(async (...args) => {
+      const [request] = args;
+      if (request.method === BATCH_METHODS.OPEN && ++opens === 1) {
+        if (status === OPENING_STATUS.PRESENT)
+          await f.service.exchange(...args);
+        throw new BatchChannelError(SESSION_CODES.CLOSED);
+      }
+      return f.service.exchange(...args);
+    });
+    const run = f.buyer.execute(await f.offers.quote(1), f.offers.input);
+    if (status === OPENING_STATUS.PRESENT) {
+      assert.equal((await run).text, 'ok!');
+      assert.equal(opens, 2);
+      assert.equal(f.offers.generations(), 1);
+      assert.deepEqual(f.rig.calls, ['deposit']);
+    } else {
+      await assert.rejects(run, { code: SESSION_CODES.OPENING_ABSENT });
+      assert.equal(opens, 1);
+      assert.equal(f.offers.generations(), 0);
+    }
+  });
+}

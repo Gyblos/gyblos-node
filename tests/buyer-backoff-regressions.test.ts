@@ -6,8 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import type { Connection, Endpoint, EndpointAddr } from '@number0/iroh';
-
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import { createBuyerControlClient } from '@gyblos/buyer/control';
 import { selectWinner } from '@gyblos/buyer/free-selection';
@@ -20,14 +18,11 @@ import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import type { LocalSellerStats } from '@gyblos/buyer/selection-stats';
 import { SELLER_BADGES } from '@gyblos/core/constants';
 import { createSellerControlService } from '@gyblos/node/control';
-import { CONTROL_LIMITS, CONTROL_METHODS } from '@gyblos/protocol/constants';
-import {
-  ControlFrameReader,
-  encodeControlFrame,
-} from '@gyblos/protocol/control-framing';
+import { CONTROL_METHODS } from '@gyblos/protocol/constants';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import { controlFixture } from './support/control-fixture';
+import { memoryEndpoint } from './support/memory-endpoint';
 
 type SellerFailure = Parameters<
   NonNullable<VerifiedSelectionDependencies['onSellerFailure']>
@@ -221,59 +216,6 @@ void test('a failed snapshot keeps progressive cooldowns when another seller sup
     now = until + 1;
   }
 });
-
-// A minimal native-port double exercises selectWinner's actual control framing without binding sockets.
-function memoryEndpoint(source: Awaited<ReturnType<typeof controlFixture>>) {
-  source.context.endpoint = { relayUrl: null, directAddresses: [] };
-  const service = createSellerControlService({
-    context: source.context,
-    ownerSigner: source.ownerSigner,
-    nodeSigner: source.nodeSigner,
-  });
-  return {
-    id: () => ({ toString: () => source.request.params.buyerNodeId }),
-    connect: async (remote: EndpointAddr) => {
-      if (remote.id().toString() !== source.catalog.nodeId)
-        throw new Error('Synthetic unreachable seller');
-      return {
-        remoteId: () => remote.id(),
-        closeReason: () => null,
-        close: () => {},
-        openBi: async () => {
-          let response: Uint8Array = new Uint8Array();
-          let offset = 0;
-          return {
-            send: {
-              writeAll: async (bytes: number[]) => {
-                const reader = new ControlFrameReader(
-                  CONTROL_LIMITS.requestBytes,
-                );
-                reader.push(Uint8Array.from(bytes));
-                response = encodeControlFrame(
-                  await service.respond(
-                    reader.finish(),
-                    source.request.params.buyerNodeId,
-                    new AbortController().signal,
-                  ),
-                  CONTROL_LIMITS.responseBytes,
-                );
-              },
-              finish: async () => {},
-            },
-            recv: {
-              readExact: async (size: number) => {
-                const bytes = response.slice(offset, offset + size);
-                offset += size;
-                return [...bytes];
-              },
-              read: async () => [],
-            },
-          };
-        },
-      } as unknown as Connection;
-    },
-  } as unknown as Endpoint;
-}
 
 void test('a cancelled selection discards earlier backoff mutations along with its quote statistics', async (context) => {
   await isolatedHome(context);

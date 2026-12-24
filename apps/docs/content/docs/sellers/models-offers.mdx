@@ -45,6 +45,13 @@ free = { daily_token_cap = 100000, per_buyer_cap = 2000 }
 - The counters live in memory and reset when the seller restarts. Per-buyer limits are best effort: someone
   can create another buyer identity.
 
+Gyblos probes free offers to publish probe figures for sellers with little traffic
+([Data and privacy](/en/reference/data-and-privacy#probe)). Each probe is one short request per model,
+at most once an hour, that asks for at most 64 output tokens. It counts like any buyer's request: its input
+and output tokens come out of your daily total, and the probe counts as one of your free buyers each day.
+When your daily or per-buyer limit refuses it, the probe skips your offer until its next run and does not
+retry.
+
 ## Answer and context length [#answer-and-context-length]
 
 Two optional settings decide how long a request can be:
@@ -69,6 +76,12 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000, max_output_tokens = 81
 
 All offer keys are in the [configuration reference](/en/reference/configuration#offer-fields).
 
+## Several requests at once [#several-requests-at-once]
+
+By default each offer answers one request at a time. If your engine can work on several, `max_concurrent_requests`
+lets your seller answer up to 16. [How many requests at once](/en/sellers/requests-at-once) explains how to choose
+the number and what to set in your engine.
+
 ## Models and engines [#changing-the-model-or-engine]
 
 Changing `model` does not download a model or start an engine; the installer downloads only `qwen3:0.6b`.
@@ -88,7 +101,7 @@ You can offer any model your machine or provider serves. Two things decide how i
 - **A model outside the catalog needs `custom = true`.** The catalog holds the Qwen3 family
   (`qwen3-0.6b`, `qwen3-1.7b`, `qwen3-4b`, `qwen3-8b`, `qwen3-14b`, `qwen3-32b`, `qwen3-30b-a3b`,
   `qwen3-235b-a22b`, with aliases such as `qwen3:8b`) and a few more IDs: `gpt-oss-20b`, `gpt-oss-120b`,
-  `llama-3.3-70b`, `gemma-4-26b`, `deepseek-v4.1-flash`, `kimi-k3`, `glm-5.3-flash`, `qwen3.8-27b`,
+  `llama-3.3-70b`, `gemma-4-26b`, `deepseek-v4.1-flash-1214`, `kimi-k3`, `glm-5.3-flash`, `qwen3.8-27b`,
   `qwen3.6-35b-a3b` and `inkling-2-mini`. Any other name, such as `llama3.2:3b` or `gemma3:4b`, fails with `UNKNOWN_MODEL` unless
   the offer sets `custom = true`.
 - **Ollama serves it through its OpenAI-compatible API.** Use `engine.kind = "openai"` with Ollama's `/v1`

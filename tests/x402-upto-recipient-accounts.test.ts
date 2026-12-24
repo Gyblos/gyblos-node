@@ -11,6 +11,7 @@ import {
   generateKeyPairSigner,
   getBase58Decoder,
   getSignatureFromTransaction,
+  getSolanaErrorFromTransactionError,
   getTransactionDecoder,
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
   SolanaError,
@@ -111,6 +112,7 @@ function chainDouble(state: Chain) {
               replacementBlockhash: null,
               returnData: null,
               unitsConsumed: null,
+              cause: getSolanaErrorFromTransactionError('AccountInUse'),
             },
           );
         const transaction = decodeSent(wire);
@@ -134,7 +136,7 @@ function chainDouble(state: Chain) {
             : {
                 err:
                   state.outcome === 'failed'
-                    ? { InstructionError: [0, 'Custom'] }
+                    ? { InstructionError: [0, { Custom: 1 }] }
                     : null,
                 confirmationStatus: 'confirmed' as const,
               },

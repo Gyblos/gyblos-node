@@ -11,6 +11,8 @@ import {
 
 import type { nativeVm } from './paid-native-vm';
 
+export const CONFIRMED_ACCOUNT_READ = 'getAccountInfo:confirmed';
+
 export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
   let wrongGenesis = false;
   let hideOriginal = false;
@@ -31,7 +33,7 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
   const frozen = new Set<string>();
   let beforeAccount: () => Promise<void> = async () => {};
   const calls: string[] = [];
-  const rpc = {
+  const methods = {
     isBlockhashValid: (value: string) => ({
       send: async () => ({
         context: { slot: vm.slot() },
@@ -101,11 +103,14 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
       send: async () => vm.rentExemption(BigInt(bytes)),
     }),
     getAccountInfo: (id: Address, config: { commitment: string }) => {
-      calls.push('getAccountInfo');
+      const confirmed = config.commitment === 'confirmed';
+      calls.push(confirmed ? CONFIRMED_ACCOUNT_READ : 'getAccountInfo');
       return {
         send: async () => {
-          assert.equal(config.commitment, 'finalized');
-          await beforeAccount();
+          if (!confirmed) {
+            assert.equal(config.commitment, 'finalized');
+            await beforeAccount();
+          }
           return {
             value:
               frozen.has(id) && snapshots.has(id)
@@ -172,9 +177,11 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
         },
       };
     },
-  } as unknown as ReturnType<typeof createSolanaRpc>;
+  };
+  const rpc = methods as unknown as ReturnType<typeof createSolanaRpc>;
   return {
     rpc,
+    getTransaction: methods.getTransaction,
     calls,
     beforeAccountRead: (handler: () => Promise<void>) => {
       beforeAccount = handler;

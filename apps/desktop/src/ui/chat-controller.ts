@@ -18,6 +18,7 @@ import {
   createSession,
   endActivity,
   failPaidRun,
+  recordCharges,
   restoredPaidDraft,
   startRun,
   stopRun,
@@ -36,6 +37,7 @@ import {
   type DemoAuthorizationStatus,
 } from './demo-account';
 import type { ChatModel } from './model-types';
+import { appendPaidText, markSellerBusy } from './paid-turn';
 import type { ToolId } from './tools';
 
 export type ChatScheduler = {
@@ -270,27 +272,25 @@ export class ChatController {
       completePaidRun(session, id, done, metrics, this.activityClock),
     );
   }
+  recordCharges(records: Parameters<typeof recordCharges>[1]) {
+    const next = recordCharges(this.snapshot, records);
+    if (!this.restoring && next !== this.snapshot) this.publish(next);
+  }
   appendBuyer(sessionId: string, id: string, text: string, arrivedAt?: number) {
     if (!text) return;
-    this.updatePayment(sessionId, id, (session) => ({
-      ...session,
-      messages: session.messages.map((message) =>
-        message.id === `${id}-assistant` &&
-        message.paymentMethod === PAYMENT_METHOD.USDC
-          ? {
-              ...message,
-              text: message.text + text,
-              ...(message.activity &&
-                message.activity.first === undefined && {
-                  activity: {
-                    ...message.activity,
-                    first: arrivedAt ?? this.activityClock(),
-                  },
-                }),
-            }
-          : message,
+    this.updatePayment(sessionId, id, (session) =>
+      appendPaidText(
+        session,
+        id,
+        text,
+        () => arrivedAt ?? this.activityClock(),
       ),
-    }));
+    );
+  }
+  setSellerBusy(sessionId: string, id: string, busy: boolean) {
+    this.updatePayment(sessionId, id, (session) =>
+      markSellerBusy(session, id, busy),
+    );
   }
   stopBuyer(sessionId: string, id: string, flush?: () => void) {
     flush?.();
@@ -334,15 +334,9 @@ export class ChatController {
     update: (session: ChatSession) => ChatSession,
     includeStopped = false,
   ) {
-    this.publish({
-      ...this.snapshot,
-      sessions: this.snapshot.sessions.map((session) =>
-        session.id === sessionId &&
-        (includeStopped || session.paymentRun?.id === id)
-          ? update(session)
-          : session,
-      ),
-    });
+    this.updateSession(sessionId, (item) =>
+      includeStopped || item.paymentRun?.id === id ? update(item) : item,
+    );
   }
   private updateActive(update: (session: ChatSession) => ChatSession) {
     this.updateSession(this.snapshot.activeId, update);

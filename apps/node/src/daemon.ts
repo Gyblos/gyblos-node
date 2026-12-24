@@ -5,12 +5,17 @@ import {
   SELLER_REQUIRES_BUYER_AUTH,
 } from '@gyblos/config/buyer-auth';
 import { createNode } from '@gyblos/node';
-import { NodeError } from '@gyblos/node/errors';
+import {
+  NodeError,
+  startupErrorCode,
+  type StartupErrorCode,
+} from '@gyblos/node/errors';
 import { shutdownSignal } from '@gyblos/runtime';
 
 import { codeHint } from './cli-hints';
 import { UPDATE } from './cli-update';
 import { remindUpdate } from './cli-update-reminder';
+import { homeFolderFailure } from './home-folder-failure';
 
 export function logUpdates(
   environment: Readonly<Record<string, string | undefined>> = process.env,
@@ -29,11 +34,26 @@ export function logUpdates(
   return { checked, stop: () => clearInterval(timer) };
 }
 
+export const engineWaitingLine = (code: StartupErrorCode | undefined) => {
+  const help = code ? codeHint(code) : '';
+  return `gyblos seller: waiting for the engine: ${code ?? 'no static code'}${help ? ` (${help})` : ''}\n`;
+};
+
+function logEngineWaiting() {
+  let last: string | undefined;
+  return (code: StartupErrorCode | undefined) => {
+    const line = engineWaitingLine(code);
+    if (line !== last) process.stderr.write(line);
+    last = line;
+  };
+}
+
 // Ctrl-C during startup still exits at once; after startup, the first signal stops the node and later
 // ones are absorbed until withdrawal and the public-sequence write finish.
 export async function main() {
   const node = createNode({
     buyerAuthKeys: SELLER_REQUIRES_BUYER_AUTH ? BUYER_AUTH_KEYS : undefined,
+    engineWaiting: logEngineWaiting(),
   });
   let shutdown: ReturnType<typeof shutdownSignal> | undefined;
   let updates: ReturnType<typeof logUpdates> | undefined;
@@ -54,12 +74,17 @@ export async function main() {
 
 // A startup refusal with a static code prints one line with its hint instead of a stack trace.
 export function startupFailure(error: unknown) {
-  if (!(error instanceof NodeError)) return undefined;
-  const offer =
-    error.offer === undefined ? '' : ` in [[offers]] entry ${error.offer + 1}`;
-  const setting = error.setting === undefined ? '' : `: ${error.setting}`;
-  const help = codeHint(error.code);
-  return `gyblos seller: startup failed${offer}: ${error.code}${setting}${help ? ` (${help})` : ''}\n`;
+  const code = startupErrorCode(error);
+  if (!code) {
+    const folder = homeFolderFailure(error);
+    return folder && `gyblos seller: startup failed: ${folder}\n`;
+  }
+  const { offer: entry, setting: named } =
+    error instanceof NodeError ? error : {};
+  const offer = entry === undefined ? '' : ` in [[offers]] entry ${entry + 1}`;
+  const setting = named === undefined ? '' : `: ${named}`;
+  const help = codeHint(code);
+  return `gyblos seller: startup failed${offer}: ${code}${setting}${help ? ` (${help})` : ''}\n`;
 }
 
 export async function start() {

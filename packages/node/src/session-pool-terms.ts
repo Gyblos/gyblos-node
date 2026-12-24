@@ -4,6 +4,7 @@ import {
   PaymentSessionError,
   SESSION_CODES,
   sessionFail,
+  type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
@@ -11,32 +12,113 @@ import {
   UnsentChannelRequestError,
   verifyUnsentPoolQuote,
 } from './buyer-channel-prepare';
+import {
+  InsufficientWalletBalanceError,
+  UnsentBalanceFreeingError,
+} from './buyer-paid-error';
 import { checkPoolBudget, sellerRow } from './buyer-pool-admission';
-import { admitReturningSeller, returnableSeller } from './buyer-pool-return';
-import { openingWithRelease } from './idle-deposit-release';
-import { newSessionTerms, replacementConfigured } from './session-policy';
+import {
+  admitReturningSeller,
+  closeCached,
+  returnableSeller,
+} from './buyer-pool-return';
+import { idleRelease } from './channel-reconcile-job-idle';
+import { bounded } from './operation';
+import {
+  newSessionTerms,
+  openingTerms,
+  replacementConfigured,
+} from './session-policy';
+import { checkDoubt, settleDoubt } from './session-pool-doubt';
 import { catalog, manager, type PoolState } from './session-pool-state';
 
-export function poolTerms<Remote extends BatchDestination>(
+function heldByCheck(error: unknown) {
+  return (
+    error instanceof InsufficientWalletBalanceError ||
+    (error instanceof UnsentBalanceFreeingError &&
+      error.cause instanceof PaymentSessionError &&
+      error.cause.code === SESSION_CODES.BUSY)
+  );
+}
+
+export async function poolTerms<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   quote: SignedOfferV2,
   signal: AbortSignal,
-  unresolved: (state: PoolState<Remote>) => Promise<boolean>,
+  waitsForReleases: boolean,
 ) {
+  while (true) {
+    const checked = state.admission.checksOverlap();
+    const released = waitsForReleases && state.admission.releases.overlap();
+    try {
+      return await fundedTerms(state, quote, signal);
+    } catch (error) {
+      const freeing = released && released();
+      if (!heldByCheck(error) || !(checked() || freeing)) throw error;
+      if (freeing) {
+        await bounded(state.admission.releases.ended(), signal);
+        continue;
+      }
+      const window = AbortSignal.any([
+        signal,
+        AbortSignal.timeout(state.operationMs),
+      ]);
+      await bounded(state.admission.checksEnded(), window).catch(() => {
+        signal.throwIfAborted();
+        throw error;
+      });
+    }
+  }
+}
+
+async function fundedTerms<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  quote: SignedOfferV2,
+  signal: AbortSignal,
+  released = false,
+): Promise<QuotedTerms> {
+  const result = await quotedTerms(state, quote, signal, released);
+  if (!('release' in result)) return result;
+  await state.admission.releases.run(result.release);
+  return fundedTerms(state, quote, signal, true);
+}
+
+interface QuotedTerms {
+  terms: PaymentSessionTerms;
+  fresh: boolean;
+  quoted: PaymentSessionTerms;
+}
+
+async function quotedTerms<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  quote: SignedOfferV2,
+  signal: AbortSignal,
+  released: boolean,
+): Promise<QuotedTerms | { release: () => Promise<void> }> {
+  const id = quote.offer.nodeId;
+  if (await bounded(settleDoubt(state, id), signal))
+    return sessionFail(state.admission.reason(id));
   return state.admission.serial(async () => {
-    if (await unresolved(state)) return sessionFail(state.admission.reason());
+    await checkDoubt(state, id);
     signal.throwIfAborted();
     const pool = await catalog(state);
     const existing = await sellerRow(pool, quote, state);
     const stored = existing?.stored;
+    const returnable = returnableSeller(existing);
     const retired =
+      !returnable &&
       state.options.retired?.(stored?.snapshot.channelId ?? '') === true;
+    const lapsed =
+      !!existing &&
+      stored?.empty === true &&
+      state.options.now() >= existing.terms.expiresAt;
+    if (lapsed) await closeCached(state.managers, quote.offer.nodeId);
     const fresh =
       !existing ||
       !!stored?.notCreated ||
       !!stored?.openingReturned ||
-      (!retired &&
-        returnableSeller(existing) &&
+      lapsed ||
+      (returnable &&
         (await admitReturningSeller(state.options, quote, state.managers)));
     if (
       existing &&
@@ -45,13 +127,22 @@ export function poolTerms<Remote extends BatchDestination>(
       state.options.now() >= existing.terms.expiresAt
     )
       await manager(state, existing).checkOpening(signal);
-    const renewing =
-      (retired || stored?.settledPartial === true) &&
-      replacementConfigured(state.options.policy);
-    const proposed =
+    const renewing = retired && replacementConfigured(state.options.policy);
+    const { terms: proposed, shortfall } =
       fresh && !renewing
-        ? await openingWithRelease(state, pool, quote, signal, manager)
-        : newSessionTerms(quote, state.options.policy, state.options.now());
+        ? await openingTerms(state, pool, quote, signal)
+        : {
+            terms: newSessionTerms(
+              quote,
+              state.options.policy,
+              state.options.now(),
+            ),
+          };
+    const release =
+      shortfall && !released
+        ? idleRelease(state, pool, quote, signal, manager, shortfall)
+        : undefined;
+    if (release) return { release };
     const terms = fresh ? proposed : existing.terms;
     const quoted = renewing ? proposed : terms;
     await verifyUnsentPoolQuote(

@@ -5,6 +5,7 @@ import type { ServerResponse } from 'node:http';
 
 import { HTTP_STATUS, UNITS } from '@gyblos/config';
 import type { PriceGuardResult } from '@gyblos/core/price-guard';
+import { DiscoveryError } from '@gyblos/discovery-http';
 import type { WalletBalanceShortfall } from '@gyblos/node/buyer-paid-error';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
@@ -29,7 +30,7 @@ import {
   type ChatPayment,
   type ChatStreamFormat,
 } from './free-sse';
-import type { ChatRequestDispatch } from './model-routes';
+import { provenRefusal, type ChatRequestDispatch } from './model-routes';
 import { priceChangeWire } from './price-change-wire';
 import { slowSellerMessage } from './slow-seller';
 
@@ -39,6 +40,8 @@ export interface ChatErrorView {
   code: ChatErrorCode;
   status: number;
   neverSent: boolean;
+  uncharged?: true;
+  repeatable?: true;
   stop: FreeExecutionStop;
   detail?: string;
   param?: string | null;
@@ -98,7 +101,10 @@ export function freeErrorView(error: unknown): ChatErrorView {
       error instanceof FreeClientError || error instanceof FreeExecutionError
         ? error
         : {},
-    detail: error instanceof FreeBuyerError ? error.detail : undefined,
+    detail:
+      error instanceof FreeBuyerError || error instanceof FreeSelectionFailure
+        ? error.detail
+        : undefined,
     param: error instanceof FreeBuyerError ? error.param : null,
     cooldownUntil:
       selected && 'cooldownUntil' in selected
@@ -108,9 +114,54 @@ export function freeErrorView(error: unknown): ChatErrorView {
           : undefined,
   };
 }
+function indexErrorView(
+  error: unknown,
+  dispatch: ChatRequestDispatch | undefined,
+): ChatErrorView | undefined {
+  if (!(error instanceof DiscoveryError)) return undefined;
+  return {
+    ...freeErrorView(new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE)),
+    neverSent: dispatch?.dispatched === false,
+  };
+}
 // Seconds until a cooling seller may be tried again, for Retry-After, which SDKs honor when retrying.
 const secondsUntil = (time: number) =>
   Math.max(1, Math.ceil((time - Date.now()) / UNITS.millisecondsPerSecond));
+const retryAllowed = (view: ChatErrorView) =>
+  (view.neverSent || view.repeatable === true) &&
+  view.code !== BUYER_KEY_CODES.REVIEW;
+const retrySeconds = (view: ChatErrorView) =>
+  retryAllowed(view) && view.cooldownUntil !== undefined
+    ? secondsUntil(view.cooldownUntil)
+    : undefined;
+export const chatErrorView = (
+  error: unknown,
+  classify?: ChatErrorClassifier,
+  dispatch?: ChatRequestDispatch,
+): ChatErrorView => {
+  const classified = classify?.(error, dispatch);
+  const view =
+    classified ?? indexErrorView(error, dispatch) ?? freeErrorView(error);
+  if (!dispatch?.asked) return view;
+  return {
+    ...view,
+    neverSent: false,
+    ...(!classified && provenRefusal(dispatch) && { uncharged: true }),
+  };
+};
+export function chatErrorMessage(
+  view: ChatErrorView,
+  retry = retrySeconds(view),
+) {
+  return (
+    view.detail ||
+    slowSellerMessage(view.stop) ||
+    (retry !== undefined
+      ? FREE_CHAT_DETAILS.coolingDown(retry)
+      : (chatErrorReason(view.code, view.uncharged && !view.neverSent) ??
+        view.code))
+  );
+}
 export function replyError(
   response: ServerResponse,
   error: unknown,
@@ -126,7 +177,7 @@ export function replyError(
     error.code === FREE_BUYER_CODES.TOO_LARGE
   )
     response.shouldKeepAlive = false;
-  const view = classify?.(error, dispatch) ?? freeErrorView(error);
+  const view = chatErrorView(error, classify, dispatch);
   const { code, stop } = view;
   if (response.headersSent) {
     if (stream) replyFreeSseError(response, stream, code, stop, view.payment);
@@ -136,17 +187,14 @@ export function replyError(
   const headers: Record<string, string> = {
     'content-type': 'application/json',
   };
-  const retryAllowed = view.neverSent && code !== BUYER_KEY_CODES.REVIEW;
-  const status = api.errorStatus?.(view.status, retryAllowed) ?? view.status;
+  const mayRetry = retryAllowed(view);
+  const status = api.errorStatus?.(view.status, mayRetry) ?? view.status;
   // OpenAI and Anthropic SDKs retry 408/409/429/5xx by default; a resend after a possible send would
   // repeat the prompt, possibly to another seller. Only local BUSY and unsent unavailability stay retryable.
   const callerFault = status < HTTP_STATUS.internalServerError;
-  if (status !== HTTP_STATUS.tooManyRequests && (callerFault || !retryAllowed))
+  if (status !== HTTP_STATUS.tooManyRequests && (callerFault || !mayRetry))
     headers[FREE_BUYER.noRetryHeader] = 'false';
-  const retry =
-    retryAllowed && view.cooldownUntil !== undefined
-      ? secondsUntil(view.cooldownUntil)
-      : undefined;
+  const retry = retrySeconds(view);
   if (retry !== undefined) headers[FREE_BUYER.retryAfterHeader] = String(retry);
   response.writeHead(status, headers).end(
     JSON.stringify(
@@ -154,16 +202,13 @@ export function replyError(
         code,
         status,
         neverSent: view.neverSent,
-        message:
-          view.detail ||
-          slowSellerMessage(stop) ||
-          (retry !== undefined
-            ? FREE_CHAT_DETAILS.coolingDown(retry)
-            : (chatErrorReason(code) ?? code)),
+        repeatable: view.repeatable,
+        message: chatErrorMessage(view, retry),
         param: view.param ?? null,
         // Delivered usage only exists mid-stream, so a JSON error carries the reason alone.
         extra: {
           [BUYER_API.NEVER_SENT_FIELD]: view.neverSent,
+          ...(view.uncharged && { [BUYER_API.UNCHARGED_FIELD]: true }),
           ...(view.wallet
             ? {
                 required_atomic: view.wallet.required_atomic,

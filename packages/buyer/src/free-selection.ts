@@ -8,6 +8,7 @@ import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import { createFreeExecutionClient } from '@gyblos/transport-iroh/free-client';
 
+import { patientWait } from './busy-wait';
 import { indexCapture } from './confirmed-listing';
 import { BUYER_SELECTION, FREE_BUYER_CODES } from './constants';
 import { connectBuyerControl, connectFreeControl } from './control';
@@ -20,6 +21,7 @@ import {
   type FreeWinner,
 } from './free-execution';
 import {
+  coolingUntil,
   recordFault,
   sellerFault,
   statsFor,
@@ -37,7 +39,11 @@ import {
   requireBuyerIdentity,
   verifyBuyerIdentity,
 } from './identity';
+import type { KnownAnswers } from './known-sellers';
+import { listingRenewal, type ListingRenewal } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
+import { markUnlisted, withListedPrices } from './offer-race';
+import { promoAnswers } from './promo-notice';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
 import { rememberedFor, type SnapshotCache } from './selection-cache';
@@ -46,6 +52,10 @@ import {
   type BuyerSelectionConfig,
   type StaticControlSeller,
 } from './selection-config';
+import {
+  closeSelectionRefresh,
+  selectionRefreshFor,
+} from './selection-refresh';
 import type { prepareBuyerSelection } from './selection-runtime';
 import { mergeSelectionStats } from './selection-stats';
 import { relayAllowed, sellerAddress } from './seller-address';
@@ -83,6 +93,7 @@ export function freeBuyerDependencies(
             options.receipts!.exchange(address(seller), evidence, signal);
         }
       : undefined,
+    renewal: () => listingRenewal(undefined, patientWait(policy)),
     enter: () => admission.enter(),
     done: (winner) => admission.done(winner.nodeId),
     select: (excluded, signal, needs) =>
@@ -174,6 +185,15 @@ export interface FreeSelectionOptions {
   snapshots?: SnapshotCache;
   // Repeated failures of each seller, for longer cooldowns; the free buyer keeps one for its lifetime.
   backoff?: SellerBackoffMemory;
+  renewal?: ListingRenewal;
+  known?: KnownAnswers;
+}
+function promoControl(
+  options: FreeSelectionOptions,
+  { buyerAccessToken }: PreparedSelection,
+) {
+  const { mark, onPromo } = promoAnswers();
+  return { mark, control: { ...options, buyerAccessToken, onPromo } };
 }
 export { restoredSellerAddress, sellerAddress } from './seller-address';
 export { relayAllowed } from './seller-address';
@@ -192,6 +212,16 @@ export async function permitsWinner(
     )
   );
 }
+export async function admitsWinner(
+  prepared: PreparedSelection,
+  winner: Pick<FreeWinner, 'nodeId' | 'quote'>,
+  now: number,
+) {
+  return (
+    !prepared.discovery ||
+    prepared.discovery.admits(winner.quote.offer.owner, winner.nodeId, now)
+  );
+}
 // Quotes ask for the tools and the input size the request needs; when every seller asked refused for
 // those reasons alone, the buyer says so plainly (refusedDetail).
 async function selectFreeWinner(
@@ -205,18 +235,21 @@ async function selectFreeWinner(
     model,
     previousSeller,
     warmSeller,
+    renewal,
   }: {
     tools?: boolean;
     inputTokens?: number;
     model?: RoutedModel;
     previousSeller?: string;
     warmSeller?: string;
+    renewal?: ListingRenewal;
   } = {},
 ) {
   // The last refusal of each seller asked.
   const refused = new Map<string, string>();
   const watched: FreeSelectionOptions = {
     ...options,
+    ...(renewal ? { renewal } : {}),
     ...(prepared.config.promoCode === undefined
       ? {}
       : { promoCode: prepared.config.promoCode }),
@@ -262,7 +295,7 @@ export async function selectWinner(
 ): Promise<FreeWinner> {
   const now = options.now ?? Date.now;
   const policy = prepared.config;
-  const control = { ...options, buyerAccessToken: prepared.buyerAccessToken };
+  const { mark, control } = promoControl(options, prepared);
   const verification = buyerIdentityVerification(prepared.identity);
   const base = routedPolicy(policy, excluded, request, route);
   const indexed = indexCapture();
@@ -273,12 +306,11 @@ export async function selectWinner(
       fetch: options.fetch ?? globalThis.fetch,
       now,
       signal,
-      verifyIdentity: verification.verifyIdentity,
-      verifyIdentities: verification.verifyIdentities,
-      verified: indexed.verified,
-      indexRead: indexed.indexRead,
+      ...verification,
+      ...indexed,
     },
     route?.open ? excluded : undefined,
+    options,
   );
   const unsaved = unsavedStats(prepared);
   const before = new Map([...prepared.stats.rows, ...unsaved]);
@@ -288,11 +320,13 @@ export async function selectWinner(
     const prior = stats.get(route.waitingFor);
     if (prior) stats.set(route.waitingFor, { ...prior, cooldownUntil: null });
   }
+  const watch = options.renewal?.wait.watching(options.onSellerFailure);
   const result = await selectBusyAwareBuyerQuote(
     config,
     {
       buyer: options.buyer,
-      verifyIdentity: verification.verifyIdentity,
+      ...verification,
+      refresh: selectionRefreshFor(options.endpoint),
       now,
       stats,
       observeVerified: prepared.discovery
@@ -304,13 +338,15 @@ export async function selectWinner(
       connect: (seller) => connectFreeControl(seller, control, now),
       snapshots: options.snapshots ?? rememberedFor(prepared.stats).snapshots,
       ...(backoff ? { backoff: backoff.backoff } : {}),
-      onSellerFailure: options.onSellerFailure,
+      onSellerFailure: watch?.onSellerFailure ?? options.onSellerFailure,
       onPinnedBusy: options.onPinnedBusy,
     },
     signal,
   );
   signal.throwIfAborted();
   backoff?.commit();
+  const retryAt = coolingUntil(config.sellers, stats, now());
+  if (!result.ok) watch?.unserved(stats, before);
   // Only the rows this selection changed: an execution or another selection may have recorded others
   // meanwhile, and a whole rewrite would erase them.
   const configured = new Set(policy.sellers.map((seller) => seller.nodeId));
@@ -319,11 +355,7 @@ export async function selectWinner(
   for (const [nodeId, row] of live)
     (configured.has(nodeId) ? prepared.stats.rows : unsaved).set(nodeId, row);
   await prepared.stats.save();
-  if (!result.ok)
-    throw new FreeSelectionFailure(
-      result,
-      coolingUntil(config.sellers, stats, now()),
-    );
+  if (!result.ok) throw new FreeSelectionFailure(result, retryAt);
   const found = configured.has(result.winner.candidate.nodeId)
     ? undefined
     : config.sellers.find(
@@ -332,7 +364,7 @@ export async function selectWinner(
   const winner = indexed.winner(result.winner, found);
   if (!(await permitsWinner(prepared, winner, now())))
     throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
-  return winner;
+  return mark(withListedPrices(markUnlisted(config, winner), result.winner));
 }
 
 // A winner for the request, preferring the seller that served its conversation before.
@@ -354,14 +386,10 @@ async function selectSticky(
   return winner;
 }
 
-// The earliest moment a seller in cooldown can be tried again; undefined when none is cooling down.
-function coolingUntil(
-  sellers: readonly { nodeId: string }[],
-  stats: ReadonlyMap<string, { cooldownUntil: number | null }>,
-  now: number,
-) {
-  const ends = sellers
-    .map((seller) => stats.get(seller.nodeId)?.cooldownUntil ?? null)
-    .filter((end): end is number => end !== null && end > now);
-  return ends.length > 0 ? Math.min(...ends) : undefined;
+export async function closeBuyerEndpoint(endpoint: { close(): Promise<void> }) {
+  try {
+    await closeSelectionRefresh(endpoint);
+  } finally {
+    await endpoint.close();
+  }
 }

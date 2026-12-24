@@ -8,10 +8,12 @@ import {
   inspectBatchSession,
   openingFundsRequirement,
   rpcOpeningFunds,
+  selfFundedOpeningFunds,
 } from '@gyblos/payments-upto/batch-session';
 import { rateLimitedSolanaRpc } from '@gyblos/payments-upto/rpc-rate-limit';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
+import { batchDeferred } from './support/batch-deferred';
 import { sessionRig } from './support/batch-session';
 
 type OpeningFunds = ReturnType<typeof rpcOpeningFunds>;
@@ -169,4 +171,97 @@ void test('a refused opening leaves an empty released preparation, so it holds n
     (await inspectBatchSession(rig.sellerOptions.paths))?.released,
     true,
   );
+});
+
+void test('a seller checks its opening funds while it looks for the deposit on chain, not after', async (t) => {
+  let fundsStarted = (): void => undefined;
+  const started = new Promise<void>((resolve) => {
+    fundsStarted = resolve;
+  });
+  const rig = await sessionRig({
+    openingFunds: async () => {
+      fundsStarted();
+    },
+  });
+  t.after(rig.dispose);
+  rig.sellerOptions.observeOpening = async () => {
+    await started;
+    return false;
+  };
+  rig.sellerOptions.operationMs = 500;
+  rig.sellerOptions.openingConfirmMs = 0;
+  await rig.restart();
+  await rig.open();
+  assert.deepEqual(rig.calls, ['deposit']);
+});
+
+void test('a deposit already on chain is accepted even when the fee payer could not cover a new one', async (t) => {
+  const rig = await sessionRig({
+    openingFunds: async () => sessionFail(SESSION_CODES.FEE_PAYER_RENT),
+  });
+  t.after(rig.dispose);
+  rig.sellerOptions.observeOpening = async () => true;
+  await rig.restart();
+  await rig.open();
+  assert.deepEqual(rig.calls, []);
+});
+
+void test('two buyers that open at once do not both count on the same fee payer balance', async (t) => {
+  const balance = Number(REQUIRED) + 1_000;
+  const url = await rpcUrl(t, (method) =>
+    method === 'getBalance' ? { context: { slot: 1 }, value: balance } : 50,
+  );
+  const settled = batchDeferred<void>();
+  t.after(() => settled.resolve());
+  const inProgress = { count: 0 };
+  const check = selfFundedOpeningFunds({
+    rpc: rateLimitedSolanaRpc(url),
+    feePayer: FEE_PAYER_ADDRESS,
+    inProgress,
+  });
+  await check(settled.promise);
+  await assert.rejects(check(Promise.resolve()), {
+    code: SESSION_CODES.FEE_PAYER_RENT,
+  });
+  settled.resolve();
+  await settled.promise;
+  await check(Promise.resolve());
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(inProgress.count, 0);
+});
+
+void test('an opening counts against the fee payer until its settlement ends, also after the seller stops waiting', async (t) => {
+  let ended: Promise<unknown> | undefined;
+  const rig = await sessionRig({
+    openingFunds: async (value) => {
+      ended = value;
+    },
+  });
+  t.after(rig.dispose);
+  const landing = batchDeferred<void>();
+  t.after(() => landing.resolve());
+  const inner = rig.sellerOptions.facilitator;
+  rig.sellerOptions.facilitator = async (pending, channel) => {
+    const facilitator = await inner(pending, channel);
+    return {
+      verify: facilitator.verify.bind(facilitator),
+      settle: async (...args) => {
+        await landing.promise;
+        return facilitator.settle(...args);
+      },
+    };
+  };
+  rig.sellerOptions.operationMs = 200;
+  rig.sellerOptions.openingConfirmMs = 0;
+  await rig.restart();
+  await assert.rejects(rig.seller().open(await rig.buyer.open()));
+  const running = Symbol('running');
+  const state = () =>
+    Promise.race([
+      ended,
+      new Promise((resolve) => setImmediate(resolve, running)),
+    ]);
+  assert.equal(await state(), running);
+  landing.resolve();
+  await ended;
 });

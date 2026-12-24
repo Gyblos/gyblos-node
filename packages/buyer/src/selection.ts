@@ -2,7 +2,6 @@
 import { randomInt } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { SELLER_READINESS } from '@gyblos/config';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import {
   selectSellers,
@@ -12,6 +11,7 @@ import {
 import { CONTROL_CODES, PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
 import type {
   ModelSelection,
+  PublicCatalogV2,
   SignedPublicV2,
 } from '@gyblos/protocol/control-types';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
@@ -27,12 +27,14 @@ import type { createBuyerControlClient } from './control';
 import type { WinningQuote } from './offer-race';
 import { selectionBackoff, type SellerBackoff } from './selection-backoff';
 import type { SnapshotCache } from './selection-cache';
+import { channelWait } from './selection-channel-wait';
 import {
   BuyerSelectionError,
   type BuyerSelectionConfig,
   type StaticControlSeller,
 } from './selection-config';
 import { raceCandidates } from './selection-quotes';
+import { refreshWork, type SelectionRefresh } from './selection-refresh';
 import { refreshSnapshots, verifiedSeller } from './selection-snapshots';
 import type { LocalSellerStats } from './selection-stats';
 import {
@@ -50,7 +52,10 @@ export type BuyerControlClient = Pick<
 export type SelectionDecision =
   | { ok: true; winner: WinningQuote }
   | { ok: false; code: typeof BUYER_SELECTION_CODES.NO_OFFER }
-  | Exclude<SellerSelectionResult, { ok: true }>;
+  | (Exclude<SellerSelectionResult, { ok: true }> & { pinned?: KnownSeller });
+type SelectedSellers =
+  | Extract<SellerSelectionResult, { ok: true }>
+  | Exclude<SelectionDecision, { ok: true }>;
 export interface VerifiedSelectionDependencies {
   connect: (seller: StaticControlSeller) => Promise<BuyerControlClient>;
   buyer: string;
@@ -59,11 +64,17 @@ export interface VerifiedSelectionDependencies {
   random?: () => number;
   windowMs?: number;
   snapshotMs?: number;
+  pause?: (ms: number, signal?: AbortSignal) => Promise<void>;
   verifyIdentity?: (
     seller: StaticControlSeller,
     signal?: AbortSignal,
   ) => Promise<boolean>;
   observeVerified?: (seller: KnownSeller) => Promise<boolean>;
+  refreshIdentity?: (
+    seller: StaticControlSeller,
+    signal?: AbortSignal,
+  ) => Promise<boolean>;
+  refresh?: SelectionRefresh;
   // Snapshots kept from earlier requests (selection-cache.ts); absent, every request asks every seller.
   snapshots?: SnapshotCache;
   // Longer cooldowns for sellers failing again and again (selection-backoff.ts); absent, always 30 s.
@@ -85,41 +96,81 @@ export async function selectVerifiedBuyerQuote(
     dependencies.onSellerFailure,
     signal,
   );
-  const active = {
+  const stale = new Set<string>();
+  const observed = {
     ...dependencies,
     backoff: pending.backoff,
     onSellerFailure: pending.onSellerFailure,
   };
+  const wait = channelWait(config, observed, stale);
+  const active = { ...observed, onSellerFailure: wait.onSellerFailure };
   let alternativeNodeId: string | undefined;
   // One caller owns both catalog attempts and work retired before deferred failure reports.
   const settling: Promise<unknown>[] = [];
+  const finish = await dependencies.refresh?.begin(config.pinnedNodeId, signal);
   try {
-    const stale = new Set<string>();
     const renewing = new Set<string>();
-    const once = () =>
-      selectOnce(config, active, stale, settling, signal, renewing);
+    const renewed = new Set<string>();
+    const once = (own = config, limit = {}) =>
+      selectOnce(
+        own,
+        { ...active, ...limit, renewing, renewed },
+        stale,
+        settling,
+        signal,
+      );
+    const pause =
+      dependencies.pause ??
+      ((ms: number, cancel?: AbortSignal) =>
+        delay(ms, undefined, { signal: cancel }));
     let result = await once();
     if (!result.ok && stale.size && !renewing.size && !signal?.aborted)
       result = await once();
-    if (!result.ok && renewing.size && !signal?.aborted) {
-      await delay(SELLER_READINESS.tickMs, undefined, { signal });
+    for (const waitMs of BUYER_SELECTION.renewalWaitsMs) {
+      if (result.ok || !renewing.size || signal?.aborted) break;
+      await pause(waitMs, signal);
+      if (signal?.aborted) break;
+      for (const nodeId of renewing) renewed.add(nodeId);
+      renewing.clear();
       result = await once();
     }
-    if (result.ok) alternativeNodeId = result.winner.candidate.nodeId;
+    result = await wait.settle(
+      result,
+      (own, snapshotMs) => once(own, { snapshotMs }),
+      pause,
+      signal,
+    );
+    if (result.ok) {
+      alternativeNodeId = result.winner.candidate.nodeId;
+      keepWarm(config, dependencies, alternativeNodeId);
+    }
     return result;
   } finally {
+    finish?.();
     pending.finish(alternativeNodeId);
     // A failure reporter can synchronously cancel after the last attempt already closed its clients.
     if (signal?.aborted) await Promise.allSettled(settling);
   }
 }
-async function selectOnce(
+function keepWarm(
   config: BuyerSelectionConfig,
   dependencies: VerifiedSelectionDependencies,
+  nodeId: string,
+) {
+  const seller = config.sellers.find((known) => known.nodeId === nodeId);
+  if (seller)
+    dependencies.refresh?.used(seller, refreshWork(seller, dependencies));
+}
+type RenewalDependencies = VerifiedSelectionDependencies & {
+  renewing?: Set<string>;
+  renewed?: ReadonlySet<string>;
+};
+async function selectOnce(
+  config: BuyerSelectionConfig,
+  dependencies: RenewalDependencies,
   stale: Set<string>,
   settling: Promise<unknown>[],
   signal?: AbortSignal,
-  renewing?: Set<string>,
 ): Promise<SelectionDecision> {
   if (config.identity && !dependencies.verifyIdentity)
     throw new BuyerSelectionError(BUYER_SELECTION_CODES.IDENTITY);
@@ -139,7 +190,7 @@ async function selectOnce(
           );
     const snapshots = await refreshSnapshots(
       { ...config, sellers },
-      { ...dependencies, renewing },
+      dependencies,
       clients,
       recalled,
       now,
@@ -149,6 +200,7 @@ async function selectOnce(
     );
     if (signal?.aborted)
       return { ok: false, code: BUYER_SELECTION_CODES.NO_OFFER };
+    holdRenewing(snapshots, config, dependencies);
     const selected = chooseSellers(
       config,
       snapshots,
@@ -201,7 +253,7 @@ function chooseSellers(
   dependencies: VerifiedSelectionDependencies,
   recalled: Map<string, SignedPublicV2>,
   stale: Set<string>,
-): SellerSelectionResult {
+): SelectedSellers {
   const selected = selectSellers({
     request: config.request,
     sellers: snapshots.filter((item) => item !== undefined),
@@ -215,7 +267,14 @@ function chooseSellers(
         randomInt(BUYER_SELECTION.randomRange) / BUYER_SELECTION.randomRange),
   });
   if (!selected.ok)
-    return unselected(selected, recalled, dependencies, stale, config);
+    return unselected(
+      selected,
+      recalled,
+      dependencies,
+      stale,
+      config,
+      snapshots,
+    );
   return selected;
 }
 function unselected(
@@ -224,7 +283,8 @@ function unselected(
   dependencies: VerifiedSelectionDependencies,
   stale: Set<string>,
   config: BuyerSelectionConfig,
-): Exclude<SellerSelectionResult, { ok: true }> {
+  snapshots: readonly (KnownSeller | undefined)[],
+): Exclude<SelectionDecision, { ok: true }> {
   const selection = config.request.selection;
   if (selected.code === SELLER_SELECTION_CODES.PINNED_REJECTED) {
     const pinned = config.pinnedNodeId;
@@ -233,7 +293,8 @@ function unselected(
       dependencies.snapshots?.drop(pinned);
       stale.add(pinned);
     }
-    return selected;
+    const seen = snapshots.find((item) => item?.catalog.nodeId === pinned);
+    return seen ? { ...selected, pinned: seen } : selected;
   }
   if (selected.code !== SELLER_SELECTION_CODES.NO_CANDIDATES) return selected;
   for (const [nodeId, signed] of recalled)
@@ -243,9 +304,29 @@ function unselected(
     }
   return selected;
 }
+function holdRenewing(
+  snapshots: readonly (KnownSeller | undefined)[],
+  config: BuyerSelectionConfig,
+  { renewed, renewing, snapshots: cache }: RenewalDependencies,
+) {
+  for (const known of snapshots) {
+    if (!known) continue;
+    const nodeId = known.catalog.nodeId;
+    if (
+      !renewed?.has(nodeId) ||
+      catalogLists(known.catalog, config.request.selection)
+    )
+      continue;
+    renewing?.add(nodeId);
+    cache?.drop(nodeId);
+  }
+}
 function listsModel(signed: SignedPublicV2, selection: ModelSelection) {
   const record = signed.record;
   if (record.kind !== PUBLIC_RECORD_KINDS.CATALOG) return true;
+  return catalogLists(record, selection);
+}
+function catalogLists(record: PublicCatalogV2, selection: ModelSelection) {
   return record.models.some(
     (item) =>
       item.modelId === selection.modelId &&

@@ -22,6 +22,7 @@ import {
 
 import { multisellerLoopback } from './support/multiseller-session';
 import { slotId } from './support/pool-slots';
+import { refusedOpening } from './support/refused-opening';
 
 const POLICY: BuyerSessionPolicy = {
   depositAtomic: '10000',
@@ -36,10 +37,11 @@ async function returning(
   policy: BuyerSessionPolicy,
   restart: boolean,
   final = policy,
+  retired?: (channelId: string) => boolean,
 ) {
   const f = await multisellerLoopback('20000');
   t.after(f.close);
-  let buyer = createBuyerSessionPool({ ...f.options, policy });
+  let buyer = createBuyerSessionPool({ ...f.options, policy, retired });
   t.after(() => buyer.close());
   const signal = new AbortController().signal;
   const [a, b] = f.offers;
@@ -60,7 +62,7 @@ async function returning(
 void test('continue mode: A, settle, B, then A again renews A in its own row, in process and after a restart', async (t) => {
   for (const restart of [false, true]) {
     const { f, first, ask, buyer } = await returning(t, POLICY, restart);
-    await assert.rejects(ask(), { code: SESSION_CODES.BINDING });
+    await assert.rejects(ask(), refusedOpening);
     const rows = await inspectBatchPool(f.paths);
     const a = rows.find(
       (row) => row.terms.sellerNodeId === f.a.terms.sellerNodeId,
@@ -80,6 +82,24 @@ void test('continue mode: A, settle, B, then A again renews A in its own row, in
       new AbortController().signal,
     );
   }
+});
+
+void test('a seller whose settled channel was marked retired in memory opens a new channel once the close is proven', async (t) => {
+  const closed = new Set<string>();
+  const { f, first, ask } = await returning(
+    t,
+    POLICY,
+    false,
+    POLICY,
+    (channelId) => closed.has(channelId),
+  );
+  closed.add(first);
+  await assert.rejects(ask(), refusedOpening);
+  const row = (await inspectBatchPool(f.paths)).find(
+    (entry) => entry.terms.sellerNodeId === f.a.terms.sellerNodeId,
+  );
+  assert.equal(row?.stored?.snapshot.channelId, '');
+  assert.equal(row.priorSpentAtomic, '40');
 });
 
 void test('a returning seller needs confirmation under ask and opens nothing under stop', async (t) => {
@@ -188,7 +208,7 @@ async function freedSeller(
 
 void test('a seller whose freed row is taken again opens a new channel instead of reusing its closed session', async (t) => {
   const { f, ask } = await freedSeller(t);
-  await assert.rejects(ask(), { code: SESSION_CODES.BINDING });
+  await assert.rejects(ask(), refusedOpening);
   const row = (await inspectBatchPool(f.paths)).find(
     (entry) => entry.terms.sellerNodeId === f.a.terms.sellerNodeId,
   )!;
@@ -229,7 +249,7 @@ void test('a confirmed seller whose freed row is taken again opens a new channel
     { whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK },
     async () => true,
   );
-  await assert.rejects(ask(), { code: SESSION_CODES.BINDING });
+  await assert.rejects(ask(), refusedOpening);
   const row = (await inspectBatchPool(f.paths)).find(
     (entry) => entry.terms.sellerNodeId === f.a.terms.sellerNodeId,
   )!;

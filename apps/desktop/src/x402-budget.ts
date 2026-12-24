@@ -1,15 +1,14 @@
-// Durable reservation before transmission; uncertain requests remain blocked across restarts.
 // This permission bounds only chat requests made by this desktop, never other clients of the buyer.
 import { randomUUID } from 'node:crypto';
 
 import {
   isOpeningIntent,
   type desktopOpening,
-  type DesktopRequestBinding,
 } from '@gyblos/node/desktop-opening';
 import { buyerAtomic, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
 import {
+  committedAtomic,
   DESKTOP_X402,
   emptyX402,
   parseX402Summary,
@@ -18,98 +17,121 @@ import {
   type X402Summary,
 } from './x402-model';
 import { storedSummary } from './x402-stored';
+import {
+  answerRecordable,
+  chargedSummary,
+  parseUncertainCharges,
+  uncertainSpending,
+  type ObserveCharge,
+  type ObservedCharge,
+  type UncertainCharge,
+} from './x402-uncertain';
 
 interface Files {
   read(): Promise<string | undefined>;
   write(text: string): Promise<void>;
 }
-type ObserveCharge = (
-  ref: DesktopRequestBinding,
-  policy: BuyerApiPolicy,
-) => Promise<{ chargeAtomic: string; transaction: string | null } | undefined>;
 interface State {
   version: typeof DESKTOP_X402.VERSION;
   summary: X402Summary;
   pending: string | null;
   openingIntent?: string;
+  uncertain: UncertainCharge[];
 }
 export class LegacyPaymentReview extends Error {}
 export class X402Budget {
   private state: State | null = null;
   private failed = false;
   private liveIntent?: string;
-  private reviewedIntent?: string;
-  private checking?: { intent: string; result: Promise<boolean> };
+  private readonly checking = new Map<string, Promise<boolean>>();
   private queue: Promise<unknown> = Promise.resolve();
   constructor(
     private readonly files: Files,
     readonly opening?: ReturnType<typeof desktopOpening>,
   ) {}
-  private async recover(state: State) {
-    if (
-      state.pending &&
-      state.openingIntent &&
-      (await this.opening?.retire(state.openingIntent).catch(() => false))
-    ) {
-      await this.save({
-        ...state,
-        openingIntent: undefined,
-        pending: null,
-        summary: { ...state.summary, blocked: false },
-      });
-    }
+  private async release(state: State, uncertain = state.uncertain) {
+    await this.save({
+      ...state,
+      openingIntent: undefined,
+      pending: null,
+      summary: { ...state.summary, blocked: false },
+      uncertain,
+    });
     return this.state!;
   }
-  async review(observe: ObserveCharge, automatic = false) {
+  private async recover(state: State, unsent = false) {
+    const { pending, openingIntent } = state;
+    if (!pending || !openingIntent) return state;
+    const retired = await this.opening
+      ?.retire(openingIntent)
+      .catch(() => false);
+    if (retired || unsent) return this.release(state);
+    const ref = await this.opening
+      ?.reference(openingIntent)
+      .catch(() => undefined);
+    const { policy, sessionId } = state.summary;
+    if (!ref || !policy || !sessionId) return state;
+    const row = { id: pending, openingIntent, sessionId, policy, ref };
+    return this.release(state, [...state.uncertain, row]);
+  }
+  async review(observe: ObserveCharge) {
     const state = await this.serial(async () =>
       this.recoverIfIdle(await this.load()),
     );
-    if (!state.pending) return true;
-    if (!state.openingIntent) throw new LegacyPaymentReview();
-    if (this.liveIntent === state.openingIntent || !state.summary.policy)
-      return false;
-    if (this.checking?.intent === state.openingIntent)
-      return this.checking.result;
-    if (automatic && this.reviewedIntent === state.openingIntent) return false;
-    this.reviewedIntent = state.openingIntent;
-    const result = this.reviewRequest(
-      state.pending,
-      state.openingIntent,
-      state.summary.policy,
-      observe,
-    ).finally(() => {
-      if (this.checking?.result === result) this.checking = undefined;
-    });
-    this.checking = { intent: state.openingIntent, result };
+    const unproven =
+      state.pending !== null &&
+      (!state.openingIntent || state.openingIntent !== this.liveIntent);
+    const results = await Promise.all(
+      state.uncertain.map((row) => this.reviewCharge(row, observe)),
+    );
+    if (unproven) throw new LegacyPaymentReview();
+    return !state.pending && results.every(Boolean);
+  }
+  private reviewCharge(row: UncertainCharge, observe: ObserveCharge) {
+    const current = this.checking.get(row.openingIntent);
+    if (current) return current;
+    const result = this.observeCharge(row, observe).finally(() =>
+      this.checking.delete(row.openingIntent),
+    );
+    this.checking.set(row.openingIntent, result);
     return result;
   }
-  private async reviewRequest(
-    pending: string,
-    intent: string,
-    policy: BuyerApiPolicy,
-    observe: ObserveCharge,
-  ) {
-    const ref = await this.opening?.reference(intent);
-    if (!ref) throw new LegacyPaymentReview();
-    const result = await observe(ref, policy);
-    if (!result) return false;
-    if (result.transaction === null) {
-      if (result.chargeAtomic !== '0') return false;
-      await this.cancelUnsent(pending, intent);
+  private async observeCharge(row: UncertainCharge, observe: ObserveCharge) {
+    if (await this.opening?.retired(row.openingIntent).catch(() => false)) {
+      await this.settle(row);
       return true;
     }
-    await this.complete(pending, { ...result, free: false }, undefined, intent);
+    const charge = await observe(row.ref, row.policy).catch(() => undefined);
+    if (!charge) return false;
+    if (charge.transaction !== null || charge.sessionApproval)
+      await this.settle(row, charge);
+    else if (charge.chargeAtomic === '0') await this.settle(row);
+    else return false;
     return true;
+  }
+  private settle(row: UncertainCharge, charge?: ObservedCharge) {
+    return this.serial(async () => {
+      const state = await this.load();
+      if (this.failed || !state.uncertain.includes(row))
+        throw new Error('Payment needs review');
+      await this.save({
+        ...state,
+        summary: charge
+          ? chargedSummary(state.summary, row, { ...charge, free: false })
+          : state.summary,
+        uncertain: state.uncertain.filter((item) => item !== row),
+      });
+    });
   }
   private recoverIfIdle(state: State) {
     return state.openingIntent && state.openingIntent !== this.liveIntent
       ? this.recover(state)
       : state;
   }
-  recoverOpening() {
+  recoverOpening(unsent = false) {
     return this.serial(async () => {
       this.liveIntent = undefined;
-      await this.recover(await this.load());
+      await this.recover(await this.load(), unsent);
     });
   }
   private serial<T>(work: () => Promise<T>) {
@@ -125,6 +147,7 @@ export class X402Budget {
         version: DESKTOP_X402.VERSION,
         summary: emptyX402(),
         pending: null,
+        uncertain: [],
       });
     const value: unknown = JSON.parse(text);
     if (!value || typeof value !== 'object')
@@ -148,6 +171,7 @@ export class X402Budget {
       version: DESKTOP_X402.VERSION,
       summary,
       pending: saved.pending,
+      uncertain: parseUncertainCharges(saved.uncertain, summary, saved.pending),
     };
     return this.state;
   }
@@ -165,14 +189,11 @@ export class X402Budget {
   async summary() {
     return this.serial(async () => {
       const state = await this.load();
-      const current = (
-        state.openingIntent && state.openingIntent !== this.liveIntent
-          ? await this.recover(state)
-          : state
-      ).summary;
+      const { summary, uncertain } = await this.recoverIfIdle(state);
       return structuredClone({
-        ...current,
-        blocked: current.blocked || this.failed,
+        ...summary,
+        ...uncertainSpending(uncertain),
+        blocked: summary.blocked || this.failed,
       });
     });
   }
@@ -188,8 +209,7 @@ export class X402Budget {
       )
         throw new Error('Budget must cover the maximum cost of one response');
       await this.save({
-        version: DESKTOP_X402.VERSION,
-        pending: null,
+        ...state,
         summary: {
           ...state.summary,
           active: true,
@@ -226,12 +246,18 @@ export class X402Budget {
           confirmedPolicy.policyId !== summary.policy?.policyId) ||
         !summary.policy ||
         !x402Id(id) ||
-        summary.records.some((record) => record.id === id) ||
-        summary.records.length >= DESKTOP_X402.MAX_RECORDS
+        !answerRecordable(
+          { ...summary, ...uncertainSpending(state.uncertain) },
+          id,
+        )
       )
         throw new Error('Chat budget is unavailable or needs review');
       if (
-        BigInt(summary.spentAtomic) + BigInt(summary.policy.maxAtomic) >
+        committedAtomic({
+          ...summary,
+          ...uncertainSpending(state.uncertain),
+        }) +
+          BigInt(summary.policy.maxAtomic) >
         BigInt(summary.limitAtomic)
       )
         throw new Error(
@@ -254,7 +280,15 @@ export class X402Budget {
   recordFree(id: string, policy: BuyerApiPolicy) {
     return this.serial(async () => {
       const state = await this.load();
-      if (state.pending || this.failed || policy.maxAtomic !== '0')
+      if (
+        state.pending ||
+        this.failed ||
+        policy.maxAtomic !== '0' ||
+        !answerRecordable(
+          { ...state.summary, ...uncertainSpending(state.uncertain) },
+          id,
+        )
+      )
         throw new Error('Chat history is unavailable or needs review.');
       const record = {
         id,
@@ -275,42 +309,20 @@ export class X402Budget {
   }
   complete(
     id: string,
-    result: { chargeAtomic: string; transaction: string | null; free: boolean },
+    result: ObservedCharge & { free: boolean },
     selectedModel?: string,
-    expectedIntent?: string,
   ) {
     return this.serial(async () => {
       const state = await this.load();
-      const current = state.summary;
-      if (
-        this.failed ||
-        state.pending !== id ||
-        (expectedIntent !== undefined &&
-          expectedIntent !== state.openingIntent) ||
-        !current.policy ||
-        !current.sessionId ||
-        !buyerAtomic(result.chargeAtomic) ||
-        BigInt(result.chargeAtomic) > BigInt(current.policy.maxAtomic)
-      )
+      const { policy, sessionId } = state.summary;
+      if (this.failed || state.pending !== id || !policy || !sessionId)
         throw new Error('Payment needs review');
-      const next = parseX402Summary({
-        ...current,
-        blocked: false,
-        spentAtomic: String(
-          BigInt(current.spentAtomic) + BigInt(result.chargeAtomic),
-        ),
-        records: [
-          ...current.records,
-          {
-            id,
-            sessionId: current.sessionId,
-            at: Date.now(),
-            policy: current.policy,
-            ...(selectedModel && !result.free && { selectedModel }),
-            ...result,
-          },
-        ],
-      });
+      const next = chargedSummary(
+        { ...state.summary, blocked: false },
+        { id, sessionId, policy },
+        result,
+        selectedModel,
+      );
       await this.save({
         ...state,
         summary: next,
@@ -321,21 +333,12 @@ export class X402Budget {
     });
   }
   // Only a trusted buyer response can prove non-transmission; never exposed as a renderer action.
-  cancelUnsent(id: string, expectedIntent?: string) {
+  cancelUnsent(id: string) {
     return this.serial(async () => {
       const state = await this.load();
-      if (
-        this.failed ||
-        state.pending !== id ||
-        (expectedIntent !== undefined && state.openingIntent !== expectedIntent)
-      )
+      if (this.failed || state.pending !== id)
         throw new Error('Payment needs review');
-      await this.save({
-        ...state,
-        openingIntent: undefined,
-        pending: null,
-        summary: { ...state.summary, blocked: false },
-      });
+      await this.release(state);
     });
   }
   // Zero spending authority cannot leave a financial obligation; this records no successful response.
@@ -348,12 +351,7 @@ export class X402Budget {
         state.summary.policy?.maxAtomic !== '0'
       )
         throw new Error('Payment needs review');
-      await this.save({
-        ...state,
-        openingIntent: undefined,
-        pending: null,
-        summary: { ...state.summary, blocked: false },
-      });
+      await this.release(state);
     });
   }
   finish() {

@@ -39,12 +39,14 @@ function mockedStartup() {
       }}`,
     './session-manager': `export * from ${JSON.stringify(manager)};
       export function makeManager(){return {
+        returnExpired:async()=>{},
         unresolved:async()=>false,
         prepareChoice:async()=>{},
         previousSeller:()=>undefined,
         questionFor:()=>undefined,
         reconcile:async()=>({}),
         settle:async()=>({}),
+        followDoubts:async()=>{},
         close:async()=>{},
       }}`,
   };

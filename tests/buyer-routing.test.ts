@@ -12,17 +12,24 @@ import {
   UnsentSellerBusyError,
   type BuyerRoutePorts,
 } from '@gyblos/node/buyer-routing';
+import { BUYER_PAID_TIMEOUTS } from '@gyblos/node/constants';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
 import { batchDeferred } from './support/batch-deferred';
 import { multisellerSession } from './support/multiseller-session';
 
-async function fixture(policy: unknown = undefined, pinned = false) {
+async function fixture(
+  policy: unknown = undefined,
+  pinned = false,
+  now?: () => number,
+  noCandidates?: () => boolean,
+) {
   const source = await multisellerSession();
   const quotes = await Promise.all(
     source.offers.map((offer, index) => offer.quote(index + 1)),
   );
   const router = createBuyerRouter({
-    now: source.a.now,
+    now: now ?? source.a.now,
     policy: parseBuyerRoutingPolicy(policy),
     pinnedNodeId: pinned ? quotes[0]!.offer.nodeId : undefined,
     priceCeilings: {
@@ -30,6 +37,7 @@ async function fixture(policy: unknown = undefined, pinned = false) {
       outputAtomicPerMtok: '9000000',
     },
     unresolved: async () => false,
+    noCandidates,
     reference: async () => quotes[0]!.offer.prices,
   });
   const ports: BuyerRoutePorts<string> = {
@@ -91,6 +99,42 @@ void test('router redirects a locally busy winner before execution and preserves
     await first;
   }
 });
+void test('a refused request waits for its listing outside the selection queue', async (t) => {
+  const host = await fixture();
+  t.after(host.close);
+  const waiting = batchDeferred<void>();
+  const listed = batchDeferred<void>();
+  t.after(() => listed.resolve());
+  const refusal = new Error('synthetic refusal');
+  let selections = 0;
+  let relists = 0;
+  const first = host.router.execute(
+    {
+      ...host.ports,
+      select: async (...args) => {
+        if (++selections === 1) throw refusal;
+        return host.ports.select(...args);
+      },
+      relist: async (error) => {
+        assert.equal(error, refusal);
+        relists++;
+        waiting.resolve();
+        await listed.promise;
+        return true;
+      },
+    },
+    AbortSignal.timeout(3000),
+  );
+  await Promise.race([waiting.promise, first]);
+  const second = await host.router.execute(
+    host.ports,
+    AbortSignal.timeout(3000),
+  );
+  assert.equal(second.result, host.quotes[0]!.offer.nodeId);
+  listed.resolve();
+  assert.equal((await first).result, host.quotes[0]!.offer.nodeId);
+  assert.deepEqual({ selections, relists }, { selections: 2, relists: 1 });
+});
 void test('reject and a protected pin refuse a busy winner instead of selecting another seller', async (t) => {
   for (const policy of [{ onBusy: BUYER_BUSY_POLICIES.REJECT }, {}]) {
     const host = await fixture(policy, true);
@@ -109,6 +153,34 @@ void test('reject and a protected pin refuse a busy winner instead of selecting 
     );
   }
 });
+for (const [name, policy, asked] of [
+  ['refuses to wait', { onBusy: BUYER_BUSY_POLICIES.REJECT }, 1],
+  ['waited until its limit', {}, 2],
+] as const)
+  void test(`a buyer that ${name} says that a seller it could not connect to was not reached, not that it is busy`, async (t) => {
+    let calls = 0;
+    const host = await fixture(
+      policy,
+      true,
+      () => (calls * BUYER_PAID_TIMEOUTS.requestMs) / 2,
+      () => false,
+    );
+    t.after(host.close);
+    await assert.rejects(
+      host.router.execute(
+        {
+          ...host.ports,
+          paid: async (winner) => {
+            calls++;
+            throw new UnsentSellerBusyError(winner.nodeId, true, true);
+          },
+        },
+        AbortSignal.timeout(9000),
+      ),
+      { code: PAID_EXECUTION_CODES.PEER, neverSent: true },
+    );
+    assert.equal(calls, asked);
+  });
 void test('explicit pinned fallback removes the pin and remote preflight busy never executes the original prompt', async (t) => {
   const host = await fixture({ allowPinnedFallback: true }, true);
   t.after(host.close);

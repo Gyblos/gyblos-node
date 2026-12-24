@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
-import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { batchDeferred } from './support/batch-deferred';
 import { multisellerLoopback } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 
 function completed() {
   return {
@@ -101,7 +102,7 @@ void test('preflight reports no unresolved obligation for a live owned request a
   );
   await started.promise;
   try {
-    assert.equal(await buyer.unresolved(), false);
+    assert.equal(await poolUnresolved(buyer), false);
     await assert.rejects(buyer.settle(AbortSignal.timeout(1000)), {
       code: SESSION_CODES.BUSY,
     });
@@ -126,7 +127,7 @@ void test('remote busy before a prompt clears only its unsent intent and permits
     ),
     { name: 'UnsentSellerBusyError' },
   );
-  assert.equal(await buyer.unresolved(), false);
+  assert.equal(await poolUnresolved(buyer), false);
   assert.equal(fixture.offers[0]!.generations(), 0);
   assert.deepEqual(fixture.a.calls, []);
   fixture.offers[0]!.busy(false);
@@ -144,7 +145,7 @@ void test('remote busy before a prompt clears only its unsent intent and permits
     ),
     { name: 'UnsentSellerBusyError' },
   );
-  assert.equal(await buyer.unresolved(), false);
+  assert.equal(await poolUnresolved(buyer), false);
   await buyer.execute(
     await fixture.offers[1]!.quote(4),
     fixture.offers[1]!.input,
@@ -152,7 +153,7 @@ void test('remote busy before a prompt clears only its unsent intent and permits
   );
   assert.deepEqual(fixture.a.calls, ['deposit']);
 });
-void test('uncertainty in A preserves an already sent B response and blocks every new request', async (t) => {
+void test('uncertainty in A preserves an already sent B response and blocks only new requests to A', async (t) => {
   const fixture = await multisellerLoopback();
   const buyer = createBuyerSessionPool(fixture.options);
   const aStarted = batchDeferred<void>();
@@ -183,7 +184,6 @@ void test('uncertainty in A preserves an already sent B response and blocks ever
     fixture.offers[0]!.input,
     AbortSignal.timeout(3000),
   );
-  const rejected = assert.rejects(a);
   await aStarted.promise;
   const b = buyer.execute(
     await fixture.offers[1]!.quote(2),
@@ -192,20 +192,25 @@ void test('uncertainty in A preserves an already sent B response and blocks ever
   );
   await bStarted.promise;
   failA.resolve();
-  await rejected;
-  assert.equal(await buyer.unresolved(), true);
+  assert.equal((await a).value.text, 'ok!');
+  assert.equal(await poolUnresolved(buyer), true);
   finishB.resolve();
   assert.equal((await b).value.text, 'ok!');
   await assert.rejects(
     buyer.execute(
-      await fixture.offers[1]!.quote(3),
-      fixture.offers[1]!.input,
+      await fixture.offers[0]!.quote(3),
+      fixture.offers[0]!.input,
       AbortSignal.timeout(3000),
     ),
     { code: SESSION_CODES.UNVERIFIED },
   );
+  await buyer.execute(
+    await fixture.offers[1]!.quote(4),
+    fixture.offers[1]!.input,
+    AbortSignal.timeout(3000),
+  );
   assert.equal(fixture.offers[0]!.generations(), 1);
-  assert.equal(fixture.offers[1]!.generations(), 1);
+  assert.equal(fixture.offers[1]!.generations(), 2);
 });
 
 void test('concurrent new sellers cannot both allocate the same remaining shared deposit authority', async (t) => {
@@ -254,7 +259,7 @@ function settled(task: Promise<unknown>) {
   );
 }
 
-async function uncertainACancelsHeldB(t: TestContext, setupDelayMs: number) {
+async function uncertainALeavesHeldB(t: TestContext, setupDelayMs: number) {
   const fixture = await multisellerLoopback();
   const paused = batchDeferred<void>();
   const resume = batchDeferred<void>();
@@ -320,19 +325,62 @@ async function uncertainACancelsHeldB(t: TestContext, setupDelayMs: number) {
   );
   failA.resolve();
   await assert.rejects(aRun);
-  await assert.rejects(bRun, { code: PAID_EXECUTION_CODES.CANCELLED });
-  assert.equal(fixture.offers[1]!.generations(), 0);
   resume.resolve();
+  assert.equal((await bRun).value.finishReason, ENGINE_DONE_REASONS.STOP);
+  assert.equal(fixture.offers[1]!.generations(), 1);
 }
 
 void test(
-  'A becoming uncertain cancels B held immediately before its first prompt write',
+  'A becoming uncertain leaves B alone while held immediately before its first prompt write',
   { timeout: 30_000 },
-  (t) => uncertainACancelsHeldB(t, 0),
+  (t) => uncertainALeavesHeldB(t, 0),
 );
 
 void test(
-  'A becoming uncertain cancels B held before its first prompt write after a slow channel setup',
+  'A becoming uncertain leaves B alone while held before its first prompt write after a slow channel setup',
   { timeout: 30_000 },
-  (t) => uncertainACancelsHeldB(t, SLOW_SETUP_MS),
+  (t) => uncertainALeavesHeldB(t, SLOW_SETUP_MS),
+);
+
+void test(
+  'uncertain close skips a live seller lease even past the courtesy window',
+  { timeout: 30000 },
+  async (t) => {
+    const f = await multisellerLoopback(null);
+    const started = batchDeferred<void>();
+    const finish = batchDeferred<void>();
+    let withdrawals = 0;
+    const buyer = createBuyerSessionPool({
+      ...f.options,
+      withdrawExpired: async () => {
+        withdrawals++;
+        return undefined;
+      },
+    });
+    t.after(async () => {
+      finish.resolve();
+      await buyer.close();
+      await f.close();
+    });
+    const offer = f.offers[0]!;
+    offer.generate(async () => {
+      started.resolve();
+      await finish.promise;
+      return completed();
+    });
+    const time = f.a.now();
+    const answer = buyer.execute(await offer.quote(1), offer.input, t.signal);
+    await started.promise;
+    try {
+      f.a.time(
+        f.a.terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs,
+      );
+      await buyer.returnExpired(t.signal);
+      assert.equal(withdrawals, 0);
+    } finally {
+      f.a.time(time);
+      finish.resolve();
+      assert.equal((await answer).value.text, 'ok!');
+    }
+  },
 );

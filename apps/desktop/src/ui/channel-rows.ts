@@ -1,3 +1,4 @@
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 
@@ -7,7 +8,7 @@ import { usdcDigits } from '../funding/model';
 import { DESKTOP_RECOVERY } from '../recovery/constants';
 import { CHANNEL_COPY } from './channel-copy';
 import { TONE, type Tone } from './status-tone';
-import { WHEN_EXHAUSTED_OPTIONS } from './when-exhausted';
+import { continueLimitShown, WHEN_EXHAUSTED_OPTIONS } from './when-exhausted';
 
 export const CHANNEL_VIEW = {
   ...BUYER_CHANNEL_STATES,
@@ -22,6 +23,14 @@ export const CHANNEL_ROWS = {
   hourMinutes: 60,
   returnedVisibleMs: 86_400_000,
   pollMs: 10_000,
+  preparedPollMs: 5000,
+  preparedWatchMs: 60_000,
+  openingTotalMs: 60_000,
+  firstListMs: 3000,
+  openingChecks: 30,
+  openingStories: 8,
+  unseenRefundMs:
+    BATCH_SESSION_DEFAULTS.idleMs + 2 * BATCH_SESSION_DEFAULTS.expiredCheckMs,
   hexRadix: 16,
   hexDigits: 2,
 } as const;
@@ -34,10 +43,35 @@ const channelClosable = ({ state }: Pick<DesktopChannel, 'state'>) =>
   state === BUYER_CHANNEL_STATES.OPEN ||
   state === BUYER_CHANNEL_STATES.EXPIRING;
 
-export const channelNeedsAction = (view: ChannelView) =>
+export const channelNeedsAction = (view: ChannelView, canCheck: boolean) =>
+  (canCheck && view === CHANNEL_VIEW.OPENING) ||
   view === CHANNEL_VIEW.NEEDS_SOL ||
   view === CHANNEL_VIEW.OPEN ||
   view === CHANNEL_VIEW.EXPIRING;
+
+export function openingMessage(
+  original: Pick<DesktopChannel, 'sellerNodeId' | 'channelId'>,
+  rows: readonly Pick<
+    DesktopChannel,
+    'sellerNodeId' | 'channelId' | 'state' | 'returnsAtomic'
+  >[],
+) {
+  const current = rows.find(
+    (row) =>
+      row.sellerNodeId === original.sellerNodeId &&
+      row.channelId === original.channelId,
+  );
+  if (current?.state === CHANNEL_VIEW.OPENING)
+    return CHANNEL_COPY.openingPending;
+  if (current && channelClosable(current)) return CHANNEL_COPY.openingReady;
+  if (
+    current?.state === CHANNEL_VIEW.CLOSED &&
+    current.returnsAtomic &&
+    BigInt(current.returnsAtomic) > 0n
+  )
+    return CHANNEL_COPY.openingReturned(current.returnsAtomic);
+  return CHANNEL_COPY.unavailable;
+}
 
 export const channelFeeLamports = (
   row: Pick<DesktopChannel, 'withdrawRequested'>,
@@ -88,12 +122,12 @@ function tagText(view: ChannelView, returns: string, minutes: number) {
     [CHANNEL_VIEW.EXPIRED]: 'Returns ' + usdc + ' soon',
     [CHANNEL_VIEW.RETURNING]: 'Returning ' + usdc,
     [CHANNEL_VIEW.CLOSED]:
-      BigInt(returns) > 0n ? 'Returned ' + usdc : 'Closed · all used',
+      BigInt(returns) > 0n ? 'Returned ' + usdc : 'Closed, all used',
     [CHANNEL_VIEW.UNCERTAIN]: 'Checking last payment',
     [CHANNEL_VIEW.NEEDS_SOL]: 'Needs SOL to return ' + usdc,
     [CHANNEL_VIEW.CLOSING]: 'Closing…',
     [CHANNEL_VIEW.NO_ANSWER]:
-      'No answer · ' + usdc + ' back in about ' + minutes + ' min',
+      'No answer, ' + usdc + ' back in about ' + minutes + ' min',
   }[view];
 }
 
@@ -151,18 +185,56 @@ export const visibleChannels = (rows: readonly DesktopChannel[], now: number) =>
 const liveChannels = (rows: readonly DesktopChannel[]) =>
   rows.filter((row) => row.state !== BUYER_CHANNEL_STATES.CLOSED);
 
+const unspentAtomic = (rows: readonly DesktopChannel[]) =>
+  rows.reduce(
+    (sum, row) => sum + BigInt(row.depositAtomic) - BigInt(row.usedAtomic),
+    0n,
+  );
+
 export function openChannelsAtomic(rows: readonly DesktopChannel[]) {
-  return liveChannels(rows)
-    .filter((row) => !row.depositPending)
-    .reduce(
-      (sum, row) => sum + BigInt(row.depositAtomic) - BigInt(row.usedAtomic),
-      0n,
-    );
+  return unspentAtomic(landedChannels(rows));
+}
+
+export function openingChannelsAtomic(rows: readonly DesktopChannel[]) {
+  return unspentAtomic(
+    liveChannels(rows).filter(
+      (row) => row.depositPending && !row.refundSettled,
+    ),
+  );
+}
+
+export function channelMoneyKey(list: DesktopChannelList | null) {
+  if (!list) return null;
+  return liveChannels(list.channels)
+    .map((row) =>
+      [
+        row.channelId,
+        row.depositAtomic,
+        row.depositPending,
+        row.refundSettled,
+      ].join(':'),
+    )
+    .sort()
+    .join(' ');
 }
 
 export function hasOpeningChannel(rows: readonly DesktopChannel[]) {
   return rows.some((row) => row.state === BUYER_CHANNEL_STATES.OPENING);
 }
+
+export const landedChannels = (rows: readonly DesktopChannel[]) =>
+  liveChannels(rows).filter((row) => !row.depositPending && !row.refundSettled);
+
+export function landedChannelsKey(rows: readonly DesktopChannel[]) {
+  return landedChannels(rows)
+    .map((row) => row.channelId)
+    .sort()
+    .join(' ');
+}
+
+export const channelReturning = (
+  row: Pick<DesktopChannel, 'state' | 'depositPending' | 'refundSettled'>,
+) => !row.depositPending && !row.refundSettled && !channelClosable(row);
 
 export function channelHoldings(rows: readonly DesktopChannel[]) {
   const live = liveChannels(rows);
@@ -173,23 +245,34 @@ export function channelHoldings(rows: readonly DesktopChannel[]) {
   };
 }
 
+function openingHoldings(rows: readonly DesktopChannel[]) {
+  const atomic = openingChannelsAtomic(rows);
+  if (atomic === 0n) return null;
+  return {
+    digits: usdcDigits(String(atomic)),
+    only: liveChannels(rows).every((row) => row.depositPending),
+  };
+}
+
+function channelMoney(rows: readonly DesktopChannel[]) {
+  const held = channelHoldings(rows).held + CHANNEL_COPY.heldForSellers;
+  const opening = openingHoldings(rows);
+  if (!opening) return held;
+  return opening.only
+    ? opening.digits + CHANNEL_COPY.openingOnly
+    : held + ', ' + opening.digits + CHANNEL_COPY.openingFigure;
+}
+
 export function channelSummary(rows: readonly DesktopChannel[], max: number) {
-  const { count, held } = channelHoldings(rows);
-  if (!count) return 'No open channels · up to ' + max + ' at once';
-  return (
-    count +
-    ' of ' +
-    max +
-    ' channels in use · ' +
-    held +
-    CHANNEL_COPY.heldForSellers
-  );
+  const { count } = channelHoldings(rows);
+  if (!count) return 'No open channels, up to ' + max + ' at once';
+  return count + ' of ' + max + ' channels in use, ' + channelMoney(rows);
 }
 
 export function channelsOverview(rows: readonly DesktopChannel[]) {
-  const { count, held, channels } = channelHoldings(rows);
+  const { count, channels } = channelHoldings(rows);
   if (!count) return CHANNEL_COPY.noneOpen;
-  return channels + ' · ' + held + CHANNEL_COPY.heldForSellers;
+  return channels + ', ' + channelMoney(rows);
 }
 
 export function channelsOverviewView(
@@ -201,7 +284,20 @@ export function channelsOverviewView(
     return { held: null, detail: text, row: text };
   }
   const { held, channels } = channelHoldings(list.channels);
-  return { held, detail: channels, row: channelsOverview(list.channels) };
+  const opening = openingHoldings(list.channels);
+  const row = channelsOverview(list.channels);
+  if (!opening) return { held, detail: channels, row };
+  return opening.only
+    ? {
+        held: opening.digits + CHANNEL_COPY.openingFigure,
+        detail: CHANNEL_COPY.openingOnlyDetail + channels,
+        row,
+      }
+    : {
+        held,
+        detail: channels + ', ' + opening.digits + CHANNEL_COPY.openingMore,
+        row,
+      };
 }
 
 export async function sellerFingerprintHex(nodeId: string) {
@@ -230,12 +326,8 @@ export function channelSettingsSummary(settings: ChannelSettings | undefined) {
   )?.title;
   if (!settings || !title) return undefined;
   const parts = ['Up to ' + settings.maxChannels + ' at once', title];
-  if (
-    settings.whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&
-    settings.continueBudgetAtomic
-  )
-    parts.push(
-      usdcDigits(settings.continueBudgetAtomic) + ' USDC continue limit',
-    );
-  return [...parts, 'Managed in Settings'].join(' · ');
+  const limitAtomic = continueLimitShown(settings.continueBudgetAtomic);
+  if (settings.whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE && limitAtomic)
+    parts.push(usdcDigits(limitAtomic) + ' USDC continue limit');
+  return [...parts, 'managed in Settings'].join(', ');
 }

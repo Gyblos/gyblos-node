@@ -382,7 +382,7 @@ void test('a failing lease release after a clean run reports the release phase',
   const prepare = database.prepare.bind(database);
   let updates = 0;
   database.prepare = (sql) => {
-    if (sql.startsWith('update') && sql.includes('lease_until')) {
+    if (sql.startsWith('update') && sql.includes('set "lease_until"')) {
       updates += 1;
       if (updates === 2) {
         const failing = {

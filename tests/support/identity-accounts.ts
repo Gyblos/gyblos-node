@@ -19,7 +19,10 @@ import {
   MPL_CORE_ASSET_V1_KEY,
   PROGRAMS,
 } from '@gyblos/identity/constants';
-import { DEVNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
+import {
+  DEVNET_IDENTITY_REGISTRY,
+  type IdentityRegistry,
+} from '@gyblos/identity/registry';
 
 const ADDRESS_ENCODER = getAddressEncoder();
 const REPUTATION_DIGESTS_BYTES = 3 * (32 + 8);
@@ -112,6 +115,7 @@ export interface ClaimantSpec {
   // Binding sequence the node signs (default 1); bindingValue replaces the signed value outright.
   sequence?: bigint;
   bindingValue?: Uint8Array;
+  registry?: IdentityRegistry;
 }
 
 export interface ClaimantAddresses {
@@ -125,10 +129,15 @@ export async function addClaimant(
   chain: SyntheticChain,
   spec: ClaimantSpec,
 ): Promise<ClaimantAddresses> {
+  const registry = spec.registry ?? DEVNET_IDENTITY_REGISTRY;
   const addresses: ClaimantAddresses = {
-    agent: await findAgentAddress(spec.asset),
+    agent: await findAgentAddress(spec.asset, registry.program),
     core: spec.asset,
-    metadata: await findMetadataAddress(spec.asset, METADATA_KEYS.nodeId),
+    metadata: await findMetadataAddress(
+      spec.asset,
+      METADATA_KEYS.nodeId,
+      registry.program,
+    ),
   };
   const binding =
     spec.bindingValue ??
@@ -137,12 +146,13 @@ export async function addClaimant(
         asset: spec.asset,
         owner: spec.owner,
         sequence: spec.sequence ?? DEFAULT_SEQUENCE,
+        ...(spec.registry ? { program: spec.registry.program } : {}),
       }),
     );
   chain.set(addresses.agent, {
-    owner: DEVNET_IDENTITY_REGISTRY.program,
+    owner: registry.program,
     data: agentAccountBytes({
-      collection: spec.collection ?? DEVNET_IDENTITY_REGISTRY.collection,
+      collection: spec.collection ?? registry.collection,
       creator: spec.owner,
       owner: spec.owner,
       asset: spec.asset,
@@ -155,7 +165,7 @@ export async function addClaimant(
     data: coreAssetBytes(spec.owner),
   });
   chain.set(addresses.metadata, {
-    owner: DEVNET_IDENTITY_REGISTRY.program,
+    owner: registry.program,
     data: metadataBytes(spec.asset, METADATA_KEYS.nodeId, binding),
   });
   return addresses;

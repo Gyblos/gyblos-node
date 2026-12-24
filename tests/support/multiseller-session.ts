@@ -12,6 +12,7 @@ import {
   openBatchBuyerPool,
   renewBatchSession,
   retiredLegacyTotal,
+  type BatchBuyerBackend,
   type BatchPoolOptions,
 } from '@gyblos/payments-upto/batch-session';
 import {
@@ -31,7 +32,7 @@ export async function multisellerSession(
   totalDepositAtomic: string | null = '20000',
   depositAtomic = '10000',
   fund?: BatchPoolOptions['fund'],
-  wallet?: string,
+  wallet?: string | BatchBuyerBackend['availableBalance'],
 ) {
   const a = await sessionRig({
     depositAtomic,
@@ -40,16 +41,23 @@ export async function multisellerSession(
     transaction: 'syntheticConfirmedClose',
     treasury: DEVNET_GYBLOS_TREASURY,
   });
-  const b = await sessionRig({
-    depositAtomic,
-    buyerNodeId: a.terms.buyerNodeId,
-    sellerNodeId: nodes.sellers[1]!,
-    transaction: 'syntheticConfirmedClose',
-    treasury: DEVNET_GYBLOS_TREASURY,
-    payer: a.buyerOptions.payer,
-    mint: a.terms.mint,
-  });
-  const rigs = [a, b];
+  const others = await Promise.all(
+    nodes.sellers.slice(1).map((sellerNodeId) =>
+      sessionRig({
+        depositAtomic,
+        buyerNodeId: a.terms.buyerNodeId,
+        sellerNodeId,
+        transaction: 'syntheticConfirmedClose',
+        treasury: DEVNET_GYBLOS_TREASURY,
+        payer: a.buyerOptions.payer,
+        mint: a.terms.mint,
+      }),
+    ),
+  );
+  const b = others[0]!;
+  const rigs = [a, ...others];
+  const rigOf = (sellerNodeId: string) =>
+    rigs.find((rig) => rig.terms.sellerNodeId === sellerNodeId) ?? b;
   const offers = await Promise.all(
     rigs.map((rig) => batchOfferFixture(rig.terms, rig.owner, rig.now)),
   );
@@ -68,7 +76,7 @@ export async function multisellerSession(
         return {
           inspect: () => inspectBatchSession(child),
           availableBalance:
-            wallet === undefined ? undefined : async () => wallet,
+            typeof wallet === 'string' ? async () => wallet : wallet,
           create: async (terms) => {
             prepared++;
             sellerId = terms.sellerNodeId;
@@ -94,17 +102,12 @@ export async function multisellerSession(
                   pooled,
                   now: a.now,
                   observe: (id) =>
-                    (terms.sellerNodeId === a.terms.sellerNodeId
-                      ? a
-                      : b
-                    ).sellerOptions.observe(id),
+                    rigOf(terms.sellerNodeId).observeAt(child, id),
                 }),
           observe: (id) => {
             observations.set(sellerId, (observations.get(sellerId) ?? 0) + 1);
             if (stalled === sellerId) return new Promise(() => {});
-            return (
-              sellerId === a.terms.sellerNodeId ? a : b
-            ).sellerOptions.observe(id);
+            return rigOf(sellerId).sellerOptions.observe(id);
           },
         };
       },
@@ -145,7 +148,8 @@ export async function multisellerLoopback(
   depositAtomic?: string,
   fund?: BatchPoolOptions['fund'],
   nodes?: Parameters<typeof multisellerSession>[0],
-  wallet?: string,
+  wallet?: Parameters<typeof multisellerSession>[4],
+  blocks = false,
 ) {
   const fixture = await multisellerSession(
     nodes,
@@ -162,11 +166,17 @@ export async function multisellerLoopback(
           terms: rig.terms,
           offers: () => [fixture.offers[index]!.live],
           now: rig.now,
+          ...(blocks && { blockTargetTokens: 2 }),
         }),
         rig.terms,
+        blocks,
       ),
     ),
   );
+  const wireOf = (sellerNodeId: string) =>
+    wires[
+      fixture.rigs.findIndex((rig) => rig.terms.sellerNodeId === sellerNodeId)
+    ] ?? wires[1]!;
   return {
     ...fixture,
     options: {
@@ -177,14 +187,15 @@ export async function multisellerLoopback(
           destination: (typeof wires)[0]['destination'],
           alpn: Parameters<(typeof wires)[0]['endpoint']['connect']>[1],
         ) =>
-          wires[
-            destination.id().toString() === fixture.a.terms.sellerNodeId ? 0 : 1
-          ]!.endpoint.connect(destination, alpn),
+          wireOf(destination.id().toString()).endpoint.connect(
+            destination,
+            alpn,
+          ),
       },
       destination: (terms: typeof fixture.a.terms) =>
-        wires[terms.sellerNodeId === fixture.a.terms.sellerNodeId ? 0 : 1]!
-          .destination,
+        wireOf(terms.sellerNodeId).destination,
     },
+    settled: () => Promise.all(wires.map((wire) => wire.settled())),
     async close() {
       for (const wire of wires) await wire.close();
       await fixture.close();

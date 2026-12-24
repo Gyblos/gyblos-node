@@ -1,21 +1,25 @@
-import { ArrowsClockwise, Receipt, Vault, Wallet } from '@phosphor-icons/react';
 import { useRef, useState } from 'react';
 
 import type { DesktopChannelList } from '../channels-model';
 import { usdcDigits } from '../funding/model';
+import { MONEY_COPY } from '../money-copy';
 import { ActionButton } from './ActionButton';
 import { requestBuyerFundingRefresh } from './buyer-funding-refresh';
 import { channelsOverviewView } from './channel-rows';
 import { BUTTON_VARIANT } from './constants';
+import { ArrowsClockwise, Plus } from './Icons';
 import type { Tab } from './PaymentTabs';
 import { spendingBySource } from './SpendingLimits';
+import { spentFigure } from './spent-detail';
 import {
+  availableDetail,
   statusBalanceDigits,
   statusBalanceKnown,
   statusRefreshMessage,
 } from './status-balance';
 import { Button, StatCard, StatGrid } from './UI';
 import type { useBuyerFunding } from './useBuyerFunding';
+import { useCountedOnce } from './useOpeningMoney';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
 import type { X402View } from './useX402';
 
@@ -36,7 +40,7 @@ export function BillingBalance({
   onAddFunds(): void;
 }) {
   const { state: keys } = useUsdcApiKeys();
-  const spent = buyer ? spendingBySource(buyer.state, keys).total : null;
+  const spent = buyer && spendingBySource(buyer.state, keys);
   const { refreshing, refresh } = useBalanceRefresh(buyer, observation, notify);
   return (
     <section className="ui-section preview-spending" aria-label="Balance">
@@ -50,6 +54,7 @@ export function BillingBalance({
             onClick={() => void refresh()}
           />
           <Button variant={BUTTON_VARIANT.PRIMARY} onClick={onAddFunds}>
+            <Plus size={16} aria-hidden="true" />
             Add funds
           </Button>
         </span>
@@ -57,7 +62,18 @@ export function BillingBalance({
       <BalanceCards
         observation={observation}
         channels={channels}
-        spent={spent}
+        spent={
+          buyer && spent
+            ? spentFigure({
+                total: spent.total,
+                keySpent: spent.keySpent,
+                since: performance.timeOrigin,
+                settled: buyer.settled,
+                buyer: buyer.state,
+                keys,
+              })
+            : { atomic: null, detail: MONEY_COPY.spent }
+        }
       />
     </section>
   );
@@ -94,39 +110,30 @@ function BalanceCards({
 }: {
   observation: Observation;
   channels: Channels;
-  spent: bigint | null;
+  spent: { atomic: bigint | null; detail: string };
 }) {
-  const { funding, loading } = observation;
+  const { funding, unsure } = useCountedOnce(observation.funding);
   const available = statusBalanceDigits(funding);
   const held = channelsOverviewView(channels.list, channels.failed);
   return (
     <StatGrid>
       <StatCard
-        label="Available · USDC"
+        label="Available USDC"
         help="USDC in your wallet that is not held in a channel. New channels are paid from here."
         value={available}
-        detail={
-          loading
-            ? 'Checking balance…'
-            : available !== null
-              ? 'Ready to use'
-              : 'Balance unavailable'
-        }
-        icon={Wallet}
+        detail={availableDetail(funding, observation.loading || unsure)}
       />
       <StatCard
-        label="In open channels · USDC"
+        label="USDC in open channels"
         help="Deposits held for sellers you are using. What you do not use comes back when the channel closes."
         value={held.held}
         detail={held.detail}
-        icon={Vault}
       />
       <StatCard
-        label="Spent · USDC"
+        label="Spent USDC"
         help="USDC paid in the current chat session and by API keys. Free models cost nothing."
-        value={spent === null ? null : usdcDigits(String(spent))}
-        detail="Current chat session and API keys"
-        icon={Receipt}
+        value={spent.atomic === null ? null : usdcDigits(String(spent.atomic))}
+        detail={spent.detail}
       />
     </StatGrid>
   );

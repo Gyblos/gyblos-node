@@ -1,4 +1,3 @@
-import { CaretRight } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 
 import { RESPONSE_METRICS } from '../constants';
@@ -8,6 +7,8 @@ import {
   type TurnTiming,
 } from './chat-state';
 import { TURN_ACTIVITY } from './constants';
+import { CaretRight } from './Icons';
+import { waitingText } from './paid-turn';
 import { SignalMark } from './Signal';
 
 export function TurnActivity({
@@ -73,7 +74,7 @@ export function TurnActivity({
             <i />
             <i />
           </span>
-          <span role="status">Waiting for response</span>
+          <span role="status">{waitingText(timing)}</span>
           {elapsed >= TURN_ACTIVITY.SHOW_CLOCK_MS && (
             <time aria-hidden="true">{seconds(elapsed)}</time>
           )}

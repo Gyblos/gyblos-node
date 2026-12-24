@@ -1,4 +1,10 @@
-import { pinnedFundingNotice, type BuyerFunding } from '../funding/model';
+import {
+  channelUnchecked,
+  pinnedFundingNotice,
+  welcomeCovered,
+  type BuyerFunding,
+} from '../funding/model';
+import { MONEY_COPY } from '../money-copy';
 import { chatBudgetReady, paidSellerLimitNotice } from '../x402-model';
 import { chatReasoningChoice, type ReasoningSelection } from './chat-reasoning';
 import { MODEL_SOURCE } from './constants';
@@ -16,6 +22,7 @@ type Props = {
 };
 
 type Listing = {
+  credit: boolean;
   x402?: X402View;
   model: ModelOption;
   confirmedPolicy?: string;
@@ -40,7 +47,6 @@ function budgetReady(
       x402.state.policy.maxAtomic,
     ) &&
     !x402.state.summary.blocked &&
-    !x402.busy &&
     (freeOnly ||
       !x402.state.summary.active ||
       x402.state.summary.policy?.policyId === x402.state.policy.policyId)
@@ -48,6 +54,7 @@ function budgetReady(
 }
 
 function listingNotice({
+  credit,
   x402,
   model,
   confirmedPolicy,
@@ -74,8 +81,24 @@ function listingNotice({
         : freeListingMismatch
           ? 'Select the free model served by this buyer.'
           : usingX402 && x402 && model.offerId
-            ? paidSellerLimitNotice(x402.state.policy, x402.state.summary)
+            ? paidSellerLimitNotice(
+                x402.state.policy,
+                x402.state.summary,
+                credit,
+              )
             : undefined;
+}
+
+function composerChannelNotice(
+  funding: BuyerFunding | null,
+  x402: X402View | undefined,
+) {
+  const notice = pinnedFundingNotice(
+    funding,
+    x402?.state.policy,
+    x402?.state.channels,
+  );
+  return notice && channelUnchecked(funding) ? MONEY_COPY.channelCheck : notice;
 }
 
 function buyerModelFor(x402: X402View | undefined, model: ModelOption) {
@@ -120,6 +143,9 @@ export function chatSendState(props: Props) {
     freeListingMismatch,
     unsupportedListing,
     limitNotice: listingNotice({
+      credit:
+        !!welcomeCovered(funding) &&
+        funding?.payer === x402?.state.policy?.payer,
       x402,
       model,
       confirmedPolicy,
@@ -128,10 +154,11 @@ export function chatSendState(props: Props) {
       unsupportedListing,
     }),
     pinnedPaid,
+    channelPending: pinnedPaid && (loading || channelUnchecked(funding)),
     channelNotice: pinnedPaid
       ? loading
         ? 'Checking finalized channel status…'
-        : pinnedFundingNotice(funding, x402?.state.policy, x402?.state.channels)
+        : composerChannelNotice(funding, x402)
       : undefined,
     buyerModel,
     composerModel,

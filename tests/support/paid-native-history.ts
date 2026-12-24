@@ -17,7 +17,24 @@ import {
 } from '@solana/kit';
 import { FailedTransactionMetadata, type LiteSVM } from 'litesvm';
 
-export function nativeHistory(vm: Pick<LiteSVM, 'getAccount' | 'getClock'>) {
+function chainError(result: FailedTransactionMetadata) {
+  const failure = result.err();
+  if (typeof failure !== 'object' || !('err' in failure))
+    return 'SanitizeFailure';
+  const detail = failure.err();
+  return {
+    InstructionError: [
+      failure.index,
+      typeof detail === 'object' && 'code' in detail
+        ? { Custom: detail.code }
+        : 'GenericError',
+    ],
+  };
+}
+
+export function nativeHistory(
+  vm: Pick<LiteSVM, 'getAccount' | 'getClock' | 'getTransaction'>,
+) {
   const balances = (keys: readonly Address[]) =>
     keys.flatMap((key, accountIndex) => {
       const found = vm.getAccount(key);
@@ -54,7 +71,7 @@ export function nativeHistory(vm: Pick<LiteSVM, 'getAccount' | 'getClock'>) {
   };
   type Observed = ReturnType<typeof before> & {
     post: ReturnType<typeof balances>;
-    err: string | null;
+    err: ReturnType<typeof chainError> | null;
   };
   const records = new Map<Signature, Observed>();
   return {
@@ -70,12 +87,17 @@ export function nativeHistory(vm: Pick<LiteSVM, 'getAccount' | 'getClock'>) {
       result: ReturnType<LiteSVM['sendTransaction']>,
     ) {
       if (records.has(observed.signature)) return;
+      if (
+        result instanceof FailedTransactionMetadata &&
+        vm.getTransaction(observed.signature) === null
+      )
+        return;
       records.set(observed.signature, {
         ...observed,
         post: balances(observed.keys),
         err:
           result instanceof FailedTransactionMetadata
-            ? result.err().toString()
+            ? chainError(result)
             : null,
       });
     },
@@ -103,9 +125,18 @@ export function nativeHistory(vm: Pick<LiteSVM, 'getAccount' | 'getClock'>) {
               preTokenBalances: record.pre,
               postTokenBalances: record.post,
             },
-            transaction: { message: { accountKeys: record.keys } },
+            transaction: {
+              signatures: [record.signature],
+              message: { accountKeys: record.keys },
+            },
           }
         : null;
     },
   };
+}
+
+export function advanceSlots(svm: LiteSVM, slots: bigint) {
+  const current = svm.getClock();
+  current.slot += slots;
+  svm.setClock(current);
 }

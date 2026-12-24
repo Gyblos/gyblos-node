@@ -49,7 +49,7 @@ import { FailedTransactionMetadata, LiteSVM } from 'litesvm';
 import { UPTO_PROGRAM, uptoTokenAccount } from 'x402-upto-metered';
 
 import manifest from '../fixtures/payment-channels-native.json';
-import { nativeHistory } from './paid-native-history';
+import { advanceSlots, nativeHistory } from './paid-native-history';
 
 const NATIVE_FUNDS = 100_000n;
 
@@ -109,10 +109,9 @@ export async function nativeVm(
     .withSigverify(true)
     .withBlockhashCheck(true);
   svm.addProgram(address(UPTO_PROGRAM.id), bytes);
-  const clock = svm.getClock();
-  clock.slot = 400_000_000n;
-  clock.unixTimestamp = BigInt(now() / 1000);
-  svm.setClock(clock);
+  const setClock = (next: { slot?: bigint; unixTimestamp?: bigint }) =>
+    svm.setClock(Object.assign(svm.getClock(), next));
+  setClock({ slot: 400_000_000n, unixTimestamp: BigInt(now() / 1000) });
   const history = nativeHistory(svm);
   let blockHeight = 1000n;
   let lastValidBlockHeight = 500_000_000n;
@@ -129,7 +128,7 @@ export async function nativeVm(
   for (const signer of [payer, feePayer])
     assert.ok(
       !(
-        svm.airdrop(signer.address, lamports(1_000_000_000n)) instanceof
+        svm.airdrop(signer.address, lamports(10_000_000_000n)) instanceof
         FailedTransactionMetadata
       ),
     );
@@ -137,11 +136,8 @@ export async function nativeVm(
   let inclusion: number | undefined;
   let confirmationLost = false;
   const wires: string[] = [];
-  const time = (seconds: number) => {
-    const current = svm.getClock();
-    current.unixTimestamp = BigInt(seconds);
-    svm.setClock(current);
-  };
+  const time = (seconds: number) =>
+    setClock({ unixTimestamp: BigInt(seconds) });
   function execute(transaction: Transaction) {
     const before = history.before(transaction);
     const result = svm.sendTransaction(transaction);
@@ -340,10 +336,9 @@ export async function nativeVm(
       svm.expireBlockhash();
       blockHeight = lastValidBlockHeight + 1n;
       lastValidBlockHeight = blockHeight + 150n;
-      const current = svm.getClock();
-      current.slot = blockHeight + 1n;
-      svm.setClock(current);
+      setClock({ slot: blockHeight + 1n });
     },
+    nextSlot: () => setClock({ slot: svm.getClock().slot + 1n }),
     balance,
     setLamports: (owner: string, value: bigint) => {
       const found = svm.getAccount(address(owner));
@@ -357,6 +352,7 @@ export async function nativeVm(
     time,
     blockTime: () => svm.getClock().unixTimestamp,
     slot: () => svm.getClock().slot,
+    advance: (slots: bigint) => advanceSlots(svm, slots),
     hints: () => ({
       recentBlockhash: String(svm.latestBlockhash()),
       lastValidBlockHeight: String(lastValidBlockHeight),

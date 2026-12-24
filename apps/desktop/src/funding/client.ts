@@ -2,9 +2,11 @@ import { HTTP_STATUS } from '@gyblos/config';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import {
   BUYER_API,
+  parseBuyerWalletBalance,
   parsePaidChannelEligibility,
   type BuyerApiPolicy,
   type BuyerSellerChoice,
+  type BuyerWalletBalance,
   type PaidChannelEligibility,
 } from '@gyblos/protocol/buyer-api';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -13,6 +15,7 @@ import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { desktopDiagnostics } from '../desktop-diagnostics';
 import { BuyerResponseTooLarge, readJson } from '../x402-http';
 import {
+  BALANCE_WAIT_MS,
   CHANNEL_INSPECT_CODE_LEVELS,
   CHANNEL_INSPECT_DIAGNOSTICS,
 } from './constants';
@@ -61,6 +64,30 @@ function bodyFailure(
   if (error instanceof SyntaxError || error instanceof BuyerResponseTooLarge)
     return [PHASES.RESPONSE, CODES.INVALID_RESPONSE];
   return [PHASES.REQUEST, CODES.REQUEST_FAILED];
+}
+
+export async function desktopWalletBalance(
+  connection: { url: URL; token: string; policy: BuyerApiPolicy } | null,
+  payer: string,
+  request: typeof fetch,
+): Promise<BuyerWalletBalance | null> {
+  if (connection?.policy.payer !== payer) return null;
+  try {
+    const response = await request(
+      new URL(BUYER_API.BALANCE_PATH, connection.url),
+      {
+        redirect: 'error',
+        signal: AbortSignal.timeout(BALANCE_WAIT_MS),
+        headers: {
+          authorization: 'Bearer ' + connection.token,
+          'if-match': '"' + connection.policy.policyId + '"',
+        },
+      },
+    );
+    return parseBuyerWalletBalance(await readJson(response));
+  } catch {
+    return null;
+  }
 }
 
 export async function prepareDesktopChannel(
@@ -121,6 +148,7 @@ export async function inspectDesktopChannel(
         redirect: 'error',
         signal: AbortSignal.timeout(BUYER_PAYMENT_REVIEW.deadlineMs),
         headers: {
+          [BUYER_API.CHANNEL_PICKER_HEADER]: BUYER_API.CHANNEL_PICKER_VALUE,
           authorization: 'Bearer ' + connection.token,
           'content-type': 'application/json',
           'if-match': '"' + connection.policy.policyId + '"',

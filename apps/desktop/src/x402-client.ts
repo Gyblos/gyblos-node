@@ -2,7 +2,7 @@
 // It never retries a transmitted request or treats a seller's unverified claim as a payment.
 import { randomUUID } from 'node:crypto';
 
-import type { SolanaNetwork } from '@gyblos/config/network';
+import { MAINNET, type SolanaNetwork } from '@gyblos/config/network';
 import { AGENT_SETUP_CODES, AgentSetupError } from '@gyblos/node/agent-setup';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import {
@@ -15,16 +15,21 @@ import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 
 import { requestAgentEndpoint } from './agent-endpoint';
 import { desktopBuyerFailure } from './buyer-error';
-import { inspectDesktopChannel, prepareDesktopChannel } from './funding/client';
+import {
+  desktopWalletBalance,
+  inspectDesktopChannel,
+  prepareDesktopChannel,
+} from './funding/client';
 import { requestBuyerApiKeys } from './usdc-api-client';
 import { X402Budget } from './x402-budget';
-import { DesktopChatRequest } from './x402-chat-request';
+import { DesktopChatRequest, stoppedBeforeSending } from './x402-chat-request';
 import {
   assertBuyerOwner,
   assertFreeBudget,
   buyerConnection,
   buyerEndpoint,
   buyerToken,
+  currentChoice,
   policyForRoute,
   policyForSeller,
   readJson,
@@ -32,33 +37,44 @@ import {
   validateChoice,
   waitForPaidBuyer,
   type DesktopSellerChoice,
+  type RenewSellerChoice,
 } from './x402-http';
 import { DESKTOP_X402, PaidSellerLimitError } from './x402-model';
-import { channelContinued } from './x402-replacement';
-import {
-  buyerReplyMetrics,
-  buyerResponseObject as object,
-  parseBuyerReply,
-} from './x402-reply';
+import { finishChat, buyerResponseObject as object } from './x402-reply';
+import type { ListenBuyer } from './x402-seller-wait';
 import { readBuyerStream } from './x402-stream';
 
 export { buyerEndpoint } from './x402-http';
 export { parseBuyerReply } from './x402-reply';
-export type { DesktopSellerChoice } from './x402-http';
+export type { DesktopSellerChoice, RenewSellerChoice } from './x402-http';
+export interface CreditPort {
+  mode(): Promise<boolean>;
+  granted(): boolean;
+}
 export class X402Client {
   private connection: Awaited<ReturnType<typeof buyerConnection>> | null = null;
   private busy = false;
+  private readonly stopped = new Set<string>();
   private closed = false;
   private controller: DesktopChatRequest | null = null;
   private requestId: string | null = null;
   private pending: Promise<unknown> | null = null;
+  listen?: ListenBuyer;
   private readonly keyRequests = new Map<Promise<unknown>, AbortController>();
   constructor(
     readonly budget: X402Budget,
     private readonly request: typeof fetch = fetch,
     private readonly network: SolanaNetwork,
     private readonly sink?: import('@gyblos/runtime/diagnostics').DiagnosticSink,
+    private readonly credit?: CreditPort,
   ) {}
+  async welcome(policy: BuyerApiPolicy) {
+    return (
+      this.managed() &&
+      policy.network === MAINNET &&
+      (await this.credit?.mode()) === true
+    );
+  }
   managed() {
     return this.connection?.managed === true;
   }
@@ -133,6 +149,9 @@ export class X402Client {
       this.sink,
     );
   }
+  walletBalance(payer: string) {
+    return desktopWalletBalance(this.connection, payer, this.request);
+  }
   prepareChannel(seller: BuyerSellerChoice) {
     const connection = this.connection;
     return prepareDesktopChannel(
@@ -194,7 +213,9 @@ export class X402Client {
     });
   }
   stop(id: string) {
-    return this.requestId === id && !!this.controller?.stop();
+    if (this.requestId === id) return !!this.controller?.stop();
+    this.stopped.add(id);
+    return false;
   }
   send(
     id: string,
@@ -203,14 +224,21 @@ export class X402Client {
     choice?: DesktopSellerChoice,
     route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],
     replacementConfirmed = false,
+    renew?: RenewSellerChoice,
+    onSellerBusy?: (busy: boolean) => void,
   ) {
+    if (this.stopped.has(id)) return Promise.reject(stoppedBeforeSending());
     if (this.busy || this.closed || !this.connection)
       return Promise.reject(new Error('Local buyer is unavailable'));
     if (!prompt.trim() || Buffer.byteLength(prompt) > DESKTOP_X402.MAX_PROMPT)
       return Promise.reject(new Error('Message is empty or too large'));
     this.busy = true;
     const connection = this.connection;
-    const controller = new DesktopChatRequest(replacementConfirmed);
+    const controller = new DesktopChatRequest(
+      replacementConfirmed,
+      this.listen,
+      onSellerBusy,
+    );
     this.controller = controller;
     this.requestId = id;
     const work = this.execute(
@@ -221,9 +249,10 @@ export class X402Client {
       onDelta,
       choice,
       route,
+      renew,
     );
     this.pending = work;
-    return work.finally(() => {
+    return controller.settled(work).finally(() => {
       this.busy = false;
       this.controller = null;
       this.requestId = null;
@@ -236,39 +265,39 @@ export class X402Client {
     prompt: string,
     external: DesktopChatRequest,
     onDelta?: (text: string) => void,
-    choice?: DesktopSellerChoice,
+    listed?: DesktopSellerChoice,
     route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],
+    renew?: RenewSellerChoice,
   ) {
     const current = await this.budget.summary();
     external.signal.throwIfAborted();
-    if (choice === OFFER_PRICING_KINDS.FREE) {
+    const seller = typeof listed === 'object' ? listed : undefined;
+    const free = listed === OFFER_PRICING_KINDS.FREE;
+    external.welcomeOnly =
+      !!listed && !free && (await this.welcome(connection.policy));
+    external.creditGranted = this.credit?.granted() === true;
+    if (free || external.welcomeOnly) {
       assertFreeBudget(current, id);
+      const base = policyForSeller(connection.policy, seller);
+      const policy = { ...policyForRoute(base, route, !free), maxAtomic: '0' };
       return this.executeReserved(
         connection,
         id,
         prompt,
-        { ...policyForRoute(connection.policy, route), maxAtomic: '0' },
+        policy,
         external,
         onDelta,
-        choice,
-        { explicitFree: route === undefined },
-      );
+        listed,
+        { explicitFree: free && !route },
+      ).catch(async (error: unknown) => {
+        throw external.welcomeOnly
+          ? await external.creditFailure(error, policy, route, listed)
+          : error;
+      });
     }
-    if (
-      (current.active || !choice) &&
-      current.policy?.policyId !== connection.policy.policyId
-    )
-      throw new Error(
-        'Buyer policy changed. Finish the previous budget before authorizing another.',
-      );
-    const seller = typeof choice === 'object' ? choice : undefined;
-    validateChoice(choice, connection.policy, current);
-    await waitForPaidBuyer(
-      connection,
-      this.request,
-      external.signal,
-      seller?.expiresAt,
-    );
+    validateChoice(listed, connection.policy, current);
+    await waitForPaidBuyer(connection, this.request, external.signal);
+    const choice = await currentChoice(listed, renew, external.signal);
     const intent =
       choice && connection.managed && this.budget.opening
         ? randomUUID()
@@ -299,7 +328,7 @@ export class X402Client {
       );
     } catch (error) {
       const confirmed = await external.confirmed;
-      if (intent) await this.budget.recoverOpening();
+      if (intent) await this.budget.recoverOpening(confirmed);
       else if (!sent || (confirmed && (await this.budget.summary()).blocked))
         await this.budget.cancelUnsent(id);
       else if (
@@ -307,7 +336,7 @@ export class X402Client {
         (await this.budget.summary()).blocked
       )
         await this.budget.releaseFree(id);
-      throw confirmed ? external.unsentFailure() : error;
+      throw confirmed ? stoppedBeforeSending() : error;
     }
   }
   private async executeReserved(
@@ -348,40 +377,17 @@ export class X402Client {
       const error = object(object(body).error);
       if (
         !intent &&
+        !external.welcomeOnly &&
         choice !== OFFER_PRICING_KINDS.FREE &&
-        error[BUYER_API.NEVER_SENT_FIELD] === true &&
+        (error[BUYER_API.NEVER_SENT_FIELD] === true ||
+          error[BUYER_API.UNCHARGED_FIELD] === true) &&
         error.code !== PAID_BUYER_CODES.UNRESOLVED
       )
         await this.budget.cancelUnsent(id);
       throw desktopBuyerFailure(error, policy);
     }
-    const reply = parseBuyerReply(body, policy);
-    if (choice === OFFER_PRICING_KINDS.FREE && !reply.free)
-      throw new Error('The seller did not return a free response.');
-    if (
-      choice &&
-      choice !== OFFER_PRICING_KINDS.FREE &&
-      !reply.free &&
-      !reply.sessionApproval
-    )
-      throw new Error('Missing channel approval');
-    const summary =
-      choice === OFFER_PRICING_KINDS.FREE
-        ? await this.budget.recordFree(id, policy)
-        : await this.budget.complete(
-            id,
-            reply,
-            typeof choice === 'object' ? choice.modelId : undefined,
-          );
-    signal.throwIfAborted();
-    const metrics = buyerReplyMetrics(reply, policy, responseMs);
-    return {
-      text: reply.text,
-      model: policy.model,
-      summary,
-      metrics,
-      ...channelContinued(reply.sessionApproval),
-    };
+    const kind = external.welcomeOnly ? OFFER_PRICING_KINDS.FREE : choice;
+    return finishChat(this.budget, id, policy, body, kind, signal, responseMs);
   }
   async close() {
     this.closed = true;

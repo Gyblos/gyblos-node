@@ -7,11 +7,11 @@ import {
 } from 'node:http';
 
 import {
+  BUYER_LIMITS,
   HTTP_STATUS,
   LOCALHOST,
   PORTS,
   ROUTES,
-  TRANSPORT_LIMITS,
 } from '@gyblos/config';
 import type { BuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
@@ -32,6 +32,7 @@ import {
 
 import { buyerApiCaller } from './api-key-caller';
 import { buyerApiKeyExecutors } from './api-key-execution';
+import { withReread } from './catalog-reread';
 import { routedSettings } from './catalog-routes';
 import { admitChat } from './chat-admission';
 import {
@@ -64,6 +65,7 @@ import {
 } from './free-sse';
 import { httpDiagnostics, httpRequestLifecycle } from './http-diagnostics';
 import { listModels } from './model-list';
+import { namesNoModel, requestedTexts } from './model-routes';
 import { bearerAuthorizer } from './paid-token';
 import {
   localIdentity,
@@ -79,6 +81,7 @@ import { executionSlots } from './session-serial';
 export type { ChatErrorClassifier, ChatErrorView } from './chat-errors';
 
 export interface BuyerSessionAccess {
+  welcome?: ReturnType<typeof import('./welcome-execution').welcomeAccess>;
   valid(): boolean;
   check(): Promise<boolean>;
   watch(controller: AbortController, dispatched: () => boolean): () => void;
@@ -131,6 +134,32 @@ function stopping(scoped: ChatExecutors, stops: string[] | undefined) {
     stream: stream && stoppingStream(stream, stops),
   };
 }
+async function chatInput(
+  request: IncomingMessage,
+  settings: ChatSettings,
+  streaming: boolean,
+  api: ChatApi,
+  signal: AbortSignal,
+  selectedSellerAllowed: boolean,
+) {
+  const body = await readBody(request, signal);
+  const named = selectedSellerAllowed || !namesNoModel(body);
+  return withReread(
+    named ? settings.catalogRoutes : undefined,
+    () => requestedTexts(body),
+    signal,
+    async () =>
+      routedInput(
+        api,
+        body,
+        await routedSettings(settings, signal),
+        streaming,
+        selectedSellerAllowed,
+        request.headers[BUYER_API.EXPLICIT_FREE_HEADER] ===
+          OFFER_PRICING_KINDS.FREE,
+      ),
+  );
+}
 async function serveChat(
   request: IncomingMessage,
   response: ServerResponse,
@@ -154,17 +183,15 @@ async function serveChat(
   );
   const controller = lifecycle.controller;
   const unwatch = scoped.watch(controller);
-  cancellation?.register(scoped.entered, controller);
+  cancellation?.register(scoped.dispatch, controller);
   try {
-    const { input, payload, route, model } = routedInput(
-      api,
-      await readBody(request, controller.signal),
-      await routedSettings(settings, controller.signal),
+    const { input, payload, route, model } = await chatInput(
+      request,
+      settings,
       scoped.stream !== undefined,
+      api,
+      controller.signal,
       selectedSellerAllowed,
-      request.headers[BUYER_API.EXPLICIT_FREE_HEADER] ===
-        OFFER_PRICING_KINDS.FREE,
-      cancellation?.sellerWait,
     );
     if (
       route.openingIntent &&
@@ -240,7 +267,7 @@ export function freeBuyerHandler(
   const observe = httpDiagnostics(diagnostics, onRequestTiming);
   let active = 0;
   const schedule = executionSlots(
-    settings.parallel ?? TRANSPORT_LIMITS.maxConcurrent,
+    settings.parallel ?? BUYER_LIMITS.maxConcurrent,
   );
   return async (request: IncomingMessage, response: ServerResponse) => {
     const diagnostic = observe();
@@ -262,7 +289,6 @@ export function freeBuyerHandler(
       response,
       desktop,
       !!authorize && !!settings.sellerChoice && caller.owner,
-      desktop.pending,
       active >= FREE_BUYER.maxHttpRequests,
     );
     if (!admission) {
@@ -339,13 +365,14 @@ export async function startFreeBuyerHttp(
         response.writeHead(HTTP_STATUS.serviceUnavailable).end();
         return;
       }
-      inflight++;
+      const work = request.url !== BUYER_API.BALANCE_PATH;
+      if (work) inflight++;
       try {
         await runWithRequestTimer(createRequestTimer(), () =>
           handle(request, response),
         );
       } finally {
-        inflight--;
+        if (work) inflight--;
       }
     },
   );

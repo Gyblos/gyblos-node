@@ -17,6 +17,7 @@ import {
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
 import { bounded } from '@gyblos/node/operation';
+import type { RpcFetch } from '@gyblos/node/request-timing';
 import type { RoleConfig } from '@gyblos/node/roles';
 import type { BuyerSessionBackend } from '@gyblos/node/session-backend';
 import {
@@ -55,6 +56,7 @@ import {
 import type { BuyerSessionAccess } from './free-http';
 import { refuse } from './free-startup';
 import type { ListingPrior } from './listing-record';
+import type { PromoNotice } from './promo-notice';
 import type { ConfirmedListing } from './selection-config';
 import type { SellerFailureReporter } from './seller-failures';
 import { unsentSessionPreflight } from './session-errors';
@@ -114,7 +116,8 @@ export interface BuyerStartupOptions {
   onRequestTiming?: (timing: DiagnosticTiming) => void;
   observeSettlement?: BuyerSessionBackend['observe'];
   channelClock?: () => number;
-  observeChannel?: import('./channel-observer').ObserveChannel;
+  observeChannel?: import('./channel-reconcile-observer').ObserveChannel;
+  rpcFetch?: RpcFetch;
   desktopChosenPrices?: boolean;
   recordListing?: (
     listing: ConfirmedListing,
@@ -126,6 +129,8 @@ export interface BuyerStartupOptions {
   allowPinnedMargin?: boolean;
   onPriceDrop?: (drop: PriceDrop) => void;
   onOpeningProgress?: (progress: OpeningProgress) => void;
+  onSellerBusy?: () => void;
+  onSellerWait?: (queueId: string, busy: boolean) => void;
   preparePaidTokenizer?: boolean;
   telemetry?: import('@gyblos/protocol/telemetry').TelemetrySink;
   pool?: (
@@ -139,17 +144,39 @@ export interface BuyerStartupOptions {
   pinnedNodeId?: string;
   automaticChannels?: boolean;
   prepareChannel?: boolean;
-  onPreparationFailure?: (code: string) => void;
+  onPreparationFailure?: (reason: string) => void;
+  explainSellerRefusal?: boolean;
+  explainRefusal?: <Result>(
+    run: () => Promise<Result>,
+    signal: AbortSignal,
+  ) => Promise<Result>;
+  noteSellerFailure?: SellerFailureReporter;
+  onPromo?: (notice: PromoNotice) => void;
   // Tests inject a tokenizer; the default loads the pinned one from the home.
   meter?: () => Promise<RecountTokenizer>;
 }
+
+export type BuyerRuntimePorts = Pick<
+  BuyerStartupOptions,
+  | 'onRequestTiming'
+  | 'onSellerWait'
+  | 'buyerAccessToken'
+  | 'sessionAccess'
+  | 'recoveryOnly'
+  | 'rpcFetch'
+>;
 
 export function sessionChains(options: BuyerStartupOptions) {
   return {
     pool:
       options.pool ??
       ((role: RoleConfig, depositLimitAtomic: string | undefined) =>
-        buyerSessionPoolChain(role, depositLimitAtomic, options.payer)),
+        buyerSessionPoolChain(
+          role,
+          depositLimitAtomic,
+          options.payer,
+          options.rpcFetch,
+        )),
     withdraw: (role: RoleConfig) =>
       options.pool ? undefined : buyerExpiredWithdraw(role, options.payer),
   };
@@ -191,16 +218,11 @@ export function sessionMeter(maxAtomic: string, options: BuyerStartupOptions) {
 
 // A seller chosen in the desktop is known to be paid. Load before asking it for a short-lived quote.
 export async function prepareChosenMeter(
-  expiresAt: number,
   load: ReturnType<typeof sessionMeter>,
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
-  if (expiresAt <= Date.now())
-    throw new UnsentSellerChoiceError(SESSION_CODES.BINDING);
   await unsentSessionPreflight(load(), signal);
-  if (expiresAt <= Date.now())
-    throw new UnsentSellerChoiceError(SESSION_CODES.BINDING);
 }
 
 // A declared quote is checked by bytes, so its preflight never needs the meter; one that reaches it anyway
@@ -245,14 +267,18 @@ export function createSessionPreflight(
 
 export async function checkDesktopPool(
   manager: {
-    reconcile(signal: AbortSignal): Promise<unknown>;
-    unresolved(): Promise<boolean>;
+    reconcileNow(
+      seller: string | undefined,
+      signal: AbortSignal,
+    ): Promise<void>;
   },
   busy: () => boolean,
 ) {
   if (busy()) return sessionFail(SESSION_CODES.BUSY);
-  await manager.reconcile(AbortSignal.timeout(PAID_BUYER_HTTP_MS));
-  if (await manager.unresolved()) return sessionFail(SESSION_CODES.UNVERIFIED);
+  await manager.reconcileNow(
+    undefined,
+    AbortSignal.timeout(PAID_BUYER_HTTP_MS),
+  );
 }
 
 export function questionBoundFor(load: ReturnType<typeof sessionMeter>) {

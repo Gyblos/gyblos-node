@@ -1,7 +1,9 @@
+import type { ChatTurnResult } from '@gyblos/buyer/chat-cli-turn';
 import { SOLANA_NETWORK_CAIP2, SOLANA_NETWORKS } from '@gyblos/config/network';
 import type { WalletBalanceShortfall } from '@gyblos/node/buyer-paid-error';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 
+import { provenDecline } from './buyer-chat-stop';
 import { EXIT } from './constants';
 
 const USDC_DECIMALS = 6;
@@ -24,9 +26,13 @@ export function walletShortfallText(wallet: WalletBalanceShortfall): string {
   return `Not enough USDC to open a channel: need ${usdcAmount(wallet.required_atomic)} USDC, you have ${usdcAmount(wallet.balance_atomic)} USDC (${networkLabel(wallet.network)}).\nDeposit USDC to: ${wallet.deposit_address}\n`;
 }
 
-export function uncertainMessage(neverSent: boolean | undefined): string {
-  return neverSent
-    ? 'The request was never sent; nothing was charged. No retry was made.\n'
+export function uncertainMessage(
+  result: Pick<ChatTurnResult, 'code' | 'neverSent' | 'uncharged'>,
+): string {
+  if (result.neverSent)
+    return 'The request was never sent; nothing was charged. No retry was made.\n';
+  return provenDecline(result)
+    ? ''
     : 'The request may have been sent. No retry was made. Check the buyer and reconcile any uncertain payment before continuing.\n';
 }
 

@@ -1,14 +1,4 @@
-import {
-  DISPLAY,
-  FIRST_SPEED_BOUND,
-  LATENCY_BUCKETS_MS,
-  LIVE,
-  TIME_ZONE,
-  UNITS,
-} from './constants';
-import type { LatencyBound } from './latency';
-
-const LAST_BOUND_MS = LATENCY_BUCKETS_MS.at(-1) ?? 0;
+import { DISPLAY, LIVE, TIME_ZONE, UNITS } from './constants';
 
 const LOCALE = 'en-US';
 const DECIMAL_BASE = 10n;
@@ -28,20 +18,18 @@ export function refreshAgeParts(elapsed: number) {
     : ({ n: hours, unit: 'h' } as const);
 }
 
-// A USDC amount's sign, whole dollars and fraction (at most `digits` digits, trailing zeros dropped).
-function usdcParts(atomic: bigint, digits: number = UNITS.usdcDecimals) {
+function usdcParts(atomic: bigint, digits: number) {
   const negative = atomic < 0n;
   const magnitude = negative ? -atomic : atomic;
   const base = DECIMAL_BASE ** BigInt(UNITS.usdcDecimals);
   const fraction = (magnitude % base)
     .toString()
-    .padStart(UNITS.usdcDecimals, '0')
-    .slice(0, digits)
-    .replace(/0+$/, '');
+    .padStart(UNITS.usdcDecimals, '0');
+  const kept = fraction.replace(/0+$/, '').padEnd(digits, '0');
   return {
     sign: negative ? '-' : '',
     whole: magnitude / base,
-    decimals: fraction ? `.${fraction}` : '',
+    decimals: kept ? `.${kept}` : '',
   };
 }
 
@@ -53,27 +41,10 @@ export function usdc(
   return `${sign}$${whole.toLocaleString(LOCALE)}${decimals}`;
 }
 
-export function usdcFixed(atomic: bigint): string {
-  const negative = atomic < 0n;
-  const magnitude = negative ? -atomic : atomic;
-  const base = DECIMAL_BASE ** BigInt(UNITS.usdcDecimals);
-  const fraction = (magnitude % base)
-    .toString()
-    .padStart(UNITS.usdcDecimals, '0');
-  return `${negative ? '-' : ''}${(magnitude / base).toLocaleString(LOCALE)}.${fraction}`;
-}
-
 // An exact USDC decimal string ("0.000032") from atomic units, for animated figures.
 export function usdcDecimal(atomic: bigint): `${number}` {
-  const { sign, whole, decimals } = usdcParts(atomic);
+  const { sign, whole, decimals } = usdcParts(atomic, 0);
   return `${sign}${whole}${decimals}` as `${number}`;
-}
-
-// Price per million tokens, from atomic units per million tokens.
-export function pricePerMtok(atomic: string): string {
-  if (!/^\d+$/.test(atomic)) return '—';
-  const value = BigInt(atomic);
-  return value === 0n ? 'Free' : usdc(value);
 }
 
 export function short(
@@ -109,7 +80,6 @@ export interface ZoneFormat {
   minute: (ms: number | null) => string;
   offset: (at: number) => string;
   zoned: (ms: number | null) => string;
-  stamp: (ms: number | null) => string;
   day: (at: number) => string;
 }
 
@@ -158,7 +128,6 @@ export function zoneFormat(requested: string): ZoneFormat {
     minute,
     offset,
     zoned,
-    stamp: built.zone === TIME_ZONE.utc ? minute : zoned,
     day: (at) => built.day.format(at),
   };
 }
@@ -169,29 +138,6 @@ export function percent(ratio: number): string {
     UNITS.percent - Number(DECIMAL_BASE) ** -DISPLAY.percentDigits;
   return `${(ratio < 1 ? Math.min(value, belowComplete) : value).toFixed(DISPLAY.percentDigits)}%`;
 }
-
-// A latency bucket bound: "< 500 ms", "< 2 s", "> 60 s" past the last bound; "—" without samples.
-export function latencyMs(value: LatencyBound): string {
-  if (value === null) return '—';
-  if (value === 'above') return `> ${LAST_BOUND_MS / UNITS.msPerSecond} s`;
-  return value < UNITS.msPerSecond
-    ? `< ${value} ms`
-    : `< ${value / UNITS.msPerSecond} s`;
-}
-
-// Engine speed as the lower bound of the median's bucket: "≥ 20 tok/s"; "< 1 tok/s" in the first
-// bucket; "—" without samples.
-export function tokensPerSecond(value: number | null): string {
-  if (value === null) return '—';
-  return value === 0
-    ? `< ${FIRST_SPEED_BOUND} tok/s`
-    : `≥ ${count(value)} tok/s`;
-}
-
 export function count(value: number): string {
   return value.toLocaleString(LOCALE);
-}
-
-export function settlementCount(value: number): string {
-  return `${count(value)} settlement${value === 1 ? '' : 's'}`;
 }

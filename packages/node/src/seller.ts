@@ -21,7 +21,7 @@ import { ControlError } from '@gyblos/protocol/control-validation';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import { saveJson } from '@gyblos/runtime';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
-import { assertMemoryHeadroom, memorySnapshot } from '@gyblos/runtime/memory';
+import { memorySnapshot } from '@gyblos/runtime/memory';
 import { withDeadline } from '@gyblos/transport-iroh/deadline';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
@@ -41,9 +41,10 @@ import {
   type ReadinessRecord,
 } from './engine-readiness';
 import type { createSellerEngine } from './engine-registry';
-import { NodeError } from './errors';
+import { NodeError, startupErrorCode, type StartupErrorCode } from './errors';
 import { createSellerFreeOffers } from './free-offers';
 import { assertRoleHome } from './home';
+import { sellerCapacity } from './node-config-limits';
 import { loadPromoRedemptions } from './promo-redemptions';
 import { openSellerSequence } from './public-sequence';
 import { createSellerPublisher, publishSellerRecord } from './publisher';
@@ -53,6 +54,7 @@ import {
 } from './receipt-uploader-startup';
 import { createSellerReceiptRuntime, openReceiptStore } from './receipts';
 import {
+  assertRoleKeys,
   loadRole,
   nodeSecret,
   rolePath,
@@ -61,6 +63,7 @@ import {
 } from './roles';
 import { SellerOfferSet } from './seller-offer-set';
 import {
+  assertOffersHeadroom,
   liveSellerOffer,
   prepareSellerOffers,
   retrySellerOffers,
@@ -70,6 +73,7 @@ import { loadSellerSettings, type SellerSettings } from './seller-settings';
 import { previousFailure } from './seller-status';
 import { serveSellerTransport } from './seller-transport';
 import { createLocalTelemetry } from './telemetry-startup';
+import { configuredWelcome } from './welcome-seller';
 
 // Refresh refusals that a later observation can clear.
 const TRANSIENT = new Set<string>([
@@ -119,6 +123,8 @@ export async function startSeller(
     telemetry?: TelemetrySink;
     // Explicit composition port; omission keeps the normal engine registry and pinned artifacts.
     createEngine?: typeof createSellerEngine;
+    engineWaiting?: (code: StartupErrorCode | undefined) => void;
+    engineRetryMs?: number;
     bind?: typeof bindEndpoint;
     // Builds the payment server for paid offers from the seller's role; without it, paid offers
     // refuse startup with SELLER_PAID_EXECUTION_UNAVAILABLE.
@@ -155,9 +161,12 @@ export async function startSeller(
       });
     };
     await stage('configuration');
-    const config = await loadRole(P2P_ROLES.SELLER);
+    const config = await loadRole(P2P_ROLES.SELLER).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      throw new NodeError(NODE_ERROR_CODES.SELLER_ROLE_MISSING);
+    });
     if (config.role !== P2P_ROLES.SELLER)
-      throw new Error('Seller role required.');
+      throw new NodeError(NODE_ERROR_CODES.SELLER_ROLE_NOT_SELLER);
     // Settings refuse missing offers, and paid offers unless a payment server can be built.
     const settings = await loadSellerSettings(process.env, undefined, {
       paidSelling: options.payments !== undefined,
@@ -165,6 +174,7 @@ export async function startSeller(
     const sellsPaid = settings.offers.some(
       ({ offer }) => offer.kind === OFFER_PRICING_KINDS.PAID,
     );
+    await assertRoleKeys(config, process.env, sellsPaid);
     // Seller events (latency, route, refusals, failures) also go to the metrics uploader.
     const observations = uploadObservationBuffer(
       process.env,
@@ -192,17 +202,31 @@ export async function startSeller(
     });
     await stage('private-engine-warmup');
     // The seller runs its engines; startup only warms each at its offer URL and never starts one.
+    const capacity = sellerCapacity(settings.limits, settings.offers.length);
     const offerDependencies = {
+      capacity,
       create: options.createEngine,
       fetch: globalThis.fetch,
       environment: process.env,
       snapshot: memorySnapshot,
       record: readinessDiagnostics(),
     };
-    const { ready, pending } = await prepareSellerOffers(
-      settings,
-      offerDependencies,
-    );
+    const { engineWaiting } = options;
+    const { ready, pending } = await prepareSellerOffers(settings, {
+      ...offerDependencies,
+      firstRetryMs: options.engineRetryMs,
+      waiting: engineWaiting
+        ? async (code) => {
+            await saveJson(statusPath, {
+              status: SELLER_DAEMON_STATES.WAITING,
+              phase,
+              code,
+              runId: process.env.GYBLOS_P2P_RUN_ID,
+            });
+            engineWaiting(code);
+          }
+        : undefined,
+    });
     await stage('role-signers');
     // Free execution signs only with the owner key; it also fills the quote's unused payment roles.
     const owner = await roleSigner(P2P_ROLES.SELLER, 'owner');
@@ -227,6 +251,7 @@ export async function startSeller(
           ...paid.sessions,
           requireBuyerAccess: options.buyerAuthKeys !== undefined,
           longRequests: settings.limits.longRequests,
+          maxOperations: capacity.operations,
           receipts: (index) => ({
             publisher: receipts.paidPublisher,
             engineKind: settings.offers[index]!.engine.engine.kind,
@@ -293,8 +318,7 @@ export async function startSeller(
       throw new NodeError(NODE_ERROR_CODES.SELLER_RELAY_OFFLINE, { cause });
     }
     const endpointAddress = endpoint.addr();
-    if (ready.some((warmed) => warmed.prepared.readiness.localResources))
-      assertMemoryHeadroom(await memorySnapshot());
+    await assertOffersHeadroom(ready, memorySnapshot);
     assertReadinessCurrent(offers.readiness().validUntil, Date.now());
     const endpointInfo = {
       relayUrl: endpointAddress.relayUrl(),
@@ -316,6 +340,7 @@ export async function startSeller(
       nodeId: config.nodeId,
       store: receiptStore,
       signer: nodeSigner,
+      slots: capacity.requests,
     });
     disposers.push(receipts.close);
     // Sends this seller's receipts to the metrics collector; failures only delay, never block serving.
@@ -358,6 +383,12 @@ export async function startSeller(
         control: control.service,
         receipts: receipts.service,
         free: createSellerFreeOffers(() => offers.all(), {
+          welcome: configuredWelcome(
+            settings.chain.caip2,
+            config.nodeId,
+            nodeSigner,
+            diagnostics.write,
+          ),
           requireBuyerAccess: options.buyerAuthKeys !== undefined,
           telemetry: telemetry.sink
             ? {
@@ -376,6 +407,7 @@ export async function startSeller(
           ledger: new FreeSellerLedger(
             startedAt,
             settings.limits.maxFreeBuyers,
+            capacity.operations,
           ),
         }),
         batchSessions: sessions?.service,
@@ -423,12 +455,13 @@ export async function startSeller(
     }
     // A refresh refused by a concurrent change is retried at the next change or tick; it must not
     // invalidate the offer whose tick ran it. Any other failure still does.
-    offers.start(() =>
-      control.records.refresh().catch((error: unknown) => {
+    offers.start(async () => {
+      await control.records.refresh().catch((error: unknown) => {
         if (!(error instanceof ControlError && TRANSIENT.has(error.code)))
           throw error;
-      }),
-    );
+      });
+      void publication?.resume();
+    });
     disposers.push(() => offers.stop());
     const offerTicket = EndpointTicket.fromAddr(endpointAddress).toString();
     const writeReady = () =>
@@ -439,6 +472,7 @@ export async function startSeller(
         nodeId: config.nodeId,
         relayOnly,
         offers: offerStatus(settings, offers),
+        maxConcurrentRequests: settings.limits.maxConcurrentRequests,
         offerTicket,
         ...(publication
           ? { publication: { lastError: publicationError } }
@@ -470,7 +504,7 @@ export async function startSeller(
       await saveJson(statusPath, {
         status: SELLER_DAEMON_STATES.FAILED,
         phase,
-        code: error instanceof NodeError ? error.code : undefined,
+        code: startupErrorCode(error),
         runId: process.env.GYBLOS_P2P_RUN_ID,
       }).catch(() => {});
     throw error;

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 import type { BuyerExecutionFactory } from '@gyblos/buyer/free-startup';
@@ -85,35 +86,54 @@ function withHome(t: { after(fn: () => void): void }, home: string) {
   });
 }
 
-void test('starting the buyer checks an opening with no request left in the background and releases it when proven absent', async (t) => {
-  const rig = await unsentRig(t, false);
-  const seller = rig.rig.terms.sellerNodeId;
-  const deposit = await landedDeposit(rig);
-  assert.equal(await rig.held.resolve(seller, REQUEST_ID), true);
-  await rig.held.dispose();
-  const answer = failedDepositAnswers(deposit, RENT_FAILURE);
-  t.mock.method(
-    globalThis,
-    'fetch',
-    (input: Parameters<typeof fetch>[0], init?: RequestInit) =>
-      answer(String(input), init ?? {}),
+for (const legacy of [false, true])
+  void test(
+    legacy
+      ? 'startup proves absence for a sent legacy opening without a request'
+      : 'starting the buyer checks an opening with no request left in the background and releases it when proven absent',
+    async (t) => {
+      const rig = await unsentRig(t, false);
+      const seller = rig.rig.terms.sellerNodeId;
+      const deposit = await landedDeposit(rig);
+      assert.equal(await rig.held.resolve(seller, REQUEST_ID), true);
+      await rig.held.dispose();
+      const home = legacy ? join(rig.rig.root, 'legacy') : rig.rig.root;
+      if (legacy) {
+        const paths = batchPoolPathsIn({ GYBLOS_HOME: home });
+        await mkdir(paths.directory, { recursive: true, mode: 0o700 });
+        await copyFile(
+          batchPoolChannelPaths(rig.pool, seller).state,
+          paths.legacy.state,
+        );
+        const row = await openingState(home, seller);
+        assert.equal(row?.legacy, true);
+        assert.equal(row.uncertain, true);
+        assert.equal(row.requestId, null);
+        assert.equal(row.stored?.openingPending, true);
+      }
+      const answer = failedDepositAnswers(deposit, RENT_FAILURE);
+      t.mock.method(
+        globalThis,
+        'fetch',
+        (input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+          answer(String(input), init ?? {}),
+      );
+      withHome(t, home);
+      const runtime = await quoteBuyerExecution({})(startContext(rig.rig));
+      t.after(() => runtime.close());
+      const released = await until(
+        async () =>
+          (await openingState(home, seller))?.stored?.notCreated === true,
+        5_000,
+      );
+      assert.equal(released, true);
+    },
   );
-  withHome(t, rig.rig.root);
-  const runtime = await quoteBuyerExecution({})(startContext(rig.rig));
-  t.after(() => runtime.close());
-  const released = await until(
-    async () =>
-      (await openingState(rig.rig.root, seller))?.stored?.notCreated === true,
-    5_000,
-  );
-  assert.equal(released, true);
-});
 
 void test('starting the buyer does not probe an opening whose request is still held in the pool', async (t) => {
   const rig = await unsentRig(t, false);
   const seller = rig.rig.terms.sellerNodeId;
   const deposit = await landedDeposit(rig);
-  await rig.held.dispose();
   const answer = failedDepositAnswers(deposit, RENT_FAILURE);
   t.mock.method(
     globalThis,
@@ -123,13 +143,16 @@ void test('starting the buyer does not probe an opening whose request is still h
   );
   withHome(t, rig.rig.root);
   const runtime = await quoteBuyerExecution({})(startContext(rig.rig));
-  t.after(() => runtime.close());
   const released = await until(
     async () =>
       (await openingState(rig.rig.root, seller))?.stored?.notCreated === true,
     1_500,
-  );
+  ).finally(() => runtime.close());
   assert.equal(released, false);
+  assert.equal(
+    (await openingState(rig.rig.root, seller))?.requestId,
+    REQUEST_ID,
+  );
 });
 
 void test('a stalled RPC does not delay the buyer start', async (t) => {

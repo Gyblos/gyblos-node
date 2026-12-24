@@ -1,5 +1,12 @@
-import { CHAIN_TXS, DISPLAY, PAGES, TX_TEXT } from './constants';
-import { short, usdcFixed } from './format';
+import {
+  CHAIN_TXS,
+  DISPLAY,
+  PAGES,
+  TX_TEXT,
+  UNITS,
+  type TxType,
+} from './constants';
+import { short, usdc } from './format';
 import {
   flag,
   integerText,
@@ -26,15 +33,20 @@ export type ChainTxKind = (typeof CHAIN_TX_KINDS)[number];
 export const CHAIN_TX_LABELS: Record<ChainTxKind, string> = {
   open: 'Deposit',
   top_up: 'Top-up',
-  settle: 'Settle',
-  settle_and_seal: 'Settle and close',
+  settle: 'Settled',
+  settle_and_seal: 'Settled',
   request_close: 'Close requested',
   seal: 'Closed',
   distribute: 'Paid out',
-  reclaim: 'Refunded',
+  reclaim: 'Rent returned',
 };
-const SETTLING: readonly ChainTxKind[] = ['settle', 'settle_and_seal'];
-const NO_CHANGE = 'no change';
+
+export const TX_TYPE_LABELS: Record<TxType, string> = {
+  deposit: CHAIN_TX_LABELS.open,
+  settled: CHAIN_TX_LABELS.settle,
+  payout: CHAIN_TX_LABELS.distribute,
+  reclaim: CHAIN_TX_LABELS.reclaim,
+};
 
 export interface ChainTx {
   signature: string;
@@ -57,8 +69,6 @@ export interface PayoutSplit {
   unclassified: bigint;
 }
 type SplitPart = Exclude<keyof PayoutSplit, 'channels'>;
-const SPLIT_COLUMNS = ['gyblosFees', 'programTreasury', 'refunded'] as const;
-export type SplitColumn = (typeof SPLIT_COLUMNS)[number];
 const MAIN_PART: Partial<Record<ChainTxKind, SplitPart>> = {
   distribute: 'paidOut',
   reclaim: 'refunded',
@@ -154,27 +164,37 @@ export function parseChainTxs(value: unknown): Omit<ChainTxPage, 'error'> {
   };
 }
 
-export function chainTxsQuery(
-  before: string | null,
-  recipient: string | null = null,
-  limit: number = CHAIN_TXS.pageRows,
-) {
+export interface TxFilters {
+  recipient?: string | null;
+  channel?: string | null;
+  kind?: TxType | null;
+  start?: number | null;
+}
+export interface TxRead extends TxFilters {
+  before?: string | null;
+  limit?: number;
+}
+
+export function chainTxsQuery({
+  before,
+  limit = CHAIN_TXS.pageRows,
+  recipient,
+  channel,
+  kind,
+  start,
+}: TxRead) {
   const params = new URLSearchParams();
   if (before) params.set(CHAIN_TXS.param, before);
   params.set(CHAIN_TXS.limitParam, String(limit));
   if (recipient) params.set(CHAIN_TXS.recipientParam, recipient);
+  if (channel) params.set(CHAIN_TXS.channelParam, channel);
+  if (kind) params.set(CHAIN_TXS.kindParam, kind);
+  if (start) params.set(CHAIN_TXS.startParam, String(start));
   return params.toString();
 }
 
-export function chainTxsUrl(
-  collector: string,
-  before: string | null,
-  recipient: string | null = null,
-  limit: number = CHAIN_TXS.pageRows,
-) {
-  const query = chainTxsQuery(before, recipient, limit);
-  return `${collector}/stats/chain/txs?${query}`;
-}
+export const chainTxsUrl = (collector: string, read: TxRead = {}) =>
+  `${collector}/stats/chain/txs?${chainTxsQuery(read)}`;
 
 export interface ListedOwner {
   nodeId: string;
@@ -195,38 +215,35 @@ export function sellerOwners(sellers: ListedOwner[]) {
   );
 }
 
-function splitParts(tx: ChainTx): Record<SplitColumn, string | null> {
-  const main = MAIN_PART[tx.kind];
-  const part = (key: SplitColumn) => {
-    const value = tx.split?.[key];
-    return !tx.batched && key !== main && value ? usdcFixed(value) : null;
-  };
+function splitTotals(tx: ChainTx) {
+  const { split } = tx;
+  if (!split || tx.batched || MAIN_PART[tx.kind] !== 'paidOut')
+    return { fees: null, back: null };
   return {
-    gyblosFees: part('gyblosFees'),
-    programTreasury: part('programTreasury'),
-    refunded: part('refunded'),
+    fees: split.gyblosFees + split.programTreasury,
+    back: split.refunded,
   };
 }
 
 function splitNotes(tx: ChainTx): string[] {
   if (tx.batched) return [TX_TEXT.batched];
-  if (!tx.split) return [];
+  const closing = tx.kind === 'settle_and_seal' ? [TX_TEXT.closes] : [];
+  if (!tx.split) return closing;
   const notes =
-    tx.split.channels > 1 ? [`total of ${tx.split.channels} channels`] : [];
+    tx.split.channels > 1
+      ? [...closing, `total of ${tx.split.channels} channels`]
+      : closing;
   if (MAIN_PART[tx.kind] !== 'paidOut' && tx.split.paidOut)
-    notes.push(`to sellers ${usdcFixed(tx.split.paidOut)}`);
+    notes.push(`to sellers ${usdc(tx.split.paidOut)}`);
   return tx.split.unclassified
-    ? [...notes, `unclassified ${usdcFixed(tx.split.unclassified)}`]
+    ? [...notes, `unclassified ${usdc(tx.split.unclassified)}`]
     : notes;
 }
 
-function amountText(tx: ChainTx) {
-  if (tx.amount === null) return '—';
-  if ((tx.split?.channels ?? 1) > 1)
-    return `${TX_TEXT.batchTotal} ${usdcFixed(tx.amount)}`;
-  if (tx.amount === 0n && SETTLING.includes(tx.kind)) return NO_CHANGE;
-  return usdcFixed(tx.amount);
-}
+export const txAmountText = (atomic: bigint) =>
+  atomic === 0n ? '$0' : usdc(atomic);
+
+export const sharedAmount = (tx: ChainTx) => (tx.split?.channels ?? 1) > 1;
 
 export function txRow(
   tx: ChainTx,
@@ -234,7 +251,7 @@ export function txRow(
   treasury: string,
 ) {
   const payTo = tx.recipients[0] ?? null;
-  const shared = (tx.split?.channels ?? 1) > 1;
+  const shared = sharedAmount(tx);
   return {
     key: `${tx.signature}:${tx.instructionIndex}`,
     at: tx.blockTime,
@@ -246,9 +263,9 @@ export function txRow(
       payTo && payTo !== treasury && !shared
         ? (owners.get(payTo) ?? null)
         : null,
-    amount: amountText(tx),
-    muted: !tx.amount || tx.kind !== 'distribute' || shared,
-    parts: splitParts(tx),
+    amount: tx.amount,
+    money: Boolean(tx.amount) && tx.kind === 'distribute' && !shared,
+    ...splitTotals(tx),
     detail: splitNotes(tx),
     shared,
     signature: short(
@@ -259,3 +276,67 @@ export function txRow(
     href: operationHref(tx),
   };
 }
+export type TxRow = ReturnType<typeof txRow>;
+
+export function txTitle({
+  kind,
+  amount,
+  label,
+}: Pick<TxRow, 'kind' | 'amount' | 'label'>) {
+  if (kind === 'reclaim') return 'Channel rent returned';
+  if (amount === null) return label;
+  if (kind === 'open' || kind === 'top_up')
+    return `${txAmountText(amount)} deposited`;
+  if (kind === 'distribute')
+    return amount
+      ? `${txAmountText(amount)} paid out`
+      : 'All back to the buyer';
+  if (kind === 'settle' || kind === 'settle_and_seal')
+    return amount
+      ? `${txAmountText(amount)} settled`
+      : 'Closed without spending';
+  return label;
+}
+
+const SPLIT_PARTS = [
+  { part: 'paidOut', label: 'Seller', tone: 'money' },
+  { part: 'gyblosFees', label: 'Gyblos fee', tone: 'chart' },
+  { part: 'programTreasury', label: 'Program fee', tone: 'dim' },
+  { part: 'refunded', label: 'Back to buyer', tone: 'edge' },
+] as const;
+
+const ratio = (part: bigint, whole: bigint) =>
+  whole
+    ? Number((part * BigInt(UNITS.ratioScale)) / whole) / UNITS.ratioScale
+    : 0;
+
+export function depositSplit({
+  kind,
+  split,
+  batched,
+}: Pick<ChainTx, 'kind' | 'split' | 'batched'>) {
+  if (
+    kind !== 'distribute' ||
+    !split ||
+    batched ||
+    split.channels > 1 ||
+    split.unclassified
+  )
+    return null;
+  const deposited = SPLIT_PARTS.reduce(
+    (sum, { part }) => sum + split[part],
+    0n,
+  );
+  if (!deposited) return null;
+  const spent = deposited - split.refunded;
+  return {
+    deposited,
+    spent,
+    parts: SPLIT_PARTS.map(({ part, ...rest }) => ({
+      ...rest,
+      value: split[part],
+      share: ratio(split[part], part === 'refunded' ? deposited : spent),
+    })),
+  };
+}
+export type DepositSplit = NonNullable<ReturnType<typeof depositSplit>>;

@@ -22,13 +22,16 @@ provisional.
 
 Every export is in `src/index.ts`.
 
-| Export                                                      | What it does                                                                                                                                                                                                                                                                                             |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `createUptoChannelHistory`                                  | What finalized history says about a channel address: the finalized tip, its successful transactions oldest first (optionally bounded at a checkpoint proven by an earlier complete scan), the newest signature seen, the oldest slot the RPC serves, and whether the account exists. For reconciliation. |
-| `createUptoReceiptReader`                                   | The payer's view of a channel transaction from token balances: a deposit that funded the escrow, or a final settlement that emptied it, with what payTo, the fee treasury and the payer received. A required history transaction missing from the RPC is incomplete evidence, not absence.               |
-| `createUptoRecipientAccounts`, `uptoRecipientTokenAccounts` | Make the token accounts a settlement pays into exist before the seller charges (payTo, fee treasury, payee and the payer's refund account), at the fee payer's cost. A missing account would send its share to the program treasury for good.                                                            |
-| `createUptoWithdrawal`                                      | The payer's way out of a stuck channel; see [Withdrawal](#withdrawal).                                                                                                                                                                                                                                   |
-| `parseUptoWithdrawalAttempt`                                | Validates saved withdrawal metadata before recovery.                                                                                                                                                                                                                                                     |
+| Export                                                      | What it does                                                                                                                                                                                                                                                             |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `createUptoChannelHistory`                                  | Reports the finalized tip, successful transactions oldest first (optionally bounded at a verified checkpoint), newest signature, oldest served slot and account existence. Rejects malformed signature lists before advancing the checkpoint.                            |
+| `createUptoReceiptReader`                                   | Checks the requested signature against the first receipt signature. Required reads need explicit status and both token balance arrays for successful channel transactions. Empty arrays are valid. `expectedSuccess` requires success and static or loaded channel keys. |
+| `hasUptoTokenAttribution`                                   | Validates canonical Solana owner and mint addresses without trimming.                                                                                                                                                                                                    |
+| `hasUptoTransactionStatus`                                  | Checks an explicit success or supported Solana failure, agreement with legacy status if present, and an optional expected result.                                                                                                                                        |
+| `hasUptoTokenAmount`                                        | Checks the raw balance amount is a canonical unsigned 64-bit decimal.                                                                                                                                                                                                    |
+| `createUptoRecipientAccounts`, `uptoRecipientTokenAccounts` | Make the token accounts a settlement pays into exist before the seller charges (payTo, fee treasury, payee and the payer's refund account), at the fee payer's cost. A missing account would send its share to the program treasury for good.                            |
+| `createUptoWithdrawal`                                      | The payer's way out of a stuck channel; see [Withdrawal](#withdrawal).                                                                                                                                                                                                   |
+| `parseUptoWithdrawalAttempt`                                | Validates saved withdrawal metadata before recovery.                                                                                                                                                                                                                     |
 
 ### Program instructions
 
@@ -55,7 +58,8 @@ channel state:
    recovery context's durable `save` callback. A failed save stops the send.
 4. Broadcast. A lost or mismatched RPC reply returns the signature unconfirmed,
    without resending. A definitive preflight or chain rejection throws
-   `UPTO_CHAIN_REJECTED`.
+   `UPTO_CHAIN_REJECTED`; a preflight error that names no transaction error
+   leaves the transaction unconfirmed.
 5. Observe. Recovery with the last `UptoWithdrawalAttempt` reads the historical
    signature status and finalized, context-bound channel state. It never sends a
    replacement in the same call that resolves a pending attempt.

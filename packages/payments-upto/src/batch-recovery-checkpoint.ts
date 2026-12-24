@@ -80,9 +80,10 @@ export async function retireCompletedControlIntent(
       expiredIntent(rpc, intent, external),
     ));
   if (retired)
-    await recoveryBoundary(WITHDRAW_PHASES.POOL, () =>
-      store.pending.delete(BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT),
-    );
+    await recoveryBoundary(WITHDRAW_PHASES.POOL, () => {
+      external?.throwIfAborted();
+      return store.pending.delete(BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT);
+    });
 }
 
 async function expiredIntent(
@@ -169,6 +170,7 @@ function controlCallbacks(
   return {
     previous,
     async save(attempt) {
+      signal?.throwIfAborted();
       if (
         typeof wire !== 'string' ||
         !previous ||
@@ -187,6 +189,7 @@ function controlCallbacks(
       await recoveryBoundary(WITHDRAW_PHASES.POOL, async () => {
         signal?.throwIfAborted();
         await validateControlIntent(store.read(), payer, next);
+        signal?.throwIfAborted();
         if (
           intent &&
           !Buffer.from(decodeControlWire(intent.wire).messageBytes).equals(
@@ -198,11 +201,13 @@ function controlCallbacks(
           BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT,
           JSON.stringify(next),
         );
+        signal?.throwIfAborted();
       });
     },
     async signed(attempt, wire) {
       signal?.throwIfAborted();
       await validateControlSignature(payer, attempt, wire);
+      signal?.throwIfAborted();
       const prepared =
         store.read().pending[BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT];
       if (!prepared) return sessionFail(SESSION_CODES.UNVERIFIED);

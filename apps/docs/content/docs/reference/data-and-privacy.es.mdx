@@ -139,7 +139,12 @@ vendedor, y los montos autorizados y comisiones de las solicitudes de pago) se p
 UTC, incluida la hora en curso, y se actualizan cada unos 10 minutos. En una hora con una sola solicitud
 se puede deducir cuántos tokens procesó y su latencia, y en los totales de un vendedor corresponden a ese
 vendedor. Los conteos de compradores, los compradores nuevos, las observaciones, la demanda no atendida,
-las aplicaciones de los compradores y los fallos siguen siendo diarios, como se explica abajo.
+las aplicaciones de los compradores y los fallos siguen siendo diarios, como se explica abajo, salvo el
+tiempo de extremo a extremo hasta el primer token.
+
+La velocidad de decodificación también se publica por vendedor y modelo, por día UTC y por hora UTC: el tiempo por token de salida y los tokens por segundo de cada respuesta en streaming, como histogramas de conteos por tramo, nunca un promedio. Sale de los tiempos propios del vendedor de las respuestas completas que transmitieron más de un token de salida, medidos desde el primer token hasta el final de la respuesta en el reloj del vendedor; no se usan los tiempos del comprador. En una hora con una sola respuesta así, su velocidad se puede deducir de la misma manera.
+
+El tiempo de extremo a extremo hasta el primer token también se publica por vendedor y modelo, por día UTC y por hora UTC, como histograma de conteos por tramo, nunca un promedio. Sale de los compradores: las versiones publicadas de la app de escritorio y de `gyblos buyer` agregan a sus observaciones de respuesta completada y fallida el tiempo desde que su endpoint local recibe una solicitud hasta el primer texto de la respuesta, que incluye elegir al vendedor, abrir el canal de pago y el primer token del propio vendedor. Solo cuentan las respuestas en streaming con un recibo de ese vendedor que nombra a ese comprador. Nadie verifica este tiempo: el vendedor no lo firma, un comprador puede informar cualquier valor para sus propias solicitudes, un vendedor puede agregarse muestras con claves de comprador que controla (un recibo que solo informa el vendedor es su propia afirmación), y cualquiera que haga muchas solicitudes a un vendedor, incluso desde muchos NodeIds, puede mover la cifra de ese vendedor. En una hora con una sola respuesta así, su tiempo se puede deducir, y con él algo de la máquina y la red de ese comprador y de si abrió un canal de pago para esa solicitud.
 
 Los totales de la red también cuentan compradores distintos: los gratuitos por NodeId y los de pago por
 billetera (o por NodeId cuando un recibo de pago no nombra billetera), sin sumarlos nunca. Cada conteo
@@ -165,7 +170,8 @@ identificador de solicitud, el modelo, los tiempos y, cuando se conocen, el núm
 y el monto cobrado. Por eso las observaciones muestran a qué vendedores intentó llegar un comprador y
 cuándo, incluidos los intentos que no generaron recibo.
 
-El recolector publica solo totales diarios de estos eventos. Para la demanda no atendida lista hasta 20
+El recolector publica solo totales diarios de estos eventos, salvo el tiempo de extremo a extremo hasta el
+primer token descrito arriba, que también se publica por hora UTC. Para la demanda no atendida lista hasta 20
 modelos por día, primero los más pedidos, y además el número de modelos y de solicitudes detrás de esa lista.
 Un día con 20 modelos o menos los lista todos, incluso uno pedido una sola vez; pasados los 20, el resto
 cuenta solo en los totales del día, sin su nombre. Cada día indica también si sus totales
@@ -208,6 +214,20 @@ Con las observaciones desactivadas, los recibos se siguen subiendo.
 
 `[telemetry] file = true` en `config.toml` es una opción aparte y local: escribe archivos privados de
 telemetría en la carpeta `telemetry/` del rol y no envía nada. Viene desactivada.
+
+## Sondeo de Gyblos a las ofertas gratuitas [#sondeo]
+
+Gyblos sondea las ofertas gratuitas con su propio comprador: hace a cada vendedor y modelo como mucho
+una pregunta corta por hora, que no se publica, limitada a unos 64 tokens de salida, y sube sus recibos y
+observaciones como cualquier comprador. Las cifras del sondeo se guardan aparte del uso real y se marcan
+como cifras de sondeo: sus pedidos nunca cuentan en los pedidos, compradores, tokens, éxito, latencia o
+velocidad de un vendedor. El recolector no cuenta los recibos de los pedidos del sondeo ni las
+observaciones del vendedor sobre ellos; quedan solo en la subida firmada privada, como toda subida. No se publica qué NodeIds sondean.
+
+Por vendedor y modelo, por hora UTC y por día UTC, el recolector publica los pedidos completados y
+fallidos del sondeo, su tiempo de extremo a extremo hasta el primer texto y su velocidad de decodificación
+(tiempo por token de salida y tokens por segundo), como histogramas de conteos por intervalo. El sondeo
+mide estos tiempos por su cuenta, desde una sola máquina y red, así que incluyen esa red.
 
 ## Índice de descubrimiento y registro [#descubrimiento]
 
@@ -259,6 +279,22 @@ Los compradores y la app de escritorio leen el índice para encontrar vendedores
 
 ## Inicio de sesión del comprador con GitHub [#buyer-github]
 
+Durante la prueba limitada, solo las cuentas de GitHub invitadas pueden reclamar crédito o consultar su saldo.
+
+El servicio de sesión también guarda la fecha de creación de tu cuenta de
+GitHub. Durante la campaña, al abrir Billing se envía al servicio de créditos
+una consulta firmada con tu identificador numérico, la fecha de creación de
+la cuenta y la clave pública del nodo comprador. Solo **Claim** reserva un
+cupo. El servicio conserva la solicitud vinculada a tu cuenta para evitar
+duplicados y registra el saldo y el vencimiento. El vendedor autorizado recibe el crédito firmado y una
+autorización de un solo uso vinculada a su oferta. El crédito incluye la
+dirección del nodo comprador, el identificador del crédito, el importe inicial
+y la fecha de emisión. El vendedor informa del número de tokens de entrada y de salida. El registro de uso incluye el nodo vendedor, el modelo,
+los precios, la reserva y el coste final. El servicio
+de créditos no recibe tus preguntas ni el token de acceso de GitHub.
+
+El comprador firma cada consulta de autorización y renovación con la clave local del nodo. El servicio verifica la firma sin guardar la prueba. La clave privada permanece en tu dispositivo. El servicio limita las solicitudes por IP, identificador de nodo verificado e identificador numérico de GitHub.
+
 Tanto la app de escritorio como la CLI exigen iniciar sesión para usar modelos gratuitos y de pago, incluso mediante API keys. Desde Ayuda puedes recuperar la billetera y cerrar canales sin GitHub. Estas operaciones pueden consultar el índice de descubrimiento y Solana en la red elegida. La app mantiene un perfil independiente del de la CLI.
 
 Al iniciar sesión, el perfil privado del comprador guarda en el equipo tu identificador numérico de GitHub y las credenciales de acceso y renovación de Gyblos. Al cerrar sesión se eliminan las credenciales activas y se conserva el identificador para impedir que otra cuenta tome el control del perfil. Otra cuenta de GitHub requiere un perfil independiente.
@@ -274,6 +310,20 @@ El vendedor puede verificar una credencial de cinco minutos para tu nodo sin
 recibir tu identificador, nombre de usuario ni token de GitHub. Cerrar todas las
 sesiones impide renovarlas. Una credencial ya emitida puede seguir vigente
 hasta cinco minutos. Iniciar sesión no reclama créditos ni mueve fondos.
+
+Los operadores de Gyblos pueden cruzar el vínculo guardado entre tu nodo de comprador y la cuenta de
+GitHub que inició sesión con él, para un informe agregado de crecimiento. Ese informe solo muestra conteos: cuántas cuentas,
+nodos, billeteras de pago y vendedores estuvieron activos cada semana. No muestra identificadores de
+cuenta ni de nodo, billeteras ni endpoints. Un vínculo cuenta solo mientras su sesión sigue vigente, es
+decir, 30 días después de tu último inicio de sesión o renovación. Mientras cuenta, se aplica a cada
+respuesta completada de tu nodo, incluidas las anteriores a tu inicio de sesión. Los usos de créditos gratuitos se
+atribuyen a la cuenta de GitHub que reclamó el crédito.
+
+El verificador de modelos inicia una sesión independiente cuando un vendedor
+solicita una prueba. Muestra el código de GitHub en la terminal y conserva la
+sesión en memoria. El vendedor recibe una prueba de corta duración vinculada al
+nodo temporal, sin el identificador de tu cuenta de GitHub ni el token de
+renovación. El verificador intenta revocar la sesión al cerrarse.
 
 ## Verificación de GitHub [#github]
 
@@ -351,6 +401,34 @@ Los compradores y la app de escritorio también leen el registro de agentes 8004
 de Solana para comprobar la identidad de cada vendedor: por defecto `https://api.mainnet-beta.solana.com`
 para un comprador de mainnet, que lee el registro de mainnet, y `https://api.devnet.solana.com` en devnet. El proveedor del RPC ve esas consultas y tu dirección IP.
 
+### Proxy RPC de Gyblos [#proxy-rpc]
+
+Un comprador de mainnet que inició sesión con GitHub y usa el RPC por defecto (`https://api.mainnet-beta.solana.com`)
+envía las lecturas de Solana de sus solicitudes pagadas (abrir canales y comprobar su estado y su liquidación) y, en la
+app de escritorio, las del saldo de la billetera que muestra, aunque nunca pagues una solicitud, a través del proxy RPC de Gyblos en `rpc.gyblos.com`, que las pasa sin cambios a un proveedor comercial de RPC de
+Solana. El proxy ve cada consulta (direcciones de cuentas, incluida la dirección de tu billetera, y firmas de
+transacciones), tu dirección IP, el ID de nodo de tu comprador y el ID de tu cuenta de GitHub, así que puede
+relacionar tu billetera con tu cuenta de GitHub. No guarda cuerpos de consultas, direcciones ni claves en sus
+registros; cuenta las llamadas por dirección IP, nodo y cuenta para aplicar sus límites. El proveedor ve las
+consultas y la dirección del proxy, no la tuya. Para usar el proxy, el comprador pide al servicio de inicio de sesión
+un token RPC de corta duración más o menos cada cuatro minutos mientras hace estas lecturas. Mientras la ventana de la app
+está a la vista, la app lee el saldo de la billetera cada cinco minutos, cada cinco segundos mientras **Add funds** está
+abierta y cuando vuelves a la ventana. También lee el saldo de SOL de la billetera en tu RPC configurado, no en el proxy,
+cuando Chat consulta la lista de tus canales y cada diez segundos mientras **Billing** los muestra. Con la ventana oculta
+o minimizada, la app no hace ninguna de estas lecturas en segundo plano; una acción que ya iniciaste termina sus propias
+comprobaciones.
+
+Cuando el proxy rechaza una consulta o no responde, el comprador envía la misma consulta al RPC público. Si el
+proxy falla, tarda demasiado o limita al comprador, este deja de usarlo durante cinco minutos: el RPC público recibe
+esas lecturas y ve tu dirección IP. Las lecturas
+de transacciones, las lecturas que prueban que un depósito se perdió, los retiros y la recuperación de canales siempre
+usan el RPC público, así que el proxy nunca aporta la prueba de un pago. Durante un máximo de 8 minutos después de
+una respuesta pagada, el comprador también revisa su canal abierto cada 40 segundos aproximadamente, para que tu
+próxima pregunta no espere esa revisión. Estas revisiones van directo al RPC que tengas configurado (el público por
+defecto), cuyo proveedor ve tu dirección IP y la dirección del canal. Los compradores sin sesión iniciada, los de
+devnet y los que usan como RPC propio (`GYBLOS_RPC_URL` al configurar) otra URL nunca usan el proxy; si defines
+`GYBLOS_RPC_URL` con el RPC público por defecto de arriba, sí lo usan.
+
 Cada red tiene su propio recolector de métricas, que lee solo la cadena de esa red:
 `collector-mainnet.gyblos.com` para mainnet y `collector.gyblos.com` para devnet. El recolector de mainnet indexa y lista las
 transacciones de mainnet, con valor real, de los canales de Gyblos de la misma forma que se describe abajo,
@@ -365,9 +443,15 @@ comprador), firma, vendedor y canal, desde la ruta pública `GET /v1/stats/chain
 métricas. La columna de vendedor muestra un vendedor listado cuando el destinatario del pago del canal
 (su primer destinatario del reparto) coincide con la dirección del dueño que uno, y solo uno, de los
 vendedores listados publica en el índice de descubrimiento, y enlaza a la página de ese vendedor; un pago
-compartido por varios canales dice "Several channels", y si no, dice "Unlisted seller". Esa dirección
+compartido por varios canales dice "Several channels", y si no, muestra la dirección destinataria. Esa dirección
 del dueño es autodeclarada, así que la columna es una ayuda visual, no una prueba de a quién se pagó. Sí
-vincula la dirección del dueño de un vendedor listado con los canales que le pagaron y con los montos.
+vincula la dirección del dueño de un vendedor listado con los canales que le pagaron y con los montos. El
+explorador también suma esos pagos: la página de vendedores y la de cada vendedor y dirección muestran
+cuántos USDC recibió una dirección, y dice hasta qué hora ha leído el recolector los pagos de los canales
+que todavía pueden pagar. Cualquiera puede acotar esa ruta pública a un canal de pago
+(`channel=<dirección>`), a un tipo de instrucción (`kind=deposit`, `kind=settled`, `kind=payout` o
+`kind=reclaim`), a las operaciones desde una hora dada (`start=<ms>`) o a cualquier combinación de ellos.
+Estos filtros devuelven solo filas que la lista completa ya publica, con los mismos montos.
 
 Cada vendedor tiene además una página en el explorador, `explorer.gyblos.com/sellers/<NodeId>`, que reúne lo
 que ya es público sobre él: su nombre elegido por él mismo y su cuenta de GitHub verificada cuando los
@@ -382,8 +466,11 @@ puede pedir al recolector los canales de cualquier dirección destinataria, y la
 siendo públicas en la cadena. Los canales de un comprador con un vendedor, con sus depósitos, pagos y
 reembolsos, aparecen en la página de ese vendedor.
 
-Cada dirección tiene además una página, `explorer.gyblos.com/addresses/<dirección>`. Su lista **Payment
-channels** muestra los canales de Gyblos que esa dirección abrió como comprador: cuándo se abrió y se cerró
+Cada canal de pago también tiene una página, `explorer.gyblos.com/channels/<dirección>`, que reúne las filas
+que la lista pública ya publica sobre él: sus depósitos, liquidaciones, pago, devolución y horas.
+
+Cada dirección tiene además una página, `explorer.gyblos.com/addresses/<dirección>`. Su lista **Channels
+as a buyer** muestra los canales de Gyblos que esa dirección abrió como comprador: cuándo se abrió y se cerró
 cada uno, su vendedor, su estado, el USDC depositado, gastado y devuelto, y la transacción que lo liquidó o
 lo retiró, desde la ruta pública `GET /v1/stats/chain/channels?payer=<dirección>` del recolector de
 métricas. Cualquiera puede pedir los canales de cualquier billetera. El pagador de cada canal es público en
@@ -391,6 +478,14 @@ la cadena, pero Gyblos marca estos canales como tráfico de Gyblos, los vincula 
 los sirve como una sola lista por billetera, así que cualquiera puede ver en un solo lugar a qué vendedores
 pagó una billetera compradora y cuánto. Los recibos siguen siendo privados como se describe arriba: esta
 lista sale solo de la cadena.
+
+## Buscador del explorador [#buscador-del-explorador]
+
+Lo que escribes en el buscador del explorador llega al servidor del explorador, que lo busca en los
+vendedores, modelos y transacciones públicos de arriba y responde con enlaces. El servidor no lo guarda.
+Cuando escribes una dirección completa de Solana, el servidor envía esa dirección al recolector para encontrar
+el canal de pago que haya en ella; no envía nada más de lo que escribes al recolector, y nada al índice de
+descubrimiento. No escribas ahí nada secreto.
 
 ## Zona horaria del explorador [#zona-horaria-del-explorador]
 
@@ -442,8 +537,9 @@ escritorio (como con las observaciones), o en la terminal que ejecuta los comand
 Vendedores y compradores se conectan de par a par. Una conexión directa muestra la dirección IP de cada
 par al otro. Cuando no hay camino directo, un relay transporta el tráfico cifrado y ve ambas direcciones
 IP. El modo solo relay (`transport.relay_only`) oculta la dirección del vendedor a los compradores, pero
-no al relay. El índice de descubrimiento, el recolector de métricas y el RPC de Solana ven la dirección IP
-desde la que te conectas.
+no al relay. El índice de descubrimiento, el recolector de métricas, el RPC de Solana y, para un comprador
+de mainnet con sesión iniciada, el [proxy RPC de Gyblos](#proxy-rpc) ven la dirección IP desde la que te
+conectas.
 
 ## Dónde quedan los datos en tu equipo [#datos-locales]
 

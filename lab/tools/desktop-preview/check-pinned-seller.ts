@@ -35,14 +35,12 @@ export async function checkPinnedSeller(
   }
   async function choosePaidSeller() {
     await until(() => !document.querySelector('dialog[open]'));
-    window.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }),
-    );
+    await click('Models');
     (
       await until(() =>
         Array.from(
           document.querySelectorAll<HTMLButtonElement>('.preview-model-head'),
-        ).find((button) => button.textContent.includes('qwen3-0.6b')),
+        ).find((button) => button.title === 'qwen3-0.6b'),
       )
     ).click();
     (
@@ -153,18 +151,15 @@ export async function checkPinnedSeller(
   blocker = closed;
   form.requestSubmit();
   form.requestSubmit();
-  await until(() => button.disabled);
+  await until(() => draft.value === '');
   if (!release) throw new Error('Missing status observation');
   release();
-  await until(() =>
-    document.querySelector('.composer-note')?.textContent.includes('closed'),
-  );
+  await until(() => draft.value === 'Keep this draft' && button.disabled);
   if (
-    draft.value !== 'Keep this draft' ||
     actions.includes(sendAction) ||
-    !button.disabled
+    !document.querySelector('.composer-note')?.textContent.includes('closed')
   )
-    throw new Error('Blocked seller consumed draft or sent request');
+    throw new Error('Blocked seller sent the request or gave no reason');
   blocker = keyReview;
   await choosePaidSeller();
   await click('Check payment channel');
@@ -195,30 +190,24 @@ export async function checkPinnedSeller(
   await until(() => !document.querySelector('dialog[open]'));
   await click('Chat');
   await until(() => !button.disabled);
-  for (const observation of [
-    { poolLimited: true as const },
-    { balanceAtomic: null },
-  ]) {
-    capacity = observation;
-    form.requestSubmit();
-    await until(
-      () =>
-        button.disabled &&
-        !document
-          .querySelector('.composer-note')
-          ?.textContent.includes('Checking'),
-    );
-    if (draft.value !== 'Keep this draft' || actions.includes(sendAction))
-      throw new Error('Insufficient capacity consumed draft');
-    capacity = {};
-    const picker = form.querySelector<HTMLButtonElement>('.ui-model-trigger');
-    if (!picker) throw new Error('Missing model menu');
-    picker.click();
-    await until(() => !button.disabled);
-    picker.click();
-  }
+  capacity = { poolLimited: true };
+  form.requestSubmit();
+  await until(() => draft.value === 'Keep this draft' && button.disabled);
+  if (actions.includes(sendAction))
+    throw new Error('Insufficient capacity sent the question');
+  capacity = {};
+  const picker = form.querySelector<HTMLButtonElement>('.ui-model-trigger');
+  if (!picker) throw new Error('Missing model menu');
+  picker.click();
+  await until(() => !button.disabled);
+  picker.click();
+  capacity = { balanceAtomic: null };
   form.requestSubmit();
   form.requestSubmit();
+  await until(() => draft.value === '');
+  if (actions.includes(sendAction))
+    throw new Error('Unread capacity sent the question');
+  capacity = {};
   await until(() => actions.includes(sendAction));
   if (actions.filter((action) => action === sendAction).length !== 1)
     throw new Error('Duplicate verified send');

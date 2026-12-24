@@ -11,6 +11,7 @@ import {
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { sessionRig } from './support/batch-session';
+import { observedSettlement } from './support/settlement-observation';
 
 async function poolAllowsSellerDeposit(
   ...args: Parameters<typeof poolSellerDeposit>
@@ -27,12 +28,14 @@ const OTHER = 'ab'.repeat(32);
 
 async function settledLegacy(rig: Awaited<ReturnType<typeof sessionRig>>) {
   const channelId = rig.buyer.snapshot().channelId!;
-  await rig.buyer.reconcile(async () => ({
-    channelId,
-    chargedAtomic: '0',
-    refundedAtomic: rig.terms.depositAtomic,
-    transaction: 'synthetic-confirmed-close',
-  }));
+  await rig.buyer.reconcile(async () =>
+    observedSettlement(rig.buyerOptions.paths, {
+      channelId,
+      chargedAtomic: '0',
+      refundedAtomic: rig.terms.depositAtomic,
+      transaction: 'synthetic-confirmed-close',
+    }),
+  );
 }
 
 async function unacknowledgedLegacy() {

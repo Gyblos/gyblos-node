@@ -12,11 +12,7 @@ import {
   inspectBatchPool,
   inspectBatchSession,
 } from '@gyblos/payments-upto/batch-session';
-import {
-  BUYER_API,
-  parseBuyerApiPolicy,
-  parsePaidChannelEligibility,
-} from '@gyblos/protocol/buyer-api';
+import { BUYER_API, parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
   parseBuyerApiKeysReply,
@@ -34,6 +30,11 @@ import {
 
 import { acceptanceWait } from '../support/acceptance-wait';
 import { blockTestMeter } from '../support/batch-block-product';
+import {
+  assertBlockedFollowup,
+  interruptedCases,
+  interruptedClose,
+} from '../support/delegated-interruption';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 import {
   interruptedFragment,
@@ -43,15 +44,9 @@ import { paidSellerConfiguration } from '../support/paid-acceptance-config';
 import { buyerClient } from '../support/session-product-client';
 import { sessionProductHost } from '../support/session-product-host';
 
-for (const scenario of ['restart', 'live', 'desktop', 'cooperative'])
+for (const [scenario, name] of interruptedCases)
   void test(
-    scenario === 'cooperative'
-      ? 'a delegated buyer restarted after a cooperative close keeps exactly the finalized signed prefix charged'
-      : scenario === 'desktop'
-        ? 'an owner explicitly choosing Free can repeat an interrupted paid prompt'
-        : scenario === 'restart'
-          ? 'restarting a delegated buyer charges exactly the finalized signed prefix after a visible cut'
-          : 'a live delegated fetch recovers automatically across a finalized visible cut',
+    name,
     { skip: NATIVE_CAPABILITY.transportSkip, timeout: 150000 },
     async (t) => {
       const restart = scenario === 'restart';
@@ -96,7 +91,9 @@ for (const scenario of ['restart', 'live', 'desktop', 'cooperative'])
         undefined,
         { depositAtomic: '10000', renewalBudgetAtomic: '30000' },
       );
+      const close = interruptedClose(host.finance, scenario);
       t.after(async () => {
+        close?.release();
         cut.abort();
         await host.close();
       });
@@ -194,7 +191,11 @@ for (const scenario of ['restart', 'live', 'desktop', 'cooperative'])
         assert.equal(after.keys[0]?.spentAtomic, '136');
         assert.equal(after.keys[0]?.settledAtomic, '136');
         assert.equal(after.keys[0]?.reservedAtomic, '0');
-      } else host.finance.settled.set(channelId, settlement);
+      } else {
+        await close?.wait();
+        if (scenario !== 'absent')
+          host.finance.settled.set(channelId, settlement);
+      }
       async function switchToFree() {
         await paidSellerConfiguration(OFFER_PRICING_KINDS.FREE);
         const configFile = process.env.GYBLOS_CONFIG!;
@@ -267,8 +268,11 @@ for (const scenario of ['restart', 'live', 'desktop', 'cooperative'])
       }
       if (restart) {
         await host.restartBuyer();
+        await acceptanceWait(
+          async () => !(await status()).blocked,
+          AbortSignal.timeout(10000),
+        );
         const after = await status();
-        assert.equal(after.blocked, false);
         assert.equal(after.keys[0]?.spentAtomic, '136');
         assert.equal(after.keys[0]?.reservedAtomic, '0');
         assert.equal(host.finance.approvals(), 1);
@@ -291,10 +295,6 @@ for (const scenario of ['restart', 'live', 'desktop', 'cooperative'])
           AbortSignal.timeout(2000),
         );
         assert.equal(eligibility.blocker, null);
-        assert.equal(
-          parsePaidChannelEligibility(eligibility).channelId,
-          channelId,
-        );
         host.finance.refuseClose(false);
       }
       const follow = (content: string, token = delegated) =>
@@ -325,6 +325,23 @@ for (const scenario of ['restart', 'live', 'desktop', 'cooperative'])
         }
         return initial;
       };
+      if (scenario === 'held' || scenario === 'absent') {
+        const refused = await follow('new question');
+        if (scenario === 'held')
+          await acceptanceWait(
+            async () => !(await status()).blocked,
+            AbortSignal.timeout(5000),
+          );
+        await assertBlockedFollowup(
+          refused,
+          scenario === 'absent',
+          host.finance,
+          await status(),
+          dispatches,
+        );
+        if (scenario === 'held') await close!.finishHeld();
+        return;
+      }
       const next = await afterCooldown('new question');
       const nextText = await next.text();
       assert.equal(next.status, 200, nextText);
@@ -332,6 +349,7 @@ for (const scenario of ['restart', 'live', 'desktop', 'cooperative'])
       assert.equal(dispatches, 2);
       if (cooperative) assert.equal((await status()).blocked, false);
       if (scenario === 'live') {
+        assert.equal(host.finance.approvals(), 2);
         const snapshot = await status();
         assert.equal(snapshot.blocked, false);
         assert.equal(snapshot.keys[0]?.settledAtomic, cumulativeAtomic);

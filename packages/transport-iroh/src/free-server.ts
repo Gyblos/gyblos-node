@@ -32,12 +32,14 @@ export interface FreeExecutionService {
     signal: AbortSignal,
     onDelta: (text: string) => Promise<void>,
     route?: RouteProbe,
+    remainingMs?: () => number,
   ): Promise<FreeExecutionResponse>;
   respond(
     value: unknown,
     peer: string,
     signal: AbortSignal,
     route?: RouteProbe,
+    remainingMs?: () => number,
   ): Promise<FreeExecutionResponse>;
 }
 // Hands every request on one connection that connection's route probe; nothing else changes.
@@ -47,12 +49,20 @@ export function routedFreeService(
 ): FreeExecutionService {
   const { stream } = service;
   return {
-    respond: (value, peer, signal) =>
-      service.respond(value, peer, signal, route),
+    respond: (value, peer, signal, _probe, remainingMs) =>
+      service.respond(value, peer, signal, route, remainingMs),
     ...(stream
       ? {
-          stream: (value, peer, signal, onDelta) =>
-            stream.call(service, value, peer, signal, onDelta, route),
+          stream: (value, peer, signal, onDelta, _probe, remainingMs) =>
+            stream.call(
+              service,
+              value,
+              peer,
+              signal,
+              onDelta,
+              route,
+              remainingMs,
+            ),
         }
       : {}),
   };
@@ -128,6 +138,7 @@ async function sendStreamingResponse(
   check: () => void,
   limits: FreeStreamDeadlines,
   cancel: (reason?: Error) => void,
+  remainingMs: () => number,
 ) {
   await streamFreeResponse(
     request,
@@ -147,6 +158,7 @@ async function sendStreamingResponse(
         await writing.catch(() => undefined);
       }
     },
+    remainingMs,
   );
   check();
   const finishing = stream.send.finish();
@@ -181,6 +193,13 @@ async function sendCompleteResponse(
     await sending.catch(() => undefined);
   }
 }
+function responseBudget(requestMs: number, limits: FreeStreamDeadlines) {
+  const deadlineAt =
+    performance.now() +
+    requestMs -
+    (limits.egressMs ?? IROH_DEADLINES.egressMs);
+  return () => deadlineAt - performance.now();
+}
 export async function serveFreeExecutionStream(
   stream: ControlStream,
   service: FreeExecutionService,
@@ -209,6 +228,8 @@ export async function serveFreeExecutionStream(
   const disconnect = () => cancel();
   external.addEventListener('abort', disconnect, { once: true });
   if (external.aborted) cancel();
+  const requestMs = limits.requestMs ?? TRANSPORT_TIMEOUTS.requestMs;
+  const remainingMs = responseBudget(requestMs, limits);
   const operation = Promise.resolve().then(async () => {
     check(controller.signal, routeAllowed);
     const request = await readBoundedRequest(
@@ -228,10 +249,17 @@ export async function serveFreeExecutionStream(
         () => check(controller.signal, routeAllowed),
         limits,
         cancel,
+        remainingMs,
       );
       return;
     }
-    const response = await service.respond(request, peer, controller.signal);
+    const response = await service.respond(
+      request,
+      peer,
+      controller.signal,
+      undefined,
+      remainingMs,
+    );
     check(controller.signal, routeAllowed);
     await sendCompleteResponse(
       stream,
@@ -243,11 +271,7 @@ export async function serveFreeExecutionStream(
     check(controller.signal, routeAllowed);
   });
   try {
-    await deadline(
-      operation,
-      limits.requestMs ?? TRANSPORT_TIMEOUTS.requestMs,
-      cancel,
-    );
+    await deadline(operation, requestMs, cancel);
   } catch {
     cancel();
   } finally {

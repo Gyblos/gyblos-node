@@ -1,13 +1,17 @@
 // Attributes only verified buyer outcomes to a delegated key; failed/unknown paid work keeps its reservation.
 import {
   DeclinedChannelRequest,
+  UnopenedQuoteError,
   UnsentChannelPeerError,
 } from '@gyblos/node/batch-buyer';
 import type {
   BuyerApiKeyOperation,
   BuyerApiKeys,
 } from '@gyblos/node/buyer-api-keys';
-import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
+import {
+  InsufficientWalletBalanceError,
+  PaidUndeliveredError,
+} from '@gyblos/node/buyer-paid-error';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import {
   UnsentChannelRequestError,
@@ -32,7 +36,15 @@ import type {
 } from './free-sse';
 import type { RoutedModel } from './model-routes';
 
-export async function reserveApiKey(
+export function reserveApiKey(
+  operation: BuyerApiKeyOperation | undefined,
+  quote: SignedOfferV2,
+  signal?: AbortSignal,
+) {
+  return reserveMaximum(quote.offer.maxAtomic, operation, quote, signal);
+}
+async function reserveMaximum(
+  maxAtomic: string,
   operation: BuyerApiKeyOperation | undefined,
   quote: SignedOfferV2,
   signal?: AbortSignal,
@@ -41,7 +53,7 @@ export async function reserveApiKey(
   operation.signal.throwIfAborted();
   signal?.throwIfAborted();
   await operation.reserve({
-    maxAtomic: quote.offer.maxAtomic,
+    maxAtomic,
     requestId: quote.offer.requestId,
     requestDigest: quote.offer.requestDigest,
     sellerNodeId: quote.offer.nodeId,
@@ -58,8 +70,16 @@ export async function executeApiKeyFree(
   signal: AbortSignal,
   execute: () => Promise<ChatResult | undefined>,
 ) {
-  await reserveApiKey(operation, quote, signal);
-  const result = await execute();
+  await reserveMaximum('0', operation, quote, signal);
+  const result = await execute().catch(async (error: unknown) => {
+    if (
+      error instanceof UnsentSellerBusyError &&
+      error.nodeId === quote.offer.nodeId &&
+      operation?.reserved()
+    )
+      await operation.releaseUnsent();
+    throw error;
+  });
   if (operation?.reserved()) {
     if (result === undefined) await operation.releaseUnsent();
     else await operation.complete('0', BUYER_KEY_CHARGE.SETTLED);
@@ -91,12 +111,14 @@ export async function executeApiKeySession<T>(
       );
     // Only locally proven unsent requests release their matching reservation.
     if (
-      (error instanceof UnsentSellerChoiceError ||
-        error instanceof UnsentSellerBusyError ||
-        error instanceof UnsentChannelRequestError ||
-        error instanceof UnsentChannelLimitError ||
-        error instanceof UnsentChannelPeerError) &&
-      error.nodeId === nodeId &&
+      (error instanceof InsufficientWalletBalanceError ||
+        ((error instanceof UnsentSellerChoiceError ||
+          error instanceof UnsentSellerBusyError ||
+          error instanceof UnsentChannelRequestError ||
+          error instanceof UnsentChannelLimitError ||
+          error instanceof UnsentChannelPeerError ||
+          error instanceof UnopenedQuoteError) &&
+          error.nodeId === nodeId)) &&
       operation?.reserved()
     )
       await operation.releaseUnsent();
@@ -149,8 +171,8 @@ export async function executeApiKey(
   ) => Promise<ChatResult>,
 ) {
   try {
-    await keys?.reconcileAbandoned();
-    keys?.assertReady();
+    void keys?.reconcileAbandoned().catch(() => undefined);
+    keys?.writable();
   } catch (error) {
     if (
       error instanceof BuyerApiKeyError &&

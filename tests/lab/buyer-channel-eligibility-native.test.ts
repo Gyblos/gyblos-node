@@ -60,17 +60,20 @@ for (const expired of [false, true])
         });
       const calls = [...host.finance.calls];
       const generations = host.engine.attempts();
+      const probe = (picker = false) =>
+        probeChannelEligibility(host, owner, existing.terms, picker);
       for (const restart of [false, true]) {
         if (restart) await host.restartBuyer();
-        const eligibility = await probeChannelEligibility(
-          host,
-          owner,
-          existing.terms,
-        );
+        const eligibility = await probe();
         assert.equal(
           eligibility.blocker,
           expired ? SESSION_CODES.EXPIRED : SESSION_CODES.CLOSED,
         );
+        if (!expired) {
+          const picker = await probe(true);
+          assert.equal(picker.blocker, null);
+          assert.equal(picker.channelRemainingAtomic, null);
+        }
         const denied = await ask(64);
         assert.equal(denied.status, 400, await denied.clone().text());
         assert.equal(denied.headers.get('x-should-retry'), 'false');
@@ -349,7 +352,7 @@ void test(
 );
 
 void test(
-  'a quote that expires during confirmed close leaves an unfunded replacement usable by the next request',
+  'a question whose quote expires during confirmed close is quoted again and answered on the unfunded replacement',
   { skip: NATIVE_CAPABILITY.transportSkip },
   async (t) => {
     const request = globalThis.fetch;
@@ -379,16 +382,14 @@ void test(
         return recordSettlement(...args);
       },
     );
-    const stale = await ask(4096);
-    assert.equal(stale.ok, false);
-    const stored = await buyerChannel();
-    assert.equal(stored?.empty, true);
-    assert.equal((await stale.json()).error[BUYER_API.NEVER_SENT_FIELD], true);
-    assert.equal(host.engine.attempts(), 1);
-    assert.deepEqual(host.finance.calls, ['deposit', 'refund']);
-    const fresh = await ask(64);
-    assert.equal(fresh.status, 200, await fresh.clone().text());
+    const requoted = await ask(4096);
+    assert.equal(requoted.status, 200, await requoted.clone().text());
+    assert.equal(offset, 60000);
     assert.equal(host.engine.attempts(), 2);
+    assert.deepEqual(host.finance.calls, ['deposit', 'refund', 'deposit']);
+    const next = await ask(64);
+    assert.equal(next.status, 200, await next.clone().text());
+    assert.equal(host.engine.attempts(), 3);
     assert.deepEqual(host.finance.calls, ['deposit', 'refund', 'deposit']);
   },
 );

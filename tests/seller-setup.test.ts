@@ -18,6 +18,7 @@ import {
   ROLE_KEY_FILES,
 } from '@gyblos/config';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
+import { DEVNET_USDC, MAINNET_USDC } from '@gyblos/config/network';
 import {
   NODE_ERROR_CODES,
   ROLE_CONFIG_SCHEMA_VERSION,
@@ -137,6 +138,37 @@ void test(
 );
 
 void test(
+  'setup reports real USDC for a mainnet role, new or stored by an earlier release',
+  ROLE_OPTIONS,
+  async () => {
+    const { setupRole, publicRole } = await import('@gyblos/node/roles');
+    const original = process.cwd();
+    for (const [mint, label] of [
+      [MAINNET_USDC, 'mainnet-usdc'],
+      [DEVNET_USDC, 'devnet-test-token'],
+      [MINT, 'devnet-test-token'],
+    ] as const) {
+      const directory = await mkdtemp(join(tmpdir(), 'gyblos-role-label-'));
+      try {
+        process.chdir(directory);
+        await setupRole({ role: P2P_ROLES.SELLER, mint });
+        const stored = JSON.parse(
+          await readFile(
+            join(homeLayout(process.env).roles.seller, ROLE_FILES.roleConfig),
+            'utf8',
+          ),
+        ) as Record<string, unknown>;
+        assert.equal(stored.assetLabel, CONFIG_ASSET_LABELS.TEST_TOKEN);
+        assert.equal((await publicRole(P2P_ROLES.SELLER)).assetLabel, label);
+      } finally {
+        process.chdir(original);
+        await rm(directory, { recursive: true, force: true });
+      }
+    }
+  },
+);
+
+void test(
   'a seller created without payment keys gets them, keeping its NodeId, owner and keys',
   ROLE_OPTIONS,
   async () => {
@@ -202,6 +234,49 @@ void test(
     } finally {
       process.chdir(original);
       await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+void test(
+  'setup never replaces a lost identity of a seller without payment keys, and says how to recover it',
+  ROLE_OPTIONS,
+  async () => {
+    for (const lost of [ROLE_FILES.nodeKey, ROLE_KEY_FILES.owner]) {
+      const home = await mkdtemp(join(tmpdir(), 'gyblos-seller-lost-'));
+      try {
+        const args = ['--role', P2P_ROLES.SELLER, '--mint', DEVNET_USDC];
+        assert.equal(setup(home, args).status, 0);
+        const seller = homeLayout({ GYBLOS_HOME: home }).roles.seller;
+        const role = join(seller, ROLE_FILES.roleConfig);
+        const paid = JSON.parse(await readFile(role, 'utf8')) as object;
+        const free = Object.fromEntries(
+          Object.entries(paid).filter(
+            ([key]) =>
+              key !== 'buyer' &&
+              !(SELLER_PAYMENT_FIELDS as readonly string[]).includes(key),
+          ),
+        );
+        await writeFile(role, JSON.stringify(free));
+        for (const name of [
+          ROLE_KEY_FILES.authorizer,
+          ROLE_KEY_FILES.facilitator,
+          lost,
+        ])
+          await rm(join(seller, name));
+        const before = await readdir(seller);
+        const refused = setup(home, args);
+        assert.equal(refused.status, 1, lost);
+        assert.equal(refused.stdout, '');
+        assert.equal(
+          refused.stderr,
+          'gyblos setup: ROLE_KEYS_MISSING (a key file of this home is missing: restore it from your backup, because `pnpm gyblos setup` cannot create the same key again)\n',
+        );
+        assert.equal(await readFile(role, 'utf8'), JSON.stringify(free));
+        assert.deepEqual(await readdir(seller), before);
+      } finally {
+        await rm(home, { recursive: true, force: true });
+      }
     }
   },
 );

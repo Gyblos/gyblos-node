@@ -4,6 +4,7 @@ import {
   chmod,
   link,
   lstat,
+  mkdir,
   mkdtemp,
   readFile,
   realpath,
@@ -25,6 +26,7 @@ import { openReceiptStore } from '@gyblos/node/receipts';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { signSellerReceipt } from '@gyblos/protocol/receipt';
 
+import { abandonedLocks } from './support/left-lock';
 import { receiptChannelFixture } from './support/receipt-channel';
 
 async function fixture() {
@@ -283,6 +285,22 @@ void test('hardlinked receipt snapshots and abandoned update locks fail closed w
     await f.close();
   }
 });
+for (const { name, leave } of abandonedLocks())
+  void test(`a receipt lock left ${name} does not stop later receipts`, async () => {
+    const f = await fixture();
+    try {
+      const store = openReceiptStore(f.options);
+      await mkdir(f.paths.directory, { recursive: true, mode: 0o700 });
+      await leave(f.paths.lock);
+      await store.put(f.envelope);
+      assert.deepEqual(
+        await store.load(f.key, new AbortController().signal),
+        f.envelope,
+      );
+    } finally {
+      await f.close();
+    }
+  });
 void test('receipt directory symlinks fail before writing to another location', async () => {
   const f = await fixture();
   try {

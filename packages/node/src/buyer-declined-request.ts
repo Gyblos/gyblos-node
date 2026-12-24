@@ -1,3 +1,4 @@
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
   BATCH_METHODS,
   BatchChannelError,
@@ -6,6 +7,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
   SESSION_STATES,
+  type SessionBuyer,
   type SessionRequest,
 } from '@gyblos/protocol/payment-session';
 import {
@@ -13,7 +15,16 @@ import {
   type BatchDestination,
 } from '@gyblos/transport-iroh/batch-client';
 
+import { closeBatchChannel } from './batch-buyer-close';
 import type { BuyerBatchContext } from './batch-buyer-types';
+import { rejectUnreached } from './buyer-channel-prepare';
+import { ExpiredFundedQuoteError } from './buyer-opening-retry';
+import {
+  remoteBusy,
+  sellerUnreached,
+  UnsentSellerBusyError,
+} from './buyer-paid-error';
+import { growingPause } from './operation';
 
 type DeclinedCode =
   typeof SESSION_CODES.REQUEST_DECLINED | typeof PAID_EXECUTION_CODES.ENGINE;
@@ -25,54 +36,134 @@ export class DeclinedChannelRequest extends BatchChannelError {
     super(code);
   }
 }
+export class DeclinedExpiredQuote extends DeclinedChannelRequest {}
 function declinedCode(code: string): DeclinedCode | undefined {
   if (code === PAID_EXECUTION_CODES.ENGINE) return code;
   if (
     code === SESSION_CODES.UNVERIFIED ||
+    code === SESSION_CODES.UNAVAILABLE ||
     code === SESSION_CODES.REQUEST_DECLINED
   )
     return SESSION_CODES.REQUEST_DECLINED;
   return undefined;
 }
+const emptyRefusals = new WeakMap<object, string>();
+function refusedAgain(buyer: SessionBuyer, held: boolean) {
+  const { channelId, cumulativeAtomic } = buyer.snapshot();
+  const refusal = `${channelId}:${cumulativeAtomic}`;
+  const again = held || emptyRefusals.get(buyer) === refusal;
+  if (again) emptyRefusals.delete(buyer);
+  else emptyRefusals.set(buyer, refusal);
+  return again;
+}
+async function provenSnapshot<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  channelId: string,
+  signal: AbortSignal,
+  halt: AbortSignal | undefined,
+) {
+  const pause = growingPause(
+    BATCH_SESSION_DEFAULTS.busyResendMs,
+    BATCH_SESSION_DEFAULTS.busyResendMaxMs,
+    halt ? AbortSignal.any([signal, halt]) : signal,
+  );
+  for (;;)
+    try {
+      return await context.rpc(BATCH_METHODS.SNAPSHOT, { channelId }, signal);
+    } catch (error) {
+      if (!remoteBusy(error)) throw error;
+      await pause();
+    }
+}
+async function askAgain<Remote extends BatchDestination>(
+  { options }: BuyerBatchContext<Remote>,
+  requestId: string,
+  signal: AbortSignal,
+  expired: BatchChannelError,
+): Promise<never> {
+  await options.onDeclined?.(!signal.aborted);
+  await options
+    .unsentRelease?.(requestId)?.()
+    .catch(() => undefined);
+  throw expired;
+}
+async function verifyUnsent<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  request: SessionRequest,
+  signal: AbortSignal,
+  failure: BatchClientError,
+): Promise<never> {
+  const { buyer } = context.options;
+  await buyer
+    .releaseDeclined?.(buyer.snapshot().channelId, request)
+    .catch(() => {
+      throw failure;
+    });
+  if (sellerUnreached(failure))
+    await context.options.onDeclined?.(!signal.aborted);
+  rejectUnreached(context.terms.sellerNodeId, failure);
+  if (failure.code !== PAID_EXECUTION_CODES.EXPIRED) throw failure;
+  return askAgain(
+    context,
+    request.requestId,
+    signal,
+    new ExpiredFundedQuoteError(failure.code),
+  );
+}
 export async function verifyDecline<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   request: SessionRequest,
-  channelId: string,
   signal: AbortSignal,
   failure: unknown,
+  shown: boolean,
 ): Promise<never> {
+  if (failure instanceof BatchClientError && !failure.remote && !failure.sent)
+    return verifyUnsent(context, request, signal, failure);
   const { buyer } = context.options;
+  const { channelId } = buyer.snapshot();
+  const halt = context.options.stopping?.(request.requestId)?.halt;
+  const refused =
+    failure instanceof BatchClientError && failure.remote && failure.sent;
+  const busy = refused && remoteBusy(failure);
+  const expired = refused && failure.code === PAID_EXECUTION_CODES.EXPIRED;
+  const ownChannel = busy && failure.code === SESSION_CODES.BUSY;
   if (
-    !(
-      failure instanceof BatchClientError &&
-      failure.remote &&
-      failure.sent &&
-      declinedCode(failure.code)
-    ) ||
+    !refused ||
+    (busy || expired ? shown : !declinedCode(failure.code)) ||
     !buyer.releaseDeclined
   )
     throw failure;
   try {
-    const result = await context.rpc(
-      BATCH_METHODS.SNAPSHOT,
-      { channelId },
-      signal,
-    );
+    const result = await provenSnapshot(context, channelId, signal, halt);
     if (
       !('snapshot' in result) ||
       result.snapshot.state !== SESSION_STATES.OPEN ||
       result.snapshot.channelId !== channelId ||
-      result.snapshot.reservedAtomic !== '0' ||
+      (!busy && result.snapshot.reservedAtomic !== '0') ||
       result.snapshot.cumulativeAtomic !== buyer.snapshot().cumulativeAtomic
     )
       throw failure;
     await buyer.releaseDeclined(channelId, request);
+    if (
+      ownChannel &&
+      refusedAgain(buyer, result.snapshot.reservedAtomic !== '0')
+    )
+      await closeBatchChannel(context, signal).catch(() => undefined);
   } catch {
+    if (busy && halt?.aborted && !signal.aborted)
+      throw new DeclinedChannelRequest(context.terms.sellerNodeId);
     throw failure;
   }
-  await context.options.onDeclined?.();
-  throw new DeclinedChannelRequest(
-    context.terms.sellerNodeId,
-    declinedCode(failure.code),
-  );
+  const { sellerNodeId } = context.terms;
+  if (expired && !halt?.aborted)
+    return askAgain(
+      context,
+      request.requestId,
+      signal,
+      new DeclinedExpiredQuote(sellerNodeId),
+    );
+  const waits = busy && !halt?.aborted;
+  await context.options.onDeclined?.(waits);
+  if (waits) throw new UnsentSellerBusyError(sellerNodeId, true);
+  throw new DeclinedChannelRequest(sellerNodeId, declinedCode(failure.code));
 }

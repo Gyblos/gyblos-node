@@ -2,20 +2,19 @@
 import { clipboard, ipcMain, shell, type BrowserWindow } from 'electron';
 
 import type { HomeEnvironment } from '@gyblos/config/home';
-import {
-  buyerSolBalance,
-  buyerUsdcBalance,
-  localFundingRole,
-  switchingCredit,
-} from '@gyblos/node/buyer-funding';
+import { switchingCredit } from '@gyblos/node/buyer-funding';
 import type {
   BuyerApiPolicy,
   BuyerSellerChoice,
+  BuyerWalletBalance,
   PaidChannelEligibility,
 } from '@gyblos/protocol/buyer-api';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
+import type { ChannelSettings } from '../channel-settings';
 import { fundingHandlers } from './handlers';
 import { FUNDING } from './model';
+import { fundingBalanceReport, fundingReads } from './reads';
 
 export function registerFunding(
   window: BrowserWindow,
@@ -28,23 +27,36 @@ export function registerFunding(
   prepareChannel: (seller: BuyerSellerChoice) => Promise<boolean>,
   resolveOffer: (id: string) => Promise<BuyerSellerChoice | undefined>,
   fundable: (payer: string) => Promise<boolean>,
+  welcome: (policy: BuyerApiPolicy) => Promise<boolean>,
+  authorized: () => boolean,
+  wallet: (payer: string) => Promise<BuyerWalletBalance | null>,
+  sink: DiagnosticSink | undefined,
+  channels: () => ChannelSettings | undefined,
 ) {
   const handlers = fundingHandlers({
     accepts: (event) =>
+      authorized() &&
       !window.isDestroyed() &&
       event.sender === window.webContents &&
       event.senderFrame === window.webContents.mainFrame,
     policy,
-    rpcUrl: async (current) =>
-      (await localFundingRole(environment, current))?.rpcUrl ?? null,
-    balance: (payer, url, mint) => buyerUsdcBalance(payer, url, mint),
-    lamports: (payer, url, mint) => buyerSolBalance(payer, url, mint),
+    ...fundingReads(environment, wallet),
+    observed: fundingBalanceReport(sink),
     resolveOffer,
     fundable,
-    switching: (current, seller) =>
-      managed()
-        ? switchingCredit(environment, current, seller)
-        : Promise.resolve(null),
+    welcome,
+    switching: (current, seller, availableAtomic) => {
+      if (!managed()) return Promise.resolve(null);
+      const whenExhausted = channels()?.whenExhausted;
+      return switchingCredit(
+        environment,
+        current,
+        seller,
+        availableAtomic === null || !whenExhausted
+          ? undefined
+          : { availableAtomic, whenExhausted, now: Date.now() },
+      );
+    },
     remaining: (_current, seller) => inspectChannel(seller),
     prepare: (seller) => prepareChannel(seller),
     copy: (text) => clipboard.writeText(text),

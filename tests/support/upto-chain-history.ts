@@ -82,7 +82,7 @@ export function chainDouble(state: ChainState) {
           : 0;
         return newest.slice(start, start + config.limit).map((entry) => ({
           signature: asSignature(entry.signature),
-          err: entry.failed ? { InstructionError: [0, 'Custom'] } : null,
+          err: entry.failed ? { InstructionError: [0, { Custom: 1 }] } : null,
         }));
       },
     }),
@@ -96,12 +96,15 @@ export function chainDouble(state: ChainState) {
         return {
           meta: {
             err: known.entry.failed
-              ? { InstructionError: [0, 'Custom'] }
+              ? { InstructionError: [0, { Custom: 1 }] }
               : null,
             preTokenBalances: balances(flows, 'before'),
             postTokenBalances: balances(flows, 'after'),
           },
-          transaction: { message: { accountKeys: [known.account] } },
+          transaction: {
+            signatures: [known.entry.signature],
+            message: { accountKeys: [known.account] },
+          },
         };
       },
     }),

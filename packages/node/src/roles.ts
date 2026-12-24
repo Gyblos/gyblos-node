@@ -3,13 +3,14 @@
 // owner as payout, so any offer can be free or priced; setup adds them to a seller created without them,
 // keeping its NodeId, owner and registration. The paid fields exist all together or not at all.
 import { generateKeyPairSync } from 'node:crypto';
-import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
 import { SecretKey } from '@number0/iroh';
 import {
   address,
   createKeyPairSignerFromBytes,
+  generateKeyPairSigner,
   getAddressEncoder,
 } from '@solana/kit';
 
@@ -46,6 +47,7 @@ import {
 } from './constants';
 import { NodeError } from './errors';
 import { assertRoleHome } from './home';
+import { ensureRoleKey } from './role-key-create';
 import { privateBytes, privateKeyMetadata } from './role-key-file';
 import { windowsKeysPrivate, windowsRoleAccess } from './role-windows';
 
@@ -91,6 +93,7 @@ export interface SetupOptions {
   role: P2PRole;
   mint: string;
   checkRpc?: (rpcUrl: string) => Promise<void>;
+  walletFree?: true;
 }
 
 function file(
@@ -107,21 +110,14 @@ export function roleDirectory(role: P2PRole) {
 
 async function wallet(role: P2PRole, key: RoleKey) {
   const path = file(role, ROLE_KEY_FILES[key]);
-  try {
-    await lstat(path);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  await ensureRoleKey(path, () => {
     const pair = generateKeyPairSync('ed25519');
     const key = pair.privateKey.export({ format: 'jwk' });
-    await writeFile(
-      path,
-      JSON.stringify([
-        ...Buffer.from(key.d!, 'base64url'),
-        ...Buffer.from(key.x!, 'base64url'),
-      ]),
-      { flag: 'wx', mode: FILE_MODES.privateFile },
-    );
-  }
+    return [
+      ...Buffer.from(key.d!, 'base64url'),
+      ...Buffer.from(key.x!, 'base64url'),
+    ];
+  });
   return createKeyPairSignerFromBytes(
     await privateBytes(path, KEY_LIMITS.keyPairBytes),
   );
@@ -274,6 +270,8 @@ async function sellerPayment(owner: string): Promise<SellerPayment> {
   };
 }
 
+export class RoleSetupRefusal extends Error {}
+
 export async function setupRole(options: SetupOptions) {
   address(options.mint);
   const role = options.role;
@@ -282,11 +280,12 @@ export async function setupRole(options: SetupOptions) {
   try {
     const existing = await loadRole(role);
     if (existing.role !== options.role || existing.mint !== options.mint)
-      throw new Error(
+      throw new RoleSetupRefusal(
         'Existing role configuration does not match; keys preserved. A different mint needs a new GYBLOS_HOME.',
       );
     // A seller set up without payment keys gets them now; its NodeId, owner and registration stay.
     if (existing.role === P2P_ROLES.SELLER && existing.payTo === undefined) {
+      await assertRoleKeys(existing);
       const upgraded: RoleConfig = {
         ...existing,
         ...(await sellerPayment(existing.owner)),
@@ -309,16 +308,9 @@ export async function setupRole(options: SetupOptions) {
     mode: FILE_MODES.privateDirectory,
   });
   await restrict();
-  try {
-    await lstat(file(role, ROLE_FILES.nodeKey));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    await writeFile(
-      file(role, ROLE_FILES.nodeKey),
-      JSON.stringify(SecretKey.generate().toBytes()),
-      { flag: 'wx', mode: FILE_MODES.privateFile },
-    );
-  }
+  await ensureRoleKey(file(role, ROLE_FILES.nodeKey), () =>
+    SecretKey.generate().toBytes(),
+  );
   const common: CommonRole = {
     schemaVersion: ROLE_CONFIG_SCHEMA_VERSION,
     rpcUrl,
@@ -333,7 +325,10 @@ export async function setupRole(options: SetupOptions) {
     config = {
       ...common,
       role: P2P_ROLES.BUYER,
-      buyer: (await wallet(role, 'buyer')).address,
+      buyer: (options.walletFree
+        ? await generateKeyPairSigner()
+        : await wallet(role, 'buyer')
+      ).address,
     };
   else {
     const owner = (await wallet(role, 'owner')).address;
@@ -375,23 +370,39 @@ export async function roleKeyFilesStatus(
   return invalid ? 'invalid' : 'ok';
 }
 
+const keyNames = (config: RoleConfig, paying = true) =>
+  config.role === P2P_ROLES.BUYER
+    ? [ROLE_KEY_FILES.buyer, ROLE_FILES.nodeKey]
+    : [
+        ROLE_KEY_FILES.owner,
+        ...(config.payTo === undefined || !paying
+          ? []
+          : [ROLE_KEY_FILES.authorizer, ROLE_KEY_FILES.facilitator]),
+        ROLE_FILES.nodeKey,
+      ];
+
+export async function assertRoleKeys(
+  config: RoleConfig,
+  environment: HomeEnvironment = process.env,
+  paying = true,
+) {
+  const status = await roleKeyFilesStatus(
+    config.role,
+    keyNames(config, paying),
+    environment,
+  );
+  if (status === 'missing')
+    throw new NodeError(NODE_ERROR_CODES.ROLE_KEYS_MISSING);
+}
+
 export async function publicRole(
   role: P2PRole,
   environment: HomeEnvironment = process.env,
 ) {
   const config = await loadRole(role, environment);
-  const names =
-    config.role === P2P_ROLES.BUYER
-      ? [ROLE_KEY_FILES.buyer, ROLE_FILES.nodeKey]
-      : [
-          ROLE_KEY_FILES.owner,
-          ...(config.payTo === undefined
-            ? []
-            : [ROLE_KEY_FILES.authorizer, ROLE_KEY_FILES.facilitator]),
-          ROLE_FILES.nodeKey,
-        ];
+  await assertRoleKeys(config, environment);
   const keys = await Promise.all(
-    names.map(async (name) => ({
+    keyNames(config).map(async (name) => ({
       name,
       mode:
         (await lstat(file(role, name, environment))).mode &
@@ -403,7 +414,10 @@ export async function publicRole(
     role: config.role,
     nodeId: config.nodeId,
     mint: config.mint,
-    assetLabel: config.assetLabel,
+    assetLabel:
+      chainForMint(config.mint).network === SOLANA_NETWORKS.MAINNET
+        ? CONFIG_ASSET_LABELS.MAINNET_USDC
+        : config.assetLabel,
     keys,
   };
   if (config.role === P2P_ROLES.BUYER)

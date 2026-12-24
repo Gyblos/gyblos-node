@@ -33,6 +33,7 @@ import {
   UPTO_WITHDRAW,
 } from './constants';
 import { UptoError, uptoError } from './errors';
+import { hasUptoTransactionStatus } from './transaction-status';
 
 export type UptoConfirmed = { commitment: typeof UPTO_COMMITMENT };
 type Deadline = { abortSignal: AbortSignal };
@@ -108,19 +109,37 @@ async function landed(
 ): Promise<boolean> {
   for (let waited = 0; ; waited += UPTO_WITHDRAW.pollMs) {
     const { value } = await uptoRead(rpc.getSignatureStatuses([signature]));
-    const status = value[0];
-    if (status && status.err !== null)
-      throw new UptoError(UPTO_ERROR_CODES.CHAIN_REJECTED);
-    if (
-      status &&
-      UPTO_CHANNEL_ACCOUNT.landedStatuses.some(
-        (landedStatus) => landedStatus === status.confirmationStatus,
+    const status = value?.[0];
+    if (!Array.isArray(value) || value.length !== 1) return false;
+    if (status !== null) {
+      if (
+        !hasUptoTransactionStatus(status) ||
+        !Object.hasOwn(status, 'confirmationStatus')
       )
-    )
-      return true;
+        return false;
+      if (
+        UPTO_CHANNEL_ACCOUNT.landedStatuses.some(
+          (landedStatus) => landedStatus === status.confirmationStatus,
+        )
+      ) {
+        if (status.err !== null)
+          throw new UptoError(UPTO_ERROR_CODES.CHAIN_REJECTED);
+        return true;
+      }
+      if (status.err !== null) return false;
+    }
     if (waited >= UPTO_WITHDRAW.confirmMs) return false;
     await sleep(UPTO_WITHDRAW.pollMs);
   }
+}
+
+function refusedWithSimulation(error: unknown) {
+  return (
+    isSolanaError(
+      error,
+      SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
+    ) && isSolanaError(error.cause)
+  );
 }
 
 // Signed by the fee payer, who also pays the fee; a preflight refusal costs no fee and is
@@ -183,12 +202,7 @@ export async function uptoSend(
       .send({ abortSignal: AbortSignal.timeout(UPTO_WITHDRAW.rpcMs) });
     if (returned !== signature) return uncertain;
   } catch (error) {
-    if (
-      isSolanaError(
-        error,
-        SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
-      )
-    )
+    if (refusedWithSimulation(error))
       throw new UptoError(UPTO_ERROR_CODES.CHAIN_REJECTED);
     return uncertain;
   }

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
+import { CHANNEL_ROWS, CHANNEL_VIEW } from '@gyblos/desktop/channel-rows';
 import { DESKTOP } from '@gyblos/desktop/window-chrome';
+import { X402_ACTION } from '@gyblos/desktop/x402-model';
 
 import { buildPreview } from '../../lab/tools/desktop-preview/build';
 import {
@@ -49,7 +51,7 @@ async function channels(params: Record<string, string>) {
 void test('the Channels tab lists every pool channel with its state and offers Close only on open channels', async () => {
   const html = await channels({ [PREVIEW_POOL.QUERY]: PREVIEW_POOL.SEVERAL });
   assert.match(html, /4 of 5 channels in use/);
-  for (const state of ['Open', 'Ends soon', 'Opening'])
+  for (const state of ['Open', 'Ends in 8 min', 'Opening'])
     assert.match(html, new RegExp('>' + state + '<'));
   assert.equal(html.match(/>Close</g)?.length, 3);
   assert.doesNotMatch(html, /Close channel with 4f2d…9a7c/);
@@ -117,7 +119,7 @@ void test('closing a channel asks first, then shows closing, returned and no-ans
   const states = await channels({ [PREVIEW_POOL.QUERY]: PREVIEW_POOL.CLOSING });
   assert.match(states, /Closing…/);
   assert.match(states, /Returned 0\.88 USDC/);
-  assert.match(states, /No answer · 0\.75 USDC back in about 15 min/);
+  assert.match(states, /No answer, 0\.75 USDC back in about 15 min/);
   assert.equal(states.match(/>Close</g)?.length, 1);
 });
 
@@ -153,15 +155,15 @@ void test('a confirmed close settles and returns the rest, or falls back to the 
     await closeFlow(
       {},
       'Returned 0.75 USDC',
-      'Channel closed · 0.75 USDC back to your wallet',
+      'Channel closed, 0.75 USDC back to your wallet',
     ),
     { passed: 'yes', error: undefined },
   );
   assert.deepEqual(
     await closeFlow(
       { [PREVIEW_POOL.CLOSE_QUERY]: PREVIEW_POOL.CLOSE_NO_ANSWER },
-      'No answer · 0.75 USDC back in about 15 min',
-      "The seller didn't answer · the rest of your deposit comes back in about 15 minutes",
+      'No answer, 0.75 USDC back in about 15 min',
+      "The seller didn't answer. The rest of your deposit comes back in about 15 minutes",
     ),
     { passed: 'yes', error: undefined },
   );
@@ -220,3 +222,86 @@ void test('the status bar reports a bug on GitHub with the bug form and the app 
     /^Gyblos desktop \d+\.\d+\.\d+/,
   );
 });
+
+void test('only the opening row offers Check status and keeps an inconclusive result retryable', async () => {
+  const source = await readFile(
+    new URL(
+      '../../lab/tools/desktop-preview/check-opening.ts',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  for (const opening of ['returned', 'unknown', 'open']) {
+    assert.deepEqual(
+      await probePreview({
+        root,
+        dist,
+        source,
+        invoke: `checkOpening('${opening}')`,
+        params: {
+          screen: 'payments',
+          tab: 'channels',
+          pool: 'several',
+          opening,
+        },
+        width: opening === 'returned' ? 720 : DESKTOP.MIN_WIDTH,
+      }),
+      { passed: 'yes', error: undefined },
+    );
+  }
+});
+
+for (const scenario of [
+  'slow-list',
+  'poll-close',
+  'poll-retry',
+  'poll-success',
+  'poll-failure',
+  'poll-cycle',
+  'poll-policy',
+  'reverse',
+  'cycle',
+  'policy',
+  'disconnect',
+  'null',
+  'error',
+  'blocked',
+]) {
+  void test('desktop Billing opening review guards ' + scenario, async () => {
+    const desktop = join(dist, 'desktop');
+    const index = join(desktop, 'index.html');
+    const html = await readFile(index, 'utf8');
+    if (!html.includes('../preview.js'))
+      await writeFile(
+        index,
+        html.replace(
+          '<script type="module"',
+          '<script src="../preview.js"></script><script type="module"',
+        ),
+      );
+    const source = await readFile(
+      new URL(
+        '../../lab/tools/desktop-preview/check-billing-opening.ts',
+        import.meta.url,
+      ),
+      'utf8',
+    );
+    const args = [
+      scenario,
+      X402_ACTION.REVIEW,
+      CHANNEL_VIEW,
+      CHANNEL_ROWS.pollMs,
+    ].map((value) => JSON.stringify(value));
+    assert.deepEqual(
+      await probePreview({
+        root,
+        dist: desktop,
+        source,
+        invoke: 'checkBillingOpening(' + args.join(',') + ')',
+        params: {},
+        width: DESKTOP.MIN_WIDTH,
+      }),
+      { passed: 'yes', error: undefined },
+    );
+  });
+}

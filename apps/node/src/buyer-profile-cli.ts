@@ -5,7 +5,11 @@ import {
   BUYER_LOGOUT_FLAGS,
   BUYER_COMMANDS as COMMANDS,
 } from '@gyblos/buyer/command-constants';
-import { BUYER_HELP_FLAGS } from '@gyblos/buyer/constants';
+import { BUYER_SETTINGS_MESSAGES } from '@gyblos/buyer/constants';
+import {
+  DAMAGED_BUYER_ROLE,
+  MISSING_BUYER_ROLE,
+} from '@gyblos/buyer/doctor-constants';
 import {
   buyerSignIn,
   buyerSignOut,
@@ -14,9 +18,13 @@ import {
 } from '@gyblos/buyer/profile-login';
 import { buyerProfile } from '@gyblos/buyer/profile-session';
 import { BUYER_AUTH_ORIGIN, BUYER_LOGIN_KEYS } from '@gyblos/config/buyer-auth';
+import type { HomeEnvironment } from '@gyblos/config/home';
+import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import { loadRole } from '@gyblos/node/roles';
+import { BUYER_AUTH_ERRORS } from '@gyblos/protocol/buyer-auth';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { roleSaved } from './buyer-home-state';
 import {
   CLI_FAILURE_CODES as ERRORS,
   type CliFailureEntry,
@@ -65,8 +73,6 @@ export async function profileCommand(
   const login = command === COMMANDS.LOGIN;
   const logout = command === COMMANDS.LOGOUT;
   const usage = `Usage: gyblos buyer ${command}${logout ? ' [--all]' : ''}${login ? '' : ' [--json]'}`;
-  if (args.length === 1 && BUYER_HELP_FLAGS.includes(args[0] ?? ''))
-    return ok(usage, { usage });
   const all = logout && args.length === 1 && args[0] === BUYER_LOGOUT_FLAGS.ALL;
   if (
     (args.length && !all) ||
@@ -78,9 +84,9 @@ export async function profileCommand(
     );
   const role = await loadRole(P2P_ROLES.BUYER).catch(() => undefined);
   if (role?.role !== P2P_ROLES.BUYER)
-    return fail(ERRORS.CONFIG_MISSING, 'Run gyblos buyer init first.');
+    return fail(...(await roleFailure(process.env)));
   const profile = buyerProfile(process.env, role.nodeId, BUYER_LOGIN_KEYS);
-  const request = sessionRequest(BUYER_AUTH_ORIGIN);
+  const request = sessionRequest(BUYER_AUTH_ORIGIN, role.nodeId);
   try {
     if (logout) {
       await buyerSignOut(profile, all, request);
@@ -111,15 +117,34 @@ export async function profileCommand(
       accountId: saved.accountId,
       expiresAt: saved.expiresAt,
     });
-  } catch {
+  } catch (error) {
     if (logout)
       return fail(
         ERRORS.REMOTE_FAILED,
         'Sign-out could not be confirmed. Check local status before retrying.',
       );
-    return fail(
-      ERRORS.CREDENTIALS_REJECTED,
-      'Could not verify the session. Run gyblos buyer login with the account linked to this profile.',
-    );
+    return fail(ERRORS.CREDENTIALS_REJECTED, signInFailureMessage(error));
   }
+}
+
+async function roleFailure(
+  environment: HomeEnvironment,
+): Promise<[CliFailureEntry, string]> {
+  if (await roleSaved(environment))
+    return [ERRORS.CONFIG_INVALID, DAMAGED_BUYER_ROLE];
+  const settings = await checkBuyerInit(environment).catch(() => undefined);
+  return [
+    ERRORS.CONFIG_MISSING,
+    settings?.exists
+      ? MISSING_BUYER_ROLE
+      : BUYER_SETTINGS_MESSAGES.INIT_REQUIRED,
+  ];
+}
+
+function signInFailureMessage(error: unknown) {
+  if (error instanceof Error && error.message === BUYER_AUTH_ERRORS.EXPIRED)
+    return 'The code expired before it was approved. Run gyblos buyer login again.';
+  if (error instanceof Error && error.message === BUYER_AUTH_ERRORS.DENIED)
+    return 'Sign-in was denied on GitHub.';
+  return 'Could not verify the session. Run gyblos buyer login with the account linked to this profile.';
 }

@@ -9,27 +9,41 @@ import { FreeBuyerError } from './free-chat-error';
 import type { BuyerSessionAccess } from './free-http';
 import type { ChatRequestDispatch } from './model-routes';
 import { hasEmptyBody, matchesPolicy } from './policy-request';
+import { sellerBusyNotice } from './seller-busy-notice';
 import type { executionSlots } from './session-serial';
 
 export type QueuedChats = Map<string, () => boolean>;
 
-export function queuedRequest(request: IncomingMessage, pending: QueuedChats) {
+function queueId(request: IncomingMessage) {
   const id = request.headers[BUYER_API.QUEUE_ID_HEADER];
-  if (typeof id !== 'string' || !BUYER_API.POLICY_PATTERN.test(id)) return;
-  let waitingForSeller = false;
+  return typeof id === 'string' && BUYER_API.POLICY_PATTERN.test(id)
+    ? id
+    : undefined;
+}
+
+export function queuedRequest(
+  request: IncomingMessage,
+  pending: QueuedChats,
+  onSellerWait?: (queueId: string, busy: boolean) => void,
+) {
+  const id = queueId(request);
+  if (id === undefined) return;
+  const notice =
+    onSellerWait && sellerBusyNotice((busy) => onSellerWait(id, busy));
   return {
     id,
-    sellerWait: (waiting: boolean) => {
-      waitingForSeller = waiting;
-    },
-    register: (entered: () => boolean, controller: AbortController) =>
+    register: (dispatch: ChatRequestDispatch, controller: AbortController) => {
+      if (notice) dispatch.notice = notice;
       pending.set(id, () => {
-        if ((entered() && !waitingForSeller) || controller.signal.aborted)
-          return false;
+        if (dispatch.questionSent || controller.signal.aborted) return false;
         controller.abort(new FreeBuyerError(FREE_BUYER_CODES.CANCELLED));
         return true;
-      }),
-    close: () => pending.delete(id),
+      });
+    },
+    close: () => {
+      notice?.close();
+      pending.delete(id);
+    },
   };
 }
 
@@ -66,7 +80,6 @@ export function scheduledExecutors(
   { execute, stream }: Executors,
   sessionAccess?: BuyerSessionAccess,
 ) {
-  let entered = false;
   let queued = false;
   const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
   const enter = <T>(signal: AbortSignal, run: () => Promise<T>) => {
@@ -79,7 +92,6 @@ export function scheduledExecutors(
       )
         throw new FreeBuyerError(FREE_BUYER_CODES.CANCELLED);
       signal.throwIfAborted();
-      entered = true;
       queued = false;
       return run();
     });
@@ -88,7 +100,6 @@ export function scheduledExecutors(
     dispatch,
     watch: (controller) =>
       sessionAccess?.watch(controller, () => dispatch.dispatched),
-    entered: () => entered,
     queued: () => queued,
     execute: (input, signal, delta, model) =>
       enter(signal, () => execute(input, signal, delta, model)),
@@ -100,6 +111,5 @@ export function scheduledExecutors(
     dispatch: ChatRequestDispatch;
     watch(controller: AbortController): (() => void) | undefined;
     queued(): boolean;
-    entered(): boolean;
   };
 }

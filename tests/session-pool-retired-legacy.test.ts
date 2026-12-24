@@ -13,6 +13,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { adoptedPool } from './support/adopted-pool';
+import { poolUnresolved } from './support/pool-unresolved';
 
 type Policy =
   (typeof CHANNEL_WHEN_EXHAUSTED)[keyof typeof CHANNEL_WHEN_EXHAUSTED];
@@ -24,7 +25,7 @@ async function retiredPool(t: { after(run: () => Promise<void>): void }) {
   pool.f.a.time(pool.f.a.terms.expiresAt + 1);
   await pool.f.a.seller().close();
   await pool.buyer.returnExpired(pool.signal);
-  assert.equal(await pool.buyer.unresolved(), false);
+  assert.equal(await poolUnresolved(pool.buyer), false);
   await pool.buyer.reconcile(pool.signal);
   return pool;
 }
@@ -110,7 +111,7 @@ void test('a retired adopted channel still blocks its own seller as closed in el
   f.a.time(f.a.terms.expiresAt + 1);
   await f.a.seller().close();
   await buyer.returnExpired(signal);
-  assert.equal(await buyer.unresolved(), false);
+  assert.equal(await poolUnresolved(buyer), false);
   assert.equal(
     (await ownEligibility(f, CHANNEL_WHEN_EXHAUSTED.ASK)).blocker,
     SESSION_CODES.CLOSED,
@@ -128,7 +129,7 @@ void test('a retired adopted channel stays closed in eligibility after its row i
   f.a.time(f.a.terms.expiresAt + 1);
   await f.a.seller().close();
   await buyer.returnExpired(signal);
-  assert.equal(await buyer.unresolved(), false);
+  assert.equal(await poolUnresolved(buyer), false);
   await buyer.settle(signal);
   assert.deepEqual(
     (await f.options.inspect()).map((row) => row.terms.sellerNodeId),
@@ -175,7 +176,7 @@ void test('a closed adopted channel whose refund is recorded still counts in the
   f.a.time(f.a.terms.expiresAt + 1);
   await f.a.seller().close();
   await buyer.returnExpired(signal);
-  assert.equal(await buyer.unresolved(), false);
+  assert.equal(await poolUnresolved(buyer), false);
   const totals = await buyer.reconcile(signal);
   assert.deepEqual(totals, {
     chargedAtomic: '40',
@@ -247,7 +248,7 @@ void test('a legacy settlement recorded while another seller stays open keeps it
   f.a.time(f.a.terms.expiresAt + 1);
   await f.a.seller().close();
   await buyer.returnExpired(signal);
-  assert.equal(await buyer.unresolved(), false);
+  assert.equal(await poolUnresolved(buyer), false);
   assert.equal(await buyer.reconcile(signal), undefined);
   const listed = (await f.options.inspect()).map(
     (row) => row.terms.sellerNodeId,
@@ -324,6 +325,7 @@ void test('the chat settle command reports a settled legacy channel after its ro
     model: 'synthetic',
     maxTokens: 8,
     maxAtomic: '100',
+    usdc: true,
     request: async () => {
       throw new Error('no question is expected');
     },
@@ -333,5 +335,5 @@ void test('the chat settle command reports a settled legacy channel after its ro
   });
   const text = output.join('');
   assert.equal(text.includes('Settlement is pending'), false);
-  assert.ok(text.includes('finalized charge 40;'));
+  assert.ok(text.includes('finalized charge 0.00004 USDC;'));
 });

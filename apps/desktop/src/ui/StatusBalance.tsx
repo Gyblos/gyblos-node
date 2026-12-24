@@ -1,7 +1,7 @@
-import { ArrowsClockwise, Wallet } from '@phosphor-icons/react';
 import { useRef, useState } from 'react';
 
 import { requestBuyerFundingRefresh } from './buyer-funding-refresh';
+import { ArrowsClockwise, Wallet } from './Icons';
 import {
   statusBalanceKnown,
   statusBalanceLabel,
@@ -9,24 +9,33 @@ import {
 } from './status-balance';
 import { Button, InlineSpinner } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
+import { useCountedOnce, useOpeningWatch } from './useOpeningMoney';
 
 export function StatusBalance({
   payer,
+  buyerBusy,
   refreshStatus,
   onPayments,
   notify,
 }: {
   payer?: string;
+  buyerBusy: boolean;
   refreshStatus(): Promise<boolean>;
   onPayments(): void;
   notify(message: string): void;
 }) {
   const observed = useBuyerFunding(payer, undefined, !!payer, {
     followRefresh: true,
+    rereadOn: buyerBusy ? null : 'idle',
   });
   const [refreshing, setRefreshing] = useState(false);
   const busy = useRef(false);
-  const label = statusBalanceLabel(observed.funding, observed.loading);
+  useOpeningWatch(payer, buyerBusy);
+  const shown = useCountedOnce(observed.funding);
+  const label = statusBalanceLabel(
+    shown.funding,
+    observed.loading || shown.unsure,
+  );
   async function refresh() {
     if (busy.current) return;
     busy.current = true;

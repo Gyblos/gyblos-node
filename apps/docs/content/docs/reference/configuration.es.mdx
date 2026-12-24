@@ -90,18 +90,34 @@ La subida al recolector de métricas no tiene clave en `config.toml`; consulta l
 
 Todas las claves de `[limits]` son opcionales y solo se definen en el archivo. Estos conteos son enteros, de al menos 1:
 
-| Clave                        | Por defecto | Máximo | Significado                                                      |
-| ---------------------------- | ----------- | ------ | ---------------------------------------------------------------- |
-| `max_connections`            | 8           | 64     | Conexiones abiertas de compradores                               |
-| `requests_per_minute`        | 30          | 120    | Respuestas por NodeId de comprador por minuto                    |
-| `global_requests_per_minute` | 256         | 1024   | Respuestas entre todos los compradores por minuto                |
-| `max_free_buyers_per_day`    | 1024        | 65536  | Compradores distintos entre todas las ofertas gratis por día UTC |
-| `max_sessions`               | 16          | 16     | Sesiones de pago reutilizables abiertas a la vez (no conexiones) |
+| Clave                        | Por defecto  | Máximo | Significado                                                      |
+| ---------------------------- | ------------ | ------ | ---------------------------------------------------------------- |
+| `max_concurrent_requests`    | 1 por oferta | 16     | Solicitudes respondidas al mismo tiempo, entre todas las ofertas |
+| `max_connections`            | 8            | 64     | Conexiones abiertas de compradores                               |
+| `requests_per_minute`        | 30           | 120    | Respuestas por NodeId de comprador por minuto                    |
+| `global_requests_per_minute` | 256          | 1024   | Respuestas entre todos los compradores por minuto                |
+| `max_free_buyers_per_day`    | 1024         | 65536  | Compradores distintos entre todas las ofertas gratis por día UTC |
+| `max_sessions`               | 16           | 16     | Sesiones de pago reutilizables abiertas a la vez (no conexiones) |
 
 `max_connections × requests_per_minute` no puede superar `global_requests_per_minute`, contando los valores por
 defecto de las claves omitidas. Una solicitud es una respuesta: las llamadas de cotización, catálogo y recibo
 que la rodean no cuentan. Doctor imprime los límites efectivos. Son independientes de los límites de tokens
 de cada oferta.
+
+`max_concurrent_requests` cuenta juntas las solicitudes gratuitas, pagadas y con crédito de bienvenida; `1` significa
+una en total. Tu motor debe aceptar la misma cantidad: consulta
+[Cuántas solicitudes a la vez](/es/sellers/requests-at-once).
+Sin ella, un vendedor con varias ofertas responde una solicitud por cada una. Cuando tu vendedor puede responder más de
+una, dos valores por defecto suben si los omites:
+
+- `max_connections` pasa a 4 por cada solicitud, y al menos 8. Si lo defines, usa al
+  menos 3 por cada solicitud: consulta [Conexiones](/es/sellers/requests-at-once#conexiones).
+- `global_requests_per_minute` pasa a cubrir todas esas conexiones, incluso por encima de 1024. Si recibes
+  `INVALID_LIMIT` en esta clave, quítala del archivo.
+
+Los compradores que se conectan directamente desde la misma dirección IP comparten unas 32 solicitudes gratuitas
+por minuto. Si eso pasa con muchos de los tuyos, por ejemplo en una oficina, sube `requests_per_minute` a más de 32.
+Si defines `global_requests_per_minute`, o tu vendedor responde una solicitud a la vez, sube también el límite global.
 
 `long_requests` es la única clave booleana de `[limits]`, `true` por defecto. Con `false` tu vendedor rechaza
 las solicitudes pagadas de más de 128 tokens de salida o 64 KiB de entrada, y los compradores las envían a
@@ -113,21 +129,21 @@ El vendedor necesita de 1 a 32 entradas `[[offers]]`. Cada modelo puede aparecer
 incluidos. Cada oferta debe pasar las comprobaciones de su motor, al menos un motor debe estar listo para que
 el vendedor arranque, y solo se publican las ofertas listas.
 
-| Campo                    | Regla                                                                                                                                                                                                                                                                                                                    |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `model`                  | ID o alias del catálogo, como `qwen3:0.6b`; un ID fuera del catálogo necesita `custom = true`                                                                                                                                                                                                                            |
-| `custom`                 | Booleano; en un modelo del catálogo se ignora, con la advertencia `CUSTOM_MODEL_NOW_IN_CATALOG`                                                                                                                                                                                                                          |
-| `reasoning`              | Niveles distintos entre `off`, `low`, `medium`, `high`; por defecto los del catálogo, o `off`. Las ofertas gratuitas y de uso recontado requieren `off`                                                                                                                                                                  |
-| `engine.kind`            | Obligatorio: `ollama`, `openai` o `anthropic`                                                                                                                                                                                                                                                                            |
-| `engine.url`             | URL base obligatoria; HTTPS, o HTTP para loopback o `host.docker.internal`; consulta [Motores](#compatibilidad-de-motores-al-iniciar)                                                                                                                                                                                    |
-| `engine.upstream_model`  | Nombre opcional del modelo en el proveedor, hasta 256 caracteres; por defecto `model` tal como está escrito                                                                                                                                                                                                              |
-| `engine.api_key_env`     | Nombre de la variable de la API key; obligatorio para Anthropic; no puede empezar por `GYBLOS_` ni reutilizar la variable del token de relay                                                                                                                                                                             |
-| `engine.context_tokens`  | Entero de 1024 a 2.000.000; obligatorio para OpenAI y Anthropic; con Ollama fija el contexto (por defecto 8.192, como máximo 32.768)                                                                                                                                                                                     |
-| `engine.thinking`        | Opcional, solo `openai`: `enable_thinking` (un proveedor alojado que acepte `enable_thinking` y `thinking_budget`) o `chat_template` (un servidor local: `chat_template_kwargs` y `reasoning.effort`). Obligatorio para un nivel de razonamiento distinto de `off`. Sin valor por defecto. `disable_thinking` se elimina |
-| `free.daily_token_cap`   | Obligatorio en una oferta gratis; entero de 1 a 1.000.000.000.000; tokens de entrada más salida por día UTC                                                                                                                                                                                                              |
-| `free.per_buyer_cap`     | El mismo rango; como máximo `daily_token_cap`                                                                                                                                                                                                                                                                            |
-| `free.max_output_tokens` | Opcional; la respuesta más larga que puede pedir una solicitud; por defecto 4.096, como máximo 32.768, y también limitada por el contexto del modelo                                                                                                                                                                     |
-| `free.promo_required`    | Booleano opcional, por defecto `false`; si es `true`, las quotes gratis de esta oferta exigen un código promocional firmado válido (ver más abajo)                                                                                                                                                                       |
+| Campo                    | Regla                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`                  | ID o alias del catálogo, como `qwen3:0.6b`; un ID fuera del catálogo necesita `custom = true`                                                                                                                                                                                                                                                      |
+| `custom`                 | Booleano; en un modelo del catálogo se ignora, con la advertencia `CUSTOM_MODEL_NOW_IN_CATALOG`                                                                                                                                                                                                                                                    |
+| `reasoning`              | Niveles distintos entre `off`, `low`, `medium`, `high`; por defecto los del catálogo, o `off`. Los motores Ollama y Anthropic, y los modelos Qwen3 del catálogo en cualquier motor, solo sirven `off`. Para otros modelos, un motor `openai` necesita `engine.thinking` para servir otro nivel, y los compradores de Gyblos hoy solo aceptan `off` |
+| `engine.kind`            | Obligatorio: `ollama`, `openai` o `anthropic`                                                                                                                                                                                                                                                                                                      |
+| `engine.url`             | URL base obligatoria; HTTPS, o HTTP para loopback o `host.docker.internal`; consulta [Motores](#compatibilidad-de-motores-al-iniciar)                                                                                                                                                                                                              |
+| `engine.upstream_model`  | Nombre opcional del modelo en el proveedor, hasta 256 caracteres; por defecto `model` tal como está escrito                                                                                                                                                                                                                                        |
+| `engine.api_key_env`     | Nombre de la variable de la API key; obligatorio para Anthropic; no puede empezar por `GYBLOS_` ni reutilizar la variable del token de relay                                                                                                                                                                                                       |
+| `engine.context_tokens`  | Entero de 1024 a 2.000.000; obligatorio para OpenAI y Anthropic; con Ollama fija el contexto (por defecto 8.192, como máximo 32.768)                                                                                                                                                                                                               |
+| `engine.thinking`        | Opcional, solo `openai`: `enable_thinking` (un proveedor alojado que acepte `enable_thinking` y `thinking_budget`) o `chat_template` (un servidor local: `chat_template_kwargs` y `reasoning.effort`). Obligatorio para un nivel de razonamiento distinto de `off`. Sin valor por defecto. `disable_thinking` se elimina                           |
+| `free.daily_token_cap`   | Obligatorio en una oferta gratis; entero de 1 a 1.000.000.000.000; tokens de entrada más salida por día UTC                                                                                                                                                                                                                                        |
+| `free.per_buyer_cap`     | El mismo rango; como máximo `daily_token_cap`                                                                                                                                                                                                                                                                                                      |
+| `free.max_output_tokens` | Opcional; la respuesta más larga que puede pedir una solicitud; por defecto 4.096, como máximo 32.768, y también limitada por el contexto del modelo                                                                                                                                                                                               |
+| `free.promo_required`    | Booleano opcional, por defecto `false`; si es `true`, las quotes gratis de esta oferta exigen un código promocional firmado válido (ver más abajo)                                                                                                                                                                                                 |
 
 Cada oferta tiene exactamente uno de `free` o `price`. Los contadores gratis se reinician cuando el vendedor
 se reinicia.
@@ -157,8 +173,9 @@ ponerle precio a una oferta.
   - el modelo fijado Qwen3 0.6B, reasoning `off` y ninguna variable de API key;
   - una URL raíz de loopback literal. Los instaladores usan `http://127.0.0.1:11434/`;
   - `localhost` o `host.docker.internal` pasan la revisión del esquema pero fallan al arrancar.
-- **Compatible con OpenAI:** un tamaño de contexto explícito y una URL HTTPS o de loopback
-  literal, normalmente terminada en `/v1`. Mantén el razonamiento apagado en producción hasta validar los presupuestos. Una API key con nombre
+- **Compatible con OpenAI:** reasoning `off` (otro nivel necesita `engine.thinking` y un modelo que no sea Qwen3 del catálogo), un tamaño de contexto explícito y una URL HTTPS o de loopback
+  literal, normalmente terminada en `/v1`. Para servir `off` con un modelo que piensa por
+  defecto, define `engine.thinking` o apaga el pensamiento en el proveedor. Una API key con nombre
   debe estar definida y no vacía.
 - **Compatible con Anthropic:** reasoning `off`, un tamaño de contexto y una API key no vacía. Usa la raíz de
   la API sin `/v1`; el proveedor debe admitir la consulta de modelos y Messages.
@@ -204,6 +221,39 @@ host no llega al contenedor. El servicio nativo también lee solo su `seller.env
 Los avisos de validación como `ENV_SWITCH_NOT_STRICT` y `REASONING_UNVERIFIED` no hacen fallar la revisión.
 Para cada código de error y su solución, consulta
 [Solución de problemas](/es/help/troubleshooting#configuración-rechazada).
+
+### Dale una API key al vendedor [#clave-de-api]
+
+Anthropic, OpenAI y otras API alojadas necesitan una clave, y también vLLM iniciado con `--api-key`. El
+`api_key_env` de la oferta guarda el nombre de una variable, por ejemplo `ANTHROPIC_API_KEY`; la clave misma queda
+fuera de `config.toml`.
+
+**macOS y Linux.** Crea `seller.env`, legible solo por ti, y ábrelo:
+
+```sh
+touch ~/.gyblos/seller.env
+chmod 600 ~/.gyblos/seller.env
+nano ~/.gyblos/seller.env
+```
+
+Agrega una línea con el nombre, `=` y tu clave, sin espacios ni comillas. El servicio en segundo plano lee este
+archivo al iniciar; si ya está en marcha, ejecuta `gyblos seller service restart`. Un comando que escribes no lo lee, así que cárgalo antes de `gyblos doctor` o `gyblos seller start` en
+una terminal:
+
+```sh
+set -a; . ~/.gyblos/seller.env; set +a
+```
+
+**Docker.** Agrega la misma línea a `~/gyblos-seller/seller.env` y ejecuta
+`docker compose up -d --force-recreate seller` desde esa carpeta.
+
+**Windows.** No hay servicio en segundo plano y nada lee `seller.env`. Define la variable en la ventana de PowerShell
+donde ejecutas `gyblos doctor` y `gyblos seller start`; dura hasta que cierras la ventana. Este comando te pide la
+clave, así no queda en el historial:
+
+```powershell
+$env:ANTHROPIC_API_KEY = Read-Host "API key"
+```
 
 **Relacionado:** [Referencia de la CLI](/es/reference/cli) · [Cambia modelos y límites](/es/sellers/models-offers) ·
 [Datos y privacidad](/es/reference/data-and-privacy).

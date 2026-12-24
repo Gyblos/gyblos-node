@@ -2,6 +2,10 @@ import { createCreditsApp, type CreditsDeps } from '@gyblos/free-credits/app';
 import type { CreditConfig } from '@gyblos/free-credits/config';
 import { CREDIT_DEFAULTS } from '@gyblos/free-credits/constants';
 import { createD1Orm } from '@gyblos/free-credits/d1-client';
+import {
+  creditOfferDigest,
+  signFreeCreditClaim,
+} from '@gyblos/protocol/free-credit';
 import type { Signer } from '@gyblos/protocol/signing';
 
 import { buyer, grantKey, keyPair, seller } from './free-credit-protocol-keys';
@@ -13,7 +17,6 @@ export const CLIENT_IP = '203.0.113.9';
 export const DAY_MS = 86_400_000;
 export const OLD_ACCOUNT = '2026-01-01T00:00:00Z';
 export const YOUNG_ACCOUNT = '2026-12-01T00:00:00Z';
-const GITHUB_TOKEN = 'gho_synthetic_test_token';
 
 export interface TestKeys {
   signer: Signer;
@@ -22,6 +25,7 @@ export interface TestKeys {
 
 export { buyer, seller };
 export const gyblos = grantKey;
+const issuer = keyPair('44'.repeat(32));
 export const otherSeller = keyPair(
   '2222222222222222222222222222222222222222222222222222222222222222',
 );
@@ -31,90 +35,18 @@ export const stranger = keyPair(
 
 export function config(overrides: Partial<CreditConfig> = {}): CreditConfig {
   return {
-    githubClientId: 'Iv1.synthetic',
+    allowsClaim: () => true,
+    authPublicKey: issuer.address,
     grantPublicKey: gyblos.address,
-    designatedSellers: [seller.address],
-    tokenPriceUsdMicrosPerMillion: 5_000_000,
+    designatedSellers: CREDIT_DEFAULTS.models.map(() => seller.address),
+    grantTtlDays: CREDIT_DEFAULTS.grantTtlDays,
+    models: CREDIT_DEFAULTS.models,
     grantValueUsdMicros: CREDIT_DEFAULTS.grantValueUsdMicros,
-    grantTtlMs: CREDIT_DEFAULTS.grantTtlDays * DAY_MS,
-    dailyClaimCap: CREDIT_DEFAULTS.dailyClaimCap,
+
+    claimCap: CREDIT_DEFAULTS.claimCap,
     minAccountAgeMonths: CREDIT_DEFAULTS.minAccountAgeMonths,
     ...overrides,
   };
-}
-
-export interface GithubState {
-  pendingPolls: number;
-  outcome: 'token' | 'denied' | 'expired';
-  userId: number;
-  createdAt: string;
-  unavailable: boolean;
-  calls: Array<{
-    url: string;
-    method: string;
-    body: string;
-    authorization: string | null;
-  }>;
-}
-
-export function githubFake(overrides: Partial<GithubState> = {}) {
-  const state: GithubState = {
-    pendingPolls: 0,
-    outcome: 'token',
-    userId: 101,
-    createdAt: OLD_ACCOUNT,
-    unavailable: false,
-    calls: [],
-    ...overrides,
-  };
-  const fetchFake = async (
-    url: string,
-    init: RequestInit = {},
-  ): Promise<Response> => {
-    const headers = new Headers(init.headers);
-    state.calls.push({
-      url,
-      method: init.method ?? 'GET',
-      body:
-        init.body instanceof URLSearchParams
-          ? init.body.toString()
-          : typeof init.body === 'string'
-            ? init.body
-            : '',
-      authorization: headers.get('authorization'),
-    });
-    if (state.unavailable) throw new TypeError('github unreachable');
-    if (url.startsWith('https://github.com/login/device/code'))
-      return Response.json({
-        device_code: 'device-synthetic',
-        user_code: 'ABCD-1234',
-        verification_uri: 'https://github.com/login/device',
-        expires_in: 900,
-        interval: 5,
-      });
-    if (url.startsWith('https://github.com/login/oauth/access_token')) {
-      if (state.pendingPolls > 0) {
-        state.pendingPolls -= 1;
-        return Response.json({ error: 'authorization_pending' });
-      }
-      if (state.outcome === 'denied')
-        return Response.json({ error: 'access_denied' });
-      if (state.outcome === 'expired')
-        return Response.json({ error: 'expired_token' });
-      return Response.json({
-        access_token: GITHUB_TOKEN,
-        token_type: 'bearer',
-        scope: '',
-      });
-    }
-    if (url === 'https://api.github.com/user') {
-      if (headers.get('authorization') !== `Bearer ${GITHUB_TOKEN}`)
-        return Response.json({ message: 'Bad credentials' }, { status: 401 });
-      return Response.json({ id: state.userId, created_at: state.createdAt });
-    }
-    return new Response('not found', { status: 404 });
-  };
-  return { state, fetch: fetchFake };
 }
 
 type RateLimiter = NonNullable<CreditsDeps['limiters']['ip']>;
@@ -125,7 +57,6 @@ export function limiter(allowed: boolean): RateLimiter {
 
 export interface FixtureOptions {
   config?: CreditConfig | null;
-  github?: ReturnType<typeof githubFake>;
   ipLimiter?: RateLimiter | null;
   grantLimiter?: RateLimiter | null;
   signer?: Signer | null;
@@ -139,14 +70,12 @@ export interface Reply {
 
 export function fixture(options: FixtureOptions = {}) {
   const sqlite: SqliteCreditsD1 = createSqliteCreditsD1();
-  const github = options.github ?? githubFake();
   const clock = { now: T0 };
   let counter = 0;
   const deps: CreditsDeps = {
     config: options.config === undefined ? config() : options.config,
     database: options.database === false ? null : createD1Orm(sqlite),
     signer: options.signer === undefined ? gyblos.signer : options.signer,
-    github: github.fetch,
     limiters: {
       ip: options.ipLimiter === undefined ? limiter(true) : options.ipLimiter,
       grant:
@@ -178,8 +107,8 @@ export function fixture(options: FixtureOptions = {}) {
   }
   return {
     app,
+    terms: deps.config ?? config(),
     sqlite,
-    github,
     clock,
     call,
     post: (path: string, body?: unknown, init?: Parameters<typeof call>[3]) =>
@@ -199,14 +128,30 @@ export async function claimGrant(
   who: TestKeys,
   githubId: number,
 ): Promise<string> {
-  credit.github.state.userId = githubId;
-  const started = await credit.post('/v1/claims/start', {
-    buyer: who.address,
-  });
   const claimed = await credit.post('/v1/claims/complete', {
-    claimToken: String(started.body.claimToken),
+    claimToken: await loginClaim(credit, who, githubId),
   });
   if (claimed.status !== 200)
     throw new Error(`claim failed: ${claimed.status}`);
   return String(claimed.body.grant);
+}
+
+export async function loginClaim(
+  credit: CreditsFixture,
+  who = buyer,
+  accountId = 101,
+  createdAt = OLD_ACCOUNT,
+  claim = true,
+) {
+  return signFreeCreditClaim(
+    {
+      claim,
+      offerDigest: await creditOfferDigest(credit.terms),
+      buyer: who.address,
+      accountId,
+      createdAt: Date.parse(createdAt),
+      issuedAt: credit.clock.now,
+    },
+    issuer.signer,
+  );
 }

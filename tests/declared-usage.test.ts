@@ -9,6 +9,7 @@ import {
   boundDeclaredUsage,
   declaredCharge,
   declaredInflated,
+  declaredInputAboveCeiling,
   verifyDeclaredUsage,
 } from '@gyblos/node/declared-usage';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
@@ -293,5 +294,36 @@ void test('a declared free reasoning count above the output is not kept', () => 
       9,
     ),
     { inputTokens: 9, outputTokens: 3 },
+  );
+});
+
+void test('declaredInputAboveCeiling is false at or below the input ceiling', () => {
+  const ceiling = DECLARED_METER.chat(prompt, undefined);
+  assert.equal(declaredInputAboveCeiling(input, result(ceiling, 2)), false);
+  assert.equal(declaredInputAboveCeiling(input, result(3, 2)), false);
+});
+
+void test('declaredInputAboveCeiling is true above the input ceiling', () => {
+  const ceiling = DECLARED_METER.chat(prompt, undefined);
+  assert.equal(declaredInputAboveCeiling(input, result(ceiling + 1, 2)), true);
+});
+
+void test('declaredInputAboveCeiling is false for a malformed input count', () => {
+  assert.equal(declaredInputAboveCeiling(input, result(0, 2)), false);
+  assert.equal(declaredInputAboveCeiling(input, result(-1, 2)), false);
+  assert.equal(declaredInputAboveCeiling(input, result(3.5, 2)), false);
+});
+
+void test('declaredInputAboveCeiling counts the template allowance per message', () => {
+  const two = [
+    { role: FREE_CHAT_ROLES.USER, content: 'hola' },
+    { role: FREE_CHAT_ROLES.USER, content: 'mundo' },
+  ];
+  const withTwo = { messages: two, maxTokens: 500 } as never;
+  const ceiling = DECLARED_METER.chat(two, undefined);
+  assert.equal(declaredInputAboveCeiling(withTwo, result(ceiling, 2)), false);
+  assert.equal(
+    declaredInputAboveCeiling(withTwo, result(ceiling + 1, 2)),
+    true,
   );
 });

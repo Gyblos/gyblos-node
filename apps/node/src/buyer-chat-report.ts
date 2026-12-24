@@ -1,4 +1,5 @@
 import type { ChatTurnResult } from '@gyblos/buyer/chat-cli-turn';
+import type { ownedChat } from '@gyblos/buyer/chat-owned';
 import { CHAT_TURN_STATUSES } from '@gyblos/buyer/constants';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
@@ -7,6 +8,8 @@ import type { DiagnosticTiming } from '@gyblos/runtime/diagnostics';
 import { chatFailureEntry } from './buyer-chat-json';
 import { uncertainMessage, walletShortfallText } from './buyer-chat-shortfall';
 import { timingSummary } from './buyer-chat-timing';
+import { CLI_FAILURE_CODES } from './cli-constants';
+import { CHAT_ERRORS } from './cli-failure';
 import {
   failureDocument,
   successDocument,
@@ -16,7 +19,7 @@ import {
 function turnMessage(result: ChatTurnResult) {
   if (result.wallet) return walletShortfallText(result.wallet).trim();
   if (result.code) return `Error: ${result.code}`;
-  return uncertainMessage(result.neverSent).trim();
+  return uncertainMessage(result).trim();
 }
 
 function turnDetail(
@@ -34,14 +37,67 @@ function turnDetail(
   };
 }
 
+export function amountText(atomic: string, usdc?: boolean): string {
+  return usdc
+    ? `${atomicToUsdc(BigInt(atomic))} USDC`
+    : `${atomic} atomic units`;
+}
+
+function settlementText(
+  settled: { chargedAtomic: string; refundedAtomic: string } | undefined,
+  usdc?: boolean,
+): string {
+  return settled
+    ? `Configured RPC reports finalized charge ${amountText(settled.chargedAtomic, usdc)}; refunded ${amountText(settled.refundedAtomic, usdc)}.\n`
+    : 'Settlement is pending; the original channel is retained.\n';
+}
+
+export async function settleChat(
+  session: NonNullable<ReturnType<typeof ownedChat>['session']>,
+  write: (text: string) => void,
+  usdc?: boolean,
+) {
+  const settled = await Promise.resolve()
+    .then(() => session.settle?.())
+    .then(
+      (value) => ({ value }),
+      () => undefined,
+    );
+  write(
+    settled
+      ? settlementText(settled.value, usdc)
+      : 'Settlement could not be verified; the original channel is retained.\n',
+  );
+}
+
+interface ChatSink {
+  write: (text: string) => void;
+  document?: (text: string) => void;
+  json?: boolean;
+  usdc?: boolean;
+}
+
+export function reportRejected(sink: ChatSink, message: string) {
+  sink.write(message);
+  if (sink.json)
+    writeResultLine(
+      { stdout: sink.document ?? sink.write },
+      failureDocument(CLI_FAILURE_CODES.USAGE, message.trim(), {
+        code: CHAT_ERRORS.REJECTED,
+        gyblos_never_sent: true,
+      }),
+    );
+}
+
 export function reportTurn(
   result: ChatTurnResult,
-  write: (text: string) => void,
-  json?: boolean,
+  sink: ChatSink,
   timing?: DiagnosticTiming | null,
+  stopped?: string,
 ) {
+  const { write, json, usdc } = sink;
   write('\n');
-  const output = { stdout: write };
+  const output = { stdout: sink.document ?? write };
   if (json) {
     if (result.status === CHAT_TURN_STATUSES.COMPLETE)
       writeResultLine(
@@ -51,6 +107,7 @@ export function reportTurn(
           ...(result.reasoning && { reasoning: result.reasoning }),
           usage: result.usage ?? null,
           payment: result.payment ?? null,
+          ...(stopped === undefined ? {} : { stopped: true }),
           ...(timing === undefined ? {} : { timing }),
         }),
       );
@@ -59,14 +116,16 @@ export function reportTurn(
         output,
         failureDocument(
           chatFailureEntry(result.code),
-          turnMessage(result),
+          stopped ?? turnMessage(result),
           turnDetail(result, timing),
         ),
       );
     return;
   }
-  if (result.code) write(`Error: ${result.code}\n`);
+  if (stopped) write(`${stopped}\n`);
+  else if (result.code) write(`Error: ${result.code}\n`);
   if (result.wallet) write(walletShortfallText(result.wallet));
+  else if (result.reason && !stopped) write(`${result.reason}\n`);
   if (result.usage)
     write(
       `Tokens: ${result.usage.input} input, ${result.usage.output} output\n`,
@@ -74,14 +133,14 @@ export function reportTurn(
   const continuation = result.payment?.session?.continuation;
   if (continuation)
     write(
-      `Continued with a new ${atomicToUsdc(BigInt(continuation.depositAtomic))} USDC channel with ${continuation.sellerNodeId}.\n`,
+      `Continued with a new ${amountText(continuation.depositAtomic, usdc)} channel with ${continuation.sellerNodeId}.\n`,
     );
   if (result.payment) {
     const { verdict, charged } = result.payment;
     write(
       verdict === SESSION_VERDICTS.APPROVED && result.payment.session
-        ? `Approved this question: ${result.payment.session.approvedAtomic}; cumulative: ${result.payment.session.cumulativeAtomic} of ${result.payment.session.depositAtomic} atomic units; settlement pending.\n`
-        : `Payment: ${verdict}; reported charge: ${charged ?? 'unknown'} atomic units (not confirmed)\n`,
+        ? `Approved this question: ${amountText(result.payment.session.approvedAtomic, usdc)}; cumulative: ${usdc ? atomicToUsdc(BigInt(result.payment.session.cumulativeAtomic)) : result.payment.session.cumulativeAtomic} of ${amountText(result.payment.session.depositAtomic, usdc)}; settlement pending.\n`
+        : `Payment: ${verdict}; reported charge: ${charged === null ? 'unknown' : amountText(charged, usdc)} (not confirmed)\n`,
     );
   }
   if (timing !== undefined)

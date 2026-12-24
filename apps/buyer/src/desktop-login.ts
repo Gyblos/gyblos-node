@@ -11,6 +11,7 @@ import {
   LOGIN_STATE as S,
   type LoginState,
 } from '@gyblos/config/desktop-login';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { keylessBuyerRole } from '@gyblos/node/buyer-payer';
 import { loadRole, setupRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -43,7 +44,7 @@ export async function runDesktopLogin(
       sibling,
       profile: buyerProfile(process.env, nodeId, BUYER_LOGIN_KEYS),
       nodeId,
-      request: sessionRequest(BUYER_AUTH_ORIGIN),
+      request: sessionRequest(BUYER_AUTH_ORIGIN, nodeId),
       publish,
       now: Date.now,
       wait: (ms, signal) => delay(ms, undefined, { signal }),
@@ -67,7 +68,16 @@ export async function runDesktopLogin(
   }
   port.on('message', ({ data }: { data: unknown }) => {
     if (data === A.LINK || data === A.CANCEL) client?.answer(data === A.LINK);
-    else
+    else if (
+      data === A.CREDIT_USDC ||
+      data === A.CREDIT_CLAIM ||
+      data === A.CREDIT_STATUS
+    ) {
+      if (desktopBuyerNetwork(process.env) === SOLANA_NETWORKS.MAINNET)
+        void client
+          ?.welcome(data === A.CREDIT_CLAIM, data === A.CREDIT_USDC)
+          .catch(() => publish({ phase: S.FAILED }));
+    } else
       queue = queue
         .then(() => run(data))
         .catch(() => publish({ phase: S.FAILED }));

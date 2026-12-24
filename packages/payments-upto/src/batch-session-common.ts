@@ -76,16 +76,35 @@ export function active(record: BatchRecord, now: number) {
   )
     sessionFail(SESSION_CODES.CLOSED);
 }
+export function recordLandedOpening(store: BatchStore) {
+  return store.update((state) => {
+    delete state.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT];
+  });
+}
+export async function recordClosing(store: BatchStore) {
+  const { state, requests } = store.read();
+  if (
+    state !== SESSION_STATES.OPEN ||
+    Object.values(requests).some((request) => !request.accepted)
+  )
+    return;
+  await store.update((next) => {
+    next.state = SESSION_STATES.CLOSING;
+    next.pending[BATCH_BUYER_CHECKPOINTS.CLOSE_SETTLED] = next.channelId;
+  });
+}
 export async function reserve(
   store: BatchStore,
   input: unknown,
   now: number,
   blocks = false,
   questionDigest?: string,
+  release?: (state: BatchRecord) => void,
 ) {
   const request = requestFor(input);
   await store.update((state) => {
     active(state, now);
+    release?.(state);
     const released = state.releasedRequests ?? {};
     if (
       Object.hasOwn(state.requests, request.requestId) ||

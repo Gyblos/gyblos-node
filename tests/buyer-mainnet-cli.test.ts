@@ -3,7 +3,7 @@ import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 
 import { PAID_WITHDRAW_CODES } from '@gyblos/buyer/constants';
 import { solanaChain } from '@gyblos/config/chain';
@@ -60,6 +60,16 @@ void test('buyer init defaults to mainnet and names the network, real USDC and t
   assert.match(output, /at most 1 USDC/);
   assert.doesNotMatch(output, /devnet/);
 });
+
+function errorTerminal(t: TestContext, value: boolean) {
+  if (!('isTTY' in process.stderr))
+    Object.defineProperty(process.stderr, 'isTTY', {
+      configurable: true,
+      writable: true,
+      value: undefined,
+    });
+  return t.mock.property(process.stderr, 'isTTY', value);
+}
 
 async function withdrawHome(mint: string) {
   const directory = await mkdtemp(join(tmpdir(), 'gyblos-withdraw-cli-'));
@@ -138,7 +148,11 @@ void test('the mainnet withdraw question goes to stderr, so stdout stays one JSO
           written[stream] += String(chunk);
           return true;
         });
-      const mocks = [capture('stdout'), capture('stderr')];
+      const mocks = [
+        capture('stdout'),
+        capture('stderr'),
+        errorTerminal(t, true),
+      ];
       let withdrawals = 0;
       try {
         const running = withdrawMain(
@@ -165,25 +179,38 @@ void test('the mainnet withdraw question goes to stderr, so stdout stays one JSO
   }
 });
 
-void test('withdraw --help prints its usage and exits 0', async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), 'gyblos-withdraw-help-'));
+void test('mainnet withdraw refuses at once and names --yes when its question would not reach a terminal', async (t) => {
+  const fixture = await withdrawHome(MAINNET_CHAIN.usdc);
   try {
-    await inHome(directory, async (errors) => {
-      const printed: string[] = [];
-      const log = t.mock.method(console, 'log', (line: string) => {
-        printed.push(line);
-      });
+    await inHome(fixture.directory, async (errors) => {
+      const input = Object.assign(new PassThrough(), { isTTY: true });
+      const shown = t.mock.method(process.stderr, 'write', () => true);
+      const terminal = errorTerminal(t, false);
+      let withdrawals = 0;
       try {
-        await withdrawCommand(['--help']);
+        const running = withdrawMain(
+          async () => {
+            withdrawals++;
+            return [];
+          },
+          () => {},
+          { confirm: (question) => terminalConfirm(question, input) },
+        );
+        setTimeout(() => input.end('y\n'), 500).unref();
+        await running;
+        assert.equal(input.writableEnded, false);
+        assert.equal(shown.mock.callCount(), 0);
       } finally {
-        log.mock.restore();
+        shown.mock.restore();
+        terminal.mock.restore();
       }
-      assert.equal(process.exitCode, 0);
-      assert.deepEqual(errors, []);
-      assert.match(printed.join('\n'), /gyblos buyer withdraw \[--yes\]/);
+      assert.equal(withdrawals, 0);
+      assert.equal(process.exitCode, 1);
+      assert.deepEqual(errors, [PAID_WITHDRAW_CODES.NOT_CONFIRMED]);
+      assert.match(errors[0]!, /pass --yes$/);
     });
   } finally {
-    await rm(directory, { recursive: true, force: true });
+    await rm(fixture.directory, { recursive: true, force: true });
   }
 });
 

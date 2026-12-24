@@ -18,6 +18,7 @@
     "./price-guard": "./src/price-guard.ts",
     "./pricing-v2": "./src/pricing-v2.ts",
     "./free-admission": "./src/free-admission.ts",
+    "./generation-slots": "./src/generation-slots.ts",
     "./promo-codes": "./src/promo-codes.ts",
     "./identity-policy": "./src/identity-policy.ts",
     "./telemetry": "./src/telemetry.ts",
@@ -26,6 +27,7 @@
     "./receipt-collector": "./src/receipt-collector.ts",
     "./mainnet-pilot": "./src/mainnet-pilot.ts",
     "./buyer-routing": "./src/buyer-routing.ts",
+    "./channel-reconcile": "./src/channel-reconcile-policy.ts",
     "./session-input": "./src/session-input.ts",
     "./rent-reclaim": "./src/rent-reclaim.ts"
   },

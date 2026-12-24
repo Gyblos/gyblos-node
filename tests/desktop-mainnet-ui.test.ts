@@ -33,7 +33,6 @@ import {
   RECOVERY_ERRORS,
   RECOVERY_FUNDING,
   recoveryFundingStep,
-  recoveryPolling,
   recoveryRowLine,
   recoverySolNeeded,
   recoverySolNotice,
@@ -108,15 +107,15 @@ void test('network labels name Mainnet and Testnet and never say devnet or test 
   assert.equal(networkStatus(SOLANA_NETWORKS.MAINNET), 'Mainnet');
   assert.equal(
     networkStatus(SOLANA_NETWORKS.DEVNET),
-    'Testnet · test funds only',
+    'Testnet, test funds only',
   );
   assert.equal(
     chatPaymentLabel({ network: MAINNET, maxAtomic: '10000' }),
-    'x402 · Mainnet',
+    'x402, Mainnet',
   );
   assert.equal(
     chatPaymentLabel({ network: DEVNET, maxAtomic: '10000' }),
-    'x402 · Testnet',
+    'x402, Testnet',
   );
   assert.equal(networkLabel(MAINNET), 'Mainnet');
   assert.equal(networkLabel(DEVNET), 'Testnet');
@@ -124,9 +123,9 @@ void test('network labels name Mainnet and Testnet and never say devnet or test 
   assert.equal(solanaClusterLabel(DEVNET), 'Solana devnet');
   assert.doesNotMatch(autoFundingNotice(false), /devnet|testnet/i);
   const sources = {
-    'SystemStatus.tsx': "'Testnet · test funds only'",
+    'SystemStatus.tsx': "'Testnet, test funds only'",
     'ComposerFunding.tsx': 'data-network="testnet"',
-    'Chat.tsx': "'x402 · devnet'",
+    'Chat.tsx': "'x402, devnet'",
     'X402Payments.tsx': '<Badge>Solana devnet</Badge>',
     'Settings.tsx': 'USDC payments use Solana devnet.',
   };
@@ -168,7 +167,7 @@ void test('a recovery the host leaves unstarted says so, and a stopped one shows
   );
 });
 
-void test('recovery keeps polling while a row is short of SOL and re-enables once SOL arrives', async () => {
+void test('recovery re-enables a row once its SOL arrives', async () => {
   const short = { ...gone, solLamports: '0' };
   const host = recoveryBridge([[short], [gone]], null);
   const store = createRecoveryStore(host.bridge);
@@ -177,19 +176,9 @@ void test('recovery keeps polling while a row is short of SOL and re-enables onc
     recoverySolNeeded(store.snapshot().channels[0] ?? gone),
     '10000',
   );
-  assert.equal(recoveryPolling(store.snapshot().channels), true);
   await store.refresh();
   assert.equal(host.lists(), 2);
   assert.equal(recoverySolNeeded(store.snapshot().channels[0] ?? short), '0');
-  assert.equal(recoveryPolling(store.snapshot().channels), false);
-  assert.equal(recoveryPolling([{ ...gone, solLamports: null }]), true);
-  assert.equal(recoveryPolling([waiting]), true);
-  assert.equal(
-    recoveryPolling([
-      { ...gone, state: RECOVERY_STATE.DONE, solLamports: '0' },
-    ]),
-    false,
-  );
 });
 
 void test('a recovery error belongs to its channel and clears when its dialog closes', async () => {
@@ -213,10 +202,10 @@ void test('Add funds follows the host funding network while the network bridge i
   );
   await store.load();
   assert.equal(store.snapshot().network, null);
-  assert.equal(addFundsTitle(mainnetFunding), 'Add funds · Mainnet');
+  assert.equal(addFundsTitle(mainnetFunding), 'Add funds on Mainnet');
   assert.equal(
     addFundsTitle({ ...mainnetFunding, network: DEVNET }),
-    'Add funds · Testnet',
+    'Add funds on Testnet',
   );
   assert.equal(addFundsTitle(null), 'Add funds');
 });

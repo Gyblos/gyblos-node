@@ -23,13 +23,14 @@ Para el vendedor nativo:
 gyblos seller status
 ```
 
-| Resultado       | Qué hacer                                                                                               |
-| --------------- | ------------------------------------------------------------------------------------------------------- |
-| `RUNNING`       | El vendedor está atendiendo. Eso no prueba que esté listado ni que un comprador haya llegado a él       |
-| `STARTING`      | Espera un momento y vuelve a revisar                                                                    |
-| `FAILING`       | Lee la fase, el código y la pista, y busca el código en esta página                                     |
-| `STOPPED`       | Docker: `docker compose up -d --force-recreate seller`. Nativo: vuelve a ejecutar el instalador         |
-| `NOT_CONFIRMED` | Status no pudo confirmar el proceso: comprueba que el contenedor o el servicio esté realmente en marcha |
+| Resultado       | Qué hacer                                                                                                                                                                                                 |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RUNNING`       | El vendedor está atendiendo. Eso no prueba que esté listado ni que un comprador haya llegado a él                                                                                                         |
+| `STARTING`      | Espera un momento y vuelve a revisar                                                                                                                                                                      |
+| `WAITING`       | El motor no está listo, a menudo porque el modelo aún está cargando. El vendedor vuelve a intentarlo solo; si el motor ya funciona, busca el código más abajo, corrige los ajustes y reinicia el vendedor |
+| `FAILING`       | Lee la fase, el código y la pista, y busca el código en esta página                                                                                                                                       |
+| `STOPPED`       | Docker: `docker compose up -d --force-recreate seller`. Nativo: vuelve a ejecutar el instalador                                                                                                           |
+| `NOT_CONFIRMED` | Status no pudo confirmar el proceso: comprueba que el contenedor o el servicio esté realmente en marcha                                                                                                   |
 
 En Linux y macOS, status puede decir que el servicio lo instaló una versión anterior. Si
 `gyblos seller service restart` se detiene con `SERVICE_OUTDATED` — el servicio todavía arranca el vendedor con
@@ -104,33 +105,43 @@ Corrige cada problema en la ruta de clave que indica, como `offers[0].free.per_b
 sigue rechazando un archivo que valida, ejecuta doctor. Los valores por defecto y los rangos están en la
 [referencia de configuración](/es/reference/configuration).
 
-| Código                                                                                                    | Solución                                                                                                                                                                                                                                                 |
-| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FILE_NOT_FOUND` al validar                                                                               | Pasa la ruta de forma explícita, como arriba. El validador ignora `GYBLOS_CONFIG`                                                                                                                                                                        |
-| `TOML_SYNTAX`, `UNKNOWN_KEY`, `WRONG_TYPE`                                                                | Corrige la sintaxis, quita la clave desconocida o usa el tipo exigido. No repitas `[discovery]` ni la oferta de un modelo                                                                                                                                |
-| `INVALID_CAP`                                                                                             | Usa enteros positivos; el límite por comprador no puede superar el total diario                                                                                                                                                                          |
-| `INVALID_LIMIT`                                                                                           | Mantén cada valor de capacidad en su rango, y conexiones × tasa por comprador dentro de la tasa global                                                                                                                                                   |
-| `INLINE_SECRET`                                                                                           | Quita la credencial del TOML; nombra una variable y defínela en `seller.env`. Rota con su emisor una credencial expuesta                                                                                                                                 |
-| `RELAY_ONLY_CONFLICT`                                                                                     | Quita la dirección externa o desactiva el modo solo relay, incluidas las variables de entorno                                                                                                                                                            |
-| `SELLER_SETTING_UNSUPPORTED`                                                                              | Quita `node.data_dir`, `node.rpc_url` o `node.payout_wallet` del archivo                                                                                                                                                                                 |
-| `SELLER_OFFERS_MISSING`                                                                                   | Vuelve a poner al menos una oferta admitida                                                                                                                                                                                                              |
-| `SELLER_OFFER_MODEL_UNSUPPORTED`, `SELLER_OFFER_ENGINE_UNSUPPORTED`, `SELLER_OFFER_REASONING_UNSUPPORTED` | Vuelve a la oferta local de Qwen3 con reasoning `off`, o revisa las [reglas de motores](/es/reference/configuration#compatibilidad-de-motores-al-iniciar)                                                                                                |
-| `SELLER_OFFER_API_KEY_MISSING`, `SELLER_OFFER_API_KEY_UNSAFE`                                             | Define la llave del proveedor en `seller.env`, con un nombre que no empiece por `GYBLOS_` y que no sea el del token de relay                                                                                                                             |
-| `SELLER_PAYMENT_NETWORK_MISMATCH`                                                                         | El RPC del vendedor no responde como la `network` de `config.toml`, o un vendedor de mainnet no está configurado con USDC de mainnet. Apunta el RPC a la red configurada con `gyblos seller rpc set`, o sigue el [mainnet](/es/sellers/get-paid#mainnet) |
-| `SELLER_PAYMENT_ROLE_MISSING`                                                                             | Faltan las llaves de pago: vuelve a ejecutar el instalador (conserva el NodeId y el dueño) y fondea el pagador de comisiones (`fee payer`) ([Cobrar](/es/sellers/get-paid))                                                                              |
-| `FEE_PAYER_RENT`                                                                                          | El pagador de comisiones no puede pagar la renta y las comisiones de un canal de pago nuevo, así que el vendedor rechaza aperturas de canal. Envíale SOL y vuelve a comprobar. Consulta [Cobrar](/es/sellers/get-paid)                                   |
-| `FEE_PAYER_UNFUNDED`                                                                                      | Menos de 0,01 SOL (de devnet en devnet). Si el saldo es cero y faltan cuentas de token, la comprobación falla. Consulta [Cobrar](/es/sellers/get-paid)                                                                                                   |
-| `SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE`, `PAYMENT_ACCOUNTS_MISSING`, `PAYMENT_ACCOUNTS_UNCHECKED`           | Envía SOL a la dirección `fee payer` que imprime `gyblos doctor` y reintenta; el arranque crea las cuentas de token. `UNCHECKED` significa que el RPC no respondió                                                                                       |
-| `PAYMENT_ACCOUNTS_UNUSABLE`                                                                               | Una cuenta de token de cobro o de comisión está congelada o no es una cuenta de token. No arranques una oferta con precio; pregunta en el [Telegram de Gyblos](https://t.me/gyblos)                                                                      |
+| Código                                                                                                    | Solución                                                                                                                                                                                                                                                                                                      |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FILE_NOT_FOUND` al validar                                                                               | Pasa la ruta de forma explícita, como arriba. El validador ignora `GYBLOS_CONFIG`                                                                                                                                                                                                                             |
+| `TOML_SYNTAX`, `UNKNOWN_KEY`, `WRONG_TYPE`                                                                | Corrige la sintaxis, quita la clave desconocida o usa el tipo exigido. No repitas `[discovery]` ni la oferta de un modelo                                                                                                                                                                                     |
+| `INVALID_CAP`                                                                                             | Usa enteros positivos; el límite por comprador no puede superar el total diario                                                                                                                                                                                                                               |
+| `INVALID_LIMIT`                                                                                           | Mantén cada valor de capacidad en su rango, y conexiones × tasa por comprador dentro de la tasa global                                                                                                                                                                                                        |
+| `INSECURE_URL`                                                                                            | La dirección no es `https`. Un relay siempre lo necesita. Un motor también puede usar `http://127.0.0.1`, con el vendedor en el equipo del motor                                                                                                                                                              |
+| `INLINE_SECRET`                                                                                           | Quita la credencial del TOML; nombra una variable y defínela en `seller.env`. Rota con su emisor una credencial expuesta                                                                                                                                                                                      |
+| `RELAY_ONLY_CONFLICT`                                                                                     | Quita la dirección externa o desactiva el modo solo relay, incluidas las variables de entorno                                                                                                                                                                                                                 |
+| `SELLER_SETTING_UNSUPPORTED`                                                                              | Quita `node.data_dir`, `node.rpc_url` o `node.payout_wallet` del archivo                                                                                                                                                                                                                                      |
+| `SELLER_OFFERS_MISSING`                                                                                   | Vuelve a poner al menos una oferta admitida                                                                                                                                                                                                                                                                   |
+| `SELLER_OFFER_MODEL_UNSUPPORTED`, `SELLER_OFFER_ENGINE_UNSUPPORTED`, `SELLER_OFFER_REASONING_UNSUPPORTED` | Vuelve a la oferta local de Qwen3 con reasoning `off`, o revisa las [reglas de motores](/es/reference/configuration#compatibilidad-de-motores-al-iniciar)                                                                                                                                                     |
+| `SELLER_OFFER_API_KEY_MISSING`, `SELLER_OFFER_API_KEY_UNSAFE`                                             | Define la llave del proveedor en `seller.env`, con un nombre que no empiece por `GYBLOS_` y que no sea el del token de relay                                                                                                                                                                                  |
+| `SELLER_PAYMENT_NETWORK_MISMATCH`                                                                         | El RPC del vendedor no responde como la `network` de `config.toml`, o un vendedor de mainnet no está configurado con USDC de mainnet. Apunta el RPC a la red configurada con `gyblos seller rpc set`, o sigue el [mainnet](/es/sellers/get-paid#mainnet)                                                      |
+| `SELLER_ROLE_MISSING`                                                                                     | Este vendedor todavía no tiene llaves. Ejecuta `gyblos doctor`: muestra el comando de preparación que debes usar                                                                                                                                                                                              |
+| `SELLER_PAYMENT_ROLE_MISSING`                                                                             | Faltan las llaves de pago: vuelve a ejecutar el instalador (conserva el NodeId y el dueño) y fondea el pagador de comisiones (`fee payer`) ([Cobrar](/es/sellers/get-paid))                                                                                                                                   |
+| `KEYS_MISSING`, `ROLE_KEYS_MISSING`                                                                       | Falta un archivo de llave. [Restáuralo desde tu copia de seguridad](/es/sellers/identity#respalda-las-llaves): `gyblos setup` no puede crear la misma llave otra vez                                                                                                                                          |
+| `PAYMENT_SESSION_UNAVAILABLE` al arrancar                                                                 | Los registros de pago de este vendedor están en uso o no se pueden leer. Detén cualquier otro vendedor que use la misma carpeta y vuelve a arrancar. Si no hay otro, un registro puede estar dañado: conserva todos los archivos, nunca los borres y pregunta en el [Telegram de Gyblos](https://t.me/gyblos) |
+| `PAYMENT_SESSION_UNVERIFIED`, `PAYMENT_SESSION_BINDING`, `PAYMENT_SESSION_INVALID` al arrancar            | No se pudo verificar un registro de pago: puede faltar o estar dañado, o Solana no respondió. Conserva todos los archivos y vuelve a arrancar; si se repite, pregunta en el [Telegram de Gyblos](https://t.me/gyblos)                                                                                         |
+| `FEE_PAYER_RENT`                                                                                          | El pagador de comisiones no puede pagar la renta y las comisiones de un canal de pago nuevo, así que el vendedor rechaza aperturas de canal. Envíale SOL y vuelve a comprobar. Consulta [Cobrar](/es/sellers/get-paid)                                                                                        |
+| `FEE_PAYER_UNFUNDED`                                                                                      | Menos de 0,01 SOL (de devnet en devnet). Si el saldo es cero y faltan cuentas de token, la comprobación falla. Consulta [Cobrar](/es/sellers/get-paid)                                                                                                                                                        |
+| `SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE`, `PAYMENT_ACCOUNTS_MISSING`, `PAYMENT_ACCOUNTS_UNCHECKED`           | Envía SOL a la dirección `fee payer` que imprime `gyblos doctor` y reintenta; el arranque crea las cuentas de token. `UNCHECKED` significa que el RPC no respondió                                                                                                                                            |
+| `PAYMENT_ACCOUNTS_UNUSABLE`                                                                               | Una cuenta de token de cobro o de comisión está congelada o no es una cuenta de token. No arranques una oferta con precio; pregunta en el [Telegram de Gyblos](https://t.me/gyblos)                                                                                                                           |
 
 ## El motor o el relay no está disponible [#motor-o-relay-no-disponible]
 
 ### Motor [#motor]
 
-| Código o síntoma                                 | Solución                                                                                                                                              |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`           | Comprueba que Ollama funcione y que `qwen3:0.6b` esté descargado. Lee los logs de Ollama en privado. Conserva la URL del motor que puso el instalador |
-| El vendedor Docker falla tras reiniciarse Ollama | Ejecuta `docker compose restart seller` y revisa el estado: ambos comparten un mismo espacio de red                                                   |
+| Código o síntoma                                 | Solución                                                                                                                                                                                                                                                      |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`           | Comprueba que el motor responda en la `url` de la oferta y liste el modelo de la oferta. Con el Ollama del instalador: comprueba que funcione y que `qwen3:0.6b` esté descargado, lee sus logs en privado y conserva la URL del motor que puso el instalador  |
+| `SELLER_MEMORY_HEADROOM`                         | Queda poca memoria libre: hacen falta 1,5 GiB, o 0,5 GiB con un motor de tipo `openai`. Libera memoria; el vendedor vuelve a intentarlo solo                                                                                                                  |
+| `ENGINE_LIMIT_LOWER`                             | Solo es un aviso: tu motor atiende menos solicitudes a la vez que `max_concurrent_requests`, y las demás esperan dentro de él. [Sube su límite o baja el tuyo](/es/sellers/requests-at-once#configura-tu-motor)                                               |
+| `ENGINE_INVALID_RESPONSE`                        | El motor respondió sin texto utilizable. Si el modelo razona antes de responder, desactiva el razonamiento en la oferta y reinicia el vendedor                                                                                                                |
+| `ENGINE_REQUEST_REJECTED`                        | El proveedor rechazó la solicitud misma. Comprueba la URL del motor, la clave de API y `upstream_model`, y que el modelo acepta el interruptor `thinking` y los niveles `reasoning` de la oferta: un modelo que solo funciona pensando no puede servir `off`. |
+| `SELLER_ENGINE_WARMUP_FAILED`                    | Falló la comprobación del motor y de este equipo. El motivo está en `engine-readiness.json`, en la carpeta del vendedor                                                                                                                                       |
+| El vendedor Docker falla tras reiniciarse Ollama | Ejecuta `docker compose restart seller` y revisa el estado: ambos comparten un mismo espacio de red                                                                                                                                                           |
 
 ### Relay [#relay]
 
@@ -179,11 +190,49 @@ rechazarse aunque quede algo de la cuota diaria o por comprador. Los límites de
 distintos también pueden rechazar solicitudes. Revisa [Cambia modelos y límites](/es/sellers/models-offers);
 no reinicies para saltarte un límite. Aparecer listado no trae compradores por sí solo.
 
+Un vendedor cuyo RPC lleva 5 minutos sin mostrar un canal abierto, porque no responde, está atascado o no lo encuentra,
+rechaza las solicitudes pagadas de ese canal, y sus logs muestran `SELLER_CHAIN_STALE`. Los
+compradores ven la solicitud rechazada y no se les cobra. El vendedor vuelve a atender solicitudes pagadas
+tras una lectura del RPC que muestre el canal abierto. Revisa el RPC o [cámbialo](/es/sellers/beta-guide#cambiar-rpc).
+
 ## Faltan llaves, el estado está dañado o hay locks [#llaves-ausentes-estado-corrupto-o-bloqueos]
 
 Deja el volumen o la carpeta home como está y pide ayuda. No borres un lock, un journal, un archivo de rol ni
 una llave para que una comprobación pase, no ejecutes setup en otro home y nunca ejecutes
-`docker compose down -v`. Consulta [Identidad](/es/sellers/identity).
+`docker compose down -v`. Consulta [Identidad](/es/sellers/identity). La única excepción es el lock de abajo.
+
+### `SEQUENCE_LOCK_PRESENT` [#lock-de-secuencia-abandonado]
+
+El vendedor se detuvo justo cuando escribía el contador de sus registros y dejó un archivo pequeño,
+`public-sequence-v2.lock`. El siguiente inicio lo reemplaza cuando nadie puede estar usándolo. Este código significa que
+el vendedor no pudo asegurarlo: por ejemplo, la carpeta home vino de otro computador o el contenedor de Docker se creó
+de nuevo. Puedes quitar este único archivo, con todos los vendedores detenidos.
+
+Primero detén el vendedor: `docker compose stop seller` en Docker, `gyblos seller service uninstall` si funciona en
+segundo plano en macOS o Linux, o Ctrl+C en su terminal. Después quita el lock.
+
+En macOS o Linux:
+
+```sh
+rm ~/.gyblos/seller/public-sequence-v2.lock
+```
+
+En Windows, en PowerShell:
+
+```powershell
+Remove-Item "$env:USERPROFILE\.gyblos\seller\public-sequence-v2.lock"
+```
+
+En Docker:
+
+```sh
+cd ~/gyblos-seller
+docker compose run --rm --entrypoint rm seller /data/seller/public-sequence-v2.lock
+```
+
+Ejecuta `gyblos doctor` otra vez (en Docker, `docker compose run --rm seller gyblos doctor`):
+`SEQUENCE_LOCK_PRESENT` ya no aparece y puedes [iniciar el vendedor](/es/sellers/operate#detén-e-inicia). Nunca edites
+ni borres `public-sequence-v2.json`, el contador mismo, ni ningún otro lock.
 
 ## App de escritorio y comprador local [#escritorio-y-comprador-local]
 
@@ -201,8 +250,8 @@ Una solicitud de pago puede rechazarse aunque la billetera tenga USDC. Un
 canal vencido o con liquidación final verificada ya no puede pagar otro turno.
 Revisa su estado en **Billing → Limits → Manage chat budget** antes de autorizar un depósito nuevo. Un canal
 con resultado incierto queda bloqueado mientras el comprador comprueba la
-evidencia. Una clave delegada en revisión pausa Desktop y las herramientas de
-código conectadas. En **Connect agents**, **Review payments** la comprueba y libera
+evidencia; las herramientas de código siguen usando otros vendedores. Una clave
+delegada en revisión pausa solo al vendedor de esa solicitud. El comprador la comprueba solo y libera
 una solicitud que nunca se cobró. Un fallo del motor del vendedor antes de
 cualquier respuesta se libera solo y no pausa tus claves. Comprobar el estado
 nunca envía la pregunta ni abre un depósito.
@@ -223,6 +272,13 @@ todavía no ha liquidado ningún turno, la solicitud se rechaza con
 con ese vendedor sigue fallando hasta que su reemplazo liquide. Si hay otro
 vendedor disponible, la respuesta sigue siendo el `BUYER_ROUTING_BUSY`
 reintentable.
+
+Un vendedor puede cerrar un canal justo antes de que tu siguiente pregunta le
+llegue, por ejemplo porque estaba inactivo. El vendedor la rechaza sin generar,
+y la solicitud falla de inmediato con `PAYMENT_SESSION_CLOSED` y
+`gyblos_never_sent: true`, sin cobro. A diferencia de la liquidación anticipada
+de arriba, basta con un reintento: el comprador lee primero el canal y abre uno
+nuevo.
 
 ## Pide ayuda de forma segura [#pide-ayuda-de-forma-segura]
 

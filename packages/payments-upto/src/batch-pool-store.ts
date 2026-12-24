@@ -21,7 +21,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 import {
   acquireProcessLock,
-  checkPrivateDirectory,
+  checkPrivatePaymentPaths,
   ensurePrivatePaymentPaths,
   readPrivateFile,
   writePrivateFile,
@@ -32,7 +32,7 @@ import type { PoolRecord, PoolRow } from './batch-pool-types';
 import { termsFor } from './batch-session-checks';
 import { initialRecord } from './batch-session-common';
 import { sameBatchParties } from './batch-session-history';
-import { withBatchState } from './batch-session-io';
+import { CancelledPublication, withBatchState } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
 import {
   legacyWithdrawable,
@@ -129,12 +129,11 @@ async function readPoolState(
   paths: BatchPoolPaths,
   includeLegacy: boolean,
 ): Promise<{ record: PoolRecord; published: boolean }> {
-  if (!(await checkPrivateDirectory(paths.directory)))
+  if (!(await checkPrivatePaymentPaths(paths)))
     return {
       record: { version: BATCH_POOL_VERSION, entries: [] },
       published: false,
     };
-  await ensurePrivatePaymentPaths(paths);
   const raw = await withBatchState(paths, () =>
     readPrivateFile(paths.state, BATCH_SESSION_DEFAULTS.poolBytes),
   );
@@ -308,9 +307,11 @@ async function seed(paths: BatchPoolPaths, row: PoolRow, now: number) {
     ),
   );
 }
-function queuePressure(error: unknown) {
+type PoolChange = (next: PoolRecord) => void;
+function refusedBeforeWrite(error: unknown) {
   return (
-    error instanceof PaymentSessionError && error.code === SESSION_CODES.BUSY
+    error instanceof CancelledPublication ||
+    (error instanceof PaymentSessionError && error.code === SESSION_CODES.BUSY)
   );
 }
 export async function openPoolStore(
@@ -330,25 +331,23 @@ export async function openPoolStore(
     await lock.release();
     throw error;
   }
-  const update = async (change: (next: PoolRecord) => void) => {
+  const update = async (change: PoolChange, begin?: () => void) => {
     if (poisoned || disposed) return sessionFail(SESSION_CODES.UNAVAILABLE);
     await lock.verify();
     const next = structuredClone(current);
     change(next);
     const checked = parse(next);
     try {
-      await withBatchState(paths, () =>
-        writePrivateFile(
-          paths.state,
-          JSON.stringify(checked),
-          BATCH_SESSION_DEFAULTS.poolBytes,
-        ),
-      );
+      await withBatchState(paths, () => {
+        const bytes = BATCH_SESSION_DEFAULTS.poolBytes;
+        begin?.();
+        return writePrivateFile(paths.state, JSON.stringify(checked), bytes);
+      });
       current = checked;
       published = true;
     } catch (error) {
       // Queue pressure refuses before publication; only attempted/uncertain writes poison authority.
-      if (queuePressure(error)) throw error;
+      if (refusedBeforeWrite(error)) throw error;
       poisoned = true;
       return sessionFail(SESSION_CODES.UNAVAILABLE);
     }

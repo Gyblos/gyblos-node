@@ -8,6 +8,7 @@ import {
   paidModelsEditable,
   paidModelsStatus,
   paidSaveInput,
+  paidTagText,
   type PaidPolicy,
 } from '@gyblos/desktop/paid-models';
 import { PAID_MODELS_STATUS } from '@gyblos/desktop/ui-constants';
@@ -234,16 +235,16 @@ void test('Billing polls the channel list only on Overview and Channels, and a f
   const payments = await readFile('apps/desktop/src/ui/Payments.tsx', 'utf8');
   assert.match(
     payments,
-    /const CHANNEL_TABS: readonly Tab\[\] = \['overview', 'channels'\];/,
+    /const channelTab = \(tab: Tab\) => tab === 'overview' \|\| tab === 'channels';/,
   );
   assert.match(
     payments,
-    /useChannels\(props\.notify, CHANNEL_TABS\.includes\(tab\)\)/,
+    /const channels = useChannels\(props\.notify, channelTab\(tab\), props\.x402\)/,
   );
   const hook = await readFile('apps/desktop/src/ui/useChannels.ts', 'utf8');
   assert.match(hook, /if \(!enabled\) return;/);
   assert.match(hook, /setFailed\(!next\);/);
-  assert.match(hook, /return \{ list, failed, now,/);
+  assert.match(hook, /return \{\s*list,\s*failed,\s*now,/);
 });
 
 void test('the Limits tab replaces the API key table with one row that opens API keys', async () => {
@@ -331,7 +332,7 @@ void test('the status bar follows the balance refresh that the Overview starts',
   );
   assert.match(
     statusBalance,
-    /useBuyerFunding\(\s*payer,\s*undefined,\s*!!payer,\s*\{\s*followRefresh: true,?\s*\}\s*\)/,
+    /useBuyerFunding\(\s*payer,\s*undefined,\s*!!payer,\s*\{\s*followRefresh: true,/,
   );
 });
 
@@ -359,4 +360,18 @@ void test('Help supplies a payer for unreachable seller recovery only after wall
     view,
     /<SellerRecovery\s+payer=\{ready && wallet.address \? wallet.address : undefined\}/,
   );
+});
+
+void test('Billing never says free models only while paid channels are open', () => {
+  const { EDITABLE, EXTERNAL, UNAVAILABLE } = PAID_MODELS_STATUS;
+  assert.equal(paidTagText(EDITABLE, false, 0), 'Free models only');
+  assert.equal(paidTagText(EDITABLE, false, 1), undefined);
+  assert.equal(
+    paidTagText(EDITABLE, false, null),
+    undefined,
+    'the channels were not read',
+  );
+  assert.equal(paidTagText(EDITABLE, true, 1), 'On');
+  assert.equal(paidTagText(EXTERNAL, false, 1), 'Managed by your buyer');
+  assert.equal(paidTagText(UNAVAILABLE, false, null), 'Buyer not started');
 });

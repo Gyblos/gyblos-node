@@ -8,6 +8,7 @@ import {
   DOCTOR_CODES,
   DOCTOR_STATUS,
   FEE_PAYER_FUNDING,
+  type DoctorCheckName,
 } from '@gyblos/node/constants';
 import { sellerDoctor, type DoctorProbes } from '@gyblos/node/seller-doctor';
 import {
@@ -24,6 +25,10 @@ import { discoverySettings } from './seller-home';
 const STATUS_COLUMN = 4;
 const CHECK_COLUMN = 10;
 const CODE_COLUMN = 34;
+const PER_OFFER: readonly DoctorCheckName[] = [
+  DOCTOR_CHECKS.ENGINE,
+  DOCTOR_CHECKS.CAPACITY,
+];
 
 const identityHeading = (
   environment: Readonly<Record<string, string | undefined>>,
@@ -33,6 +38,12 @@ const identityHeading = (
     'Seller identity (public; `gyblos seller register` enrolls it in discovery):\n',
   );
 
+function atOnce(requests: number | undefined) {
+  if (requests === undefined) return '1 answer per offer';
+  if (requests === 1) return '1 answer in total';
+  return `${requests} answers in total; set the engine to serve at least ${requests} too (Ollama: OLLAMA_NUM_PARALLEL)`;
+}
+
 function writeLimits(
   write: (text: string) => void,
   limits: NonNullable<Awaited<ReturnType<typeof sellerDoctor>>['limits']>,
@@ -40,6 +51,7 @@ function writeLimits(
 ) {
   const { transport, maxFreeBuyers } = limits;
   write('Limits (effective; config.toml [limits] over the defaults):\n');
+  write(`  at once     ${atOnce(limits.maxConcurrentRequests)}\n`);
   write(`  connections ${transport.maxConnections} total\n`);
   write(
     `  requests    ${transport.requestsPerWindow}/min per buyer, ${transport.globalRequestsPerWindow}/min total\n`,
@@ -53,7 +65,7 @@ function writeLimits(
 function doctorDocument(
   report: Awaited<ReturnType<typeof sellerDoctor>>,
   options: { env: Readonly<Record<string, string | undefined>> },
-  network: SolanaNetwork | undefined,
+  hintNetwork: SolanaNetwork | undefined,
   rentRecovery: SellerRentTotals | undefined,
 ) {
   return {
@@ -66,7 +78,7 @@ function doctorDocument(
       hint:
         check.code === DOCTOR_CODES.READY
           ? ''
-          : codeHint(check.code, options.env, network),
+          : codeHint(check.code, options.env, hintNetwork),
     })),
     configIssues: report.configIssues,
     seller: report.seller ?? null,
@@ -80,6 +92,12 @@ function doctorDocument(
     publication: report.publication ? urlOrigin(report.publication) : null,
     limits: report.limits ?? null,
   };
+}
+
+async function doctorNetwork(options: Parameters<typeof discoverySettings>[0]) {
+  const settings = await discoverySettings(options);
+  const network = settings?.network;
+  return { network, hintNetwork: settings?.configured ? network : undefined };
 }
 
 export async function doctor(
@@ -99,7 +117,7 @@ export async function doctor(
     online: options.online,
   });
   const write = options.json ? () => undefined : output.stdout;
-  const network = (await discoverySettings(options))?.network;
+  const { network, hintNetwork } = await doctorNetwork(options);
   const rentRecovery = report.seller
     ? await readSellerRentTotals(options.env)
     : undefined;
@@ -108,7 +126,7 @@ export async function doctor(
     const shown = check.code === DOCTOR_CODES.READY ? '' : check.code;
     // A per-offer check names its [[offers]] entry, counted from 1 as in the hints.
     const name =
-      check.check === DOCTOR_CHECKS.ENGINE && check.offer !== undefined
+      PER_OFFER.includes(check.check) && check.offer !== undefined
         ? `${check.check}[${check.offer + 1}]`
         : check.check;
     const where =
@@ -118,7 +136,7 @@ export async function doctor(
     const help =
       check.code === DOCTOR_CODES.READY
         ? ''
-        : where + codeHint(check.code, options.env, network);
+        : where + codeHint(check.code, options.env, hintNetwork);
     write(
       `  ${check.status.padEnd(STATUS_COLUMN)}  ${name.padEnd(CHECK_COLUMN)} ${shown.padEnd(CODE_COLUMN)}${help}`.trimEnd() +
         '\n',
@@ -157,6 +175,9 @@ export async function doctor(
       : 'Result: READY\n',
   );
   if (options.json)
-    jsonSuccess(output, doctorDocument(report, options, network, rentRecovery));
+    jsonSuccess(
+      output,
+      doctorDocument(report, options, hintNetwork, rentRecovery),
+    );
   return failures === 0;
 }

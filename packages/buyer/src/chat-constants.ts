@@ -56,6 +56,7 @@ export const OPENROUTER = {
   // the same model here. Suffixes that change the answer, such as :online (web search), do not.
   routingSuffixes: [':free', ':nitro', ':floor'],
 } as const;
+export const MODEL_LOOKUP = { maxReads: 8 } as const;
 
 // Stop sequences the buyer honors on the answer it shows: at most this many, each this long at most.
 export const CHAT_STOP = {
@@ -320,6 +321,8 @@ export const FREE_CHAT_DETAILS = {
   model: (modelId: string) => `model must be ${modelId}`,
   unknownModel: (names: readonly string[]) =>
     `model must be one of: ${names.join(', ')}`,
+  noModelOffered:
+    'No seller is offering this model right now; try again later or choose another model.',
   maxTokens: 'max_tokens must be a positive integer',
   anthropicMaxTokens: 'max_tokens is required and must be a positive integer',
   bothMaxTokens:

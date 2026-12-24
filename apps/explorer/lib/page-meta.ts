@@ -7,7 +7,7 @@ export function pageMetadata(
   path: string,
   description: string,
 ): Metadata {
-  const title = `${name} · ${SITE.name}`;
+  const title = `${name} | ${SITE.name}`;
   return {
     title,
     description,

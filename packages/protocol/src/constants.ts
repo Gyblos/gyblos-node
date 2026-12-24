@@ -122,7 +122,7 @@ export type DataRetention =
 export const MODEL_IDS = {
   QWEN3_30B_A3B: 'qwen3-30b-a3b',
   QWEN3_235B_A22B: 'qwen3-235b-a22b',
-  DEEPSEEK_V4_1_FLASH: 'deepseek-v4.1-flash',
+  DEEPSEEK_V4_1_FLASH_1214: 'deepseek-v4.1-flash-1214',
   KIMI_K3: 'kimi-k3',
   GLM_5_3_FLASH: 'glm-5.3-flash',
   GPT_OSS_120B: 'gpt-oss-120b',
@@ -235,21 +235,23 @@ export type PromoCodeCode =
   (typeof PROMO_CODE_CODES)[keyof typeof PROMO_CODE_CODES];
 
 export const FREE_CREDIT = {
-  version: 1,
-  prefix: 'gyblos-credit-v1',
-  claimPrefix: 'gyblos-claim-v1',
+  version: 2,
+  prefix: 'gyblos-credit-v2',
+  claimPrefix: 'gyblos-claim-v2',
   maxTokenCharacters: 4096,
   idBytes: 16,
   signatureBytes: 64,
-  maxBudgetTokens: 1_000_000_000_000,
-  maxUseTokens: 1_000_000,
-  maxDeviceCodeCharacters: 256,
+  claimLifetimeMs: 60_000,
+  alreadyReported: 'USE_ALREADY_REPORTED',
+  reservePath: '/v1/grants/reserve',
+  reportPath: '/v1/grants/report',
+  claimPath: '/v1/claims/complete',
   messages: {
-    grant: 'gyblos/free-credit-grant/v1\n',
-    claim: 'gyblos/free-credit-claim/v1\n',
-    use: 'gyblos/free-credit-use/v1\n',
-    reserve: 'gyblos/free-credit-reserve/v1\n',
-    report: 'gyblos/free-credit-report/v1\n',
+    grant: 'gyblos/free-credit-grant/v2\n',
+    claim: 'gyblos/free-credit-claim/v2\n',
+    use: 'gyblos/free-credit-use/v2\n',
+    reserve: 'gyblos/free-credit-reserve/v2\n',
+    report: 'gyblos/free-credit-report/v2\n',
   },
 } as const;
 export const FREE_CREDIT_CODES = {
@@ -408,6 +410,7 @@ export const ENGINE_ERROR_CODES = {
   QUOTA_EXHAUSTED: 'ENGINE_QUOTA_EXHAUSTED',
   RATE_LIMITED: 'ENGINE_RATE_LIMITED',
   AUTH: 'ENGINE_AUTH_FAILED',
+  REJECTED: 'ENGINE_REQUEST_REJECTED',
   UNAVAILABLE: 'ENGINE_UNAVAILABLE',
   INTERRUPTED: 'ENGINE_INTERRUPTED',
   TIMEOUT: 'ENGINE_TIMEOUT',
@@ -436,6 +439,7 @@ export const ENGINE_ERROR_STOP_REASON: Readonly<
   [ENGINE_ERROR_CODES.RATE_LIMITED]: FREE_EXECUTION_STOP_REASONS.RATE_LIMITED,
   // Credential state of the seller's upstream account is private to the seller (founder decision).
   [ENGINE_ERROR_CODES.AUTH]: FREE_EXECUTION_STOP_REASONS.ENGINE_UNAVAILABLE,
+  [ENGINE_ERROR_CODES.REJECTED]: FREE_EXECUTION_STOP_REASONS.ENGINE_UNAVAILABLE,
   [ENGINE_ERROR_CODES.UNAVAILABLE]:
     FREE_EXECUTION_STOP_REASONS.ENGINE_UNAVAILABLE,
   [ENGINE_ERROR_CODES.INTERRUPTED]:

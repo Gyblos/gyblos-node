@@ -8,7 +8,7 @@ import { SESSION_STATES, sessionFail } from '@gyblos/protocol/payment-session';
 import type { openingFor } from './batch-session-checks';
 import type { BatchStore } from './batch-session-store';
 import type { BatchRecord } from './batch-session-types';
-import { OPENING_RELEASE_FAILED } from './constants';
+import { BATCH_BUYER_CHECKPOINTS, OPENING_RELEASE_FAILED } from './constants';
 
 export type BatchOpening = ReturnType<typeof openingFor>;
 
@@ -101,13 +101,22 @@ export interface OpeningLease {
   depositProven(value?: boolean): boolean;
   settle<T>(attempt: Promise<T>): Promise<T>;
   release(failure: unknown): Promise<void>;
+  ended: Promise<void>;
+  end(): void;
 }
 
 function openingLease(store: BatchStore, opening: BatchOpening): OpeningLease {
   let proven = false;
   let finished = () => true;
   let decided = false;
+  let settlement: Promise<unknown> | undefined;
+  let resolve = () => {};
+  const ended = new Promise<void>((done) => {
+    resolve = done;
+  });
   return {
+    ended,
+    end: () => void Promise.allSettled([settlement]).then(resolve),
     depositProven(value) {
       if (value) proven = true;
       return proven;
@@ -115,6 +124,7 @@ function openingLease(store: BatchStore, opening: BatchOpening): OpeningLease {
     settle(attempt) {
       const tracked = trackDepositSettlement(store, attempt);
       finished = tracked.finished;
+      settlement = tracked.settlement;
       return tracked.settlement;
     },
     async release(failure) {
@@ -142,11 +152,11 @@ export async function withOpeningLease<T>(
   } catch (error) {
     await lease.release(error);
     throw error;
+  } finally {
+    lease.end();
   }
 }
 
-// Only an empty preparation can be released: no channel, opening, voucher, request, charge or pending
-// attempt.
 function releasedFor(value: unknown): true {
   if (value !== true) return sessionFail();
   return true;
@@ -160,7 +170,11 @@ export function emptyPreparation(record: BatchRecord) {
     record.cumulativeAtomic === '0' &&
     Object.keys(record.requests).length === 0 &&
     Object.keys(record.releasedRequests ?? {}).length === 0 &&
-    Object.keys(record.pending).length === 0 &&
+    Object.keys(record.pending).every(
+      (key) =>
+        key === BATCH_BUYER_CHECKPOINTS.OPENING_TRANSACTION ||
+        key === BATCH_BUYER_CHECKPOINTS.OPENING_VOUCHER,
+    ) &&
     record.closing === null &&
     record.settlement === null
   );
@@ -189,4 +203,27 @@ export async function reserveReleasedSlot(
     throw error;
   }
   return store;
+}
+
+const WITHDRAWAL_CHECKPOINTS: ReadonlySet<string> = new Set([
+  BATCH_BUYER_CHECKPOINTS.WITHDRAWAL,
+  BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT,
+]);
+export function neverRecorded(record: BatchRecord, requestId: string | null) {
+  if (requestId === null || Object.hasOwn(record.requests, requestId))
+    return false;
+  const closing = record.state === SESSION_STATES.CLOSING;
+  const expected = Object.keys(record.pending).every(
+    (key) =>
+      key === BATCH_BUYER_CHECKPOINTS.OPENING_SENT ||
+      (key === BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST &&
+        record.pending[key] !== requestId) ||
+      (closing && WITHDRAWAL_CHECKPOINTS.has(key)),
+  );
+  return (
+    expected &&
+    (emptyPreparation(record) ||
+      ((closing || record.state === SESSION_STATES.OPEN) &&
+        Object.values(record.requests).every((request) => request.accepted)))
+  );
 }

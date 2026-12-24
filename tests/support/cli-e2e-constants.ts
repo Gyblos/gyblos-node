@@ -2,12 +2,34 @@ export const CLI_E2E_ENV = {
   issuer: 'CLI_E2E_PUBLIC_ISSUER',
   addresses: 'CLI_E2E_ADDRESSES_FILE',
   buyerPort: 'CLI_E2E_BUYER_PORT',
+  relayPeers: 'CLI_E2E_RELAY_PEERS_FILE',
   terminal: 'CLI_E2E_TERMINAL',
+  stderrTerminal: 'CLI_E2E_STDERR_TERMINAL',
+  buyerAuth: 'CLI_E2E_BUYER_AUTH_URL',
+  gists: 'CLI_E2E_GISTS_URL',
+  tokenizer: 'CLI_E2E_TOKENIZER',
   clock: 'CLI_E2E_CLOCK_FILE',
   expiredCheckMs: 'CLI_E2E_EXPIRED_CHECK_MS',
+  pollMs: 'CLI_E2E_POLL_MS',
+  readinessTickMs: 'CLI_E2E_READINESS_TICK_MS',
+  catalogMs: 'CLI_E2E_CATALOG_MS',
+  publishTickMs: 'CLI_E2E_PUBLISH_TICK_MS',
+  selectionRefreshMs: 'CLI_E2E_SELECTION_REFRESH_MS',
   legacyRoot: 'CLI_E2E_LEGACY_ROOT',
   desktopChosenPrices: 'CLI_E2E_DESKTOP_CHOSEN_PRICES',
+  chainReadMs: 'CLI_E2E_CHAIN_READ_MS',
+  sellerMessageMs: 'CLI_E2E_SELLER_MESSAGE_MS',
+  readLog: 'CLI_E2E_READ_LOG',
+  channelWindow: 'CLI_E2E_CHANNEL_WINDOW',
+  loopFile: 'CLI_E2E_LOOP_FILE',
+  loopMs: 'CLI_E2E_LOOP_MS',
+  controlCuts: 'CLI_E2E_CONTROL_CUTS_FILE',
+  refusedMethod: 'CLI_E2E_REFUSED_METHOD_FILE',
 } as const;
+
+export const CLI_E2E_PRICE_ENDED = 'price ended';
+
+export const CLI_E2E_WRITE_METHODS: readonly string[] = ['sendTransaction'];
 
 export const CLI_E2E = {
   externalBlocked: 'cli-e2e: external fetch blocked',

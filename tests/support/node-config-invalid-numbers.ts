@@ -99,6 +99,19 @@ export const NUMBER_FIXTURES: readonly InvalidConfigFixture[] = [
     path: 'limits.requests_per_minute',
   },
   {
+    name: 'more requests at once than the ceiling',
+    toml: `${BASE}[limits]\nmax_concurrent_requests = 17\n`,
+    code: 'INVALID_LIMIT',
+    path: 'limits.max_concurrent_requests',
+  },
+  {
+    name: 'fewer than two connections for each request at once',
+    toml: `${BASE}[limits]\nmax_concurrent_requests = 5\nmax_connections = 9\n`,
+    code: 'INVALID_LIMIT',
+    path: 'limits.max_connections',
+    schemaAccepts: true,
+  },
+  {
     name: 'unknown limit',
     toml: `${BASE}[limits]\nmax_concurrent = 2\n`,
     code: 'UNKNOWN_KEY',

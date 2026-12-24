@@ -4,7 +4,7 @@ import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
 
 import type { openBatchBuyerBackend } from './batch-session-backend';
 import type { BatchStoredSession } from './batch-session-state';
-import type { BatchPaths } from './batch-session-types';
+import type { BatchPaths, UnconfirmedDeposit } from './batch-session-types';
 
 export interface BatchPoolEntry {
   terms: PaymentSessionTerms;
@@ -20,7 +20,11 @@ export interface BatchPoolOptions {
   paths: BatchPoolPaths;
   totalDepositAtomic?: string;
   now: () => number;
-  fund?(terms: PaymentSessionTerms, inFlightAtomic: string): Promise<void>;
+  fund?(
+    terms: PaymentSessionTerms,
+    unsignedAtomic: string,
+    unconfirmed: readonly UnconfirmedDeposit[],
+  ): Promise<void>;
   backend(paths: BatchPaths): Promise<ReturnType<typeof openBatchBuyerBackend>>;
 }
 export interface BatchBuyerPool {
@@ -43,6 +47,7 @@ export interface BatchBuyerPool {
     unsentRequestId?: string,
     expectedChannelId?: string,
     expectedRequestId?: string | null,
+    signal?: AbortSignal,
   ): Promise<boolean>;
   withdrawLegacy(nodeId: string): Promise<boolean>;
   retiredLegacy(nodeId: string): Promise<

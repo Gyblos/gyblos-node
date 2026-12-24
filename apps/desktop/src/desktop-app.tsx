@@ -1,4 +1,3 @@
-import { Check, CheckCircle, X } from '@phosphor-icons/react';
 import {
   useCallback,
   useEffect,
@@ -16,7 +15,6 @@ import { WINDOW_CHROME } from './constants';
 import {
   autoFundingAvailable,
   autoFundingNotice,
-  fundingBlocksSend,
   knownShortRenewal,
 } from './funding/model';
 import { prefersLightTheme, themeStyle } from './theme';
@@ -26,6 +24,7 @@ import {
   automaticOffersAvailable,
 } from './ui/announced-models';
 import { Applications } from './ui/Applications';
+import { readAutoFunding } from './ui/buyer-funding-reads';
 import { AddFundsDialog } from './ui/BuyerFunding';
 import { BuyerSidebar } from './ui/BuyerSidebar';
 import { Chat, type ChatHandle } from './ui/Chat';
@@ -46,6 +45,7 @@ import { ConversationDetails } from './ui/ConversationDetails';
 import { authorizeDemo, DEMO_ACCOUNT, DEMO_AUTH } from './ui/demo-account';
 import { DesignSystem } from './ui/DesignSystem';
 import { FormField, FormInput } from './ui/Form';
+import { Check, CheckCircle, X } from './ui/Icons';
 import { InstallLocationPrompt } from './ui/InstallLocationPrompt';
 import { Modal } from './ui/Modal';
 import { chatModelFamily } from './ui/model-mark';
@@ -80,6 +80,16 @@ import {
 import { PageBody } from './ui/PageBody';
 import { PaidSellerDialog } from './ui/PaidSellerDialog';
 import { Payments } from './ui/Payments';
+import type { Tab } from './ui/PaymentTabs';
+import {
+  autoPickNotice,
+  PICK_ACTION,
+  type AutoRefusal,
+  type PickAction,
+  type PickNoticeKind,
+} from './ui/pick-notice';
+import { PickNotice } from './ui/PickNotice';
+import { QuickActions } from './ui/QuickActions';
 import { ReportBugButton } from './ui/ReportBug';
 import { Settings } from './ui/Settings';
 import { StatusBalance } from './ui/StatusBalance';
@@ -88,6 +98,8 @@ import type { ToolId } from './ui/tools';
 import { Button, IconButton } from './ui/UI';
 import { UpdateNotice, useDesktopUpdate } from './ui/UpdateNotice';
 import { UsdcApiKeys } from './ui/UsdcApiKeys';
+import { useBalanceWatch } from './ui/useBalanceWatch';
+import { observeBuyerFunding } from './ui/useBuyerFunding';
 import { useChatArchive } from './ui/useChatArchive';
 import { useDesktopVersion } from './ui/useDesktopVersion';
 import { useX402 } from './ui/useX402';
@@ -102,8 +114,10 @@ export function DesktopApp() {
   const [route, setRoute] = useState(createNavigation);
   const view = route.current;
   const navigation = MAIN_NAV;
-  function navigate(next: View) {
+  const [billingTab, setBillingTab] = useState<Tab>();
+  function navigate(next: View, tab?: Tab) {
     if (next === view) return;
+    setBillingTab(tab);
     const currentIndex = ROUTE_ORDER.findIndex((item) => item === view);
     const nextIndex = ROUTE_ORDER.findIndex((item) => item === next);
     animateChange(
@@ -162,6 +176,7 @@ export function DesktopApp() {
   }, []);
   const [light, setLight] = useState(prefersLightTheme);
   const x402 = useX402();
+  useBalanceWatch(x402.state.policy?.payer);
   const frameStyle: CSSProperties & {
     '--navigation-width': string;
     '--shell-header-height': string;
@@ -207,12 +222,20 @@ export function DesktopApp() {
   >(null);
   const [confirmedPolicy, setConfirmedPolicy] = useState<string>();
   const [paidModel, setPaidModel] = useState<Model | null>(null);
+  const [autoNotice, setAutoNotice] = useState<{
+    kind: PickNoticeKind;
+    name: string;
+  } | null>(null);
+  const [preparedAt, setPreparedAt] = useState(0);
   const preparation = useMemo(
     () =>
       channelPreparationTrigger({
         prepare: (offerId) => {
           void window.desktopFunding
             ?.prepareChannel(offerId)
+            .then((accepted) => {
+              if (accepted) setPreparedAt(Date.now());
+            })
             .catch(() => undefined);
         },
       }),
@@ -256,6 +279,8 @@ export function DesktopApp() {
   const chatRef = useRef<ChatHandle>(null);
   const [chatController] = useState(() => new ChatController('first-chat'));
   const conversationStorage = useChatArchive(chatController);
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
+  const [sellersOf, setSellersOf] = useState<string>();
   const [chatBusy, setChatBusy] = useState(false);
   const [connectedTools] = useState<ToolId[]>([]);
   const content = useRef<HTMLDivElement>(null);
@@ -292,7 +317,7 @@ export function DesktopApp() {
         toggleSidebar();
       } else if (key === 'k') {
         event.preventDefault();
-        navigate(UI_VIEW.MODELS);
+        setQuickActionsOpen(true);
       } else if (key === 'n' && view === UI_VIEW.CHAT && !chatBusy) {
         event.preventDefault();
         chatRef.current?.newChat();
@@ -315,6 +340,27 @@ export function DesktopApp() {
   useEffect(() => {
     autoAttempt.current++;
   }, [x402.state.policy?.policyId, view]);
+  async function refuseAuto(
+    name: string,
+    attempt: number,
+    refusal: AutoRefusal,
+  ) {
+    const kind = await autoPickNotice(
+      refusal,
+      async () => (await window.desktopChannels?.list()) ?? null,
+    );
+    if (attempt !== autoAttempt.current) return;
+    if (kind) {
+      setToast('');
+      setAutoNotice({ kind, name });
+      return;
+    }
+    const { available, partial } = refusal;
+    setToast(autoFundingNotice(available, partial));
+    if (partial) return;
+    navigate(UI_VIEW.PAYMENTS);
+    if (available === false) setModal(UI_DIALOG.ADD_FUNDS);
+  }
   async function chooseAuto(name: string) {
     const policy = x402.state.policy;
     if (!policy?.autoRoutes?.some((route) => route.modelId === name)) return;
@@ -356,25 +402,24 @@ export function DesktopApp() {
         return;
       }
       setToast('Checking channel funds…');
-      const funding = await Promise.all(
-        eligible.map(async (item) =>
-          item.offerId
-            ? ((await window.desktopFunding
-                ?.balance(item.offerId)
-                .catch(() => null)) ?? null)
-            : null,
-        ),
+      const funding = await readAutoFunding(
+        eligible,
+        async (id) => (await observeBuyerFunding(undefined, id)).funding,
+        () => attempt === autoAttempt.current,
       );
       if (attempt !== autoAttempt.current) return;
       const available = autoFundingAvailable(policy, funding);
       if (
-        fundingBlocksSend(available) ||
-        (available === false && (partial || knownShortRenewal(funding)))
+        available !== true &&
+        (available !== false || partial || knownShortRenewal(funding))
       ) {
-        setToast(autoFundingNotice(available, partial));
-        if (partial) return;
-        navigate(UI_VIEW.PAYMENTS);
-        if (available === false) setModal(UI_DIALOG.ADD_FUNDS);
+        const refusal: AutoRefusal = {
+          policy,
+          observations: funding,
+          available,
+          partial,
+        };
+        await refuseAuto(name, attempt, refusal);
         return;
       }
     }
@@ -391,7 +436,7 @@ export function DesktopApp() {
       free: !paid,
     });
     setConfirmedPolicy(policy.policyId);
-    setToast(name + ' · Auto selected');
+    setToast(name + ', Auto selected');
   }
   function choose(next: Model) {
     autoAttempt.current++;
@@ -403,6 +448,21 @@ export function DesktopApp() {
     }
     setModel(next);
     setToast(next.name + ' selected');
+  }
+  function showSellers(name: string) {
+    navigate(UI_VIEW.MODELS);
+    setSellersOf(name);
+  }
+  function openAddFunds() {
+    navigate(UI_VIEW.PAYMENTS);
+    setModal(UI_DIALOG.ADD_FUNDS);
+  }
+  function runAutoNotice(action: PickAction, name: string) {
+    setAutoNotice(null);
+    if (action === PICK_ACTION.RETRY) void chooseAuto(name);
+    else if (action === PICK_ACTION.FUNDS) openAddFunds();
+    else if (action === PICK_ACTION.BILLING) navigate(UI_VIEW.PAYMENTS);
+    else showSellers(name);
   }
   function authorizeChatRequest() {
     const result = authorizeDemo(
@@ -466,8 +526,28 @@ export function DesktopApp() {
           chatRef.current?.openChat(id);
           navigate(UI_VIEW.CHAT);
         }}
+        onQuickActions={() => setQuickActionsOpen(true)}
         notify={setToast}
       />
+      <MotionPresence>
+        {quickActionsOpen && (
+          <QuickActions
+            chat={chatController}
+            models={networkModels}
+            close={() => setQuickActionsOpen(false)}
+            navigate={navigate}
+            onOpenChat={(id) => {
+              chatRef.current?.openChat(id);
+              navigate(UI_VIEW.CHAT);
+            }}
+            onModel={(offer) => {
+              navigate(UI_VIEW.CHAT);
+              choose(offer);
+            }}
+            onSellers={showSellers}
+          />
+        )}
+      </MotionPresence>
       <div id="app-workspace" className="app-body">
         <PageBody
           ref={content}
@@ -477,6 +557,11 @@ export function DesktopApp() {
           {view === UI_VIEW.CHAT && contextOpen && (
             <ConversationDetails
               chat={chatController}
+              records={
+                x402.state.summary.available
+                  ? x402.state.summary.records
+                  : undefined
+              }
               close={() => {
                 setContextOpen(false);
                 requestAnimationFrame(() =>
@@ -491,10 +576,12 @@ export function DesktopApp() {
               chat={chatController}
               storageState={conversationStorage}
               active={view === UI_VIEW.CHAT}
+              preparedAt={preparedAt}
               showToolbar={false}
               paymentControl={paymentSelector()}
               x402={x402}
               onReviewX402={() => navigate(UI_VIEW.PAYMENTS)}
+              onCheckChannels={() => navigate(UI_VIEW.PAYMENTS, 'channels')}
               onBusyChange={setChatBusy}
               model={model}
               online={online}
@@ -518,6 +605,8 @@ export function DesktopApp() {
           {view === UI_VIEW.MODELS && (
             <Models
               selected={model.id}
+              sellersOf={sellersOf}
+              onSellers={setSellersOf}
               onSelect={choose}
               catalog={announcements}
               networkModels={networkModels}
@@ -555,6 +644,7 @@ export function DesktopApp() {
           )}
           {view === UI_VIEW.PAYMENTS && (
             <Payments
+              initialTab={billingTab}
               chat={chatController}
               onOpenChat={(id) => {
                 chatRef.current?.openChat(id);
@@ -590,6 +680,7 @@ export function DesktopApp() {
         <span className="preview-status-end">
           <StatusBalance
             payer={x402.state.policy?.payer}
+            buyerBusy={x402.busy}
             refreshStatus={x402.refresh}
             onPayments={() => navigate(UI_VIEW.PAYMENTS)}
             notify={setToast}
@@ -674,17 +765,20 @@ export function DesktopApp() {
             buyer={x402}
             addFunds={() => {
               setPaidModel(null);
-              navigate(UI_VIEW.PAYMENTS);
-              setModal(UI_DIALOG.ADD_FUNDS);
+              openAddFunds();
+            }}
+            chooseAnother={() => {
+              setPaidModel(null);
+              showSellers(paidModel.name);
             }}
             review={() => {
               setPaidModel(null);
               navigate(UI_VIEW.PAYMENTS);
             }}
             close={() => setPaidModel(null)}
-            confirm={(policyId) => {
+            confirm={(policyId, waits) => {
               setConfirmedPolicy(policyId);
-              preparation.select(paidModel.offerId);
+              preparation.select(waits ? undefined : paidModel.offerId);
               setModel(paidModel);
               setPaidModel(null);
               setToast('Model selected');
@@ -731,6 +825,15 @@ export function DesktopApp() {
               </Button>
             </Modal>
           )
+        )}
+      </MotionPresence>
+      <MotionPresence>
+        {autoNotice && (
+          <PickNotice
+            kind={autoNotice.kind}
+            close={() => setAutoNotice(null)}
+            run={(action) => runAutoNotice(action, autoNotice.name)}
+          />
         )}
       </MotionPresence>
       <MotionPresence>

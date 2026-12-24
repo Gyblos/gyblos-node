@@ -181,6 +181,36 @@ These events carry what receipts cannot:
 - the time each request started (`at` on the request's events, joined by
   `requestId`).
 
+### Seller probe
+
+Gyblos runs its own buyer that asks free offers one short question per seller
+and model ([ADR 0041](adr/0041-seller-probe.md),
+[seller-probe.md](seller-probe.md)). The collector keeps its figures apart from
+real use. Which NodeIds probe is read from the Worker secret
+`COLLECTOR_SELLER_PROBE_NODE_IDS`: comma-separated lowercase hex NodeIds, set by
+the operator and never committed with real values. Entries that are not NodeIds
+are ignored and logged `COLLECTOR_SELLER_PROBES_INVALID`; without the secret no
+NodeId probes. At ingest:
+
+- A buyer observation upload signed by a configured NodeId is stored in
+  `collector_probe_observations` instead of `collector_observations`.
+- Any other event naming a configured NodeId as `buyerNodeId` (the seller's own
+  events for a probe request) is dropped.
+- A receipt item whose buyer is a configured NodeId is dropped from seller and
+  buyer uploads alike: no receipt, report, conflict or history row.
+
+The envelope is stored verbatim like any other, and the answer is the one any
+buyer gets (`accepted` counts every event or item), so the answer does not tell
+an uploader whether a NodeId is configured. The collector as a whole does not
+hide it: a seller that signs a receipt naming a NodeId it suspects and watches
+its own public counts, or times the answer, can confirm that guess. Only the
+envelope signature decides: data counts as probe data only when it is signed by
+a configured NodeId, and a real buyer is never relabeled unless the operator
+lists its NodeId. Changing the list never moves stored rows. The probe identity
+is rotated weekly: the new NodeId is added, and the retired one stays configured
+for at least 31 days (an event's `at` may be up to 30 days before `sentAt`), so
+its late uploads never count as real use.
+
 ## Uploader (nodes)
 
 `@gyblos/node/receipt-uploader` sends a role's pending receipts and buffered
@@ -305,8 +335,8 @@ Each day's batch also writes its `collector_agg_days` row: `cutoff` (the run's
 time: every raw row stored before it is counted) and `revision`, which grows by
 one each time the day is recomputed, so the day's totals and its coverage always
 change together. The receipt part of a run is four or five reads, one scan batch
-of 5 statements (one more while some day is open, four more once after a formula
-change) and 24 statements per day, whatever the day's row count (the chain part
+of 9 statements (one more while some day is open, five more once after a formula
+change) and 36 statements per day, whatever the day's row count (the chain part
 follows with its own reads and batches); no statement binds more than a few
 values, except the calendar's, one per open day (at most 92). Sums use SQLite
 `total()`, which cannot overflow: they are exact while a day's total stays below
@@ -318,16 +348,20 @@ stores `formula_version` (`AGGREGATES.formulaVersion`) and `aggregated_at`;
 `collector_agg_days` (migration `0008_day_coverage.sql`) stores its `cutoff` and
 `revision` instead.
 
-| Table                                | One row per                             | Notes                                                         |
-| ------------------------------------ | --------------------------------------- | ------------------------------------------------------------- |
-| `collector_agg_seller_daily`         | Seller × model × day × free/paid        | Variant and quantization are `''` when none.                  |
-| `collector_agg_seller_hourly`        | Seller × model × UTC hour × free/paid   | Same columns; hour is epoch ms / 3600000.                     |
-| `collector_agg_seller_buyers_daily`  | Seller × day × free/paid                | Unique buyers; public only at 5 or more.                      |
-| `collector_agg_network_daily`        | Day × free/paid                         | Adds conflicts, active sellers, buyers and models served.     |
-| `collector_agg_observed_daily`       | Day                                     | Buyer-experienced latency and the seller's network route.     |
-| `collector_agg_demand_daily`         | Day × requested model                   | Unserved demand from buyer observations.                      |
-| `collector_agg_model_observed_daily` | Model × day × free/paid                 | Buyer first token and engine speed, joined to receipts.       |
-| `collector_first_seen`               | Seller, free buyer, paid buyer or model | Earliest headline receipt; basis for new users and retention. |
+| Table                                    | One row per                                                    | Notes                                                                                                |
+| ---------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `collector_agg_seller_daily`             | Seller × model × day × free/paid                               | Variant and quantization are `''` when none.                                                         |
+| `collector_agg_seller_hourly`            | Seller × model × UTC hour × free/paid                          | Same columns; hour is epoch ms / 3600000.                                                            |
+| `collector_agg_seller_speed_daily`       | Seller × model × day × variant × quantization × free/paid      | Decode speed histograms of streamed completed receipts; day ranges read it.                          |
+| `collector_agg_seller_speed_hourly`      | Seller × model × UTC hour × variant × quantization × free/paid | Decode speed histograms of streamed completed receipts; windows read it; hour is epoch ms / 3600000. |
+| `collector_agg_seller_first_text_daily`  | Seller × model × day × variant × quantization × free/paid      | Buyer end-to-end time to first text; summed from the day's hourly rows; day ranges read it.          |
+| `collector_agg_seller_first_text_hourly` | Seller × model × UTC hour × variant × quantization × free/paid | Buyer end-to-end time to first text joined to its receipt; windows read it.                          |
+| `collector_agg_seller_buyers_daily`      | Seller × day × free/paid                                       | Unique buyers; public only at 5 or more.                                                             |
+| `collector_agg_network_daily`            | Day × free/paid                                                | Adds conflicts, active sellers, buyers and models served.                                            |
+| `collector_agg_observed_daily`           | Day                                                            | Buyer-experienced latency and the seller's network route.                                            |
+| `collector_agg_demand_daily`             | Day × requested model                                          | Unserved demand from buyer observations.                                                             |
+| `collector_agg_model_observed_daily`     | Model × day × free/paid                                        | Buyer first token and engine speed, joined to receipts.                                              |
+| `collector_first_seen`                   | Seller, free buyer, paid buyer or model                        | Earliest headline receipt; basis for new users and retention.                                        |
 
 **Formulas (version 1).**
 
@@ -440,6 +474,52 @@ Read them with care:
   not withheld.
 
 `AGGREGATES.formulaVersion` 3 added them, so every day is recomputed once.
+
+**Decode speed** (`AGGREGATES.formulaVersion` 7) comes only from the seller's
+signed receipts. A completed answer that streamed, had a first token before its
+end and produced more than one output token adds to two histograms per seller,
+model, variant, quantization and paid flag, in a daily row (day ranges read it)
+and an hourly row (windows read it): time per output token,
+`(totalMs - firstTokenMs) / (outputTokens - 1)` on the seller's clock, bucketed
+by `AGGREGATES.tpotBucketsMs` and published as the bucket's upper bound (never
+less than was measured; `null` past the last bucket); and tokens per second,
+`1000 × (outputTokens - 1) / (totalMs - firstTokenMs)`, bucketed by
+`AGGREGATES.tokensPerSecondBuckets` and published as its lower bound. Its
+percentile is the 5th (`p5Min`), not the 95th: 95% of answers ran at least that
+fast, which is the slow tail in the same direction as the time per token.
+Failed, non-streamed and single-token answers add nothing. Formula 7 added them,
+so every day is recomputed once.
+
+**End-to-end time to first text** (`AGGREGATES.formulaVersion` 8) comes from
+buyer observations: buyer-role `completed` or `failed` events of streaming
+requests that carry `firstTextMs`, joined to their headline receipt like the
+per-model observations above (same request, seller and buyer, so only the
+receipt's own buyer can add one, and a repeated event adds one sample, the
+lowest). `firstTextMs` is measured by the buyer endpoint from receiving the HTTP
+request to the first answer text, so it includes seller selection, quotes,
+payment-session setup and channel opening, chain reads, dispatch and the
+seller's own first token ([telemetry](telemetry.md)). It is grouped per seller,
+model, variant, quantization and paid flag on the receipt's hour into
+`collector_agg_seller_first_text_hourly`, then the day's hourly rows are summed
+into `collector_agg_seller_first_text_daily`, with the latency buckets above. It
+is the buyer's own measurement: the seller does not sign it, and a buyer can
+report any value for its own requests. Formula 8 added it, so every day is
+recomputed once.
+
+**Probe figures** come from `collector_probe_observations` alone and are never
+joined to receipts or added to any real-use figure. One sample is one probe
+request (request, seller, model, variant and quantization): completed when it
+has a `completed` event, failed when it has only a `failed` one; a request with
+neither (a refusal, a lost upload) adds nothing. Its time to first text is the
+lowest `firstTextMs` of its streaming `completed` or `failed` events. Its time
+per output token and tokens per second use the decode formulas above with the
+probe's own `first_token` and `completed` times and `usage.outputTokens`, so
+they are measured by the buyer and include the network. They are grouped on the
+hour of the request's last event into `collector_agg_probe_hourly`, and the
+day's hourly rows are summed into `collector_agg_probe_daily`, with the same
+buckets. A request whose first token and completion fall on different UTC days
+counts on the later day without a decode sample. New probe observations mark
+their day dirty like other observations.
 
 The aggregates do not include a signed daily snapshot (Merkle root and inclusion
 proofs) or online sellers from presence, which the
@@ -559,18 +639,19 @@ above) can also be used to cross the threshold of 5. `buyerTotals` is outside
 the envelope: `aggregatedAt` and `formulaVersion` describe the days only, and an
 answer whose days have no data can still carry `buyerTotals`.
 
-| Route                           | Answer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /v1/stats/network`         | `days`: every day of the range with `free` and `paid` (plus `conflicts`, `activeSellers`, `modelsServed`, `buyers`, `withheld`); `observed` (`buyerLatency.firstToken`, `buyerLatency.total`, `routes.direct`, `routes.relay`, `routes.unknown`), `null` without observations that day; and `demand`: up to 20 models per day, largest first, each `modelId`, `unserved`, `refusedBeforeSelection`, `connectFailed`; `origins`: each `client`, `paid`, `requests`, `outcomes` (`completed`, `failed`, `cancelled`), `buyers`, `withheld`; and `failures`: each `side`, `client`, `event`, `reason`, `events`, `buyers`, `withheld`, most events first. Also `buyerTotals` with `free` and `paid`, each `allTime` and `newInRange` (`buyers`, `withheld`). |
-| `GET /v1/stats/models`          | `models`: up to 100 models (model, variant and quantization) with the most completed requests, free and paid together, each with `free` and `paid` (plus `sellers`, and `observed`: `buyerFirstToken` as a latency, and `engineSpeed` with `samples`, `p50MinTokensPerSecond` (the lower bound of the median's bucket; `null` only without samples), `bucketsTokensPerSecond` and `counts`; `observed` is `null` without any observation joined to a receipt of that side, and either metric is empty, with `samples` 0, when only the other has data).                                                                                                                                                                                                   |
-| `GET /v1/stats/sellers/:nodeId` | `days`: every day of the range with `free` and `paid` plus `buyers` and `withheld`; `models`: up to 100 of the seller's models over the range, ordered as above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Route                           | Answer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/stats/network`         | `days`: every day of the range with `free` and `paid` (plus `conflicts`, `activeSellers`, `modelsServed`, `buyers`, `withheld`); `observed` (`buyerLatency.firstToken`, `buyerLatency.total`, `routes.direct`, `routes.relay`, `routes.unknown`), `null` without observations that day; and `demand`: up to 20 models per day, largest first, each `modelId`, `unserved`, `refusedBeforeSelection`, `connectFailed`; `origins`: each `client`, `paid`, `requests`, `outcomes` (`completed`, `failed`, `cancelled`), `buyers`, `withheld`; and `failures`: each `side`, `client`, `event`, `reason`, `events`, `buyers`, `withheld`, most events first. Also `buyerTotals` with `free` and `paid`, each `allTime` and `newInRange` (`buyers`, `withheld`).                                                                                 |
+| `GET /v1/stats/models`          | `models`: up to 100 models (model, variant and quantization) with the most completed requests, free and paid together, each with `free` and `paid` (plus `sellers`, and `observed`: `buyerFirstToken` as a latency, and `engineSpeed` with `samples`, `p50MinTokensPerSecond` (the lower bound of the median's bucket; `null` only without samples), `bucketsTokensPerSecond` and `counts`; `observed` is `null` without any observation joined to a receipt of that side, and either metric is empty, with `samples` 0, when only the other has data). Each side also has `decode`: `null` without a streamed completion of that side, else `samples`, `tpot` (`p50Ms` and `p95Ms`, upper bounds, with `bucketsMs` and `counts`) and `tokensPerSecond` (`p50Min` and `p5Min`, lower bounds, with `bucketsTokensPerSecond` and `counts`). |
+| `GET /v1/stats/sellers/:nodeId` | `days`: every day of the range with `free` and `paid` plus `buyers` and `withheld`; `models`: up to 100 of the seller's models over the range, ordered as above, each side with `decode` as on the models route and `firstText`: the end-to-end time to first text as a latency (`samples`, `p50Ms`, `p95Ms`, `bucketsMs`, `counts`), `null` without one on that side; `probe`: the seller's [probe figures](#seller-probe) per model, apart from `models` and outside the envelope, ordered by model, variant and quantization, each with `modelId`, `variant`, `quantization`, `completed`, `failed`, `firstText` (`null` without a sample) and `decode` as above; with `range=all` it covers every probe day up to `to`, including days before the seller's first real use.                                                            |
 
 Each daily stats request is one batch of reads over aggregate tables: eleven
-statements for the network answer, three for the seller answer, two in one batch
+statements for the network answer, six for the seller answer, three in one batch
 for models, two for chain, whatever the range; the chain transaction list is one
 statement per page. Histograms are summed and lists are capped in SQL. The one
 read whose cost grows with history is the network answer's buyer totals: one
-grouped count over every first-seen buyer row, whatever the range.
+grouped count over every first-seen buyer row, whatever the range. The chain
+answer's `payoutsReadTo` reads the followed channels, whatever the range.
 
 ### Time windows
 
@@ -598,10 +679,12 @@ aggregates (`collector_agg_seller_hourly`) that the 10-minute aggregation run
 writes with the daily ones. Unique buyer counts, new buyers, sellers active,
 models served, conflicts, observations, unserved demand, origins and failures
 stay daily: they come only from the day routes, over whole UTC days, as above.
-For network, models and seller the envelope is `start`, `end`, `formulaVersion`
-and `aggregatedAt`, from the rows as for days. A request to a day route that
-carries `start`, `end` or `cuts` is read as a window, so a day range mixed with
-them answers `400 INVALID_QUERY`.
+The one exception is the seller window's end-to-end time to first text
+(`firstText`), summed from `collector_agg_seller_first_text_hourly`, which holds
+buyer observations joined to receipts per hour. For network, models and seller
+the envelope is `start`, `end`, `formulaVersion` and `aggregatedAt`, from the
+rows as for days. A request to a day route that carries `start`, `end` or `cuts`
+is read as a window, so a day range mixed with them answers `400 INVALID_QUERY`.
 
 - network: `historyStart` and `buckets`, each `start`, `end`, `coverage` and the
   `free` and `paid` totals sections (`requests`, `outcomes`, `successRate`,
@@ -611,15 +694,17 @@ them answers `400 INVALID_QUERY`.
   with its totals and `sellers` (distinct sellers with a receipt of the model in
   the window); no `observed`.
 - seller: `nodeId`, `historyStart`, `buckets` (as for the network, for that
-  seller) and `models`.
+  seller), `models`, each side with `decode` and `firstText` as on the day
+  route, and `probe` as on the day route, summed from
+  `collector_agg_probe_hourly`.
 - chain: `network`, `programId`, `mint`, `index` and `buckets`, each `start`,
   `end` and `gyblosClaimed`, read from the chain index tables, which are public
   chain data, from `historyFloorMs` at the earliest. Its envelope differs: the
   rows are computed for the request, so `formulaVersion` is the current formula
   and `aggregatedAt` the time the answer was computed. Program-wide transaction
   counts exist only per UTC day (from the signature list), so window buckets
-  have no `program`. A bucket ends after the index last moved when
-  `index.updatedAt` is before its `end`.
+  have no `program`. When `index.updatedAt` ([chain stats](#chain-stats)) is
+  before a bucket's `end`, the chain was not read to the end of that bucket yet.
 
 Each network and seller bucket has `coverage`, from the aggregation state of the
 UTC days it overlaps:
@@ -652,16 +737,16 @@ request, and the seller route shows it for one seller, as a quiet day already
 does at day resolution.
 
 Each window answer is one round trip: a batch of six statements for the network
-(the bucketed totals and five coverage reads), seven for the seller and five for
-chain, and a single statement for models. Bucket bounds are written into the SQL
-as validated integers, so a window binds at most a few parameters. Network and
-model reads follow the hourly table's primary key, which starts with the hour,
-and seller reads its `(seller_node_id, hour)` index, so a read starts at the
-first stored hour of the window; its cost grows with the hourly rows inside it
-(for `range=all`, the whole hourly history from the first captured hour, one row
-per seller, model, variant, quantization, side and hour), not with the number of
-buckets. Coverage is evaluated per bucket from the capture start, never from an
-earlier `start`.
+(the bucketed totals and five coverage reads), ten for the seller and five for
+chain, and two statements for models, totals and decode speed. Bucket bounds are
+written into the SQL as validated integers, so a window binds at most a few
+parameters. Network and model reads follow the hourly table's primary key, which
+starts with the hour, and seller reads its `(seller_node_id, hour)` index, so a
+read starts at the first stored hour of the window; its cost grows with the
+hourly rows inside it (for `range=all`, the whole hourly history from the first
+captured hour, one row per seller, model, variant, quantization, side and hour),
+not with the number of buckets. Coverage is evaluated per bucket from the
+capture start, never from an earlier `start`.
 
 ### Chain stats
 
@@ -669,10 +754,36 @@ earlier `start`.
 CAIP-2 id of the deployment's network), `programId`, `mint` (that network's
 USDC) and `index`. The index reports its configured history start
 (`historyFloorMs`, epoch milliseconds), whether it finished reading back to that
-start (`backfillDone`), and when the index last moved (`updatedAt`). The index
-is `null` before its first run. Until `backfillDone`, older days may still be
-missing. `days` lists every day of the range with `program` and `gyblosClaimed`,
-each `null` without activity that day:
+start (`backfillDone`), and when the chain was last read (`updatedAt`): the
+scheduled time of the last run that stored part of the program's signature list
+or found nothing new in it, so it keeps moving on a quiet chain. After the first
+run, a run that is skipped, or whose list read fails or gets no calls before
+storing anything, leaves it alone. The index is `null` before its first run.
+Until `backfillDone`, older days may still be missing.
+
+A recent `updatedAt` does not mean that everything before it is already in the
+answer:
+
+- a transaction not finalized yet when the run read the list, and the rest of a
+  burst too large for one run, come with later runs;
+- `days` comes from the aggregates, and each scheduled run aggregates before it
+  reads the chain, so what a run stores reaches `days` with the next run (the
+  window form reads the index tables and does not wait);
+- the settlements and payouts of a followed channel are read when the channel is
+  polled, at most every 30 minutes and later when many channels wait
+  ([chain index](#chain-index)), so they can reach `gyblosClaimed` after
+  `updatedAt` has passed them. `payoutsReadTo` (epoch milliseconds) says up to
+  when they are read: the oldest complete poll among the followed USDC channels
+  that can still pay, or the open of one without any, and never after the last
+  run that read all the new signatures of the program's list. A poll or a list
+  read that stops half way does not move it. It is `null` when no known channel
+  can still pay and while `backfillDone` is false. A channel whose account is
+  distributed or closed counts until the payout that follows its seal is
+  indexed, and one dropped for flooding its list never counts. It describes the
+  index tables, so what it covers reaches `days` with the next run.
+
+`days` lists every day of the range with `program` and `gyblosClaimed`, each
+`null` without activity that day:
 
 - `program` (anyone's traffic, from the signature list only): `transactions`
   (successful and failed) and `failed`;
@@ -695,10 +806,10 @@ chain, so payer and payee counts are not withheld.
 a distribute the index read pays the Gyblos treasury; see
 [Gyblos traffic is a claim](#chain-index)), newest first by slot, then
 signature, then instruction index. It reads the chain index tables only, never
-writes, and takes no day range. It first selects the page's rows, then computes
-amounts for those rows only, reading settle history only for channels with a
-settle on the page and only up to the page's newest slot. Query parameters, each
-at most once and in this order:
+writes, and takes no day range, only an optional `start`. It first selects the
+page's rows, then computes amounts for those rows only, reading settle history
+only for channels with a settle on the page and only up to the page's newest
+slot. Query parameters, each at most once and in this order:
 
 - `before`: the `next` cursor of the previous page,
   `<slot>-<signature>-<instructionIndex>`;
@@ -711,20 +822,44 @@ at most once and in this order:
   reads Gyblos instructions newest first until the page is full, so a rare
   recipient costs a scan of the history, which grows with it as the unfiltered
   page's does.
+- `channel`: a Solana address in the same form; only the rows of that payment
+  channel. It reads that channel's instructions through their index. A valid
+  address the list does not hold, a channel that is not Gyblos included, answers
+  an empty page.
+- `kind`: one group of instruction kinds (`CHAIN_TX_KIND_GROUPS` in
+  `src/stats-chain-txs-constants.ts`): `deposit` (`open`, `top_up`), `settled`
+  (`settle`, `settle_and_seal`), `payout` (`distribute`) or `reclaim`
+  (`reclaim`). `request_close` and `seal` belong to no group. It has no index of
+  its own: like `recipient`, it reads newest first until the page is full, and
+  its condition is written so that SQLite keeps that order instead of scanning
+  every instruction.
+- `start`: Unix milliseconds on a whole UTC hour, in the same form as the
+  `start` of a [stats window](#time-windows); only instructions whose block time
+  is at or after it. A row without a block time is left out whenever `start` is
+  given, `start=0` included. A `start` later than every row answers an empty
+  page. It needs no index of its own: the count reads the block time index from
+  `start` on, and the page reads newest first until it is full, so a page that
+  the range cannot fill reads the rest of the history.
 - `page`: a one-based page number from 1 to 999999, mutually exclusive with
-  `before`. The answer adds `total` (matching instructions) and `page` (the page
-  returned). An empty feed or a page beyond the end returns page 1. The count
-  and the page come from one database snapshot. SQL applies the offset before
-  calculating amounts, so only the selected page and its one lookahead row
-  require amount calculations.
+  `before`. The answer adds `total` (instructions that match every filter) and
+  `page` (the page returned). An empty feed or a page beyond the end returns
+  page 1. The count and the page come from one database snapshot. SQL applies
+  the offset before calculating amounts, so only the selected page and its one
+  lookahead row require amount calculations.
+
+`recipient`, `channel`, `kind` and `start` combine with each other, with the
+cursor and with numbered pages, and publish nothing the unfiltered list does
+not. `channel`, `kind` and `start` only choose rows: each row keeps the
+`amountAtomic`, `split` and `batched` it has without them.
 
 Numbers are canonical (`0` or no leading zero). Any other parameter (an unnamed
 one included), a repeated one, another order, `limit=25` (the default is sent by
 omitting it), a percent-encoded character, a `limit` outside 1 to 50, a
-malformed cursor or a `recipient` that is not a canonical 32-byte base58 address
-answers `400 INVALID_QUERY`, so each page has one cache key. Caching, the read
-budget and `503 COLLECTOR_UNAVAILABLE` are as for the other stats routes. The
-answer:
+malformed cursor, a `recipient` or `channel` that is not a canonical 32-byte
+base58 address, a `kind` outside the groups above or a `start` that is not a
+canonical whole hour answers `400 INVALID_QUERY`, so each page has one cache
+key. Caching, the read budget and `503 COLLECTOR_UNAVAILABLE` are as for the
+other stats routes. The answer:
 
 ```json
 {
@@ -1032,10 +1167,12 @@ is `no-store`, and it writes nothing.
 
 Each stored stretch is written in one transaction with the cursor that covers it
 (`collector_chain_cursor`, a channel's `follow_until`), so every signature is
-counted once and a failed run resumes where it stopped. The cursor also keeps
-the slots of `newest_signature` and `gap_until`: a page holding older signatures
-(a lagging node that ignored `until`) is refused rather than counted twice. A
-lease (`lease_until`, 15 minutes) makes a run that overlaps another skip
+counted once and a failed run resumes where it stopped. A forward read that
+finds nothing new writes the same cursor back with the run's time (`updated_at`)
+and nothing else, so it marks no day dirty. The cursor also keeps the slots of
+`newest_signature` and `gap_until`: a page holding older signatures (a lagging
+node that ignored `until`) is refused rather than counted twice. A lease
+(`lease_until`, 15 minutes) makes a run that overlaps another skip
 (`skipped=true` in its log line). The lease is taken before the cursor is read,
 and every write of the run carries its lease token: the cursor, the program
 counts, the follow positions, the transaction rows and the account states all
@@ -1063,6 +1200,11 @@ clears the row while the run still owns it; a failed release is logged
 separately as `release`, after the run's own failure if there was one. A secret
 that is set but rejected logs `COLLECTOR_CHAIN_INDEX_FAILED config`.
 
+`read_to`, on the cursor and on each followed channel, is the time of the last
+run that read everything new in that list. It moves with `updated_at` when there
+is nothing new, and stays when a read fails or stops half way; `followed_at`
+moves with every poll.
+
 **How a transaction is read** (`src/chain/decode.ts`, @x402/svm 2.28): every
 top-level program instruction by its one-byte discriminator — open (1), settle
 (2), top_up (3), settle_and_seal (4), request_close (5), seal (6), distribute
@@ -1087,7 +1229,7 @@ are not read; their token changes are.
 | `collector_chain_instructions`  | Program instruction        | Kind, channel, parties, amount, voucher cumulative, splits.                                             |
 | `collector_chain_token_deltas`  | Transaction × owner × mint | Net token change; the basis of settled USDC, fees and refunds.                                          |
 | `collector_chain_channels`      | Channel                    | Parties and terms from open; deposit, settled, payout, status from its account; whether it is followed. |
-| `collector_chain_cursor`        | Run state                  | Newest signature known, the open gap, where history stopped, done.                                      |
+| `collector_chain_cursor`        | Run state                  | Newest signature known, the open gap, where history stopped, done, when the list was last read.         |
 | `collector_chain_program_daily` | UTC day                    | The whole program's listed transactions and failed ones (none read).                                    |
 
 **Channel state.** After storing, the run reads the account of every channel a
@@ -1213,18 +1355,22 @@ in production and stay byte-for-byte unchanged. drizzle-kit's baseline
 files start at `0008_<change>.sql`, and Wrangler applies only those not yet
 applied. Apply migrations to the remote database only with founder approval.
 
-| Schema file                    | Migration                                    | Tables                                                                                                                                                             |
-| ------------------------------ | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/schema.ts`                | `0001_metrics_collector.sql`                 | Raw envelopes, reports, receipts, conflicts, observations                                                                                                          |
-| `src/schema-aggregates.ts`     | `0002_metrics_aggregates.sql`                | `collector_agg_*`, `collector_first_seen`                                                                                                                          |
-| `src/schema-chain.ts`          | `0003_chain_index.sql`                       | `collector_chain_*`                                                                                                                                                |
-| `src/schema-model-observed.ts` | `0007_model_observed.sql`                    | `collector_agg_model_observed_daily`                                                                                                                               |
-| `src/schema-aggregates.ts`     | `0008_day_coverage.sql`                      | `collector_agg_days`, an index on `first_day`                                                                                                                      |
-| `src/schema-chain.ts`          | `0009_chain_channel_dealloc_slot.sql`        | Adds `dealloc_slot` to `collector_chain_channels`, the slot that deallocated a closed channel's account; additive, applied before deploying                        |
-| `src/schema-chain.ts`          | `0010_chain_refollow_closed.sql`             | Data only: sets `following` again on closed Gyblos channels with a stored follow position, applied once, only after a worker that reads `dealloc_slot` is deployed |
-| `src/schema-aggregates.ts`     | `0011_seller_hourly_by_seller.sql`           | An index on `collector_agg_seller_hourly` (`seller_node_id`, `hour`) for seller windows                                                                            |
-| `src/schema-aggregates.ts`     | `0012_agg_seller_daily_by_model.sql`         | An index on `collector_agg_seller_daily` (`model_id`, `variant`, `quantization`, `day`, `paid`) for exact model lookups, applied before deploying                  |
-| `src/schema-model-observed.ts` | `0013_agg_model_observed_daily_by_model.sql` | An index on `collector_agg_model_observed_daily` (`model_id`, `variant`, `quantization`, `day`, `paid`) for exact model lookups, applied before deploying          |
+| Schema file                    | Migration                                    | Tables                                                                                                                                                                                                                                              |
+| ------------------------------ | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/schema.ts`                | `0001_metrics_collector.sql`                 | Raw envelopes, reports, receipts, conflicts, observations                                                                                                                                                                                           |
+| `src/schema-aggregates.ts`     | `0002_metrics_aggregates.sql`                | `collector_agg_*`, `collector_first_seen`                                                                                                                                                                                                           |
+| `src/schema-chain.ts`          | `0003_chain_index.sql`                       | `collector_chain_*`                                                                                                                                                                                                                                 |
+| `src/schema-model-observed.ts` | `0007_model_observed.sql`                    | `collector_agg_model_observed_daily`                                                                                                                                                                                                                |
+| `src/schema-aggregates.ts`     | `0008_day_coverage.sql`                      | `collector_agg_days`, an index on `first_day`                                                                                                                                                                                                       |
+| `src/schema-chain.ts`          | `0009_chain_channel_dealloc_slot.sql`        | Adds `dealloc_slot` to `collector_chain_channels`, the slot that deallocated a closed channel's account; additive, applied before deploying                                                                                                         |
+| `src/schema-chain.ts`          | `0010_chain_refollow_closed.sql`             | Data only: sets `following` again on closed Gyblos channels with a stored follow position, applied once, only after a worker that reads `dealloc_slot` is deployed                                                                                  |
+| `src/schema-aggregates.ts`     | `0011_seller_hourly_by_seller.sql`           | An index on `collector_agg_seller_hourly` (`seller_node_id`, `hour`) for seller windows                                                                                                                                                             |
+| `src/schema-aggregates.ts`     | `0012_agg_seller_daily_by_model.sql`         | An index on `collector_agg_seller_daily` (`model_id`, `variant`, `quantization`, `day`, `paid`) for exact model lookups, applied before deploying                                                                                                   |
+| `src/schema-model-observed.ts` | `0013_agg_model_observed_daily_by_model.sql` | An index on `collector_agg_model_observed_daily` (`model_id`, `variant`, `quantization`, `day`, `paid`) for exact model lookups, applied before deploying                                                                                           |
+| `src/schema-aggregates.ts`     | `0017_seller_speed.sql`                      | `collector_agg_seller_speed_daily` and `collector_agg_seller_speed_hourly`, the decode speed histograms per seller, model and paid flag; additive, apply before deploying the Worker, and formula 7 recomputes every day once                       |
+| `src/schema-aggregates.ts`     | `0018_seller_first_text.sql`                 | `collector_agg_seller_first_text_daily` and `collector_agg_seller_first_text_hourly`, the buyer end-to-end time to first text per seller, model and paid flag; additive, apply before deploying the Worker, and formula 8 recomputes every day once |
+| `src/schema-probe.ts`          | `0019_seller_probe.sql`                      | `collector_probe_observations`, `collector_agg_probe_hourly` and `collector_agg_probe_daily`, the [seller probe](#seller-probe) apart from real use; additive, apply before deploying the Worker                                                    |
+| `src/schema-chain.ts`          | `0020_chain_read_to.sql`                     | Adds `read_to` to `collector_chain_cursor` and `collector_chain_channels`: the last run that read everything new in that list                                                                                                                       |
 
 Drizzle cannot declare `WITHOUT ROWID`, so tables created by generated
 migrations are ordinary rowid tables, and a change that makes drizzle-kit
@@ -1246,14 +1392,15 @@ Raw rows are append-only. Envelopes are never pruned: a conflict's signed
 receipt is kept only in its envelope's `signed_json`. Nothing stores an IP, a
 request header, a prompt, a response or an endpoint address.
 
-| Table                      | One row per                      | Holds                                                                                                                                                                         |
-| -------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `collector_envelopes`      | Accepted envelope                | The canonical signed envelope and its signature (re-verifiable), uploader, role, client kind/version/platform/arch, `sent_at`, `received_at`, skew, unique (uploader, nonce). |
-| `collector_reports`        | Item per reporting side          | The receipt key and digests, the uploader's `stored_at`, `started_at` and offer facts, and an advisory merge label.                                                           |
-| `collector_receipts`       | Request (seller, buyer, request) | The first accepted version: digests, status, normalized seller fields for aggregation, the receipt, and the first report time per side.                                       |
-| `collector_conflicts`      | Conflicting report               | Seller or buyer conflict. The signed receipt is in its envelope.                                                                                                              |
-| `collector_observations`   | Telemetry event                  | Type, the uploader's `at`, request id, seller, model, and the validated record (other fields read with `json_extract`).                                                       |
-| `collector_status_history` | Status change                    | Insert as seller-only, bilateral or disputed, and a later upgrade.                                                                                                            |
+| Table                          | One row per                      | Holds                                                                                                                                                                         |
+| ------------------------------ | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `collector_envelopes`          | Accepted envelope                | The canonical signed envelope and its signature (re-verifiable), uploader, role, client kind/version/platform/arch, `sent_at`, `received_at`, skew, unique (uploader, nonce). |
+| `collector_reports`            | Item per reporting side          | The receipt key and digests, the uploader's `stored_at`, `started_at` and offer facts, and an advisory merge label.                                                           |
+| `collector_receipts`           | Request (seller, buyer, request) | The first accepted version: digests, status, normalized seller fields for aggregation, the receipt, and the first report time per side.                                       |
+| `collector_conflicts`          | Conflicting report               | Seller or buyer conflict. The signed receipt is in its envelope.                                                                                                              |
+| `collector_observations`       | Telemetry event                  | Type, the uploader's `at`, request id, seller, model, and the validated record (other fields read with `json_extract`).                                                       |
+| `collector_probe_observations` | Probe telemetry event            | The same columns, for events uploaded by a configured [seller probe](#seller-probe).                                                                                          |
+| `collector_status_history`     | Status change                    | Insert as seller-only, bilateral or disputed, and a later upgrade.                                                                                                            |
 
 **Query cost.** One upload costs one typed read for all its keys and one
 transactional batch:
@@ -1312,14 +1459,14 @@ a balanced distribute payout), against the SQLite-backed D1 test harness:
 ```text
 operation            statements  round trips  batches  max params  full scans
 -------------------  ----------  -----------  -------  ----------  ----------
-agg.day1             42          9            3        6           6
-agg.days31           762         39           33       6           66
+agg.day1             55          9            3        6           8
+agg.days31           1135        39           33       6           128
 window.network30     6           1            1        2           0
 window.networkAll    6           1            1        2           0
-window.chain30       5           1            1        8           5
+window.chain30       5           1            1        9           5
 ```
 
-Each pending day is one batch of 24 statements; the run adds its scan batch, the
+Each pending day is one batch of 36 statements; the run adds its scan batch, the
 chain scan batch and six reads. Full scans grow with the pending days because
 each day's batch has statements whose plan scans an intermediate result. The
 chain window's full scans are its grouped intermediate results and the
@@ -1331,6 +1478,22 @@ Deploying, applying remote migrations, setting secrets and rebuilding aggregates
 for this service is a maintainer procedure kept outside the repository. Uptime
 and problem-code alerting for the public service is in
 [Public service alerts](public-service-alerts.md).
+
+Buyer observations with `firstTextMs` need a collector that knows the field: an
+older one refuses the whole upload, because ingest rejects any undeclared field,
+and the buyer drops observations it cannot send. Apply migration 0018 and deploy
+the collector before releasing buyers that send it.
+
+`payoutsReadTo` needs migration 0020, applied before deploying: it adds the
+`read_to` columns that every run writes. The field stays `null` until the first
+run of that version, and a channel counts from its open until its next poll, so
+the time can look old for about 30 minutes after deploying.
+
+The seller probe needs migration 0019 and a collector that reads
+`COLLECTOR_SELLER_PROBE_NODE_IDS`, with the probe's NodeId set in that secret,
+before the probe's first run; otherwise its requests count as real use. After
+setting it, check the Worker log for `COLLECTOR_SELLER_PROBES_INVALID`: an entry
+that is not 64 lowercase hex characters is ignored.
 
 Migration 0009 is additive and safe to apply before deploying: every follow poll
 selects `dealloc_slot` and normal follow updates write it, so the column must

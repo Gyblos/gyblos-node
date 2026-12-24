@@ -82,6 +82,7 @@ export const HTTP_STATUS = {
   forbidden: 403,
   notFound: 404,
   misdirectedRequest: 421,
+  unprocessableContent: 422,
   tooManyRequests: 429,
   badGateway: 502,
   gatewayTimeout: 504,

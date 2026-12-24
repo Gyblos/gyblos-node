@@ -213,7 +213,7 @@ void test('compact density is the default and ?density=comfortable restores the 
     /aria-keyshortcuts=\{previewCompact\(\) \? previewShortcut\(PREVIEW_SHORTCUT\.NEW_CHAT\)\.aria/,
   );
   assert.match(kit, /NEW_CHAT: \{ label: '⌘N', aria: 'Meta\+N' \}/);
-  assert.match(kit, /MODELS: \{ label: '⌘K', aria: 'Meta\+K' \}/);
+  assert.match(kit, /COMMANDS: \{ label: '⌘K', aria: 'Meta\+K' \}/);
   assert.doesNotMatch(kit, /addEventListener\('keydown', onKey\)/);
   const details = await read('views/UsdcApiKeyDetails.tsx.preview');
   assert.match(
@@ -221,16 +221,13 @@ void test('compact density is the default and ?density=comfortable restores the 
     /if \(result && !result\.error\) showPreviewToast\('API key revoked'\)/,
   );
   const sidebar = await read('views/BuyerSidebar.tsx.preview');
-  assert.match(sidebar, /shortcut: PREVIEW_SHORTCUT\.MODELS/);
+  assert.match(sidebar, /previewShortcut\(PREVIEW_SHORTCUT\.COMMANDS\)/);
   assert.match(
     settings,
     /else if \(previewCompact\(\)\) params\.set\('font', 'instrument-sans'\)/,
   );
   assert.match(kit, /showPreviewToast\('Conversation deleted'\)/);
-  assert.match(
-    settings,
-    /<Section title="Appearance" icon=\{<PreviewSectionIcon icon=\{Palette\} \/>\}>/,
-  );
+  assert.match(settings, /<Section title="Appearance">/);
 });
 
 void test('compact loading and shortcut hints stay accessible', async () => {
@@ -257,14 +254,10 @@ void test('compact pills, buttons, icons, digits and code line numbers', async (
   ]);
   const compact = (selector: string, declaration: string) =>
     assertCompact(css, selector, declaration);
-  compact(
-    ':is(.pk-tag, .ui-badge):not(.pk-badge-line .pk-tag)',
-    'height: 18px;',
-  );
+  compact(':is(.pk-tag, .ui-badge)', 'height: 18px;');
   compact('.ui-badge', 'font-size: 11px;');
   compact('.ui-icon-tile', 'width: 28px;');
   compact('.ui-icon-tile', 'width: 16px;');
-  compact('.preview-metric-icon', 'width: 24px;');
   compact(
     '.ui-button:not( .ui-icon-button, .ui-menu-trigger, .pk-switch, .pk-update, .theme-switch, dialog .ui-button )',
     '--control-size: 24px;',
@@ -378,6 +371,6 @@ void test('the model list names a single result in the singular', async () => {
 });
 
 void test('the mockup reuses the renderer model mode pill', async () => {
-  const css = (await read('preview.css')).replace(/\s+/g, ' ');
+  const css = (await previewStyles()).replace(/\s+/g, ' ');
   assert.doesNotMatch(css, /\.preview-model-mode \{[^}]*border-radius/);
 });

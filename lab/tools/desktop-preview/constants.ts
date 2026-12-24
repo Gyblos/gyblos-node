@@ -10,9 +10,9 @@ export const PREVIEW_NETWORK = {
 
 export const PREVIEW_QUERY = {
   NETWORK: 'network',
-  NETWORK_MAINNET: 'mainnet',
-  TESTNET: 'testnet',
-  TESTNET_HIDDEN: 'hidden',
+  NETWORK_TESTNET: 'testnet',
+  DEVELOPER: 'developer',
+  DEVELOPER_ON: 'on',
 } as const;
 
 export const PREVIEW_FUNDING = {
@@ -45,6 +45,8 @@ export const CHAT_FILTER = {
 } as const;
 export const CHAT_STATE = { RUNNING: 'running', UNREAD: 'unread' } as const;
 export const PREVIEW = {
+  comparisonLimit: 3,
+  latency: { multiplier: 31, modulus: 997, minimumMs: 180, rangeMs: 420 },
   platform: 'darwin',
   nodeStartupMs: 3000,
   nextVersion: '0.2.0',
@@ -60,7 +62,7 @@ export const PREVIEW = {
   updatePinnedPercent: 42,
   priceScale: 1_000_000,
   medianMinOffers: 3,
-  title: 'Gyblos · Design preview · Example data',
+  title: 'Gyblos design preview, example data',
   host: '127.0.0.1',
   port: 5196,
 } as const;
@@ -112,6 +114,8 @@ export const PREVIEW_CHANNEL_LIST = {
   CHANNEL_ID: '33333333333333333333333333333333',
   NODE_ID: '0'.repeat(64),
   DEPOSIT_ATOMIC: String(1_000_000),
+  SMALL_DEPOSIT_ATOMIC: String(500_000),
+  USED_ATOMIC: String(250_000),
   EXPIRES_IN_MS: 3_600_000,
   SOL_LAMPORTS: '1000000000',
 } as const;
@@ -129,12 +133,17 @@ export const PREVIEW_POOL = {
   RETURNING: 'returning',
   ACTION: 'action',
   CLOSING: 'closing',
+  OPENING: 'opening',
+  MIXED: 'mixed',
   MAX_QUERY: 'max-channels',
   MAX_DEFAULT: 5,
   MAX_LIMIT: 16,
   FEE_LAMPORTS: 10_000,
   REVIEW_RECOVER: 'recover',
   REVIEW_CLOSE: 'close',
+  OPENING_QUERY: 'opening',
+  OPENING_UNKNOWN: 'unknown',
+  CHECK_MS: 1200,
   CLOSE_QUERY: 'close',
   CLOSE_NO_ANSWER: 'no-answer',
   CLOSE_MS: 1500,
@@ -175,9 +184,10 @@ export type PreviewExhaustedChoice = Exclude<
   (typeof PREVIEW_EXHAUSTED)[keyof typeof PREVIEW_EXHAUSTED],
   typeof PREVIEW_EXHAUSTED.QUERY_KEY
 >;
+export const PREVIEW_PAID = { QUERY: 'paid', OFF: 'off' } as const;
 export const PREVIEW_CONTINUE = {
   QUERY: 'continue',
-  DEFAULT_ATOMIC: 5 * PREVIEW_FUNDING.ATOMIC_PER_USDC,
+  REACHED_ATOMIC: 5 * PREVIEW_FUNDING.ATOMIC_PER_USDC,
 } as const;
 const PREVIEW_CONTINUED_TURN_ID = 'continued-turn';
 export const PREVIEW_CONTINUED_TURN = {
@@ -192,6 +202,7 @@ export const PREVIEW_EXHAUSTED_STATE = {
 export interface PreviewExhausted {
   state: (typeof PREVIEW_EXHAUSTED_STATE)[keyof typeof PREVIEW_EXHAUSTED_STATE];
   seller: string;
+  limit?: string;
 }
 export const PREVIEW_CHANNEL_LIMIT = {
   QUERY: 'review',
@@ -267,13 +278,13 @@ export interface PreviewSettings {
     | typeof PREVIEW_ACCOUNT.MISMATCH
     | typeof PREVIEW_ACCOUNT.OUT;
   freeFallback: boolean;
-  showTestnet: boolean;
+  developerMode: boolean;
   sellerMode: string;
   promoCode: string;
   automaticChannels: boolean;
   channelDepositAtomic: string;
   whenExhausted: PreviewExhaustedChoice;
-  continueAtomic: string;
+  continueAtomic: string | null;
   maxChannels: number;
 }
 declare global {
@@ -321,3 +332,7 @@ export const PREVIEW_PRIVATE_KEY = {
     '5TS3WkgWtDrFbGEEdmrnjo9yqWNfLU5g6QstaBmfQa98hRhyHfc1JDpD4J1m4YvTzL9QA3fksxAnTdkZqVC9NV6y',
   SYNTHETIC_ADDRESS: '8ffpa9KtdEn9ke65yenvDhr8aX29C6iUvx9RANm9MKxM',
 } as const;
+
+export function previewPaidModelsOn(query: URLSearchParams) {
+  return query.get(PREVIEW_PAID.QUERY) !== PREVIEW_PAID.OFF;
+}

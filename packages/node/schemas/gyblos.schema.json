@@ -142,8 +142,14 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "max_concurrent_requests": {
+          "description": "Requests answered at the same time, free and paid together. Omitted: one per offer. Set the engine to serve at least as many.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
         "max_connections": {
-          "description": "Open buyer connections in total (default 8).",
+          "description": "Open buyer connections in total (default 8, or 4 per concurrent request when that is more). With max_concurrent_requests above 1, at least 3 per request.",
           "type": "integer",
           "minimum": 1,
           "maximum": 64
@@ -155,7 +161,7 @@
           "maximum": 120
         },
         "global_requests_per_minute": {
-          "description": "Requests per minute across all buyers (default 256).",
+          "description": "Requests per minute across all buyers (default 256; with max_concurrent_requests above 1, enough for every connection).",
           "type": "integer",
           "minimum": 1,
           "maximum": 1024
@@ -202,7 +208,7 @@
         "qwen3-30b-a3b",
         "qwen3:30b-a3b-q4_K_M",
         "qwen3-235b-a22b",
-        "deepseek-v4.1-flash",
+        "deepseek-v4.1-flash-1214",
         "kimi-k3",
         "glm-5.3-flash",
         "gpt-oss-120b",

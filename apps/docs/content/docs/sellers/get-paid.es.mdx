@@ -76,7 +76,8 @@ Un vendedor que cobra necesita un RPC de mainnet confiable: consulta [Tu propio 
 
 Aplica el cambio como se explica en
 [Opera y actualiza](/es/sellers/operate#aplica-cambios-de-configuración-o-entorno). Antes de reiniciar,
-`gyblos config validate` muestra el precio en la línea de la oferta, por ejemplo
+`gyblos config validate --config ~/.gyblos/config.toml` (Windows:
+`gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"`) muestra el precio en la línea de la oferta, por ejemplo
 `0.05 in / 0.20 out USDC per Mtok`. Después del reinicio, `gyblos doctor` la muestra en `Listing:` como
 `offer[1] paid qwen3:0.6b`, y `gyblos seller status` indica `RUNNING`.
 
@@ -133,11 +134,11 @@ entre sí. Actualiza tu vendedor antes de que los compradores actualicen sus app
 
 Cada respuesta tiene un tiempo límite que crece con su tamaño, hasta 20 minutos. La entrada se cobra con la
 primera parte de la respuesta, así que un comprador que corta una solicitud larga mientras tu vendedor todavía
-la lee no paga nada. Tu vendedor cuenta ese tiempo sin pago por comprador, al menos 75 segundos por cada
-solicitud larga o con herramientas ejecutables que termina sin pago, salvo un fallo del lado del vendedor antes
-de que cualquier salida llegue al comprador. Una solicitud que llega a su límite de tiempo cuenta aunque no haya
-llegado ninguna salida al comprador. Después de 10 minutos así en una hora, rechaza esas solicitudes de ese
-comprador hasta que pase la hora.
+la lee no paga nada. Tu vendedor cuenta el tiempo sin pago por comprador, al menos 75 segundos por cada
+solicitud pagada, de cualquier tamaño, que el comprador corta sin firmar. Un comprador que detiene una respuesta
+de forma normal paga el texto que recibió y nunca suma, y tampoco suma un fallo de tu propio motor o vendedor.
+Una respuesta que termina pero no se puede usar también puede sumar. Después de 10 minutos en una hora, tu
+vendedor rechaza las solicitudes pagadas de ese comprador hasta que pase la hora.
 
 Para rechazar todas las solicitudes largas:
 

@@ -30,29 +30,69 @@ import { matchBatchTerms } from '@gyblos/protocol/batch-channel';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { controlObject } from '@gyblos/protocol/control-validation';
 import {
+  PaymentSessionError,
+  SESSION_CODES,
   SESSION_STATES,
   type PaymentSessionTerms,
   type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
+import { CHANNEL_OPEN, channelReads } from './channel-status';
 import {
   HTTP_MULTI_METHODS,
   type HttpMultiMethod,
 } from './http-multiseller-constants';
 import type { HttpMultiIpc } from './http-multiseller-ipc';
+import { observedSettlement } from './settlement-observation';
 import { singleBuyerRegistry } from './single-buyer-registry';
 
 export function httpMultiLedger(payer: KeyPairSigner) {
   const opened = new Map<string, { seller: string; deposit: bigint }>();
   const settled = new Map<string, SessionSettlement>();
   const advanced = new Set<string>();
-  const calls: { seller: string; type: string; channel: string }[] = [];
-  const observe = async (id: string) => settled.get(id);
+  const calls: { seller: string; type: string; channel: string; at: number }[] =
+    [];
+  const visibleAt = new Map<string, number>();
+  const poolVisibleAt = new Map<string, number>();
+  let settlementDelayMs = 0;
+  let poolDelayMs = 0;
+  const shown = (id: string) => (visibleAt.get(id) ?? 0) <= Date.now();
+  const poolShown = (id: string) =>
+    shown(id) && (poolVisibleAt.get(id) ?? 0) <= Date.now();
+  const observe = async (id: string) =>
+    shown(id) ? settled.get(id) : undefined;
+  let poolHold: (() => Promise<void>) | undefined;
+  let proven = false;
+  const afterKeyProof = async () => {
+    if (!proven || !poolHold) return;
+    const hold = poolHold;
+    poolHold = undefined;
+    await hold();
+  };
   const backend = async (
     paths: ReturnType<typeof batchSessionPathsIn>,
   ): Promise<BuyerSessionBackend> => ({
     inspect: () => inspectBatchSession(paths),
-    observe,
+    observe: async (id) => {
+      const settlement = await observedSettlement(
+        paths,
+        poolShown(id) ? settled.get(id) : undefined,
+      );
+      await afterKeyProof();
+      return settlement;
+    },
+    renew: (expectedChannelId, terms, switchSeller, retire, pooled) =>
+      switchSeller
+        ? Promise.reject(new PaymentSessionError(SESSION_CODES.BINDING))
+        : renewBatchSession({
+            paths,
+            expectedChannelId,
+            terms,
+            retire,
+            pooled,
+            now: Date.now,
+            observe: (id) => observedSettlement(paths, settled.get(id)),
+          }),
     create: (terms) =>
       createBatchBuyer({
         terms,
@@ -71,6 +111,20 @@ export function httpMultiLedger(payer: KeyPairSigner) {
     settled,
     advanced,
     observe,
+    async keyObserve(id: string) {
+      const settlement = await observe(id);
+      if (settlement) proven = true;
+      return settlement;
+    },
+    holdPoolAfterKeyProof(hold: () => Promise<void>) {
+      poolHold = hold;
+    },
+    delaySettlements(ms: number) {
+      settlementDelayMs = ms;
+    },
+    delayPoolSettlements(ms: number) {
+      poolDelayMs = ms;
+    },
     observeChannel: async (
       _paths: ReturnType<typeof batchSessionPathsIn>,
       terms: PaymentSessionTerms,
@@ -79,7 +133,8 @@ export function httpMultiLedger(payer: KeyPairSigner) {
       const opening = opened.get(id);
       assert.equal(opening?.seller, terms.sellerNodeId);
       assert.equal(opening?.deposit, BigInt(terms.depositAtomic));
-      if (settled.has(id)) return SESSION_STATES.CLOSED;
+      await afterKeyProof();
+      if (settled.has(id) && poolShown(id)) return SESSION_STATES.CLOSED;
       return advanced.has(id)
         ? BATCH_CHANNEL_STATUS.ADVANCED
         : SESSION_STATES.OPEN;
@@ -137,11 +192,14 @@ export function httpMultiLedger(payer: KeyPairSigner) {
           ),
           transaction: `synthetic${id}`,
         });
+        visibleAt.set(id, Date.now() + settlementDelayMs);
+        poolVisibleAt.set(id, Date.now() + settlementDelayMs + poolDelayMs);
       }
       calls.push({
         seller: terms.sellerNodeId,
         type: payload.type,
         channel: id,
+        at: Date.now(),
       });
       return {
         success: true,
@@ -174,8 +232,36 @@ export async function httpMultiSellerPayments(
   );
   const paths = batchSessionPathsIn(process.env, P2P_ROLES.SELLER);
   const authorizer = await roleSigner(P2P_ROLES.SELLER, 'authorizer');
+  const observe = async (id: string) => {
+    const result = await ipc.call(HTTP_MULTI_METHODS.OBSERVE, id);
+    if (result === null) return undefined;
+    const value = controlObject(result, [
+      'channelId',
+      'chargedAtomic',
+      'refundedAtomic',
+      'transaction',
+    ]);
+    assert.equal(typeof value.channelId, 'string');
+    assert.equal(typeof value.chargedAtomic, 'string');
+    assert.equal(typeof value.refundedAtomic, 'string');
+    assert.equal(typeof value.transaction, 'string');
+    return observedSettlement(paths, {
+      channelId: String(value.channelId),
+      chargedAtomic: String(value.chargedAtomic),
+      refundedAtomic: String(value.refundedAtomic),
+      transaction: String(value.transaction),
+    });
+  };
   const backend: SellerSessionBackend = {
     inspect: () => inspectBatchSession(paths),
+    renew: (expectedChannelId, terms) =>
+      renewBatchSession({
+        paths,
+        expectedChannelId,
+        terms,
+        now: Date.now,
+        observe,
+      }),
     async create(terms) {
       const service = await createBatchSeller({
         terms,
@@ -187,27 +273,8 @@ export async function httpMultiSellerPayments(
             HTTP_MULTI_METHODS.OPENED,
             opening.voucher!.channelId,
           )) === true,
-        observe: async (id) => {
-          const result = await ipc.call(HTTP_MULTI_METHODS.OBSERVE, id);
-          if (result === null) return undefined;
-          const value = controlObject(result, [
-            'channelId',
-            'chargedAtomic',
-            'refundedAtomic',
-            'transaction',
-          ]);
-          assert.equal(typeof value.channelId, 'string');
-          assert.equal(typeof value.chargedAtomic, 'string');
-          assert.equal(typeof value.refundedAtomic, 'string');
-          assert.equal(typeof value.transaction, 'string');
-          return {
-            channelId: String(value.channelId),
-            chargedAtomic: String(value.chargedAtomic),
-            refundedAtomic: String(value.refundedAtomic),
-            transaction: String(value.transaction),
-          };
-        },
-        closing: async () => false,
+        observe,
+        chainStatus: channelReads(() => CHANNEL_OPEN).read,
         facilitator: async () => ({
           verify: async (payment) => {
             const value = controlObject(

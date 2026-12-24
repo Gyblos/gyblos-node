@@ -950,24 +950,6 @@
 .desktop-frame .composer .ui-model-trigger {
   color: var(--ink);
 }
-.desktop-frame .composer .ui-thinking-trigger {
-  gap: var(--space-1);
-  padding-inline: var(--space-2);
-  font-size: var(--ui-font);
-}
-.desktop-frame .composer .ui-thinking-trigger > svg {
-  display: none;
-}
-.desktop-frame .composer .ui-thinking-trigger::after {
-  content: '';
-  width: 5px;
-  height: 5px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  rotate: 45deg;
-  margin-inline-start: var(--space-1);
-  margin-block-start: -3px;
-}
 .desktop-frame .ui-thinking-menu .dropdown-search {
   display: none;
 }

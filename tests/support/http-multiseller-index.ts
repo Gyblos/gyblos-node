@@ -4,7 +4,10 @@ import { createServer } from 'node:http';
 
 import { HTTP_STATUS, LOCALHOST } from '@gyblos/config';
 import type { SolanaNetwork } from '@gyblos/config/network';
-import { createDiscoveryIndex } from '@gyblos/discovery-index/app';
+import {
+  createDiscoveryIndex,
+  type DiscoveryIndexOptions,
+} from '@gyblos/discovery-index/app';
 import { PUBLISH_MODES } from '@gyblos/discovery-index/constants';
 import { createMemoryStorage } from '@gyblos/discovery-index/storage';
 
@@ -13,15 +16,31 @@ import { HTTP_MULTI } from './http-multiseller-constants';
 export async function httpMultiIndex(
   network?: SolanaNetwork,
   now: () => number = Date.now,
+  extra: Pick<
+    DiscoveryIndexOptions,
+    'registrations' | 'registry' | 'claims' | 'gistFetch' | 'profiles'
+  > & { registeredMayPublish?: boolean } = {},
 ) {
   const nodeIds = new Set<string>();
-  const storage = createMemoryStorage();
+  const { registeredMayPublish, ...options } = extra;
+  const memory = createMemoryStorage();
+  const hidden = new Map<string, number>();
+  const storage: typeof memory = {
+    ...memory,
+    list: async (query) =>
+      (await memory.list(query)).filter(
+        ({ nodeId }) => performance.now() >= (hidden.get(nodeId) ?? 0),
+      ),
+  };
   const app = createDiscoveryIndex({
     storage,
     now,
     development: true,
-    publishers: { mode: PUBLISH_MODES.ALLOWLIST, nodeIds },
+    ...(!registeredMayPublish && {
+      publishers: { mode: PUBLISH_MODES.ALLOWLIST, nodeIds },
+    }),
     ...(network && { network }),
+    ...options,
   });
   let available = true;
   let reads = 0;
@@ -52,7 +71,9 @@ export async function httpMultiIndex(
           outgoing.writeHead(HTTP_STATUS.serviceUnavailable).end();
           return;
         }
-      } else writes++;
+      } else {
+        writes++;
+      }
       const result = await app.request(
         new Request(origin + incoming.url, {
           method: incoming.method,
@@ -78,6 +99,9 @@ export async function httpMultiIndex(
     origin,
     available: (value: boolean) => {
       available = value;
+    },
+    hide: (nodeId: string, ms: number) => {
+      hidden.set(nodeId, performance.now() + ms);
     },
     baseUrl: origin + '/v1',
     storage,

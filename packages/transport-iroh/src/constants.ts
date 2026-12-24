@@ -38,6 +38,7 @@ export const CONNECTION_FAMILIES = {
   CONTROL: 'control',
   DATA: 'data',
   RECEIPT: 'receipt',
+  STOP: 'stop',
 } as const;
 export type ConnectionFamily =
   (typeof CONNECTION_FAMILIES)[keyof typeof CONNECTION_FAMILIES];

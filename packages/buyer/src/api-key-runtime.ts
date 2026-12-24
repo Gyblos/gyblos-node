@@ -24,25 +24,25 @@ export async function withBuyerApiKeys(
       runtime.confirmKeyCharge,
       context.diagnostics,
       !!prepared.config.session?.renewalBudgetAtomic,
+      runtime.keyFollowUp,
     );
-    try {
-      await apiKeys.reconcileAbandoned();
-    } catch (error) {
-      await apiKeys.close();
-      throw error;
-    }
-    runtime.bindKeysBlocked?.(async () => (await apiKeys.snapshot()).blocked);
+    void apiKeys.reconcileAbandoned().catch(() => undefined);
+    runtime.bindKeysBlocked?.(
+      (seller) => apiKeys.blocked(seller),
+      () => apiKeys.reconcileAbandoned(),
+      () => apiKeys.reviewable().map((item) => item.sellerNodeId),
+    );
     return {
       ...runtime,
       apiKeys,
       inspectChannel: runtime.inspectChannel
-        ? async (choice, signal) => {
-            if ((await apiKeys.snapshot()).blocked)
+        ? async (choice, signal, picker) => {
+            if (await apiKeys.blocked(choice.nodeId))
               return {
                 blocker: BUYER_KEY_CODES.REVIEW,
                 channelRemainingAtomic: null,
               };
-            return runtime.inspectChannel!(choice, signal);
+            return runtime.inspectChannel!(choice, signal, picker);
           }
         : undefined,
       reconcilePool: runtime.confirmKeyCharge

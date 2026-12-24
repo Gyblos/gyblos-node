@@ -10,7 +10,10 @@ import { UPTO_WITHDRAW_STEPS } from 'x402-upto-metered';
 
 import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
 
-export const BUYER_OBSERVATION = { maxResponseBytes: 1024 * 1024 } as const;
+export const BUYER_OBSERVATION = {
+  maxResponseBytes: 1024 * 1024,
+  maxEvidenceReads: 32,
+} as const;
 export const BATCH_BUYER_CHECKPOINTS = {
   DECLINED_REQUEST: 'gyblos:request:declined',
   OPENING_SENT: 'gyblos:opening:sent',
@@ -19,29 +22,34 @@ export const BATCH_BUYER_CHECKPOINTS = {
   OPENING_VOUCHER: 'gyblos:opening:voucher',
   WITHDRAWAL: 'gyblos:withdrawal',
   WITHDRAWAL_INTENT: 'gyblos:withdrawal:intent',
+  CLOSE_SETTLED: 'gyblos:close:settled',
 } as const;
+export const OPENING_REFUSED_PREFIX = 'refused:';
 export const UPTO_BUYER_DISTINCT_PARTIES = 4;
 export const SESSION_NETWORKS = [
   SOLANA_DEVNET_CAIP2,
   SOLANA_TESTNET_CAIP2,
   SOLANA_MAINNET_CAIP2,
 ] as const;
+export const BUYER_TRANSACTION_READ = 'getTransaction' as const;
 export const BUYER_OBSERVATION_RPC_METHODS = [
   'getLatestBlockhash',
   'getSlot',
   'getGenesisHash',
   'getEpochInfo',
   'getSignaturesForAddress',
-  'getTransaction',
+  BUYER_TRANSACTION_READ,
   'getAccountInfo',
+  'getMultipleAccounts',
   'minimumLedgerSlot',
   'getFirstAvailableBlock',
   'isBlockhashValid',
 ] as const;
+export const BUYER_SEND_TRANSACTION = 'sendTransaction' as const;
 export const BUYER_RECOVERY_RPC_METHODS = [
   ...BUYER_OBSERVATION_RPC_METHODS,
   'getBlockTime',
-  'sendTransaction',
+  BUYER_SEND_TRANSACTION,
   'getSignatureStatuses',
 ] as const;
 
@@ -162,6 +170,7 @@ export const BATCH_POOL_DIAGNOSTICS = {
 export const OPENING_RELEASE_FAILED = Symbol.for(
   'gyblos.batch.openingReleaseFailed',
 );
+export const SELLER_CHAIN_STALE = Symbol.for('gyblos.batch.sellerChainStale');
 export const COMPUTE_BUDGET_INSTRUCTIONS = {
   setComputeUnitLimit: 2,
   setComputeUnitPrice: 3,

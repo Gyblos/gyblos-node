@@ -195,6 +195,12 @@ contextBridge.exposeInMainWorld('desktopX402', {
     return () =>
       ipcRenderer.removeListener(DESKTOP_X402.PROGRESS_CHANNEL, receive);
   },
+  onPayer: (listener: () => void) => {
+    const receive = () => listener();
+    ipcRenderer.on(DESKTOP_X402.PAYER_CHANNEL, receive);
+    return () =>
+      ipcRenderer.removeListener(DESKTOP_X402.PAYER_CHANNEL, receive);
+  },
 });
 
 contextBridge.exposeInMainWorld('desktopCatalog', {
@@ -234,6 +240,25 @@ contextBridge.exposeInMainWorld('desktopProbe', {
   run: async () => parseProbeResult(await ipcRenderer.invoke(DESKTOP.CHANNEL)),
 });
 contextBridge.exposeInMainWorld('desktopWallet', {
+  presence: async () => {
+    const value: unknown = await ipcRenderer.invoke(
+      WALLET_SETTINGS.PRESENCE_CHANNEL,
+    );
+    return typeof value === 'boolean' ? value : null;
+  },
+  unlock: async () =>
+    parseWalletCollection(
+      await ipcRenderer.invoke(WALLET_SETTINGS.UNLOCK_CHANNEL),
+    ),
+  chooseRecovery: async () => {
+    const value: unknown = await ipcRenderer.invoke(
+      WALLET_SETTINGS.CHOOSE_CHANNEL,
+    );
+    return typeof value === 'string' || value === null ? value : false;
+  },
+  discardRecovery: async () => {
+    await ipcRenderer.invoke(WALLET_SETTINGS.DISCARD_CHANNEL);
+  },
   activate: async () =>
     parseWalletCollection(
       await ipcRenderer.invoke(WALLET_SETTINGS.ACTIVATE_CHANNEL),
@@ -290,6 +315,9 @@ contextBridge.exposeInMainWorld('desktopInstall', {
 });
 
 contextBridge.exposeInMainWorld('desktopLogin', {
+  copyCode: async () => (await ipcRenderer.invoke(DESKTOP_LOGIN.COPY)) === true,
+  openGitHub: async () =>
+    (await ipcRenderer.invoke(DESKTOP_LOGIN.OPEN)) === true,
   read: async () =>
     parseLoginState(await ipcRenderer.invoke(DESKTOP_LOGIN.READ)),
   send: (action: LoginAction) => ipcRenderer.send(DESKTOP_LOGIN.ACTION, action),

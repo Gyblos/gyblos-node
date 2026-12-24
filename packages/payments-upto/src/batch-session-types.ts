@@ -31,20 +31,35 @@ import type { SessionBlockIntent } from '@gyblos/protocol/session-blocks';
 import type { BatchStoredSession } from './batch-session-state';
 import type { BATCH_BLOCK_STATE, BATCH_RENEWAL_STATE } from './constants';
 
+export type OpeningHints = Map<
+  string,
+  { readonly signature: string; readonly rpc?: symbol }
+>;
+
+export interface UnconfirmedDeposit {
+  channelId: string;
+  depositAtomic: string;
+  openSlot: string;
+}
 export interface BatchBuyerBackend {
   availableBalance?(
     terms: PaymentSessionTerms,
     signal: AbortSignal,
+    unconfirmed?: readonly UnconfirmedDeposit[],
   ): Promise<string | null>;
   inspect(): Promise<BatchStoredSession | undefined>;
   create(terms: PaymentSessionTerms): Promise<SessionBuyer>;
-  observe(channelId: string): Promise<SessionSettlement | undefined>;
+  observe(
+    channelId: string,
+    signal?: AbortSignal,
+  ): Promise<SessionSettlement | undefined>;
   renew?(
     expectedChannelId: string,
     terms: PaymentSessionTerms,
     switchSeller?: boolean,
     retire?: boolean,
     pooled?: boolean,
+    hints?: OpeningHints,
   ): Promise<void>;
   admitRenewal?(terms: PaymentSessionTerms, retire: boolean): Promise<void>;
 }
@@ -55,6 +70,7 @@ export interface BatchSellerBackend {
     expectedChannelId: string,
     terms: PaymentSessionTerms,
     payload: string,
+    hints?: OpeningHints,
   ): Promise<void>;
 }
 
@@ -153,10 +169,13 @@ export interface BatchSellerOptions extends BatchCommonOptions {
     opening: BatchDepositPayload,
     terms: Readonly<PaymentSessionTerms>,
   ) => Promise<boolean>;
-  closing: (channelId: string) => Promise<boolean>;
+  chainStatus: (
+    channelId: string,
+  ) => Promise<{ status: number; slot: bigint } | undefined>;
   // Created for an opening: a released session takes its slot back now, before the opening is stored.
   reclaimReleasedSlot?: boolean;
-  openingFunds?: () => Promise<void>;
+  verifiedOpening?: BatchDepositPayload;
+  openingFunds?: (ended: Promise<unknown>) => Promise<void>;
   idleMs?: number;
   unusedIdleMs?: number;
   minSettlementAtomic?: string;
@@ -167,8 +186,12 @@ export interface BatchSellerOptions extends BatchCommonOptions {
 
 export interface BatchSellerContext {
   blockExecutions: Set<string>;
+  wholeExecutions: Set<string>;
   options: BatchSellerOptions;
   store: import('./batch-session-store').BatchStore;
   requirements: PaymentRequirements;
   facilitator: BatchFacilitator;
+  chainReadAt: number;
+  chainSlot?: bigint;
+  verifiedOpening?: BatchDepositPayload;
 }

@@ -8,11 +8,19 @@ import {
   keyObject,
   parseBuyerApiKeySummary,
   parseBuyerKeyScope,
+  type BuyerApiKeysSnapshot,
   type BuyerApiKeySummary,
   type BuyerKeyCharge,
   type BuyerKeyScope,
 } from '@gyblos/protocol/buyer-api-keys';
 
+import { bounded } from './operation';
+
+export interface BuyerApiKeyFiles {
+  read(): Promise<string | undefined>;
+  write(text: string): Promise<void>;
+  close?(): Promise<void>;
+}
 export interface BuyerKeyRecord extends BuyerApiKeySummary {
   digest: string;
 }
@@ -24,6 +32,14 @@ export interface BuyerKeyReservation {
   requestDigest: string;
   sellerNodeId: string;
   executionDigest?: string;
+}
+export interface FollowedKeys {
+  reviewable(): readonly Readonly<BuyerKeyReservation>[];
+  reconcileAbandoned(manual: boolean): Promise<void>;
+}
+export interface KeyFollowUp {
+  schedule(keys: FollowedKeys): void;
+  stop(): void;
 }
 export interface BuyerKeyState {
   version: typeof BUYER_API_KEYS.VERSION;
@@ -210,5 +226,57 @@ export function parseCompletedKey(
       ),
     }),
     digest: secretDigest,
+  };
+}
+
+export function unusedKey(
+  id: string,
+  name: string,
+  limitAtomic: string,
+  hint: string,
+) {
+  return parseBuyerApiKeySummary({
+    id,
+    name,
+    limitAtomic,
+    spentAtomic: '0',
+    settledAtomic: '0',
+    approvedAtomic: '0',
+    reservedAtomic: '0',
+    revoked: false,
+    hint,
+  });
+}
+
+export type BuyerApiKeyQuote = Omit<BuyerKeyReservation, 'id' | 'keyId'>;
+export type ConfirmKeyCharge = (
+  reservation: BuyerApiKeyQuote,
+  scope: BuyerKeyScope,
+  signal: AbortSignal,
+  earlierRun?: boolean,
+) => Promise<string | undefined>;
+export function provenKeyCharge(
+  prove: ConfirmKeyCharge,
+  item: BuyerKeyReservation,
+  scope: BuyerKeyScope,
+  deadline: AbortSignal,
+  earlierRun: boolean,
+) {
+  if (item.maxAtomic === '0') return Promise.resolve(item.maxAtomic);
+  return bounded(prove(item, scope, deadline, earlierRun), deadline).catch(
+    () => undefined,
+  );
+}
+export function keysSnapshot(
+  state: BuyerKeyState,
+  inReview: boolean,
+  stopped: boolean,
+): BuyerApiKeysSnapshot {
+  return {
+    version: BUYER_API_KEYS.VERSION,
+    scope: structuredClone(state.scope),
+    keys: state.keys.map(({ digest: _digest, ...key }) => structuredClone(key)),
+    blocked: stopped || inReview,
+    ...(stopped && { stopped }),
   };
 }

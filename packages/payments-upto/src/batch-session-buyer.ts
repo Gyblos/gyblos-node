@@ -22,17 +22,24 @@ import {
   recoverBuyerBlock,
 } from './batch-block-buyer';
 import { buildBuyerOpening } from './batch-opening-build';
-import { batchOpeningAbsent } from './batch-opening-proof';
+import {
+  batchOpeningAbsent,
+  refusedOpeningMark,
+  unsentOpenings,
+} from './batch-opening-proof';
 import { batchOpeningSigner } from './batch-opening-signer';
 import { atomic, billFor, termsFor } from './batch-session-checks';
 import {
   active,
   initialRecord,
+  recordClosing,
+  recordLandedOpening,
   reserve,
   snapshot,
 } from './batch-session-common';
 import { openBatchStore, serial, type BatchStore } from './batch-session-store';
 import type { BatchBuyerOptions } from './batch-session-types';
+import { acceptClosedSettlement } from './channel-reconcile-settlement';
 import {
   BATCH_BLOCK_STATE,
   BATCH_BUYER_CHECKPOINTS,
@@ -93,25 +100,16 @@ export async function createBatchBuyer(
         if (current.settlement) return current.settlement;
         const observed = await observe(current.channelId);
         if (!observed) return undefined;
-        if (
-          observed.channelId !== current.channelId ||
-          BigInt(atomic(observed.chargedAtomic)) >
-            BigInt(current.cumulativeAtomic) ||
-          BigInt(atomic(observed.refundedAtomic)) +
-            BigInt(observed.chargedAtomic) !==
-            BigInt(options.terms.depositAtomic) ||
-          !observed.transaction
-        )
-          sessionFail(SESSION_CODES.UNVERIFIED);
-        await store.update((state) => {
-          state.settlement = observed;
-          state.state = SESSION_STATES.CLOSED;
-        });
-        return observed;
+        return acceptClosedSettlement(store, observed, false);
       }),
+    closing: () => exclusive(() => recordClosing(store)),
     recoverApproval: () => exclusive(() => recoverApproval(options, store)),
     snapshot: () => snapshot(store),
-    dispose: () => exclusive(store.dispose),
+    dispose: () =>
+      exclusive(async () => {
+        unsentOpenings.delete(store.read().channelId);
+        await store.dispose();
+      }),
   };
 }
 
@@ -123,9 +121,16 @@ function openingRecovery(
   const status = options.openingStatus;
   if (!status) return undefined;
   return {
-    pending: () => !!store.read().pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT],
+    pending: () => {
+      const { channelId, pending } = store.read();
+      return (
+        !unsentOpenings.has(channelId) &&
+        !!pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT]
+      );
+    },
     claim: () =>
       exclusive(async () => {
+        if (unsentOpenings.delete(store.read().channelId)) return true;
         if (store.read().pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT])
           return false;
         await store.update((record) => {
@@ -134,6 +139,14 @@ function openingRecovery(
         });
         return true;
       }),
+    refused: () =>
+      exclusive(() =>
+        store.update((record) => {
+          record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] =
+            refusedOpeningMark(record.channelId);
+        }),
+      ),
+    landed: () => exclusive(() => recordLandedOpening(store)),
     status: (signal: AbortSignal) => exclusive(() => status(store, signal)),
   };
 }
@@ -179,6 +192,7 @@ export async function openBuyer(
     prepared,
     batchOpeningSigner(options.payer, store, beforeSign, recovering),
   );
+  const marked = !recovering && options.openingStatus !== undefined;
   await store.update((state) => {
     if (blocks && Object.keys(state.requests).length !== 0)
       sessionFail(SESSION_CODES.BINDING);
@@ -193,7 +207,10 @@ export async function openBuyer(
     }
     delete state.pending[BATCH_BUYER_CHECKPOINTS.OPENING_TRANSACTION];
     delete state.pending[BATCH_BUYER_CHECKPOINTS.OPENING_VOUCHER];
+    if (marked)
+      state.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] = built.channelId;
   });
+  if (marked) unsentOpenings.add(built.channelId);
   return JSON.stringify(built.payload);
 }
 
@@ -322,6 +339,7 @@ async function releaseAbandoned(
   if (
     !(await confirm({
       channelId: state.channelId,
+      requestId: abandoned.requestId,
       cumulativeAtomic: state.cumulativeAtomic,
     }))
   )

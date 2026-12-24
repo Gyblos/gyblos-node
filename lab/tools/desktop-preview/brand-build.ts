@@ -6,98 +6,30 @@ import { fileURLToPath } from 'node:url';
 
 import type { InlineConfig, Plugin } from 'vite';
 
-import { replaceBetween, replaceEach, replaceOnce } from './brand-replace';
+import { previewAnswer } from './answer-build';
+import { replaceEach, replaceOnce } from './brand-replace';
 import { thinkingPatch } from './brand-thinking';
 import brand from './brand.json' with { type: 'json' };
-import {
-  PREVIEW_CONTINUED_TURN,
-  PREVIEW_NETWORK_EVENT,
-  PREVIEW_PRIVATE_KEY,
-  PREVIEW_RECOVERY,
-} from './constants';
+import { categorize, categorizedConstants } from './categories-build';
+import { PREVIEW_NETWORK_EVENT, PREVIEW_RECOVERY } from './constants';
 import * as funds from './funds-build';
+import * as journey from './journey-build';
 import * as layout from './layout-build';
+import { modal } from './modal-build';
 import { previewModels } from './models-build';
 
 export { brand };
-const COPY_FIELD_PREVIEW = `export function CopyField({
-  id,
-  label,
-  value,
-  secret = false,
-  actionLabel,
-  disabled,
-  onCopy,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  secret?: boolean;
-  actionLabel: string;
-  disabled?: boolean;
-  onCopy: () => boolean | Promise<boolean>;
-}) {
-  return (
-    <div className="ui-field">
-      <label htmlFor={id}>{label}</label>
-      <div className="ui-copy-field">
-        <FormInput
-          id={id}
-          readOnly
-          type={secret ? 'password' : 'text'}
-          value={value}
-        />
-        <PreviewCopyButton label={actionLabel} disabled={disabled} onCopy={onCopy} />
-      </div>
-    </div>
-  );
-}
-
-`;
-const BUYER_FUNDING_ADDRESS_PREVIEW = `export function BuyerFundingAddress({ funding }: { funding: BuyerFunding }) {
-  const addressId = useId();
-  return (
-    <CopyField
-      id={addressId}
-      label="Buyer wallet address"
-      value={funding.payer}
-      actionLabel="Copy address"
-      onCopy={async () =>
-        (await window.desktopFunding?.copyAddress(funding.payer).catch(() => false)) === true
-      }
-    />
-  );
-}
-
-`;
-const ADDRESS_FIELD_PREVIEW = `export function AddressField({ address }: { address: string }) {
-  const id = useId();
-  return (
-    <CopyField
-      id={id}
-      label="Wallet address"
-      value={address}
-      actionLabel="Copy wallet address"
-      onCopy={async () =>
-        (await window.desktopWallet?.copyAddress(address).catch(() => false)) === true
-      }
-    />
-  );
-}
-`;
 const moduleId = (value: string) => value.replaceAll('\\', '/');
 export function transformBrand(source: string, id: string, desktop: string) {
+  const categorized = categorize(source, id, desktop);
+  return brandSource(categorized ?? source, id, desktop) ?? categorized;
+}
+
+function brandSource(source: string, id: string, desktop: string) {
   source = source.replaceAll('\r\n', '\n');
   const target = moduleId(id);
   const base = moduleId(desktop).replace(/\/$/, '');
-  if (target === `${base}/src/renderer.tsx`)
-    return replaceEach(source, [
-      ['<BuyerWelcome>', '<>'],
-      ['</BuyerWelcome>', '</>'],
-    ]);
   for (const component of [
-    'DataTable',
-    'CopyButton',
     'ActivitySessions',
     'Activity',
     'X402Payments',
@@ -116,6 +48,14 @@ export function transformBrand(source: string, id: string, desktop: string) {
         'utf8',
       );
   }
+  if (target === `${base}/src/ui/Icons.tsx`)
+    return (
+      source +
+      readFileSync(
+        new URL('./views/MockupIcons.tsx.preview', import.meta.url),
+        'utf8',
+      )
+    );
   if (target === `${base}/src/ui/NetworkCatalog.tsx`) {
     const start = source.indexOf('export function NetworkCatalogPanel(');
     if (start < 0) throw new Error('Missing network catalog view hook');
@@ -127,22 +67,16 @@ export function transformBrand(source: string, id: string, desktop: string) {
       )
     );
   }
-  if (target === `${base}/src/ui/Form.tsx`)
-    return (
-      "import { PreviewCopyButton } from './PreviewKit';\n" +
-      replaceBetween(
-        source,
-        'export function CopyField({',
-        'export function InfoTip(',
-        COPY_FIELD_PREVIEW,
-      )
-    );
-  if (target === `${base}/src/ui/PrivateKey.tsx`)
+  if (target === `${base}/src/ui/ComposerFunding.tsx`)
     return replaceOnce(
       source,
-      '  const [open, setOpen] = useState(false);\n  const ready',
-      `  const [open, setOpen] = useState(() => new URLSearchParams(location.search).has('${PREVIEW_PRIVATE_KEY.QUERY}'));\n  const ready`,
+      '    matchingBudget &&\n    !error &&',
+      '    matchingBudget &&\n    window.previewAccountBudget.current().limited &&\n    !error &&',
     );
+  if (target === `${base}/src/ui/PrivateKey.tsx`)
+    return replaceEach(source, layout.PRIVATE_KEY_REWRITES);
+  if (target === `${base}/src/ui/constants.ts`)
+    return categorizedConstants(source);
   if (target === `${base}/src/ui/Models.tsx`) return previewModels(source);
   if (target === `${base}/src/desktop-app.tsx`) {
     const footer = source.replace(
@@ -151,11 +85,59 @@ export function transformBrand(source: string, id: string, desktop: string) {
     );
     const statusBar = replaceEach(footer, [
       [
+        '      category: listing.category,',
+        '      categories: listing.categories,',
+      ],
+      ['import { UsdcApiKeys }', 'import { UsdcApiKeys, useAgentGuide }'],
+      [
         "import { PageBody } from './ui/PageBody';\n",
-        "import { PageBody } from './ui/PageBody';\nimport { PreviewChatDetails, PreviewStatusBar } from './ui/PreviewKit';\n",
+        "import { PageBody } from './ui/PageBody';\nimport { PREVIEW_MODELS, PreviewChatDetails, PreviewJourney, PreviewModelName, PreviewStatusBar, PreviewWelcome, previewJourneyPage, usePreviewFunds } from './ui/PreviewKit';\n",
+      ],
+      ...journey.APP_JOURNEY_REWRITES,
+    ]);
+    const funded = replaceEach(statusBar, [
+      ...funds.APP_FUNDS_REWRITES,
+      [
+        '  const [chatBusy, setChatBusy]',
+        '  const agentGuide = useAgentGuide();\n  const [chatBusy, setChatBusy]',
+      ],
+      ['        {quickActionsOpen && (', '        {false && ('],
+      [
+        '<BuyerSidebar',
+        `<BuyerSidebar
+        commandsOpen={quickActionsOpen}
+        setCommandsOpen={setQuickActionsOpen}
+        onModel={(id) => {
+          const next = chatModels.find(item => item.id === id);
+          if (next) {
+            navigate(UI_VIEW.CHAT);
+            choose(next);
+          }
+        }}`,
+      ],
+      [
+        '<UsdcApiKeys',
+        '<UsdcApiKeys guide={agentGuide} refreshSession={x402.refresh}',
+      ],
+      [
+        '  if (marker === undefined) return null;',
+        `  const [destination, setDestination] = useState<View>();
+  const entry = new URLSearchParams(location.search);
+  if (marker === undefined) return null;
+  if (onboarding && !marker && !destination && entry.get('onboarding') === 'new' && !entry.has('access'))
+    return <PreviewWelcome light={light} style={frameStyle} start={setDestination} />;`,
+      ],
+      [
+        'onFinish={finishOnboarding}',
+        `onFinish={(result) => {
+          finishOnboarding(result);
+          if (destination) {
+            navigate(destination);
+            setDestination(undefined);
+          }
+        }}`,
       ],
     ]);
-    const funded = replaceEach(statusBar, [...funds.APP_FUNDS_REWRITES]);
     return replaceEach(funded, [
       [
         '  const navigation = MAIN_NAV;\n',
@@ -183,7 +165,7 @@ export function transformBrand(source: string, id: string, desktop: string) {
     const start = source.indexOf('export function BuyerSidebar(');
     if (start < 0) throw new Error('Missing sidebar review hook');
     return (
-      "import { PREVIEW_SHORTCUT, PreviewConversationPanel, previewCompact, previewShortcut } from './PreviewKit';\nimport type { ReactNode } from 'react';\n" +
+      "import type { ReactNode } from 'react';\n" +
       source.slice(0, start) +
       readFileSync(
         new URL('./views/BuyerSidebar.tsx.preview', import.meta.url),
@@ -205,51 +187,21 @@ export function transformBrand(source: string, id: string, desktop: string) {
       ),
       layout.TITLEBAR_REWRITES,
     );
-  if (target === `${base}/src/x402-model.ts`)
-    return replaceEach(source, [
-      ["'USDC · devnet'", "'USDC'"],
-      ["'USDC · mainnet'", "'USDC'"],
-      [
-        'Only Solana devnet and mainnet USDC are supported',
-        'Unsupported payment network',
-      ],
-      [
-        "String(BigInt(atomic) % scale).padStart(DESKTOP_X402.ATOMIC_DECIMALS, '0')\n  );",
-        "String(BigInt(atomic) % scale).padStart(DESKTOP_X402.ATOMIC_DECIMALS, '0')\n  ).replace(/0+$/, '').replace(/\\.$/, '');",
-      ],
-    ]);
   if (target === `${base}/src/ui/DesktopNetworkState.tsx`)
     return replaceOnce(
       source,
       'void store.load();',
       `void store.load();\n    const reload = () => void store.load();\n    window.addEventListener('${PREVIEW_NETWORK_EVENT}', reload);\n    return () => window.removeEventListener('${PREVIEW_NETWORK_EVENT}', reload);`,
     );
-  if (target === `${base}/src/network-view.ts`)
-    return replaceOnce(source, "'Free · Gyblos network'", "''");
   if (target === `${base}/src/ui/SellerRecovery.tsx`)
     return replaceOnce(
       source,
       'useState<string | null>(null)',
       `useState<string | null>(new URLSearchParams(location.search).get('review') === '${PREVIEW_RECOVERY.QUERY}' ? '${PREVIEW_RECOVERY.CHANNEL}' : null)`,
     );
-  if (target === `${base}/src/ui/BuyerFunding.tsx`)
-    return replaceBetween(
-      source.replaceAll(
-        'Could not open the devnet faucet.',
-        'Could not open the testnet faucet.',
-      ),
-      'export function BuyerFundingAddress(',
-      'export function UnlockBeforeFunding(',
-      BUYER_FUNDING_ADDRESS_PREVIEW,
-    );
-  if (target === `${base}/src/ui/WalletOnboardingSteps.tsx`) {
-    const at = source.indexOf('export function AddressField(');
-    if (at < 0 || source.indexOf('\nexport function', at + 1) >= 0)
-      throw new Error(
-        'Desktop brand review hook changed; update the preview explicitly.',
-      );
-    return source.slice(0, at) + ADDRESS_FIELD_PREVIEW;
-  }
+  for (const [name, rewrites] of funds.CHAT_FILE_REWRITES)
+    if (target === `${base}/src/ui/${name}`)
+      return replaceEach(source, rewrites);
   if (target === `${base}/src/ui/Chat.tsx`)
     return replaceEach(source, [
       [
@@ -258,40 +210,9 @@ export function transformBrand(source: string, id: string, desktop: string) {
       ],
       ...funds.CHAT_FUNDS_REWRITES,
     ]);
-  if (target === `${base}/src/ui/ChatAnswer.tsx`)
-    return (
-      "import { PreviewContinuedNote, PreviewThinking, previewThinkingLive } from './PreviewKit';\n" +
-      replaceEach(source, [
-        [
-          '      {responseDetailsAvailable(message) && (',
-          '      {responseDetailsAvailable(message) && ((!window.previewShortWallet && !window.previewExhausted) || !message.failureReason) && (',
-        ],
-        [
-          '      {props.recovery}',
-          '      {message.id === ' +
-            JSON.stringify(PREVIEW_CONTINUED_TURN.ANSWER_ID) +
-            ' && <PreviewContinuedNote />}\n      {props.recovery}',
-        ],
-        [
-          '      {message.text ? (\n',
-          '      <PreviewThinking messageId={message.id} />\n      {message.text ? (\n',
-        ],
-        [
-          '          hasText={!!message.text}\n',
-          '          hasText={!!message.text || previewThinkingLive(message.id)}\n',
-        ],
-      ])
-    );
+  if (target === `${base}/src/ui/ChatAnswer.tsx`) return previewAnswer(source);
   const thinking = thinkingPatch(target, base, source);
   if (thinking !== null) return thinking;
-  if (target === `${base}/src/theme.ts`) {
-    for (const [name, value] of Object.entries(brand.themeTokens)) {
-      const pattern = new RegExp(`  ${name}: '[^']+',`);
-      if (!pattern.test(source)) throw new Error('Missing desktop brand token');
-      source = source.replace(pattern, `  ${name}: '${value}',`);
-    }
-    return source;
-  }
 }
 // Browser-only modules that the preview kit imports beside the desktop sources.
 const PREVIEW_KIT_HELPERS = ['status-tone', 'market', 'thinking'] as const;
@@ -321,6 +242,11 @@ export function reviewBrand(desktop: string): Plugin {
       const helper = PREVIEW_KIT_HELPERS.find((name) => source === `./${name}`);
       if (helper && from === kit)
         return fileURLToPath(new URL(`./${helper}.ts`, import.meta.url));
+      if (
+        source === './catalog-state' &&
+        from.startsWith(`${moduleId(desktop)}/src/ui/`)
+      )
+        return fileURLToPath(new URL('./catalog-state.ts', import.meta.url));
       return null;
     },
     load(id) {
@@ -334,7 +260,7 @@ export function reviewBrand(desktop: string): Plugin {
       );
     },
     transform(source, id) {
-      return transformBrand(source, id, desktop);
+      return transformBrand(source, id, desktop) ?? modal(source, id, desktop);
     },
   };
 }

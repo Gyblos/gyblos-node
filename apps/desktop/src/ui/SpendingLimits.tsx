@@ -1,4 +1,3 @@
-import { Gauge, Key } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
@@ -11,7 +10,9 @@ import { x402BudgetInput } from '../x402-model';
 import { ActionButton } from './ActionButton';
 import { AmountField } from './AmountField';
 import { ChannelContinuation } from './ChannelContinuation';
+import { Gauge, Key } from './Icons';
 import { Modal } from './Modal';
+import { chatSpentAtomic } from './spent-detail';
 import { TONE, type Tone } from './status-tone';
 import { Button } from './UI';
 import { useUsdcApiKeys } from './useUsdcApiKeys';
@@ -194,7 +195,7 @@ export function SpendingLimits({
     policyId?: string;
     amount: string;
   } | null>(null);
-  const { chat, policy, summary, sameChat, total, segments, keySpent, keys } =
+  const { chat, policy, summary, total, segments, keySpent, keys } =
     spendingBySource(buyer.state, state);
   return (
     <>
@@ -218,7 +219,7 @@ export function SpendingLimits({
           </div>
           <SpendingBar segments={segments} total={total} />
         </section>
-        <SpendingBreakdown {...{ chat, keySpent, sameChat, summary }} />
+        <SpendingBreakdown {...{ chat, keySpent, summary }} />
       </div>
       <LimitControl
         key={policy?.policyId}
@@ -245,15 +246,8 @@ export function spendingBySource(
   buyerState: X402View['state'],
   state: ReturnType<typeof useUsdcApiKeys>['state'],
 ) {
-  const { policy, summary, error } = buyerState;
-  const sameChat =
-    !!policy &&
-    usdcMint(policy.mint) &&
-    !error &&
-    summary.available &&
-    !summary.blocked &&
-    (!summary.policy || summary.policy.policyId === policy.policyId);
-  const chat = sameChat ? BigInt(summary.spentAtomic) : null;
+  const { policy, summary } = buyerState;
+  const chat = chatSpentAtomic(buyerState, performance.timeOrigin);
   const snapshot = state.snapshot;
   const keys =
     policy &&
@@ -302,7 +296,7 @@ export function spendingBySource(
       amount: revoked,
       tone: TONE.NEUTRAL,
     });
-  return { chat, policy, summary, sameChat, total, segments, keySpent, keys };
+  return { chat, policy, summary, total, segments, keySpent, keys };
 }
 
 function parseLimit(policy: BuyerApiPolicy | null, value: string) {
@@ -316,31 +310,27 @@ function parseLimit(policy: BuyerApiPolicy | null, value: string) {
 function SpendingBreakdown({
   chat,
   keySpent,
-  sameChat,
   summary,
-}: Pick<
-  ReturnType<typeof spendingBySource>,
-  'chat' | 'keySpent' | 'sameChat' | 'summary'
->) {
+}: Pick<ReturnType<typeof spendingBySource>, 'chat' | 'keySpent' | 'summary'>) {
   return (
     <section className="preview-panel" aria-label="Spending breakdown">
       <h3>Spending</h3>
       <div className="preview-panel-row">
-        <span>Chat · current session</span>
+        <span>Chat, current session</span>
         <strong>{money(chat)}</strong>
       </div>
       <div className="preview-panel-row">
-        <span>API keys · lifetime</span>
+        <span>API keys, lifetime</span>
         <strong>{money(keySpent)}</strong>
       </div>
       <div className="preview-panel-row">
-        <span>Remaining · chat</span>
+        <span>Remaining in chat</span>
         <strong>
-          {sameChat && summary.active && chat !== null
-            ? money(BigInt(summary.limitAtomic) - chat)
-            : sameChat
-              ? 'No active limit'
-              : 'Unavailable'}
+          {chat === null
+            ? 'Unavailable'
+            : summary.active
+              ? money(BigInt(summary.limitAtomic) - chat)
+              : 'No active limit'}
         </strong>
       </div>
     </section>

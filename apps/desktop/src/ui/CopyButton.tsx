@@ -1,52 +1,106 @@
 // Provides compact, explicit copy feedback without reading clipboard contents.
-import { Check, Copy } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 
 import {
   COPY_RESULT,
   writeClipboardText,
   type ClipboardWriter,
-  type CopyResult,
 } from './clipboard';
-import {
-  COPY_VARIANT,
-  TEXT_COPY_FEEDBACK_MS,
-  type CopyVariant,
-} from './constants';
+import { TEXT_COPY_FEEDBACK_MS } from './constants';
+import { Check, Copy, Warning } from './Icons';
 import { TONE } from './status-tone';
 import { Tag } from './Tag';
 import { Button, IconButton } from './UI';
 
-function TextCopyAction({
+export function CopyIcon({
   label,
-  copying,
-  result,
+  copied,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  copied: boolean | null;
+  disabled?: boolean;
+  onClick(): void;
+}) {
+  const feedback = copied === null ? '' : copied ? 'Copied' : 'Could not copy';
+  return (
+    <IconButton
+      label={label}
+      title={feedback || label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {copied === null ? (
+        <Copy size={16} />
+      ) : copied ? (
+        <Check size={16} weight="bold" color="var(--pk-success)" />
+      ) : (
+        <Warning size={16} color="var(--pk-danger)" />
+      )}
+      <span className="sr-only" role="status">
+        {feedback}
+      </span>
+    </IconButton>
+  );
+}
+
+export function CopyAction({
+  label,
+  disabled = false,
+  iconOnly = false,
   onCopy,
 }: {
   label: string;
-  copying: boolean;
-  result: CopyResult | null;
-  onCopy(): void;
+  iconOnly?: boolean;
+  disabled?: boolean;
+  onCopy: () => Promise<boolean>;
 }) {
-  const copied = result === COPY_RESULT.COPIED;
-  const failed = result === COPY_RESULT.UNAVAILABLE;
+  const [copying, setCopying] = useState(false);
+  const [copied, setCopied] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (copied === null) return;
+    const timer = window.setTimeout(
+      () => setCopied(null),
+      TEXT_COPY_FEEDBACK_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  async function copy() {
+    setCopying(true);
+    setCopied(null);
+    setCopied(await onCopy().catch(() => false));
+    setCopying(false);
+  }
+  if (iconOnly)
+    return (
+      <CopyIcon
+        label={label}
+        copied={copied}
+        disabled={disabled || copying}
+        onClick={() => void copy()}
+      />
+    );
   return (
     <span className="ui-copy-action">
-      <Button aria-label={label} disabled={copying} onClick={onCopy}>
+      <Button
+        aria-label={label}
+        disabled={disabled || copying}
+        onClick={() => void copy()}
+      >
         <Copy size={14} aria-hidden="true" />
         Copy
       </Button>
-      {copied && (
+      {copied !== null && (
         <span className="ui-copy-feedback" role="status">
-          <Tag tone={TONE.SUCCESS}>
-            <Check size={12} aria-hidden="true" />
-            Copied
-          </Tag>
-        </span>
-      )}
-      {failed && (
-        <span className="ui-copy-feedback" role="status">
-          <Tag tone={TONE.DANGER}>Could not copy</Tag>
+          {copied ? (
+            <Tag tone={TONE.SUCCESS}>
+              <Check size={12} aria-hidden="true" />
+              Copied
+            </Tag>
+          ) : (
+            <Tag tone={TONE.DANGER}>Could not copy</Tag>
+          )}
         </span>
       )}
     </span>
@@ -57,65 +111,20 @@ export function CopyButton({
   value,
   label,
   writeText,
-  variant = COPY_VARIANT.ICON,
 }: {
   value: string;
   label: string;
   writeText?: ClipboardWriter['writeText'];
-  variant?: CopyVariant;
 }) {
-  const [copying, setCopying] = useState(false);
-  const [result, setResult] = useState<CopyResult | null>(null);
-  useEffect(() => {
-    if (variant !== COPY_VARIANT.TEXT || result === null) return;
-    const timer = window.setTimeout(
-      () => setResult(null),
-      TEXT_COPY_FEEDBACK_MS,
-    );
-    return () => window.clearTimeout(timer);
-  }, [result, variant]);
-  async function copy() {
-    if (copying) return;
-    setCopying(true);
-    setResult(null);
-    const outcome = await writeClipboardText(
-      value,
-      writeText ? { writeText } : navigator.clipboard,
-    );
-    setResult(outcome);
-    setCopying(false);
-  }
-  const copied = result === COPY_RESULT.COPIED;
-  const failed = result === COPY_RESULT.UNAVAILABLE;
-  if (variant === COPY_VARIANT.TEXT)
-    return (
-      <TextCopyAction
-        label={label}
-        copying={copying}
-        result={result}
-        onCopy={() => void copy()}
-      />
-    );
   return (
-    <span className="ui-copy-action">
-      <IconButton
-        label={label}
-        title={copied ? 'Copied' : label}
-        disabled={copying}
-        onClick={() => void copy()}
-      >
-        {copied ? <Check size={16} /> : <Copy size={16} />}
-      </IconButton>
-      <span
-        role="status"
-        className={failed ? 'ui-copy-error' : 'visually-hidden'}
-      >
-        {copied
-          ? 'Copied'
-          : failed
-            ? 'Could not copy. Select the text and copy it.'
-            : ''}
-      </span>
-    </span>
+    <CopyAction
+      label={label}
+      onCopy={async () =>
+        (await writeClipboardText(
+          value,
+          writeText ? { writeText } : navigator.clipboard,
+        )) === COPY_RESULT.COPIED
+      }
+    />
   );
 }

@@ -20,6 +20,9 @@ import type {
   SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
+import { CHANNEL_CLOSING, CHANNEL_OPEN, channelReads } from './channel-status';
+import { observedSettlement } from './settlement-observation';
+
 export async function sessionRig(nodes?: {
   buyerNodeId?: string;
   sellerNodeId?: string;
@@ -29,7 +32,7 @@ export async function sessionRig(nodes?: {
   payer?: Awaited<ReturnType<typeof generateKeyPairSigner>>;
   mint?: string;
   network?: string;
-  openingFunds?: () => Promise<void>;
+  openingFunds?: (ended: Promise<unknown>) => Promise<void>;
   productionIdleWindows?: boolean;
   lifetimeMs?: number;
 }) {
@@ -70,9 +73,24 @@ export async function sessionRig(nodes?: {
   };
   const calls: string[] = [];
   let confirmed = true;
-  let closing = false;
+  let chainStatus: number | undefined = CHANNEL_OPEN;
+  let outage = false;
+  let duringRead = async () => {};
+  const chain = channelReads(async () => {
+    const status = chainStatus;
+    await duringRead();
+    if (outage) throw new Error('synthetic RPC outage');
+    return status;
+  });
   let opened = false;
   let chainSettlement: SessionSettlement | undefined;
+  const observeAt = (paths: BatchSellerOptions['paths'], id: string) =>
+    observedSettlement(
+      paths,
+      confirmed && chainSettlement?.channelId === id
+        ? chainSettlement
+        : undefined,
+    );
   const sellerOptions: BatchSellerOptions = {
     terms,
     authorizer,
@@ -83,9 +101,9 @@ export async function sessionRig(nodes?: {
       ? {}
       : { idleMs: 1000, unusedIdleMs: 1000 }),
     openingFunds: nodes?.openingFunds,
-    closing: async () => closing,
+    chainStatus: chain.read,
     observeOpening: async () => opened,
-    observe: async () => (confirmed ? chainSettlement : undefined),
+    observe: (id) => observeAt(sellerOptions.paths, id),
     facilitator: async () => ({
       async verify(payment) {
         const raw = payment.payload;
@@ -158,6 +176,7 @@ export async function sessionRig(nodes?: {
     terms,
     buyer,
     buyerOptions,
+    observeAt,
     sellerOptions,
     calls,
     request,
@@ -176,7 +195,17 @@ export async function sessionRig(nodes?: {
       confirmed = value;
     },
     closing: (value: boolean) => {
-      closing = value;
+      chainStatus = value ? CHANNEL_CLOSING : CHANNEL_OPEN;
+    },
+    frozenNode: chain.freeze,
+    missingAccount: () => {
+      chainStatus = undefined;
+    },
+    duringChainRead: (work: () => Promise<void>) => {
+      duringRead = work;
+    },
+    outage: (value: boolean) => {
+      outage = value;
     },
     async dispose() {
       await buyer.dispose();

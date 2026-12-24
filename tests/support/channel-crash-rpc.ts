@@ -177,7 +177,9 @@ export function crashRpc(call: CrashCallPort) {
         if (raw === null) return null;
         const value = crashObject(raw);
         const meta = crashObject(value.meta);
-        const message = crashObject(crashObject(value.transaction).message);
+        const transaction = crashObject(value.transaction);
+        const message = crashObject(transaction.message);
+        assert.ok(Array.isArray(transaction.signatures));
         assert.ok(
           Array.isArray(message.accountKeys) && Object.hasOwn(meta, 'err'),
         );
@@ -188,6 +190,9 @@ export function crashRpc(call: CrashCallPort) {
             postTokenBalances: tokenBalances(meta.postTokenBalances),
           },
           transaction: {
+            signatures: transaction.signatures.map((key) =>
+              signature(string(key)),
+            ),
             message: {
               accountKeys: message.accountKeys.map((key) =>
                 address(string(key)),

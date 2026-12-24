@@ -38,16 +38,34 @@ Behavior changes and moves go in separate PRs.
 
 ## 3. Validation checks and exact-count report
 
-The merge gate is CI on the exact final head. For a code PR it runs the
-`pnpm check` suite (the `check` script in `package.json`; do not copy its
-composition here), split across the jobs in `docs/ci-tiers.md`, including the
-docs build and export tests. Do not run the full `pnpm check` locally before a
+The merge gate is CI on the exact final head; for `develop` the merge queue then
+runs the same checks on the combined tree before it lands (section 6). For a PR into
+`develop` it runs the static checks, the docs build and export tests, and the
+tests and builds the change affects; for a PR into `main` it runs the whole
+`pnpm check` suite. `docs/ci-tiers.md` describes the jobs and the selection. Do not run the full `pnpm check` locally before a
 merge, except for a stacked child PR with no hosted run. Before pushing, run
 `pnpm typecheck` and the test files that cover the change. Take the exact
 counts for the report from the CI job logs of the final head.
 
 Compare lint warnings with `develop` from the CI logs of the final head and of
-develop's latest run. Report in the PR body and to the caller using this template:
+develop's latest run.
+
+Before every handoff or "ready" report, list the PR's unresolved review threads
+and make sure every thread is answered and resolved. That includes Devin's
+inline threads, not only its summary. A confirmed finding is fixed with a red
+test first; a dismissed one gets the evidence in the reply. Do not report the
+PR as ready while this prints anything:
+
+```sh
+gh api graphql -F owner=Gyblos -F name=gyblos-node -F number=<PR> -f query='
+  query($owner: String!, $name: String!, $number: Int!) {
+    repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+      reviewThreads(first: 100) { nodes { id isResolved
+        comments(first: 1) { nodes { author { login } path line } } } } } } }' \
+  --jq '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)'
+```
+
+Report in the PR body and to the caller using this template:
 
 ```text
 Validation checks on <head SHA>:
@@ -58,7 +76,7 @@ Validation checks on <head SHA>:
 - lab (pnpm test:lab): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped (<reason for skips>)
 - tooling (pnpm tooling:test): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
 - docs export tests (CI static-tools job): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
-- automated reviews on <head SHA>: Devin <n findings, each fixed or dismissed in the PR body | none | not posted>; AI security review <clean | needs-validation, REPORT.md read | not run: state>
+- automated reviews on <head SHA>: Devin <n findings and n threads, each fixed or dismissed in the PR body and every thread answered and resolved | none | not posted>; AI security review <clean | needs-validation, REPORT.md read | not run: state>
 - red -> green: <test name> failed on <SHA>, passes on <SHA>   (behavior changes only)
 Not verified: <anything not run, and why>
 ```
@@ -84,10 +102,22 @@ Shared preamble for every reviewer prompt:
 Review PR #<n> in Gyblos/gyblos-node at head <SHA>. Read-only: create your own
 worktree at that SHA with a detached HEAD, do not edit, commit, push, comment,
 merge or delete anything, and do not run gate:*, funding, devnet or deploy
-commands, or read a real .local/. Read AGENTS.md first. Report findings as
+commands, or read a real .local/. Never use pkill or killall, and never give
+kill a name, a pattern, a process group or an unchecked variable: stop only a
+process you started, by its exact number, after checking what it is. If one
+hangs and you are not sure it is yours, leave it and report its number. The
+machine is shared with other sessions. Read AGENTS.md first. Report findings as
 P1 (must fix: wrong behavior, security, broken rule), P2 (should fix before
 merge), P3 (optional), each with file:line, evidence and a suggested fix.
 End with one verdict: READY, READY AFTER P2, or NOT READY.
+Install dependencies first, then keep product code off real services. Before
+running it, set NODE_USE_ENV_PROXY=1 HTTP_PROXY=http://127.0.0.1:9
+HTTPS_PROXY=http://127.0.0.1:9 NO_PROXY=127.0.0.1,localhost, a temporary HOME and
+GYBLOS_HOME, and for commands run by hand
+GYBLOS_RELAYS=https://relay.example.invalid. Pass them to every child process;
+`env -i` drops them. They do not stop UDP or raw sockets. Never run
+`gyblos buyer login`. Run read-only gh and git in a separate shell with your
+normal HOME and no proxies.
 ```
 
 Focus lines, one per reviewer:
@@ -101,7 +131,7 @@ Focus lines, one per reviewer:
   journals and paths are unchanged. For behavior changes, check the red/green
   test covers the change and nothing else changed."
 - **Security:** "Check input validation at boundaries, payment and journal
-  safety (no retry after authorization, uncertain payments block), secrets and
+  safety (no retry after authorization, an uncertain payment blocks its seller), secrets and
   private data in the diff, loopback-only listeners, import-time side effects,
   and anything that would touch real keys, `.local/`, funds or devnet."
 
@@ -170,8 +200,15 @@ approval for that PR and the reviewed head:
 - Open PRs against `develop`. `main` takes only release PRs from `develop` or
   a `release/` branch cut from `develop`.
 - A PR into `develop` or `main` needs successful current CI, Security and Static analysis
-  checks on its combined head before merge. Check the actual PR base and head;
+  checks on its head before it is merged or added to the merge queue. Check the actual PR base and head;
   an ancestor's green result does not validate a later combined tree.
+- When another PR merged into the base after this PR's latest CI run started,
+  that run checked a tree without it. For `develop` the merge queue closes that
+  gap: it builds the PR onto the current tip and runs the checks there, so do not
+  merge `develop` into the PR for that reason. For `main`, merge `main` into the
+  branch (merge commit) and wait for CI on the new head before merging, even when
+  Git reports no conflict: budgets such as `max-lines` and `pnpm warnings:check`
+  can fail only on the combination.
 - A stacked child PR into another branch intentionally runs none of those
   hosted workflows. Require exact-head local validation checks and the reviews
   its paths require, then separate founder approval for that child. Do not claim that
@@ -186,14 +223,23 @@ approval for that PR and the reviewed head:
 After the appropriate evidence and explicit approval, use:
 
 ```sh
-# For a PR into develop or main, verify the current combined checks first.
+# Confirm the required checks on the reviewed head first.
 gh pr checks <n> --repo Gyblos/gyblos-node
-# For every approved PR, match the reviewed head and preserve a merge commit.
-gh pr merge <n> --repo Gyblos/gyblos-node --merge --match-head-commit <SHA>
+# develop: add the PR to the merge queue at the reviewed head.
+pnpm merge-queue:enqueue <n> <SHA>
+# main only: merge directly; --match-head-commit refuses a head that moved after the review.
+gh pr merge <n> --repo Gyblos/gyblos-node --merge --match-head-commit <SHA>  # main
 ```
 
 Merge commits only, never `--squash` or `--rebase`. Do not pass
-`--delete-branch`. After a merge into `develop`, confirm with
+`--delete-branch` or `--auto`: auto-merge is disabled for this repository. Add a
+PR to the develop queue only when its required checks have already passed on
+that head. The script checks the head before it enqueues, sends it as
+`expectedHeadOid`, and checks the pull request head of the queued entry
+afterwards. The queue runs the same checks on the combined
+tree before it lands. A failed entry
+leaves the queue and its PR stays open: fix the cause on a new commit and add the
+PR again. After a merge into `develop`, confirm with
 `gh issue view <N> --repo Gyblos/gyblos-node` that every issue named by
 `Closes #N` is closed; for `Part of #N`, close it only when its last part has
 merged. Tick the issue in any tracking issue that lists it. A stacked child

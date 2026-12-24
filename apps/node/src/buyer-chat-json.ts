@@ -1,3 +1,5 @@
+import { Writable } from 'node:stream';
+
 import {
   BUYER_SELECTION_CODES,
   FREE_BUYER_CODES,
@@ -15,7 +17,7 @@ import { CLI_FAILURE_CODES, type CliFailureEntry } from './cli-constants';
 import { failureEntry } from './cli-failure';
 
 export const CHAT_USAGE =
-  'Usage: gyblos buyer chat [--reasoning off|low|medium|high] [--seller <nodeId>] [--no-auto-channel] [--accept-price-change | --price-tolerance 5 | --auto-price-ceilings] [--json] [--timing]\n';
+  'Usage: gyblos buyer chat [--reasoning off|low|medium|high] [--seller <nodeId>] [--no-auto-channel] [--accept-price-change | --seller <nodeId> --price-tolerance 5 | --auto-price-ceilings] [--json] [--timing]\n';
 
 const CHAT_REMOTE_CODES: ReadonlySet<string> = new Set([
   ...Object.values(FREE_BUYER_CODES),
@@ -35,3 +37,11 @@ export function chatFailureEntry(code: string | undefined): CliFailureEntry {
     ? CLI_FAILURE_CODES.REMOTE_FAILED
     : entry;
 }
+
+export const textStream = (write: (text: string) => void) =>
+  new Writable({
+    write(chunk: Buffer | string, _encoding, done) {
+      write(chunk.toString());
+      done();
+    },
+  });

@@ -1,5 +1,5 @@
 // Shows the payer used by the local buyer for channel deposits.
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import { DEVNET, MAINNET } from '@gyblos/config/network';
 import { MAINNET_PILOT_MAX_USDC_ATOMIC } from '@gyblos/core/constants';
@@ -11,6 +11,7 @@ import {
   type BuyerFunding,
 } from '../funding/model';
 import { fundingAllowed } from '../wallet/model';
+import { addingFunds } from './balance-watch';
 import { BUTTON_VARIANT } from './constants';
 import { CopyField } from './Form';
 import { Facts, Pair } from './Management';
@@ -23,28 +24,16 @@ import { useDesktopWallet } from './WalletState';
 
 export function BuyerFundingAddress({ funding }: { funding: BuyerFunding }) {
   const addressId = useId();
-  const [notice, setNotice] = useState('');
-  async function copy() {
-    const copied = await window.desktopFunding
-      ?.copyAddress(funding.payer)
-      .catch(() => false);
-    setNotice(
-      copied ? 'Address copied.' : 'Could not copy the current buyer address.',
-    );
-  }
   return (
-    <>
-      <CopyField
-        id={addressId}
-        label="Buyer wallet address"
-        value={funding.payer}
-        actionLabel="Copy address"
-        onCopy={() => void copy()}
-      />
-      <span className="sr-only" role="status">
-        {notice}
-      </span>
-    </>
+    <CopyField
+      id={addressId}
+      label="Buyer wallet address"
+      value={funding.payer}
+      actionLabel="Copy address"
+      onCopy={async () =>
+        (await window.desktopFunding?.copyAddress(funding.payer)) === true
+      }
+    />
   );
 }
 
@@ -98,9 +87,9 @@ export function AddFundsBody({
             void window.desktopFunding
               ?.openFaucet(funding.payer)
               .then((ok) =>
-                setError(ok ? '' : 'Could not open the devnet faucet.'),
+                setError(ok ? '' : 'Could not open the testnet faucet.'),
               )
-              .catch(() => setError('Could not open the devnet faucet.'));
+              .catch(() => setError('Could not open the testnet faucet.'));
           }}
         >
           Open Circle faucet ↗
@@ -122,6 +111,7 @@ export function AddFundsDialog({
   close(): void;
 }) {
   const state = useBuyerFunding(payer);
+  useEffect(() => addingFunds(), []);
   return (
     <Modal
       title={addFundsTitle(state.funding)}

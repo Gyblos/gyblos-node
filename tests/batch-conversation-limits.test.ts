@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 
+import { DeclinedExpiredQuote } from '@gyblos/node/batch-buyer';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { canonicalJson } from '@gyblos/protocol';
 import {
@@ -199,7 +200,7 @@ void test('quote expiry during whole-history recount refuses seller reservation 
   const reserve = t.mock.method(f.rig.seller(), 'reserve');
   await assert.rejects(
     f.buyer().execute(quote, CONVERSATION_INPUT, new AbortController().signal),
-    { code: PAID_EXECUTION_CODES.EXPIRED },
+    DeclinedExpiredQuote,
   );
   assert.equal(reserve.mock.callCount(), 0);
   assert.equal(f.generated.length, 0);
