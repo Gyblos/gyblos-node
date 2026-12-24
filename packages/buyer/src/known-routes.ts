@@ -9,6 +9,7 @@ import {
   type CatalogRoutes,
 } from './catalog-routes';
 import type { KnownAnswers } from './known-sellers';
+import { withModelLookup } from './model-lookup';
 import type { ModelRoute } from './model-routes';
 import type { BuyerSelectionConfig } from './selection-config';
 
@@ -56,6 +57,8 @@ export function withKnownRoutes(
       return routes;
     },
     reread: catalog.reread,
+    look: catalog.look,
+    empty: () => !known.answered?.() && catalog.empty?.() === true,
   };
 }
 
@@ -75,13 +78,18 @@ export function servedCatalog(
   const { request, models, discovery } = config;
   if (!discovery || !catalogServed(config)) return {};
   const settings = catalogSettingsFor(request, discovery, models, diagnostics);
-  return known
-    ? {
-        catalogRoutes: withKnownRoutes(
-          settings.catalogRoutes,
-          known,
-          request.maxTokens,
-        ),
-      }
-    : settings;
+  const listed = withModelLookup(
+    settings.catalogRoutes,
+    request,
+    discovery.baseUrl,
+    diagnostics,
+  );
+  const catalogRoutes = config.sellers.length
+    ? { ...listed, empty: () => false }
+    : listed;
+  return {
+    catalogRoutes: known
+      ? withKnownRoutes(catalogRoutes, known, request.maxTokens)
+      : catalogRoutes,
+  };
 }

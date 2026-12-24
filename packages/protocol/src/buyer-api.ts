@@ -19,6 +19,7 @@ export {
   type BuyerWalletBalance,
 } from './buyer-api/wallet-balance';
 export { BUYER_API } from './buyer-api/constants';
+export { parseSellerWait } from './buyer-api/seller-wait';
 export {
   CHANNEL_CLOSE_FAILURES,
   channelCloseFailure,

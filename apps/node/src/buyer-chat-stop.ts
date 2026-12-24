@@ -25,12 +25,16 @@ export function interruptibleTurn(
   };
 }
 
+export const provenDecline = ({
+  code,
+  uncharged,
+}: Pick<ChatTurnResult, 'code' | 'uncharged'>) =>
+  uncharged === true && code === SESSION_CODES.REQUEST_DECLINED;
+
 export function stoppedText(result: ChatTurnResult) {
   if (result.status === CHAT_TURN_STATUSES.COMPLETE)
     return 'Stopped. You pay for the text you received.';
-  return result.uncharged && result.code === SESSION_CODES.REQUEST_DECLINED
-    ? 'Stopped. Nothing was charged.'
-    : undefined;
+  return provenDecline(result) ? 'Stopped. Nothing was charged.' : undefined;
 }
 
 export function interruptedTwice(interrupt: () => void) {

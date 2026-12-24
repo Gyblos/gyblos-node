@@ -37,6 +37,7 @@ import {
   x402Policy,
   x402PolicyExplorer,
 } from '@gyblos/desktop/x402-model';
+import { NETWORK_CATALOG } from '@gyblos/node/catalog-model';
 import { readAnnouncements } from '@gyblos/node/catalog-reader';
 import { createCatalogSession } from '@gyblos/node/catalog-session';
 import { BUYER_API, BUYER_SIDECAR } from '@gyblos/protocol/buyer-api';
@@ -324,6 +325,7 @@ void test('the app connects only a buyer on its selected network and keeps the c
 void test('the catalog names every seller it verified, free or paid, and nothing while it is incomplete', async () => {
   const signed = await mainnetListing();
   const free = await mainnetListing('0', '0');
+  let clock = DISCOVERY_NOW;
   const session = (failing: boolean) =>
     createCatalogSession(
       async (url) => {
@@ -335,13 +337,16 @@ void test('the catalog names every seller it verified, free or paid, and nothing
             })
           : jsonResponse(200, sellersBody([signed, free]));
       },
-      () => DISCOVERY_NOW,
+      () => clock,
       new AbortController().signal,
       undefined,
       SOLANA_NETWORKS.MAINNET,
     );
+  const opened = session(false);
+  await opened.browse();
+  clock += NETWORK_CATALOG.REFRESH_MS;
   assert.deepEqual(
-    [...((await session(false).sellers()) ?? [])].sort(),
+    [...((await opened.sellers()) ?? [])].sort(),
     [signed.catalog.record.nodeId, free.catalog.record.nodeId].sort(),
   );
   assert.equal(await session(true).sellers(), null);

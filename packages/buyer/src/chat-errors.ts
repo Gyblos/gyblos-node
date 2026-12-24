@@ -158,7 +158,8 @@ export function chatErrorMessage(
     slowSellerMessage(view.stop) ||
     (retry !== undefined
       ? FREE_CHAT_DETAILS.coolingDown(retry)
-      : (chatErrorReason(view.code) ?? view.code))
+      : (chatErrorReason(view.code, view.uncharged && !view.neverSent) ??
+        view.code))
   );
 }
 export function replyError(

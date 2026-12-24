@@ -21,6 +21,7 @@ import {
 import { MotionPresence } from './Motion';
 import { Badge, Button, List, ListRow, Note, RowCopy } from './UI';
 import type { useBuyerFunding } from './useBuyerFunding';
+import { useCountedOnce } from './useOpeningMoney';
 import { WalletRestore } from './WalletRestore';
 import { WalletSelector } from './WalletSelector';
 import {
@@ -255,6 +256,7 @@ function BuyerWallet({
   onAddFunds(): void;
   fundable: boolean;
 }) {
+  const { funding: shown, unsure } = useCountedOnce(funding);
   return (
     <section className="ui-section" aria-label="Buyer wallet">
       <h3>Buyer wallet</h3>
@@ -262,13 +264,13 @@ function BuyerWallet({
         <div>
           <span>Available balance</span>
           <strong>
-            {funding?.balanceAtomic == null
-              ? loading
+            {shown?.balanceAtomic == null
+              ? loading || unsure
                 ? 'Checking balance…'
-                : funding?.lastBalanceAtomic !== undefined
-                  ? fundingAmount(funding.lastBalanceAtomic) + ', last checked'
+                : shown?.lastBalanceAtomic !== undefined
+                  ? fundingAmount(shown.lastBalanceAtomic) + ', last checked'
                   : 'Unavailable'
-              : fundingAmount(funding.balanceAtomic)}
+              : fundingAmount(shown.balanceAtomic)}
           </strong>
         </div>
         <Button

@@ -1,6 +1,47 @@
+import type { NetworkCatalog } from '@gyblos/node/catalog-model';
+import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
+import {
+  createDiagnostics,
+  type DiagnosticSink,
+} from '@gyblos/runtime/diagnostics';
+
 import type { CatalogRoutes } from './catalog-routes';
-import { CATALOG_ROUTES, FREE_BUYER_CODES } from './constants';
+import {
+  BUYER_CATALOG_DIAGNOSTICS,
+  CATALOG_ROUTES,
+  FREE_BUYER_CODES,
+} from './constants';
 import { FreeBuyerError } from './free-chat-error';
+
+export interface CatalogReading {
+  read: (
+    signal: AbortSignal,
+    onReadFailure: (model: string) => void,
+    named: Set<string>,
+  ) => Promise<NetworkCatalog>;
+  now: () => number;
+  maxTokens: number;
+  paid?: boolean;
+  readMs?: number;
+  diagnostics?: DiagnosticSink;
+}
+
+export function readFailures(sink?: DiagnosticSink) {
+  const { component, operation, phases, codes } = BUYER_CATALOG_DIAGNOSTICS;
+  const diagnostics = createDiagnostics({
+    component,
+    operation,
+    phases: [phases.REFRESH],
+    codes: [codes.REFRESH_FAILED],
+    sink,
+  });
+  return () =>
+    diagnostics.start().report({
+      phase: phases.REFRESH,
+      code: codes.REFRESH_FAILED,
+      level: DIAGNOSTIC_LEVELS.WARN,
+    });
+}
 
 export function untilAborted<T>(
   work: Promise<T>,
@@ -49,19 +90,22 @@ export function sharedReads<T>(
 
 export async function withReread<T>(
   catalog: CatalogRoutes | undefined,
+  names: () => readonly string[],
   signal: AbortSignal,
   attempt: () => Promise<T>,
 ): Promise<T> {
-  try {
-    return await attempt();
-  } catch (error) {
-    if (
-      !catalog?.reread ||
-      !(error instanceof FreeBuyerError) ||
-      error.code !== FREE_BUYER_CODES.MODEL
-    )
-      throw error;
-    await untilAborted(catalog.reread(), signal);
-    return attempt();
-  }
+  const remedies = [() => catalog?.reread?.(), () => catalog?.look?.(names())];
+  for (const remedy of remedies)
+    try {
+      return await attempt();
+    } catch (error) {
+      if (
+        !catalog ||
+        !(error instanceof FreeBuyerError) ||
+        error.code !== FREE_BUYER_CODES.MODEL
+      )
+        throw error;
+      await untilAborted(Promise.resolve(remedy()), signal);
+    }
+  return attempt();
 }

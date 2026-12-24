@@ -164,6 +164,8 @@ export async function startBuyerWorker() {
             recoveryOnly,
             desktopChosenPrices: true,
             preparePaidTokenizer: !recoveryOnly,
+            onSellerWait: (id, busy) =>
+              port.postMessage({ kind: BUYER_SIDECAR.SELLER_WAIT, id, busy }),
             payer: payer.payer,
             ...desktopListingOptions(process.env),
           }),

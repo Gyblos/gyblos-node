@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { BuyerFunding } from '../funding/model';
 import {
@@ -8,11 +8,9 @@ import {
 } from './balance-watch';
 import { CHANNEL_ROWS } from './channel-rows';
 import {
-  knownTotal,
   MONEY_AGREEMENT,
   moneyAgreement,
   refundUnseen,
-  type KnownTotal,
   type LandedMoney,
 } from './composer-funding';
 import { balanceRetryDelay } from './status-balance';
@@ -23,6 +21,7 @@ import {
   useUnreadWallet,
 } from './useBuyerFunding';
 import { useOpenChannels } from './useOpenChannels';
+import { useCountedOnce, useOpeningMoney } from './useOpeningMoney';
 
 function useNewerBalance(
   behind: boolean,
@@ -57,8 +56,14 @@ function useNewerBalance(
   return failedAfter;
 }
 
-type Reading = Parameters<typeof knownTotal>[1] &
-  Pick<LandedMoney, 'landed'> & { settled: boolean };
+type Reading = Pick<LandedMoney, 'landed'> & {
+  balanceAtomic: string | null;
+  openingAtomic: string | null;
+  channels: string;
+  since: number;
+  agreed: boolean;
+  settled: boolean;
+};
 
 function useUnseenRefund(
   active: boolean,
@@ -126,45 +131,6 @@ function useUnseenRefund(
   return unseen;
 }
 
-function useKnownTotal(
-  active: boolean,
-  busy: boolean,
-  wallet: Pick<BuyerFunding, 'payer' | 'network'> | null,
-  reading: Parameters<typeof knownTotal>[1],
-) {
-  const [known, setKnown] = useState<KnownTotal | null>(null);
-  const [knownFor, setKnownFor] = useState('');
-  const [expired, setExpired] = useState(0);
-  const opening = BigInt(reading.openingAtomic ?? '0') > 0n;
-  const owner = wallet ? wallet.payer + wallet.network : knownFor;
-  const kept =
-    known && known.since > expired && owner === knownFor && (active || opening)
-      ? known
-      : null;
-  const next = knownTotal(kept, {
-    ...reading,
-    agreed: reading.agreed && reading.since > expired,
-  });
-  if (owner !== knownFor) setKnownFor(owner);
-  if (next !== known) setKnown(next);
-  const confirmed = next?.since;
-  useLayoutEffect(() => {
-    if (confirmed === undefined) return;
-    const expire = () => setExpired(confirmed);
-    const age = Math.max(0, Date.now() - confirmed);
-    const left = CHANNEL_ROWS.openingTotalMs - age;
-    if (left <= 0) return expire();
-    const timer = setTimeout(expire, left);
-    return () => clearTimeout(timer);
-  }, [confirmed, opening]);
-  const renew =
-    active && busy && !opening && !next && wallet ? wallet.payer : null;
-  useEffect(() => {
-    if (renew) return whenVisible(() => void observeBuyerFunding(renew));
-  }, [renew]);
-  return opening ? next : null;
-}
-
 export function useChatFunding({
   active,
   payer,
@@ -181,7 +147,7 @@ export function useChatFunding({
   const own = useBuyerFunding(payer, offerId, active && !!payer, {
     followRefresh: true,
   });
-  const { funding, loading, refresh, verify } = own;
+  const { funding, loading, refresh } = own;
   const unread = active && !!payer && !loading && funding === null;
   const unreadWallet = useUnreadWallet(unread, payer, own.since);
   const { funding: wallet, since } = unreadWallet ?? own;
@@ -214,32 +180,29 @@ export function useChatFunding({
     agreed: settled && openChannels.balanceSince === since,
   };
   const unseenRefund = useUnseenRefund(active, wallet, read, openChannels);
-  const known = useKnownTotal(active, busy, wallet, {
-    ...read,
-    agreed: read.agreed && !unseenRefund,
-  });
+  const { funding: counted, unsure } = useCountedOnce(
+    wallet && balanceAtomic && agreement === MONEY_AGREEMENT.UNREAD
+      ? { ...wallet, balanceAtomic: null, lastBalanceAtomic: balanceAtomic }
+      : wallet,
+  );
+  const money = useOpeningMoney();
+  const opening = BigInt(openChannels.openingAtomic ?? '0') > 0n;
   return {
     funding,
     loading,
     refresh,
-    verify,
     openChannels,
     shown: {
-      funding:
-        wallet && balanceAtomic && agreement === MONEY_AGREEMENT.UNREAD
-          ? {
-              ...wallet,
-              balanceAtomic: null,
-              lastBalanceAtomic: balanceAtomic,
-            }
-          : wallet,
+      funding: counted,
       reading: unread && !unreadWallet,
       held: openChannels.heldAtomic,
       opening: openChannels.openingAtomic,
-      known,
+      unsure,
       settling:
-        (agreement === MONEY_AGREEMENT.SETTLING || unseenRefund) &&
-        known === null,
+        unseenRefund ||
+        (opening
+          ? money.refunding
+          : agreement === MONEY_AGREEMENT.SETTLING && !money.landing),
     },
   };
 }

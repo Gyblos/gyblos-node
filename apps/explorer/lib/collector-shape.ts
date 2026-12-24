@@ -53,6 +53,7 @@ export interface Decode {
 }
 export type ModelSide = Totals & {
   decode: Decode | null;
+  firstText: Latency | null;
 };
 export interface ModelStat {
   modelId: string;
@@ -246,6 +247,9 @@ function modelSide(value: unknown, where: string): ModelSide {
     ...totals(source, where),
     decode: nullable(source.decode, (present) =>
       decode(present, `${where}.decode`),
+    ),
+    firstText: nullable(source.firstText, (present) =>
+      latency(present, `${where}.firstText`),
     ),
   };
 }

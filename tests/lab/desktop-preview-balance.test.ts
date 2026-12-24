@@ -205,7 +205,7 @@ void test('preview Available is the wallet balance, never reduced by open channe
   );
   assert.match(
     figures,
-    /available: balance === null \? null : usdcDigits\(String\(balance\)\) \+ stale,/,
+    /available: wallet === null \? null : usdcDigits\(String\(wallet\)\) \+ stale,/,
   );
   assert.doesNotMatch(figures, /balance\s*-\s*held\b/);
   assert.doesNotMatch(kit, /balance\s*-\s*held\b/);

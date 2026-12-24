@@ -16,13 +16,27 @@ import {
   type buyerConnection,
   type DesktopSellerChoice,
 } from './x402-http';
+import { followSellerWait, type ListenBuyer } from './x402-seller-wait';
+
+export const stoppedBeforeSending = () =>
+  new DesktopBuyerFailure(
+    CHAT_FAILURE.NOT_SENT,
+    'The buyer cancelled the queued question before sending it.',
+    true,
+  );
 
 export class DesktopChatRequest extends AbortController {
   welcomeOnly = false;
   creditGranted = false;
   private cancelQueued?: () => Promise<boolean>;
   confirmed?: Promise<boolean>;
-  constructor(private readonly replacementConfirmed = false) {
+  private posted = false;
+  private unfollow?: () => void;
+  constructor(
+    private readonly replacementConfirmed = false,
+    private readonly listen?: ListenBuyer,
+    private readonly onSellerBusy?: (busy: boolean) => void,
+  ) {
     super();
   }
   stop() {
@@ -33,12 +47,16 @@ export class DesktopChatRequest extends AbortController {
     } else this.abort();
     return true;
   }
-  unsentFailure() {
-    return new DesktopBuyerFailure(
-      CHAT_FAILURE.NOT_SENT,
-      'The buyer cancelled the queued question before sending it.',
-      true,
-    );
+  async settled<T>(work: Promise<T>) {
+    try {
+      return await work;
+    } catch (error) {
+      throw this.signal.aborted && !this.posted
+        ? stoppedBeforeSending()
+        : error;
+    } finally {
+      this.unfollow?.();
+    }
   }
   async creditFailure(
     error: unknown,
@@ -46,7 +64,7 @@ export class DesktopChatRequest extends AbortController {
     route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],
     choice?: DesktopSellerChoice,
   ) {
-    if (await this.confirmed) return this.unsentFailure();
+    if (await this.confirmed) return stoppedBeforeSending();
     const modelId = route?.modelId ?? policy.model;
     const covered =
       this.creditGranted &&
@@ -74,17 +92,17 @@ export class DesktopChatRequest extends AbortController {
     explicitFree: boolean | undefined,
     signal: AbortSignal,
   ) {
-    const queueId =
-      connection.cancelsQueued && choice && choice !== OFFER_PRICING_KINDS.FREE
-        ? randomUUID()
-        : undefined;
+    const queueId = connection.cancelsQueued ? randomUUID() : undefined;
     const headers = chatHeaders(
       connection.token,
       policy.policyId,
       explicitFree,
     );
-    if (queueId)
+    if (queueId && choice && choice !== OFFER_PRICING_KINDS.FREE)
       this.cancelQueued = () => cancelQueuedChat(connection, request, queueId);
+    this.posted = true;
+    if (queueId && this.onSellerBusy)
+      this.unfollow = followSellerWait(this.listen, queueId, this.onSellerBusy);
     const response = await request(
       new URL(
         choice ? BUYER_API.CHANNEL_CHAT_PATH : BUYER_API.CHAT_PATH,

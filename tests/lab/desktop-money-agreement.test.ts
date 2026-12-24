@@ -1,105 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { after, before, test } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { test } from 'node:test';
 
-import { build } from 'esbuild';
+import { MONEY_CASE } from '../support/desktop-money-case';
+import { moneyRuns } from '../support/desktop-money-run';
 
-import { render } from '../../lab/tools/desktop-preview/preview-render';
-import {
-  MONEY_CASE,
-  MONEY_PAGE,
-  type MoneyCase,
-} from '../support/desktop-money-case';
-
-const PAGE_WIDTH = 1024;
-const CLEANUP_RETRIES = 10;
-const CLEANUP_RETRY_MS = 100;
-const page = fileURLToPath(
-  new URL('../support/desktop-money-page.ts', import.meta.url),
-);
-const desktop = fileURLToPath(new URL('../../apps/desktop/', import.meta.url));
-
-let root = '';
-before(async () => {
-  root = await mkdtemp(join(tmpdir(), 'gyblos-money-agreement-'));
-  const bundle = await build({
-    stdin: {
-      contents: [
-        "import { createElement, useState } from 'react';",
-        "import { createRoot } from 'react-dom/client';",
-        'import { startMoneyPage } from ' + JSON.stringify(page) + ';',
-        'void startMoneyPage({ createElement, useState, createRoot });',
-      ].join('\n'),
-      resolveDir: desktop,
-    },
-    bundle: true,
-    write: false,
-    format: 'iife',
-    jsx: 'automatic',
-    platform: 'browser',
-    define: { 'process.env.NODE_ENV': '"production"' },
-    plugins: [
-      {
-        name: 'browser-node',
-        setup(plugin) {
-          plugin.onResolve({ filter: /^node:/ }, ({ path }) => ({
-            path,
-            namespace: 'browser-node',
-          }));
-          plugin.onLoad({ filter: /.*/, namespace: 'browser-node' }, () => ({
-            contents: 'module.exports = {}',
-          }));
-        },
-      },
-    ],
-    logLevel: 'error',
-  });
-  await writeFile(join(root, 'probe.js'), bundle.outputFiles[0]!.contents);
-  await writeFile(
-    join(root, 'probe.html'),
-    '<!doctype html><meta charset="utf-8"><body><script src="./probe.js"></script></body>',
-  );
-});
-after(async () => {
-  if (root)
-    await rm(root, {
-      recursive: true,
-      force: true,
-      maxRetries: CLEANUP_RETRIES,
-      retryDelay: CLEANUP_RETRY_MS,
-    });
-});
-
-async function run(name: MoneyCase) {
-  const url = pathToFileURL(join(root, 'probe.html'));
-  url.hash = name;
-  const html = await render(join(root, 'browser-' + name), url, PAGE_WIDTH);
-  const match = new RegExp(
-    'id="' + MONEY_PAGE.RESULT_ID + '">(.*?)</script>',
-    's',
-  ).exec(html);
-  assert.ok(match?.[1], 'the page finished');
-  const result: unknown = JSON.parse(match[1]);
-  assert.ok(result && typeof result === 'object');
-  assert.ok('frames' in result && Array.isArray(result.frames));
-  assert.ok('chain' in result && Array.isArray(result.chain));
-  assert.ok('delays' in result && Array.isArray(result.delays));
-  assert.ok('listsAfter' in result && 'reads' in result);
-  assert.ok('watched' in result && 'quiet' in result && 'listed' in result);
-  return {
-    reads: result.reads,
-    watched: result.watched,
-    quiet: result.quiet,
-    listed: result.listed,
-    listsAfter: result.listsAfter,
-    frames: result.frames.map(String),
-    chain: result.chain.map(String),
-    delays: result.delays.map(Number),
-  };
-}
+const run = moneyRuns();
 
 void test('a deposit made by a request is never counted twice in Total', async () => {
   const { frames } = await run(MONEY_CASE.DEPOSIT);
@@ -112,7 +17,7 @@ void test('Total is unknown while the balance after a deposit cannot be read', a
   const { frames } = await run(MONEY_CASE.DEPOSIT_UNREAD);
   assert.doesNotMatch(frames.join('\n'), /2\.99/);
   assert.match(frames.at(-1)!, /Total USDC Unknown /);
-  assert.match(frames.at(-1)!, /Available USDC 2\.00, last checked /);
+  assert.match(frames.at(-1)!, /Available USDC 1\.00, last checked /);
 });
 
 void test('the chat bar notices by itself that an opening channel opened', async () => {
@@ -134,7 +39,6 @@ void test('screens that share a balance keep their own retry pace in an outage',
 void test('one missed balance read after a deposit is retried until Total is known', async () => {
   const { frames } = await run(MONEY_CASE.MISSED_READ);
   assert.doesNotMatch(frames.join('\n'), /2\.99/);
-  assert.ok(frames.some((frame) => frame.includes('2.00, last checked')));
   assert.match(frames.at(-1)!, /^1\.00 USDC .*\| Total USDC 1\.99 /);
 });
 
@@ -191,10 +95,12 @@ void test('Total stays the money on chain while a channel opens, before and afte
   const { frames, chain } = await run(MONEY_CASE.OPENING);
   const shown = totals(frames);
   const opening = frames.filter((frame) => frame.includes('1.00 opening'));
-  assert.ok(opening.some((frame) => frame.startsWith('2.00 USDC ')));
-  assert.ok(opening.some((frame) => frame.startsWith('1.00 USDC ')));
+  assert.ok(opening.length > 0);
   for (const frame of opening)
-    assert.match(frame, /Total USDC 2\.00 .*Available USDC 1\.00 /);
+    assert.match(
+      frame,
+      /^1\.00 USDC .*Total USDC 2\.00 .*Available USDC 1\.00 /,
+    );
   assert.ok(!shown.includes('Unknown'), frames.join('\n'));
   shown.forEach((total, index) => {
     if (total === 'Checking…') return;
@@ -207,37 +113,50 @@ void test('Total stays the money on chain while a channel opens, before and afte
   assert.match(frames.at(-1)!, /^1\.00 USDC .*\| Total USDC 1\.99 /);
 });
 
-void test('money that arrives while a channel opens leaves Total unknown instead of short', async () => {
+void test('money that arrives while a channel opens leaves the amounts checking instead of wrong', async () => {
   const { frames } = await run(MONEY_CASE.OPENING_TOP_UP);
   assert.ok(frames.some((frame) => /1\.00 opening/.test(frame)));
   assert.match(
     frames.at(-1)!,
-    /^2\.00 USDC .*\| Total USDC Unknown .*Available USDC 2\.00 .*1\.00 opening/,
+    /^Checking balance… .*\| Total USDC Checking… .*Available USDC Checking balance… .*1\.00 opening/,
   );
 });
 
-void test('a channel that keeps opening too long goes back to an unknown Total', async () => {
+void test('a channel that keeps opening for long keeps its Total', async () => {
   for (const name of [MONEY_CASE.OPENING_LONG, MONEY_CASE.OPENING_CLOCK_BACK]) {
     const { frames } = await run(name);
     assert.ok(
       frames.some((frame) => /Total USDC 2\.00 .*1\.00 opening/.test(frame)),
       name,
     );
-    assert.match(frames.at(-1)!, /Total USDC Unknown .*1\.00 opening/, name);
+    assert.match(frames.at(-1)!, /Total USDC 2\.00 .*1\.00 opening/, name);
   }
 });
 
-void test('a Total confirmed long before the opening is not kept while it opens', async () => {
+const openingTotals = (frames: readonly string[], chain: readonly string[]) =>
+  frames
+    .map((frame, index) => ({
+      frame,
+      total: totals([frame])[0],
+      real: (Number(chain[index]) / 1_000_000).toFixed(2),
+    }))
+    .filter(({ frame }) => frame.includes('1.00 opening'));
+const wrongTotal = ({
+  total,
+  real,
+}: ReturnType<typeof openingTotals>[number]) =>
+  total !== real && total !== 'Checking…';
+
+void test('a balance read long before the opening is checked again before it counts', async () => {
   for (const name of [
     MONEY_CASE.OPENING_AFTER_IDLE,
     MONEY_CASE.OPENING_AFTER_SLEEP,
     MONEY_CASE.OPENING_OLD_READING,
   ]) {
-    const { frames } = await run(name);
-    const opening = frames.filter((frame) => frame.includes('1.00 opening'));
+    const { frames, chain } = await run(name);
+    const opening = openingTotals(frames, chain);
     assert.ok(opening.length > 0, name);
-    for (const frame of opening)
-      assert.match(frame, /Total USDC (Unknown|Checking…) /, name);
+    assert.deepEqual(opening.filter(wrongTotal), [], frames.join('\n'));
   }
 });
 
@@ -249,12 +168,11 @@ void test('a question asked after a long pause reads the wallet again, so Total 
     assert.match(frame, /Total USDC 3\.00 .*Available USDC 2\.00 /);
 });
 
-void test('a channel opened and used up between two readings leaves Total unknown', async () => {
-  const { frames } = await run(MONEY_CASE.OPENING_AFTER_SPENT);
-  const opening = frames.filter((frame) => frame.includes('1.00 opening'));
+void test('a channel opened and used up between two readings never leaves a wrong Total', async () => {
+  const { frames, chain } = await run(MONEY_CASE.OPENING_AFTER_SPENT);
+  const opening = openingTotals(frames, chain);
   assert.ok(opening.length > 0);
-  for (const frame of opening)
-    assert.match(frame, /Total USDC (Unknown|Checking…) /);
+  assert.deepEqual(opening.filter(wrongTotal), [], frames.join('\n'));
 });
 
 void test('a refund the app has not noticed yet is never added to the channel that paid it', async () => {

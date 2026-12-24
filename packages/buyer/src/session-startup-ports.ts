@@ -28,7 +28,7 @@ import type { answeredSellers } from './known-sellers';
 import { relisting, type ListingRenewal } from './listing-renewal';
 import {
   attemptRouteStarted,
-  dispatchSent,
+  questionSent,
   type ChatRequestDispatch,
   type RoutedModel,
 } from './model-routes';
@@ -212,7 +212,7 @@ export async function executePaidSession(
   });
   attemptRouteStarted(dispatch, true);
   state.sending.set(id, () => {
-    if (sending) dispatchSent(dispatch);
+    questionSent(dispatch);
     sending?.();
     turn.dispatched();
   });
@@ -246,7 +246,7 @@ export function freeAttemptSending(
 ): () => void {
   attemptRouteStarted(model?.dispatch, false);
   return () => {
-    dispatchSent(model?.dispatch);
+    questionSent(model?.dispatch);
     sending?.();
   };
 }
@@ -314,7 +314,6 @@ export function routePorts(
     parseBuyerRoutingPolicy(config.routing),
   );
   return long.route({
-    sellerWait: model?.sellerWait,
     takeFreeResend: retries.takeFreeResend,
     takeRefusal: long.takeRefusal,
     select: routeSelect,

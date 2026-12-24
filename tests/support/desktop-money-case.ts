@@ -42,6 +42,17 @@ export const MONEY_CASE = {
   WATCH_SLOW_REFUND: 'watch-slow-refund',
   WATCH_HIDDEN_REFUND: 'watch-hidden-refund',
   WATCH_CROSSED_LIST: 'watch-crossed-list',
+  FIRST_PURCHASE: 'first-purchase',
+  DEPOSIT_MOVED: 'deposit-moved',
+  OPENING_FAILS: 'opening-fails',
+  LEFT_CHAT_OPENS: 'left-chat-opens',
+  LEFT_CHAT_FAILS: 'left-chat-fails',
+  REOPENED_BEFORE: 'reopened-before',
+  REOPENED_AFTER: 'reopened-after',
+  REOPENED_FAILS: 'reopened-fails',
+  REOPENED_UNLISTED: 'reopened-unlisted',
+  REOPENED_STUCK: 'reopened-stuck',
+  REOPENED_OUTAGE: 'reopened-outage',
 } as const;
 export type MoneyCase = (typeof MONEY_CASE)[keyof typeof MONEY_CASE];
 export const MONEY_PAGE = {
@@ -85,6 +96,7 @@ export const wallet: {
   channels: DesktopChannel[];
   readMs: number;
   misses: number;
+  listsFail: boolean;
   payer: string;
   listMs: number;
 } = {
@@ -95,6 +107,7 @@ export const wallet: {
   channels: [],
   readMs: READ_MS,
   misses: 0,
+  listsFail: false,
   payer: PAYER,
   listMs: LIST_MS,
 };

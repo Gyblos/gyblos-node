@@ -16,7 +16,7 @@ const { answer: ANSWER, ready: READY } = JOURNEY_TEXT;
 const STALE = /^(Refresh the model list|The selected seller or terms changed)/;
 const TRIES = 3;
 const FURNITURE =
-  /^(Activity|Waiting for response|Edit question|Edit in new chat|Today|[\d.]+ s|\d{1,2}:\d{2} [AP]M)$/;
+  /^(Activity|Waiting for response|The seller is busy with other requests\.|Edit question|Edit in new chat|Today|[\d.]+ s|\d{1,2}:\d{2} [AP]M)$/;
 
 function replyTo(text: string, question: string) {
   const conversation = text.split(`\n${JOURNEY_FIGURES.total}\n`)[0]!;

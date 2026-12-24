@@ -37,6 +37,7 @@ import {
   type DemoAuthorizationStatus,
 } from './demo-account';
 import type { ChatModel } from './model-types';
+import { appendPaidText, markSellerBusy } from './paid-turn';
 import type { ToolId } from './tools';
 
 export type ChatScheduler = {
@@ -277,25 +278,19 @@ export class ChatController {
   }
   appendBuyer(sessionId: string, id: string, text: string, arrivedAt?: number) {
     if (!text) return;
-    this.updatePayment(sessionId, id, (session) => ({
-      ...session,
-      messages: session.messages.map((message) =>
-        message.id === `${id}-assistant` &&
-        message.paymentMethod === PAYMENT_METHOD.USDC
-          ? {
-              ...message,
-              text: message.text + text,
-              ...(message.activity &&
-                message.activity.first === undefined && {
-                  activity: {
-                    ...message.activity,
-                    first: arrivedAt ?? this.activityClock(),
-                  },
-                }),
-            }
-          : message,
+    this.updatePayment(sessionId, id, (session) =>
+      appendPaidText(
+        session,
+        id,
+        text,
+        () => arrivedAt ?? this.activityClock(),
       ),
-    }));
+    );
+  }
+  setSellerBusy(sessionId: string, id: string, busy: boolean) {
+    this.updatePayment(sessionId, id, (session) =>
+      markSellerBusy(session, id, busy),
+    );
   }
   stopBuyer(sessionId: string, id: string, flush?: () => void) {
     flush?.();

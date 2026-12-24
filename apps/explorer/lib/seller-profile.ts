@@ -1,10 +1,19 @@
+import type { Figure } from '../components/board/constants';
 import type { ModelStat, SellerDay } from './collector-shape';
 import { DISPLAY, NODE_STATE, SELLER_STATUS } from './constants';
 import type { DiscoverySnapshot, OfferedModel } from './discovery';
+import {
+  latencyFigure,
+  rateFigure,
+  requestsFigure,
+  sidesFigure,
+  speedFigure,
+} from './figures';
+import { mergedLatency } from './latency';
 import type { GithubAccount, NodeState } from './network-status';
 import { uptimeRatio } from './offers';
 import { sellerDisplayName } from './seller-identity';
-import { sideFigures } from './usage';
+import { requestsKnown, sideFigures } from './usage';
 
 export type SellerStatus = NodeState | typeof SELLER_STATUS.unknown;
 export const SELLER_STATUS_LABELS: Record<SellerStatus, string> = {
@@ -79,12 +88,44 @@ export function sellerSpeed(
   return speeds.length === 1 ? speeds[0]! : null;
 }
 
+export const buyerWait = (
+  models: readonly ModelStat[],
+  side: 'paid' | 'free',
+) =>
+  mergedLatency(
+    models.map((model) => model[side]?.firstText),
+    DISPLAY.median,
+  );
+
 export function sellerTotals(days: readonly SellerDay[]) {
   const active = days.filter((day) => day.free || day.paid);
   return {
     active,
     free: sideFigures(active.map((day) => day.free)),
     paid: sideFigures(active.map((day) => day.paid)),
+  };
+}
+
+export function sellerFigures({
+  days,
+  models,
+}: {
+  days: readonly SellerDay[];
+  models: readonly ModelStat[];
+}) {
+  const totals = sellerTotals(days);
+  const sides = (read: (side: 'paid' | 'free') => Figure | null) =>
+    sidesFigure(read('paid'), read('free'));
+  return {
+    requests: requestsFigure(
+      totals.paid.requests,
+      totals.free.requests,
+      requestsKnown(days),
+    ),
+    success: sides((side) => rateFigure(totals[side].successRate)),
+    firstToken: sides((side) => latencyFigure(totals[side].firstToken)),
+    buyerWait: sides((side) => latencyFigure(buyerWait(models, side))),
+    speed: sides((side) => speedFigure(sellerSpeed(models, side))),
   };
 }
 

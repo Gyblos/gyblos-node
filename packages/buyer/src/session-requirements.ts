@@ -142,6 +142,7 @@ export interface BuyerStartupOptions {
   onPriceDrop?: (drop: PriceDrop) => void;
   onOpeningProgress?: (progress: OpeningProgress) => void;
   onSellerBusy?: () => void;
+  onSellerWait?: (queueId: string, busy: boolean) => void;
   preparePaidTokenizer?: boolean;
   telemetry?: import('@gyblos/protocol/telemetry').TelemetrySink;
   pool?: (
@@ -170,6 +171,7 @@ export interface BuyerStartupOptions {
 export type BuyerRuntimePorts = Pick<
   BuyerStartupOptions,
   | 'onRequestTiming'
+  | 'onSellerWait'
   | 'buyerAccessToken'
   | 'sessionAccess'
   | 'recoveryOnly'

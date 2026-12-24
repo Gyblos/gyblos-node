@@ -64,8 +64,10 @@ async function simulatedWait(
       {
         free: async () => assert.fail('priced quotes only'),
         relist: (failure, signal) =>
-          renewal.turn(failure, signal, { sellerBusy: () => seen.busy++ }),
-        sellerBusy: () => seen.busy++,
+          renewal.turn(failure, signal, {
+            sellerBusy: (busy) => void (seen.busy += Number(busy)),
+          }),
+        sellerBusy: (busy) => void (seen.busy += Number(busy)),
         async select(excluded) {
           const nodeId = sellers.find((id) => !excluded.has(id));
           if (nodeId) return { nodeId, quote };

@@ -3,21 +3,22 @@ import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 
 import { patientWait, toldOnce } from './busy-wait';
 import { listingRenewal } from './listing-renewal';
-import type { RoutedModel } from './model-routes';
+import type { ChatRequestDispatch } from './model-routes';
 
 export function turnWaiting(
   config: Parameters<typeof patientWait>[0],
   { onSellerBusy }: { onSellerBusy?: (() => void) | undefined },
-  model: RoutedModel | undefined,
+  dispatch: ChatRequestDispatch | undefined,
   { releaseConnection }: { releaseConnection: (nodeId: string) => void },
 ) {
-  const sellerBusy = toldOnce(onSellerBusy);
+  const once = toldOnce(onSellerBusy);
+  const sellerBusy = (busy: boolean) => {
+    once(busy);
+    dispatch?.notice?.busy(busy);
+  };
   const renewal = listingRenewal(undefined, patientWait(config), {
     sellerBusy,
     rest: (nodeIds) => nodeIds.forEach(releaseConnection),
-    sellerWait: (waiting) => {
-      if (!model?.dispatch?.dispatched) model?.sellerWait?.(waiting);
-    },
   });
   return { renewal, sellerBusy };
 }
