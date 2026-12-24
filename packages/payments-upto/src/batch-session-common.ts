@@ -93,6 +93,14 @@ export async function recordClosing(store: BatchStore) {
     next.pending[BATCH_BUYER_CHECKPOINTS.CLOSE_SETTLED] = next.channelId;
   });
 }
+export async function recordOwnerClose(store: BatchStore) {
+  const { opening, state, cumulativeAtomic } = store.read();
+  if (!opening || state === SESSION_STATES.CLOSED || cumulativeAtomic === '0')
+    return;
+  await store.update((next) => {
+    next.pending[BATCH_BUYER_CHECKPOINTS.CLOSED_BY_OWNER] = next.channelId;
+  });
+}
 export async function reserve(
   store: BatchStore,
   input: unknown,
@@ -130,6 +138,7 @@ export async function reserve(
       sessionFail(SESSION_CODES.LIMIT);
     delete state.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST];
     delete state.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT];
+    delete state.pending[BATCH_BUYER_CHECKPOINTS.CLOSED_BY_OWNER];
     state.requests[request.requestId] = {
       ...request,
       bill: null,

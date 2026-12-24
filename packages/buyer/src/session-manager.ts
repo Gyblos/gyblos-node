@@ -269,7 +269,6 @@ function checkSelectedChannel(
           intent,
         ),
         replacementConfirmed,
-        endedChannel: retiring.endedChannel(state),
         activeRequest: state.activeRequest,
       },
       options.channelClock ?? Date.now,

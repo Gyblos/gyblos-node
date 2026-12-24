@@ -89,7 +89,6 @@ for (const [title, options] of Object.entries({
 }))
   void test(`a seller that says that its channel takes no more ${title} does not get the question again`, async (t) => {
     const { f, error } = await refusedAsEnded(t, SESSION_CODES.LIMIT, options);
-    assert.deepEqual(f.ended, []);
     assert.equal(error instanceof DeclinedEndedChannel, false);
     assert.equal(classifyPaidError(error)?.neverSent, false);
   });
@@ -108,7 +107,6 @@ for (const settled of [false, true])
             }
           : undefined,
     });
-    assert.deepEqual(f.ended, [f.rig.buyer.snapshot().channelId]);
     assert.equal(error instanceof DeclinedEndedChannel, false);
     assert.equal(classifyPaidError(error)?.neverSent, false);
   });

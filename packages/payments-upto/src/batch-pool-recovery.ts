@@ -149,6 +149,7 @@ async function recoverJournalHints(
         try {
           const result = await recoverBatchBuyer({
             ...options,
+            byOwner: true,
             paths: hint,
             ...(id !== ids[0] ? { generationChannelId: id } : {}),
           });
@@ -310,6 +311,7 @@ async function recoverPoolEntries(
             const retired = target !== child.channelId;
             const result = await recoverBatchBuyer({
               ...options,
+              byOwner: true,
               paths: poolPaths(options.paths, row),
               ...(retired ? { generationChannelId: target } : {}),
             });

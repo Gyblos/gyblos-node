@@ -34,9 +34,11 @@ import {
   initialRecord,
   recordClosing,
   recordLandedOpening,
+  recordOwnerClose,
   reserve,
   snapshot,
 } from './batch-session-common';
+import { workCheckpoints } from './batch-session-history';
 import { releaseRequest } from './batch-session-released-requests';
 import { openBatchStore, serial, type BatchStore } from './batch-session-store';
 import type { BatchBuyerOptions } from './batch-session-types';
@@ -104,6 +106,7 @@ export async function createBatchBuyer(
         return acceptClosedSettlement(store, observed, false);
       }),
     closing: () => exclusive(() => recordClosing(store)),
+    closedByOwner: () => exclusive(() => recordOwnerClose(store)),
     recoverApproval: () => exclusive(() => recoverApproval(options, store)),
     snapshot: () => snapshot(store),
     dispose: () =>
@@ -316,7 +319,7 @@ function releaseDeclined(
       block?.pending ||
       block?.accepted ||
       (block && block.baseAtomic !== state.cumulativeAtomic) ||
-      Object.keys(state.pending).length
+      workCheckpoints(state).length
     )
       return sessionFail(SESSION_CODES.UNVERIFIED);
     state.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] = request.requestId;

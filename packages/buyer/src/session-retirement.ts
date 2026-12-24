@@ -51,7 +51,6 @@ export interface RetirementState {
   retirement?: { channels: Map<string, string>; discovered: Set<string> };
   undelivered?: Set<string>;
   overbilled?: OverbilledSellers;
-  ended?: Set<string>;
   sparing?: Set<Set<string>>;
 }
 function undeliveredOf(state: RetirementState) {
@@ -60,10 +59,11 @@ function undeliveredOf(state: RetirementState) {
 export function stoppedSellers(state: RetirementState) {
   return [...undeliveredOf(state), ...overbilledStops(state.overbilled)];
 }
-function mark(values: Set<string>, value: string) {
-  if (values.has(value)) return;
-  bounded(values);
-  values.add(value);
+function markUndelivered(state: RetirementState, nodeId: string) {
+  const undelivered = undeliveredOf(state);
+  if (undelivered.has(nodeId)) return;
+  bounded(undelivered);
+  undelivered.add(nodeId);
 }
 export function overbilledPort(state: RetirementState) {
   return {
@@ -71,21 +71,15 @@ export function overbilledPort(state: RetirementState) {
       noteOverbilled((state.overbilled ??= new Map()), nodeId, kind),
   };
 }
-export function endedChannel(state: RetirementState) {
-  return (channelId: string) => state.ended?.has(channelId) === true;
-}
 export function undeliveredPort(
   state: RetirementState,
 ): Required<
   Pick<
     NonNullable<Parameters<typeof createBuyerBatchSession>[0]>,
-    'onUndelivered' | 'onEnded'
+    'onUndelivered'
   >
 > {
-  return {
-    onUndelivered: (nodeId) => mark(undeliveredOf(state), nodeId),
-    onEnded: (channelId) => mark((state.ended ??= new Set()), channelId),
-  };
+  return { onUndelivered: (nodeId) => markUndelivered(state, nodeId) };
 }
 function recordUndelivered(
   state: RetirementState,
@@ -98,7 +92,7 @@ function recordUndelivered(
     error.revealed
   )
     return false;
-  mark(undeliveredOf(state), nodeId);
+  markUndelivered(state, nodeId);
   return true;
 }
 function retirementOf(state: RetirementState) {

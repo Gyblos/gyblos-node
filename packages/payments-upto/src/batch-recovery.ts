@@ -69,6 +69,7 @@ export interface BatchRecoveryOptions {
   sleep?: (ms: number) => Promise<void>;
   policy?: Pick<PaymentSessionTerms, 'network' | 'mint'>;
   waitForFinal?: boolean;
+  byOwner?: true;
 }
 export interface BatchRecoveryResult extends Omit<UptoWithdrawResult, 'step'> {
   // One channel spans many requests, so it has no single inference digest.
@@ -299,6 +300,8 @@ async function withdrawBatch(
     return store.update((state) => {
       state.state = SESSION_STATES.CLOSING;
       delete state.pending[BATCH_BUYER_CHECKPOINTS.CLOSE_SETTLED];
+      if (input.byOwner && input.generationChannelId === undefined)
+        state.pending[BATCH_BUYER_CHECKPOINTS.CLOSED_BY_OWNER] = channelId;
     });
   });
   const outcome = await recoveryBoundary(WITHDRAW_PHASES.WITHDRAWAL, () =>

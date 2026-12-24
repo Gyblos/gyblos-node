@@ -39,7 +39,6 @@ export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
   onDeclined?(askedAgain: boolean): Promise<void>;
   onUndelivered?(nodeId: string): void;
   onOverbilled?(nodeId: string, kind: OverbilledKind): void;
-  onEnded?(channelId: string): void;
   onOpeningProgress?(progress: OpeningProgress): void;
   beforeInference?(
     requestId: string,

@@ -19,7 +19,6 @@ export interface ClosedSelection {
   picker?: boolean;
   replacementAuthorized?: boolean;
   replacementConfirmed?: boolean;
-  endedChannel?(channelId: string): boolean;
   renewalPolicy?: Pick<
     BuyerSessionPolicy,
     | 'depositAtomic'
@@ -61,9 +60,8 @@ export function closedChannel(
   if (!policy || opensNoChannel(policy) || !returningSeller(matching, now))
     return refused();
   if (
+    stored.closedByOwner &&
     stored.snapshot.cumulativeAtomic !== '0' &&
-    !stored.requestLimitReached &&
-    !selection.endedChannel?.(stored.snapshot.channelId) &&
     !(selection.replacementAuthorized ?? selection.picker) &&
     !replacementNeedsConsent(policy) &&
     (policy.renewalBudgetAtomic === undefined ||

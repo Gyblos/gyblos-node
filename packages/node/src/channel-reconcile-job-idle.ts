@@ -163,7 +163,7 @@ function releaser<Remote extends BatchDestination>(
       check: (plan) =>
         checkFreeingLimits(state.options.policy, pool, plan, sellerNodeId),
       close: async (candidate) =>
-        (await closeSeller(ports, candidate.terms.sellerNodeId, signal))
+        (await closeSeller(ports, candidate.terms.sellerNodeId, signal, false))
           .settlement,
       report: (code) => reportIdle(state.options.diagnostics, code),
     });

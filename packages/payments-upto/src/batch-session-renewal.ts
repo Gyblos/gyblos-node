@@ -28,7 +28,11 @@ import type {
   BatchPaths,
   BatchRecord,
 } from './batch-session-types';
-import { BATCH_BLOCK_STATE, BATCH_RENEWAL_STATE } from './constants';
+import {
+  BATCH_BLOCK_STATE,
+  BATCH_BUYER_CHECKPOINTS,
+  BATCH_RENEWAL_STATE,
+} from './constants';
 
 export interface BatchRenewalOptions {
   paths: BatchPaths;
@@ -115,8 +119,11 @@ function preparedGeneration(
   retiring: boolean,
 ) {
   const { history, ...current } = previous;
+  const { [BATCH_BUYER_CHECKPOINTS.CLOSED_BY_OWNER]: _owner, ...pending } =
+    current.pending;
   const archived: BatchGeneration = {
     ...current,
+    pending,
     ...(retiring && { retired: true as const }),
     version: current.blocks
       ? BATCH_BLOCK_STATE.version

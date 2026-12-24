@@ -6,6 +6,7 @@ import { getTransactionDecoder } from '@solana/kit';
 import { SESSION_STATES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import type { openingFor } from './batch-session-checks';
+import { workCheckpoints } from './batch-session-history';
 import type { BatchStore } from './batch-session-store';
 import type { BatchRecord } from './batch-session-types';
 import { BATCH_BUYER_CHECKPOINTS, OPENING_RELEASE_FAILED } from './constants';
@@ -213,7 +214,7 @@ export function neverRecorded(record: BatchRecord, requestId: string | null) {
   if (requestId === null || Object.hasOwn(record.requests, requestId))
     return false;
   const closing = record.state === SESSION_STATES.CLOSING;
-  const expected = Object.keys(record.pending).every(
+  const expected = workCheckpoints(record).every(
     (key) =>
       key === BATCH_BUYER_CHECKPOINTS.OPENING_SENT ||
       (key === BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST &&

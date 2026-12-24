@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
+
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
+
+import { closedChannelRig } from './support/closed-channel';
+
+const { ASK, CONTINUE, STOP } = CHANNEL_WHEN_EXHAUSTED;
+type Rig = Awaited<ReturnType<typeof closedChannelRig>>;
+
+const sellerCloses = async ({ f, buyer }: Rig, t: TestContext) => {
+  await f.a.seller().close();
+  await buyer.reconcileNow(f.a.terms.sellerNodeId, t.signal);
+};
+const OWNER_CLOSES = {
+  'one channel': ({ f, buyer }: Rig, t: TestContext) =>
+    buyer.closeChannel(f.a.terms.sellerNodeId, t.signal),
+  'every channel': ({ buyer }: Rig, t: TestContext) => buyer.settle(t.signal),
+};
+
+void test('an API key may replace a channel that its seller closed by itself', async (t) => {
+  const rig = await closedChannelRig(t, 1);
+  await sellerCloses(rig, t);
+  assert.equal(
+    (await rig.row())?.stored?.snapshot.state,
+    SESSION_STATES.CLOSED,
+  );
+  assert.equal(await rig.eligible(CONTINUE), null);
+  assert.equal(await rig.eligible(ASK), SESSION_CODES.REPLACEMENT_REQUIRED);
+  assert.equal(await rig.eligible(STOP), SESSION_CODES.CLOSED);
+});
+
+void test('an API key may replace a channel whose time ended', async (t) => {
+  const rig = await closedChannelRig(t, 1);
+  rig.f.a.time(rig.f.a.terms.expiresAt);
+  assert.equal(await rig.eligible(CONTINUE), null);
+  assert.equal(await rig.eligible(ASK), SESSION_CODES.REPLACEMENT_REQUIRED);
+  assert.equal(await rig.eligible(STOP), SESSION_CODES.EXPIRED);
+});
+
+for (const [name, close] of Object.entries(OWNER_CLOSES)) {
+  void test(`an API key waits for the owner after the owner closed ${name}`, async (t) => {
+    const rig = await closedChannelRig(t, 1);
+    await close(rig, t);
+    assert.equal(
+      (await rig.row())?.stored?.snapshot.state,
+      SESSION_STATES.CLOSED,
+    );
+    assert.equal(await rig.eligible(CONTINUE), SESSION_CODES.CLOSED);
+    assert.equal(await rig.eligible(CONTINUE, true), null);
+  });
+
+  void test(`an API key waits for the owner when the seller finishes the close of ${name} later`, async (t) => {
+    const rig = await closedChannelRig(t, 1);
+    const seller = rig.f.a.seller();
+    const refusal = t.mock.method(seller, 'close', async () => {
+      throw new Error('synthetic seller that stops');
+    });
+    await close(rig, t);
+    refusal.mock.restore();
+    await rig.buyer.close();
+    await seller.close();
+    const buyer = createBuyerSessionPool(rig.f.options);
+    t.after(buyer.close);
+    await buyer.reconcileNow(rig.f.a.terms.sellerNodeId, t.signal);
+    assert.equal(
+      (await rig.row())?.stored?.snapshot.state,
+      SESSION_STATES.CLOSED,
+    );
+    assert.equal(await rig.eligible(CONTINUE), SESSION_CODES.CLOSED);
+  });
+
+  void test(`a question after a failed close of ${name} ends the wait of the API key`, async (t) => {
+    const rig = await closedChannelRig(t, 1);
+    const refusal = t.mock.method(rig.f.a.seller(), 'close', async () => {
+      throw new Error('synthetic seller that stops');
+    });
+    await close(rig, t);
+    refusal.mock.restore();
+    await rig.ask(2);
+    await sellerCloses(rig, t);
+    assert.equal(await rig.eligible(CONTINUE), null);
+  });
+}
+
+void test('a channel that its seller closed before the owner did does not make the API key wait', async (t) => {
+  const rig = await closedChannelRig(t, 1);
+  await sellerCloses(rig, t);
+  await rig.buyer.settle(t.signal);
+  assert.equal(await rig.eligible(CONTINUE), null);
+});
+
+void test('a question that was never recorded does not block a channel that its owner could not close', async (t) => {
+  const rig = await closedChannelRig(t, 1);
+  const nodeId = rig.f.a.terms.sellerNodeId;
+  t.mock.method(rig.f.a.seller(), 'close', async () => {
+    throw new Error('synthetic seller that stops');
+  });
+  await rig.buyer.closeChannel(nodeId, t.signal);
+  await rig.buyer.close();
+  assert.equal((await rig.row())?.stored?.closedByOwner, true);
+  const pool = await rig.f.options.pool();
+  const requestId = 'ab'.repeat(16);
+  await pool.begin(nodeId, requestId);
+  assert.equal(await pool.resolve(nodeId, requestId), true);
+  assert.equal((await rig.row())?.requestId, null);
+});

@@ -33,6 +33,7 @@ export interface BatchStoredSession {
   settled?: true;
   settlementRefundAtomic?: string;
   settling?: true;
+  closedByOwner?: true;
   interruptedQuestions?: string[];
   partialQuestion?: string;
   renewalLimitReached?: true;
@@ -181,6 +182,9 @@ function unfinishedOnChain(record: BatchRecord, unanswered: boolean) {
         settling: true as const,
       }),
     ...(returnedOpening(record) && { openingReturned: true as const }),
+    ...(record.pending[BATCH_BUYER_CHECKPOINTS.CLOSED_BY_OWNER] && {
+      closedByOwner: true as const,
+    }),
     ...(record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] && {
       openingPending: true as const,
     }),

@@ -23,7 +23,7 @@ import {
 } from './batch-pool-store';
 import type { BatchPoolOptions, PoolRow } from './batch-pool-types';
 import { termsFor } from './batch-session-checks';
-import { sameBatchParties } from './batch-session-history';
+import { sameBatchParties, workCheckpoints } from './batch-session-history';
 import { emptyPreparation } from './batch-session-opening-release';
 import type {
   BatchRecord,
@@ -231,7 +231,7 @@ export async function renewPoolEntry(
   const unsent =
     row.requestId !== null &&
     !Object.hasOwn(old.requests, row.requestId) &&
-    Object.keys(old.pending).length === 0;
+    workCheckpoints(old).length === 0;
   if (
     ((row.requestId !== null || row.uncertain) && !unsent) ||
     old.state === SESSION_STATES.CLOSING ||

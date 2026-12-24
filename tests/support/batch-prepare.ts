@@ -47,7 +47,6 @@ export async function batchPrepareFixture(
   let pending = false;
   let refused = 0;
   let { observe } = rig.sellerOptions;
-  const ended: string[] = [];
   const buyer = createBuyerBatchSession({
     ...wire,
     financialPermission,
@@ -82,7 +81,6 @@ export async function batchPrepareFixture(
       await verification?.();
     },
     observe: (id) => observe(id),
-    onEnded: (channelId) => ended.push(channelId),
   });
   return {
     rig,
@@ -92,7 +90,6 @@ export async function batchPrepareFixture(
     buyer,
     verified: () => verified,
     pendingOpening: () => pending,
-    ended,
     refusedOpenings: () => refused,
     verification: (next: typeof verification) => {
       verification = next;

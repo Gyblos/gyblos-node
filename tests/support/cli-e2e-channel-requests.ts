@@ -8,6 +8,7 @@ import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
 import { cliE2eMoney } from './cli-e2e-money';
 import { paidReply } from './cli-e2e-seller-failures';
 import { CLI_E2E_SLOW, cliE2eSlowHost } from './cli-e2e-slow';
+import { cliE2eUntil } from './cli-e2e-wait';
 import { NATIVE_CAPABILITY } from './native-runtime';
 
 const REQUESTS = 3;
@@ -64,7 +65,9 @@ export async function answersPastTheRequestLimit(
   }
 }
 
-export async function answersAfterTheSellerStopsWhileClosing() {
+export async function answersAfterAStopWhileClosing(
+  stopped: 'the seller' | 'the buyer',
+) {
   const { host, buyer, paid, funded } = await cliE2eSlowHost(1, undefined, {
     [CLI_E2E_ENV.channelRequests]: String(REQUESTS),
   });
@@ -81,12 +84,24 @@ export async function answersAfterTheSellerStopsWhileClosing() {
     const closing = cliE2eSendGate();
     host.chain.beforeSend(closing.hook);
     const cut = key.ask('synthetic question that meets the close');
+    const refused = cut.catch((error: unknown) => error);
     await closing.arrived;
-    await seller.current().stop('SIGKILL');
+    const side = stopped === 'the seller' ? seller : buyer;
+    await side.current().stop('SIGKILL');
     closing.release();
-    const refused = await cut;
-    assert.equal(refused.error, SESSION_CODES.LIMIT, paidReply(buyer, refused));
-    await seller.start();
+    if (stopped === 'the seller') {
+      const reply = await cut;
+      assert.equal(reply.error, SESSION_CODES.LIMIT, paidReply(buyer, reply));
+      await seller.start();
+    } else {
+      assert.ok((await refused) instanceof Error);
+      await buyer.start();
+      await cliE2eUntil(
+        async () => (await key.listed())?.reservedAtomic === '0' || undefined,
+        () => buyer.current().stderr() || undefined,
+        'the buyer reads that the cut question was not charged',
+      );
+    }
     await ask(REQUESTS + 1);
     await ask(REQUESTS + 2);
     const asked = REQUESTS + 2;

@@ -124,6 +124,7 @@ export interface SessionBuyer {
     observe: (channelId: string) => Promise<SessionSettlement | undefined>,
   ): Promise<SessionSettlement | undefined>;
   closing?(): Promise<void>;
+  closedByOwner?(): Promise<void>;
   recoverApproval(): Promise<
     { bill: SessionBill; voucher: SessionVoucher } | undefined
   >;
