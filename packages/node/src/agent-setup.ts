@@ -93,6 +93,7 @@ export function opencodeProvider(endpoint: AgentEndpoint) {
         model.id,
         {
           name: model.id,
+          reasoning: true,
           tool_call: true,
           limit: { context: context(model), output: model.maxOutputTokens },
         },

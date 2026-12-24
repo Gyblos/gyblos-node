@@ -64,6 +64,11 @@ void test('authenticated explicit model context is retained by the desktop agent
   assert.equal(fixture.generations(), 0);
 });
 
+void test('OpenCode offers its reasoning levels for every model', () => {
+  const { models } = opencodeProvider(endpoint);
+  assert.equal(models['synthetic-root']?.reasoning, true);
+});
+
 void test('malformed or contradictory explicit context is refused before writing agent settings', async (t) => {
   for (const context of [0, '8192', 32, 10_000_001]) {
     const fixture = await desktopAgentFixture({
