@@ -27,6 +27,11 @@ import {
   SHORT_TIMER_MS,
   sleep,
 } from './desktop-money-host';
+import {
+  MoneyScreens,
+  openingCases,
+  reopenedWith,
+} from './desktop-money-opening';
 import { refundCases } from './desktop-money-refund';
 import { watchCases, WatchedWallet } from './desktop-money-watch';
 
@@ -53,7 +58,7 @@ function page({ createElement, useState }: ReactPorts) {
   setActive = changeActive;
   const [preparedAt, changePreparedAt] = useState(0);
   setPreparedAt = changePreparedAt;
-  const { shown, loading } = useChatFunding({
+  const { shown, loading, funding } = useChatFunding({
     active,
     payer,
     offerId: 'offer',
@@ -92,6 +97,11 @@ function page({ createElement, useState }: ReactPorts) {
         ...shown,
       }),
     ),
+    createElement(MoneyScreens, {
+      payer,
+      createElement,
+      sendAtomic: funding?.balanceAtomic,
+    }),
   );
 }
 
@@ -115,6 +125,10 @@ async function openLong() {
 
 const cases: Record<string, () => Promise<void>> = {
   ...refundCases(listAgain, (active) => setActive(active)),
+  ...openingCases(
+    (busy) => setBusy(busy),
+    (active) => setActive(active),
+  ),
   ...watchCases(
     (busy) => setBusy(busy),
     (payer) => setPayer(payer),
@@ -339,6 +353,7 @@ export async function startMoneyPage(react: ReactPorts) {
   const slowStart = name === MONEY_CASE.SLOW_START;
   if (outage) wallet.atomic = null;
   if (slowStart) wallet.readMs = SETTLE_MS;
+  reopenedWith(name);
   installHost();
   const root = document.createElement('div');
   root.id = 'root';
@@ -346,7 +361,9 @@ export async function startMoneyPage(react: ReactPorts) {
   const frames: string[] = [];
   const chain: string[] = [];
   const note = () => {
-    const frame = text('bar') + MONEY_PAGE.SEPARATOR + text('chat');
+    const frame = [text('bar'), text('chat')]
+      .concat(document.getElementById('screens') ? text('screens') : [])
+      .join(MONEY_PAGE.SEPARATOR);
     if (frames.at(-1) === frame) return;
     frames.push(frame);
     chain.push(wallet.chainAtomic);
