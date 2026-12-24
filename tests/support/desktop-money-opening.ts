@@ -35,8 +35,8 @@ const open = moneyChannel(false, '0');
 export function reopenedWith(name: string) {
   if (!name.startsWith('reopened-')) return;
   wallet.channels = [sent];
-  if (name === MONEY_CASE.REOPENED_UNLISTED) wallet.listMisses = 1;
-  if (name === MONEY_CASE.REOPENED_AFTER || wallet.listMisses > 0)
+  if (name === MONEY_CASE.REOPENED_UNLISTED) wallet.listsFail = true;
+  if (name === MONEY_CASE.REOPENED_AFTER || wallet.listsFail)
     wallet.atomic = '1000000';
 }
 

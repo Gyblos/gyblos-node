@@ -96,7 +96,7 @@ export const wallet: {
   channels: DesktopChannel[];
   readMs: number;
   misses: number;
-  listMisses: number;
+  listsFail: boolean;
   payer: string;
   listMs: number;
 } = {
@@ -107,7 +107,7 @@ export const wallet: {
   channels: [],
   readMs: READ_MS,
   misses: 0,
-  listMisses: 0,
+  listsFail: false,
   payer: PAYER,
   listMs: LIST_MS,
 };
