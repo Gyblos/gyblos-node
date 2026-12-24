@@ -122,6 +122,7 @@ async function loadBuyerContext(
     return undefined;
   }
 
+  let balance: Awaited<ReturnType<typeof buyerBalanceReport>> | undefined;
   try {
     if (key.address !== role.buyer) {
       console.error(
@@ -130,24 +131,23 @@ async function loadBuyerContext(
       process.exitCode = EXIT.failure;
       return undefined;
     }
+
+    if (!freeOnly) {
+      try {
+        balance = await buyerBalanceReport(process.env);
+        if (balance.wallet !== key.address) {
+          console.error(
+            ux.error('Balance wallet does not match the wallet key. Run `gyblos buyer doctor`.'),
+          );
+          process.exitCode = EXIT.failure;
+          return undefined;
+        }
+      } catch {
+        balance = undefined;
+      }
+    }
   } finally {
     key.bytes.fill(0);
-  }
-
-  let balance: Awaited<ReturnType<typeof buyerBalanceReport>> | undefined;
-  if (!freeOnly) {
-    try {
-      balance = await buyerBalanceReport(process.env);
-      if (balance.wallet !== role.buyer) {
-        console.error(
-          ux.error('Balance wallet does not match the buyer role. Run `gyblos buyer doctor`.'),
-        );
-        process.exitCode = EXIT.failure;
-        return undefined;
-      }
-    } catch {
-      balance = undefined;
-    }
   }
 
   return { role, address: role.buyer, balance };

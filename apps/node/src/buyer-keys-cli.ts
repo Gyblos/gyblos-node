@@ -20,6 +20,7 @@ const USAGE =
   'Usage: gyblos buyer keys <create <name> [--limit <usdc>]|list|revoke <id>> [--port <port>] [--json]';
 const REQUEST_TIMEOUT_MS = 10_000;
 const USDC_ATOMIC_PER_USDC = 1_000_000;
+const USDC_FRACTION_DIGITS = 6;
 const KEY_ID_PREFIX_LENGTH = 8;
 const MAX_PORT = 65535;
 const KNOWN_FLAGS = new Set(['--port', '--limit', '--json']);
@@ -81,6 +82,14 @@ async function readOperatorToken(): Promise<string | undefined> {
   }
 }
 
+function usdcToAtomic(usdc: string): string {
+  const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(usdc);
+  if (!match) throw new Error('Invalid USDC amount');
+  const whole: string = match[1] ?? '0';
+  const fraction: string = (match[2] ?? '').padEnd(USDC_FRACTION_DIGITS, '0');
+  return (BigInt(whole) * BigInt(USDC_ATOMIC_PER_USDC) + BigInt(fraction)).toString();
+}
+
 async function fetchStatusPolicyId(
   baseUrl: string,
   token: string,
@@ -94,7 +103,8 @@ async function fetchStatusPolicyId(
     });
     if (!response.ok) return undefined;
     const text = await response.text();
-    if (text.length > BUYER_API_KEYS.MAX_RESPONSE_BYTES) return undefined;
+    if (Buffer.byteLength(text, 'utf8') > BUYER_API_KEYS.MAX_RESPONSE_BYTES)
+      return undefined;
     const parsed: unknown = JSON.parse(text);
     const policy = parseBuyerApiPolicy(parsed);
     return policy.policyId;
@@ -133,7 +143,7 @@ async function apiKeysRequest(
     throw new Error(`HTTP ${response.status}`);
   }
   const text = await response.text();
-  if (text.length > BUYER_API_KEYS.MAX_RESPONSE_BYTES) {
+  if (Buffer.byteLength(text, 'utf8') > BUYER_API_KEYS.MAX_RESPONSE_BYTES) {
     throw new Error('Response too large');
   }
   const parsed: unknown = JSON.parse(text);
@@ -160,12 +170,18 @@ function showKeyList(ux: Ux, reply: KeysReply): void {
   }
 }
 
-function reportKeysError(ux: Ux, action: string): void {
-  console.error(
-    ux.error(
-      `Could not ${action}. Is the buyer running? Start it with \`gyblos buyer start\`.`,
-    ),
-  );
+function reportKeysError(ux: Ux, action: string, error: unknown): void {
+  if (error instanceof BuyerApiKeyError) {
+    console.error(ux.error(`Could not ${action}: ${error.code}`));
+  } else if (error instanceof Error && error.message.startsWith('HTTP ')) {
+    console.error(ux.error(`Could not ${action}: ${error.message}`));
+  } else {
+    console.error(
+      ux.error(
+        `Could not ${action}. Is the buyer running? Start it with \`gyblos buyer start\`.`,
+      ),
+    );
+  }
   process.exitCode = EXIT.failure;
 }
 
@@ -182,8 +198,8 @@ async function handleList(
     } else {
       showKeyList(ux, reply);
     }
-  } catch {
-    reportKeysError(ux, 'list keys');
+  } catch (error) {
+    reportKeysError(ux, 'list keys', error);
   }
 }
 
@@ -202,14 +218,12 @@ async function handleCreate(
     return;
   }
 
-  const limitAtomic = (
-    BigInt(Math.floor(Number(limitUsdc) * USDC_ATOMIC_PER_USDC))
-  ).toString();
+  const limitAtomic = usdcToAtomic(limitUsdc);
 
   try {
     const policyId = await fetchStatusPolicyId(baseUrl, token);
     if (!policyId) {
-      reportKeysError(ux, 'create key (could not read buyer policy)');
+      reportKeysError(ux, 'create key (could not read buyer policy)', undefined);
       return;
     }
     const reply = await apiKeysRequest(
@@ -232,7 +246,12 @@ async function handleCreate(
 
     if (json) {
       process.stdout.write(
-        `${JSON.stringify({ id: reply.created.id, name, limitAtomic })}\n`,
+        `${JSON.stringify({
+          id: reply.created.id,
+          secret: reply.created.secret,
+          name,
+          limitAtomic,
+        })}\n`,
       );
     } else {
       process.stdout.write(
@@ -247,8 +266,8 @@ async function handleCreate(
         ])}\n`,
       );
     }
-  } catch {
-    reportKeysError(ux, 'create key');
+  } catch (error) {
+    reportKeysError(ux, 'create key', error);
   }
 }
 
@@ -269,7 +288,7 @@ async function handleRevoke(
   try {
     const policyId = await fetchStatusPolicyId(baseUrl, token);
     if (!policyId) {
-      reportKeysError(ux, 'revoke key (could not read buyer policy)');
+      reportKeysError(ux, 'revoke key (could not read buyer policy)', undefined);
       return;
     }
     await apiKeysRequest(
@@ -285,8 +304,8 @@ async function handleRevoke(
     } else {
       process.stdout.write(ux.success(`Key ${id} revoked.\n`));
     }
-  } catch {
-    reportKeysError(ux, 'revoke key');
+  } catch (error) {
+    reportKeysError(ux, 'revoke key', error);
   }
 }
 

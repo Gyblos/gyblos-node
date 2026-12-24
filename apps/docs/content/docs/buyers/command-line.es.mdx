@@ -141,14 +141,17 @@ Pulsa Ctrl+C durante una respuesta para detenerla y salir del chat. Pagas tu pre
 ## Salida legible por máquina [#json-output]
 
 `gyblos buyer init`, `max`, `balance`, `doctor`, `auto`, `when-exhausted`, `max-channels`, `code`, `agent`,
-`withdraw`, `channels close`, `channels` (el listado), `sellers`, `quickstart`, `wallet address` y `keys`
-aceptan `--json`. En lugar de su texto habitual
+`withdraw`, `channels close`, `channels` (el listado) y `sellers` aceptan `--json`. En lugar de su texto habitual
 escriben exactamente un documento JSON en la salida estándar: `{"ok": true, "version": 1, "data": ...}` si
 salen bien, o `{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}` con un
 `detail` opcional si fallan. `code` es uno de los valores de `CLI_FAILURE_CODES`, y `detail.code` nombra el
 motivo propio del comando, así que un script puede ramificar sin leer el mensaje. El código de salida es el
 mismo que sin `--json`: `buyer withdraw` y `channels close` siguen saliendo con 2 cuando hace falta otra
-ejecución. `buyer chat --json` escribe un documento por turno (con `data.stopped` en `true` si detuviste la respuesta), con `data.text`, `data.usage` y
+ejecución.
+
+Los comandos más nuevos `quickstart`, `wallet address` y `keys` también aceptan `--json` pero escriben
+documentos JSON simples (sin el envelope `{"ok": ...}`): un objeto JSON en caso de éxito, y mensajes de
+error en la salida de error estándar con código de salida no cero en caso de fallo. `buyer chat --json` escribe un documento por turno (con `data.stopped` en `true` si detuviste la respuesta), con `data.text`, `data.usage` y
 `data.payment` cuando el turno se completó. La salida estándar lleva solo esos documentos: el encabezado del chat, la respuesta en streaming, el indicador `You:` y las líneas de estado van a la salida de error estándar, así que un script lee la respuesta en `data.text`. Una pregunta rechazada antes de enviarse escribe un documento de fallo con código `CLI_USAGE`, `detail.code` `BUYER_CHAT_REJECTED` y `gyblos_never_sent` en `true`. Cuando el chat no puede arrancar, escribe un documento de fallo y sale con 1: `detail.reason` nombra la causa, como `BUYER_LOGIN_REQUIRED`, o `BUYER_PAYMENT_JOURNAL_UNAVAILABLE` cuando ya hay otro comprador en marcha con la misma carpeta o no se puede tomar un bloqueo que quedó en ella. Con `--timing`, el documento también tiene `data.timing`, y el `detail` de un fallo tiene `timing`. Un
 turno que no se completó es un documento de fallo cuyo `detail` nombra su `code` (`null` cuando el
 vendedor no dio ninguno) y lleva `gyblos_never_sent`, los campos del faltante de la billetera cuando los
