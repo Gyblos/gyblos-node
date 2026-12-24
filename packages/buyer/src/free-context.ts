@@ -46,8 +46,6 @@ export type RouteContext<Route extends RoutedModel = RoutedModel> = (
   signal: AbortSignal,
 ) => Promise<RouteLimits | undefined>;
 
-// The sellers a request may reach, as selection reaches them: configured sellers at the buyer's own
-// prices, and, with open discovery, sellers found in the index at the authorized ceilings.
 type ReachableOffers = {
   request: SellerRequest;
   sellers: readonly KnownSeller[];
@@ -58,6 +56,8 @@ type ReachableOffers = {
   fallback?: BuyerRoutingPolicy;
   now: number;
 };
+// The sellers a request may reach, as selection reaches them: configured sellers at the buyer's own
+// prices, and, with open discovery, sellers found in the index at the authorized ceilings.
 export function routeLimits(input: ReachableOffers): RouteLimits | undefined {
   const reasoning: ReasoningLevel[] = [];
   const contexts: number[] = [];

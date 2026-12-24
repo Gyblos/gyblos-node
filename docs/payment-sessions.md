@@ -269,14 +269,14 @@ close that the seller answered, the wait is at most `maxOpeningConfirmMs`.
 
 The next quote reserves the most that question can cost: its input plus up to
 4096 output tokens, at the seller's listing prices, never above the configured
-maximum. A request with reasoning, or whose input cannot be counted in time,
-reserves the configured maximum. While a pinned tokenizer loads for the first
-time, the answer waits for it, up to a fixed limit. A channel whose remaining
-deposit covers the reserve serves the question without a new deposit; otherwise
-the `when_exhausted` rules below apply. The desktop picker checks the smallest
-such amount (one input token and the configured output, capped at 4096) at the
-chosen seller's listing prices, or at the saved ceilings when no listing is
-known.
+maximum. Reasoning counts within those output tokens. A request whose input
+cannot be counted in time reserves the configured maximum. While a pinned
+tokenizer loads for the first time, the answer waits for it, up to a fixed
+limit. A channel whose remaining deposit covers the reserve serves the question
+without a new deposit; otherwise the `when_exhausted` rules below apply. The
+desktop picker checks the smallest such amount (one input token and the
+configured output, capped at 4096) at the chosen seller's listing prices, or at
+the saved ceilings when no listing is known.
 
 `when_exhausted` has three modes. An omitted key means `"continue"` with a 5
 USDC continuation limit; reading the file applies that default in memory without
@@ -987,7 +987,8 @@ The configured `request.max_usdc` is a spending ceiling, not a paid-mode switch:
 a positive ceiling also accepts a free offer. The chosen executor receives the
 same verified winner and signed quote and never selects again. Routing adds no
 free-first preference. The quote may carry a lower reasoning level than the one
-asked for only when no seller offers a closer one, and never a higher level.
+asked for, and never a higher one
+([ADR 0056](adr/0056-reasoning-levels-from-agents.md)).
 
 A paid request also needs a quote on the network of the buyer role's mint:
 mainnet for mainnet USDC, devnet otherwise (`BUYER_PAYMENT_NETWORK_MISMATCH`

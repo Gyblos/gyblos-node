@@ -14,6 +14,7 @@ import {
   CONTROL_CODES,
   FREE_CHAT_ROLES,
   FREE_EXECUTION,
+  REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 import { ControlError } from '@gyblos/protocol/control-validation';
 
@@ -188,7 +189,13 @@ void test('selection reports each failing seller with its phase and a fixed code
       );
     const silent = await select({ connect: async () => run.client }, 100);
     assert.deepEqual(silent.failures, [
-      { nodeId, phase: 'timeout', code: 'REQUEST_TIMEOUT', retryAt },
+      {
+        nodeId,
+        phase: 'timeout',
+        code: 'REQUEST_TIMEOUT',
+        reasoning: REASONING_LEVELS.OFF,
+        retryAt,
+      },
     ]);
   } finally {
     await run.wire.close();

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
 import { chargeV2, questionMaximumAtomic } from '@gyblos/core/pricing-v2';
+import { REASONING_LEVELS } from '@gyblos/protocol/constants';
+
+import { selectionFixture } from './support/buyer-selection';
 
 const PRICES = {
   inputAtomicPerMtok: '1000000',
@@ -47,4 +51,30 @@ void test('every bill up to the counted input and maxTokens output is at most th
   for (const input of [1, 20, 37])
     for (const output of [0, 1, 33, 64])
       assert.ok(chargeV2({ input, output }, PRICES) <= bound);
+});
+
+void test('a question with reasoning reserves what it can cost, like one without', async (t) => {
+  const reserved = async (reasoning: 'off' | 'low') => {
+    const run = await selectionFixture(false, (context) => ({
+      ...context,
+      models: context.models.map((model) => ({
+        ...model,
+        reasoning: [reasoning],
+      })),
+    }));
+    t.after(() => run.wire.close());
+    const decision = await selectVerifiedBuyerQuote(
+      {
+        ...run.config,
+        request: { ...run.config.request, reasoning },
+        question: { maxTokens: 64, inputTokens: async () => 10 },
+      },
+      run.dependencies,
+    );
+    assert.ok(decision.ok);
+    assert.equal(decision.winner.quote.offer.reasoning, reasoning);
+    return decision.winner.quote.offer.maxAtomic;
+  };
+  assert.equal(await reserved(REASONING_LEVELS.OFF), '1');
+  assert.equal(await reserved(REASONING_LEVELS.LOW), '1');
 });

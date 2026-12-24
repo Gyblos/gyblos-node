@@ -1,3 +1,4 @@
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { isFreePrices } from '@gyblos/node/buyer-quote-execution';
 import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 
@@ -18,7 +19,10 @@ export function selectAtLevel(
         {
           ...options,
           onSellerFailure: (failure) => {
-            silent ||= failure.phase === SELLER_FAILURE_PHASES.TIMEOUT;
+            silent ||=
+              failure.phase === SELLER_FAILURE_PHASES.TIMEOUT &&
+              failure.reasoning !== undefined &&
+              failure.reasoning !== REASONING_LEVELS.OFF;
             options.onSellerFailure?.(failure);
           },
         },
@@ -33,13 +37,15 @@ export function selectAtLevel(
       lowestReasoning: null,
     };
     const pinned = route?.pinnedNodeId ?? prepared.config.pinnedNodeId;
+    const failedWith = (error: unknown, code: string) =>
+      error instanceof FreeSelectionFailure && error.decision.code === code;
     const heldBySilence = (error: unknown) =>
       silent &&
       pinned === undefined &&
       !signal.aborted &&
-      error instanceof FreeSelectionFailure &&
-      error.decision.code === BUYER_SELECTION_CODES.NO_OFFER;
-    for (const wanted of [request, request]) {
+      failedWith(error, BUYER_SELECTION_CODES.NO_OFFER);
+    let first: unknown;
+    for (const wanted of [request, request, off]) {
       silent = false;
       try {
         const winner = await attempt(wanted);
@@ -48,9 +54,12 @@ export function selectAtLevel(
           ? await attempt(off)
           : winner;
       } catch (error) {
+        if (first && failedWith(error, SELLER_SELECTION_CODES.NO_CANDIDATES))
+          throw first;
         if (!heldBySilence(error)) throw error;
+        first ??= error;
       }
     }
-    return attempt(off);
+    throw first;
   };
 }

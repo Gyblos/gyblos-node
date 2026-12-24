@@ -2,7 +2,7 @@
 // snapshot came from, or on a new one starting from a remembered catalog; stats and failures recorded.
 import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import type { SellerCandidate } from '@gyblos/core/seller-selection';
-import { CONTROL_CODES, REASONING_LEVELS } from '@gyblos/protocol/constants';
+import { CONTROL_CODES } from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
 
 import {
@@ -210,6 +210,7 @@ function raceAll(
             nodeId: candidate.nodeId,
             phase: SELLER_FAILURE_PHASES.TIMEOUT,
             code: ERROR_DIAGNOSTICS.TIMEOUT,
+            reasoning: candidate.reasoning,
             ...(retryAt ? { retryAt } : {}),
           });
         }
@@ -260,15 +261,13 @@ async function questionCeiling(
   candidate: SellerCandidate,
   ceiling: string,
 ) {
-  const question = config.question;
-  if (!question || candidate.reasoning !== REASONING_LEVELS.OFF) return ceiling;
-  const inputTokens = await question.inputTokens().catch(() => undefined);
-  if (inputTokens === undefined) return ceiling;
-  const { inputAtomicPerMtok, outputAtomicPerMtok } = candidate.listing.pricing;
+  const { question } = config;
+  const inputTokens = await question?.inputTokens().catch(() => undefined);
+  if (!question || inputTokens === undefined) return ceiling;
   return questionMaximumAtomic(
     inputTokens,
     question.maxTokens,
-    { inputAtomicPerMtok, outputAtomicPerMtok },
+    candidate.listing.pricing,
     ceiling,
   );
 }
@@ -341,7 +340,7 @@ async function requestCandidate(
     if (!querySignal.aborted)
       recordQuoteFailure(
         error,
-        candidate.nodeId,
+        candidate,
         config,
         dependencies,
         now,
@@ -355,7 +354,7 @@ async function requestCandidate(
 }
 function recordQuoteFailure(
   error: unknown,
-  nodeId: string,
+  { nodeId, reasoning }: SellerCandidate,
   config: BuyerSelectionConfig,
   dependencies: VerifiedSelectionDependencies,
   now: () => number,
@@ -379,6 +378,7 @@ function recordQuoteFailure(
       nodeId,
       phase: SELLER_FAILURE_PHASES.TIMEOUT,
       code: ERROR_DIAGNOSTICS.TIMEOUT,
+      reasoning,
       ...(retryAt ? { retryAt } : {}),
     });
     return;

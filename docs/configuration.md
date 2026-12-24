@@ -343,7 +343,11 @@ Free execution and recounted offers support only `off`. A compatible buyer can
 request a non-`off` level on a paid declared session/4 offer with an
 OpenAI-compatible thinking switch; when no seller offers that level, it uses the
 closest lower one. The seller streams reasoning and bills it as output. Under
-`off`, an engine that emits reasoning fails the answer. Older buyers may reject
+`off`, the `openai` and `anthropic` engines ignore reasoning the provider sends
+anyway in its own field: it is never delivered and the visible answer is served.
+The `ollama` engine fails the answer instead. On a declared offer the provider's
+count still includes the ignored reasoning, so it is billed within the limits
+below. An answer with only hidden reasoning fails. Older buyers may reject
 reasoning streams and older sellers may only offer `off`. The thinking budgets
 remain unvalidated. Keep production offers at `off` until a paid run has
 validated each level.

@@ -88,6 +88,89 @@ for (const [path, fields, level, whole, delta] of [
   });
 }
 
+void test('a stop sequence shows the text before it while the seller still generates', async (t) => {
+  let shown: (() => void) | undefined;
+  const before = new Promise<void>((resolve) => (shown = resolve));
+  let early = '';
+  const server = await startFreeBuyerHttp(
+    async () => answer,
+    { selection, maxTokens: 100 },
+    {
+      port: 0,
+      token: OPERATOR_TOKEN,
+      stream: async (_input, _signal, emit) => {
+        await emit('Hello world STOP rest');
+        await Promise.race([
+          before,
+          new Promise((resolve) => setTimeout(resolve, 500)),
+        ]);
+        early = received;
+        return { ...answer, text: 'Hello world STOP rest', reasoning: '' };
+      },
+    },
+  );
+  t.after(server.close);
+  let received = '';
+  const response = await operatorFetch(server.url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model: selection.modelId,
+      messages,
+      stream: true,
+      stop: 'STOP',
+    }),
+  });
+  const decoder = new TextDecoder();
+  for await (const part of response.body!) {
+    received += decoder.decode(part, { stream: true });
+    if (received.includes('Hello world ')) shown?.();
+  }
+  assert.match(early, /Hello world /);
+  assert.doesNotMatch(received, /rest/);
+});
+
+void test('Messages thinking asked for with its text omitted is not sent', async (t) => {
+  const server = await startFreeBuyerHttp(
+    async () => answer,
+    { selection, maxTokens: 100 },
+    {
+      port: 0,
+      token: OPERATOR_TOKEN,
+      stream: async (_input, _signal, emit) => {
+        await emit('thought', undefined, true);
+        await emit('answer');
+        return answer;
+      },
+    },
+  );
+  t.after(server.close);
+  for (const [display, visible] of [
+    ['omitted', false],
+    ['summarized', true],
+  ] as const)
+    for (const stream of [false, true]) {
+      const response = await operatorFetch(
+        new URL('/v1/messages', server.url),
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            model: selection.modelId,
+            messages,
+            max_tokens: 100,
+            stream,
+            thinking: { type: 'adaptive', display },
+          }),
+        },
+      );
+      const body = await response.text();
+      assert.equal(response.status, 200, body);
+      assert.equal(body.includes('thought'), visible);
+      assert.match(body, /answer/);
+    }
+});
+
 void test('excluded reasoning stays private', async (t) => {
   const server = await startFreeBuyerHttp(
     async () => answer,
@@ -119,20 +202,12 @@ void test('excluded reasoning stays private', async (t) => {
     const body = await excluded.text();
     assert.doesNotMatch(body, /thou|ght/);
     assert.match(body, /answer/);
-    const stopped = await post({
-      stream,
-      reasoning_effort: 'low',
-      stop: 'ught',
-    });
+    const stopped = await post({ stream, reasoning_effort: 'low', stop: 'sw' });
     assert.equal(stopped.status, 200);
     const visible = await stopped.text();
-    assert.equal(
-      [...visible.matchAll(/"reasoning":"([^"]*)"/g)]
-        .map(([, fragment]) => fragment)
-        .join(''),
-      'tho',
-    );
-    assert.doesNotMatch(visible, /ught|answer/);
+    assert.match(visible, /ght"/);
+    assert.match(visible, /"content":"an"/);
+    assert.doesNotMatch(visible, /swer/);
   }
 });
 
@@ -142,9 +217,10 @@ for (const [stop, parts, text, thought] of [
     [
       ['ok', false],
       ['X', true],
+      ['X', false],
     ],
     'ok',
-    '',
+    'X',
   ],
   [
     'X',
@@ -170,31 +246,16 @@ for (const [stop, parts, text, thought] of [
   [
     'END',
     [
-      ['aE', true],
-      ['b', false],
-      ['N', true],
-      ['c', false],
-      ['Dhidden', true],
-    ],
-    'bc',
-    'a',
-  ],
-  [
-    'END',
-    [
-      ['ok', false],
       ['planEND', true],
+      ['ok', false],
+      ['END', false],
     ],
     'ok',
-    'plan',
+    'planEND',
   ],
 ] as const) {
-  void test(`first streamed stop preserves both prefixes for ${JSON.stringify(parts)}`, async (t) => {
-    const chunks = [
-      ...parts,
-      ['hiddenXEND', false],
-      ['hiddenXEND', true],
-    ] as const;
+  void test(`a stop sequence cuts the answer and never the reasoning for ${JSON.stringify(parts)}`, async (t) => {
+    const chunks = [...parts, ['hiddenXEND', false]] as const;
     const join = (thinking: boolean) =>
       chunks
         .filter(([, channel]) => channel === thinking)

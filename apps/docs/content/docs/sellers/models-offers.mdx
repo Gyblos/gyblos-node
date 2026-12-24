@@ -137,6 +137,7 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   context its server is set to (`OLLAMA_CONTEXT_LENGTH`), which `ollama ps` shows while the model is
   loaded (on Docker, `docker compose exec ollama ollama ps`). Keep `context_tokens` at or below it.
 - Free and recounted offers support only `off`. With a compatible buyer, a paid declared offer can stream reasoning over session/4. It counts as output within the billing cap. Usage above the cap is unpaid.
+  Under `off`, an `openai` or `anthropic` engine drops any reasoning the provider still sends, but the provider's count can include it, so the buyer can pay for it within that cap.
 - Older buyers may reject reasoning events and some sellers only offer `off`. The thinking budgets remain unvalidated. Keep production offers at `off` until a paid run has validated each level.
 - For a hosted model that thinks by default, set `thinking = "enable_thinking"` on the engine. For `off` the
   seller sends `enable_thinking: false` at the top level of each request; a non-`off` level sends

@@ -1323,7 +1323,9 @@ details matter when you change or debug the endpoint:
   `GET /v1/models` reports `reasoning_levels` from reachable verified offers.
   Reasoning is billed output, returned separately in Chat Completions
   `reasoning`, Messages thinking blocks and Responses reasoning summaries.
-  Masking and stops apply to both streams. Only the answer enters CLI history.
+  `reasoning.exclude` and Messages `thinking.display: "omitted"` keep it out of
+  the answer. Masking applies to both streams; stop sequences cut only the
+  answer. Only the answer enters CLI history.
 - **Request bounds.** A conversation holds at most 1024 messages and 256 KiB of
   text. A body declared larger than 384 KiB gets 413 before it is read; a larger
   streamed body gets the same 413 once it passes the limit. Both close the

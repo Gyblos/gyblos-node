@@ -13,6 +13,7 @@ import { selectAtLevel } from '@gyblos/buyer/level-selection';
 import { routedRequest } from '@gyblos/buyer/model-routes';
 import { raceControlOffers } from '@gyblos/buyer/offer-race';
 import { referencePrices, routeScope } from '@gyblos/buyer/session-routing';
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import type { SellerCandidate } from '@gyblos/core/seller-selection';
 import {
   ENGINE_DONE_REASONS,
@@ -131,20 +132,22 @@ function selecting(
   answer: (
     asked: Asked,
     index: number,
-  ) => ReturnType<typeof winnerAt> | Error | 'silent',
+  ) => ReturnType<typeof winnerAt> | Error | 'silent' | 'silent at off',
 ) {
   const asked: Asked[] = [];
   const choose = selectAtLevel(async (...args) => {
     const [, options, , , wanted] = args;
     asked.push(wanted);
     const result = answer(wanted, asked.length);
-    if (result === 'silent')
+    if (result === 'silent' || result === 'silent at off') {
       options.onSellerFailure?.({
         nodeId: 'silent',
         phase: SELLER_FAILURE_PHASES.TIMEOUT,
         code: ERROR_DIAGNOSTICS.TIMEOUT,
+        reasoning: result === 'silent' ? wanted.reasoning : OFF,
       });
-    if (result === 'silent') throw noOffer();
+      throw noOffer();
+    }
     if (result instanceof Error) throw result;
     return result;
   });
@@ -188,11 +191,30 @@ void test('a refusal, a pinned seller or a request without a level is never aske
     [asking(HIGH), undefined, noOffer()],
     [asking(HIGH), 'silent', 'silent'],
     [asking(OFF), undefined, 'silent'],
+    [asking(HIGH), undefined, 'silent at off'],
   ] as const) {
     const once = selecting(() => answer);
     await assert.rejects(once.run(wanted, pin), FreeSelectionFailure);
     assert.equal(once.asked.length, 1);
   }
+});
+
+void test('a repeated selection that finds no seller keeps the first failure', async () => {
+  const gone = selecting((_wanted, index) =>
+    index === 1
+      ? 'silent'
+      : new FreeSelectionFailure({
+          ok: false,
+          code: SELLER_SELECTION_CODES.NO_CANDIDATES,
+        }),
+  );
+  await assert.rejects(
+    gone.run(asking(HIGH)),
+    (error: unknown) =>
+      error instanceof FreeSelectionFailure &&
+      error.decision.code === BUYER_SELECTION_CODES.NO_OFFER,
+  );
+  assert.equal(gone.asked.length, 2);
 });
 
 void test('a promotion that makes a paid level free is asked again at off, the only free level', async () => {

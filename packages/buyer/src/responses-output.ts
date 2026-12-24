@@ -5,7 +5,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { UNITS } from '@gyblos/config';
-import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  REASONING_LEVELS,
+} from '@gyblos/protocol/constants';
 import type { FreeExecutionStop } from '@gyblos/protocol/free-execution';
 
 import type { ChatErrorBody } from './chat-api';
@@ -66,8 +69,14 @@ const usage = (result: ChatResult) => ({
   input_tokens: result.usage.inputTokens,
   input_tokens_details: { cached_tokens: 0 },
   output_tokens: result.usage.outputTokens,
-  ...(result.usage.reasoningTokens !== undefined && {
-    output_tokens_details: { reasoning_tokens: result.usage.reasoningTokens },
+  ...(!(
+    result.usage.reasoningTokens === undefined &&
+    result.reasoningLevel &&
+    result.reasoningLevel !== REASONING_LEVELS.OFF
+  ) && {
+    output_tokens_details: {
+      reasoning_tokens: result.usage.reasoningTokens ?? 0,
+    },
   }),
   total_tokens: result.usage.inputTokens + result.usage.outputTokens,
 });

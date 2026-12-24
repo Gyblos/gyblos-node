@@ -1,6 +1,10 @@
 // Names why one seller dropped out of a selection: the phase it failed in and a fixed code.
 // Codes come from closed catalogs only, so a report never carries error text, addresses or keys.
-import { CONTROL_CODES, type ControlCode } from '@gyblos/protocol/constants';
+import {
+  CONTROL_CODES,
+  type ControlCode,
+  type ReasoningLevel,
+} from '@gyblos/protocol/constants';
 import { ControlError } from '@gyblos/protocol/control-validation';
 
 import {
@@ -26,6 +30,7 @@ export interface SellerFailure {
   code: SellerFailureCode;
   // When the seller will be tried again, if this failure cooled it down.
   retryAt?: number;
+  reasoning?: ReasoningLevel;
 }
 export type SellerFailureReporter = (failure: SellerFailure) => unknown;
 

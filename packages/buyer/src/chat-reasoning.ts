@@ -34,6 +34,8 @@ export function requestedReasoning(body: unknown) {
           : undefined));
   return {
     ...(reasoning && { reasoning }),
-    ...(options.exclude === true && { excludeReasoning: true }),
+    ...((options.exclude === true || thinking.display === 'omitted') && {
+      excludeReasoning: true,
+    }),
   };
 }

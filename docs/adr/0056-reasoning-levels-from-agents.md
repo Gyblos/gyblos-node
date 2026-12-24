@@ -17,14 +17,24 @@ today, and Claude Code sends a level with every request.
 - `none` is `off`, `minimal` is `low`, and `xhigh` and `max` are `high`.
 - When no seller offers the level, the buyer uses the closest lower one, down to
   `off`. It never uses a higher one, because reasoning is billed as output.
+- A lower quote never wins while a seller at a closer level may still answer. If
+  that seller stays silent for the whole quote window, the buyer selects once
+  more without it, and then once at `off`. Nothing has been paid or sent by
+  then. A pinned seller is never asked again this way.
 - An answer to a request that named a level reports the level used in
-  `gyblos_reasoning_level`. The command line prints it.
+  `gyblos_reasoning_level`. It is the level of the signed quote, not proof that
+  the model reasoned. The command line prints it.
 - A free or welcome-credit answer is always at `off`, since neither path carries
   reasoning ([ADR 0023](0023-reasoning-delivered-output.md)).
 - A seller sends its provider a thinking budget of a quarter (`low`), half
   (`medium`) or three quarters (`high`) of the request's answer limit. At 4096
   tokens these are the 1024, 2048 and 3072 of
   [ADR 0027](0027-per-offer-reasoning-levels.md).
+- A question with reasoning reserves the most it can cost, like any other
+  ([ADR 0014](0014-question-reserve-at-seller-prices.md)), instead of the
+  configured maximum. Reasoning counts within the output limit, and the buyer
+  refuses a bill above it. With the old reserve, each answer with reasoning
+  would have needed a new channel.
 - The settings Gyblos writes for Claude Code and Pi send the level the user
   picks in the agent.
 
@@ -42,6 +52,10 @@ today, and Claude Code sends a level with every request.
 - Claude Code asks for `high` and Pi for `medium` unless the user chooses
   another level, so an answer can cost more once sellers offer those levels. The
   quote's maximum still bounds it.
+- The closest level wins over the seller a conversation already uses. When that
+  seller offers only `off` and another offers the level, the conversation can
+  move, open another channel and wait up to one quote window for a silent
+  seller. Asking for `off` avoids all three.
 - A budget in tokens that a client sends only selects a level. The seller's
   budget can be larger than the client's number.
 - The budgets are not yet validated against live providers. That needs a paid
