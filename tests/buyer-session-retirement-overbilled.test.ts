@@ -110,6 +110,16 @@ void test('inflated answers older than 24 hours are forgotten', async (t) => {
   assert.deepEqual(paid, ['A', 'B']);
 });
 
+void test('a clock set back never makes a stop longer nor counts an answer from the future', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 48 * HOUR });
+  const { state, routed } = await routing(['A']);
+  inflate(state, 'A', 3);
+  t.mock.timers.setTime(24 * HOUR);
+  assert.deepEqual(retiring.stoppedSellers(state), []);
+  inflate(state, 'A');
+  assert.equal((await run(routed))?.result, 'A');
+});
+
 void test('an impossible input count stops the seller for one hour at once', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
   const seller = await routing(['A']);

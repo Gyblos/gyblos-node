@@ -16,6 +16,7 @@ import { PaidBuyerError, UnsentSellerBusyError } from './buyer-paid-error';
 import {
   buyerQuoteKind,
   executeBuyerQuote,
+  fallbackReference,
   limitPrices,
   type BuyerQuoteDependencies,
   type BuyerQuoteWinner,
@@ -221,7 +222,7 @@ async function busyWinner<T>(
 ): Promise<T | undefined> {
   if (state.options.policy.onBusy === BUYER_BUSY_POLICIES.WAIT)
     return refreshWaiting(state, request, winner, signal);
-  if (!deferLocal(state, request, winner.nodeId, limitPrices(winner)))
+  if (!deferLocal(state, request, winner.nodeId, fallbackReference(winner)))
     return undefined;
   if (!(await idle(state, request, winner.nodeId, signal))) return undefined;
   return retrySeller(state, request, winner, signal);
@@ -247,7 +248,7 @@ async function attempt<T>(
   signal: AbortSignal,
   run: BuyerRoutePorts<T>['paid'],
 ) {
-  const prices = limitPrices(winner);
+  const prices = fallbackReference(winner);
   request.resumed = undefined;
   if (exceedsCeilings(winner, request.priceCeilings)) return busy();
   if (occupied(state, request, winner.nodeId))
@@ -304,9 +305,8 @@ async function attempt<T>(
       fallback(state, request, winner.nodeId, prices);
       return undefined;
     }
-    if (!deferLocal(state, request, winner.nodeId, prices, true))
-      return undefined;
-    if (!(await idle(state, request, winner.nodeId, signal, true)))
+    const deferred = deferLocal(state, request, winner.nodeId, prices, true);
+    if (!deferred || !(await idle(state, request, winner.nodeId, signal, true)))
       return undefined;
     return await retrySeller(state, request, winner, signal);
   } finally {

@@ -21,12 +21,17 @@ seller was available.
   tokens for the answer and for each tool call.
 - An answer above that is paid, never past the signed maximum. From the first
   one, the buyer prefers another seller within the same price rules, and keeps
-  using this one when there is no other or when the person picked it.
+  using this one when there is no other or when the person picked it. If the
+  other seller fails before the question is sent, the question can come back to
+  this one: the price limit stays at the price of this first choice. A buyer set
+  to wait for a busy seller, or to refuse, does not move, so it keeps this
+  seller until the stop.
 - The third one in 24 hours stops the seller for paid requests for one hour.
   When the hour ends, one more stops it for another hour while three remain
   within 24 hours.
 - An input count above the conversation's byte ceiling cannot be honest. It is
-  refused, not paid, and stops the seller for one hour the first time.
+  refused, not paid, and stops the seller for one hour the first time. It also
+  counts among the three.
 - Free offers stay available. The record lives in memory, for up to sixteen
   sellers.
 
@@ -35,15 +40,20 @@ seller was available.
 - An honest seller is not stopped for the kind of content it writes. The counts
   of 1,200 files of this repository with six tokenizers marked 96 of 7,200
   before, and none now.
-- A seller that inflates its counts is paid at most three such answers in 24
-  hours by a person with no other seller, and then one for each hour.
-- An inflated count below the credible one is not noticed. That is up to about
-  1.9 times an honest count in code, 1.9 in English, 1.8 in Spanish, and between
-  1.2 and 1.6 in numbers, SVG, hexadecimal and base64.
-- Some scripts are split very differently by each tokenizer. There the limit
-  favors the honest seller: a count can be about 3.2 times the middle one in
-  Hindi, the same as before, 2.9 in Greek (2.3 before) and 2.6 in Hebrew (1.8
-  before).
+- A seller that inflates its counts is paid three such answers in 24 hours by a
+  person with no other seller, and then one for each hour. Questions already on
+  their way when it stops are paid too, and a restart forgets the record.
+- An inflated count below the credible one is not noticed. On average that is
+  1.9 times the middle count of six tokenizers in code, 1.9 in English, 1.8 in
+  Spanish, and between 1.2 and 1.6 in tables of numbers, SVG, hexadecimal and
+  base64. One file can go higher: 3.4 times in the most extreme of 981
+  TypeScript files.
+- Some languages are split very differently by each tokenizer. There the limit
+  favors the honest seller, and a count can pass the middle one by more. With
+  the earlier rule in parentheses: Hindi 3.2 (3.2), Greek 2.9 (2.3), Vietnamese
+  2.8 (2.3), Hebrew 2.7 (1.8), Russian 2.7 (2.9), Arabic 2.7 (2.4), Ukrainian
+  2.5 (2.4) and Thai 2.5 (2.9).
+- A clock set back never makes a stop longer. It can end one early.
 - A buyer from an earlier release keeps its own rule. A seller on an earlier
   release needs no change.
 
