@@ -43,6 +43,7 @@ Spending:
   gyblos buyer ${BUYER_COMMANDS.CODE} <promo code> | off [--json]   (saves a signed promo code for discounted or free quotes)
   gyblos buyer ${BUYER_COMMANDS.BALANCE} [--json]   (the buyer wallet's USDC and SOL)
   gyblos buyer ${BUYER_COMMANDS.WALLET} address [--json]   (the buyer wallet's public address, for funding)
+  gyblos buyer ${BUYER_COMMANDS.KEYS} create|list|revoke [--json]   (manage delegated API keys)
 
 Payment channels:
   gyblos buyer ${BUYER_COMMANDS.CHANNELS} [--json]   (lists payment channels with state, used/deposit, end and what returns to the wallet)
