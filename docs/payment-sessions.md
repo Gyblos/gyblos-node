@@ -1027,6 +1027,12 @@ Selection errors:
   refusal is `PAYMENT_SESSION_CLOSED` instead.
 - `NO_SELLER_CANDIDATES`: no eligible seller offers the model, whatever the
   budget; or, for the free buyer, no free seller is available now.
+- `SELLER_RATE_LIMITED` (429, with `Retry-After`): this buyer reached the
+  seller's requests per minute, no other seller can answer, and the time left
+  does not fit in this request or `on_busy` is `reject`. The text is
+  `You reached this seller's limit of questions per minute. Your question was not sent and nothing was charged. Ask again in 23 s.`
+  with the seconds left. The answer has no `x-should-retry: false`, because
+  asking again is safe.
 
 An automatic (unpinned) selection can also end as `PAYMENT_SESSION_CLOSED`: a
 configured seller's previous channel advanced, its replacement has not settled a
@@ -1122,6 +1128,16 @@ Rerouting rules:
   per question that the seller is busy. `reject` ends at once. `wait` waits
   `queue_wait_ms` for a price and, if the selected seller is still busy, up to
   `queue_wait_ms` more in its queue, so almost twice that value in total.
+- When this buyer reached a seller's requests per minute
+  ([seller limits](configuration.md#seller-limits)), the seller says how long is
+  left, at most one minute. The buyer records no failure and does not rest the
+  seller. It uses another seller that may answer; without one, it waits that
+  time and asks again in the same request, up to 20 seconds before its
+  180-second deadline. `wait` does the same whatever `queue_wait_ms` is, because
+  the time is known. `reject` ends at once with `SELLER_RATE_LIMITED`. An
+  earlier seller closes the connection without a reason: the buyer then waits
+  only if it sent that seller 30 requests in the last minute, and otherwise
+  treats the close as a failure.
 - A seller that needs a deposit the wallet can't cover is no alternative to a
   busy seller that already holds the buyer's channel: the request waits for the
   busy one.
