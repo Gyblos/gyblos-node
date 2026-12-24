@@ -6,6 +6,7 @@ import type {
   BuyerRoutePorts,
   QuestionBound,
 } from '@gyblos/node/buyer-routing';
+import { DECLARED_METER } from '@gyblos/node/free-meter';
 import {
   batchSessionTerminal,
   inspectBatchPool,
@@ -54,14 +55,16 @@ export function answerFit(
   question?: QuestionBound,
 ): AnswerFit {
   return async (offer) => {
-    const recounted =
-      offer.meteringMode === CONTROL_METERING_MODES.RECOUNTED
-        ? await question?.inputTokens().catch(() => undefined)
-        : undefined;
-    return {
+    const fitted = (count?: number) => ({
       ...input,
-      maxTokens: fittedSessionAnswer(offer, input, recounted),
-    };
+      maxTokens: fittedSessionAnswer(offer, input, count),
+    });
+    if (offer.meteringMode !== CONTROL_METERING_MODES.RECOUNTED)
+      return fitted();
+    const most = fitted(DECLARED_METER.chat(input.messages, input.tools));
+    return most.maxTokens === Math.min(input.maxTokens, offer.maxTokens)
+      ? most
+      : fitted(await question?.inputTokens().catch(() => undefined));
   };
 }
 

@@ -1143,11 +1143,12 @@ stalled after the prompt was sent, before any visible text, go to another
 seller; `"never"` keeps it on one. `quote_window_ms` bounds how long a slow
 seller can take (a quote wins as soon as it arrives). `[[models]]` serves
 several models by name on the endpoint: `GET /v1/models` lists them with
-`max_output_tokens` (capped at the payment channel's 4,096 when the sellers
-whose catalogs it knows list the model only paid) and `context_length`: the
-smallest context its sellers list in their verified catalogs (configured sellers
-at the buyer's own prices; with open discovery, also the index's free sellers),
-so a prompt sized to it fits whichever seller is chosen. One read that finds it
+`max_output_tokens` (when the sellers whose catalogs it knows list the model
+only paid and the answer limit is the default 4,096: a quarter of the model's
+context, at least 4,096 and at most 32,768) and `context_length`: the smallest
+context its sellers list in their verified catalogs (configured sellers at the
+buyer's own prices; with open discovery, also the index's free sellers), so a
+prompt sized to it fits whichever seller is chosen. One read that finds it
 serves 30 seconds; the field is left out when no seller's catalog can be read
 within 4 seconds. An unknown name gets 404 `FREE_BUYER_MODEL_NOT_FOUND`. Paid
 modes refuse to start unless every listed model meets the paid limits. With open
@@ -1283,6 +1284,8 @@ with the [operator token](#endpoint-token), including model discovery.
 Set `request.reasoning` to `"off"`, leave `request.lowest_reasoning` unset, and
 set `request.max_tokens` to at most 32768 (default 4096, the sellers' default
 answer limit; a seller refuses to quote above its own `free.max_output_tokens`).
+At the default, a request to the endpoint may ask paid sellers for up to 32,768
+tokens; any other value stays the limit for paid answers too.
 
 If startup fails, it prints one sentence with what happened and the next step,
 without a code. `gyblos buyer chat --json` also carries the reason in
@@ -1641,7 +1644,9 @@ user) with reasoning `off`, up to the offer's answer limit
 context. The engine's deadline has two parts: time to read the prompt, 10 ms per
 counted input token (a 7000-token agent prompt gets 70 seconds more), and time
 to answer, which grows with the requested answer. Together they stay under 170
-seconds.
+seconds. In a paid request with tools, an engine that already started its answer
+may stay silent for longer, 25 ms per requested token, because some engines send
+a tool call only once it is complete.
 
 Set `free.promo_required = true` on a free offer to serve it only to buyers
 presenting a valid promo code: a `gyblos-promo-v1` token signed with your owner

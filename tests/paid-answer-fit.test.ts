@@ -121,7 +121,7 @@ void test('an older seller quoted for 4,096 tokens is never sent more', async ()
 
 void test('a recounted offer is fitted with the exact input count', async () => {
   const quote = await offerOf({ contextTokens: 40_000 });
-  const fit = answerFit(conversation(10), {
+  const fit = answerFit(conversation(20_000), {
     maxTokens: LONGEST,
     inputTokens: () => Promise.resolve(30_000),
   });
@@ -195,4 +195,25 @@ void test('a second quote for the same answer asks for the length of the first',
     select(new Set(), new AbortController().signal, { priceCeilings: PRICES }),
   );
   assert.deepEqual(asked, [12_000]);
+});
+
+void test('a recounted offer is not counted when its bytes already leave room for the whole answer', async () => {
+  const quote = await offerOf();
+  let counts = 0;
+  const fit = answerFit(conversation(10), {
+    maxTokens: LONGEST,
+    inputTokens: async () => {
+      counts++;
+      return 5;
+    },
+  });
+  const recounted = (contextTokens: number) => ({
+    ...quote.offer,
+    meteringMode: CONTROL_METERING_MODES.RECOUNTED,
+    model: { ...quote.offer.model, contextTokens },
+  });
+  assert.equal((await fit(recounted(CONTEXT))).maxTokens, LONGEST);
+  assert.equal(counts, 0);
+  assert.equal((await fit(recounted(LONGEST))).maxTokens, LONGEST - 5);
+  assert.equal(counts, 1);
 });
