@@ -21,6 +21,7 @@ const USAGE =
 const REQUEST_TIMEOUT_MS = 10_000;
 const USDC_ATOMIC_PER_USDC = 1_000_000;
 const USDC_FRACTION_DIGITS = 6;
+const MAX_ATOMIC_DIGITS = 20;
 const KEY_ID_PREFIX_LENGTH = 8;
 const MAX_PORT = 65535;
 const KNOWN_FLAGS = new Set(['--port', '--limit', '--json']);
@@ -87,7 +88,10 @@ function usdcToAtomic(usdc: string): string {
   if (!match) throw new Error('Invalid USDC amount');
   const whole: string = match[1] ?? '0';
   const fraction: string = (match[2] ?? '').padEnd(USDC_FRACTION_DIGITS, '0');
-  return (BigInt(whole) * BigInt(USDC_ATOMIC_PER_USDC) + BigInt(fraction)).toString();
+  const atomic = BigInt(whole) * BigInt(USDC_ATOMIC_PER_USDC) + BigInt(fraction);
+  if (atomic.toString().length > MAX_ATOMIC_DIGITS)
+    throw new Error('USDC amount too large');
+  return atomic.toString();
 }
 
 async function fetchStatusPolicyId(
@@ -218,9 +222,8 @@ async function handleCreate(
     return;
   }
 
-  const limitAtomic = usdcToAtomic(limitUsdc);
-
   try {
+    const limitAtomic = usdcToAtomic(limitUsdc);
     const policyId = await fetchStatusPolicyId(baseUrl, token);
     if (!policyId) {
       reportKeysError(ux, 'create key (could not read buyer policy)', undefined);

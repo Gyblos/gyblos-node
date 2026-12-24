@@ -25,7 +25,11 @@ function parseQuickstartArgs(argv: readonly string[]): QuickstartOptions | undef
   const dryRun = args.includes('--dry-run');
   const freeOnly = args.includes('--free-only');
   for (const arg of args) {
-    if (arg.startsWith('--') && !KNOWN_FLAGS.has(arg)) return undefined;
+    if (arg.startsWith('--')) {
+      if (!KNOWN_FLAGS.has(arg)) return undefined;
+    } else {
+      return undefined;
+    }
   }
   return { dryRun, freeOnly, json };
 }
