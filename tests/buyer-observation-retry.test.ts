@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import type { Base64EncodedWireTransaction } from '@solana/kit';
 
+import { TIMEOUTS } from '@gyblos/config';
 import {
   BUYER_RPC_READ_DIAGNOSTICS,
   createBuyerObservationRpc,
@@ -13,6 +14,8 @@ import {
   inspectBatchSession,
   openBatchBuyerBackend,
 } from '@gyblos/payments-upto/batch-session';
+import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
+import { PaymentError } from '@gyblos/protocol/payment';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { sessionRig } from './support/batch-session';
@@ -21,6 +24,9 @@ import { settlementHistory } from './support/settlement-observation';
 const RPC_URL = 'https://synthetic.invalid/?key=private';
 const { codes } = BUYER_RPC_READ_DIAGNOSTICS;
 const MIN_CONTEXT_SLOT = -32016;
+const NODE_UNHEALTHY = -32005;
+const INTERNAL_ERROR = -32603;
+const RATE_LIMIT_CALLS = 4;
 const INVALID_PARAMS = -32602;
 
 type Answer = (init: RequestInit) => Response | Promise<Response>;
@@ -51,7 +57,11 @@ const cut: Answer = () =>
     }),
   );
 
-function scripted(answers: Answer[]) {
+function scripted(
+  answers: Answer[],
+  now?: () => number,
+  observe?: (failure: ObservationFailure) => void,
+) {
   const bodies: string[] = [];
   const failures: ObservationFailure[] = [];
   const rpc = createBuyerObservationRpc(
@@ -60,8 +70,8 @@ function scripted(answers: Answer[]) {
       bodies.push(String(init.body));
       return (answers[bodies.length - 1] ?? answers.at(-1)!)(init);
     },
-    undefined,
-    (failure) => failures.push(failure),
+    now,
+    observe ?? ((failure) => failures.push(failure)),
   );
   return { rpc, bodies, failures };
 }
@@ -71,6 +81,8 @@ for (const [name, answer] of [
   ['an answer cut halfway', cut],
   ['a server error', status(503)],
   ['a node behind the requested slot', refused(MIN_CONTEXT_SLOT)],
+  ['an unhealthy node', refused(NODE_UNHEALTHY)],
+  ['an internal error of the node', refused(INTERNAL_ERROR)],
 ] as const)
   void test(`one read that fails for ${name} is asked again and records nothing`, async () => {
     const { rpc, bodies, failures } = scripted([answer, answered]);
@@ -118,21 +130,76 @@ void test('a read that runs out of time reports a timeout', async () => {
   ]);
 });
 
-void test('a failed send of a transaction is never repeated', async (t) => {
-  let calls = 0;
-  t.mock.method(globalThis, 'fetch', async () => {
-    calls++;
-    throw new TypeError('synthetic');
-  });
-  await assert.rejects(
-    createBuyerRecoveryRpc(RPC_URL)
-      .sendTransaction('AA==' as Base64EncodedWireTransaction, {
-        encoding: 'base64',
-      })
-      .send(),
-  );
-  assert.equal(calls, 1);
+void test('a rate limit that lasts keeps its own number of calls', async () => {
+  const limited: Answer = () =>
+    new Response(null, { status: 429, headers: { 'retry-after': '0' } });
+  const { rpc, bodies, failures } = scripted([limited]);
+  await assert.rejects(rpc.getGenesisHash().send());
+  assert.equal(bodies.length, RATE_LIMIT_CALLS);
+  assert.deepEqual(failures, [
+    { method: 'getGenesisHash', code: codes.REFUSED },
+  ]);
 });
+
+void test('all the attempts of a read share one time limit', async () => {
+  let clock = 0;
+  const late: Answer = (init) => {
+    clock += TIMEOUTS.rpc;
+    return unreachable(init);
+  };
+  const { rpc, bodies, failures } = scripted([late, answered], () => clock);
+  await assert.rejects(rpc.getGenesisHash().send());
+  assert.equal(bodies.length, 1);
+  assert.deepEqual(failures, [
+    { method: 'getGenesisHash', code: codes.TIMEOUT },
+  ]);
+});
+
+void test('an observer that throws never changes the failure of a read', async () => {
+  const { rpc } = scripted([status(403)], undefined, () => {
+    throw new Error('synthetic observer');
+  });
+  await assert.rejects(rpc.getGenesisHash().send(), {
+    name: 'PaymentError',
+    code: PAYMENT_ERROR_CODES.UNAVAILABLE,
+  });
+});
+
+void test('a read refused before it is sent exposes only the payment error', async () => {
+  const { rpc, bodies } = scripted([answered], () => Number.NaN);
+  await assert.rejects(rpc.getGenesisHash().send(), (error: unknown) => {
+    assert.ok(error instanceof PaymentError);
+    assert.equal(error.code, PAYMENT_ERROR_CODES.UNAVAILABLE);
+    assert.ok(!('reason' in error));
+    return true;
+  });
+  assert.equal(bodies.length, 0);
+});
+
+for (const [name, answer] of [
+  ['a lost connection', unreachable],
+  ['a server error', status(503)],
+  ['an unhealthy node', refused(NODE_UNHEALTHY)],
+] as const)
+  void test(`a transaction whose send fails for ${name} is not sent again by the read retry`, async (t) => {
+    let calls = 0;
+    t.mock.method(
+      globalThis,
+      'fetch',
+      async (_url: string, init: RequestInit) => {
+        calls++;
+        return answer(init);
+      },
+    );
+    await assert.rejects(
+      createBuyerRecoveryRpc(RPC_URL)
+        .sendTransaction('AA==' as Base64EncodedWireTransaction, {
+          encoding: 'base64',
+        })
+        .send(),
+    );
+    assert.equal(calls, 1);
+  });
 
 async function returnedOpening(failing: Answer, times: number) {
   const rig = await sessionRig();
