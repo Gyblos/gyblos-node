@@ -3,7 +3,9 @@ import test from 'node:test';
 
 import { sessionMeter } from '@gyblos/buyer/session-requirements';
 import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
+import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { recountedMeter } from '@gyblos/node/free-meter';
+import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -19,6 +21,7 @@ import {
   declaredSeller,
   input,
 } from './support/batch-declared-seller';
+import { multisellerLoopback } from './support/multiseller-session';
 
 void test('a paid execution recounts with the meter selected for its quote model', async (t) => {
   const f = await batchConversation();
@@ -163,6 +166,35 @@ void test('an unprepared recount profile fails before the paid request', async (
   );
   assert.equal(loads, 0);
   assert.equal(f.rig.buyer.snapshot().cumulativeAtomic, '0');
+});
+
+void test('an unprepared recount profile refuses channel preparation before any deposit', async (t) => {
+  const f = await multisellerLoopback();
+  t.after(f.close);
+  let loads = 0;
+  const load = sessionMeter('10000', {
+    meter: async () => {
+      loads++;
+      return f.options.meter;
+    },
+  });
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    meter: undefined,
+    meterFor: load.meterFor,
+    openingSupportsBlocks: true,
+  });
+  t.after(buyer.close);
+  await assert.rejects(
+    buyer.prepare(
+      await f.offers[0]!.quote(1),
+      AbortSignal.timeout(3000),
+    ),
+    { code: PAID_EXECUTION_CODES.UNSUPPORTED },
+  );
+  assert.equal(loads, 0);
+  assert.equal(f.prepared(), 0);
+  assert.deepEqual(await inspectBatchPool(f.paths), []);
 });
 
 void test('a first recount profile without certified prefixes opens a whole-response channel', async (t) => {

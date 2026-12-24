@@ -1,54 +1,94 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { makeManager } from '@gyblos/buyer/session-manager';
-import type { ChatTokenizer } from '@gyblos/protocol/engine';
+import {
+  makeManager,
+  type SessionState,
+} from '@gyblos/buyer/session-manager';
+import { MODEL_IDS, P2P_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constants';
+
+import { multisellerLoopback } from './support/multiseller-session';
 
 void test('a token counter loaded before the first question is the one its channel opens with', async (t) => {
+  const f = await multisellerLoopback();
+  t.after(f.close);
   const previous = process.env.GYBLOS_HOME;
-  const directory = await mkdtemp(join(tmpdir(), 'gyblos-prepared-meter-'));
-  process.env.GYBLOS_HOME = directory;
-  t.after(async () => {
+  process.env.GYBLOS_HOME = join(f.a.root, 'multi');
+  t.after(() => {
     if (previous === undefined) delete process.env.GYBLOS_HOME;
     else process.env.GYBLOS_HOME = previous;
-    await rm(directory, { recursive: true, force: true });
   });
-  const meter = {
-    input: () => 1,
-    chat: () => 1,
-    output: () => 1,
-    count: () => 1,
-    stablePrefix: () => 0,
-  } as unknown as ChatTokenizer;
-  const state: Parameters<typeof makeManager>[3] = {
-    selections: new Map(),
-    sending: new Map(),
+  const quote = await f.offers[0]!.quote(1);
+  const quoteModel = quote.offer.selection.modelId;
+  const seller = {
+    nodeId: f.a.terms.sellerNodeId,
+    owner: f.a.terms.owner,
+    relayUrl: null,
+    directAddresses: [],
   };
-  const manager = makeManager(
-    {
-      prepared: {
-        config: {
-          discovery: undefined,
-          sellers: [],
-          request: { maxAtomic: '1000' },
+  const state: SessionState = { selections: new Map(), sending: new Map() };
+  const context = {
+    prepared: {
+      config: {
+        sellers: [seller],
+        request: {
+          selection: {
+            ...quote.offer.selection,
+            modelId: MODEL_IDS.QWEN3_6_35B_A3B,
+          },
+          maxAtomic: '1000',
+          maxTokens: 10,
+          reasoning: REASONING_LEVELS.OFF,
+          lowestReasoning: null,
+          network: f.a.terms.network,
+          asset: f.a.terms.mint,
+          priceCeilings: {
+            inputAtomicPerMtok: '9000000',
+            outputAtomicPerMtok: '9000000',
+          },
         },
       },
-      role: { rpcUrl: 'http://127.0.0.1:1' },
-      endpoint: {},
-      relayOnly: false,
-      dependencies: {},
-    } as unknown as Parameters<typeof makeManager>[0],
-    { meter: async () => meter },
+    },
+    role: {
+      role: P2P_ROLES.BUYER,
+      buyer: f.a.terms.buyer,
+      mint: f.a.terms.mint,
+      rpcUrl: 'http://127.0.0.1:1',
+    },
+    endpoint: f.options.endpoint,
+    relayOnly: false,
+    dependencies: {},
+    diagnostics: () => {},
+  } as unknown as Parameters<typeof makeManager>[0];
+  const loads: string[] = [];
+  const manager = makeManager(
+    context,
     {
-      depositAtomic: '10000',
-      lifetimeMs: 3600000,
-      withdrawDelaySeconds: 900,
-    } as unknown as Parameters<typeof makeManager>[2],
+      pool: async () => f.options.pool(),
+      meter: async (modelId: string) => {
+        loads.push(modelId);
+        if (modelId !== quoteModel)
+          throw new Error('loaded the configured model instead of the quote model');
+        return f.options.meter;
+      },
+      channelClock: f.a.now,
+    } as unknown as Parameters<typeof makeManager>[1],
+    f.options.policy,
     state,
   );
-  await manager.preparePaidChat();
-  assert.equal(state.meter, meter);
+  t.after(() => manager.close());
+  t.mock.method(Date, 'now', () => f.a.now());
+  await manager.preparePaidChat(quoteModel);
+  state.selections.set(quote.offer.requestId, {
+    nodeId: quote.offer.nodeId,
+    quote,
+    seller,
+  } as unknown as Parameters<SessionState['selections']['set']>[1]);
+  assert.equal(
+    await manager.prepare(quote, AbortSignal.timeout(3000)),
+    true,
+  );
+  assert.deepEqual(loads, [quoteModel]);
+  assert.equal(f.prepared(), 1);
 });
