@@ -48,20 +48,41 @@ interface BuyerContext {
   priceLimits: string | undefined;
 }
 
+export const CHANNEL_NOTES = {
+  OPENING: 'opening',
+  CONFIRMING: 'confirming a payment',
+  CLOSING: 'closing, the rest returns to your wallet',
+} as const;
+export type ChannelNote = (typeof CHANNEL_NOTES)[keyof typeof CHANNEL_NOTES];
+
 export interface ChannelMoney {
   totalAtomic: bigint;
-  unknown: boolean;
+  notes: ChannelNote[];
   holdsMoney: boolean;
+}
+
+function channelNote(row: BuyerChannelRow): ChannelNote | undefined {
+  if (row.returnsAtomic === null) return CHANNEL_NOTES.CONFIRMING;
+  if (row.depositPending || row.state === BUYER_CHANNEL_STATES.OPENING)
+    return CHANNEL_NOTES.OPENING;
+  if (
+    row.state === BUYER_CHANNEL_STATES.EXPIRED ||
+    row.state === BUYER_CHANNEL_STATES.RETURNING
+  )
+    return CHANNEL_NOTES.CLOSING;
+  return undefined;
 }
 
 export function channelMoney(rows: readonly BuyerChannelRow[]): ChannelMoney {
   let totalAtomic = 0n;
-  let unknown = false;
   let holdsMoney = false;
+  const found = new Set<ChannelNote>();
   for (const row of rows) {
-    if (row.state === BUYER_CHANNEL_STATES.CLOSED) continue;
-    if (row.returnsAtomic === null) {
-      unknown = true;
+    if (row.state === BUYER_CHANNEL_STATES.CLOSED || row.refundSettled)
+      continue;
+    const note = channelNote(row);
+    if (note || row.returnsAtomic === null) {
+      if (note) found.add(note);
       holdsMoney = true;
       continue;
     }
@@ -69,7 +90,8 @@ export function channelMoney(rows: readonly BuyerChannelRow[]): ChannelMoney {
     totalAtomic += returns;
     if (returns > 0n) holdsMoney = true;
   }
-  return { totalAtomic, unknown, holdsMoney };
+  const notes = Object.values(CHANNEL_NOTES).filter((note) => found.has(note));
+  return { totalAtomic, notes, holdsMoney };
 }
 
 function parseQuickstartArgs(
@@ -176,7 +198,7 @@ function showWallet(ux: Ux, ctx: BuyerContext): void {
     const parts: string[] = [];
     if (ctx.channels.totalAtomic > 0n)
       parts.push(`${atomicToUsdc(ctx.channels.totalAtomic)} USDC`);
-    if (ctx.channels.unknown) parts.push('unknown');
+    parts.push(...ctx.channels.notes);
     if (parts.length > 0)
       process.stdout.write(
         `${ux.keyValue('Open channels', parts.join(' + '))}\n`,
@@ -255,7 +277,7 @@ export async function quickstartCommand(
           }
         : null,
       openChannelsAtomic:
-        ctx.channels === undefined || ctx.channels.unknown
+        ctx.channels === undefined || ctx.channels.notes.length > 0
           ? null
           : ctx.channels.totalAtomic.toString(),
       needsMax: ctx.maxSpend !== undefined,

@@ -56,8 +56,9 @@ gyblos buyer quickstart
 ```
 
 Muestra la dirección de tu billetera, su red de Solana, el saldo de USDC de tu billetera y el USDC que aún
-mantienen tus canales de pago — abriendo, en uso, abiertos, por vencer o devolviendo; una cantidad que los
-registros no pueden confirmar aparece como `unknown`. Cuando no hay USDC disponible en ninguna parte, lo dice,
+mantienen tus canales de pago. Si esa cantidad aún se está moviendo, dice qué ocurre en vez de un número:
+`opening` (abriendo), `confirming a payment` (confirmando un pago) o `closing, the rest returns to your wallet`
+(cerrando, el resto vuelve a tu billetera); `--json` da `null`. Cuando no hay USDC disponible en ninguna parte, lo dice,
 muestra la dirección para fondear y nombra la configuración que falta, como `gyblos buyer max` y
 `gyblos buyer auto`. Siempre muestra los pasos que conectan una herramienta — inicia sesión, arranca el
 comprador, crea una clave de API, guarda la clave y conecta tu herramienta — y sale con 0, ya que las

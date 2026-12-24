@@ -15,6 +15,9 @@ const NO_CLIPBOARD = { copy: () => Promise.resolve(false) };
 function channelRow(
   state: BuyerChannelRow['state'],
   returnsAtomic: string | null,
+  flags: Partial<
+    Pick<BuyerChannelRow, 'depositPending' | 'refundSettled'>
+  > = {},
 ): BuyerChannelRow {
   return {
     sellerNodeId: 'seller-node',
@@ -29,43 +32,60 @@ function channelRow(
     returnsAtomic,
     withdrawDelaySeconds: 0,
     legacy: false,
+    ...flags,
   };
 }
 
 void test('channelMoney counts every state that still holds money', async () => {
-  const { channelMoney } = await import('@gyblos/node-app/buyer-quickstart');
+  const { CHANNEL_NOTES, channelMoney } =
+    await import('@gyblos/node-app/buyer-quickstart');
   const states = BUYER_CHANNEL_STATES;
   assert.deepEqual(channelMoney([]), {
     totalAtomic: 0n,
-    unknown: false,
+    notes: [],
     holdsMoney: false,
   });
-  for (const state of [
-    states.OPENING,
-    states.OPEN,
-    states.EXPIRING,
-    states.EXPIRED,
-    states.RETURNING,
-  ]) {
+  for (const state of [states.OPEN, states.EXPIRING]) {
     assert.deepEqual(
       channelMoney([channelRow(state, '999992')]),
-      { totalAtomic: 999992n, unknown: false, holdsMoney: true },
+      { totalAtomic: 999992n, notes: [], holdsMoney: true },
       `expected ${state} to count`,
     );
   }
+  for (const [state, note] of [
+    [states.OPENING, CHANNEL_NOTES.OPENING],
+    [states.EXPIRED, CHANNEL_NOTES.CLOSING],
+    [states.RETURNING, CHANNEL_NOTES.CLOSING],
+  ] as const) {
+    assert.deepEqual(
+      channelMoney([channelRow(state, '999992')]),
+      { totalAtomic: 0n, notes: [note], holdsMoney: true },
+      `expected ${state} to be named`,
+    );
+  }
+  assert.deepEqual(
+    channelMoney([
+      channelRow(states.OPEN, '1000000', { depositPending: true }),
+    ]),
+    { totalAtomic: 0n, notes: [CHANNEL_NOTES.OPENING], holdsMoney: true },
+  );
+  assert.deepEqual(
+    channelMoney([channelRow(states.OPEN, '999992', { refundSettled: true })]),
+    { totalAtomic: 0n, notes: [], holdsMoney: false },
+  );
   assert.deepEqual(channelMoney([channelRow(states.UNCERTAIN, null)]), {
     totalAtomic: 0n,
-    unknown: true,
+    notes: [CHANNEL_NOTES.CONFIRMING],
     holdsMoney: true,
   });
   assert.deepEqual(channelMoney([channelRow(states.CLOSED, '500000')]), {
     totalAtomic: 0n,
-    unknown: false,
+    notes: [],
     holdsMoney: false,
   });
   assert.deepEqual(channelMoney([channelRow(states.OPEN, '0')]), {
     totalAtomic: 0n,
-    unknown: false,
+    notes: [],
     holdsMoney: false,
   });
   assert.deepEqual(
@@ -73,7 +93,11 @@ void test('channelMoney counts every state that still holds money', async () => 
       channelRow(states.OPEN, '500000'),
       channelRow(states.UNCERTAIN, null),
     ]),
-    { totalAtomic: 500000n, unknown: true, holdsMoney: true },
+    {
+      totalAtomic: 500000n,
+      notes: [CHANNEL_NOTES.CONFIRMING],
+      holdsMoney: true,
+    },
   );
 });
 

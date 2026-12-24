@@ -535,6 +535,8 @@
   "tests/lab/cli-e2e-buyer-no-home.test.ts": 85000000000,
   "tests/lab/cli-e2e-buyer-profile.test.ts": 29000000000,
   "tests/lab/cli-e2e-buyer-records.test.ts": 62000000000,
+  "tests/lab/cli-e2e-buyer-keys-answers.test.ts": 40000,
+  "tests/lab/cli-e2e-buyer-quickstart-money.test.ts": 75000,
   "tests/lab/cli-e2e-buyer-wallet-quickstart.test.ts": 45000000000,
   "tests/lab/cli-e2e-cancelled-answer.test.ts": 29000000000,
   "tests/lab/cli-e2e-catalog-routes.test.ts": 71000000000,
