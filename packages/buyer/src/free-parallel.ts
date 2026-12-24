@@ -1,9 +1,4 @@
-// Admission for free requests running side by side. Each seller serves one request per buyer at a time, so
-// selections take turns: each skips the sellers already serving another of this buyer's requests and
-// reserves its winner until that request is done with it. With every candidate reserved, a request waits
-// for one to be handed back (an agent sends its title and main requests together), and only after
-// `waitMs` is it busy (429, retry shortly), never a failure that would cool a healthy seller down.
-import { FREE_BUYER, FREE_BUYER_CODES } from './constants';
+import { FREE_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat';
 import { FreeSelectionFailure } from './free-execution';
 
@@ -28,33 +23,24 @@ function waitTurn(turn: Promise<void>, signal: AbortSignal) {
   });
 }
 
-// Resolves true when `subscribe` fires, false after `ms`; rejects when the client leaves.
 function nextRelease(
   subscribe: (listener: () => void) => () => void,
-  ms: number,
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
-  return new Promise<boolean>((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     const finish = (settle: () => void) => {
-      clearTimeout(timer);
       unsubscribe();
       signal.removeEventListener('abort', abort);
       settle();
     };
     const abort = () => finish(() => reject(signal.reason));
-    const timer = Number.isFinite(ms)
-      ? setTimeout(() => finish(() => resolve(false)), ms)
-      : undefined;
-    const unsubscribe = subscribe(() => finish(() => resolve(true)));
+    const unsubscribe = subscribe(() => finish(resolve));
     signal.addEventListener('abort', abort, { once: true });
   });
 }
 
-export function freeAdmission(
-  limit: number,
-  waitMs: number = FREE_BUYER.sellerWaitMs,
-) {
+export function freeAdmission(limit: number) {
   let active = 0;
   const reserved = new Set<string>();
   const releases = new Set<() => void>();
@@ -97,7 +83,6 @@ export function freeAdmission(
       return waitTurn(ahead, signal)
         .finally(resume)
         .then(async () => {
-          const until = hold ? Infinity : performance.now() + waitMs;
           for (;;) {
             // Only sellers this request has not ruled out are worth waiting for.
             const busy = [...reserved].some((nodeId) => !excluded.has(nodeId));
@@ -111,12 +96,7 @@ export function freeAdmission(
               // Every seller left serves another of this buyer's requests: wait for one to come back.
               if (handedBack !== seen) continue;
               const resume = hold?.();
-              const left = until - performance.now();
-              if (
-                left <= 0 ||
-                !(await nextRelease(subscribe, left, signal).finally(resume))
-              )
-                throw new FreeBuyerError(FREE_BUYER_CODES.BUSY);
+              await nextRelease(subscribe, signal).finally(resume);
             }
           }
         })

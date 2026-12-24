@@ -17,13 +17,14 @@ wallet at startup; if it stays locked, paid requests fail with
 wallet, so the local buyer keeps that wallet once a key has spent (see
 [Paying wallet](desktop.md#paying-wallet)).
 
-The endpoint admits up to four active or queued chat requests. A request waiting
-for an execution slot keeps its original deadline and cancellation signal, and
-acquires its delegated-key operation only when dispatched. After a possible free
-send, safe failover can retry a lost connection or a local read timeout before
-the first visible output using only signed free quotes. A request that reaches
-its deadline waiting for an execution slot returns HTTP 504 with
-`gyblos_never_sent: true` and can safely be retried.
+Each key can hold up to 16 chat requests, running or waiting in line, and the
+endpoint up to 32 ([Questions in line](payment-sessions.md#questions-in-line)).
+A request waiting in line keeps its cancellation signal, and acquires its
+delegated-key operation only when dispatched. After a possible free send, safe
+failover can retry a lost connection or a local read timeout before the first
+visible output using only signed free quotes. A request that waits ten minutes
+in line returns HTTP 504 with `gyblos_never_sent: true` and can safely be
+retried.
 
 ## Create a key
 

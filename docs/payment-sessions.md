@@ -1174,6 +1174,26 @@ uncertain one: only new requests to A stop, and a request that waited for A
 looks for another seller. Settlement and reconciliation refuse while requests
 are active.
 
+### Questions in line
+
+A coding agent can send several questions at once. Two run at a time, on
+different sellers, and the rest wait in the buyer instead of failing:
+
+- One API key holds up to 16 questions, running or waiting, and the buyer up to
+  32 for all its keys. The next one gets HTTP 429 `FREE_BUYER_BUSY`.
+- The keys take turns, so a key with one question does not wait behind all the
+  questions of another key.
+- The time in line, and the time waiting for a seller that serves another
+  question of this buyer, is not taken from the 180 seconds of the answer.
+- All the waits of one question share ten minutes: the line, the wait for this
+  buyer's own questions, and the waits for a busy seller or for its requests per
+  minute. After ten minutes in line the question ends with HTTP 504 and
+  `gyblos_never_sent: true`. A wait for a seller that does not fit in what is
+  left is not started, and the question ends with the reason of that seller.
+- A question that is cancelled leaves the line at once and is never sent.
+
+The desktop app ends its own questions after 180 seconds, also in line.
+
 ### Waiting for the selected seller
 
 `onBusy: "wait"` keeps a request with its selected seller while that seller is

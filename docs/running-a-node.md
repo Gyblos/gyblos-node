@@ -1414,11 +1414,9 @@ details matter when you change or debug the endpoint:
 - **Concurrency.** `buyer:free` runs up to two requests at once, each on a
   different seller, because a seller serves one request per buyer at a time.
   When every candidate is busy with this buyer's other request, the new request
-  waits up to 60 seconds for one to be handed back (an agent often sends a title
-  and its main request together), then runs on it; the wait counts against the
-  180-second request deadline. Only if none comes back in time is the answer 429
-  (`FREE_BUYER_BUSY`); the seller is not cooled down. A third request at once
-  gets 429 at the door.
+  waits for one to be handed back (an agent often sends a title and its main
+  request together), then runs on it. More requests wait in line
+  ([Questions in line](payment-sessions.md#questions-in-line)).
 - **Seller preference.** The buyer remembers which seller served a conversation
   (by a digest of its model, system text and first user message, for the last
   256 conversations, in memory only). That seller stays a candidate while
