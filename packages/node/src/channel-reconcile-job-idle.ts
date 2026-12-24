@@ -84,11 +84,8 @@ export function idleRelease<Remote extends BatchDestination>(
   ) => ReturnType<SummaryPorts['host']>,
   shortfall: DepositShortfall,
 ) {
-  if (
-    !mayFreeIdleDeposits(state.options.policy) ||
-    state.options.freeIdle?.(quote.offer.requestId) === false
-  )
-    return;
+  const only = state.options.idleSellers?.(quote.offer.requestId);
+  if (!mayFreeIdleDeposits(state.options.policy) || only?.size === 0) return;
   const ports: SummaryPorts = {
     ...state.options,
     pool: async () => pool,
@@ -97,7 +94,7 @@ export function idleRelease<Remote extends BatchDestination>(
     lifetime: state.lifetime.signal,
     operationMs: state.operationMs,
   };
-  return releaser(state, pool, quote, signal, ports, shortfall);
+  return releaser(state, pool, quote, signal, ports, shortfall, only);
 }
 
 function releaser<Remote extends BatchDestination>(
@@ -107,6 +104,7 @@ function releaser<Remote extends BatchDestination>(
   signal: AbortSignal,
   ports: SummaryPorts,
   { target, refresh, ...shortfall }: DepositShortfall,
+  only?: ReadonlySet<string>,
 ) {
   return async () => {
     let { available } = shortfall;
@@ -130,7 +128,7 @@ function releaser<Remote extends BatchDestination>(
       busy: (id) =>
         state.admission.leases.has(id) || state.admission.touching(id),
       retired: (channelId) => state.options.retired?.(channelId) === true,
-    });
+    }).filter((entry) => only?.has(entry.terms.sellerNodeId) ?? true);
     const freed = await freeIdleDeposits({
       sellerNodeId,
       candidates,

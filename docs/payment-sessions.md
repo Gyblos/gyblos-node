@@ -484,7 +484,11 @@ When the wallet cannot reach the opening floor for a new deposit, and
 `when_exhausted` is `continue` with `automatic` on, the buyer first observes its
 idle channels, least recently used first. For an unpinned request this runs only
 when no other seller holds a usable open channel. A new quote for the same
-question does not change that. A channel the seller already settled counts as
+question does not change that. The channel of a seller stopped for its token
+counts or for an undelivered answer does not count as one: when no other open
+channel can take the question, the buyer asks the chosen seller for a new quote
+and may close the idle channels of stopped sellers, and no others. The rules
+below apply to that close too. A channel the seller already settled counts as
 zero, because its refund is already in the wallet. The buyer then closes only as
 many of the others as the opening needs to reach the opening floor, not the full
 deposit. If the wallet balance plus their estimated refunds cannot reach the
@@ -712,9 +716,11 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
   request moves to another seller that already holds a usable open channel under
   the same price limit. In `continue` mode with automatic channels on, a short
   wallet frees idle channels for the chosen seller (see Multiple sellers) only
-  when no other seller holds a usable open channel; a request pinned to a seller
-  or to a seller the user chose always may. If the move finds no seller, the
-  refusal stands and the chosen seller is not tried again.
+  when no other seller holds a usable open channel, or only those of stopped
+  sellers when the move finds no seller; a request pinned to a seller or to a
+  seller the user chose always may. If the move finds no seller and no stopped
+  seller holds a channel, the refusal stands and the chosen seller is not tried
+  again.
 - The committed amount is the full deposit of every live channel (open, idle,
   expired, opening or uncertain) plus the full deposit of every retired channel
   whose final settlement isn't recorded yet. A channel closed with its refund

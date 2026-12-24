@@ -55,6 +55,13 @@ balance.
   the request moves to such a seller. The buyer never retries the same quote,
   because a retry would repeat its authorization. A pinned request, or one for a
   seller the user chose, frees on its first attempt.
+- The channel of a seller the buyer stopped using
+  ([ADR 0062](0062-stop-an-overbilling-seller-for-an-hour.md)), or of one that
+  did not deliver a paid answer, does not count as a usable open channel. When
+  it is the only one, idle channels are freed as if there were none. When
+  another seller holds one too, the request moves to that seller first; if it
+  finds none that can answer, the buyer asks the chosen seller for a new quote
+  and frees the idle channels of stopped sellers only.
 - Stop mode, ask mode and automatic opening off never close a channel for an
   opening.
 
@@ -74,5 +81,11 @@ balance.
   used channel. A seller that never closes costs each such question one close
   wait, until it settles or the channel expires. Skipping that channel for one
   question is the follow-up option; it is not implemented here.
-- An unpinned request closes an idle channel only when no other seller holds a
-  usable open channel, so automatic routing does not churn channels.
+- The close of a stopped seller's channel is the same cooperative close: that
+  seller pays the network fee, and the buyer gets back the deposit less what it
+  already paid. A stopped seller that is offline, or does not close, keeps the
+  deposit until the channel expires or the person closes it, and the question is
+  refused as never sent after one close wait.
+- An unpinned request closes the idle channel of a seller it still uses only
+  when no other seller holds a usable open channel, so automatic routing does
+  not churn channels.
