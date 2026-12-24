@@ -9,10 +9,11 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
 import type { ChatErrorCode } from './free-sse';
 
+const NO_SELLER = 'No seller is available for this model right now.';
 const reasons: Partial<Record<ChatErrorCode, string>> = {
   [SELLER_SELECTION_CODES.INVALID]: 'The seller selection input was invalid.',
-  [SELLER_SELECTION_CODES.NO_CANDIDATES]:
-    'No seller is available for this model right now.',
+  [SELLER_SELECTION_CODES.NO_CANDIDATES]: NO_SELLER,
+  [SELLER_SELECTION_CODES.RATE_LIMITED]: NO_SELLER,
   [SELLER_SELECTION_CODES.PRICE_ABOVE_BUDGET]:
     'No seller fits the configured price limits.',
   [SELLER_SELECTION_CODES.LEVEL_UNSUPPORTED]:

@@ -35,6 +35,8 @@ class WaitedSellers {
   readonly nodeIds = new Set<string>();
   pollMs: number = BUYER_ROUTING_DEFAULTS.queueFirstPollMs;
   private until: number;
+  private readonly end: number;
+  private freeAt: number | undefined;
   private busy = false;
   private unreached = false;
   private heardAt = Number.NEGATIVE_INFINITY;
@@ -43,8 +45,9 @@ class WaitedSellers {
     private readonly policy: WaitPolicy | undefined,
     private readonly now: () => number,
   ) {
-    this.until =
+    this.end =
       now() + FREE_BUYER.requestMs - BUYER_ROUTING_DEFAULTS.queueReserveMs;
+    this.until = this.end;
   }
   get patient() {
     return !!this.policy && this.policy.onBusy !== BUYER_BUSY_POLICIES.REJECT;
@@ -56,6 +59,8 @@ class WaitedSellers {
     return this.wereBusy && !this.unreached;
   }
   get open() {
+    if (this.freeAt !== undefined)
+      return this.patient && Math.max(this.freeAt, this.now()) < this.end;
     const { queueSilentPolls } = BUYER_ROUTING_DEFAULTS;
     return (
       this.patient &&
@@ -77,6 +82,15 @@ class WaitedSellers {
     if (this.now() - this.heardAt < BUYER_ROUTING_DEFAULTS.queueQuietMs)
       this.busy = true;
     this.nodeIds.add(nodeId);
+  }
+  limited(waitMs: number) {
+    this.freeAt =
+      this.now() + Math.max(waitMs, BUYER_ROUTING_DEFAULTS.queueFirstPollMs);
+  }
+  limitMs() {
+    const { freeAt } = this;
+    this.freeAt = undefined;
+    return freeAt === undefined ? undefined : Math.max(0, freeAt - this.now());
   }
   asking() {
     this.silent = this.busy ? 0 : this.silent + 1;
@@ -114,6 +128,7 @@ export function busyWait(
     open: () => sellers.open,
     mark: (nodeId: string, unreached = false) =>
       sellers.heard(nodeId, unreached),
+    limited: (waitMs: number) => sellers.limited(waitMs),
     refusal: () => last,
     saw: (nodeId: string) => seen.has(nodeId),
     page: <T>(key: string, read: () => Promise<T>) =>
@@ -154,6 +169,11 @@ export function busyWait(
     ) {
       if (!sellers.open) return false;
       last = { error };
+      const limitMs = sellers.limitMs();
+      if (limitMs !== undefined) {
+        await pause(limitMs, signal);
+        return true;
+      }
       sellers.asking();
       sellerBusy?.(sellers.saidBusy);
       rest?.(sellers.nodeIds);
