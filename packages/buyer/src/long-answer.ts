@@ -1,10 +1,10 @@
+import { BUYER_LIMITS } from '@gyblos/config';
 import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import type { SellerCandidate } from '@gyblos/core/seller-selection';
 import type { QuestionBound } from '@gyblos/node/buyer-routing';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
 
-import { FREE_BUYER } from './constants';
 import { SellerRefusal } from './control';
 import { LONG_ANSWER } from './long-answer-constants';
 import type { BuyerSelectionConfig } from './selection-config';
@@ -40,7 +40,7 @@ function sharedKeyFunds(question: QuestionBound, standard: AnswerTerms) {
   const left = question.keyAtomic?.();
   if (left === undefined) return undefined;
   const others =
-    BigInt(standard.maxAtomic) * BigInt(FREE_BUYER.maxHttpRequests - 1);
+    BigInt(standard.maxAtomic) * BigInt(BUYER_LIMITS.maxConcurrent - 1);
   return String(BigInt(left) - others);
 }
 

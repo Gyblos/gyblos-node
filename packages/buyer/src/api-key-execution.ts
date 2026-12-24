@@ -1,12 +1,15 @@
 // Attributes only verified buyer outcomes to a delegated key; failed/unknown paid work keeps its reservation.
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import {
   DeclinedChannelRequest,
   UnopenedQuoteError,
   UnsentChannelPeerError,
+  UnsentSessionPreflightError,
 } from '@gyblos/node/batch-buyer';
-import type {
-  BuyerApiKeyOperation,
-  BuyerApiKeys,
+import {
+  BuyerKeyLimitError,
+  type BuyerApiKeyOperation,
+  type BuyerApiKeys,
 } from '@gyblos/node/buyer-api-keys';
 import {
   InsufficientWalletBalanceError,
@@ -28,7 +31,9 @@ import {
 } from '@gyblos/protocol/buyer-api-keys';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
+import { FreeSelectionFailure } from './free-execution';
 import type {
   ChatPayment,
   ChatResult,
@@ -156,6 +161,28 @@ export async function recordApiKeyPayment(
   if (payment.verdict === SESSION_VERDICTS.APPROVED)
     await complete(operation, payment);
 }
+export class KeyQuestionHeld extends Error {
+  constructor(
+    readonly refusal: unknown,
+    readonly returned: Promise<void>,
+  ) {
+    super();
+  }
+}
+const OVER_KEY: ReadonlySet<string> = new Set([
+  SELLER_SELECTION_CODES.PRICE_ABOVE_BUDGET,
+  SELLER_SELECTION_CODES.NO_CANDIDATES,
+]);
+const budgetRefusal = (error: unknown) =>
+  error instanceof FreeSelectionFailure
+    ? OVER_KEY.has(error.decision.code)
+    : error instanceof UnsentSessionPreflightError &&
+      error.code === PAID_EXECUTION_CODES.BUDGET_EXHAUSTED;
+function heldByKey(error: unknown, operation: BuyerApiKeyOperation) {
+  if (operation.reserved()) return undefined;
+  if (error instanceof BuyerKeyLimitError) return error.returned;
+  return budgetRefusal(error) ? operation.returned() : undefined;
+}
 export class UnsentKeyReview extends BuyerApiKeyError {
   constructor() {
     super(BUYER_KEY_CODES.REVIEW);
@@ -194,6 +221,9 @@ export async function executeApiKey(
       await operation
         .complete('0', BUYER_KEY_CHARGE.SETTLED)
         .catch(() => undefined);
+    const returned = heldByKey(error, operation);
+    if (returned && !current.aborted)
+      throw new KeyQuestionHeld(error, returned);
     throw error;
   } finally {
     operation.abandon();

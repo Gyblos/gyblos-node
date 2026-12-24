@@ -40,7 +40,8 @@ The founder approved the design for 0.1.0-beta.20.
   for 4,096 tokens, before it replaces the channel, asks the person or refuses.
   The limit of an API key is different: it is shared by channels that answer at
   the same time, so a long answer leaves in it 4,096 tokens for each other
-  request the endpoint takes at once.
+  question that runs at once. One that still does not fit waits in line
+  ([ADR 0058](0058-questions-of-one-buyer-wait-in-line.md)).
 - **Stored 4,096.** Earlier releases wrote `max_tokens = 4096` in the buyer
   settings without asking. On the paid path of the local endpoint it counts as
   the default and not as a choice. The limit of money per answer is unchanged

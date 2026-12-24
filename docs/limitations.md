@@ -161,54 +161,61 @@ For seller fees and channel closure, see
   is recounted. Other models bill the provider's declared usage, which the buyer
   bounds by bytes and does not verify per seller. Declared input may not exceed
   the UTF-8 bytes of the prompt and tool definitions plus 64 tokens per message.
-  A larger count is refused and not paid, and the seller is reported as
-  overbilled before the refusal, so later paid requests stop routing to it. An
-  input count within the ceiling never stops a seller by itself; the estimate
-  stop compares output only. The Gyblos seller cuts its own declared input to
-  that ceiling, so an honest seller whose provider template adds more than 64
-  tokens per message is billed at the ceiling. Declared output above twice
-  Gyblos's own estimate of the answer (one token per four UTF-8 bytes, plus 64
-  tokens per answer and per tool call) is still paid, up to the answer's byte
-  bound (the UTF-8 bytes of its text and tool calls, plus 64 tokens for the
-  answer and for each tool call), the request's `maxTokens` and `maxAtomic`, and
-  the buyer then stops choosing that seller for later paid requests. The stop is
-  recorded when the count is seen, before the buyer approves the bill, so a bill
-  that then fails approval still stops that seller. Its free offers stay
-  available. The buyer remembers up to sixteen overbilled sellers, and
-  separately up to sixteen undelivered ones, in memory. Each list releases its
-  oldest first, and both are forgotten when the buyer restarts. Saving Paid
-  models in Billing also restarts it. The stop follows the seller's node id, so
-  a seller that serves under a new node id is not stopped, and one operator with
-  many identities can keep receiving overbilled responses. A request that passed
-  the stop check before the seller was marked may still open a channel with it.
-  A stop that lands while a request waits on a busy seller fails that request
-  with a routing error; moving it instead is a follow-up. A stop marked after
-  the seller was picked and before its quote is checked fails that request as
-  unavailable. A stop marked during the quote check or the channel check moves
-  that request to another seller that passes the same checks, or fails it as
-  unavailable when none does. A request pinned to one seller without pinned
-  fallback fails instead. A stop marked after the channel check does not stop
-  that request, which may still be sent to the seller; it applies to later
-  requests.
+  A larger count is refused and not paid, and paid requests stop routing to that
+  seller for an hour. An input count within the ceiling never stops a seller by
+  itself; the estimate stop compares output only. The Gyblos seller cuts its own
+  declared input to that ceiling, so an honest seller whose provider template
+  adds more than 64 tokens per message is billed at the ceiling. Declared output
+  above the most tokens the answer can credibly hold (counted by kind of text,
+  [ADR 0061](adr/0061-count-tokens-by-kind-of-text.md), plus 64 tokens per
+  answer and per tool call) is still paid, up to the answer's byte bound (the
+  UTF-8 bytes of its text, streamed reasoning and tool calls, plus 64 tokens for
+  the answer and for each tool call), the request's `maxTokens` and `maxAtomic`,
+  and the buyer then prefers another seller, unless the person picked that one
+  or `on_busy` is not `reroute`. The third such answer in 24 hours stops the
+  seller for paid requests for an hour, and each one after that, while three
+  remain within 24 hours, for another hour
+  ([ADR 0062](adr/0062-stop-an-overbilling-seller-for-an-hour.md)). The count is
+  recorded when it is seen, before the buyer approves the bill, so a bill that
+  then fails approval still counts. Its free offers stay available. The buyer
+  remembers up to sixteen overbilled sellers, and separately up to sixteen
+  undelivered ones, in memory. Each list releases its oldest first, and both are
+  forgotten when the buyer restarts. Saving Paid models in Billing also restarts
+  it. The stop follows the seller's node id, so a seller that serves under a new
+  node id is not stopped, and one operator with many identities can keep
+  receiving overbilled responses. A request that passed the stop check before
+  the seller was marked may still open a channel with it. A stop that lands
+  while a request waits on a busy seller fails that request with a routing
+  error; moving it instead is a follow-up. A stop marked after the seller was
+  picked and before its quote is checked fails that request as unavailable. A
+  stop marked during the quote check or the channel check moves that request to
+  another seller that passes the same checks, or fails it as unavailable when
+  none does. A request pinned to one seller without pinned fallback fails
+  instead. A stop marked after the channel check does not stop that request,
+  which may still be sent to the seller; it applies to later requests.
 - Declared output and input within their bounds are not verified per seller, and
-  padding is not detected. A seller can fill its delivered text with bytes,
-  which raises its own estimate and its output bound together, so it can bill up
-  to the request's maximum on every answer. Without padding, an output count up
-  to twice the estimate is accepted, so a declared seller can bill about twice
-  an honest count on every answer. The stop does not bound either case. Exact
-  per-seller verification and exact tokenizers per model are the fixes, both
-  tracked as follow-ups. Until they ship, each answer is capped by the request's
-  maximum and the channel deposit, and the buyer's signed limit caps the total
-  spend.
-- Digit-heavy or code-heavy honest answers, and hidden tokens an engine bills
-  beyond its delivered text (reasoning, for example), can exceed the output
-  estimate. Their bill is still paid, but the seller is stopped for later paid
-  requests. This is accepted for this release. Input is not compared with an
-  estimate of the conversation, so a digit-heavy earlier turn from another
-  seller does not stop an honest seller. An answer of 128 bytes or less cannot
-  be flagged, so a seller that overbills only short answers is not stopped. Each
-  tool call adds 64 tokens to both the output bound and the estimate, and a turn
-  may carry up to 32 calls. A seller that declares many calls on a short answer
+  padding is not detected. A seller can fill its delivered text or reasoning
+  with bytes, even when the client hides the reasoning, which raises its
+  credible count and its output bound together, so it can bill up to the
+  request's maximum on every answer. Without padding, an output count up to the
+  credible one is accepted, so a declared seller can bill about twice an honest
+  count on every answer in prose or code, about 1.2 to 1.6 times in tables of
+  numbers, SVG, hexadecimal and base64, and about 2.5 to 3.2 times in languages
+  that tokenizers split very differently, such as Hindi, Greek, Vietnamese,
+  Hebrew, Russian, Arabic, Ukrainian and Thai. One answer can go above these
+  averages. The stop does not bound either case. Exact per-seller verification
+  and exact tokenizers per model are the fixes, both tracked as follow-ups.
+  Until they ship, each answer is capped by the request's maximum and the
+  channel deposit, and the buyer's signed limit caps the total spend.
+- Hidden tokens an engine bills beyond its delivered text (reasoning it does not
+  send, for example) can exceed the credible count. Their bill is still paid,
+  but three such answers in 24 hours stop the seller for an hour. This is
+  accepted for this release. Input is not compared with an estimate of the
+  conversation, so a digit-heavy earlier turn from another seller does not stop
+  an honest seller. An answer of 64 tokens or less cannot be flagged, so a
+  seller that overbills only short answers is not stopped. Each tool call adds
+  64 tokens to both the output bound and the credible count, and a turn may
+  carry up to 32 calls. A seller that declares many calls on a short answer
   raises its bill without being flagged, the same way as padding.
 - Streaming acceptance runs synthetic engines over native loopback. It doesn't
   establish real-model or production streaming performance.

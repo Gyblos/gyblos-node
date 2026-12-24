@@ -12,6 +12,7 @@ import type { OfferPricingKind } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 import { PaidBuyerError, UnsentSellerBusyError } from './buyer-paid-error';
+import type { AnswerClock } from './buyer-quote-execution';
 import {
   deferAgain,
   deferBusy,
@@ -43,11 +44,15 @@ export interface RouteCore {
   queue: ReturnType<typeof createBuyerQueue>;
   idlers: ReturnType<typeof createIdleWaiters>;
 }
+export interface RouteWaitPorts {
+  hold?(): (() => void) | undefined;
+  sellerBusy?(busy: boolean): void;
+  busySellers?(): ReadonlySet<string>;
+  relist?(error: unknown, signal: AbortSignal): Promise<boolean>;
+}
 export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
-  ports: {
-    sellerBusy?(busy: boolean): void;
-    relist?(error: unknown, signal: AbortSignal): Promise<boolean>;
-  };
+  ports: RouteWaitPorts;
+  clock?: AnswerClock;
   refusal?: UnsentSellerBusyError;
   startedAt: number;
   refusedAt?: number;
@@ -153,6 +158,10 @@ export async function onlyUnresolved(state: RouteCore, request: RouteRequest) {
   const nodeId = onlySeller(state, request);
   return nodeId !== undefined && unresolved(state, nodeId);
 }
+export function stopWaiting(state: RouteCore, request: RouteRequest) {
+  if (request.waitingFor) request.pinnedNodeId = state.options.pinnedNodeId;
+  request.waitingFor = undefined;
+}
 export function skipDoubtful(
   state: RouteCore,
   request: RouteRequest,
@@ -241,6 +250,20 @@ export function leaveGranted(
   request.granted = undefined;
   state.queue.release(granted, owner);
 }
+function holdClocks({ options }: RouteCore, request: RouteRequest) {
+  const resume = request.ports.hold?.();
+  if (!resume) return;
+  const now = options.now ?? Date.now;
+  const since = now();
+  request.clock?.pause();
+  return () => {
+    const held = now() - since;
+    request.startedAt += held;
+    if (request.refusedAt !== undefined) request.refusedAt += held;
+    request.clock?.refresh();
+    resume();
+  };
+}
 export async function idle(
   state: RouteCore,
   request: RouteRequest,
@@ -253,7 +276,10 @@ export async function idle(
     tellBusy(request);
     await waitForRemoteSeller(signal);
   }
-  await state.idlers.idle(nodeId, request.owner, signal);
+  const resume = occupied(state, request, nodeId)
+    ? holdClocks(state, request)
+    : undefined;
+  await state.idlers.idle(nodeId, request.owner, signal).finally(resume);
   request.granted = nodeId;
   const settled = await skipUnresolved(state, request, nodeId, () =>
     requireSettled(state, nodeId, signal),
@@ -281,6 +307,25 @@ export function deferLocal(
   return deferBusy(request, nodeId, reroute, remote);
 }
 
+function ownBusySeller(state: RouteCore, request: RouteRequest) {
+  if (state.options.policy.onBusy !== BUYER_BUSY_POLICIES.REROUTE) return;
+  const [nodeId, ...others] = request.ports.busySellers?.() ?? [];
+  if (nodeId === undefined || others.length > 0) return;
+  return occupied(state, request, nodeId) ? nodeId : undefined;
+}
+async function ownTurn(
+  state: RouteCore,
+  request: RouteRequest,
+  nodeId: string,
+  signal: AbortSignal,
+) {
+  const { priceCeilings } = request;
+  if (onlySeller(state, request) === undefined)
+    request.resumed = { nodeId, priceCeilings, othersCeilings: priceCeilings };
+  await idle(state, request, nodeId, signal);
+  return true;
+}
+
 export async function waitAgain(
   state: RouteCore,
   request: RouteRequest,
@@ -305,6 +350,10 @@ export async function waitAgain(
   }
   const deferred = noCandidates?.(error) ? request.deferred?.[0] : undefined;
   if (!deferred) {
+    const own = noCandidates?.(error)
+      ? ownBusySeller(state, request)
+      : undefined;
+    if (own !== undefined) return ownTurn(state, request, own, signal);
     const rested = await rest(error);
     if (rested) deferAgain(request);
     return rested;

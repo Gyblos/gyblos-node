@@ -62,7 +62,11 @@ import {
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
 import { remoteBusy } from './buyer-paid-error';
-import { BUYER_OVERBILLED_DIAGNOSTICS } from './constants';
+import {
+  BUYER_OVERBILLED_DIAGNOSTICS,
+  OVERBILLED_KINDS,
+  type OverbilledKind,
+} from './constants';
 import {
   declaredCharge,
   declaredInflated,
@@ -82,6 +86,7 @@ export function batchBuyerSnapshot(
 }
 function reportOverbilled<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
+  kind: OverbilledKind,
 ) {
   const { component, operation, phase, code, level, outcome } =
     BUYER_OVERBILLED_DIAGNOSTICS;
@@ -95,7 +100,7 @@ function reportOverbilled<Remote extends BatchDestination>(
     .start()
     .report({ phase, code, level, outcome });
   try {
-    context.options.onOverbilled?.(context.terms.sellerNodeId);
+    context.options.onOverbilled?.(context.terms.sellerNodeId, kind);
   } catch {
     return;
   }
@@ -114,11 +119,12 @@ function verifiedCharge<Remote extends BatchDestination>(
       : verifyInferenceUsage(input, result, context.options.meter);
   } catch {
     if (declared && declaredInputAboveCeiling(input, result))
-      reportOverbilled(context);
+      reportOverbilled(context, OVERBILLED_KINDS.INPUT);
     return batchFail(SESSION_CODES.UNVERIFIED);
   }
   const { inputTokens, outputTokens } = usage;
-  if (declared && declaredInflated(usage, result)) reportOverbilled(context);
+  if (declared && declaredInflated(usage, result))
+    reportOverbilled(context, OVERBILLED_KINDS.OUTPUT);
   if (outputTokens && declared) return declaredCharge(usage, quote.offer);
   return outputTokens
     ? String(

@@ -28,7 +28,10 @@ import { HTTP_STATUS } from '@gyblos/config';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
 import { DeclinedChannelRequest } from '@gyblos/node/batch-buyer';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
-import { ROLE_CONFIG_SCHEMA_VERSION } from '@gyblos/node/constants';
+import {
+  OVERBILLED_KINDS,
+  ROLE_CONFIG_SCHEMA_VERSION,
+} from '@gyblos/node/constants';
 import type { RoleConfig } from '@gyblos/node/roles';
 import { sessionApproval } from '@gyblos/node/session-accounting';
 import {
@@ -355,7 +358,10 @@ void test('executePaidSession does not send to a seller stopped while its channe
     unresolved: async () => false,
     preflight: async () => {},
     checkChannel: async () => {
-      overbilledPort(state).onOverbilled(quote.offer.nodeId);
+      overbilledPort(state).onOverbilled(
+        quote.offer.nodeId,
+        OVERBILLED_KINDS.INPUT,
+      );
     },
     execute: async () => {
       sent += 1;

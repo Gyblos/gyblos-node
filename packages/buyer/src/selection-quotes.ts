@@ -24,7 +24,7 @@ import {
   type BuyerSelectionConfig,
 } from './selection-config';
 import { aborted, openCandidate, startDials } from './selection-dials';
-import { channelSeller, settledConfig } from './selection-question';
+import { settledConfig } from './selection-question';
 import { recordQuote } from './selection-snapshots';
 import {
   quoteFailureCode,
@@ -50,6 +50,11 @@ const CATALOG_CHANGED: ReadonlySet<SellerFailureCode> = new Set([
   CONTROL_CODES.STALE,
   CONTROL_CODES.MODEL,
 ]);
+const WORKING: ReadonlySet<SellerFailureCode> = new Set([
+  CONTROL_CODES.TOOLS,
+  CONTROL_CODES.TOO_SLOW,
+  CONTROL_CODES.BUSY,
+]);
 function expiredRefusal(error: unknown) {
   return error instanceof SellerRefusal && error.code === CONTROL_CODES.EXPIRED;
 }
@@ -61,8 +66,6 @@ function catalogChanged(error: unknown, remembered: boolean) {
   );
 }
 
-// A seller without tools answered as designed: it is not cooled down for the requests it serves. Any
-// other refused quote cools it down; returns when it is tried again.
 function coolAfterQuote(
   code: SellerFailureCode,
   nodeId: string,
@@ -70,14 +73,10 @@ function coolAfterQuote(
     dependencies: VerifiedSelectionDependencies;
     elapsedMs: number;
     now: number;
-    held: string | undefined;
   },
 ) {
   const { dependencies } = context;
-  // Neither refusal is a fault: the seller serves other requests (without tools, or smaller ones).
-  if (code === CONTROL_CODES.TOOLS || code === CONTROL_CODES.TOO_SLOW)
-    return null;
-  if (code === CONTROL_CODES.BUSY && nodeId === context.held) return null;
+  if (WORKING.has(code)) return null;
   return recordQuote(
     dependencies.stats,
     nodeId,
@@ -386,7 +385,6 @@ function recordQuoteFailure(
     dependencies,
     elapsedMs: now() - start,
     now: now(),
-    held: channelSeller(config),
   });
   reportSellerFailure(dependencies.onSellerFailure, {
     nodeId,

@@ -1,5 +1,9 @@
 import { UnopenedQuoteError } from '@gyblos/node/batch-buyer';
-import { UnsentLongRequestError } from '@gyblos/node/buyer-session';
+import {
+  UnsentLongRequestError,
+  UnsentSellerChoiceError,
+} from '@gyblos/node/buyer-session';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { selectionExhausted } from './free-execution';
 
@@ -7,6 +11,12 @@ type PassedOver = UnsentLongRequestError | UnopenedQuoteError;
 const passedOver = (error: unknown): error is PassedOver =>
   error instanceof UnsentLongRequestError ||
   error instanceof UnopenedQuoteError;
+
+const closedAgain = (refused: PassedOver, error: unknown) =>
+  refused instanceof UnopenedQuoteError &&
+  error instanceof UnsentSellerChoiceError &&
+  error.code === SESSION_CODES.CLOSED &&
+  (error.nodeId === undefined || error.nodeId === refused.nodeId);
 
 export function longRefusals() {
   let refused: PassedOver | undefined;
@@ -29,7 +39,9 @@ export function longRefusals() {
     },
     fail(map: (error: unknown) => unknown) {
       return (error: unknown): never => {
-        throw map(refused && selectionExhausted(error) ? refused : error);
+        const ended =
+          refused && (selectionExhausted(error) || closedAgain(refused, error));
+        throw map(ended ? refused : error);
       };
     },
   };

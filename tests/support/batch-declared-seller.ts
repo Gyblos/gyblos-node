@@ -12,6 +12,10 @@ export const PRICES = {
   inputAtomicPerMtok: '1000000',
   outputAtomicPerMtok: '1000000',
 };
+export const PROSE =
+  'The seller sent the whole answer in one piece, and the buyer read each word of it before it paid. '
+    .repeat(4)
+    .slice(0, 300);
 export const DECLARED: Partial<InferenceOfferV2> = {
   meteringMode: CONTROL_METERING_MODES.DECLARED,
   prices: PRICES,
