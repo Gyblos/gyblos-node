@@ -10,9 +10,11 @@ import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { createX402Handlers } from '@gyblos/desktop/x402-handlers';
 import { X402_ACTION } from '@gyblos/desktop/x402-model';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 
+import { batchDeferred } from './support/batch-deferred';
 import { devnetClient } from './support/desktop-network';
-import { policy } from './support/desktop-paid-chat';
+import { policy, token } from './support/desktop-paid-chat';
 
 for (const dispatched of [false, true]) {
   void test(`restarted desktop reconciles the exact opening with inference dispatched = ${dispatched}`, async () => {
@@ -39,6 +41,74 @@ for (const dispatched of [false, true]) {
     }
   });
 }
+
+const paidAuto = {
+  ...policy,
+  paidAuto: true,
+  autoRoutes: [
+    { id: policy.model, modelId: policy.model, maxTokens: policy.maxTokens },
+  ],
+  depositAtomic: '1000000',
+  lifetimeMs: 3600000,
+};
+for (const unsent of [true, false])
+  void test(`Stop between the channel and the question ${unsent ? 'leaves nothing in doubt when the buyer proves it was not sent' : 'keeps the doubt when the buyer cannot prove it'}`, async () => {
+    const opening = desktopOpening({
+      GYBLOS_HOME: await mkdtemp(join(tmpdir(), 'gyb-stop-')),
+    });
+    let saved: string | undefined;
+    const budget = new X402Budget(
+      {
+        read: async () => saved,
+        write: async (text) => {
+          saved = text;
+        },
+      },
+      opening,
+    );
+    const opened = batchDeferred<void>();
+    const client = devnetClient(budget, async (url, options) => {
+      if (options?.method !== 'POST')
+        return Response.json(paidAuto, {
+          headers: {
+            [BUYER_API.CANCEL_QUEUED_HEADER]: BUYER_API.CANCEL_QUEUED_PATH,
+          },
+        });
+      if (String(url).endsWith(BUYER_API.CANCEL_QUEUED_PATH))
+        return new Response(null, { status: unsent ? 204 : 403 });
+      const body = JSON.parse(String(options.body));
+      await opening.consume(body[BUYER_API.OPENING_INTENT_FIELD], {
+        channelId: '1'.repeat(32),
+        requestId: 'aa'.repeat(16),
+        sellerNodeId: 'bb'.repeat(32),
+        baseAtomic: '0',
+      });
+      opened.resolve();
+      return new Promise<Response>((_resolve, reject) =>
+        options.signal?.addEventListener('abort', () =>
+          reject(options.signal?.reason),
+        ),
+      );
+    });
+    await client.connect(
+      'http://127.0.0.1:8090/v1/chat/completions',
+      token,
+      true,
+    );
+    await client.authorize('1000');
+    const asked = client.send(
+      'stopped',
+      'synthetic',
+      undefined,
+      BUYER_API.AUTO,
+    );
+    await opened.promise;
+    client.stop('stopped');
+    await assert.rejects(asked);
+    const summary = await budget.summary();
+    assert.equal(summary.blocked, false);
+    assert.equal(summary.uncertain?.length ?? 0, unsent ? 0 : 1);
+  });
 
 void test('the app permission sends a question again only while the app has not taken it back', async () => {
   const opening = desktopOpening({

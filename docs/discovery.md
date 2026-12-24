@@ -153,6 +153,16 @@ each distinct answer for 10 seconds and could otherwise return the same gap. If
 another buyer already asked for that page during the gap, it can still return
 the gap. If the second read fails, the first refusal stands.
 
+The same gap can hide the name of a model from the list of models that the buyer
+serves, before any seller is chosen. A request that names a model the last
+reading of that list lacks, or shows only with offers the caller may not use,
+waits until one second after that reading. It then reads the sellers of that
+model with the same page size and deadline. What it finds is served until the
+next reading. Each name is looked up once between two readings, requests for the
+same name share the wait, and all the names together cost at most 8 index reads.
+A name with a provider prefix, a suffix or a variant can use several of them,
+the plain name first.
+
 A paying buyer does not depend on the list for a seller it is already using. For
 90 seconds after a seller answered a paid question, and while the buyer has a
 usable channel with it, the seller stays a candidate for that model when the

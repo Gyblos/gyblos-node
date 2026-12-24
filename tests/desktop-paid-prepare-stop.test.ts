@@ -5,6 +5,7 @@ import { IncomingMessage } from 'node:http';
 import test from 'node:test';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import { questionSent } from '@gyblos/buyer/model-routes';
 import { sessionMeter } from '@gyblos/buyer/session-requirements';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { CHAT_FAILURE } from '@gyblos/desktop/chat-archive-model';
@@ -50,10 +51,11 @@ void test('Stop during tokenizer preparation leaves no reservation, but Stop aft
     outputAtomicPerMtok: '80',
   };
   const host = await startFreeBuyerHttp(
-    async () => {
+    async (_input, _signal, _delta, model) => {
       posts++;
       waiting.resolve();
       await meter();
+      questionSent(model?.dispatch);
       executing.resolve();
       await finish.promise;
       throw new Error('synthetic transport failure');

@@ -2,6 +2,7 @@ import type { Drawing } from './board/icon';
 import {
   AddressIcon,
   BackToBuyerIcon,
+  BuyerWaitIcon,
   ChannelIcon,
   DateIcon,
   FeesIcon,
@@ -36,6 +37,7 @@ export const FACTS = {
   backToBuyers: { icon: BackToBuyerIcon, label: 'Back to buyers' },
   received: { icon: ReceivedIcon, label: 'Received' },
   firstToken: { icon: FirstTokenIcon, label: 'First token' },
+  buyerWait: { icon: BuyerWaitIcon, label: 'Buyer wait' },
   speed: { icon: SpeedIcon, label: 'Tokens/s' },
   uptime: { icon: UptimeIcon, label: 'Uptime, 7 days' },
   name: { icon: NameIcon, label: 'Name' },

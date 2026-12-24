@@ -75,6 +75,30 @@ function readCatalog(
       )
     : browseAnnouncements(fetch, now, signal, offers, network, listed);
 }
+function heldOffers(now: () => number) {
+  let offers = new Map<string, CatalogSellerChoice>();
+  const live = (choice: CatalogSellerChoice) => choice.expiresAt > now();
+  return {
+    replace(
+      previous: ReadonlyMap<string, CatalogSellerChoice>,
+      listed: ReadonlySet<string>,
+    ) {
+      offers = new Map(
+        [...offers, ...previous].filter(
+          ([, choice]) => live(choice) && !listed.has(choice.nodeId),
+        ),
+      );
+    },
+    clear: () => offers.clear(),
+    get(offerId: string) {
+      const choice = offers.get(offerId);
+      return choice && live(choice) ? choice : undefined;
+    },
+    nodeIds: () =>
+      [...offers.values()].filter(live).map(({ nodeId }) => nodeId),
+  };
+}
+
 function createCatalogView(
   fetch: DiscoveryFetch,
   now: () => number,
@@ -85,6 +109,7 @@ function createCatalogView(
   let snapshot = emptyCatalog();
   let choices = new Map<string, CatalogSellerChoice>();
   let sellers = new Set<string>();
+  const held = heldOffers(now);
   let closed = signal.aborted;
   let sequence = 0;
   let pending: PendingLookup | null = null;
@@ -148,6 +173,8 @@ function createCatalogView(
           kept = keepsListings(model, loaded);
           refreshFailed(model === '' && loaded.state === CATALOG_STATE.ERROR);
           if (!kept) {
+            if (model) held.clear();
+            else held.replace(choices, listed);
             choices = offers;
             sellers = listed;
             snapshot = loaded;
@@ -187,15 +214,12 @@ function createCatalogView(
           catalog.state !== CATALOG_STATE.EMPTY)
       )
         return null;
-      return new Set(sellers);
+      return new Set([...sellers, ...held.nodeIds()]);
     },
     resolve(offerId: string) {
-      if (
-        closed ||
-        !summary().models.some((model) => model.offerId === offerId)
-      )
-        return undefined;
-      const choice = choices.get(offerId);
+      if (closed) return undefined;
+      const shown = summary().models.some((model) => model.offerId === offerId);
+      const choice = shown ? choices.get(offerId) : held.get(offerId);
       return choice ? { ...choice } : undefined;
     },
     lookup(model: string) {

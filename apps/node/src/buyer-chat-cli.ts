@@ -266,7 +266,7 @@ export async function chatSession(
     const stopped = turn.stopped() ? stoppedText(result) : undefined;
     reportTurn(result, options, timing, stopped);
     if (result.status === CHAT_TURN_STATUSES.UNCERTAIN && !stopped) {
-      if (!options.json) options.write(uncertainMessage(result.neverSent));
+      if (!options.json) options.write(uncertainMessage(result));
       return {
         requestDigest: paid ? result.requestDigest : undefined,
         exitCode: walletExitCode(result.code),

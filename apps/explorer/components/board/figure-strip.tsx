@@ -9,6 +9,7 @@ const COLUMNS: Record<number, string> = {
   4: 'grid-cols-2 md:grid-cols-4',
   5: 'grid-cols-2 max-lg:[&>:last-child]:col-span-2 md:grid-cols-3 lg:grid-cols-5',
   6: 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-6',
+  7: 'grid-cols-2 max-xl:[&>:last-child]:col-span-2 md:grid-cols-4 xl:grid-cols-7',
 };
 
 export function ToneDot({ tone }: { tone: Tone }) {

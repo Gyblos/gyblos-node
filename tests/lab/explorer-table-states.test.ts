@@ -5,7 +5,7 @@ import test, { after, afterEach, before } from 'node:test';
 import { modelHref } from '@gyblos/explorer/offers';
 
 import { startExplorer, type Explorer } from '../support/explorer-next';
-import { sources, type State } from '../support/explorer-sources';
+import { chartSources, sources, type State } from '../support/explorer-sources';
 
 async function pageHtml(state: State) {
   const { pages } = await explorer.render(sources(state), [
@@ -200,6 +200,54 @@ void test('the sellers list counts every request of a seller once, also for a mo
   );
   assert.deepEqual(own, ['Paid 2', 'Free 7']);
   assert.deepEqual(counts, [own, []]);
+});
+
+void test('a seller page shows how long its buyers waited, never the times of the probe', async () => {
+  const nodeId = 'ab'.repeat(32);
+  const modelId = 'qwen3-fixture-model';
+  const others = chartSources(modelId);
+  const waits = (...counts: number[]) => ({
+    samples: counts.reduce((sum, value) => sum + value, 0),
+    p50Ms: null,
+    p95Ms: null,
+    bucketsMs: [1000, 5000, 20_000],
+    counts,
+  });
+  const probe = [
+    {
+      modelId,
+      variant: null,
+      quantization: null,
+      completed: 4,
+      failed: 0,
+      firstText: waits(0, 0, 4, 0),
+      decode: null,
+    },
+  ];
+  const buyerWait = async (firstText: ReturnType<typeof waits> | null) => {
+    const { pages } = await explorer.render(
+      (url: URL) => {
+        if (url.pathname !== `/stats/sellers/${nodeId}`) return others(url);
+        const stats = others(new URL('/stats/models' + url.search, url)) as {
+          models: { free: object }[];
+        };
+        const models = stats.models.map((model) => ({
+          ...model,
+          free: { ...model.free, firstText },
+        }));
+        return { ...stats, models, probe };
+      },
+      [`/sellers/${nodeId}?range=7`],
+    );
+    return /Buyer wait(?:<\/span>)*<\/dt><dd[^>]*>(.*?)<\/dd>/s.exec(
+      pages[0] ?? '',
+    )?.[1];
+  };
+  assert.match(
+    (await buyerWait(waits(0, 3, 0, 0))) ?? '',
+    /aria-label="< 5 s"/,
+  );
+  assert.equal((await buyerWait(null))?.replaceAll(/<[^>]*>/g, ''), '–');
 });
 
 void test('payout totals say up to when the payouts were read, only while a channel can still pay', async () => {

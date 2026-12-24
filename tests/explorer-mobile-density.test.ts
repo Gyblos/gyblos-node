@@ -53,6 +53,13 @@ void test('a strip of six figures gives each one half of a phone', () => {
   );
 });
 
+void test('a strip of seven figures leaves no empty place in its last row', () => {
+  assert.match(
+    read('components/board/figure-strip.tsx'),
+    /7: 'grid-cols-2 max-xl:\[&>:last-child\]:col-span-2 md:grid-cols-4 xl:grid-cols-7'/,
+  );
+});
+
 void test('phones reach every page from a bottom tab bar with touch-size targets', () => {
   const nav = read('components/site-nav.tsx');
   assert.match(nav, /sticky bottom-0 [^"]*env\(safe-area-inset-bottom\)/);

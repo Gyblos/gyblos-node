@@ -4,6 +4,7 @@ export { default as BackIcon } from '@hugeicons/core-free-icons/ArrowLeft02Icon'
 export { default as BackToBuyerIcon } from '@hugeicons/core-free-icons/ArrowTurnBackwardIcon';
 export { default as BuyersIcon } from '@hugeicons/core-free-icons/UserMultipleIcon';
 export { default as ChannelIcon } from '@hugeicons/core-free-icons/Route01Icon';
+export { default as BuyerWaitIcon } from '@hugeicons/core-free-icons/UserTime01Icon';
 export { default as CloseIcon } from '@hugeicons/core-free-icons/Cancel01Icon';
 export { default as CloseRequestedIcon } from '@hugeicons/core-free-icons/HourglassIcon';
 export { default as ClosedIcon } from '@hugeicons/core-free-icons/SquareLock02Icon';

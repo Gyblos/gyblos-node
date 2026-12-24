@@ -91,15 +91,15 @@ for (const open of [false, true])
 void test('cancelling ends the wait for a busy seller after a new price at once, and holds nothing', async (t) => {
   const { session, met } = await thenBusy(t, [BEFORE], false, Infinity);
   const caller = new AbortController();
-  const sellerWait = (waiting: boolean) => {
-    if (waiting && met.refused === 2)
+  const onWait = () => {
+    if (met.refused === 2)
       setTimeout(() => caller.abort(new Error('left')), 50);
   };
   const key = await session.key();
   const { answer } = await session.ask({
     permission: key.operation(),
     signal: caller.signal,
-    sellerWait,
+    onWait,
   });
   assert.match(String(await failure(answer)), /left/);
   assert.equal(met.refused, 2);

@@ -18,7 +18,7 @@ import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
 import { TakenPlace } from './free-turn';
 import { listingRenewal } from './listing-renewal';
-import { dispatchSent, routedRequest } from './model-routes';
+import { questionSent, routedRequest, told } from './model-routes';
 import { pinnedRefusals } from './pinned-refusal';
 import {
   delegatedFreeResends,
@@ -112,7 +112,7 @@ function quoteExecutor(
     const renewal = listingRenewal(
       undefined,
       patientWait(context.prepared.config),
-      { rest: retries.lost.askAgain },
+      { ...told(model), rest: retries.lost.askAgain },
     );
     const routed = await executeBuyerQuote<ChatResult>(
       {
@@ -158,7 +158,7 @@ function quoteExecutor(
                 winner,
                 executionSignal,
                 onDelta,
-                () => dispatchSent(model?.dispatch),
+                () => questionSent(model?.dispatch),
                 () => {
                   unfit = true;
                 },
