@@ -191,6 +191,7 @@ function buyerHttp(
         apiKeys: execution?.apiKeys,
         diagnostics,
         onRequestTiming: ports.onRequestTiming,
+        onSellerWait: ports.onSellerWait,
         sessionAccess: ports.sessionAccess,
         ...configuredBuyerAccess(
           request,

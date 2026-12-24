@@ -592,13 +592,13 @@ seller it tried still refuses when the wait ends, the question ends with
 seconds before the 180-second limit, or after `queue_wait_ms` with `wait`; when
 another seller said that it is busy, the buyer waits until the limit. If the
 limit itself comes while the buyer is still connecting, the code is the one of
-that limit: `PAID_EXECUTION_TIMEOUT` or `BUYER_ROUTING_QUEUE_TIMEOUT`. The
-terminal chat does not say that such a seller is busy. This covers preparing the
-channel, opening it, closing a spent one and sending the question. The question
-leaves nothing pending in the buyer's journal, so the channel can be used or
-closed even if the seller does not come back. A refusal while the signature of
-an answer is sent is not reported that way: the answer is delivered and its
-payment stays pending with that seller.
+that limit: `PAID_EXECUTION_TIMEOUT` or `BUYER_ROUTING_QUEUE_TIMEOUT`. Neither
+the terminal chat nor the app says that such a seller is busy. This covers
+preparing the channel, opening it, closing a spent one and sending the question.
+The question leaves nothing pending in the buyer's journal, so the channel can
+be used or closed even if the seller does not come back. A refusal while the
+signature of an answer is sent is not reported that way: the answer is delivered
+and its payment stays pending with that seller.
 
 A new channel is different once its deposit is signed: the buyer hands the
 deposit over again until the quote ends. If the seller still refuses, the buyer

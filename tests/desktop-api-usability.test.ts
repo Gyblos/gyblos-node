@@ -162,7 +162,7 @@ void test('HTTP and streaming failures reach the desktop as static guidance with
       undefined,
       streaming
         ? (event) => {
-            partial += event.text;
+            if ('text' in event) partial += event.text;
           }
         : undefined,
     );

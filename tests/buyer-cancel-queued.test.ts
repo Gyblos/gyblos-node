@@ -5,6 +5,7 @@ import { IncomingMessage, request } from 'node:http';
 import test from 'node:test';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import { questionSent } from '@gyblos/buyer/model-routes';
 import { DEVNET, DEVNET_USDC, HTTP_STATUS } from '@gyblos/config';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
@@ -56,7 +57,8 @@ async function queuedHost(t: test.TestContext) {
       check();
     });
   const host = await startFreeBuyerHttp(
-    async (input) => {
+    async (input, _signal, _delta, model) => {
+      questionSent(model?.dispatch);
       prompts.push(String(input.messages[0]?.content));
       running.resolve();
       await release.promise;

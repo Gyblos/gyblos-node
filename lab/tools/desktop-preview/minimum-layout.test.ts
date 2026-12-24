@@ -229,7 +229,7 @@ for (const example of [
     }
   });
 }
-void test('paid Chat keeps the draft during a fresh seller check and manually recovers late evidence', async () => {
+void test('paid Chat gives the draft back when a fresh seller check refuses, and sends once by itself when it passes', async () => {
   const args = [
     SESSION_CODES.CLOSED,
     BUYER_KEY_CODES.REVIEW,

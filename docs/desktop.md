@@ -384,12 +384,29 @@ Stopping a paid question that still waits behind another request (for example an
 agent's) restores its draft unless you have typed a newer one. Desktop asks the
 managed buyer to cancel it through the owner-only
 `POST /v1/gyblos/cancel-queued` route, matched by the `gyblos-queue-id` header.
-The buyer answers `204` only before the question can reach a seller: while its
-request is still arriving, while it waits for an execution slot, or while it
-waits in a seller's queue on its first attempt. Then Desktop releases the
-reservation, even if the original response is lost. Any other answer keeps the
-existing payment review. Once an answer has started streaming, Stop aborts it
-immediately.
+The buyer answers `204` only when it can prove that the question never left:
+while its request is still arriving, while it waits for an execution slot or for
+a seller that refused the connection, or while its channel opens. Once the
+question was written to a seller, even one that declined it, the buyer refuses
+and Desktop keeps the existing payment review. After a `204` Desktop releases
+the reservation, even if the original response is lost. A Stop that arrives
+before Desktop hands the question to the buyer also ends it as not sent. Once an
+answer has started streaming, Stop aborts it immediately.
+
+When the hint says **Enter to send**, Enter takes the question at once. If the
+chosen seller's channel is still being checked, or another request of the app is
+running, the question waits in the chat as **Waiting for response** and leaves
+by itself, once, when that ends; Stop ends it as not sent. A channel check that
+cannot be read is tried again four times (`SEND_CHECK` in
+`apps/desktop/src/ui/constants.ts`), and then the question ends as not sent with
+its reason.
+
+While a question waits for a seller that said it is busy, the chat shows "The
+seller is busy with other requests." in place of **Waiting for response**, for
+free, paid and credit questions. The buyer process tells the app over its own
+message channel (`buyer-seller-wait`), matched by the queue id. It goes back to
+**Waiting for response** when the seller takes the question, and a refused
+connection never shows it.
 
 A legacy buyer profile without channel settings first accepts the spending
 maximum, then verifies the channel before the seller can be confirmed.

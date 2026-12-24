@@ -324,6 +324,7 @@ export function registerDesktopX402(
     network,
     !resolveOffer,
   );
+  client.listen = listen;
   const { sync, unsubscribe } = syncPayingWallet(
     wallet,
     client,

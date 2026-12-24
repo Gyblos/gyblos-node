@@ -8,7 +8,7 @@ import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { routingQueueFixture } from './support/buyer-routing-queue';
 
 for (const reroute of [false, true])
-  void test(`a question a busy seller keeps refusing tells its caller once that it waits (other sellers allowed: ${reroute})`, async (t) => {
+  void test(`a question a busy seller keeps refusing tells its caller at each refusal that it waits (other sellers allowed: ${reroute})`, async (t) => {
     const nobody = new Error('no other seller');
     const host = await routingQueueFixture(
       10_000,
@@ -18,7 +18,7 @@ for (const reroute of [false, true])
     );
     t.after(host.close);
     let attempts = 0;
-    const told: number[] = [];
+    const told: [number, boolean][] = [];
     const answered = await host.router.execute(
       {
         ...host.ports,
@@ -28,7 +28,7 @@ for (const reroute of [false, true])
           if (excluded.has(nodeId)) throw nobody;
           return { nodeId, quote };
         },
-        sellerBusy: () => told.push(attempts),
+        sellerBusy: (busy) => told.push([attempts, busy]),
         paid: async (winner) => {
           if (++attempts < 3)
             throw new UnsentSellerBusyError(winner.nodeId, true);
@@ -39,7 +39,10 @@ for (const reroute of [false, true])
     );
     assert.equal(answered.result, 'answered');
     assert.equal(attempts, 3);
-    assert.deepEqual(told, [1]);
+    assert.deepEqual(told, [
+      [1, true],
+      [2, true],
+    ]);
   });
 
 void test('a question answered at its first attempt says nothing about a busy seller', async (t) => {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 
 import { reviewedSelection } from '@gyblos/buyer/session-routing';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
@@ -139,9 +140,14 @@ void test('a question waiting for a seller that becomes doubtful continues with 
   const waiting = batchDeferred<void>();
   const second = ask(undefined, {
     ...ports,
-    sellerWait: (active) => active && waiting.resolve(),
+    select: async (...args) => {
+      const winner = await ports.select(...args);
+      waiting.resolve();
+      return winner;
+    },
   });
   await Promise.race([waiting.promise, second]);
+  await setImmediate();
   finish.resolve();
   await first;
   assert.equal((await second).result, b);
@@ -159,7 +165,10 @@ for (const [name, clears] of [
     t.after(() => answering.resolve());
     const review = async () => {
       steps.push('review');
-      if (!clears) return new Promise<boolean>(() => {});
+      if (!clears) {
+        void setImmediate().then(() => answering.resolve());
+        return new Promise<boolean>(() => {});
+      }
       return !doubtful.delete(b);
     };
     const questions = ['first', 'second'].map((question) => {
@@ -175,9 +184,6 @@ for (const [name, clears] of [
           return select(others, signal, policy).catch(() =>
             select(excluded, signal, policy),
           );
-        },
-        sellerWait: (waiting) => {
-          if (waiting) answering.resolve();
         },
         paid: async (winner, ...rest) => {
           steps.push(question);

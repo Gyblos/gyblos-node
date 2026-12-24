@@ -8,6 +8,8 @@ import {
   type X402Progress,
   type X402Result,
 } from '../x402-model';
+import type { PendingPayment } from './pending-payment';
+import { createRunQueue } from './run-queue';
 import type { FrameScheduler, StreamCoalescer } from './stream-coalescing';
 import { followStream } from './stream-progress';
 
@@ -26,6 +28,23 @@ const frames: FrameScheduler = {
     return () => cancelAnimationFrame(handle);
   },
 };
+const requestId = (input: unknown) =>
+  input && typeof input === 'object' && 'id' in input ? input.id : undefined;
+const followed = (
+  id: unknown,
+  onDelta?: (text: string, arrivedAt: number) => void,
+  pending?: PendingPayment,
+) =>
+  onDelta && window.desktopX402 && id !== undefined
+    ? followStream(
+        window.desktopX402,
+        id,
+        frames,
+        () => performance.now(),
+        onDelta,
+        pending?.sellerBusy,
+      )
+    : undefined;
 function useBuyerStatus(
   run: (input: unknown) => Promise<unknown>,
   refresh: () => Promise<boolean>,
@@ -43,29 +62,19 @@ export function useX402() {
   const [busy, setBusy] = useState(false);
   const [settled, setSettled] = useState(false);
   const runs = useRef(0);
+  const [turns] = useState(() => createRunQueue(setBusy));
   const coalescers = useRef(new Map<string, StreamCoalescer>());
   const run = useCallback(
     async (
       input: unknown,
       onDelta?: (text: string, arrivedAt: number) => void,
+      pending?: PendingPayment,
     ) => {
+      if (!pending) turns.enter();
+      else if (!(await turns.next(pending))) return undefined;
       runs.current++;
-      setBusy(true);
-      const bridge = window.desktopX402;
-      const deltaId =
-        input && typeof input === 'object' && 'id' in input
-          ? input.id
-          : undefined;
-      const follow =
-        onDelta && bridge && deltaId !== undefined
-          ? followStream(
-              bridge,
-              deltaId,
-              frames,
-              () => performance.now(),
-              onDelta,
-            )
-          : undefined;
+      const deltaId = requestId(input);
+      const follow = followed(deltaId, onDelta, pending);
       if (follow && deltaId !== undefined)
         coalescers.current.set(String(deltaId), follow.coalescer);
       try {
@@ -86,11 +95,11 @@ export function useX402() {
         follow?.coalescer.flush();
         if (deltaId !== undefined) coalescers.current.delete(String(deltaId));
         follow?.stop();
-        setBusy(false);
+        turns.leave();
         setSettled(true);
       }
     },
-    [],
+    [turns],
   );
   const flush = useCallback((id: string) => {
     coalescers.current.get(id)?.flush();
