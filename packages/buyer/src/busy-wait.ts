@@ -135,6 +135,12 @@ function keptPages(now: () => number) {
   };
 }
 
+type Codes = ReadonlyMap<string, SellerFailure['code']>;
+const busyIn = (codes: Codes) =>
+  new Set(
+    [...codes.keys()].filter((id) => codes.get(id) === CONTROL_CODES.BUSY),
+  );
+
 export function busyWait(
   policy?: WaitPolicy,
   {
@@ -148,6 +154,7 @@ export function busyWait(
   const sellers = new WaitedSellers(policy, now, allowance);
   const kept = keptPages(now);
   const seen = new Set<string>();
+  let latest: Codes = new Map();
   let last: { error: unknown } | undefined;
   return {
     open: () => sellers.open,
@@ -157,10 +164,12 @@ export function busyWait(
     limited: (waitMs: number) => sellers.limited(waitMs),
     refusal: () => last,
     saw: (nodeId: string) => seen.has(nodeId),
+    busyNow: () => busyIn(latest),
     page: <T>(key: string, read: () => Promise<T>) =>
       last ? kept(key, read) : read(),
     watching(report: SellerFailureReporter | undefined) {
       const codes = new Map<string, SellerFailure['code']>();
+      latest = codes;
       return {
         onSellerFailure: (failure: SellerFailure) => {
           codes.set(failure.nodeId, failure.code);

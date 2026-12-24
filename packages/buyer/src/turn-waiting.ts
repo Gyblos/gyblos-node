@@ -22,7 +22,10 @@ export function turnWaiting(
     rest: (nodeIds) => nodeIds.forEach(releaseConnection),
   });
   const hold = heldQuestion(dispatch, renewal.wait);
-  return { renewal, ports: { sellerBusy, hold } };
+  return {
+    renewal,
+    ports: { sellerBusy, hold, busySellers: renewal.wait.busyNow },
+  };
 }
 
 type Relist = NonNullable<BuyerRoutePorts<unknown>['relist']>;

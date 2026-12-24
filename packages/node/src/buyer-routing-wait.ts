@@ -47,6 +47,7 @@ export interface RouteCore {
 export interface RouteWaitPorts {
   hold?(): (() => void) | undefined;
   sellerBusy?(busy: boolean): void;
+  busySellers?(): ReadonlySet<string>;
   relist?(error: unknown, signal: AbortSignal): Promise<boolean>;
 }
 export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
@@ -302,6 +303,25 @@ export function deferLocal(
   return deferBusy(request, nodeId, reroute, remote);
 }
 
+function ownBusySeller(state: RouteCore, request: RouteRequest) {
+  if (state.options.policy.onBusy !== BUYER_BUSY_POLICIES.REROUTE) return;
+  const [nodeId, ...others] = request.ports.busySellers?.() ?? [];
+  if (nodeId === undefined || others.length > 0) return;
+  return occupied(state, request, nodeId) ? nodeId : undefined;
+}
+async function ownTurn(
+  state: RouteCore,
+  request: RouteRequest,
+  nodeId: string,
+  signal: AbortSignal,
+) {
+  const { priceCeilings } = request;
+  if (onlySeller(state, request) === undefined)
+    request.resumed = { nodeId, priceCeilings, othersCeilings: priceCeilings };
+  await idle(state, request, nodeId, signal);
+  return true;
+}
+
 export async function waitAgain(
   state: RouteCore,
   request: RouteRequest,
@@ -326,6 +346,10 @@ export async function waitAgain(
   }
   const deferred = noCandidates?.(error) ? request.deferred?.[0] : undefined;
   if (!deferred) {
+    const own = noCandidates?.(error)
+      ? ownBusySeller(state, request)
+      : undefined;
+    if (own !== undefined) return ownTurn(state, request, own, signal);
     const rested = await rest(error);
     if (rested) deferAgain(request);
     return rested;

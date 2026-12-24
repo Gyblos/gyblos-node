@@ -69,64 +69,77 @@ function holds() {
   };
 }
 
-void test('a paid question waits for another one of the same buyer longer than an answer can take', async (t) => {
-  const source = await multisellerSession();
-  const quote = await source.offers[0]!.quote(1);
-  const router = createBuyerRouter({
-    policy: parseBuyerRoutingPolicy(undefined),
-    priceCeilings: {
-      inputAtomicPerMtok: '9000000',
-      outputAtomicPerMtok: '9000000',
-    },
-    unresolved: async () => false,
-    reference: async () => quote.offer.prices,
-    noCandidates: (error) => error instanceof NoSeller,
-  });
-  t.after(async () => {
-    await router.close();
-    await source.close();
-  });
-  const time = clock(t);
-  const waits = holds();
-  const beats = new Map<string, () => void>();
-  const finish = new Map<string, () => void>();
-  const ask = (name: string) => {
-    const ports = {
-      hold: waits.hold,
-      select: async (excluded) => {
-        if (excluded.has(quote.offer.nodeId)) throw new NoSeller();
-        return { nodeId: quote.offer.nodeId, quote };
+for (const says of ['its price', 'that it is busy'])
+  void test(`a paid question waits for another one of the same buyer longer than an answer can take when the seller says ${says}`, async (t) => {
+    const saysBusy = says !== 'its price';
+    let serving = false;
+    let polls = 0;
+    const source = await multisellerSession();
+    const quote = await source.offers[0]!.quote(1);
+    const router = createBuyerRouter({
+      policy: parseBuyerRoutingPolicy(undefined),
+      priceCeilings: {
+        inputAtomicPerMtok: '9000000',
+        outputAtomicPerMtok: '9000000',
       },
-      free: async () => assert.fail('priced quotes only'),
-      paid: async (_winner, signal, sending, progress) => {
-        sending?.();
-        beats.set(name, () => progress?.());
-        if (name === 'second') waits.watch(signal);
-        await until(signal, (done) => finish.set(name, done));
-        return name;
-      },
-    } satisfies BuyerRoutePorts<string>;
-    return router.execute(ports, new AbortController().signal).then(
-      ({ result }) => result,
-      (error: Error) => error.name,
-    );
-  };
-  const first = ask('first');
-  await time.settle();
-  const second = ask('second');
-  await time.pass(LONG_MS, () => beats.get('first')?.());
-  assert.equal(waits.waiting(), 1);
-  finish.get('first')!();
-  assert.equal(await first, 'first');
-  await time.settle();
-  assert.equal(waits.waiting(), 0);
-  await time.pass(ANSWER_MS - BEAT_MS);
-  assert.deepEqual(waits.ended, []);
-  await time.pass(BEAT_MS);
-  assert.deepEqual(waits.ended, ['request', 'answer']);
-  assert.notEqual(await second, 'second');
-  assert.equal(waits.count(), 1);
-});
+      unresolved: async () => false,
+      reference: async () => quote.offer.prices,
+      noCandidates: (error) => error instanceof NoSeller,
+    });
+    t.after(async () => {
+      await router.close();
+      await source.close();
+    });
+    const time = clock(t);
+    const waits = holds();
+    const beats = new Map<string, () => void>();
+    const finish = new Map<string, () => void>();
+    const ask = (name: string) => {
+      const ports = {
+        hold: waits.hold,
+        busySellers: () => new Set(serving ? [quote.offer.nodeId] : []),
+        relist: async () => {
+          polls++;
+          return false;
+        },
+        select: async (excluded) => {
+          if (excluded.has(quote.offer.nodeId) || (saysBusy && serving))
+            throw new NoSeller();
+          return { nodeId: quote.offer.nodeId, quote };
+        },
+        free: async () => assert.fail('priced quotes only'),
+        paid: async (_winner, signal, sending, progress) => {
+          sending?.();
+          serving = true;
+          beats.set(name, () => progress?.());
+          if (name === 'second') waits.watch(signal);
+          await until(signal, (done) => finish.set(name, done));
+          return name;
+        },
+      } satisfies BuyerRoutePorts<string>;
+      return router.execute(ports, new AbortController().signal).then(
+        ({ result }) => result,
+        (error: Error) => error.name,
+      );
+    };
+    const first = ask('first');
+    await time.settle();
+    const second = ask('second');
+    await time.pass(LONG_MS, () => beats.get('first')?.());
+    assert.equal(waits.waiting(), 1);
+    serving = false;
+    finish.get('first')!();
+    assert.equal(await first, 'first');
+    await time.settle();
+    assert.equal(waits.waiting(), 0);
+    await time.pass(ANSWER_MS - BEAT_MS);
+    assert.deepEqual(waits.ended, []);
+    await time.pass(BEAT_MS);
+    assert.deepEqual(waits.ended, ['request', 'answer']);
+    assert.notEqual(await second, 'second');
+    assert.equal(waits.count(), 1);
+    assert.equal(polls, 0);
+  });
 
 void test('a free question waits for another one of the same buyer longer than an answer can take', async (t) => {
   const { quote } = await (await freeSellerFixture()).request();
