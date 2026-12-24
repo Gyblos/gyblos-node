@@ -169,16 +169,13 @@ export function anthropicErrorKind(status: number) {
   return HTTP_ERROR_KINDS[status] ?? HTTP_ERROR_KINDS.default;
 }
 
-// A change between thinking and text starts a new Anthropic content block.
-export function anthropicStream(model: string): ChatStreamFormat {
-  const id = anthropicMessageId();
+function contentBlocks() {
   let index = -1;
   let thinking = false;
   const end = () =>
     index < 0
       ? ''
       : event('content_block_stop', { type: 'content_block_stop', index });
-
   const begin = (reasoning: boolean) => {
     const previous = end();
     index++;
@@ -195,6 +192,28 @@ export function anthropicStream(model: string): ChatStreamFormat {
     );
   };
   return {
+    count: () => index + 1,
+    close: () => (index < 0 ? begin(false) : '') + end(),
+    delta(text: string, reasoning: boolean) {
+      const start = index < 0 || thinking !== reasoning ? begin(reasoning) : '';
+      return (
+        start +
+        event('content_block_delta', {
+          type: 'content_block_delta',
+          index,
+          delta: thinking
+            ? { type: 'thinking_delta', thinking: text }
+            : { type: 'text_delta', text },
+        })
+      );
+    },
+  };
+}
+
+export function anthropicStream(model: string): ChatStreamFormat {
+  const id = anthropicMessageId();
+  const blocks = contentBlocks();
+  return {
     open: () =>
       event('message_start', {
         type: 'message_start',
@@ -209,23 +228,11 @@ export function anthropicStream(model: string): ChatStreamFormat {
           usage: { input_tokens: 0, output_tokens: 0 },
         },
       }),
-    delta: (text, _first, _digest, reasoning = false) => {
-      const start = index < 0 || thinking !== reasoning ? begin(reasoning) : '';
-      return (
-        start +
-        event('content_block_delta', {
-          type: 'content_block_delta',
-          index,
-          delta: thinking
-            ? { type: 'thinking_delta', thinking: text }
-            : { type: 'text_delta', text },
-        })
-      );
-    },
+    delta: (text, _first, _digest, reasoning = false) =>
+      blocks.delta(text, reasoning),
     close: (result) =>
-      (index < 0 ? begin(false) : '') +
-      end() +
-      toolUseEvents(result, index + 1) +
+      blocks.close() +
+      toolUseEvents(result, blocks.count()) +
       event('message_delta', {
         type: 'message_delta',
         delta: {

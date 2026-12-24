@@ -37,7 +37,7 @@ import { executeBuyerFree, type FreeBuyerDependencies } from './free-execution';
 import { startFreeBuyerHttp, type ChatErrorClassifier } from './free-http';
 import { buyerReceipts } from './free-receipt-runtime';
 import { closeBuyerEndpoint, freeBuyerDependencies } from './free-selection';
-import type { ChatResult } from './free-sse';
+import type { ChatDelta, ChatResult } from './free-sse';
 import { servedCatalog } from './known-routes';
 import type { KnownAnswers } from './known-sellers';
 import type { RoutedModel } from './model-routes';
@@ -72,11 +72,7 @@ export type BuyerExecutionFactory = (context: {
   execute(
     input: FreeExecutionBuildInput,
     signal: AbortSignal,
-    onDelta?: (
-      text: string,
-      requestDigest?: string,
-      reasoning?: boolean,
-    ) => Promise<void>,
+    onDelta?: ChatDelta,
     // The model the request named, when the endpoint serves several.
     model?: RoutedModel,
     permission?: BuyerApiKeyOperation,

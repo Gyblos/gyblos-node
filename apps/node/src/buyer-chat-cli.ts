@@ -1,7 +1,6 @@
 // Runs a private buyer and presents its actual startup policy; never retries a sent prompt.
 import { stderr, stdin, stdout } from 'node:process';
 import type { Readable, Writable } from 'node:stream';
-import { parseArgs } from 'node:util';
 
 import { startBuyer } from '@gyblos/buyer/buyer-main';
 import {
@@ -22,10 +21,10 @@ import { prepareBuyerConversation } from '@gyblos/core/buyer-conversation';
 import type { ChatMessage } from '@gyblos/protocol/chat';
 import {
   FREE_CHAT_ROLES,
-  REASONING_LEVELS,
   type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 
+import { parseChatArgs } from './buyer-chat-args';
 import { chatInput } from './buyer-chat-input';
 import { CHAT_USAGE, textStream } from './buyer-chat-json';
 import { openingProgressLine, SELLER_BUSY_LINE } from './buyer-chat-progress';
@@ -44,11 +43,7 @@ import {
 } from './buyer-chat-stop';
 import { turnTimingFor, type TurnTiming } from './buyer-chat-timing';
 import { startupFailure } from './buyer-free-main';
-import {
-  listingFlags,
-  listingOptions,
-  validListingFlags,
-} from './buyer-listing-options';
+import { listingOptions } from './buyer-listing-options';
 import { CLI_FAILURE_CODES } from './cli-constants';
 import { CHAT_ERRORS } from './cli-failure';
 import { jsonFailure, jsonRequested } from './cli-json';
@@ -266,10 +261,7 @@ export async function chatSession(
         ...messages,
         { role: FREE_CHAT_ROLES.ASSISTANT, content: result.text },
       ];
-    const timing =
-      options.timing === undefined
-        ? undefined
-        : ((await options.timing.next()) ?? null);
+    const timing = options.timing && ((await options.timing.next()) ?? null);
     const stopped = turn.stopped() ? stoppedText(result) : undefined;
     reportTurn(result, options, timing, stopped);
     if (result.status === CHAT_TURN_STATUSES.UNCERTAIN && !stopped) {
@@ -282,25 +274,6 @@ export async function chatSession(
   }
   return undefined;
 }
-function parseChatArgs(argv: readonly string[] | undefined) {
-  try {
-    return parseArgs({
-      args: [...(argv ?? [])],
-      options: {
-        seller: { type: 'string' },
-        reasoning: { type: 'string' },
-        'no-auto-channel': { type: 'boolean', default: false },
-        ...listingFlags,
-        json: { type: 'boolean', default: false },
-        timing: { type: 'boolean', default: false },
-      },
-      allowPositionals: false,
-    });
-  } catch {
-    return undefined;
-  }
-}
-
 function usageFailure(
   output: { stdout: (text: string) => void },
   json: boolean,
@@ -317,13 +290,11 @@ function usageFailure(
   process.exitCode = EXIT.failure;
 }
 
-function withTurnTiming(
+function withTurnOptions(
   host: Awaited<ReturnType<ChatStarter>>,
-  timing: TurnTiming | undefined,
+  options: Pick<ChatSessionOptions, 'timing' | 'reasoning'>,
 ): Awaited<ReturnType<ChatStarter>> {
-  return timing === undefined
-    ? host
-    : { ...host, chat: { ...host.chat, timing } };
+  return { ...host, chat: { ...host.chat, ...options } };
 }
 
 export async function main(
@@ -344,19 +315,13 @@ export async function main(
   const answers = options?.output ?? stdout;
   const output = { stdout: (text: string) => answers.write(text) };
   const parsed = parseChatArgs(argv);
-  const reasoning = Object.values(REASONING_LEVELS).find(
-    (level) => level === parsed?.values.reasoning,
-  );
-  if (
-    !parsed ||
-    (parsed.values.reasoning !== undefined && !reasoning) ||
-    !validListingFlags(parsed.values)
-  ) {
+  if (!parsed) {
     usageFailure(output, json);
     return;
   }
   const errors = options?.progress ? textStream(options.progress) : stderr;
   const progressOutput = (text: string) => errors.write(text);
+  const { reasoning } = parsed.values;
   const timing = turnTimingFor(parsed.values.timing);
   const buyerOptions: Parameters<typeof startBuyer>[0] = {
     ...options?.buyerOptions,
@@ -378,15 +343,12 @@ export async function main(
       ? AbortSignal.any([controller.signal, options.signal])
       : controller.signal;
     const start: ChatStarter = async ({ port }) => {
-      const host = withTurnTiming(
+      const host = withTurnOptions(
         await (options?.start ?? startBuyer)({ ...buyerOptions, port }),
-        timing,
+        { ...(timing && { timing }), ...(reasoning && { reasoning }) },
       );
       try {
-        const started = options?.onStarted?.(host) ?? host;
-        return reasoning
-          ? { ...started, chat: { ...started.chat, reasoning } }
-          : started;
+        return options?.onStarted?.(host) ?? host;
       } catch (error) {
         await host.close();
         throw error;

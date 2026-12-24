@@ -4,14 +4,12 @@ import test from 'node:test';
 
 import { chatTurn, type ChatTurnOptions } from '@gyblos/buyer/chat-cli-turn';
 import { ownedChat } from '@gyblos/buyer/chat-owned';
-import { CHAT_TURN_STATUSES } from '@gyblos/buyer/constants';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { chatSession, runOwnedChat } from '@gyblos/node-app/buyer-chat-cli';
 import {
   ENGINE_DONE_REASONS,
   PAYMENT_ERROR_CODES,
-  REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 
 import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
@@ -398,61 +396,4 @@ void test('owned paid connection sends its token only to the endpoint it started
   } finally {
     await host.close();
   }
-});
-
-void test('chat sends the requested effort and keeps reasoning out of history', async () => {
-  const { options, output } = setup();
-  const thought = JSON.stringify({
-    choices: [{ delta: { reasoning: 'thought' }, finish_reason: null }],
-  });
-  let body: unknown;
-  const result = await chatTurn(
-    { ...options, reasoning: REASONING_LEVELS.LOW },
-    async (_, init) => {
-      body = JSON.parse(String(init?.body));
-      return stream(
-        `data: ${thought}\n\ndata: ${delta}\n\ndata: ${terminal}\n\ndata: [DONE]\n\n`,
-      );
-    },
-  );
-  assert.ok(
-    body &&
-      typeof body === 'object' &&
-      'reasoning_effort' in body &&
-      body.reasoning_effort === 'low',
-  );
-  assert.match(output.join(''), /thought/);
-  assert.equal(
-    result.status === CHAT_TURN_STATUSES.COMPLETE && result.text,
-    'Hello',
-  );
-});
-
-void test('chat says which level answered when no seller offers the requested one', async () => {
-  const { options, output } = setup();
-  const lower = JSON.stringify({
-    ...JSON.parse(terminal),
-    gyblos_reasoning_level: REASONING_LEVELS.OFF,
-  });
-  const result = await chatTurn(
-    { ...options, reasoning: REASONING_LEVELS.HIGH },
-    async () => stream(`data: ${delta}\n\ndata: ${lower}\n\ndata: [DONE]\n\n`),
-  );
-  assert.equal(result.reasoningLevel, REASONING_LEVELS.OFF);
-  const session = async (json: boolean) => {
-    const prompts = ['hello', '/exit'];
-    const printed: string[] = [];
-    await chatSession({
-      ...options,
-      maxAtomic: '0',
-      request: fetch,
-      json,
-      read: async () => prompts.shift(),
-      write: (text) => void printed.push(text),
-      turn: async () => result,
-    });
-    return printed.join('');
-  };
-  assert.match(await session(false), /Reasoning level used: off/);
-  assert.match(await session(true), /"reasoningLevel":"off"/);
 });

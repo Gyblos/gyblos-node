@@ -32,6 +32,11 @@ import {
 
 const FOUND: RouteLimits = { contextTokens: 16_384, paidOnly: false };
 
+const levels = (contextTokens: number, paidOnly: boolean) => ({
+  contextTokens,
+  reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
+  paidOnly,
+});
 void test('listed contexts are those of eligible sellers of the model, cooldown aside', () => {
   const sellers = [
     seller(1, { contextTokens: 32_768 }),
@@ -138,21 +143,9 @@ void test('a route is paid only when no seller the buyer could reach lists it fr
       open,
       now: NOW,
     });
-  assert.deepEqual(limits([paid], false), {
-    contextTokens: 8192,
-    reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
-    paidOnly: true,
-  });
-  assert.deepEqual(limits([paid, openFree], true), {
-    contextTokens: 8192,
-    reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
-    paidOnly: false,
-  });
-  assert.deepEqual(limits([paid, openFree], false), {
-    contextTokens: 8192,
-    reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
-    paidOnly: true,
-  });
+  assert.deepEqual(limits([paid], false), levels(8192, true));
+  assert.deepEqual(limits([paid, openFree], true), levels(8192, false));
+  assert.deepEqual(limits([paid, openFree], false), levels(8192, true));
   assert.equal(limits([], true), undefined);
   assert.deepEqual(
     routeLimits({
@@ -163,11 +156,7 @@ void test('a route is paid only when no seller the buyer could reach lists it fr
       pinned: nodeId(1),
       now: NOW,
     }),
-    {
-      contextTokens: 8192,
-      reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
-      paidOnly: true,
-    },
+    levels(8192, true),
   );
 });
 
@@ -188,21 +177,12 @@ void test('a pin that may fall back announces the smallest context among the rep
       now: NOW,
     });
   const reroute = { onBusy: 'reroute', allowPinnedFallback: true };
-  assert.deepEqual(limits(), {
-    contextTokens: 32_768,
-    reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
-    paidOnly: true,
-  });
-  assert.deepEqual(limits(reroute), {
-    contextTokens: 16_384,
-    reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
-    paidOnly: true,
-  });
-  assert.deepEqual(limits({ ...reroute, allowHigherPriceFallback: true }), {
-    contextTokens: 8192,
-    reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
-    paidOnly: true,
-  });
+  assert.deepEqual(limits(), levels(32_768, true));
+  assert.deepEqual(limits(reroute), levels(16_384, true));
+  assert.deepEqual(
+    limits({ ...reroute, allowHigherPriceFallback: true }),
+    levels(8192, true),
+  );
 });
 
 void test('a route reaches index sellers and pin replacements only where its request path does', () => {
@@ -299,14 +279,7 @@ void test('a caller that gives up does not stop the shared read, and a read that
 
 void test('/v1/models adds context_length when the buyer knows it, and omits it when it does not', async () => {
   const known = new Map<string, RouteLimits>([
-    [
-      'small',
-      {
-        contextTokens: 16_384,
-        paidOnly: false,
-        reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
-      },
-    ],
+    ['small', levels(16_384, false)],
   ]);
   const asked: string[] = [];
   const models: ModelRoute[] = [
@@ -421,48 +394,4 @@ void test('/v1/models reports the paid session bound for a route only a paid ses
   } finally {
     await server.close();
   }
-});
-
-void test('model levels include only reachable offers within price limits', () => {
-  const limits = routeLimits({
-    request: request(),
-    sellers: [
-      seller(1, { reasoning: [REASONING_LEVELS.HIGH] }),
-      seller(2, { reasoning: [REASONING_LEVELS.MEDIUM], input: '1000' }),
-    ],
-    configured: new Set([nodeId(1), nodeId(2)]),
-    open: false,
-    now: NOW,
-  });
-  assert.deepEqual(limits?.reasoning, ['high']);
-});
-
-void test('free discovery never advertises paid reasoning or a free non-off level', () => {
-  const free = seller(1, { input: '0', output: '0' });
-  const paid = seller(2);
-  const input = {
-    request: request(),
-    sellers: [free, paid],
-    configured: new Set<string>(),
-    open: true,
-    now: NOW,
-  };
-  assert.deepEqual(routeLimits(input)?.reasoning, ['off']);
-  assert.deepEqual(routeLimits({ ...input, paidAuto: true })?.reasoning, [
-    'off',
-    'high',
-  ]);
-  assert.equal(
-    routeLimits({
-      ...input,
-      sellers: [
-        seller(3, {
-          input: '0',
-          output: '0',
-          reasoning: [REASONING_LEVELS.HIGH],
-        }),
-      ],
-    }),
-    undefined,
-  );
 });

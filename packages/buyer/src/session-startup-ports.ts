@@ -20,7 +20,7 @@ import {
 } from './confirmed-listing';
 import { observeBuyerExecution } from './execution-observation';
 import { selectWinner } from './free-selection';
-import type { ChatResult } from './free-sse';
+import type { ChatDelta, ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
 import { spareRequoted } from './idle-sparing';
@@ -172,11 +172,7 @@ export async function executePaidSession(
   winner: Parameters<BuyerRoutePorts<ChatResult>['paid']>[0],
   input: Parameters<Execute>[0],
   current: AbortSignal,
-  onDelta?: (
-    text: string,
-    requestDigest?: string,
-    reasoning?: boolean,
-  ) => Promise<void>,
+  onDelta?: ChatDelta,
   sending?: () => void,
   permission?: BuyerApiKeyOperation,
   openingIntent?: string,
@@ -243,11 +239,7 @@ export async function executePaidSession(
   }
   const payment = approvedPayment(quote.offer.maxAtomic, result.approval);
   await recordApiKeyPayment(permission, payment);
-  return {
-    ...result.value,
-    payment,
-    reasoningLevel: quote.offer.reasoning,
-  };
+  return { ...result.value, payment, reasoningLevel: quote.offer.reasoning };
 }
 
 export function freeAttemptSending(

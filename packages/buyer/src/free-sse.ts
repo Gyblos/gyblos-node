@@ -58,7 +58,7 @@ export interface ChatPayment {
 }
 export type ChatResult = FreeExecutionResult & {
   reasoningLevel?: ReasoningLevel | undefined;
-  reasoning?: string;
+  reasoning?: string | undefined;
   payment?: ChatPayment;
   execution?: OfferPricingKind;
   // The stop sequence the buyer ended the answer at (see chat-stop.ts), for formats that name it.
@@ -70,11 +70,12 @@ export const executionFields = (result: ChatResult) => ({
     [BUYER_API.REASONING_LEVEL_FIELD]: result.reasoningLevel,
   }),
 });
-export const withLevelUsed = (
+export const shownResult = (
   result: ChatResult,
   model: RoutedModel | undefined,
 ): ChatResult => ({
   ...result,
+  ...(model?.excludeReasoning && { reasoning: undefined }),
   reasoningLevel:
     model?.reasoning && (result.reasoningLevel ?? REASONING_LEVELS.OFF),
 });
@@ -112,6 +113,7 @@ export type FreeChatExecutor = (
   model?: RoutedModel,
   permission?: BuyerApiKeyOperation,
 ) => Promise<ChatResult>;
+export type ChatDelta = Parameters<FreeChatStreamExecutor>[2];
 export type ChatExecutors = {
   execute: FreeChatExecutor;
   stream?: FreeChatStreamExecutor;
@@ -220,7 +222,7 @@ export async function executeFreeSse(
   if (text !== result.text || reasoning !== (result.reasoning ?? ''))
     throw new FreeBuyerError(FREE_BUYER_CODES.INTERNAL);
   await begin();
-  await write(response, format.close(withLevelUsed(result, model)), signal);
+  await write(response, format.close(shownResult(result, model)), signal);
   active(response, signal);
   response.end();
 }

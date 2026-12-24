@@ -47,7 +47,6 @@ const OPENAI_ROLES: Readonly<Record<string, ChatRole>> = {
   assistant: FREE_CHAT_ROLES.ASSISTANT,
 };
 
-// OpenRouter routing and sampling hints are ignored. The endpoint handles model fallbacks before parsing.
 export const OPENROUTER = {
   ignored: [
     'provider',
@@ -160,7 +159,6 @@ export const ANTHROPIC_CHAT = {
       'thinking',
       'output_config',
     ] as readonly string[],
-    // Sampling hints, bookkeeping and context management.
     ignored: [
       'temperature',
       'top_p',
@@ -198,7 +196,6 @@ export const RESPONSES_CHAT = {
       'tools',
       'tool_choice',
     ] as readonly string[],
-    // Caching keys, metadata and tiers do not change the answer.
     ignored: [
       'include',
       'prompt_cache_key',

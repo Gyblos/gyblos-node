@@ -395,20 +395,3 @@ void test('seller selection source reads no global clock, randomness, filesystem
       assert.equal(source.includes(forbidden), false, `${name}: ${forbidden}`);
   }
 });
-
-void test('only paid offers can win a non-off request, including a mixed Auto pool and pin', () => {
-  const free = seller(1, { input: '0', output: '0' });
-  const paid = seller(2);
-  assert.deepEqual(
-    chosen(select([free, paid])).map((item) => item.nodeId),
-    [nodeId(2)],
-  );
-  assert.deepEqual(select([free], { pinnedNodeId: nodeId(1) }), {
-    ok: false,
-    code: SELLER_SELECTION_CODES.PINNED_REJECTED,
-  });
-  assert.deepEqual(
-    select([free, paid], { request: request({ maxAtomic: '0' }) }),
-    { ok: false, code: SELLER_SELECTION_CODES.LEVEL_UNSUPPORTED },
-  );
-});

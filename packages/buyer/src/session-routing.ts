@@ -37,8 +37,6 @@ export interface RequestScope extends BuyerRouteScope {
   request: SellerRequest;
 }
 
-// The listing one request prices: its exact selection, network and asset. A busy seller's
-// price reference bounds fallback only for requests with this same key.
 export function routeScope(
   request: SellerRequest,
   priceCeilings?: TokenPricesV2,
