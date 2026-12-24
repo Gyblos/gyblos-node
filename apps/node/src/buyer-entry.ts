@@ -15,6 +15,9 @@ interface Output {
 
 export const USAGE = `Usage: gyblos buyer <command> [options]
 
+Get started:
+  gyblos buyer ${BUYER_COMMANDS.QUICKSTART} [--dry-run] [--free-only] [--json]   (shows wallet, balance and setup status)
+
 Account:
   gyblos buyer ${BUYER_COMMANDS.LOGIN}    (sign in with GitHub)
   gyblos buyer ${BUYER_COMMANDS.WHOAMI} [--json]
@@ -121,6 +124,8 @@ export const BUYER_ROUTES: BuyerRoutes = {
     }),
   [BUYER_COMMANDS.WALLET]: async (args) =>
     (await import('./buyer-wallet-cli')).walletCommand([...args]),
+  [BUYER_COMMANDS.QUICKSTART]: async (args) =>
+    (await import('./buyer-quickstart')).quickstartCommand([...args]),
 };
 
 export async function run(

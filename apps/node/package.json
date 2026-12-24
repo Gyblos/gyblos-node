@@ -7,6 +7,7 @@
     "./cli": "./src/cli.ts",
     "./cli-ux": "./src/cli-ux.ts",
     "./buyer-wallet-cli": "./src/buyer-wallet-cli.ts",
+    "./buyer-quickstart": "./src/buyer-quickstart.ts",
     "./init-file": "./src/init-file.ts",
     "./cli-service": "./src/cli-service.ts",
     "./cli-status": "./src/cli-status.ts",
