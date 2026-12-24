@@ -19,12 +19,15 @@ seller was available.
 - The buyer compares the declared output with the `credible` tokens of the
   delivered text ([ADR 0061](0061-count-tokens-by-kind-of-text.md)), plus 64
   tokens for the answer and for each tool call.
-- An answer above that is paid, never past the signed maximum. From the first
-  one, the buyer prefers another seller within the same price rules, and keeps
-  using this one when there is no other or when the person picked it. If the
-  other seller fails before the question is sent, the question can come back to
-  this one: the price limit stays at the price of this first choice. A buyer set
-  to wait for a busy seller, or to refuse, does not move, so it keeps this
+- When an answer stops before the provider reports a count, the seller bills an
+  estimate learned from its earlier answers. It never bills more than the
+  `credible` tokens of that text, so the buyer does not count it as inflated.
+- An answer above the limit is paid, never past the signed maximum. From the
+  first one, the buyer prefers another seller within the same price rules, and
+  keeps using this one when there is no other or when the person picked it. If
+  the other seller fails before the question is sent, the question can come back
+  to this one: the price limit stays at the price of this first choice. A buyer
+  set to wait for a busy seller, or to refuse, does not move, so it keeps this
   seller until the stop.
 - The third one in 24 hours stops the seller for paid requests for one hour.
   When the hour ends, one more stops it for another hour while three remain
@@ -51,7 +54,7 @@ seller was available.
 - Some languages are split very differently by each tokenizer. There the limit
   favors the honest seller, and a count can pass the middle one by more. With
   the earlier rule in parentheses: Hindi 3.2 (3.2), Greek 2.9 (2.3), Vietnamese
-  2.8 (2.3), Hebrew 2.7 (1.8), Russian 2.7 (2.9), Arabic 2.7 (2.4), Ukrainian
+  2.8 (2.3), Hebrew 2.8 (1.8), Russian 2.7 (2.9), Arabic 2.7 (2.4), Ukrainian
   2.5 (2.4) and Thai 2.5 (2.9).
 - A clock set back never makes a stop longer. It can end one early.
 - A buyer from an earlier release keeps its own rule. A seller on an earlier

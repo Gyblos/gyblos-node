@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { FREE_METERING } from '@gyblos/node/constants';
+import { createDeclaredEstimate } from '@gyblos/node/declared-estimate';
 import {
   declaredInflated,
   verifyDeclaredUsage,
 } from '@gyblos/node/declared-usage';
+import { DECLARED_METER } from '@gyblos/node/free-meter';
+import { runningUsage, stoppedResult } from '@gyblos/node/stopped-generation';
 import {
   ENGINE_DONE_REASONS,
   FREE_CHAT_ROLES,
@@ -82,4 +85,56 @@ void test('a model stuck in a loop never costs an honest seller a mark', () => {
       declaredInflated({ inputTokens: 10, outputTokens: 1799 }, delivered),
       false,
     );
+});
+
+for (const learned of answers)
+  void test(`stopping an answer never marks a seller that learned its estimate from ${learned.kind}`, () => {
+    const estimate = createDeclaredEstimate();
+    estimate.learn(
+      'buyer',
+      input,
+      { text: learned.text },
+      {
+        inputTokens: 10,
+        outputTokens: Math.max(...Object.values(learned.tokens)),
+      },
+    );
+    for (const { kind, text } of answers)
+      for (const written of [600, 1500, 3000, 6000]) {
+        const part = text.repeat(REPEATS).slice(0, written);
+        for (const delivered of [
+          { text: part },
+          { text: '', reasoning: part },
+        ]) {
+          const result = stoppedResult(
+            { meter: DECLARED_METER, estimate },
+            input,
+            10,
+            delivered,
+            runningUsage(() => delivered),
+          );
+          verifyDeclaredUsage(input, result);
+          assert.equal(
+            declaredInflated(result.usage, result),
+            false,
+            `${result.usage.outputTokens} for ${written} characters of ${kind}`,
+          );
+        }
+      }
+  });
+
+void test('each tool call has its own allowance', () => {
+  const toolCalls = Array.from({ length: 4 }, (_, index) => ({
+    id: `c${index}`,
+    name: 'go',
+    arguments: '{}',
+  }));
+  const inflated = (outputTokens: number) =>
+    declaredInflated(
+      { inputTokens: 10, outputTokens },
+      { text: '', toolCalls },
+    );
+  const { declaredTemplateTokens } = FREE_METERING;
+  assert.equal(inflated(5 * declaredTemplateTokens), false);
+  assert.equal(inflated(6 * declaredTemplateTokens), true);
 });
