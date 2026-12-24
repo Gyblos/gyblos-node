@@ -659,9 +659,9 @@ free or refused, counts towards the 30. A value in the file is one limit for
 free and paid requests. The reasons are in
 [ADR 0060](adr/0060-requests-per-minute-of-a-paying-buyer.md).
 
-Each connected buyer reserves `requests_per_minute` (30 when the file omits it)
-from the global budget, and a paying buyer goes above that only with what nobody
-reserved, so the budget must cover a full pool:
+Each buyer that holds a control connection reserves `requests_per_minute` (30
+when the file omits it) from the global budget, and a paying buyer goes above
+that only with what nobody reserved, so the budget must cover a full pool:
 `max_connections × requests_per_minute ≤ global_requests_per_minute`, using the
 default for any key the file omits (the defaults give 8 × 30 = 240 ≤ 330).
 Otherwise later buyers would be refused and one buyer could hold the whole
