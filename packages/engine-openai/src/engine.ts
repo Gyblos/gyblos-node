@@ -228,6 +228,7 @@ async function readCompletion(
     (input.reasoning ?? REASONING_LEVELS.OFF) !== REASONING_LEVELS.OFF;
   for await (const data of serverSentData(body, OPENAI_LIMITS.stream)) {
     signal.throwIfAborted();
+    attempt.began?.();
     if (data === OPENAI_STREAM_END) break;
     const event = jsonFields(data);
     completion.toolProgress = false;

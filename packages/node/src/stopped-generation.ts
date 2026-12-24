@@ -127,9 +127,12 @@ export function stoppedResult(
   inputTokens: number,
   delivered: Pick<Delivered, 'text' | 'reasoning'>,
   running: ReturnType<typeof runningUsage>,
+  timedOut?: Error,
 ): InferenceResult {
-  if (!delivered.text && !delivered.reasoning)
+  if (!delivered.text && !delivered.reasoning) {
+    if (timedOut) throw timedOut;
     return batchFail(SESSION_CODES.REQUEST_DECLINED);
+  }
   const usage =
     live.meter.mode === CONTROL_METERING_MODES.DECLARED
       ? boundDeclaredUsage(input, {
@@ -151,7 +154,9 @@ export function stoppedResult(
     text: delivered.text,
     ...(delivered.reasoning ? { reasoning: delivered.reasoning } : {}),
     usage,
-    finishReason: ENGINE_DONE_REASONS.STOP,
+    finishReason: timedOut
+      ? ENGINE_DONE_REASONS.LENGTH
+      : ENGINE_DONE_REASONS.STOP,
   };
 }
 

@@ -107,12 +107,25 @@ export function generationAttempt(
   input.signal?.throwIfAborted();
   const idle = new AbortController();
   const deadline = idle.signal;
-  const timer = idleTimeout(
-    () => idle.abort(),
-    generationDeadlineMs(limits.timeoutMs, input.maxTokens, input.inputTokens),
-  );
+  const silence = (ceilingMs?: number) =>
+    generationDeadlineMs(
+      limits.timeoutMs,
+      input.maxTokens,
+      input.inputTokens,
+      ceilingMs,
+    );
+  const firstMs = silence();
+  const answeringMs = input.tools ? silence(input.answerMs) : firstMs;
+  const timer = idleTimeout(() => idle.abort(), firstMs);
+  let begun = false;
   const attempt: EngineAttempt = {
-    progress: timer.refresh,
+    progress: () => timer.refresh(answeringMs),
+    began() {
+      if (begun) return;
+      begun = true;
+      if (answeringMs > firstMs) timer.refresh(answeringMs);
+      input.onBegan?.();
+    },
     caller: input.signal,
     deadline,
     fragments: 0,

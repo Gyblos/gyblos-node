@@ -78,12 +78,14 @@ export type EngineInput = (
   // The seller's count of the prompt, when known: the engine's deadline grows with it, so a long prompt has
   // time to be read before the answer's own time starts.
   inputTokens?: number;
+  answerMs?: number;
   // Offered only to an engine whose supportsTools() is true.
   tools?: readonly ToolDefinition[];
   toolChoice?: ToolChoice;
   signal?: AbortSignal;
   onFinalMetering?: (generated: string, usage: EngineUsage) => void;
   onRunningUsage?: (usage: RunningUsage) => void;
+  onBegan?: () => void;
   onFragment?: () => Promise<void>;
   // Text only: calls arrive whole in the result.
   onText?: (text: string) => Promise<void>;

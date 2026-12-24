@@ -216,6 +216,7 @@ async function readCompletion(
   const completion: Completion = { text: '', input: {}, calls: new Map() };
   for await (const data of serverSentData(body, ANTHROPIC_LIMITS.stream)) {
     signal.throwIfAborted();
+    attempt.began?.();
     const event = jsonFields(data);
     if (event.type === ANTHROPIC_EVENTS.MESSAGE_STOP) break;
     const fragment = applyEvent(event, completion);

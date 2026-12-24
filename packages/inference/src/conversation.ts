@@ -83,6 +83,8 @@ interface GenerationOptions {
   generated?: (durationNs: number) => void;
   onFinalUsage?: (usage: InferenceResult['usage']) => void;
   onFragment?: () => Promise<void>;
+  answerMs?: number;
+  onBegan?: () => void;
   onRunningUsage?: EngineInput['onRunningUsage'];
 }
 export async function generateInference(
@@ -102,6 +104,8 @@ export async function generateInference(
       : {}),
     signal: options.signal,
     ...(options.onFragment && { onFragment: options.onFragment }),
+    ...(options.answerMs && { answerMs: options.answerMs }),
+    ...(options.onBegan && { onBegan: options.onBegan }),
     ...(options.onRunningUsage && { onRunningUsage: options.onRunningUsage }),
     ...(options.onFinalUsage &&
       options.meter.mode === CONTROL_METERING_MODES.DECLARED && {
