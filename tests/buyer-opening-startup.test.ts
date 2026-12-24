@@ -143,12 +143,11 @@ void test('starting the buyer does not probe an opening whose request is still h
   );
   withHome(t, rig.rig.root);
   const runtime = await quoteBuyerExecution({})(startContext(rig.rig));
-  t.after(() => runtime.close());
   const released = await until(
     async () =>
       (await openingState(rig.rig.root, seller))?.stored?.notCreated === true,
     1_500,
-  );
+  ).finally(() => runtime.close());
   assert.equal(released, false);
   assert.equal(
     (await openingState(rig.rig.root, seller))?.requestId,
