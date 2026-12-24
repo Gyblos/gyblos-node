@@ -1,5 +1,3 @@
-// Admits the local caller and reads one request body as UTF-8 JSON within the free channel's request bound;
-// a body cut off or too large is refused before any of it is parsed.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { HTTP_STATUS } from '@gyblos/config';

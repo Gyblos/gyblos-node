@@ -25,7 +25,7 @@ Los canales reutilizables admiten conversaciones con herramientas.
   conversación y las herramientas más 64 tokens por mensaje, y la salida es como mucho los bytes UTF-8 de la
   respuesta más 64 tokens por respuesta y por llamada a herramienta, y también como mucho el máximo de la
   solicitud. El código del vendedor de Gyblos mantiene sus conteos dentro de esos límites, así que un conteo mayor
-  de tu proveedor se cobra en el límite. Un comprador que ve tu conteo de salida declarado por encima de dos veces
+  de tu proveedor se cobra en el límite. El cobro nunca supera el máximo cotizado para la pregunta. Un comprador que ve tu conteo de salida declarado por encima de dos veces
   su propia estimación de tu respuesta deja de enviarte solicitudes de pago hasta que reinicie o hasta que su lista
   de vendedores detenidos te libere. Tus ofertas gratis siguen disponibles. Respuestas honestas con muchos dígitos o
   código también pueden superar esa línea: el cobro se paga igual, y el comprador deja de enviarte solicitudes de

@@ -23,7 +23,7 @@ Reusable channels support conversations with tools.
   the input is at most the UTF-8 bytes of the conversation and tools plus 64 tokens per message, and the output is
   at most the answer's UTF-8 bytes plus 64 tokens per answer and per tool call, and also at most the request's
   maximum. Gyblos's seller code keeps the counts it sends within these bounds, so a larger count from your provider
-  is billed at the bound. A buyer that sees your declared output count above twice its own estimate of your answer
+  is billed at the bound. The charge never passes the maximum quoted for the question. A buyer that sees your declared output count above twice its own estimate of your answer
   stops sending you paid requests until it restarts or its list of stopped sellers releases you. Your free offers
   stay available. Honest answers with many digits or code can also pass that line: the bill is still paid, and the
   buyer then stops sending you paid requests the same way.

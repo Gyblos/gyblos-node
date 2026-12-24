@@ -180,7 +180,8 @@ async function requestReply<Remote extends BatchDestination>(
 ) {
   const current = await connect(state, signal).catch(notReached);
   const stream = await track(state, current.openBi()).catch(notReached);
-  route(state, current, signal);
+  const check = () => route(state, current, signal);
+  check();
   if (
     request.method === BATCH_METHODS.PREPARE ||
     request.method === BATCH_METHODS.OPEN ||
@@ -205,11 +206,8 @@ async function requestReply<Remote extends BatchDestination>(
   if (request.method === BATCH_METHODS.EXECUTE)
     noteExecution(state.endpoint, state.sellerNodeId);
   beforeWrite(); // Even a rejected write may have transmitted bytes.
-  await track(
-    state,
-    writeBatchPieces(stream, bytes, () => route(state, current, signal)),
-  );
-  route(state, current, signal);
+  await track(state, writeBatchPieces(stream, bytes, check));
+  check();
   if (
     request.method === BATCH_METHODS.EXECUTE &&
     state.options.blocks &&
@@ -220,7 +218,7 @@ async function requestReply<Remote extends BatchDestination>(
       request,
       blocks,
       signal,
-      () => route(state, current, signal),
+      check,
       stageIn(state, signal),
       onDelta,
       bytes.length,
@@ -228,25 +226,23 @@ async function requestReply<Remote extends BatchDestination>(
     );
   }
   await track(state, stream.send.finish());
-  route(state, current, signal);
+  check();
   if (request.method === BATCH_METHODS.EXECUTE)
     return readBatchStreamResponse(
       stream,
       request,
-      () => route(state, current, signal),
+      check,
       stageIn(state, signal, false),
       onDelta,
       progress,
     );
   const raw = await track(
     state,
-    readBatchFrame(stream, BATCH_CHANNEL.responseBytes, () =>
-      route(state, current, signal),
-    ),
+    readBatchFrame(stream, BATCH_CHANNEL.responseBytes, check),
   );
-  route(state, current, signal);
+  check();
   const result = await matchBatchChannelResponse(raw, request);
-  route(state, current, signal);
+  check();
   return result;
 }
 async function runOperation<T, Remote extends BatchDestination>(

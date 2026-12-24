@@ -1312,8 +1312,7 @@ index and remote peer never choose those policies.
 
 Each RPC uses one bidirectional stream: four-byte big-endian length, canonical
 UTF-8 JSON and sender EOF, followed by one similarly framed reply and EOF.
-Requests and replies are each at most 1 MiB excluding the prefix, except an
-execution request, whose limit is 2 MiB (see `longInput`); an opaque SDK
+Requests and replies are each at most 1 MiB excluding the prefix; an opaque SDK
 opening is at most 512 KiB at the RPC boundary. The pinned financial adapter
 additionally restricts its known-field SDK opening to 8 KiB and its transaction
 to the SDK Solana packet bound before persistence, with initial proof verification.
@@ -1471,9 +1470,11 @@ exact bytes. `vectors/control-v2-long-input.json` fixes the bytes and digest of 
 query with the field.
 
 An execution request is one frame of at most 2 MiB. Its sender writes it in
-pieces of at most 262144 bytes, and the receiver reads it the same way, giving
-each piece its own receive time. Pieces are not framed: the bytes on the stream
-are those of a single frame.
+pieces of at most 65536 bytes, and the receiver reads it the same way. Pieces
+are not framed: the bytes on the stream are those of a single frame. The time to
+receive a request grows with what has arrived: 5 seconds for the first piece,
+then one more second for every 60000 bytes, and never more than 40 seconds in
+all.
 
 Session v4 accepts tool definitions, choice and tool-result history, and tool
 calls on its complete result or stream terminal. The entire input is bounded at
