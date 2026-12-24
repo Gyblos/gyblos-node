@@ -4,10 +4,11 @@ import type { Connection, Endpoint } from '@number0/iroh';
 
 import { CONTROL_CAPACITY } from '@gyblos/core/constants';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
-import { controlFail } from '@gyblos/protocol/control-validation';
+import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
 import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 import { HTTP_OVER_IROH } from './constants';
+import { controlRefusal } from './control-refusal';
 
 interface ControlLink {
   users: Set<object>;
@@ -55,11 +56,16 @@ export function joinControlLink(endpoint: Endpoint, nodeId: string) {
       try {
         await paced(link, signal);
         timer = idleTimeout(() => retire(link), milliseconds);
+        const held = link.connection;
         const connection = await connected(link, dial, dials);
         if (signal.aborted) return controlFail(CONTROL_CODES.CANCELLED);
         return await ask(connection).catch((error: unknown) => {
+          const refusal =
+            connection !== held && !(error instanceof ControlError)
+              ? controlRefusal(connection.closeReason(), endpoint, nodeId)
+              : undefined;
           retire(link);
-          throw error;
+          throw refusal ?? error;
         });
       } finally {
         timer?.close();

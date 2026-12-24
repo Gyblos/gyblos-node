@@ -25,6 +25,7 @@ export function createPeerLimiter(
   const windows = new Map<string, PeerWindow>();
   // Only admitted work adds an entry, bounded by the global window budget.
   const requestCounts = new Map<string, number>();
+  const paidCounts = new Map<string, number>();
   const waitingQueries = new Map<string, QueryWaiter>();
   let active = 0;
   let globalStarted = now();
@@ -38,12 +39,25 @@ export function createPeerLimiter(
     );
   }
 
+  function allowance(nodeId: string) {
+    const requests = requestCounts.get(nodeId) ?? 0;
+    const unpaid = requests - (paidCounts.get(nodeId) ?? 0);
+    return Math.max(
+      0,
+      Math.min(
+        limits.requestsPerWindow - unpaid,
+        limits.paidRequestsPerWindow - requests,
+      ),
+    );
+  }
+
   function refresh() {
     const time = now();
     if (time - globalStarted < limits.rateWindowMs) return;
     globalStarted = time;
     globalRequests = 0;
     requestCounts.clear();
+    paidCounts.clear();
     for (const [peer, window] of windows) {
       window.reserved = 0;
       if (window.active === 0 && window.leases === 0) windows.delete(peer);
@@ -96,9 +110,9 @@ export function createPeerLimiter(
     reserveQuota: boolean,
   ) {
     refresh();
-    const requests = requestCounts.get(nodeId) ?? 0;
+    const allowed = allowance(nodeId);
     if (
-      (reserveQuota && requests >= limits.requestsPerWindow) ||
+      (reserveQuota && allowed === 0) ||
       (reserveQuota && globalRequests >= limits.globalRequestsPerWindow) ||
       (windows.get(nodeId)?.families.get(family) ?? 0) >=
         limits.maxPeerConnections
@@ -107,7 +121,7 @@ export function createPeerLimiter(
     const window = windowFor(nodeId);
     if (!window) return undefined;
     if (reserveQuota) {
-      const needed = limits.requestsPerWindow - requests - window.reserved;
+      const needed = allowed - window.reserved;
       reclaim(nodeId, needed);
       const additional = Math.min(needed, remaining());
       if (window.reserved + additional <= 0) return undefined;
@@ -136,9 +150,8 @@ export function createPeerLimiter(
   }
 
   function consume(nodeId: string, window: PeerWindow) {
-    const requests = requestCounts.get(nodeId) ?? 0;
     if (
-      requests >= limits.requestsPerWindow ||
+      allowance(nodeId) === 0 ||
       globalRequests >= limits.globalRequestsPerWindow
     )
       return false;
@@ -147,7 +160,7 @@ export function createPeerLimiter(
       reclaim(nodeId, 1);
       if (remaining() <= 0) return false;
     }
-    requestCounts.set(nodeId, requests + 1);
+    requestCounts.set(nodeId, (requestCounts.get(nodeId) ?? 0) + 1);
     if (window.reserved > 0) window.reserved--;
     globalRequests++;
     return true;
@@ -179,6 +192,25 @@ export function createPeerLimiter(
     // A mixed session connection must remain reachable for recovery after execution quota is spent.
     registerQuery: (nodeId: string, family: ConnectionFamily) =>
       register(nodeId, family, false),
+    delivered(nodeId: string) {
+      refresh();
+      const paid = paidCounts.get(nodeId) ?? 0;
+      if (paid >= (requestCounts.get(nodeId) ?? 0)) return;
+      paidCounts.set(nodeId, paid + 1);
+      const window = windows.get(nodeId);
+      if (
+        window?.quotaLeases &&
+        window.reserved < allowance(nodeId) &&
+        remaining() > 0
+      )
+        window.reserved++;
+    },
+    limitedMs(nodeId: string) {
+      refresh();
+      return allowance(nodeId) === 0
+        ? globalStarted + limits.rateWindowMs - now()
+        : undefined;
+    },
     // Charge a validated execution while its caller already owns the shared concurrency slot.
     consume(nodeId: string) {
       refresh();
@@ -187,10 +219,9 @@ export function createPeerLimiter(
     },
     enter(nodeId: string) {
       refresh();
-      const requests = requestCounts.get(nodeId) ?? 0;
       if (
         active >= limits.maxConcurrent ||
-        requests >= limits.requestsPerWindow ||
+        allowance(nodeId) === 0 ||
         globalRequests >= limits.globalRequestsPerWindow
       )
         return undefined;
