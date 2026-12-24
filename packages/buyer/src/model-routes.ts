@@ -8,6 +8,7 @@ import {
   BATCH_METHODS,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
+import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 import { parseModelSelection } from '@gyblos/protocol/control-requests';
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 import {
@@ -161,7 +162,10 @@ export function routedRequest<Request extends SellerRequest>(
         selection: model.selection,
         ...(model.reasoning && {
           reasoning: model.reasoning,
-          lowestReasoning: null,
+          lowestReasoning:
+            model.reasoning === REASONING_LEVELS.OFF
+              ? null
+              : REASONING_LEVELS.OFF,
         }),
         maxTokens: model.maxTokens,
         ...(model.freeOnly && {

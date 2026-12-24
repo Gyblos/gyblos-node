@@ -25,6 +25,7 @@ import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
 import { spareRequoted } from './idle-sparing';
 import type { answeredSellers } from './known-sellers';
+import { selectAtLevel } from './level-selection';
 import { relisting, type ListingRenewal } from './listing-renewal';
 import {
   attemptRouteStarted,
@@ -135,13 +136,13 @@ export function sessionSelection(
       excluded,
       current,
       previousSeller,
-      selectWinner,
+      selectAtLevel(selectWinner),
     );
     if (choice) {
       if (permission) return sessionFail(SESSION_CODES.BINDING);
       const chosen = prepareChosenSeller(prepared, choice);
       const ceilings = choiceLimits(options, choice, policy, request);
-      return selectWinner(
+      return selectAtLevel(selectWinner)(
         chosen.prepared,
         { ...shared, ...answers?.watching({}) },
         excluded,
@@ -242,7 +243,11 @@ export async function executePaidSession(
   }
   const payment = approvedPayment(quote.offer.maxAtomic, result.approval);
   await recordApiKeyPayment(permission, payment);
-  return { ...result.value, payment };
+  return {
+    ...result.value,
+    payment,
+    reasoningLevel: quote.offer.reasoning,
+  };
 }
 
 export function freeAttemptSending(

@@ -17,6 +17,7 @@ import type { ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
 import { TakenPlace } from './free-turn';
+import { selectAtLevel } from './level-selection';
 import { listingRenewal } from './listing-renewal';
 import { questionSent, routedRequest, told } from './model-routes';
 import { pinnedRefusals } from './pinned-refusal';
@@ -80,7 +81,7 @@ async function selectQuoted(
     request,
     signal,
     (policy, route) =>
-      selectWinner(
+      selectAtLevel(selectWinner)(
         context.prepared,
         { ...selection, promoCode: context.prepared.config.promoCode },
         excluded,

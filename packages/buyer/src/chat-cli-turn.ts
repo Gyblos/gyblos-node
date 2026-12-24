@@ -7,6 +7,7 @@ import {
   sessionApproval,
   type SessionApproval,
 } from '@gyblos/node/session-accounting';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import type { ChatMessage } from '@gyblos/protocol/chat';
 import {
   ENGINE_DONE_REASONS,
@@ -14,6 +15,7 @@ import {
   FREE_STREAM,
   OFFER_PRICING_KINDS,
   PAYMENT_ERROR_CODES,
+  REASONING_LEVELS,
   type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -53,6 +55,7 @@ interface ChatAccounting extends ShortfallFields {
   requestDigest?: string;
   code?: string;
   usage?: { input: number; output: number };
+  reasoningLevel?: ReasoningLevel;
   payment?: {
     session?: SessionApproval;
     verdict: string;
@@ -171,6 +174,10 @@ function completeResult(
     status: CHAT_TURN_STATUSES.COMPLETE,
     usage: { input: usage.prompt_tokens, output: usage.completion_tokens },
   };
+  const level = Object.values(REASONING_LEVELS).find(
+    (item) => item === body[BUYER_API.REASONING_LEVEL_FIELD],
+  );
+  if (level) terminal.reasoningLevel = level;
   const payment = record(body[PAID_BUYER.paymentField]);
   if (options.automatic) {
     const route = body[BUYER_EXECUTION_FIELD];

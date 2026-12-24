@@ -58,6 +58,7 @@ import {
 import { FreeBuyerError } from './free-chat';
 import {
   executeFreeSse,
+  withLevelUsed,
   type ChatExecutors,
   type ChatStreamFormat,
   type FreeChatExecutor,
@@ -231,9 +232,12 @@ async function serveChat(
         response,
         api.completion(
           model,
-          routed.excludeReasoning
-            ? { ...result, reasoning: undefined }
-            : result,
+          withLevelUsed(
+            routed.excludeReasoning
+              ? { ...result, reasoning: undefined }
+              : result,
+            routed,
+          ),
         ),
       );
       diagnostic.success();

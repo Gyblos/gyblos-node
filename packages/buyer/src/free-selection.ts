@@ -266,6 +266,8 @@ async function selectFreeWinner(
       signal,
       {
         ...routedRequest(prepared.config.request, model),
+        reasoning: REASONING_LEVELS.OFF,
+        lowestReasoning: null,
         maxAtomic: '0',
         priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
         ...(tools ? { tools: true as const } : {}),

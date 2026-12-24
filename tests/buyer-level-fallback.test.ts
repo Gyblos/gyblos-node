@@ -1,0 +1,273 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  BUYER_SELECTION_CODES,
+  ERROR_DIAGNOSTICS,
+  SELLER_FAILURE_PHASES,
+} from '@gyblos/buyer/constants';
+import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
+import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import type { ChatResult } from '@gyblos/buyer/free-sse';
+import { selectAtLevel } from '@gyblos/buyer/level-selection';
+import { routedRequest } from '@gyblos/buyer/model-routes';
+import { raceControlOffers } from '@gyblos/buyer/offer-race';
+import { referencePrices, routeScope } from '@gyblos/buyer/session-routing';
+import type { SellerCandidate } from '@gyblos/core/seller-selection';
+import {
+  ENGINE_DONE_REASONS,
+  REASONING_LEVELS,
+  type ReasoningLevel,
+} from '@gyblos/protocol/constants';
+import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+
+import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
+import {
+  chosen,
+  nodeId,
+  NOW,
+  request,
+  select,
+  seller,
+} from './support/seller-selection-fixture';
+
+const { OFF, LOW, MEDIUM, HIGH } = REASONING_LEVELS;
+const base = request({ reasoning: OFF });
+const asking = (reasoning: ReasoningLevel) =>
+  routedRequest(base, { selection: base.selection, maxTokens: 100, reasoning });
+
+for (const [asked, onlyOff, withoutMedium, all] of [
+  [OFF, OFF, OFF, OFF],
+  [LOW, OFF, LOW, LOW],
+  [MEDIUM, OFF, LOW, MEDIUM],
+  [HIGH, OFF, HIGH, HIGH],
+] as const)
+  void test(`a request for ${asked} gets the closest lower level a seller lists`, () => {
+    for (const [listed, used] of [
+      [[OFF], onlyOff],
+      [[OFF, LOW, HIGH], withoutMedium],
+      [[OFF, LOW, MEDIUM, HIGH], all],
+    ] as const) {
+      const [candidate] = chosen(
+        select([seller(1, { reasoning: [...listed] })], {
+          request: asking(asked),
+        }),
+      );
+      assert.equal(candidate?.reasoning, used);
+      assert.equal(candidate?.downgrade, used !== asked);
+    }
+  });
+
+function candidate(
+  id: string,
+  reasoning: ReasoningLevel,
+  downgrade = true,
+): SellerCandidate {
+  return {
+    ...chosen(select([seller(1, { reasoning: [HIGH] })]))[0]!,
+    nodeId: id,
+    owner: id,
+    reasoning,
+    downgrade,
+  };
+}
+const answers = (delays: Record<string, number | null>) => {
+  return async (item: SellerCandidate) => {
+    const ms = delays[item.nodeId];
+    if (ms === null) throw new Error('refused');
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    return { offer: {}, signature: '' } as SignedOfferV2;
+  };
+};
+
+void test('the closest lower level wins the race over a faster lower one', async () => {
+  const candidates = [
+    candidate('exact', MEDIUM, false),
+    candidate('low', LOW),
+    candidate('off', OFF),
+  ];
+  const winner = await raceControlOffers(
+    candidates,
+    answers({ exact: null, low: 40, off: 1 }),
+  );
+  assert.equal(winner?.candidate.nodeId, 'low');
+  const last = await raceControlOffers(
+    candidates,
+    answers({ exact: null, low: null, off: 1 }),
+  );
+  assert.equal(last?.candidate.nodeId, 'off');
+});
+
+void test('a conversation keeps its seller when every offer is at the same lower level', async () => {
+  const candidates = [candidate('a', OFF), candidate('b', OFF)];
+  const winner = await raceControlOffers(candidates, answers({ a: 1, b: 40 }), {
+    preferred: 'b',
+  });
+  assert.equal(winner?.candidate.nodeId, 'b');
+  const slow = await raceControlOffers(candidates, answers({ a: 1, b: 300 }), {
+    preferred: 'b',
+    preferMs: 30,
+  });
+  assert.equal(slow?.candidate.nodeId, 'a');
+});
+
+type Select = Parameters<typeof selectAtLevel>[0];
+type Asked = Parameters<Select>[4];
+const noOffer = () =>
+  new FreeSelectionFailure({
+    ok: false,
+    code: BUYER_SELECTION_CODES.NO_OFFER,
+  });
+const winnerAt = (reasoning: ReasoningLevel, price: string) => ({
+  nodeId: 'seller',
+  quote: {
+    offer: {
+      reasoning,
+      prices: { inputAtomicPerMtok: price, outputAtomicPerMtok: price },
+    },
+  } as SignedOfferV2,
+});
+function selecting(
+  answer: (
+    asked: Asked,
+    index: number,
+  ) => ReturnType<typeof winnerAt> | Error | 'silent',
+) {
+  const asked: Asked[] = [];
+  const choose = selectAtLevel(async (...args) => {
+    const [, options, , , wanted] = args;
+    asked.push(wanted);
+    const result = answer(wanted, asked.length);
+    if (result === 'silent')
+      options.onSellerFailure?.({
+        nodeId: 'silent',
+        phase: SELLER_FAILURE_PHASES.TIMEOUT,
+        code: ERROR_DIAGNOSTICS.TIMEOUT,
+      });
+    if (result === 'silent') throw noOffer();
+    if (result instanceof Error) throw result;
+    return result;
+  });
+  const run = (wanted: Asked, pinnedNodeId?: string) =>
+    choose(
+      { config: {} } as Parameters<Select>[0],
+      {} as Parameters<Select>[1],
+      new Set(),
+      new AbortController().signal,
+      wanted,
+      pinnedNodeId ? { pinnedNodeId } : undefined,
+    );
+  return { asked, run };
+}
+
+void test('a silent seller at the requested level does not leave the request unanswered', async () => {
+  const once = selecting((_wanted, index) =>
+    index === 1 ? 'silent' : winnerAt(LOW, '5'),
+  );
+  assert.equal((await once.run(asking(HIGH))).quote.offer.reasoning, LOW);
+  assert.deepEqual(
+    once.asked.map((item) => item.reasoning),
+    [HIGH, HIGH],
+  );
+  const always = selecting((wanted) =>
+    wanted.reasoning === OFF ? winnerAt(OFF, '5') : 'silent',
+  );
+  assert.equal((await always.run(asking(HIGH))).quote.offer.reasoning, OFF);
+  assert.deepEqual(
+    always.asked.map((item) => [item.reasoning, item.lowestReasoning]),
+    [
+      [HIGH, OFF],
+      [HIGH, OFF],
+      [OFF, null],
+    ],
+  );
+});
+
+void test('a refusal, a pinned seller or a request without a level is never asked twice', async () => {
+  for (const [wanted, pin, answer] of [
+    [asking(HIGH), undefined, noOffer()],
+    [asking(HIGH), 'silent', 'silent'],
+    [asking(OFF), undefined, 'silent'],
+  ] as const) {
+    const once = selecting(() => answer);
+    await assert.rejects(once.run(wanted, pin), FreeSelectionFailure);
+    assert.equal(once.asked.length, 1);
+  }
+});
+
+void test('a promotion that makes a paid level free is asked again at off, the only free level', async () => {
+  const promo = selecting((wanted) => winnerAt(wanted.reasoning, '0'));
+  assert.equal((await promo.run(asking(HIGH))).quote.offer.reasoning, OFF);
+  assert.deepEqual(
+    promo.asked.map((item) => item.reasoning),
+    [HIGH, OFF],
+  );
+});
+
+void test('requests at different levels share the price of one listing', () => {
+  assert.equal(routeScope(asking(HIGH)).key, routeScope(asking(OFF)).key);
+  const { catalog } = seller(1, { reasoning: [OFF, LOW] });
+  assert.deepEqual(
+    referencePrices(catalog, asking(HIGH), NOW),
+    referencePrices(catalog, asking(OFF), NOW),
+  );
+  assert.ok(referencePrices(catalog, asking(HIGH), NOW));
+  assert.equal(catalog.nodeId, nodeId(1));
+});
+
+const FIELD = 'gyblos_reasoning_level';
+for (const [path, fields] of [
+  ['chat/completions', {}],
+  ['messages', { max_tokens: 100 }],
+  ['responses', {}],
+] as const)
+  void test(`${path} reports the level used when the request names one`, async (t) => {
+    let level: ReasoningLevel | undefined;
+    const answer = (): ChatResult => ({
+      text: 'answer',
+      finishReason: ENGINE_DONE_REASONS.STOP,
+      usage: { inputTokens: 2, outputTokens: 3 },
+      ...(level && { reasoningLevel: level }),
+    });
+    const server = await startFreeBuyerHttp(
+      async () => answer(),
+      { selection: base.selection, maxTokens: 100 },
+      {
+        port: 0,
+        token: OPERATOR_TOKEN,
+        stream: async (_input, _signal, emit) => {
+          await emit('answer');
+          return answer();
+        },
+      },
+    );
+    t.after(server.close);
+    const ask = async (stream: boolean, effort?: string) => {
+      const response = await operatorFetch(new URL(`/v1/${path}`, server.url), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          model: base.selection.modelId,
+          stream,
+          ...fields,
+          ...(path === 'responses'
+            ? { input: 'hello' }
+            : { messages: [{ role: 'user', content: 'hello' }] }),
+          ...(effort &&
+            (path === 'messages'
+              ? { output_config: { effort } }
+              : { reasoning: { effort } })),
+        }),
+      });
+      const body = await response.text();
+      assert.equal(response.status, 200, body);
+      return new RegExp(`"${FIELD}":"(\\w+)"`).exec(body)?.[1];
+    };
+    for (const stream of [false, true]) {
+      level = LOW;
+      assert.equal(await ask(stream, 'medium'), LOW);
+      assert.equal(await ask(stream), undefined);
+      level = undefined;
+      assert.equal(await ask(stream, 'high'), OFF);
+    }
+  });

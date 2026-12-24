@@ -213,8 +213,8 @@ function staticEndpoint(
 
 void test('a silent exact-level seller never releases a cheaper downgrade quote', async (context) => {
   await isolatedHome(context);
-  const low = await controlFixture(true);
-  const off = await controlFixture(true);
+  const low = await controlFixture();
+  const off = await controlFixture();
   await restrictReasoning(low, REASONING_LEVELS.LOW);
   await restrictReasoning(off, REASONING_LEVELS.OFF);
   const {
@@ -317,8 +317,8 @@ void test('a remembered seller whose catalog lists the model is not refetched wh
 
 void test('a remembered exact seller whose dial outlives its deadline never releases a downgrade', async (context) => {
   await isolatedHome(context);
-  const low = await controlFixture(true);
-  const off = await controlFixture(true);
+  const low = await controlFixture();
+  const off = await controlFixture();
   await restrictReasoning(low, REASONING_LEVELS.LOW);
   await restrictReasoning(off, REASONING_LEVELS.OFF);
   const rig = twoSellerRig(low, off);

@@ -6,6 +6,7 @@ import {
   FREE_CHAT_ROLES,
   FREE_EXECUTION,
   REASONING_LEVELS,
+  type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 import { TOOL_LIMITS } from '@gyblos/protocol/tools';
 
@@ -19,6 +20,18 @@ export const FREE_CHAT_FIELDS = {
 } as const;
 // An unsupported field is named back only when it looks like a plain field name.
 export const FREE_CHAT_FIELD_NAME = /^[A-Za-z0-9_]{1,64}$/;
+
+const EFFORT_LEVELS: ReadonlyMap<unknown, ReasoningLevel> = new Map([
+  ['none', REASONING_LEVELS.OFF],
+  ['off', REASONING_LEVELS.OFF],
+  ['minimal', REASONING_LEVELS.LOW],
+  ['low', REASONING_LEVELS.LOW],
+  ['medium', REASONING_LEVELS.MEDIUM],
+  ['high', REASONING_LEVELS.HIGH],
+  ['xhigh', REASONING_LEVELS.HIGH],
+  ['max', REASONING_LEVELS.HIGH],
+]);
+export const effortLevel = (effort: unknown) => EFFORT_LEVELS.get(effort);
 
 const absent = (value: unknown) => value === null || value === undefined;
 const emptyList = (value: unknown) =>
@@ -145,6 +158,7 @@ export const ANTHROPIC_CHAT = {
       // Honored by the buyer, as OpenAI's stop is.
       'stop_sequences',
       'thinking',
+      'output_config',
     ] as readonly string[],
     // Sampling hints, bookkeeping and context management.
     ignored: [
@@ -153,7 +167,6 @@ export const ANTHROPIC_CHAT = {
       'top_k',
       'metadata',
       'service_tier',
-      'output_config',
       'context_management',
     ],
     neutral: {
@@ -210,11 +223,7 @@ export const RESPONSES_CHAT = {
           Object.keys(row).every(
             (key) => key === 'summary' || key === 'effort',
           ) &&
-          (absent(row.effort) ||
-            row.effort === 'none' ||
-            Object.values(REASONING_LEVELS).some(
-              (level) => level === row.effort,
-            )) &&
+          (absent(row.effort) || effortLevel(row.effort) !== undefined) &&
           (absent(row.summary) || row.summary === 'auto')
         );
       },

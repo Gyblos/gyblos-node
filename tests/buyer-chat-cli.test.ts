@@ -427,3 +427,32 @@ void test('chat sends the requested effort and keeps reasoning out of history', 
     'Hello',
   );
 });
+
+void test('chat says which level answered when no seller offers the requested one', async () => {
+  const { options, output } = setup();
+  const lower = JSON.stringify({
+    ...JSON.parse(terminal),
+    gyblos_reasoning_level: REASONING_LEVELS.OFF,
+  });
+  const result = await chatTurn(
+    { ...options, reasoning: REASONING_LEVELS.HIGH },
+    async () => stream(`data: ${delta}\n\ndata: ${lower}\n\ndata: [DONE]\n\n`),
+  );
+  assert.equal(result.reasoningLevel, REASONING_LEVELS.OFF);
+  const session = async (json: boolean) => {
+    const prompts = ['hello', '/exit'];
+    const printed: string[] = [];
+    await chatSession({
+      ...options,
+      maxAtomic: '0',
+      request: fetch,
+      json,
+      read: async () => prompts.shift(),
+      write: (text) => void printed.push(text),
+      turn: async () => result,
+    });
+    return printed.join('');
+  };
+  assert.match(await session(false), /Reasoning level used: off/);
+  assert.match(await session(true), /"reasoningLevel":"off"/);
+});

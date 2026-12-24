@@ -11,7 +11,11 @@ import {
 } from '@gyblos/node/request-timing';
 import { nodeKeySigner } from '@gyblos/node/roles';
 import { BUYER_AUTH_ROUTES } from '@gyblos/protocol/buyer-auth';
-import { OFFER_PRICING_KINDS, P2P_ROLES } from '@gyblos/protocol/constants';
+import {
+  OFFER_PRICING_KINDS,
+  P2P_ROLES,
+  REASONING_LEVELS,
+} from '@gyblos/protocol/constants';
 import { signFreeCreditMessage } from '@gyblos/protocol/free-credit';
 import {
   buildFreeExecutionRequest,
@@ -254,6 +258,8 @@ export function welcomeRoute(
             signal,
             {
               ...request,
+              reasoning: REASONING_LEVELS.OFF,
+              lowestReasoning: null,
               maxAtomic,
               inputTokens: estimatedInputTokens(input),
               priceCeilings: choice

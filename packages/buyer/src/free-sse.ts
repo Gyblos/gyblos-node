@@ -7,13 +7,16 @@ import { HTTP_STATUS, UNITS } from '@gyblos/config';
 import type { BuyerRoutingCode } from '@gyblos/core/constants';
 import type { BuyerApiKeyOperation } from '@gyblos/node/buyer-api-keys';
 import type { SessionApproval } from '@gyblos/node/session-accounting';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import type { BuyerKeyCode } from '@gyblos/protocol/buyer-api-keys';
 import {
   FREE_CHAT_ROLES,
   FREE_EXECUTION,
+  REASONING_LEVELS,
   type FreeExecutionCode,
   type OfferPricingKind,
   type PaymentErrorCode,
+  type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 import type {
   FreeExecutionBuildInput,
@@ -54,14 +57,27 @@ export interface ChatPayment {
   transaction?: string;
 }
 export type ChatResult = FreeExecutionResult & {
+  reasoningLevel?: ReasoningLevel | undefined;
   reasoning?: string;
   payment?: ChatPayment;
   execution?: OfferPricingKind;
   // The stop sequence the buyer ended the answer at (see chat-stop.ts), for formats that name it.
   stopSequence?: string;
 };
-export const executionFields = (result: ChatResult) =>
-  result.execution ? { [BUYER_EXECUTION_FIELD]: result.execution } : {};
+export const executionFields = (result: ChatResult) => ({
+  ...(result.execution && { [BUYER_EXECUTION_FIELD]: result.execution }),
+  ...(result.reasoningLevel && {
+    [BUYER_API.REASONING_LEVEL_FIELD]: result.reasoningLevel,
+  }),
+});
+export const withLevelUsed = (
+  result: ChatResult,
+  model: RoutedModel | undefined,
+): ChatResult => ({
+  ...result,
+  reasoningLevel:
+    model?.reasoning && (result.reasoningLevel ?? REASONING_LEVELS.OFF),
+});
 
 export type ChatErrorCode =
   | BuyerRoutingCode
@@ -204,7 +220,7 @@ export async function executeFreeSse(
   if (text !== result.text || reasoning !== (result.reasoning ?? ''))
     throw new FreeBuyerError(FREE_BUYER_CODES.INTERNAL);
   await begin();
-  await write(response, format.close(result), signal);
+  await write(response, format.close(withLevelUsed(result, model)), signal);
   active(response, signal);
   response.end();
 }

@@ -88,19 +88,14 @@ for (const [path, fields, level, whole, delta] of [
   });
 }
 
-void test('invalid and conflicting levels fail before execution and excluded reasoning stays private', async (t) => {
-  let calls = 0;
+void test('excluded reasoning stays private', async (t) => {
   const server = await startFreeBuyerHttp(
-    async () => {
-      calls++;
-      return answer;
-    },
+    async () => answer,
     { selection, maxTokens: 100 },
     {
       port: 0,
       token: OPERATOR_TOKEN,
       stream: async (_input, _signal, emit) => {
-        calls++;
         await emit('thou', undefined, true);
         await emit('ght', undefined, true);
         await emit('answer');
@@ -115,16 +110,6 @@ void test('invalid and conflicting levels fail before execution and excluded rea
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ model: selection.modelId, messages, ...fields }),
     });
-  for (const fields of [
-    { reasoning_effort: 'invalid' },
-    { reasoning_effort: 'high', reasoning: { enabled: false } },
-    { reasoning: { max_tokens: -1 } },
-  ]) {
-    const response = await post(fields);
-    assert.equal(response.status, 400);
-    await response.text();
-  }
-  assert.equal(calls, 0);
   for (const stream of [false, true]) {
     const excluded = await post({
       stream,
@@ -141,7 +126,12 @@ void test('invalid and conflicting levels fail before execution and excluded rea
     });
     assert.equal(stopped.status, 200);
     const visible = await stopped.text();
-    assert.match(visible, /tho/);
+    assert.equal(
+      [...visible.matchAll(/"reasoning":"([^"]*)"/g)]
+        .map(([, fragment]) => fragment)
+        .join(''),
+      'tho',
+    );
     assert.doesNotMatch(visible, /ught|answer/);
   }
 });

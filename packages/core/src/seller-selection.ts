@@ -49,6 +49,7 @@ import {
   type Eligible,
 } from './seller-selection-weight';
 
+export { levelRank } from './seller-selection-input';
 export type { SellerCandidate } from './seller-selection-sample';
 export type {
   KnownSeller,
@@ -193,6 +194,10 @@ function acceptableLevels(request: SellerRequest) {
   const bottom =
     request.lowestReasoning === null ? top : levelRank(request.lowestReasoning);
   return LEVEL_ORDER.slice(bottom, top + 1).reverse();
+}
+
+export function acceptsLevel(request: SellerRequest, level: ReasoningLevel) {
+  return acceptableLevels(request).includes(level);
 }
 
 function supportsLevel(listing: PublicModelV2, level: ReasoningLevel) {

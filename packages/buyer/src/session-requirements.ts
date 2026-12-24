@@ -2,7 +2,10 @@
 import { INFERENCE_REQUEST_LIMITS } from '@gyblos/config';
 import { chainForMint } from '@gyblos/config/chain';
 import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
-import type { SellerRequest } from '@gyblos/core/seller-selection';
+import {
+  acceptsLevel,
+  type SellerRequest,
+} from '@gyblos/core/seller-selection';
 import { recountSessionInput } from '@gyblos/core/session-input';
 import { ensureModelTokenizer, modelTokenizer } from '@gyblos/node/artifacts';
 import type { OpeningProgress } from '@gyblos/node/batch-buyer';
@@ -69,8 +72,9 @@ export function checkPaidSellerRequest(
   if (request.maxTokens > INFERENCE_REQUEST_LIMITS.maxOutputTokens)
     refuse(FREE_BUYER_STARTUP.MAX_TOKENS);
   if (
-    (quote && quote.offer.reasoning !== request.reasoning) ||
-    request.lowestReasoning !== null
+    quote
+      ? !acceptsLevel(request, quote.offer.reasoning)
+      : request.lowestReasoning !== null
   )
     refuse(FREE_BUYER_STARTUP.REASONING);
   if (
@@ -92,6 +96,7 @@ export function checkPaidSellerRequest(
         ...request,
         selection: quote.offer.selection,
         reasoning: quote.offer.reasoning,
+        lowestReasoning: null,
         network: quote.offer.network,
         asset: quote.offer.mint,
       },
