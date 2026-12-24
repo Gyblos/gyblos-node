@@ -353,14 +353,14 @@ reasoning and tool calls, plus 64 tokens for the answer and for each tool call,
 and at most the request's `maxTokens`. The charge never exceeds `maxAtomic`. A
 count above twice Gyblos's estimate of the answer is still paid, but the buyer
 then stops choosing that seller for later paid requests (see
-[limitations](limitations.md)). A recounted offer, the catalog's Qwen3 hybrids,
-bills the tokenizer's count of the delivered output, so hidden thinking it emits
-is never counted. Offer defaults keep thinking off where a model allows it,
-although the Qwen3 cards default to thinking on. gpt-oss always reasons; its
-vendor default is `medium`, and the offer default is `low`, though Gyblos buyers
-refuse it today, because it cannot turn reasoning off. "Not verified" means the
-vendor's levels do not map one-to-one onto the closed set, so the catalog holds
-`null` for them.
+[limitations](limitations.md)). A recounted offer (the catalog's Qwen3 hybrids
+and `qwen3.6-35b-a3b`), bills the tokenizer's count of the delivered output, so
+hidden thinking it emits is never counted. Offer defaults keep thinking off
+where a model allows it, although the Qwen3 cards default to thinking on.
+gpt-oss always reasons; its vendor default is `medium`, and the offer default is
+`low`, though Gyblos buyers refuse it today, because it cannot turn reasoning
+off. "Not verified" means the vendor's levels do not map one-to-one onto the
+closed set, so the catalog holds `null` for them.
 
 The catalog alias for Qwen3 30B is the hybrid `qwen3:30b-a3b-q4_K_M`. Ollama's
 bare `qwen3:30b-a3b` tag points at a thinking-only build that cannot turn
@@ -421,11 +421,11 @@ start succeeds.
 
 ### Engine compatibility
 
-| Engine      | Allowed `url`                                                                                                     | Required keys                   | Usage counted by                                                                                                                      | Readiness check                                            |
-| ----------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `ollama`    | `http://127.0.0.1:PORT/` or `http://[::1]:PORT/`, no path                                                         | none; no `api_key_env`          | The pinned public tokenizer                                                                                                           | Warmup generation and memory check                         |
-| `openai`    | API base ending in its version: `https://...` on any host, or `http://127.0.0.1:PORT/v1` / `http://[::1]:PORT/v1` | `context_tokens`                | The pinned Qwen3 tokenizer for the catalog's Qwen3 hybrid models; the provider for other models                                       | Loopback: warmup and memory check. Remote: lists the model |
-| `anthropic` | API root without `/v1` (`https://api.anthropic.com`), or a literal loopback proxy                                 | `api_key_env`, `context_tokens` | The pinned Qwen3 tokenizer for the catalog's Qwen3 hybrid models; the provider for other models, input including cached prompt tokens | `GET /v1/models/{model}`, even on loopback                 |
+| Engine      | Allowed `url`                                                                                                     | Required keys                   | Usage counted by                                                                                                                                                     | Readiness check                                            |
+| ----------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `ollama`    | `http://127.0.0.1:PORT/` or `http://[::1]:PORT/`, no path                                                         | none; no `api_key_env`          | The pinned public tokenizer                                                                                                                                          | Warmup generation and memory check                         |
+| `openai`    | API base ending in its version: `https://...` on any host, or `http://127.0.0.1:PORT/v1` / `http://[::1]:PORT/v1` | `context_tokens`                | The model's pinned public tokenizer for the catalog's Qwen3 hybrid models and `qwen3.6-35b-a3b`; the provider for other models                                       | Loopback: warmup and memory check. Remote: lists the model |
+| `anthropic` | API root without `/v1` (`https://api.anthropic.com`), or a literal loopback proxy                                 | `api_key_env`, `context_tokens` | The model's pinned public tokenizer for the catalog's Qwen3 hybrid models and `qwen3.6-35b-a3b`; the provider for other models, input including cached prompt tokens | `GET /v1/models/{model}`, even on loopback                 |
 
 Every engine refuses plain `http` to `localhost`, `host.docker.internal` or any
 host other than a literal loopback address, and a URL with a query or fragment,
@@ -453,21 +453,21 @@ OpenAI-compatible APIs):
 - A remote API is ready once it lists the model, so readiness never spends the
   seller's credit.
 - Turn reasoning off on the server, for example with a non-thinking chat
-  template. For the catalog's Qwen3 hybrid models on a loopback server the
-  seller also sends `chat_template_kwargs: { enable_thinking: false }`, which
-  vLLM, SGLang and llama.cpp honor, and `reasoning: { effort: "none" }`, which
-  Ollama's `/v1` honors. LM Studio honors neither, so turn thinking off on the
-  server there. An answer whose whole budget went to hidden reasoning is refused
-  as invalid.
+  template. For the catalog's Qwen3 hybrid models and Qwen3.6 on a loopback
+  server the seller also sends
+  `chat_template_kwargs: { enable_thinking: false }`, which vLLM, SGLang and
+  llama.cpp honor, and `reasoning: { effort: "none" }`, which Ollama's `/v1`
+  honors. LM Studio honors neither, so turn thinking off on the server there. An
+  answer whose whole budget went to hidden reasoning is refused as invalid.
 - A hosted model that thinks by default can be told to stop with
   `thinking = "enable_thinking"` on its `openai` engine. For `off` the seller
   then adds `enable_thinking: false` at the top level of each request; a
   non-`off` level adds `enable_thinking: true` and a `thinking_budget` of 1024
   (`low`), 2048 (`medium`) or 3072 (`high`) tokens. On a loopback server, the
-  existing switch for recounted Qwen3 models is still sent. Alibaba Model
-  Studio's compatible mode documents `enable_thinking` for its hybrid models; a
-  thinking-only model cannot turn thinking off. Set the switch only for a
-  provider that accepts these fields; a strict provider could refuse the
+  existing switch for recounted Qwen3 and Qwen3.6 models is still sent. Alibaba
+  Model Studio's compatible mode documents `enable_thinking` for its hybrid
+  models; a thinking-only model cannot turn thinking off. Set the switch only
+  for a provider that accepts these fields; a strict provider could refuse the
   request. A config that still sets `disable_thinking` is refused and names
   `thinking` and `reasoning` as its replacement.
 - OpenAI's own API (`api.openai.com` and its regional hosts) gets
@@ -501,9 +501,10 @@ split; the proposed exact-fee migration is in
 [ADR 0009](adr/0009-exact-protocol-fee.md). Startup accepts a paid offer only
 when:
 
-- Its engine meters it: recounted with the model's pinned public tokenizer (only
-  the catalog's Qwen3 hybrid models have one), or the provider's declared usage,
-  which the buyer accepts only within the request's byte bounds.
+- Its engine meters it: recounted with the model's pinned public tokenizer (the
+  catalog's Qwen3 hybrid models and `qwen3.6-35b-a3b` have one), or the
+  provider's declared usage, which the buyer accepts only within the request's
+  byte bounds.
 - The seller role was set up with a payout and payment keys
   (`SELLER_PAYMENT_ROLE_MISSING` otherwise), and the payout is neither the fee
   payer nor the authorizer key (`SELLER_PAYMENT_DESCRIPTION_INVALID`).
@@ -715,7 +716,7 @@ check (`OK`, `WARN` or `FAIL`) with a static code and a hint:
 | `role`        | The seller `role.json` exists and is valid (`ROLE_MISSING` prints the exact `gyblos setup` command)                                                                                                                                                                                                                                                                |
 | `keys`        | The owner and node key files are regular, non-symlinked files owned by you with mode 0600. Metadata only, so a corrupt key is found only at startup                                                                                                                                                                                                                |
 | `sequence`    | The seller directory is mode 0700 and its public-sequence file is valid for this node. A sequence lock that the seller will not replace fails, because it blocks every publication; inspect it, never delete it blindly                                                                                                                                            |
-| `tokenizer`   | The pinned tokenizer files are present and match their hashes (`TOKENIZER_UNAVAILABLE` hints `node:tokenizer`); `NOT_NEEDED` when every offer's usage is declared by its provider                                                                                                                                                                                  |
+| `tokenizer`   | Every recounted offer's pinned tokenizer files are present and match their hashes (`TOKENIZER_UNAVAILABLE` hints `node:tokenizer`, or the command with `--model` for another profile); `NOT_NEEDED` when every offer's usage is declared by its provider                                                                                                           |
 | `engine[N]`   | One line per `[[offers]]` entry N, counted from 1: the engine answers at its URL with its model, without generating. Fails only when no offer's engine answers; otherwise warns (`ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`). A remote API is called only with `--online`, because the call carries its API key; without it the line warns `REMOTE_ENGINE_NOT_CHECKED` |
 | `capacity[N]` | Only with `max_concurrent_requests` above 1 and a loopback `openai` engine that reports its own limit: llama.cpp (`total_slots` in `/props`) or SGLang (`max_running_requests` in `/server_info`). `ENGINE_LIMIT_LOWER` warns when that limit is lower. vLLM and Ollama report none, so there is no line for them                                                  |
 | `relays`      | Relay URLs and token as the endpoint would build them; the token is never printed                                                                                                                                                                                                                                                                                  |

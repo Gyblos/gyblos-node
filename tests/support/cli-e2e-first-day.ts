@@ -23,11 +23,13 @@ import { cliE2eUntil } from './cli-e2e-wait';
 
 const HOME = '.gyblos';
 
-export async function cliE2eFirstDay() {
+export async function cliE2eFirstDay(
+  extra: Readonly<Record<string, string>> = {},
+) {
   const registry = identityRegistry(solanaChain(SOLANA_NETWORKS.MAINNET));
   const registration = await cliE2eRegistrationChain(registry);
   const reader = createIdentityResolutionRpc(registration.indexUrl);
-  const host = await cliE2eHost({}, undefined, {
+  const host = await cliE2eHost(extra, undefined, {
     registeredMayPublish: true,
     registrations: createMemoryRegistrationStore(),
     profiles: createMemorySellerProfileStore(),
@@ -70,6 +72,7 @@ export async function cliE2eFirstDay() {
     GYBLOS_IROH_BIND: `${LOCALHOST}:0`,
     [CLI_E2E_ENV.addresses]: addresses,
     ...host.child,
+    ...extra,
   });
   const env = {
     HOME: account.root,

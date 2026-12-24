@@ -9,6 +9,7 @@ export const PROTOCOL_ERROR_CODES = {
   CHANNEL_NOT_DISTRIBUTED: 'CHANNEL_NOT_DISTRIBUTED',
   INSUFFICIENT_EXACT_USDC: 'INSUFFICIENT_EXACT_USDC',
   INSUFFICIENT_INFERENCE_ESCROW: 'INSUFFICIENT_INFERENCE_ESCROW',
+  INVALID_TOKENIZER_PROFILE: 'INVALID_TOKENIZER_PROFILE',
   MISSING_EVIDENCE: 'MISSING_EVIDENCE',
   MISSING_TRANSACTIONS: 'MISSING_TRANSACTIONS',
   NEEDS_CIRCLE_USDC: 'NEEDS_CIRCLE_USDC',
@@ -141,6 +142,20 @@ export const MODEL_IDS = {
 } as const;
 
 export type CatalogModelId = (typeof MODEL_IDS)[keyof typeof MODEL_IDS];
+
+export const TOKENIZER_PROFILES = {
+  QWEN3: 'qwen3-v1',
+  QWEN3_6_TEXT: 'qwen36-text-v1',
+} as const;
+export type TokenizerProfile =
+  (typeof TOKENIZER_PROFILES)[keyof typeof TOKENIZER_PROFILES];
+
+export const TOKENIZER_ARTIFACT_LAYOUTS = {
+  LEGACY_SHARED: 'legacy-shared',
+  PROFILE: 'profile',
+} as const;
+export type TokenizerArtifactLayout =
+  (typeof TOKENIZER_ARTIFACT_LAYOUTS)[keyof typeof TOKENIZER_ARTIFACT_LAYOUTS];
 
 // Control contracts are additive; HTTP v2 is reserved, never registered by this package.
 export const CONTROL_ALPN = 'gyblos/control/1';

@@ -7,12 +7,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { homeLayout } from '@gyblos/config';
+import { MODEL_IDS } from '@gyblos/protocol/constants';
+import { pinnedTokenizer } from '@gyblos/protocol/models';
 
 const PRODUCT_ENTRIES = {
   buyer: '@gyblos/node-app/buyer-setup',
   desktop: '@gyblos/node/artifacts',
   node: '@gyblos/node-app/tokenizer',
 } as const;
+
+const QWEN3_PIN = pinnedTokenizer(MODEL_IDS.QWEN3_0_6B);
+if (!QWEN3_PIN) throw new Error('Qwen3 tokenizer pin missing.');
+const DOWNLOAD_PREFIX = `https://huggingface.co/${QWEN3_PIN.repository}/resolve/${QWEN3_PIN.revision}/`;
 
 // The child runs with a minimal environment, so the default home applies.
 export function artifactLayout() {
@@ -75,7 +81,7 @@ export async function preparation(
     globalThis.fetch=async url=>{
       downloads++;
       if(${lab} && String(url).endsWith('/api/version')) return new Response('{}');
-      if(!String(url).startsWith('https://huggingface.co/synthetic/model/resolve/pinned/'))throw new Error('Unexpected download');
+      if(!String(url).startsWith(${JSON.stringify(DOWNLOAD_PREFIX)}))throw new Error('Unexpected download');
       if(failure==='oversize') {
         let sent=0;
         return new Response(new ReadableStream({

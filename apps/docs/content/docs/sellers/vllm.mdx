@@ -116,10 +116,10 @@ engine = { kind = "openai", url = "http://127.0.0.1:8000/v1", upstream_model = "
 
 Save with Ctrl+O and Enter, and leave with Ctrl+X.
 
-Only for a catalog Qwen3 model, this command downloads the public tokenizer that counts its tokens:
+For a catalog model with a pinned tokenizer, this command downloads the public artifacts that count its tokens. The example names Qwen3.6; the shared Qwen3 profile can use `gyblos tokenizer` without `--model`:
 
 ```sh
-gyblos tokenizer
+gyblos tokenizer --model qwen3.6-35b-a3b
 ```
 
 ### Check the file [#validate]
@@ -364,6 +364,12 @@ This command signs the buyer in with GitHub:
 gyblos buyer login
 ```
 
+For a catalog model with a pinned tokenizer, this command prepares the same public artifacts in the buyer's home so the buyer can recount a paid answer. For the shared Qwen3 profile, `gyblos tokenizer` without `--model` is enough:
+
+```sh
+gyblos tokenizer --model qwen3.6-35b-a3b
+```
+
 This command opens a chat with your seller only; replace `NODE_ID` with your `nodeId`:
 
 ```sh
@@ -500,7 +506,7 @@ To start again later, run `gyblos seller service install`. Your registration is 
 | `SELLER_OFFER_ENGINE_UNSUPPORTED`      | You probably wrote `localhost`. Write `127.0.0.1`                                                                                                                                                                                              |
 | `REASONING_NEEDS_THINKING`             | This model can't turn thinking off, so you can't sell it yet                                                                                                                                                                                   |
 | `ROLE_MISSING`                         | The keys don't exist yet. Do [step 4](#keys)                                                                                                                                                                                                   |
-| `TOKENIZER_UNAVAILABLE`                | A catalog Qwen3 model needs its tokenizer. Run `gyblos tokenizer`                                                                                                                                                                              |
+| `TOKENIZER_UNAVAILABLE`                | A catalog model with a pinned tokenizer needs its artifacts. Run `gyblos tokenizer --model <model>` for the offer's model; `gyblos tokenizer` suffices for the shared Qwen3 profile                                                            |
 | `SELLER_OFFER_API_KEY_MISSING`         | The vLLM key isn't loaded. Check `seller.env`, and [load it](#api-key) before you run `gyblos doctor`                                                                                                                                          |
 | `ENGINE_UNAVAILABLE`                   | With `WAITING`, vLLM is probably still loading: wait. If it already answers, the address or the model name is wrong. Repeat the command in [step 1](#requirements) and compare the port and the `id`, then run `gyblos seller service restart` |
 | `ENGINE_INVALID_RESPONSE`              | vLLM's answer can't be used, often because it holds only hidden thinking, and `gyblos doctor` can still say `READY`. Check [Turn thinking off](#thinking), then run `gyblos seller service restart`                                            |

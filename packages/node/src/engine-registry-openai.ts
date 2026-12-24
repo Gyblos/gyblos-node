@@ -89,7 +89,7 @@ export const OPENAI_ENGINE_FACTORY: EngineFactory = {
       metering: recounted
         ? {
             mode: CONTROL_METERING_MODES.RECOUNTED,
-            tokenizer: () => modelTokenizer(environment),
+            tokenizer: () => modelTokenizer(environment, offer.model.id),
           }
         : { mode: CONTROL_METERING_MODES.DECLARED },
       ...(isLocalEngineUrl(url)

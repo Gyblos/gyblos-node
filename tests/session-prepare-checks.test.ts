@@ -33,6 +33,7 @@ import {
   P2P_ROLES,
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
+import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
 import {
   PaymentSessionError,
   SESSION_CODES,
@@ -61,19 +62,29 @@ const PAID_ROLE = { mint: MAINNET_USDC } as unknown as Terms['role'];
 async function preparing(
   t: { after(run: () => Promise<void>): void },
   check: () => Promise<unknown> = async () => false,
-  loadMeter: () => Promise<undefined> = async () => undefined,
+  patchOrLoadMeter:
+    Partial<InferenceOfferV2> | ((model?: string) => Promise<undefined>) = {},
 ) {
+  const patch = typeof patchOrLoadMeter === 'function' ? {} : patchOrLoadMeter;
+  const loadMeter: (model?: string) => Promise<undefined> =
+    typeof patchOrLoadMeter === 'function'
+      ? patchOrLoadMeter
+      : async () => undefined;
   const f = await batchConversation();
   t.after(f.close);
-  const signed = await f.quote(1);
+  const signed = await f.quote(1, patch);
   const quote = {
     ...signed,
     offer: { ...signed.offer, network: MAINNET, mint: MAINNET_USDC },
   };
   const calls: string[] = [];
+  const models: Array<string | undefined> = [];
   const state: SessionState = { selections: new Map(), sending: new Map() };
   const manager: Parameters<typeof prepareWinner>[0] = {
-    preparePaidChat: loadMeter,
+    preparePaidChat: async (model) => {
+      models.push(model);
+      return loadMeter(model);
+    },
     checkChannel: async () => {
       calls.push('check');
       return check();
@@ -99,13 +110,14 @@ async function preparing(
       checkSession,
       guard,
     );
-  return { quote, winner, calls, state, run };
+  return { quote, winner, calls, models, state, run };
 }
 
 void test('a preparation passes the same channel check as a question before it deposits', async (t) => {
-  const { calls, run } = await preparing(t);
+  const { quote, calls, models, run } = await preparing(t);
   assert.equal(await run(), true);
   assert.deepEqual(calls, ['check', 'prepare']);
+  assert.deepEqual(models, [quote.offer.selection.modelId]);
 });
 
 void test('a channel check refusal stops the preparation before any deposit', async (t) => {

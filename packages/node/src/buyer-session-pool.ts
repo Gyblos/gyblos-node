@@ -10,6 +10,7 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import {
   channelTurnAuthority,
+  meterForModel,
   prepareOpening,
   unsentQuestion,
   verifyUnsentPoolQuote,
@@ -66,7 +67,8 @@ async function execute<Remote extends BatchDestination>(
   onDelta?: (text: string) => Promise<void>,
 ) {
   const extended = requiresAgentLimits(
-    recountSessionInput(quote, input, state.options.meter).input,
+    recountSessionInput(quote, input, meterForModel(state.options, quote.offer))
+      .input,
   );
   await state.options.verify(quote, signal);
   await checkPoolInterrupted(

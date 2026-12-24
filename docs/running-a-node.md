@@ -51,7 +51,7 @@ seller side by side without sharing keys or journals:
 | --------------------------------- | ------------------------------------------------------------------------------------------- |
 | `<home>/buyer/`                   | Buyer keys, role, `config.toml`, `api-token`, payment journals, locks, receipts, logs.      |
 | `<home>/seller/`                  | Seller keys, role, status, engine readiness, public sequence, registration, receipts, logs. |
-| `<home>/artifacts/tokenizer/`     | The pinned public tokenizer (safe to download again).                                       |
+| `<home>/artifacts/tokenizer/`     | Pinned public tokenizers by metering profile (safe to download again).                      |
 | `<home>/artifacts/ollama-models/` | Lab-only cache of the pinned model for the lab's own Ollama.                                |
 
 Lab state lives in a separate `GYBLOS_LAB_HOME` (default `.local/lab`); see
@@ -1474,7 +1474,9 @@ set up with mainnet USDC (the `buyer:init` default), devnet otherwise
   anything is sent.
 
 In the CLI endpoint, models the buyer can recount use recounted quotes and need
-the pinned public tokenizer (`pnpm buyer:setup`). Other models can use
+their pinned public tokenizer. `pnpm buyer:setup` prepares the shared Qwen3
+profile; prepare another pinned profile before first use, for example with
+`gyblos tokenizer --model qwen3.6-35b-a3b`. Other models can use
 provider-declared usage without the tokenizer (see
 [Payment sessions](payment-sessions.md#prerequisites)).
 
@@ -1518,10 +1520,10 @@ With an OpenAI SDK, set `baseURL` (`base_url` in Python) to
 
 Startup reasons beyond the free ones: `BUYER_PAYMENT_NETWORK_MISMATCH` (RPC,
 network or asset not the role's network and mint),
-`BUYER_PAID_MODEL_UNSUPPORTED` (a recounted quote for a model outside the Qwen3
-family, or a declared quote for one; declared quotes buy any other model),
-`BUYER_PAID_MODELS_UNSUPPORTED` (the explicit paid entry `startPaidBuyer` serves
-only `request.selection`; the automatic buyer serves the `models` list),
+`BUYER_PAID_MODEL_UNSUPPORTED` (a mismatch between the quote's metering mode and
+whether the model has a pinned tokenizer; declared quotes buy any model without
+one), `BUYER_PAID_MODELS_UNSUPPORTED` (the explicit paid entry `startPaidBuyer`
+serves only `request.selection`; the automatic buyer serves the `models` list),
 `BUYER_WALLET_KEY_INVALID`, `BUYER_TOKENIZER_UNAVAILABLE`,
 `BUYER_PAYMENT_JOURNAL_UNAVAILABLE` (another buyer is running with this home, or
 the lock an earlier one left there cannot be taken; the message says which) and
@@ -1699,8 +1701,8 @@ channel authorizes payment.
 Every quote carries the offer's metering mode:
 
 - **Recounted**: the model's public tokenizer is pinned (the catalog's Qwen3
-  hybrid models). The seller counts the prompt and output with it, as the buyer
-  can.
+  hybrid models and `qwen3.6-35b-a3b`). The seller counts the prompt and output
+  with it, as the buyer can.
 - **Declared**: any other model, served through the `openai` or `anthropic`
   engine. The usage is the provider's, which the buyer cannot check. The seller
   therefore:

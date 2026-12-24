@@ -181,7 +181,10 @@ export async function prepareWinner(
     paid &&
     winner.quote.offer.meteringMode === CONTROL_METERING_MODES.RECOUNTED
   )
-    await bounded(manager.preparePaidChat(), signal);
+    await bounded(
+      manager.preparePaidChat(winner.quote.offer.selection.modelId),
+      signal,
+    );
   await manager.checkChannel(winner.quote, signal, undefined, false, false);
   if (checkSession && !(await checkSession()))
     throw new FreeBuyerError(FREE_BUYER_CODES.CANCELLED);

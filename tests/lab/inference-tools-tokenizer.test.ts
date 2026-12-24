@@ -30,6 +30,8 @@ void test(
     const home = await realpath(artifactHome);
     assert.match(home, /^\/(private\/)?tmp\/gyb-paid-chat-tokenizer-[^/]+$/);
     const meter = await modelTokenizer({ GYBLOS_HOME: home });
+    const output = meter.output;
+    assert.ok(output);
     const input: InferenceBuildInput = {
       messages: [{ role: 'user', content: 'Synthetic request.' }],
       maxTokens: 100,
@@ -47,7 +49,7 @@ void test(
     );
     const usage = {
       inputTokens: meter.chat(input.messages, input.tools),
-      outputTokens: meter.output('', calls),
+      outputTokens: output('', calls),
     };
     assert.ok(usage.outputTokens > 0);
     assert.equal(

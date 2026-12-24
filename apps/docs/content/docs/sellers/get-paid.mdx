@@ -19,7 +19,10 @@ Reusable channels support conversations with tools.
 
 - A registered seller ([Register and publish](/en/sellers/register-publish)).
 - An offer for any model your engine serves. For the catalog's Qwen3 models (`qwen3-0.6b`, `1.7b`, `4b`,
-  `8b`, `14b`, `32b`, `30b-a3b`, `235b-a22b`), which share one public tokenizer, the buyer recounts the tokens. For any other model you are paid the usage your provider reports. Gyblos bounds that usage by the text's size:
+  `8b`, `14b`, `32b`, `30b-a3b`, `235b-a22b`), which share one public tokenizer, and for
+  `qwen3.6-35b-a3b`, which has its own pinned tokenizer, the buyer recounts the tokens. The Qwen3.6 recount
+  is text-only in this release, so a request that offers callable tools or carries tool turns is refused. For any other model you
+  are paid the usage your provider reports. Gyblos bounds that usage by the text's size:
   the input is at most the UTF-8 bytes of the conversation and tools plus 64 tokens per message, and the output is
   at most the answer's UTF-8 bytes plus 64 tokens per answer and per tool call, and also at most the request's
   maximum. Gyblos's seller code keeps the counts it sends within these bounds, so a larger count from your provider
@@ -111,7 +114,7 @@ them, or buyers go to another seller.
 
 When your model is one of the catalog's Qwen3 models, recounted with its public tokenizer, and the request
 cannot call tools, your seller sends a long answer in parts, and the buyer pays for each part before it gets the
-next one. A long request that cannot call tools and is not paid in parts is refused. Text with no spaces between
+next one. On those Qwen3 models, a long request that cannot call tools and is not paid in parts is refused. Text with no spaces between
 words comes in the last part. The buyer pays for the last part before your seller sends it only when its claimed
 increase over already certified output is within the protocol bound; a larger uncertified ending fails before
 payment. Within that bound, the buyer pays at the count your seller states and then checks that count.
@@ -120,7 +123,10 @@ A request that offers callable tools does not use those parts: your seller gener
 approval, and the buyer signs only after verifying the complete result. Your seller does not start that buyer's
 next request on the channel while the answer waits for approval. If one ends without payment, that time counts
 toward the per-buyer budget below. Tool choice `none` can still use payment in parts. A model whose
-usage its provider reports, such as a hosted API, answers in one piece and is billed at the end.
+usage its provider reports, such as a hosted API, answers in one piece and is billed at the end. Qwen3.6
+has no certified output boundaries yet, so its recounted answers also use that whole-response path. Its pinned
+recount is new in this release, so mixed-version buyer and seller software rejects a paid Qwen3.6 request instead
+of changing metering modes; update both sides together.
 
 Paying the last part first changed the protocol, and this version and earlier ones can't pay each other in parts.
 Update your seller before buyers update their apps.

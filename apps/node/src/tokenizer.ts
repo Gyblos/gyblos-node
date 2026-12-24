@@ -1,11 +1,13 @@
 // Prepares the pinned public recount tokenizer for either role; never starts an engine or reads role keys.
+import { parseArgs } from 'node:util';
+
 import { prepareModelTokenizer } from '@gyblos/node/artifacts';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
 
 import { CLI_FAILURE_CODES } from './cli-constants';
 import { jsonFailure, jsonSuccess } from './cli-json';
-import { CLI_JSON_FLAG, EXIT } from './constants';
+import { EXIT } from './constants';
 
 const DOWNLOAD_FAILED =
   'the pinned tokenizer could not be downloaded; check the connection and run it again';
@@ -16,15 +18,38 @@ const downloadFailure = (error: unknown) =>
     ? error.code
     : undefined;
 
+function parseTokenizerArgs(args: readonly string[]) {
+  try {
+    return parseArgs({
+      args: [...args],
+      options: {
+        json: { type: 'boolean' },
+        model: { type: 'string' },
+      },
+      allowPositionals: false,
+    }).values;
+  } catch {
+    return undefined;
+  }
+}
+
+export function validTokenizerArgs(args: readonly string[]) {
+  return parseTokenizerArgs(args) !== undefined;
+}
+
 export async function main(
   args: readonly string[] = [],
-  prepare: () => Promise<unknown> = prepareModelTokenizer,
+  prepare: (modelId?: string) => Promise<unknown> = (modelId) =>
+    prepareModelTokenizer(process.env, modelId),
   stdout: (text: string) => void = (text) => process.stdout.write(text),
   stderr: (text: string) => void = (text) => process.stderr.write(text),
 ) {
-  const json = args.includes(CLI_JSON_FLAG);
+  const values = parseTokenizerArgs(args);
+  if (!values)
+    throw new Error('Usage: gyblos tokenizer [--model <id>] [--json]');
+  const json = values.json === true;
   try {
-    await prepare();
+    await prepare(values.model);
   } catch (error) {
     const code = downloadFailure(error);
     if (json)

@@ -324,19 +324,25 @@ finalization. The seller composes it at startup when paid selling is configured
 (`packages/node/src/seller.ts`); the buyer package activates its session manager
 from explicit buyer policy (`packages/buyer/src/session-startup.ts`).
 
-| Concern                        | Owner                                                                  |
-| ------------------------------ | ---------------------------------------------------------------------- |
-| Payment port                   | `@gyblos/protocol/payment-session`                                     |
-| Channel wire, parsing, digests | `@gyblos/protocol` batch channel and session blocks                    |
-| Iroh I/O and admission         | `transport-iroh` batch client and server                               |
-| Financial session              | `@gyblos/payments-upto/batch-session`                                  |
-| Composition and recounting     | `@gyblos/node/batch-session`, `batch-buyer`, `batch-seller`            |
-| Execution and conversation     | `packages/inference` (engine, metering and observation ports injected) |
+| Concern                         | Owner                                                                   |
+| ------------------------------- | ----------------------------------------------------------------------- |
+| Payment port                    | `@gyblos/protocol/payment-session`                                      |
+| Channel wire, parsing, digests  | `@gyblos/protocol` batch channel and session blocks                     |
+| Iroh I/O and admission          | `transport-iroh` batch client and server                                |
+| Financial session               | `@gyblos/payments-upto/batch-session`                                   |
+| Metering policy                 | `@gyblos/core/session-input`                                            |
+| Metering port and model pins    | `@gyblos/protocol/engine`, `models`                                     |
+| Tokenizer preparation and cache | `@gyblos/buyer/session-meters`, with node artifacts and engine adapters |
+| Composition and recounting      | `@gyblos/node/batch-session`, `batch-buyer`, `batch-seller`             |
+| Execution and conversation      | `packages/inference` (engine, metering and observation ports injected)  |
 
 Trusted hosts keep identity, signed quote and input verification, transport
-authentication and the unresolved-payment barrier. The buyer independently
-recounts tool-aware results before approving accumulated usage. Lifecycle,
-private persistence, defaults and failure exposure are in
+authentication and the unresolved-payment barrier. Core owns pure metering
+policy, protocol owns catalog pins and the synchronous meter port, and buyer
+owns async tokenizer preparation and its per-profile cache; node and apps
+compose those contracts instead of implementing a second policy. The buyer
+independently recounts tool-aware results before approving accumulated usage.
+Lifecycle, private persistence, defaults and failure exposure are in
 [payment-sessions.md](payment-sessions.md).
 
 ## Receipts and identity
@@ -401,7 +407,8 @@ $GYBLOS_HOME (default .local/gyblos from a checkout, ~/.gyblos for the packaged
   seller/    role.json, node.key, owner key (a paid seller also has payment
              keys), payments/ (channel journal and lock), status, receipts/, public
              sequence
-  artifacts/ tokenizer/ (public, hash-pinned, shared), ollama-models/ (lab cache)
+  artifacts/ tokenizer/ (public, hash-pinned; Qwen3 legacy root and profile
+             subdirectories), ollama-models/ (lab cache)
 $GYBLOS_LAB_HOME (default .local/lab)
   identity/ and temporary lab data
 ```

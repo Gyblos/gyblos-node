@@ -166,6 +166,7 @@ void test('a restored checkpointing channel keeps checkpoints when its first new
   await f.buyer.execute(await f.offers.quote(1), f.offers.input);
   await f.buyer.disconnect();
   await f.buyer.settled();
+  const openingQuote = await f.offers.quote(2, DECLARED);
   const restored = createBuyerBatchSession({
     ...f.wire,
     terms: f.f.terms,
@@ -175,14 +176,14 @@ void test('a restored checkpointing channel keeps checkpoints when its first new
     unresolved: async () => false,
     verify: async () => {},
     observe: f.f.sellerOptions.observe,
-    declared: true,
+    openingQuote,
   });
   t.after(async () => {
     await restored.disconnect();
     await restored.settled();
   });
   declaredSeller(4)(f.offers);
-  await restored.execute(await f.offers.quote(2, DECLARED), input(f.offers));
+  await restored.execute(openingQuote, input(f.offers));
   configureBlockEngine(f.offers);
   f.offers.live.meteringMode = CONTROL_METERING_MODES.RECOUNTED;
   const blocks = t.mock.method(f.f.buyer, 'beginBlocks');
@@ -258,9 +259,11 @@ for (const metering of [
     });
     t.after(() => buyer.close());
     const offer = fixture.offers[0]!;
+    const declared = metering === CONTROL_METERING_MODES.DECLARED;
+    const patch = declared ? DECLARED : { meteringMode: metering };
     await assert.rejects(
       buyer.execute(
-        await offer.quote(1, { meteringMode: metering }),
+        await offer.quote(1, patch),
         offer.input,
         AbortSignal.timeout(3000),
       ),

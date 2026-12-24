@@ -15,7 +15,6 @@ import {
   matchBatchTerms,
   parseBatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
-import { CONTROL_METERING_MODES } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -47,7 +46,11 @@ import type {
   BuyerBatchSessionOptions,
 } from './batch-buyer-types';
 import { reconcileUnanswered } from './batch-seller-proof';
-import { UnsentChannelRequestError } from './buyer-channel-prepare';
+import {
+  meterForModel,
+  quoteUsesWholeResponse,
+  UnsentChannelRequestError,
+} from './buyer-channel-prepare';
 import { UnsentSellerBusyError } from './buyer-paid-error';
 import { BUYER_CHANNEL_DIAGNOSTICS } from './constants';
 import { bounded } from './operation';
@@ -147,18 +150,18 @@ function createContext<Remote extends BatchDestination>(
   const terms = options.terms;
   if (options.endpoint.id().toString() !== terms.buyerNodeId)
     return batchFail(PAID_EXECUTION_CODES.PEER);
-  // A channel that already checkpoints keeps doing so whatever the first new quote is (a declared one
-  // runs whole-response per request); `declared` only picks the mode of a channel not opened yet.
+  const openingMeter = options.openingQuote
+    ? meterForModel(options, options.openingQuote.offer)
+    : options.meter;
+  const openingWhole = options.openingQuote
+    ? quoteUsesWholeResponse(options, options.openingQuote)
+    : false;
   const blockMode =
     isBlockBuyer(options.buyer) &&
     (options.buyer.usesBlocks() ||
-      (!options.declared &&
+      (!openingWhole &&
         !options.buyer.snapshot().channelId &&
-        typeof options.meter.stablePrefix === 'function'));
-  // One client per protocol. A channel that checkpoints keeps a second, whole-response client for the
-  // requests that cannot (a declared offer has no tokenizer to certify prefixes). The seller admits one
-  // data connection per buyer, so each client releases the other's idle connection before it is used.
-  // As between PREPARE and OPEN, a close the seller has not seen yet can refuse the next connection.
+        typeof openingMeter?.stablePrefix === 'function'));
   let whole: ChannelTransport<Remote> | undefined;
   const primary = channelTransport(options, blockMode, () =>
     whole?.client.release(),
@@ -333,7 +336,7 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
         context,
         (current) =>
           verifyPreparation(
-            quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED
+            quoteUsesWholeResponse(context.options, quote)
               ? context.wholeResponse()
               : context,
             quote,

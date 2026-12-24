@@ -19,9 +19,10 @@ Los canales reutilizables admiten conversaciones con herramientas.
 
 - Un vendedor registrado ([Registra y publica](/es/sellers/register-publish)).
 - Una oferta para cualquier modelo que sirva tu motor. Para los modelos Qwen3 del catálogo (`qwen3-0.6b`, `1.7b`,
-  `4b`, `8b`, `14b`, `32b`, `30b-a3b`, `235b-a22b`), que comparten un tokenizador público, el comprador recuenta los
-  tokens. Para cualquier otro modelo se te paga el uso que informa tu
-  proveedor. Gyblos acota ese uso por el tamaño del texto: la entrada es como mucho los bytes UTF-8 de la
+  `4b`, `8b`, `14b`, `32b`, `30b-a3b`, `235b-a22b`), que comparten un tokenizador público, y para
+  `qwen3.6-35b-a3b`, que tiene su propio tokenizador fijado, el comprador recuenta los tokens. El recuento de
+  Qwen3.6 es solo de texto en esta versión, así que una solicitud que ofrece herramientas ejecutables o trae turnos de herramientas se
+  rechaza. Para cualquier otro modelo se te paga el uso que informa tu proveedor. Gyblos acota ese uso por el tamaño del texto: la entrada es como mucho los bytes UTF-8 de la
   conversación y las herramientas más 64 tokens por mensaje, y la salida es como mucho los bytes UTF-8 de la
   respuesta más 64 tokens por respuesta y por llamada a herramienta, y también como mucho el máximo de la
   solicitud. El código del vendedor de Gyblos mantiene sus conteos dentro de esos límites, así que un conteo mayor
@@ -116,8 +117,8 @@ actualiza tu vendedor antes de que los compradores las envíen, o se irán a otr
 
 Cuando tu modelo es uno de los modelos Qwen3 del catálogo, que se recuentan con su tokenizador público, y la
 solicitud no puede llamar herramientas, tu vendedor envía una respuesta larga por partes, y el comprador paga
-cada parte antes de recibir la siguiente. Se rechaza una solicitud larga que no puede llamar herramientas y no
-se pague por partes. El texto sin espacios entre palabras llega en la última parte. El comprador paga la última
+cada parte antes de recibir la siguiente. En esos modelos Qwen3, se rechaza una solicitud larga que no puede
+llamar herramientas y no se paga por partes. El texto sin espacios entre palabras llega en la última parte. El comprador paga la última
 parte antes de que tu vendedor la envíe solo cuando el aumento declarado sobre la salida ya certificada está
 dentro del límite del protocolo; un final no certificado mayor falla antes del pago. Dentro de ese límite, el
 comprador paga según el conteo que declara tu vendedor y después revisa ese conteo.
@@ -127,7 +128,10 @@ cualquier aprobación, y el comprador firma solo después de verificar el result
 la siguiente solicitud de ese comprador en el canal mientras la respuesta espera aprobación. Si una solicitud
 de este tipo termina sin pago, ese tiempo cuenta en el límite por comprador descrito abajo. Tool choice
 `none` todavía puede usar pago por partes. Un modelo cuyo uso informa su proveedor, como una API alojada,
-responde de una sola vez y se cobra al final.
+responde de una sola vez y se cobra al final. Qwen3.6 todavía no tiene límites de salida certificados, así
+que sus respuestas recontadas también usan ese camino de respuesta completa. Su recuento fijado es nuevo en esta
+versión, así que un comprador y un vendedor con versiones distintas rechazan una solicitud pagada de Qwen3.6 en
+lugar de cambiar el modo de medición; actualiza ambos lados a la vez.
 
 Pagar primero la última parte cambió el protocolo, y esta versión y las anteriores no pueden pagarse por partes
 entre sí. Actualiza tu vendedor antes de que los compradores actualicen sus apps.

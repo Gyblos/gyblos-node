@@ -3,10 +3,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
-import {
-  createSessionPreflight,
-  prepareChosenMeter,
-} from '@gyblos/buyer/session-requirements';
+import { prepareChosenMeter } from '@gyblos/buyer/session-meters';
+import { createSessionPreflight } from '@gyblos/buyer/session-requirements';
 import { sessionTerms } from '@gyblos/node/session-policy';
 import { verifyBatchQuote } from '@gyblos/protocol/batch-channel';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';

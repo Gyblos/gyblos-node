@@ -27,7 +27,7 @@ Todo comando acepta `--help` o `-h`: imprime el uso de ese comando y sale con 0.
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gyblos seller start`                       | Ninguna                                                                                            | Corre hasta que lo detienes                                                                                                                              |
 | `gyblos setup`                              | `--role buyer\|seller --mint MINT`                                                                 | 0 llaves listas; distinto de 0 si falla                                                                                                                  |
-| `gyblos tokenizer`                          | `--json`                                                                                           | 0 verificado; distinto de 0 si falla                                                                                                                     |
+| `gyblos tokenizer`                          | `--model ID`, `--json`                                                                             | 0 verificado; distinto de 0 si falla                                                                                                                     |
 | `gyblos --version`                          | Ninguna                                                                                            | 0                                                                                                                                                        |
 | `gyblos --help` / `gyblos -h`               | Ninguna                                                                                            | 0 imprime el uso en la salida estándar                                                                                                                   |
 | `gyblos config validate`                    | `--config PATH`, `--json`                                                                          | 0 válido; 1 inválido o error de uso                                                                                                                      |
@@ -88,8 +88,10 @@ No acepta argumentos; los extra se rechazan con un error de uso.
 `gyblos setup --role seller --mint MINT` crea las llaves de dueño, de nodo y de pago del vendedor e
 imprime su rol público. Conserva las llaves que ya existen y añade las llaves de pago a un vendedor que no
 las tiene. No contacta ningún RPC ni fondea nada. `gyblos tokenizer` descarga y verifica el tokenizador
-público fijado e imprime `Pinned tokenizer verified.` El instalador ejecuta ambos por ti. `gyblos
-tokenizer` solo acepta `--json`; los argumentos extra se rechazan con un error de uso.
+público fijado de la familia Qwen3 del catálogo e imprime `Pinned tokenizer verified.` El instalador
+ejecuta ambos por ti. `gyblos tokenizer --model qwen3.6-35b-a3b` prepara en cambio los artefactos fijados
+de ese modelo. El comando solo acepta `--model` y `--json`; los argumentos extra se rechazan con un error
+de uso.
 
 ### --version [#version]
 

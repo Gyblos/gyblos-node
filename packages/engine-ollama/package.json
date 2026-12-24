@@ -9,6 +9,7 @@
     "./constants": "./src/constants.ts",
     "./engine": "./src/engine.ts",
     "./model": "./src/model.ts",
+    "./qwen36-template": "./src/qwen36-template.ts",
     "./tool-template": "./src/tool-template.ts",
     "./stream-counter": "./src/stream-counter.ts"
   },

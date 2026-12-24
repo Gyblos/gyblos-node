@@ -12,6 +12,9 @@ dist/
 coverage/
 tests/fixtures/tokenizer_config.json
 tests/fixtures/Qwen-LICENSE
+tests/fixtures/qwen36-tokenizer-config.json
+tests/fixtures/qwen36-chat-template.jinja
+tests/fixtures/Qwen36-LICENSE
 apps/docs/.next/
 apps/docs/out/
 apps/docs/.source/

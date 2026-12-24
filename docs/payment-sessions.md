@@ -819,11 +819,12 @@ sellers before buyers when rolling out these higher bounds
   the input, so a long whole-response PREPARE is admitted and the distinction is
   enforced at EXECUTE. A long request that offers callable tools uses the
   whole-response protocol; tool choice `none` can still use blocks. A long
-  request for a model without certified boundaries (declared usage) also runs
-  whole. A channel opened without blocks, for example by a declared first
-  request, can't carry a long request that needs them: that seller refuses it
-  and the buyer tries another. This lasts until a request within the former
-  bounds opens that seller's next channel.
+  request for a model without certified boundaries (declared usage, or a
+  recounted profile such as Qwen3.6 without them) also runs whole. A channel
+  opened without blocks, for example by a declared first request, can't carry a
+  long request that needs them: that seller refuses it and the buyer tries
+  another. This lasts until a request within the former bounds opens that
+  seller's next channel.
 - Financial signatures and channel recovery keep their original formats.
 - Every request has an absolute deadline that progress never extends: 180
   seconds within the former bounds; for a long request, 180 seconds plus 10 ms
@@ -959,15 +960,17 @@ uses whole-response execution even when its model can checkpoint text: the
 seller generates the answer, the buyer verifies the complete result, and only
 then does the buyer sign. For a recounted offer that verification recounts the
 result; for a declared offer it validates provider-reported usage against byte
-bounds. The request uses this path even when the answer is text only, because
-its shape is unknowable before generation. Because requests are sequential, the
-seller does not start another request on that channel while that approval is
-pending. Tool choice `none`, and tool-result history without currently offered
-tools, still use block checkpoints. Long requests that offer callable tools use
-the same whole-response path, under the deadlines and per-buyer unpaid budget
-above. Tool definitions and results count toward the input bound, and tool-call
-output counts toward tokens even when the text is empty. The API client runs the
-tools, never the node, the chat or the desktop app.
+bounds. A recounted profile that cannot render tool turns refuses tool input:
+Qwen3.6 is text-only in this release. For a profile that renders tools, the
+request uses this path even when the answer is text only, because its shape is
+unknowable before generation. Because requests are sequential, the seller does
+not start another request on that channel while that approval is pending. Tool
+choice `none`, and tool-result history without currently offered tools, still
+use block checkpoints. Long requests that offer callable tools use the same
+whole-response path, under the deadlines and per-buyer unpaid budget above. Tool
+definitions and results count toward the input bound, and tool-call output
+counts toward tokens even when the text is empty. The API client runs the tools,
+never the node, the chat or the desktop app.
 
 ## Buyer routing
 

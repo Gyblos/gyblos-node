@@ -21,7 +21,7 @@ import { batchFail } from '@gyblos/protocol/batch-channel';
 import { BUYER_KEY_CODES, buyerKeyFail } from '@gyblos/protocol/buyer-api-keys';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
-import type { ChatTokenizer } from '@gyblos/protocol/engine';
+import { pinnedTokenizer } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
@@ -62,13 +62,12 @@ import { pinnedConfirmation, retiredConfirmation } from './pinned-selection';
 import { channelRefusal, requotedChannel } from './requoted-channel';
 import { restoredSellerAddress } from './seller-address';
 import { keyCharges } from './session-key-proof';
+import { prepareChosenMeter, sessionMeter } from './session-meters';
 import {
   createSessionPreflight,
   pickMaximumAtomic,
-  prepareChosenMeter,
   questionBoundFor,
   sessionChains,
-  sessionMeter,
   type BuyerStartupOptions,
 } from './session-requirements';
 import * as retiring from './session-retirement';
@@ -94,7 +93,6 @@ export interface SessionState extends retiring.RetirementState, KeyReviewState {
   openingIntent?: AsyncLocalStorage<string | undefined>;
   selections: Map<string, SelectionEntry>;
   sending: Map<string, () => void>;
-  meter?: ChatTokenizer;
 }
 export function trustedQuote(
   context: Context,
@@ -118,26 +116,6 @@ export function trustedQuote(
     if (!(await admitsWinner(prepared, selected, Date.now())))
       return batchFail(PAID_EXECUTION_CODES.EXPIRED);
     signal.throwIfAborted();
-  };
-}
-function activeMeter(state: SessionState): ChatTokenizer {
-  const current = () => {
-    if (!state.meter) return sessionFail();
-    return state.meter;
-  };
-  return {
-    input: (text) => current().input(text),
-    chat: (messages, tools, choice) => current().chat(messages, tools, choice),
-    output: (text, calls) => {
-      const meter = current();
-      if (!meter.output) return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
-      return meter.output(text, calls);
-    },
-    count: (text) => current().count(text),
-    get stablePrefix() {
-      const meter = state.meter;
-      return meter?.stablePrefix?.bind(meter);
-    },
   };
 }
 function sessionReceipts(
@@ -317,6 +295,22 @@ function openingChecks(context: Context, state: SessionState) {
     retired: () => retiring.retiredSellers(state),
   });
 }
+function sessionPreparation(
+  prepared: Context['prepared'],
+  loadMeter: ReturnType<typeof sessionMeter>,
+) {
+  const modelId = () => prepared.config.request.selection.modelId;
+  return {
+    preparePaidChat: (model?: string) => {
+      const selected = model ?? modelId();
+      return pinnedTokenizer(selected)
+        ? loadMeter(selected).then(() => undefined)
+        : Promise.resolve();
+    },
+    prepareChoice: (signal: AbortSignal, model?: string) =>
+      prepareChosenMeter(loadMeter, signal, model ?? modelId()),
+  };
+}
 export function makeManager(
   context: Context,
   options: BuyerStartupOptions,
@@ -328,6 +322,11 @@ export function makeManager(
   const checkChannel = checkSelectedChannel(context, options, state, reconcile);
   const checks = channelChecksAt(context.role.rpcUrl, options.rpcFetch);
   const chains = sessionChains(options);
+  const loadMeter = sessionMeter(
+    prepared.config.request.maxAtomic,
+    options,
+    () => prepared.config.request.selection.modelId,
+  );
   const common: BuyerSession = {
     policy,
     diagnostics: context.diagnostics,
@@ -340,7 +339,7 @@ export function makeManager(
     inspect: async () => undefined,
     backend: async () => sessionFail(SESSION_CODES.UNAVAILABLE),
     destination: sessionDestination(context, state),
-    meter: activeMeter(state),
+    meterFor: loadMeter.meterFor,
     transport: sessionTransport(state, relayOnly),
     unresolved: async () => false,
     ...retiring.channels(state, checkChannel),
@@ -365,7 +364,6 @@ export function makeManager(
     context.diagnostics,
   );
   state.activeRequest = manager.ownsRequest;
-  const loadMeter = sessionMeter(prepared.config.request.maxAtomic, options);
   const check = createSessionPreflight(
     loadMeter,
     policy,
@@ -387,13 +385,7 @@ export function makeManager(
     ),
     previousSeller: () => previousSeller(Date.now),
     questionFor: questionBoundFor(loadMeter),
-    preparePaidChat: async () => void (state.meter = await loadMeter()),
-    prepareChoice: (signal: AbortSignal) =>
-      prepareChosenMeter(loadMeter, signal),
-    async preflight(...args: Parameters<typeof check>) {
-      // A declared quote loads no meter; keep the one a recounted quote loaded.
-      const meter = await check(...args);
-      if (meter) state.meter = meter;
-    },
+    ...sessionPreparation(prepared, loadMeter),
+    preflight: check,
   };
 }

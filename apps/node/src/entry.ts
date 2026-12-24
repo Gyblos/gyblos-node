@@ -3,7 +3,7 @@ import type { HomeRole } from '@gyblos/config/home';
 import { helpRequest, helpUsage, type HelpRequest } from './cli-help';
 import { jsonSuccess, stdoutOutput } from './cli-json';
 import { UPDATE } from './cli-update';
-import { CLI_JSON_FLAG, SELLER_STATUS, SELLER_UPDATE } from './constants';
+import { SELLER_STATUS, SELLER_UPDATE } from './constants';
 
 export const ENTRY_COMMANDS = {
   SELLER: 'seller',
@@ -96,9 +96,9 @@ export async function run(
     case ENTRY_COMMANDS.SETUP:
       return (await import('./setup')).main(rest);
     case ENTRY_COMMANDS.TOKENIZER: {
-      if (rest.some((word) => word !== CLI_JSON_FLAG) || rest.length > 1)
-        return usage(args);
-      const code = await (await import('./tokenizer')).main(rest);
+      const tokenizer = await import('./tokenizer');
+      if (!tokenizer.validTokenizerArgs(rest)) return usage(args);
+      const code = await tokenizer.main(rest);
       if (typeof code === 'number') process.exitCode = code;
       return;
     }

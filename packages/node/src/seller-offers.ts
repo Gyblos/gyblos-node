@@ -168,19 +168,22 @@ export async function liveSellerOffer(
     },
     { perOffer, slots },
   );
+  const meter = await offerMeter(prepared.metering);
   const live: LiveSellerOffer = {
     index: settings.engine.index,
     selection: prepared.selection,
     offer: settings.offer,
     model: warmed.model,
     capabilities: prepared.engine.capabilities(),
-    tools: prepared.engine.supportsTools?.() ?? false,
+    tools:
+      (prepared.engine.supportsTools?.() ?? false) &&
+      meter.supportsToolCalls === true,
     meteringMode: prepared.metering.mode,
     readiness: observation.readiness,
     readingTokensPerSecond: reading.tokensPerSecond,
     engine: observation.engine,
     reserve: observation.reserve,
-    meter: await offerMeter(prepared.metering),
+    meter,
     ...(prepared.metering.mode === CONTROL_METERING_MODES.DECLARED
       ? { estimate: createDeclaredEstimate() }
       : {}),

@@ -3,18 +3,17 @@ import { INFERENCE_REQUEST_LIMITS } from '@gyblos/config';
 import { chainForMint } from '@gyblos/config/chain';
 import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import type { SellerRequest } from '@gyblos/core/seller-selection';
-import { recountSessionInput } from '@gyblos/core/session-input';
-import { ensureModelTokenizer, modelTokenizer } from '@gyblos/node/artifacts';
+import {
+  matchesPinnedTokenizerMetering,
+  recountSessionInput,
+} from '@gyblos/core/session-input';
 import type { OpeningProgress } from '@gyblos/node/batch-buyer';
-import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerPayer } from '@gyblos/node/buyer-payer';
 import type { QuestionBound } from '@gyblos/node/buyer-routing';
-import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import {
   buyerExpiredWithdraw,
   buyerSessionPoolChain,
 } from '@gyblos/node/buyer-session-chain';
-import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
 import { bounded } from '@gyblos/node/operation';
 import type { RpcFetch } from '@gyblos/node/request-timing';
@@ -32,14 +31,12 @@ import {
 } from '@gyblos/protocol/batch-channel';
 import {
   CONTROL_METERING_MODES,
-  MODEL_IDS,
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 import type {
   SignedOfferV2,
   TokenPricesV2,
 } from '@gyblos/protocol/control-types';
-import type { ChatTokenizer, RecountTokenizer } from '@gyblos/protocol/engine';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -60,6 +57,7 @@ import type { PromoNotice } from './promo-notice';
 import type { ConfirmedListing } from './selection-config';
 import type { SellerFailureReporter } from './seller-failures';
 import { unsentSessionPreflight } from './session-errors';
+import type { MeterLoader, MeterStartupOptions } from './session-meters';
 
 export function checkPaidSellerRequest(
   request: SellerRequest,
@@ -80,12 +78,14 @@ export function checkPaidSellerRequest(
     refuse(FREE_BUYER_STARTUP.PAID_NETWORK);
   // Any model can be bought on declared usage, except one this buyer can recount: a recounted quote needs
   // the pinned tokenizer, and a recountable model is never bought on the seller's word.
-  if (quote) {
-    const recounted =
-      quote.offer.meteringMode === CONTROL_METERING_MODES.RECOUNTED;
-    const recountable = usesPinnedTokenizer(quote.offer.selection.modelId);
-    if (recounted !== recountable) refuse(FREE_BUYER_STARTUP.PAID_MODEL);
-  }
+  if (
+    quote &&
+    !matchesPinnedTokenizerMetering(
+      quote.offer.meteringMode,
+      quote.offer.selection.modelId,
+    )
+  )
+    refuse(FREE_BUYER_STARTUP.PAID_MODEL);
   if (quote)
     checkPaidSellerRequest(
       {
@@ -99,17 +99,9 @@ export function checkPaidSellerRequest(
     );
 }
 
-export async function tokenizer(): Promise<RecountTokenizer> {
-  try {
-    return await modelTokenizer();
-  } catch {
-    return refuse(FREE_BUYER_STARTUP.TOKENIZER);
-  }
-}
-
 export { endpointToken } from './startup-refusal';
 
-export interface BuyerStartupOptions {
+export interface BuyerStartupOptions extends MeterStartupOptions {
   recoveryOnly?: boolean;
   buyerAccessToken?: () => string | undefined;
   sessionAccess?: BuyerSessionAccess;
@@ -131,7 +123,6 @@ export interface BuyerStartupOptions {
   onOpeningProgress?: (progress: OpeningProgress) => void;
   onSellerBusy?: () => void;
   onSellerWait?: (queueId: string, busy: boolean) => void;
-  preparePaidTokenizer?: boolean;
   telemetry?: import('@gyblos/protocol/telemetry').TelemetrySink;
   pool?: (
     role: RoleConfig,
@@ -152,8 +143,6 @@ export interface BuyerStartupOptions {
   ) => Promise<Result>;
   noteSellerFailure?: SellerFailureReporter;
   onPromo?: (notice: PromoNotice) => void;
-  // Tests inject a tokenizer; the default loads the pinned one from the home.
-  meter?: () => Promise<RecountTokenizer>;
 }
 
 export type BuyerRuntimePorts = Pick<
@@ -182,49 +171,6 @@ export function sessionChains(options: BuyerStartupOptions) {
   };
 }
 
-function supportsChat(meter: RecountTokenizer): meter is ChatTokenizer {
-  return 'chat' in meter && typeof meter.chat === 'function';
-}
-
-// One verified meter per buyer process. A paid desktop policy starts preparation without delaying
-// the listener or unrelated free requests. The first paid preflight shares any download in progress.
-export function sessionMeter(maxAtomic: string, options: BuyerStartupOptions) {
-  const load =
-    options.meter ??
-    (options.preparePaidTokenizer ? ensureModelTokenizer : tokenizer);
-  let ready: Promise<ChatTokenizer> | undefined;
-  const get = () => {
-    ready ??= Promise.resolve()
-      .then(load)
-      .catch(() => {
-        // This boundary only loads a local metering prerequisite and precedes channel preparation.
-        throw new PaidBuyerError(PAID_BUYER_CODES.TOKENIZER);
-      })
-      .then((meter) => {
-        if (!supportsChat(meter))
-          return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
-        return meter;
-      })
-      .catch((error: unknown) => {
-        ready = undefined;
-        throw error;
-      });
-    return ready;
-  };
-  if (options.preparePaidTokenizer && maxAtomic !== '0')
-    void get().catch(() => {});
-  return get;
-}
-
-// A seller chosen in the desktop is known to be paid. Load before asking it for a short-lived quote.
-export async function prepareChosenMeter(
-  load: ReturnType<typeof sessionMeter>,
-  signal: AbortSignal,
-) {
-  signal.throwIfAborted();
-  await unsentSessionPreflight(load(), signal);
-}
-
 // A declared quote is checked by bytes, so its preflight never needs the meter; one that reaches it anyway
 // is refused rather than counted.
 const NO_METER = {
@@ -233,7 +179,7 @@ const NO_METER = {
 };
 
 export function createSessionPreflight(
-  load: ReturnType<typeof sessionMeter>,
+  load: MeterLoader,
   policy: BuyerSessionPolicy,
   peer: () => string,
   payer?: BuyerPayer,
@@ -242,12 +188,19 @@ export function createSessionPreflight(
     quote: SignedOfferV2,
     input: Parameters<typeof recountSessionInput>[1],
   ) => {
+    if (
+      !matchesPinnedTokenizerMetering(
+        quote.offer.meteringMode,
+        quote.offer.selection.modelId,
+      )
+    )
+      batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
     await payer?.();
     // Only a recounted quote needs the pinned tokenizer; a declared one is bounded by bytes.
     const meter =
       quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED
         ? undefined
-        : await load();
+        : await load(quote.offer.selection.modelId);
     recountSessionInput(quote, input, meter ?? NO_METER);
     const now = Date.now();
     await verifyBatchQuote(
@@ -256,7 +209,6 @@ export function createSessionPreflight(
       peer(),
       now,
     );
-    return meter;
   };
   return (
     quote: SignedOfferV2,
@@ -281,14 +233,14 @@ export async function checkDesktopPool(
   );
 }
 
-export function questionBoundFor(load: ReturnType<typeof sessionMeter>) {
+export function questionBoundFor(load: MeterLoader) {
   return (input: FreeExecutionBuildInput, modelId: string): QuestionBound => ({
     maxTokens: withBatchOutputLimit(input).maxTokens,
     inputTokens: async () => {
       if (!usesPinnedTokenizer(modelId))
         return DECLARED_METER.chat(input.messages, input.tools);
       const meter = await bounded(
-        load(),
+        load(modelId),
         AbortSignal.timeout(PAID_BUYER_HTTP_MS),
       ).catch(() => undefined);
       if (!meter) return sessionFail();

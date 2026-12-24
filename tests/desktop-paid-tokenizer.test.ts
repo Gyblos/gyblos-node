@@ -5,7 +5,7 @@ import test from 'node:test';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
-import { sessionMeter } from '@gyblos/buyer/session-requirements';
+import { sessionMeter } from '@gyblos/buyer/session-meters';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
@@ -37,6 +37,37 @@ void test('desktop starts one verified tokenizer load for a paid policy and keep
     ]);
     assert.equal(calls, 1);
   }
+});
+
+void test('desktop does not warm a tokenizer for an unpinned default model', async () => {
+  let calls = 0;
+  sessionMeter(
+    '10000',
+    {
+      preparePaidTokenizer: true,
+      meter: async () => {
+        calls++;
+        return validMeter;
+      },
+    },
+    MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
+  );
+  await Promise.resolve();
+  assert.equal(calls, 0);
+});
+
+void test('meter preparation is shared within a profile and separate across profiles', async () => {
+  const loaded: string[] = [];
+  const load = sessionMeter('10000', {
+    meter: async (modelId) => {
+      loaded.push(modelId);
+      return validMeter;
+    },
+  });
+  await load(MODEL_IDS.QWEN3_0_6B);
+  await load(MODEL_IDS.QWEN3_1_7B);
+  await load(MODEL_IDS.QWEN3_6_35B_A3B);
+  assert.deepEqual(loaded, [MODEL_IDS.QWEN3_0_6B, MODEL_IDS.QWEN3_6_35B_A3B]);
 });
 
 void test('desktop verifies cached artifacts offline and obtains both pinned files for a fresh home', async (t) => {

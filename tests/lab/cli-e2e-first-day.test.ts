@@ -14,6 +14,7 @@ import {
   firstDayListed,
 } from '../support/cli-e2e-first-day-steps';
 import { cliE2eGuide } from '../support/cli-e2e-guide';
+import { cliE2eTokenizer } from '../support/cli-e2e-tokenizer';
 import {
   chunk,
   COMPLETE,
@@ -60,7 +61,8 @@ void test(
     const spanish = await cliE2eGuide('sellers/vllm.es');
     assert.deepEqual(spanish.commands, guide.commands);
     const engine = await startThinkingVllm();
-    const seller = await cliE2eFirstDay();
+    const tokenizer = await cliE2eTokenizer(undefined, MODEL);
+    const seller = await cliE2eFirstDay(tokenizer.env);
     const address = { 'http://127.0.0.1:8000/v1': engine.base };
     const step = async (
       command: string,
@@ -83,7 +85,7 @@ void test(
           .setting('engine = ')
           .replace('http://127.0.0.1:8000/v1', engine.base),
       );
-      guide.elsewhere('gyblos tokenizer');
+      await step('gyblos tokenizer --model qwen3.6-35b-a3b');
       const checked = await step(
         'gyblos config validate --config ~/.gyblos/config.toml',
         { '~/.gyblos/config.toml': seller.configPath },
@@ -134,6 +136,10 @@ void test(
 
       guide.elsewhere('gyblos buyer init --advanced', 'gyblos buyer login');
       const buyer = await firstDayBuyer(seller, MODEL);
+      const prepared = await buyer.run(
+        guide.words('gyblos tokenizer --model qwen3.6-35b-a3b'),
+      );
+      assert.equal(prepared.code, 0, prepared.stderr);
       const chat = guide.words('gyblos buyer chat --seller NODE_ID', {
         NODE_ID: role.nodeId,
       });
@@ -180,6 +186,7 @@ void test(
       assert.deepEqual(seller.host.chain.errors(), []);
     } finally {
       await seller.close();
+      await tokenizer.close();
       await engine.close();
     }
   },
