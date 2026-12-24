@@ -20,7 +20,7 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import { buyerQuestionDigest } from './batch-block-buyer';
 import {
-  meterForQuote,
+  meterForModel,
   prepareNewChannel,
   RefusedChannelPreparation,
   rejectUnfinishedClose,
@@ -87,7 +87,7 @@ export async function verifyQuestion<Remote extends BatchDestination>(
   const checked = recountSessionInput(
     quote,
     input,
-    meterForQuote(options, quote),
+    meterForModel(options, quote.offer),
   );
   await bounded(options.verify(quote, signal), signal);
   if (await bounded(options.unresolved(), signal))

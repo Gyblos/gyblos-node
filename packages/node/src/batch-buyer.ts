@@ -47,7 +47,7 @@ import type {
 } from './batch-buyer-types';
 import { reconcileUnanswered } from './batch-seller-proof';
 import {
-  meterForQuote,
+  meterForModel,
   quoteUsesWholeResponse,
   UnsentChannelRequestError,
 } from './buyer-channel-prepare';
@@ -151,7 +151,7 @@ function createContext<Remote extends BatchDestination>(
   if (options.endpoint.id().toString() !== terms.buyerNodeId)
     return batchFail(PAID_EXECUTION_CODES.PEER);
   const openingMeter = options.openingQuote
-    ? meterForQuote(options, options.openingQuote)
+    ? meterForModel(options, options.openingQuote.offer)
     : options.meter;
   const openingWhole = options.openingQuote
     ? quoteUsesWholeResponse(options, options.openingQuote)

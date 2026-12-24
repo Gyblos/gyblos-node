@@ -191,6 +191,11 @@ function supportsChat(meter: RecountTokenizer): meter is ChatTokenizer {
   return 'chat' in meter && typeof meter.chat === 'function';
 }
 
+function missingMeter(): ChatTokenizer {
+  const missing = () => batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
+  return { input: missing, chat: missing, count: missing };
+}
+
 type MeterLoader = (modelId: string) => Promise<ChatTokenizer>;
 
 function meterKey(modelId: string) {
@@ -245,7 +250,13 @@ export function sessionMeter(
   )
     void get().catch(() => {});
   return Object.assign(get, {
-    meterFor: (modelId: string) => {
+    meterFor: (
+      modelId: string,
+      mode: SignedOfferV2['offer']['meteringMode'],
+    ) => {
+      if (!matchesPinnedTokenizerMetering(mode, modelId))
+        batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
+      if (mode === CONTROL_METERING_MODES.DECLARED) return missingMeter();
       const meter = resolved.get(meterKey(modelId));
       if (!meter) batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
       return meter;

@@ -100,7 +100,7 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   endpoint: BatchEndpoint<Remote>;
   destination(terms: PaymentSessionTerms): Remote;
   meter?: ChatTokenizer;
-  meterFor?(modelId: string): ChatTokenizer;
+  meterFor?: BuyerBatchSessionOptions<Remote>['meterFor'];
   now: () => number;
   unresolved(): Promise<boolean>;
   verify(quote: SignedOfferV2, signal: AbortSignal): Promise<void>;

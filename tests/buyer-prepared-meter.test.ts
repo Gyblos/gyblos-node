@@ -5,11 +5,12 @@ import test from 'node:test';
 
 import { EndpointId } from '@number0/iroh';
 
+import { makeManager, type SessionState } from '@gyblos/buyer/session-manager';
 import {
-  makeManager,
-  type SessionState,
-} from '@gyblos/buyer/session-manager';
-import { MODEL_IDS, P2P_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constants';
+  MODEL_IDS,
+  P2P_ROLES,
+  REASONING_LEVELS,
+} from '@gyblos/protocol/constants';
 
 import { multisellerLoopback } from './support/multiseller-session';
 
@@ -18,9 +19,7 @@ const nodeId = () => {
     format: 'jwk',
   });
   assert.ok(key.x);
-  return EndpointId.fromBytes([
-    ...Buffer.from(key.x, 'base64url'),
-  ]).toString();
+  return EndpointId.fromBytes([...Buffer.from(key.x, 'base64url')]).toString();
 };
 
 void test('a token counter loaded before the first question is the one its channel opens with', async (t) => {
@@ -86,7 +85,9 @@ void test('a token counter loaded before the first question is the one its chann
       meter: async (modelId: string) => {
         loads.push(modelId);
         if (modelId !== quoteModel)
-          throw new Error('loaded the configured model instead of the quote model');
+          throw new Error(
+            'loaded the configured model instead of the quote model',
+          );
         return f.options.meter;
       },
       channelClock: f.a.now,
@@ -101,10 +102,7 @@ void test('a token counter loaded before the first question is the one its chann
     quote,
     seller,
   } as unknown as Parameters<SessionState['selections']['set']>[1]);
-  assert.equal(
-    await manager.prepare(quote, AbortSignal.timeout(3000)),
-    true,
-  );
+  assert.equal(await manager.prepare(quote, AbortSignal.timeout(3000)), true);
   assert.deepEqual(loads, [quoteModel]);
   assert.equal(f.prepared(), 1);
 });

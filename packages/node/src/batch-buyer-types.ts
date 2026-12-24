@@ -53,7 +53,10 @@ export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
   endpoint: BatchEndpoint<Remote>;
   destination: Remote;
   meter?: ChatTokenizer;
-  meterFor?(modelId: string): ChatTokenizer;
+  meterFor?(
+    modelId: string,
+    mode: SignedOfferV2['offer']['meteringMode'],
+  ): ChatTokenizer;
   now: () => number;
   transport?: BatchClientOptions;
   // Fail closed on prior unresolved payments; the active authorized session is tracked by its own journal.

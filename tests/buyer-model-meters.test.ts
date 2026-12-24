@@ -186,10 +186,7 @@ void test('an unprepared recount profile refuses channel preparation before any 
   });
   t.after(buyer.close);
   await assert.rejects(
-    buyer.prepare(
-      await f.offers[0]!.quote(1),
-      AbortSignal.timeout(3000),
-    ),
+    buyer.prepare(await f.offers[0]!.quote(1), AbortSignal.timeout(3000)),
     { code: PAID_EXECUTION_CODES.UNSUPPORTED },
   );
   assert.equal(loads, 0);

@@ -63,8 +63,7 @@ async function preparing(
   t: { after(run: () => Promise<void>): void },
   check: () => Promise<unknown> = async () => false,
   patchOrLoadMeter:
-    | Partial<InferenceOfferV2>
-    | ((model?: string) => Promise<undefined>) = {},
+    Partial<InferenceOfferV2> | ((model?: string) => Promise<undefined>) = {},
 ) {
   const patch = typeof patchOrLoadMeter === 'function' ? {} : patchOrLoadMeter;
   const loadMeter: (model?: string) => Promise<undefined> =
