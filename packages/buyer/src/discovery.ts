@@ -111,6 +111,7 @@ export interface DiscoverOptions extends OpenOptions {
   pageSize?: number;
   page?: <T>(key: string, read: () => Promise<T>) => Promise<T>;
   listings?: SharedListings;
+  askedAt?: number;
   seen?: Set<string>;
 }
 

@@ -26,10 +26,15 @@ another seller, gives the reservation back at once.
 
 The questions of one buyer share the last reading of each model's list:
 
-- A reading is shared for 10 seconds, the time the index itself keeps an answer.
+- A question uses a shared reading only if it was made after the question was
+  asked, by the question itself or by another one, and for at most 10 seconds,
+  the time the index itself keeps an answer. A new question always starts with
+  the list of its own moment, so a seller that left gets no new deposit and does
+  not turn the reason of an error into another one, and a seller that has just
+  arrived is found.
 - If the index refuses a read because of its limit, the last reading is used
-  again, until it is 90 seconds old, the lifetime of a presence. The index is
-  asked again after 10 seconds.
+  again, whatever question made it, until it is 90 seconds old, the lifetime of
+  a presence. The index is asked again after 10 seconds.
 - A shared reading is used only when it lists a seller, and the pinned seller
   when there is one. Entries that expired since the reading do not count, so a
   paid seller that is missing for that reason is kept as
@@ -44,10 +49,15 @@ The questions of one buyer share the last reading of each model's list:
 
 ## Consequences
 
-- The number of index reads depends on time, not on the number of questions.
-  Questions that find the reading too old at the same moment can each read once.
-- A newly listed seller that nobody chose by hand can take up to 10 seconds more
-  to be considered.
+- A question costs about one index read, plus one for each 10 seconds that it
+  waits, and no longer two for each turn it loses. A reading shared between
+  successive questions would cost less, but a person would then get the seller
+  or the error of a list that is no longer true.
+- A seller that leaves the list while a question waits can still be asked by
+  that question, or get a deposit from it, for at most 10 seconds. It was listed
+  when the question was asked, and it still has to sign a live quote.
+- While the index refuses reads, the same can happen for at most 90 seconds, to
+  any question, and a newly listed seller can go unseen.
 - Prices are not affected: every quote is still signed by the seller, and
   expired records are still dropped.
 - Equal-sequence entries from different pages stay visible to the discovery
