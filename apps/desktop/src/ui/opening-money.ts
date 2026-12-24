@@ -90,12 +90,14 @@ function explain({ base, due, done }: State, reading: Reading): Known {
   };
 }
 
-function rowsOf(list: readonly Row[]): Rows {
+function rowsOf(list: readonly Row[], before: Rows | null): Rows {
   const own = list.filter(
     (row) => row.state !== BUYER_CHANNEL_STATES.CLOSED && !row.refundSettled,
   );
-  const opening = own.filter((row) => row.depositPending);
-  const held = own.filter((row) => !row.depositPending);
+  const isOpening = (row: Row) =>
+    row.depositPending && !before?.held.has(row.channelId);
+  const opening = own.filter(isOpening);
+  const held = own.filter((row) => !isOpening(row));
   return {
     opening: new Map(
       opening.map((row) => [row.sellerNodeId, BigInt(row.depositAtomic)]),
@@ -133,7 +135,7 @@ export function listChannels(
   list: readonly Row[],
   { seen, at, now }: { seen?: number; at: number; now: number },
 ): State {
-  const rows = rowsOf(list);
+  const rows = rowsOf(list, state.rows);
   const { waiting, ended } = compare(state.rows, rows, list);
   const done = new Map(state.done);
   for (const key of ended.keys()) done.set(key, at);
