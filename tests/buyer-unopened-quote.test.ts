@@ -10,8 +10,12 @@ import {
   ExpiredFundedQuoteError,
   UnopenedQuoteError,
 } from '@gyblos/node/batch-buyer';
-import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
+import {
+  InsufficientWalletBalanceError,
+  PaidBuyerError,
+} from '@gyblos/node/buyer-paid-error';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
+import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -150,6 +154,29 @@ void test('a seller that gives no new quote before any deposit is passed over, a
     'seller-a',
   );
   await assert.rejects(asked(rise), (error) => error === rise);
+});
+
+void test('a seller that gives no new quote after its channel closed ends as an expired quote when no other seller is left', async () => {
+  const long = refusals({}, POOL, async () => [], none);
+  const answer = await long.paid('seller-a', () =>
+    requotedPaidAttempt(
+      async () => {
+        throw new ClosedChannelQuoteError('seller-a');
+      },
+      { ...priced('first', '10', '20'), nodeId: 'seller-a' },
+      async () => {
+        throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+      },
+    ),
+  );
+  assert.equal(answer, undefined);
+  assert.throws(
+    () =>
+      long.fail((error) => error)(
+        new PaidBuyerError(PAID_BUYER_CODES.UNAVAILABLE),
+      ),
+    { code: PAID_EXECUTION_CODES.EXPIRED },
+  );
 });
 
 void test('picking a seller asks for a new quote after each channel it closes, and the new quotes have a limit', async () => {

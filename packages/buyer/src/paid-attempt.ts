@@ -117,7 +117,9 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
       )
         throw error;
       const next = await requote(winner).catch((failure: unknown) => {
-        throw failure instanceof ExpiredFundedQuoteError ? error : failure;
+        throw failure instanceof ExpiredFundedQuoteError
+          ? new UnopenedQuoteError(error.nodeId)
+          : failure;
       });
       return attempt(next, unopened + 1, false);
     }
