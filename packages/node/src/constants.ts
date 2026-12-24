@@ -217,6 +217,7 @@ export const DECLARED_INPUT_TEMPLATE = {
   conversationTokens: 640,
   messageTokens: 8,
   callTokens: 32,
+  argumentTokens: 6,
   toolTokens: 64,
   escapedLetterTokens: 6,
 } as const;

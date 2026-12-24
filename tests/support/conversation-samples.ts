@@ -87,6 +87,10 @@ const smallTools = (count: number) =>
 const LONG_NAME =
   'mcp__browser_automation_server__click_element_by_accessible_name';
 
+const SMALL_ARGUMENTS = Object.fromEntries(
+  Array.from('abcdefghijklmnop', (name, index) => [name, String(index)]),
+);
+
 const longId = (index: number) =>
   `call_${(index * 7_919 + 1_000_003).toString(36).repeat(5)}`.slice(0, 29);
 
@@ -202,6 +206,21 @@ export const CONVERSATIONS = {
     1,
   ),
   writesChinese: agent(writes(Array.from({ length: 12 }, () => chinese)), 1),
+  tinyCalls: agent(
+    Array.from({ length: 400 }, () => ({ name: 'ls', input: {}, output: '' })),
+    1,
+    [tool('ls', 'List.', {})],
+    String,
+  ),
+  manyArguments: agent(
+    Array.from({ length: 100 }, () => ({
+      name: 'draw',
+      input: SMALL_ARGUMENTS,
+      output: 'ok',
+    })),
+    1,
+    [tool('draw', 'Draw.', { x: text('Column.') })],
+  ),
   shortCalls: agent(
     Array.from({ length: 400 }, () => ({
       name: LONG_NAME,

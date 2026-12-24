@@ -51,6 +51,10 @@ function credibleInput({ messages, tools = [] }: InferenceBuildInput) {
     ...results.map((result) => result.content),
     ...tools.map((tool) => (tool.description ?? '') + tool.parameters),
   ].join('');
+  const sentArguments = calls.reduce(
+    (sum, call) => sum + Object.keys(JSON.parse(call.arguments)).length,
+    0,
+  );
   const plain = [
     ...messages.map((message) =>
       'toolCallId' in message ? message.toolCallId : message.content,
@@ -64,6 +68,7 @@ function credibleInput({ messages, tools = [] }: InferenceBuildInput) {
     template.conversationTokens +
     template.messageTokens * messages.length +
     template.callTokens * calls.length +
+    template.argumentTokens * sentArguments +
     template.toolTokens * tools.length
   );
 }

@@ -22,12 +22,12 @@ seller was available.
 - The declared input is checked against the text that was sent: the `credible`
   tokens of the messages, the tool calls with their ids, and the tool
   definitions, plus what a chat template adds. That is 640 tokens for the
-  conversation, 8 for each message, 32 for each tool call and 64 for each tool.
-  The name of a called tool counts twice, because some templates repeat it. Some
-  engines write tool calls, tool results and tool definitions as JSON with the
-  signs `< > & '` and the letters outside ASCII escaped, so each of those adds 6
-  more. An answer with the input, the output or both above their limit counts
-  once.
+  conversation, 8 for each message, 32 for each tool call, 6 for each argument
+  of a call and 64 for each tool. The name of a called tool counts twice,
+  because some templates repeat it. Some engines write tool calls, tool results
+  and tool definitions as JSON with the signs `< > & '` and the letters outside
+  ASCII escaped, so each of those adds 6 more. An answer with the input, the
+  output or both above their limit counts once.
 - The seller cuts the input it bills to the same limit, so a provider that adds
   hidden text to the prompt does not make a seller with this release look
   inflated. It is not paid for what goes above the limit.

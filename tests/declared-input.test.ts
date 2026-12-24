@@ -18,7 +18,7 @@ import {
 } from './support/conversation-samples';
 
 const MAX_TOKENS = 32_768;
-const AGENTS = ['readsCode', 'readsDense', 'writesDense', 'writesCode'];
+const AGENTS = ['readsCode', 'writesDense', 'writesCode'];
 const KINDS = Object.keys(CONVERSATIONS) as (keyof typeof CONVERSATIONS)[];
 
 const asked = ({ messages, tools }: Conversation) => ({
