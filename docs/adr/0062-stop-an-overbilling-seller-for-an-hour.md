@@ -23,12 +23,13 @@ seller was available.
   tokens of the messages, the tool calls with their ids, and the tool
   definitions, plus what a chat template adds. That is 640 tokens for the
   conversation, 8 for each message, 32 for each tool call and 64 for each tool.
-  Tool calls, tool results and tool definitions are counted as JSON with its
-  letters escaped, because some engines write them that way. An answer with the
-  input, the output or both above their limit counts once.
+  Some engines write tool calls, tool results and tool definitions as JSON with
+  the signs `< > & '` and the letters outside ASCII escaped, so each of those
+  adds 6 more. An answer with the input, the output or both above their limit
+  counts once.
 - The seller cuts the input it bills to the same limit, so a provider that adds
   hidden text to the prompt does not make a seller with this release look
-  inflated. It is not paid for that hidden text.
+  inflated. It is not paid for what goes above the limit.
 - When an answer stops before the provider reports a count, the seller bills an
   estimate learned from its earlier answers. It never bills more than the
   `credible` tokens of that text, so the buyer does not count it as inflated.

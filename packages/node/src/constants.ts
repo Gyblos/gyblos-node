@@ -218,6 +218,7 @@ export const DECLARED_INPUT_TEMPLATE = {
   messageTokens: 8,
   callTokens: 32,
   toolTokens: 64,
+  escapedLetterTokens: 6,
 } as const;
 
 export const STOPPED_ENGINE_GRACE_MS = 250;
