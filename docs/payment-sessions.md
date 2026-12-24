@@ -375,17 +375,29 @@ refused with `PAYMENT_SESSION_CLOSED` before any deposit. A closed single-slot
 channel adopted from before the pool is not reopened.
 
 The question does not have to come after the close is final. When the channel of
-the chosen seller has expired or is closing, and it holds no request, no
-uncertain payment and no pending opening, the buyer finishes that close first.
-It reads the settlement; if there is none, it asks the seller to close, and it
-waits up to `closedConfirmMs` for the settlement to be final. It then asks the
-seller for a new quote and opens the new channel, so the first question after an
-expiry is answered. The new channel never opens before that final settlement: a
-seller accepts one channel per buyer, and the journal archives a channel only
-with its settlement. If the close cannot be proved, the question is refused with
+the chosen seller has expired, is closing or already holds the 128 requests that
+a channel takes, and it holds no open request, no uncertain payment and no
+pending opening, the buyer finishes that close first. It reads the settlement;
+if there is none, it asks the seller to close, and it waits up to
+`closedConfirmMs` for the settlement to be final. It then asks the seller for a
+new quote and opens the new channel, so the first question after an expiry is
+answered. The new channel never opens before that final settlement: a seller
+accepts one channel per buyer, and the journal archives a channel only with its
+settlement. If the close cannot be proved, the question is refused with
 `PAYMENT_SESSION_CLOSED` and `gyblos_never_sent: true`, and an unpinned request
 can move to another seller. A channel that was closed below the total the buyer
 signed is not replaced this way.
+
+A seller can end the channel before the buyer does, because it counts fewer
+requests per channel or is already closing it. When it refuses a question with
+`PAYMENT_SESSION_LIMIT` or `PAYMENT_SESSION_CLOSED` before any text, the buyer
+closes the channel in the same way. If the final settlement charges exactly what
+the buyer had signed before that question, the question was not charged: the
+buyer asks for a new quote, opens the new channel and sends it there. Otherwise
+the refusal is returned and the question is not sent again. A channel that ended
+by its number of requests counts as spent for an API key: under `"continue"` the
+key can replace it without a continue limit, within its own limit
+([ADR 0063](adr/0063-replace-a-full-channel.md)).
 
 In Desktop, **Settings → Payment channels → When a channel runs out** stores one
 of the three modes, and **Continue limit** sets the continuation total; a change
@@ -1462,10 +1474,10 @@ downgrade.
   first, then buyers. Until both sides of an open block channel run version 6,
   it can't execute, close or recover cooperatively; the seller keeps its highest
   accepted voucher meanwhile.
-- A seller journal that released a failed or cancelled request keeps that
-  request's identifier and digest in `releasedRequests`, so the identifier stays
-  single-use. Binaries without that field refuse the journal: don't downgrade
-  after such a release.
+- A seller or buyer journal that released a failed or cancelled request keeps
+  that request's identifier and digest in `releasedRequests`, so the identifier
+  stays single-use and both sides count the same requests. Binaries without that
+  field refuse the journal: don't downgrade after such a release.
 
 ## Wire and code
 

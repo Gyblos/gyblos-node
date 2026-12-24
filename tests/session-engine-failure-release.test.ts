@@ -246,7 +246,10 @@ void test('request reuse cannot approve away output published before an invalid 
         maxTokens: 10,
       },
     );
-    await rig.buyer.begin(await batchSessionRequest(execution));
+    await assert.rejects(
+      rig.buyer.begin(await batchSessionRequest(execution)),
+      { code: SESSION_CODES.BINDING },
+    );
     await assert.rejects(
       host.service.exchange(
         parseBatchChannelRequest({
@@ -261,7 +264,6 @@ void test('request reuse cannot approve away output published before an invalid 
       ),
       { code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED },
     );
-    assert.equal(await rig.buyer.releaseAbandoned?.(async () => true), true);
   }
   assert.equal(offers.generations(), 8);
   await assert.rejects(

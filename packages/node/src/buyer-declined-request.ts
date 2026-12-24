@@ -15,10 +15,14 @@ import {
   type BatchDestination,
 } from '@gyblos/transport-iroh/batch-client';
 
-import { closeBatchChannel } from './batch-buyer-close';
+import { closeBatchChannel, finishBatchClose } from './batch-buyer-close';
 import type { BuyerBatchContext } from './batch-buyer-types';
 import { rejectUnreached } from './buyer-channel-prepare';
-import { ExpiredFundedQuoteError } from './buyer-opening-retry';
+import {
+  ExpiredFundedQuoteError,
+  openingProgress,
+  openingSink,
+} from './buyer-opening-retry';
 import {
   remoteBusy,
   sellerUnreached,
@@ -37,6 +41,7 @@ export class DeclinedChannelRequest extends BatchChannelError {
   }
 }
 export class DeclinedExpiredQuote extends DeclinedChannelRequest {}
+export class DeclinedEndedChannel extends DeclinedExpiredQuote {}
 function declinedCode(code: string): DeclinedCode | undefined {
   if (code === PAID_EXECUTION_CODES.ENGINE) return code;
   if (
@@ -110,6 +115,26 @@ async function verifyUnsent<Remote extends BatchDestination>(
     new ExpiredFundedQuoteError(failure.code),
   );
 }
+async function verifyEnded<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  requestId: string,
+  signal: AbortSignal,
+  failure: BatchClientError,
+): Promise<never> {
+  const { cumulativeAtomic } = context.options.buyer.snapshot();
+  const settled = await openingProgress(
+    openingSink(context.options.onOpeningProgress, requestId),
+  )
+    .during(() => finishBatchClose(context, signal))
+    .catch(() => undefined);
+  if (settled?.chargedAtomic !== cumulativeAtomic) throw failure;
+  return askAgain(
+    context,
+    requestId,
+    signal,
+    new DeclinedEndedChannel(context.terms.sellerNodeId),
+  );
+}
 export async function verifyDecline<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   request: SessionRequest,
@@ -126,6 +151,14 @@ export async function verifyDecline<Remote extends BatchDestination>(
     failure instanceof BatchClientError && failure.remote && failure.sent;
   const busy = refused && remoteBusy(failure);
   const expired = refused && failure.code === PAID_EXECUTION_CODES.EXPIRED;
+  if (
+    refused &&
+    !shown &&
+    (failure.code === SESSION_CODES.LIMIT ||
+      failure.code === SESSION_CODES.CLOSED) &&
+    buyer.snapshot().cumulativeAtomic !== '0'
+  )
+    return verifyEnded(context, request.requestId, signal, failure);
   const ownChannel = busy && failure.code === SESSION_CODES.BUSY;
   if (
     !refused ||
@@ -143,7 +176,7 @@ export async function verifyDecline<Remote extends BatchDestination>(
       result.snapshot.cumulativeAtomic !== buyer.snapshot().cumulativeAtomic
     )
       throw failure;
-    await buyer.releaseDeclined(channelId, request);
+    await buyer.releaseDeclined(channelId, request, !busy && !expired);
     if (
       ownChannel &&
       refusedAgain(buyer, result.snapshot.reservedAtomic !== '0')

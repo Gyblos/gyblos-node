@@ -1,5 +1,4 @@
 // Shared session accounting and lifecycle guards; no engine calls or payment broadcasts.
-import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
   PAYMENT_SESSION,
   SESSION_CODES,
@@ -12,6 +11,7 @@ import {
 import { blockCharge } from './batch-block-state';
 import { batchOpeningAbsent } from './batch-opening-proof';
 import { requestFor } from './batch-session-checks';
+import { requestLimitReached } from './batch-session-released-requests';
 import type { BatchStore } from './batch-session-store';
 import type { BatchRecord } from './batch-session-types';
 import {
@@ -117,11 +117,7 @@ export async function reserve(
       )
     )
       sessionFail(SESSION_CODES.BINDING);
-    if (
-      Object.keys(state.requests).length + Object.keys(released).length >=
-      BATCH_SESSION_DEFAULTS.maxRequests
-    )
-      sessionFail(SESSION_CODES.LIMIT);
+    if (requestLimitReached(state)) sessionFail(SESSION_CODES.LIMIT);
     // Stage one is sequential; reservations remain separate records for future concurrency.
     if (Object.values(state.requests).some((previous) => !previous.accepted))
       sessionFail(SESSION_CODES.BUSY);

@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
+import { classifyPaidError } from '@gyblos/buyer/session-errors';
+import {
+  DeclinedEndedChannel,
+  UnsentSessionPreflightError,
+} from '@gyblos/node/batch-buyer';
+import {
+  BATCH_METHODS,
+  BatchChannelError,
+} from '@gyblos/protocol/batch-channel';
+import { BATCH_STREAM } from '@gyblos/protocol/batch-stream';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
+
+import { batchPrepareFixture } from './support/batch-prepare';
+import { failure } from './support/ending-price';
+
+type EndedCode = typeof SESSION_CODES.LIMIT | typeof SESSION_CODES.CLOSED;
+
+async function refusedAsEnded(
+  t: { after(run: () => Promise<void>): void },
+  code: EndedCode,
+  { paid = true, text = '' } = {},
+) {
+  const f = await batchPrepareFixture();
+  t.after(f.close);
+  if (paid) await f.buyer.execute(await f.offers.quote(1), f.offers.input);
+  const asked = f.offers.generations();
+  f.intercept(async (...args) => {
+    if (args[0].method !== BATCH_METHODS.EXECUTE)
+      return f.service.exchange(...args);
+    if (text) await args[3]?.(text, BATCH_STREAM.events.DELTA);
+    if (code === SESSION_CODES.CLOSED) await f.rig.seller().close();
+    throw new BatchChannelError(code);
+  });
+  const error = await failure(
+    f.buyer.execute(
+      await f.offers.quote(2),
+      f.offers.input,
+      undefined,
+      async () => {},
+    ),
+  );
+  assert.equal(f.offers.generations(), asked);
+  return { f, error };
+}
+
+for (const code of [SESSION_CODES.LIMIT, SESSION_CODES.CLOSED])
+  void test(`a seller that refuses a question because its channel takes no more (${code}) lets the buyer ask again once that channel is closed`, async (t) => {
+    const { f, error } = await refusedAsEnded(t, code);
+    assert.ok(error instanceof DeclinedEndedChannel);
+    assert.equal(classifyPaidError(error)?.neverSent, false);
+    const { state, reservedAtomic, cumulativeAtomic } = f.rig.buyer.snapshot();
+    assert.equal(state, SESSION_STATES.CLOSED);
+    assert.equal(reservedAtomic, '0');
+    assert.equal(cumulativeAtomic, f.rig.seller().snapshot().cumulativeAtomic);
+  });
+
+for (const [title, options] of Object.entries({
+  'after showing text': { text: 'ok' },
+  'before any paid question': { paid: false },
+}))
+  void test(`a seller that says that its channel takes no more ${title} does not get the question again`, async (t) => {
+    const { error } = await refusedAsEnded(t, SESSION_CODES.LIMIT, options);
+    assert.equal(error instanceof DeclinedEndedChannel, false);
+    assert.equal(classifyPaidError(error)?.neverSent, false);
+  });
+
+void test('a question refused by an ended channel is quoted again and may open a new channel', async () => {
+  const refusal = new DeclinedEndedChannel('seller');
+  const winner = { nodeId: 'seller' };
+  const reopens: boolean[] = [];
+  const answer = await requotedPaidAttempt(
+    async (_winner, requoted) => {
+      reopens.push(!requoted);
+      if (reopens.length === 1) throw refusal;
+      return 'answered';
+    },
+    winner,
+    async () => winner,
+  );
+  assert.equal(answer, 'answered');
+  assert.deepEqual(reopens, [true, true]);
+  const unsent = new UnsentSessionPreflightError(SESSION_CODES.LIMIT);
+  assert.equal(classifyPaidError(unsent)?.neverSent, true);
+  let attempts = 0;
+  const reported = await failure(
+    requotedPaidAttempt(
+      async () => {
+        throw attempts++ ? unsent : refusal;
+      },
+      winner,
+      async () => winner,
+    ),
+  );
+  assert.equal(reported, refusal);
+});

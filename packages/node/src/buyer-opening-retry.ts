@@ -95,6 +95,15 @@ function handOver<T>(
       }
   };
 }
+export function openingSink(
+  sink: ((progress: OpeningProgress) => void) | undefined,
+  requestId: string,
+) {
+  return (
+    sink &&
+    ((progress: OpeningPhaseProgress) => sink({ ...progress, requestId }))
+  );
+}
 export function openingProgress(
   onProgress?: (progress: OpeningPhaseProgress) => void,
 ) {

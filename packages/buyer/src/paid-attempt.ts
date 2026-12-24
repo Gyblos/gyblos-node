@@ -4,6 +4,7 @@ import {
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
 import {
+  DeclinedEndedChannel,
   DeclinedExpiredQuote,
   ExpiredFundedQuoteError,
   UnopenedQuoteError,
@@ -104,6 +105,15 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
         );
         throw terminalRequoteError(error, current.nodeId);
       }
+      if (
+        error instanceof DeclinedEndedChannel &&
+        unopened < UNOPENED_QUOTE_RETRIES
+      )
+        return requote(winner)
+          .then((next) => attempt(next, unopened + 1, false))
+          .catch((failure: unknown) => {
+            throw receivedBefore(error, failure);
+          });
       if (
         error instanceof ExpiredFundedQuoteError ||
         error instanceof DeclinedExpiredQuote

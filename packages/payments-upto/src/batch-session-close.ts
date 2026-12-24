@@ -11,6 +11,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { requireSettlementResponse } from './batch-sdk-diagnostics';
+import { requestLimitReached } from './batch-session-released-requests';
 import type { serial } from './batch-session-store';
 import type { BatchSellerContext } from './batch-session-types';
 import { waitBatch } from './batch-session-wait';
@@ -201,9 +202,7 @@ async function tickBatch(
     state.state === SESSION_STATES.CLOSING ||
     options.now() >= options.terms.expiresAt ||
     BigInt(state.cumulativeAtomic) >= BigInt(options.terms.depositAtomic) ||
-    (retained >= BATCH_SESSION_DEFAULTS.maxRequests &&
-      !generating &&
-      !unsigned) ||
+    (requestLimitReached(state) && !generating && !unsigned) ||
     endedChannel === state.channelId ||
     (unusedOpen
       ? unusedIdle

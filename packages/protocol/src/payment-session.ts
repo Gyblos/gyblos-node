@@ -100,7 +100,11 @@ export interface SellerProof {
   cumulativeAtomic: string;
 }
 export interface SessionBuyer {
-  releaseDeclined?(channelId: string, request: SessionRequest): Promise<void>;
+  releaseDeclined?(
+    channelId: string,
+    request: SessionRequest,
+    counted?: boolean,
+  ): Promise<void>;
   releaseAbandoned?(
     confirm: (proof: SellerProof) => Promise<boolean>,
   ): Promise<boolean>;
