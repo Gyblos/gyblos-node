@@ -76,10 +76,13 @@ export function undeliveredPort(
 ): Required<
   Pick<
     NonNullable<Parameters<typeof createBuyerBatchSession>[0]>,
-    'onUndelivered'
+    'onUndelivered' | 'onEnded'
   >
 > {
-  return { onUndelivered: (nodeId: string) => markUndelivered(state, nodeId) };
+  return {
+    onUndelivered: (nodeId) => markUndelivered(state, nodeId),
+    onEnded: (channelId) => mark((state.ended ??= new Set()), channelId),
+  };
 }
 function recordUndelivered(
   state: RetirementState,
@@ -156,8 +159,6 @@ export function channels<
         );
     },
     retired: (channelId: string) => retirementOf(state).channels.has(channelId),
-    onEnded: (channelId: string) =>
-      mark((state.ended ??= new Set()), channelId),
     freeIdle: idleFreeing(state),
   };
 }
