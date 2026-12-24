@@ -22,7 +22,9 @@ const NOT_SENT: ReadonlySet<string> = new Set([
   FREE_EXECUTION_CODES.TIMEOUT,
   FREE_EXECUTION_CODES.EXPIRED,
 ]);
-export class Unreached {}
+export class Unreached {
+  readonly reached = false;
+}
 export type NotTaken = TakenPlace | Unreached;
 export const unsentOutcome = ({ remote, code }: FreeClientError) =>
   !remote && NOT_SENT.has(code) ? new Unreached() : undefined;
@@ -61,9 +63,10 @@ export function lostPlaces() {
     wait?: { mark(nodeId: string, unreached: boolean): void },
   ) => {
     returning.delete(nodeId);
-    if (++misses > BUYER_ROUTING_DEFAULTS.maxLostPlaces) return;
+    if (++misses > BUYER_ROUTING_DEFAULTS.maxLostPlaces) return false;
     wait?.mark(nodeId, true);
     lost.add(nodeId);
+    return true;
   };
   return {
     answer: () => answer,
@@ -76,7 +79,8 @@ export function lostPlaces() {
         return await run();
       } catch (error) {
         if (error instanceof TakenPlace) add(error);
-        else if (error instanceof UnsentSellerBusyError) miss(error.nodeId);
+        else if (error instanceof UnsentSellerBusyError && !miss(error.nodeId))
+          return undefined;
         throw error;
       }
     },

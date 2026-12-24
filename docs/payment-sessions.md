@@ -1171,8 +1171,8 @@ Rerouting rules:
 - A free question that the seller didn't take goes back to waiting for its turn,
   on that seller or another: the connection failed before the question was sent,
   or the seller had every place taken and closed it saying that it is busy. It
-  stops after nine such failures. An earlier seller closes without a reason, and
-  the buyer then asks only other sellers.
+  stops after nine such failures. An earlier seller closes without a reason: if
+  the question was already sent, the buyer then asks only other sellers.
 
 A healthy request on seller A doesn't block seller B, and neither does an
 uncertain one: only new requests to A stop, and a request that waited for A
