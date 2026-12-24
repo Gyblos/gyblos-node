@@ -94,8 +94,6 @@ function heldOffers(now: () => number) {
       const choice = offers.get(offerId);
       return choice && live(choice) ? choice : undefined;
     },
-    nodeIds: () =>
-      [...offers.values()].filter(live).map(({ nodeId }) => nodeId),
   };
 }
 
@@ -109,6 +107,7 @@ function createCatalogView(
   let snapshot = emptyCatalog();
   let choices = new Map<string, CatalogSellerChoice>();
   let sellers = new Set<string>();
+  let earlier = new Set<string>();
   const held = heldOffers(now);
   let closed = signal.aborted;
   let sequence = 0;
@@ -176,6 +175,7 @@ function createCatalogView(
             if (model) held.clear();
             else held.replace(choices, listed);
             choices = offers;
+            earlier = model ? new Set() : sellers;
             sellers = listed;
             snapshot = loaded;
           }
@@ -214,7 +214,7 @@ function createCatalogView(
           catalog.state !== CATALOG_STATE.EMPTY)
       )
         return null;
-      return new Set([...sellers, ...held.nodeIds()]);
+      return new Set([...sellers, ...earlier]);
     },
     resolve(offerId: string) {
       if (closed) return undefined;
@@ -235,14 +235,20 @@ function renewalReader(
   now: () => number,
 ) {
   let renewed:
-    | { query: string; until: number; listed: Set<string>; done: Promise<void> }
+    | {
+        query: string;
+        until: number;
+        retryAt: number;
+        listed: Set<string>;
+        done: Promise<void>;
+      }
     | undefined;
   return async (query: string, id: string) => {
     const held = renewed;
     if (held?.query === query && freshUntil(now(), held.until)) {
       await held.done;
       const found = renewal.resolve(id);
-      if (found || !held.listed.has(id)) return found;
+      if (found || (!held.listed.has(id) && now() < held.retryAt)) return found;
     }
     const listed = new Set<string>();
     const done = renewal.lookup(query).then((catalog) => {
@@ -253,6 +259,7 @@ function renewalReader(
     renewed = {
       query,
       until: now() + NETWORK_CATALOG.REFRESH_MS,
+      retryAt: now() + NETWORK_CATALOG.RETRY_MS,
       listed,
       done,
     };
@@ -273,6 +280,7 @@ export function createCatalogSession(
   const renewal = createCatalogView(fetch, now, signal, network, sink);
   let auto: ReturnType<typeof createCatalogView> | undefined;
   const listed = {
+    browse: new Map<string, string>(),
     manual: new Map<string, string>(),
     auto: new Map<string, string>(),
   };
@@ -284,8 +292,22 @@ export function createCatalogSession(
       if (model.offerId) held.set(model.offerId, catalog.query);
     return catalog;
   };
+  const browsed = (catalog: NetworkCatalog) => {
+    for (const { offerId, modelId } of catalog.models) {
+      if (!offerId) continue;
+      listed.browse.delete(offerId);
+      listed.browse.set(offerId, modelId);
+    }
+    for (const id of [...listed.browse.keys()].slice(
+      0,
+      -NETWORK_CATALOG.MAX_KNOWN_OFFERS,
+    ))
+      listed.browse.delete(id);
+    return catalog;
+  };
   return {
     ...browse,
+    browse: () => browse.browse().then(browsed),
     lookup(model: string, automatic = false) {
       if (!automatic)
         return manual
@@ -303,7 +325,8 @@ export function createCatalogSession(
     resolve: (id: string) =>
       browse.resolve(id) ?? manual.resolve(id) ?? auto?.resolve(id),
     async refresh(id: string) {
-      const query = listed.manual.get(id) ?? listed.auto.get(id);
+      const query =
+        listed.manual.get(id) ?? listed.auto.get(id) ?? listed.browse.get(id);
       return query === undefined ? undefined : renew(query, id);
     },
   };
@@ -316,7 +339,10 @@ export function createOfferResolver(
   const resolve = (offerId: string) =>
     catalog.resolve(offerId) ?? search.resolve(offerId);
   return async (offerId: string) => {
-    const found = resolve(offerId) ?? (await search.refresh(offerId));
+    const found =
+      resolve(offerId) ??
+      (await search.refresh(offerId)) ??
+      (await catalog.refresh(offerId));
     if (found) return found;
     await catalog.browse();
     return resolve(offerId);
