@@ -25,7 +25,7 @@ import {
   visibleFragment,
   type JsonFields,
 } from '@gyblos/core/engine-provider';
-import { finishedToolCalls } from '@gyblos/core/engine-tools';
+import { endedToolAnswer } from '@gyblos/core/engine-tools';
 import {
   ENGINE_ERROR_CODES,
   MODEL_IDENTITIES,
@@ -249,8 +249,6 @@ async function readCompletion(
   const { text, finish, output } = completion;
   const calls = orderedCalls(completion.calls);
   if (!finish) throw new BrokenStream();
-  if ((finish === TOOL_CALLS_DONE) !== calls.length > 0)
-    throw new FrameFailure();
   const { input_tokens: fresh } = completion.input;
   // Declared usage is the provider's or nothing, and an answer that is only thinking is not served.
   if (fresh === undefined || output === undefined || (!text && !calls.length))
@@ -316,17 +314,20 @@ async function generate(
     );
     return {
       text,
-      finishReason: finish,
-      ...(calls.length
-        ? { toolCalls: finishedToolCalls(calls, input.tools) }
-        : {}),
-      usage: {
-        ...usage,
-        totalDurationNs: elapsedNanoseconds(started),
-        loadDurationNs: 0,
-        inputDurationNs: 0,
-        outputDurationNs: 0,
-      },
+      ...endedToolAnswer({
+        finish,
+        text,
+        calls,
+        tools: input.tools,
+        usage: {
+          ...usage,
+          totalDurationNs: elapsedNanoseconds(started),
+          loadDurationNs: 0,
+          inputDurationNs: 0,
+          outputDurationNs: 0,
+        },
+        maxTokens: input.maxTokens,
+      }),
     };
   } catch (error) {
     throw engineFailure(error, attempt);
