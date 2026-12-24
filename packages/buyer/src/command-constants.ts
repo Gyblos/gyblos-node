@@ -19,6 +19,9 @@ export const BUYER_COMMANDS = {
   CHANNELS: 'channels',
   CODE: 'code',
   UPDATE: 'update',
+  WALLET: 'wallet',
+  KEYS: 'keys',
+  QUICKSTART: 'quickstart',
 } as const;
 
 export const BUYER_LOGOUT_FLAGS = { ALL: '--all' } as const;

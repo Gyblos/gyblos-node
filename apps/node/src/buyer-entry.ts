@@ -39,6 +39,7 @@ Spending:
   gyblos buyer ${BUYER_COMMANDS.WHEN_EXHAUSTED} continue <total USDC> | ask | stop [--json]
   gyblos buyer ${BUYER_COMMANDS.CODE} <promo code> | off [--json]   (saves a signed promo code for discounted or free quotes)
   gyblos buyer ${BUYER_COMMANDS.BALANCE} [--json]   (the buyer wallet's USDC and SOL)
+  gyblos buyer ${BUYER_COMMANDS.WALLET} address [--json]   (the buyer wallet's public address, for funding)
 
 Payment channels:
   gyblos buyer ${BUYER_COMMANDS.CHANNELS} [--json]   (lists payment channels with state, used/deposit, end and what returns to the wallet)
@@ -118,6 +119,8 @@ export const BUYER_ROUTES: BuyerRoutes = {
       stdout: (text) => process.stdout.write(text),
       stderr: (text) => process.stderr.write(text),
     }),
+  [BUYER_COMMANDS.WALLET]: async (args) =>
+    (await import('./buyer-wallet-cli')).walletCommand([...args]),
 };
 
 export async function run(
