@@ -27,7 +27,9 @@ import {
 } from '@gyblos/runtime/diagnostics';
 
 import {
+  ActiveKeyQuestions,
   bindKeyExecution,
+  BuyerKeyLimitError,
   buyerKeyReviewQueue,
   buyerKeyState,
   keyReservation,
@@ -35,6 +37,7 @@ import {
   parseCompletedKey,
   provenKeyCharge,
   unusedKey,
+  withReservation,
   type BuyerApiKeyFiles,
   type BuyerApiKeyQuote,
   type BuyerKeyState,
@@ -47,12 +50,13 @@ import {
 } from './constants';
 
 const digest = (value: string) => createHash('sha256').update(value).digest();
-export type {
-  BuyerApiKeyFiles,
-  BuyerApiKeyQuote,
-  ConfirmKeyCharge,
-  FollowedKeys,
-  KeyFollowUp,
+export {
+  BuyerKeyLimitError,
+  type BuyerApiKeyFiles,
+  type BuyerApiKeyQuote,
+  type ConfirmKeyCharge,
+  type FollowedKeys,
+  type KeyFollowUp,
 } from './buyer-api-key-state';
 export class BuyerApiKeys {
   private nextReviewAt = 0;
@@ -62,7 +66,7 @@ export class BuyerApiKeys {
   private failed = false;
   private closed = false;
   private queue: Promise<unknown> = Promise.resolve();
-  private readonly active = new Map<string, AbortController>();
+  private readonly active = new ActiveKeyQuestions();
   private readonly diagnostics;
   constructor(
     private state: BuyerKeyState,
@@ -205,22 +209,11 @@ export class BuyerApiKeys {
           pending.maxAtomic,
         )
       )
-        return buyerKeyFail(BUYER_KEY_CODES.LIMIT);
+        throw new BuyerKeyLimitError(
+          this.active.returning(key, this.state.pending, pending.maxAtomic),
+        );
       this.active.set(id, controller);
-      await this.save({
-        ...this.state,
-        keys: this.state.keys.map((item) =>
-          item.id === keyId
-            ? {
-                ...item,
-                reservedAtomic: String(
-                  BigInt(item.reservedAtomic) + BigInt(pending.maxAtomic),
-                ),
-              }
-            : item,
-        ),
-        pending: [...this.state.pending, pending],
-      });
+      await this.save(withReservation(this.state, pending));
     });
   }
   private complete(id: string, charge: string, kind: BuyerKeyCharge) {
@@ -309,25 +302,32 @@ export class BuyerApiKeys {
     let reserved = false;
     let maximum: string | undefined;
     let freeing: Promise<void> | undefined;
+    let returned: Promise<void> | undefined;
+    const most = (configured = this.key(keyId).limitAtomic) => {
+      this.writable();
+      const key = this.key(keyId);
+      if (key.revoked || controller.signal.aborted)
+        return buyerKeyFail(BUYER_KEY_CODES.REVOKED);
+      const { limitAtomic: limit, spentAtomic, reservedAtomic } = key;
+      return (
+        buyerKeyCeiling(limit, spentAtomic, reservedAtomic, configured) ??
+        buyerKeyFail(BUYER_KEY_CODES.REVIEW)
+      );
+    };
     return {
       keyId,
       signal: controller.signal,
       reserved: () => reserved,
       completed: () => finished,
       maximum: () => maximum,
+      returned: () => returned,
       ceiling: (configured: string) => {
-        this.writable();
-        const key = this.key(keyId);
-        if (key.revoked || controller.signal.aborted)
-          return buyerKeyFail(BUYER_KEY_CODES.REVOKED);
-        const amount = buyerKeyCeiling(
-          key.limitAtomic,
-          key.spentAtomic,
-          key.reservedAtomic,
-          configured,
-        );
-        return amount ?? buyerKeyFail(BUYER_KEY_CODES.REVIEW);
+        const amount = most(configured);
+        const pending = amount === configured ? [] : this.state.pending;
+        returned = this.active.returning(this.key(keyId), pending);
+        return amount;
       },
+      left: () => most(),
       reserve: async (quote: BuyerApiKeyQuote) => {
         if (finished || reserved) return buyerKeyFail();
         if (this.inReview(quote.sellerNodeId)) await this.reconcileAbandoned();

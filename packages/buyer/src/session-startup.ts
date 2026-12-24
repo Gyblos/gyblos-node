@@ -127,7 +127,7 @@ function sessionExecutor(
       renewal,
     });
     const relist = long.relisting(renewal.turn);
-    Object.assign(ports, { sellerBusy: waiting.sellerBusy, relist });
+    Object.assign(ports, waiting.ports, { relist });
     const routed = await router
       .execute(ports, signal, chosenScope(request, prices, model?.sellerChoice))
       .catch(long.fail((error) => retries.selectionError(error, unfit)));

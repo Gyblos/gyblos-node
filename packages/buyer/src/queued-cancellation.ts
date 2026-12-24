@@ -3,14 +3,18 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { HTTP_STATUS } from '@gyblos/config';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
-import type { buyerApiKeyExecutors } from './api-key-execution';
+import {
+  KeyQuestionHeld,
+  type buyerApiKeyExecutors,
+} from './api-key-execution';
 import { FREE_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat-error';
 import type { BuyerSessionAccess } from './free-http';
 import type { ChatRequestDispatch } from './model-routes';
 import { hasEmptyBody, matchesPolicy } from './policy-request';
+import type { QuestionPlace } from './question-line';
+import { aborted } from './selection-dials';
 import { sellerBusyNotice } from './seller-busy-notice';
-import type { executionSlots } from './session-serial';
 
 export type QueuedChats = Map<string, () => boolean>;
 
@@ -73,17 +77,23 @@ export function cancelQueuedRequest(
   return true;
 }
 
+type WaitClock = Required<Pick<ChatRequestDispatch, 'hold' | 'allowance'>>;
 type Executors = ReturnType<typeof buyerApiKeyExecutors>;
 
 export function scheduledExecutors(
-  schedule: ReturnType<typeof executionSlots>,
+  schedule: QuestionPlace['schedule'],
   { execute, stream }: Executors,
   sessionAccess?: BuyerSessionAccess,
 ) {
-  let queued = false;
+  let waits = 0;
   const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
-  const enter = <T>(signal: AbortSignal, run: () => Promise<T>) => {
-    queued = true;
+  const enter = async <T>(
+    signal: AbortSignal,
+    run: () => Promise<T>,
+    returned?: Promise<void>,
+  ): Promise<T> => {
+    const resume = dispatch.hold?.();
+    if (returned) await Promise.race([returned, aborted(signal)]);
     return schedule(signal, async () => {
       if (
         sessionAccess &&
@@ -92,15 +102,29 @@ export function scheduledExecutors(
       )
         throw new FreeBuyerError(FREE_BUYER_CODES.CANCELLED);
       signal.throwIfAborted();
-      queued = false;
+      resume?.();
       return run();
+    }).catch((error: unknown) => {
+      if (!(error instanceof KeyQuestionHeld)) throw error;
+      return enter(signal, run, error.returned);
     });
   };
   return {
     dispatch,
     watch: (controller) =>
       sessionAccess?.watch(controller, () => dispatch.dispatched),
-    queued: () => queued,
+    clock({ hold, allowance }: WaitClock) {
+      dispatch.allowance = allowance;
+      dispatch.hold = () => {
+        const resume = hold();
+        waits++;
+        return () => {
+          waits--;
+          resume();
+        };
+      };
+    },
+    queued: () => waits > 0 && !dispatch.dispatched,
     execute: (input, signal, delta, model) =>
       enter(signal, () => execute(input, signal, delta, model)),
     stream:
@@ -110,6 +134,7 @@ export function scheduledExecutors(
   } satisfies Executors & {
     dispatch: ChatRequestDispatch;
     watch(controller: AbortController): (() => void) | undefined;
+    clock(waits: WaitClock): void;
     queued(): boolean;
   };
 }

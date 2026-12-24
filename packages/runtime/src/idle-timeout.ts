@@ -12,6 +12,7 @@ export function idleTimeout(expire: () => void, milliseconds: number) {
       clearTimeout(timer);
       timer = setTimeout(fire, wait);
     },
+    pause: () => clearTimeout(timer),
     close() {
       active = false;
       clearTimeout(timer);

@@ -23,10 +23,7 @@ import {
   BUYER_KEY_CODES,
   BuyerApiKeyError,
 } from '@gyblos/protocol/buyer-api-keys';
-import {
-  CONTROL_METERING_MODES,
-  PUBLIC_RECORD_LIMITS,
-} from '@gyblos/protocol/constants';
+import { CONTROL_METERING_MODES } from '@gyblos/protocol/constants';
 import type {
   InferenceOfferV2,
   SignedOfferV2,
@@ -69,7 +66,7 @@ interface QuestionFunds {
     questionFor(input: FreeExecutionBuildInput, modelId: string): QuestionBound;
   };
   config: Pick<BuyerSelectionConfig, 'session'>;
-  permission: Pick<BuyerApiKeyOperation, 'ceiling'> | undefined;
+  permission: Pick<BuyerApiKeyOperation, 'left'> | undefined;
 }
 
 export function fundedQuestion(
@@ -82,7 +79,7 @@ export function fundedQuestion(
     ...question,
     ...(session && { openAtomic: openFunds(session.depositAtomic) }),
     ...(permission && {
-      keyAtomic: () => permission.ceiling(PUBLIC_RECORD_LIMITS.maxAtomic),
+      keyAtomic: () => permission.left(),
     }),
   };
 }

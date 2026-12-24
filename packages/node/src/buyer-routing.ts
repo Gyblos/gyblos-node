@@ -50,6 +50,7 @@ import {
   waitAgain,
   waitForSeller,
   type RouteRequest,
+  type RouteWaitPorts,
 } from './buyer-routing-wait';
 import { PAID_BUYER_CODES } from './constants';
 import { bounded } from './operation';
@@ -72,12 +73,10 @@ export interface BuyerRouteOptions<
     scope: S | undefined,
   ): Promise<TokenPricesV2 | undefined>;
 }
-export interface BuyerRoutePorts<T> {
-  sellerBusy?(busy: boolean): void;
+export interface BuyerRoutePorts<T> extends RouteWaitPorts {
   takeFreeResend?(): boolean;
   takeRefusal?(): boolean;
   waitsForDeposit?(): boolean;
-  relist?(error: unknown, signal: AbortSignal): Promise<boolean>;
   // Trusted execution port ends queue time immediately before its first possible prompt write.
   free(
     winner: BuyerQuoteWinner,
@@ -340,7 +339,8 @@ function run<T>(
       },
       unresolved: () => onlyUnresolved(state, request),
       retry: (nodeId) => request.resumed?.nodeId === nodeId,
-      select: (excluded, current) => select(state, request, excluded, current),
+      select: (excluded, current, clock) =>
+        select(state, Object.assign(request, { clock }), excluded, current),
       free: (winner, current, progress) => {
         request.progress = progress;
         return attempt(state, request, winner, current, ports.free);
