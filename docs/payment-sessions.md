@@ -271,14 +271,19 @@ The next quote reserves the most that question can cost: its input plus up to
 32,768 output tokens, at the seller's listing prices, never above the configured
 maximum. An answer longer than 4,096 tokens is shortened, down to 4,096, before
 it needs a new deposit or passes the maximum, and before the input plus the
-answer pass the model's context. A request with reasoning, or whose input cannot
-be counted in time, reserves the configured maximum. While a pinned tokenizer
-loads for the first time, the answer waits for it, up to a fixed limit. A
-channel whose remaining deposit covers the reserve serves the question without a
-new deposit; otherwise the `when_exhausted` rules below apply. The desktop
-picker checks the smallest such amount (one input token and the configured
-output, capped at 4096) at the chosen seller's listing prices, or at the saved
-ceilings when no listing is known.
+answer pass the model's context. A channel answers one question at a time, so a
+question that waited its turn gets a new quote for what the channel still holds
+when the first one no longer fits; the channel is replaced, a new one is asked
+about, or the question is refused only when 4,096 tokens do not fit either. On
+an API key with a limit, a long answer also leaves 4,096 tokens for each of the
+other requests the endpoint takes at once. A request with reasoning, or whose
+input cannot be counted in time, reserves the configured maximum. While a pinned
+tokenizer loads for the first time, the answer waits for it, up to a fixed
+limit. A channel whose remaining deposit covers the reserve serves the question
+without a new deposit; otherwise the `when_exhausted` rules below apply. The
+desktop picker checks the smallest such amount (one input token and the
+configured output, capped at 4096) at the chosen seller's listing prices, or at
+the saved ceilings when no listing is known.
 
 ### Long answers
 
@@ -292,9 +297,11 @@ memory ends by time.
 
 A tool call that the engine cuts at the answer limit, or whose arguments pass 64
 KiB, reaches the client as an answer cut by length. The buyer pays the input and
-the text it received, never the arguments it did not. An answer still being
-written when the time of its request ends is delivered as cut by length too, and
-pays what arrived. If nothing arrived, nothing is charged.
+the text it received, never the arguments it did not. On a declared offer that
+text costs at most one token for every 4 bytes, the estimate the buyer checks a
+declared bill with. An answer still being written when the time of its request
+ends is delivered as cut by length too, and pays what arrived. If nothing
+arrived, nothing is charged.
 
 `request.max_tokens = 4096`, the value earlier releases wrote in the buyer
 settings, counts as the default: on the paid path the endpoint then takes

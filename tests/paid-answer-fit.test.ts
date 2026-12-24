@@ -5,7 +5,7 @@ import {
   answerFit,
   askingFor,
   openFunds,
-  withinWallet,
+  withinFunds,
 } from '@gyblos/buyer/paid-answer';
 import { chargeV2 } from '@gyblos/core/pricing-v2';
 import {
@@ -13,9 +13,19 @@ import {
   recountSessionInput,
 } from '@gyblos/core/session-input';
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
+import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
+import {
+  BUYER_KEY_CODES,
+  BuyerApiKeyError,
+} from '@gyblos/protocol/buyer-api-keys';
 import { CONTROL_METERING_MODES } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import {
+  SESSION_CODES,
+  UnsentChannelCountError,
+  UnsentChannelLimitError,
+} from '@gyblos/protocol/payment-session';
 
 import { batchStreamFixture } from './support/batch-stream-fixture';
 
@@ -132,53 +142,83 @@ void test('a recounted offer is fitted with the exact input count', async () => 
   assert.equal(maxTokens, 10_000);
 });
 
-void test('the open funds are what the seller channel still holds, or the deposit of a new one', async () => {
+void test('the open funds are what the seller channel has not spent, or the deposit of a new one', async () => {
+  let spent = '600';
+  let reads = 0;
   const row = (sellerNodeId: string, expiresAt: number) => ({
     terms: { sellerNodeId, expiresAt, depositAtomic: '1000' },
-    stored: {
-      snapshot: { cumulativeAtomic: '600', reservedAtomic: '100' },
-    },
+    stored: { snapshot: { cumulativeAtomic: spent, reservedAtomic: '400' } },
   });
   const funds = openFunds(
     '5000',
-    (async () => [row('open', 2), row('ended', 1)]) as never,
+    (async () => {
+      reads++;
+      return [row('open', 2), row('ended', 1)];
+    }) as never,
     () => 1,
   );
+  assert.deepEqual(await Promise.all(['open', 'ended', 'unknown'].map(funds)), [
+    '400',
+    '5000',
+    '5000',
+  ]);
+  assert.equal(reads, 1);
+  spent = '700';
   assert.equal(await funds('open'), '300');
-  assert.equal(await funds('ended'), '5000');
-  assert.equal(await funds('unknown'), '5000');
 });
 
-void test('a wallet that cannot cover a long answer is quoted a standard one, once', async () => {
+void test('an answer that no longer fits is priced again before anything else', async () => {
   const long = await offerOf();
   const standard = await offerOf({ maxTokens: STANDARD });
-  const shortfall = (balance: string) =>
+  const { nodeId, network, mint, buyer } = long.offer;
+  const wallet = (balance: string) =>
     new InsufficientWalletBalanceError({
       required_atomic: '50000',
       balance_atomic: balance,
-      network: long.offer.network,
-      mint: long.offer.mint,
-      deposit_address: long.offer.buyer,
+      network,
+      mint,
+      deposit_address: buyer,
     });
-  const ran: number[] = [];
-  const run = (balance: string, coversStandard: boolean) =>
-    withinWallet(
+  const limit = new UnsentChannelLimitError(nodeId);
+  const replacement = new UnsentSellerChoiceError(
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+    nodeId,
+  );
+  const key = new BuyerApiKeyError(BUYER_KEY_CODES.LIMIT);
+  const ask = async (error: Error, answeredAt: number, first = long) => {
+    const ran: number[] = [];
+    const outcome = await withinFunds(
       async ({ quote }: { nodeId: string; quote: SignedOfferV2 }) => {
         ran.push(quote.offer.maxTokens);
-        if (quote.offer.maxTokens > STANDARD || !coversStandard)
-          throw shortfall(balance);
+        if (ran.length < answeredAt) throw error;
         return 'answered';
       },
-      async (winner) => ({ ...winner, quote: standard }),
-    )({ nodeId: long.offer.nodeId, quote: long }, false);
-  assert.equal(await run('40000', true), 'answered');
-  assert.deepEqual(ran, [LONGEST, STANDARD]);
-  ran.length = 0;
-  await assert.rejects(run('40000', false), InsufficientWalletBalanceError);
-  assert.deepEqual(ran, [LONGEST, STANDARD]);
-  ran.length = 0;
-  await assert.rejects(run('0', true), InsufficientWalletBalanceError);
-  assert.deepEqual(ran, [LONGEST]);
+      (maxTokens) => async (winner) => ({
+        ...winner,
+        quote: maxTokens === STANDARD ? standard : long,
+      }),
+    )({ nodeId, quote: first }, false).catch((failure: unknown) => failure);
+    return { ran, outcome };
+  };
+  for (const error of [limit, replacement, key]) {
+    assert.deepEqual(await ask(error, 2), {
+      ran: [LONGEST, LONGEST],
+      outcome: 'answered',
+    });
+    assert.deepEqual(await ask(error, 9), {
+      ran: [LONGEST, LONGEST, STANDARD],
+      outcome: error,
+    });
+    assert.deepEqual((await ask(error, 9, standard)).ran, [STANDARD]);
+  }
+  for (const error of [wallet('40000'), wallet('0')])
+    assert.deepEqual((await ask(error, 9)).ran, [LONGEST, STANDARD]);
+  for (const error of [
+    new UnsentChannelLimitError('another seller'),
+    new UnsentChannelCountError(nodeId),
+    new UnsentSellerChoiceError(SESSION_CODES.STATUS_UNKNOWN, nodeId),
+  ])
+    assert.deepEqual(await ask(error, 9), { ran: [LONGEST], outcome: error });
 });
 
 void test('a second quote for the same answer asks for the length of the first', async () => {

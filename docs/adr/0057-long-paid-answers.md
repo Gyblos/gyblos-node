@@ -33,6 +33,14 @@ The founder approved the design for 0.1.0-beta.20.
   and the wallet leave, never below 4,096 tokens for money. Automatic selection
   first looks for a seller with room for 4,096 tokens, or for the answer when it
   is shorter, and uses a fuller one only when no other is left.
+- **Several questions at once.** A long answer may reserve everything its
+  channel still holds, because a channel answers one question at a time: the
+  others wait for the turn, not for the money. When the turn comes and the quote
+  no longer fits, the buyer asks for a new one for what remains, and only then
+  for 4,096 tokens, before it replaces the channel, asks the person or refuses.
+  The limit of an API key is different: it is shared by channels that answer at
+  the same time, so a long answer leaves in it 4,096 tokens for each other
+  request the endpoint takes at once.
 - **Stored 4,096.** Earlier releases wrote `max_tokens = 4096` in the buyer
   settings without asking. On the paid path of the local endpoint it counts as
   the default and not as a choice. The limit of money per answer is unchanged
@@ -40,10 +48,13 @@ The founder approved the design for 0.1.0-beta.20.
 - **Cut calls.** A tool call cut at the answer limit ends as an answer cut by
   length. The buyer pays the input and the text it received: recounted with the
   model's tokenizer, or, on a declared offer, the share of the provider's count
-  that is text, at least one token. It does not pay the arguments, which never
-  arrive. A free answer cut by length returns nothing to the daily limits, and
-  welcome credit still pays the provider's final count when some text arrived,
-  or the share that is text without one, and nothing when no text arrived.
+  that is text, at least one token and at most one for every 4 bytes. That limit
+  is the estimate the buyer checks a declared bill with, because arguments such
+  as numbers or base64 take more tokens per letter than text. It does not pay
+  the arguments, which never arrive. A free answer cut by length returns nothing
+  to the daily limits, and welcome credit still pays the provider's final count
+  when some text arrived, or the share that is text without one, and nothing
+  when no text arrived.
 - **Time.** An engine that gives no first sign keeps the limit of 170 seconds.
   Once it has begun, a paid request with tools allows a silence of 25 ms per
   requested token, and the seller keeps sending the progress frame that earlier

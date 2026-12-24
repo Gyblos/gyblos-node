@@ -69,14 +69,10 @@ async function fromAnthropic(body: string, request = REQUEST) {
   }
 }
 
-const deliveredShare = (text: string) =>
-  Math.max(
-    1,
-    Math.round(
-      (MAX_TOKENS * text.length) /
-        (text.length + 'bash'.length + PARTIAL.length),
-    ),
-  );
+const TEXT_TOKENS = new Map([
+  [INTRO, 5],
+  ['', 1],
+]);
 
 const CASES = [
   {
@@ -123,7 +119,7 @@ for (const { name, run } of CASES)
       assert.equal(result.text, text);
       assert.equal(result.toolCalls, undefined);
       assert.equal(result.usage.inputTokens, PROMPT_TOKENS);
-      assert.equal(result.usage.outputTokens, deliveredShare(text));
+      assert.equal(result.usage.outputTokens, TEXT_TOKENS.get(text));
     });
 
 void test('a malformed call below the answer limit is still an invalid engine answer', async () => {

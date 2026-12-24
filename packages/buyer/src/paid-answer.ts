@@ -4,12 +4,14 @@ import {
   fittedSessionAnswer,
   ShortenedAnswer,
 } from '@gyblos/core/session-input';
+import type { BuyerApiKeyOperation } from '@gyblos/node/buyer-api-keys';
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerQuoteWinner } from '@gyblos/node/buyer-quote-execution';
 import type {
   BuyerRoutePorts,
   QuestionBound,
 } from '@gyblos/node/buyer-routing';
+import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
 import {
   batchSessionTerminal,
@@ -17,12 +19,24 @@ import {
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
-import { CONTROL_METERING_MODES } from '@gyblos/protocol/constants';
+import {
+  BUYER_KEY_CODES,
+  BuyerApiKeyError,
+} from '@gyblos/protocol/buyer-api-keys';
+import {
+  CONTROL_METERING_MODES,
+  PUBLIC_RECORD_LIMITS,
+} from '@gyblos/protocol/constants';
 import type {
   InferenceOfferV2,
   SignedOfferV2,
 } from '@gyblos/protocol/control-types';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
+import {
+  SESSION_CODES,
+  UnsentChannelCountError,
+  UnsentChannelLimitError,
+} from '@gyblos/protocol/payment-session';
 
 import type { BuyerSelectionConfig } from './selection-config';
 
@@ -34,7 +48,7 @@ export function openFunds(
 ): NonNullable<QuestionBound['openAtomic']> {
   let rows: ReturnType<typeof inspect> | undefined;
   return async (nodeId: string) => {
-    rows ??= inspect();
+    rows ??= inspect().finally(() => (rows = undefined));
     const row = (await rows).find(
       ({ terms, stored }) =>
         terms.sellerNodeId === nodeId &&
@@ -43,11 +57,9 @@ export function openFunds(
         now() < terms.expiresAt,
     );
     if (!row?.stored) return depositAtomic;
-    const { cumulativeAtomic, reservedAtomic } = row.stored.snapshot;
     const open =
       BigInt(row.terms.depositAtomic) -
-      BigInt(cumulativeAtomic) -
-      BigInt(reservedAtomic);
+      BigInt(row.stored.snapshot.cumulativeAtomic);
     return String(open > 0n ? open : 0n);
   };
 }
@@ -59,11 +71,16 @@ export function fundedQuestion(
   input: FreeExecutionBuildInput,
   { selection }: Pick<SellerRequest, 'selection'>,
   { session }: Pick<BuyerSelectionConfig, 'session'>,
+  permission?: Pick<BuyerApiKeyOperation, 'ceiling'>,
 ): QuestionBound {
   const question = manager.questionFor(input, selection.modelId);
-  return session
-    ? { ...question, openAtomic: openFunds(session.depositAtomic) }
-    : question;
+  return {
+    ...question,
+    ...(session && { openAtomic: openFunds(session.depositAtomic) }),
+    ...(permission && {
+      keyAtomic: () => permission.ceiling(PUBLIC_RECORD_LIMITS.maxAtomic),
+    }),
+  };
 }
 
 export type AnswerFit = (
@@ -132,21 +149,36 @@ export function askingFor<T>(
     });
 }
 
-export function withinWallet<Winner extends BuyerQuoteWinner, T>(
+const shortOfFunds = (error: unknown, nodeId: string) =>
+  error instanceof InsufficientWalletBalanceError ||
+  (error instanceof BuyerApiKeyError && error.code === BUYER_KEY_CODES.LIMIT) ||
+  (((error instanceof UnsentChannelLimitError &&
+    !(error instanceof UnsentChannelCountError)) ||
+    (error instanceof UnsentSellerChoiceError &&
+      error.code === SESSION_CODES.REPLACEMENT_REQUIRED)) &&
+    error.nodeId === nodeId);
+
+export function withinFunds<Winner extends BuyerQuoteWinner, T>(
   run: (winner: Winner, requoted: boolean) => Promise<T>,
-  shorter: (winner: Winner) => Promise<Winner>,
+  requote: (maxTokens: number) => (winner: Winner) => Promise<Winner>,
 ) {
   return async (winner: Winner, requoted: boolean): Promise<T> => {
-    try {
-      return await run(winner, requoted);
-    } catch (error) {
-      if (
-        !(error instanceof InsufficientWalletBalanceError) ||
-        error.shortfall.balance_atomic === '0' ||
-        winner.quote.offer.maxTokens <= BATCH_CHANNEL.standardOutputTokens
-      )
-        throw error;
-      return run(await shorter(winner), requoted);
-    }
+    const standard = BATCH_CHANNEL.standardOutputTokens;
+    const shorten = async (current: Winner, shortest: boolean): Promise<T> => {
+      try {
+        return await run(current, requoted);
+      } catch (error) {
+        const { maxTokens } = current.quote.offer;
+        if (maxTokens <= standard || !shortOfFunds(error, current.nodeId))
+          throw error;
+        const last =
+          shortest || error instanceof InsufficientWalletBalanceError;
+        return shorten(
+          await requote(last ? standard : maxTokens)(current),
+          true,
+        );
+      }
+    };
+    return shorten(winner, false);
   };
 }

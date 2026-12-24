@@ -1,8 +1,10 @@
 import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import type { SellerCandidate } from '@gyblos/core/seller-selection';
+import type { QuestionBound } from '@gyblos/node/buyer-routing';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { CONTROL_CODES, REASONING_LEVELS } from '@gyblos/protocol/constants';
 
+import { FREE_BUYER } from './constants';
 import { SellerRefusal } from './control';
 import { LONG_ANSWER } from './long-answer-constants';
 import type { BuyerSelectionConfig } from './selection-config';
@@ -31,10 +33,16 @@ export function createLongAnswerRefusals() {
 }
 export type LongAnswerRefusals = ReturnType<typeof createLongAnswerRefusals>;
 
-const larger = (first: string, second: string) =>
-  BigInt(first) > BigInt(second) ? first : second;
 const smaller = (first: string, second: string) =>
   BigInt(first) < BigInt(second) ? first : second;
+
+function sharedKeyFunds(question: QuestionBound, standard: AnswerTerms) {
+  const left = question.keyAtomic?.();
+  if (left === undefined) return undefined;
+  const others =
+    BigInt(standard.maxAtomic) * BigInt(FREE_BUYER.maxHttpRequests - 1);
+  return String(BigInt(left) - others);
+}
 
 export async function answerTerms(
   { question, request }: Pick<BuyerSelectionConfig, 'question' | 'request'>,
@@ -68,10 +76,10 @@ export async function answerTerms(
   const open = await question
     .openAtomic?.(candidate.nodeId)
     .catch(() => undefined);
-  const most =
-    open === undefined
-      ? ceiling
-      : smaller(ceiling, larger(open, standard.maxAtomic));
+  const most = [open, sharedKeyFunds(question, standard)]
+    .filter((funds) => funds !== undefined)
+    .reduce(smaller, ceiling);
+  if (BigInt(most) < BigInt(standard.maxAtomic)) return { standard };
   return {
     standard,
     long: {

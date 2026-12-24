@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test, type TestContext } from 'node:test';
 
+import { FREE_BUYER } from '@gyblos/buyer/constants';
 import { createLongAnswerRefusals } from '@gyblos/buyer/long-answer';
 import { LONG_ANSWER } from '@gyblos/buyer/long-answer-constants';
 import {
@@ -38,11 +39,13 @@ async function buyerOf(
     maxTokens = LONGEST,
     maxAtomic = PLENTY,
     openAtomic,
+    keyAtomic,
   }: {
     older?: boolean;
     maxTokens?: number;
     maxAtomic?: string;
     openAtomic?: string;
+    keyAtomic?: string;
   } = {},
 ) {
   const run = await selectionFixture(
@@ -75,6 +78,7 @@ async function buyerOf(
           ...(openAtomic !== undefined && {
             openAtomic: () => Promise.resolve(openAtomic),
           }),
+          ...(keyAtomic !== undefined && { keyAtomic: () => keyAtomic }),
         },
       },
       { ...dependencies, now },
@@ -153,6 +157,24 @@ void test('a long quote reserves no more than the open channel holds, nor less t
   ] as const) {
     const buyer = await buyerOf(t, { openAtomic });
     assert.equal((await buyer.select()).maxAtomic, expected);
+  }
+});
+
+void test('a long quote on a key with a limit leaves a standard answer for each other request at once', async (t) => {
+  const shared = await buyerOf(t);
+  const standard = BigInt(shared.cost(STANDARD));
+  const others = standard * BigInt(FREE_BUYER.maxHttpRequests - 1);
+  const middle = (standard + BigInt(shared.cost(LONGEST))) / 2n;
+  for (const [left, maxTokens, maxAtomic] of [
+    [others + middle, LONGEST, middle],
+    [others + standard - 1n, STANDARD, standard],
+    [standard, STANDARD, standard],
+    [BigInt(PLENTY), LONGEST, BigInt(shared.cost(LONGEST))],
+  ] as const) {
+    const buyer = await buyerOf(t, { keyAtomic: String(left) });
+    const offer = await buyer.select();
+    assert.equal(offer.maxTokens, maxTokens);
+    assert.equal(offer.maxAtomic, String(maxAtomic));
   }
 });
 
