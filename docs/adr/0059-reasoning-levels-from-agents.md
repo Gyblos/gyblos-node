@@ -70,6 +70,10 @@ today, and Claude Code sends a level with every request.
   move and open another channel. A free seller only offers `off`, so a buyer
   that allows paid answers can pay for one it used to get free. Asking for `off`
   avoids both.
+- When the paid seller of a level refuses before anything is sent because the
+  wallet, the continue limit or the channel cannot pay for it, the question goes
+  to a free seller at `off` if there is one. Agents that work today with an
+  empty wallet keep working.
 - Sellers that list a level and stay silent can delay an answer by up to two
   selections, each about 3 seconds, or about 13 when a remembered seller does
   not connect. Each silent seller is then left out for a while.

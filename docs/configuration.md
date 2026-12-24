@@ -356,15 +356,16 @@ The bill is at most the UTF-8 bytes of the delivered text, streamed reasoning
 and tool calls, plus 64 tokens for the answer and for each tool call, and at
 most the request's `maxTokens`. The charge never exceeds `maxAtomic`. A count
 above what the buyer believes the answer holds is still paid, but the buyer then
-prefers another seller, and three in 24 hours stop that seller for paid requests
-for one hour (see [limitations](limitations.md)). A recounted offer, the
-catalog's Qwen3 hybrids, bills the tokenizer's count of the delivered output, so
-hidden thinking it emits is never counted. Offer defaults keep thinking off
-where a model allows it, although the Qwen3 cards default to thinking on.
-gpt-oss always reasons. Its vendor default is `medium` and the offer default is
-`low`. Leave it out of production while the budgets remain unvalidated. "Not
-verified" means the vendor's levels do not map one-to-one onto the closed set,
-so the catalog holds `null` for them.
+prefers another seller at the same reasoning level or a closer one, and three in
+24 hours stop that seller for paid requests for one hour (see
+[limitations](limitations.md)). A recounted offer, the catalog's Qwen3 hybrids,
+bills the tokenizer's count of the delivered output, so hidden thinking it emits
+is never counted. Offer defaults keep thinking off where a model allows it,
+although the Qwen3 cards default to thinking on. gpt-oss always reasons. Its
+vendor default is `medium` and the offer default is `low`. Leave it out of
+production while the budgets remain unvalidated. "Not verified" means the
+vendor's levels do not map one-to-one onto the closed set, so the catalog holds
+`null` for them.
 
 The catalog alias for Qwen3 30B is the hybrid `qwen3:30b-a3b-q4_K_M`. Ollama's
 bare `qwen3:30b-a3b` tag points at a thinking-only build that cannot turn

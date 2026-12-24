@@ -14,6 +14,10 @@ import {
 } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import {
+  REASONING_LEVELS,
+  type ReasoningLevel,
+} from '@gyblos/protocol/constants';
+import {
   SESSION_CODES,
   UnsentChannelCountError,
   UnsentChannelLimitError,
@@ -22,6 +26,7 @@ import {
 import { batchQuote } from './support/batch-quote';
 import { market, none, POOL, prices, run } from './support/session-retirement';
 
+const FREE = { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' };
 const REFUSALS = [
   [
     'an exhausted channel under ask or stop',
@@ -121,3 +126,70 @@ void test('an unpinned request refused for the shared budget while its first sel
   );
   assert.deepEqual(paid, ['B', 'A']);
 });
+
+async function askWithFree(
+  refusal: () => Error,
+  level: ReasoningLevel,
+  pinnedNodeId?: string,
+) {
+  const { quote } = await batchQuote();
+  const sellers = [
+    { nodeId: 'A', reasoning: level, prices: quote.offer.prices },
+    {
+      nodeId: 'F',
+      reasoning: REASONING_LEVELS.OFF,
+      prices: FREE,
+      maxAtomic: '0',
+    },
+  ];
+  const router = createBuyerRouter({
+    policy: parseBuyerRoutingPolicy(undefined),
+    priceCeilings: prices,
+    pinnedNodeId,
+    unresolved: async () => false,
+    reference: async () => quote.offer.prices,
+    noCandidates: noCandidateLeft,
+  });
+  const ports: BuyerRoutePorts<string> = {
+    free: async ({ nodeId }) => nodeId,
+    async select(excluded, _signal, policy) {
+      const seller = sellers.find(
+        ({ nodeId, prices: { outputAtomicPerMtok } }) =>
+          !excluded.has(nodeId) &&
+          (policy.pinnedNodeId ?? nodeId) === nodeId &&
+          BigInt(outputAtomicPerMtok) <=
+            BigInt(policy.priceCeilings.outputAtomicPerMtok),
+      );
+      if (!seller)
+        throw new FreeSelectionFailure({
+          ok: false,
+          code: BUYER_SELECTION_CODES.NO_OFFER,
+        });
+      const { nodeId, ...terms } = seller;
+      return {
+        nodeId,
+        quote: { ...quote, offer: { ...quote.offer, ...terms } },
+      };
+    },
+    paid: async () => {
+      throw refusal();
+    },
+  };
+  const routed = retiring
+    .refusals({}, { ...POOL, routing: undefined }, async () => [], none)
+    .route(ports);
+  try {
+    return (await router.execute(routed, AbortSignal.timeout(1000))).result;
+  } finally {
+    await router.close();
+  }
+}
+
+for (const [reason, refusal] of REFUSALS)
+  void test(`a question with a reasoning level refused for ${reason} is answered by a free seller, as it is without a level`, async () => {
+    const { HIGH, OFF } = REASONING_LEVELS;
+    const code = { message: refusal().message };
+    assert.equal(await askWithFree(refusal, HIGH), 'F');
+    await assert.rejects(askWithFree(refusal, OFF), code);
+    await assert.rejects(askWithFree(refusal, HIGH, 'A'), code);
+  });

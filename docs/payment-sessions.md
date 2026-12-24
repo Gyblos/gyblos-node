@@ -720,11 +720,13 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
   wallet can't fund a deposit (`INSUFFICIENT_WALLET_BALANCE`), or the continue
   limit or `max_channels` is reached (`PAYMENT_SESSION_LIMIT`), an unpinned
   request moves to another seller that already holds a usable open channel under
-  the same price limit. In `continue` mode with automatic channels on, a short
-  wallet frees idle channels for the chosen seller (see Multiple sellers) only
-  when no other seller holds a usable open channel; a request pinned to a seller
-  or to a seller the user chose always may. If the move finds no seller, the
-  refusal stands and the chosen seller is not tried again.
+  the same price limit, or, when it asked for a reasoning level, to a free
+  seller, which would have answered it without a level. In `continue` mode with
+  automatic channels on, a short wallet frees idle channels for the chosen
+  seller (see Multiple sellers) only when no other seller holds a usable open
+  channel; a request pinned to a seller or to a seller the user chose always
+  may. If the move finds no seller, the refusal stands and the chosen seller is
+  not tried again.
 - The committed amount is the full deposit of every live channel (open, idle,
   expired, opening or uncertain) plus the full deposit of every retired channel
   whose final settlement isn't recorded yet. A channel closed with its refund

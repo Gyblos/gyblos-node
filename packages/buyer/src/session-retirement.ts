@@ -31,6 +31,7 @@ import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
 import { busySellers } from './turn-waiting';
 import {
   fallbackCeilings,
+  freeInstead,
   preferred,
   sellerRefusal,
   unlisted,
@@ -299,12 +300,12 @@ async function alternative<T>(
     return undefined;
   const priceCeilings = fallbackCeilings(config, winner, policy);
   if (!priceCeilings) return undefined;
-  return (open ? withUsableChannel : preferred)(
-    select,
-    usable,
-    choice.avoid,
-    choice.signal,
-    { ...policy, priceCeilings },
+  const { avoid, signal } = choice;
+  const route = { ...policy, priceCeilings };
+  if (!open) return preferred(select, usable, avoid, signal, route);
+  return (
+    (await withUsableChannel(select, usable, avoid, signal, route)) ??
+    freeInstead(select, config, winner, avoid, signal, route)
   );
 }
 type Winner = Parameters<BuyerRoutePorts<unknown>['paid']>[0];

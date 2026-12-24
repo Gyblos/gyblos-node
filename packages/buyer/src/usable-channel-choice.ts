@@ -10,6 +10,7 @@ import {
 } from '@gyblos/node/buyer-quote-execution';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
+import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 import {
   SESSION_CODES,
   UnsentChannelLimitError,
@@ -107,6 +108,22 @@ export async function withUsableChannel<T>(
     if (found?.nodeId === nodeId) return found;
   }
   return undefined;
+}
+export function freeInstead<T>(
+  select: BuyerRoutePorts<T>['select'],
+  config: FallbackConfig,
+  winner: BuyerQuoteWinner,
+  ...[excluded, signal, policy]: Parameters<BuyerRoutePorts<T>['select']>
+) {
+  if (winner.quote.offer.reasoning === REASONING_LEVELS.OFF) return undefined;
+  return picker(
+    select,
+    excluded,
+    signal,
+  )({
+    ...unpinned(config, winner.nodeId, policy),
+    priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
+  });
 }
 export async function preferred<T>(
   select: BuyerRoutePorts<T>['select'],

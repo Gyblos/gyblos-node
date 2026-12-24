@@ -521,8 +521,9 @@ recounts usage for the catalog's Qwen3 models with the pinned tokenizer. For
 other models, it refuses a declared input count above its byte-based bound and,
 for output, compares the count with the tokens it believes the delivered text
 holds. An output count above that is paid within the request's limits, and the
-buyer then prefers another seller. Three in 24 hours stop that seller for paid
-requests for one hour, and a refused input count does so at once
+buyer then prefers another seller at the same reasoning level or a closer one.
+Three in 24 hours stop that seller for paid requests for one hour, and a refused
+input count does so at once
 ([ADR 0062](adr/0062-stop-an-overbilling-seller-for-an-hour.md)). Its free
 offers stay available. Finishing does not submit a deferred aggregate payment or
 prove a refund.

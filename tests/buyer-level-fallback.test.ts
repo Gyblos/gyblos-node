@@ -75,6 +75,22 @@ void test('a level listed for a model whose tokens are recounted never displaces
   );
 });
 
+void test('with only free prices allowed, a request for a level gets the free seller at off', () => {
+  const priceCeilings = { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' };
+  const sellers = [
+    seller(1, { reasoning: [OFF, HIGH] }),
+    seller(2, { reasoning: [OFF], input: '0', output: '0' }),
+  ];
+  const wanted = { ...asking(HIGH), priceCeilings };
+  assert.deepEqual(
+    chosen(select(sellers, { request: wanted })).map((item) => [
+      item.nodeId,
+      item.reasoning,
+    ]),
+    [[nodeId(2), OFF]],
+  );
+});
+
 function candidate(
   id: string,
   reasoning: ReasoningLevel,
