@@ -567,6 +567,7 @@
   "tests/lab/cli-e2e-lifecycle.test.ts": 38000000000,
   "tests/lab/cli-e2e-long-answers.test.ts": 119000000000,
   "tests/lab/cli-e2e-max-free.test.ts": 50000000000,
+  "tests/lab/cli-e2e-minute-limit.test.ts": 72000000000,
   "tests/lab/cli-e2e-network-choice.test.ts": 21000000000,
   "tests/lab/cli-e2e-new-buyers-at-once.test.ts": 254000000000,
   "tests/lab/cli-e2e-opening-balance.test.ts": 180000000000,
