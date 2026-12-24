@@ -139,6 +139,14 @@ export const CLI_LITERAL_SITES: readonly CliLiteralSite[] = [
       'The subcommand of the GitHub CLI (gh gist list) that gist-tool runs, not a gyblos command.',
   },
   {
+    path: 'apps/node/src/gist-tool.ts',
+    value: 'create',
+    holder: USE.ARGUMENT,
+    lines: ["'create',"],
+    reason:
+      'The subcommand of the GitHub CLI (gh gist create) that gist-tool runs, not a gyblos command.',
+  },
+  {
     path: 'apps/node/src/cli-register.ts',
     value: 'code',
     holder: USE.LOOKUP,

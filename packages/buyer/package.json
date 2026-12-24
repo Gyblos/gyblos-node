@@ -10,6 +10,7 @@
     "./session-access": "./src/session-access.ts",
     "./profile-login": "./src/profile-login.ts",
     "./profile-session": "./src/profile-session.ts",
+    "./paid-token": "./src/paid-token.ts",
     "./rpc-route": "./src/rpc-route.ts",
     "./api-key-execution": "./src/api-key-execution.ts",
     "./api-key-follow-up": "./src/api-key-follow-up.ts",
