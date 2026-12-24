@@ -79,10 +79,12 @@ function parseOfferParams(value: unknown): ControlOfferParams {
   const tools = present('tools');
   const sized = present('inputTokens');
   const promo = present('promoCode');
+  const long = present('longAnswer');
   const params = controlObject(value, [
     ...(tools ? ['tools'] : []),
     ...(sized ? ['inputTokens'] : []),
     ...(promo ? ['promoCode'] : []),
+    ...(long ? ['longAnswer'] : []),
     'buyer',
     'buyerNodeId',
     'selection',
@@ -118,6 +120,9 @@ function parseOfferParams(value: unknown): ControlOfferParams {
             PUBLIC_RECORD_LIMITS.maxContextTokens,
           ),
         }
+      : {}),
+    ...(long
+      ? { longAnswer: params.longAnswer === true ? true : controlFail() }
       : {}),
     ...(promo
       ? {

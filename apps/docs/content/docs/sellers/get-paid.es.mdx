@@ -110,7 +110,7 @@ max_sessions = 16
 ## Solicitudes largas [#solicitudes-largas]
 
 Los agentes de programación envían conversaciones largas y piden respuestas largas. Un canal reutilizable acepta
-hasta 256 KiB de conversación y herramientas, y hasta 4.096 tokens de salida por respuesta. Una solicitud de más
+hasta 256 KiB de conversación y herramientas, y hasta 32.768 tokens de salida por respuesta. Una solicitud de más
 de 128 tokens de salida o 64 KiB de entrada es una solicitud larga, y solo un vendedor actualizado la acepta:
 actualiza tu vendedor antes de que los compradores las envíen, o se irán a otro vendedor.
 
@@ -134,11 +134,12 @@ entre sí. Actualiza tu vendedor antes de que los compradores actualicen sus app
 
 Cada respuesta tiene un tiempo límite que crece con su tamaño, hasta 20 minutos. La entrada se cobra con la
 primera parte de la respuesta, así que un comprador que corta una solicitud larga mientras tu vendedor todavía
-la lee no paga nada. Tu vendedor cuenta el tiempo sin pago por comprador, al menos 75 segundos por cada
-solicitud pagada, de cualquier tamaño, que el comprador corta sin firmar. Un comprador que detiene una respuesta
-de forma normal paga el texto que recibió y nunca suma, y tampoco suma un fallo de tu propio motor o vendedor.
-Una respuesta que termina pero no se puede usar también puede sumar. Después de 10 minutos en una hora, tu
-vendedor rechaza las solicitudes pagadas de ese comprador hasta que pase la hora.
+la lee no paga nada. Tu vendedor cuenta el tiempo sin pago por comprador. Cada solicitud pagada, de cualquier
+tamaño, que el comprador corta sin firmar suma su duración: al menos 75 segundos, 75 más por cada 4.096 tokens
+adicionales que recibió, y nunca más de 300. Un comprador que detiene una respuesta de forma normal paga el
+texto que recibió y nunca suma, y tampoco suma un fallo de tu propio motor o vendedor. Una respuesta que termina
+pero no se puede usar también puede sumar. Después de 10 minutos en una hora, tu vendedor rechaza las
+solicitudes pagadas de ese comprador hasta que pase la hora.
 
 Para rechazar todas las solicitudes largas:
 

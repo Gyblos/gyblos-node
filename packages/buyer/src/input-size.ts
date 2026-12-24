@@ -23,7 +23,7 @@ export function estimatedInputTokens(
 export const MIN_FITTED_ANSWER = 256;
 export function fittedAnswer(
   input: Pick<FreeExecutionBuildInput, 'messages' | 'tools' | 'maxTokens'>,
-  offer: Pick<InferenceOfferV2, 'meteringMode' | 'model'>,
+  offer: Pick<InferenceOfferV2, 'maxTokens' | 'meteringMode' | 'model'>,
 ) {
   const used =
     offer.meteringMode === CONTROL_METERING_MODES.DECLARED
@@ -34,7 +34,8 @@ export function fittedAnswer(
           ) / BYTES_PER_TOKEN,
         );
   const room = offer.model.contextTokens - used;
-  return room >= Math.min(input.maxTokens, MIN_FITTED_ANSWER)
-    ? Math.min(room, input.maxTokens)
+  const asked = Math.min(input.maxTokens, offer.maxTokens);
+  return room >= Math.min(asked, MIN_FITTED_ANSWER)
+    ? Math.min(room, asked)
     : undefined;
 }

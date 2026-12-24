@@ -1,4 +1,4 @@
-import { FREE_EXECUTION, FREE_STREAM } from '../constants';
+import { FREE_EXECUTION } from '../constants';
 
 // Wire catalog for opt-in reusable sessions; existing inference ALPNs and vectors are unchanged.
 export const BATCH_CHANNEL = {
@@ -10,7 +10,8 @@ export const BATCH_CHANNEL = {
   openingBytes: 524288,
   inputBytes: FREE_EXECUTION.inputBytes,
   maxMessages: 1024,
-  maxOutputTokens: 4096,
+  standardOutputTokens: 4096,
+  maxOutputTokens: 32768,
   requestDomain: 'gyblos/session-request/v4\n',
   replyDomain: 'gyblos/session-rpc/v4\n',
 } as const;
@@ -34,6 +35,9 @@ export const AGENT_REQUEST_LIMITS = {
   progressFrames: 128,
 } as const;
 
+export const answerBudgetBytes = (bytes: number, maxTokens: number) =>
+  bytes * Math.ceil(maxTokens / BATCH_CHANNEL.standardOutputTokens);
+
 export function withBatchOutputLimit<T extends { maxTokens: number }>(
   input: T,
 ): Omit<T, 'maxTokens'> & { maxTokens: number } {
@@ -56,7 +60,7 @@ export type BatchMethod = (typeof BATCH_METHODS)[keyof typeof BATCH_METHODS];
 // Aggregate streaming output stays inside the former complete-response byte budget.
 export const BATCH_STREAM = {
   deltaBytes: 8192,
-  maxEvents: FREE_STREAM.maxEvents,
+  maxEvents: BATCH_CHANNEL.maxOutputTokens * 2,
   errorReserveBytes: 2048,
   events: {
     DELTA: 'delta',

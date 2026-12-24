@@ -6,6 +6,7 @@ import { primaryRelayUrl } from '@gyblos/transport-iroh/endpoint';
 
 import { discoverBuyerSellers, type DiscoverOptions } from './discovery';
 import type { FreeSelectionOptions, PreparedSelection } from './free-selection';
+import { rememberedFor } from './selection-cache';
 import type { BuyerSelectionConfig, QuestionBound } from './selection-config';
 
 // Resolve configured sellers and opt-in index candidates through the verified discovery path.
@@ -24,6 +25,7 @@ export async function withDiscovered(
     discoverBuyerSellers({ ...base, discovery: configured }, found, {
       ...options,
       known,
+      listings: rememberedFor(prepared.stats).listings,
       ...renewal?.reading(),
       ...(open ? { openRelay: primaryRelayUrl(), excluded } : {}),
     }).catch((error: unknown) => {

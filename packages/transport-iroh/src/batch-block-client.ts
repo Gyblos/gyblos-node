@@ -1,6 +1,7 @@
 import { TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
+  answerBudgetBytes,
   BATCH_CHANNEL,
   BATCH_METHODS,
   BatchChannelError,
@@ -61,7 +62,9 @@ interface BlockReader {
   progress: () => void;
 }
 async function nextFrame(state: BlockReader, waitMs: number) {
-  const maximum = state.incoming.remaining() - CONTROL_LIMITS.prefixBytes;
+  const maximum =
+    Math.min(BATCH_CHANNEL.responseBytes, state.incoming.remaining()) -
+    CONTROL_LIMITS.prefixBytes;
   if (maximum <= 0) return batchFail(SESSION_CODES.LIMIT);
   const frame = await readSessionBlock(
     state.stream,
@@ -218,6 +221,7 @@ export async function readBatchBlocks(
   )
     return batchFail(SESSION_CODES.BINDING);
   const verifier = createSessionBlockVerifier(options.verification);
+  const { maxTokens } = request.params.input;
   const state: BlockReader = {
     stream,
     request,
@@ -227,8 +231,13 @@ export async function readBatchBlocks(
     check,
     stage,
     onDelta,
-    outgoing: blockBudget(BATCH_CHANNEL.requestBytes, initialBytes),
-    incoming: blockBudget(BATCH_CHANNEL.responseBytes),
+    outgoing: blockBudget(
+      answerBudgetBytes(BATCH_CHANNEL.requestBytes, maxTokens),
+      initialBytes,
+    ),
+    incoming: blockBudget(
+      answerBudgetBytes(BATCH_CHANNEL.responseBytes, maxTokens),
+    ),
     index: 0,
     progress,
   };

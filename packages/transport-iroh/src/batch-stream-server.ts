@@ -1,6 +1,8 @@
 // Publishes bounded session deltas followed by one existing RPC terminal; no engine/payment knowledge.
 import {
+  answerBudgetBytes,
   BATCH_CHANNEL,
+  BATCH_METHODS,
   batchChannelDigest,
   batchChannelResponse,
   batchError,
@@ -25,6 +27,7 @@ type Write = (frame: Uint8Array) => Promise<void>;
 interface StreamState {
   header: Pick<BatchChannelResponse, 'version' | 'requestId' | 'requestDigest'>;
   sequence: number;
+  maximum: number;
   bytes: number;
   outputBytes: number;
   sealed: boolean;
@@ -89,7 +92,7 @@ async function emit(
           type: event,
           text: chunk,
         },
-        BATCH_CHANNEL.responseBytes - BATCH_STREAM.errorReserveBytes,
+        state.maximum - BATCH_STREAM.errorReserveBytes,
         check,
         write,
       );
@@ -111,7 +114,7 @@ async function progress(state: StreamState, check: () => void, write: Write) {
         sequence: state.sequence,
         type: BATCH_STREAM.events.PROGRESS,
       },
-      BATCH_CHANNEL.responseBytes - BATCH_STREAM.errorReserveBytes,
+      state.maximum - BATCH_STREAM.errorReserveBytes,
       check,
       write,
     ),
@@ -125,7 +128,7 @@ function terminal(state: StreamState, response: BatchChannelResponse) {
   };
   try {
     const frame = encodeBatchStreamEvent({ ...header, response });
-    if (state.bytes + frame.length <= BATCH_CHANNEL.responseBytes) return frame;
+    if (state.bytes + frame.length <= state.maximum) return frame;
   } catch {
     /* Escaped text can exceed its content-byte bound; send a static LIMIT instead. */
   }
@@ -135,7 +138,10 @@ function terminal(state: StreamState, response: BatchChannelResponse) {
   });
 }
 export async function streamBatchResponse(
-  request: BatchChannelRequest,
+  request: Extract<
+    BatchChannelRequest,
+    { method: typeof BATCH_METHODS.EXECUTE }
+  >,
   service: BatchChannelService,
   peer: string,
   signal: AbortSignal,
@@ -150,6 +156,10 @@ export async function streamBatchResponse(
       requestDigest: await batchChannelDigest(request),
     },
     sequence: 0,
+    maximum: answerBudgetBytes(
+      BATCH_CHANNEL.responseBytes,
+      request.params.input.maxTokens,
+    ),
     bytes: 0,
     outputBytes: 0,
     sealed: false,

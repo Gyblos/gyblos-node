@@ -214,6 +214,8 @@ export const FREE_METERING = {
 } as const;
 
 export const STOPPED_ENGINE_GRACE_MS = 250;
+export const ANSWER_PULSE_MS = 30_000;
+export const ANSWER_ENDING_MS = 10_000;
 
 export const BUYER_STOP = {
   noticeMs: 1000,
