@@ -38,7 +38,7 @@ export const abandoned = (signal: AbortSignal) =>
     signal.addEventListener('abort', () => reject(new Error('left'))),
   );
 
-const reserve = (name: string, maxAtomic: string) => ({
+export const reserve = (name: string, maxAtomic: string) => ({
   maxAtomic,
   requestId: name,
   requestDigest: 'a'.repeat(64),

@@ -27,7 +27,9 @@ import {
 } from '@gyblos/runtime/diagnostics';
 
 import {
+  ActiveKeyQuestions,
   bindKeyExecution,
+  BuyerKeyLimitError,
   buyerKeyReviewQueue,
   buyerKeyState,
   keyReservation,
@@ -42,21 +44,20 @@ import {
   type ConfirmKeyCharge,
   type KeyFollowUp,
 } from './buyer-api-key-state';
-import { ActiveKeyQuestions, BuyerKeyLimitError } from './buyer-key-active';
 import {
   BUYER_KEY_LEDGER_DIAGNOSTICS,
   BUYER_PAYMENT_REVIEW,
 } from './constants';
 
 const digest = (value: string) => createHash('sha256').update(value).digest();
-export type {
-  BuyerApiKeyFiles,
-  BuyerApiKeyQuote,
-  ConfirmKeyCharge,
-  FollowedKeys,
-  KeyFollowUp,
+export {
+  BuyerKeyLimitError,
+  type BuyerApiKeyFiles,
+  type BuyerApiKeyQuote,
+  type ConfirmKeyCharge,
+  type FollowedKeys,
+  type KeyFollowUp,
 } from './buyer-api-key-state';
-export { BuyerKeyLimitError } from './buyer-key-active';
 export class BuyerApiKeys {
   private nextReviewAt = 0;
   private proof?: Promise<void>;
@@ -302,6 +303,17 @@ export class BuyerApiKeys {
     let maximum: string | undefined;
     let freeing: Promise<void> | undefined;
     let returned: Promise<void> | undefined;
+    const most = (configured = this.key(keyId).limitAtomic) => {
+      this.writable();
+      const key = this.key(keyId);
+      if (key.revoked || controller.signal.aborted)
+        return buyerKeyFail(BUYER_KEY_CODES.REVOKED);
+      const { limitAtomic: limit, spentAtomic, reservedAtomic } = key;
+      return (
+        buyerKeyCeiling(limit, spentAtomic, reservedAtomic, configured) ??
+        buyerKeyFail(BUYER_KEY_CODES.REVIEW)
+      );
+    };
     return {
       keyId,
       signal: controller.signal,
@@ -310,22 +322,12 @@ export class BuyerApiKeys {
       maximum: () => maximum,
       returned: () => returned,
       ceiling: (configured: string) => {
-        this.writable();
-        const key = this.key(keyId);
-        if (key.revoked || controller.signal.aborted)
-          return buyerKeyFail(BUYER_KEY_CODES.REVOKED);
-        const amount = buyerKeyCeiling(
-          key.limitAtomic,
-          key.spentAtomic,
-          key.reservedAtomic,
-          configured,
-        );
-        returned =
-          amount === configured
-            ? undefined
-            : this.active.returning(key, this.state.pending);
-        return amount ?? buyerKeyFail(BUYER_KEY_CODES.REVIEW);
+        const amount = most(configured);
+        const pending = amount === configured ? [] : this.state.pending;
+        returned = this.active.returning(this.key(keyId), pending);
+        return amount;
       },
+      left: () => most(),
       reserve: async (quote: BuyerApiKeyQuote) => {
         if (finished || reserved) return buyerKeyFail();
         if (this.inReview(quote.sellerNodeId)) await this.reconcileAbandoned();

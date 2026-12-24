@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { line, names } from './support/question-line';
+import { fundedQuestion } from '@gyblos/buyer/paid-answer';
+
+import { line, names, reserve } from './support/question-line';
 
 void test('six questions of a key whose limit one of them holds wait for it and are all answered', async (t) => {
   const buyer = await line(t);
@@ -51,4 +53,30 @@ void test('a question that waits for the limit of its key leaves its turn to ano
   await buyer.settle();
   assert.deepEqual(buyer.started, ['a0', 'b0']);
   assert.equal((await buyer.keys.snapshot()).keys[0]!.reservedAtomic, '0');
+});
+
+void test('looking at what a key has left makes no question wait while the limit is enough for it', async (t) => {
+  const { keys } = await line(t);
+  const [key] = (await keys.snapshot()).keys;
+  await keys.operation(key!.id).reserve(reserve('a0', '40'));
+  const permission = keys.operation(key!.id);
+  const funded = fundedQuestion(
+    {
+      manager: {
+        questionFor: () => ({ maxTokens: 10, inputTokens: async () => 1 }),
+      },
+      config: {},
+      permission,
+    },
+    { messages: [], maxTokens: 10 },
+    {
+      selection: { modelId: 'synthetic', variant: null, quantization: null },
+    },
+  );
+  assert.equal(permission.ceiling('60'), '60');
+  assert.equal(funded.keyAtomic?.(), '60');
+  assert.equal(permission.returned(), undefined);
+  assert.equal(permission.ceiling('61'), '60');
+  assert.equal(funded.keyAtomic?.(), '60');
+  assert.ok(permission.returned());
 });

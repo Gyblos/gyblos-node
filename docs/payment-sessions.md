@@ -1231,9 +1231,10 @@ different sellers, and the rest wait in the buyer instead of failing:
   with the reason of that seller.
 - When a question does not fit in what its API key has left, and the missing
   part is reserved by other questions of that key that are running, it goes back
-  to the line until one of them ends. It is refused at once when it would not
-  fit without those reservations, or when the reservation is under review. The
-  key never spends more than its limit.
+  to the line until one of them ends. It never waits for a reservation under
+  review. When its cost is known and it would not fit without those reservations
+  either, it is refused at once; when the cost is not known yet, it can wait for
+  them first and be refused after. The key never spends more than its limit.
 - A question that is cancelled leaves the line at once and is never sent.
 - With `on_busy = "wait"` or `"reject"`, only the line works this way: at a
   seller that serves another question of this buyer, `wait` keeps its
