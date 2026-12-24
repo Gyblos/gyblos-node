@@ -26,6 +26,7 @@ export interface SellerFailure {
   code: SellerFailureCode;
   // When the seller will be tried again, if this failure cooled it down.
   retryAt?: number;
+  limitedMs?: number;
 }
 export type SellerFailureReporter = (failure: SellerFailure) => unknown;
 

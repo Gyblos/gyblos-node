@@ -37,6 +37,7 @@ import {
   createControlTransport,
   type ControlTransport,
 } from '@gyblos/transport-iroh/control-client';
+import { SellerBusyClose } from '@gyblos/transport-iroh/control-refusal';
 
 import { BUYER_SELECTION } from './constants';
 import type { StaticControlSeller } from './selection-config';
@@ -139,7 +140,13 @@ class BuyerControlClient {
     frame: unknown,
     signal?: AbortSignal,
   ) {
-    const value = await this.transport.exchange(frame, signal);
+    const value = await this.transport
+      .exchange(frame, signal)
+      .catch((error: unknown) => {
+        if (error instanceof SellerBusyClose)
+          throw new SellerRefusal(error.code);
+        throw error;
+      });
     const response = parseControlResponse(value);
     if (response.error && response.requestId === query.requestId)
       throw new SellerRefusal(response.error.code);
