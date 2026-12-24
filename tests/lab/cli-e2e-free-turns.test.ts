@@ -64,14 +64,27 @@ for (const offer of [CLI_E2E_OFFERS.FREE, CLI_E2E_OFFERS.PAID])
         const ends = late.map(async (buyer, index) => {
           await delay(index * APART_MS);
           const signal = AbortSignal.timeout(READ_MS);
-          const answer = await stream(buyer, `late ${index}`, signal);
+          const answer = await stream(buyer, `late ${index}`, signal).catch(
+            (error: unknown) =>
+              assert.fail(
+                `late ${index} after ${seconds()} s: ${String(error)}`,
+              ),
+          );
           assert.match(await answer.rest(), /\[DONE\]/u);
           return seconds();
         });
         assert.match(await long.rest(), /\[DONE\]/u);
         const outcomes = await Promise.allSettled(ends);
-        t.diagnostic(JSON.stringify(outcomes));
-        for (const { status } of outcomes) assert.equal(status, 'fulfilled');
+        const ended = outcomes.map((outcome) =>
+          outcome.status === 'fulfilled'
+            ? outcome.value
+            : String(outcome.reason),
+        );
+        t.diagnostic(JSON.stringify(ended));
+        assert.deepEqual(
+          ended.filter((end) => typeof end === 'string'),
+          [],
+        );
         assert.equal(seller.generations(), WAITING + 1);
       } finally {
         await host.close();
