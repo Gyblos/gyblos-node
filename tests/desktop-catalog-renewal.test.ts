@@ -21,6 +21,8 @@ import { allLimiters } from './support/discovery-index-fixture';
 const MODEL = 'synthetic-renewed-model';
 const OTHER = 'synthetic-other-model';
 const CATALOG_MS = 60_000;
+const EDGE_CACHE_MS = 10_000;
+const PUBLISH_RETRY_MS = 10_000;
 
 async function renewingSeller(modelId = MODEL) {
   const source = await discoverySeller({
@@ -48,6 +50,19 @@ async function renewingSeller(modelId = MODEL) {
   };
 }
 
+function edgeCache(now: () => number) {
+  const pages = new Map<string, { page: Response; until: number }>();
+  return {
+    async match(key: string) {
+      const held = pages.get(key);
+      return held && held.until > now() ? held.page.clone() : undefined;
+    },
+    async put(key: string, page: Response) {
+      pages.set(key, { page: page.clone(), until: now() + EDGE_CACHE_MS });
+    },
+  };
+}
+
 async function listedPair(age: number, otherModel = MODEL) {
   let clock = DISCOVERY_NOW;
   const [chosen, other] = [
@@ -58,6 +73,7 @@ async function listedPair(age: number, otherModel = MODEL) {
     storage: createMemoryStorage(),
     now: () => clock,
     limiters: allLimiters(),
+    cache: edgeCache(() => clock),
     publishers: {
       mode: PUBLISH_MODES.ALLOWLIST,
       nodeIds: new Set([chosen.nodeId, other.nodeId]),
@@ -182,7 +198,7 @@ void test('a chosen seller that left is looked for again every few seconds, not 
     )();
     listed.wait(1_000);
     assert.equal(await listed.find(), undefined);
-    listed.wait(NETWORK_CATALOG.RETRY_MS);
+    listed.wait(EDGE_CACHE_MS);
     assert.equal(await listed.find(), listed.nodeId);
   } finally {
     listed.stop.abort();
@@ -247,17 +263,40 @@ void test('an incomplete list read does not count toward calling a seller gone',
   }
 });
 
-void test('the first list read after opening the app calls no seller gone', async () => {
+void test('opening the app while a seller renews never calls it gone', async () => {
+  for (const gapMs of [1_000, PUBLISH_RETRY_MS]) {
+    const listed = await listedPair(10_000, OTHER);
+    try {
+      listed.wait(30_000);
+      const announce = await listed.renew(3);
+      const opened = listed.relaunched();
+      let answers = 0;
+      for (let second = 0; second < 50; second++) {
+        if (second * 1_000 === gapMs) await announce();
+        const sellers = await opened.sellers();
+        if (sellers) answers += 1;
+        assert.ok(!sellers || sellers.has(listed.nodeId), `${gapMs} ${second}`);
+        listed.wait(1_000);
+      }
+      assert.ok(answers > 0);
+    } finally {
+      listed.stop.abort();
+    }
+  }
+});
+
+void test('a model missing from the first list read after opening is listed again within fifteen seconds', async () => {
   const listed = await listedPair(10_000, OTHER);
   try {
     listed.wait(30_000);
     const announce = await listed.renew(3);
     const opened = listed.relaunched();
-    const sellers = opened.sellers();
-    await delay(200);
+    const names = async () =>
+      (await opened.browse()).models.map((row) => row.modelId);
+    assert.ok(!(await names()).includes(MODEL));
     await announce();
-    listed.wait(1_000);
-    assert.ok((await sellers)?.has(listed.nodeId));
+    listed.wait(15_000);
+    assert.ok((await names()).includes(MODEL));
   } finally {
     listed.stop.abort();
   }
@@ -266,7 +305,7 @@ void test('the first list read after opening the app calls no seller gone', asyn
 void test('a seller missing from two complete list reads is gone', async () => {
   const listed = await listedPair(10_000, OTHER);
   try {
-    listed.wait(1_000);
+    listed.wait(NETWORK_CATALOG.REFRESH_MS);
     assert.ok((await listed.browse.sellers())?.has(listed.nodeId));
     for (const sequence of [3, 5]) {
       listed.wait(CATALOG_MS);

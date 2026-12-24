@@ -58,7 +58,7 @@ void test('a down index is retried at most once per retry interval and listings 
     listed.signed.presence.record.expiresAt,
   );
   const start = expiresAt - 40_000;
-  let clock = start - NETWORK_CATALOG.SECOND_READ_MS;
+  let clock = start - NETWORK_CATALOG.OPENING_READ_MS;
   let up = true;
   let modelCalls = 0;
   const session = devnetCatalogSession(

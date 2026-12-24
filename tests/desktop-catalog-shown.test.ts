@@ -137,3 +137,20 @@ void test('a search does not deny a seller the menu still shows, and adds nothin
   assert.equal(list.see([found], START + 10_000, MODEL).length, 2);
   assert.equal(list.see([paid('1', START + 60_000)], START).length, 1);
 });
+
+void test('listings kept from an earlier read leave room for the ones listed now', () => {
+  const list = menu();
+  const rows = (first: number, count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      paid('1', START + 100_000, {
+        offerId: String(first + index).padStart(64, '0'),
+        sellerFingerprint: String(first + index).padStart(64, '0'),
+      }),
+    );
+  list.see(rows(0, 40));
+  list.at(31);
+  const now = rows(100, 40);
+  const shown = new Set(list.see(now).map((row) => row.offerId));
+  assert.equal(shown.size, NETWORK_CATALOG.MAX_MODELS);
+  assert.ok(now.every((row) => shown.has(row.offerId)));
+});

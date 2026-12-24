@@ -344,7 +344,7 @@ void test('the catalog names every seller it verified, free or paid, and nothing
     );
   const opened = session(false);
   await opened.browse();
-  clock += NETWORK_CATALOG.SECOND_READ_MS;
+  clock += NETWORK_CATALOG.REFRESH_MS;
   assert.deepEqual(
     [...((await opened.sellers()) ?? [])].sort(),
     [signed.catalog.record.nodeId, free.catalog.record.nodeId].sort(),

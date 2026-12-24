@@ -20,10 +20,12 @@ import {
 } from './catalog-model';
 import {
   browseAnnouncements,
+  freshUntil,
+  listedTwice,
   readAnnouncements,
+  renewalReader,
   type CatalogSellerChoice,
 } from './catalog-reader';
-import { freshUntil, listedTwice, renewalReader } from './catalog-renewal';
 
 interface PendingLookup {
   query: string;
@@ -76,9 +78,7 @@ function readCatalog(
         undefined,
         limit,
       )
-    : browseAnnouncements(fetch, now, signal, offers, network, listed, {
-        limit,
-      });
+    : browseAnnouncements(fetch, now, signal, offers, network, listed);
 }
 function heldOffers(now: () => number) {
   let offers = new Map<string, CatalogSellerChoice>();
@@ -111,7 +111,7 @@ function createCatalogView(
 ) {
   let snapshot = emptyCatalog();
   let choices = new Map<string, CatalogSellerChoice>();
-  const sellers = listedTwice();
+  const sellers = listedTwice(now);
   const held = heldOffers(now);
   let closed = signal.aborted;
   let sequence = 0;
@@ -128,6 +128,7 @@ function createCatalogView(
   if (!closed) signal.addEventListener('abort', close, { once: true });
   let nextRefresh = 0;
   let kept = false;
+  let opened = false;
   const diagnostics = createDiagnostics({
     component: CATALOG_REFRESH_DIAGNOSTICS.component,
     operation: CATALOG_REFRESH_DIAGNOSTICS.operation,
@@ -182,8 +183,10 @@ function createCatalogView(
             choices = offers;
             if (loaded.state !== CATALOG_STATE.ERROR)
               sellers.read(listed, loaded.truncated);
-            if (!model && !loaded.truncated && sellers.complete() === 1)
-              nextRefresh = now() + NETWORK_CATALOG.SECOND_READ_MS;
+            if (!model && !opened) {
+              opened = true;
+              nextRefresh = now() + NETWORK_CATALOG.OPENING_READ_MS;
+            }
             snapshot = loaded;
           }
         }
@@ -206,22 +209,19 @@ function createCatalogView(
     if (pending?.query === '') return pending.result;
     if (freshUntil(current, nextRefresh)) return Promise.resolve(summary());
     nextRefresh = current + NETWORK_CATALOG.REFRESH_MS;
-    return load(
-      '',
-      sellers.complete() === 1 ? NETWORK_CATALOG.SECOND_READ_LIMIT : undefined,
-    );
+    return load('');
   }
-  const pause = (ms: number) =>
-    delay(Math.max(0, ms), undefined, { signal }).catch(() => undefined);
   async function look(model: string) {
     const found = await load(model);
     const asked = sequence;
     if (found.query !== model || found.state !== CATALOG_STATE.EMPTY)
       return found;
-    await pause(NETWORK_CATALOG.SECOND_READ_MS);
+    await delay(NETWORK_CATALOG.SECOND_LOOK_MS, undefined, { signal }).catch(
+      () => undefined,
+    );
     if (closed || (sequence !== asked && pending?.query !== model))
       return found;
-    const again = await load(model, NETWORK_CATALOG.SECOND_READ_LIMIT);
+    const again = await load(model, NETWORK_CATALOG.SECOND_LOOK_LIMIT);
     return again.query === model && again.state !== CATALOG_STATE.ERROR
       ? again
       : found;
@@ -230,21 +230,17 @@ function createCatalogView(
     summary,
     browse,
     async sellers() {
-      let catalog = await browse();
-      if (sellers.complete() === 1 && !catalog.truncated) {
-        await pause(nextRefresh - now());
-        catalog = await browse();
-      }
+      const catalog = await browse();
       if (
         kept ||
-        sellers.complete() < 2 ||
+        sellers.rounds() < 2 ||
         catalog.query !== '' ||
         catalog.truncated ||
         (catalog.state !== CATALOG_STATE.READY &&
           catalog.state !== CATALOG_STATE.EMPTY)
       )
         return null;
-      return sellers.either();
+      return sellers.sellers();
     },
     resolve(offerId: string) {
       if (closed) return undefined;

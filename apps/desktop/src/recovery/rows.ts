@@ -72,7 +72,7 @@ export async function fundedRecoveryRows(
   readSol: () => Promise<string | null>,
 ) {
   const rows = recoveryRows({ ...input, solLamports: null });
-  return rows.length
+  return rows.some((row) => row.state !== RECOVERY_STATE.DONE)
     ? recoveryRows({
         ...input,
         solLamports: await readSol().catch(() => null),

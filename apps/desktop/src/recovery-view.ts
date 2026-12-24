@@ -88,12 +88,6 @@ export function recoverySolNotice(
     ' to this wallet first.'
   );
 }
-export function recoveryPolling(channels: readonly RecoveryChannel[]) {
-  return (
-    !channels.length ||
-    channels.some((channel) => channel.state !== RECOVERY_STATE.DONE)
-  );
-}
 export function recoveryStartable(channel: RecoveryChannel, now: number) {
   const view = recoveryView(channel);
   return (

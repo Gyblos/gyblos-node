@@ -66,8 +66,10 @@ export function shownListings(now: () => number) {
       seen.clear();
       for (const [key, row] of rows) seen.set(key, row);
     }
+    let room = NETWORK_CATALOG.MAX_MODELS - listed.size;
     const shown = [...rows]
       .filter(([, { model }]) => !query || model.modelId === query)
+      .filter(([key]) => listed.has(key) || room-- > 0)
       .slice(0, NETWORK_CATALOG.MAX_MODELS)
       .map(([key, { model, until }]) => ({
         ...model,

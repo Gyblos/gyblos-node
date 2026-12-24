@@ -156,9 +156,9 @@ void test('sellers are not reported as listed while the listings come from a fai
     new AbortController().signal,
   );
   await session.browse();
-  clock += NETWORK_CATALOG.SECOND_READ_MS;
+  clock += NETWORK_CATALOG.REFRESH_MS;
   assert.equal((await session.sellers())?.size, 1);
-  clock = REFRESH_CLOCK;
+  clock += NETWORK_CATALOG.REFRESH_MS;
   indexUp = false;
   assert.equal(await session.sellers(), null);
 });
