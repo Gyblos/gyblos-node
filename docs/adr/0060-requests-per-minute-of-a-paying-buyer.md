@@ -1,4 +1,4 @@
-# ADR 0056: Requests per minute of a paying buyer
+# ADR 0060: Requests per minute of a paying buyer
 
 - Status: Proposed
 - Date: 2026-12-24

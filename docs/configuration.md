@@ -657,7 +657,7 @@ Without `requests_per_minute`, a buyer gets 30 requests per minute, and up to
 120 when the seller answers and charges them. An answer that was not charged,
 free or refused, counts towards the 30. A value in the file is one limit for
 free and paid requests. The reasons are in
-[ADR 0056](adr/0056-requests-per-minute-of-a-paying-buyer.md).
+[ADR 0060](adr/0060-requests-per-minute-of-a-paying-buyer.md).
 
 Each connected buyer reserves `requests_per_minute` (30 when the file omits it)
 from the global budget, and a paying buyer goes above that only with what nobody
