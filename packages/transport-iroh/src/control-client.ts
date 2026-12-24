@@ -14,6 +14,7 @@ import {
   writeControlFrame,
 } from './control-io';
 import { joinControlLink } from './control-link';
+import { SellerBusyClose } from './control-refusal';
 import { relayOnlyAllows } from './paths';
 
 export interface ControlTransport {
@@ -57,7 +58,12 @@ export function createControlTransport(
         return await controlDeadline(
           (deadline) =>
             ask(value, deadline).catch((error: unknown) => {
-              if (replaced || deadline.aborted || error instanceof ControlError)
+              if (
+                replaced ||
+                deadline.aborted ||
+                (error instanceof ControlError &&
+                  !(error instanceof SellerBusyClose))
+              )
                 throw error;
               replaced = true;
               return ask(value, deadline);
