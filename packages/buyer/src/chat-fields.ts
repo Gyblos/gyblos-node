@@ -61,7 +61,7 @@ export const REQUEST_FIELDS: Readonly<Record<string, FieldRow>> = {
     chat: honored,
     responses: { ...honored, accepts: effortNames },
   },
-  'reasoning.summary': { responses: refused('auto') },
+  'reasoning.summary': { chat: notApplied, responses: refused('auto') },
   thinking: { messages: honored },
   output_config: { messages: closed },
   'output_config.effort': { messages: honored },
@@ -133,7 +133,7 @@ export function refusedField(
   open = false,
 ): string | undefined {
   const rule = RULES.get(name)?.[format];
-  if (!rule) return open ? undefined : name;
+  if (!rule) return open && !RULES.has(name) ? undefined : name;
   if (value === null || value === undefined) return undefined;
   if (
     rule.accepts &&

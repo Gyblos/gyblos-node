@@ -393,7 +393,8 @@ seller learns its speed from the answers it gives, so this becomes rarer as sell
 
 To get one tool call at a time, send `parallel_tool_calls: false` (Anthropic:
 `disable_parallel_tool_use: true` inside `tool_choice`). If the model asks for several calls in one answer, you
-get only the first. The seller doesn't receive this option, so `usage` and the price include the calls left out.
+get only the first. You pay for everything the model wrote, including the calls left out, and `usage` counts
+them: the seller doesn't receive this option.
 
 Gyblos applies stop sequences on your computer: the answer ends just before the first sequence, with
 finish reason `stop` (Anthropic: `stop_reason: "stop_sequence"`). A cut answer carries no tool calls. The
@@ -473,7 +474,7 @@ table. A reasoning level or `thinking` type that Gyblos doesn't know is ignored 
 | `reasoning_effort`                      | Honored                          | -                   | -                                |
 | `reasoning`                             | Honored                          | -                   | Honored                          |
 | `reasoning.effort`                      | Honored                          | -                   | Honored                          |
-| `reasoning.summary`                     | -                                | -                   | Refused except `"auto"`          |
+| `reasoning.summary`                     | Not applied                      | -                   | Refused except `"auto"`          |
 | `thinking`                              | -                                | Honored             | -                                |
 | `output_config`                         | -                                | Honored             | -                                |
 | `output_config.effort`                  | -                                | Honored             | -                                |

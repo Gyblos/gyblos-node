@@ -57,11 +57,12 @@ async function endpoint(t: TestContext, result: ChatResult = TEXT) {
   const seen: FreeExecutionBuildInput[] = [];
   const server = await host(result, seen);
   t.after(server.close);
-  const sendText = (path: Path, body: string) =>
+  const sendText = (path: Path, body: string | ReadableStream) =>
     operatorFetch(server.url.replace(PATHS.chat, PATHS[path]), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body,
+      ...{ duplex: 'half' },
     });
   const send = (path: Path, fields: Fields) =>
     sendText(path, JSON.stringify({ ...BASE[path], ...fields }));
@@ -250,6 +251,26 @@ void test('a conversation that only passes the limit with its tools is too long,
   assert.equal(seen.length, EVERY_PATH.length);
 });
 
+void test('a request body over the limit is a full conversation too, so the tool compacts', async (t) => {
+  const { seen, sendText } = await endpoint(t);
+  const body = ' '.repeat(FREE_EXECUTION.requestBytes + 1);
+  for (const path of EVERY_PATH)
+    for (const sent of [body, new Blob([body]).stream()]) {
+      const response = await sendText(path, sent);
+      const { error } = await response.json();
+      assert.equal(response.status, 400, path);
+      if (path === 'messages') {
+        assert.match(error.message, /^prompt is too long/);
+        assert.equal(error.code, 'FREE_BUYER_REQUEST_TOO_LARGE');
+      } else {
+        assert.equal(error.code, 'context_length_exceeded');
+        assert.equal(error.gyblos_code, 'FREE_BUYER_REQUEST_TOO_LARGE');
+      }
+      assert.equal(error.gyblos_never_sent, true);
+    }
+  assert.equal(seen.length, 0);
+});
+
 void test('Codex compacts a history whose oldest messages it had to drop', async (t) => {
   const { seen, send } = await endpoint(t);
   const call = {
@@ -279,6 +300,41 @@ void test('Codex compacts a history whose oldest messages it had to drop', async
   }
   const orphan = await send('responses', { input: [output, user('hi')] });
   assert.equal(orphan.status, 400);
+});
+
+void test('a field inside another one is refused in a format that does not have it', async (t) => {
+  const { seen, send } = await endpoint(t);
+  for (const [path, param, fields] of [
+    [
+      'chat',
+      'tool_choice.disable_parallel_tool_use',
+      {
+        ...TOOLS.chat,
+        tool_choice: {
+          type: 'function',
+          function: { name: SHELL.name },
+          disable_parallel_tool_use: true,
+        },
+      },
+    ],
+    [
+      'responses',
+      'tool_choice.disable_parallel_tool_use',
+      {
+        ...TOOLS.responses,
+        tool_choice: {
+          type: 'function',
+          name: SHELL.name,
+          disable_parallel_tool_use: true,
+        },
+      },
+    ],
+  ] as const) {
+    const response = await send(path, fields);
+    assert.equal(response.status, 400, `${path} ${param}`);
+    assert.equal((await response.json()).error.param, param);
+  }
+  assert.equal(seen.length, 0);
 });
 
 void test('a key with a dot is not read as a field inside another one', async (t) => {

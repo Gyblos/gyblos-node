@@ -404,8 +404,8 @@ cada vez menos a medida que los vendedores se miden.
 
 Para recibir una llamada a herramienta por vez, envía `parallel_tool_calls: false` (Anthropic:
 `disable_parallel_tool_use: true` dentro de `tool_choice`). Si el modelo pide varias llamadas en una respuesta,
-recibes solo la primera. El vendedor no recibe esta opción, así que `usage` y el precio incluyen las llamadas
-que quedan fuera.
+recibes solo la primera. Pagas todo lo que escribió el modelo, incluidas las llamadas que quedan fuera, y
+`usage` las cuenta: el vendedor no recibe esta opción.
 
 Gyblos aplica las secuencias de parada en tu equipo: la respuesta termina justo antes de la primera
 secuencia, con finish reason `stop` (Anthropic: `stop_reason: "stop_sequence"`). Una respuesta cortada no
@@ -485,7 +485,7 @@ Un nivel de razonamiento o un tipo de `thinking` que Gyblos no conoce se ignora 
 | `reasoning_effort`                      | Se respeta                         | -                     | -                                  |
 | `reasoning`                             | Se respeta                         | -                     | Se respeta                         |
 | `reasoning.effort`                      | Se respeta                         | -                     | Se respeta                         |
-| `reasoning.summary`                     | -                                  | -                     | Se rechaza salvo `"auto"`          |
+| `reasoning.summary`                     | No se aplica                       | -                     | Se rechaza salvo `"auto"`          |
 | `thinking`                              | -                                  | Se respeta            | -                                  |
 | `output_config`                         | -                                  | Se respeta            | -                                  |
 | `output_config.effort`                  | -                                  | Se respeta            | -                                  |
