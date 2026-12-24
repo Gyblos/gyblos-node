@@ -23,6 +23,7 @@ import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import { controlFixture } from './support/control-fixture';
 import { memoryEndpoint } from './support/memory-endpoint';
+import { olderSeller } from './support/older-seller';
 
 type SellerFailure = Parameters<
   NonNullable<VerifiedSelectionDependencies['onSellerFailure']>
@@ -322,4 +323,72 @@ void test('a deferred failure report that cancels the caller retains ownership o
     release();
     await pending;
   }
+});
+
+function questions(
+  source: Awaited<ReturnType<typeof controlFixture>>,
+  config: BuyerSelectionConfig,
+  endpoint = memoryEndpoint(source),
+) {
+  const rows = new Map<string, LocalSellerStats>();
+  const prepared = {
+    config,
+    discovery: undefined,
+    stats: { rows, save: async () => {} },
+  };
+  const { buyer } = source.request.params;
+  const { now } = source.context;
+  const ask = (
+    request = config.request,
+    route?: Parameters<typeof selectWinner>[5],
+  ) =>
+    selectWinner(
+      prepared,
+      { endpoint, buyer, relayOnly: false, now },
+      new Set(),
+      new AbortController().signal,
+      request,
+      route,
+    );
+  return { ask, rows };
+}
+
+void test('a selection without failure memory keeps the same cooldown for a seller that fails again', async (context) => {
+  await isolatedHome(context);
+  const source = await controlFixture(true);
+  const other = await controlFixture(true);
+  const { ask, rows } = questions(source, configuration(source, other));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    rows.clear();
+    await ask();
+    const { cooldownUntil } = rows.get(other.catalog.nodeId)!;
+    assert.equal(
+      cooldownUntil! - source.context.now(),
+      BUYER_SELECTION.cooldownMs,
+    );
+  }
+});
+
+void test('a seller that refuses long answers is asked for one only once across two questions', async (context) => {
+  await isolatedHome(context);
+  const source = await controlFixture(false, {
+    contextTokens: 131_072,
+    inputAtomicPerMtok: '290000',
+    outputAtomicPerMtok: '1450000',
+  });
+  const { sellers, ...config } = configuration(source, source);
+  const long: boolean[] = [];
+  const { ask } = questions(
+    source,
+    { ...config, sellers: sellers.slice(0, 1) },
+    memoryEndpoint(source, olderSeller(long)),
+  );
+  for (let question = 0; question < 2; question++) {
+    const { quote } = await ask(
+      { ...config.request, maxTokens: 4096, maxAtomic: '1000000' },
+      { question: { maxTokens: 32_768, inputTokens: async () => 900 } },
+    );
+    assert.equal(quote.offer.maxTokens, 4096);
+  }
+  assert.deepEqual(long, [true, false, false]);
 });

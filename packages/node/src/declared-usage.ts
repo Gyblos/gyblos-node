@@ -5,8 +5,8 @@
 // call) the most output; no token holds more than declaredMaxTokenBytes either. The seller bills within the
 // same bounds and never past the quote's maxAtomic, so an honest bill is always approved; the buyer refuses
 // anything else, and the seller is not paid for it. Pure.
-import { DECLARED_ESTIMATE } from '@gyblos/core/constants';
 import { chargeV2 } from '@gyblos/core/pricing-v2';
+import { estimatedTextTokens } from '@gyblos/core/text-estimate';
 import { INFERENCE_CODES } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
 import {
@@ -25,14 +25,15 @@ const count = (value: number) => Number.isSafeInteger(value) && value >= 0;
 
 type Delivered = Pick<InferenceResult, 'text' | 'toolCalls' | 'reasoning'>;
 
-function deliveredBytes(result: Delivered) {
-  const calls = result.toolCalls ?? [];
-  return bytes(
-    (result.reasoning ?? '') +
-      result.text +
-      calls.map((call) => call.name + call.arguments).join(''),
-  );
-}
+const deliveredParts = ({
+  reasoning = '',
+  text,
+  toolCalls = [],
+}: Delivered) => [
+  reasoning,
+  text,
+  ...toolCalls.flatMap((call) => [call.name, call.arguments]),
+];
 
 function inputCeiling(input: InferenceBuildInput) {
   return DECLARED_METER.chat(input.messages, input.tools);
@@ -41,7 +42,7 @@ function inputCeiling(input: InferenceBuildInput) {
 // The most and fewest tokens an honest count of this request and delivery can reach.
 function declaredBounds(input: InferenceBuildInput, result: Delivered) {
   const calls = result.toolCalls ?? [];
-  const delivered = deliveredBytes(result);
+  const delivered = bytes(deliveredParts(result).join(''));
   return {
     input: inputCeiling(input),
     output: Math.min(
@@ -128,7 +129,7 @@ export const declaredCharge = (
 function declaredOutputEstimate(result: Delivered) {
   const calls = result.toolCalls ?? [];
   return (
-    Math.ceil(deliveredBytes(result) / DECLARED_ESTIMATE.bytesPerToken) +
+    estimatedTextTokens(...deliveredParts(result)) +
     FREE_METERING.declaredTemplateTokens * (1 + calls.length)
   );
 }

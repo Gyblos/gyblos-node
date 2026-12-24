@@ -122,7 +122,7 @@ void test('paid agent content and reserved output fit both the wire and the quot
   const offer = {
     ...quote.offer,
     model: { ...quote.offer.model, contextTokens },
-    maxTokens: 4097,
+    maxTokens: contextTokens,
     maxAtomic: '1000000000',
   };
   const recount = (bytes: number, tokens: number, maxTokens: number) =>
@@ -138,5 +138,6 @@ void test('paid agent content and reserved output fit both the wire and the quot
   assert.equal(recount(262144, 12288, 4096).inputTokens, 12288);
   assert.throws(() => recount(262145, 12288, 4096));
   assert.throws(() => recount(262144, 12289, 4096));
-  assert.throws(() => recount(1, 1, 4097));
+  assert.equal(recount(1, 1, 16383).inputTokens, 1);
+  assert.throws(() => recount(1, 2, 16383));
 });

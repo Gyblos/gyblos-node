@@ -103,7 +103,10 @@ export function portsFor(
   manager: RoutedPorts['manager'],
   model: RoutedPorts['model'],
   state: SessionState,
-  routes: { pinnedNodeId?: string; waitingFor?: string }[],
+  routes: Pick<
+    BuyerRouteSelection,
+    'pinnedNodeId' | 'waitingFor' | 'question'
+  >[],
   options: {
     sellerPolicy?: boolean;
     listingGuard?: ListingGuard;
@@ -114,6 +117,8 @@ export function portsFor(
     readError?: Error;
     renewal?: ListingRenewal;
     usable?: () => Promise<string[]>;
+    input?: RoutedPorts['input'];
+    question?: RoutedPorts['question'];
   } = {},
 ) {
   const { run, second, nodeId, request, role, dependencies } = setup;
@@ -167,7 +172,8 @@ export function portsFor(
     manager,
     state,
     request,
-    input: CONVERSATION_INPUT,
+    input: options.input ?? CONVERSATION_INPUT,
+    question: options.question,
     permission: undefined,
     onDelta: undefined,
     model,

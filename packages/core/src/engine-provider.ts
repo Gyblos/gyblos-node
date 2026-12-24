@@ -2,6 +2,7 @@
 // and provider counts that fail as the Engine port classifies them, an error body read only for its
 // type, the generation deadline and the delivery of each visible fragment. Pure; web APIs only.
 import { generationDeadlineMs } from '@gyblos/config';
+import { answerBudgetBytes } from '@gyblos/protocol/batch-channel';
 import {
   ENGINE_ERROR_CODES,
   type EngineDoneReason,
@@ -107,12 +108,25 @@ export function generationAttempt(
   input.signal?.throwIfAborted();
   const idle = new AbortController();
   const deadline = idle.signal;
-  const timer = idleTimeout(
-    () => idle.abort(),
-    generationDeadlineMs(limits.timeoutMs, input.maxTokens, input.inputTokens),
-  );
+  const silence = (ceilingMs?: number) =>
+    generationDeadlineMs(
+      limits.timeoutMs,
+      input.maxTokens,
+      input.inputTokens,
+      ceilingMs,
+    );
+  const firstMs = silence();
+  const answeringMs = input.tools ? silence(input.answerMs) : firstMs;
+  const timer = idleTimeout(() => idle.abort(), firstMs);
+  let begun = false;
   const attempt: EngineAttempt = {
-    progress: timer.refresh,
+    progress: () => timer.refresh(answeringMs),
+    began() {
+      if (begun) return;
+      begun = true;
+      if (answeringMs > firstMs) timer.refresh(answeringMs);
+      input.onBegan?.();
+    },
     caller: input.signal,
     deadline,
     fragments: 0,
@@ -129,6 +143,14 @@ export function generationAttempt(
     started: performance.now(),
   };
 }
+
+export const answerStream = (
+  stream: { eventCharacters: number; streamCharacters: number },
+  { maxTokens }: Pick<EngineInput, 'maxTokens'>,
+) => ({
+  ...stream,
+  streamCharacters: answerBudgetBytes(stream.streamCharacters, maxTokens),
+});
 
 export const elapsedNanoseconds = (started: number) =>
   Math.round((performance.now() - started) * NANOSECONDS_PER_MILLISECOND);
