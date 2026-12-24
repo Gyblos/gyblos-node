@@ -1312,7 +1312,8 @@ index and remote peer never choose those policies.
 
 Each RPC uses one bidirectional stream: four-byte big-endian length, canonical
 UTF-8 JSON and sender EOF, followed by one similarly framed reply and EOF.
-Requests and replies are each at most 1 MiB excluding the prefix; an opaque SDK
+Requests and replies are each at most 1 MiB excluding the prefix, except an
+execution request, whose limit is 2 MiB (see `longInput`); an opaque SDK
 opening is at most 512 KiB at the RPC boundary. The pinned financial adapter
 additionally restricts its known-field SDK opening to 8 KiB and its transaction
 to the SDK Solana packet bound before persistence, with initial proof verification.
@@ -1461,9 +1462,22 @@ without the field. Requests without it keep their exact bytes.
 `vectors/control-v2-long-answer.json` fixes the bytes and digest of a query with
 the field.
 
+A control offer query may also carry `longInput: true`, and only that value. A
+buyer sends it only when the conversation and tools of a paid request pass
+262144 bytes, or their JSON passes 983040 bytes (1 MiB less 64 KiB for the rest
+of the request). A seller that does not know the field refuses the query as
+invalid, and the buyer goes to another seller. Requests without it keep their
+exact bytes. `vectors/control-v2-long-input.json` fixes the bytes and digest of a
+query with the field.
+
+An execution request is one frame of at most 2 MiB. Its sender writes it in
+pieces of at most 262144 bytes, and the receiver reads it the same way, giving
+each piece its own receive time. Pieces are not framed: the bytes on the stream
+are those of a single frame.
+
 Session v4 accepts tool definitions, choice and tool-result history, and tool
 calls on its complete result or stream terminal. The entire input is bounded at
-262144 bytes, 1024 messages and 32768 output tokens; definitions and tool JSON
+1048576 bytes, 1024 messages and 32768 output tokens; definitions and tool JSON
 consume the input bound. A stream carries at most 65536 events, and its encoded
 frames stay within 1 MiB for every 4096 output tokens, or part of them, that the
 request asks for; one frame never exceeds 1 MiB. A quote for more than 4096

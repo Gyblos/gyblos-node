@@ -104,7 +104,7 @@ max_sessions = 16
 
 ## Long requests [#long-requests]
 
-Coding agents send long conversations and ask for long answers. A reusable channel accepts up to 256 KiB of
+Coding agents send long conversations and ask for long answers. A reusable channel accepts up to 1 MiB of
 conversation and tools and up to 32,768 output tokens per answer. A request above 128 output tokens or 64 KiB
 of input is a long request, and only an updated seller accepts one: update your seller before buyers send
 them, or buyers go to another seller.
