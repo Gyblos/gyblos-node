@@ -64,6 +64,7 @@ import type { prepareBuyerSelection } from './selection-runtime';
 import { mergeSelectionStats } from './selection-stats';
 import { relayAllowed, sellerAddress } from './seller-address';
 import type { SellerFailureReporter } from './seller-failures';
+import { limitedSellers } from './seller-limit';
 import { refusedDetail } from './slow-seller';
 
 export function freeBuyerDependencies(
@@ -325,6 +326,7 @@ export async function selectWinner(
     if (prior) stats.set(route.waitingFor, { ...prior, cooldownUntil: null });
   }
   const watch = options.renewal?.wait.watching(options.onSellerFailure);
+  const limits = limitedSellers(watch ?? options, now);
   const result = await selectBusyAwareBuyerQuote(
     config,
     {
@@ -342,7 +344,7 @@ export async function selectWinner(
       connect: (seller) => connectFreeControl(seller, control, now),
       ...selectionMemory(prepared.stats, options.snapshots),
       ...(backoff ? { backoff: backoff.backoff } : {}),
-      onSellerFailure: watch?.onSellerFailure ?? options.onSellerFailure,
+      onSellerFailure: limits.onSellerFailure,
       onPinnedBusy: options.onPinnedBusy,
     },
     signal,
@@ -359,7 +361,7 @@ export async function selectWinner(
   for (const [nodeId, row] of live)
     (configured.has(nodeId) ? prepared.stats.rows : unsaved).set(nodeId, row);
   await prepared.stats.save();
-  if (!result.ok) throw new FreeSelectionFailure(result, retryAt);
+  if (!result.ok) throw limits.refused(result, retryAt, options.renewal);
   const found = configured.has(result.winner.candidate.nodeId)
     ? undefined
     : config.sellers.find(

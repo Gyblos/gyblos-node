@@ -55,6 +55,7 @@ export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
   busySeller?: string;
   excluded: Set<string>;
   owner: symbol;
+  granted?: string;
   scope?: BuyerRouteScope;
   wait?: BuyerWaitScope;
   kind?: OfferPricingKind;
@@ -230,6 +231,16 @@ export function occupied(
   const owner = state.owners.get(nodeId);
   return owner !== undefined && owner !== request.owner;
 }
+export function leaveGranted(
+  state: RouteCore,
+  request: RouteRequest,
+  keep: string | undefined,
+) {
+  const { granted, owner } = request;
+  if (granted === undefined || granted === keep) return;
+  request.granted = undefined;
+  state.queue.release(granted, owner);
+}
 export async function idle(
   state: RouteCore,
   request: RouteRequest,
@@ -237,11 +248,13 @@ export async function idle(
   signal: AbortSignal,
   remote = false,
 ) {
+  leaveGranted(state, request, nodeId);
   if (remote) {
     tellBusy(request);
     await waitForRemoteSeller(signal);
   }
   await state.idlers.idle(nodeId, request.owner, signal);
+  request.granted = nodeId;
   const settled = await skipUnresolved(state, request, nodeId, () =>
     requireSettled(state, nodeId, signal),
   );

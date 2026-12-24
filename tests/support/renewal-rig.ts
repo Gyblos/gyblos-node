@@ -26,6 +26,15 @@ export type Run = Awaited<ReturnType<typeof discoveryRun>>;
 export type Page = (signal?: AbortSignal) => Response | Promise<Response>;
 export type Config = Parameters<typeof discoverBuyerSellers>[0];
 export const WAIT_MS = 5;
+export const SHARED_MS = 10_000;
+export function passingClock(t: test.TestContext) {
+  let passed = 0;
+  const now = performance.now.bind(performance);
+  t.mock.method(performance, 'now', () => now() + passed);
+  return (ms: number) => {
+    passed += ms;
+  };
+}
 export const empty: Page = () => discoveryResponse([]);
 export const listing =
   (...runs: Run[]): Page =>

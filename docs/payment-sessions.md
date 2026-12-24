@@ -1051,6 +1051,12 @@ Selection errors:
   refusal is `PAYMENT_SESSION_CLOSED` instead.
 - `NO_SELLER_CANDIDATES`: no eligible seller offers the model, whatever the
   budget; or, for the free buyer, no free seller is available now.
+- `SELLER_RATE_LIMITED` (429, with `Retry-After`): this buyer reached the
+  seller's requests per minute, no other seller can answer, and the time left
+  does not fit in this request or `on_busy` is `reject`. The text is
+  `You reached this seller's limit of questions per minute. Your question was not sent and nothing was charged. Ask again in 23 s.`
+  with the seconds left. The answer has no `x-should-retry: false`, because
+  asking again is safe.
 
 An automatic (unpinned) selection can also end as `PAYMENT_SESSION_CLOSED`: a
 configured seller's previous channel advanced, its replacement has not settled a
@@ -1081,6 +1087,19 @@ it can spend. Tools use separate [bounded API keys](buyer-api-keys.md). A
 completed JSON or SSE reply carries `gyblos_execution` (`free` or `paid`), and
 only a paid reply carries `gyblos_payment`. A paid completion without payment
 information is never reported as a free success.
+
+A streaming Chat Completions or Messages request that has sent nothing for 240
+seconds gets an empty SSE comment, and another after each further 240 seconds of
+silence, because Claude Code and OpenCode close a connection that is silent for
+300 seconds. It covers every wait: the local queue, a busy seller and a long
+tool call, which reaches the client whole at the end. It is not content: it
+doesn't renew the request's deadline, count as output or affect the charge. It
+commits the 200 status, so a later failure is reported inside the stream, with
+its code and message but without the fields that only the JSON error has. The
+Responses API never gets it: Codex still waited for the headers after 620
+seconds, but it closes an open stream that has no events for 300. The app's chat
+and the paid terminal chat do not get it either: they need the full error body
+when nothing was sent.
 
 One deadline and one seller-exclusion set cover the whole request. An attempt
 proven unsent may move to another seller, even across free and paid. A possible
@@ -1137,15 +1156,27 @@ Rerouting rules:
   pinned seller can't fall back, the request waits for that seller until its own
   cancellation or deadline instead of failing. The same applies when the seller
   answers busy at the price query or before anything is sent, because it serves
-  other buyers or its expired channel is being returned. If no other seller that
-  may answer is free, the request asks again, whether or not it names a seller:
-  after 250 ms at first, then after pauses that grow to 2 seconds, each a little
-  shorter at random. It stops when a seller can answer, when it is cancelled, or
-  20 seconds before its 180-second deadline, the time kept for the answer. While
-  it waits, nothing is sent and no channel opens. The terminal chat says once
-  per question that the seller is busy. `reject` ends at once. `wait` waits
-  `queue_wait_ms` for a price and, if the selected seller is still busy, up to
-  `queue_wait_ms` more in its queue, so almost twice that value in total.
+  other buyers or its expired channel is being returned. When this buyer's own
+  request ends, the seller goes to the request that has waited for it the
+  longest. If no other seller that may answer is free, the request asks again,
+  whether or not it names a seller: after 250 ms at first, then after pauses
+  that grow to 2 seconds, each a little shorter at random. It stops when a
+  seller can answer, when it is cancelled, or 20 seconds before its 180-second
+  deadline, the time kept for the answer. While it waits, nothing is sent and no
+  channel opens. The terminal chat says once per question that the seller is
+  busy. `reject` ends at once. `wait` waits `queue_wait_ms` for a price and, if
+  the selected seller is still busy, up to `queue_wait_ms` more in its queue, so
+  almost twice that value in total.
+- When this buyer reached a seller's requests per minute
+  ([seller limits](configuration.md#seller-limits)), the seller says how long is
+  left, at most one minute. The buyer records no failure and does not rest the
+  seller. It uses another seller that may answer; without one, it waits that
+  time and asks again in the same request, up to 20 seconds before its
+  180-second deadline. `wait` does the same whatever `queue_wait_ms` is, because
+  the time is known. `reject` ends at once with `SELLER_RATE_LIMITED`. An
+  earlier seller closes the connection without a reason: the buyer asks once
+  more, and then waits only if it sent that seller 30 requests in the last
+  minute. Otherwise it treats the close as a failure.
 - A seller that needs a deposit the wallet can't cover is no alternative to a
   busy seller that already holds the buyer's channel: the request waits for the
   busy one.
