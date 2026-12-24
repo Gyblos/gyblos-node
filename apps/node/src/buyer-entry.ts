@@ -124,6 +124,10 @@ export const BUYER_ROUTES: BuyerRoutes = {
     }),
   [BUYER_COMMANDS.WALLET]: async (args) =>
     (await import('./buyer-wallet-cli')).walletCommand([...args]),
+  [BUYER_COMMANDS.KEYS]: async (args) => {
+    console.error('Usage: gyblos buyer keys <create|list|revoke> (coming soon)');
+    return 1;
+  },
   [BUYER_COMMANDS.QUICKSTART]: async (args) =>
     (await import('./buyer-quickstart')).quickstartCommand([...args]),
 };
