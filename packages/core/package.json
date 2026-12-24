@@ -31,6 +31,7 @@
     "./session-input": "./src/session-input.ts",
     "./input-reserve": "./src/input-reserve.ts",
     "./text-estimate": "./src/text-estimate.ts",
+    "./text-tokens": "./src/text-tokens.ts",
     "./rent-reclaim": "./src/rent-reclaim.ts"
   },
   "dependencies": {

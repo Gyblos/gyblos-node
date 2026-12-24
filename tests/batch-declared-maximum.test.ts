@@ -16,7 +16,7 @@ import {
   input,
   PRICES,
 } from './support/batch-declared-seller';
-import { RARE_SAMPLES } from './support/token-samples';
+import { TOKEN_SAMPLES } from './support/token-samples';
 
 const ANSWER = 16;
 
@@ -29,7 +29,7 @@ void test('a question whose signed maximum does not cover its text never reaches
   t.after(f.close);
   await f.buyer.execute(await f.offers.quote(1, DECLARED), input(f.offers));
   const { channelId, cumulativeAtomic } = f.f.buyer.snapshot();
-  const content = RARE_SAMPLES.letters.text;
+  const content = TOKEN_SAMPLES.numbers;
   const asked = async (index: number, inputTokens: number) => {
     const quote = await f.offers.quote(index, {
       ...DECLARED,

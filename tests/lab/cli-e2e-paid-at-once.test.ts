@@ -19,7 +19,7 @@ import { cliE2eRun } from '../support/cli-e2e-process';
 import { cliE2eSellerConfig } from '../support/cli-e2e-setup';
 import { contractCompletion } from '../support/fake-openai';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
-import { SAMPLES } from '../support/token-samples';
+import { TOKEN_SAMPLES } from '../support/token-samples';
 
 const ANSWER_MS = 1000;
 const ROUNDS = 2;
@@ -90,7 +90,7 @@ const CASES: Case[] = [
 ];
 
 const conversation = (bytes: number) =>
-  SAMPLES.code.text.repeat(Math.ceil(bytes / SAMPLES.code.text.length));
+  TOKEN_SAMPLES.code.repeat(Math.ceil(bytes / TOKEN_SAMPLES.code.length));
 
 async function prepared({ price, wallet, asks, keyLimit, long }: Case) {
   const host = await cliE2eHost();

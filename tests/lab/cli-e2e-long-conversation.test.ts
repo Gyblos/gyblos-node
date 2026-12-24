@@ -17,12 +17,12 @@ import {
   cliE2eSellerConfig,
 } from '../support/cli-e2e-setup';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
-import { SAMPLES } from '../support/token-samples';
+import { TOKEN_SAMPLES } from '../support/token-samples';
 
 const CONTEXT = 262_144;
 const CARRIED_CONTEXT = 209_715;
 const TURNS = 160;
-const LINES = SAMPLES.code.text;
+const LINES = TOKEN_SAMPLES.code;
 
 function agentTurns() {
   const messages: object[] = [

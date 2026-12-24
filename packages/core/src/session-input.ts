@@ -19,7 +19,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { conversationBytes } from '@gyblos/protocol/tools';
 
 import { DECLARED_ESTIMATE, RECOUNT_BYTES_PER_TOKEN } from './constants';
-import { reservedInputTokens } from './input-reserve';
+import { leastPaidInputTokens, reservedInputTokens } from './input-reserve';
 import { chargeV2 } from './pricing-v2';
 
 type Conversation = Pick<FreeExecutionBuildInput, 'messages' | 'tools'>;
@@ -96,7 +96,7 @@ export function recountSessionInput(
   try {
     if (mode === CONTROL_METERING_MODES.DECLARED) {
       inputTokens = declaredEstimate(input);
-      paidTokens = reservedInputTokens(input);
+      paidTokens = leastPaidInputTokens(input);
     } else {
       if (
         inferenceNeedsTools(input) &&

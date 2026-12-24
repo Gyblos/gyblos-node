@@ -6,6 +6,7 @@ import { DECLARED_ESTIMATE } from '@gyblos/core/constants';
 import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import { recountSessionInput } from '@gyblos/core/session-input';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import {
   CONTROL_METERING_MODES,
   FREE_CHAT_ROLES,
@@ -17,8 +18,10 @@ import {
 } from '@gyblos/protocol/tools';
 
 import { batchStreamFixture } from './support/batch-stream-fixture';
-import { RARE_SAMPLES, SAMPLES } from './support/token-samples';
+import { TOKEN_COUNTS } from './support/token-counts';
+import { TOKEN_SAMPLES } from './support/token-samples';
 
+const CODE_TOKENS = Math.max(...TOKEN_COUNTS.code.counts);
 const MODEL = 'some-provider-model';
 const bound = questionBoundFor(() => Promise.reject(new Error()));
 const user = (content: string): ToolChatMessage => ({
@@ -56,37 +59,61 @@ const accepted = async (text: string, inputTokens: number) =>
     { chat: () => 0 },
   );
 
+const LONG = BATCH_CHANNEL.standardInputBytes + 1024;
+const SHORT = 200 * 1024;
+const FROM_A_QUARTER = ['code', 'english', 'spanish', 'chinese', 'russian'];
+const samples = Object.entries(TOKEN_SAMPLES);
+const atLeast = (text: string, size: number) =>
+  text.repeat(Math.ceil(size / Buffer.byteLength(text)));
+
 void test('a seller answers any text whose question set aside its estimate or its bytes', async () => {
-  for (const { text } of Object.values({ ...SAMPLES, ...RARE_SAMPLES }))
-    for (const whole of [text, text.repeat(60)]) {
+  for (const [, text] of samples)
+    for (const whole of [text, atLeast(text, SHORT), atLeast(text, LONG)]) {
       const messages = [user(whole)];
       await accepted(whole, await reserved(messages));
       await accepted(whole, bytes(messages));
     }
 });
 
-void test('a seller declines a question whose signed maximum does not cover its text', async () => {
-  for (const { text } of Object.values(RARE_SAMPLES)) {
-    const quarter = Math.ceil(Buffer.byteLength(text) / 4);
-    await assert.rejects(accepted(text, quarter), {
+void test('a seller declines a long question whose signed maximum does not cover its text', async () => {
+  for (const [name, text] of samples) {
+    const whole = atLeast(text, LONG);
+    const quarter = Math.ceil(bytes([user(whole)]) / 4);
+    if ((await reserved([user(whole)])) > quarter * 1.1)
+      await assert.rejects(
+        accepted(whole, quarter),
+        { code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED },
+        name,
+      );
+  }
+});
+
+void test('a seller answers code and prose of up to 256 KiB for a quarter of its bytes', async () => {
+  for (const [name, text] of samples)
+    if (FROM_A_QUARTER.includes(name)) {
+      const whole = atLeast(text, SHORT);
+      await accepted(whole, Math.ceil(bytes([user(whole)]) / 4));
+    }
+});
+
+void test('a seller declines a table of numbers whose signed maximum covers a quarter of its bytes', async () => {
+  for (const name of ['numbers', 'csv', 'base64'] as const) {
+    const whole = atLeast(TOKEN_SAMPLES[name], SHORT);
+    const size = bytes([user(whole)]);
+    await assert.rejects(accepted(whole, Math.ceil(size / 4)), {
       code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED,
     });
+    await accepted(whole, Math.ceil(size / 2) + 16);
   }
 });
 
-void test('a question sets aside at least nine tenths of the tokens any text really holds', async () => {
-  const samples = { ...SAMPLES, ...RARE_SAMPLES };
-  for (const [name, { text, tokens }] of Object.entries(samples)) {
-    const amount = await reserved([user(text)]);
-    assert.ok(amount >= tokens * 0.9, `${name}: ${amount} for ${tokens}`);
-    assert.ok(amount <= bytes([user(text)]), name);
-  }
-});
-
-void test('code and prose set aside well under one token per byte', async () => {
-  for (const name of ['code', 'numbered', 'english', 'spanish'] as const) {
-    const messages = [user(SAMPLES[name].text)];
-    assert.ok((await reserved(messages)) < bytes(messages) * 0.6, name);
+void test('a question sets aside the tokens any sample really holds, within its bytes', async () => {
+  for (const [name, { counts }] of Object.entries(TOKEN_COUNTS)) {
+    const messages = [user(TOKEN_SAMPLES[name as keyof typeof TOKEN_SAMPLES])];
+    const amount = await reserved(messages);
+    const billable = Math.min(Math.max(...counts), bytes(messages));
+    assert.ok(amount >= billable, `${name}: ${amount}`);
+    assert.ok(amount <= bytes(messages), name);
   }
 });
 
@@ -104,7 +131,7 @@ void test('a question never sets aside less than its seller checks for', async (
 });
 
 void test('tools and calls count in what a question sets aside', async () => {
-  const text = SAMPLES.code.text;
+  const text = TOKEN_SAMPLES.code;
   const plain = await reserved([user('hi')]);
   const calling: ToolChatMessage[] = [
     user('hi'),
@@ -117,13 +144,13 @@ void test('tools and calls count in what a question sets aside', async () => {
     },
     { role: 'tool', toolCallId: 'a', content: text },
   ];
-  assert.ok((await reserved(calling)) - plain >= SAMPLES.code.tokens * 2);
+  assert.ok((await reserved(calling)) - plain >= CODE_TOKENS * 2);
   const tools = [{ name: 'write', parameters: JSON.stringify({ text }) }];
   const offered = await bound(
     { messages: [user('hi')], tools, maxTokens: 1 },
     MODEL,
   ).inputTokens();
-  assert.ok(offered - plain >= SAMPLES.code.tokens);
+  assert.ok(offered - plain >= CODE_TOKENS);
   assert.ok(
     offered >=
       conversationBytes({ messages: [user('hi')], tools }) /
