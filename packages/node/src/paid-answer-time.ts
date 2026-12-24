@@ -37,7 +37,7 @@ export function answerPulse(publish: (() => Promise<void>) | undefined) {
 export const answerMs = (input: BatchExecutionRequest['input']) =>
   batchRequestMs(input) - ANSWER_ENDING_MS;
 
-export const paidAnswerMs = (
+const paidAnswerMs = (
   input: BatchExecutionRequest['input'],
   sessionMs: number,
 ) =>
@@ -63,3 +63,9 @@ export function answerEnding(halt: AbortSignal | undefined, ms: number) {
 
 export const outOfTime = (halt: AbortSignal | undefined) =>
   halt?.reason instanceof BatchChannelError ? halt.reason : undefined;
+
+export const paidEnding = (
+  halt: AbortSignal | undefined,
+  input: BatchExecutionRequest['input'],
+  sessionMs: number,
+) => answerEnding(halt, paidAnswerMs(input, sessionMs));

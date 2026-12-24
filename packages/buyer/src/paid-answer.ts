@@ -1,4 +1,5 @@
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import type { SellerRequest } from '@gyblos/core/seller-selection';
 import { fittedSessionAnswer } from '@gyblos/core/session-input';
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerQuoteWinner } from '@gyblos/node/buyer-quote-execution';
@@ -19,6 +20,8 @@ import type {
   SignedOfferV2,
 } from '@gyblos/protocol/control-types';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
+
+import type { BuyerSelectionConfig } from './selection-config';
 
 export function openFunds(
   depositAtomic: string,
@@ -44,6 +47,20 @@ export function openFunds(
       BigInt(reservedAtomic);
     return String(open > 0n ? open : 0n);
   };
+}
+
+export function fundedQuestion(
+  manager: {
+    questionFor(input: FreeExecutionBuildInput, modelId: string): QuestionBound;
+  },
+  input: FreeExecutionBuildInput,
+  { selection }: Pick<SellerRequest, 'selection'>,
+  { session }: Pick<BuyerSelectionConfig, 'session'>,
+): QuestionBound {
+  const question = manager.questionFor(input, selection.modelId);
+  return session
+    ? { ...question, openAtomic: openFunds(session.depositAtomic) }
+    : question;
 }
 
 export type AnswerFit = (

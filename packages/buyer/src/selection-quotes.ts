@@ -255,6 +255,19 @@ async function candidateClient(
   await client.useCatalog?.(catalog);
   return { client, remembered: true };
 }
+const quoteFields = (
+  request: BuyerSelectionConfig['request'],
+  buyer: string,
+  { reasoning }: Pick<SellerCandidate, 'reasoning'>,
+) => ({
+  buyer,
+  selection: request.selection,
+  reasoning,
+  priceCeilings: request.priceCeilings,
+  network: request.network,
+  asset: request.asset,
+  ...(request.tools ? { tools: true as const } : {}),
+});
 async function requestCandidate(
   candidate: SellerCandidate,
   race: RaceState,
@@ -268,7 +281,7 @@ async function requestCandidate(
 ) {
   const { stale } = race;
   const start = now();
-  const request = config.request;
+  const asked = quoteFields(config.request, dependencies.buyer, candidate);
   let remembered = false;
   let quoteSignal: AbortSignal | undefined;
   try {
@@ -289,16 +302,7 @@ async function requestCandidate(
       (answer) =>
         requestSized(
           opened.client,
-          {
-            buyer: dependencies.buyer,
-            selection: request.selection,
-            reasoning: candidate.reasoning,
-            ...answer,
-            priceCeilings: request.priceCeilings,
-            network: request.network,
-            asset: request.asset,
-            ...(request.tools ? { tools: true as const } : {}),
-          },
+          { ...asked, ...answer },
           { config, nodeId: candidate.nodeId, signal: current },
         ),
       candidate.nodeId,

@@ -103,13 +103,13 @@ export function decodeBatchStreamEvent(bytes: Uint8Array) {
     return parseBatchStreamEvent(reader.finish());
   });
 }
+const responseBudget = ({ maxTokens }: { maxTokens: number }) =>
+  answerBudgetBytes(BATCH_CHANNEL.responseBytes, maxTokens);
+
 export async function createBatchStreamVerifier(request: BatchChannelRequest) {
   if (request.method !== BATCH_METHODS.EXECUTE) return batchFail();
   const digest = await batchChannelDigest(request);
-  const maximumBytes = answerBudgetBytes(
-    BATCH_CHANNEL.responseBytes,
-    request.params.input.maxTokens,
-  );
+  const maximumBytes = responseBudget(request.params.input);
   const reasoningAllowed =
     request.params.quote.offer.reasoning !== REASONING_LEVELS.OFF;
   let sequence = 0;

@@ -46,7 +46,7 @@ import { batchLiveOffer, generateBatch } from './batch-generation';
 import { publishSessionReceipt, sessionReceiptPayment } from './batch-receipts';
 import { SELLER_UNBILLED_RELEASE_FAILED } from './constants';
 import { sellerExecutionTelemetry } from './free-telemetry';
-import { answerEnding, paidAnswerMs } from './paid-answer-time';
+import { paidEnding } from './paid-answer-time';
 import type { PaidSellerReceiptOptions } from './receipt-seller';
 import { requireBlocksForLongRequest } from './seller-long-requests';
 import type { LiveSellerOffer } from './seller-offer-set';
@@ -168,13 +168,8 @@ async function executeObserved(
   let first: number | null = null;
   const base = options.session.snapshot().cumulativeAtomic;
   const observer = batchObserver(request, options, live, transport);
-  const { halt, close } = answerEnding(
-    transport.halt,
-    paidAnswerMs(
-      request.input,
-      options.session.snapshot().expiresAt - receivedAt,
-    ),
-  );
+  const sessionMs = options.session.snapshot().expiresAt - receivedAt;
+  const { halt, close } = paidEnding(transport.halt, request.input, sessionMs);
   let plan: Awaited<ReturnType<typeof createSellerBlockPlan>> | undefined;
   let requestId: string | undefined;
   try {

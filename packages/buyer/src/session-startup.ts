@@ -14,7 +14,7 @@ import { answeredSellers } from './known-sellers';
 import { recordChosenListing } from './listing-record';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
-import { openFunds } from './paid-answer';
+import { fundedQuestion } from './paid-answer';
 import { stopAnswers } from './paid-stop';
 import { delegatedFreeResends } from './quote-selection';
 import { classifyPaidError } from './session-errors';
@@ -94,12 +94,7 @@ function sessionExecutor(
       renewal,
       answers,
     );
-    const question = {
-      ...manager.questionFor(input, request.selection.modelId),
-      ...(config.session && {
-        openAtomic: openFunds(config.session.depositAtomic),
-      }),
-    };
+    const question = fundedQuestion(manager, input, request, config);
     let unfit = false;
     const chosen = Boolean(model?.sellerChoice);
     const { select, doubtful } = reviewedSelection(
