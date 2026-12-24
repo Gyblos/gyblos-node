@@ -53,8 +53,11 @@ The questions of one buyer share the last reading of each model's list:
   waits, and no longer two for each turn it loses. A reading shared between
   successive questions would cost less, but a person would then get the seller
   or the error of a list that is no longer true.
-- Only while the index refuses reads, a newly listed seller can go unseen and a
-  seller that left can still be asked, or get a deposit, for at most 90 seconds.
+- A seller that leaves the list while a question waits can still be asked by
+  that question, or get a deposit from it, for at most 10 seconds. It was listed
+  when the question was asked, and it still has to sign a live quote.
+- While the index refuses reads, the same can happen for at most 90 seconds, to
+  any question, and a newly listed seller can go unseen.
 - Prices are not affected: every quote is still signed by the seller, and
   expired records are still dropped.
 - Equal-sequence entries from different pages stay visible to the discovery

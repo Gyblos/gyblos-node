@@ -62,6 +62,29 @@ void test('a limit on reading the list does not stop a buyer that read it moment
   await assert.rejects(select(), rateLimited);
 });
 
+void test('ten seconds after a refusal the list is asked for again, and the new one wins', async (t) => {
+  const { find, both, left, page, pass } = await openBuyer(
+    t,
+    (run, staying) => [listing(run, staying), limited, listing(staying)],
+  );
+  const ask = () => find(performance.now());
+  assert.deepEqual(await ask(), both);
+  assert.deepEqual(await ask(), both);
+  assert.deepEqual(await ask(), both);
+  assert.equal(page(), 2);
+  pass(SHARED_MS);
+  assert.deepEqual(await ask(), left);
+  assert.deepEqual(await ask(), left);
+  assert.equal(page(), 4);
+});
+
+void test('a selection that is not part of a question always reads the list', async (t) => {
+  const { select, reads } = await buyer(t, listed);
+  await select();
+  await select();
+  assert.deepEqual(reads, [FIRST, FIRST]);
+});
+
 void test('a limit on reading the list is still an error for a buyer that never read it', async (t) => {
   const { select } = await buyer(t, refused);
   await assert.rejects(select(), rateLimited);
@@ -106,7 +129,7 @@ async function openBuyer(
 ) {
   const staying = await discoveryRun();
   t.after(() => staying.wire.close());
-  const { config, home, run } = await buyer(t);
+  const { config, home, run, pass } = await buyer(t);
   let page = 0;
   const queue = pages(run, staying);
   const listings = createSharedListings();
@@ -120,7 +143,7 @@ async function openBuyer(
       },
       home.state,
       {
-        fetch: async () => queue[page++]!(),
+        fetch: async () => queue[Math.min(page++, queue.length - 1)]!(),
         now: run.context.now,
         openRelay: 'https://relay.test',
         verifyIdentity: async () => true,
@@ -133,7 +156,7 @@ async function openBuyer(
   };
   const left = [staying.catalog.nodeId];
   const both = [run.catalog.nodeId, ...left].sort();
-  return { find, both, left, page: () => page };
+  return { find, both, left, pass, page: () => page };
 }
 
 void test('a question never sees a seller that left the list before it was asked', async (t) => {
