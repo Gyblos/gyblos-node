@@ -86,3 +86,12 @@ export function assertTokenizerHome(
     LEGACY_LOCAL_PATHS.tokenizer,
   ]);
 }
+
+export function assertOllamaModelsHome(
+  environment: HomeEnvironment = process.env,
+) {
+  if (packagedHome(environment)) return Promise.resolve();
+  return assertNoLegacyLayout(homeLayout(environment).artifacts.ollamaModels, [
+    LEGACY_LOCAL_PATHS.ollamaModels,
+  ]);
+}

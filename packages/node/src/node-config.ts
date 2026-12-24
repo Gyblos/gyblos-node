@@ -267,7 +267,7 @@ function readTelemetry(value: unknown, path: ConfigPath, issues: IssueList) {
 }
 
 // Validates a document as parseTomlDocument returns it (integers as bigint) against schema version 1.
-function validateNodeConfig(document: unknown): NodeConfigResult {
+export function validateNodeConfig(document: unknown): NodeConfigResult {
   const issues = new IssueList();
   const root = table(document, [], issues);
   if (!root) return failure(issues.issues);
