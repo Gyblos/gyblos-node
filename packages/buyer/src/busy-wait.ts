@@ -83,9 +83,12 @@ class WaitedSellers {
       this.busy = true;
     this.nodeIds.add(nodeId);
   }
-  limited(waitMs: number) {
+  limited(waitMs: number | undefined) {
     this.freeAt =
-      this.now() + Math.max(waitMs, BUYER_ROUTING_DEFAULTS.queueFirstPollMs);
+      waitMs === undefined
+        ? undefined
+        : this.now() +
+          Math.max(waitMs, BUYER_ROUTING_DEFAULTS.queueFirstPollMs);
   }
   limitMs() {
     const { freeAt } = this;
@@ -128,7 +131,7 @@ export function busyWait(
     open: () => sellers.open,
     mark: (nodeId: string, unreached = false) =>
       sellers.heard(nodeId, unreached),
-    limited: (waitMs: number) => sellers.limited(waitMs),
+    limited: (waitMs: number | undefined) => sellers.limited(waitMs),
     refusal: () => last,
     saw: (nodeId: string) => seen.has(nodeId),
     page: <T>(key: string, read: () => Promise<T>) =>

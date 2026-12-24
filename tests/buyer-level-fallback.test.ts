@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { busyWait } from '@gyblos/buyer/busy-wait';
 import {
   BUYER_SELECTION_CODES,
   ERROR_DIAGNOSTICS,
@@ -10,9 +11,11 @@ import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import type { ChatResult } from '@gyblos/buyer/free-sse';
 import { selectAtLevel } from '@gyblos/buyer/level-selection';
+import { listingRenewal } from '@gyblos/buyer/listing-renewal';
 import { routedRequest } from '@gyblos/buyer/model-routes';
 import { raceControlOffers } from '@gyblos/buyer/offer-race';
 import { referencePrices, routeScope } from '@gyblos/buyer/session-routing';
+import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import type { SellerCandidate } from '@gyblos/core/seller-selection';
 import {
@@ -25,6 +28,7 @@ import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
 import {
   chosen,
+  MODEL,
   nodeId,
   NOW,
   request,
@@ -58,6 +62,18 @@ for (const [asked, onlyOff, withoutMedium, all] of [
       assert.equal(candidate?.downgrade, used !== asked);
     }
   });
+
+void test('a level listed for a model whose tokens are recounted never displaces the sellers at off', () => {
+  const modelId = 'qwen3-0.6b';
+  const wanted = { ...asking(HIGH), selection: { ...MODEL, modelId } };
+  const claims = seller(1, { modelId, reasoning: [OFF, HIGH] });
+  const honest = seller(2, { modelId, reasoning: [OFF] });
+  const picked = chosen(select([claims, honest], { request: wanted }));
+  assert.deepEqual(
+    picked.map((item) => item.reasoning),
+    [OFF, OFF],
+  );
+});
 
 function candidate(
   id: string,
@@ -133,20 +149,22 @@ function selecting(
     asked: Asked,
     index: number,
   ) => ReturnType<typeof winnerAt> | Error | 'silent' | 'silent at off',
+  options = {} as Parameters<Select>[1],
+  failure = noOffer(),
 ) {
   const asked: Asked[] = [];
   const choose = selectAtLevel(async (...args) => {
-    const [, options, , , wanted] = args;
+    const [, reports, , , wanted] = args;
     asked.push(wanted);
     const result = answer(wanted, asked.length);
     if (result === 'silent' || result === 'silent at off') {
-      options.onSellerFailure?.({
+      reports.onSellerFailure?.({
         nodeId: 'silent',
         phase: SELLER_FAILURE_PHASES.TIMEOUT,
         code: ERROR_DIAGNOSTICS.TIMEOUT,
         reasoning: result === 'silent' ? wanted.reasoning : OFF,
       });
-      throw noOffer();
+      throw failure;
     }
     if (result instanceof Error) throw result;
     return result;
@@ -154,7 +172,7 @@ function selecting(
   const run = (wanted: Asked, pinnedNodeId?: string) =>
     choose(
       { config: {} } as Parameters<Select>[0],
-      {} as Parameters<Select>[1],
+      options,
       new Set(),
       new AbortController().signal,
       wanted,
@@ -184,6 +202,30 @@ void test('a silent seller at the requested level does not leave the request una
       [OFF, null],
     ],
   );
+});
+
+void test('a seller at its requests-per-minute limit does not cancel the fallback of a silent one', async () => {
+  const wait = busyWait(parseBuyerRoutingPolicy(undefined));
+  const limited = new FreeSelectionFailure({
+    ok: false,
+    code: SELLER_SELECTION_CODES.RATE_LIMITED,
+    cooldownUntil: NOW,
+  });
+  const answered = selecting(
+    (wanted) => {
+      if (wanted.reasoning === OFF) return winnerAt(OFF, '5');
+      wait.limited(30_000);
+      return 'silent';
+    },
+    { renewal: listingRenewal(1, wait) } as Parameters<Select>[1],
+    limited,
+  );
+  assert.equal((await answered.run(asking(HIGH))).quote.offer.reasoning, OFF);
+  assert.equal(answered.asked.length, 3);
+  assert.equal(wait.open(), false);
+  const alone = selecting(() => limited);
+  await assert.rejects(alone.run(asking(HIGH)), (error) => error === limited);
+  assert.equal(alone.asked.length, 1);
 });
 
 void test('a refusal, a pinned seller or a request without a level is never asked twice', async () => {

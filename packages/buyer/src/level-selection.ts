@@ -44,12 +44,17 @@ export function selectAtLevel(
       silent &&
       pinned === undefined &&
       !signal.aborted &&
-      failedWith(error, BUYER_SELECTION_CODES.NO_OFFER);
+      failedWith(
+        error,
+        BUYER_SELECTION_CODES.NO_OFFER,
+        SELLER_SELECTION_CODES.RATE_LIMITED,
+      );
     let first: unknown;
     for (const wanted of [request, request, off]) {
       silent = false;
       try {
         const winner = await attempt(wanted);
+        if (first) options.renewal?.wait.limited(undefined);
         const { prices, reasoning } = winner.quote.offer;
         return reasoning !== REASONING_LEVELS.OFF && isFreePrices(prices)
           ? await attempt(off)

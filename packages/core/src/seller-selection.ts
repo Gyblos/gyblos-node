@@ -12,6 +12,7 @@ import type {
   PublicModelV2,
   TokenPricesV2,
 } from '@gyblos/protocol/control-types';
+import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 
 import {
   PINNED_REJECTIONS,
@@ -205,7 +206,8 @@ export function acceptsLevel(request: SellerRequest, level: ReasoningLevel) {
 function supportsLevel(listing: PublicModelV2, level: ReasoningLevel) {
   return (
     listing.reasoning.includes(level) &&
-    (level === REASONING_LEVELS.OFF || !isFree(listing))
+    (level === REASONING_LEVELS.OFF ||
+      (!isFree(listing) && !usesPinnedTokenizer(listing.modelId)))
   );
 }
 
