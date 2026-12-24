@@ -349,18 +349,21 @@ void test("the wait for a seller's limit is taken from the ten minutes of the li
   assert.equal(waiting!.seen.status, 504);
 });
 
-void test("a wait for this buyer's own question does not shorten the wait for a seller's limit", async () => {
-  let clock = 0;
-  const wait = busyWait(parseBuyerRoutingPolicy(undefined), {
-    now: () => clock,
-    pause: async (ms) => void (clock += ms),
+void test('a question that was already sent is never told as unsent when a later wait expires', async (t) => {
+  const buyer = await timedLine(t, WAIT_MS * 2);
+  buyer.work.set('a0', async (signal, model) => {
+    model!.dispatch!.dispatched = true;
+    model!.dispatch!.hold!();
+    return abandoned(signal);
   });
-  clock = WAIT_MS / 2;
-  wait.extend(clock);
-  wait.limited(LIMIT_MS);
-  const { signal } = new AbortController();
-  assert.equal(await wait.turn(new Error('synthetic limit'), signal), true);
-  assert.equal(clock, WAIT_MS / 2 + LIMIT_MS);
+  const [sent] = await buyer.askInOrder(['a0']);
+  await buyer.pass(WAIT_MS);
+  const expired = await sent!.answer;
+  assert.equal(expired.status, 504);
+  assert.equal(
+    JSON.parse(expired.body).error[BUYER_API.NEVER_SENT_FIELD],
+    false,
+  );
 });
 
 void test('a question that is cancelled in the line gives its place back and is never sent', async (t) => {

@@ -51,14 +51,19 @@ function until(signal: AbortSignal, finish: (done: () => void) => void) {
 function holds() {
   let waiting = 0;
   let count = 0;
+  const ended: string[] = [];
   return {
     hold: () => {
       waiting++;
       count++;
       return () => {
         waiting--;
+        setTimeout(() => ended.push('request'), ANSWER_MS);
       };
     },
+    ended,
+    watch: (signal: AbortSignal) =>
+      signal.addEventListener('abort', () => ended.push('answer')),
     waiting: () => waiting,
     count: () => count,
   };
@@ -96,6 +101,7 @@ void test('a paid question waits for another one of the same buyer longer than a
       paid: async (_winner, signal, sending, progress) => {
         sending?.();
         beats.set(name, () => progress?.());
+        if (name === 'second') waits.watch(signal);
         await until(signal, (done) => finish.set(name, done));
         return name;
       },
@@ -115,8 +121,10 @@ void test('a paid question waits for another one of the same buyer longer than a
   await time.settle();
   assert.equal(waits.waiting(), 0);
   await time.pass(ANSWER_MS - BEAT_MS);
-  finish.get('second')!();
-  assert.equal(await second, 'second');
+  assert.deepEqual(waits.ended, []);
+  await time.pass(BEAT_MS);
+  assert.deepEqual(waits.ended, ['request', 'answer']);
+  assert.notEqual(await second, 'second');
   assert.equal(waits.count(), 1);
 });
 
@@ -144,6 +152,7 @@ void test('a free question waits for another one of the same buyer longer than a
         needs?.hold,
       ),
     execute: async (_winner, _request, signal) => {
+      if (finish.length) waits.watch(signal);
       await until(signal, (done) => finish.push(done));
       return {
         text: 'ok',
@@ -177,6 +186,8 @@ void test('a free question waits for another one of the same buyer longer than a
   await time.settle();
   assert.equal(waits.waiting(), 0);
   await time.pass(ANSWER_MS - BEAT_MS);
-  finish[1]!();
-  assert.equal(await second, 'ok');
+  assert.deepEqual(waits.ended, []);
+  await time.pass(BEAT_MS);
+  assert.deepEqual(waits.ended, ['request', 'answer']);
+  assert.notEqual(await second, 'ok');
 });

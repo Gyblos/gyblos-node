@@ -1184,13 +1184,20 @@ different sellers, and the rest wait in the buyer instead of failing:
 - The keys take turns, so a key with one question does not wait behind all the
   questions of another key.
 - The time in line, and the time waiting for a seller that serves another
-  question of this buyer, is not taken from the 180 seconds of the answer.
+  question of this buyer, is not taken from the 180 seconds of the answer, which
+  start again after the wait.
 - All the waits of one question share ten minutes: the line, the wait for this
   buyer's own questions, and the waits for a busy seller or for its requests per
   minute. After ten minutes in line the question ends with HTTP 504 and
-  `gyblos_never_sent: true`. A wait for a seller that does not fit in what is
-  left is not started, and the question ends with the reason of that seller.
+  `gyblos_never_sent: true`. A stream that already got the waiting comment has
+  status 200, so it ends with an error event without that field. A wait for a
+  seller that does not fit in what is left is not started, and the question ends
+  with the reason of that seller.
 - A question that is cancelled leaves the line at once and is never sent.
+- With `on_busy = "wait"` or `"reject"`, only the line works this way: at a
+  seller that serves another question of this buyer, `wait` keeps its
+  `queue_wait_ms` and `reject` ends at once. A question paid with the welcome
+  credit waits for its seller within the time of its answer.
 
 The desktop app ends its own questions after 180 seconds, also in line.
 

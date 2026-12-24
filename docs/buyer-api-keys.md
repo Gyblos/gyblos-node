@@ -23,8 +23,8 @@ A request waiting in line keeps its cancellation signal, and acquires its
 delegated-key operation only when dispatched. After a possible free send, safe
 failover can retry a lost connection or a local read timeout before the first
 visible output using only signed free quotes. A request that waits ten minutes
-in line returns HTTP 504 with `gyblos_never_sent: true` and can safely be
-retried.
+in line returns HTTP 504 with `gyblos_never_sent: true`, unless its stream
+already started, and can safely be retried.
 
 ## Create a key
 

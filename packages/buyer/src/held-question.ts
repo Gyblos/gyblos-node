@@ -28,8 +28,8 @@ export function heldQuestion(
       clock?.pause();
       return () => {
         wait?.extend(performance.now() - since);
-        clock?.refresh();
         resume();
+        clock?.refresh();
       };
     })
   );
