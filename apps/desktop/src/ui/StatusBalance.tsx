@@ -9,6 +9,7 @@ import {
 } from './status-balance';
 import { Button, InlineSpinner } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
+import { useCountedOnce, useOpeningWatch } from './useOpeningMoney';
 
 export function StatusBalance({
   payer,
@@ -29,7 +30,12 @@ export function StatusBalance({
   });
   const [refreshing, setRefreshing] = useState(false);
   const busy = useRef(false);
-  const label = statusBalanceLabel(observed.funding, observed.loading);
+  useOpeningWatch(payer, buyerBusy);
+  const shown = useCountedOnce(observed.funding);
+  const label = statusBalanceLabel(
+    shown.funding,
+    observed.loading || shown.unsure,
+  );
   async function refresh() {
     if (busy.current) return;
     busy.current = true;

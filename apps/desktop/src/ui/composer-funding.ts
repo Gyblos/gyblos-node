@@ -7,51 +7,6 @@ export type ComposerCap = { spentAtomic: string; limitAtomic: string };
 export type ComposerLimit =
   { percent: number } | { review: true } | { freeOnly: true } | null;
 
-export type KnownTotal = {
-  balanceAtomic: string;
-  heldAtomic: string;
-  channels: string;
-  since: number;
-  deposited: boolean;
-};
-
-export function knownTotal(
-  known: KnownTotal | null,
-  {
-    balanceAtomic,
-    heldAtomic,
-    openingAtomic,
-    channels,
-    since,
-    agreed,
-    returning,
-  }: {
-    balanceAtomic: string | null;
-    heldAtomic: string | null;
-    openingAtomic: string | null;
-    channels: string;
-    since: number;
-    agreed: boolean;
-    returning: boolean;
-  },
-): KnownTotal | null {
-  if (returning) return null;
-  if (balanceAtomic === null || heldAtomic === null || openingAtomic === null)
-    return known;
-  const opening = BigInt(openingAtomic);
-  if (opening === 0n)
-    return !agreed || (known?.since === since && !known.deposited)
-      ? known
-      : { balanceAtomic, heldAtomic, channels, since, deposited: false };
-  if (known?.heldAtomic !== heldAtomic || known.channels !== channels)
-    return null;
-  if (known.balanceAtomic === balanceAtomic)
-    return known.deposited || BigInt(balanceAtomic) < opening ? null : known;
-  if (BigInt(balanceAtomic) + opening !== BigInt(known.balanceAtomic))
-    return null;
-  return known.deposited ? known : { ...known, deposited: true };
-}
-
 const REFUND_SUMS = 4096;
 
 export type LandedMoney = {
@@ -93,7 +48,6 @@ export function composerFigures({
   lastBalanceAtomic = null,
   heldAtomic,
   openingAtomic = null,
-  known = null,
   cap,
   blocked,
 }: {
@@ -101,7 +55,6 @@ export function composerFigures({
   lastBalanceAtomic?: string | null;
   heldAtomic: string | null;
   openingAtomic?: string | null;
-  known?: KnownTotal | null;
   cap: ComposerCap | null;
   blocked: boolean;
 }) {
@@ -115,18 +68,11 @@ export function composerFigures({
   const held = heldAtomic === null ? null : BigInt(heldAtomic);
   const opening = openingAtomic === null ? 0n : BigInt(openingAtomic);
   const total =
-    current === null || held === null
-      ? null
-      : opening === 0n
-        ? String(current + held)
-        : known && String(BigInt(known.balanceAtomic) + held);
-  const leaving =
-    opening > 0n && total !== null && known?.deposited === false ? opening : 0n;
-  const balance = wallet === null ? null : wallet - leaving;
+    current === null || held === null ? null : current + held + opening;
   return {
-    available: balance === null ? null : usdcDigits(String(balance)) + stale,
+    available: wallet === null ? null : usdcDigits(String(wallet)) + stale,
     held: held === null ? null : heldDigits(held, opening),
-    total: total === null ? null : usdcDigits(total),
+    total: total === null ? null : usdcDigits(String(total)),
     limit: composerLimit(cap, blocked),
   };
 }

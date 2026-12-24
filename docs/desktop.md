@@ -186,70 +186,77 @@ open channels · USDC** from one calculation with Billing: `composerFigures` in
 the open-channel sum from `useOpenChannels`, which reads `desktop:channels-list`
 and is read again when a request starts or ends and when the wallet balance
 changes. Total is Available plus In open channels. While a deposit is opening,
-the wallet balance may still include it, so the bar compares the balance with
-the last one it confirmed before the opening (`knownTotal`): the same balance
-means the deposit is still in the wallet, and Available leaves it out; a balance
-lower by exactly the deposit means it has left. In both cases Total stays the
-confirmed one. Total reads "Unknown" when anything else moved, when a channel is
-returning its money, when the app started during the opening, and one minute
-after the last reading that confirmed it. While Total is unknown during an
-opening, Available is the wallet balance as read, which may still include the
-deposit. The minute counts from the start of that balance read. While a question
-runs and no recent reading confirms the Total, the bar reads the wallet again,
-about once a minute at most. A balance cannot tell the deposit from another
-transfer of exactly the same amount made after that last reading. A seller can
-close an idle channel by itself, and its refund can reach the wallet before the
-app lists the channel as closed. When the balance grows by exactly what one or
-more listed channels would return (`refundUnseen`), Total reads "Checking…" and
-the bar lists the channels every ten seconds while Chat is open, until the list
-or the balance explains the amount. After twelve minutes (`unseenRefundMs`) the
-amount counts as other money: by then the reconciler has usually checked a
-channel idle for ten minutes on chain, but not when that check failed or a
-request there is unfinished. New readings do not restart that wait; another
-movement of money does. A top-up of that same amount, however small, waits the
-same way. The match is exact, so a refund is not recognized when it arrives
-together with another unexplained movement, when the seller settled less than
-the app recorded, or before the first reading after the app starts; Total then
-counts it twice until the app sees the channel closed. When a deposit enters,
-opens in or leaves a channel, and when the first list names a live channel,
-Total waits for a balance read that started after the change (`moneyAgreement`),
-so a new deposit is never counted twice. A read that overlaps an older one
-counts as old, because the main process may answer both with the older result.
-If the new read fails, the balance is marked "· last checked" and the read is
-tried again at the pace below. Spending from an open channel moves no wallet
-money, so it needs no new balance read. While a channel is opening, the bar
-lists the channels again every ten seconds. When the buyer accepts to prepare
-the channel of a seller you picked, the bar lists them at once and then every
-five seconds for one minute, so the deposit shows before you ask anything. When
-the picked seller cannot be checked, the bar reads the wallet balance alone and
-shows it; the seller stays unchecked, so the question is still held back. When a
-wallet balance read fails, `composerFigures` keeps the last verified balance
-from the observation, marked "· last checked", and Total reads "Unknown",
-because that amount plus a deposit made since it would count the deposit twice.
-`balanceRetryDelay` in `status-balance.ts` retries the read in the background
-after 5 seconds, 15 seconds, one minute and then every two minutes until the
-balance is known, also when no answer came at all, without clearing the figures
-shown (`BALANCE_RETRY` in `ui/constants.ts`). The main process asks the running
-buyer for the balance (`GET /v1/gyblos/balance`), so a signed-in mainnet buyer
-reads it through the [RPC proxy](rpc-proxy.md#buyer-routing); it reads the
-configured RPC itself only when the buyer does not answer. When the buyer starts
-paying from another wallet, for example after a restore, or stops while it
-switches, the main process tells the window (`desktop:x402-payer`), which reads
-the status and the balance again; reading the status also starts a stopped
-buyer. An unknown figure with no earlier amount reads "Unknown", never 0. If the
-chat has a spending limit, no error is shown, and the bar is not showing "Review
-payment", the bar shows the percent of it that is spent, and "Free models only"
-at a zero limit. "Review payment" appears, with or without a limit, only when an
-unfinished payment stops every new question; a question in doubt stops only its
-own seller and does not show it. The percent counts the most each question in
-doubt can cost. With no spending limit the bar shows no percent item. A pick the
-pool refuses opens one notice, and the pool's reason decides which one.
-**Channel spending limit reached** (`ChannelLimitNotice.tsx`) opens only when
-the continue limit you set does not cover the new deposit. It shows the limit,
-**Deposits in channels** (the full deposit of each open channel plus any locked
-deposit of a retired channel that the pool still counts; the bar's **In open
-channels** subtracts what the channels have spent), what is free under the limit
-and the minimum limit for one more channel. **Raise limit** runs
+the wallet balance may still include it. One store for the whole window
+(`opening-money.ts`) decides whether it does, so Chat, Billing, the status bar
+and the wallet show the same amount. It is fed by every channel list and every
+balance reading, keeps each explanation of how the balance moved (a deposit
+left, a refund arrived), and takes the deposit out of the shown balance when all
+of them agree. Total then stays the same during the whole opening, also when the
+deposit moves from one seller to another, and a deposit that fails is available
+again. When they do not agree, because the app started during the opening or
+other money moved, the amounts read "Checking balance…" and "Checking…" until a
+new reading or list settles them. The app lists the channels and, when a change
+is not read yet, the balance every ten seconds for that. After five minutes
+without an answer (`openingChecks`) the balance reads "last checked" and Total
+"Unknown". A reading older than one minute, counted from its start, is taken
+again before it is used for an opening. A first list that fails or takes more
+than three seconds does not hide the balance; the app keeps listing, and reads
+the balance again once a list arrives. A balance cannot tell the deposit from
+another movement of exactly the same amount. These amounts are only shown: what
+decides a payment, **Send** and the notices that ask for funds keep the wallet
+balance as read. A seller can close an idle channel by itself, and its refund
+can reach the wallet before the app lists the channel as closed. When the
+balance grows by exactly what one or more listed channels would return
+(`refundUnseen`), Total reads "Checking…" and the bar lists the channels every
+ten seconds while Chat is open, until the list or the balance explains the
+amount. After twelve minutes (`unseenRefundMs`) the amount counts as other
+money: by then the reconciler has usually checked a channel idle for ten minutes
+on chain, but not when that check failed or a request there is unfinished. New
+readings do not restart that wait; another movement of money does. A top-up of
+that same amount, however small, waits the same way. The match is exact, so a
+refund is not recognized when it arrives together with another unexplained
+movement, when the seller settled less than the app recorded, or before the
+first reading after the app starts; Total then counts it twice until the app
+sees the channel closed. When a deposit enters, opens in or leaves a channel,
+and when the first list names a live channel, Total waits for a balance read
+that started after the change (`moneyAgreement`), so a new deposit is never
+counted twice. A read that overlaps an older one counts as old, because the main
+process may answer both with the older result. If the new read fails, the
+balance is marked "· last checked" and the read is tried again at the pace
+below. Spending from an open channel moves no wallet money, so it needs no new
+balance read. While a channel is opening, the bar lists the channels again every
+ten seconds. When the buyer accepts to prepare the channel of a seller you
+picked, the bar lists them at once and then every five seconds for one minute,
+so the deposit shows before you ask anything. When the picked seller cannot be
+checked, the bar reads the wallet balance alone and shows it; the seller stays
+unchecked, so the question is still held back. When a wallet balance read fails,
+`composerFigures` keeps the last verified balance from the observation, marked
+"· last checked", and Total reads "Unknown", because that amount plus a deposit
+made since it would count the deposit twice. `balanceRetryDelay` in
+`status-balance.ts` retries the read in the background after 5 seconds, 15
+seconds, one minute and then every two minutes until the balance is known, also
+when no answer came at all, without clearing the figures shown (`BALANCE_RETRY`
+in `ui/constants.ts`). The main process asks the running buyer for the balance
+(`GET /v1/gyblos/balance`), so a signed-in mainnet buyer reads it through the
+[RPC proxy](rpc-proxy.md#buyer-routing); it reads the configured RPC itself only
+when the buyer does not answer. When the buyer starts paying from another
+wallet, for example after a restore, or stops while it switches, the main
+process tells the window (`desktop:x402-payer`), which reads the status and the
+balance again; reading the status also starts a stopped buyer. An unknown figure
+with no earlier amount reads "Unknown", never 0. If the chat has a spending
+limit, no error is shown, and the bar is not showing "Review payment", the bar
+shows the percent of it that is spent, and "Free models only" at a zero limit.
+"Review payment" appears, with or without a limit, only when an unfinished
+payment stops every new question; a question in doubt stops only its own seller
+and does not show it. The percent counts the most each question in doubt can
+cost. With no spending limit the bar shows no percent item. A pick the pool
+refuses opens one notice, and the pool's reason decides which one. **Channel
+spending limit reached** (`ChannelLimitNotice.tsx`) opens only when the continue
+limit you set does not cover the new deposit. It shows the limit, **Deposits in
+channels** (the full deposit of each open channel plus any locked deposit of a
+retired channel that the pool still counts; the bar's **In open channels**
+subtracts what the channels have spent), what is free under the limit and the
+minimum limit for one more channel. **Raise limit** runs
 `configure-when-exhausted` with the continue limit only after the user clicks
 it, checks that the saved value is the one requested, and then continues to the
 seller. **A channel is still opening** opens when the pool refuses the pick
