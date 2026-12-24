@@ -3,7 +3,6 @@
 import { randomUUID } from 'node:crypto';
 
 import { HTTP_STATUS, ROUTES, UNITS } from '@gyblos/config';
-import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 
@@ -35,6 +34,7 @@ import {
 } from './free-sse';
 import { BYTES_PER_TOKEN } from './input-size';
 import type { ModelRoute } from './model-routes';
+import { announcedPaidAnswer } from './paid-answer-limit';
 import { parseResponsesChat } from './responses-chat';
 import {
   responsesCompletion,
@@ -201,7 +201,7 @@ function routeEntry(route: ModelRoute, limits: RouteLimits | undefined) {
     display_name: route.id,
     // The longest answer this endpoint asks a seller for on this model.
     max_output_tokens: limits?.paidOnly
-      ? withBatchOutputLimit(route).maxTokens
+      ? announcedPaidAnswer(route.maxTokens, limits.contextTokens)
       : route.maxTokens,
     // The longest prompt plus answer every eligible seller accepts (OpenRouter's field name); agents
     // size their prompts and compaction to it. Absent when no seller's catalog is known yet.

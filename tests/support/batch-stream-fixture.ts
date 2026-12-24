@@ -26,6 +26,7 @@ import { batchDeferred } from './batch-deferred';
 
 export async function batchStreamFixture(
   level: ReasoningLevel = REASONING_LEVELS.OFF,
+  long?: { maxTokens: number; contextTokens: number },
 ) {
   const raw: { execution: BatchExecutionRequest } = JSON.parse(
     await readFile(
@@ -39,9 +40,23 @@ export async function batchStreamFixture(
     ...raw.execution,
     quote: {
       ...raw.execution.quote,
-      offer: { ...raw.execution.quote.offer, reasoning: level },
+      offer: {
+        ...raw.execution.quote.offer,
+        reasoning: level,
+        ...(long && {
+          maxTokens: long.maxTokens,
+          model: {
+            ...raw.execution.quote.offer.model,
+            contextTokens: long.contextTokens,
+          },
+        }),
+      },
     },
-    input: { ...raw.execution.input, reasoning: level },
+    input: {
+      ...raw.execution.input,
+      reasoning: level,
+      ...(long && { maxTokens: long.maxTokens }),
+    },
   };
   const request = parseBatchChannelRequest({
     version: BATCH_CHANNEL.version,

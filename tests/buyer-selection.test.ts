@@ -169,7 +169,7 @@ const declaredModel = (meteringMode?: ControlMeteringMode) =>
       })),
     }),
     undefined,
-    MODEL_IDS.GPT_OSS_20B,
+    { modelId: MODEL_IDS.GPT_OSS_20B },
   );
 
 void test('a seller that signs a metering mode its model cannot use never takes the question from the others', async () => {

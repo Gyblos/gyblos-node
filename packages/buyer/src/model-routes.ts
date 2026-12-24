@@ -34,12 +34,16 @@ export interface ModelRoute {
   selection: ModelSelection;
   // The longest answer this buyer asks a seller for on this model.
   maxTokens: number;
+  standardTokens?: number;
   offers?: { free: boolean; paid: boolean };
   freeOnly?: boolean;
 }
 
 // What a request needs to find and quote a seller for one model.
-export type RoutedModel = Pick<ModelRoute, 'selection' | 'maxTokens'> & {
+export type RoutedModel = Pick<
+  ModelRoute,
+  'selection' | 'maxTokens' | 'standardTokens'
+> & {
   reasoning?: SellerRequest['reasoning'];
   excludeReasoning?: boolean;
   progress?: () => void;
@@ -167,7 +171,7 @@ export function routedRequest<Request extends SellerRequest>(
               ? null
               : REASONING_LEVELS.OFF,
         }),
-        maxTokens: model.maxTokens,
+        maxTokens: model.standardTokens ?? model.maxTokens,
         ...(model.freeOnly && {
           maxAtomic: '0',
           priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
@@ -180,6 +184,7 @@ export function routedRequest<Request extends SellerRequest>(
 export function endpointRoutes(settings: {
   selection: ModelSelection;
   maxTokens: number;
+  standardTokens?: number;
   models?: readonly ModelRoute[];
 }): readonly ModelRoute[] {
   return settings.models?.length
@@ -190,6 +195,9 @@ export function endpointRoutes(settings: {
           aliases: [],
           selection: settings.selection,
           maxTokens: settings.maxTokens,
+          ...(settings.standardTokens !== undefined && {
+            standardTokens: settings.standardTokens,
+          }),
         },
       ];
 }

@@ -6,8 +6,6 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { parse } from 'smol-toml';
 
-import { REASONING_LEVELS } from '@gyblos/protocol/constants';
-
 import {
   AGENT_SETUP,
   AGENT_SETUP_CODES,
@@ -15,6 +13,7 @@ import {
   CODEX_LEGACY_MARKS,
   CODEX_MARKS,
   CODEX_PROFILE_FIELDS,
+  OPENCODE_VARIANTS,
   type AgentEndpoint,
   type AgentModel,
 } from './agent-setup-constants';
@@ -76,10 +75,6 @@ export function agentFilePath(
   );
 }
 
-const { LOW, MEDIUM, HIGH } = REASONING_LEVELS;
-const OPENCODE_VARIANTS = Object.fromEntries(
-  [LOW, MEDIUM, HIGH].map((level) => [level, { reasoningEffort: level }]),
-);
 // OpenCode: an openai-compatible provider with every model and its limits.
 export function opencodeProvider(endpoint: AgentEndpoint) {
   const { models, tokenEnv, keyFile } = checked(endpoint);

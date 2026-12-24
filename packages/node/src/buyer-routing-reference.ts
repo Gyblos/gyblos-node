@@ -28,6 +28,8 @@ export interface BuyerRouteSelection {
 export interface QuestionBound {
   maxTokens: number;
   inputTokens(): Promise<number>;
+  openAtomic?(nodeId: string): Promise<string | undefined>;
+  keyAtomic?(): string;
 }
 
 export function createRoutingReferences(now: () => number = Date.now) {

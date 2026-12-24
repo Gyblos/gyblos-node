@@ -32,7 +32,12 @@ today, and Claude Code sends a level with every request.
 - A seller sends its provider a thinking budget of a quarter (`low`), half
   (`medium`) or three quarters (`high`) of the request's answer limit. At 4096
   tokens these are the 1024, 2048 and 3072 of
-  [ADR 0027](0027-per-offer-reasoning-levels.md).
+  [ADR 0027](0027-per-offer-reasoning-levels.md); at 32,768, 8192, 16,384 and
+  24,576.
+- An answer with reasoning can be as long as one without, and is shortened the
+  same way when the money or the context does not allow it
+  ([ADR 0057](0057-long-paid-answers.md)). Within 4096 tokens, reasoning would
+  leave too little for the tool calls that agents write.
 - A question with reasoning reserves the most it can cost, like any other
   ([ADR 0014](0014-question-reserve-at-seller-prices.md)), instead of the
   configured maximum. Reasoning counts within the output limit, and the buyer

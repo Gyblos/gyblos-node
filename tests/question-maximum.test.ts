@@ -65,7 +65,7 @@ void test('a question with reasoning reserves what it can cost, like one without
         })),
       }),
       undefined,
-      MODEL_IDS.GPT_OSS_20B,
+      { modelId: MODEL_IDS.GPT_OSS_20B },
     );
     t.after(() => run.wire.close());
     const decision = await selectVerifiedBuyerQuote(

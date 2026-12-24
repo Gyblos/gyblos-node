@@ -212,10 +212,11 @@ function staticEndpoint(
   } as unknown as Endpoint;
 }
 
+const LISTED = { modelId: MODEL_IDS.GPT_OSS_20B };
 void test('a silent exact-level seller never releases a cheaper downgrade quote', async (context) => {
   await isolatedHome(context);
-  const low = await controlFixture(false, MODEL_IDS.GPT_OSS_20B);
-  const off = await controlFixture(false, MODEL_IDS.GPT_OSS_20B);
+  const low = await controlFixture(false, LISTED);
+  const off = await controlFixture(false, LISTED);
   await restrictReasoning(low, REASONING_LEVELS.LOW);
   await restrictReasoning(off, REASONING_LEVELS.OFF);
   const {
@@ -318,8 +319,8 @@ void test('a remembered seller whose catalog lists the model is not refetched wh
 
 void test('a remembered exact seller whose dial outlives its deadline never releases a downgrade', async (context) => {
   await isolatedHome(context);
-  const low = await controlFixture(false, MODEL_IDS.GPT_OSS_20B);
-  const off = await controlFixture(false, MODEL_IDS.GPT_OSS_20B);
+  const low = await controlFixture(false, LISTED);
+  const off = await controlFixture(false, LISTED);
   await restrictReasoning(low, REASONING_LEVELS.LOW);
   await restrictReasoning(off, REASONING_LEVELS.OFF);
   const rig = twoSellerRig(low, off);

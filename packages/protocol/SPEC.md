@@ -798,11 +798,12 @@ offer's answer limit (`free.max_output_tokens` in config.toml, 4096 by default
 and at most 32768; quotes beyond it are refused) and, with the templated input,
 must fit the model's context (a free Ollama offer's `engine.context_tokens`,
 8192 by default and at most 32768). The engine deadline grows by 25 ms per
-requested token past 128, up to 170 seconds. Input and output
+requested token past 128, up to 170 seconds; a paid request with tools may pass
+that ceiling once its engine has begun to answer. Input and output
 are recounted with the pinned tokenizer over the same rendered conversation,
 rather than trusting engine-reported usage for cap refunds. Admission reserves
-templated input plus maximum output, refunds only a successfully recounted completion and keeps the
-full debit for engine errors, cancellation or uncertain work. UTC-day counters
+templated input plus maximum output, refunds only a successfully recounted completion that was not cut by length and keeps the
+full debit for a cut answer, engine errors, cancellation or uncertain work. UTC-day counters
 reset on restart; per-buyer counters are best effort. The in-memory replay table
 is bounded at 4096 live identifiers and the seller's daily buyer table at 1024
 entries by default (`[limits] max_free_buyers_per_day`).
@@ -1452,10 +1453,21 @@ with an implemented engine and the required execution/meter ports may quote
 that capability. Free and paid executions observe the same metadata lifecycle;
 local persistence remains opt-in and no external export is enabled implicitly.
 
+A control offer query may carry `longAnswer: true`, and only that value. A buyer
+sends it only when it asks a paid seller for more than 4096 output tokens. The
+signed offer covers it through `requestDigest`. A seller that does not know the
+field refuses the query as invalid, and the buyer may ask again for 4096 tokens
+without the field. Requests without it keep their exact bytes.
+`vectors/control-v2-long-answer.json` fixes the bytes and digest of a query with
+the field.
+
 Session v4 accepts tool definitions, choice and tool-result history, and tool
 calls on its complete result or stream terminal. The entire input is bounded at
-262144 bytes, 1024 messages and 4096 output tokens; definitions and tool JSON
-consume the input bound. A stream carries at most 32768 events. Prices are
+262144 bytes, 1024 messages and 32768 output tokens; definitions and tool JSON
+consume the input bound. A stream carries at most 65536 events, and its encoded
+frames stay within 1 MiB for every 4096 output tokens, or part of them, that the
+request asks for; one frame never exceeds 1 MiB. A quote for more than 4096
+tokens carries `longAnswer: true`, above. Prices are
 unchanged; long requests add the admission rules below. Deltas remain text. Calls are held until the terminal,
 validated against the offered tools and choice, and included in independent
 usage verification before any new cumulative voucher is signed. Incomplete or
@@ -1620,9 +1632,10 @@ unacknowledged. Failure/early EOF poisons the transcript; late ACKs cannot repai
 an unfinished stream.
 
 All messages use existing four-byte big-endian canonical JSON framing and strict
-UTF-8/depth/unknown-field checks. A frame and aggregate seller transcript retain
-the existing 1 MiB response budget; delivered text retains the existing output
-byte limit. There are at most `maxOutputTokens + 1` checkpoints, retaining the
+UTF-8/depth/unknown-field checks. A frame retains the existing 1 MiB
+response budget; delivered text retains the existing output byte limit. The
+aggregate seller transcript is 1 MiB for every 4096 output tokens, or part of them,
+that the request asks for. There are at most `maxOutputTokens + 1` checkpoints, retaining the
 128-token execution bound; the extra checkpoint allows a terminal result after
 an already approved text prefix. The original absolute deadline, ingress/egress
 limits, endpoint admission and per-peer execution capacity must apply without

@@ -218,7 +218,8 @@ function exchange(
           halt,
         );
       });
-      if (cut && current.chargedAtomic?.() === charged) cut.unpaid();
+      if (cut && current.chargedAtomic?.() === charged)
+        cut.unpaid(output.unpaidTokens(reply));
       return reply;
     } catch (error) {
       if (
@@ -226,7 +227,7 @@ function exchange(
         current.chargedAtomic?.() === charged &&
         output.cut(error, signal, halted)
       )
-        cut.unpaid();
+        cut.unpaid(output.unpaidTokens());
       throw error;
     } finally {
       // An OPEN with a lost acknowledgement still owns its live recovery timer.

@@ -132,12 +132,19 @@ When the models change, choose **Connect again**.
 In Claude Code, `/model` switches between the Gyblos models. Agents that send many tools and long
 instructions, such as Claude Code, need a seller that serves a larger model.
 
-With a payment channel, a request can carry up to 256 KiB of conversation and tools and ask for up to 4,096 output tokens. The input and reserved answer must fit the seller’s model context and the signed spending limit.
+With a payment channel, a request can carry up to 256 KiB of conversation and tools and ask for up to 32,768 output tokens. The input and reserved answer must fit the seller’s model context and the signed spending limit; a longer answer is shortened to fit before the request is refused. Sellers that run an earlier version answer with up to 4,096 tokens.
 
 `GET /v1/models` reports each model's `max_output_tokens` for the path that serves it. When only paid
-sellers offer the model, that is the buyer's answer limit capped at 4,096, the payment channel bound. When
+sellers offer the model and the buyer's answer limit is the default, 4,096, that is a quarter of the model's
+context, at least 4,096 and at most 32,768. When
 a free seller can serve it, or the buyer knows no seller's catalog for it, it is the buyer's answer limit;
-if a paid seller answers instead, the answer stops at that limit or 4,096, whichever is lower.
+if a paid seller answers instead, your request may still ask for up to 32,768. An answer limit other than the
+default applies to paid answers too, and your spending limit per answer always applies.
+
+A tool call too long for the answer limit ends as an answer cut by length (`length`, `max_tokens` or
+`max_output_tokens`, depending on the format). You pay for the conversation and the text you received, not for
+the part of the tool call that never arrived.
+
 `context_length` appears only when the buyer knows its sellers' catalogs; without it, the app uses the
 8,192-token fallback above.
 
@@ -239,7 +246,7 @@ console.log(message.content[0].text);
 | Images, structured output, several answers per request               | No: refused with a 400 error              |
 
 By default, a seller serves each buyer up to **30 answers per minute** and an answer is at most **4096
-tokens**. A free offer may allow up to 32,768; a payment channel answer never exceeds 4,096. A longer
+tokens**. A free offer may allow up to 32,768, and so does a payment channel answer. A longer
 answer stops at the limit with finish reason `length`.
 
 The Responses API refuses `parallel_tool_calls: false` and non-default sampling

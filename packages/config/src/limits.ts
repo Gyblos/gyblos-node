@@ -30,6 +30,7 @@ export function generationDeadlineMs(
   baseMs: number,
   maxTokens: number,
   inputTokens = 0,
+  ceilingMs: number = LONG_ANSWER.ceilingMs,
 ) {
   const extra = Math.max(0, maxTokens - LONG_ANSWER.baseTokens);
   const reading =
@@ -38,10 +39,7 @@ export function generationDeadlineMs(
       : 0;
   return Math.max(
     baseMs,
-    Math.min(
-      LONG_ANSWER.ceilingMs,
-      baseMs + reading + extra * LONG_ANSWER.msPerToken,
-    ),
+    Math.min(ceilingMs, baseMs + reading + extra * LONG_ANSWER.msPerToken),
   );
 }
 

@@ -13,6 +13,7 @@ import {
   SELLER_FAILURE_PHASES,
 } from './constants';
 import { SellerRefusal, staleSellerCatalog } from './control';
+import { answerTerms, quoteAnswer } from './long-answer';
 import { QuoteTimeout, raceControlOffers } from './offer-race';
 import type {
   BuyerControlClient,
@@ -23,11 +24,7 @@ import {
   type BuyerSelectionConfig,
 } from './selection-config';
 import { aborted, openCandidate, startDials } from './selection-dials';
-import {
-  channelSeller,
-  questionCeiling,
-  settledConfig,
-} from './selection-question';
+import { channelSeller, settledConfig } from './selection-question';
 import { recordQuote } from './selection-snapshots';
 import {
   quoteFailureCode,
@@ -261,6 +258,19 @@ async function candidateClient(
   await client.useCatalog?.(catalog);
   return { client, remembered: true };
 }
+const quoteFields = (
+  request: BuyerSelectionConfig['request'],
+  buyer: string,
+  { reasoning }: Pick<SellerCandidate, 'reasoning'>,
+) => ({
+  buyer,
+  selection: request.selection,
+  reasoning,
+  priceCeilings: request.priceCeilings,
+  network: request.network,
+  asset: request.asset,
+  ...(request.tools ? { tools: true as const } : {}),
+});
 async function requestCandidate(
   candidate: SellerCandidate,
   race: RaceState,
@@ -274,7 +284,7 @@ async function requestCandidate(
 ) {
   const { stale } = race;
   const start = now();
-  const request = config.request;
+  const asked = quoteFields(config.request, dependencies.buyer, candidate);
   let remembered = false;
   let quoteSignal: AbortSignal | undefined;
   try {
@@ -287,24 +297,21 @@ async function requestCandidate(
       signal,
     );
     remembered = opened.remembered;
-    const maxAtomic = candidate.free
-      ? '0'
-      : await questionCeiling(config, candidate, request.maxAtomic);
+    const terms = await answerTerms(config, candidate);
     quoteSignal = AbortSignal.any([querySignal, AbortSignal.timeout(windowMs)]);
-    const quote = await requestSized(
-      opened.client,
-      {
-        buyer: dependencies.buyer,
-        selection: request.selection,
-        reasoning: candidate.reasoning,
-        maxTokens: request.maxTokens,
-        maxAtomic,
-        priceCeilings: request.priceCeilings,
-        network: request.network,
-        asset: request.asset,
-        ...(request.tools ? { tools: true as const } : {}),
-      },
-      { config, nodeId: candidate.nodeId, signal: quoteSignal },
+    const current = quoteSignal;
+    const quote = await quoteAnswer(
+      terms,
+      (answer) =>
+        requestSized(
+          opened.client,
+          { ...asked, ...answer },
+          { config, nodeId: candidate.nodeId, signal: current },
+        ),
+      candidate.nodeId,
+      now,
+      current,
+      dependencies.longRefusals,
     );
     if (querySignal.aborted || quoteSignal.aborted)
       throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);

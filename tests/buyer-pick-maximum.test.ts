@@ -3,7 +3,6 @@ import { test } from 'node:test';
 
 import { pickMaximumAtomic } from '@gyblos/buyer/session-requirements';
 import { chargeV2 } from '@gyblos/core/pricing-v2';
-import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';
 import { parseBuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { MODEL_IDS, REASONING_LEVELS } from '@gyblos/protocol/constants';
 
@@ -71,17 +70,12 @@ void test('a free request keeps the zero maximum', () => {
   assert.equal(pickMaximumAtomic(request('0'), choice()), '0');
 });
 
-void test('the pick prices no more output than the paid path serves', () => {
+void test('the pick prices a standard answer at most, since a longer one is shortened to fit', () => {
+  const picked = (maxTokens: number) =>
+    pickMaximumAtomic({ ...request(), maxTokens }, choice());
+  assert.equal(picked(32768), picked(4096));
   assert.equal(
-    pickMaximumAtomic({ ...request(), maxTokens: 32768 }, choice()),
-    String(
-      chargeV2(
-        {
-          input: 1,
-          output: withBatchOutputLimit({ maxTokens: 32768 }).maxTokens,
-        },
-        LISTED,
-      ),
-    ),
+    picked(32768),
+    String(chargeV2({ input: 1, output: 4096 }, LISTED)),
   );
 });
