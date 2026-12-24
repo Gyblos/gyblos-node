@@ -32,7 +32,7 @@ export const TEXT_TOKENS = {
   kanaTokens: 1.25,
   rareLetterTokens: 2,
   arabicTokens: 1,
-  hebrewTokens: 1.45,
+  hebrewTokens: 1.5,
   devanagariTokens: 1.4,
   bengaliTamilTokens: 1.65,
   indicTokens: 2.1,
