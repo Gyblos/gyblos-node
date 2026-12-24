@@ -1,7 +1,11 @@
 // Reads back the failure a previous seller start left in status.json; startSeller carries it while it starts.
-import { loadJson } from '@gyblos/runtime';
+import { ROLE_FILES } from '@gyblos/config';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { loadJson, saveJson } from '@gyblos/runtime';
 
 import { SELLER_DAEMON_STATES } from './constants';
+import { startupErrorCode, type StartupErrorCode } from './errors';
+import { rolePath } from './roles';
 
 const FAILURE_FIELD = /^[A-Za-z0-9_-]{1,64}$/;
 const failureField = (value: unknown) =>
@@ -23,3 +27,64 @@ export async function previousFailure(path: string) {
   const { code, phase } = failure as Record<string, unknown>;
   return { code: failureField(code), phase: failureField(phase) };
 }
+
+interface ReadySeller {
+  nodeId: string;
+  relayOnly: boolean;
+  offers: readonly {
+    index: number;
+    modelId: string;
+    engine: string;
+    listed: boolean;
+  }[];
+  maxConcurrentRequests: number | undefined;
+  offerTicket: string;
+  publication?: { lastError: string | null };
+}
+
+export function openSellerStatus() {
+  const path = rolePath(P2P_ROLES.SELLER, ROLE_FILES.status);
+  let phase: string | undefined;
+  let lastFailure: Awaited<ReturnType<typeof previousFailure>>;
+  const runId = () => process.env.GYBLOS_P2P_RUN_ID;
+  return {
+    async readPreviousFailure() {
+      lastFailure = await previousFailure(path);
+    },
+    stage(next: string) {
+      phase = next;
+      return saveJson(path, {
+        status: SELLER_DAEMON_STATES.STARTING,
+        phase,
+        lastFailure,
+        runId: runId(),
+      });
+    },
+    waiting(code: StartupErrorCode | undefined) {
+      return saveJson(path, {
+        status: SELLER_DAEMON_STATES.WAITING,
+        phase,
+        code,
+        runId: runId(),
+      });
+    },
+    ready(seller: ReadySeller) {
+      return saveJson(path, {
+        status: SELLER_DAEMON_STATES.READY,
+        runId: runId(),
+        role: P2P_ROLES.SELLER,
+        ...seller,
+      });
+    },
+    async failed(error: unknown) {
+      if (phase === undefined) return;
+      await saveJson(path, {
+        status: SELLER_DAEMON_STATES.FAILED,
+        phase,
+        code: startupErrorCode(error),
+        runId: runId(),
+      }).catch(() => {});
+    },
+  };
+}
+export type SellerStatusFile = ReturnType<typeof openSellerStatus>;
