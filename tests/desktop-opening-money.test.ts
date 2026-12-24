@@ -168,6 +168,7 @@ void test('a reopened app does not guess, and a first deposit that leaves settle
   list([opening()]);
   assert.equal(money.snapshot().inWallet, null);
   read(1000n);
+  list([opening()]);
   assert.equal(money.snapshot().inWallet, null);
   read(900n);
   assert.equal(money.snapshot().inWallet, 0n);
@@ -191,6 +192,7 @@ void test('another network starts again, and a failed list never blocks the bala
   const { money, read, list } = wallet();
   list([]);
   read(1000n);
+  list([]);
   list([opening()]);
   assert.equal(money.snapshot().inWallet, DEPOSIT);
   read(500n, 2, DEVNET);

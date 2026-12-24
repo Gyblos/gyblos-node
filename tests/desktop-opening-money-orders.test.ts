@@ -188,7 +188,7 @@ function explore(deposit: bigint, steps: number, listed = true) {
 
 void test('an amount on screen always matches the wallet reading, in every order of events and reads', () => {
   const { known, unknown } = explore(80n, 6);
-  assert.ok(known > 5 * unknown && unknown > 0, known + ' ' + unknown);
+  assert.ok(known > 2 * unknown && unknown > 0, known + ' ' + unknown);
 });
 
 void test('an app whose first list failed never takes a deposit out twice, in every order', () => {

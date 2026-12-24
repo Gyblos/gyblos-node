@@ -49,6 +49,9 @@ export const NO_OPENING: State = {
   doubted: null,
 };
 
+const isOld = ({ since }: Reading, now: number) =>
+  Math.abs(now - since) > CHANNEL_ROWS.openingTotalMs;
+
 function refundOf(row: Row) {
   const left = BigInt(row.depositAtomic) - BigInt(row.usedAtomic);
   return -BigInt(row.returnsAtomic ?? String(left));
@@ -177,13 +180,15 @@ export function listChannels(
   const reading = state.now?.reading;
   if (!reading) return next;
   const known = explain(next, reading);
-  const old = Math.abs(now - reading.since) > CHANNEL_ROWS.openingTotalMs;
   return settle({
     ...next,
     now: known,
-    base: reading.order === seen || !base ? known : next.base,
+    base:
+      reading.order === seen && reading.since > next.listedAt
+        ? known
+        : next.base,
     doubted:
-      old && fresh.some((key) => key.startsWith(DEPOSIT))
+      isOld(reading, now) && fresh.some((key) => key.startsWith(DEPOSIT))
         ? reading.order
         : state.doubted,
   });
@@ -203,8 +208,7 @@ function settle(state: State): State {
 
 export function readWallet(state: State, reading: Reading): State {
   if (state.now && reading.order <= state.now.reading.order) return state;
-  const now = explain(state, reading);
-  return { ...state, now, base: state.rows && !state.base ? now : state.base };
+  return { ...state, now: explain(state, reading) };
 }
 
 export function openingView({
@@ -260,6 +264,9 @@ export type OpeningMoney = ReturnType<typeof openingView> & {
   gaveUp: boolean;
 };
 
+const changeOf = ({ changedAt, listedAt, due, done }: State) =>
+  [changedAt, listedAt, ...due.keys(), ...done.keys()].join();
+
 export function createOpeningMoney() {
   const listeners = new Set<() => void>();
   let state = NO_OPENING;
@@ -279,6 +286,7 @@ export function createOpeningMoney() {
   };
   let snapshot = view();
   function change(next: State) {
+    if (changeOf(next) !== changeOf(state)) checks = 0;
     state = next;
     const seen = view();
     if (FACTS.every((fact) => seen[fact] === snapshot[fact])) return;
@@ -330,9 +338,7 @@ export function createOpeningMoney() {
         change(state);
       };
     },
-    stale: (now = Date.now()) =>
-      state.now !== null &&
-      Math.abs(now - state.now.reading.since) > CHANNEL_ROWS.openingTotalMs,
+    stale: (now = Date.now()) => !!state.now && isOld(state.now.reading, now),
     snapshot: () => snapshot,
     subscribe(listener: () => void) {
       listeners.add(listener);
