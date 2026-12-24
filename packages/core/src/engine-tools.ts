@@ -59,17 +59,13 @@ function deliveredTokens({
   calls,
   usage,
 }: EndedAnswer<{ outputTokens: number }>) {
-  const delivered = text.length + reasoning.length;
-  const withheld = calls.reduce(
-    (sum, call) => sum + call.name.length + call.arguments.length,
-    0,
-  );
+  const delivered = textTokenBounds(reasoning + text).credible;
+  const withheld = textTokenBounds(
+    calls.map((call) => call.name + call.arguments).join(''),
+  ).credible;
   const share = delivered / Math.max(1, delivered + withheld);
   const counted = Math.round(usage.outputTokens * share);
-  return Math.max(
-    1,
-    Math.min(counted, textTokenBounds(reasoning + text).credible),
-  );
+  return Math.max(1, Math.min(counted, delivered));
 }
 
 const oversized = (call: PartialToolCall) =>

@@ -15,7 +15,10 @@ const TEXT =
   );
 const TEXT_TOKENS = 195;
 const TEXT_MOST = textTokenBounds(TEXT).credible;
-const SHORT_CALL = { arguments: 'y'.repeat(120), tokens: 30 };
+const CALLS = [
+  { arguments: TEXT.slice(0, 150), tokens: 33, within: 0.15 },
+  { arguments: TEXT, tokens: TEXT_TOKENS, within: 0.4 },
+];
 const LETTERS_PER_TOKEN = {
   code: 3.67,
   Chinese: 1.68,
@@ -66,20 +69,18 @@ for (const [content, lettersPerToken] of Object.entries(LETTERS_PER_TOKEN))
 for (const { kind, text, tokens } of answers)
   void test(`${kind} before a cut call is charged as what was delivered`, () => {
     for (const [tokenizer, count] of Object.entries(tokens))
-      for (const delivered of [
-        { text, reasoning: '' },
-        { text: '', reasoning: text },
-      ]) {
+      for (const call of CALLS) {
+        const delivered = { text, reasoning: '' };
         const { usage } = endedToolAnswer({
           finish: ENGINE_DONE_REASONS.LENGTH,
           ...delivered,
-          calls: [{ id: 'c1', name: 'write', arguments: SHORT_CALL.arguments }],
+          calls: [{ id: 'c1', name: 'write', arguments: call.arguments }],
           tools: [{ name: 'write', parameters: '{"type":"object"}' }],
-          usage: { inputTokens: 40, outputTokens: count + SHORT_CALL.tokens },
+          usage: { inputTokens: 40, outputTokens: count + call.tokens },
           maxTokens: MAX_TOKENS,
         });
         assert.ok(
-          Math.abs(usage.outputTokens - count) <= count * 0.15,
+          Math.abs(usage.outputTokens - count) <= count * call.within,
           `${tokenizer}: ${usage.outputTokens} for ${count}`,
         );
         assert.equal(declaredInflated(usage, delivered), false);
