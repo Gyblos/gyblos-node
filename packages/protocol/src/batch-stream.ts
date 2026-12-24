@@ -7,7 +7,12 @@ import type {
 } from './batch-channel-types';
 import { batchBoundary, batchFail } from './batch-channel-validation';
 import { batchInputBoundary } from './batch-input';
-import { BATCH_CHANNEL, BATCH_METHODS, BATCH_STREAM } from './batch/constants';
+import {
+  answerBudgetBytes,
+  BATCH_CHANNEL,
+  BATCH_METHODS,
+  BATCH_STREAM,
+} from './batch/constants';
 import { canonicalJson } from './canonical';
 import { CONTROL_LIMITS, FREE_EXECUTION, REASONING_LEVELS } from './constants';
 import { ControlFrameReader, encodeControlFrame } from './control-framing';
@@ -101,6 +106,10 @@ export function decodeBatchStreamEvent(bytes: Uint8Array) {
 export async function createBatchStreamVerifier(request: BatchChannelRequest) {
   if (request.method !== BATCH_METHODS.EXECUTE) return batchFail();
   const digest = await batchChannelDigest(request);
+  const maximumBytes = answerBudgetBytes(
+    BATCH_CHANNEL.responseBytes,
+    request.params.input.maxTokens,
+  );
   const reasoningAllowed =
     request.params.quote.offer.reasoning !== REASONING_LEVELS.OFF;
   let sequence = 0;
@@ -123,8 +132,7 @@ export async function createBatchStreamVerifier(request: BatchChannelRequest) {
         bytes +=
           new TextEncoder().encode(canonicalJson(event)).length +
           CONTROL_LIMITS.prefixBytes;
-        if (bytes > BATCH_CHANNEL.responseBytes)
-          return batchFail(SESSION_CODES.LIMIT);
+        if (bytes > maximumBytes) return batchFail(SESSION_CODES.LIMIT);
         if (
           event.sequence !== sequence ||
           event.requestId !== request.requestId ||

@@ -1,6 +1,7 @@
 // One unsigned block at a time on the execution stream; the service persists approval before this layer ACKs.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
+  answerBudgetBytes,
   BATCH_CHANNEL,
   BATCH_METHODS,
   batchError,
@@ -164,6 +165,7 @@ export async function streamBatchBlocks(
     requestId: request.params.requestId,
     requestDigest: await sessionBlockRequestDigest(request.params),
   };
+  const { maxTokens } = request.params.input;
   const state: BlockWriter = {
     stream,
     binding,
@@ -175,10 +177,12 @@ export async function streamBatchBlocks(
     failed: false,
     broken: false,
     received: blockBudget(
-      BATCH_CHANNEL.requestBytes,
+      answerBudgetBytes(BATCH_CHANNEL.requestBytes, maxTokens),
       encodeControlFrame(request, BATCH_CHANNEL.requestBytes).length,
     ),
-    written: blockBudget(BATCH_CHANNEL.responseBytes),
+    written: blockBudget(
+      answerBudgetBytes(BATCH_CHANNEL.responseBytes, maxTokens),
+    ),
   };
   try {
     await service.exchange(
