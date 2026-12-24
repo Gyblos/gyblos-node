@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { BUYER_DISCOVERY } from '@gyblos/buyer/constants';
 import { discoverBuyerSellers } from '@gyblos/buyer/discovery';
 import { answeredSellers } from '@gyblos/buyer/known-sellers';
+import { listingRenewal } from '@gyblos/buyer/listing-renewal';
 import { createSharedListings } from '@gyblos/buyer/shared-listing';
 import { DISCOVERY_ERROR_CODES } from '@gyblos/discovery-http/constants';
 
@@ -39,13 +40,14 @@ const listed = (run: Run) => listing(run);
 const nobody = () => empty;
 const refused = () => limited;
 
-void test('questions close in time share one reading of the list', async (t) => {
+void test('questions asked together share one reading, and one that waits reads again after ten seconds', async (t) => {
   const { select, reads, nodeId, pass } = await buyer(t, listed);
-  for (let question = 0; question < 5; question++)
-    assert.equal((await select()).nodeId, nodeId);
+  const together = [listingRenewal(), listingRenewal(), listingRenewal()];
+  for (const question of [...together, ...together])
+    assert.equal((await select(question)).nodeId, nodeId);
   assert.deepEqual(reads, [FIRST]);
   pass(SHARED_MS);
-  await select();
+  await select(together[0]);
   assert.deepEqual(reads, [FIRST, FIRST]);
 });
 
@@ -74,9 +76,10 @@ void test('a seller chosen by hand that the shared list lacks is looked for in a
     (run) => listing(run, chosen),
     refused,
   );
+  const asked = listingRenewal(WAIT_MS);
   await select();
   const pinned = { route: { pinnedNodeId: chosen.catalog.nodeId } };
-  await assert.rejects(select(undefined, pinned));
+  await assert.rejects(select(asked, pinned));
   assert.deepEqual(reads, [FIRST, FIRST]);
 });
 
@@ -91,19 +94,23 @@ void test('a limit on reading the list never says that a seller chosen by hand i
 
 void test('a list without sellers is never shared', async (t) => {
   const { select, reads, nodeId } = await buyer(t, nobody, listed);
+  const asked = listingRenewal();
   await assert.rejects(select());
-  assert.equal((await select()).nodeId, nodeId);
+  assert.equal((await select(asked)).nodeId, nodeId);
   assert.deepEqual(reads, [FIRST, FIRST]);
 });
 
-void test('a seller gone from a newer reading does not come back from the shared list', async (t) => {
+async function openBuyer(
+  t: TestContext,
+  pages: (run: Run, staying: Run) => Page[],
+) {
   const staying = await discoveryRun();
   t.after(() => staying.wire.close());
   const { config, home, run } = await buyer(t);
   let page = 0;
-  const pages = [listing(run, staying), listing(staying), limited];
+  const queue = pages(run, staying);
   const listings = createSharedListings();
-  const find = async (pageSize?: number) => {
+  const find = async (askedAt: number, pageSize?: number) => {
     const found = await discoverBuyerSellers(
       {
         ...config,
@@ -113,29 +120,53 @@ void test('a seller gone from a newer reading does not come back from the shared
       },
       home.state,
       {
-        fetch: async () => pages[page++]!(),
+        fetch: async () => queue[page++]!(),
         now: run.context.now,
         openRelay: 'https://relay.test',
         verifyIdentity: async () => true,
         listings,
+        askedAt,
         pageSize,
       },
     );
     return found.sellers.map(({ nodeId }) => nodeId).sort();
   };
-  const both = [run.catalog.nodeId, staying.catalog.nodeId].sort();
-  assert.deepEqual(await find(), both);
-  assert.deepEqual(await find(), both);
-  assert.equal(page, 1);
   const left = [staying.catalog.nodeId];
-  assert.deepEqual(await find(BUYER_DISCOVERY.rereadPageSize), left);
-  assert.deepEqual(await find(), left);
-  assert.equal(page, 2);
-  await assert.rejects(find(BUYER_DISCOVERY.rereadPageSize), rateLimited);
+  const both = [run.catalog.nodeId, ...left].sort();
+  return { find, both, left, page: () => page };
+}
+
+void test('a question never sees a seller that left the list before it was asked', async (t) => {
+  const { find, both, left, page } = await openBuyer(t, (run, staying) => [
+    listing(run, staying),
+    listing(staying),
+  ]);
+  assert.deepEqual(await find(performance.now()), both);
+  assert.deepEqual(await find(performance.now()), left);
+  assert.equal(page(), 2);
+});
+
+void test('a seller gone from a newer reading does not come back from the shared list', async (t) => {
+  const { find, both, left, page } = await openBuyer(t, (run, staying) => [
+    listing(run, staying),
+    listing(staying),
+    limited,
+  ]);
+  const asked = performance.now();
+  assert.deepEqual(await find(asked), both);
+  assert.deepEqual(await find(asked), both);
+  assert.equal(page(), 1);
+  assert.deepEqual(await find(asked, BUYER_DISCOVERY.rereadPageSize), left);
+  assert.deepEqual(await find(asked), left);
+  assert.equal(page(), 2);
+  await assert.rejects(
+    find(asked, BUYER_DISCOVERY.rereadPageSize),
+    rateLimited,
+  );
 });
 
 void test('a shared list does not count as seeing a seller again', async (t) => {
-  const { select, run, nodeId, pass } = await buyer(t, listed);
+  const { select, reads, run, nodeId, pass } = await buyer(t, listed);
   const { owner } = run.catalog;
   const selection = run.config.request.selection;
   let at = 0;
@@ -148,10 +179,12 @@ void test('a shared list does not count as seeing a seller again', async (t) => 
   const manager = answers.recording({
     execute: async (_quote: { offer: typeof offer }) => {},
   });
+  const asked = listingRenewal();
   await select(undefined, known);
   at = 299_000;
   pass(SHARED_MS - 1000);
-  await select(undefined, known);
+  await select(asked, known);
+  assert.deepEqual(reads, [FIRST]);
   at = 301_000;
   await manager.execute({ offer });
   assert.equal((await answers.known())[0]?.unseen, true);
@@ -162,6 +195,7 @@ async function paidSeller(t: TestContext, ...pages: Page[]) {
   const { owner, nodeId } = run.catalog;
   const { selection } = config.request;
   const listings = createSharedListings();
+  const askedAt = performance.now();
   const answers = answeredSellers(async () => [nodeId]);
   await answers.known(new Set([nodeId]));
   const offer = { owner, nodeId, selection };
@@ -188,6 +222,7 @@ async function paidSeller(t: TestContext, ...pages: Page[]) {
         openRelay: 'https://relay.test',
         verifyIdentity: async () => true,
         listings,
+        askedAt,
         known: answers.known,
       },
     );
@@ -232,6 +267,7 @@ void test('a reading that ends late does not replace a newer one', async (t) => 
     return { catalog, presence, withdrawal: null };
   };
   const listings = createSharedListings();
+  const askedAt = performance.now();
   const ask = async (
     reread: boolean,
     sellers: Run[],
@@ -240,7 +276,7 @@ void test('a reading that ends late does not replace a newer one', async (t) => 
     const shown: string[] = [];
     await listings.read(
       config,
-      { reread, at: run.context.now },
+      { reread, at: run.context.now, askedAt },
       async (visit) => {
         await ready;
         await visit(sellers.map(known));
