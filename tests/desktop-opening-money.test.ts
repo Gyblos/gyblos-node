@@ -57,7 +57,7 @@ type World = {
   asked: (Reading & World['read']) | null;
 };
 
-function begin(old: bigint): World {
+function begin(old: bigint, listed = true): World {
   const rows = [row('old', old)];
   const reading = { atomic: 1000n, order: 1, since: 1 };
   return {
@@ -72,11 +72,13 @@ function begin(old: bigint): World {
     confirmed: false,
     failed: false,
     order: reading.order,
-    state: listChannels(readWallet(NO_OPENING, reading), rows, {
-      ...SEEN,
-      seen: reading.order,
-    }),
-    rows,
+    state: listed
+      ? listChannels(readWallet(NO_OPENING, reading), rows, {
+          ...SEEN,
+          seen: reading.order,
+        })
+      : { ...readWallet(NO_OPENING, reading), unlisted: true },
+    rows: listed ? rows : [],
     read: { landed: false, refunded: false },
     asked: null,
   };
@@ -174,7 +176,7 @@ function look(world: World, path: string) {
   return !refunding;
 }
 
-function explore(deposit: bigint, steps: number) {
+function explore(deposit: bigint, steps: number, listed = true) {
   const seen = { known: 0, unknown: 0 };
   const walk = (world: World, left: readonly string[], path: string[]) => {
     if (path.length === steps) return;
@@ -195,13 +197,18 @@ function explore(deposit: bigint, steps: number) {
       );
     }
   };
-  walk(begin(deposit), Object.keys(EVENTS), []);
+  walk(begin(deposit, listed), Object.keys(EVENTS), []);
   return seen;
 }
 
 void test('an amount on screen always matches the wallet reading, in every order of events and reads', () => {
   const { known, unknown } = explore(80n, 6);
   assert.ok(known > 5 * unknown && unknown > 0, known + ' ' + unknown);
+});
+
+void test('an app whose first list failed never takes a deposit out twice, in every order', () => {
+  const { known, unknown } = explore(80n, 5, false);
+  assert.ok(known > 0 && unknown > 0, known + ' ' + unknown);
 });
 
 void test('a refund that cannot be told from the deposit says it is checking', () => {
@@ -266,6 +273,43 @@ void test('a channel listed as open and then as opening again is still the same 
   list([row('new', DEPOSIT)]);
   assert.equal(money.snapshot().inWallet, 0n);
   assert.equal(money.snapshot().refunding, false);
+});
+
+void test('a first list that fails is not a wallet without channels', () => {
+  const { money, read, list } = wallet();
+  list(null);
+  read(1000n);
+  assert.equal(money.snapshot().inWallet, 0n);
+  assert.equal(money.snapshot().listed, false);
+  list([opening()]);
+  assert.equal(money.snapshot().inWallet, null);
+  read(1000n);
+  assert.equal(money.snapshot().inWallet, null);
+  list([row('new', DEPOSIT)]);
+  read(1000n);
+  assert.equal(money.snapshot().inWallet, 0n);
+});
+
+void test('many channels that return at once never hide the balance', () => {
+  const { money, read, list } = wallet();
+  const returning = { state: BUYER_CHANNEL_STATES.RETURNING };
+  read(1000n);
+  list(
+    Array.from({ length: 16 }, (_, id) => row(String(id), DEPOSIT, returning)),
+  );
+  assert.equal(money.snapshot().inWallet, 0n);
+});
+
+void test('a change that cannot be read stops asking for the balance after a while', () => {
+  const { money, read, list } = wallet();
+  read(1000n);
+  list([row('new', DEPOSIT)]);
+  list([]);
+  assert.equal(money.snapshot().owed, true);
+  for (let checks = 0; checks < 30; checks++) money.checked();
+  assert.equal(money.snapshot().gaveUp, true);
+  read(1100n);
+  assert.equal(money.snapshot().gaveUp, false);
 });
 
 void test('a balance smaller than the deposit cannot include it, even in a reopened app', () => {
