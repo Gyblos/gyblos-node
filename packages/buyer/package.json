@@ -37,6 +37,7 @@
     "./paid-stop": "./src/paid-stop.ts",
     "./session-startup-ports": "./src/session-startup-ports.ts",
     "./session-requirements": "./src/session-requirements.ts",
+    "./session-meters": "./src/session-meters.ts",
     "./command-constants": "./src/command-constants.ts",
     "./constants": "./src/constants.ts",
     "./rpc-route-constants": "./src/rpc-route-constants.ts",

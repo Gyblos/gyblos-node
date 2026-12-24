@@ -8,12 +8,13 @@ import {
 import {
   CONTROL_METERING_MODES,
   REASONING_LEVELS,
+  type ControlMeteringMode,
 } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { inferenceNeedsTools } from '@gyblos/protocol/inference';
-import { matchesPinnedTokenizerMetering } from '@gyblos/protocol/models';
+import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { toolMessageBytes, toolsBytes } from '@gyblos/protocol/tools';
 
@@ -33,6 +34,16 @@ export class SessionContextOverflow extends BatchChannelError {
   constructor() {
     super(PAID_EXECUTION_CODES.LIMIT);
   }
+}
+
+export function matchesPinnedTokenizerMetering(
+  meteringMode: ControlMeteringMode,
+  modelId: string,
+): boolean {
+  return (
+    (meteringMode === CONTROL_METERING_MODES.RECOUNTED) ===
+    usesPinnedTokenizer(modelId)
+  );
 }
 
 export function recountSessionInput(
