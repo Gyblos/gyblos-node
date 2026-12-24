@@ -345,6 +345,13 @@ Una conexión cortada puede no entregar ninguna cabecera de respuesta, así que 
 HTTP y de stream en tu herramienta. Si reenvías una solicitud tú mismo, empieza una nueva selección de
 vendedor.
 
+Algunas herramientas cortan una conexión que pasa 300 segundos en silencio. Cuando una solicitud de Chat
+Completions o Messages con streaming lleva 240 segundos en silencio, el comprador envía un comentario de
+stream vacío (`:`), y otro tras cada 240 segundos más. No tiene contenido y no cambia lo que pagas ni
+cuánto puede durar la solicitud. Después del primer comentario el estado HTTP ya es 200, así que un error
+posterior llega dentro del stream, sin los campos `gyblos_never_sent` y `gyblos_uncharged`. La Responses
+API no lo envía, porque Codex espera más tiempo sin él.
+
 Algunos vendedores usan hardware lento. Cada vendedor mide qué tan rápido lee los prompts, y tu comprador
 le dice a cada vendedor que consulta el tamaño aproximado de la solicitud antes de elegir: solo el tamaño,
 redondeado hacia arriba a un múltiplo de 1024 tokens, nunca el texto. Un vendedor que no alcanzaría a leer

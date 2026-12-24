@@ -334,6 +334,13 @@ With an API key, automatic resending after a lost connection or a local timeout 
 A broken connection may deliver no response headers at all, so turn off HTTP and stream retries in your
 tool. Resending a request yourself starts a new seller selection.
 
+Some tools close a connection that stays silent for 300 seconds. When a streaming Chat Completions or
+Messages request has been silent for 240 seconds, the buyer sends an empty stream comment (`:`), and
+again after each further 240 seconds. It has no content and doesn't change what you pay or how long the
+request can last. After the first comment the HTTP status is already 200, so a later error arrives inside
+the stream, without the `gyblos_never_sent` and `gyblos_uncharged` fields. The Responses API doesn't send
+it, because Codex waits longer without it.
+
 Some sellers run on slow hardware. Each seller measures how fast it reads prompts, and your buyer tells
 every seller it asks roughly how big a request is before choosing one: only the size, rounded up to a
 multiple of 1024 tokens, never the text. A seller that would not read a long prompt, such as a coding

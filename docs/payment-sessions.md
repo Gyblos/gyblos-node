@@ -1058,6 +1058,18 @@ completed JSON or SSE reply carries `gyblos_execution` (`free` or `paid`), and
 only a paid reply carries `gyblos_payment`. A paid completion without payment
 information is never reported as a free success.
 
+A streaming Chat Completions or Messages request that has sent nothing for 240
+seconds gets an empty SSE comment, and another after each further 240 seconds of
+silence, because Claude Code and OpenCode close a connection that is silent for
+300 seconds. It covers every wait: the local queue, a busy seller and a long
+tool call, which reaches the client whole at the end. It is not content: it
+doesn't renew the request's deadline, count as output or affect the charge. It
+commits the 200 status, so a later failure is reported inside the stream. The
+Responses API never gets it: Codex still waited for the headers after 620
+seconds, but it closes an open stream that has no events for 300. The app's chat
+and the paid terminal chat do not get it either: they need the full error body
+when nothing was sent.
+
 One deadline and one seller-exclusion set cover the whole request. An attempt
 proven unsent may move to another seller, even across free and paid. A possible
 paid dispatch, visible output, remote refusal or uncertain authorization stops
