@@ -2,6 +2,7 @@ import { MAINNET, MAINNET_USDC } from '@gyblos/config';
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { boundedText } from '@gyblos/core/engine-http';
 import {
+  ENGINE_DONE_REASONS,
   FREE_CREDIT,
   FREE_EXECUTION_CODES,
   V2_PRICING,
@@ -18,7 +19,10 @@ import {
   type FreeExecutionRequest,
   type FreeExecutionResponse,
 } from '@gyblos/protocol/free-execution';
-import type { InferenceUsage } from '@gyblos/protocol/inference';
+import type {
+  InferenceResult,
+  InferenceUsage,
+} from '@gyblos/protocol/inference';
 import type { Signer } from '@gyblos/protocol/signing';
 import {
   createDiagnostics,
@@ -145,6 +149,10 @@ async function post(
     return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
   }
 }
+
+export const welcomeAnswer = (result: InferenceResult) =>
+  Boolean(result.text.trim() || result.toolCalls?.length) ||
+  (!result.reasoning && result.finishReason === ENGINE_DONE_REASONS.LENGTH);
 
 function cost(use: FreeCreditUsePayload, input: number, output: number) {
   const scale = BigInt(V2_PRICING.tokensPerUnit);
@@ -321,6 +329,7 @@ export async function serveWelcome(
   );
   const progress = stream && capture(stream);
   let response: FreeExecutionResponse;
+  let usage: InferenceUsage | undefined;
   try {
     const generation = generationWindow(signal, remainingMs);
     response = await run(generation, progress?.output).catch(
@@ -335,7 +344,7 @@ export async function serveWelcome(
       (generation.aborted || (remainingMs && remainingMs() <= REPORT_MS))
     )
       return fail(FREE_EXECUTION_CODES.TIMEOUT);
-    const usage = response.result?.usage;
+    usage = response.result && (progress?.final ?? response.result.usage);
     if (
       !usage ||
       cost(use, usage.inputTokens, usage.outputTokens) >
@@ -348,7 +357,6 @@ export async function serveWelcome(
     );
     throw error;
   }
-  const usage = response.result!.usage;
   try {
     await report(seller, use, usage.inputTokens, usage.outputTokens);
   } catch (error) {
