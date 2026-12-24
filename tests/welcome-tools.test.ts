@@ -11,9 +11,9 @@ import { welcomeFixture } from './support/welcome-spending';
 for (const [valid, text, spent] of [
   [true, 'answer', 26],
   [false, 'answer', 8],
-  [true, '', 26],
+  [true, '', 0],
 ] as const) {
-  void test(`a truncated call ends as cut by length and spends credit for what was generated, valid count ${valid}, text ${Boolean(text)}`, async () => {
+  void test(`a truncated call ends as cut by length and spends no credit without text, valid count ${valid}, text ${Boolean(text)}`, async () => {
     const { serve, request, peer, live, credit, diagnostics } =
       await welcomeFixture();
     live.meter = DECLARED_METER;

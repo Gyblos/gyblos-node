@@ -802,8 +802,8 @@ requested token past 128, up to 170 seconds; a paid request with tools may pass
 that ceiling once its engine has begun to answer. Input and output
 are recounted with the pinned tokenizer over the same rendered conversation,
 rather than trusting engine-reported usage for cap refunds. Admission reserves
-templated input plus maximum output, refunds only a successfully recounted completion and keeps the
-full debit for engine errors, cancellation or uncertain work. UTC-day counters
+templated input plus maximum output, refunds only a successfully recounted completion that was not cut by length and keeps the
+full debit for a cut answer, engine errors, cancellation or uncertain work. UTC-day counters
 reset on restart; per-buyer counters are best effort. The in-memory replay table
 is bounded at 4096 live identifiers and the seller's daily buyer table at 1024
 entries by default (`[limits] max_free_buyers_per_day`).

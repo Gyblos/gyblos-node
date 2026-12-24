@@ -150,8 +150,11 @@ async function post(
   }
 }
 
+const received = (result: Pick<InferenceResult, 'text' | 'toolCalls'>) =>
+  Boolean(result.text.trim() || result.toolCalls?.length);
+
 export const welcomeAnswer = (result: InferenceResult) =>
-  Boolean(result.text.trim() || result.toolCalls?.length) ||
+  received(result) ||
   (!result.reasoning && result.finishReason === ENGINE_DONE_REASONS.LENGTH);
 
 function cost(use: FreeCreditUsePayload, input: number, output: number) {
@@ -358,7 +361,9 @@ export async function serveWelcome(
     throw error;
   }
   try {
-    await report(seller, use, usage.inputTokens, usage.outputTokens);
+    if (response.result && received(response.result))
+      await report(seller, use, usage.inputTokens, usage.outputTokens);
+    else await report(seller, use, 0, 0);
   } catch (error) {
     if (!progress?.text) throw error;
     refused(seller, FREE_CREDIT.reportPath, error);

@@ -1682,10 +1682,11 @@ restart the offer accepts every size until it measures again.
 authenticated NodeId, both counting input plus output tokens
 ([configuration.md](configuration.md#file-reference-version-1)). The seller
 reserves input plus maximum output before inference; only a valid recounted
-completion returns unused tokens, and errors or cancellation keep the
-reservation. Caps live in memory and reset on restart; renewing availability
-does not reset them. The per-buyer cap is best effort: a new NodeId gets its own
-allocation, but not more of the shared offer cap.
+completion that was not cut by length returns unused tokens, and a cut answer,
+errors or cancellation keep the reservation. Caps live in memory and reset on
+restart; renewing availability does not reset them. The per-buyer cap is best
+effort: a new NodeId gets its own allocation, but not more of the shared offer
+cap.
 
 Token caps belong to each free offer, and each offer has its own readiness: one
 offer generating or renewing never makes another's quotes busy. Across the whole
