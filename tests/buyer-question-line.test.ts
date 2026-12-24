@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { channel } from 'node:diagnostics_channel';
 import { request as httpRequest } from 'node:http';
 import test, { type TestContext } from 'node:test';
 
@@ -25,6 +26,12 @@ const scope = {
   mint: DEVNET_USDC,
   payer: '11111111111111111111111111111111',
 };
+
+const realTimeout = setTimeout;
+const abandoned = (signal: AbortSignal) =>
+  new Promise<never>((_resolve, reject) =>
+    signal.addEventListener('abort', () => reject(new Error('left'))),
+  );
 
 type Work = (
   signal: AbortSignal,
@@ -58,7 +65,8 @@ async function line(t: TestContext, keyCount = 1, requestMs = 60_000) {
       const done = batchDeferred<void>();
       finish.set(name, () => done.resolve());
       try {
-        await (work.get(name)?.(signal, model) ?? done.promise);
+        await (work.get(name)?.(signal, model) ??
+          Promise.race([done.promise, abandoned(signal)]));
       } finally {
         running--;
       }
@@ -75,10 +83,12 @@ async function line(t: TestContext, keyCount = 1, requestMs = 60_000) {
     { port: 0, requestMs, token: OPERATOR_TOKEN, apiKeys: keys },
   );
   t.after(() => host.close());
-  const settle = async () => {
-    for (let turn = 0; turn < 30; turn++)
-      await new Promise((resolve) => setImmediate(resolve));
-  };
+  let received = 0;
+  const arrival = () => void received++;
+  const arrivals = channel('http.server.request.start');
+  arrivals.subscribe(arrival);
+  t.after(() => arrivals.unsubscribe(arrival));
+  const settle = () => new Promise<void>((resolve) => realTimeout(resolve, 15));
   function ask(name: string, key = secrets[0]!) {
     const answer = batchDeferred<{ status: number; body: string }>();
     const call = httpRequest(new URL(ROUTES.inference, host.url), {
@@ -108,7 +118,9 @@ async function line(t: TestContext, keyCount = 1, requestMs = 60_000) {
   async function askInOrder(names: string[], key?: string) {
     const asked = [];
     for (const name of names) {
+      const before = received;
       asked.push(ask(name, key));
+      while (received === before) await settle();
       await settle();
     }
     return asked;
@@ -237,6 +249,28 @@ void test('a question can wait ten minutes in the line, and then it is an unsent
   assert.deepEqual([first!.seen.status, second!.seen.status], [0, 0]);
   first!.call.destroy();
   second!.call.destroy();
+});
+
+void test('the ten minutes count the line and the wait at a seller together', async (t) => {
+  const buyer = await timedLine(t);
+  buyer.work.set('a2', (signal, model) => {
+    model?.dispatch?.hold?.();
+    return abandoned(signal);
+  });
+  const [, , waiting] = await buyer.askInOrder(['a0', 'a1', 'a2']);
+  await buyer.pass(ANSWER_MS - 1);
+  await buyer.end('a0');
+  await buyer.end('a1');
+  assert.deepEqual(buyer.started, ['a0', 'a1', 'a2']);
+  await buyer.pass(WAIT_MS - ANSWER_MS);
+  assert.equal(waiting!.seen.status, 0);
+  await buyer.pass(1);
+  const expired = await waiting!.answer;
+  assert.equal(expired.status, 504);
+  assert.equal(
+    JSON.parse(expired.body).error[BUYER_API.NEVER_SENT_FIELD],
+    true,
+  );
 });
 
 void test('a question that is cancelled in the line gives its place back and is never sent', async (t) => {

@@ -9,8 +9,8 @@ import { FreeBuyerError } from './free-chat-error';
 import type { BuyerSessionAccess } from './free-http';
 import type { ChatRequestDispatch } from './model-routes';
 import { hasEmptyBody, matchesPolicy } from './policy-request';
+import type { QuestionPlace } from './question-line';
 import { sellerBusyNotice } from './seller-busy-notice';
-import type { executionSlots } from './session-serial';
 
 export type QueuedChats = Map<string, () => boolean>;
 
@@ -76,14 +76,14 @@ export function cancelQueuedRequest(
 type Executors = ReturnType<typeof buyerApiKeyExecutors>;
 
 export function scheduledExecutors(
-  schedule: ReturnType<typeof executionSlots>,
+  schedule: QuestionPlace['schedule'],
   { execute, stream }: Executors,
   sessionAccess?: BuyerSessionAccess,
 ) {
-  let queued = false;
+  let waits = 0;
   const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
   const enter = <T>(signal: AbortSignal, run: () => Promise<T>) => {
-    queued = true;
+    const resume = dispatch.hold?.();
     return schedule(signal, async () => {
       if (
         sessionAccess &&
@@ -92,7 +92,7 @@ export function scheduledExecutors(
       )
         throw new FreeBuyerError(FREE_BUYER_CODES.CANCELLED);
       signal.throwIfAborted();
-      queued = false;
+      resume?.();
       return run();
     });
   };
@@ -100,7 +100,17 @@ export function scheduledExecutors(
     dispatch,
     watch: (controller) =>
       sessionAccess?.watch(controller, () => dispatch.dispatched),
-    queued: () => queued,
+    clock(hold: () => () => void) {
+      dispatch.hold = () => {
+        const resume = hold();
+        waits++;
+        return () => {
+          waits--;
+          resume();
+        };
+      };
+    },
+    queued: () => waits > 0 && !dispatch.dispatched,
     execute: (input, signal, delta, model) =>
       enter(signal, () => execute(input, signal, delta, model)),
     stream:
@@ -110,6 +120,7 @@ export function scheduledExecutors(
   } satisfies Executors & {
     dispatch: ChatRequestDispatch;
     watch(controller: AbortController): (() => void) | undefined;
+    clock(hold: () => () => void): void;
     queued(): boolean;
   };
 }

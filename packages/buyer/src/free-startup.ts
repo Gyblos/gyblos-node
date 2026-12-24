@@ -93,6 +93,7 @@ export type BuyerExecutionFactory = (context: {
   confirmKeyCharge?: ConfirmKeyCharge;
   keyFollowUp?: KeyFollowUp;
   requestMs?: number;
+  parallel?: number;
   classify?: ChatErrorClassifier;
   chat(url: string): OwnedChat;
   drain?(): Promise<unknown>;
@@ -175,7 +176,7 @@ function buyerHttp(
         run(input, signal, undefined, model, permission),
       {
         sellerChoice: execution?.sellerChoice,
-        parallel: BUYER_LIMITS.maxConcurrent,
+        parallel: execution?.parallel ?? BUYER_LIMITS.maxConcurrent,
         paidAuto: discovery?.paidAuto,
         selection: request.selection,
         maxTokens: request.maxTokens,

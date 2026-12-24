@@ -78,8 +78,6 @@ export function freeBuyerDependencies(
   );
   const address = (seller: StaticControlSeller) =>
     sellerAddress(seller, options.relayOnly);
-  const permits = (winner: FreeWinner) =>
-    permitsWinner(prepared, winner, now());
 
   return {
     conversationKey: createConversationKey(),
@@ -97,15 +95,19 @@ export function freeBuyerDependencies(
     enter: () => admission.enter(),
     done: (winner) => admission.done(winner.nodeId),
     select: (excluded, signal, needs) =>
-      admission.select(excluded, signal, (skip) =>
-        selectSticky(prepared, remembered, sticky, skip, signal, needs),
+      admission.select(
+        excluded,
+        signal,
+        (skip) =>
+          selectSticky(prepared, remembered, sticky, skip, signal, needs),
+        needs?.hold,
       ),
     contextTokens: routeContextReader(prepared, remembered, now),
     async execute(winner, request, signal, onDelta, beforeExecute) {
       const seller = winner.seller ?? sellers.get(winner.nodeId);
       if (
         !seller ||
-        !(await permits(winner)) ||
+        !(await permitsWinner(prepared, winner, now())) ||
         !(await verifyBuyerIdentity(prepared.identity, seller, signal))
       )
         throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);

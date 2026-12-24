@@ -177,7 +177,6 @@ export type ErrorDiagnosticCode =
 
 // Local non-streaming compatibility surface; execution wire codes stay protocol-owned.
 export const FREE_BUYER = {
-  maxHttpRequests: 4,
   completionObject: 'chat.completion',
   chunkObject: 'chat.completion.chunk',
   streamContentType: 'text/event-stream',

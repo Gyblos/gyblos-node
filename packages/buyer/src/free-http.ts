@@ -74,9 +74,9 @@ import {
   type PersonalIdentity,
   type PersonalMask,
 } from './personal-data';
+import { questionLine } from './question-line';
 import { queuedRequest, scheduledExecutors } from './queued-cancellation';
 import { routeVisibility } from './route-visibility';
-import { executionSlots } from './session-serial';
 
 export type { ChatErrorClassifier, ChatErrorView } from './chat-errors';
 
@@ -183,6 +183,7 @@ async function serveChat(
   );
   const controller = lifecycle.controller;
   const unwatch = scoped.watch(controller);
+  scoped.clock(lifecycle.hold);
   cancellation?.register(scoped.dispatch, controller);
   try {
     const { input, payload, route, model } = await chatInput(
@@ -257,10 +258,7 @@ export function freeBuyerHandler(
   const desktop = createDesktopApi(desktopPolicy, !!authorize, desktopPorts);
   const accept = buyerApiCaller(authorize, apiKeys, desktopPolicy, session);
   const observe = httpDiagnostics(diagnostics, onRequestTiming);
-  let active = 0;
-  const schedule = executionSlots(
-    settings.parallel ?? BUYER_LIMITS.maxConcurrent,
-  );
+  const line = questionLine(settings.parallel ?? BUYER_LIMITS.maxConcurrent);
   return async (request: IncomingMessage, response: ServerResponse) => {
     const diagnostic = observe();
     const caller = await accept(request, response);
@@ -276,12 +274,13 @@ export function freeBuyerHandler(
     if (asksModels(request)) return listModels(response, visible);
     if (asksTokenCount(request))
       return countTokens(request, response, requestMs, diagnostic);
+    const place = line.of(caller.keyId);
     const admission = admitChat(
       request,
       response,
       desktop,
       !!authorize && !!settings.sellerChoice && caller.owner,
-      active >= FREE_BUYER.maxHttpRequests,
+      place.full(),
     );
     if (!admission) {
       if (response.statusCode >= HTTP_STATUS.badRequest) diagnostic.refused();
@@ -289,14 +288,14 @@ export function freeBuyerHandler(
     }
     const { api, selectedSellerAllowed, cancellation } = admission;
     diagnostic.input();
-    active++;
+    const leave = place.hold();
     try {
       await serveChat(
         request,
         response,
         visible,
         scheduledExecutors(
-          schedule,
+          place.schedule,
           buyerApiKeyExecutors(apiKeys, caller.keyId, execute, stream),
           session,
         ),
@@ -310,7 +309,7 @@ export function freeBuyerHandler(
       );
     } finally {
       cancellation?.close();
-      active--;
+      leave();
     }
   };
 }

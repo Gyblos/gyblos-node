@@ -78,6 +78,9 @@ class WaitedSellers {
       this.busy = true;
     this.nodeIds.add(nodeId);
   }
+  extend(ms: number) {
+    this.until += ms;
+  }
   asking() {
     this.silent = this.busy ? 0 : this.silent + 1;
     this.busy = false;
@@ -114,6 +117,7 @@ export function busyWait(
     open: () => sellers.open,
     mark: (nodeId: string, unreached = false) =>
       sellers.heard(nodeId, unreached),
+    extend: (ms: number) => sellers.extend(ms),
     refusal: () => last,
     saw: (nodeId: string) => seen.has(nodeId),
     page: <T>(key: string, read: () => Promise<T>) =>

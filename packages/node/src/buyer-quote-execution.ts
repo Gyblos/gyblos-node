@@ -18,6 +18,10 @@ export interface BuyerQuoteWinner {
   quote: SignedOfferV2;
   listedPrices?: TokenPricesV2;
 }
+export type AnswerClock = Pick<
+  ReturnType<typeof idleTimeout>,
+  'pause' | 'refresh'
+>;
 export interface BuyerQuoteDependencies<T> {
   enter(): () => void;
   unresolved(): Promise<boolean>;
@@ -26,6 +30,7 @@ export interface BuyerQuoteDependencies<T> {
   select(
     excluded: ReadonlySet<string>,
     signal: AbortSignal,
+    clock: AnswerClock,
   ): Promise<BuyerQuoteWinner>;
   free(
     winner: BuyerQuoteWinner,
@@ -81,7 +86,7 @@ export async function executeBuyerQuote<T>(
         throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
       signal.throwIfAborted();
       const winner = await bounded(
-        dependencies.select(excluded, signal),
+        dependencies.select(excluded, signal, timer),
         signal,
       );
       signal.throwIfAborted();

@@ -43,7 +43,9 @@ function nextRelease(
       settle();
     };
     const abort = () => finish(() => reject(signal.reason));
-    const timer = setTimeout(() => finish(() => resolve(false)), ms);
+    const timer = Number.isFinite(ms)
+      ? setTimeout(() => finish(() => resolve(false)), ms)
+      : undefined;
     const unsubscribe = subscribe(() => finish(() => resolve(true)));
     signal.addEventListener('abort', abort, { once: true });
   });
@@ -58,6 +60,7 @@ export function freeAdmission(
   const releases = new Set<() => void>();
   // Counts hand-backs, so a release during a selection is not missed by the wait that follows it.
   let handedBack = 0;
+  let selecting = 0;
   const subscribe = (listener: () => void) => {
     releases.add(listener);
     return () => releases.delete(listener);
@@ -77,6 +80,7 @@ export function freeAdmission(
       excluded: ReadonlySet<string>,
       signal: AbortSignal,
       pick: (skip: ReadonlySet<string>) => Promise<Winner>,
+      hold?: () => () => void,
     ): Promise<Winner> {
       signal.throwIfAborted();
       // The next selection waits for the ones ahead and for this one, whether it runs or gives up waiting.
@@ -88,9 +92,12 @@ export function freeAdmission(
             finished = resolve;
           }),
       );
+      const resume = selecting > 0 ? hold?.() : undefined;
+      selecting++;
       return waitTurn(ahead, signal)
+        .finally(resume)
         .then(async () => {
-          const until = performance.now() + waitMs;
+          const until = hold ? Infinity : performance.now() + waitMs;
           for (;;) {
             // Only sellers this request has not ruled out are worth waiting for.
             const busy = [...reserved].some((nodeId) => !excluded.has(nodeId));
@@ -103,13 +110,18 @@ export function freeAdmission(
               if (!busy || !unserved(error)) throw error;
               // Every seller left serves another of this buyer's requests: wait for one to come back.
               if (handedBack !== seen) continue;
+              const resume = hold?.();
               const left = until - performance.now();
-              if (left <= 0 || !(await nextRelease(subscribe, left, signal)))
+              if (
+                left <= 0 ||
+                !(await nextRelease(subscribe, left, signal).finally(resume))
+              )
                 throw new FreeBuyerError(FREE_BUYER_CODES.BUSY);
             }
           }
         })
         .finally(() => {
+          selecting--;
           void ahead.then(() => finished());
         });
     },

@@ -12,6 +12,7 @@ import type { OfferPricingKind } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 import { PaidBuyerError, UnsentSellerBusyError } from './buyer-paid-error';
+import type { AnswerClock } from './buyer-quote-execution';
 import {
   deferAgain,
   deferBusy,
@@ -43,11 +44,14 @@ export interface RouteCore {
   queue: ReturnType<typeof createBuyerQueue>;
   idlers: ReturnType<typeof createIdleWaiters>;
 }
+export interface RouteWaitPorts {
+  hold?(): (() => void) | undefined;
+  sellerBusy?(busy: boolean): void;
+  relist?(error: unknown, signal: AbortSignal): Promise<boolean>;
+}
 export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
-  ports: {
-    sellerBusy?(busy: boolean): void;
-    relist?(error: unknown, signal: AbortSignal): Promise<boolean>;
-  };
+  ports: RouteWaitPorts;
+  clock?: AnswerClock;
   refusal?: UnsentSellerBusyError;
   startedAt: number;
   refusedAt?: number;
@@ -241,6 +245,20 @@ export function leaveGranted(
   request.granted = undefined;
   state.queue.release(granted, owner);
 }
+function holdClocks({ options }: RouteCore, request: RouteRequest) {
+  const resume = request.ports.hold?.();
+  if (!resume) return;
+  const now = options.now ?? Date.now;
+  const since = now();
+  request.clock?.pause();
+  return () => {
+    const held = now() - since;
+    request.startedAt += held;
+    if (request.refusedAt !== undefined) request.refusedAt += held;
+    request.clock?.refresh();
+    resume();
+  };
+}
 export async function idle(
   state: RouteCore,
   request: RouteRequest,
@@ -253,7 +271,10 @@ export async function idle(
     tellBusy(request);
     await waitForRemoteSeller(signal);
   }
-  await state.idlers.idle(nodeId, request.owner, signal);
+  const resume = occupied(state, request, nodeId)
+    ? holdClocks(state, request)
+    : undefined;
+  await state.idlers.idle(nodeId, request.owner, signal).finally(resume);
   request.granted = nodeId;
   const settled = await skipUnresolved(state, request, nodeId, () =>
     requireSettled(state, nodeId, signal),

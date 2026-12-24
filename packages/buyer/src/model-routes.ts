@@ -56,6 +56,7 @@ export interface ChatRequestDispatch {
   asked?: true;
   refused?: true;
   notice?: SellerBusyNotice;
+  hold?: () => () => void;
 }
 
 export const provenRefusal = (dispatch: ChatRequestDispatch | undefined) =>

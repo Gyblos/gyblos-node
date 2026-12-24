@@ -55,6 +55,7 @@ import {
 import { errorDiagnostic } from './diagnostics';
 import { FreeBuyerError } from './free-chat';
 import { AfterFreeDispatch } from './free-chat-error';
+import { QUESTION_LINE } from './question-line';
 
 const CODES = [
   ...Object.values(PROTOCOL_ERROR_CODES),
@@ -200,15 +201,29 @@ export function httpRequestLifecycle(
     if (!response.writableEnded) diagnostic.cancelled();
     cancel();
   };
-  const timer = idleTimeout(() => {
+  const late = () => {
     diagnostic.timeout();
     expire(cancel);
-  }, requestMs);
+  };
+  const timer = idleTimeout(late, requestMs);
+  let waitMs: number = QUESTION_LINE.waitMs;
+  let waiting: NodeJS.Timeout | undefined;
   response.once('close', disconnected);
   return {
     controller,
     progress: () => timer.refresh(),
+    hold() {
+      const since = Date.now();
+      timer.pause();
+      waiting = setTimeout(late, waitMs);
+      return () => {
+        clearTimeout(waiting);
+        waitMs -= Math.max(0, Date.now() - since);
+        timer.refresh();
+      };
+    },
     close() {
+      clearTimeout(waiting);
       timer.close();
       response.removeListener('close', disconnected);
     },

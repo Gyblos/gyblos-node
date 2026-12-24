@@ -194,6 +194,7 @@ async function startQuoteRuntime(
     execute: quoteExecutor(context, options, state, buyer),
     token,
     requestMs: PAID_BUYER_HTTP_MS,
+    parallel: 1,
     classify: classifyPaidError,
     chat: (url) => ({
       ...ownedChat(
