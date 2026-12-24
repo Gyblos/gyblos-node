@@ -80,7 +80,7 @@ void test('the bounds of each sample keep their values', () => {
     assert.deepEqual(textTokenBounds(text), { credible, ceiling }, name);
 });
 
-void test('a long run of marks is counted in time that grows with its size', () => {
+void test('a long run of marks is counted without a long pause', () => {
   const marks = (size: number) => `a${'\u0301\u0316'.repeat(size)}`;
   const timed = (text: string) => {
     const started = performance.now();

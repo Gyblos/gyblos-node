@@ -26,7 +26,7 @@ export const TOKEN_COUNTS: Record<
   japanese: { counts: [40, 42, 48, 46, 45, 42], credible: 82, ceiling: 119 },
   korean: { counts: [34, 37, 28, 32, 33, 50], credible: 69, ceiling: 149 },
   arabic: { counts: [43, 39, 31, 34, 39, 44], credible: 111, ceiling: 201 },
-  hebrew: { counts: [33, 40, 39, 34, 88, 88], credible: 122, ceiling: 161 },
+  hebrew: { counts: [33, 40, 39, 34, 88, 88], credible: 126, ceiling: 161 },
   greek: { counts: [117, 63, 52, 54, 53, 57], credible: 162, ceiling: 252 },
   thai: { counts: [51, 34, 54, 38, 49, 100], credible: 129, ceiling: 317 },
   bengali: { counts: [133, 49, 51, 38, 152, 154], credible: 190, ceiling: 329 },
@@ -131,7 +131,7 @@ export const TOKEN_COUNTS: Record<
   },
   pointedHebrew: {
     counts: [72, 42, 59, 48, 77, 77],
-    credible: 80,
+    credible: 83,
     ceiling: 108,
   },
   emoji: {
@@ -202,7 +202,7 @@ export const TOKEN_COUNTS: Record<
   },
   composedHebrew: {
     counts: [200, 80, 120, 80, 100, 120],
-    credible: 174,
+    credible: 180,
     ceiling: 240,
   },
   blanks: {
