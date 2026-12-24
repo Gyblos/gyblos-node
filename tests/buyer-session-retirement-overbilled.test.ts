@@ -139,7 +139,10 @@ void test('a small excess does not complete, renew or forget the count of inflat
   t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
   const seller = await routing(['A']);
   const { state, routed } = seller;
-  inflate(state, 'A', 2);
+  exceedSlightly(state, 'A', 2);
+  inflate(state, 'A');
+  assert.equal((await run(routed))?.result, 'A');
+  inflate(state, 'A');
   exceedSlightly(state, 'A', 3);
   assert.equal((await run(routed))?.result, 'A');
   inflate(state, 'A');

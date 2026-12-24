@@ -27,7 +27,7 @@ seller was available.
   because some templates repeat it. Some engines write tool calls, tool results
   and tool definitions as JSON with the signs `< > & '` and the letters outside
   ASCII escaped, so each of those adds 6 more. An answer with the input, the
-  output or both above their limit counts once.
+  output or both above their limit is reported once.
 - A small excess in the input makes the buyer prefer another seller for 24
   hours, and does not count for the stop. A larger one, or any excess in the
   output, counts. A chat sends the whole conversation again with each question,
@@ -76,7 +76,9 @@ seller was available.
   answer.
 - A seller that inflates its counts is paid three such answers in 24 hours by a
   person with no other seller, and then one for each hour. Questions already on
-  their way when it stops are paid too, and a restart forgets the record.
+  their way when it stops are paid too, and a restart forgets the record. A
+  small excess in the input is paid each time, never past the signed maximum:
+  the buyer only prefers another seller.
 - An inflated output count below the credible one is not noticed. On average
   that is 1.9 times the middle count of six tokenizers in code, 1.9 in English,
   1.8 in Spanish, and between 1.2 and 1.6 in tables of numbers, SVG, hexadecimal
