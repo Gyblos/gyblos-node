@@ -268,6 +268,13 @@ void test('a channel listed as open and then as opening again is still the same 
   assert.equal(money.snapshot().refunding, false);
 });
 
+void test('a balance smaller than the deposit cannot include it, even in a reopened app', () => {
+  const { money, read, list } = wallet();
+  read(DEPOSIT - 1n);
+  list([opening()]);
+  assert.equal(money.snapshot().inWallet, 0n);
+});
+
 void test('a first list that is slow does not hide the balance for long, and still counts when it comes', () => {
   const { money, read, list } = wallet();
   read(1000n);

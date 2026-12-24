@@ -311,7 +311,7 @@ const cases: Record<string, () => Promise<void>> = {
   [MONEY_CASE.OPENING_AFTER_SPENT]: async () => {
     wallet.atomic = '1000000';
     wallet.chainAtomic = '1000000';
-    wallet.channels = [channel(false, '1000000'), channel(true)];
+    wallet.channels = [channel(false, '1000000'), other(channel(true))];
     setBusy(true);
     await sleep(SETTLE_MS);
   },
