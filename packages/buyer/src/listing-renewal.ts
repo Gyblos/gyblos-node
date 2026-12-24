@@ -26,6 +26,7 @@ export function listingRenewal(
   wait = busyWait(),
   told: WaitNotices = {},
 ) {
+  const askedAt = performance.now();
   let unlisted = false;
   let waited = false;
   let looked = false;
@@ -63,6 +64,7 @@ export function listingRenewal(
     reading: () => {
       if (broken) throw refusal?.error;
       return {
+        askedAt,
         page: wait.page,
         unlisted: () => {
           unlisted = true;

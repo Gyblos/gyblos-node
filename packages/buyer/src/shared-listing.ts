@@ -10,6 +10,7 @@ interface Listing {
   complete: boolean;
   readAt: number;
   sharedUntil: number;
+  limited?: true;
 }
 type Visit = (entries: DiscoveredSeller[]) => Promise<void>;
 type Load = (visit: Visit) => Promise<{ complete: boolean; fetched: boolean }>;
@@ -43,7 +44,11 @@ export function createSharedListings() {
   return {
     async read(
       config: BuyerSelectionConfig,
-      { reread, at }: { reread: boolean; at: () => number },
+      {
+        reread,
+        at,
+        askedAt = Infinity,
+      }: { reread: boolean; at: () => number; askedAt?: number | undefined },
       load: Load,
       visit: Visit,
     ) {
@@ -53,7 +58,9 @@ export function createSharedListings() {
         for (const entries of pages) await visit(entries);
         return held.complete;
       };
-      if (shared && now() < shared.held.sharedUntil) return replay(shared);
+      const shares = ({ held }: NonNullable<typeof shared>) =>
+        now() < held.sharedUntil && (held.limited || held.readAt >= askedAt);
+      if (shared && shares(shared)) return replay(shared);
       const readAt = now();
       const pages: DiscoveredSeller[][] = [];
       try {
@@ -75,6 +82,7 @@ export function createSharedListings() {
         const last = isLimited(error) ? usable() : undefined;
         if (!last) throw error;
         last.held.sharedUntil = now() + queueIndexMs;
+        last.held.limited = true;
         return replay(last);
       }
     },
