@@ -27,8 +27,11 @@ const CREATE_USAGE =
   'Usage: gyblos buyer keys create <name> [--limit <usdc>] [--json]';
 const REVOKE_USAGE = 'Usage: gyblos buyer keys revoke <id> [--json]';
 const REQUEST_TIMEOUT_MS = 10_000;
+const FIRST_SERVER_ERROR_STATUS = 500;
 const UNCONFIRMED_CREATE =
   "Couldn't confirm that the key was created. Run `gyblos buyer keys list`: if it's there, revoke it and create another.";
+const UNCONFIRMED_REVOKE =
+  "Couldn't confirm that the key was revoked. Run `gyblos buyer keys list` to check.";
 const NO_TOKEN =
   'No operator token found. Start the buyer first with `gyblos buyer start`.';
 const BUYER_NOT_RUNNING =
@@ -174,7 +177,16 @@ function reportKeysError(
   ctx: KeysContext,
   action: string,
   error: unknown,
+  unconfirmed?: string,
 ): void {
+  if (
+    unconfirmed !== undefined &&
+    (!(error instanceof HttpStatusError) ||
+      error.status >= FIRST_SERVER_ERROR_STATUS)
+  ) {
+    ctx.fail(CLI_FAILURE_CODES.REMOTE_FAILED, unconfirmed);
+    return;
+  }
   if (error instanceof HttpStatusError) {
     ctx.fail(
       CLI_FAILURE_CODES.REMOTE_FAILED,
@@ -251,19 +263,11 @@ async function handleCreate(
       ctx.baseUrl,
       ctx.token,
       'POST',
-      {
-        action: BUYER_KEY_ACTION.CREATE,
-        name,
-        limitAtomic,
-      },
+      { action: BUYER_KEY_ACTION.CREATE, name, limitAtomic },
       policyId,
     );
   } catch (error) {
-    if (error instanceof HttpStatusError) {
-      reportKeysError(ctx, 'create key', error);
-      return;
-    }
-    ctx.fail(CLI_FAILURE_CODES.REMOTE_FAILED, UNCONFIRMED_CREATE);
+    reportKeysError(ctx, 'create key', error, UNCONFIRMED_CREATE);
     return;
   }
   if (!reply.created) {
@@ -319,7 +323,7 @@ async function handleRevoke(
       policyId,
     );
   } catch (error) {
-    reportKeysError(ctx, 'revoke key', error);
+    reportKeysError(ctx, 'revoke key', error, UNCONFIRMED_REVOKE);
     return;
   }
   if (ctx.json) {

@@ -5,8 +5,77 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { DEVNET_USDC, FILE_MODES } from '@gyblos/config';
+import type { BuyerChannelRow } from '@gyblos/node/buyer-channels';
+import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 
 import { inHome, setupBuyer } from './support/buyer-home';
+
+const NO_CLIPBOARD = { copy: () => Promise.resolve(false) };
+
+function channelRow(
+  state: BuyerChannelRow['state'],
+  returnsAtomic: string | null,
+): BuyerChannelRow {
+  return {
+    sellerNodeId: 'seller-node',
+    seller: 'seller-owner',
+    channelId: 'channel-id',
+    state,
+    usedAtomic: '0',
+    depositAtomic: '1000000',
+    depositPending: false,
+    refundSettled: false,
+    expiresAt: 0,
+    returnsAtomic,
+    withdrawDelaySeconds: 0,
+    legacy: false,
+  };
+}
+
+void test('channelMoney counts every state that still holds money', async () => {
+  const { channelMoney } = await import('@gyblos/node-app/buyer-quickstart');
+  const states = BUYER_CHANNEL_STATES;
+  assert.deepEqual(channelMoney([]), {
+    totalAtomic: 0n,
+    unknown: false,
+    holdsMoney: false,
+  });
+  for (const state of [
+    states.OPENING,
+    states.OPEN,
+    states.EXPIRING,
+    states.EXPIRED,
+    states.RETURNING,
+  ]) {
+    assert.deepEqual(
+      channelMoney([channelRow(state, '999992')]),
+      { totalAtomic: 999992n, unknown: false, holdsMoney: true },
+      `expected ${state} to count`,
+    );
+  }
+  assert.deepEqual(channelMoney([channelRow(states.UNCERTAIN, null)]), {
+    totalAtomic: 0n,
+    unknown: true,
+    holdsMoney: true,
+  });
+  assert.deepEqual(channelMoney([channelRow(states.CLOSED, '500000')]), {
+    totalAtomic: 0n,
+    unknown: false,
+    holdsMoney: false,
+  });
+  assert.deepEqual(channelMoney([channelRow(states.OPEN, '0')]), {
+    totalAtomic: 0n,
+    unknown: false,
+    holdsMoney: false,
+  });
+  assert.deepEqual(
+    channelMoney([
+      channelRow(states.OPEN, '500000'),
+      channelRow(states.UNCERTAIN, null),
+    ]),
+    { totalAtomic: 500000n, unknown: true, holdsMoney: true },
+  );
+});
 
 async function captureStdout(run: () => Promise<void>): Promise<string> {
   const lines: string[] = [];
@@ -40,7 +109,15 @@ void test('quickstart shows the wallet address, the Solana network and the balan
     await inHome(home, async () => {
       const { quickstartCommand } =
         await import('@gyblos/node-app/buyer-quickstart');
-      const output = await captureStdout(() => quickstartCommand([]));
+      const copied: string[] = [];
+      const output = await captureStdout(() =>
+        quickstartCommand([], {
+          copy: (text: string) => {
+            copied.push(text);
+            return Promise.resolve(false);
+          },
+        }),
+      );
       assert.ok(output.includes(address), `expected address in: ${output}`);
       assert.ok(
         output.includes('Solana devnet'),
@@ -49,6 +126,11 @@ void test('quickstart shows the wallet address, the Solana network and the balan
       assert.ok(
         output.toLowerCase().includes('balance'),
         `expected balance info in: ${output}`,
+      );
+      assert.deepEqual(copied, [address]);
+      assert.ok(
+        !output.includes('copied to clipboard'),
+        `a refused copy must not be claimed in: ${output}`,
       );
     });
   } finally {
@@ -62,7 +144,7 @@ void test('quickstart fails when no buyer home exists', async () => {
     await inHome(home, async (errors) => {
       const { quickstartCommand } =
         await import('@gyblos/node-app/buyer-quickstart');
-      await quickstartCommand([]);
+      await quickstartCommand([], NO_CLIPBOARD);
       assert.ok(errors.length > 0, 'expected an error on stderr');
       assert.notEqual(process.exitCode, 0);
     });
@@ -79,7 +161,9 @@ void test('quickstart supports --json output with the shared envelope', async ()
     await inHome(home, async () => {
       const { quickstartCommand } =
         await import('@gyblos/node-app/buyer-quickstart');
-      const output = await captureStdout(() => quickstartCommand(['--json']));
+      const output = await captureStdout(() =>
+        quickstartCommand(['--json'], NO_CLIPBOARD),
+      );
       const parsed = JSON.parse(output) as {
         ok: boolean;
         data?: { address?: string; network?: string };
@@ -99,7 +183,9 @@ void test('quickstart json failure uses the shared envelope', async () => {
     await inHome(home, async () => {
       const { quickstartCommand } =
         await import('@gyblos/node-app/buyer-quickstart');
-      const output = await captureStdout(() => quickstartCommand(['--json']));
+      const output = await captureStdout(() =>
+        quickstartCommand(['--json'], NO_CLIPBOARD),
+      );
       const parsed = JSON.parse(output) as { ok: boolean; code?: string };
       assert.equal(parsed.ok, false);
       assert.equal(parsed.code, 'CLI_CONFIG_MISSING');
@@ -118,7 +204,9 @@ void test('quickstart prints the steps that sign in, create a key and connect th
     await inHome(home, async () => {
       const { quickstartCommand } =
         await import('@gyblos/node-app/buyer-quickstart');
-      const output = await captureStdout(() => quickstartCommand([]));
+      const output = await captureStdout(() =>
+        quickstartCommand([], NO_CLIPBOARD),
+      );
       assert.ok(
         output.includes('gyblos buyer login'),
         `expected the sign-in step in: ${output}`,
@@ -158,7 +246,7 @@ void test('quickstart rejects the removed flags and extra words', async () => {
       ]) {
         process.exitCode = 0;
         errors.length = 0;
-        await quickstartCommand(argv);
+        await quickstartCommand(argv, NO_CLIPBOARD);
         assert.notEqual(process.exitCode, 0, `expected failure for ${argv}`);
         assert.ok(errors.length > 0, `expected usage for ${argv}`);
       }

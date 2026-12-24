@@ -31,7 +31,15 @@ function parseWalletArgs(argv: readonly string[]) {
   }
 }
 
-export async function walletCommand(argv: readonly string[]): Promise<void> {
+export interface WalletDeps {
+  copy?: (text: string) => Promise<boolean>;
+}
+
+export async function walletCommand(
+  argv: readonly string[],
+  deps: WalletDeps = {},
+): Promise<void> {
+  const copy = deps.copy ?? copyToClipboard;
   const output: Output = { stdout: (text) => process.stdout.write(text) };
   const parsed = parseWalletArgs(argv);
   const json = parsed ? parsed.values.json === true : jsonRequested(argv);
@@ -95,7 +103,7 @@ export async function walletCommand(argv: readonly string[]): Promise<void> {
     process.stdout.write(
       `${ux.keyValue('Network', network ? `Solana ${network}` : 'Solana unknown')}\n`,
     );
-    void copyToClipboard(role.buyer).then((copied) => {
+    void copy(role.buyer).then((copied) => {
       if (copied)
         process.stdout.write(ux.dim('(address copied to clipboard)\n'));
     });

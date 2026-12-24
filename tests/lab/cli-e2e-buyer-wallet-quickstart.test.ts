@@ -13,8 +13,13 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import { genesisRpc } from '../support/cli-e2e-genesis-rpc';
-import { cliE2eHost } from '../support/cli-e2e-host';
+import {
+  CLI_E2E_OFFERS,
+  CLI_E2E_PRICES,
+  cliE2eHost,
+} from '../support/cli-e2e-host';
 import { cliE2eEnvironment, cliE2eRun } from '../support/cli-e2e-process';
+import { answered, engineThatStalls, stream } from '../support/cli-e2e-stop';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 async function buyerWallet(workspace: { environment: Record<string, string> }) {
@@ -170,7 +175,7 @@ void test(
       const wallet = await buyerWallet(workspace);
 
       const empty = await cliE2eRun(['buyer', 'quickstart'], options);
-      assert.equal(empty.code, 1);
+      assert.equal(empty.code, 0, empty.stderr || empty.stdout);
       assert.match(empty.stdout, new RegExp(`Address: ${wallet}`));
       assert.match(empty.stdout, /Network: Solana mainnet/);
       assert.match(
@@ -183,6 +188,15 @@ void test(
       );
       assert.match(empty.stdout, /gyblos buyer max 0\.10/);
       assert.match(empty.stdout, /gyblos buyer auto/);
+      assert.match(empty.stdout, /Set the highest prices you accept/);
+      assert.match(empty.stdout, /Next steps/);
+      assert.match(empty.stdout, /gyblos buyer login/);
+      assert.match(empty.stdout, /gyblos buyer keys create my-key --limit 5/);
+      assert.match(empty.stdout, /GYBLOS_API_KEY/);
+      assert.match(
+        empty.stdout,
+        /gyblos buyer agent codex --write --token-env GYBLOS_API_KEY/,
+      );
       assert.ok(
         !empty.stdout.includes('copied to clipboard'),
         'the E2E child must not touch the clipboard',
@@ -240,6 +254,61 @@ void test(
   },
 );
 
+void test(
+  'buyer quickstart does not ask for money while an answer is running',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.hostMs },
+  async () => {
+    const host = await cliE2eHost();
+    const engine = engineThatStalls();
+    try {
+      const seller = await host.seller(
+        CLI_E2E_OFFERS.PAID,
+        CLI_E2E_PRICES.LOW,
+        undefined,
+        engine.completion,
+      );
+      const buyer = await host.buyer([seller], () => {}, {
+        usdcAtomic: 1_000_000n,
+      });
+      await buyer.start();
+      answered(await buyer.ask('open the channel'));
+      engine.stall(true);
+      const cut = new AbortController();
+      const running = await stream(
+        buyer,
+        'question while the answer runs',
+        cut.signal,
+      );
+
+      const quickstart = await buyer.run(['buyer', 'quickstart']);
+      assert.equal(quickstart.code, 0, quickstart.stderr || quickstart.stdout);
+      assert.ok(
+        !quickstart.stdout.includes('Your wallet has no USDC'),
+        `money in a channel in use must count in: ${quickstart.stdout}`,
+      );
+      assert.match(quickstart.stdout, /Open channels:/);
+      assert.match(quickstart.stdout, /Next steps/);
+
+      const json = await buyer.run(['buyer', 'quickstart', '--json']);
+      assert.equal(json.code, 0, json.stderr || json.stdout);
+      const document = JSON.parse(json.stdout) as Envelope;
+      assert.equal(document.ok, true);
+      assert.equal(
+        document.data?.openChannelsAtomic,
+        null,
+        `an amount in doubt is null, not zero, in: ${json.stdout}`,
+      );
+
+      cut.abort();
+      engine.stall(false);
+      engine.finish();
+      await running.rest().catch(() => {});
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
 void test(
   'buyer quickstart counts an open channel when the wallet itself is empty',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.hostMs },

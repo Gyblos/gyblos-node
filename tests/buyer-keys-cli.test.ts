@@ -25,6 +25,47 @@ async function captureStdout(run: () => Promise<void>): Promise<string> {
   return lines.join('');
 }
 
+function stubBuyerFetch(address: string, post: () => Promise<Response>) {
+  return async (input: string | URL | Request): Promise<Response> => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes('/v1/gyblos/status')) {
+      return new Response(
+        JSON.stringify({
+          version: 2,
+          policyId: '123e4567-e89b-42d3-a456-426614174000',
+          model: 'synthetic-model',
+          maxTokens: 1000,
+          maxAtomic: '1000000',
+          network: 'devnet',
+          mint: DEVNET_USDC,
+          payer: address,
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    return post();
+  };
+}
+
+async function withStubbedBuyer(
+  post: () => Promise<Response>,
+  run: (errors: string[]) => Promise<void>,
+) {
+  const home = await mkdtemp(join(tmpdir(), 'gyblos-keys-stub-'));
+  const original = globalThis.fetch;
+  try {
+    const address = await setupBuyer(home, DEVNET_USDC);
+    await writeFile(join(home, 'buyer', 'api-token'), TOKEN, {
+      mode: FILE_MODES.privateFile,
+    });
+    globalThis.fetch = stubBuyerFetch(address, post);
+    await inHome(home, run);
+  } finally {
+    globalThis.fetch = original;
+    await rm(home, { recursive: true, force: true });
+  }
+}
+
 void test('keys list fails when no buyer is running', async () => {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-keys-'));
   try {
@@ -171,33 +212,11 @@ void test('keys json no-token failure uses the shared envelope', async () => {
 });
 
 void test('keys create reports an unconfirmed creation when the response is lost', async () => {
-  const home = await mkdtemp(join(tmpdir(), 'gyblos-keys-unconfirmed-'));
-  const original = globalThis.fetch;
-  try {
-    const address = await setupBuyer(home, DEVNET_USDC);
-    await writeFile(join(home, 'buyer', 'api-token'), TOKEN, {
-      mode: FILE_MODES.privateFile,
-    });
-    globalThis.fetch = async (input: string | URL | Request) => {
-      const url = String(input instanceof Request ? input.url : input);
-      if (url.includes('/v1/gyblos/status')) {
-        return new Response(
-          JSON.stringify({
-            version: 2,
-            policyId: '123e4567-e89b-42d3-a456-426614174000',
-            model: 'synthetic-model',
-            maxTokens: 1000,
-            maxAtomic: '1000000',
-            network: 'devnet',
-            mint: DEVNET_USDC,
-            payer: address,
-          }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        );
-      }
+  await withStubbedBuyer(
+    async () => {
       throw new Error('socket hang up');
-    };
-    await inHome(home, async (errors) => {
+    },
+    async (errors) => {
       const { keysCommand } = await import('@gyblos/node-app/buyer-keys-cli');
       await keysCommand(['create', 'my-key', '--limit', '5']);
       assert.ok(
@@ -205,9 +224,99 @@ void test('keys create reports an unconfirmed creation when the response is lost
         `expected the unconfirmed warning in: ${errors.join('')}`,
       );
       assert.notEqual(process.exitCode, 0);
-    });
-  } finally {
-    globalThis.fetch = original;
-    await rm(home, { recursive: true, force: true });
-  }
+    },
+  );
+});
+
+void test('keys create reports an unconfirmed creation when the buyer answers 5xx', async () => {
+  await withStubbedBuyer(
+    () => Promise.resolve(new Response('{"error":"boom"}', { status: 500 })),
+    async (errors) => {
+      const { keysCommand } = await import('@gyblos/node-app/buyer-keys-cli');
+      await keysCommand(['create', 'my-key', '--limit', '5']);
+      assert.ok(
+        errors.join('').includes("Couldn't confirm that the key was created"),
+        `expected the unconfirmed warning in: ${errors.join('')}`,
+      );
+      assert.notEqual(process.exitCode, 0);
+    },
+  );
+});
+
+void test('keys create still reports a definitive rejection on a 4xx reply', async () => {
+  await withStubbedBuyer(
+    () => Promise.resolve(new Response('{"error":"bad"}', { status: 400 })),
+    async (errors) => {
+      const { keysCommand } = await import('@gyblos/node-app/buyer-keys-cli');
+      await keysCommand(['create', 'my-key', '--limit', '5']);
+      assert.ok(
+        errors.join('').includes('Could not create key: HTTP 400'),
+        `expected the definitive error in: ${errors.join('')}`,
+      );
+      assert.ok(
+        !errors.join('').includes("Couldn't confirm that the key was created"),
+        `a 4xx is definitive in: ${errors.join('')}`,
+      );
+      assert.notEqual(process.exitCode, 0);
+    },
+  );
+});
+
+void test('keys revoke reports an unconfirmed revocation when the response is lost', async () => {
+  await withStubbedBuyer(
+    async () => {
+      throw new Error('socket hang up');
+    },
+    async (errors) => {
+      const { keysCommand } = await import('@gyblos/node-app/buyer-keys-cli');
+      await keysCommand(['revoke', 'some-key-id']);
+      assert.ok(
+        errors
+          .join('')
+          .includes(
+            "Couldn't confirm that the key was revoked. Run `gyblos buyer keys list` to check.",
+          ),
+        `expected the unconfirmed warning in: ${errors.join('')}`,
+      );
+      assert.notEqual(process.exitCode, 0);
+    },
+  );
+});
+
+void test('keys revoke reports an unconfirmed revocation when the buyer answers 5xx', async () => {
+  await withStubbedBuyer(
+    () => Promise.resolve(new Response('{"error":"boom"}', { status: 500 })),
+    async (errors) => {
+      const { keysCommand } = await import('@gyblos/node-app/buyer-keys-cli');
+      await keysCommand(['revoke', 'some-key-id']);
+      assert.ok(
+        errors
+          .join('')
+          .includes(
+            "Couldn't confirm that the key was revoked. Run `gyblos buyer keys list` to check.",
+          ),
+        `expected the unconfirmed warning in: ${errors.join('')}`,
+      );
+      assert.notEqual(process.exitCode, 0);
+    },
+  );
+});
+
+void test('keys revoke still reports a definitive rejection on a 4xx reply', async () => {
+  await withStubbedBuyer(
+    () => Promise.resolve(new Response('{"error":"gone"}', { status: 404 })),
+    async (errors) => {
+      const { keysCommand } = await import('@gyblos/node-app/buyer-keys-cli');
+      await keysCommand(['revoke', 'some-key-id']);
+      assert.ok(
+        errors.join('').includes('Could not revoke key: HTTP 404'),
+        `expected the definitive error in: ${errors.join('')}`,
+      );
+      assert.ok(
+        !errors.join('').includes("Couldn't confirm that the key was revoked"),
+        `a 4xx is definitive in: ${errors.join('')}`,
+      );
+      assert.notEqual(process.exitCode, 0);
+    },
+  );
 });

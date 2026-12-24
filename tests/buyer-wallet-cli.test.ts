@@ -8,6 +8,8 @@ import { DEVNET_USDC } from '@gyblos/config';
 
 import { inHome, setupBuyer } from './support/buyer-home';
 
+const NO_CLIPBOARD = { copy: () => Promise.resolve(false) };
+
 async function captureStdout(run: () => Promise<void>): Promise<string> {
   const lines: string[] = [];
   const original = process.stdout.write;
@@ -30,11 +32,24 @@ void test('wallet address prints the buyer wallet address and the Solana network
     await inHome(home, async (errors) => {
       const { walletCommand } =
         await import('@gyblos/node-app/buyer-wallet-cli');
-      const output = await captureStdout(() => walletCommand(['address']));
+      const copied: string[] = [];
+      const output = await captureStdout(() =>
+        walletCommand(['address'], {
+          copy: (text: string) => {
+            copied.push(text);
+            return Promise.resolve(false);
+          },
+        }),
+      );
       assert.ok(output.includes(address), `expected ${address} in: ${output}`);
       assert.ok(
         output.includes('Solana devnet'),
         `expected the Solana network in: ${output}`,
+      );
+      assert.deepEqual(copied, [address]);
+      assert.ok(
+        !output.includes('copied to clipboard'),
+        `a refused copy must not be claimed in: ${output}`,
       );
       assert.equal(errors.length, 0, `unexpected stderr: ${errors.join('')}`);
     });
@@ -49,7 +64,7 @@ void test('wallet address fails when no buyer home exists', async () => {
     await inHome(home, async (errors) => {
       const { walletCommand } =
         await import('@gyblos/node-app/buyer-wallet-cli');
-      await walletCommand(['address']);
+      await walletCommand(['address'], NO_CLIPBOARD);
       assert.ok(errors.length > 0, 'expected an error on stderr');
       assert.notEqual(process.exitCode, 0);
     });
@@ -66,7 +81,7 @@ void test('wallet address supports --json output with the shared envelope', asyn
       const { walletCommand } =
         await import('@gyblos/node-app/buyer-wallet-cli');
       const output = await captureStdout(() =>
-        walletCommand(['address', '--json']),
+        walletCommand(['address', '--json'], NO_CLIPBOARD),
       );
       const parsed = JSON.parse(output) as {
         ok: boolean;
@@ -88,7 +103,7 @@ void test('wallet json failure uses the shared envelope', async () => {
       const { walletCommand } =
         await import('@gyblos/node-app/buyer-wallet-cli');
       const output = await captureStdout(() =>
-        walletCommand(['address', '--json']),
+        walletCommand(['address', '--json'], NO_CLIPBOARD),
       );
       const parsed = JSON.parse(output) as { ok: boolean; code?: string };
       assert.equal(parsed.ok, false);
@@ -106,7 +121,7 @@ void test('wallet with no subcommand prints usage', async () => {
     await inHome(home, async (errors) => {
       const { walletCommand } =
         await import('@gyblos/node-app/buyer-wallet-cli');
-      await walletCommand([]);
+      await walletCommand([], NO_CLIPBOARD);
       assert.ok(errors.length > 0, 'expected usage on stderr');
     });
   } finally {
@@ -121,7 +136,7 @@ void test('wallet rejects extra words after the subcommand', async () => {
       const { walletCommand } =
         await import('@gyblos/node-app/buyer-wallet-cli');
       const output = await captureStdout(() =>
-        walletCommand(['address', 'extra']),
+        walletCommand(['address', 'extra'], NO_CLIPBOARD),
       );
       assert.equal(output, '');
       assert.ok(errors.length > 0, 'expected usage on stderr');

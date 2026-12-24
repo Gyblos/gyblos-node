@@ -75,6 +75,10 @@ export function missingMaxSpend(maxAtomic: string): string | undefined {
     : undefined;
 }
 
+export function capitalizedFirst(text: string): string {
+  return text === '' ? text : `${text[0]!.toUpperCase()}${text.slice(1)}`;
+}
+
 export function buyerInitClosing(
   plan: BuyerInitPlan,
   network: SolanaNetwork,
@@ -91,7 +95,7 @@ export function buyerInitClosing(
   const maxSpend = missingMaxSpend(plan.request.maxAtomic);
   if (maxSpend) steps.push(maxSpend);
   const prices = missingPriceLimits(plan, path);
-  if (prices) steps.push(`${prices[0]!.toUpperCase()}${prices.slice(1)}`);
+  if (prices) steps.push(capitalizedFirst(prices));
   return [
     'Buyer settings saved privately.',
     ...(plan.sellers.length

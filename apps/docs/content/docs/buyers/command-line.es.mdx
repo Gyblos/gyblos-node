@@ -56,10 +56,12 @@ gyblos buyer quickstart
 ```
 
 Muestra la dirección de tu billetera, su red de Solana, el saldo de USDC de tu billetera y el USDC que aún
-mantienen tus canales de pago abiertos. Cuando no hay USDC disponible en ninguna parte, lo dice, muestra la
-dirección para fondear y nombra la configuración que falta, como `gyblos buyer max` y `gyblos buyer auto`. Con
-fondos disponibles, muestra los pasos que conectan una herramienta: inicia sesión, arranca el comprador, crea una
-clave de API, guarda la clave y conecta tu herramienta.
+mantienen tus canales de pago — abriendo, en uso, abiertos, por vencer o devolviendo; una cantidad que los
+registros no pueden confirmar aparece como `unknown`. Cuando no hay USDC disponible en ninguna parte, lo dice,
+muestra la dirección para fondear y nombra la configuración que falta, como `gyblos buyer max` y
+`gyblos buyer auto`. Siempre muestra los pasos que conectan una herramienta — inicia sesión, arranca el
+comprador, crea una clave de API, guarda la clave y conecta tu herramienta — y sale con 0, ya que las
+respuestas gratis no necesitan dinero. En `--json`, una cantidad de canal que no se conoce es `null`, no `"0"`.
 
 ```sh
 gyblos buyer quickstart --json       # machine-readable output
@@ -71,7 +73,7 @@ gyblos buyer quickstart --json       # machine-readable output
 gyblos buyer wallet address [--json]
 ```
 
-Muestra la dirección pública de tu billetera de comprador — la dirección que fonneas con USDC para inferencia
+Muestra la dirección pública de tu billetera de comprador — la dirección que fondeas con USDC para inferencia
 pagada — y su red de Solana (por ejemplo `Solana mainnet`). Verifica que la dirección coincida con el rol de
 comprador antes de mostrarla. La dirección también se copia al portapapeles en macOS, Linux y Windows.
 
@@ -148,9 +150,9 @@ motivo propio del comando, así que un script puede ramificar sin leer el mensaj
 mismo que sin `--json`: `buyer withdraw` y `channels close` siguen saliendo con 2 cuando hace falta otra
 ejecución.
 
-Los comandos más nuevos `quickstart`, `wallet address` y `keys` también aceptan `--json` pero escriben
-documentos JSON simples (sin el envelope `{"ok": ...}`): un objeto JSON en caso de éxito, y mensajes de
-error en la salida de error estándar con código de salida no cero en caso de fallo. `buyer chat --json` escribe un documento por turno (con `data.stopped` en `true` si detuviste la respuesta), con `data.text`, `data.usage` y
+Los comandos más nuevos `quickstart`, `wallet address` y `keys` también aceptan `--json` y escriben el mismo
+envelope `{"ok": ...}`: exactamente un documento en la salida estándar, con código de salida no cero en caso de
+fallo. `buyer chat --json` escribe un documento por turno (con `data.stopped` en `true` si detuviste la respuesta), con `data.text`, `data.usage` y
 `data.payment` cuando el turno se completó. La salida estándar lleva solo esos documentos: el encabezado del chat, la respuesta en streaming, el indicador `You:` y las líneas de estado van a la salida de error estándar, así que un script lee la respuesta en `data.text`. Una pregunta rechazada antes de enviarse escribe un documento de fallo con código `CLI_USAGE`, `detail.code` `BUYER_CHAT_REJECTED` y `gyblos_never_sent` en `true`. Cuando el chat no puede arrancar, escribe un documento de fallo y sale con 1: `detail.reason` nombra la causa, como `BUYER_LOGIN_REQUIRED`, o `BUYER_PAYMENT_JOURNAL_UNAVAILABLE` cuando ya hay otro comprador en marcha con la misma carpeta o no se puede tomar un bloqueo que quedó en ella. Con `--timing`, el documento también tiene `data.timing`, y el `detail` de un fallo tiene `timing`. Un
 turno que no se completó es un documento de fallo cuyo `detail` nombra su `code` (`null` cuando el
 vendedor no dio ninguno) y lleva `gyblos_never_sent`, los campos del faltante de la billetera cuando los

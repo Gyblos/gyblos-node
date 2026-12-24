@@ -54,10 +54,12 @@ network and writes [one result document](#json-output).
 gyblos buyer quickstart
 ```
 
-Shows your wallet address, its Solana network, your wallet's USDC balance and the USDC still held in your open
-payment channels. When no USDC is available anywhere, it says so, prints the address to fund and names any setup
-still missing, such as `gyblos buyer max` and `gyblos buyer auto`. With funds available, it shows the steps that
-connect a tool: sign in, start the buyer, create an API key, save the key and connect your tool.
+Shows your wallet address, its Solana network, your wallet's USDC balance and the USDC still held in your
+payment channels — opening, in use, open, expiring or returning; an amount the records cannot confirm shows as
+`unknown`. When no USDC is available anywhere, it says so, prints the address to fund and names any setup still
+missing, such as `gyblos buyer max` and `gyblos buyer auto`. It always prints the steps that connect a tool —
+sign in, start the buyer, create an API key, save the key and connect your tool — and exits 0, since free
+answers need no money. In `--json`, a channel amount that is not known is `null`, not `"0"`.
 
 ```sh
 gyblos buyer quickstart --json       # machine-readable output
@@ -143,9 +145,8 @@ succeed, or `{"ok": false, "version": 1, "code": ..., "message": ..., "remediati
 command's own reason, so a script can branch without reading the message. The exit code is the same as
 without `--json`: `buyer withdraw` and `channels close` still exit 2 when another run is needed.
 
-The newer commands `quickstart`, `wallet address` and `keys` also accept `--json` but write bare JSON
-documents (not the `{"ok": ...}` envelope): a single JSON object on success, and error messages on standard
-error with a non-zero exit code on failure.
+The newer commands `quickstart`, `wallet address` and `keys` also accept `--json` and write the same
+`{"ok": ...}` envelope: exactly one document on standard output, with a non-zero exit code on failure.
 
 `buyer chat --json` writes one document for each turn instead (with `data.stopped` set to `true` when you stopped the answer), with `data.text`, `data.usage` and
 `data.payment` when the turn completed. Standard output carries only these documents: the chat header, the streamed answer, the `You:` prompt and the status lines go to standard error, so a script reads the answer from `data.text`. A question rejected before it is sent writes a failure document with code `CLI_USAGE`, `detail.code` `BUYER_CHAT_REJECTED` and `gyblos_never_sent` set to `true`. When the chat cannot start, it writes one failure document and exits 1: `detail.reason` names the cause, such as `BUYER_LOGIN_REQUIRED`, or `BUYER_PAYMENT_JOURNAL_UNAVAILABLE` when another buyer is already running with the same home or a lock left there cannot be taken. With `--timing`, the document also has `data.timing`, and a failure's `detail` has `timing`. A turn that did

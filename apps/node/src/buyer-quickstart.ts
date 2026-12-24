@@ -7,14 +7,21 @@ import {
 import { loadBuyerSelectionConfig } from '@gyblos/buyer/buyer-config-file';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import type { SolanaNetwork } from '@gyblos/config/network';
-import { listBuyerChannels } from '@gyblos/node/buyer-channels';
+import {
+  listBuyerChannels,
+  type BuyerChannelRow,
+} from '@gyblos/node/buyer-channels';
 import { readBuyerKeyFile } from '@gyblos/node/buyer-payer';
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import { loadRole, roleNetwork } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
-import { missingMaxSpend, missingPriceLimits } from './buyer-init-text';
+import {
+  capitalizedFirst,
+  missingMaxSpend,
+  missingPriceLimits,
+} from './buyer-init-text';
 import { copyToClipboard } from './cli-clipboard';
 import { CLI_FAILURE_CODES, type CliFailureEntry } from './cli-constants';
 import { jsonFailure, jsonRequested, jsonSuccess } from './cli-json';
@@ -36,9 +43,33 @@ interface BuyerContext {
   address: string;
   network: SolanaNetwork | undefined;
   balance: BuyerBalanceReport | undefined;
-  openChannelsAtomic: bigint | undefined;
+  channels: ChannelMoney | undefined;
   maxSpend: string | undefined;
   priceLimits: string | undefined;
+}
+
+export interface ChannelMoney {
+  totalAtomic: bigint;
+  unknown: boolean;
+  holdsMoney: boolean;
+}
+
+export function channelMoney(rows: readonly BuyerChannelRow[]): ChannelMoney {
+  let totalAtomic = 0n;
+  let unknown = false;
+  let holdsMoney = false;
+  for (const row of rows) {
+    if (row.state === BUYER_CHANNEL_STATES.CLOSED) continue;
+    if (row.returnsAtomic === null) {
+      unknown = true;
+      holdsMoney = true;
+      continue;
+    }
+    const returns = BigInt(row.returnsAtomic);
+    totalAtomic += returns;
+    if (returns > 0n) holdsMoney = true;
+  }
+  return { totalAtomic, unknown, holdsMoney };
 }
 
 function parseQuickstartArgs(
@@ -56,16 +87,9 @@ function parseQuickstartArgs(
   }
 }
 
-async function openChannelsTotal(): Promise<bigint | undefined> {
+async function readChannelMoney(): Promise<ChannelMoney | undefined> {
   try {
-    const rows = await listBuyerChannels(process.env, Date.now());
-    return rows.reduce(
-      (total, row) =>
-        row.state === BUYER_CHANNEL_STATES.OPEN && row.returnsAtomic !== null
-          ? total + BigInt(row.returnsAtomic)
-          : total,
-      0n,
-    );
+    return channelMoney(await listBuyerChannels(process.env, Date.now()));
   } catch {
     return undefined;
   }
@@ -117,7 +141,7 @@ async function loadContext(fail: Fail): Promise<BuyerContext | undefined> {
       address: role.buyer,
       network,
       balance,
-      openChannelsAtomic: await openChannelsTotal(),
+      channels: await readChannelMoney(),
       maxSpend: config ? missingMaxSpend(config.request.maxAtomic) : undefined,
       priceLimits: config
         ? missingPriceLimits(
@@ -148,10 +172,15 @@ function showWallet(ux: Ux, ctx: BuyerContext): void {
       `${ux.keyValue('Balance', atomic === 0n ? `${text} ${ux.warning('(empty)')}` : text)}\n`,
     );
   }
-  if (ctx.openChannelsAtomic !== undefined && ctx.openChannelsAtomic > 0n) {
-    process.stdout.write(
-      `${ux.keyValue('Open channels', `${atomicToUsdc(ctx.openChannelsAtomic)} USDC`)}\n`,
-    );
+  if (ctx.channels !== undefined) {
+    const parts: string[] = [];
+    if (ctx.channels.totalAtomic > 0n)
+      parts.push(`${atomicToUsdc(ctx.channels.totalAtomic)} USDC`);
+    if (ctx.channels.unknown) parts.push('unknown');
+    if (parts.length > 0)
+      process.stdout.write(
+        `${ux.keyValue('Open channels', parts.join(' + '))}\n`,
+      );
   }
 }
 
@@ -177,9 +206,15 @@ function showNextSteps(ux: Ux): void {
   );
 }
 
+export interface QuickstartDeps {
+  copy?: (text: string) => Promise<boolean>;
+}
+
 export async function quickstartCommand(
   argv: readonly string[],
+  deps: QuickstartDeps = {},
 ): Promise<void> {
+  const copy = deps.copy ?? copyToClipboard;
   const output: Output = { stdout: (text) => process.stdout.write(text) };
   const parsed = parseQuickstartArgs(argv);
   const json = parsed ? parsed.json : jsonRequested(argv);
@@ -204,14 +239,10 @@ export async function quickstartCommand(
 
   const walletAtomic =
     ctx.balance === undefined ? undefined : BigInt(ctx.balance.usdcAtomic);
-  const hasWalletUsdc = walletAtomic !== undefined && walletAtomic > 0n;
-  const hasChannelUsdc =
-    ctx.openChannelsAtomic !== undefined && ctx.openChannelsAtomic > 0n;
   const noMoney =
-    walletAtomic !== undefined &&
-    !hasWalletUsdc &&
-    ctx.openChannelsAtomic !== undefined &&
-    !hasChannelUsdc;
+    walletAtomic === 0n &&
+    ctx.channels !== undefined &&
+    !ctx.channels.holdsMoney;
 
   if (json) {
     process.exitCode = jsonSuccess(output, {
@@ -223,7 +254,10 @@ export async function quickstartCommand(
             solLamports: ctx.balance.solLamports,
           }
         : null,
-      openChannelsAtomic: ctx.openChannelsAtomic?.toString() ?? null,
+      openChannelsAtomic:
+        ctx.channels === undefined || ctx.channels.unknown
+          ? null
+          : ctx.channels.totalAtomic.toString(),
       needsMax: ctx.maxSpend !== undefined,
       needsPriceLimits: ctx.priceLimits !== undefined,
     });
@@ -231,7 +265,7 @@ export async function quickstartCommand(
   }
 
   showWallet(ux, ctx);
-  void copyToClipboard(ctx.address).then((copied) => {
+  void copy(ctx.address).then((copied) => {
     if (copied)
       process.stdout.write(ux.dim('  (address copied to clipboard)\n'));
   });
@@ -243,11 +277,13 @@ export async function quickstartCommand(
     );
     process.stdout.write(`  ${ux.bold(ctx.address)}\n`);
     if (ctx.maxSpend) process.stdout.write(`${ctx.maxSpend}\n`);
-    if (ctx.priceLimits) process.stdout.write(`${ctx.priceLimits}\n`);
-    process.exitCode = EXIT.failure;
+    if (ctx.priceLimits)
+      process.stdout.write(`${capitalizedFirst(ctx.priceLimits)}\n`);
+    showNextSteps(ux);
     return;
   }
   if (ctx.maxSpend) process.stdout.write(`\n${ctx.maxSpend}\n`);
-  if (ctx.priceLimits) process.stdout.write(`${ctx.priceLimits}\n`);
+  if (ctx.priceLimits)
+    process.stdout.write(`${capitalizedFirst(ctx.priceLimits)}\n`);
   showNextSteps(ux);
 }
