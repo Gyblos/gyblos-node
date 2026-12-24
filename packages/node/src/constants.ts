@@ -214,12 +214,16 @@ export const FREE_METERING = {
 } as const;
 
 export const DECLARED_INPUT_TEMPLATE = {
-  conversationTokens: 640,
-  messageTokens: 8,
+  conversationTokens: 1536,
+  messageTokens: 16,
   callTokens: 32,
   argumentTokens: 6,
   toolTokens: 64,
   escapedLetterTokens: 6,
+} as const;
+export const DECLARED_INPUT_SLIGHT_EXCESS = {
+  tokens: 2048,
+  limitDivisor: 8,
 } as const;
 
 export const STOPPED_ENGINE_GRACE_MS = 250;
@@ -538,6 +542,7 @@ export const BUYER_SELLER_PROOF_DIAGNOSTICS = {
 } as const;
 
 export const OVERBILLED_KINDS = {
+  SLIGHT: 'slight',
   INFLATED: 'inflated',
   IMPOSSIBLE: 'impossible',
 } as const;

@@ -236,3 +236,25 @@ export const CONVERSATIONS = {
     4,
   ),
 } as const satisfies Record<string, Conversation>;
+
+const QUESTIONS = 12;
+const SHORT_QUESTIONS = 120;
+const eachQuestion = (contents: readonly string[], every = 1) => {
+  const { messages } = turns(contents);
+  return messages.flatMap((_, index) =>
+    index % (2 * every) ? [] : [{ messages: messages.slice(0, index + 1) }],
+  );
+};
+const chat = (question: string, answer: string) =>
+  eachQuestion(
+    Array.from({ length: QUESTIONS }, () => [question, answer]).flat(),
+  );
+
+export const CHATS = {
+  englishChat: chat('Can you explain that part again, please?', english),
+  spanishChat: chat('¿Me explicas otra vez esa parte, por favor?', spanish),
+  shortChat: eachQuestion(
+    Array.from({ length: SHORT_QUESTIONS }, () => ['go on', 'Done.']).flat(),
+    10,
+  ),
+} as const;

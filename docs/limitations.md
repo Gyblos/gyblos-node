@@ -174,9 +174,10 @@ For seller fees and channel closure, see
   UTF-8 bytes of its text and tool calls, plus 64 tokens for the answer and for
   each tool call), the request's `maxTokens` and `maxAtomic`. In both cases the
   buyer then prefers another seller, unless the person picked that one or
-  `on_busy` is not `reroute`. The third such answer in 24 hours stops the seller
-  for paid requests for an hour, and each one after that, while three remain
-  within 24 hours, for another hour
+  `on_busy` is not `reroute`. A small excess in the input goes no further than
+  that. The third other such answer in 24 hours stops the seller for paid
+  requests for an hour, and each one after that, while three remain within 24
+  hours, for another hour
   ([ADR 0062](adr/0062-stop-an-overbilling-seller-for-an-hour.md)). The count is
   recorded when it is seen, before the buyer approves the bill, so a bill that
   then fails approval still counts. Its free offers stay available. The buyer

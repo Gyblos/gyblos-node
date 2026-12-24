@@ -8,7 +8,7 @@ import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
-import { OVERBILLED_KINDS } from '@gyblos/node/constants';
+import { OVERBILLED_KINDS, type OverbilledKind } from '@gyblos/node/constants';
 import { BATCH_CHANNEL_STATUS } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
@@ -29,15 +29,15 @@ import {
 } from './support/session-retirement';
 
 const HOUR = 3_600_000;
-const inflate = (
-  state: retiring.RetirementState,
-  nodeId: string,
-  times = 1,
-) => {
-  const { onOverbilled } = retiring.overbilledPort(state);
-  for (let answer = 0; answer < times; answer += 1)
-    onOverbilled(nodeId, OVERBILLED_KINDS.INFLATED);
-};
+const mark =
+  (kind: OverbilledKind) =>
+  (state: retiring.RetirementState, nodeId: string, times = 1) => {
+    const { onOverbilled } = retiring.overbilledPort(state);
+    for (let answer = 0; answer < times; answer += 1)
+      onOverbilled(nodeId, kind);
+  };
+const inflate = mark(OVERBILLED_KINDS.INFLATED);
+const exceedSlightly = mark(OVERBILLED_KINDS.SLIGHT);
 const stopPaying = (state: retiring.RetirementState, nodeId: string) =>
   retiring
     .overbilledPort(state)
@@ -119,6 +119,34 @@ void test('a clock set back never makes a stop longer nor counts an answer from 
   t.mock.timers.setTime(24 * HOUR);
   assert.deepEqual(retiring.stoppedSellers(state), []);
   inflate(state, 'A');
+  assert.equal((await run(routed))?.result, 'A');
+});
+
+void test('any number of small excesses never stops the only seller, but another one is preferred for 24 hours', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const alone = await routing(['A']);
+  exceedSlightly(alone.state, 'A', 20);
+  assert.equal((await run(alone.routed))?.result, 'A');
+  const { state, routed } = await routing(['A', 'B']);
+  exceedSlightly(state, 'A');
+  t.mock.timers.tick(24 * HOUR - 1);
+  assert.equal((await run(routed))?.result, 'B');
+  t.mock.timers.tick(1);
+  assert.equal((await run(routed))?.result, 'A');
+});
+
+void test('a small excess does not complete, renew or forget the count of inflated answers', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const seller = await routing(['A']);
+  const { state, routed } = seller;
+  inflate(state, 'A', 2);
+  exceedSlightly(state, 'A', 3);
+  assert.equal((await run(routed))?.result, 'A');
+  inflate(state, 'A');
+  exceedSlightly(state, 'A');
+  await refused(seller, 'A');
+  t.mock.timers.tick(HOUR);
+  exceedSlightly(state, 'A');
   assert.equal((await run(routed))?.result, 'A');
 });
 

@@ -57,33 +57,43 @@ void test('a declared input count within the byte ceiling is approved without an
   assert.deepEqual(overbilled, []);
 });
 
-const LONG_QUESTION =
-  'the seller reads the whole conversation again before each answer '.repeat(
-    30,
-  );
+const SENTENCE =
+  'the seller reads the whole conversation again before each answer ';
+const SHORT = 50;
+const LONG = 150;
+const CONTEXT_TOKENS = 32_768;
 const prices = { ...PRICES, inputAtomicPerMtok: '0' };
+const inflatedOutput = 'ok'.length + FREE_METERING.declaredTemplateTokens;
 
-for (const [what, outputTokens] of [
-  ['the input', 1],
+for (const [what, times, outputTokens, kind] of [
+  ['a small excess in the input', SHORT, 1, OVERBILLED_KINDS.SLIGHT],
+  ['a large excess in the input', LONG, 1, OVERBILLED_KINDS.INFLATED],
   [
-    'the input and the output',
-    'ok'.length + FREE_METERING.declaredTemplateTokens,
+    'a small excess in the input and an inflated output',
+    SHORT,
+    inflatedOutput,
+    OVERBILLED_KINDS.INFLATED,
   ],
 ] as const)
-  void test(`an answer with ${what} above what the text can hold is paid, and reported once`, async (t) => {
+  void test(`an answer with ${what} is paid, and reported once`, async (t) => {
     const reports: string[][] = [];
     const f = await blockProduct({
       offer: (offers) => {
         declaredSeller(outputTokens, 'ok')(offers);
         offers.live.offer = { ...offers.live.offer, prices } as never;
+        offers.live.model = {
+          ...offers.live.model,
+          contextTokens: CONTEXT_TOKENS,
+        };
       },
       declared: true,
       onOverbilled: (...report) => reports.push(report),
     });
     t.after(f.close);
+    const content = SENTENCE.repeat(times);
     const question = {
       ...f.offers.input,
-      messages: [{ role: FREE_CHAT_ROLES.USER, content: LONG_QUESTION }],
+      messages: [{ role: FREE_CHAT_ROLES.USER, content }],
       maxTokens: 100,
     };
     const execute = f.service.exchange.bind(f.service);
@@ -93,16 +103,20 @@ for (const [what, outputTokens] of [
       async (...args: Parameters<typeof execute>) => {
         const reply = await execute(...args);
         if ('value' in reply && 'usage' in reply.value)
-          reply.value.usage.inputTokens = LONG_QUESTION.length;
+          reply.value.usage.inputTokens = content.length;
         return reply;
       },
     );
-    const quote = await f.offers.quote(1, { ...DECLARED, prices });
+    const quote = await f.offers.quote(1, {
+      ...DECLARED,
+      model: f.offers.live.model,
+      prices,
+    });
     const answer = await f.buyer.execute(quote, question as never);
     assert.equal(answer.text, 'ok');
     assert.equal(
       f.f.buyer.snapshot().cumulativeAtomic,
       String(chargeV2({ input: 0, output: outputTokens }, prices)),
     );
-    assert.deepEqual(reports, [['34'.repeat(32), OVERBILLED_KINDS.INFLATED]]);
+    assert.deepEqual(reports, [['34'.repeat(32), kind]]);
   });

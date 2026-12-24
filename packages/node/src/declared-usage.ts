@@ -17,7 +17,13 @@ import {
 } from '@gyblos/protocol/inference';
 import { checkToolCalls } from '@gyblos/protocol/tools';
 
-import { DECLARED_INPUT_TEMPLATE, FREE_METERING } from './constants';
+import {
+  DECLARED_INPUT_SLIGHT_EXCESS,
+  DECLARED_INPUT_TEMPLATE,
+  FREE_METERING,
+  OVERBILLED_KINDS,
+  type OverbilledKind,
+} from './constants';
 import { DECLARED_METER } from './free-meter';
 
 const JSON_ESCAPED = /[<>&'\u0080-\uffff]/g;
@@ -171,13 +177,21 @@ function credibleOutput(result: Delivered) {
   );
 }
 
-export const declaredInflated = (
+export function overbilledKind(
   input: InferenceBuildInput,
   usage: InferenceUsage,
   result: Delivered,
-) =>
-  usage.outputTokens > credibleOutput(result) ||
-  usage.inputTokens > credibleInput(input);
+): OverbilledKind | undefined {
+  if (usage.outputTokens > credibleOutput(result))
+    return OVERBILLED_KINDS.INFLATED;
+  const limit = credibleInput(input);
+  const excess = usage.inputTokens - limit;
+  if (excess <= 0) return undefined;
+  const { tokens, limitDivisor } = DECLARED_INPUT_SLIGHT_EXCESS;
+  return excess <= Math.max(tokens, limit / limitDivisor)
+    ? OVERBILLED_KINDS.SLIGHT
+    : OVERBILLED_KINDS.INFLATED;
+}
 
 export function declaredInputAboveCeiling(
   input: InferenceBuildInput,

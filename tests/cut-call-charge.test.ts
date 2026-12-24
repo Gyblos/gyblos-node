@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { DECLARED_ESTIMATE } from '@gyblos/core/constants';
 import { endedToolAnswer } from '@gyblos/core/engine-tools';
-import { declaredInflated } from '@gyblos/node/declared-usage';
+import { overbilledKind } from '@gyblos/node/declared-usage';
 import {
   ENGINE_DONE_REASONS,
   FREE_CHAT_ROLES,
@@ -63,7 +63,7 @@ for (const [content, lettersPerToken] of Object.entries(LETTERS_PER_TOKEN))
         usage.outputTokens <= TEXT_ESTIMATE,
         `${usage.outputTokens} tokens for a text of about ${TEXT_TOKENS}`,
       );
-      assert.equal(declaredInflated(QUESTION, usage, delivered), false);
+      assert.equal(overbilledKind(QUESTION, usage, delivered), undefined);
     }
   });
 
