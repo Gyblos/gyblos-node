@@ -98,9 +98,8 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `BUYER_RPC_READ_TIMEOUT` (the limit passed, also when slow failed attempts
   used it up). A read that succeeds on a retry and a cancelled read record
   nothing. The record holds no URL, address, signature, status or error text.
-  Channel checks, the balance the app shows, withdrawals and recovery are asked
-  again in the same way but record nothing here. So are the seller's network
-  check and channel observation; its other chain reads repeat only an HTTP 429.
+  Other reads that share this transport, such as channel checks and the balance
+  the app shows, are asked again in the same way but record nothing here.
 - **Buyer listing record.** Component `buyer-listing`, operation `record`. When
   the confirmed-listing store cannot be read, it records
   `BUYER_LISTING_READ_FAILED` in phase `read`. When a chosen listing cannot be

@@ -155,6 +155,14 @@ void test('all the attempts of a read share one time limit', async () => {
   ]);
 });
 
+void test('a repeated read keeps the abort signal of its first attempt', async (t) => {
+  const timeout = t.mock.method(AbortSignal, 'timeout');
+  const { rpc, bodies } = scripted([unreachable, answered]);
+  await rpc.getGenesisHash().send();
+  assert.equal(bodies.length, 2);
+  assert.equal(timeout.mock.callCount(), 1);
+});
+
 void test('an observer that throws never changes the failure of a read', async () => {
   const { rpc } = scripted([status(403)], undefined, () => {
     throw new Error('synthetic observer');
