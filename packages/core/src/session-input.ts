@@ -9,15 +9,23 @@ import {
   CONTROL_METERING_MODES,
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
-import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import type {
+  InferenceOfferV2,
+  SignedOfferV2,
+} from '@gyblos/protocol/control-types';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { inferenceNeedsTools } from '@gyblos/protocol/inference';
+import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { toolMessageBytes, toolsBytes } from '@gyblos/protocol/tools';
 
 import { DECLARED_ESTIMATE } from './constants';
 import { chargeV2 } from './pricing-v2';
+
+export const metersAsItsModel = (offer: InferenceOfferV2) =>
+  (offer.meteringMode === CONTROL_METERING_MODES.RECOUNTED) ===
+  usesPinnedTokenizer(offer.selection.modelId);
 
 // A declared offer's prompt, before execution: its bytes at a typical bytes-per-token ratio.
 function declaredEstimate(input: ReturnType<typeof batchExecutionInput>) {

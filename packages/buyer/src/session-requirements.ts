@@ -6,7 +6,10 @@ import {
   acceptsLevel,
   type SellerRequest,
 } from '@gyblos/core/seller-selection';
-import { recountSessionInput } from '@gyblos/core/session-input';
+import {
+  metersAsItsModel,
+  recountSessionInput,
+} from '@gyblos/core/session-input';
 import { ensureModelTokenizer, modelTokenizer } from '@gyblos/node/artifacts';
 import type { OpeningProgress } from '@gyblos/node/batch-buyer';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
@@ -84,12 +87,8 @@ export function checkPaidSellerRequest(
     refuse(FREE_BUYER_STARTUP.PAID_NETWORK);
   // Any model can be bought on declared usage, except one this buyer can recount: a recounted quote needs
   // the pinned tokenizer, and a recountable model is never bought on the seller's word.
-  if (quote) {
-    const recounted =
-      quote.offer.meteringMode === CONTROL_METERING_MODES.RECOUNTED;
-    const recountable = usesPinnedTokenizer(quote.offer.selection.modelId);
-    if (recounted !== recountable) refuse(FREE_BUYER_STARTUP.PAID_MODEL);
-  }
+  if (quote && !metersAsItsModel(quote.offer))
+    refuse(FREE_BUYER_STARTUP.PAID_MODEL);
   if (quote)
     checkPaidSellerRequest(
       {

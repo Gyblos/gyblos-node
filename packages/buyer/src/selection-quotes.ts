@@ -1,8 +1,10 @@
 // The quote race of one selection: each candidate asked for a signed quote on the connection its
 // snapshot came from, or on a new one starting from a remembered catalog; stats and failures recorded.
 import type { SellerCandidate } from '@gyblos/core/seller-selection';
+import { metersAsItsModel } from '@gyblos/core/session-input';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
+import { controlFail } from '@gyblos/protocol/control-validation';
 
 import {
   BUYER_SELECTION,
@@ -306,6 +308,8 @@ async function requestCandidate(
     );
     if (querySignal.aborted || quoteSignal.aborted)
       throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+    if (!candidate.free && !metersAsItsModel(quote.offer))
+      controlFail(CONTROL_CODES.POLICY);
     recordQuote(
       dependencies.stats,
       candidate.nodeId,

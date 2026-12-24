@@ -256,7 +256,7 @@ reintentos HTTP y de stream.
 
 ## Razonamiento [#razonamiento]
 
-El valor predeterminado es `off`. Consulta `reasoning_levels` en `GET /v1/models` cuando el comprador conoce las ofertas. Si ningún vendedor ofrece el nivel que pides, Gyblos usa el más cercano hacia abajo, hasta `off`, y nunca uno más alto. Una conversación puede pasar a otro vendedor, con su propio canal, para obtener un nivel más cercano, y la respuesta puede tardar unos segundos más en empezar si un vendedor que ofrece el nivel no responde. Las respuestas gratuitas siempre usan `off`, así que, si tu clave permite respuestas de pago, indicar un nivel puede elegir un vendedor de pago en vez de uno gratuito. Cuando tu solicitud indica un nivel, la respuesta informa el que se usó en `gyblos_reasoning_level`; en un stream, llega con el uso al final. El razonamiento cuenta para el límite y el precio de salida, incluso si lo ocultas.
+El valor predeterminado es `off`. Consulta `reasoning_levels` en `GET /v1/models` cuando el comprador conoce las ofertas. Si ningún vendedor ofrece el nivel que pides, Gyblos usa el más cercano hacia abajo, hasta `off`, y nunca uno más alto. Una conversación puede pasar a otro vendedor, con su propio canal, para obtener un nivel más cercano, y la respuesta puede tardar unos segundos más en empezar si un vendedor que ofrece el nivel no responde. Los modelos Qwen3 del catálogo, cuyo uso recuenta el comprador, siempre responden en `off`. Las respuestas gratuitas también usan siempre `off`, así que, si tu clave permite respuestas de pago, indicar un nivel puede elegir un vendedor de pago en vez de uno gratuito. Cuando tu solicitud indica un nivel, la respuesta informa el que se usó en `gyblos_reasoning_level`; en un stream, llega con el uso al final. El razonamiento cuenta para el límite y el precio de salida, incluso si lo ocultas.
 
 - **Chat Completions** acepta `"reasoning_effort": "low"` o `"reasoning": {"effort": "low"}` de OpenRouter. Lee `message.reasoning` o `delta.reasoning`. Con `exclude: true` dentro de `reasoning`, se oculta el texto. Si además envías una secuencia de parada, corta solo la respuesta.
 - **Messages** acepta `"output_config": {"effort": "low"}` o `"thinking": {"type": "enabled", "budget_tokens": 2048}`. Recibes bloques `thinking` y eventos `thinking_delta`. Con `"display": "omitted"` dentro de `thinking`, se oculta el texto.
@@ -371,7 +371,8 @@ Completions o Messages con streaming lleva 240 segundos en silencio, el comprado
 stream vacío (`:`), y otro tras cada 240 segundos más. No tiene contenido y no cambia lo que pagas ni
 cuánto puede durar la solicitud. Después del primer comentario el estado HTTP ya es 200, así que un error
 posterior llega dentro del stream con menos detalle: por ejemplo, sin los campos `gyblos_never_sent` y
-`gyblos_uncharged`. La Responses API no lo envía, porque Codex espera más tiempo sin él.
+`gyblos_uncharged`. La Responses API no lo envía, porque Codex espera más tiempo sin él. Si eliges un nivel en Codex,
+una llamada a herramienta que tarde más de 300 segundos en escribirse después del razonamiento todavía puede cortarse.
 
 Algunos vendedores usan hardware lento. Cada vendedor mide qué tan rápido lee los prompts, y tu comprador
 le dice a cada vendedor que consulta el tamaño aproximado de la solicitud antes de elegir: solo el tamaño,

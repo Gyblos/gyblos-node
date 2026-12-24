@@ -1318,8 +1318,9 @@ details matter when you change or debug the endpoint:
   medium and high, and thinking without a budget selects medium. When no seller
   offers the level, the buyer uses the closest lower one, down to `off`, and
   never a higher one. An answer to a request that named a level carries the
-  level used in `gyblos_reasoning_level`. Free and welcome-credit answers always
-  use `off`. A quote above the level asked for fails before payment.
+  level used in `gyblos_reasoning_level`. Free and welcome-credit answers, and
+  the catalog's Qwen3 models (whose tokens the buyer recounts), always use
+  `off`. A quote above the level asked for fails before payment.
   `GET /v1/models` reports `reasoning_levels` from reachable verified offers.
   Reasoning is billed output, returned separately in Chat Completions
   `reasoning`, Messages thinking blocks and Responses reasoning summaries.

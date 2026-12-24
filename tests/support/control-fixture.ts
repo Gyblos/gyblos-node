@@ -15,6 +15,7 @@ import type {
   OfferQuery,
   PublicCatalogV2,
 } from '@gyblos/protocol/control-types';
+import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { catalogDigestV2, signPublicV2 } from '@gyblos/protocol/public-v2';
 import type { Signer } from '@gyblos/protocol/signing';
 
@@ -100,7 +101,9 @@ export async function controlFixture(free = false, modelId?: string) {
           modelIdentity: MODEL_IDENTITIES.DIGEST,
         },
         reasoning: [REASONING_LEVELS.OFF],
-        meteringMode: CONTROL_METERING_MODES.RECOUNTED,
+        meteringMode: usesPinnedTokenizer(selection.modelId)
+          ? CONTROL_METERING_MODES.RECOUNTED
+          : CONTROL_METERING_MODES.DECLARED,
       },
     ],
     now: () => now,
