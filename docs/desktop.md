@@ -317,14 +317,15 @@ session before opening services.
 
 The app can withdraw one reusable channel of the current network by itself
 (`window.desktopRecovery`). A channel is listed when it is still open, has
-unspent deposit and its seller is missing from the network's verified catalog;
-nothing is listed while that catalog is incomplete or failed to load. Starting a
-withdraw needs the paying wallet the connected buyer is bound to, and its key
-must be available; otherwise nothing stops. The app stops the idle buyer, runs
-one withdraw step for that channel only in a separate utility process that
-receives the paying key over its private port, then starts the buyer again. The
-first step requests closure; once the channel's grace period has passed the app
-runs the second step, which seals the channel and returns the unspent deposit. A
+unspent deposit and its seller is missing from the network's verified catalog
+after its last signed paid listing expired, at most 90 seconds; nothing is
+listed while that catalog is incomplete or failed to load. Starting a withdraw
+needs the paying wallet the connected buyer is bound to, and its key must be
+available; otherwise nothing stops. The app stops the idle buyer, runs one
+withdraw step for that channel only in a separate utility process that receives
+the paying key over its private port, then starts the buyer again. The first
+step requests closure; once the channel's grace period has passed the app runs
+the second step, which seals the channel and returns the unspent deposit. A
 started withdraw stays listed, waiting and then done. It is saved in the
 network's buyer home as `desktop-recovery-v1.json` before each step, so it
 resumes after a restart while its channel is still in the buyer's pool; finished
@@ -653,7 +654,10 @@ you confirm the listing, if the wallet can fund it. A listing that expires while
 the question waits for the buyer or for the channel does not refuse it: the app
 reads the listing again, and the buyer accepts a new quote only from the same
 seller, for the same model and at no more than the price shown. A listing its
-seller no longer publishes, or a higher price, requires a fresh selection.
+seller no longer publishes, or a higher price, requires a fresh selection. A
+seller missing from one refresh stays usable until its signed listing expires,
+at most 90 seconds; if it comes back at another price, the old listing is
+dropped at once.
 
 A zero maximum per response blocks paid chat. Raise `request.max_usdc` in the
 buyer profile and restart the buyer. If you set a chat budget in Billing, its
