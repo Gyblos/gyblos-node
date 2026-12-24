@@ -1,12 +1,13 @@
-import { TEXT_TOKENS } from './constants';
+import { DECLARED_ESTIMATE, TEXT_TOKENS } from './constants';
 import { WORD_PIECES } from './word-pieces';
 
 const PART =
-  /(?<blanks> +|\t+|\n+|\r+)|(?<word>[A-Z]?[a-z]+|[А-ЯЁ]?[а-яё]+|[A-Z]+|[А-ЯЁ]+)|(?<han>[一-鿿]+)|(?<kana>[ぁ-ヿ])|(?<accented>[à-ÿ])|(?<other>[Ͱ-Ͽ֐-ۿऀ-෿฀-๿Ḁ-ỿ가-힣])|[^]/gu;
+  /(?<blanks> +|\t+|\n+)|(?<word>[A-Z]?[a-z]+|[А-ЯЁ]?[а-яё]+|[A-Z]+|[А-ЯЁ]+)|(?<han>[一-鿿]+)|(?<kana>[ぁ-ヿ])|(?<accented>[à-ÿ])|(?<other>[Ͱ-Ͽ֐-ۿऀ-૿஀-ൿ฀-๿Ḁ-ỿ가-힣])|[^]/gu;
 const ARABIC = /[\u0600-ۿ]/;
 const HEBREW = /[֐-׿]/;
 const DEVANAGARI = /[ऀ-ॿ]/;
-const INDIC = /[ऀ-෿Ḁ-ỿ]/;
+const BENGALI_TAMIL = /[ঀ-৿஀-௿Ḁ-ỿ]/;
+const INDIC = /[਀-૿ఀ-ൿ]/;
 const BLANK = /\s/;
 const AFTER_BLANK = /[!-/:-~А-яЁё]/;
 const JOINING = /[._/('"\-\t]/;
@@ -29,12 +30,19 @@ function longestPiece(word: string) {
 function wordTokens(word: string, before: string) {
   const letters = word.toLowerCase();
   const longest = longestPiece(word);
-  const known = LATIN_CAPITALS.test(word) ? TEXT_TOKENS.capitalPieceTokens : 1;
+  const capitals = LATIN_CAPITALS.test(word);
+  const known = capitals ? TEXT_TOKENS.capitalPieceTokens : 1;
+  const joined = capitals
+    ? TEXT_TOKENS.capitalsPerToken
+    : TEXT_TOKENS.joinedLettersPerToken;
   let credible = JOINING.test(before) ? TEXT_TOKENS.joinTokens : 0;
   let ceiling = credible;
   if (CAPITAL.test(word)) {
     credible += 1;
-    ceiling += TEXT_TOKENS.capitalTokens;
+    ceiling +=
+      word < 'А'
+        ? TEXT_TOKENS.capitalTokens
+        : TEXT_TOKENS.cyrillicCapitalTokens;
   }
   for (let at = 0; at < letters.length;) {
     let end = Math.min(letters.length, at + longest);
@@ -43,9 +51,7 @@ function wordTokens(word: string, before: string) {
     const tokens = piece.length === 1 ? letterTokens(piece, known) : known;
     credible += tokens;
     ceiling +=
-      piece === letters
-        ? tokens
-        : Math.max(tokens, piece.length / TEXT_TOKENS.joinedLettersPerToken);
+      piece === letters ? tokens : Math.max(tokens, piece.length / joined);
     at = end;
   }
   return { credible, ceiling };
@@ -58,36 +64,49 @@ function hanTokens(letters: string, before: string) {
 }
 function blankTokens(blanks: string, after: string) {
   if (blanks === ' ' && AFTER_BLANK.test(after)) return 0;
-  const least =
-    blanks.startsWith('\n') && blanks.length > 1 ? TEXT_TOKENS.linesTokens : 1;
   const joined = blanks.length > 1 && DIGIT.test(after) ? 1 : 0;
-  return joined + Math.max(least, blanks.length / TEXT_TOKENS.blanksPerToken);
+  if (blanks.startsWith('\n') && blanks.length > 1)
+    return (
+      joined +
+      TEXT_TOKENS.linesTokens +
+      blanks.length / TEXT_TOKENS.newlinesPerToken
+    );
+  return joined + Math.max(1, blanks.length / TEXT_TOKENS.blanksPerToken);
 }
 function otherLetterTokens(letter: string) {
   if (ARABIC.test(letter)) return TEXT_TOKENS.arabicTokens;
   if (HEBREW.test(letter)) return TEXT_TOKENS.hebrewTokens;
   if (DEVANAGARI.test(letter)) return TEXT_TOKENS.devanagariTokens;
+  if (BENGALI_TAMIL.test(letter)) return TEXT_TOKENS.bengaliTamilTokens;
   return INDIC.test(letter) ? TEXT_TOKENS.indicTokens : TEXT_TOKENS.otherTokens;
 }
 function partTokens({ 0: part, groups = {}, index, input }: RegExpExecArray) {
-  const { blanks, han, kana, accented } = groups;
+  const { blanks, han } = groups;
   const before = input[index - 1] ?? '';
   if (blanks) return blankTokens(blanks, input[index + blanks.length] ?? '');
-  if (han) return hanTokens(han, before);
-  if (!kana && !accented) return bytes(part);
-  return (kana ? TEXT_TOKENS.kanaTokens : 1) + (BLANK.test(before) ? 1 : 0);
+  return han ? hanTokens(han, before) : bytes(part);
 }
 
 function countPart(part: RegExpExecArray) {
-  const { word, other } = part.groups ?? {};
-  if (word) return wordTokens(word, part.input[part.index - 1] ?? '');
+  const { word, other, kana, accented } = part.groups ?? {};
+  const before = part.input[part.index - 1] ?? '';
+  if (word) return wordTokens(word, before);
+  if (kana || accented) {
+    const apart = BLANK.test(before) ? 1 : 0;
+    return {
+      credible: apart + (kana ? TEXT_TOKENS.kanaTokens : 1),
+      ceiling: apart + TEXT_TOKENS.rareLetterTokens,
+    };
+  }
   if (other)
     return { credible: otherLetterTokens(other), ceiling: bytes(other) };
   const tokens = partTokens(part);
   return { credible: tokens, ceiling: tokens };
 }
 
-export function textTokenBounds(text: string) {
+export function textTokenBounds(received: string) {
+  const composed = received.normalize('NFC');
+  const text = bytes(composed) > bytes(received) ? composed : received;
   const size = bytes(text);
   const counted = { credible: 0, ceiling: 0 };
   for (const part of text.matchAll(PART)) {
@@ -98,7 +117,7 @@ export function textTokenBounds(text: string) {
   const within = (tokens: number) =>
     Math.min(
       size,
-      Math.ceil(Math.max(tokens, size / TEXT_TOKENS.bytesPerToken)),
+      Math.ceil(Math.max(tokens, size / DECLARED_ESTIMATE.bytesPerToken)),
     );
   return {
     credible: within(counted.credible),

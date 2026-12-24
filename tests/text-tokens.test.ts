@@ -6,7 +6,16 @@ import { textTokenBounds } from '@gyblos/core/text-tokens';
 import { TOKEN_COUNTS, TOKENIZERS } from './support/token-counts';
 import { TOKEN_SAMPLES } from './support/token-samples';
 
-const JOINED_WORDS = ['joinedLatin', 'joinedWords', 'joinedCyrillic'];
+const BUILT_ON_PURPOSE = [
+  'joinedLatin',
+  'joinedWords',
+  'joinedCyrillic',
+  'capitalPairs',
+  'kana',
+  'rareLetters',
+  'composedHebrew',
+  'capitalisedCyrillic',
+];
 const MOST_TIMES_REAL = {
   english: 2,
   spanish: 2,
@@ -30,15 +39,19 @@ const covers = (name: string, counts: readonly number[], tokens: number) => {
 void test('no tokenizer counts more than the credible tokens of real content', () => {
   assert.equal(samples.length, Object.keys(TOKEN_SAMPLES).length);
   for (const { name, text, counts } of samples)
-    if (!JOINED_WORDS.includes(name))
+    if (!BUILT_ON_PURPOSE.includes(name))
       covers(name, counts, textTokenBounds(text).credible);
 });
 
-void test('no tokenizer counts more than the ceiling of any text', () => {
+void test('no tokenizer counts more than the ceiling of any sample', () => {
   for (const { name, text, counts } of samples) {
     const { credible, ceiling } = textTokenBounds(text);
     covers(name, counts, ceiling);
-    assert.ok(credible <= ceiling && ceiling <= bytes(text), name);
+    assert.ok(credible <= ceiling, name);
+    assert.ok(
+      ceiling <= Math.max(bytes(text), bytes(text.normalize('NFC'))),
+      name,
+    );
   }
 });
 

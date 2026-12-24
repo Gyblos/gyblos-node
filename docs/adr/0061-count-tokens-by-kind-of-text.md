@@ -17,26 +17,32 @@ and some scripts hold one.
 `textTokenBounds` in `packages/core/src/text-tokens.ts` counts by kind of text
 and returns two numbers. It is pure and needs no tokenizer.
 
-- `credible`: the most tokens that ordinary content of that kind holds in any of
-  the tokenizers measured. Use it to judge a declared count.
-- `ceiling`: also covers words joined without spaces, which tokenizers split
-  into more parts. Use it to set money aside or to accept a question before
-  running it.
+- `credible`: at least what each measured tokenizer counts in ordinary content.
+  Use it to judge a declared count, with a small fixed allowance: a tokenizer
+  can count one or two more in an answer of a few words.
+- `ceiling`: also covers text that tokenizers split into more parts than usual,
+  such as words joined without spaces. Use it to set money aside or to accept a
+  question before running it.
 
 Letters count by the word pieces that six public tokenizers share
 (`word-pieces.ts`): Qwen, DeepSeek, Mistral, gpt-oss, Llama and GLM. Digits and
 signs count one token each. Letters of other scripts have a rate for each
 script, and a script without a rate counts one token per byte. Neither number
-passes the bytes of the text.
+passes the bytes of the text, or of its composed form (Unicode NFC) when that is
+longer, because one of those tokenizers composes the text first.
 
 ## Consequences
 
-- In 7,386 counts of files of this repository, none passes `credible`. Twice one
-  token per four bytes falls short in 297 of them.
-- `credible` is 1.5 to 1.7 times the highest count in code and prose, and
-  between 1.0 and 1.4 times in numbers, SVG, hexadecimal and base64.
+- In 7,380 counts over 1,230 files of this repository, none passes `credible`.
+  Twice one token per four bytes falls short in 298 of them. None passes it in
+  country names, language names and dates written in 89 languages either.
+- In the median TypeScript, Markdown and JSON file, `credible` is 1.5 to 1.7
+  times the highest count. In numbers, SVG, hexadecimal and base64 it is 1.0 to
+  1.3 times.
 - Words joined without spaces can hold up to 2.4 times `credible`. A caller that
   cannot accept that uses `ceiling`.
+- `ceiling` is 2 to 3 times the highest count in most code and prose. The search
+  for text above it ended 3 percent over, with repeated capitalized words.
 - A tokenizer released later may split text into more parts. Measure it before
   relying on these rates for its model.
 - Both sides of a payment may depend on these values.
