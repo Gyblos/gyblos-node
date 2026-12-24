@@ -20,6 +20,8 @@ import { checkToolCalls } from '@gyblos/protocol/tools';
 import { DECLARED_INPUT_TEMPLATE, FREE_METERING } from './constants';
 import { DECLARED_METER } from './free-meter';
 
+const JSON_ESCAPED = /[<>&'\u0080-\uffff]/g;
+const ANY_ESCAPE = '\\u0000';
 const bytes = (text: string) => new TextEncoder().encode(text).length;
 const count = (value: number) => Number.isSafeInteger(value) && value >= 0;
 
@@ -39,6 +41,8 @@ function inputCeiling(input: InferenceBuildInput) {
   return DECLARED_METER.chat(input.messages, input.tools);
 }
 
+const jsonText = (text: string) => text.replace(JSON_ESCAPED, ANY_ESCAPE);
+
 function credibleInput({ messages, tools = [] }: InferenceBuildInput) {
   const { conversationTokens, messageTokens, callTokens, toolTokens } =
     DECLARED_INPUT_TEMPLATE;
@@ -46,15 +50,15 @@ function credibleInput({ messages, tools = [] }: InferenceBuildInput) {
     'toolCalls' in message ? message.toolCalls : [],
   );
   const sent = [
-    ...messages.flatMap((message) => [
-      message.content,
-      ...('toolCallId' in message ? [message.toolCallId] : []),
-    ]),
-    ...calls.flatMap((call) => [call.id, call.name, call.arguments]),
+    ...messages.flatMap((message) =>
+      'toolCallId' in message
+        ? [message.toolCallId, jsonText(message.content)]
+        : [message.content],
+    ),
+    ...calls.flatMap((call) => [call.id, call.name, jsonText(call.arguments)]),
     ...tools.flatMap((tool) => [
       tool.name,
-      tool.description ?? '',
-      tool.parameters,
+      jsonText((tool.description ?? '') + tool.parameters),
     ]),
   ];
   return (

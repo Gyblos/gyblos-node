@@ -23,9 +23,12 @@ seller was available.
   tokens of the messages, the tool calls with their ids, and the tool
   definitions, plus what a chat template adds. That is 640 tokens for the
   conversation, 8 for each message, 32 for each tool call and 64 for each tool.
-  An answer with the input, the output or both above their limit counts once.
+  Tool calls, tool results and tool definitions are counted as JSON with its
+  letters escaped, because some engines write them that way. An answer with the
+  input, the output or both above their limit counts once.
 - The seller cuts the input it bills to the same limit, so a provider that adds
-  hidden text to the prompt never makes an honest seller look inflated.
+  hidden text to the prompt does not make a seller with this release look
+  inflated. It is not paid for that hidden text.
 - When an answer stops before the provider reports a count, the seller bills an
   estimate learned from its earlier answers. It never bills more than the
   `credible` tokens of that text, so the buyer does not count it as inflated.
@@ -52,9 +55,9 @@ seller was available.
   before, and none now.
 - The template margins come from the chat templates of 20 models, applied to 161
   conversations: requests of four coding agents, and long conversations with
-  code, tables, dense data and several languages. No honest count was above the
-  limit, and none was cut. The largest part is the fixed text that some
-  templates add when the request has no system message.
+  code, tables, dense data and several languages, with JSON escaped and not. No
+  honest count was above the limit, so this limit cut none. The largest part is
+  the fixed text that some templates add when the request has no system message.
 - The input is not refused when it is above this limit, only when it is above
   the byte ceiling. The buyer can sign only for the whole bill, so refusing
   would leave an honest seller with an unknown template unpaid for the whole
@@ -62,10 +65,10 @@ seller was available.
 - A seller that inflates its counts is paid three such answers in 24 hours by a
   person with no other seller, and then one for each hour. Questions already on
   their way when it stops are paid too, and a restart forgets the record.
-- An inflated count below the credible one is not noticed. On average that is
-  1.9 times the middle count of six tokenizers in code, 1.9 in English, 1.8 in
-  Spanish, and between 1.2 and 1.6 in tables of numbers, SVG, hexadecimal and
-  base64. One file can go higher: 3.4 times in the most extreme of 981
+- An inflated output count below the credible one is not noticed. On average
+  that is 1.9 times the middle count of six tokenizers in code, 1.9 in English,
+  1.8 in Spanish, and between 1.2 and 1.6 in tables of numbers, SVG, hexadecimal
+  and base64. One file can go higher: 3.4 times in the most extreme of 981
   TypeScript files.
 - Some languages are split very differently by each tokenizer. These figures
   come from twelve tokenizers. There the limit favors the honest seller, and a
@@ -74,7 +77,8 @@ seller was available.
   Russian 2.7 (2.9), Arabic 2.7 (2.4), Ukrainian 2.5 (2.4) and Thai 2.5 (2.9).
 - A clock set back never makes a stop longer. It can end one early.
 - A buyer from an earlier release keeps its own rule. A seller on an earlier
-  release needs no change.
+  release bills up to the byte ceiling. If its provider adds a lot of hidden
+  text to each prompt, its answers can be marked until it updates.
 
 ## Alternatives considered
 
