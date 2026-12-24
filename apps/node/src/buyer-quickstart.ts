@@ -11,6 +11,7 @@ import {
   listBuyerChannels,
   type BuyerChannelRow,
 } from '@gyblos/node/buyer-channels';
+import { buyerUsdcBalance } from '@gyblos/node/buyer-funding';
 import { readBuyerKeyFile } from '@gyblos/node/buyer-payer';
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
@@ -73,12 +74,17 @@ function channelNote(row: BuyerChannelRow): ChannelNote | undefined {
   return undefined;
 }
 
-export function channelMoney(rows: readonly BuyerChannelRow[]): ChannelMoney {
+export interface HeldChannel {
+  row: BuyerChannelRow;
+  heldAtomic: bigint;
+}
+
+export function channelMoney(channels: readonly HeldChannel[]): ChannelMoney {
   let totalAtomic = 0n;
   let holdsMoney = false;
   const found = new Set<ChannelNote>();
-  for (const row of rows) {
-    if (row.state === BUYER_CHANNEL_STATES.CLOSED || row.refundSettled)
+  for (const { row, heldAtomic } of channels) {
+    if (row.state === BUYER_CHANNEL_STATES.CLOSED || heldAtomic === 0n)
       continue;
     const note = channelNote(row);
     if (note || row.returnsAtomic === null) {
@@ -109,9 +115,27 @@ function parseQuickstartArgs(
   }
 }
 
-async function readChannelMoney(): Promise<ChannelMoney | undefined> {
+async function readChannelMoney(
+  rpcUrl: string,
+  mint: string,
+): Promise<ChannelMoney | undefined> {
   try {
-    return channelMoney(await listBuyerChannels(process.env, Date.now()));
+    const rows = await listBuyerChannels(process.env, Date.now());
+    const sent = rows.filter(
+      (row) => row.channelId && row.state !== BUYER_CHANNEL_STATES.CLOSED,
+    );
+    const held = await Promise.all(
+      sent.map(async (row) => ({
+        row,
+        held: await buyerUsdcBalance(row.channelId, rpcUrl, mint),
+      })),
+    );
+    const channels: HeldChannel[] = [];
+    for (const { row, held: amount } of held) {
+      if (amount === null) return undefined;
+      channels.push({ row, heldAtomic: BigInt(amount) });
+    }
+    return channelMoney(channels);
   } catch {
     return undefined;
   }
@@ -163,7 +187,7 @@ async function loadContext(fail: Fail): Promise<BuyerContext | undefined> {
       address: role.buyer,
       network,
       balance,
-      channels: await readChannelMoney(),
+      channels: await readChannelMoney(role.rpcUrl, role.mint),
       maxSpend: config ? missingMaxSpend(config.request.maxAtomic) : undefined,
       priceLimits: config
         ? missingPriceLimits(

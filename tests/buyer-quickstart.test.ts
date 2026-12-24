@@ -12,90 +12,70 @@ import { inHome, setupBuyer } from './support/buyer-home';
 
 const NO_CLIPBOARD = { copy: () => Promise.resolve(false) };
 
-function channelRow(
+function held(
   state: BuyerChannelRow['state'],
   returnsAtomic: string | null,
-  flags: Partial<
-    Pick<BuyerChannelRow, 'depositPending' | 'refundSettled'>
-  > = {},
-): BuyerChannelRow {
-  return {
+  heldAtomic = 1_000_000n,
+  depositPending = false,
+) {
+  const row: BuyerChannelRow = {
     sellerNodeId: 'seller-node',
     seller: 'seller-owner',
     channelId: 'channel-id',
     state,
     usedAtomic: '0',
     depositAtomic: '1000000',
-    depositPending: false,
+    depositPending,
     refundSettled: false,
     expiresAt: 0,
     returnsAtomic,
     withdrawDelaySeconds: 0,
     legacy: false,
-    ...flags,
   };
+  return { row, heldAtomic };
 }
 
-void test('channelMoney counts every state that still holds money', async () => {
+void test('channelMoney counts what channels hold on chain and names what is moving', async () => {
   const { CHANNEL_NOTES, channelMoney } =
     await import('@gyblos/node-app/buyer-quickstart');
   const states = BUYER_CHANNEL_STATES;
-  assert.deepEqual(channelMoney([]), {
-    totalAtomic: 0n,
-    notes: [],
-    holdsMoney: false,
-  });
-  for (const state of [states.OPEN, states.EXPIRING]) {
+  const nothing = { totalAtomic: 0n, notes: [], holdsMoney: false };
+  assert.deepEqual(channelMoney([]), nothing);
+  for (const state of [states.OPEN, states.EXPIRING])
     assert.deepEqual(
-      channelMoney([channelRow(state, '999992')]),
+      channelMoney([held(state, '999992')]),
       { totalAtomic: 999992n, notes: [], holdsMoney: true },
       `expected ${state} to count`,
     );
-  }
-  for (const [state, note] of [
-    [states.OPENING, CHANNEL_NOTES.OPENING],
-    [states.EXPIRED, CHANNEL_NOTES.CLOSING],
-    [states.RETURNING, CHANNEL_NOTES.CLOSING],
-  ] as const) {
+  for (const [state, note, returns, pending] of [
+    [states.OPENING, CHANNEL_NOTES.OPENING, '1000000', false],
+    [states.OPEN, CHANNEL_NOTES.OPENING, '1000000', true],
+    [states.EXPIRED, CHANNEL_NOTES.CLOSING, '999992', false],
+    [states.RETURNING, CHANNEL_NOTES.CLOSING, '999992', false],
+    [states.UNCERTAIN, CHANNEL_NOTES.CONFIRMING, null, false],
+  ] as const)
     assert.deepEqual(
-      channelMoney([channelRow(state, '999992')]),
+      channelMoney([held(state, returns, 1_000_000n, pending)]),
       { totalAtomic: 0n, notes: [note], holdsMoney: true },
       `expected ${state} to be named`,
     );
-  }
+  for (const state of Object.values(states))
+    assert.deepEqual(
+      channelMoney([held(state, '999992', 0n)]),
+      nothing,
+      `expected an empty ${state} channel to be left out`,
+    );
+  assert.deepEqual(channelMoney([held(states.CLOSED, '500000')]), nothing);
+  assert.deepEqual(channelMoney([held(states.OPEN, '0')]), nothing);
   assert.deepEqual(
     channelMoney([
-      channelRow(states.OPEN, '1000000', { depositPending: true }),
-    ]),
-    { totalAtomic: 0n, notes: [CHANNEL_NOTES.OPENING], holdsMoney: true },
-  );
-  assert.deepEqual(
-    channelMoney([channelRow(states.OPEN, '999992', { refundSettled: true })]),
-    { totalAtomic: 0n, notes: [], holdsMoney: false },
-  );
-  assert.deepEqual(channelMoney([channelRow(states.UNCERTAIN, null)]), {
-    totalAtomic: 0n,
-    notes: [CHANNEL_NOTES.CONFIRMING],
-    holdsMoney: true,
-  });
-  assert.deepEqual(channelMoney([channelRow(states.CLOSED, '500000')]), {
-    totalAtomic: 0n,
-    notes: [],
-    holdsMoney: false,
-  });
-  assert.deepEqual(channelMoney([channelRow(states.OPEN, '0')]), {
-    totalAtomic: 0n,
-    notes: [],
-    holdsMoney: false,
-  });
-  assert.deepEqual(
-    channelMoney([
-      channelRow(states.OPEN, '500000'),
-      channelRow(states.UNCERTAIN, null),
+      held(states.UNCERTAIN, null),
+      held(states.OPEN, '500000'),
+      held(states.OPENING, '1000000'),
     ]),
     {
       totalAtomic: 500000n,
-      notes: [CHANNEL_NOTES.CONFIRMING],
+      notes: [CHANNEL_NOTES.OPENING, CHANNEL_NOTES.CONFIRMING],
       holdsMoney: true,
     },
   );

@@ -1,23 +1,37 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
+
+import { CHAT_ROOMY_CEILINGS } from '../support/cli-e2e-chat';
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
   cliE2eHost,
+  type CliE2ePrice,
 } from '../support/cli-e2e-host';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const FUNDED = 10_000_000n;
-const HOUR = 3_600_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 const HOLD_MS = 20_000;
+const CLOSES_IDLE = BigInt(BATCH_SESSION_DEFAULTS.minSettlementAtomic);
 
-async function paidBuyer() {
+async function paidBuyer(price: CliE2ePrice = CLI_E2E_PRICES.LOW) {
   const host = await cliE2eHost();
-  const seller = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW);
-  const buyer = await host.buyer([seller], undefined, { usdcAtomic: FUNDED });
+  const seller = await host.seller(CLI_E2E_OFFERS.PAID, price);
+  const buyer = await host.buyer(
+    [seller],
+    (config) => {
+      config.request.maxAtomic = '1000000';
+      config.request.priceCeilings = CHAT_ROOMY_CEILINGS;
+    },
+    { usdcAtomic: FUNDED },
+  );
   await buyer.start();
   const counted = async () => {
     const run = await buyer.run(['buyer', 'quickstart', '--json']);
@@ -35,18 +49,24 @@ async function paidBuyer() {
   const row = async () => {
     const run = await buyer.run(['buyer', 'channels', '--json']);
     const { data } = JSON.parse(run.stdout) as {
-      data: { channels: { depositPending: boolean; refundSettled: boolean }[] };
+      data: {
+        channels: {
+          state: string;
+          depositPending: boolean;
+          refundSettled: boolean;
+        }[];
+      };
     };
     return data.channels[0];
   };
-  const once = async (when: string, note?: string) => {
+  const once = async (when: string) => {
     const total = await counted();
     assert.ok(
       total <= FUNDED,
       `${when}: quickstart counts ${total}, the buyer only has ${FUNDED}`,
     );
     const { stdout } = await buyer.run(['buyer', 'quickstart']);
-    assert.equal(/Open channels: (.*)/.exec(stdout)?.[1], note, when);
+    assert.equal(/Open channels: (.*)/.exec(stdout)?.[1], undefined, when);
   };
   return { host, seller, buyer, row, once };
 }
@@ -70,7 +90,7 @@ void test(
       );
       assert.equal(await buyer.balance(), FUNDED);
       try {
-        await once('deposit not on chain yet', 'opening');
+        await once('deposit not on chain yet');
       } finally {
         await asked;
       }
@@ -127,10 +147,35 @@ void test(
         () => undefined,
         'the refund sent by the seller',
       );
-      await once(
-        'buyer off, refund already in the wallet',
-        'closing, the rest returns to your wallet',
+      await once('buyer off, refund already in the wallet');
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'buyer quickstart counts a refund once when the seller closed an idle channel while the buyer was off',
+  options,
+  async () => {
+    const { host, buyer, row, once } = await paidBuyer(CLI_E2E_PRICES.HIGH);
+    try {
+      let used = 0n;
+      for (let asked = 0; asked < 20 && used < CLOSES_IDLE; asked++) {
+        const answer = await buyer.ask(`synthetic question ${asked}`);
+        used = BigInt(answer.payment?.cumulativeAtomic ?? used);
+      }
+      assert.ok(used >= CLOSES_IDLE);
+      await buyer.current().stop();
+      const left = await buyer.balance();
+      await host.advance(11 * MINUTE);
+      await cliE2eUntil(
+        async () => (await buyer.balance()) > left || undefined,
+        () => undefined,
+        'the refund sent by the seller',
       );
+      assert.equal((await row())?.state, BUYER_CHANNEL_STATES.OPEN);
+      await once('idle channel already closed by the seller');
     } finally {
       await host.close();
     }
