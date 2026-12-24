@@ -5,11 +5,7 @@ import {
   type SolanaNetwork,
 } from '@gyblos/config/network';
 import type { SellerRequest } from '@gyblos/core/seller-selection';
-import {
-  CATALOG_STATE,
-  type AnnouncedModel,
-  type NetworkCatalog,
-} from '@gyblos/node/catalog-model';
+import { CATALOG_STATE, type AnnouncedModel } from '@gyblos/node/catalog-model';
 import { browseAnnouncements } from '@gyblos/node/catalog-reader';
 import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
 import {
@@ -17,7 +13,12 @@ import {
   type DiagnosticSink,
 } from '@gyblos/runtime/diagnostics';
 
-import { sharedReads, untilAborted, usualReadAt } from './catalog-reread';
+import {
+  sharedReads,
+  untilAborted,
+  usualReadAt,
+  type CatalogReading,
+} from './catalog-reread';
 import {
   BUYER_CATALOG_DIAGNOSTICS,
   BUYER_MODELS,
@@ -225,18 +226,6 @@ function withRetained(
   );
 }
 
-interface CatalogReading {
-  read: (
-    signal: AbortSignal,
-    onReadFailure: (model: string) => void,
-  ) => Promise<NetworkCatalog>;
-  now: () => number;
-  maxTokens: number;
-  paid?: boolean;
-  readMs?: number;
-  diagnostics?: DiagnosticSink;
-}
-
 export function createCatalogRoutes(settings: CatalogReading): CatalogRoutes {
   let held: { until: number; routes: readonly ModelRoute[] } | undefined;
   let remembered: readonly AnnouncedModel[] = [];
@@ -254,16 +243,24 @@ export function createCatalogRoutes(settings: CatalogReading): CatalogRoutes {
       settings.readMs ?? CATALOG_ROUTES.readMs,
     );
     const failed = new Set<string>();
+    const named = new Set<string>();
     try {
       const catalog = await untilAborted(
-        settings.read(signal, (model) => {
-          failed.add(model);
-        }),
+        settings.read(
+          signal,
+          (model) => {
+            failed.add(model);
+          },
+          named,
+        ),
         signal,
       );
       if (signal.aborted || catalog.state === CATALOG_STATE.ERROR)
         throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
-      empty = catalog.state === CATALOG_STATE.EMPTY && !catalog.truncated;
+      empty =
+        catalog.state === CATALOG_STATE.EMPTY &&
+        !catalog.truncated &&
+        !named.size;
       const claims = catalogClaims(catalog.models);
       remembered = rememberedModels(catalog.models, remembered, failed);
       const routes = withRetained(
@@ -318,7 +315,7 @@ function catalogRoutesFor(
   diagnostics?: DiagnosticSink,
 ): CatalogRoutes {
   return createCatalogRoutes({
-    read: (signal, onReadFailure) =>
+    read: (signal, onReadFailure, named) =>
       browseAnnouncements(
         globalThis.fetch,
         () => Date.now(),
@@ -326,7 +323,7 @@ function catalogRoutesFor(
         new Map(),
         network,
         undefined,
-        { baseUrl, onReadFailure },
+        { baseUrl, onReadFailure, named },
       ),
     now: () => Date.now(),
     maxTokens,

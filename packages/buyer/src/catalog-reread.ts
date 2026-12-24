@@ -1,6 +1,22 @@
+import type { NetworkCatalog } from '@gyblos/node/catalog-model';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
+
 import type { CatalogRoutes } from './catalog-routes';
 import { CATALOG_ROUTES, FREE_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat-error';
+
+export interface CatalogReading {
+  read: (
+    signal: AbortSignal,
+    onReadFailure: (model: string) => void,
+    named: Set<string>,
+  ) => Promise<NetworkCatalog>;
+  now: () => number;
+  maxTokens: number;
+  paid?: boolean;
+  readMs?: number;
+  diagnostics?: DiagnosticSink;
+}
 
 export function untilAborted<T>(
   work: Promise<T>,

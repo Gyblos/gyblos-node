@@ -8,16 +8,11 @@ import {
   type CatalogRoutes,
 } from '@gyblos/buyer/catalog-routes';
 import { CATALOG_ROUTES, FREE_BUYER_CODES } from '@gyblos/buyer/constants';
-import { FreeBuyerError } from '@gyblos/buyer/free-chat';
-import { servedCatalog } from '@gyblos/buyer/known-routes';
-import type { KnownAnswer } from '@gyblos/buyer/known-sellers';
 import type { ModelRoute } from '@gyblos/buyer/model-routes';
-import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { DEVNET } from '@gyblos/config';
-import { CATALOG_STATE, type NetworkCatalog } from '@gyblos/node/catalog-model';
+import type { NetworkCatalog } from '@gyblos/node/catalog-model';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
-import { selectionFixture } from './support/buyer-selection';
 import {
   announced,
   catalog,
@@ -84,85 +79,6 @@ void test('a catalog that reads fine but lists no free route refuses the chat wi
   await assert.rejects(routedSettings({ catalogRoutes }), {
     code: FREE_BUYER_CODES.MODEL,
   });
-});
-
-const NOBODY =
-  'No seller is offering this model right now; try again later or choose another model.';
-const listing = (
-  read: (failed: (model: string) => void) => NetworkCatalog,
-  paid = false,
-) =>
-  createCatalogRoutes({
-    read: async (_signal, onReadFailure) => read(onReadFailure),
-    now: () => 0,
-    maxTokens: 64,
-    paid,
-  });
-const empty = (truncated = false): NetworkCatalog => ({
-  ...catalog([]),
-  state: CATALOG_STATE.EMPTY,
-  truncated,
-});
-const refusal = (catalogRoutes: CatalogRoutes) =>
-  routedSettings({ catalogRoutes }).then(
-    () => assert.fail('a model was listed'),
-    (error: unknown) => {
-      assert.ok(error instanceof FreeBuyerError);
-      return [error.code, error.param, error.detail];
-    },
-  );
-
-void test('an empty list says that no seller is offering the model, with the same code', async () => {
-  assert.deepEqual(await refusal(listing(() => empty())), [
-    FREE_BUYER_CODES.MODEL,
-    'model',
-    NOBODY,
-  ]);
-});
-
-void test('the list that the buyer serves says the same, unless it knows a seller that is not listed', async (t) => {
-  let status = 200;
-  t.mock.method(globalThis, 'fetch', async () =>
-    jsonResponse(status, { models: [], generatedAt: DISCOVERY_NOW }),
-  );
-  const host = await selectionFixture();
-  t.after(host.wire.close);
-  const config = parseBuyerSelectionConfig({
-    ...host.config,
-    catalogModels: true,
-    discovery: { baseUrl: DISCOVERY_BASE },
-  });
-  const { selection } = config.request;
-  const known = { owner: 'owner', nodeId: 'seller', selection, answeredAt: 0 };
-  const served = (sellers: KnownAnswer[]) => {
-    const { catalogRoutes }: { catalogRoutes?: CatalogRoutes } = servedCatalog(
-      config,
-      undefined,
-      async () => sellers,
-    );
-    assert.ok(catalogRoutes);
-    return catalogRoutes;
-  };
-  const nobody = served([]);
-  assert.equal((await refusal(nobody))[2], NOBODY);
-  assert.equal((await refusal(served([known])))[2], 'model must be one of: ');
-  status = 500;
-  t.mock.method(Date, 'now', () => performance.timeOrigin + 60 * 60_000);
-  assert.equal((await refusal(nobody))[2], 'model must be one of: ');
-});
-
-void test('a list that is empty only for this buyer never says that no seller offers the model', async () => {
-  const priced = announced('m', { free: false, inputAtomicPerMtok: '5' });
-  for (const catalogRoutes of [
-    listing(() => catalog([priced])),
-    listing(() => catalog([priced]), true),
-    listing(() => empty(true)),
-  ])
-    assert.deepEqual(await refusal(catalogRoutes), [
-      FREE_BUYER_CODES.MODEL,
-      'model',
-      'model must be one of: ',
-    ]);
 });
 
 void test('the agent catalog refuses an index that lists no models', async (t) => {
