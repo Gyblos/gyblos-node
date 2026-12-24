@@ -518,9 +518,13 @@ chain before it sends one, and a buyer cannot take back a deposit it handed
 over, only wait until the chain proves that it can no longer land. A deposit
 that was signed and not sent is sent with the new quote; no second one is
 signed. It does so at most three times, and once more when a quote expires while
-the new deposit lands or as the question goes out. Each new quote is compared
-with the first one: its maximum cannot rise, and its rates stay within what the
-question allowed.
+the new deposit lands or as the question goes out. When the last of the three
+also ends, or the seller gives no new quote, the buyer asks another seller
+within the configured price ceilings, which may need a new deposit. The question
+ends with the expired quote when no other seller is left, when the seller was
+pinned or picked, or when this question already put a deposit in its channel.
+Each new quote is compared with the first one: its maximum cannot rise, and its
+rates stay within what the question allowed.
 
 A quote can expire as the question goes out in two ways. The buyer can see it
 before it writes the question, and then nothing left the buyer. Or the seller

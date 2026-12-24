@@ -11,7 +11,9 @@ import {
   UnopenedQuoteError,
 } from '@gyblos/node/batch-buyer';
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
+import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { priced } from './support/requote-fixtures';
 import { none, POOL } from './support/session-retirement';
@@ -122,6 +124,32 @@ void test('an unopened quote after a deposit stays with the seller that was paid
     { code: PAID_EXECUTION_CODES.EXPIRED },
   );
   assert.equal(long.takeRefusal(), false);
+});
+
+void test('a seller that gives no new quote before any deposit is passed over, and a price rise still reaches the person', async () => {
+  const long = refusals({}, POOL, async () => [], none);
+  const asked = (failure: Error) =>
+    long.paid('seller-a', () =>
+      requotedPaidAttempt(
+        async () => {
+          throw new UnopenedQuoteError('seller-a');
+        },
+        { ...priced('first', '10', '20'), nodeId: 'seller-a' },
+        async () => {
+          throw failure;
+        },
+      ),
+    );
+  assert.equal(
+    await asked(new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED)),
+    undefined,
+  );
+  assert.equal(long.takeRefusal(), true);
+  const rise = new UnsentSellerChoiceError(
+    SESSION_CODES.PRICE_CHANGED,
+    'seller-a',
+  );
+  await assert.rejects(asked(rise), (error) => error === rise);
 });
 
 void test('picking a seller asks for a new quote after each channel it closes, and the new quotes have a limit', async () => {

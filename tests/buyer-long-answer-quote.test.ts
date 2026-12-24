@@ -135,6 +135,14 @@ void test('a question with reasoning gets the same long answer, shortened to wha
   const openAtomic = String(BigInt(buyer.cost(STANDARD)) + 1n);
   const short = await buyerOf(t, { reasoning: LOW, openAtomic });
   assert.equal((await short.select()).maxAtomic, openAtomic);
+  for (const little of [
+    { openAtomic: '1' },
+    { keyAtomic: '1' },
+    { maxTokens: STANDARD },
+  ]) {
+    const poor = await buyerOf(t, { reasoning: LOW, ...little });
+    assert.equal((await poor.select()).maxTokens, STANDARD);
+  }
 });
 
 void test('a question within 4,096 tokens sends the request an older seller already reads', async (t) => {
