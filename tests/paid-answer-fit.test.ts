@@ -1,0 +1,198 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  answerFit,
+  askingFor,
+  openFunds,
+  withinWallet,
+} from '@gyblos/buyer/paid-answer';
+import { chargeV2 } from '@gyblos/core/pricing-v2';
+import {
+  fittedSessionAnswer,
+  recountSessionInput,
+} from '@gyblos/core/session-input';
+import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
+import { CONTROL_METERING_MODES } from '@gyblos/protocol/constants';
+import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+
+import { batchStreamFixture } from './support/batch-stream-fixture';
+
+const LONGEST = BATCH_CHANNEL.maxOutputTokens;
+const STANDARD = BATCH_CHANNEL.standardOutputTokens;
+const CONTEXT = 131_072;
+const PRICES = {
+  inputAtomicPerMtok: '290000',
+  outputAtomicPerMtok: '1450000',
+};
+const conversation = (bytes: number, maxTokens = LONGEST) => ({
+  messages: [{ role: 'user' as const, content: 'x'.repeat(bytes) }],
+  maxTokens,
+});
+
+async function offerOf(
+  patch: {
+    contextTokens?: number;
+    maxAtomic?: string;
+    maxTokens?: number;
+  } = {},
+): Promise<SignedOfferV2> {
+  const { quote } = (await batchStreamFixture()).request.params;
+  return {
+    ...quote,
+    offer: {
+      ...quote.offer,
+      meteringMode: CONTROL_METERING_MODES.DECLARED,
+      prices: PRICES,
+      maxTokens: patch.maxTokens ?? LONGEST,
+      maxAtomic: patch.maxAtomic ?? '1000000',
+      model: {
+        ...quote.offer.model,
+        contextTokens: patch.contextTokens ?? CONTEXT,
+      },
+    },
+  };
+}
+const meter = { chat: () => 0, output: () => 0 };
+
+void test('a short conversation asks for the whole long answer', async () => {
+  const quote = await offerOf();
+  assert.equal(fittedSessionAnswer(quote.offer, conversation(10)), LONGEST);
+});
+
+void test('near a full context the answer is shortened, and input plus answer never pass it', async () => {
+  const quote = await offerOf();
+  for (const bytes of [0, 200_000, 256_000, 262_143, 262_144]) {
+    for (const contextTokens of [65_792, 66_560, 80_000, CONTEXT]) {
+      const near = {
+        ...quote,
+        offer: {
+          ...quote.offer,
+          model: { ...quote.offer.model, contextTokens },
+        },
+      };
+      const input = conversation(Math.max(1, bytes));
+      const maxTokens = fittedSessionAnswer(near.offer, input);
+      const counted = recountSessionInput(near, { ...input, maxTokens }, meter);
+      assert.ok(maxTokens >= 256);
+      assert.ok(counted.inputTokens + maxTokens <= contextTokens);
+    }
+  }
+});
+
+void test('a conversation that leaves no room for an answer is still refused', async () => {
+  const quote = await offerOf({ contextTokens: 65_700 });
+  const input = conversation(262_144);
+  const maxTokens = fittedSessionAnswer(quote.offer, input);
+  assert.throws(() =>
+    recountSessionInput(quote, { ...input, maxTokens }, meter),
+  );
+});
+
+void test("the person's limit shortens the answer and is never passed", async () => {
+  for (const maxAtomic of ['7000', '10000', '30000', '47514']) {
+    const quote = await offerOf({ maxAtomic });
+    const input = conversation(4_000);
+    const maxTokens = fittedSessionAnswer(quote.offer, input);
+    assert.ok(maxTokens >= STANDARD && maxTokens < LONGEST);
+    recountSessionInput(quote, { ...input, maxTokens }, meter);
+    assert.ok(
+      chargeV2({ input: 1_000, output: maxTokens }, PRICES) <=
+        BigInt(maxAtomic),
+    );
+  }
+});
+
+void test('a limit too low for the standard answer is refused as before, not shortened below it', async () => {
+  const quote = await offerOf({ maxAtomic: '5000' });
+  const input = conversation(4_000);
+  assert.equal(fittedSessionAnswer(quote.offer, input), STANDARD);
+  assert.throws(() =>
+    recountSessionInput(quote, { ...input, maxTokens: STANDARD }, meter),
+  );
+});
+
+void test('an older seller quoted for 4,096 tokens is never sent more', async () => {
+  const quote = await offerOf({ maxTokens: STANDARD });
+  const fitted = await answerFit(conversation(10))(quote.offer);
+  assert.equal(fitted.maxTokens, STANDARD);
+});
+
+void test('a recounted offer is fitted with the exact input count', async () => {
+  const quote = await offerOf({ contextTokens: 40_000 });
+  const fit = answerFit(conversation(10), {
+    maxTokens: LONGEST,
+    inputTokens: () => Promise.resolve(30_000),
+  });
+  const { maxTokens } = await fit({
+    ...quote.offer,
+    meteringMode: CONTROL_METERING_MODES.RECOUNTED,
+  });
+  assert.equal(maxTokens, 10_000);
+});
+
+void test('the open funds are what the seller channel still holds, or the deposit of a new one', async () => {
+  const row = (sellerNodeId: string, expiresAt: number) => ({
+    terms: { sellerNodeId, expiresAt, depositAtomic: '1000' },
+    stored: {
+      snapshot: { cumulativeAtomic: '600', reservedAtomic: '100' },
+    },
+  });
+  const funds = openFunds(
+    '5000',
+    (async () => [row('open', 2), row('ended', 1)]) as never,
+    () => 1,
+  );
+  assert.equal(await funds('open'), '300');
+  assert.equal(await funds('ended'), '5000');
+  assert.equal(await funds('unknown'), '5000');
+});
+
+void test('a wallet that cannot cover a long answer is quoted a standard one, once', async () => {
+  const long = await offerOf();
+  const standard = await offerOf({ maxTokens: STANDARD });
+  const shortfall = (balance: string) =>
+    new InsufficientWalletBalanceError({
+      required_atomic: '50000',
+      balance_atomic: balance,
+      network: long.offer.network,
+      mint: long.offer.mint,
+      deposit_address: long.offer.buyer,
+    });
+  const ran: number[] = [];
+  const run = (balance: string, coversStandard: boolean) =>
+    withinWallet(
+      async ({ quote }: { nodeId: string; quote: SignedOfferV2 }) => {
+        ran.push(quote.offer.maxTokens);
+        if (quote.offer.maxTokens > STANDARD || !coversStandard)
+          throw shortfall(balance);
+        return 'answered';
+      },
+      async (winner) => ({ ...winner, quote: standard }),
+    )({ nodeId: long.offer.nodeId, quote: long }, false);
+  assert.equal(await run('40000', true), 'answered');
+  assert.deepEqual(ran, [LONGEST, STANDARD]);
+  ran.length = 0;
+  await assert.rejects(run('40000', false), InsufficientWalletBalanceError);
+  assert.deepEqual(ran, [LONGEST, STANDARD]);
+  ran.length = 0;
+  await assert.rejects(run('0', true), InsufficientWalletBalanceError);
+  assert.deepEqual(ran, [LONGEST]);
+});
+
+void test('a second quote for the same answer asks for the length of the first', async () => {
+  const asked: unknown[] = [];
+  const select = askingFor(
+    async (_excluded, _signal, route) => {
+      asked.push(route.question?.maxTokens);
+      throw new Error('stop');
+    },
+    { maxTokens: LONGEST, inputTokens: () => Promise.resolve(1) },
+    12_000,
+  );
+  await assert.rejects(
+    select(new Set(), new AbortController().signal, { priceCeilings: PRICES }),
+  );
+  assert.deepEqual(asked, [12_000]);
+});
