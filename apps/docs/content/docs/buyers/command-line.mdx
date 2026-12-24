@@ -48,6 +48,32 @@ nothing that already exists. When it finishes, it lists what you would still nee
 next commands: `gyblos buyer login`, which chat requires, then `gyblos buyer chat`. `gyblos buyer init --json` asks nothing: it saves the default answers for the
 network and writes [one result document](#json-output).
 
+## Quickstart [#quickstart]
+
+```sh
+gyblos buyer quickstart
+```
+
+Shows your wallet address, USDC balance and network at a glance. If your balance is zero, it prints clear
+funding instructions with your address (also copied to your clipboard). Without `--dry-run`, it starts the
+buyer endpoint, creates an API key and shows a ready-to-use box with your Base URL and key (also copied to
+your clipboard). The endpoint keeps running until you press Ctrl+C.
+
+```sh
+gyblos buyer quickstart --dry-run    # show info only, don't start the buyer
+gyblos buyer quickstart --free-only  # skip the balance check, use free models only
+gyblos buyer quickstart --json       # machine-readable output
+```
+
+## Wallet address [#wallet-address]
+
+```sh
+gyblos buyer wallet address [--json]
+```
+
+Prints your buyer wallet's public address — the address you fund with USDC for paid inference. The address
+is also copied to your clipboard on macOS, Linux and Windows.
+
 ## List sellers [#sellers]
 
 ```sh
@@ -111,7 +137,8 @@ Press Ctrl+C during an answer to stop it and leave the chat. You pay for your qu
 ## Machine-readable output [#json-output]
 
 `gyblos buyer init`, `max`, `balance`, `doctor`, `auto`, `when-exhausted`, `max-channels`, `code`, `agent`,
-`withdraw`, `channels close`, `channels` (the list) and `sellers` accept `--json`. Instead of their usual text they
+`withdraw`, `channels close`, `channels` (the list), `sellers`, `quickstart`, `wallet address` and `keys`
+accept `--json`. Instead of their usual text they
 write exactly one JSON document to standard output: `{"ok": true, "version": 1, "data": ...}` when they
 succeed, or `{"ok": false, "version": 1, "code": ..., "message": ..., "remediation": ...}` with an optional
 `detail` when they fail. `code` is one of the `CLI_FAILURE_CODES` values, and `detail.code` names the
@@ -288,6 +315,25 @@ It prints the network, the wallet address, and the wallet's USDC and SOL balance
 home. If either balance can't be read, it exits with 1 and says why instead of printing zero. Paid answers don't use
 SOL from your wallet: the seller pays the Solana fees for each payment channel. See
 [SOL and network fees](/en/getting-started/sol-and-fees).
+
+## Manage API keys from the CLI [#keys]
+
+```sh
+gyblos buyer keys create <name> [--limit <usdc>] [--port <port>] [--json]
+gyblos buyer keys list [--port <port>] [--json]
+gyblos buyer keys revoke <id> [--port <port>] [--json]
+```
+
+These commands talk to a running buyer's HTTP endpoint (default port 4031, override with `--port`). They
+require the buyer to be running — start it first with `gyblos buyer start`.
+
+- **`keys create <name>`** creates a delegated API key with an optional spending limit in USDC (default `0`
+  = free models only). The full key is shown once and copied to your clipboard.
+- **`keys list`** lists every key with its name, spending limit, amount spent and state (active or revoked).
+- **`keys revoke <id>`** revokes a key. Revoked keys stop working immediately.
+
+The operator token (from `~/.gyblos/buyer/api-token`) authenticates these requests. Delegated keys cannot
+manage other keys.
 
 ## Check the buyer setup [#doctor]
 

@@ -362,3 +362,29 @@ and opens that seller's channel in the background, under the same checks and
 policy as a question, with no question attached. A failed preparation is
 recorded as a diagnostic and leaves the first question to open the channel as
 usual.
+
+## Manage keys from the command line
+
+Instead of the desktop app, you can manage keys from the terminal with
+`gyblos buyer keys`. These commands talk to a running buyer's HTTP endpoint
+(default `http://127.0.0.1:4031`, override with `--port`):
+
+```sh
+gyblos buyer keys create <name> [--limit <usdc>] [--json]
+gyblos buyer keys list [--json]
+gyblos buyer keys revoke <id> [--json]
+```
+
+- `keys create` creates a delegated key with an optional spending limit in USDC
+  (default `0` = free models only). The full secret is shown once and copied to
+  the clipboard.
+- `keys list` shows every key with its name, limit, spent amount and state.
+- `keys revoke` revokes a key immediately.
+
+The commands read the operator token from `~/.gyblos/buyer/api-token` and
+fetch the current policy ID from the buyer's status endpoint for the
+`If-Match` header. The buyer must be running (`gyblos buyer start`).
+
+`gyblos buyer quickstart` shows the wallet address and USDC balance, and can
+start the buyer and create a first key in one step. `gyblos buyer wallet
+address` prints the wallet's public address for funding.
