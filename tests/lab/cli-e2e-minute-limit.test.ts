@@ -21,6 +21,7 @@ import type { Buyer } from '../support/cli-e2e-stop';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const PER_MINUTE = 2;
+const PLACES = 4;
 const MINUTE_MS = 60_000;
 const WAITED_MS = 5_000;
 const MOST = 5;
@@ -70,7 +71,8 @@ void test(
               engineUrl,
               CLI_E2E_OFFERS.PAID,
               CLI_E2E_PRICES.LOW,
-            ) + `\n[limits]\nrequests_per_minute = ${PER_MINUTE}\n`,
+            ) +
+            `\n[limits]\nrequests_per_minute = ${PER_MINUTE}\nmax_concurrent_requests = ${PLACES}\n`,
         },
       );
       const waiting = await host.buyer([seller]);
@@ -101,6 +103,7 @@ void test(
       assert.equal(waited.reply.status, 200, JSON.stringify(waited));
       assert.ok(waited.reply.ms < MINUTE_MS + WAITED_MS);
       assert.equal(refused.reply.status, 429, JSON.stringify(refused));
+      assert.ok(refused.answered >= PER_MINUTE, JSON.stringify(refused));
       const { error, retryAfter } = refused.reply;
       assert.equal(error?.code, 'SELLER_RATE_LIMITED');
       const wait = PHRASE.exec(String(error?.message))?.[1];

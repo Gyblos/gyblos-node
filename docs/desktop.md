@@ -519,11 +519,13 @@ The signed quote decides whether an answer is free or paid. Paid execution keeps
 the buyer's devnet, model, reasoning, identity and journal checks. The buyer
 recounts usage for the catalog's Qwen3 models with the pinned tokenizer. For
 other models, it refuses a declared input count above its byte-based bound and,
-for output, checks the count against twice its own estimate of the delivered
-text; an output count above that is paid within the request's limits, and the
-buyer stops choosing that seller for later paid requests until it restarts or
-the bounded list releases it. Its free offers stay available. Finishing does not
-submit a deferred aggregate payment or prove a refund.
+for output, compares the count with the tokens it believes the delivered text
+holds. An output count above that is paid within the request's limits, and the
+buyer then prefers another seller. Three in 24 hours stop that seller for paid
+requests for one hour, and a refused input count does so at once
+([ADR 0062](adr/0062-stop-an-overbilling-seller-for-an-hour.md)). Its free
+offers stay available. Finishing does not submit a deferred aggregate payment or
+prove a refund.
 
 The title bar's **Payment network** switch, shown with Developer mode on or
 while on Testnet, reads and changes the network through the

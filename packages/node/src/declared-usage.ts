@@ -6,7 +6,7 @@
 // same bounds and never past the quote's maxAtomic, so an honest bill is always approved; the buyer refuses
 // anything else, and the seller is not paid for it. Pure.
 import { chargeV2 } from '@gyblos/core/pricing-v2';
-import { estimatedTextTokens } from '@gyblos/core/text-estimate';
+import { textTokenBounds } from '@gyblos/core/text-tokens';
 import { INFERENCE_CODES } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
 import {
@@ -17,7 +17,7 @@ import {
 } from '@gyblos/protocol/inference';
 import { checkToolCalls } from '@gyblos/protocol/tools';
 
-import { DECLARED_OVERBILL, FREE_METERING } from './constants';
+import { FREE_METERING } from './constants';
 import { DECLARED_METER } from './free-meter';
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -126,17 +126,16 @@ export const declaredCharge = (
   return String(charge < ceiling ? charge : ceiling);
 };
 
-function declaredOutputEstimate(result: Delivered) {
+function credibleOutput(result: Delivered) {
   const calls = result.toolCalls ?? [];
   return (
-    estimatedTextTokens(...deliveredParts(result)) +
+    textTokenBounds(deliveredParts(result).join('')).credible +
     FREE_METERING.declaredTemplateTokens * (1 + calls.length)
   );
 }
 
 export const declaredInflated = (usage: InferenceUsage, result: Delivered) =>
-  usage.outputTokens >
-  declaredOutputEstimate(result) * DECLARED_OVERBILL.maxRatio;
+  usage.outputTokens > credibleOutput(result);
 
 export function declaredInputAboveCeiling(
   input: InferenceBuildInput,
