@@ -12,13 +12,13 @@ import {
   CHANNEL_ROWS,
   channelMoneyKey,
   hasOpeningChannel,
-  hasReturningChannel,
   landedChannels,
   landedChannelsKey,
   openChannelsAtomic,
   openingChannelsAtomic,
 } from './channel-rows';
 import { balanceReadsStarted } from './useBuyerFunding';
+import { listDesktopChannels, useListsChannels } from './useOpeningMoney';
 
 type OpenChannels = {
   list: DesktopChannelList | null;
@@ -46,7 +46,6 @@ function channelMoney(list: DesktopChannelList | null) {
     opening,
     channels: rows ? landedChannelsKey(rows) : '',
     landed: rows ? landedChannels(rows) : [],
-    returning: !!rows && hasReturningChannel(rows),
   };
 }
 
@@ -67,6 +66,13 @@ function usePreparedWatch(
   }, [enabled, preparedAt, poll]);
 }
 
+function useOpeningPoll(waiting: boolean, poll: () => void) {
+  useEffect(() => {
+    if (!waiting) return;
+    return everyWhileVisible(CHANNEL_ROWS.pollMs, poll);
+  }, [waiting, poll]);
+}
+
 export function useOpenChannels(
   enabled: boolean,
   busy: boolean,
@@ -82,6 +88,7 @@ export function useOpenChannels(
     preparedAt?: number;
   } = {},
 ) {
+  useListsChannels(enabled);
   const [read, setRead] = useState(NONE_READ);
   const [readFor, setReadFor] = useState(payer);
   if (readFor !== payer) {
@@ -97,9 +104,9 @@ export function useOpenChannels(
   const refresh = useCallback(async () => {
     const id = ++sequence.current;
     const listedWith = reading.current;
-    const list =
-      (await window.desktopChannels?.list().catch(() => null)) ?? null;
+    const { list, count } = await listDesktopChannels();
     if (id !== sequence.current) return false;
+    count();
     settled.current = id;
     const newest = reading.current;
     const same = newest.balanceAtomic === listedWith.balanceAtomic;
@@ -133,11 +140,9 @@ export function useOpenChannels(
   const { list } = read;
   const money = channelMoney(list);
   const { opening, openingAtomic } = money;
+  if (!enabled && opening) setRead({ ...read, list: null });
   const waiting = enabled && (opening || BigInt(openingAtomic ?? '0') > 0n);
-  useEffect(() => {
-    if (!waiting) return;
-    return everyWhileVisible(CHANNEL_ROWS.pollMs, poll);
-  }, [waiting, poll]);
+  useOpeningPoll(waiting, poll);
   return {
     ...money,
     refresh,

@@ -66,6 +66,7 @@
     "./paid-models": "./src/ui/paid-models.ts",
     "./paid-pick": "./src/ui/paid-pick.ts",
     "./composer-funding": "./src/ui/composer-funding.ts",
+    "./opening-money": "./src/ui/opening-money.ts",
     "./composer-funding-view": "./src/ui/ComposerFunding.tsx",
     "./use-chat-funding": "./src/ui/useChatFunding.ts",
     "./use-channels": "./src/ui/useChannels.ts",

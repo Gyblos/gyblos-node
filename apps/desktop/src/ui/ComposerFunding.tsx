@@ -1,10 +1,6 @@
 import type { BuyerFunding } from '../funding/model';
 import { committedAtomic } from '../x402-model';
-import {
-  composerFigures,
-  type ComposerLimit,
-  type KnownTotal,
-} from './composer-funding';
+import { composerFigures, type ComposerLimit } from './composer-funding';
 import type { X402View } from './useX402';
 
 const DEGREES_PER_PERCENT = 3.6;
@@ -15,7 +11,7 @@ export function ComposerFunding({
   funding,
   held,
   opening = null,
-  known = null,
+  unsure = false,
   settling = false,
   reading = false,
 }: {
@@ -24,7 +20,7 @@ export function ComposerFunding({
   funding: BuyerFunding | null;
   held: string | null;
   opening?: string | null;
-  known?: KnownTotal | null;
+  unsure?: boolean;
   settling?: boolean;
   reading?: boolean;
 }) {
@@ -43,7 +39,6 @@ export function ComposerFunding({
     lastBalanceAtomic: funding?.lastBalanceAtomic ?? null,
     heldAtomic: held,
     openingAtomic: opening,
-    known,
     cap: capped
       ? {
           spentAtomic: String(committedAtomic(summary)),
@@ -57,13 +52,13 @@ export function ComposerFunding({
       <ComposerFigure
         label="Total USDC"
         value={figures.total}
-        checking={pending || settling}
+        checking={pending || settling || unsure}
         checkingText="Checking…"
       />
       <ComposerFigure
         label="Available USDC"
         value={figures.available}
-        checking={pending}
+        checking={pending || unsure}
         checkingText="Checking balance…"
         live
       />

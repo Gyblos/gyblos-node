@@ -142,6 +142,8 @@ export const openingCases = (
     await show([sent]);
     setActive(false);
     await show([]);
+    setActive(true);
+    await sleep(SETTLE_MS);
   },
   [MONEY_CASE.REOPENED_BEFORE]: () => show([open], '1000000'),
   [MONEY_CASE.REOPENED_AFTER]: () => show([open]),

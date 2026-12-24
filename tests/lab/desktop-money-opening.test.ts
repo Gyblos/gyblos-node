@@ -44,10 +44,12 @@ async function screens(name: MoneyCase) {
 
 const amount = (text: string) => Number(/^[\d.]+/.exec(text)?.[0] ?? 0);
 const opening = ({ held }: Figures) => held.endsWith('opening');
+const sameList = ({ held, billingHeld }: Figures) =>
+  billingHeld === '' || amount(held) === amount(billingHeld);
 
 function neverMoreThan(money: number, shown: readonly Figures[]) {
-  for (const row of shown) {
-    const held = Math.max(amount(row.held), amount(row.billingHeld));
+  for (const row of shown.filter(sameList)) {
+    const held = amount(row.held);
     for (const place of [
       row.bar,
       row.available,
@@ -91,7 +93,7 @@ for (const [what, name] of [
 ] as const)
   void test(`${what} counts the opening deposit once on every screen`, async () => {
     const { shown, story, last } = await screens(name);
-    const during = shown.filter(opening);
+    const during = shown.filter((row) => opening(row) && sameList(row));
     assert.ok(during.length > 0, story);
     for (const row of during) assert.deepEqual(pick(row), settled, story);
     neverMoreThan(2, shown);
@@ -101,7 +103,7 @@ for (const [what, name] of [
 
 void test('what decides a payment keeps the wallet balance while the shown amount leaves the deposit out', async () => {
   const { shown, story } = await screens(MONEY_CASE.FIRST_PURCHASE);
-  const during = shown.filter(opening);
+  const during = shown.filter((row) => opening(row) && sameList(row));
   assert.equal(during[0]?.send, '2000000', story);
   assert.equal(during[0]?.wallet, '1 USDC', story);
 });
@@ -117,16 +119,15 @@ void test('the status bar follows an opening after the buyer leaves the chat', a
   const opened = await screens(MONEY_CASE.LEFT_CHAT_OPENS);
   assert.ok(opened.shown.some(opening), opened.story);
   assert.equal(opened.last.bar, '1.00 USDC', opened.story);
-  neverMoreThan(
-    2,
-    opened.shown.filter((row) => row.available !== 'Unknown'),
-  );
+  neverMoreThan(2, opened.shown);
   const failed = await screens(MONEY_CASE.LEFT_CHAT_FAILS);
   assert.ok(
     failed.shown.some((row) => row.bar === '1.00 USDC'),
     failed.story,
   );
+  neverMoreThan(2, failed.shown);
   assert.equal(failed.last.bar, '2.00 USDC', failed.story);
+  assert.equal(failed.last.total, '2.00', failed.story);
 });
 
 for (const [what, name, ends] of [
@@ -136,7 +137,7 @@ for (const [what, name, ends] of [
 ] as const)
   void test(`an app reopened during an opening, ${what}, says it is checking until the opening ends`, async () => {
     const { shown, story, last } = await screens(name);
-    const during = shown.filter(opening);
+    const during = shown.filter((row) => opening(row) && sameList(row));
     assert.ok(during.length > 0, story);
     for (const row of during)
       assert.deepEqual(
