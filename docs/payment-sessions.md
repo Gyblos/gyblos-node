@@ -1239,7 +1239,8 @@ different sellers, and the rest wait in the buyer instead of failing:
 - With `on_busy = "wait"` or `"reject"`, only the line works this way: at a
   seller that serves another question of this buyer, `wait` keeps its
   `queue_wait_ms` and `reject` ends at once. A question paid with the welcome
-  credit waits for its seller within the time of its answer.
+  credit waits for its seller within the time of its answer, and ends at once,
+  unsent, when other questions hold everything its key has left.
 
 The desktop app ends its own questions after 180 seconds, also in line.
 
