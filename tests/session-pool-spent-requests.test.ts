@@ -115,7 +115,7 @@ void test('a buyer that opens no channel is told that this one needs a replaceme
   );
 });
 
-void test('an API key may replace a channel that its seller closed early only for the question refused on it', async (t) => {
+void test('an API key may replace a channel that its seller closed early only if it refused a question', async (t) => {
   const { f, buyer, row, eligible } = await spentRequests(t, REQUESTS - 1);
   await f.a.seller().close();
   await buyer.reconcileNow(f.a.terms.sellerNodeId, t.signal);

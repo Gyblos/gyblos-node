@@ -397,11 +397,11 @@ buyer asks for a new quote, opens the new channel and sends it there. Otherwise
 the refusal is returned and the question is not sent again. A channel that was
 never charged is not replaced this way. A channel that ended by its number of
 requests counts as spent for an API key: under `"continue"` the key can replace
-it without a continue limit, within its own limit. A question from a key that
-the seller refused in this way can also replace the channel. If the seller had
-already closed it, and the buyer counts fewer requests than the channel takes,
-the key waits for a question from the owner as after any other close
-([ADR 0063](adr/0063-replace-a-full-channel.md)).
+it without a continue limit, within its own limit. A channel that refused a
+question in this way can also be replaced by a key until the buyer restarts. If
+the seller had already closed it, and the buyer counts fewer requests than the
+channel takes, a key without a continue limit waits for a question from the
+owner as after any other close ([ADR 0063](adr/0063-replace-a-full-channel.md)).
 
 In Desktop, **Settings → Payment channels → When a channel runs out** stores one
 of the three modes, and **Continue limit** sets the continuation total; a change

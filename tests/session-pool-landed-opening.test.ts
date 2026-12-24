@@ -256,21 +256,17 @@ async function killedWithRequest(
   const pool = await fixture.options.pool();
   await pool.begin(seller, request.requestId);
   if (written) {
-    const channel = await createBatchBuyer({
+    const child = await createBatchBuyer({
       ...fixture.a.buyerOptions,
       paths: batchPoolChannelPaths(fixture.paths, seller),
     });
-    if (written === 'claimed') await channel.openingRecovery?.claim();
-    else await channel.begin(request);
+    if (written === 'claimed') await child.openingRecovery?.claim();
+    else await child.begin(request);
     if (written === 'declined') {
-      await channel.releaseDeclined?.(
-        channel.snapshot().channelId,
-        request,
-        false,
-      );
+      await child.releaseDeclined?.(child.snapshot().channelId, request, false);
       assert.equal(await pool.resolve(seller), true);
     }
-    await channel.dispose();
+    await child.dispose();
   }
   return pool;
 }

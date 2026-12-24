@@ -7,6 +7,7 @@ import {
   DeclinedEndedChannel,
   UnsentSessionPreflightError,
 } from '@gyblos/node/batch-buyer';
+import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import {
   BATCH_METHODS,
   BatchChannelError,
@@ -112,4 +113,34 @@ void test('a question refused by an ended channel is quoted again and may open a
   );
   assert.equal(last, refusal);
   assert.equal(refused, 4);
+});
+
+void test('a question refused by an ended channel waits when the seller is busy with someone else', async () => {
+  const winner = { nodeId: 'seller' };
+  const busy = new UnsentSellerBusyError(winner.nodeId, true);
+  const outcomes = [new DeclinedEndedChannel(winner.nodeId), busy, busy];
+  const reopens: boolean[] = [];
+  let turns = 0;
+  const ask = (waits: boolean) =>
+    requotedPaidAttempt(
+      async (_winner, requoted) => {
+        reopens.push(!requoted);
+        const refused = outcomes[reopens.length - 1];
+        if (refused) throw refused;
+        return 'answered';
+      },
+      winner,
+      async () => winner,
+      undefined,
+      async (error) => {
+        assert.equal(error, busy);
+        turns++;
+        return waits;
+      },
+    );
+  assert.equal(await ask(true), 'answered');
+  assert.deepEqual(reopens, [true, true, true, true]);
+  assert.equal(turns, 2);
+  reopens.length = 0;
+  assert.equal(await failure(ask(false)), outcomes[0]);
 });

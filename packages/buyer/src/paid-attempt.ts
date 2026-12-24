@@ -87,6 +87,18 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
 ): Promise<T> {
   const renewed = async (unopened: number): Promise<T> =>
     attempt(await requote(winner).catch(fundedRequoteFailure), unopened, true);
+  const reopened = async (
+    refusal: DeclinedEndedChannel,
+    unopened: number,
+  ): Promise<T> => {
+    try {
+      return await attempt(await requote(winner), unopened, false);
+    } catch (failure) {
+      if (waitableBusy(failure) && (await waitsTurn?.(failure)))
+        return reopened(refusal, unopened);
+      throw receivedBefore(refusal, failure);
+    }
+  };
   const attempt = async (
     current: Winner,
     unopened: number,
@@ -107,11 +119,7 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
       }
       if (error instanceof DeclinedEndedChannel) {
         if (unopened === UNOPENED_QUOTE_RETRIES) throw error;
-        return requote(winner)
-          .then((next) => attempt(next, unopened + 1, false))
-          .catch((failure: unknown) => {
-            throw receivedBefore(error, failure);
-          });
+        return reopened(error, unopened + 1);
       }
       if (
         error instanceof ExpiredFundedQuoteError ||

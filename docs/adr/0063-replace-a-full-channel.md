@@ -37,9 +37,9 @@ that was stopped before anything was signed, and the buyer forgot it.
   a seller cannot make the buyer open one channel after another for nothing.
 - A channel that ended by its number of requests can be replaced by a question
   from an API key under `continue`, with or without a continue limit, as when
-  its deposit is spent. The question that its seller refused as above can do it
-  too, when the buyer counts fewer requests than the seller. The key's own limit
-  still applies.
+  its deposit is spent. A channel that refused a question as above can be
+  replaced the same way until the buyer restarts, when the buyer counts fewer
+  requests than the seller. The key's own limit still applies.
 
 ## Consequences
 
