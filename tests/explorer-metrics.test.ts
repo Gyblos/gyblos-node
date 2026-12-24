@@ -284,6 +284,7 @@ void test('the models table joins offers now with receipts, keeps both kinds of 
       ...base,
       outcomes: { completed, failed, cancelled },
       decode: null,
+      firstText: null,
     };
   };
   const stats: ModelStat[] = [

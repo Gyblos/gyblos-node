@@ -204,7 +204,7 @@ a page never restates them with its own markup.
   in the legend's place of the card, or the note of the `Section`. With every channel paid there is no note.
 - One thing has one name: Deposit, Top-up, Settled, Close requested, Closed, Paid
   out, Rent returned, Fees, Back to buyer, Paid to sellers, Received, Success,
-  First token, Tokens/s, Context, Node ID. Fees adds the Gyblos fee and the
+  First token, Buyer wait, Tokens/s, Context, Node ID. Fees adds the Gyblos fee and the
   program fee; only the split of one payout shows them apart.
 - `ChannelJourney` draws a payment channel as its transactions in order, with the
   time between them on the line: side by side from `lg` with up to four steps, one
