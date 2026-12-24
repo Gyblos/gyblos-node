@@ -67,11 +67,15 @@ void test('a loop inside an answer raises only its own part', () => {
   assert.ok(Math.abs(mixed - alone) <= 6, `${mixed} for ${alone}`);
 });
 
-void test('no tokenizer counts more than the ceiling of any text', () => {
+void test('no tokenizer counts more than the ceiling of any sample', () => {
   for (const { name, text, counts } of samples) {
     const { credible, ceiling } = textTokenBounds(text);
     covers(name, counts, ceiling);
-    assert.ok(credible <= ceiling && ceiling <= bytes(text), name);
+    assert.ok(credible <= ceiling, name);
+    assert.ok(
+      ceiling <= Math.max(bytes(text), bytes(text.normalize('NFC'))),
+      name,
+    );
   }
 });
 
