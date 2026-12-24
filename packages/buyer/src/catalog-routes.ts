@@ -7,20 +7,16 @@ import {
 import type { SellerRequest } from '@gyblos/core/seller-selection';
 import { CATALOG_STATE, type AnnouncedModel } from '@gyblos/node/catalog-model';
 import { browseAnnouncements } from '@gyblos/node/catalog-reader';
-import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
-import {
-  createDiagnostics,
-  type DiagnosticSink,
-} from '@gyblos/runtime/diagnostics';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import {
+  readFailures,
   sharedReads,
   untilAborted,
   usualReadAt,
   type CatalogReading,
 } from './catalog-reread';
 import {
-  BUYER_CATALOG_DIAGNOSTICS,
   BUYER_MODELS,
   CATALOG_ROUTES,
   FREE_BUYER_CODES,
@@ -31,7 +27,7 @@ import type { ModelRoute } from './model-routes';
 import { routeVisibility, type RouteVisible } from './route-visibility';
 import type { BuyerSelectionConfig } from './selection-config';
 
-function solanaNetwork(value: string): SolanaNetwork {
+export function solanaNetwork(value: string): SolanaNetwork {
   if (value === DEVNET) return SOLANA_NETWORKS.DEVNET;
   if (value === MAINNET) return SOLANA_NETWORKS.MAINNET;
   throw new Error('Invalid buyer network');
@@ -41,6 +37,8 @@ export interface CatalogRoutes {
   routes(): Promise<readonly ModelRoute[]>;
   empty?(): boolean;
   reread?(): Promise<void>;
+  readAt?(): number | undefined;
+  look?(names: readonly string[]): Promise<void>;
 }
 
 type ModelSelection = ModelRoute['selection'];
@@ -68,7 +66,7 @@ export function routableName(id: string): boolean {
   );
 }
 
-function catalogClaims(
+export function catalogClaims(
   models: readonly AnnouncedModel[],
 ): Map<string, ModelSelection | null> {
   const selections = new Map<string, ModelSelection | null>();
@@ -140,11 +138,12 @@ function withConfiguredRoutes(
     routes: async () =>
       mergeConfiguredRoutes(await catalog.routes(), configured),
     reread: catalog.reread,
+    readAt: catalog.readAt,
     empty: catalog.empty,
   };
 }
 
-function offeredRoutes(
+export function offeredRoutes(
   models: readonly AnnouncedModel[],
   claims: Map<string, ModelSelection | null>,
   maxTokens: number,
@@ -174,7 +173,7 @@ function offeredRoutes(
     .sort(byName);
 }
 
-function withBareAliases(
+export function withBareAliases(
   routes: readonly ModelRoute[],
   models: readonly AnnouncedModel[],
 ): ModelRoute[] {
@@ -227,17 +226,13 @@ function withRetained(
 }
 
 export function createCatalogRoutes(settings: CatalogReading): CatalogRoutes {
-  let held: { until: number; routes: readonly ModelRoute[] } | undefined;
+  let held:
+    | { until: number; readAt: number; routes: readonly ModelRoute[] }
+    | undefined;
   let remembered: readonly AnnouncedModel[] = [];
   let retryAt = 0;
   let empty = false;
-  const diagnostics = createDiagnostics({
-    component: BUYER_CATALOG_DIAGNOSTICS.component,
-    operation: BUYER_CATALOG_DIAGNOSTICS.operation,
-    phases: [BUYER_CATALOG_DIAGNOSTICS.phases.REFRESH],
-    codes: [BUYER_CATALOG_DIAGNOSTICS.codes.REFRESH_FAILED],
-    sink: settings.diagnostics,
-  });
+  const readFailed = readFailures(settings.diagnostics);
   const refresh = async (extra: boolean) => {
     const signal = AbortSignal.timeout(
       settings.readMs ?? CATALOG_ROUTES.readMs,
@@ -275,16 +270,13 @@ export function createCatalogRoutes(settings: CatalogReading): CatalogRoutes {
         new Set(claims.keys()),
         remembered,
       );
-      held = { until: usualReadAt(settings.now(), extra, held?.until), routes };
+      const readAt = settings.now();
+      held = { until: usualReadAt(readAt, extra, held?.until), readAt, routes };
       return routes;
     } catch (error) {
       empty = false;
       retryAt = settings.now() + CATALOG_ROUTES.retryMs;
-      diagnostics.start().report({
-        phase: BUYER_CATALOG_DIAGNOSTICS.phases.REFRESH,
-        code: BUYER_CATALOG_DIAGNOSTICS.codes.REFRESH_FAILED,
-        level: DIAGNOSTIC_LEVELS.WARN,
-      });
+      readFailed();
       if (held) return held.routes;
       throw error instanceof FreeBuyerError
         ? error
@@ -303,6 +295,7 @@ export function createCatalogRoutes(settings: CatalogReading): CatalogRoutes {
       return read();
     },
     reread,
+    readAt: () => held?.readAt,
     empty: () => empty,
   };
 }
