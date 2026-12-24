@@ -17,6 +17,7 @@ export interface BuyerQuoteWinner {
   nodeId: string;
   quote: SignedOfferV2;
   listedPrices?: TokenPricesV2;
+  fallbackPrices?: TokenPricesV2;
 }
 export type AnswerClock = Pick<
   ReturnType<typeof idleTimeout>,
@@ -53,6 +54,8 @@ export function limitPrices({
   const { prices } = quote.offer;
   return isFreePrices(prices) ? prices : (listedPrices ?? prices);
 }
+export const fallbackReference = (winner: BuyerQuoteWinner) =>
+  winner.fallbackPrices ?? limitPrices(winner);
 export function isFreePrices(prices: TokenPricesV2): boolean {
   return (
     prices.inputAtomicPerMtok === '0' && prices.outputAtomicPerMtok === '0'

@@ -42,6 +42,7 @@ import {
   inputFor,
   LONG,
   PRICES,
+  PROSE,
 } from './support/batch-declared-seller';
 import { batchLoopback } from './support/batch-loopback';
 import { multisellerLoopback } from './support/multiseller-session';
@@ -272,10 +273,10 @@ for (const metering of [
     ]);
   });
 
-void test('a declared count above maxRatio times the buyer estimate is still approved, and the seller is reported as overbilled', async (t) => {
+void test('a declared count above the credible count of its text is still approved, and the seller is reported as overbilled', async (t) => {
   const overbilled: string[] = [];
   const f = await blockProduct({
-    offer: declaredSeller(300, 'x'.repeat(300)),
+    offer: declaredSeller(300, PROSE),
     declared: true,
     onOverbilled: (nodeId) => overbilled.push(nodeId),
   });
@@ -288,7 +289,7 @@ void test('a declared count above maxRatio times the buyer estimate is still app
   assert.deepEqual(overbilled, ['34'.repeat(32)]);
 });
 
-void test('a declared count within maxRatio times the buyer estimate is approved without an overbilled report', async (t) => {
+void test('a declared count within the credible count of its text is approved without an overbilled report', async (t) => {
   const overbilled: string[] = [];
   const f = await blockProduct({
     offer: declaredSeller(31, 'x'.repeat(92)),
@@ -307,7 +308,7 @@ void test('a declared count within maxRatio times the buyer estimate is approved
 void test('the overbilled report is a warning for a delivered, paid answer, and holds no content', async (t) => {
   const records: DiagnosticRecord[] = [];
   const f = await blockProduct({
-    offer: declaredSeller(300, `CANARY${'x'.repeat(294)}`),
+    offer: declaredSeller(300, `CANARY${PROSE.slice(6)}`),
     declared: true,
     diagnostics: (record) => {
       records.push(record);
@@ -344,7 +345,7 @@ void test('the overbilled report is a warning for a delivered, paid answer, and 
 void test('an overbilled answer is still billed no more than the offer maxAtomic', async (t) => {
   const overbilled: string[] = [];
   const f = await blockProduct({
-    offer: declaredSeller(300, 'x'.repeat(300)),
+    offer: declaredSeller(300, PROSE),
     declared: true,
     onOverbilled: (nodeId) => overbilled.push(nodeId),
   });
@@ -360,7 +361,7 @@ void test('an overbilled answer is still billed no more than the offer maxAtomic
 void test('a diagnostic sink that throws leaves the approval, the bill and the overbilled stop unchanged', async (t) => {
   const overbilled: string[] = [];
   const f = await blockProduct({
-    offer: declaredSeller(300, 'x'.repeat(300)),
+    offer: declaredSeller(300, PROSE),
     declared: true,
     diagnostics: () => {
       throw new Error('sink unavailable');
@@ -378,7 +379,7 @@ void test('a diagnostic sink that throws leaves the approval, the bill and the o
 
 void test('an overbilled callback that throws leaves the approval and the bill unchanged', async (t) => {
   const f = await blockProduct({
-    offer: declaredSeller(300, 'x'.repeat(300)),
+    offer: declaredSeller(300, PROSE),
     declared: true,
     onOverbilled: () => {
       throw new Error('stop callback failed');
