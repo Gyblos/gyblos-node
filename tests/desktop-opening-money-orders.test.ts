@@ -26,10 +26,11 @@ type World = {
   landed: boolean;
   confirmed: boolean;
   failed: boolean;
+  other: boolean;
   order: number;
   state: typeof NO_OPENING;
   rows: readonly Row[];
-  read: { landed: boolean; refunded: boolean };
+  read: { landed: boolean; refunded: boolean; other: boolean };
   asked: (Reading & World['read']) | null;
 };
 
@@ -47,6 +48,7 @@ function begin(old: bigint, listed = true): World {
     landed: false,
     confirmed: false,
     failed: false,
+    other: false,
     order: reading.order,
     state: listed
       ? listChannels(readWallet(NO_OPENING, reading), rows, {
@@ -55,7 +57,7 @@ function begin(old: bigint, listed = true): World {
         })
       : { ...readWallet(NO_OPENING, reading), unlisted: true },
     rows: listed ? rows : [],
-    read: { landed: false, refunded: false },
+    read: { landed: false, refunded: false, other: false },
     asked: null,
   };
 }
@@ -68,7 +70,8 @@ function rowsOnDisk(world: World, deposit: bigint): readonly Row[] {
       ? BUYER_CHANNEL_STATES.RETURNING
       : BUYER_CHANNEL_STATES.OPEN,
   });
-  const own = world.closed ? [] : [old];
+  const other = world.other ? [row('other', DEPOSIT)] : [];
+  const own = world.closed ? other : [old, ...other];
   if (!world.opening || world.failed) return own;
   return [...own, world.confirmed ? row('new', DEPOSIT) : opening()];
 }
@@ -80,6 +83,7 @@ const ask = (world: World) => ({
   since: world.order + 1,
   landed: world.landed,
   refunded: refunded(world),
+  other: world.other,
 });
 
 type Step = (world: World, deposit: bigint) => Partial<World> | null;
@@ -98,6 +102,7 @@ const EVENTS: Record<string, Step> = {
   settled: (world) => (refunded(world) ? { settled: true } : null),
   closed: (world) => (refunded(world) ? { closed: true } : null),
   arrived: ({ wallet }) => ({ wallet: wallet + OUTSIDE }),
+  other: ({ wallet }) => ({ other: true, wallet: wallet - DEPOSIT }),
   sent: ({ wallet }) => ({ wallet: wallet - OUTSIDE }),
 };
 const LOOKS: Record<string, Step> = {
@@ -141,10 +146,12 @@ function look(world: World, path: string) {
   const { inWallet, refunding } = openingView(world.state);
   const { now, listedAt } = world.state;
   if (inWallet === null || listedAt >= now!.reading.since) return false;
-  const opened = world.rows.some(({ sellerNodeId }) =>
-    sellerNodeId.endsWith('new'),
-  );
-  const inReading = opened && !world.read.landed ? DEPOSIT : 0n;
+  const named = (id: string) =>
+    world.rows.some(({ sellerNodeId }) => sellerNodeId.endsWith(id));
+  if (world.read.other && !named('other')) return false;
+  const inReading =
+    (named('new') && !world.read.landed ? DEPOSIT : 0n) +
+    (named('other') && !world.read.other ? DEPOSIT : 0n);
   assert.equal(inWallet, inReading, path);
   if (!world.state.rows) return true;
   const old = world.rows.find(({ channelId }) => channelId === 'old');
@@ -185,7 +192,7 @@ void test('an amount on screen always matches the wallet reading, in every order
 });
 
 void test('an app whose first list failed never takes a deposit out twice, in every order', () => {
-  const { known, unknown } = explore(80n, 5, false);
+  const { known, unknown } = explore(80n, 6, false);
   assert.ok(known > 0 && unknown > 0, known + ' ' + unknown);
 });
 

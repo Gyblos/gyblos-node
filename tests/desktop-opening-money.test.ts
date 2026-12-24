@@ -90,6 +90,37 @@ void test('a first list that names an open channel asks for a newer balance', ()
   assert.equal(money.snapshot().owed, false);
 });
 
+void test('two channels around the first list are never taken for one another', () => {
+  const { money, read, list } = wallet();
+  list(null);
+  read(1000n);
+  list([row('first', DEPOSIT), opening()]);
+  read(900n);
+  assert.equal(money.snapshot().inWallet, null);
+  list([row('first', DEPOSIT), opening()]);
+  read(800n);
+  assert.equal(money.snapshot().inWallet, 0n);
+});
+
+void test('a deposit that left before the first balance is not taken out again', () => {
+  const { money, read, list } = wallet();
+  list([]);
+  read(900n);
+  list([opening()]);
+  assert.equal(money.snapshot().inWallet, null);
+});
+
+void test('a new change asks for the balance again after an earlier one gave up', () => {
+  const { money, read, list } = wallet();
+  read(1000n);
+  list([opening()]);
+  for (let checks = 0; checks < 30; checks++) money.checked();
+  assert.equal(money.snapshot().gaveUp, true);
+  list([row('new', DEPOSIT)]);
+  assert.equal(money.snapshot().owed, true);
+  assert.equal(money.snapshot().gaveUp, false);
+});
+
 void test('many channels that return at once never hide the balance', () => {
   const { money, read, list } = wallet();
   const returning = { state: BUYER_CHANNEL_STATES.RETURNING };
