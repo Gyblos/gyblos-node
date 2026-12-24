@@ -1,5 +1,6 @@
 // Exercises the local compatibility endpoint with a synthetic executor and no inference/payment services.
 import assert from 'node:assert/strict';
+import { channel } from 'node:diagnostics_channel';
 import { request as httpRequest } from 'node:http';
 import test from 'node:test';
 
@@ -80,6 +81,22 @@ void test('free HTTP returns a complete completion and refuses unsupported input
   }
 });
 
+const realTimeout = setTimeout;
+function countArrivals() {
+  const requests = channel('http.server.request.start');
+  let arrived = 0;
+  const arrival = () => void arrived++;
+  const settle = () => new Promise((resolve) => realTimeout(resolve, 15));
+  requests.subscribe(arrival);
+  return {
+    close: () => requests.unsubscribe(arrival),
+    async reach(count: number) {
+      while (arrived < count) await settle();
+      await settle();
+    },
+  };
+}
+
 void test('free HTTP cancellation reaches execution and admission rejects excess active requests', async () => {
   const api = await import('@gyblos/buyer/free-http');
   const { BUYER_LIMITS } = await import('@gyblos/config');
@@ -89,6 +106,10 @@ void test('free HTTP cancellation reaches execution and admission rejects excess
   let calls = 0;
   let cancellations = 0;
   const { BUYER_HTTP_DIAGNOSTICS } = await import('@gyblos/buyer/constants');
+  const { QUESTION_LINE } = await import('@gyblos/buyer/question-line');
+  const queueLength = QUESTION_LINE.maxHeldPerKey - BUYER_LIMITS.maxConcurrent;
+  const arrivals = countArrivals();
+  let left = 0;
   let notifyDisconnect = () => {};
   const disconnected = new Promise<void>((resolve) => {
     notifyDisconnect = resolve;
@@ -116,8 +137,8 @@ void test('free HTTP cancellation reaches execution and admission rejects excess
       port: 0,
       token: OPERATOR_TOKEN,
       diagnostics: (record) => {
-        if (record.code === BUYER_HTTP_DIAGNOSTICS.codes.CLOSED)
-          notifyDisconnect();
+        if (record.code !== BUYER_HTTP_DIAGNOSTICS.codes.CLOSED) return;
+        if (++left === queueLength - 1) notifyDisconnect();
       },
     },
   );
@@ -141,7 +162,10 @@ void test('free HTTP cancellation reaches execution and admission rejects excess
     for (let tick = 0; calls < controllers.length && tick < 100; tick++)
       await new Promise((resolve) => setTimeout(resolve, 5));
     assert.equal(calls, controllers.length);
-    const waiters = Array.from({ length: 2 }, () => new AbortController());
+    const waiters = Array.from(
+      { length: queueLength },
+      () => new AbortController(),
+    );
     const queued = waiters.map((controller) =>
       operatorFetch(server.url, {
         method: 'POST',
@@ -150,6 +174,7 @@ void test('free HTTP cancellation reaches execution and admission rejects excess
         signal: controller.signal,
       }).catch(() => undefined),
     );
+    await arrivals.reach(QUESTION_LINE.maxHeldPerKey);
     const refused = await operatorFetch(server.url, {
       method: 'POST',
       headers: JSON_HEADERS,
@@ -158,13 +183,14 @@ void test('free HTTP cancellation reaches execution and admission rejects excess
     assert.equal(refused.status, 429);
     assert.equal(refused.headers.get('retry-after'), '1');
     assert.equal(calls, controllers.length);
-    waiters[0]!.abort();
+    const [next, ...others] = waiters;
+    for (const waiter of others) waiter.abort();
     await disconnected;
     controllers[0]!.abort();
     for (let tick = 0; calls < controllers.length + 1 && tick < 100; tick++)
       await new Promise((resolve) => setTimeout(resolve, 5));
     assert.equal(calls, controllers.length + 1);
-    waiters[1]!.abort();
+    next!.abort();
     for (const controller of controllers) controller.abort();
     await Promise.all([...pending, ...queued]);
     for (
@@ -176,6 +202,7 @@ void test('free HTTP cancellation reaches execution and admission rejects excess
     assert.equal(cancellations, controllers.length + 1);
   } finally {
     for (const controller of controllers) controller.abort();
+    arrivals.close();
     await server.close();
   }
 });
@@ -184,7 +211,10 @@ void test('an authenticated Responses call expiring in the admission queue is a 
   const { startFreeBuyerHttp } = await import('@gyblos/buyer/free-http');
   const { FREE_BUYER, PAID_BUYER } = await import('@gyblos/buyer/constants');
   const { BUYER_API } = await import('@gyblos/protocol/buyer-api');
+  const { QUESTION_LINE } = await import('@gyblos/buyer/question-line');
   const { batchDeferred } = await import('./support/batch-deferred');
+  const arrivals = countArrivals();
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const started = batchDeferred<void>();
   const finish = batchDeferred<void>();
   let calls = 0;
@@ -209,6 +239,7 @@ void test('an authenticated Responses call expiring in the admission queue is a 
   );
   t.after(async () => {
     finish.resolve();
+    arrivals.close();
     await host.close();
   });
   const send = () =>
@@ -223,7 +254,10 @@ void test('an authenticated Responses call expiring in the admission queue is a 
     });
   const running = send();
   await started.promise;
-  const queued = await send();
+  const waiting = send();
+  await arrivals.reach(2);
+  t.mock.timers.tick(QUESTION_LINE.waitMs);
+  const queued = await waiting;
   assert.equal(queued.status, 504);
   assert.equal((await queued.json()).error[BUYER_API.NEVER_SENT_FIELD], true);
   assert.equal(queued.headers.get(FREE_BUYER.noRetryHeader), null);

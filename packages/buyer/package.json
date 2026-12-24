@@ -6,6 +6,7 @@
   "exports": {
     "./desktop-login": "./src/desktop-login.ts",
     "./busy-wait": "./src/busy-wait.ts",
+    "./question-line": "./src/question-line.ts",
     "./session-access": "./src/session-access.ts",
     "./profile-login": "./src/profile-login.ts",
     "./profile-session": "./src/profile-session.ts",

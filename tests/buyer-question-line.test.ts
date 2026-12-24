@@ -249,6 +249,8 @@ void test('a question can wait ten minutes in the line, and then it is an unsent
   assert.deepEqual([first!.seen.status, second!.seen.status], [0, 0]);
   first!.call.destroy();
   second!.call.destroy();
+  await Promise.all([first!.answer, second!.answer]);
+  await buyer.settle();
 });
 
 void test('the ten minutes count the line and the wait at a seller together', async (t) => {
