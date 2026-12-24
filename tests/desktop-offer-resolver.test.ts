@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { fundingHandlers } from '@gyblos/desktop/funding-handlers';
-import { CATALOG_STATE } from '@gyblos/node/catalog-model';
+import { CATALOG_STATE, NETWORK_CATALOG } from '@gyblos/node/catalog-model';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
@@ -252,6 +252,83 @@ void test('a renewed offer that expires again inside the refresh window is read 
     assert.equal((await paged.current(paged.offerId))?.nodeId, paged.nodeId);
   } finally {
     paged.stop.abort();
+  }
+});
+
+async function browsedOffer() {
+  const { createOfferResolver } = await import('@gyblos/node/catalog-session');
+  const chosen = await seller(90_000);
+  const first = await chosen('26000', 1);
+  const other = await (await seller(90_000))('27000', 1);
+  let listed = [first, other];
+  let clock = DISCOVERY_NOW;
+  const stop = new AbortController();
+  const session = () =>
+    devnetCatalogSession(
+      async (url) =>
+        new URL(url).pathname.endsWith('/models')
+          ? jsonResponse(200, {
+              models: [{ id: MODEL, sellers: listed.length }],
+              generatedAt: clock,
+            })
+          : jsonResponse(200, sellersBody(listed)),
+      () => clock,
+      stop.signal,
+    );
+  const browse = session();
+  const models = (await browse.browse()).models;
+  const offer = models.find((model) => model.inputAtomicPerMtok === '26000');
+  assert.ok(offer?.offerId);
+  return {
+    browse,
+    offerId: offer.offerId,
+    expiresAt: offer.expiresAt,
+    nodeId: first.catalog.record.nodeId,
+    resolve: createOfferResolver(browse, session()),
+    stop,
+    async refresh(price?: string) {
+      clock += NETWORK_CATALOG.REFRESH_MS;
+      listed = price === undefined ? [other] : [await chosen(price, 3), other];
+      return browse.browse();
+    },
+    at: (value: number) => {
+      clock = value;
+    },
+  };
+}
+
+void test('a chosen seller missing from one list read stays chosen and listed for recovery until its signed expiry', async () => {
+  const browsed = await browsedOffer();
+  try {
+    const shown = await browsed.refresh();
+    assert.equal(shown.models.length, 1);
+    assert.equal(
+      (await browsed.resolve(browsed.offerId))?.nodeId,
+      browsed.nodeId,
+    );
+    assert.ok((await browsed.browse.sellers())?.has(browsed.nodeId));
+    await browsed.refresh();
+    assert.ok(await browsed.resolve(browsed.offerId));
+    browsed.at(browsed.expiresAt);
+    assert.equal(await browsed.resolve(browsed.offerId), undefined);
+    assert.notEqual(
+      (await browsed.browse.sellers())?.has(browsed.nodeId),
+      true,
+    );
+  } finally {
+    browsed.stop.abort();
+  }
+});
+
+void test('a chosen seller listed again at another price is not kept at the old one', async () => {
+  const browsed = await browsedOffer();
+  try {
+    await browsed.refresh();
+    await browsed.refresh('30000');
+    assert.equal(await browsed.resolve(browsed.offerId), undefined);
+    assert.ok((await browsed.browse.sellers())?.has(browsed.nodeId));
+  } finally {
+    browsed.stop.abort();
   }
 });
 
