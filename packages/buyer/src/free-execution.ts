@@ -41,6 +41,7 @@ import {
   failBuyerTelemetry,
 } from './free-telemetry';
 import * as turns from './free-turn';
+import { answerClock, heldQuestion } from './held-question';
 import { estimatedInputTokens, fittedAnswer } from './input-size';
 import type { ListingRenewal } from './listing-renewal';
 import { questionSent, told, type RoutedModel } from './model-routes';
@@ -112,9 +113,10 @@ export interface FreeBuyerDependencies {
       model?: RoutedModel;
       conversation?: string;
       renewal?: ListingRenewal;
+      hold?: (() => () => void) | undefined;
     },
   ): Promise<FreeWinner>;
-  renewal?: () => ListingRenewal;
+  renewal?: (model?: RoutedModel) => ListingRenewal;
   // The context every eligible seller of a routed model accepts, from verified catalogs; undefined when
   // none is known. Never quotes or sends a prompt.
   contextTokens?: RouteContext;
@@ -134,11 +136,9 @@ export async function executeBuyerFree(
   model?: RoutedModel,
 ) {
   const release = dependencies.enter?.();
+  const clock = answerClock(FREE_BUYER.requestMs, external);
   try {
-    const signal = AbortSignal.any([
-      AbortSignal.timeout(FREE_BUYER.requestMs),
-      ...(external ? [external] : []),
-    ]);
+    const { signal } = clock;
     const excluded = new Set<string>();
     // The failure of a seller that already had the prompt: when no other seller can take it, or time
     // runs out, the client sees that failure, not a later selection's.
@@ -146,7 +146,8 @@ export async function executeBuyerFree(
     let unfit = false;
     let fitted = false;
     const lost = turns.lostPlaces();
-    const renewal = dependencies.renewal?.();
+    const renewal = dependencies.renewal?.(model);
+    const hold = heldQuestion(model?.dispatch, renewal?.wait, clock);
     while (!signal.aborted) {
       const winner = await dependencies
         .select(lost.excluding(excluded), signal, {
@@ -155,6 +156,7 @@ export async function executeBuyerFree(
           ...(model ? { model } : {}),
           conversation: dependencies.conversationKey?.(input, model),
           ...(renewal ? { renewal } : {}),
+          hold,
         })
         .catch(async (error) => {
           if (!resent && (await renewal?.turn(error, signal, told(model)))) {
@@ -191,10 +193,8 @@ export async function executeBuyerFree(
           continue;
         }
         fitted = true;
-        if (result instanceof turns.TakenPlace) {
-          lost.add(result, renewal?.wait);
-        } else if (result instanceof turns.Unreached) {
-          lost.miss(winner.nodeId, renewal?.wait);
+        if (turns.notTaken(result)) {
+          lost.lose(result, winner.nodeId, renewal?.wait);
         } else if (result instanceof Resent) {
           resent = result.error;
           lost.resent();
@@ -205,6 +205,7 @@ export async function executeBuyerFree(
     }
     throw resent ?? lost.answer() ?? noSeller();
   } finally {
+    clock.close();
     release?.();
   }
 }

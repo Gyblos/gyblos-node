@@ -221,6 +221,41 @@ void test('an answer that no longer fits is priced again before anything else', 
     assert.deepEqual(await ask(error, 9), { ran: [LONGEST], outcome: error });
 });
 
+void test('a seller that never quotes a shorter answer is asked at most twice more', async () => {
+  const quote = await offerOf();
+  const nodeId = 'seller';
+  for (const error of [
+    new UnsentChannelLimitError(nodeId),
+    new BuyerApiKeyError(BUYER_KEY_CODES.LIMIT),
+    new InsufficientWalletBalanceError({
+      required_atomic: '50000',
+      balance_atomic: '0',
+      network: quote.offer.network,
+      mint: quote.offer.mint,
+      deposit_address: quote.offer.buyer,
+    }),
+  ]) {
+    const asked: number[] = [];
+    let runs = 0;
+    await assert.rejects(
+      withinFunds(
+        () => {
+          runs += 1;
+          assert.ok(runs < 9, 'the same offer runs again and again');
+          return Promise.reject(error);
+        },
+        (maxTokens) => (winner: { nodeId: string; quote: SignedOfferV2 }) => {
+          asked.push(maxTokens);
+          return Promise.resolve(winner);
+        },
+      )({ nodeId, quote }, false),
+      error,
+    );
+    assert.equal(asked.at(-1), STANDARD);
+    assert.ok(asked.length <= 2 && runs === asked.length, String(asked));
+  }
+});
+
 void test('a second quote for the same answer asks for the length of the first', async () => {
   const asked: unknown[] = [];
   const select = askingFor(
