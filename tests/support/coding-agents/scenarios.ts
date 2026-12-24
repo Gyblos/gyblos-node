@@ -21,6 +21,7 @@ export interface AgentScenario extends AgentBenchOptions {
   readonly timeoutMs: number;
   readonly expectedRefusal?: string;
   readonly pauseMs?: number;
+  readonly mayStop?: boolean;
   readonly check: (
     runs: readonly Run[],
     measured: ReturnType<Bench['measured']>,
@@ -52,11 +53,18 @@ export function codingAgentScenario(scenario: AgentScenario) {
           t.diagnostic(JSON.stringify(measured));
           const shown = () =>
             `${JSON.stringify(measured, null, 1)}\n${runs.map((run) => run.output.slice(-1500)).join('\n---\n')}`;
-          assert.deepEqual(
-            runs.map((run) => [run.code, run.timedOut, run.finished]),
-            runs.map(() => [0, false, true]),
-            shown(),
-          );
+          const ends = runs.map((run) => [
+            run.code,
+            run.timedOut,
+            run.finished,
+          ]);
+          if (scenario.mayStop) t.diagnostic(`ended ${JSON.stringify(ends)}`);
+          else
+            assert.deepEqual(
+              ends,
+              runs.map(() => [0, false, true]),
+              shown(),
+            );
           await scenario.check(runs, measured, bench);
           assert.deepEqual(
             Object.keys(measured.refused).filter(

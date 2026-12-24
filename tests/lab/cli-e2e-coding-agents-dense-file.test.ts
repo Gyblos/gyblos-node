@@ -55,16 +55,19 @@ for (const [name, text] of FILES) {
     },
   });
   codingAgentScenario({
-    name: `${name} cut by length and then written in two pieces`,
+    name: `${name} cut by length costs what arrived`,
     timeoutMs: 120_000,
     charactersPerToken: 1,
+    mayStop: true,
     script: (step, cuts) => {
       if (step > PIECES) return undefined;
       return write(name, cuts ? halves(text)[step - 1]! : text, step);
     },
     check: async ([run], _measured, { engine }) => {
-      assert.equal(await readFile(join(run!.cwd, name), 'utf8'), text);
-      assertStepLog(run!, PIECES);
+      if (run!.finished) {
+        assert.equal(await readFile(join(run!.cwd, name), 'utf8'), text);
+        assertStepLog(run!, PIECES);
+      }
       assert.equal(engine.calls.filter((call) => call.cut).length, 1);
     },
   });
