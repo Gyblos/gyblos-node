@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-16
 - Owners: Gyblos maintainers
-- Amended by: [ADR 0059](0059-long-paid-conversations.md), for how the input is
+- Amended by: [ADR 0062](0062-long-paid-conversations.md), for how the input is
   estimated when the provider reports the usage
 
 ## Context

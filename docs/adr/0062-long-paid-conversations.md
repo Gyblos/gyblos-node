@@ -1,4 +1,4 @@
-# ADR 0059: Paid conversations of up to 1 MiB
+# ADR 0062: Paid conversations of up to 1 MiB
 
 - Status: Proposed
 - Date: 2026-12-24
@@ -35,17 +35,19 @@ request so that sellers of earlier releases keep working.
 - **Announced context.** The endpoint announces the smaller of the model's
   context and what a request can carry at five bytes per token: 209,715 tokens
   when only paid sellers offer the model, 52,428 when a free seller does too.
-- **Amount set aside.** When the provider reports the usage, the input is
-  estimated from its text instead of counting every byte as a token. The text is
-  split into pieces that the public tokenizers of Qwen, DeepSeek, GLM, gpt-oss,
-  Mistral and Llama share, plus digits, symbols and line breaks. The estimate is
-  never below one token for every four bytes nor above one for every byte and 64
-  for every message. The amount set aside is still the most the question can be
-  charged.
-- **Same estimate on both sides.** The seller makes the same estimate from the
-  text it received, and refuses the question before calling its engine when the
-  signed maximum does not cover it. The buyer signs for that estimate, so it
-  does not meet the refusal.
+- **Amount set aside.** When the provider reports the usage, the buyer sets
+  aside the `ceiling` of the text
+  ([ADR 0061](0061-count-tokens-by-kind-of-text.md)) instead of one token for
+  every byte. It is never below one token for every four bytes, nor above one
+  for every byte and 64 for every message. The amount set aside is still the
+  most the question can be charged.
+- **Same count on both sides.** The seller counts the text it received and
+  refuses the question before calling its engine when the signed maximum does
+  not cover it. Above 256 KiB it asks for the same `ceiling`. Up to 256 KiB it
+  asks for one token for every four bytes or half of `credible`, whichever is
+  higher, so a person with a low limit for each answer can keep asking about
+  code and prose. A buyer of this version makes the same check before opening a
+  channel.
 
 ## Alternatives
 
@@ -59,10 +61,15 @@ request so that sellers of earlier releases keep working.
 ## Consequences
 
 - With prices of 0.29 and 1.45 USDC per million tokens and answers of 600
-  tokens, a deposit of 1 USDC covers about 48 steps of 256 KiB, 24 of 512 KiB
-  and 11 of 1 MiB when the conversation is source code, and 61, 31 and 15 when
-  it is English text. With one token for every byte it would cover 46, 22 and 9,
-  and 57, 27 and 12. Every step pays for the whole conversation again.
+  tokens, a deposit of 1 USDC covers about 45 steps of 256 KiB, 22 of 512 KiB
+  and 10 of 1 MiB when the conversation is source code, and 57, 29 and 14 when
+  it is English text. With one token for every byte it would cover 44, 21 and 9,
+  and 55, 26 and 11. Every step pays for the whole conversation again.
+- A table of numbers holds about one token per byte. A question of up to 256 KiB
+  with a low limit can be answered for half of what its input costs.
+- The count is a rule between versions. Raising it makes updated sellers refuse
+  questions of earlier buyers, so it needs a compatibility step; the tests keep
+  its values fixed.
 - Eight requests of 1 MiB at once add about 270 MiB of memory at the peak.
 - A question that went to a free seller first moves to a paid one only when
   `allow_higher_price_fallback` allows it, as before.

@@ -54,6 +54,17 @@ function guardFor(
   );
 }
 
+async function prepareChosen(
+  manager: ReturnType<typeof makeManager>,
+  options: BuyerStartupOptions,
+  model: Parameters<Awaited<ReturnType<BuyerExecutionFactory>>['execute']>[3],
+  signal: AbortSignal,
+) {
+  if (!model?.sellerChoice) return;
+  await manager.prepareChoice(signal);
+  recordChosenListing(options.recordListing, model.sellerChoice);
+}
+
 function sessionExecutor(
   context: Context,
   options: BuyerStartupOptions,
@@ -72,16 +83,13 @@ function sessionExecutor(
     const only = model?.welcomeOnly;
     const { credit, request } = await welcomeBudget(base, access, only);
     if (credit) return welcome(input, signal, onDelta, model, permission);
-    if (model?.sellerChoice && !permission && request.maxAtomic !== '0') {
-      await manager.prepareChoice(signal);
-      recordChosenListing(options.recordListing, model.sellerChoice);
-    }
-    const retries = delegatedFreeResends(
-      Boolean(permission && context.dependencies.resendAfterSend),
-    );
+    if (!permission && request.maxAtomic !== '0')
+      await prepareChosen(manager, options, model, signal);
+    const resends = Boolean(permission && context.dependencies.resendAfterSend);
+    const retries = delegatedFreeResends(resends);
     const listingGuard = guardFor(options, config, request, model);
     const waiting = turnWaiting(config, options, model?.dispatch, manager);
-    const { renewal } = waiting;
+    const { renewal, sellerBusy } = waiting;
     const sessionPort = sessionSelection(
       context,
       answers.watching(options),
@@ -126,8 +134,7 @@ function sessionExecutor(
       listingGuard,
       renewal,
     });
-    const relist = long.relisting(renewal.turn);
-    Object.assign(ports, { sellerBusy: waiting.sellerBusy, relist });
+    Object.assign(ports, { sellerBusy, relist: long.relisting(renewal.turn) });
     const routed = await router
       .execute(ports, signal, chosenScope(request, prices, model?.sellerChoice))
       .catch(
