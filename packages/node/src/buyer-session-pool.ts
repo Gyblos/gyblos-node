@@ -10,7 +10,7 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import {
   channelTurnAuthority,
-  meterForModel,
+  meterForQuote,
   prepareOpening,
   unsentQuestion,
   verifyUnsentPoolQuote,
@@ -70,7 +70,7 @@ async function execute<Remote extends BatchDestination>(
     recountSessionInput(
       quote,
       input,
-      meterForModel(state.options, quote.offer.selection.modelId),
+      meterForQuote(state.options, quote),
     ).input,
   );
   await state.options.verify(quote, signal);

@@ -73,7 +73,7 @@ function sessionExecutor(
     if (credit) return welcome(input, signal, onDelta, model, permission);
     const choice = model?.sellerChoice;
     if (choice && !permission && request.maxAtomic !== '0') {
-      await manager.prepareChoice(choice.expiresAt, signal, choice.modelId);
+      await manager.prepareChoice(signal, choice.modelId);
       recordChosenListing(options.recordListing, choice);
     }
     const retries = delegatedFreeResends(

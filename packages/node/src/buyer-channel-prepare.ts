@@ -58,12 +58,26 @@ export function meterForModel(options: ModelMeters, modelId: string) {
   return meter;
 }
 
+const declaredMeter = () => batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
+const DECLARED_CHAT_METER: ChatTokenizer = {
+  input: declaredMeter,
+  chat: declaredMeter,
+  output: declaredMeter,
+  count: declaredMeter,
+};
+
+export function meterForQuote(options: ModelMeters, quote: SignedOfferV2) {
+  return quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED
+    ? DECLARED_CHAT_METER
+    : meterForModel(options, quote.offer.selection.modelId);
+}
+
 export function quoteUsesWholeResponse(
   options: ModelMeters,
   quote: SignedOfferV2,
 ) {
   if (quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED) return true;
-  const meter = meterForModel(options, quote.offer.selection.modelId);
+  const meter = meterForQuote(options, quote);
   return typeof meter.stablePrefix !== 'function';
 }
 
@@ -318,7 +332,7 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
   signal: AbortSignal,
   extended = false,
 ) {
-  const meter = meterForModel(options, quote.offer.selection.modelId);
+  const meter = meterForQuote(options, quote);
   const blocks =
     options.openingSupportsBlocks === true &&
     typeof meter.stablePrefix === 'function' &&

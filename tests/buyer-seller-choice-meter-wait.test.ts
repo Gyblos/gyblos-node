@@ -60,7 +60,9 @@ void test('a listing that expires during tokenizer preparation is requoted inste
   const home = await mkdtemp(join(tmpdir(), 'gyb-choice-meter-wait-'));
   process.env.GYBLOS_HOME = home;
   await mkdir(join(home, 'buyer'), { recursive: true, mode: 0o700 });
+  let closeRuntime: (() => Promise<void>) | undefined;
   t.after(async () => {
+    await closeRuntime?.();
     if (previous === undefined) delete process.env.GYBLOS_HOME;
     else process.env.GYBLOS_HOME = previous;
     await rm(home, { recursive: true, force: true });
@@ -143,7 +145,7 @@ void test('a listing that expires during tokenizer preparation is requoted inste
     endpoint: { id: () => ({ toString: () => quote.offer.buyerNodeId }) },
     relayOnly: false,
   } as unknown as Parameters<BuyerExecutionFactory>[0]);
-  t.after(() => runtime.close());
+  closeRuntime = () => runtime.close();
   const selection = source.request.params.selection;
   const sellerChoice: BuyerSellerChoice = {
     ...selection,

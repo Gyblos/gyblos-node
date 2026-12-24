@@ -46,7 +46,7 @@ import {
   sessionReceiptPayment,
 } from './batch-receipts';
 import {
-  meterForModel,
+  meterForQuote,
   RefusedChannelPreparation,
   rejectRefusedQuestion,
   rejectUnreached,
@@ -228,7 +228,7 @@ function recountBuyerInput<Remote extends BatchDestination>(
     offer: parseOfferV2(value.offer),
     signature: parseOfferSignatureV2(value.signature),
   };
-  const meter = meterForModel(channel.options, quote.offer.selection.modelId);
+  const meter = meterForQuote(channel.options, quote);
   const { input } = recountSessionInput(quote, data, meter);
   return { quote, meter, input };
 }

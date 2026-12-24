@@ -302,12 +302,14 @@ function sessionPreparation(
 ) {
   const modelId = () => prepared.config.request.selection.modelId;
   return {
-    preparePaidChat: () =>
-      pinnedTokenizer(modelId())
-        ? loadMeter().then(() => undefined)
-        : Promise.resolve(),
-    prepareChoice: (expiresAt: number, signal: AbortSignal, model?: string) =>
-      prepareChosenMeter(expiresAt, loadMeter, signal, model ?? modelId()),
+    preparePaidChat: (model?: string) => {
+      const selected = model ?? modelId();
+      return pinnedTokenizer(selected)
+        ? loadMeter(selected).then(() => undefined)
+        : Promise.resolve();
+    },
+    prepareChoice: (signal: AbortSignal, model?: string) =>
+      prepareChosenMeter(loadMeter, signal, model ?? modelId()),
   };
 }
 export function makeManager(

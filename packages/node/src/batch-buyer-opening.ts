@@ -12,7 +12,7 @@ import {
 } from './batch-buyer-execution';
 import type { BuyerBatchContext } from './batch-buyer-types';
 import { openSessionBuyer } from './batch-opening-sign';
-import { meterForModel } from './buyer-channel-prepare';
+import { meterForQuote } from './buyer-channel-prepare';
 import {
   recoverBuyerOpening,
   rejectUnopenedQuote,
@@ -24,7 +24,7 @@ export async function runBuyerOpening<Remote extends BatchDestination>(
   signal: AbortSignal,
 ) {
   const { options, terms, blockMode } = context;
-  const meter = meterForModel(options, quote.offer.selection.modelId);
+  const meter = meterForQuote(options, quote);
   if (blockMode && typeof meter.stablePrefix !== 'function')
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
   const verify = (current: AbortSignal) =>

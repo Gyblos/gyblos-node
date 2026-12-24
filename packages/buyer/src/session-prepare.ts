@@ -160,7 +160,7 @@ async function prepareQuotedChannel(
 export async function prepareWinner(
   manager: Pick<
     ReturnType<typeof makeManager>,
-    'checkChannel' | 'prepare' | 'prepareChoice' | 'preparePaidChat'
+    'checkChannel' | 'prepare' | 'preparePaidChat'
   >,
   state: SessionState,
   winner: Parameters<SessionState['selections']['set']>[1],
@@ -181,19 +181,16 @@ export async function prepareWinner(
     paid &&
     winner.quote.offer.meteringMode === CONTROL_METERING_MODES.RECOUNTED
   )
-    await bounded(manager.preparePaidChat(), signal);
+    await bounded(
+      manager.preparePaidChat(winner.quote.offer.selection.modelId),
+      signal,
+    );
   await manager.checkChannel(winner.quote, signal, undefined, false, false);
   if (checkSession && !(await checkSession()))
     throw new FreeBuyerError(FREE_BUYER_CODES.CANCELLED);
   if (paid && guard) await recheckListing(guard, winner);
   signal.throwIfAborted();
   stopped();
-  if (paid)
-    await manager.prepareChoice(
-      winner.quote.offer.expiresAt,
-      signal,
-      winner.quote.offer.selection.modelId,
-    );
   const id = winner.quote.offer.requestId;
   if (state.selections.has(id)) return sessionFail(SESSION_CODES.BINDING);
   state.selections.set(id, winner);

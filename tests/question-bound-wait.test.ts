@@ -60,7 +60,6 @@ void test('a recountable model loads its own metering profile', async () => {
 void test('a seller choice for an unpinned model does not load a tokenizer', async () => {
   let loads = 0;
   const meter = await prepareChosenMeter(
-    Date.now() + 1000,
     async () => {
       loads += 1;
       return METER;

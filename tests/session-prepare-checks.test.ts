@@ -62,10 +62,12 @@ const PAID_ROLE = { mint: MAINNET_USDC } as unknown as Terms['role'];
 async function preparing(
   t: { after(run: () => Promise<void>): void },
   check: () => Promise<unknown> = async () => false,
-  patchOrLoadMeter: Partial<InferenceOfferV2> | (() => Promise<undefined>) = {},
+  patchOrLoadMeter:
+    | Partial<InferenceOfferV2>
+    | ((model?: string) => Promise<undefined>) = {},
 ) {
   const patch = typeof patchOrLoadMeter === 'function' ? {} : patchOrLoadMeter;
-  const loadMeter: () => Promise<undefined> =
+  const loadMeter: (model?: string) => Promise<undefined> =
     typeof patchOrLoadMeter === 'function'
       ? patchOrLoadMeter
       : async () => undefined;
@@ -80,14 +82,13 @@ async function preparing(
   const models: Array<string | undefined> = [];
   const state: SessionState = { selections: new Map(), sending: new Map() };
   const manager: Parameters<typeof prepareWinner>[0] = {
-    preparePaidChat: loadMeter,
+    preparePaidChat: async (model) => {
+      models.push(model);
+      return loadMeter(model);
+    },
     checkChannel: async () => {
       calls.push('check');
       return check();
-    },
-    prepareChoice: async (_expiresAt, _signal, model) => {
-      calls.push('meter');
-      models.push(model);
     },
     prepare: async () => {
       calls.push('prepare');
@@ -116,7 +117,7 @@ async function preparing(
 void test('a preparation passes the same channel check as a question before it deposits', async (t) => {
   const { quote, calls, models, run } = await preparing(t);
   assert.equal(await run(), true);
-  assert.deepEqual(calls, ['check', 'meter', 'prepare']);
+  assert.deepEqual(calls, ['check', 'prepare']);
   assert.deepEqual(models, [quote.offer.selection.modelId]);
 });
 

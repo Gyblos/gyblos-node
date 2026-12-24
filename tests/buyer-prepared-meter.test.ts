@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
 import { join } from 'node:path';
 import test from 'node:test';
+
+import { EndpointId } from '@number0/iroh';
 
 import {
   makeManager,
@@ -10,8 +13,21 @@ import { MODEL_IDS, P2P_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constan
 
 import { multisellerLoopback } from './support/multiseller-session';
 
+const nodeId = () => {
+  const key = generateKeyPairSync('ed25519').publicKey.export({
+    format: 'jwk',
+  });
+  assert.ok(key.x);
+  return EndpointId.fromBytes([
+    ...Buffer.from(key.x, 'base64url'),
+  ]).toString();
+};
+
 void test('a token counter loaded before the first question is the one its channel opens with', async (t) => {
-  const f = await multisellerLoopback();
+  const f = await multisellerLoopback(undefined, undefined, undefined, {
+    buyerNodeId: nodeId(),
+    sellers: [nodeId(), nodeId()],
+  });
   t.after(f.close);
   const previous = process.env.GYBLOS_HOME;
   process.env.GYBLOS_HOME = join(f.a.root, 'multi');
@@ -62,6 +78,7 @@ void test('a token counter loaded before the first question is the one its chann
     diagnostics: () => {},
   } as unknown as Parameters<typeof makeManager>[0];
   const loads: string[] = [];
+  t.mock.method(Date, 'now', () => f.a.now());
   const manager = makeManager(
     context,
     {
@@ -78,7 +95,6 @@ void test('a token counter loaded before the first question is the one its chann
     state,
   );
   t.after(() => manager.close());
-  t.mock.method(Date, 'now', () => f.a.now());
   await manager.preparePaidChat(quoteModel);
   state.selections.set(quote.offer.requestId, {
     nodeId: quote.offer.nodeId,

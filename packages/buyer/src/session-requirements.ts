@@ -9,7 +9,6 @@ import type { OpeningProgress } from '@gyblos/node/batch-buyer';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerPayer } from '@gyblos/node/buyer-payer';
 import type { QuestionBound } from '@gyblos/node/buyer-routing';
-import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import {
   buyerExpiredWithdraw,
   buyerSessionPoolChain,
@@ -192,11 +191,6 @@ function supportsChat(meter: RecountTokenizer): meter is ChatTokenizer {
   return 'chat' in meter && typeof meter.chat === 'function';
 }
 
-function missingMeter(): ChatTokenizer {
-  const missing = () => sessionFail();
-  return { input: missing, chat: missing, count: missing };
-}
-
 type MeterLoader = (modelId: string) => Promise<ChatTokenizer>;
 
 function meterKey(modelId: string) {
@@ -251,26 +245,23 @@ export function sessionMeter(
   )
     void get().catch(() => {});
   return Object.assign(get, {
-    meterFor: (modelId: string) =>
-      resolved.get(meterKey(modelId)) ?? missingMeter(),
+    meterFor: (modelId: string) => {
+      const meter = resolved.get(meterKey(modelId));
+      if (!meter) batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
+      return meter;
+    },
   });
 }
 
 // A seller chosen in the desktop is known to be paid. Load before asking it for a short-lived quote.
 export async function prepareChosenMeter(
-  expiresAt: number,
   load: MeterLoader,
   signal: AbortSignal,
   modelId: string = MODEL_IDS.QWEN3_0_6B,
 ) {
   signal.throwIfAborted();
-  if (expiresAt <= Date.now())
-    throw new UnsentSellerChoiceError(SESSION_CODES.BINDING);
   if (!usesPinnedTokenizer(modelId)) return undefined;
-  const meter = await unsentSessionPreflight(load(modelId), signal);
-  if (expiresAt <= Date.now())
-    throw new UnsentSellerChoiceError(SESSION_CODES.BINDING);
-  return meter;
+  return unsentSessionPreflight(load(modelId), signal);
 }
 
 // A declared quote is checked by bytes, so its preflight never needs the meter; one that reaches it anyway
