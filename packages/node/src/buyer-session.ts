@@ -70,7 +70,12 @@ export {
   UnsentLongRequestError,
   UnsentPausedSellerError,
 } from './buyer-channel-prepare';
-export interface BuyerSessionOptions<Remote extends BatchDestination> {
+export interface BuyerSessionOptions<
+  Remote extends BatchDestination,
+> extends Pick<
+  BuyerBatchSessionOptions<Remote>,
+  'onDeclined' | 'onEnded' | 'onOpeningProgress' | 'onOverbilled'
+> {
   // Known capability of the financial adapter. Unspecified adapters negotiate after construction.
   financialPermission?: BuyerBatchSessionOptions<Remote>['financialPermission'];
   authorizeRequest?: (
@@ -81,10 +86,6 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   credentialId?: BuyerBatchSessionOptions<Remote>['credentialId'];
   unsentRelease?: BuyerBatchSessionOptions<Remote>['unsentRelease'];
   stopping?: BuyerBatchSessionOptions<Remote>['stopping'];
-  onDeclined?: BuyerBatchSessionOptions<Remote>['onDeclined'];
-  onOverbilled?: BuyerBatchSessionOptions<Remote>['onOverbilled'];
-  onEnded?: BuyerBatchSessionOptions<Remote>['onEnded'];
-  onOpeningProgress?: BuyerBatchSessionOptions<Remote>['onOpeningProgress'];
   beforeInference?: BuyerBatchSessionOptions<Remote>['beforeInference'];
   checkReusableChannel?: BuyerSessionOptions<Remote>['verify'];
   channelCurrent?(quote: SignedOfferV2, signal: AbortSignal): Promise<boolean>;
