@@ -16,6 +16,17 @@ const under = (paths: readonly string[]) =>
     .map((path) => `(subpath ${quoted(realpathSync(path))})`)
     .join(' ');
 
+const PRIVATE = [
+  homedir(),
+  '/Users',
+  '/tmp',
+  '/private/var/tmp',
+  '/var/folders',
+  '/Volumes',
+  '/usr/local',
+  '/opt',
+];
+
 export const realSandbox = (folder: string, ports: readonly number[]) =>
   [
     '(version 1)',
@@ -26,10 +37,16 @@ export const realSandbox = (folder: string, ports: readonly number[]) =>
     ),
     '(deny file-write*)',
     `(allow file-write* ${under([folder])} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/dtracehelper"))`,
-    `(deny file-read-data ${under([homedir(), '/tmp', '/var/folders', '/Volumes'])})`,
+    `(deny file-read-data ${under(PRIVATE)})`,
     `(allow file-read-data ${under([folder, TOOLS, dirname(dirname(process.execPath))])})`,
     '(deny signal)',
     '(allow signal (target same-sandbox))',
+    '(deny mach-priv-task-port)',
+    '(deny mach-task-read)',
+    '(deny mach-task-inspect)',
+    '(deny process-info* (target others))',
+    '(deny file-read-data (regex #"^/dev/ttys[0-9]+$"))',
+    '(deny job-creation)',
     '(deny appleevent-send)',
     '(deny lsopen)',
     '(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc") (global-name "com.apple.pasteboard.1") (global-name "com.apple.coreservices.launchservicesd"))',

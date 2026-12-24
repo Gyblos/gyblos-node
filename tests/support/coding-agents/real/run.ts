@@ -1,7 +1,8 @@
 import { AssertionError } from 'node:assert/strict';
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { keepRigCurrent } from '../../concurrency-load/rig-clock';
 import { agentBench } from '../bench';
 import type { CodingAgent } from '../tools';
 import {
@@ -14,6 +15,7 @@ import type { MoneyLedger } from './ledger';
 import { realProvider } from './provider';
 import { realSandbox } from './sandbox';
 import { checkRealTask, realPrompt, writeRealTask } from './task';
+import { realBlocking } from './verdict';
 
 const TASK = '1';
 
@@ -30,6 +32,7 @@ export interface RealResult {
   readonly inputTokens: number;
   readonly outputTokens: number;
   readonly cutAnswers: number;
+  readonly firstAnswerMs: number;
   readonly longestAddedMs: number;
   readonly longestPauseMs: number;
   readonly refused: Readonly<Record<string, number>>;
@@ -68,6 +71,7 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
     await provider.close();
     throw error;
   });
+  const rig = keepRigCurrent(bench.host);
   try {
     const began = performance.now();
     const run = await bench.run(
@@ -77,12 +81,7 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
     );
     const totalMs = performance.now() - began;
     const measured = bench.measured(`${model.id} round ${round}`, totalMs);
-    const checked = await checkRealTask(
-      run.cwd,
-      bench.folder,
-      bench.gateway,
-      realSandbox(bench.folder, [bench.gateway.port]),
-    ).catch(() => ({ correct: false, testsUnchanged: false, tests: '' }));
+    const checked = await checkRealTask(run.cwd);
     const charge = await bench.money().then(
       () => undefined,
       (error: unknown) =>
@@ -94,15 +93,16 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
     const failed = provider.calls.filter((call) => call.failed);
     const blocking = [
       ...(charge === undefined ? [] : [`The charge is not exact: ${charge}`]),
-      ...(Object.keys(measured.refused).length &&
-      !failed.length &&
-      stopped === null
-        ? [`Gyblos refused: ${JSON.stringify(measured.refused)}`]
-        : []),
-      ...(measured.addedPerStepMs.max >= REAL_RUN.pauseMs
-        ? [`Gyblos added ${measured.addedPerStepMs.max} ms to one step`]
-        : []),
+      ...realBlocking({
+        gateway: bench.gateway,
+        calls: provider.calls,
+        measured,
+        stopped,
+      }),
     ];
+    const unmeasured = provider.calls.filter(
+      ({ paid }) => paid.most[0] > 0 && paid.least[0] === 0,
+    );
     const ended = run.code === 0 && !run.timedOut;
     const notes = [
       ...(stopped === REAL_STOPS.CALLS
@@ -118,6 +118,11 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
       ...(failed.length
         ? [
             `The model's provider failed ${failed.length} times; refused: ${JSON.stringify(measured.refused)}`,
+          ]
+        : []),
+      ...(unmeasured.length
+        ? [
+            `${unmeasured.length} cut answers came without a count, so their charge is only checked against its maximum`,
           ]
         : []),
       ...(checked.testsUnchanged ? [] : ['The visible tests were changed']),
@@ -143,6 +148,7 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
       inputTokens: sum('input'),
       outputTokens: sum('output'),
       cutAnswers: provider.calls.filter((call) => call.cut).length,
+      firstAnswerMs: measured.firstAnswerMs,
       longestAddedMs: measured.addedPerStepMs.max,
       longestPauseMs: measured.pauseMs.max,
       refused: measured.refused,
@@ -163,11 +169,14 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
     await save('last-request.json', bench.gateway.requests.at(-1)?.body ?? '');
     await save('hidden-tests.txt', checked.tests);
     await save('calls.json', JSON.stringify(provider.calls, null, 1));
-    await cp(join(run.cwd, 'src'), join(folder, 'src'), { recursive: true });
+    await mkdir(join(folder, 'src'), { recursive: true });
+    for (const { name, text } of checked.source)
+      await save(join('src', name), text);
     if (!signal.aborted)
       await save('result.json', `${JSON.stringify(result, null, 1)}\n`);
     return result;
   } finally {
+    await rig.stop();
     await bench.close();
   }
 }

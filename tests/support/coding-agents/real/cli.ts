@@ -26,10 +26,11 @@ async function main(): Promise<number> {
     stdio: 'ignore',
   }).unref();
   const interrupted = new AbortController();
-  process.once('SIGINT', () => {
-    console.error('Stopping. This takes a few seconds.');
-    interrupted.abort();
-  });
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
+    process.once(signal, () => {
+      console.error('Stopping. This takes a few seconds.');
+      interrupted.abort();
+    });
   const passed = await realSession({
     mode,
     keyFile: REAL_KEY_FILE,

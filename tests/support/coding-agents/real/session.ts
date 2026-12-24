@@ -1,6 +1,8 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { tryAcquireProcessLock } from '@gyblos/runtime/private-file';
+
 import { CODING_AGENTS } from '../tools';
 import { REAL_MODELS, REAL_RUN, REAL_STOPS } from './constants';
 import { checkProviderKey, readProviderKey, RealRunRefusal } from './key';
@@ -26,11 +28,13 @@ export interface RealSessionOptions {
 }
 
 const money = (usd: number) => `${usd.toFixed(3)} USD`;
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const line = (result: RealResult) =>
   [
     result.passed ? 'PASS' : 'FAIL',
     `${result.model} round ${result.round} ${result.tool}:`,
     `${result.steps} steps in ${result.seconds} s, ${money(result.usd)},`,
+    `Gyblos added ${seconds(result.firstAnswerMs)} to the first answer and up to ${seconds(result.longestAddedMs)} to a later one,`,
     result.correct ? 'the work is correct.' : 'the work is not correct.',
     ...result.blocking,
     ...result.notes,
@@ -50,14 +54,13 @@ function plan(mode: RealMode) {
   );
 }
 
-export async function realSession(
+async function lockedSession(
   options: RealSessionOptions,
   run: (options: RealRunOptions) => Promise<RealResult> = realRun,
 ): Promise<boolean> {
   const { mode, results, request, signal, say } = options;
   const key = await readProviderKey(options.keyFile);
   const left = await checkProviderKey(key, request);
-  await mkdir(results, { recursive: true, mode: 0o700 });
   const ledger = moneyLedger(
     join(results, 'money.json'),
     REAL_RUN.totalUsd,
@@ -119,4 +122,19 @@ export async function realSession(
   );
   say(`Results: ${results}`);
   return passed === runs.length;
+}
+
+export async function realSession(
+  options: RealSessionOptions,
+  run?: (options: RealRunOptions) => Promise<RealResult>,
+): Promise<boolean> {
+  await mkdir(options.results, { recursive: true, mode: 0o700 });
+  const lock = await tryAcquireProcessLock(join(options.results, 'lock'));
+  if (!lock)
+    throw new RealRunRefusal('This test is already running. Wait for it.');
+  try {
+    return await lockedSession(options, run);
+  } finally {
+    await lock.release();
+  }
 }

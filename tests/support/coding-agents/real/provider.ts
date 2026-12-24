@@ -46,6 +46,7 @@ export interface RealCall extends EngineCall {
   usd?: number;
   status?: number;
   failed?: true;
+  hungUp?: true;
 }
 export interface RealProviderOptions {
   readonly model: RealModel;
@@ -165,6 +166,7 @@ export async function realProvider({
         await upstream.body?.cancel().catch(() => undefined);
         paid = 0;
         row.failed = true;
+        row.paid = { least: [0, 0], most: [0, 0] };
         if ([401, 402, 403, 404].includes(upstream.status))
           stop(REAL_STOPS.PROVIDER);
         refuse(response, upstream.status);
@@ -184,7 +186,8 @@ export async function realProvider({
       }
       response.end();
     } catch {
-      row.failed = true;
+      if (leaving.signal.aborted) row.hungUp = true;
+      else row.failed = true;
       response.destroy();
     } finally {
       row.endedAt ??= performance.now();

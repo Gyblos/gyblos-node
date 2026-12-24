@@ -351,6 +351,14 @@ home folder, writing outside the folder of the run, signals to other processes,
 the keychain, opening apps, and the network, except the gateway of the run and,
 for OpenCode, the port of its own server.
 
+macOS lets every program of a user read the environment and the arguments of the
+others, and the sandbox cannot block that. Do not keep a secret in the
+environment of another program while this test runs. The key of this test is
+never in one.
+
+`PASS` is about Gyblos: the tool finished, Gyblos refused nothing, added no long
+wait and charged exactly. Whether the model did the work well is said apart.
+
 ### Interrupted OpenCode generation on a paid channel
 
 On macOS with native Iroh available, run the installed OpenCode executable in an

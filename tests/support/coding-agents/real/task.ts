@@ -1,9 +1,21 @@
-import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import {
+  cp,
+  lstat,
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { LOOPBACK_PATH, onlyLoopback } from '../loopback';
 import { REAL_RUN } from './constants';
+import { realSandbox } from './sandbox';
 
 const PROJECT = fileURLToPath(new URL('./project/', import.meta.url));
 const SUFFIX = '.txt';
@@ -91,30 +103,64 @@ export async function writeRealTask(cwd: string) {
   await writeFile(join(cwd, 'docs/berths.md'), SPECIFICATION);
 }
 
-export async function checkRealTask(
-  cwd: string,
-  folder: string,
-  gateway: Parameters<typeof onlyLoopback>[1]['gateway'],
-  profile: string,
-) {
-  const copy = join(folder, 'checked');
-  await cp(join(cwd, 'src'), join(copy, 'src'), { recursive: true });
-  await mkdir(join(copy, 'test'));
+const FILE_BYTES = 1_048_576;
+
+async function plainText(file: string) {
+  const found = await lstat(file).catch(() => undefined);
+  if (!found?.isFile() || found.size > FILE_BYTES) return undefined;
+  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    return await handle.readFile('utf8');
+  } finally {
+    await handle.close();
+  }
+}
+
+async function sourceOf(cwd: string) {
+  const folder = join(cwd, 'src');
+  for (const path of [cwd, folder])
+    if (!(await lstat(path).catch(() => undefined))?.isDirectory()) return [];
+  const source: { name: string; text: string }[] = [];
+  for (const name of await readdir(folder)) {
+    const text = await plainText(join(folder, name));
+    if (text !== undefined) source.push({ name, text });
+  }
+  return source;
+}
+
+const testsIn = (text: string) => text.match(/^test\(/gm)?.length ?? 0;
+
+export async function checkRealTask(cwd: string) {
+  const source = await sourceOf(cwd);
   const visible = await readFile(join(PROJECT, VISIBLE_TEST + SUFFIX), 'utf8');
-  await writeFile(join(copy, VISIBLE_TEST), visible);
-  await writeFile(join(copy, 'test/hidden.test.ts'), HIDDEN_TEST);
-  await writeFile(join(copy, 'package.json'), '{"type":"module"}');
-  const tests = await onlyLoopback([process.execPath, '--test'], {
-    cwd: copy,
-    gateway,
-    profile,
-    timeoutMs: REAL_RUN.hiddenTestsMs,
-    env: { HOME: copy, PATH: LOOPBACK_PATH, TMPDIR: copy },
-  });
-  const kept = await readFile(join(cwd, VISIBLE_TEST), 'utf8').catch(() => '');
-  return {
-    correct: tests.code === 0,
-    testsUnchanged: kept === visible,
-    tests: tests.stdout.slice(-4000),
-  };
+  const copy = await mkdtemp('/tmp/gyblos-real-check-');
+  try {
+    await mkdir(join(copy, 'src'));
+    await mkdir(join(copy, 'test'));
+    for (const { name, text } of source)
+      await writeFile(join(copy, 'src', name), text);
+    await writeFile(join(copy, VISIBLE_TEST), visible);
+    await writeFile(join(copy, 'test/hidden.test.ts'), HIDDEN_TEST);
+    await writeFile(join(copy, 'package.json'), '{"type":"module"}');
+    const tests = await onlyLoopback(
+      [process.execPath, '--test', '--test-reporter=spec'],
+      {
+        cwd: copy,
+        gateway: { port: 0, socketPath: '' },
+        profile: realSandbox(copy, []),
+        timeoutMs: REAL_RUN.hiddenTestsMs,
+        env: { HOME: copy, PATH: LOOPBACK_PATH, TMPDIR: copy },
+      },
+    );
+    const passes = Number(/^ℹ pass (\d+)$/m.exec(tests.stdout)?.[1]);
+    return {
+      correct:
+        tests.code === 0 && passes === testsIn(visible) + testsIn(HIDDEN_TEST),
+      testsUnchanged: (await plainText(join(cwd, VISIBLE_TEST))) === visible,
+      tests: tests.stdout.slice(-4000),
+      source,
+    };
+  } finally {
+    await rm(copy, { recursive: true, force: true });
+  }
 }

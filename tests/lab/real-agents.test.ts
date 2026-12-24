@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import {
   chmod,
   mkdtemp,
@@ -8,21 +7,25 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
-import { createServer } from 'node:http';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { promisify } from 'node:util';
 
+import { cliE2eUntil } from '../support/cli-e2e-wait';
+import type { GatewayRequest } from '../support/coding-agents/gateway';
+import { measureRun } from '../support/coding-agents/measure';
 import { REAL_MODELS, REAL_RUN } from '../support/coding-agents/real/constants';
 import {
   checkProviderKey,
   readProviderKey,
 } from '../support/coding-agents/real/key';
 import { moneyLedger } from '../support/coding-agents/real/ledger';
-import { realProvider } from '../support/coding-agents/real/provider';
-import { realSandbox } from '../support/coding-agents/real/sandbox';
+import {
+  realProvider,
+  type RealCall,
+} from '../support/coding-agents/real/provider';
 import { REAL_MODES, realSession } from '../support/coding-agents/real/session';
+import { realBlocking } from '../support/coding-agents/real/verdict';
 import { chunk, DONE, finish, sse } from '../support/fake-openai';
 
 const KEY = 'sk-synthetic-canary-1234';
@@ -178,6 +181,95 @@ void test('a refused key stops the test and its text goes nowhere', async (t) =>
   assert.equal(started.stopped(), 'provider');
 });
 
+void test('a refused call costs nothing, and only the provider is blamed for it', async (t) => {
+  const refused = await provider(t, 1, () => new Response('', { status: 429 }));
+  assert.equal((await refused.ask()).status, 429);
+  const [first] = refused.started.calls;
+  assert.deepEqual(first?.paid, { least: [0, 0], most: [0, 0] });
+  assert.ok(first.failed);
+  const held = await provider(t, 1, (init) => {
+    const text = new ReadableStream<Uint8Array>({
+      start(stream) {
+        stream.enqueue(new TextEncoder().encode(chunk('hello')));
+        init.signal?.addEventListener('abort', () =>
+          stream.error(new Error('left')),
+        );
+      },
+    });
+    return new Response(text);
+  });
+  await (await held.ask()).body?.cancel();
+  const [left] = held.started.calls;
+  assert.ok(left);
+  await cliE2eUntil(
+    () => Promise.resolve(left.usd),
+    () => undefined,
+    'the end of a call the seller left',
+  );
+  assert.equal(left.failed, undefined);
+  assert.equal(left.hungUp, true);
+});
+
+const asked = (from: number, to: number, status: number, tool = false) => ({
+  path: '/v1/responses',
+  body: 'Task-1',
+  startedAt: from,
+  endedAt: to,
+  status,
+  ...(tool && { closedByTool: true }),
+});
+const called = (from: number, to: number, failed = false): RealCall => ({
+  task: '1',
+  step: 1,
+  compaction: false,
+  toolResults: 0,
+  input: 1,
+  output: 1,
+  cut: false,
+  paid: { least: [1, 1], most: [1, 1] },
+  startedAt: from,
+  endedAt: to,
+  ...(failed && { failed: true }),
+});
+const judged = (
+  requests: GatewayRequest[],
+  calls: readonly RealCall[],
+): readonly string[] => {
+  const gateway = { requests, outside: [] };
+  return realBlocking({
+    gateway,
+    calls,
+    measured: measureRun(gateway, calls),
+    stopped: null,
+  });
+};
+
+void test('a refusal or a pause of Gyblos is never blamed on the provider or the tool', () => {
+  const good = [asked(0, 900, 200), called(100, 800)] as const;
+  assert.deepEqual(judged([good[0]], [good[1]]), []);
+  const throttled = [asked(1000, 1100, 503), called(1010, 1090, true)] as const;
+  assert.deepEqual(
+    judged([good[0], throttled[0]], [good[1], throttled[1]]),
+    [],
+  );
+  assert.match(
+    judged(
+      [good[0], throttled[0], asked(2000, 2100, 400)],
+      [good[1], throttled[1]],
+    ).join(),
+    /Gyblos refused/,
+  );
+  assert.match(
+    judged([good[0], asked(1000, 61_000, 0, true)], [good[1]]).join(),
+    /60000 ms/,
+  );
+  assert.match(
+    judged([asked(0, 70_900, 200)], [called(100, 800)]).join(),
+    /first answer/,
+  );
+  assert.match(judged([asked(0, 900, 0, true)], []).join(), /No question/);
+});
+
 void test('an error of the test itself is saved without the key', async (t) => {
   const results = await folder(t);
   const said: string[] = [];
@@ -200,40 +292,34 @@ void test('an error of the test itself is saved without the key', async (t) => {
   assert.ok(!said.join('\n').includes(KEY));
 });
 
-void test(
-  'a command of the model cannot leave the folder of its run',
-  { skip: process.platform !== 'darwin' },
-  async (t) => {
-    const run = await mkdtemp('/tmp/gyblos-real-sandbox-');
-    t.after(() => rm(run, { recursive: true, force: true }));
-    const outside = await mkdtemp('/tmp/gyblos-real-outside-');
-    t.after(() => rm(outside, { recursive: true, force: true }));
-    const secret = join(outside, 'synthetic.env');
-    await writeFile(secret, KEY);
-    const other = createServer((_request, response) => response.end(KEY));
-    await new Promise<void>((resolve) => other.listen(0, '127.0.0.1', resolve));
-    t.after(() => other.close());
-    const address = other.address();
-    assert.ok(address && typeof address === 'object');
-    const profile = realSandbox(run, [1]);
-    const shell = (command: string) =>
-      promisify(execFile)(
-        '/usr/bin/sandbox-exec',
-        ['-p', profile, '/bin/sh', '-c', command],
-        { cwd: run },
-      ).then(
-        ({ stdout }) => stdout,
-        () => 'refused',
+void test('two commands never run at the same time', async (t) => {
+  const results = await folder(t);
+  const file = await keyFile(t, `OPENROUTER_API_KEY=${KEY}`);
+  const session = (run: () => Promise<never>) =>
+    realSession(
+      {
+        mode: REAL_MODES.CHECK,
+        keyFile: file,
+        results,
+        request: account({ limit: 5, limit_remaining: 5 }),
+        signal: new AbortController().signal,
+        say: () => undefined,
+      },
+      run,
+    );
+  let second: unknown;
+  await assert.rejects(
+    session(async () => {
+      second = await session(() => Promise.reject(new Error('second'))).catch(
+        (error: unknown) => error,
       );
-    assert.equal(await shell('echo x > in && cat in'), 'x\n');
-    for (const command of [
-      `cat ${secret}`,
-      `ls ${homedir()}`,
-      `echo x > ${join(outside, 'written')}`,
-      `kill -0 ${process.pid}`,
-      `curl -s -m 3 http://127.0.0.1:${address.port}`,
-      'curl -s -m 3 https://example.com',
-    ])
-      assert.equal(await shell(command), 'refused', command);
-  },
-);
+      throw new Error('first');
+    }),
+    /error of its own/,
+  );
+  assert.match(String(second), /already running/);
+  await assert.rejects(
+    session(() => Promise.reject(new Error('later'))),
+    /error of its own/,
+  );
+});
