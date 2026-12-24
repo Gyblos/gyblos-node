@@ -4,15 +4,13 @@ import {
   logStep,
 } from '../support/coding-agents/scenarios';
 
-const STEPS = 50;
+const STEPS = 65;
 
 codingAgentScenario({
-  name: 'four sessions past 120 questions in a minute',
+  name: 'a silent wait at the limit per minute',
   timeoutMs: 270_000,
+  perMinute: 30,
   pauseMs: 65_000,
-  tasks: ['1', '2', '3', '4'],
   script: (step) => (step <= STEPS ? logStep(step) : undefined),
-  check: (runs) => {
-    for (const run of runs) assertStepLog(run, STEPS);
-  },
+  check: ([run]) => assertStepLog(run!, STEPS),
 });

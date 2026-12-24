@@ -242,12 +242,18 @@ export async function agentBench(
       const waits: number[] = [];
       const pauses: number[] = [];
       let retries = 0;
+      const retried: string[] = [];
       for (const [task, requests] of tasks) {
         const calls = engine.calls.filter((call) => call.task === task);
         let answered = false;
         for (const [index, request] of requests.entries()) {
           const next = requests[index + 1];
-          if (next && refused.includes(request)) retries++;
+          if (next && refused.includes(request)) {
+            retries++;
+            retried.push(
+              `asked to wait ${request.retryAfter ?? 'nothing'} s, waited ${((next.startedAt - (request.endedAt ?? request.startedAt)) / 1000).toFixed(1)} s`,
+            );
+          }
           if (next && request.endedAt !== undefined)
             waits.push(next.startedAt - request.endedAt);
           const call = calls.find(
@@ -289,6 +295,7 @@ export async function agentBench(
         ),
         requests: generated.length,
         retries,
+        retried,
         closedByTool: generated.filter((request) => request.closedByTool)
           .length,
         refused: counted(refused.map(refusal)),

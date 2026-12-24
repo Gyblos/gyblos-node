@@ -6,11 +6,11 @@ import {
   logStep,
 } from '../support/coding-agents/scenarios';
 
-const STEPS = 40;
+const STEPS = 65;
 
 codingAgentScenario({
   name: 'a refusal with the seconds to wait at the limit per minute',
-  timeoutMs: 180_000,
+  timeoutMs: 270_000,
   perMinute: 30,
   onBusy: BUYER_BUSY_POLICIES.REJECT,
   expectedRefusal: '429 SELLER_RATE_LIMITED',

@@ -16,6 +16,7 @@ export interface GatewayRequest {
   endedAt?: number;
   status?: number;
   failure?: string;
+  retryAfter?: string | undefined;
   closedByTool?: boolean;
 }
 
@@ -54,6 +55,7 @@ export async function agentGateway(target: string, socketPath: string) {
       (answer) => {
         const status = answer.statusCode ?? 0;
         row.status = status;
+        row.retryAfter = answer.headers['retry-after'];
         let failure = '';
         answer.on('data', (part: Buffer) => {
           if (status >= 400 && failure.length < FAILURE_CHARACTERS)
