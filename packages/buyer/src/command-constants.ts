@@ -30,6 +30,12 @@ export const BUYER_INIT_FLAGS = {
   HELP: '--help',
   NETWORK: '--network',
 } as const;
+export const BUYER_WALLET_COMMANDS = { ADDRESS: 'address' } as const;
+export const BUYER_KEYS_COMMANDS = {
+  CREATE: 'create',
+  LIST: 'list',
+  REVOKE: 'revoke',
+} as const;
 export const BUYER_HELP_FLAGS: readonly string[] = [
   BUYER_INIT_FLAGS.HELP,
   '-h',

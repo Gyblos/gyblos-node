@@ -1,3 +1,6 @@
+import { parseArgs } from 'node:util';
+
+import { BUYER_KEYS_COMMANDS } from '@gyblos/buyer/command-constants';
 import { PAID_BUYER } from '@gyblos/buyer/constants';
 import { readPaidToken } from '@gyblos/buyer/paid-token';
 import { PORTS } from '@gyblos/config';
@@ -12,7 +15,6 @@ import {
 } from '@gyblos/protocol/buyer-api-keys';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
-import { jsonArguments } from './cli-json';
 import { createUx, type Ux } from './cli-ux';
 import { EXIT } from './constants';
 
@@ -23,7 +25,7 @@ const USDC_ATOMIC_PER_USDC = 1_000_000;
 const USDC_FRACTION_DIGITS = 6;
 const KEY_ID_PREFIX_LENGTH = 8;
 const MAX_PORT = 65535;
-const KNOWN_FLAGS = new Set(['--port', '--limit', '--json']);
+const LIMIT_PATTERN = /^\d+(\.\d{1,6})?$/;
 
 interface KeysOptions {
   json: boolean;
@@ -38,39 +40,38 @@ interface ParsedArgs {
 }
 
 function parseKeysArgs(argv: readonly string[]): ParsedArgs | undefined {
-  const { json, args } = jsonArguments(argv);
-  let port: number = PORTS.buyerProxy;
-  let limitUsdc = '0';
-  const positional: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const arg: string | undefined = args[i];
-    if (arg === undefined) continue;
-    if (arg === '--port') {
-      const next: string | undefined = args[i + 1];
-      if (next === undefined) return undefined;
-      const parsed = Number(next);
-      if (!Number.isInteger(parsed) || parsed <= 0 || parsed > MAX_PORT)
+  try {
+    const { values, positionals } = parseArgs({
+      args: [...argv],
+      options: {
+        port: { type: 'string' },
+        limit: { type: 'string' },
+        json: { type: 'boolean', default: false },
+      },
+      allowPositionals: true,
+    });
+    let port: number = PORTS.buyerProxy;
+    if (values.port !== undefined) {
+      const chosen = Number(values.port);
+      if (!Number.isInteger(chosen) || chosen <= 0 || chosen > MAX_PORT)
         return undefined;
-      port = parsed;
-      i++;
-    } else if (arg === '--limit') {
-      const next: string | undefined = args[i + 1];
-      if (next === undefined) return undefined;
-      if (!/^\d+(\.\d{1,6})?$/.test(next)) return undefined;
-      limitUsdc = next;
-      i++;
-    } else if (arg.startsWith('--')) {
-      if (!KNOWN_FLAGS.has(arg)) return undefined;
-    } else {
-      positional.push(arg);
+      port = chosen;
     }
+    let limitUsdc = '0';
+    if (values.limit !== undefined) {
+      if (!LIMIT_PATTERN.test(values.limit)) return undefined;
+      limitUsdc = values.limit;
+    }
+    const [subcommand, ...rest] = positionals;
+    return {
+      options: { json: values.json === true, port },
+      subcommand,
+      positional: rest,
+      limitUsdc,
+    };
+  } catch {
+    return undefined;
   }
-  return {
-    options: { json, port },
-    subcommand: positional[0],
-    positional: positional.slice(1),
-    limitUsdc,
-  };
 }
 
 async function readOperatorToken(): Promise<string | undefined> {
@@ -342,9 +343,9 @@ export async function keysCommand(argv: readonly string[]): Promise<void> {
   }
 
   if (
-    subcommand !== 'list' &&
-    subcommand !== 'create' &&
-    subcommand !== 'revoke'
+    subcommand !== BUYER_KEYS_COMMANDS.LIST &&
+    subcommand !== BUYER_KEYS_COMMANDS.CREATE &&
+    subcommand !== BUYER_KEYS_COMMANDS.REVOKE
   ) {
     console.error(USAGE);
     process.exitCode = EXIT.failure;
@@ -362,11 +363,11 @@ export async function keysCommand(argv: readonly string[]): Promise<void> {
     return;
   }
 
-  if (subcommand === 'list') {
+  if (subcommand === BUYER_KEYS_COMMANDS.LIST) {
     await handleList(ux, baseUrl, token, options.json);
     return;
   }
-  if (subcommand === 'create') {
+  if (subcommand === BUYER_KEYS_COMMANDS.CREATE) {
     await handleCreate(ux, baseUrl, token, positional, limitUsdc, options.json);
     return;
   }

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 
 type Platform = NodeJS.Platform;
 
-const CLIPBOARD_COMMANDS: Readonly<
+const CLIPBOARD_BY_PLATFORM: Readonly<
   Partial<Record<Platform, readonly [string, readonly string[]]>>
 > = {
   darwin: ['pbcopy', []],
@@ -16,7 +16,7 @@ export function copyToClipboard(
   text: string,
   platform: Platform = process.platform,
 ): Promise<boolean> {
-  const entry = CLIPBOARD_COMMANDS[platform];
+  const entry = CLIPBOARD_BY_PLATFORM[platform];
   if (!entry) return Promise.resolve(false);
   const [command, args] = entry;
   return new Promise((resolve) => {

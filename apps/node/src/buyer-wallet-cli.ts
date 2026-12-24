@@ -1,29 +1,39 @@
+import { parseArgs } from 'node:util';
+
+import { BUYER_WALLET_COMMANDS } from '@gyblos/buyer/command-constants';
 import { readBuyerKeyFile } from '@gyblos/node/buyer-payer';
 import { loadRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { copyToClipboard } from './cli-clipboard';
-import { jsonArguments } from './cli-json';
 import { createUx } from './cli-ux';
 import { EXIT } from './constants';
 
 const USAGE = 'Usage: gyblos buyer wallet address [--json]';
 
-export async function walletCommand(argv: readonly string[]): Promise<void> {
-  const { json, args } = jsonArguments(argv);
-  const ux = createUx({ json, isTTY: process.stdout.isTTY });
-
-  const knownFlags = new Set(['--json']);
-  for (const arg of args) {
-    if (arg.startsWith('--') && !knownFlags.has(arg)) {
-      console.error(USAGE);
-      process.exitCode = EXIT.failure;
-      return;
-    }
+function parseWalletArgs(argv: readonly string[]) {
+  try {
+    return parseArgs({
+      args: [...argv],
+      options: { json: { type: 'boolean', default: false } },
+      allowPositionals: true,
+    });
+  } catch {
+    return undefined;
   }
+}
 
-  const subcommand = args.find((arg) => !arg.startsWith('--'));
-  if (subcommand !== 'address') {
+export async function walletCommand(argv: readonly string[]): Promise<void> {
+  const parsed = parseWalletArgs(argv);
+  if (parsed === undefined) {
+    console.error(USAGE);
+    process.exitCode = EXIT.failure;
+    return;
+  }
+  const json = parsed.values.json === true;
+  const ux = createUx({ json, isTTY: process.stdout.isTTY });
+  const [subcommand, ...rest] = parsed.positionals;
+  if (subcommand !== BUYER_WALLET_COMMANDS.ADDRESS || rest.length > 0) {
     console.error(USAGE);
     process.exitCode = EXIT.failure;
     return;

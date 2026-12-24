@@ -1,10 +1,11 @@
+import { parseArgs } from 'node:util';
+
 import { buyerBalanceReport } from '@gyblos/buyer/buyer-balance';
 import { readBuyerKeyFile } from '@gyblos/node/buyer-payer';
 import { loadRole } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { copyToClipboard } from './cli-clipboard';
-import { jsonArguments } from './cli-json';
 import { createUx, type Ux } from './cli-ux';
 import { EXIT } from './constants';
 
@@ -12,7 +13,6 @@ const USAGE =
   'Usage: gyblos buyer quickstart [--dry-run] [--free-only] [--json]';
 const USDC_DECIMALS = 1_000_000n;
 const USDC_FRACTION_DIGITS = 6;
-const KNOWN_FLAGS = new Set(['--dry-run', '--free-only', '--json']);
 
 interface QuickstartOptions {
   dryRun: boolean;
@@ -23,17 +23,24 @@ interface QuickstartOptions {
 function parseQuickstartArgs(
   argv: readonly string[],
 ): QuickstartOptions | undefined {
-  const { json, args } = jsonArguments(argv);
-  const dryRun = args.includes('--dry-run');
-  const freeOnly = args.includes('--free-only');
-  for (const arg of args) {
-    if (arg.startsWith('--')) {
-      if (!KNOWN_FLAGS.has(arg)) return undefined;
-    } else {
-      return undefined;
-    }
+  try {
+    const { values } = parseArgs({
+      args: [...argv],
+      options: {
+        'dry-run': { type: 'boolean', default: false },
+        'free-only': { type: 'boolean', default: false },
+        json: { type: 'boolean', default: false },
+      },
+      allowPositionals: false,
+    });
+    return {
+      dryRun: values['dry-run'] === true,
+      freeOnly: values['free-only'] === true,
+      json: values.json === true,
+    };
+  } catch {
+    return undefined;
   }
-  return { dryRun, freeOnly, json };
 }
 
 function formatUsdc(atomic: string): string {
