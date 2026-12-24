@@ -19,13 +19,17 @@ export function sameTerms<Winner extends BuyerQuoteWinner>(
     throw new UnsentSellerChoiceError(SESSION_CODES.BINDING, previous.nodeId);
 }
 
+export const maximumRises = (
+  previous: BuyerQuoteWinner,
+  next: BuyerQuoteWinner,
+) =>
+  BigInt(next.quote.offer.maxAtomic) > BigInt(previous.quote.offer.maxAtomic);
+
 export function refuseMaxRise(
   previous: BuyerQuoteWinner,
   next: BuyerQuoteWinner,
 ) {
-  if (
-    BigInt(next.quote.offer.maxAtomic) > BigInt(previous.quote.offer.maxAtomic)
-  )
+  if (maximumRises(previous, next))
     throw new UnsentSellerChoiceError(SESSION_CODES.PRICE_CHANGED, next.nodeId);
 }
 
@@ -34,6 +38,5 @@ export function refuseDearer(
   next: BuyerQuoteWinner,
 ) {
   sameTerms(previous, next);
-  refuseMaxRise(previous, next);
   refusePriceRise(next.nodeId, limitPrices(previous), next.quote.offer.prices);
 }

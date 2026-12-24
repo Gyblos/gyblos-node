@@ -167,19 +167,25 @@ void test('an unpinned request does not free the deposit of a seller that is not
   assert.deepEqual(freed, []);
 });
 
-void test('the new quote that frees the deposit of a stopped seller is refused when its maximum or its prices rise', async () => {
+void test('the new quote that frees the deposit of a stopped seller is refused when its prices rise, and keeps the first refusal when only its maximum does', async () => {
   const { quote } = await batchQuote();
   const { maxAtomic, prices } = quote.offer;
   const dearer = [
-    { maxAtomic: String(BigInt(maxAtomic) + 1n) },
     {
+      refusal: (error: unknown) =>
+        error instanceof InsufficientWalletBalanceError,
+      maxAtomic: String(BigInt(maxAtomic) + 1n),
+    },
+    {
+      refusal: { code: SESSION_CODES.PRICE_CHANGED, nodeId: 'A' },
+      maxAtomic: String(BigInt(maxAtomic) + 1n),
       prices: {
         ...prices,
         outputAtomicPerMtok: String(BigInt(prices.outputAtomicPerMtok) + 1n),
       },
     },
   ];
-  for (const rise of dearer) {
+  for (const { refusal, ...rise } of dearer) {
     const state = stoppedHolder('C');
     const { ports, paid } = await market(['A'], {
       refused: [],
@@ -198,10 +204,7 @@ void test('the new quote that frees the deposit of a stopped seller is refused w
           return { ...winner, quote: { ...winner.quote, offer } };
         },
       });
-    await assert.rejects(run(routed), {
-      code: SESSION_CODES.PRICE_CHANGED,
-      nodeId: 'A',
-    });
+    await assert.rejects(run(routed), refusal);
     assert.deepEqual(paid, ['A']);
     assert.deepEqual(freed, []);
   }

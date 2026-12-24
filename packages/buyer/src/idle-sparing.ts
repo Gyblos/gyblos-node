@@ -1,7 +1,7 @@
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 
-import { refuseDearer } from './requote-terms';
+import { maximumRises, refuseDearer } from './requote-terms';
 import { picker, sellerRefusal } from './usable-channel-choice';
 
 export interface Sparing {
@@ -83,6 +83,7 @@ export function spareIdle<T>(
         )({ ...route, pinnedNodeId: nodeId });
         if (again?.nodeId !== nodeId) throw error;
         refuseDearer(winner, again);
+        if (maximumRises(winner, again)) throw error;
         quotes.add(again.quote.offer.requestId);
         spared.freesStopped = true;
         return await ports.paid(again, signal, ...rest);
