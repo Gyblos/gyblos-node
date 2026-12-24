@@ -16,7 +16,7 @@ interface Output {
 export const USAGE = `Usage: gyblos buyer <command> [options]
 
 Get started:
-  gyblos buyer ${BUYER_COMMANDS.QUICKSTART} [--dry-run] [--free-only] [--json]   (shows wallet, balance and setup status)
+  gyblos buyer ${BUYER_COMMANDS.QUICKSTART} [--json]   (shows wallet, Solana network, balance, open channels and next steps)
 
 Account:
   gyblos buyer ${BUYER_COMMANDS.LOGIN}    (sign in with GitHub)
@@ -42,7 +42,7 @@ Spending:
   gyblos buyer ${BUYER_COMMANDS.WHEN_EXHAUSTED} continue <total USDC> | ask | stop [--json]
   gyblos buyer ${BUYER_COMMANDS.CODE} <promo code> | off [--json]   (saves a signed promo code for discounted or free quotes)
   gyblos buyer ${BUYER_COMMANDS.BALANCE} [--json]   (the buyer wallet's USDC and SOL)
-  gyblos buyer ${BUYER_COMMANDS.WALLET} address [--json]   (the buyer wallet's public address, for funding)
+  gyblos buyer ${BUYER_COMMANDS.WALLET} address [--json]   (the buyer wallet's public address and Solana network, for funding)
   gyblos buyer ${BUYER_COMMANDS.KEYS} create|list|revoke [--json]   (manage delegated API keys)
 
 Payment channels:

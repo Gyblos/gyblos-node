@@ -1,4 +1,4 @@
-import { Chalk } from 'chalk';
+import { styleText } from 'node:util';
 
 export interface UxOptions {
   json?: boolean;
@@ -36,25 +36,34 @@ const SYMBOLS = {
 const DEFAULT_DIVIDER_WIDTH = 60;
 const KEY_VALUE_KEY_WIDTH = 20;
 
+type Format = Parameters<typeof styleText>[0];
+
 export function createUx(options: UxOptions = {}): Ux {
   const colors = options.isTTY === true && options.json !== true;
-  const pen = new Chalk({ level: colors ? 1 : 0 });
+  const paint = (format: Format, text: string): string =>
+    styleText(format, text, { validateStream: false });
 
   return {
     title: (text) =>
-      colors ? `${pen.cyan.bold(SYMBOLS.title)} ${pen.cyan.bold(text)}` : text,
+      colors
+        ? `${paint(['bold', 'cyan'], SYMBOLS.title)} ${paint(['bold', 'cyan'], text)}`
+        : text,
     success: (text) =>
-      colors ? `${pen.green(SYMBOLS.success)} ${pen.green(text)}` : text,
+      colors
+        ? `${paint('green', SYMBOLS.success)} ${paint('green', text)}`
+        : text,
     error: (text) =>
-      colors ? `${pen.red(SYMBOLS.error)} ${pen.red(text)}` : text,
+      colors ? `${paint('red', SYMBOLS.error)} ${paint('red', text)}` : text,
     warning: (text) =>
-      colors ? `${pen.yellow(SYMBOLS.warning)} ${pen.yellow(text)}` : text,
-    info: (text) => (colors ? `${pen.cyan(SYMBOLS.info)} ${text}` : text),
-    dim: (text) => pen.dim(text),
-    bold: (text) => pen.bold(text),
+      colors
+        ? `${paint('yellow', SYMBOLS.warning)} ${paint('yellow', text)}`
+        : text,
+    info: (text) => (colors ? `${paint('cyan', SYMBOLS.info)} ${text}` : text),
+    dim: (text) => (colors ? paint('dim', text) : text),
+    bold: (text) => (colors ? paint('bold', text) : text),
     step: (current, total, text) =>
       colors
-        ? `${pen.dim(`[${current}/${total}]`)} ${text}`
+        ? `${paint('dim', `[${current}/${total}]`)} ${text}`
         : `[${current}/${total}] ${text}`,
     box: (lines) => {
       if (!colors) return lines.join('\n');
@@ -76,10 +85,10 @@ export function createUx(options: UxOptions = {}): Ux {
       return `${top}\n${body}\n${bottom}`;
     },
     divider: (width = DEFAULT_DIVIDER_WIDTH) =>
-      colors ? pen.dim(SYMBOLS.boxHorizontal.repeat(width)) : '',
+      colors ? paint('dim', SYMBOLS.boxHorizontal.repeat(width)) : '',
     keyValue: (key, value) =>
       colors
-        ? `${pen.dim(key.padEnd(KEY_VALUE_KEY_WIDTH))} ${pen.bold(value)}`
+        ? `${paint('dim', key.padEnd(KEY_VALUE_KEY_WIDTH))} ${paint('bold', value)}`
         : `${key}: ${value}`,
   };
 }

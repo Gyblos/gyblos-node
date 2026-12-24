@@ -55,14 +55,13 @@ defecto para la red y escribe [un documento de resultado](#json-output).
 gyblos buyer quickstart
 ```
 
-Muestra la dirección de tu billetera, el saldo de USDC y la red de un vistazo. Si tu saldo es cero, muestra
-instrucciones claras de fondeo con tu dirección (también copiada al portapapeles). Luego muestra los
-siguientes pasos: inicia el comprador con `gyblos buyer start`, crea una clave de API con
-`gyblos buyer keys create`, y conecta tu herramienta con `gyblos buyer agent`.
+Muestra la dirección de tu billetera, su red de Solana, el saldo de USDC de tu billetera y el USDC que aún
+mantienen tus canales de pago abiertos. Cuando no hay USDC disponible en ninguna parte, lo dice, muestra la
+dirección para fondear y nombra la configuración que falta, como `gyblos buyer max` y `gyblos buyer auto`. Con
+fondos disponibles, muestra los pasos que conectan una herramienta: inicia sesión, arranca el comprador, crea una
+clave de API, guarda la clave y conecta tu herramienta.
 
 ```sh
-gyblos buyer quickstart --dry-run    # show info only
-gyblos buyer quickstart --free-only  # skip the balance check, use free models only
 gyblos buyer quickstart --json       # machine-readable output
 ```
 
@@ -72,9 +71,9 @@ gyblos buyer quickstart --json       # machine-readable output
 gyblos buyer wallet address [--json]
 ```
 
-Muestra la dirección pública de la billetera de tu comprador — la dirección que fondes con USDC para
-inferencia de pago. Verifica que la dirección coincida con el rol del comprador antes de mostrarla. La
-dirección también se copia al portapapeles en macOS, Linux y Windows.
+Muestra la dirección pública de tu billetera de comprador — la dirección que fonneas con USDC para inferencia
+pagada — y su red de Solana (por ejemplo `Solana mainnet`). Verifica que la dirección coincida con el rol de
+comprador antes de mostrarla. La dirección también se copia al portapapeles en macOS, Linux y Windows.
 
 ## Lista vendedores [#sellers]
 
@@ -332,22 +331,29 @@ pagadas no usan SOL de tu billetera: el vendedor paga las comisiones de Solana p
 ## Gestiona claves de API desde la CLI [#keys]
 
 ```sh
-gyblos buyer keys create <name> [--limit <usdc>] [--port <port>] [--json]
-gyblos buyer keys list [--port <port>] [--json]
-gyblos buyer keys revoke <id> [--port <port>] [--json]
+gyblos buyer keys create <name> [--limit <usdc>] [--json]
+gyblos buyer keys list [--json]
+gyblos buyer keys revoke <id> [--json]
 ```
 
-Estos comandos hablan con el endpoint HTTP de un comprador en ejecución (puerto 4031 por defecto, se puede
-cambiar con `--port`). Necesitan que el comprador esté corriendo — inícialo primero con `gyblos buyer start`.
+Estos comandos hablan con el endpoint HTTP del comprador en ejecución en su puerto por defecto (4031).
+Necesitan que el comprador esté corriendo — inícialo primero con `gyblos buyer start`. Cada comando acepta
+argumentos exactos: las palabras de más se rechazan.
 
 - **`keys create <name>`** crea una clave de API delegada con límite de gasto opcional en USDC (por defecto `0`
-  = solo modelos gratuitos). La clave completa se muestra una vez — guárdala ahora, no se puede mostrar de nuevo.
-- **`keys list`** lista cada clave con su nombre, límite de gasto, monto gastado y estado (activa o revocada).
+  = solo modelos gratuitos). Muestra el id completo de la clave, la clave en sí y el límite. La clave se muestra
+  una sola vez — guárdala ahora, no se puede mostrar de nuevo.
+- **`keys list`** lista cada clave con su nombre, id completo, límite de gasto en USDC (`Limit: free models only`
+  cuando el límite es 0), monto gastado y estado (activa o revocada). Copia el id completo de esta lista para
+  revocar una clave.
 - **`keys revoke <id>`** revoca una clave. Las claves revocadas dejan de funcionar inmediatamente.
+
+Si la respuesta de una creación se pierde o supera el tiempo de espera, el comando dice que no pudo confirmar la
+creación y te indica revisar `gyblos buyer keys list` antes de crear otra, porque la clave puede ya existir.
 
 El token de operador (de `~/.gyblos/buyer/api-token`) autentica estas solicitudes. Las claves delegadas no
 pueden gestionar otras claves. Todas las respuestas se validan contra el esquema del protocolo antes de
-mostrarse.
+mostrarse. `--json` escribe un [documento de resultado](#json-output).
 
 ## Revisa la configuración del comprador [#doctor]
 

@@ -49,7 +49,6 @@
     "@gyblos/node": "workspace:*",
     "@gyblos/protocol": "workspace:*",
     "@gyblos/runtime": "workspace:*",
-    "@gyblos/transport-iroh": "workspace:*",
-    "chalk": "6.0.1"
+    "@gyblos/transport-iroh": "workspace:*"
   }
 }

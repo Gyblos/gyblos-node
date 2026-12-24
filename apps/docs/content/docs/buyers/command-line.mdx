@@ -54,14 +54,12 @@ network and writes [one result document](#json-output).
 gyblos buyer quickstart
 ```
 
-Shows your wallet address, USDC balance and network at a glance. If your balance is zero, it prints clear
-funding instructions with your address (also copied to your clipboard). Then it shows the next steps:
-start the buyer with `gyblos buyer start`, create an API key with `gyblos buyer keys create`, and connect
-your tool with `gyblos buyer agent`.
+Shows your wallet address, its Solana network, your wallet's USDC balance and the USDC still held in your open
+payment channels. When no USDC is available anywhere, it says so, prints the address to fund and names any setup
+still missing, such as `gyblos buyer max` and `gyblos buyer auto`. With funds available, it shows the steps that
+connect a tool: sign in, start the buyer, create an API key, save the key and connect your tool.
 
 ```sh
-gyblos buyer quickstart --dry-run    # show info only
-gyblos buyer quickstart --free-only  # skip the balance check, use free models only
 gyblos buyer quickstart --json       # machine-readable output
 ```
 
@@ -71,9 +69,9 @@ gyblos buyer quickstart --json       # machine-readable output
 gyblos buyer wallet address [--json]
 ```
 
-Prints your buyer wallet's public address — the address you fund with USDC for paid inference. Verifies the
-address matches the buyer role before displaying. The address is also copied to your clipboard on macOS,
-Linux and Windows.
+Prints your buyer wallet's public address — the address you fund with USDC for paid inference — and its Solana
+network (for example `Solana mainnet`). Verifies the address matches the buyer role before displaying. The address
+is also copied to your clipboard on macOS, Linux and Windows.
 
 ## List sellers [#sellers]
 
@@ -323,21 +321,27 @@ SOL from your wallet: the seller pays the Solana fees for each payment channel. 
 ## Manage API keys from the CLI [#keys]
 
 ```sh
-gyblos buyer keys create <name> [--limit <usdc>] [--port <port>] [--json]
-gyblos buyer keys list [--port <port>] [--json]
-gyblos buyer keys revoke <id> [--port <port>] [--json]
+gyblos buyer keys create <name> [--limit <usdc>] [--json]
+gyblos buyer keys list [--json]
+gyblos buyer keys revoke <id> [--json]
 ```
 
-These commands talk to a running buyer's HTTP endpoint (default port 4031, override with `--port`). They
-require the buyer to be running — start it first with `gyblos buyer start`.
+These commands talk to the running buyer's HTTP endpoint on its default port (4031). They require the buyer to be
+running — start it first with `gyblos buyer start`. Each command takes exact arguments: extra words are refused.
 
 - **`keys create <name>`** creates a delegated API key with an optional spending limit in USDC (default `0`
-  = free models only). The full key is shown once — save it now, it cannot be shown again.
-- **`keys list`** lists every key with its name, spending limit, amount spent and state (active or revoked).
+  = free models only). It shows the full key id, the key itself and the limit. The key is shown only once — save
+  it now, it cannot be shown again.
+- **`keys list`** lists every key with its name, full id, spending limit in USDC (`Limit: free models only` when
+  the limit is 0), amount spent and state (active or revoked). Copy the full id from this list to revoke a key.
 - **`keys revoke <id>`** revokes a key. Revoked keys stop working immediately.
 
+If a create response is lost or times out, the command says it could not confirm the creation and tells you to
+check `gyblos buyer keys list` before creating another, because the key may already exist.
+
 The operator token (from `~/.gyblos/buyer/api-token`) authenticates these requests. Delegated keys cannot
-manage other keys. All responses are validated against the protocol schema before display.
+manage other keys. All responses are validated against the protocol schema before display. `--json` writes one
+[result document](#json-output).
 
 ## Check the buyer setup [#doctor]
 

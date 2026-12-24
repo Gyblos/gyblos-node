@@ -1,246 +1,253 @@
 import { parseArgs } from 'node:util';
 
-import { buyerBalanceReport } from '@gyblos/buyer/buyer-balance';
+import {
+  buyerBalanceReport,
+  type BuyerBalanceReport,
+} from '@gyblos/buyer/buyer-balance';
+import { loadBuyerSelectionConfig } from '@gyblos/buyer/buyer-config-file';
+import { ROLE_FILES, rolePathIn } from '@gyblos/config';
+import type { SolanaNetwork } from '@gyblos/config/network';
+import { listBuyerChannels } from '@gyblos/node/buyer-channels';
 import { readBuyerKeyFile } from '@gyblos/node/buyer-payer';
-import { loadRole } from '@gyblos/node/roles';
+import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
+import { atomicToUsdc } from '@gyblos/node/node-config-price';
+import { loadRole, roleNetwork } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { missingMaxSpend, missingPriceLimits } from './buyer-init-text';
 import { copyToClipboard } from './cli-clipboard';
+import { CLI_FAILURE_CODES, type CliFailureEntry } from './cli-constants';
+import { jsonFailure, jsonRequested, jsonSuccess } from './cli-json';
 import { createUx, type Ux } from './cli-ux';
 import { EXIT } from './constants';
 
-const USAGE =
-  'Usage: gyblos buyer quickstart [--dry-run] [--free-only] [--json]';
-const USDC_DECIMALS = 1_000_000n;
-const USDC_FRACTION_DIGITS = 6;
+const USAGE = 'Usage: gyblos buyer quickstart [--json]';
+const NO_SETUP = 'No buyer setup found. Run `gyblos buyer init` first.';
+const NO_WALLET = 'No wallet found. Run `gyblos buyer init` first.';
+const NO_MONEY = 'Your wallet has no USDC. Free answers need no money.';
 
-interface QuickstartOptions {
-  dryRun: boolean;
-  freeOnly: boolean;
-  json: boolean;
+interface Output {
+  stdout: (text: string) => void;
+}
+
+type Fail = (entry: CliFailureEntry, message: string) => void;
+
+interface BuyerContext {
+  address: string;
+  network: SolanaNetwork | undefined;
+  balance: BuyerBalanceReport | undefined;
+  openChannelsAtomic: bigint | undefined;
+  maxSpend: string | undefined;
+  priceLimits: string | undefined;
 }
 
 function parseQuickstartArgs(
   argv: readonly string[],
-): QuickstartOptions | undefined {
+): { json: boolean } | undefined {
   try {
     const { values } = parseArgs({
       args: [...argv],
-      options: {
-        'dry-run': { type: 'boolean', default: false },
-        'free-only': { type: 'boolean', default: false },
-        json: { type: 'boolean', default: false },
-      },
+      options: { json: { type: 'boolean', default: false } },
       allowPositionals: false,
     });
-    return {
-      dryRun: values['dry-run'] === true,
-      freeOnly: values['free-only'] === true,
-      json: values.json === true,
-    };
+    return { json: values.json === true };
   } catch {
     return undefined;
   }
 }
 
-function formatUsdc(atomic: string): string {
-  const value = BigInt(atomic);
-  const whole = value / USDC_DECIMALS;
-  const fraction = value % USDC_DECIMALS;
-  if (fraction === 0n) return whole.toString();
-  const fracStr = fraction
-    .toString()
-    .padStart(USDC_FRACTION_DIGITS, '0')
-    .replace(/0+$/, '');
-  return `${whole}.${fracStr}`;
+async function openChannelsTotal(): Promise<bigint | undefined> {
+  try {
+    const rows = await listBuyerChannels(process.env, Date.now());
+    return rows.reduce(
+      (total, row) =>
+        row.state === BUYER_CHANNEL_STATES.OPEN && row.returnsAtomic !== null
+          ? total + BigInt(row.returnsAtomic)
+          : total,
+      0n,
+    );
+  } catch {
+    return undefined;
+  }
 }
 
-function showWallet(
-  ux: Ux,
-  address: string,
-  network: string,
-  balance: Awaited<ReturnType<typeof buyerBalanceReport>> | undefined,
-  freeOnly: boolean,
-): boolean {
-  process.stdout.write(`${ux.info('Wallet')}\n`);
-  process.stdout.write(`${ux.keyValue('Address', address)}\n`);
-
-  if (freeOnly) {
-    process.stdout.write(`${ux.keyValue('Mode', 'free models only')}\n`);
-    return true;
-  }
-
-  if (!balance) {
-    process.stdout.write(
-      `${ux.keyValue('Balance', ux.warning('unavailable (RPC unreachable)'))}\n`,
-    );
-    return true;
-  }
-
-  const hasBalance = BigInt(balance.usdcAtomic) > 0n;
-  const balanceText = `${formatUsdc(balance.usdcAtomic)} USDC`;
-  process.stdout.write(
-    `${ux.keyValue('Balance', hasBalance ? balanceText : `${balanceText} ${ux.warning('(empty)')}`)}\n`,
-  );
-  process.stdout.write(`${ux.keyValue('Network', network)}\n`);
-
-  if (!hasBalance) {
-    process.stdout.write(`\n${ux.warning('No USDC balance detected.')}\n`);
-    process.stdout.write(
-      `\n  To use paid inference, send ${network} USDC to:\n`,
-    );
-    process.stdout.write(`  ${ux.bold(address)}\n`);
-    process.stdout.write(
-      `\n  Then run: ${ux.bold('gyblos buyer quickstart')}\n`,
-    );
-    process.stdout.write(
-      `\n  Or run with ${ux.bold('--free-only')} for free models only.\n`,
-    );
-    return false;
-  }
-  return true;
-}
-
-interface BuyerContext {
-  role: Awaited<ReturnType<typeof loadRole>> & { role: typeof P2P_ROLES.BUYER };
-  address: string;
-  balance: Awaited<ReturnType<typeof buyerBalanceReport>> | undefined;
-}
-
-async function loadBuyerContext(
-  ux: Ux,
-  freeOnly: boolean,
-): Promise<BuyerContext | undefined> {
+async function loadContext(fail: Fail): Promise<BuyerContext | undefined> {
   let role;
   try {
     role = await loadRole(P2P_ROLES.BUYER, process.env);
   } catch {
-    console.error(
-      ux.error('No buyer setup found. Run `gyblos buyer init` first.'),
-    );
-    process.exitCode = EXIT.failure;
+    fail(CLI_FAILURE_CODES.CONFIG_MISSING, NO_SETUP);
     return undefined;
   }
-
   if (role.role !== P2P_ROLES.BUYER) {
-    console.error(ux.error('This home is not a buyer role.'));
-    process.exitCode = EXIT.failure;
+    fail(CLI_FAILURE_CODES.CONFIG_INVALID, 'This home is not a buyer role.');
     return undefined;
   }
-
   const key = await readBuyerKeyFile(process.env);
   if (key === null) {
-    console.error(ux.error('No wallet found. Run `gyblos buyer init` first.'));
-    process.exitCode = EXIT.failure;
+    fail(CLI_FAILURE_CODES.CONFIG_MISSING, NO_WALLET);
     return undefined;
   }
-
-  let balance: Awaited<ReturnType<typeof buyerBalanceReport>> | undefined;
   try {
     if (key.address !== role.buyer) {
-      console.error(
-        ux.error(
-          'Wallet key does not match the buyer role. Run `gyblos buyer doctor`.',
-        ),
+      fail(
+        CLI_FAILURE_CODES.CONFIG_INVALID,
+        'Wallet key does not match the buyer role. Run `gyblos buyer doctor`.',
       );
-      process.exitCode = EXIT.failure;
       return undefined;
     }
-
-    if (!freeOnly) {
-      try {
-        balance = await buyerBalanceReport(process.env);
-        if (balance.wallet !== key.address) {
-          console.error(
-            ux.error(
-              'Balance wallet does not match the wallet key. Run `gyblos buyer doctor`.',
-            ),
-          );
-          process.exitCode = EXIT.failure;
-          return undefined;
-        }
-      } catch {
-        balance = undefined;
+    const network = await roleNetwork(P2P_ROLES.BUYER, process.env);
+    let balance: BuyerBalanceReport | undefined;
+    try {
+      balance = await buyerBalanceReport(process.env);
+      if (balance.wallet !== key.address) {
+        fail(
+          CLI_FAILURE_CODES.CONFIG_INVALID,
+          'Balance wallet does not match the wallet key. Run `gyblos buyer doctor`.',
+        );
+        return undefined;
       }
+    } catch {
+      balance = undefined;
     }
+    const config = await loadBuyerSelectionConfig(process.env).catch(
+      () => undefined,
+    );
+    return {
+      address: role.buyer,
+      network,
+      balance,
+      openChannelsAtomic: await openChannelsTotal(),
+      maxSpend: config ? missingMaxSpend(config.request.maxAtomic) : undefined,
+      priceLimits: config
+        ? missingPriceLimits(
+            config,
+            rolePathIn(process.env, P2P_ROLES.BUYER, ROLE_FILES.buyerConfig),
+          )
+        : undefined,
+    };
   } finally {
     key.bytes.fill(0);
   }
+}
 
-  return { role, address: role.buyer, balance };
+function showWallet(ux: Ux, ctx: BuyerContext): void {
+  process.stdout.write(`${ux.info('Wallet')}\n`);
+  process.stdout.write(`${ux.keyValue('Address', ctx.address)}\n`);
+  process.stdout.write(
+    `${ux.keyValue('Network', ctx.network ? `Solana ${ctx.network}` : 'Solana unknown')}\n`,
+  );
+  if (ctx.balance === undefined) {
+    process.stdout.write(
+      `${ux.keyValue('Balance', ux.warning('unavailable (RPC unreachable)'))}\n`,
+    );
+  } else {
+    const atomic = BigInt(ctx.balance.usdcAtomic);
+    const text = `${atomicToUsdc(atomic)} USDC`;
+    process.stdout.write(
+      `${ux.keyValue('Balance', atomic === 0n ? `${text} ${ux.warning('(empty)')}` : text)}\n`,
+    );
+  }
+  if (ctx.openChannelsAtomic !== undefined && ctx.openChannelsAtomic > 0n) {
+    process.stdout.write(
+      `${ux.keyValue('Open channels', `${atomicToUsdc(ctx.openChannelsAtomic)} USDC`)}\n`,
+    );
+  }
 }
 
 function showNextSteps(ux: Ux): void {
   process.stdout.write(`\n${ux.info('Next steps')}\n`);
-  process.stdout.write(`  ${ux.bold('1.')} Start the buyer endpoint:\n`);
-  process.stdout.write(`     ${ux.dim('gyblos buyer start')}\n`);
   process.stdout.write(
-    `  ${ux.bold('2.')} Create an API key (in another terminal):\n`,
+    `  ${ux.bold('1.')} Sign in: ${ux.dim('gyblos buyer login')}\n`,
   );
   process.stdout.write(
-    `     ${ux.dim('gyblos buyer keys create my-key --limit 5')}\n`,
+    `  ${ux.bold('2.')} Start the buyer: ${ux.dim('gyblos buyer start')}\n`,
   );
-  process.stdout.write(`  ${ux.bold('3.')} Connect your tool:\n`);
-  process.stdout.write(`     ${ux.dim('gyblos buyer agent codex --write')}\n`);
+  process.stdout.write(
+    `  ${ux.bold('3.')} In another terminal, create a key: ${ux.dim('gyblos buyer keys create my-key --limit 5')}\n`,
+  );
+  process.stdout.write(
+    `  ${ux.bold('4.')} Save the key in that terminal: ${ux.dim('export GYBLOS_API_KEY="<your key>"')}\n`,
+  );
+  process.stdout.write(
+    `     ${ux.dim('(Windows PowerShell: $env:GYBLOS_API_KEY="<your key>")')}\n`,
+  );
+  process.stdout.write(
+    `  ${ux.bold('5.')} Connect your tool: ${ux.dim('gyblos buyer agent codex --write --token-env GYBLOS_API_KEY')}\n`,
+  );
 }
 
 export async function quickstartCommand(
   argv: readonly string[],
 ): Promise<void> {
-  const options = parseQuickstartArgs(argv);
-  if (!options) {
-    console.error(USAGE);
+  const output: Output = { stdout: (text) => process.stdout.write(text) };
+  const parsed = parseQuickstartArgs(argv);
+  const json = parsed ? parsed.json : jsonRequested(argv);
+  const ux = createUx({ json, isTTY: process.stdout.isTTY });
+  const fail: Fail = (entry, message) => {
+    if (json) {
+      process.exitCode = jsonFailure(output, entry, message, EXIT.failure);
+      return;
+    }
+    console.error(ux.error(message));
     process.exitCode = EXIT.failure;
+  };
+  if (!parsed) {
+    fail(CLI_FAILURE_CODES.USAGE, USAGE);
     return;
   }
-
-  const ux = createUx({ json: options.json, isTTY: process.stdout.isTTY });
-
-  if (!options.json) {
+  if (!json) {
     process.stdout.write(`\n${ux.title('Gyblos Buyer Quickstart')}\n\n`);
   }
+  const ctx = await loadContext(fail);
+  if (!ctx) return;
 
-  const context = await loadBuyerContext(ux, options.freeOnly);
-  if (!context) return;
+  const walletAtomic =
+    ctx.balance === undefined ? undefined : BigInt(ctx.balance.usdcAtomic);
+  const hasWalletUsdc = walletAtomic !== undefined && walletAtomic > 0n;
+  const hasChannelUsdc =
+    ctx.openChannelsAtomic !== undefined && ctx.openChannelsAtomic > 0n;
+  const noMoney =
+    walletAtomic !== undefined &&
+    !hasWalletUsdc &&
+    ctx.openChannelsAtomic !== undefined &&
+    !hasChannelUsdc;
 
-  if (options.json) {
-    process.stdout.write(
-      `${JSON.stringify({
-        address: context.address,
-        balance: context.balance
-          ? {
-              usdcAtomic: context.balance.usdcAtomic,
-              solLamports: context.balance.solLamports,
-              network: context.balance.network,
-            }
-          : null,
-        dryRun: options.dryRun,
-        freeOnly: options.freeOnly,
-      })}\n`,
-    );
+  if (json) {
+    process.exitCode = jsonSuccess(output, {
+      address: ctx.address,
+      network: ctx.network ?? null,
+      balance: ctx.balance
+        ? {
+            usdcAtomic: ctx.balance.usdcAtomic,
+            solLamports: ctx.balance.solLamports,
+          }
+        : null,
+      openChannelsAtomic: ctx.openChannelsAtomic?.toString() ?? null,
+      needsMax: ctx.maxSpend !== undefined,
+      needsPriceLimits: ctx.priceLimits !== undefined,
+    });
     return;
   }
 
-  const network = context.balance?.network ?? 'unknown';
-  const canProceed = showWallet(
-    ux,
-    context.address,
-    network,
-    context.balance,
-    options.freeOnly,
-  );
+  showWallet(ux, ctx);
+  void copyToClipboard(ctx.address).then((copied) => {
+    if (copied)
+      process.stdout.write(ux.dim('  (address copied to clipboard)\n'));
+  });
 
-  if (!options.freeOnly) {
-    void copyToClipboard(context.address).then((copied) => {
-      if (copied)
-        process.stdout.write(ux.dim('  (address copied to clipboard)\n'));
-    });
-  }
-
-  if (!canProceed) {
+  if (noMoney) {
+    process.stdout.write(`\n${ux.warning(NO_MONEY)}\n`);
+    process.stdout.write(
+      `To pay for answers, send USDC on Solana ${ctx.network ?? 'unknown'} to:\n`,
+    );
+    process.stdout.write(`  ${ux.bold(ctx.address)}\n`);
+    if (ctx.maxSpend) process.stdout.write(`${ctx.maxSpend}\n`);
+    if (ctx.priceLimits) process.stdout.write(`${ctx.priceLimits}\n`);
     process.exitCode = EXIT.failure;
     return;
   }
-
+  if (ctx.maxSpend) process.stdout.write(`\n${ctx.maxSpend}\n`);
+  if (ctx.priceLimits) process.stdout.write(`${ctx.priceLimits}\n`);
   showNextSteps(ux);
 }

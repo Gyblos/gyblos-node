@@ -366,8 +366,8 @@ usual.
 ## Manage keys from the command line
 
 Instead of the desktop app, you can manage keys from the terminal with
-`gyblos buyer keys`. These commands talk to a running buyer's HTTP endpoint
-(default `http://127.0.0.1:4031`, override with `--port`):
+`gyblos buyer keys`. These commands talk to the running buyer's HTTP endpoint on
+its fixed default port (`http://127.0.0.1:4031`):
 
 ```sh
 gyblos buyer keys create <name> [--limit <usdc>] [--json]
@@ -376,10 +376,20 @@ gyblos buyer keys revoke <id> [--json]
 ```
 
 - `keys create` creates a delegated key with an optional spending limit in USDC
-  (default `0` = free models only). The full secret is shown once — save it
-  immediately, it cannot be displayed again.
-- `keys list` shows every key with its name, limit, spent amount and state.
+  (default `0` = free models only). It shows the full key id, the secret and the
+  limit. The secret is shown once — save it immediately, it cannot be displayed
+  again. If the create response is lost or times out, the command says it could
+  not confirm the creation and tells you to check `gyblos buyer keys list`
+  before creating another, because the key may already exist.
+- `keys list` shows every key with its name, full id, limit in USDC
+  (`Limit: free models only` when the limit is `0`), spent amount and state.
+  Copy the full id from this list to revoke a key.
 - `keys revoke` revokes a key immediately.
+
+Each command takes exact arguments: extra words are refused. `--json` writes one
+result document (`{ ok, version, data }` on success,
+`{ ok, version, code, message, remediation }` on failure), the same envelope the
+other buyer commands use.
 
 The commands read the operator token from `~/.gyblos/buyer/api-token`
 (read-only; never creates one) and fetch the current policy ID from the buyer's
@@ -388,6 +398,10 @@ status endpoint for the `If-Match` header. The buyer must be running
 schema (`parseBuyerApiKeysReply`, `parseBuyerApiPolicy`) before display, and
 requests use `redirect: "error"` to prevent redirect-based attacks.
 
-`gyblos buyer quickstart` shows the wallet address and USDC balance with funding
-instructions, then lists next steps. `gyblos buyer wallet address` prints the
-wallet's public address after verifying it matches the buyer role.
+`gyblos buyer quickstart` shows the wallet address, its Solana network, the
+wallet's USDC balance and the USDC held in open payment channels. With no USDC
+anywhere it prints funding instructions and names missing setup
+(`gyblos buyer max`, `gyblos buyer auto`); with funds it lists the steps that
+sign in, start the buyer, create a key, save it and connect a tool.
+`gyblos buyer wallet address` prints the wallet's public address and Solana
+network after verifying it matches the buyer role.

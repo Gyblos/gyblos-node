@@ -2,14 +2,22 @@ import { parseArgs } from 'node:util';
 
 import { BUYER_WALLET_COMMANDS } from '@gyblos/buyer/command-constants';
 import { readBuyerKeyFile } from '@gyblos/node/buyer-payer';
-import { loadRole } from '@gyblos/node/roles';
+import { loadRole, roleNetwork } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { copyToClipboard } from './cli-clipboard';
-import { createUx } from './cli-ux';
+import { CLI_FAILURE_CODES, type CliFailureEntry } from './cli-constants';
+import { jsonFailure, jsonRequested, jsonSuccess } from './cli-json';
+import { createUx, type Ux } from './cli-ux';
 import { EXIT } from './constants';
 
 const USAGE = 'Usage: gyblos buyer wallet address [--json]';
+const NO_SETUP = 'No buyer setup found. Run `gyblos buyer init` first.';
+const NO_WALLET = 'No wallet found. Run `gyblos buyer init` first.';
+
+interface Output {
+  stdout: (text: string) => void;
+}
 
 function parseWalletArgs(argv: readonly string[]) {
   try {
@@ -24,18 +32,25 @@ function parseWalletArgs(argv: readonly string[]) {
 }
 
 export async function walletCommand(argv: readonly string[]): Promise<void> {
+  const output: Output = { stdout: (text) => process.stdout.write(text) };
   const parsed = parseWalletArgs(argv);
-  if (parsed === undefined) {
-    console.error(USAGE);
+  const json = parsed ? parsed.values.json === true : jsonRequested(argv);
+  const ux = createUx({ json, isTTY: process.stdout.isTTY });
+  const fail = (entry: CliFailureEntry, message: string): void => {
+    if (json) {
+      process.exitCode = jsonFailure(output, entry, message, EXIT.failure);
+      return;
+    }
+    console.error(ux.error(message));
     process.exitCode = EXIT.failure;
+  };
+  if (parsed === undefined) {
+    fail(CLI_FAILURE_CODES.USAGE, USAGE);
     return;
   }
-  const json = parsed.values.json === true;
-  const ux = createUx({ json, isTTY: process.stdout.isTTY });
   const [subcommand, ...rest] = parsed.positionals;
   if (subcommand !== BUYER_WALLET_COMMANDS.ADDRESS || rest.length > 0) {
-    console.error(USAGE);
-    process.exitCode = EXIT.failure;
+    fail(CLI_FAILURE_CODES.USAGE, USAGE);
     return;
   }
 
@@ -43,43 +58,43 @@ export async function walletCommand(argv: readonly string[]): Promise<void> {
   try {
     role = await loadRole(P2P_ROLES.BUYER, process.env);
   } catch {
-    console.error(
-      ux.error('No buyer setup found. Run `gyblos buyer init` first.'),
-    );
-    process.exitCode = EXIT.failure;
+    fail(CLI_FAILURE_CODES.CONFIG_MISSING, NO_SETUP);
     return;
   }
 
   if (role.role !== P2P_ROLES.BUYER) {
-    console.error(ux.error('This home is not a buyer role.'));
-    process.exitCode = EXIT.failure;
+    fail(CLI_FAILURE_CODES.CONFIG_INVALID, 'This home is not a buyer role.');
     return;
   }
 
   const key = await readBuyerKeyFile(process.env);
   if (key === null) {
-    console.error(ux.error('No wallet found. Run `gyblos buyer init` first.'));
-    process.exitCode = EXIT.failure;
+    fail(CLI_FAILURE_CODES.CONFIG_MISSING, NO_WALLET);
     return;
   }
 
   try {
     if (key.address !== role.buyer) {
-      console.error(
-        ux.error(
-          'Wallet key does not match the buyer role. Run `gyblos buyer doctor`.',
-        ),
+      fail(
+        CLI_FAILURE_CODES.CONFIG_INVALID,
+        'Wallet key does not match the buyer role. Run `gyblos buyer doctor`.',
       );
-      process.exitCode = EXIT.failure;
       return;
     }
 
+    const network = await roleNetwork(P2P_ROLES.BUYER, process.env);
     if (json) {
-      process.stdout.write(`${JSON.stringify({ address: role.buyer })}\n`);
+      process.exitCode = jsonSuccess(output, {
+        address: role.buyer,
+        network: network ?? null,
+      });
       return;
     }
     process.stdout.write(`${ux.title('Wallet Address')}\n`);
     process.stdout.write(`${ux.keyValue('Address', role.buyer)}\n`);
+    process.stdout.write(
+      `${ux.keyValue('Network', network ? `Solana ${network}` : 'Solana unknown')}\n`,
+    );
     void copyToClipboard(role.buyer).then((copied) => {
       if (copied)
         process.stdout.write(ux.dim('(address copied to clipboard)\n'));

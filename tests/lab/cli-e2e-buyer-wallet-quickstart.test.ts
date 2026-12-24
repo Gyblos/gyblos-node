@@ -7,12 +7,15 @@ import { solanaChain } from '@gyblos/config/chain';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config/solana-programs';
 import { createAcceptanceWorkspace } from '@gyblos/lab-harness/acceptance/workspace';
+import { atomicToUsdc } from '@gyblos/node/node-config-price';
 import { parseRoleConfig } from '@gyblos/node/roles';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import { genesisRpc } from '../support/cli-e2e-genesis-rpc';
+import { cliE2eHost } from '../support/cli-e2e-host';
 import { cliE2eEnvironment, cliE2eRun } from '../support/cli-e2e-process';
+import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 async function buyerWallet(workspace: { environment: Record<string, string> }) {
   const role = parseRoleConfig(
@@ -49,6 +52,19 @@ function walletAccount(owner: string) {
         },
       },
     },
+  };
+}
+
+interface Envelope {
+  ok: boolean;
+  code?: string;
+  data?: {
+    address?: string;
+    network?: string | null;
+    balance?: { usdcAtomic?: string; solLamports?: string } | null;
+    openChannelsAtomic?: string | null;
+    needsMax?: boolean;
+    needsPriceLimits?: boolean;
   };
 }
 
@@ -93,11 +109,19 @@ void test(
         options,
       );
       assert.equal(address.code, 0, address.stderr || address.stdout);
-      assert.deepEqual(JSON.parse(address.stdout), { address: wallet });
+      const addressDocument = JSON.parse(address.stdout) as Envelope;
+      assert.equal(addressDocument.ok, true);
+      assert.equal(addressDocument.data?.address, wallet);
+      assert.equal(addressDocument.data?.network, 'mainnet');
 
       const human = await cliE2eRun(['buyer', 'wallet', 'address'], options);
       assert.equal(human.code, 0, human.stderr || human.stdout);
       assert.match(human.stdout, new RegExp(`Address: ${wallet}`));
+      assert.match(human.stdout, /Network: Solana mainnet/);
+      assert.ok(
+        !human.stdout.includes('copied to clipboard'),
+        'the E2E child must not touch the clipboard',
+      );
 
       const bare = await cliE2eRun(['buyer', 'wallet'], options);
       assert.equal(bare.code, 1);
@@ -122,7 +146,7 @@ void test(
 );
 
 void test(
-  'buyer quickstart shows an empty balance with funding instructions and a funded balance with next steps',
+  'buyer quickstart shows an empty wallet with funding guidance and a funded wallet with the connect steps',
   { timeout: CLI_E2E.caseMs },
   async () => {
     const workspace = await createAcceptanceWorkspace();
@@ -148,62 +172,113 @@ void test(
       const empty = await cliE2eRun(['buyer', 'quickstart'], options);
       assert.equal(empty.code, 1);
       assert.match(empty.stdout, new RegExp(`Address: ${wallet}`));
-      assert.match(empty.stdout, /No USDC balance detected/);
+      assert.match(empty.stdout, /Network: Solana mainnet/);
+      assert.match(
+        empty.stdout,
+        /Your wallet has no USDC\. Free answers need no money\./,
+      );
+      assert.match(
+        empty.stdout,
+        /To pay for answers, send USDC on Solana mainnet to:/,
+      );
+      assert.match(empty.stdout, /gyblos buyer max 0\.10/);
+      assert.match(empty.stdout, /gyblos buyer auto/);
+      assert.ok(
+        !empty.stdout.includes('copied to clipboard'),
+        'the E2E child must not touch the clipboard',
+      );
 
       const emptyJson = await cliE2eRun(
         ['buyer', 'quickstart', '--json'],
         options,
       );
       assert.equal(emptyJson.code, 0, emptyJson.stderr || emptyJson.stdout);
-      const emptyDocument = JSON.parse(emptyJson.stdout) as {
-        address: string;
-        balance: { usdcAtomic: string; solLamports: string } | null;
-        dryRun: boolean;
-        freeOnly: boolean;
-      };
-      assert.equal(emptyDocument.address, wallet);
-      assert.equal(emptyDocument.balance?.usdcAtomic, '0');
-      assert.equal(emptyDocument.freeOnly, false);
-
-      const freeOnly = await cliE2eRun(
-        ['buyer', 'quickstart', '--free-only'],
-        options,
-      );
-      assert.equal(freeOnly.code, 0, freeOnly.stderr || freeOnly.stdout);
-      assert.match(freeOnly.stdout, /free models only/);
-      assert.match(freeOnly.stdout, /Next steps/);
+      const emptyDocument = JSON.parse(emptyJson.stdout) as Envelope;
+      assert.equal(emptyDocument.ok, true);
+      assert.equal(emptyDocument.data?.address, wallet);
+      assert.equal(emptyDocument.data?.network, 'mainnet');
+      assert.equal(emptyDocument.data?.balance?.usdcAtomic, '0');
+      assert.equal(emptyDocument.data?.openChannelsAtomic, '0');
 
       account = walletAccount(wallet);
       const funded = await cliE2eRun(['buyer', 'quickstart'], options);
       assert.equal(funded.code, 0, funded.stderr || funded.stdout);
       assert.match(funded.stdout, /1\.234567 USDC/);
+      assert.match(funded.stdout, /Network: Solana mainnet/);
       assert.match(funded.stdout, /Next steps/);
+      assert.match(funded.stdout, /gyblos buyer login/);
+      assert.match(funded.stdout, /gyblos buyer keys create my-key --limit 5/);
+      assert.match(funded.stdout, /GYBLOS_API_KEY/);
+      assert.match(
+        funded.stdout,
+        /gyblos buyer agent codex --write --token-env GYBLOS_API_KEY/,
+      );
 
       const fundedJson = await cliE2eRun(
         ['buyer', 'quickstart', '--json'],
         options,
       );
       assert.equal(fundedJson.code, 0, fundedJson.stderr || fundedJson.stdout);
-      const fundedDocument = JSON.parse(fundedJson.stdout) as {
-        balance: { usdcAtomic: string; solLamports: string } | null;
-      };
-      assert.equal(fundedDocument.balance?.usdcAtomic, '1234567');
-      assert.equal(fundedDocument.balance?.solLamports, '2000000000');
+      const fundedDocument = JSON.parse(fundedJson.stdout) as Envelope;
+      assert.equal(fundedDocument.ok, true);
+      assert.equal(fundedDocument.data?.balance?.usdcAtomic, '1234567');
+      assert.equal(fundedDocument.data?.balance?.solLamports, '2000000000');
 
-      const badFlag = await cliE2eRun(
+      for (const argv of [
+        ['buyer', 'quickstart', '--dry-run'],
+        ['buyer', 'quickstart', '--free-only'],
         ['buyer', 'quickstart', '--bogus'],
-        options,
-      );
-      assert.equal(badFlag.code, 1);
-      assert.match(badFlag.stderr, /Usage: gyblos buyer quickstart/);
-      const positional = await cliE2eRun(
         ['buyer', 'quickstart', 'extra'],
-        options,
-      );
-      assert.equal(positional.code, 1);
+      ]) {
+        const refused = await cliE2eRun(argv, options);
+        assert.equal(refused.code, 1, `expected refusal for ${argv}`);
+      }
     } finally {
       await rpc.close();
       await workspace.close();
+    }
+  },
+);
+
+void test(
+  'buyer quickstart counts an open channel when the wallet itself is empty',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.hostMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const seller = await host.seller();
+      const buyer = await host.buyer([seller], () => {}, {
+        usdcAtomic: 1_000_000n,
+      });
+      await buyer.start();
+      const asked = await buyer.ask('synthetic question for the channel count');
+      assert.equal(asked.execution, 'paid');
+      const deposit = BigInt(asked.payment?.depositAtomic ?? '0');
+      const spent = BigInt(asked.payment?.cumulativeAtomic ?? '0');
+      assert.equal(deposit, 1_000_000n);
+      const expected = atomicToUsdc(deposit - spent);
+
+      const quickstart = await buyer.run(['buyer', 'quickstart']);
+      assert.equal(quickstart.code, 0, quickstart.stderr || quickstart.stdout);
+      assert.ok(
+        quickstart.stdout.includes(`Open channels: ${expected} USDC`),
+        `channel money must count in: ${quickstart.stdout}`,
+      );
+      assert.ok(
+        !quickstart.stdout.includes('Your wallet has no USDC'),
+        `channel money must count in: ${quickstart.stdout}`,
+      );
+      assert.match(quickstart.stdout, /Next steps/);
+
+      const json = await buyer.run(['buyer', 'quickstart', '--json']);
+      assert.equal(json.code, 0, json.stderr || json.stdout);
+      const document = JSON.parse(json.stdout) as Envelope;
+      assert.equal(document.ok, true);
+      assert.equal(document.data?.openChannelsAtomic, String(deposit - spent));
+
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
     }
   },
 );

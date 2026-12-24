@@ -69,6 +69,12 @@ export function missingPriceLimits(
     ? `${set}, for example: \`gyblos buyer auto ${isZero(input) ? EXAMPLE_PRICES.input : atomicToUsdc(BigInt(input))} ${isZero(output) ? EXAMPLE_PRICES.output : atomicToUsdc(BigInt(output))}\`.`
     : undefined;
 }
+export function missingMaxSpend(maxAtomic: string): string | undefined {
+  return isZero(maxAtomic)
+    ? 'Set the most one answer may cost, for example 0.10 USDC: `gyblos buyer max 0.10`.'
+    : undefined;
+}
+
 export function buyerInitClosing(
   plan: BuyerInitPlan,
   network: SolanaNetwork,
@@ -82,10 +88,8 @@ export function buyerInitClosing(
     steps.push(
       `Download the public file that lets the buyer count the tokens it pays for in answers from ${modelId}: \`gyblos buyer setup\`.`,
     );
-  if (isZero(plan.request.maxAtomic))
-    steps.push(
-      'Set the most one answer may cost, for example 0.10 USDC: `gyblos buyer max 0.10`.',
-    );
+  const maxSpend = missingMaxSpend(plan.request.maxAtomic);
+  if (maxSpend) steps.push(maxSpend);
   const prices = missingPriceLimits(plan, path);
   if (prices) steps.push(`${prices[0]!.toUpperCase()}${prices.slice(1)}`);
   return [
