@@ -191,13 +191,12 @@ with another seller within the wallet balance, the continue limit and
 `max_channels`. With continuation enabled by the owner, a delegated request can
 replace an exhausted healthy channel with the same seller, subject to the
 continue limit (live channels only), the full per-channel deposit and the key's
-remaining allowance. A channel that reached its number of requests (128) counts
-as exhausted, and so does one that refused a question for that reason. With a
-continue limit it can also open a new channel with a seller whose channel was
-closed or expired; without one, that waits for a question from the owner, unless
-the closed channel was never charged. Other replacements require owner review.
-`pnpm buyer:auto off` returns Auto to free offers only; restart the buyer
-afterwards.
+remaining allowance. It can also open a new channel with a seller whose channel
+is full (128 requests), expired or was closed by the seller, with or without a
+continue limit. After the owner closes a channel by hand, a key without a
+continue limit waits for a question from the owner, unless that channel was
+never charged. Other replacements require owner review. `pnpm buyer:auto off`
+returns Auto to free offers only; restart the buyer afterwards.
 
 ## Errors a client sees
 

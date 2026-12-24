@@ -395,14 +395,19 @@ closes the channel in the same way. If the final settlement charges exactly what
 the buyer had signed before that question, the question was not charged: the
 buyer asks for a new quote, opens the new channel and sends it there. Otherwise
 the refusal is returned and the question is not sent again. A channel that was
-never charged is not replaced this way. A channel that ended by its number of
-requests counts as spent for an API key: under `"continue"` the key can replace
-it without a continue limit, within its own limit. A channel that refused a
-question in this way can also be replaced by a key until the buyer restarts,
-also when its close is confirmed only after that question ended. If the seller
-had already closed it, and the buyer counts fewer requests than the channel
-takes, a key without a continue limit waits for a question from the owner as
-after any other close ([ADR 0063](adr/0063-replace-a-full-channel.md)).
+never charged is not replaced this way.
+[ADR 0063](adr/0063-replace-a-full-channel.md) has the reasons.
+
+An API key follows the same rules under `"continue"`, with or without a continue
+limit and within its own limit: it can replace a channel that is spent, full or
+expired, or that its seller closed. The exception is a channel that the owner
+closed by hand, with **Close**, `gyblos buyer channels close`, `/settle` or a
+withdrawal. Without a continue limit the key is then refused with
+`PAYMENT_SESSION_CLOSED` until the owner asks that seller a question, unless the
+channel was never charged. The buyer writes the owner's request in the channel
+journal before it asks the seller to close, so the rule also holds after a
+restart; a later question on the same channel removes it
+([ADR 0064](adr/0064-keys-replace-a-channel-the-owner-did-not-close.md)).
 
 In Desktop, **Settings → Payment channels → When a channel runs out** stores one
 of the three modes, and **Continue limit** sets the continuation total; a change
@@ -1522,6 +1527,10 @@ downgrade.
   that request's identifier and digest in `releasedRequests`, so the identifier
   stays single-use and both sides count the same requests. Binaries without that
   field refuse the journal: don't downgrade after such a release.
+- A channel that its owner closed by hand has a mark in the buyer journal since
+  beta.20. A channel closed with an earlier release has none, so an API key
+  without a continue limit can open a new one with that seller. An earlier
+  release can read a journal with the mark.
 
 ## Wire and code
 
