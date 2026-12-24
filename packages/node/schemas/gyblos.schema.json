@@ -155,13 +155,13 @@
           "maximum": 64
         },
         "requests_per_minute": {
-          "description": "Requests per buyer NodeId per minute (default 30).",
+          "description": "Requests per buyer NodeId per minute (default 120 for paid requests and 30 for the rest). A value here is one limit for both.",
           "type": "integer",
           "minimum": 1,
           "maximum": 120
         },
         "global_requests_per_minute": {
-          "description": "Requests per minute across all buyers (default 256; with max_concurrent_requests above 1, enough for every connection).",
+          "description": "Requests per minute across all buyers (default 330, or more when the seller answers several requests at the same time).",
           "type": "integer",
           "minimum": 1,
           "maximum": 1024
