@@ -101,6 +101,7 @@ export interface AgentBenchOptions<Engine extends AgentEngine> {
   readonly model?: { readonly id: string; readonly custom: boolean };
   readonly engineToken?: string;
   readonly hostMs?: number;
+  readonly depositAtomic?: bigint;
   readonly prompt?: (task: string) => string;
   readonly prepareTask?: (cwd: string) => Promise<void>;
   readonly profile?: (folder: string, ports: readonly number[]) => string;
@@ -110,7 +111,11 @@ export async function agentBench<Engine extends AgentEngine>(
   agent: CodingAgent,
   options: AgentBenchOptions<Engine>,
 ) {
-  const { model = { id: CLI_E2E_MODEL, custom: false }, engineToken } = options;
+  const {
+    model = { id: CLI_E2E_MODEL, custom: false },
+    engineToken,
+    depositAtomic,
+  } = options;
   const host = await cliE2eHost(
     engineToken === undefined ? {} : { [ENGINE_TOKEN_ENV]: engineToken },
     undefined,
@@ -161,13 +166,23 @@ export async function agentBench<Engine extends AgentEngine>(
       host.index.baseUrl,
       host.registry.url,
     );
-    const buyer = await host.buyer([seller], undefined, {
-      usdcAtomic: AGENT_BENCH.funded,
-      answers: answers.map((answer) => {
-        if (answer === '64') return String(FREE_OUTPUT_TOKENS.default);
-        return answer === CLI_E2E_MODEL ? model.id : answer;
-      }),
-    });
+    const buyer = await host.buyer(
+      [seller],
+      (config) => {
+        if (depositAtomic !== undefined)
+          config.session = {
+            ...config.session!,
+            depositAtomic: String(depositAtomic),
+          };
+      },
+      {
+        usdcAtomic: AGENT_BENCH.funded,
+        answers: answers.map((answer) => {
+          if (answer === '64') return String(FREE_OUTPUT_TOKENS.default);
+          return answer === CLI_E2E_MODEL ? model.id : answer;
+        }),
+      },
+    );
     await buyer.start();
     const key = await cliE2eApiKey(buyer, AGENT_BENCH.keyLimit);
     const gateway = await agentGateway(buyer.url, join(folder, 's'));
@@ -366,9 +381,14 @@ export async function agentBench<Engine extends AgentEngine>(
         charged >= due('least') && charged <= due('most'),
         `The key spent ${charged}, not ${due('least')} to ${due('most')}`,
       );
-      assertCliE2eMoney(await cliE2eMoney(host, buyer), {
+      const seen = await cliE2eMoney(host, buyer);
+      const inOpenChannels = seen.rows
+        .filter((row) => row.heldAtomic > 0n)
+        .reduce((total, row) => total + BigInt(row.usedAtomic), 0n);
+      assertCliE2eMoney(seen, {
         funded: AGENT_BENCH.funded,
-        charged,
+        charged: seen.used,
+        settled: charged - inOpenChannels,
       });
       return charged;
     };

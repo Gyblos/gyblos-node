@@ -23,7 +23,7 @@ export interface AgentScenario extends AgentEngineOptions {
   ) => void | Promise<void>;
 }
 
-const skipped = (agent: CodingAgent) =>
+export const skipped = (agent: CodingAgent) =>
   agentMissing(agent) || loopbackMissing() || NATIVE_CAPABILITY.transportSkip;
 
 export function codingAgentScenario(scenario: AgentScenario) {
