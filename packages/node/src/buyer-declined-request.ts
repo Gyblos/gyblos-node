@@ -100,7 +100,7 @@ async function verifyUnsent<Remote extends BatchDestination>(
 ): Promise<never> {
   const { buyer } = context.options;
   await buyer
-    .releaseDeclined?.(buyer.snapshot().channelId, request)
+    .releaseDeclined?.(buyer.snapshot().channelId, request, false)
     .catch(() => {
       throw failure;
     });
@@ -121,13 +121,14 @@ async function verifyEnded<Remote extends BatchDestination>(
   signal: AbortSignal,
   failure: BatchClientError,
 ): Promise<never> {
-  const { cumulativeAtomic } = context.options.buyer.snapshot();
+  const { channelId, cumulativeAtomic } = context.options.buyer.snapshot();
   const settled = await openingProgress(
     openingSink(context.options.onOpeningProgress, requestId),
   )
     .during(() => finishBatchClose(context, signal))
     .catch(() => undefined);
   if (settled?.chargedAtomic !== cumulativeAtomic) throw failure;
+  context.options.onEnded?.(channelId);
   return askAgain(
     context,
     requestId,

@@ -45,6 +45,7 @@ export interface RetirementState {
   retirement?: { channels: Map<string, string>; discovered: Set<string> };
   undelivered?: Set<string>;
   overbilled?: Set<string>;
+  ended?: Set<string>;
   sparing?: Set<Set<string>>;
 }
 function undeliveredOf(state: RetirementState) {
@@ -53,20 +54,22 @@ function undeliveredOf(state: RetirementState) {
 export function stoppedSellers(state: RetirementState) {
   return [...undeliveredOf(state), ...(state.overbilled ?? [])];
 }
+function mark(values: Set<string>, value: string) {
+  if (values.has(value)) return;
+  bounded(values);
+  values.add(value);
+}
 function markUndelivered(state: RetirementState, nodeId: string) {
-  const undelivered = undeliveredOf(state);
-  if (undelivered.has(nodeId)) return;
-  bounded(undelivered);
-  undelivered.add(nodeId);
+  mark(undeliveredOf(state), nodeId);
 }
 function markOverbilled(state: RetirementState, nodeId: string) {
-  const overbilled = (state.overbilled ??= new Set());
-  if (overbilled.has(nodeId)) return;
-  bounded(overbilled);
-  overbilled.add(nodeId);
+  mark((state.overbilled ??= new Set()), nodeId);
 }
 export function overbilledPort(state: RetirementState) {
   return { onOverbilled: (nodeId: string) => markOverbilled(state, nodeId) };
+}
+export function endedChannel(state: RetirementState) {
+  return (channelId: string) => state.ended?.has(channelId) === true;
 }
 export function undeliveredPort(
   state: RetirementState,
@@ -153,6 +156,8 @@ export function channels<
         );
     },
     retired: (channelId: string) => retirementOf(state).channels.has(channelId),
+    onEnded: (channelId: string) =>
+      mark((state.ended ??= new Set()), channelId),
     freeIdle: idleFreeing(state),
   };
 }

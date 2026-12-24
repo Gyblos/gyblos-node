@@ -300,7 +300,7 @@ function releaseDeclined(
   store: BatchStore,
   channelId: string,
   request: Parameters<SessionBuyer['begin']>[0],
-  counted = false,
+  counted: boolean,
 ) {
   return store.update((state) => {
     const entry = state.requests[request.requestId];

@@ -83,6 +83,7 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   stopping?: BuyerBatchSessionOptions<Remote>['stopping'];
   onDeclined?: BuyerBatchSessionOptions<Remote>['onDeclined'];
   onOverbilled?: BuyerBatchSessionOptions<Remote>['onOverbilled'];
+  onEnded?: BuyerBatchSessionOptions<Remote>['onEnded'];
   onOpeningProgress?: BuyerBatchSessionOptions<Remote>['onOpeningProgress'];
   beforeInference?: BuyerBatchSessionOptions<Remote>['beforeInference'];
   checkReusableChannel?: BuyerSessionOptions<Remote>['verify'];

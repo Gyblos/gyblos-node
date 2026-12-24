@@ -99,4 +99,17 @@ void test('a question refused by an ended channel is quoted again and may open a
     ),
   );
   assert.equal(reported, refusal);
+  let refused = 0;
+  const last = await failure(
+    requotedPaidAttempt(
+      async () => {
+        refused++;
+        throw refusal;
+      },
+      winner,
+      async () => winner,
+    ),
+  );
+  assert.equal(last, refusal);
+  assert.equal(refused, 4);
 });

@@ -105,15 +105,14 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
         );
         throw terminalRequoteError(error, current.nodeId);
       }
-      if (
-        error instanceof DeclinedEndedChannel &&
-        unopened < UNOPENED_QUOTE_RETRIES
-      )
+      if (error instanceof DeclinedEndedChannel) {
+        if (unopened === UNOPENED_QUOTE_RETRIES) throw error;
         return requote(winner)
           .then((next) => attempt(next, unopened + 1, false))
           .catch((failure: unknown) => {
             throw receivedBefore(error, failure);
           });
+      }
       if (
         error instanceof ExpiredFundedQuoteError ||
         error instanceof DeclinedExpiredQuote

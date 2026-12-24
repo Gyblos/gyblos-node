@@ -33,10 +33,13 @@ that was stopped before anything was signed, and the buyer forgot it.
   what the buyer had signed before that question, the question was not charged,
   and the buyer asks for a new quote and opens the new channel. With any other
   total, or without a settlement, the first refusal stands and the question is
-  not sent again.
+  not sent again. A channel that was never charged is not replaced this way, so
+  a seller cannot make the buyer open one channel after another for nothing.
 - A channel that ended by its number of requests can be replaced by a question
   from an API key under `continue`, with or without a continue limit, as when
-  its deposit is spent. The key's own limit still applies.
+  its deposit is spent. The question that its seller refused as above can do it
+  too, when the buyer counts fewer requests than the seller. The key's own limit
+  still applies.
 
 ## Consequences
 
@@ -47,4 +50,9 @@ that was stopped before anything was signed, and the buyer forgot it.
 - No wire value changes. An older seller works with this buyer.
 - A buyer journal that holds `releasedRequests` cannot be read by beta.18 or
   earlier.
+- A seller that counts more requests than the buyer can also close the channel
+  between two questions. The buyer cannot tell that close from an idle one, so
+  an API key without a continue limit then waits for a question from the owner,
+  as after any close by the seller. Both sides count the same from this release
+  on; a channel opened before it can still differ.
 - The limit itself stays. A later change can raise it.

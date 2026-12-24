@@ -8,5 +8,5 @@ import {
 void test(
   'questions asked together past the last one a channel takes are answered once on a new channel',
   CHANNEL_REQUESTS_OPTIONS,
-  () => answersPastTheRequestLimit('the buyer', false),
+  () => answersPastTheRequestLimit('the buyer'),
 );

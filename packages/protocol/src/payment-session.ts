@@ -103,7 +103,7 @@ export interface SessionBuyer {
   releaseDeclined?(
     channelId: string,
     request: SessionRequest,
-    counted?: boolean,
+    counted: boolean,
   ): Promise<void>;
   releaseAbandoned?(
     confirm: (proof: SellerProof) => Promise<boolean>,

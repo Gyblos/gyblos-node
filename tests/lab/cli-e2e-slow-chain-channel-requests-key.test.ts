@@ -8,5 +8,5 @@ import {
 void test(
   'questions from an API key are answered past the last one a channel takes, also when its seller closes it first',
   CHANNEL_REQUESTS_OPTIONS,
-  () => answersPastTheRequestLimit('an API key', true),
+  () => answersPastTheRequestLimit('an API key', { sellerCloses: true }),
 );

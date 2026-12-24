@@ -19,7 +19,7 @@ export const CHANNEL_REQUESTS_OPTIONS = {
 
 export async function answersPastTheRequestLimit(
   caller: 'the buyer' | 'an API key',
-  sellerCloses: boolean,
+  { sellerCloses = false, buyerCountsMore = false } = {},
 ) {
   const slow = await cliE2eSlowHost(1, undefined, {
     [CLI_E2E_ENV.channelRequests]: String(REQUESTS),
@@ -28,6 +28,7 @@ export async function answersPastTheRequestLimit(
     }),
   });
   const { host, buyer, paid, funded, deposits } = slow;
+  if (buyerCountsMore) delete buyer.env[CLI_E2E_ENV.channelRequests];
   try {
     await buyer.start();
     const key = await cliE2eApiKey(buyer, String(deposit));

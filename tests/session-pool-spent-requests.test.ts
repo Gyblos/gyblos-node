@@ -20,7 +20,7 @@ import { multisellerLoopback } from './support/multiseller-session';
 
 const REQUESTS = 2;
 
-async function spentRequests(t: TestContext) {
+async function spentRequests(t: TestContext, asked = REQUESTS) {
   const { maxRequests } = BATCH_SESSION_DEFAULTS;
   Object.assign(BATCH_SESSION_DEFAULTS, { maxRequests: REQUESTS });
   t.after(() => Object.assign(BATCH_SESSION_DEFAULTS, { maxRequests }));
@@ -36,11 +36,12 @@ async function spentRequests(t: TestContext) {
   const offer = f.offers[0]!;
   const ask = async (index: number) =>
     buyer.execute(await offer.quote(index), offer.input, t.signal);
-  for (let index = 1; index <= REQUESTS; index++) await ask(index);
+  for (let index = 1; index <= asked; index++) await ask(index);
   const row = async () => (await inspectBatchPool(f.paths))[0];
   const eligible = async (
     whenExhausted: (typeof CHANNEL_WHEN_EXHAUSTED)[keyof typeof CHANNEL_WHEN_EXHAUSTED],
     replacementAuthorized = false,
+    refusedOn?: string,
   ) => {
     const { terms } = f.a;
     const { blocker } = await paidChannelEligibility(
@@ -53,6 +54,7 @@ async function spentRequests(t: TestContext) {
         owner: terms.owner,
         maxAtomic: '100',
         replacementAuthorized,
+        endedChannel: (channelId) => channelId === refusedOn,
         renewalPolicy: {
           depositAtomic: terms.depositAtomic,
           whenExhausted,
@@ -109,6 +111,21 @@ void test('a buyer that opens no channel is told that this one needs a replaceme
   const { eligible } = await spentRequests(t);
   assert.equal(
     await eligible(CHANNEL_WHEN_EXHAUSTED.STOP, true),
+    SESSION_CODES.REPLACEMENT_REQUIRED,
+  );
+});
+
+void test('an API key may replace a channel that its seller closed early only for the question refused on it', async (t) => {
+  const { f, buyer, row, eligible } = await spentRequests(t, REQUESTS - 1);
+  await f.a.seller().close();
+  await buyer.reconcileNow(f.a.terms.sellerNodeId, t.signal);
+  const { channelId, state } = (await row())!.stored!.snapshot;
+  assert.equal(state, SESSION_STATES.CLOSED);
+  const { ASK, CONTINUE } = CHANNEL_WHEN_EXHAUSTED;
+  assert.equal(await eligible(CONTINUE), SESSION_CODES.CLOSED);
+  assert.equal(await eligible(CONTINUE, false, channelId), null);
+  assert.equal(
+    await eligible(ASK, false, channelId),
     SESSION_CODES.REPLACEMENT_REQUIRED,
   );
 });
