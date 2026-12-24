@@ -16,6 +16,7 @@ const PART = Array.from(
 codingAgentScenario({
   name: 'a conversation over 256 KiB is compacted and goes on',
   timeoutMs: 180_000,
+  expectedRefusal: '400 context_length_exceeded',
   script: (step) =>
     step <= STEPS
       ? `cat > part${step}.txt <<'END'\n${PART}END\n${logStep(step)}\ncat part${step}.txt`
