@@ -102,6 +102,16 @@ for (const onBusy of [undefined, BUYER_BUSY_POLICIES.WAIT])
     assert.equal(row?.cooldownUntil ?? null, null);
   });
 
+void test('a request cancelled while it waits for the limit ends as cancelled, like any other wait', async () => {
+  const cancelled = new Error('synthetic cancellation');
+  const stop = new AbortController();
+  const wait = busyWait(parseBuyerRoutingPolicy(undefined));
+  wait.limited(30_000);
+  const waiting = wait.turn(new Error('synthetic limit'), stop.signal);
+  stop.abort(cancelled);
+  await assert.rejects(waiting, (error) => error === cancelled);
+});
+
 async function refusal(t: TestContext) {
   const buyer = await limitedBuyer(t, {
     limitedMs: 23_000,

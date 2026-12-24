@@ -13,7 +13,10 @@ const UNEXPLAINED = `closed by peer: ${HTTP_OVER_IROH.streamCloseCode}`;
 const EXECUTIONS = new WeakMap<object, Map<string, number[]>>();
 
 export class SellerLimitError extends ControlError {
-  constructor(readonly waitMs: number) {
+  constructor(
+    readonly waitMs: number,
+    readonly inferred: boolean,
+  ) {
     super(CONTROL_CODES.LIMIT);
     this.name = 'SellerLimitError';
   }
@@ -67,8 +70,15 @@ export function controlRefusal(
       : reason === UNEXPLAINED
         ? unexplainedWaitMs(endpoint, nodeId)
         : undefined;
-  return waitMs === undefined ? undefined : new SellerLimitError(waitMs);
+  return waitMs === undefined
+    ? undefined
+    : new SellerLimitError(waitMs, told === undefined);
 }
+
+export const asksAgain = (error: unknown) =>
+  !(error instanceof ControlError) ||
+  error instanceof SellerBusyClose ||
+  (error instanceof SellerLimitError && error.inferred);
 
 export const sellerWaitMs = (error: unknown) =>
   error instanceof SellerLimitError ? error.waitMs : undefined;

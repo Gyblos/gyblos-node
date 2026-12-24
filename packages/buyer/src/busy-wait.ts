@@ -169,20 +169,23 @@ export function busyWait(
     ) {
       if (!sellers.open) return false;
       last = { error };
+      const rested = async (ms: number) => {
+        try {
+          await pause(ms, signal);
+        } catch (cause) {
+          signal.throwIfAborted();
+          throw cause;
+        }
+      };
       const limitMs = sellers.limitMs();
       if (limitMs !== undefined) {
-        await pause(limitMs, signal);
+        await rested(limitMs);
         return true;
       }
       sellers.asking();
       sellerBusy?.(sellers.saidBusy);
       rest?.(sellers.nodeIds);
-      try {
-        await pause(sellers.pollMs * (1 - queuePollSpread * random()), signal);
-      } catch (cause) {
-        signal.throwIfAborted();
-        throw cause;
-      }
+      await rested(sellers.pollMs * (1 - queuePollSpread * random()));
       sellers.pollMs = Math.min(sellers.pollMs * 2, queuePollMs);
       return true;
     },

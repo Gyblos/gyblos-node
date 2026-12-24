@@ -21,10 +21,10 @@ model is slower.
 - A buyer gets 30 requests per minute, and up to 120 when the seller answers and
   charges them. Refused requests keep counting as before. `requests_per_minute`
   in the file is still one limit for free and paid requests.
-- The total per minute goes from 256 to 330: eight connected buyers keep their
-  30, and one of them can reach 120. A paying buyer goes above 30 only with what
-  no connected buyer has reserved. A seller that answers several requests at
-  once adds the same difference for each one.
+- The total per minute goes from 256 to 330: eight buyers that hold a control
+  connection keep their 30, and one of them can reach 120. A paying buyer goes
+  above 30 only with what none of them has reserved. A seller that answers
+  several requests at once adds the same difference for each one.
 - The connection limits cover those requests: 300 per buyer, 600 per address and
   4,800 in total before the handshake.
 - A seller that refuses a control connection says why, in the reason of the
@@ -34,8 +34,10 @@ model is slower.
   waits the time left and continues inside the same request. When that time does
   not fit, or the buyer is set not to wait, it answers HTTP 429
   `SELLER_RATE_LIMITED` with `Retry-After`.
-- An earlier seller gives no reason. The buyer waits when it sent that seller 30
-  requests in the last minute, and treats the close as a failure otherwise.
+- An earlier seller gives no reason. The buyer asks it once more, because any
+  seller can drop a connection for another reason. If it closes again, the buyer
+  waits when it sent that seller 30 requests in the last minute, and treats the
+  close as a failure otherwise.
 
 ## Consequences
 

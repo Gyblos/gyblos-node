@@ -19,6 +19,7 @@
     "./control-io": "./src/control-io.ts",
     "./control-server": "./src/control-server.ts",
     "./control-client": "./src/control-client.ts",
+    "./batch-quota": "./src/batch-quota.ts",
     "./control-refusal": "./src/control-refusal.ts",
     "./free-server": "./src/free-server.ts",
     "./free-client": "./src/free-client.ts",

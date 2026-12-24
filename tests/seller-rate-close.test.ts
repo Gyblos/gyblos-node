@@ -8,8 +8,14 @@ import { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { createSellerBatchSession } from '@gyblos/node/batch-seller';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { CONTROL_ALPN } from '@gyblos/protocol/constants';
+import { encodeControlFrame } from '@gyblos/protocol/control-framing';
+import {
+  meteredExecution,
+  type ExecutionQuota,
+} from '@gyblos/transport-iroh/batch-quota';
 import { createControlTransport } from '@gyblos/transport-iroh/control-client';
 import {
+  controlRefusal,
   noteExecution,
   sellerWaitMs,
 } from '@gyblos/transport-iroh/control-refusal';
@@ -180,3 +186,89 @@ for (const [sent, waits] of [
       });
     },
   );
+
+async function scriptedSeller(
+  t: TestContext,
+  connections: readonly { answers: number; code: bigint; reason: string }[],
+) {
+  const seller = await endpoint(undefined, [CONTROL_ALPN]);
+  const peer = await endpoint();
+  let dialed = 0;
+  void (async () => {
+    for (;;) {
+      const incoming = await seller.acceptNext();
+      if (!incoming) return;
+      const connection = await (await incoming.accept()).connect();
+      const script = connections[dialed++] ?? connections.at(-1)!;
+      void (async () => {
+        for (let index = 0; index < script.answers; index++) {
+          const { send } = await connection.acceptBi();
+          await send.writeAll([...encodeControlFrame({ answered: dialed })]);
+          await send.finish();
+        }
+        if (script.answers > 0) await connection.acceptBi();
+        connection.close(script.code, [...Buffer.from(script.reason)]);
+      })().catch(() => undefined);
+    }
+  })().catch(() => undefined);
+  t.after(() => Promise.all([peer.close(), seller.close()]));
+  return { peer, seller, dialed: () => dialed };
+}
+
+void test(
+  'a seller that drops one connection after many questions is asked again, not taken as a limit',
+  NATIVE_TEST_OPTIONS,
+  async (t) => {
+    const f = await scriptedSeller(t, [
+      { answers: 0, code: 1n, reason: '' },
+      { answers: 2, code: 1n, reason: '' },
+    ]);
+    const control = controlTo(t, f.peer, f.seller);
+    for (let index = 0; index < 30; index++)
+      noteExecution(f.peer, f.seller.id().toString());
+    assert.deepEqual(await within(control.exchange({})), { answered: 2 });
+    assert.equal(f.dialed(), 2);
+  },
+);
+
+void test(
+  'a reason on a connection that was already serving is not taken as a refusal',
+  NATIVE_TEST_OPTIONS,
+  async (t) => {
+    const f = await scriptedSeller(t, [
+      { answers: 1, code: 2n, reason: 'limit 40000' },
+      { answers: 2, code: 1n, reason: '' },
+    ]);
+    const control = controlTo(t, f.peer, f.seller);
+    assert.deepEqual(await within(control.exchange({})), { answered: 1 });
+    assert.deepEqual(await within(control.exchange({})), { answered: 2 });
+  },
+);
+
+void test('a buyer never believes a wait longer than one minute', () => {
+  const waitFor = (reason: string) =>
+    sellerWaitMs(controlRefusal(reason, {}, 'seller'));
+  assert.equal(waitFor('closed by peer: limit 99999 (code 2)'), 60_000);
+  assert.equal(waitFor('closed by peer: limit 100000 (code 2)'), undefined);
+  assert.equal(waitFor('closed by peer: limit 23000 (code 2)'), 23_000);
+});
+
+for (const [chargedAtomic, credits] of [
+  ['40', 1],
+  ['0', 0],
+] as const)
+  void test(`an answer charged ${chargedAtomic} ${credits ? 'earns' : 'does not earn'} the higher limit`, async () => {
+    let delivered = 0;
+    const quota: ExecutionQuota = {
+      admit: () => true,
+      delivered: () => void delivered++,
+    };
+    const answer: unknown = { value: {}, bill: { chargedAtomic } };
+    const { exchange } = meteredExecution(
+      { exchange: async () => answer as never },
+      quota,
+      () => {},
+    );
+    await exchange({} as never, 'buyer', new AbortController().signal);
+    assert.equal(delivered, credits);
+  });

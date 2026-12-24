@@ -1135,9 +1135,9 @@ Rerouting rules:
   time and asks again in the same request, up to 20 seconds before its
   180-second deadline. `wait` does the same whatever `queue_wait_ms` is, because
   the time is known. `reject` ends at once with `SELLER_RATE_LIMITED`. An
-  earlier seller closes the connection without a reason: the buyer then waits
-  only if it sent that seller 30 requests in the last minute, and otherwise
-  treats the close as a failure.
+  earlier seller closes the connection without a reason: the buyer asks once
+  more, and then waits only if it sent that seller 30 requests in the last
+  minute. Otherwise it treats the close as a failure.
 - A seller that needs a deposit the wallet can't cover is no alternative to a
   busy seller that already holds the buyer's channel: the request waits for the
   busy one.
