@@ -146,3 +146,34 @@ void test('an index that fails after the first reading keeps the refusal', async
   assert.equal((await buyer.ask(MODEL)).status, 404);
   assert.equal(lookups(index.reads).length, 1);
 });
+
+void test('a name with a prefix and a suffix is looked up without them first', async (t) => {
+  const index = await gapIndex(t);
+  const seller = index.seller(MODEL, PRICE);
+  await seller.list();
+  await seller.renew();
+  const buyer = await gapBuyer(t);
+  const wrong = Array.from(
+    { length: MODEL_LOOKUP.maxReads - 1 },
+    (_, name) => `wrong-${name}`,
+  );
+  await buyer.ask(wrong[0]!, undefined, wrong.slice(1));
+  assert.equal(lookups(index.reads).length, MODEL_LOOKUP.maxReads - 1);
+  assert.equal((await buyer.ask(`meta/${MODEL}:nitro`)).status, 200);
+  assert.equal(lookups(index.reads).length, MODEL_LOOKUP.maxReads);
+});
+
+void test('a free-only key finds the free offer of a configured model by its own name', async (t) => {
+  const index = await gapIndex(t);
+  await index.seller(MODEL, PRICE, 'q4').list();
+  const seller = index.seller(MODEL, FREE, 'q4');
+  await seller.list();
+  await seller.renew();
+  const selection = { modelId: MODEL, variant: null, quantization: 'q4' };
+  const buyer = await gapBuyer(t, undefined, [
+    { id: MODEL, aliases: ['mine'], selection, maxTokens: 32 },
+  ]);
+  const key = await buyer.freeKey();
+  assert.equal((await buyer.ask('mine', key)).status, 200);
+  assert.equal((await buyer.ask(MODEL, key)).status, 200);
+});

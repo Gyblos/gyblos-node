@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { servedCatalog } from '@gyblos/buyer/known-routes';
 import type { KnownAnswers } from '@gyblos/buyer/known-sellers';
+import type { ModelRoute } from '@gyblos/buyer/model-routes';
 import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
 import { publishRecord } from '@gyblos/discovery-http';
@@ -74,7 +75,11 @@ export async function gapIndex(t: TestContext) {
       return answer;
     },
   );
-  function seller(modelId: string, atomic: string) {
+  function seller(
+    modelId: string,
+    atomic: string,
+    quantization: string | null = null,
+  ) {
     const node = indexNode();
     nodes.add(node.nodeId);
     let sequence = 0;
@@ -92,7 +97,7 @@ export async function gapIndex(t: TestContext) {
         ...draft,
         models: draft.models.map((model) => ({
           ...model,
-          quantization: null,
+          quantization,
           pricing: {
             ...model.pricing,
             inputAtomicPerMtok: atomic,
@@ -125,7 +130,11 @@ export async function gapIndex(t: TestContext) {
   };
 }
 
-export async function gapBuyer(t: TestContext, known?: KnownAnswers) {
+export async function gapBuyer(
+  t: TestContext,
+  known?: KnownAnswers,
+  models?: ModelRoute[],
+) {
   const host = await selectionFixture();
   t.after(host.wire.close);
   const config = parseBuyerSelectionConfig({
@@ -160,7 +169,7 @@ export async function gapBuyer(t: TestContext, known?: KnownAnswers) {
       selection: config.request.selection,
       maxTokens: 64,
       paidAuto: true,
-      ...servedCatalog({ ...config, sellers: [] }, undefined, known),
+      ...servedCatalog({ ...config, models, sellers: [] }, undefined, known),
     },
     { port: 0, token: OPERATOR_TOKEN, apiKeys: keys },
   );
@@ -168,7 +177,7 @@ export async function gapBuyer(t: TestContext, known?: KnownAnswers) {
   return {
     answered,
     freeKey: async () => (await keys.create('Free', '0')).secret,
-    async ask(model: string, token = OPERATOR_TOKEN) {
+    async ask(model: string, token = OPERATOR_TOKEN, models?: string[]) {
       const started = performance.now();
       const response = await fetch(server.url, {
         method: 'POST',
@@ -178,6 +187,7 @@ export async function gapBuyer(t: TestContext, known?: KnownAnswers) {
         },
         body: JSON.stringify({
           model,
+          models,
           messages: [{ role: 'user', content: 'hi' }],
         }),
       });

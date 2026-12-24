@@ -159,8 +159,9 @@ reading of that list lacks, or shows only with offers the caller may not use,
 waits until one second after that reading. It then reads the sellers of that
 model with the same page size and deadline. What it finds is served until the
 next reading. Each name is looked up once between two readings, requests for the
-same name share the wait, and at most 8 names are looked up, so wrong names
-cannot turn into many index reads.
+same name share the wait, and all the names together cost at most 8 index reads.
+A name with a provider prefix, a suffix or a variant can use several of them,
+the plain name first.
 
 A paying buyer does not depend on the list for a seller it is already using. For
 90 seconds after a seller answered a paid question, and while the buyer has a

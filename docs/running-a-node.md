@@ -1185,12 +1185,12 @@ model is still missing, the buyer waits until 1 second after the last reading
 and asks the index for the sellers of that model only, because a seller that
 renews its listing leaves the index for a moment
 ([discovery.md](discovery.md#buyer-runtime-integration)). It does this once for
-each name between two readings and for at most 8 names; any other name gets the
-404 at once. A name nobody offers therefore gets its 404 about one second later
-than the reading, once. No seller is asked and nothing is reserved before that.
-The model of a seller that answered a paid question in the last 90 seconds, has
-a usable channel with this buyer and was on the list in the last 10 minutes,
-stays in the list while the index does not show it
+each name between two readings, with at most 8 index reads; past that a name
+gets the 404 at once. A name nobody offers therefore gets its 404 about one
+second later than the reading, once. No seller is asked and nothing is reserved
+before that. The model of a seller that answered a paid question in the last 90
+seconds, has a usable channel with this buyer and was on the list in the last 10
+minutes, stays in the list while the index does not show it
 ([discovery.md](discovery.md#buyer-runtime-integration)). A reading has at most
 4 model reads at a time, and a read that does not finish within 30 seconds is
 abandoned. A failed read keeps the last list, and a model whose own read failed

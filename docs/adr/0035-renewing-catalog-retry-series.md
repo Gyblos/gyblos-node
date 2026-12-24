@@ -69,7 +69,9 @@ the sellers of that model with the second page size and deadline, and tries the
 name once more. The list of names has one address, so another page size cannot
 avoid its cached answer; the sellers of one model can. The result belongs to
 that reading of the list: a name is looked up once, requests share the wait, and
-`MODEL_LOOKUP.maxReads` names are looked up at most until the next reading.
+`MODEL_LOOKUP.maxReads` index reads are made at most until the next reading. A
+name with a provider prefix, a suffix or a variant can use several of them, the
+plain name first.
 
 Two refusals reach the request in another form, and both wait the same way:
 
@@ -92,9 +94,10 @@ Two refusals reach the request in another form, and both wait the same way:
   seconds each. The missing seller does not have to be new to the buyer: one it
   last saw too long ago is in the same position.
 - A name that nobody offers is refused about one second later than before, plus
-  one index read, once for each reading of the list. A name past the limit is
-  refused at once, so a client that sends many wrong names can use up the
-  lookups of that reading, and a hidden model then gets the 404 it got before.
+  the index reads, once for each reading of the list. Meanwhile it holds one of
+  the HTTP requests the buyer serves at once. A name past the limit is refused
+  at once, so a client that sends many wrong names can use up the lookups of
+  that reading, and a hidden model then gets the 404 it got before.
 - A read that missed a seller counts for the whole request. A later refusal for
   another reason, such as price, can still wait the second once.
 - The second read is best effort. Its answer is cached too, so a buyer whose

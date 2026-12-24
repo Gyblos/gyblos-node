@@ -9,6 +9,7 @@ import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { readFailures } from './catalog-reread';
 import {
   catalogClaims,
+  catalogRouteName,
   offeredRoutes,
   routableName,
   solanaNetwork,
@@ -20,6 +21,7 @@ import { requestedRouteFor, spellings, type ModelRoute } from './model-routes';
 
 function modelIds(name: string): string[] {
   return spellings(name)
+    .reverse()
     .flatMap((spelling) => {
       const id = spelling.split('@', 1)[0]!;
       const variant = id.lastIndexOf(':');
@@ -37,7 +39,8 @@ function withFound(
     ...listed.map((route) => {
       const offers = found.find(
         ({ id, selection }) =>
-          id === route.id && selection.modelId === route.selection.modelId,
+          id === catalogRouteName(route.selection) &&
+          selection.modelId === route.selection.modelId,
       )?.offers;
       return offers && route.offers
         ? {
