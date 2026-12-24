@@ -16,7 +16,7 @@ import {
 } from '@gyblos/protocol/batch-channel';
 import { CONTROL_METERING_MODES } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
-import type { ChatTokenizer } from '@gyblos/protocol/engine';
+import type { ChatTokenizer, MeteringPorts } from '@gyblos/protocol/engine';
 import { inferenceAllowsToolCalls } from '@gyblos/protocol/inference';
 import { usesCertifiedOutputPrefixes } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -48,19 +48,15 @@ import {
 import type { BuyerSessionOptions } from './buyer-session';
 
 type Offer = SignedOfferV2['offer'];
-export interface ModelMeters {
-  meter?: ChatTokenizer;
-  meterFor?(modelId: string, mode: Offer['meteringMode']): ChatTokenizer;
-}
-export function meterForModel(options: ModelMeters, offer: Offer) {
+export function meterForModel(options: MeteringPorts, offer: Offer) {
   const meter =
     options.meterFor?.(offer.selection.modelId, offer.meteringMode) ??
     options.meter;
-  if (!meter) throw new Error('No tokenizer meter for the quote model.');
+  if (!meter) batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
   return meter;
 }
 export function quoteUsesWholeResponse(
-  options: ModelMeters,
+  options: MeteringPorts,
   quote: SignedOfferV2,
 ) {
   if (quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED) return true;
@@ -305,14 +301,9 @@ export type PreparedChannel = Awaited<ReturnType<typeof prepareNewChannel>>;
 export async function prepareNewChannel<Remote extends BatchDestination>(
   options: Pick<
     BuyerSessionOptions<Remote>,
-    | 'endpoint'
-    | 'destination'
-    | 'transport'
-    | 'meter'
-    | 'meterFor'
-    | 'now'
-    | 'openingSupportsBlocks'
-  >,
+    'endpoint' | 'destination' | 'transport' | 'now' | 'openingSupportsBlocks'
+  > &
+    MeteringPorts,
   quote: SignedOfferV2,
   terms: PaymentSessionTerms,
   signal: AbortSignal,

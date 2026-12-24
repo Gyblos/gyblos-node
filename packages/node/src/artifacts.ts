@@ -45,9 +45,17 @@ type ArtifactFiles = {
   chatTemplate?: string;
 };
 
+class TokenizerArtifactError extends NodeError {
+  constructor(message: string) {
+    super(NODE_ERROR_CODES.TOKENIZER_ARTIFACT_INVALID);
+    this.message = message;
+  }
+}
+
 function artifactPin(modelId: string): Readonly<PublicTokenizer> {
   const pin = pinnedTokenizer(modelId);
-  if (!pin) throw new Error('Model has no pinned public tokenizer.');
+  if (!pin)
+    throw new TokenizerArtifactError('Model has no pinned public tokenizer.');
   return pin;
 }
 
@@ -71,7 +79,7 @@ function artifactLayout(
   }
   if (layout === TOKENIZER_ARTIFACT_LAYOUTS.PROFILE)
     return tokenizerProfileLayout(environment, pin.meteringProfile);
-  throw new Error('Unsupported tokenizer artifact layout.');
+  throw new TokenizerArtifactError('Unsupported tokenizer artifact layout.');
 }
 
 export async function modelTokenizer(
@@ -84,7 +92,9 @@ export async function modelTokenizer(
   let chatTemplate: string | undefined;
   if (pinnedTokenizerUsesChatTemplate(pin)) {
     if (!files.chatTemplate)
-      throw new Error('Pinned tokenizer layout has no chat template.');
+      throw new TokenizerArtifactError(
+        'Pinned tokenizer layout has no chat template.',
+      );
     chatTemplate = await readFile(files.chatTemplate, 'utf8');
   }
   return createModelTokenizer(
@@ -136,7 +146,10 @@ export async function prepareModelTokenizer(
   const bodies = new Map<ArtifactName, string>();
   for (const name of names) {
     const path = files[name];
-    if (!path) throw new Error('Pinned tokenizer artifact has no path.');
+    if (!path)
+      throw new TokenizerArtifactError(
+        'Pinned tokenizer artifact has no path.',
+      );
     const response = await fetch(
       `${TOKENIZER_ORIGIN}/${pin.repository}/resolve/${pin.revision}/${basename(path)}`,
       {
@@ -148,12 +161,16 @@ export async function prepareModelTokenizer(
   const tokenizer = bodies.get('tokenizer');
   const config = bodies.get('config');
   if (tokenizer === undefined || config === undefined)
-    throw new Error('Pinned tokenizer artifacts were not downloaded.');
+    throw new TokenizerArtifactError(
+      'Pinned tokenizer artifacts were not downloaded.',
+    );
   let chatTemplate: string | undefined;
   if (pinnedTokenizerUsesChatTemplate(pin)) {
     chatTemplate = bodies.get('chatTemplate');
     if (chatTemplate === undefined)
-      throw new Error('Pinned chat template was not downloaded.');
+      throw new TokenizerArtifactError(
+        'Pinned chat template was not downloaded.',
+      );
   }
   const verified = createModelTokenizer(
     {
@@ -173,7 +190,9 @@ export async function prepareModelTokenizer(
       const path = files[name];
       const body = bodies.get(name);
       if (!path || body === undefined)
-        throw new Error('Pinned tokenizer artifact has no path.');
+        throw new TokenizerArtifactError(
+          'Pinned tokenizer artifact has no path.',
+        );
       await writeFile(join(staging, basename(path)), body, {
         flag: 'wx',
         mode: FILE_MODES.privateFile,
@@ -181,7 +200,10 @@ export async function prepareModelTokenizer(
     }
     for (const name of names) {
       const path = files[name];
-      if (!path) throw new Error('Pinned tokenizer artifact has no path.');
+      if (!path)
+        throw new TokenizerArtifactError(
+          'Pinned tokenizer artifact has no path.',
+        );
       await rename(join(staging, basename(path)), path);
     }
   } finally {
@@ -197,7 +219,7 @@ function expectedArtifactHash(
   if (name === 'tokenizer') return pin.sha256;
   if (name === 'config') return pin.configSha256;
   if (pin.chatTemplateSha256 === null)
-    throw new Error('Pinned tokenizer artifact has no hash.');
+    throw new TokenizerArtifactError('Pinned tokenizer artifact has no hash.');
   return pin.chatTemplateSha256;
 }
 
@@ -208,7 +230,10 @@ async function verifyPresentArtifacts(
 ) {
   for (const name of names) {
     const path = files[name];
-    if (!path) throw new Error('Pinned tokenizer artifact has no path.');
+    if (!path)
+      throw new TokenizerArtifactError(
+        'Pinned tokenizer artifact has no path.',
+      );
     let body: string;
     try {
       body = await readFile(path, 'utf8');
@@ -226,7 +251,9 @@ async function verifyPresentArtifacts(
       createHash('sha256').update(body).digest('hex') !==
       expectedArtifactHash(pin, name)
     )
-      throw new Error('Public tokenizer artifact hash mismatch.');
+      throw new TokenizerArtifactError(
+        'Public tokenizer artifact hash mismatch.',
+      );
   }
 }
 

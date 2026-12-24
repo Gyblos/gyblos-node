@@ -1,6 +1,6 @@
 // Buyer host dependencies: verified selection, independent recount and finalized-chain observation.
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
-import type { ChatTokenizer } from '@gyblos/protocol/engine';
+import type { MeteringPorts } from '@gyblos/protocol/engine';
 import type {
   PaymentSessionTerms,
   SessionBuyer,
@@ -26,7 +26,7 @@ export interface BuyerStopping {
   halt: AbortSignal;
   cut?(): void;
 }
-export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
+interface BuyerBatchSessionOptionsBase<Remote extends BatchDestination> {
   openingQuote?: SignedOfferV2;
   settleInterrupted?: boolean;
   diagnostics?: DiagnosticSink;
@@ -52,11 +52,6 @@ export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
   terms: Readonly<PaymentSessionTerms>;
   endpoint: BatchEndpoint<Remote>;
   destination: Remote;
-  meter?: ChatTokenizer;
-  meterFor?(
-    modelId: string,
-    mode: SignedOfferV2['offer']['meteringMode'],
-  ): ChatTokenizer;
   now: () => number;
   transport?: BatchClientOptions;
   // Fail closed on prior unresolved payments; the active authorized session is tracked by its own journal.
@@ -69,6 +64,8 @@ export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
     signal?: AbortSignal,
   ) => Promise<SessionSettlement | undefined>;
 }
+export type BuyerBatchSessionOptions<Remote extends BatchDestination> =
+  BuyerBatchSessionOptionsBase<Remote> & MeteringPorts;
 
 export interface BuyerBatchContext<Remote extends BatchDestination> {
   blockMode: boolean;

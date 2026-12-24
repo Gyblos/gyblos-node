@@ -3,6 +3,7 @@ import type {
   BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import type { MeteringPorts } from '@gyblos/protocol/engine';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import type { PreparedChannel } from './buyer-channel-prepare';
@@ -24,15 +25,16 @@ import { markRequestDispatch } from './request-timing';
 
 export type Options<Remote extends BatchDestination> = Omit<
   BuyerSessionOptions<Remote>,
-  'inspect' | 'backend'
-> & {
-  inspect(): Promise<BatchPoolEntry[]>;
-  pool(): Promise<BatchBuyerPool>;
-  withdrawExpired?: ExpiryOptions['withdrawExpired'];
-  probeOpening?: ExpiryOptions['probeOpening'];
-  keysBlocked?: ExpiryOptions['keysBlocked'];
-  operationMs?: number;
-};
+  'inspect' | 'backend' | 'meter' | 'meterFor'
+> &
+  MeteringPorts & {
+    inspect(): Promise<BatchPoolEntry[]>;
+    pool(): Promise<BatchBuyerPool>;
+    withdrawExpired?: ExpiryOptions['withdrawExpired'];
+    probeOpening?: ExpiryOptions['probeOpening'];
+    keysBlocked?: ExpiryOptions['keysBlocked'];
+    operationMs?: number;
+  };
 export interface PoolState<Remote extends BatchDestination> {
   options: Options<Remote>;
   lifetime: AbortController;

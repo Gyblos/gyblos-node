@@ -33,12 +33,17 @@ import {
   CONTROL_METERING_MODES,
   MODEL_IDS,
   REASONING_LEVELS,
+  type ControlMeteringMode,
 } from '@gyblos/protocol/constants';
 import type {
   SignedOfferV2,
   TokenPricesV2,
 } from '@gyblos/protocol/control-types';
-import type { ChatTokenizer, RecountTokenizer } from '@gyblos/protocol/engine';
+import type {
+  ChatTokenizer,
+  MeterFor,
+  RecountTokenizer,
+} from '@gyblos/protocol/engine';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import {
   matchesPinnedTokenizerMetering,
@@ -197,6 +202,10 @@ function missingMeter(): ChatTokenizer {
 }
 
 type MeterLoader = (modelId: string) => Promise<ChatTokenizer>;
+export interface SessionMeter {
+  (modelId?: string): Promise<ChatTokenizer>;
+  meterFor: MeterFor;
+}
 
 function meterKey(modelId: string) {
   return pinnedTokenizer(modelId)?.meteringProfile ?? modelId;
@@ -206,7 +215,7 @@ export function sessionMeter(
   maxAtomic: string,
   options: BuyerStartupOptions,
   defaultModelId: string | (() => string) = MODEL_IDS.QWEN3_0_6B,
-) {
+): SessionMeter {
   const defaultModel =
     typeof defaultModelId === 'function'
       ? defaultModelId
@@ -250,10 +259,7 @@ export function sessionMeter(
   )
     void get().catch(() => {});
   return Object.assign(get, {
-    meterFor: (
-      modelId: string,
-      mode: SignedOfferV2['offer']['meteringMode'],
-    ) => {
+    meterFor: (modelId: string, mode: ControlMeteringMode) => {
       if (!matchesPinnedTokenizerMetering(mode, modelId))
         batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
       if (mode === CONTROL_METERING_MODES.DECLARED) return missingMeter();

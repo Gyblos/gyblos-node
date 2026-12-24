@@ -3,7 +3,7 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import type { BatchStoredSession } from '@gyblos/payments-upto/batch-session';
 import { BuyerApiKeyError } from '@gyblos/protocol/buyer-api-keys';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
-import type { ChatTokenizer } from '@gyblos/protocol/engine';
+import type { MeteringPorts } from '@gyblos/protocol/engine';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
@@ -69,7 +69,7 @@ export {
   UnsentLongRequestError,
   UnsentPausedSellerError,
 } from './buyer-channel-prepare';
-export interface BuyerSessionOptions<Remote extends BatchDestination> {
+interface BuyerSessionOptionsBase<Remote extends BatchDestination> {
   // Known capability of the financial adapter. Unspecified adapters negotiate after construction.
   financialPermission?: BuyerBatchSessionOptions<Remote>['financialPermission'];
   authorizeRequest?: (
@@ -99,13 +99,13 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   backend(): Promise<BuyerSessionBackend>;
   endpoint: BatchEndpoint<Remote>;
   destination(terms: PaymentSessionTerms): Remote;
-  meter?: ChatTokenizer;
-  meterFor?: BuyerBatchSessionOptions<Remote>['meterFor'];
   now: () => number;
   unresolved(): Promise<boolean>;
   verify(quote: SignedOfferV2, signal: AbortSignal): Promise<void>;
   transport?: BatchClientOptions;
 }
+export type BuyerSessionOptions<Remote extends BatchDestination> =
+  BuyerSessionOptionsBase<Remote> & MeteringPorts;
 export interface Current<Remote extends BatchDestination> {
   terms: PaymentSessionTerms;
   financial: SessionBuyer;

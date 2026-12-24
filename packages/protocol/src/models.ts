@@ -2,6 +2,7 @@ import {
   CONTROL_METERING_MODES,
   MODEL_CLASSIFICATIONS,
   MODEL_IDS,
+  PROTOCOL_ERROR_CODES,
   REASONING_LEVELS,
   TOKENIZER_ARTIFACT_LAYOUTS,
   TOKENIZER_PROFILES,
@@ -11,6 +12,7 @@ import {
   type TokenizerArtifactLayout,
   type TokenizerProfile,
 } from './constants';
+import { ProtocolError } from './errors';
 import { publicIdentifier } from './public-validation';
 
 export interface PublicTokenizer {
@@ -92,7 +94,10 @@ export function pinnedTokenizerUsesChatTemplate(
   const expected = tokenizerProfileSpec(pin.meteringProfile).artifacts
     .chatTemplate;
   if ((pin.chatTemplateSha256 !== null) !== expected)
-    throw new Error('Tokenizer metering profile artifact mismatch.');
+    throw new ProtocolError(
+      PROTOCOL_ERROR_CODES.INVALID_TOKENIZER_PROFILE,
+      'Tokenizer metering profile artifact mismatch.',
+    );
   return expected;
 }
 

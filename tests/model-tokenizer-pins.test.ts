@@ -127,11 +127,12 @@ void test('tokenizer profile mismatches and unsafe directory names have typed co
   const entry = MODEL_CATALOG.find(
     (model) => model.id === MODEL_IDS.QWEN3_6_35B_A3B,
   );
-  assert.ok(entry?.tokenizer);
+  const pin = entry?.tokenizer;
+  assert.ok(pin);
   assert.throws(
     () =>
       pinnedTokenizerUsesChatTemplate({
-        ...entry.tokenizer,
+        ...pin,
         chatTemplateSha256: null,
       }),
     { code: PROTOCOL_ERROR_CODES.INVALID_TOKENIZER_PROFILE },

@@ -4,6 +4,7 @@ import { Tokenizer } from '@huggingface/tokenizers';
 
 import type { ChatMessage } from '@gyblos/protocol/chat';
 import {
+  ENGINE_ERROR_CODES,
   TOKENIZER_PROFILES,
   type TokenizerProfile,
 } from '@gyblos/protocol/constants';
@@ -25,6 +26,7 @@ import { renderChat } from './model';
 import { renderQwen36Conversation } from './qwen36-template';
 import { qwenStablePrefix } from './stable-prefix';
 import { qwenStreamCounter } from './stream-counter';
+import { TokenizerError } from './tokenizer-error';
 import {
   renderAssistantOutput,
   renderInferenceConversation,
@@ -62,7 +64,10 @@ const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
         renderQwen36Conversation([{ role: 'user', content: prompt }]),
       chat: (messages) => {
         if (!textOnly(messages))
-          throw new Error('Unsupported conversation for the chat template.');
+          throw new TokenizerError(
+            ENGINE_ERROR_CODES.REJECTED,
+            'Unsupported conversation for the chat template.',
+          );
         return renderQwen36Conversation(messages);
       },
     }),
@@ -95,7 +100,10 @@ function verifiedTokenizer(
       body === undefined ||
       createHash('sha256').update(body).digest('hex') !== expected
     ) {
-      throw new Error('Public tokenizer artifact hash mismatch.');
+      throw new TokenizerError(
+        ENGINE_ERROR_CODES.INVALID_RESPONSE,
+        'Public tokenizer artifact hash mismatch.',
+      );
     }
   }
   return new Tokenizer(
@@ -106,7 +114,10 @@ function verifiedTokenizer(
 
 function requiredCapability<T>(value: T | undefined): T {
   if (value === undefined)
-    throw new Error('Tokenizer metering profile capability mismatch.');
+    throw new TokenizerError(
+      ENGINE_ERROR_CODES.INVALID_RESPONSE,
+      'Tokenizer metering profile capability mismatch.',
+    );
   return value;
 }
 
@@ -123,7 +134,11 @@ export function createModelTokenizer(
     tokenizer.encode(text, { add_special_tokens: false }).ids.length;
   const spec = tokenizerProfileSpec(pin.meteringProfile);
   const factory = RENDERERS[spec.renderer];
-  if (!factory) throw new Error('Unsupported tokenizer metering profile.');
+  if (!factory)
+    throw new TokenizerError(
+      ENGINE_ERROR_CODES.REJECTED,
+      'Unsupported tokenizer metering profile.',
+    );
   const renderer = factory(count);
   const output = spec.output.assistantTemplate
     ? requiredCapability(renderer.output)
@@ -142,7 +157,10 @@ export function createModelTokenizer(
         !spec.input.tools &&
         (tools?.length || choice !== undefined || !textOnly(messages))
       )
-        throw new Error('Unsupported conversation for the chat template.');
+        throw new TokenizerError(
+          ENGINE_ERROR_CODES.REJECTED,
+          'Unsupported conversation for the chat template.',
+        );
       return count(renderer.chat(messages, tools, choice));
     },
     ...(output

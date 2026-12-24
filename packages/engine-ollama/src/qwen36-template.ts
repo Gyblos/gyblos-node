@@ -1,6 +1,12 @@
 import type { ChatMessage } from '@gyblos/protocol/chat';
+import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
 
 import { MODEL_LIMITS } from './constants';
+import { TokenizerError } from './tokenizer-error';
+
+function rejected(message: string) {
+  return new TokenizerError(ENGINE_ERROR_CODES.REJECTED, message);
+}
 
 const CONTROL = /<\|[^|\n]*\|>|<\/?think>|<\/?tool_call>|<\/?tool_response>/;
 const PYTHON_WHITESPACE =
@@ -17,14 +23,14 @@ function pythonTrim(content: string) {
 function text(content: string) {
   const trimmed = pythonTrim(content);
   if (CONTROL.test(trimmed))
-    throw new Error('Unsupported content for the chat template.');
+    throw rejected('Unsupported content for the chat template.');
   return trimmed;
 }
 
 export function renderQwen36Conversation(
   messages: readonly ChatMessage[],
 ): string {
-  if (!messages.length) throw new Error('No messages provided.');
+  if (!messages.length) throw rejected('No messages provided.');
 
   let multiStepTool = true;
   let lastQueryIndex = messages.length - 1;
@@ -40,7 +46,7 @@ export function renderQwen36Conversation(
       lastQueryIndex = index;
     }
   }
-  if (multiStepTool) throw new Error('No user query found in messages.');
+  if (multiStepTool) throw rejected('No user query found in messages.');
 
   let rendered = '';
   if (messages[0]!.role === 'system')
@@ -49,7 +55,7 @@ export function renderQwen36Conversation(
   for (const [index, message] of messages.entries()) {
     if (message.role === 'system') {
       if (index !== 0)
-        throw new Error('System message must be at the beginning.');
+        throw rejected('System message must be at the beginning.');
       continue;
     }
     const content = text(message.content);
@@ -58,13 +64,13 @@ export function renderQwen36Conversation(
       continue;
     }
     if (message.role !== 'assistant')
-      throw new Error('Unexpected message role.');
+      throw rejected('Unexpected message role.');
     rendered += '<|im_start|>assistant\n';
     if (index > lastQueryIndex) rendered += '<think>\n\n</think>\n\n';
     rendered += `${content}<|im_end|>\n`;
   }
 
   if (rendered.length > MODEL_LIMITS.maxConversationCharacters)
-    throw new Error('Unsupported conversation for the chat template.');
+    throw rejected('Unsupported conversation for the chat template.');
   return `${rendered}<|im_start|>assistant\n<think>\n\n</think>\n\n`;
 }

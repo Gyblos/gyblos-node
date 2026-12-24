@@ -98,11 +98,7 @@ void test('a paid execution without any meter source fails before financial cons
   const buyer: ReturnType<typeof createBuyerSessionManager> = invalid;
   t.after(() => buyer.close());
   await assert.rejects(
-    buyer.execute(
-      await f.quote(1),
-      f.offers.input,
-      AbortSignal.timeout(3000),
-    ),
+    buyer.execute(await f.quote(1), f.offers.input, AbortSignal.timeout(3000)),
     { code: PAID_EXECUTION_CODES.UNSUPPORTED },
   );
   assert.equal(creates, 0);
