@@ -51,7 +51,10 @@ import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
-import type { DiagnosticTiming } from '@gyblos/runtime/diagnostics';
+import type {
+  DiagnosticSink,
+  DiagnosticTiming,
+} from '@gyblos/runtime/diagnostics';
 import type { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
 import type { PriceDrop } from './confirmed-listing';
@@ -171,7 +174,10 @@ export type BuyerRuntimePorts = Pick<
   | 'rpcFetch'
 >;
 
-export function sessionChains(options: BuyerStartupOptions) {
+export function sessionChains(
+  options: BuyerStartupOptions,
+  diagnostics?: DiagnosticSink,
+) {
   return {
     pool:
       options.pool ??
@@ -181,6 +187,7 @@ export function sessionChains(options: BuyerStartupOptions) {
           depositLimitAtomic,
           options.payer,
           options.rpcFetch,
+          diagnostics,
         )),
     withdraw: (role: RoleConfig) =>
       options.pool ? undefined : buyerExpiredWithdraw(role, options.payer),

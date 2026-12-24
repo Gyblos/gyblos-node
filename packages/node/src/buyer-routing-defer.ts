@@ -2,7 +2,7 @@ import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
 import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
-export interface DeferredSeller {
+interface DeferredSeller {
   nodeId: string;
   priceCeilings: TokenPricesV2;
   othersCeilings: TokenPricesV2;

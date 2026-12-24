@@ -55,11 +55,6 @@ export type FreeSellerOffer = Extract<
   SellerCatalogOffer,
   { kind: typeof OFFER_PRICING_KINDS.FREE }
 >;
-export type PaidSellerOffer = Extract<
-  SellerCatalogOffer,
-  { kind: typeof OFFER_PRICING_KINDS.PAID }
->;
-
 // What buyers see and pay: zero on both sides for a free listing; for a paid one, the seller's price
 // plus the protocol fee, rounded up, which quotes, ceilings and charges all use.
 export function listedPrices(

@@ -69,7 +69,7 @@ interface OfferEnvironment {
 }
 
 // What the caller can serve beyond free offers.
-export interface SellerSettingsOptions {
+interface SellerSettingsOptions {
   // The daemon has a payment server for paid offers.
   paidSelling?: boolean;
 }

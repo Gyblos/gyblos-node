@@ -19,7 +19,7 @@ import {
   type DoctorStatus,
 } from './constants';
 
-export interface PaymentAccountsQuery {
+interface PaymentAccountsQuery {
   rpcUrl: string;
   mint: string;
   owners: readonly string[];
@@ -27,7 +27,7 @@ export interface PaymentAccountsQuery {
 
 // How many of the owners have no token account for the mint, and how many have one that could never
 // receive a payout (frozen, say); throws when the RPC cannot say.
-export async function paymentAccountsStatus(query: PaymentAccountsQuery) {
+async function paymentAccountsStatus(query: PaymentAccountsQuery) {
   const { missing, unusable } = await uptoRecipientTokenAccounts(
     rateLimitedSolanaRpc(query.rpcUrl),
     { ...query, tokenProgram: UPTO_CHANNEL_SETTINGS.tokenProgram },
