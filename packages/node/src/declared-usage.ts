@@ -55,7 +55,7 @@ function credibleInput({ messages, tools = [] }: InferenceBuildInput) {
     ...messages.map((message) =>
       'toolCallId' in message ? message.toolCallId : message.content,
     ),
-    ...calls.map((call) => call.id + call.name),
+    ...calls.map(({ id, name }) => id + name + name),
     ...tools.map((tool) => tool.name),
   ].join('');
   return (

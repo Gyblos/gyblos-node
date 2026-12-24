@@ -82,17 +82,19 @@ export const AGENT_TOOLS = [
     },
   }),
 ] as const;
-const SMALL_TOOLS = Array.from({ length: 12 }, (_, index) =>
-  tool(`f${index}`, '', {}),
-);
+const smallTools = (count: number) =>
+  Array.from({ length: count }, (_, index) => tool(`f${index}`, '', {}));
+const LONG_NAME =
+  'mcp__browser_automation_server__click_element_by_accessible_name';
 
-const callId = (index: number) =>
+const longId = (index: number) =>
   `call_${(index * 7_919 + 1_000_003).toString(36).repeat(5)}`.slice(0, 29);
 
 function agent(
   steps: readonly Step[],
   parallel: number,
   tools: readonly ToolDefinition[] = AGENT_TOOLS,
+  callId: (index: number) => string = longId,
 ): Conversation {
   const messages: ToolChatMessage[] = [
     { role: SYSTEM, content: 'You are a coding agent. Use the tools.' },
@@ -179,7 +181,8 @@ const LANGUAGES = [
 export const CONVERSATIONS = {
   oneWord: turns(['hi']),
   oneWordWithTools: { ...turns(['hi']), tools: [...AGENT_TOOLS] },
-  oneWordWithSmallTools: { ...turns(['hi']), tools: SMALL_TOOLS },
+  oneWordWithSmallTools: { ...turns(['hi']), tools: smallTools(12) },
+  oneWordWithManyTools: { ...turns(['hi']), tools: smallTools(100) },
   shortTurns: turns(
     Array.from({ length: SHORT_TURNS }, (_, index) =>
       index % 2 ? 'Done.' : 'go',
@@ -199,6 +202,16 @@ export const CONVERSATIONS = {
     1,
   ),
   writesChinese: agent(writes(Array.from({ length: 12 }, () => chinese)), 1),
+  shortCalls: agent(
+    Array.from({ length: 400 }, () => ({
+      name: LONG_NAME,
+      input: {},
+      output: 'Done.',
+    })),
+    1,
+    [tool(LONG_NAME, 'Click.', {})],
+    String,
+  ),
   emptySteps: agent(
     Array.from({ length: 80 }, () => ({ name: 'list', input: {}, output: '' })),
     4,
