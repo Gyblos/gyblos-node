@@ -56,6 +56,7 @@ export function withKnownRoutes(
       return routes;
     },
     reread: catalog.reread,
+    empty: () => !known.answered?.() && catalog.empty?.() === true,
   };
 }
 
@@ -75,13 +76,12 @@ export function servedCatalog(
   const { request, models, discovery } = config;
   if (!discovery || !catalogServed(config)) return {};
   const settings = catalogSettingsFor(request, discovery, models, diagnostics);
-  return known
-    ? {
-        catalogRoutes: withKnownRoutes(
-          settings.catalogRoutes,
-          known,
-          request.maxTokens,
-        ),
-      }
-    : settings;
+  const catalogRoutes = config.sellers.length
+    ? { ...settings.catalogRoutes, empty: () => false }
+    : settings.catalogRoutes;
+  return {
+    catalogRoutes: known
+      ? withKnownRoutes(catalogRoutes, known, request.maxTokens)
+      : catalogRoutes,
+  };
 }

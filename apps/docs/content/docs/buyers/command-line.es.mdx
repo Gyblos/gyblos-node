@@ -109,6 +109,8 @@ Con `--json`, el mismo turno es un documento de fallo cuyo `detail.code` es
 `balance_atomic`, `network`, `mint` y `deposit_address`. Un turno que nunca se envió nunca se reporta como
 posiblemente enviado.
 
+Cuando un vendedor rechaza una pregunta y el comprador comprobó que no se cobró nada, el chat muestra `The seller declined this question and charged nothing. Ask again.` Sin esa comprobación, dice que la solicitud pudo haberse enviado.
+
 Pulsa Ctrl+C durante una respuesta para detenerla y salir del chat. Pagas tu pregunta y el texto que recibiste, y el chat muestra `Stopped. You pay for the text you received.` con el importe; antes de cualquier texto, muestra `Stopped. Nothing was charged.` Detener puede tardar unos segundos mientras se firma el pago. Pulsa Ctrl+C otra vez para salir de inmediato: no se pierde nada, y tu siguiente chat usa el mismo canal.
 
 ## Salida legible por máquina [#json-output]

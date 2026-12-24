@@ -215,6 +215,7 @@ export async function readAnnouncements(
 export interface CatalogBrowseOptions {
   baseUrl?: string;
   onReadFailure?: (model: string) => void;
+  named?: Set<string>;
 }
 
 export async function browseAnnouncements(
@@ -233,6 +234,7 @@ export async function browseAnnouncements(
     signal,
     timeoutMs: NETWORK_CATALOG.REQUEST_MS,
   });
+  for (const name of names) options.named?.add(name);
   const models: AnnouncedModel[] = [];
   let truncated = names.length > NETWORK_CATALOG.MAX_MODELS;
   let loaded = false;

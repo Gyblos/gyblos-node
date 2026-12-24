@@ -1191,9 +1191,12 @@ whose own read failed keeps its last route and announced names, unless a listing
 now claims its name. After a failed read, the next read waits 5 seconds; with no
 list yet, requests get 503 `FREE_BUYER_NO_OFFER` until a read succeeds. A
 request that names no model gets the 404 with the names served: there is no
-default model. With no model the caller can see, every name gets the 404.
-`[channels]` is required for a positive `max_usdc` or with `paid_auto`; guided
-setup includes a deposit of 1 USDC and a 23 hour 50 minute lifetime, and
+default model. With no model the caller can see, every name gets the 404. That
+404 says "No seller is offering this model right now; try again later or choose
+another model." only when the index names no model, the buyer has no
+`[[sellers]]` and no seller answered a paid question from it in the last 90
+seconds. `[channels]` is required for a positive `max_usdc` or with `paid_auto`;
+guided setup includes a deposit of 1 USDC and a 23 hour 50 minute lifetime, and
 existing paid profiles can
 [add the channel settings](payment-sessions.md#explicit-startup-policy).
 Optional keys the example leaves out: `[request.selection]` also holds the

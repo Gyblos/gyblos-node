@@ -25,7 +25,10 @@ export interface KnownAnswer {
 }
 export type KnownAnswers = ((
   listed?: ReadonlySet<string>,
-) => Promise<readonly KnownAnswer[]>) & { hidden?: Set<string> };
+) => Promise<readonly KnownAnswer[]>) & {
+  hidden?: Set<string>;
+  answered?: () => boolean;
+};
 
 interface ExecutingManager<
   Quote extends { offer: Omit<KnownAnswer, 'answeredAt'> },
@@ -108,7 +111,7 @@ export function answeredSellers(
             lost: !within(seen.get(answer.nodeId), KNOWN_SELLER.listedMs),
           }));
       },
-      { hidden },
+      { hidden, answered: () => recent().length > 0 },
     ),
     watching<Options extends { onSellerFailure?: SellerFailureReporter }>(
       options: Options,

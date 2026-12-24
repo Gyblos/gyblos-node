@@ -70,6 +70,16 @@ void test(
       await paid(3n);
       assert.equal(seller.generations(), 3);
       assert.deepEqual(host.chain.errors(), []);
+
+      assert.equal((await buyer.current().stop()).code, 0);
+      await endPrices(2);
+      const chat = await buyer.run(['buyer', 'chat'], ['hello', '/exit']);
+      assert.equal(
+        (chat.stdout + chat.stderr).split('You: ').at(-1),
+        `\nError: ${SESSION_CODES.REQUEST_DECLINED}\nThe seller declined this question and charged nothing. Ask again.\n`,
+      );
+      await paid(3n);
+      assert.equal(seller.generations(), 3);
       assert.equal(host.externalBlocked(), false);
     } finally {
       await host.close();

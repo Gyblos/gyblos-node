@@ -316,6 +316,8 @@ export const FREE_CHAT_DETAILS = {
   model: (modelId: string) => `model must be ${modelId}`,
   unknownModel: (names: readonly string[]) =>
     `model must be one of: ${names.join(', ')}`,
+  noModelOffered:
+    'No seller is offering this model right now; try again later or choose another model.',
   maxTokens: 'max_tokens must be a positive integer',
   anthropicMaxTokens: 'max_tokens is required and must be a positive integer',
   bothMaxTokens:
