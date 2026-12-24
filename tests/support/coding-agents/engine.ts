@@ -40,6 +40,7 @@ export interface EngineCall {
   readonly step: number;
   readonly compaction: boolean;
   readonly toolResults: number;
+  readonly bytes: number;
   readonly input: number;
   readonly output: number;
   readonly startedAt: number;
@@ -154,6 +155,7 @@ export async function scriptedEngine(
       step,
       compaction,
       toolResults: chat.messages.filter(({ role }) => role === 'tool').length,
+      bytes: Buffer.byteLength(messages),
       input,
       output,
       startedAt,

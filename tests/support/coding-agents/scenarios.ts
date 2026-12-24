@@ -16,6 +16,7 @@ export interface AgentScenario {
   readonly answerMs?: number;
   readonly tasks?: readonly string[];
   readonly timeoutMs: number;
+  readonly expectedRefusal?: string;
   readonly check: (
     runs: readonly Run[],
     measured: ReturnType<Bench['measured']>,
@@ -57,7 +58,13 @@ export function codingAgentScenario(scenario: AgentScenario) {
             shown(),
           );
           await scenario.check(runs, measured, bench);
-          assert.deepEqual(measured.refused, {}, shown());
+          assert.deepEqual(
+            Object.keys(measured.refused).filter(
+              (refusal) => refusal !== scenario.expectedRefusal,
+            ),
+            [],
+            shown(),
+          );
           assert.ok(
             measured.firstAnswerMs < AGENT_BENCH.firstAnswerMs,
             `The first answer took ${measured.firstAnswerMs} ms\n${shown()}`,
