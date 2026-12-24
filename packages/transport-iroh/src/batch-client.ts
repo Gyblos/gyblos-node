@@ -168,6 +168,7 @@ function stageIn<Remote extends BatchDestination>(
     );
   };
 }
+type BatchDelta = (text: string, reasoning?: boolean) => Promise<void>;
 async function requestReply<Remote extends BatchDestination>(
   state: Context<Remote>,
   request: BatchChannelRequest,
@@ -175,7 +176,7 @@ async function requestReply<Remote extends BatchDestination>(
   signal: AbortSignal,
   beforeWrite: () => void,
   progress: () => void,
-  onDelta: (text: string, reasoning?: boolean) => Promise<void>,
+  onDelta: BatchDelta,
   blocks?: BatchBlockClient,
 ) {
   const current = await connect(state, signal).catch(notReached);
@@ -281,10 +282,7 @@ function exchange<Remote extends BatchDestination>(
   state: Context<Remote>,
   value: unknown,
   external?: AbortSignal,
-  onDelta: (
-    text: string,
-    reasoning?: boolean,
-  ) => Promise<void> = async () => {},
+  onDelta: BatchDelta = async () => {},
   blocks?: BatchBlockClient,
   deadline?: number,
 ) {
@@ -379,7 +377,7 @@ export function createBatchChannelClient<Remote extends BatchDestination>(
     exchange: (
       value: unknown,
       signal?: AbortSignal,
-      onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
+      onDelta?: BatchDelta,
       blocks?: BatchBlockClient,
       deadline?: number,
     ) => exchange(state, value, signal, onDelta, blocks, deadline),
