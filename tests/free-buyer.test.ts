@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
 import {
   ENGINE_DONE_REASONS,
   FREE_CHAT_ROLES,
@@ -139,9 +139,7 @@ void test('a non-off free quote cannot dispatch a prompt', async () => {
         },
       },
     ),
-    (error) =>
-      error instanceof api.FreeSelectionFailure &&
-      error.decision.code === SELLER_SELECTION_CODES.LEVEL_UNSUPPORTED,
+    { code: FREE_BUYER_CODES.UNAVAILABLE },
   );
   assert.equal(sent, false);
 });

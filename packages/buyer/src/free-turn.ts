@@ -1,6 +1,10 @@
 import { BUYER_ROUTING_DEFAULTS } from '@gyblos/config/buyer-routing';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
-import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
+import {
+  FREE_EXECUTION_CODES,
+  REASONING_LEVELS,
+} from '@gyblos/protocol/constants';
+import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { FREE_BUYER } from './constants';
@@ -13,6 +17,23 @@ export class TakenPlace extends UnsentSellerBusyError {
     super(nodeId, true);
   }
 }
+
+export const withReasoning = ({ offer }: SignedOfferV2) =>
+  offer.reasoning !== REASONING_LEVELS.OFF;
+export const unreachedSeller = (nodeId: string): never => {
+  throw new UnsentSellerBusyError(nodeId, true, true);
+};
+const NOT_SENT: ReadonlySet<string> = new Set([
+  FREE_EXECUTION_CODES.INTERNAL,
+  FREE_EXECUTION_CODES.TIMEOUT,
+  FREE_EXECUTION_CODES.EXPIRED,
+]);
+export class Unreached {
+  readonly reached = false;
+}
+export type NotTaken = TakenPlace | Unreached;
+export const unsentOutcome = ({ remote, code }: FreeClientError) =>
+  !remote && NOT_SENT.has(code) ? new Unreached() : undefined;
 
 export function placeTaken(error: unknown): error is FreeClientError {
   return (
@@ -28,6 +49,7 @@ export function lostPlaces() {
   const lost = new Set<string>();
   const returning = new Set<string>();
   let times = 0;
+  let misses = 0;
   let resends = 0;
   let answer: FreeClientError | undefined;
   const add = (taken: TakenPlace, wait?: { mark(nodeId: string): void }) => {
@@ -42,9 +64,20 @@ export function lostPlaces() {
     returning.delete(taken.nodeId);
     lost.add(taken.nodeId);
   };
+  const miss = (
+    nodeId: string,
+    wait?: { mark(nodeId: string, unreached: boolean): void },
+  ) => {
+    returning.delete(nodeId);
+    if (++misses > BUYER_ROUTING_DEFAULTS.maxLostPlaces) return false;
+    wait?.mark(nodeId, true);
+    lost.add(nodeId);
+    return true;
+  };
   return {
     answer: () => answer,
     add,
+    miss,
     mayResend: () => asked.size + resends < FREE_BUYER.maxResends,
     resent: () => void resends++,
     async counted<T>(run: () => Promise<T>) {
@@ -52,6 +85,8 @@ export function lostPlaces() {
         return await run();
       } catch (error) {
         if (error instanceof TakenPlace) add(error);
+        else if (error instanceof UnsentSellerBusyError && !miss(error.nodeId))
+          return undefined;
         throw error;
       }
     },
