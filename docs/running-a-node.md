@@ -1394,7 +1394,8 @@ details matter when you change or debug the endpoint:
   compact the conversation instead of stopping. A network where every fitting
   seller is cooling down still answers 503 with `Retry-After`.
 - **Status codes.** 400 for an invalid request or one beyond the quote's limits,
-  429 when the local admission queue is full (safe to retry), 503 when no seller
+  413 when an answer is over the size limit before any of it was returned, 429
+  when the local admission queue is full (safe to retry), 503 when no seller
   could take the request, 504 when the deadline expires. Expiry in the local
   queue sets `gyblos_never_sent: true` and is safe to retry. On a paid request,
   once the paid route has started (after preflight and channel checks) a
