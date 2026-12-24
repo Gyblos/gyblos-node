@@ -121,12 +121,12 @@ unreadable file falls back to the defaults and never stops a withdraw.
   seller until the buyer sends the same signature again.
 - **Overbilled declared usage.** Component `buyer-channel`, operation
   `declared-usage`, phase `verify`: when a declared seller's output count is
-  above twice the buyer's own estimate of the delivered text, the buyer records
+  above the most tokens the delivered text can credibly hold, the buyer records
   `DECLARED_USAGE_OVERBILLED` as a warning on a delivered answer, still pays the
-  approved bill, and stops choosing that seller for later paid requests while
-  its free offers stay available, until the buyer restarts or the bounded list
-  of stopped sellers releases it. The record holds no model id, channel id,
-  count or text.
+  approved bill, and prefers other sellers. The third one in 24 hours stops that
+  seller for paid requests for an hour, while its free offers stay available
+  ([ADR 0062](adr/0062-stop-an-overbilling-seller-for-an-hour.md)). The record
+  holds no model id, channel id, count or text.
 - **Buyer channel close.** Component `buyer-channel`, operation `close`, phase
   `cleanup`: when `gyblos buyer channels close` cannot stop the buyer it
   started, it records `CHANNEL_CLOSE_BUYER_STOP_FAILED`; the close result still

@@ -559,6 +559,7 @@
   "tests/lab/cli-e2e-coding-agents-three-at-once.test.ts": 230000000000,
   "tests/lab/cli-e2e-config-validate.test.ts": 55000000000,
   "tests/lab/cli-e2e-delivered-is-charged.test.ts": 73000000000,
+  "tests/lab/cli-e2e-dense-answers.test.ts": 11000000000,
   "tests/lab/cli-e2e-desktop-choice.test.ts": 71000000000,
   "tests/lab/cli-e2e-devnet-funder.test.ts": 1000000000,
   "tests/lab/cli-e2e-dropped-price.test.ts": 38000000000,
