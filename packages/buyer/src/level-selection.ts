@@ -5,11 +5,21 @@ import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 import { BUYER_SELECTION_CODES, SELLER_FAILURE_PHASES } from './constants';
 import { FreeSelectionFailure } from './free-execution';
 import type { selectWinner } from './free-selection';
+import type { ListingRenewal } from './listing-renewal';
 
 export const NO_REASONING = {
   reasoning: REASONING_LEVELS.OFF,
   lowestReasoning: null,
 } as const;
+const sameTurn = (renewal: ListingRenewal | undefined) =>
+  renewal && {
+    ...renewal,
+    wait: {
+      ...renewal.wait,
+      watching: (report: Parameters<typeof renewal.wait.watching>[0]) =>
+        renewal.wait.watching(report, true),
+    },
+  };
 export function selectAtLevel(
   select: typeof selectWinner,
 ): typeof selectWinner {
@@ -17,16 +27,19 @@ export function selectAtLevel(
     if (request.lowestReasoning === null)
       return select(prepared, options, excluded, signal, request, route);
     let silent = false;
+    let refused = false;
+    let first: unknown;
     const attempt = (wanted: typeof request) =>
       select(
         prepared,
         {
           ...options,
+          ...(first ? { renewal: sameTurn(options.renewal) } : {}),
           onSellerFailure: (failure) => {
-            silent ||=
-              failure.phase === SELLER_FAILURE_PHASES.TIMEOUT &&
-              failure.reasoning !== undefined &&
-              failure.reasoning !== REASONING_LEVELS.OFF;
+            if (failure.reasoning && failure.reasoning !== REASONING_LEVELS.OFF)
+              if (failure.phase === SELLER_FAILURE_PHASES.TIMEOUT)
+                silent = true;
+              else refused = true;
             options.onSellerFailure?.(failure);
           },
         },
@@ -40,18 +53,18 @@ export function selectAtLevel(
     const failedWith = (error: unknown, ...codes: string[]) =>
       error instanceof FreeSelectionFailure &&
       codes.includes(error.decision.code);
-    const heldBySilence = (error: unknown) =>
-      silent &&
+    const { NO_CANDIDATES, LEVEL_UNSUPPORTED, RATE_LIMITED } =
+      SELLER_SELECTION_CODES;
+    const { NO_OFFER } = BUYER_SELECTION_CODES;
+    const heldByLevel = (error: unknown) =>
+      (silent || refused) &&
       pinned === undefined &&
       !signal.aborted &&
-      failedWith(
-        error,
-        BUYER_SELECTION_CODES.NO_OFFER,
-        SELLER_SELECTION_CODES.RATE_LIMITED,
-      );
-    let first: unknown;
-    for (const wanted of [request, request, off]) {
+      failedWith(error, NO_OFFER, RATE_LIMITED);
+    const later = [request, off];
+    for (let wanted: typeof request | undefined = request; wanted;) {
       silent = false;
+      refused = false;
       try {
         const winner = await attempt(wanted);
         if (first) options.renewal?.wait.limited(undefined);
@@ -60,11 +73,16 @@ export function selectAtLevel(
           ? await attempt(off)
           : winner;
       } catch (error) {
-        const { NO_CANDIDATES, LEVEL_UNSUPPORTED } = SELLER_SELECTION_CODES;
-        if (first && failedWith(error, NO_CANDIDATES, LEVEL_UNSUPPORTED))
-          throw first;
-        if (!heldBySilence(error)) throw error;
+        if (!heldByLevel(error)) {
+          if (options.renewal?.wait.busyNow().size)
+            options.renewal.wait.limited(undefined);
+          throw first &&
+            failedWith(error, NO_OFFER, NO_CANDIDATES, LEVEL_UNSUPPORTED)
+            ? first
+            : error;
+        }
         first ??= error;
+        wanted = silent ? later.shift() : later.splice(0).pop();
       }
     }
     throw first;

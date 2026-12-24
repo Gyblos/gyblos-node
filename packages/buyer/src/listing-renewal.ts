@@ -102,6 +102,15 @@ export function listingRenewal(
 }
 export type ListingRenewal = ReturnType<typeof listingRenewal>;
 
+export const busyRefusals = ({
+  turn,
+  wait,
+}: Pick<ListingRenewal, 'turn' | 'wait'>) => ({
+  sawBusy: wait.saw,
+  busyTurn: async (error: unknown, signal: AbortSignal) =>
+    wait.busyNow().size > 0 && turn(error, signal),
+});
+
 export function relisting<Route, Winner>(
   renewal: ListingRenewal | undefined,
   select: (

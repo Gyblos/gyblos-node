@@ -19,6 +19,7 @@ import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import type { SellerCandidate } from '@gyblos/core/seller-selection';
 import {
+  CONTROL_CODES,
   ENGINE_DONE_REASONS,
   REASONING_LEVELS,
   type ReasoningLevel,
@@ -151,6 +152,11 @@ const noOffer = () =>
     ok: false,
     code: BUYER_SELECTION_CODES.NO_OFFER,
   });
+const noCandidates = () =>
+  new FreeSelectionFailure({
+    ok: false,
+    code: SELLER_SELECTION_CODES.NO_CANDIDATES,
+  });
 const winnerAt = (reasoning: ReasoningLevel, price: string) => ({
   nodeId: 'seller',
   quote: {
@@ -164,7 +170,12 @@ function selecting(
   answer: (
     asked: Asked,
     index: number,
-  ) => ReturnType<typeof winnerAt> | Error | 'silent' | 'silent at off',
+  ) =>
+    | ReturnType<typeof winnerAt>
+    | Error
+    | 'silent'
+    | 'silent at off'
+    | 'refused',
   options = {} as Parameters<Select>[1],
   failure = noOffer(),
 ) {
@@ -173,12 +184,19 @@ function selecting(
     const [, reports, , , wanted] = args;
     asked.push(wanted);
     const result = answer(wanted, asked.length);
-    if (result === 'silent' || result === 'silent at off') {
+    if (typeof result === 'string') {
       reports.onSellerFailure?.({
         nodeId: 'silent',
-        phase: SELLER_FAILURE_PHASES.TIMEOUT,
-        code: ERROR_DIAGNOSTICS.TIMEOUT,
-        reasoning: result === 'silent' ? wanted.reasoning : OFF,
+        reasoning: result === 'silent at off' ? OFF : wanted.reasoning,
+        ...(result === 'refused'
+          ? {
+              phase: SELLER_FAILURE_PHASES.QUOTE,
+              code: CONTROL_CODES.TOOLS,
+            }
+          : {
+              phase: SELLER_FAILURE_PHASES.TIMEOUT,
+              code: ERROR_DIAGNOSTICS.TIMEOUT,
+            }),
       });
       throw failure;
     }
@@ -244,10 +262,35 @@ void test('a seller at its requests-per-minute limit does not cancel the fallbac
   assert.equal(alone.asked.length, 1);
 });
 
-void test('a refusal, a pinned seller or a request without a level is never asked twice', async () => {
+void test('when the sellers at a level all refuse, the request is asked once at off', async () => {
+  const refused = selecting((wanted) =>
+    wanted.reasoning === OFF ? winnerAt(OFF, '5') : 'refused',
+  );
+  assert.equal((await refused.run(asking(HIGH))).quote.offer.reasoning, OFF);
+  assert.deepEqual(
+    refused.asked.map((item) => [item.reasoning, item.lowestReasoning]),
+    [
+      [HIGH, OFF],
+      [OFF, null],
+    ],
+  );
+  const failure = noOffer();
+  for (const later of ['silent at off', noOffer(), noCandidates()] as const) {
+    const none = selecting(
+      (wanted) => (wanted.reasoning === OFF ? later : 'refused'),
+      undefined,
+      failure,
+    );
+    await assert.rejects(none.run(asking(HIGH)), (error) => error === failure);
+    assert.equal(none.asked.length, 2);
+  }
+});
+
+void test('a refusal at off, a pinned seller or a request without a level is never asked twice', async () => {
   for (const [wanted, pin, answer] of [
     [asking(HIGH), undefined, noOffer()],
     [asking(HIGH), 'silent', 'silent'],
+    [asking(HIGH), 'refused', 'refused'],
     [asking(OFF), undefined, 'silent'],
     [asking(HIGH), undefined, 'silent at off'],
   ] as const) {

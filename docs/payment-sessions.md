@@ -107,11 +107,12 @@ carrying `required_atomic`, `balance_atomic`, `network`, `mint` and
 default) and enough balance, the same request opens the channel with no extra
 prompt. With `automatic = false`, nothing opens automatically: the request fails
 with the explicit `PAYMENT_SESSION_REPLACEMENT_REQUIRED` "channel needed"
-refusal and the existing consent path applies. In `gyblos buyer chat` the
-wallet-short refusal is printed with the deposit address (`Deposit USDC to: …`)
-and the chat exits with code 3; with `--json` the turn is one failure document
-whose `detail.code` is `INSUFFICIENT_WALLET_BALANCE` and whose `detail` carries
-the same fields, and a never-sent turn is never reported as possibly sent.
+refusal and the existing consent path applies, unless another seller can take
+the request (see Multiple sellers). In `gyblos buyer chat` the wallet-short
+refusal is printed with the deposit address (`Deposit USDC to: …`) and the chat
+exits with code 3; with `--json` the turn is one failure document whose
+`detail.code` is `INSUFFICIENT_WALLET_BALANCE` and whose `detail` carries the
+same fields, and a never-sent turn is never reported as possibly sent.
 
 `request.max_usdc` still limits each question, and a question can't exceed the
 session's remaining unreserved funds. The protocol fee comes from `PROTOCOL_FEE`
@@ -720,13 +721,16 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
   wallet can't fund a deposit (`INSUFFICIENT_WALLET_BALANCE`), or the continue
   limit or `max_channels` is reached (`PAYMENT_SESSION_LIMIT`), an unpinned
   request moves to another seller that already holds a usable open channel under
-  the same price limit, or, when it asked for a reasoning level, to a free
-  seller, which would have answered it without a level. In `continue` mode with
-  automatic channels on, a short wallet frees idle channels for the chosen
-  seller (see Multiple sellers) only when no other seller holds a usable open
-  channel; a request pinned to a seller or to a seller the user chose always
-  may. If the move finds no seller, the refusal stands and the chosen seller is
-  not tried again.
+  the same price limit, or, when the refused seller was chosen for a reasoning
+  level above `off`, to a free seller at `off`. The buyer waits for that free
+  seller while it is busy, under the same limits as any other wait. The free
+  seller is also tried when the wallet or the channel cannot be read on the
+  network (`PAYMENT_SESSION_UNAVAILABLE`, `PAYMENT_SESSION_STATUS_UNKNOWN`)
+  before anything is sent. In `continue` mode with automatic channels on, a
+  short wallet frees idle channels for the chosen seller (see Multiple sellers)
+  only when no other seller holds a usable open channel; a request pinned to a
+  seller or to a seller the user chose always may. If the move finds no seller,
+  the refusal stands and the chosen seller is not tried again.
 - The committed amount is the full deposit of every live channel (open, idle,
   expired, opening or uncertain) plus the full deposit of every retired channel
   whose final settlement isn't recorded yet. A channel closed with its refund

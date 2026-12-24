@@ -19,8 +19,11 @@ today, and Claude Code sends a level with every request.
   `off`. It never uses a higher one, because reasoning is billed as output.
 - A lower quote never wins while a seller at a closer level may still answer. If
   that seller stays silent for the whole quote window, the buyer selects once
-  more without it, and then once at `off`. Nothing has been paid or sent by
-  then. A pinned seller is never asked again this way.
+  more without it, and then once at `off`. If the sellers asked at a level all
+  refuse to quote (busy, no tools, level no longer served), it goes straight to
+  the selection at `off`, because they can fill every candidate slot and hide a
+  seller that answers without reasoning. Nothing has been paid or sent by then.
+  A pinned seller is never asked again this way.
 - A seller with an answer counted as inflated
   ([ADR 0062](0062-stop-an-overbilling-seller-for-an-hour.md)) gives way only to
   one at the same or a closer level, until it is stopped.
@@ -70,10 +73,17 @@ today, and Claude Code sends a level with every request.
   move and open another channel. A free seller only offers `off`, so a buyer
   that allows paid answers can pay for one it used to get free. Asking for `off`
   avoids both.
-- When the paid seller of a level refuses before anything is sent because the
-  wallet, the continue limit or the channel cannot pay for it, the question goes
-  to a free seller at `off` if there is one. Agents that work today with an
-  empty wallet keep working.
+- When the paid seller of a level refuses before anything is sent, the question
+  goes to a free seller at `off` if there is one, and waits for it while it is
+  busy. This covers a wallet, continue limit or channel that cannot pay, a
+  replacement that needs consent (`ask`, `stop` or `automatic = false`), and a
+  wallet or channel that cannot be read on the network. Agents that work today
+  with an empty wallet keep working. A failed or returned channel opening, and a
+  balance still being freed, stay errors: a deposit was already attempted, or is
+  about to be, and the API key may still hold its reservation.
+- `on_busy = "wait"` and `"reject"` also apply to the paid seller of a level, so
+  a buyer with either setting waits or stops when that seller is busy, even with
+  a free seller available.
 - Sellers that list a level and stay silent can delay an answer by up to two
   selections, each about 3 seconds, or about 13 when a remembered seller does
   not connect. Each silent seller is then left out for a while.

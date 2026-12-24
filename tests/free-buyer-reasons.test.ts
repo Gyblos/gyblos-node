@@ -178,7 +178,13 @@ void test('selection reports each failing seller with its phase and a fixed code
       code: BUYER_SELECTION_CODES.NO_OFFER,
     });
     assert.deepEqual(refused.failures, [
-      { nodeId, phase: 'quote', code: CONTROL_CODES.MODEL, retryAt },
+      {
+        nodeId,
+        phase: 'quote',
+        code: CONTROL_CODES.MODEL,
+        reasoning: REASONING_LEVELS.OFF,
+        retryAt,
+      },
     ]);
     // The seller never answers before the window closes.
     run.client.requestOffer = (_params, signal) =>

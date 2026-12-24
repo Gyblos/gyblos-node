@@ -170,8 +170,8 @@ export function busyWait(
     busyNow: () => busyIn(latest),
     page: <T>(key: string, read: () => Promise<T>) =>
       last ? kept(key, read) : read(),
-    watching(report: SellerFailureReporter | undefined) {
-      const codes = new Map<string, SellerFailure['code']>();
+    watching(report: SellerFailureReporter | undefined, again = false) {
+      const codes = new Map(again ? latest : []);
       latest = codes;
       return {
         onSellerFailure: (failure: SellerFailure) => {
