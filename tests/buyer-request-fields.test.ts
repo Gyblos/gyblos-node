@@ -3,6 +3,7 @@ import test, { type TestContext } from 'node:test';
 
 import { FIELD_USES, REQUEST_FIELDS } from '@gyblos/buyer/chat-fields';
 import type { ChatResult } from '@gyblos/buyer/free-sse';
+import { FREE_EXECUTION } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 
 import { operatorFetch } from './support/buyer-http-auth';
@@ -226,6 +227,25 @@ void test('every field of the table is answered as the table says, in the three 
       } else if (rule.use !== FIELD_USES.HONORED)
         await unchanged(path, name, { odd: true });
     }
+});
+
+void test('a conversation that only passes the limit with its tools is too long, so the tool compacts', async (t) => {
+  const { seen, send } = await endpoint(t);
+  const content = 'x'.repeat(FREE_EXECUTION.inputBytes - 64);
+  const long: Readonly<Record<Path, Fields>> = {
+    chat: { messages: [{ role: 'user', content }] },
+    messages: { messages: [{ role: 'user', content }] },
+    responses: { input: content },
+  };
+  for (const path of EVERY_PATH) {
+    assert.equal((await send(path, long[path])).status, 200, path);
+    const response = await send(path, { ...long[path], ...TOOLS[path] });
+    const { error } = await response.json();
+    assert.equal(response.status, 400, path);
+    if (path === 'messages') assert.match(error.message, /^prompt is too long/);
+    else assert.equal(error.code, 'context_length_exceeded');
+  }
+  assert.equal(seen.length, EVERY_PATH.length);
 });
 
 const [FIRST, SECOND] = CALLS.toolCalls!.map(({ id }) => id);

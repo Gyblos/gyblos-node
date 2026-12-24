@@ -175,7 +175,7 @@ export function codexProfiles(endpoint: AgentEndpoint) {
           ? []
           : [
               `model_context_window = ${model.contextTokens}`,
-              `model_auto_compact_token_limit = ${model.contextTokens - model.maxOutputTokens}`,
+              `model_auto_compact_token_limit = ${Math.min(model.contextTokens - model.maxOutputTokens, AGENT_SETUP.codexCompactTokens)}`,
             ]),
         '',
       ].join('\n'),

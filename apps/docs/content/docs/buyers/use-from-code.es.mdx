@@ -134,7 +134,8 @@ Cuando la app no puede saber el tamaño de contexto de un modelo, la configuraci
 contexto y limita la salida a 4.096 tokens o al límite de respuesta del comprador, el que sea menor.
 Este valor de reserva no es una capacidad verificada del vendedor. El comprador acorta el límite de
 respuesta para que quepa en el vendedor que elige. Si la conversación no cabe, tu herramienta recibe un
-error estándar de "contexto demasiado largo" y compacta la conversación en vez de detenerse. Cuando cambien los modelos, elige **Connect again**.
+error estándar de "contexto demasiado largo" y compacta la conversación en vez de detenerse. Codex no puede hacerlo en medio de una tarea, así que su
+configuración lo hace compactar antes, a los 49.152 tokens o menos. Si conectaste Codex con una versión anterior de Gyblos, elige **Connect again**. Hazlo también cuando cambien los modelos.
 
 En Claude Code, `/model` cambia entre los modelos de Gyblos. Los agentes que envían muchas herramientas e instrucciones largas, como Claude
 Code, necesitan un vendedor que sirva un modelo más grande.

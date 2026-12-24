@@ -126,8 +126,9 @@ When the app can't learn a model's context size, the configuration uses 8,192 co
 output at 4,096 tokens or the buyer's answer limit, whichever is lower. This fallback is not a verified
 seller capacity. The buyer shortens the answer limit to fit the seller it picks.
 When the conversation does not fit, your tool gets a standard "context too long" error and compacts the
-conversation instead of stopping.
-When the models change, choose **Connect again**.
+conversation instead of stopping. Codex can't do that in the middle of a task, so its settings make it compact
+earlier, at 49,152 tokens or less. If you set up Codex with an earlier version of Gyblos, choose **Connect again**.
+When the models change, choose **Connect again** too.
 
 In Claude Code, `/model` switches between the Gyblos models. Agents that send many tools and long
 instructions, such as Claude Code, need a seller that serves a larger model.

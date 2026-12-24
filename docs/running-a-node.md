@@ -1340,6 +1340,12 @@ details matter when you change or debug the endpoint:
   ignored, never sent to a seller. A `system` message later in the conversation
   is added to the leading instructions, as the Anthropic format does, instead of
   being refused; the Responses route keeps it in place as user text.
+- **Input limit.** Messages and tools together may hold 256 KiB. More is
+  answered as a full context before any seller is asked, so Claude Code,
+  OpenCode and Pi compact. Codex does not compact on that error during a task,
+  so its profile sets `model_auto_compact_token_limit` to three quarters of the
+  limit at four bytes per token (`AGENT_SETUP.codexCompactTokens`), or to what
+  the model's context leaves for input if that is less.
 - **Request fields.** `REQUEST_FIELDS` in `packages/buyer/src/chat-fields.ts` is
   the one list of fields for the three formats. Each is honored, has no effect,
   is accepted without being applied, or is refused with a 400 that names it; a

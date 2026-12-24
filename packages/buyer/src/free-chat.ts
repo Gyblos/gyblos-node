@@ -8,7 +8,12 @@ import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { hasToolTurns, TOOL_CHOICES } from '@gyblos/protocol/tools';
 
 import { CHAT_FORMATS, refusedField, type ChatFormat } from './chat-fields';
-import { chatConversation, textOf, type ChatTurn } from './chat-messages';
+import {
+  chatConversation,
+  checkInputBytes,
+  textOf,
+  type ChatTurn,
+} from './chat-messages';
 import { parseStop } from './chat-stop';
 import { openAiCalls, openAiToolChoice, openAiTools } from './chat-tools';
 import {
@@ -82,6 +87,7 @@ export function toolInput(
     !tools.some((tool) => tool.name === toolChoice.name)
   )
     throw invalidChat('tool_choice', FREE_CHAT_DETAILS.toolChoice);
+  checkInputBytes(messages, tools);
   return { tools, ...(toolChoice ? { toolChoice } : {}) };
 }
 
