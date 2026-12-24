@@ -153,6 +153,10 @@ export async function onlyUnresolved(state: RouteCore, request: RouteRequest) {
   const nodeId = onlySeller(state, request);
   return nodeId !== undefined && unresolved(state, nodeId);
 }
+export function stopWaiting(state: RouteCore, request: RouteRequest) {
+  if (request.waitingFor) request.pinnedNodeId = state.options.pinnedNodeId;
+  request.waitingFor = undefined;
+}
 export function skipDoubtful(
   state: RouteCore,
   request: RouteRequest,
