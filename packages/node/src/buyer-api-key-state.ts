@@ -154,6 +154,25 @@ export function buyerKeyState(
     return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
   }
 }
+export function withReservation(
+  state: BuyerKeyState,
+  pending: BuyerKeyReservation,
+): BuyerKeyState {
+  return {
+    ...state,
+    keys: state.keys.map((item) =>
+      item.id === pending.keyId
+        ? {
+            ...item,
+            reservedAtomic: String(
+              BigInt(item.reservedAtomic) + BigInt(pending.maxAtomic),
+            ),
+          }
+        : item,
+    ),
+    pending: [...state.pending, pending],
+  };
+}
 export function keyReservation(
   value: Omit<BuyerKeyReservation, 'id' | 'keyId'>,
   id: string,

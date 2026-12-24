@@ -574,7 +574,7 @@
   "packages/buyer/src/selection-busy.ts": 1,
   "packages/buyer/src/selection-cache.ts": 12,
   "packages/buyer/src/selection-config.ts": 13,
-  "packages/buyer/src/selection-quotes.ts": 28,
+  "packages/buyer/src/selection-quotes.ts": 25,
   "packages/buyer/src/selection-runtime.ts": 1,
   "packages/buyer/src/selection-snapshots.ts": 18,
   "packages/buyer/src/selection-stats.ts": 9,

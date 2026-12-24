@@ -3,13 +3,17 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { HTTP_STATUS } from '@gyblos/config';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
-import type { buyerApiKeyExecutors } from './api-key-execution';
+import {
+  KeyQuestionHeld,
+  type buyerApiKeyExecutors,
+} from './api-key-execution';
 import { FREE_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat-error';
 import type { BuyerSessionAccess } from './free-http';
 import type { ChatRequestDispatch } from './model-routes';
 import { hasEmptyBody, matchesPolicy } from './policy-request';
 import type { QuestionPlace } from './question-line';
+import { aborted } from './selection-dials';
 import { sellerBusyNotice } from './seller-busy-notice';
 
 export type QueuedChats = Map<string, () => boolean>;
@@ -83,8 +87,13 @@ export function scheduledExecutors(
 ) {
   let waits = 0;
   const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
-  const enter = <T>(signal: AbortSignal, run: () => Promise<T>) => {
+  const enter = async <T>(
+    signal: AbortSignal,
+    run: () => Promise<T>,
+    returned?: Promise<void>,
+  ): Promise<T> => {
     const resume = dispatch.hold?.();
+    if (returned) await Promise.race([returned, aborted(signal)]);
     return schedule(signal, async () => {
       if (
         sessionAccess &&
@@ -95,6 +104,9 @@ export function scheduledExecutors(
       signal.throwIfAborted();
       resume?.();
       return run();
+    }).catch((error: unknown) => {
+      if (!(error instanceof KeyQuestionHeld)) throw error;
+      return enter(signal, run, error.returned);
     });
   };
   return {
