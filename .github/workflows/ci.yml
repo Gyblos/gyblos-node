@@ -198,13 +198,14 @@ jobs:
             *) echo 'coding_agents=false' >> "$GITHUB_OUTPUT" ;;
           esac
       - name: Restore the pinned coding agents
+        id: agents
         if: steps.selection.outputs.coding_agents == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: lab/tools/coding-agents/node_modules
           key: coding-agents-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lab/tools/coding-agents/pnpm-lock.yaml', 'lab/tools/coding-agents/pnpm-workspace.yaml') }}
       - name: Install the pinned coding agents
-        if: steps.selection.outputs.coding_agents == 'true'
+        if: steps.selection.outputs.coding_agents == 'true' && steps.agents.outputs.cache-hit != 'true'
         run: pnpm --dir lab/tools/coding-agents install --frozen-lockfile
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         if: steps.selection.outputs.cli_e2e == 'true'

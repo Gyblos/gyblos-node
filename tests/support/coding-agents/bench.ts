@@ -41,6 +41,7 @@ export const AGENT_BENCH = {
   hostMs: 600_000,
   caseMs: 300_000,
   pauseMs: 10_000,
+  firstAnswerMs: 60_000,
 } as const;
 
 const MILLION = 1_000_000n;
@@ -82,7 +83,10 @@ export async function agentBench(
   const host = await cliE2eHost({}, undefined, undefined, AGENT_BENCH.hostMs);
   const closing: (() => Promise<unknown>)[] = [host.close];
   const close = async () => {
-    for (const step of closing.reverse()) await step();
+    const failures: unknown[] = [];
+    for (const step of closing.reverse())
+      await step().catch((error: unknown) => failures.push(error));
+    if (failures.length) throw new AggregateError(failures, 'Cleanup failed');
   };
   try {
     const folder = await mkdtemp('/tmp/gyblos-agent-');
@@ -196,9 +200,12 @@ export async function agentBench(
       );
       return {
         ...outcome,
-        output: outcome.output.replaceAll(key.secret, '<key>'),
+        output: `${outcome.stdout}\n${outcome.stderr}`.replaceAll(
+          key.secret,
+          '<key>',
+        ),
         cwd,
-        finished: outcome.output.includes(taskFinished(task)),
+        finished: outcome.stdout.includes(taskFinished(task)),
       };
     };
 
@@ -221,6 +228,7 @@ export async function agentBench(
       let retries = 0;
       for (const [task, requests] of tasks) {
         const calls = engine.calls.filter((call) => call.task === task);
+        let answered = false;
         for (const [index, request] of requests.entries()) {
           const next = requests[index + 1];
           if (next && refused.includes(request)) retries++;
@@ -232,11 +240,13 @@ export async function agentBench(
               candidate.startedAt <= (request.endedAt ?? Infinity),
           );
           if (!call || request.endedAt === undefined) continue;
+          const asked = answered ? request : requests[0]!;
           const own =
             request.endedAt -
-            request.startedAt -
+            asked.startedAt -
             ((call.endedAt ?? call.startedAt) - call.startedAt);
-          (index === 0 ? opening : added).push(own);
+          (answered ? added : opening).push(own);
+          answered = true;
         }
         for (const [index, call] of calls.entries()) {
           const next = calls[index + 1];

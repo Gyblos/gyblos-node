@@ -8,7 +8,7 @@ import type { AgentGateway } from './gateway';
 const LAUNCHER = fileURLToPath(new URL('./loopback-child.ts', import.meta.url));
 const SANDBOX = '/usr/bin/sandbox-exec';
 const PROFILE =
-  '(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote ip "localhost:*"))(allow network-outbound (remote unix-socket))';
+  '(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote ip "localhost:*"))(allow network-outbound (remote unix-socket))(deny network-outbound (literal "/private/var/run/mDNSResponder"))';
 const NAMESPACE =
   'ip link set lo up && uid="$1" && gid="$2" && shift 2 && exec setpriv --reuid "$uid" --regid "$gid" --clear-groups --no-new-privs "$@"';
 const OUTPUT_CHARACTERS = 4_194_304;
@@ -27,7 +27,8 @@ export function loopbackMissing(): string | false {
 export interface LoopbackOutcome {
   readonly code: number | null;
   readonly timedOut: boolean;
-  readonly output: string;
+  readonly stdout: string;
+  readonly stderr: string;
   readonly ms: number;
 }
 
@@ -46,8 +47,12 @@ function start(
     return {
       child,
       stop: () => {
-        if (child.pid !== undefined && child.exitCode === null)
+        if (child.pid === undefined) return;
+        try {
           process.kill(-child.pid, 'SIGKILL');
+        } catch {
+          return;
+        }
       },
     };
   }
@@ -95,12 +100,12 @@ export async function onlyLoopback(
 ): Promise<LoopbackOutcome> {
   const began = performance.now();
   const { child, stop } = start(command, options);
-  let output = '';
-  const collect = (part: Buffer) => {
-    if (output.length < OUTPUT_CHARACTERS) output += part.toString('utf8');
-  };
-  child.stdout?.on('data', collect);
-  child.stderr?.on('data', collect);
+  const printed = { stdout: '', stderr: '' };
+  for (const stream of ['stdout', 'stderr'] as const)
+    child[stream]?.on('data', (part: Buffer) => {
+      if (printed[stream].length < OUTPUT_CHARACTERS)
+        printed[stream] += part.toString('utf8');
+    });
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
@@ -111,12 +116,12 @@ export async function onlyLoopback(
     return {
       code: typeof code === 'number' ? code : null,
       timedOut,
-      output,
+      ...printed,
       ms: Math.round(performance.now() - began),
     };
   } finally {
     clearTimeout(timer);
-    child.stdin?.end();
+    stop();
     child.stdout?.destroy();
     child.stderr?.destroy();
   }
