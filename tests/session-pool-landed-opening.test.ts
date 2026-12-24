@@ -263,7 +263,11 @@ async function killedWithRequest(
     if (written === 'claimed') await channel.openingRecovery?.claim();
     else await channel.begin(request);
     if (written === 'declined') {
-      await channel.releaseDeclined?.(channel.snapshot().channelId, request);
+      await channel.releaseDeclined?.(
+        channel.snapshot().channelId,
+        request,
+        false,
+      );
       assert.equal(await pool.resolve(seller), true);
     }
     await channel.dispose();
