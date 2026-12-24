@@ -26,6 +26,7 @@ export const CHANNEL_ROWS = {
   preparedPollMs: 5000,
   preparedWatchMs: 60_000,
   openingTotalMs: 60_000,
+  firstListMs: 3000,
   openingChecks: 30,
   openingStories: 8,
   unseenRefundMs:

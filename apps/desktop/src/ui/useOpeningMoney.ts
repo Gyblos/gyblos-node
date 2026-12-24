@@ -59,6 +59,13 @@ export function useOpeningWatch(payer: string | undefined, busy: boolean) {
     if (payer && busy && openingMoney().stale())
       return whenVisible(() => void observeBuyerFunding(payer));
   }, [payer, busy]);
+  const unlisted = !!payer && !listed && inWallet === null;
+  useEffect(() => {
+    if (!unlisted) return;
+    const show = () => openingMoney().unlisted();
+    const timer = setTimeout(show, CHANNEL_ROWS.firstListMs);
+    return () => clearTimeout(timer);
+  }, [unlisted]);
   const waiting =
     !!payer &&
     (!listed || owed || inWallet === null || (opening && !elsewhere));

@@ -268,6 +268,17 @@ void test('a channel listed as open and then as opening again is still the same 
   assert.equal(money.snapshot().refunding, false);
 });
 
+void test('a first list that is slow does not hide the balance for long, and still counts when it comes', () => {
+  const { money, read, list } = wallet();
+  read(1000n);
+  assert.equal(money.snapshot().inWallet, null);
+  money.unlisted();
+  assert.equal(money.snapshot().inWallet, 0n);
+  assert.equal(money.snapshot().listed, false);
+  list([opening()]);
+  assert.equal(money.snapshot().inWallet, null);
+});
+
 void test('a reopened app does not guess, and a first deposit that leaves settles it', () => {
   const { money, read, list } = wallet();
   read(1000n);

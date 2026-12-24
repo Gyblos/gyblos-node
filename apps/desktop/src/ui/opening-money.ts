@@ -24,6 +24,7 @@ type Reading = { atomic: bigint; order: number; since: number };
 type Known = { reading: Reading; stories: readonly Story[] };
 type State = {
   rows: Rows | null;
+  unlisted: boolean;
   due: ReadonlyMap<string, bigint>;
   done: ReadonlyMap<string, number>;
   base: Known | null;
@@ -37,6 +38,7 @@ const REFUND = 'refund ';
 const NOTHING: Story = new Set();
 export const NO_OPENING: State = {
   rows: null,
+  unlisted: false,
   due: new Map(),
   done: new Map(),
   base: null,
@@ -198,6 +200,7 @@ export function readWallet(state: State, reading: Reading): State {
 
 export function openingView({
   rows,
+  unlisted,
   due,
   done,
   now,
@@ -212,7 +215,8 @@ export function openingView({
     now?.stories.map((story) => amountOf(due, story, DEPOSIT)) ?? [0n],
   );
   const [only = null] = amounts;
-  const told = !now || (rows !== null && amounts.size === 1 && !doubt);
+  const told =
+    !now || ((rows !== null || unlisted) && amounts.size === 1 && !doubt);
   const refunds = [...due.keys()].filter((key) => key.startsWith(REFUND));
   const refunding = !!now?.stories.some((story) =>
     refunds.some((key) => done.has(key) === story.has(key)),
@@ -296,6 +300,9 @@ export function createOpeningMoney() {
       const atomic = BigInt(funding.balanceAtomic);
       change(readWallet(state, { atomic, order, since }));
     },
+    unlisted() {
+      change({ ...state, unlisted: true });
+    },
     checked() {
       checks++;
       change(state);
@@ -314,9 +321,7 @@ export function createOpeningMoney() {
     snapshot: () => snapshot,
     subscribe(listener: () => void) {
       listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
+      return () => void listeners.delete(listener);
     },
   };
 }
