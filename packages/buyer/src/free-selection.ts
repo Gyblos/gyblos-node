@@ -336,7 +336,8 @@ export async function selectWinner(
             })
         : undefined,
       connect: (seller) => connectFreeControl(seller, control, now),
-      snapshots: options.snapshots ?? rememberedFor(prepared.stats).snapshots,
+      ...rememberedFor(prepared.stats),
+      ...(options.snapshots ? { snapshots: options.snapshots } : {}),
       ...(backoff ? { backoff: backoff.backoff } : {}),
       onSellerFailure: watch?.onSellerFailure ?? options.onSellerFailure,
       onPinnedBusy: options.onPinnedBusy,
