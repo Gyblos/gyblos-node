@@ -27,9 +27,11 @@ import {
   empty,
   FIRST,
   listing,
+  passingClock,
   refusal,
   renewalRig as rig,
   SECOND,
+  SHARED_MS,
   WAIT_MS,
   type Page,
 } from './support/renewal-rig';
@@ -265,8 +267,10 @@ void test('a free request waits for the seller busy with its sibling, not for a 
 });
 
 void test('a pinned seller remembered from the index but never paid gets its listed price from one more read', async (t) => {
+  const pass = passingClock(t);
   const host = await rig(t, (run) => [listing(run), empty, listing(run)]);
   await host.select();
+  pass(SHARED_MS);
   const { guard, recorded } = listingGuard();
   const renewal = listingRenewal(WAIT_MS);
   await renewal.run(new AbortController().signal, async () =>
@@ -278,9 +282,11 @@ void test('a pinned seller remembered from the index but never paid gets its lis
 
 void test('a pinned seller still unlisted after the second read is refused as unverified', async (t) => {
   const partial: Page = () => discoveryResponse([], 'loop');
+  const pass = passingClock(t);
   for (const second of [empty, partial]) {
     const host = await rig(t, (run) => [listing(run), empty, second]);
     await host.select();
+    pass(SHARED_MS);
     const { guard, recorded } = listingGuard();
     const renewal = listingRenewal(WAIT_MS);
     await assert.rejects(

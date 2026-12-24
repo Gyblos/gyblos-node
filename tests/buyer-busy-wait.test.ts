@@ -14,7 +14,12 @@ import {
   UnsentSellerBusyError,
 } from '@gyblos/node/buyer-routing';
 
-import { listing, renewalRig, type Page } from './support/renewal-rig';
+import {
+  listing,
+  passingClock,
+  renewalRig,
+  type Page,
+} from './support/renewal-rig';
 
 const {
   queueFirstPollMs,
@@ -40,6 +45,7 @@ async function waitingBuyer(
   const rig = await renewalRig(t, pages);
   const policy = parseBuyerRoutingPolicy(options.routing);
   let clock = 0;
+  const pass = passingClock(t);
   const pauses: number[] = [];
   const resting: string[][] = [];
   const freeAt = options.busyPolls ?? 3;
@@ -52,7 +58,9 @@ async function waitingBuyer(
       pause: async (ms, signal) => {
         pauses.push(ms);
         if (options.pause) return options.pause(ms, signal);
-        clock += ms * (options.clockStep ?? 1);
+        const step = ms * (options.clockStep ?? 1);
+        clock += step;
+        pass(step);
         options.onPoll?.(pauses.length);
         if (pauses.length >= freeAt) rig.run.setReadiness({ busy: false });
       },
@@ -253,7 +261,7 @@ void test('a waiting question reads the index again only every ten seconds', asy
   await buyer.ask();
   const waited = buyer.pauses.reduce((sum, ms) => sum + ms, 0);
   assert.ok(waited > queueIndexMs);
-  assert.equal(buyer.rig.reads.length, 2 + Math.floor(waited / queueIndexMs));
+  assert.equal(buyer.rig.reads.length, 1 + Math.floor(waited / queueIndexMs));
 });
 
 void test('an index that fails during the wait does not end the question', async (t) => {
