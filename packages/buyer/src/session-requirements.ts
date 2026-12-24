@@ -16,7 +16,6 @@ import {
   buyerSessionPoolChain,
 } from '@gyblos/node/buyer-session-chain';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
-import { DECLARED_METER } from '@gyblos/node/free-meter';
 import { bounded } from '@gyblos/node/operation';
 import type { RpcFetch } from '@gyblos/node/request-timing';
 import type { RoleConfig } from '@gyblos/node/roles';
@@ -291,11 +290,7 @@ export function questionBoundFor(load: ReturnType<typeof sessionMeter>) {
       longInput: { refusedBy: new Set<string>() },
     }),
     inputTokens: async () => {
-      if (!usesPinnedTokenizer(modelId))
-        return reservedInputTokens(
-          input,
-          DECLARED_METER.chat(input.messages, input.tools),
-        );
+      if (!usesPinnedTokenizer(modelId)) return reservedInputTokens(input);
       const meter = await bounded(
         load(),
         AbortSignal.timeout(PAID_BUYER_HTTP_MS),

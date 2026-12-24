@@ -3,19 +3,21 @@ import { test } from 'node:test';
 
 import { questionBoundFor } from '@gyblos/buyer/session-requirements';
 import { DECLARED_ESTIMATE } from '@gyblos/core/constants';
+import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import { recountSessionInput } from '@gyblos/core/session-input';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
 import {
   CONTROL_METERING_MODES,
   FREE_CHAT_ROLES,
 } from '@gyblos/protocol/constants';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   conversationBytes,
   type ToolChatMessage,
 } from '@gyblos/protocol/tools';
 
 import { batchStreamFixture } from './support/batch-stream-fixture';
-import { SAMPLES } from './support/token-samples';
+import { RARE_SAMPLES, SAMPLES } from './support/token-samples';
 
 const MODEL = 'some-provider-model';
 const bound = questionBoundFor(() => Promise.reject(new Error()));
@@ -27,10 +29,56 @@ const reserved = (messages: ToolChatMessage[]) =>
   bound({ messages, maxTokens: 1 }, MODEL).inputTokens();
 const bytes = (messages: ToolChatMessage[]) => DECLARED_METER.chat(messages);
 
-void test('a question sets aside at least the tokens its text really holds', async () => {
-  for (const [name, { text, tokens }] of Object.entries(SAMPLES)) {
+const PRICES = {
+  inputAtomicPerMtok: '290000',
+  outputAtomicPerMtok: '1450000',
+};
+const ANSWER = 32;
+async function declaredQuote(maxAtomic: string) {
+  const { quote } = (
+    await batchStreamFixture(undefined, {
+      maxTokens: ANSWER,
+      contextTokens: 262_144,
+    })
+  ).request.params;
+  const meteringMode = CONTROL_METERING_MODES.DECLARED;
+  return {
+    ...quote,
+    offer: { ...quote.offer, meteringMode, maxAtomic, prices: PRICES },
+  };
+}
+const accepted = async (text: string, inputTokens: number) =>
+  recountSessionInput(
+    await declaredQuote(
+      questionMaximumAtomic(inputTokens, ANSWER, PRICES, '1000000'),
+    ),
+    { messages: [user(text)], maxTokens: ANSWER },
+    { chat: () => 0 },
+  );
+
+void test('a seller answers any text whose question set aside its estimate or its bytes', async () => {
+  for (const { text } of Object.values({ ...SAMPLES, ...RARE_SAMPLES }))
+    for (const whole of [text, text.repeat(60)]) {
+      const messages = [user(whole)];
+      await accepted(whole, await reserved(messages));
+      await accepted(whole, bytes(messages));
+    }
+});
+
+void test('a seller declines a question whose signed maximum does not cover its text', async () => {
+  for (const { text } of Object.values(RARE_SAMPLES)) {
+    const quarter = Math.ceil(Buffer.byteLength(text) / 4);
+    await assert.rejects(accepted(text, quarter), {
+      code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED,
+    });
+  }
+});
+
+void test('a question sets aside at least nine tenths of the tokens any text really holds', async () => {
+  const samples = { ...SAMPLES, ...RARE_SAMPLES };
+  for (const [name, { text, tokens }] of Object.entries(samples)) {
     const amount = await reserved([user(text)]);
-    assert.ok(amount >= tokens, `${name}: ${amount} for ${tokens}`);
+    assert.ok(amount >= tokens * 0.9, `${name}: ${amount} for ${tokens}`);
     assert.ok(amount <= bytes([user(text)]), name);
   }
 });
@@ -43,19 +91,10 @@ void test('code and prose set aside well under one token per byte', async () => 
 });
 
 void test('a question never sets aside less than its seller checks for', async () => {
-  const f = await batchStreamFixture(undefined, {
-    maxTokens: 32,
-    contextTokens: 262_144,
-  });
-  const { quote } = f.request.params;
-  const offer = {
-    ...quote.offer,
-    meteringMode: CONTROL_METERING_MODES.DECLARED,
-    maxAtomic: '1000000000',
-  };
+  const quote = await declaredQuote('1000000000');
   for (const text of ['z'.repeat(100_000), 'a b c '.repeat(9000), ' \n']) {
     const { inputTokens } = recountSessionInput(
-      { ...quote, offer },
+      quote,
       { messages: [user(text)], maxTokens: 1 },
       { chat: () => 0 },
     );

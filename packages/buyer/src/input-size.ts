@@ -24,9 +24,14 @@ export function estimatedInputTokens(
   return Math.ceil(tokens / INPUT_SIZE_STEP) * INPUT_SIZE_STEP;
 }
 
-export const tooLongForFree = (
-  input: Pick<FreeExecutionBuildInput, 'messages' | 'tools'>,
-) => conversationBytes(input) > FREE_EXECUTION.inputBytes;
+const FREE_ENVELOPE_BYTES = 8192;
+export const tooLongForFree = ({
+  messages,
+  tools = [],
+}: Pick<FreeExecutionBuildInput, 'messages' | 'tools'>) =>
+  conversationBytes({ messages, tools }) > FREE_EXECUTION.inputBytes ||
+  Buffer.byteLength(JSON.stringify([messages, tools])) >
+    FREE_EXECUTION.requestBytes - FREE_ENVELOPE_BYTES;
 
 export const MIN_FITTED_ANSWER = 256;
 export function fittedAnswer(

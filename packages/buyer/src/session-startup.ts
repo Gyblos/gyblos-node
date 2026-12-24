@@ -14,7 +14,7 @@ import { answeredSellers } from './known-sellers';
 import { recordChosenListing } from './listing-record';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
-import { fundedQuestion, tooLong } from './paid-answer';
+import { fundedQuestion, refusedByOlder } from './paid-answer';
 import { stopAnswers } from './paid-stop';
 import { delegatedFreeResends } from './quote-selection';
 import { classifyPaidError } from './session-errors';
@@ -131,7 +131,7 @@ function sessionExecutor(
       .execute(ports, signal, chosenScope(request, prices, model?.sellerChoice))
       .catch(
         long.fail((error) =>
-          retries.selectionError(error, unfit || tooLong(question)),
+          retries.selectionError(error, unfit || refusedByOlder(question)),
         ),
       );
     return { ...routed.result, execution: routed.kind };

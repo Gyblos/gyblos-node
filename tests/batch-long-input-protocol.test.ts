@@ -16,8 +16,13 @@ import {
 } from '@gyblos/protocol/constants';
 import { encodeControlFrame } from '@gyblos/protocol/control-framing';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { createBatchChannelClient } from '@gyblos/transport-iroh/batch-client';
-import { serveBatchChannelStream } from '@gyblos/transport-iroh/batch-server';
+import { ingressTime } from '@gyblos/transport-iroh/batch-ingress';
+import {
+  serveBatchChannelStream,
+  type BatchStreamLimits,
+} from '@gyblos/transport-iroh/batch-server';
 import type { ControlStream } from '@gyblos/transport-iroh/control-io';
 
 import { batchLoopback } from './support/batch-loopback';
@@ -109,13 +114,15 @@ void test('a 1 MiB conversation crosses the seller and buyer transport', async (
   const received: string[] = [];
   const client = await wired(t, f, received);
   const content = code(MIB);
-  await client.exchange(asking(f, content)).catch(() => undefined);
+  await assert.rejects(client.exchange(asking(f, content)), {
+    code: SESSION_CODES.BINDING,
+  });
   assert.equal(received.length, 1);
   assert.equal(received[0], content);
 });
 
-const PIECE = 262_144;
-const PIECE_MS = 60;
+const PIECE = 65_536;
+const PIECE_MS = 40;
 
 function arriving(bytes: Uint8Array, waitMs: (piece: number) => number) {
   let offset = 0;
@@ -136,7 +143,11 @@ function arriving(bytes: Uint8Array, waitMs: (piece: number) => number) {
     },
   } as unknown as ControlStream;
 }
-async function received(f: Fixture, waitMs: (piece: number) => number) {
+async function received(
+  f: Fixture,
+  waitMs: (piece: number) => number,
+  limits: BatchStreamLimits = {},
+) {
   const seen: BatchChannelRequest[] = [];
   const bytes = encodeControlFrame(
     asking(f, code(MIB)),
@@ -155,7 +166,7 @@ async function received(f: Fixture, waitMs: (piece: number) => number) {
     new AbortController().signal,
     () => () => {},
     () => true,
-    { ingressMs: PIECE_MS * 2 },
+    { ingressMs: PIECE_MS * 6, ...limits },
   );
   return { seen };
 }
@@ -167,7 +178,40 @@ void test('a long request may take longer than one receive limit while its piece
 
 void test('a long request that stops arriving is dropped after one receive limit', async () => {
   const { seen } = await received(await fixture(), (piece) =>
-    piece === 1 ? PIECE_MS * 6 : 0,
+    piece === 1 ? PIECE_MS * 20 : 0,
   );
   assert.equal(seen.length, 0);
+});
+
+void test('a long request has to keep a minimum rate, within a total time', async () => {
+  const slow = () => PIECE_MS * 2;
+  const fixed = await fixture();
+  const rate = await received(fixed, slow, { ingressBytesPerMs: PIECE });
+  assert.equal(rate.seen.length, 0);
+  const total = await received(fixed, slow, { ingressTotalMs: PIECE_MS * 20 });
+  assert.equal(total.seen.length, 0);
+  const steady = await received(fixed, slow);
+  assert.equal(steady.seen.length, 1);
+});
+
+void test('a 2 MiB request may arrive at a slow home upload and not much slower', () => {
+  const pieces = 32;
+  const finished = (bytesPerMs: number) => {
+    let received = 0;
+    let now = 0;
+    const left = ingressTime(
+      {},
+      () => received,
+      () => now,
+    );
+    for (let piece = 0; piece < pieces; piece++) {
+      if (PIECE / bytesPerMs > left()) return false;
+      now += PIECE / bytesPerMs;
+      received += PIECE;
+    }
+    return now <= 40_000;
+  };
+  assert.equal(finished(250), true);
+  assert.equal(finished(62), true);
+  assert.equal(finished(45), false);
 });

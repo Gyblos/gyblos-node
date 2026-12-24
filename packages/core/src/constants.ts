@@ -14,13 +14,20 @@ export const DECLARED_ESTIMATE = {
   bytesPerToken: 4,
   denseBytesPerToken: 3,
   minimumAnswer: 256,
+  templateTokens: 64,
 } as const;
 
+export const RECOUNT_BYTES_PER_TOKEN = 8;
+
 export const INPUT_RESERVE = {
-  capitalsPerToken: 2,
-  lettersPerToken: 6,
   messageTokens: 16,
-  margin: 1.25,
+  pieceLetters: 13,
+  capitalLetters: 2,
+  capitalTokens: 1,
+  joinTokens: 0.85,
+  hanJoinTokens: 2,
+  kanaTokens: 1.25,
+  blanksPerToken: 16,
 } as const;
 
 // Longest issued-to-expiry window a buyer accepts; the seller signs offers with exactly this lifetime.

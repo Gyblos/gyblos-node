@@ -118,11 +118,11 @@ void test('batch approval rejects a correlated ACK for an older cumulative total
 void test('paid agent content and reserved output fit both the wire and the quoted context', async () => {
   const { request: execution } = await batchStreamFixture();
   const { quote, input } = execution.params;
-  const contextTokens = 16384;
+  const contextTokens = 131072;
   const offer = {
     ...quote.offer,
     model: { ...quote.offer.model, contextTokens },
-    maxTokens: contextTokens,
+    maxTokens: 32768,
     maxAtomic: '1000000000',
   };
   const recount = (bytes: number, tokens: number, maxTokens: number) =>
@@ -135,9 +135,9 @@ void test('paid agent content and reserved output fit both the wire and the quot
       },
       { chat: () => tokens, output: () => 0 },
     );
-  assert.equal(recount(1048576, 12288, 4096).inputTokens, 12288);
-  assert.throws(() => recount(1048577, 12288, 4096));
-  assert.throws(() => recount(262144, 12289, 4096));
-  assert.equal(recount(1, 1, 16383).inputTokens, 1);
-  assert.throws(() => recount(1, 2, 16383));
+  const longest = 32768;
+  const room = contextTokens - longest;
+  assert.equal(recount(1048576, room, longest).inputTokens, room);
+  assert.throws(() => recount(1048577, room, longest));
+  assert.throws(() => recount(262144, room + 1, longest));
 });

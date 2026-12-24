@@ -16,7 +16,10 @@ import {
   inspectBatchPool,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
-import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
+import {
+  BATCH_CHANNEL,
+  exceedsLongInput,
+} from '@gyblos/protocol/batch-channel';
 import { CONTROL_METERING_MODES } from '@gyblos/protocol/constants';
 import type {
   InferenceOfferV2,
@@ -24,6 +27,7 @@ import type {
 } from '@gyblos/protocol/control-types';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 
+import { conversationTooLong } from './free-execution';
 import type { BuyerSelectionConfig } from './selection-config';
 
 export function openFunds(
@@ -60,13 +64,14 @@ export function fundedQuestion(
   { selection }: Pick<SellerRequest, 'selection'>,
   { session }: Pick<BuyerSelectionConfig, 'session'>,
 ): QuestionBound {
+  if (exceedsLongInput(input)) throw conversationTooLong();
   const question = manager.questionFor(input, selection.modelId);
   return session
     ? { ...question, openAtomic: openFunds(session.depositAtomic) }
     : question;
 }
 
-export const tooLong = ({ longInput }: QuestionBound) =>
+export const refusedByOlder = ({ longInput }: QuestionBound) =>
   Boolean(longInput?.refusedBy.size);
 
 export type AnswerFit = (

@@ -25,7 +25,7 @@ import { executeApiKeyFree } from './api-key-execution';
 import { FREE_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat-error';
 import {
-  contextFull,
+  conversationTooLong,
   type FreeBuyerDependencies,
   type FreeWinner,
 } from './free-execution';
@@ -112,7 +112,7 @@ export async function executeWelcome(options: Spend) {
   signal.throwIfAborted();
   const credit = await options.balance(signal);
   if (!credit.valueUsdMicros) return stop();
-  if (tooLongForFree(options.input)) throw contextFull();
+  if (tooLongForFree(options.input)) throw conversationTooLong();
   const lost = lostPlaces();
   for (;;) {
     const winner = await options

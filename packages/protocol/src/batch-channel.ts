@@ -15,6 +15,7 @@ export {
 } from './batch-channel-validation';
 export {
   requiresAgentLimits,
+  exceedsLongInput,
   requiresLongInput,
   requestBudgetBytes,
   batchRequestMs,

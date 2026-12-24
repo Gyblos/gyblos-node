@@ -45,14 +45,23 @@ export async function readBatchFrame(
   if (trailing.length) return controlFail();
   return value;
 }
-export async function readBatchMessage(
+async function readBatchMessage(
   stream: ControlStream,
   maximum: number,
   check: () => void,
 ) {
-  const message = batchMessage(stream, maximum, check);
-  while (await message.read());
-  return message.finish();
+  const reader = new ControlFrameReader(maximum);
+  check();
+  const prefix = Uint8Array.from(
+    await stream.recv.readExact(CONTROL_LIMITS.prefixBytes),
+  );
+  check();
+  reader.push(prefix);
+  const length = new DataView(prefix.buffer).getUint32(0);
+  const body = await stream.recv.readExact(length);
+  check();
+  reader.push(Uint8Array.from(body));
+  return reader.finish();
 }
 export function batchMessage(
   stream: ControlStream,
@@ -61,6 +70,7 @@ export function batchMessage(
 ) {
   const reader = new ControlFrameReader(maximum);
   let missing: number | undefined;
+  let received = 0;
   const take = async (size: number) => {
     check();
     const bytes = Uint8Array.from(await stream.recv.readExact(size));
@@ -76,8 +86,10 @@ export function batchMessage(
       const size = Math.min(missing, BATCH_IO.pieceBytes);
       await take(size);
       missing -= size;
+      received += size;
       return missing > 0;
     },
+    received: () => received,
     finish: () => reader.finish(),
   };
 }

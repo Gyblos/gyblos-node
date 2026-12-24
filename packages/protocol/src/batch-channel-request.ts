@@ -251,16 +251,23 @@ export function buildBatchExecutionRequest(
   );
 }
 
-export function requiresLongInput(
-  input: Parameters<typeof conversationBytes>[0],
-) {
-  const { messages, tools = [] } = input;
-  return (
-    conversationBytes(input) > BATCH_CHANNEL.standardInputBytes ||
-    new TextEncoder().encode(JSON.stringify([messages, tools])).length >
-      BATCH_CHANNEL.standardRequestBytes - BATCH_CHANNEL.envelopeBytes
+type Conversation = Parameters<typeof conversationBytes>[0];
+const passes = (
+  { messages, tools = [] }: Conversation,
+  inputBytes: number,
+  requestBytes: number,
+) =>
+  conversationBytes({ messages, tools }) > inputBytes ||
+  new TextEncoder().encode(JSON.stringify([messages, tools])).length >
+    requestBytes - BATCH_CHANNEL.envelopeBytes;
+export const requiresLongInput = (input: Conversation) =>
+  passes(
+    input,
+    BATCH_CHANNEL.standardInputBytes,
+    BATCH_CHANNEL.standardRequestBytes,
   );
-}
+export const exceedsLongInput = (input: Conversation) =>
+  passes(input, BATCH_CHANNEL.inputBytes, BATCH_CHANNEL.requestBytes);
 export const requestBudgetBytes = (input: BatchExecutionRequest['input']) =>
   answerBudgetBytes(BATCH_CHANNEL.standardRequestBytes, input.maxTokens) +
   (requiresLongInput(input) ? BATCH_CHANNEL.requestBytes : 0);

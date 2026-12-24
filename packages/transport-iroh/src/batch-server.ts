@@ -26,6 +26,7 @@ import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 import { respondBlockApproval } from './batch-block-resume';
 import { streamBatchBlocks } from './batch-block-server';
 import type { BatchBlockExchange } from './batch-block-types';
+import { ingressTime, type IngressLimits } from './batch-ingress';
 import { batchDeadline, batchMessage, writeBatchFrame } from './batch-io';
 import { streamBatchResponse } from './batch-stream-server';
 import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
@@ -37,7 +38,6 @@ import type { RouteProbe } from './types';
 export { BatchReadResetError, BatchWriteResetError } from './batch-io';
 
 export type { BatchBlockExchange } from './batch-block-types';
-
 export interface BatchChannelService {
   resumeBlock?(
     approval: import('@gyblos/protocol/session-blocks').SessionBlockApproval,
@@ -65,10 +65,8 @@ export type BatchExchangeTail = [
   onFragment?: () => Promise<void>,
   halt?: AbortSignal,
 ];
-export interface BatchStreamLimits {
+export interface BatchStreamLimits extends IngressLimits {
   blocks?: boolean;
-  ingressMs?: number;
-  pieceMs?: number;
   requestMs?: number;
   egressMs?: number;
   progress?: () => void;
@@ -238,13 +236,9 @@ async function readRequest(
   cancel: (reason?: Error) => void,
   limits: BatchStreamLimits,
 ) {
-  let started = performance.now();
-  let maximumMs = limits.ingressMs ?? IROH_DEADLINES.ingressMs;
   const message = batchMessage(stream, BATCH_CHANNEL.requestBytes, check);
-  while (await batchDeadline(message.read(), maximumMs, cancel)) {
-    started = performance.now();
-    maximumMs = limits.pieceMs ?? IROH_DEADLINES.ingressMs;
-  }
+  const remainingMs = ingressTime(limits, message.received);
+  while (await batchDeadline(message.read(), remainingMs(), cancel));
   const raw = message.finish();
   check();
   const duplex =
@@ -254,7 +248,7 @@ async function readRequest(
     'method' in raw &&
     raw.method === BATCH_METHODS.EXECUTE;
   if (!duplex) {
-    const remaining = maximumMs - (performance.now() - started);
+    const remaining = remainingMs();
     if (
       remaining <= 0 ||
       (await batchDeadline(stream.recv.read(1), remaining, cancel)).length

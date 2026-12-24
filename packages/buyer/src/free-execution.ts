@@ -137,7 +137,7 @@ export async function executeBuyerFree(
   onDelta?: (text: string) => Promise<void>,
   model?: RoutedModel,
 ) {
-  if (tooLongForFree(input)) throw contextFull();
+  if (tooLongForFree(input)) throw conversationTooLong();
   const release = dependencies.enter?.();
   try {
     const signal = AbortSignal.any([
@@ -225,7 +225,7 @@ function selectionEnd(
   if (sent && (!busy || placeTaken(sent))) return sent;
   const cooling =
     error instanceof FreeSelectionFailure && error.retryAt !== undefined;
-  if (unfit && !busy && !cooling) return contextFull();
+  if (unfit && !busy && !cooling) return conversationTooLong();
   if (!busy) unserved();
   return freeSelectionError(error);
 }
@@ -258,7 +258,7 @@ class Resent {
 }
 class Unfit {}
 const noSeller = () => new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
-export const contextFull = () =>
+export const conversationTooLong = () =>
   new FreeClientError(FREE_EXECUTION_CODES.LIMIT, false);
 // Failures after sending that another seller can fix: the seller dropped (the connection broke) or
 // stalled (this buyer's own timeout). Both count against that seller (free-memory.ts `sellerFault`).
@@ -392,6 +392,6 @@ export function selectionExhausted(
 }
 export function unfitOutcome(error: unknown, failedSend?: FreeClientError) {
   return selectionExhausted(error, failedSend)
-    ? (failedSend ?? contextFull())
+    ? (failedSend ?? conversationTooLong())
     : error;
 }

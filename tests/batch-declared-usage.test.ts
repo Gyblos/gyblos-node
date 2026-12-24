@@ -260,7 +260,7 @@ for (const metering of [
     const offer = fixture.offers[0]!;
     await assert.rejects(
       buyer.execute(
-        await offer.quote(1, { meteringMode: metering }),
+        await offer.quote(1, { meteringMode: metering, maxAtomic: '1000' }),
         offer.input,
         AbortSignal.timeout(3000),
       ),
@@ -344,16 +344,16 @@ void test('the overbilled report is a warning for a delivered, paid answer, and 
 void test('an overbilled answer is still billed no more than the offer maxAtomic', async (t) => {
   const overbilled: string[] = [];
   const f = await blockProduct({
-    offer: declaredSeller(300, 'x'.repeat(300)),
+    offer: declaredSeller(300, 'x'.repeat(300), undefined, undefined, 60),
     declared: true,
     onOverbilled: (nodeId) => overbilled.push(nodeId),
   });
   t.after(f.close);
   await f.buyer.execute(
-    await f.offers.quote(1, { ...DECLARED, maxTokens: 300, maxAtomic: '305' }),
+    await f.offers.quote(1, { ...DECLARED, maxTokens: 300, maxAtomic: '340' }),
     inputFor(300)(f.offers),
   );
-  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '305');
+  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '340');
   assert.deepEqual(overbilled, ['34'.repeat(32)]);
 });
 

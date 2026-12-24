@@ -2,6 +2,7 @@
 // network or process actions.
 import type { NODE_ENVIRONMENT } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { DECLARED_ESTIMATE } from '@gyblos/core/constants';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   DIAGNOSTIC_LEVELS,
@@ -209,7 +210,7 @@ export const DOCKER_HOST_ALIAS = 'host.docker.internal';
 // some vocabularies hold longer whitespace or rule tokens), so text of that many bytes per token is a
 // floor the provider's output count must reach and a bound a stream must stay within.
 export const FREE_METERING = {
-  declaredTemplateTokens: 64,
+  declaredTemplateTokens: DECLARED_ESTIMATE.templateTokens,
   declaredMaxTokenBytes: 32,
 } as const;
 

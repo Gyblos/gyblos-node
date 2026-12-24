@@ -33,6 +33,7 @@ import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 import { ownedChat, type OwnedChat } from './chat-owned';
 import { FREE_BUYER_STARTUP } from './constants';
 import { configuredBuyerAccess } from './desktop-api';
+import { withinCredit } from './free-context';
 import { executeBuyerFree, type FreeBuyerDependencies } from './free-execution';
 import { startFreeBuyerHttp, type ChatErrorClassifier } from './free-http';
 import { buyerReceipts } from './free-receipt-runtime';
@@ -182,7 +183,7 @@ function buyerHttp(
         maxTokens: request.maxTokens,
         ...(models ? { models } : {}),
         ...servedCatalog(config, diagnostics, execution?.known),
-        ...(contextTokens ? { contextTokens } : {}),
+        contextTokens: withinCredit(contextTokens, ports.sessionAccess),
         // The selected execution policy, not its price, determines admission after capability validation.
         tools: true,
       },
