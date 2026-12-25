@@ -54,6 +54,15 @@ async function buyerWithOneSeller(
   return { rig, seller, ask };
 }
 
+const restingRow = (cooldownUntil: number) => ({
+  successes: 1,
+  failures: 1,
+  latencyMs: 1,
+  waitAccuracy: null,
+  cooldownUntil,
+  quotedWaitMs: null,
+  observedWaitMs: null,
+});
 const chosen = (config: Config): Config => ({
   ...config,
   pinnedNodeId: config.sellers[0]!.nodeId,
@@ -103,15 +112,7 @@ void test('a resting seller that could not be reached in time keeps the time to 
   const { rig, seller } = await buyerWithOneSeller(t);
   const { nodeId } = rig.run.catalog;
   const cooldownUntil = rig.run.context.now() + REST_MS;
-  rig.stats().set(nodeId, {
-    successes: 1,
-    failures: 1,
-    latencyMs: 1,
-    waitAccuracy: null,
-    cooldownUntil,
-    quotedWaitMs: null,
-    observedWaitMs: null,
-  });
+  rig.stats().set(nodeId, restingRow(cooldownUntil));
   const snapshots = createSnapshotCache();
   snapshots.retire(nodeId, new Promise<void>(() => {}));
   const renewal = listingRenewal(1);
@@ -145,20 +146,26 @@ void test('a chosen seller that is still off is asked once by each question', as
   }
 });
 
-void test('a chosen seller whose earlier connection does not finish closing is waited for once', async (t) => {
-  const { rig, seller } = await buyerWithOneSeller(t, chosen);
-  const snapshots = createSnapshotCache();
-  snapshots.retire(rig.run.catalog.nodeId, new Promise<void>(() => {}));
-  const renewal = listingRenewal(1);
-  const { signal } = new AbortController();
-  const started = performance.now();
-  await assert.rejects(
-    renewal.serve(signal, () => rig.select(renewal, { snapshots })),
-    FreeSelectionFailure,
-  );
-  assert.ok(performance.now() - started < 15_000);
-  assert.equal(seller.dials, 0);
-});
+for (const rests of [false, true])
+  void test(`a chosen seller whose earlier connection does not finish closing is waited for once (resting: ${rests})`, async (t) => {
+    const { rig, seller } = await buyerWithOneSeller(t, chosen);
+    const { nodeId } = rig.run.catalog;
+    const cooldownUntil = rests ? rig.run.context.now() + REST_MS : undefined;
+    if (cooldownUntil) rig.stats().set(nodeId, restingRow(cooldownUntil));
+    const snapshots = createSnapshotCache();
+    snapshots.retire(nodeId, new Promise<void>(() => {}));
+    const renewal = listingRenewal(1);
+    const { signal } = new AbortController();
+    const started = performance.now();
+    await assert.rejects(
+      renewal.serve(signal, () => rig.select(renewal, { snapshots })),
+      (error) =>
+        error instanceof FreeSelectionFailure &&
+        (!rests || error.retryAt === cooldownUntil),
+    );
+    assert.ok(performance.now() - started < 15_000);
+    assert.equal(seller.dials, 0);
+  });
 
 void test('questions that were already waiting when the only seller failed do not ask it again', async (t) => {
   const { seller, ask } = await buyerWithOneSeller(t);
@@ -178,15 +185,9 @@ void test('a resting seller is not asked while another one answers', async (t) =
     dialed.push(remote.id().toString());
     return connect(remote, ...rest);
   };
-  rig.stats().set(other.catalog.nodeId, {
-    successes: 1,
-    failures: 1,
-    latencyMs: 1,
-    waitAccuracy: null,
-    cooldownUntil: rig.run.context.now() + REST_MS,
-    quotedWaitMs: null,
-    observedWaitMs: null,
-  });
+  rig
+    .stats()
+    .set(other.catalog.nodeId, restingRow(rig.run.context.now() + REST_MS));
   const renewal = listingRenewal(1);
   const { signal } = new AbortController();
   const winner = await renewal.serve(signal, () => rig.select(renewal));

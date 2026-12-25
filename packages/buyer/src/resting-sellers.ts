@@ -23,14 +23,15 @@ function wake(stats: Rows, nodeId: string) {
 }
 
 export function questionRests(askedAt: number) {
-  const resting = new Set<string>();
+  const resting = new Map<string, () => boolean>();
   let asking = false;
-  const found = () => resting.size > 0 && !asking;
+  const found = () => !asking && [...resting.values()].some((free) => free());
   return {
     askedAt,
     found,
     asking: () => asking,
-    rests: (nodeId: string) => void resting.add(nodeId),
+    rests: (nodeId: string, free: () => boolean) =>
+      void resting.set(nodeId, free),
     failed: (nodeId: string) => void resting.delete(nodeId),
     again() {
       if (!found()) return false;
@@ -58,6 +59,7 @@ export function restingSellers(
       now: number,
     ): BuyerSelectionConfig {
       const { sellers, pinnedNodeId } = config;
+      const pinned = pinnedNodeId !== undefined;
       if (route?.waitingFor && route.waitingFor === route.pinnedNodeId)
         wake(stats, route.waitingFor);
       if (!question) return config;
@@ -65,12 +67,12 @@ export function restingSellers(
         const row = stats.get(nodeId);
         const cooling = (row?.cooldownUntil ?? now) > now;
         if (
-          (pinnedNodeId !== undefined && nodeId !== pinnedNodeId) ||
-          (!cooling && (!!pinnedNodeId || !snapshots.retiring(nodeId))) ||
+          (pinned && nodeId !== pinnedNodeId) ||
+          (!cooling && !snapshots.retiring(nodeId)) ||
           (times.get(nodeId) ?? -Infinity) >= question.askedAt
         )
           continue;
-        question.rests(nodeId);
+        question.rests(nodeId, () => !pinned || !snapshots.retiring(nodeId));
         if (!row || !cooling || !question.asking()) continue;
         woken.set(nodeId, row);
         wake(stats, nodeId);
