@@ -5,6 +5,7 @@ import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
 import { LONG_ANSWER } from '@gyblos/buyer/long-answer-constants';
 import { createOptionRefusals } from '@gyblos/buyer/option-refusals';
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
+import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
 import {
   REQUEST_OPTIONS,
   type RequestOption,
@@ -62,18 +63,26 @@ async function seller(
 }
 type Seller = Awaited<ReturnType<typeof seller>>;
 
-function buyer(sellers: readonly Seller[], pinnedNodeId?: string) {
+function buyer(
+  sellers: readonly Seller[],
+  pinnedNodeId?: string,
+  connectMs: number[] = [],
+) {
   const [first] = sellers;
   assert.ok(first);
   const failures: Failure[] = [];
   const optionRefusals = createOptionRefusals();
+  const snapshots = createSnapshotCache();
   const dependencies = {
     ...first.dependencies,
     optionRefusals,
+    snapshots,
     onSellerFailure: (failure: Failure) => void failures.push(failure),
     connect: async ({ nodeId }: { nodeId: string }) => {
       const found = sellers.find((item) => item.nodeId === nodeId);
       assert.ok(found);
+      const wait = connectMs.shift();
+      if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
       return found.client;
     },
   };
@@ -173,7 +182,8 @@ void test('without a seller that applies a needed option the reason says so', as
   const refused = {
     ok: false,
     code: BUYER_SELECTION_CODES.NO_OFFER,
-    detail: 'no seller applies temperature or top_p for this model right now',
+    detail:
+      'no seller you can use right now applies temperature or top_p for this model',
   };
   assert.deepEqual(await ask([TEMPERATURE], [TEMPERATURE]), refused);
   assert.deepEqual(await ask([TEMPERATURE], [TEMPERATURE]), refused);
@@ -194,12 +204,22 @@ void test('without a seller that offers one tool call at a time the reason names
   };
   assert.equal(
     await reason(),
-    'no seller offers one tool call at a time for this model right now',
+    'no seller you can use right now offers one tool call at a time for this model',
   );
   assert.equal(
     await reason(old.nodeId),
     'this seller does not offer one tool call at a time for this model',
   );
+});
+
+void test('two questions at once never take an offer without the option they need', async (t) => {
+  const old = await seller(t, undefined, { older: true });
+  const { ask } = buyer([old], undefined, [0, 0, 100]);
+  assert.equal(winnerOf(await ask([])), old.nodeId);
+  const results = await Promise.all(
+    [1, 2].map(() => ask([TEMPERATURE], [TEMPERATURE])),
+  );
+  assert.deepEqual(results.map(winnerOf), [undefined, undefined]);
 });
 
 void test('a chosen seller that does not apply a needed option is named as the reason', async (t) => {
