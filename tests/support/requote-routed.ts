@@ -6,6 +6,10 @@ import {
   type FreeBuyerDependencies,
 } from '@gyblos/buyer/free-execution';
 import type { ListingRenewal } from '@gyblos/buyer/listing-renewal';
+import {
+  questionDependencies,
+  type OptionRefusals,
+} from '@gyblos/buyer/option-refusals';
 import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
 import type { SessionState } from '@gyblos/buyer/session-manager';
 import { refusals } from '@gyblos/buyer/session-retirement';
@@ -119,7 +123,7 @@ export function portsFor(
     usable?: () => Promise<string[]>;
     input?: RoutedPorts['input'];
     question?: RoutedPorts['question'];
-    optionRefusals?: RoutedPorts['optionRefusals'];
+    optionRefusals?: OptionRefusals;
     onDelta?: RoutedPorts['onDelta'];
     retries?: RoutedPorts['retries'];
   } = {},
@@ -160,17 +164,17 @@ export function portsFor(
         },
       },
       role,
-      dependencies:
-        options.telemetry === undefined
-          ? dependencies
-          : {
-              ...dependencies,
-              telemetry: {
-                sink: options.telemetry,
-                buyerNodeId: role.buyer,
-                selection: request.selection,
-              },
-            },
+      dependencies: questionDependencies({
+        ...dependencies,
+        optionRefusals: options.optionRefusals,
+        ...(options.telemetry && {
+          telemetry: {
+            sink: options.telemetry,
+            buyerNodeId: role.buyer,
+            selection: request.selection,
+          },
+        }),
+      }),
     },
     manager,
     state,
@@ -179,7 +183,6 @@ export function portsFor(
     question: options.question,
     permission: undefined,
     onDelta: options.onDelta,
-    optionRefusals: options.optionRefusals,
     model,
     onUnfit: () => {},
     retries: options.retries ?? delegatedFreeResends(false),

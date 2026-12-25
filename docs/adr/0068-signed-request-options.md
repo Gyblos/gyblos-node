@@ -33,6 +33,11 @@ cannot see which happened.
   carries options, the seller answers `UNSUPPORTED`, releases the reservation
   and keeps its offer up. The buyer treats it as "this seller does not serve
   this", never as a seller that is down.
+- **An option is blamed only when the question is then answered.** An engine
+  also rejects a malformed question, and that says nothing about the option. The
+  buyer keeps a refusal to itself until the question gets an answer, without the
+  option or from another seller, and only then remembers it for ten minutes. A
+  paid question ends when a second seller rejects it.
 - **Without a seller that serves them.** Sampling, penalties and `seed` in Chat
   Completions and Messages are preferred: the buyer looks first for a seller
   that serves them, and otherwise sends the request without them, as before.

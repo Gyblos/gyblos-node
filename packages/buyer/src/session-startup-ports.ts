@@ -28,7 +28,7 @@ import {
   type RoutedModel,
 } from './model-routes';
 import { questionNeeds } from './option-needs';
-import { paidOptions, type OptionRefusals } from './option-refusals';
+import { paidOptions } from './option-refusals';
 import {
   answerFit,
   askingFor,
@@ -44,7 +44,6 @@ import {
   automaticRequest,
   delegatedFreeResends,
 } from './quote-selection';
-import { rememberedFor } from './selection-cache';
 import {
   fittingSelect,
   freeSessionExecution,
@@ -104,7 +103,6 @@ export interface RoutePortDependencies extends Omit<
 > {
   context: RouteContext;
   manager: RouteManager;
-  optionRefusals?: OptionRefusals;
 }
 
 export function sessionSelection(
@@ -122,7 +120,16 @@ export function sessionSelection(
   const { prepared, endpoint, relayOnly } = context;
   const { promoCode } = prepared.config;
   const known = answers?.known;
-  const shared = { endpoint, buyer, relayOnly, renewal, promoCode, known };
+  const { optionRefusals } = context.dependencies;
+  const shared = {
+    endpoint,
+    buyer,
+    relayOnly,
+    renewal,
+    promoCode,
+    known,
+    optionRefusals,
+  };
   return (excluded: Set<string>, current, route) => {
     const request = getRequest();
     const policy = {
@@ -211,8 +218,7 @@ function pinnedRouteSelect(
 export function sessionPorts(
   dependencies: SessionPortDependencies,
 ): BuyerRoutePorts<ChatResult> {
-  const { optionRefusals } = rememberedFor(dependencies.context.prepared.stats);
-  const ports = routePorts({ ...dependencies, optionRefusals });
+  const ports = routePorts(dependencies);
   const defers = dependencies.renewal?.defers;
   const select = pinnedRouteSelect(dependencies, ports.select, defers);
   return { ...ports, select };
@@ -300,7 +306,7 @@ function paidRun(
       ).then(settleAnswer(listingGuard, attempt));
     };
     return paidOptions(
-      dependencies.optionRefusals,
+      context.dependencies.optionRefusals,
       attempt,
       dependencies.input,
       input,

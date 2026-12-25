@@ -12,6 +12,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { requestedOptions } from '@gyblos/protocol/request-options';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
+import type { FreeBuyerDependencies } from './free-execution';
 import { createLongAnswerRefusals } from './long-answer';
 import type { OptionInput } from './option-needs';
 import type { BuyerSelectionConfig } from './selection-config';
@@ -41,7 +42,59 @@ export function createOptionRefusals() {
     },
   };
 }
-export type OptionRefusals = ReturnType<typeof createOptionRefusals>;
+interface Asked {
+  nodeId: string;
+  quote: SignedOfferV2;
+}
+export interface OptionRefusals extends ReturnType<
+  typeof createOptionRefusals
+> {
+  blame?(asked: Asked, names: readonly RequestOption[]): void;
+  confirm?(): void;
+}
+
+function questionRefusals(
+  shared: OptionRefusals = createOptionRefusals(),
+  now: () => number = Date.now,
+): OptionRefusals {
+  const own = createOptionRefusals();
+  const blamed = new Map<string, () => void>();
+  return {
+    add: shared.add,
+    refused: (...asked) => {
+      const known = [...shared.refused(...asked), ...own.refused(...asked)];
+      return asked[2].filter((name) => known.includes(name));
+    },
+    blame({ nodeId, quote }, names) {
+      const { selection } = quote.offer;
+      const refusal = [nodeId, selection, names, now()] as const;
+      own.add(...refusal);
+      blamed.set(nodeId, () => shared.add(...refusal));
+    },
+    confirm() {
+      for (const remember of blamed.values()) remember();
+      blamed.clear();
+    },
+  };
+}
+
+export const questionDependencies = (shared: FreeBuyerDependencies) => {
+  const optionRefusals = questionRefusals(
+    shared.optionRefusals,
+    shared.receiptNow,
+  );
+  return {
+    ...shared,
+    optionRefusals,
+    select: (excluded, signal, needs) =>
+      shared.select(excluded, signal, { ...needs, optionRefusals }),
+  } satisfies FreeBuyerDependencies;
+};
+export const questionContext = <
+  T extends { dependencies: FreeBuyerDependencies },
+>(
+  context: T,
+) => ({ ...context, dependencies: questionDependencies(context.dependencies) });
 
 export const appliesEvery = (
   {
@@ -54,15 +107,6 @@ export const appliesEvery = (
   optionNeeds &&
   (({ nodeId }: { nodeId: string }) =>
     !refusals?.refused(nodeId, selection, optionNeeds.wanted, now()).length);
-
-interface Asked {
-  nodeId: string;
-  quote: SignedOfferV2;
-}
-export const rememberOptions =
-  (refusals: OptionRefusals, now: () => number) =>
-  ({ nodeId, quote }: Asked, names: readonly RequestOption[]) =>
-    refusals.add(nodeId, quote.offer.selection, names, now());
 
 function refusedFirst(
   { preferred = [] }: OptionInput,
@@ -110,13 +154,15 @@ export async function paidOptions<T>(
 ): Promise<T> {
   let shown = false;
   try {
-    return await run(
+    const answer = await run(
       onDelta &&
         (async (...delta) => {
           shown = true;
           await onDelta(...delta);
         }),
     );
+    refusals?.confirm?.();
+    return answer;
   } catch (error) {
     if (
       !sent.options ||
@@ -126,7 +172,7 @@ export async function paidOptions<T>(
     )
       throw error;
     const { names, droppable } = refusedFirst(input, sent);
-    refusals?.add(asked.nodeId, asked.quote.offer.selection, names, Date.now());
+    refusals?.blame?.(asked, names);
     throw shown ? error : new RefusedOptionsError(asked.nodeId, droppable);
   }
 }

@@ -10,24 +10,30 @@ import {
   executeBuyerFree,
   type FreeBuyerDependencies,
 } from '@gyblos/buyer/free-execution';
-import type { OptionInput } from '@gyblos/buyer/option-needs';
 import { createOptionRefusals } from '@gyblos/buyer/option-refusals';
 import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import type { SessionState } from '@gyblos/buyer/session-manager';
 import { DeclinedChannelRequest } from '@gyblos/node/batch-buyer';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
+import { sessionApproval } from '@gyblos/node/session-accounting';
 import { BUYER_KEY_CHARGE } from '@gyblos/protocol/buyer-api-keys';
 import {
-  ENGINE_DONE_REASONS,
   FREE_EXECUTION_CODES,
   REQUEST_OPTIONS,
 } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { freeSellerFixture } from './support/free-seller';
+import {
+  answer,
+  FIRST,
+  question,
+  refusal,
+  SECOND,
+  serving,
+} from './support/option-question';
 import {
   portsFor,
   routeSetup,
@@ -35,30 +41,7 @@ import {
 } from './support/requote-routed';
 
 const { TEMPERATURE } = REQUEST_OPTIONS;
-const FIRST = 'a'.repeat(64);
-const SECOND = 'b'.repeat(64);
 const IDLE = { blocker: null, channelRemainingAtomic: null };
-const serving = (quote: SignedOfferV2, nodeId: string, listed: boolean) => ({
-  ...quote,
-  offer: {
-    ...quote.offer,
-    nodeId,
-    ...(listed && { options: [TEMPERATURE] }),
-  },
-});
-const question = (required: boolean): OptionInput => ({
-  messages: [{ role: 'user', content: 'hello' }],
-  maxTokens: 10,
-  options: { temperature: 200_000 },
-  ...(!required && { preferred: [TEMPERATURE] }),
-});
-const refusal = () =>
-  new FreeClientError(FREE_EXECUTION_CODES.UNSUPPORTED, true, true);
-const answer = {
-  text: 'answer',
-  usage: { inputTokens: 4, outputTokens: 2 },
-  finishReason: ENGINE_DONE_REASONS.STOP,
-};
 
 async function freeRun(required: boolean, sellers: string[], shown = false) {
   const { quote } = await (await freeSellerFixture()).request();
@@ -127,7 +110,8 @@ async function paidRun(
   {
     shown = false,
     engineDown = false,
-  }: { shown?: boolean; engineDown?: boolean } = {},
+    broken = false,
+  }: { shown?: boolean; engineDown?: boolean; broken?: boolean } = {},
 ) {
   const setup = await routeSetup(t);
   const refusals = createOptionRefusals();
@@ -143,7 +127,16 @@ async function paidRun(
     emit,
   ) => {
     sent.push(input.options);
-    if (!input.options) throw new Error('asked without the option');
+    if (!input.options && broken) throw new Error('asked without the option');
+    if (!input.options)
+      return {
+        value: answer,
+        approval: sessionApproval({
+          approvedAtomic: '1',
+          cumulativeAtomic: '1',
+          depositAtomic: '100',
+        }),
+      };
     if (shown) await emit?.('partial');
     throw new DeclinedChannelRequest(
       quote.offer.nodeId,
@@ -156,7 +149,7 @@ async function paidRun(
   const next = {
     nodeId: FIRST,
     get quote() {
-      return serving(setup.first, FIRST, !known());
+      return serving(setup.first, FIRST, !sent.length);
     },
   };
   const routed = portsFor(
@@ -193,9 +186,16 @@ async function paidRun(
 
 void test('a paid seller whose engine refuses an optional option is asked again without it', async (t) => {
   const { result, sent, known } = await paidRun(t, false);
-  await assert.rejects(result, /asked without the option/);
+  assert.equal((await result)?.text, 'answer');
   assert.deepEqual(sent, [{ temperature: 200_000 }, undefined]);
   assert.equal(known(), true);
+});
+
+void test('a paid question that fails without the option too does not blame the option', async (t) => {
+  const { result, sent, known } = await paidRun(t, false, { broken: true });
+  await assert.rejects(result, /asked without the option/);
+  assert.equal(sent.length, 2);
+  assert.equal(known(), false);
 });
 
 void test('a paid seller whose engine refuses a needed option leaves the question to another one', async (t) => {
@@ -203,7 +203,7 @@ void test('a paid seller whose engine refuses a needed option leaves the questio
   assert.equal(await result, undefined);
   assert.equal(routed.takeRefusal?.(), true);
   assert.equal(sent.length, 1);
-  assert.equal(known(), true);
+  assert.equal(known(), false);
 });
 
 void test('an API key question goes back to the free seller without the optional option its engine refused', async (t) => {

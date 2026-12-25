@@ -30,6 +30,7 @@ export interface MissedSeller {
 export function longRefusals(missedFree?: () => MissedSeller | undefined) {
   let refused: PassedOver | undefined;
   let skipped = false;
+  let optionsRefused = false;
   let unpaid: { error: unknown; freeing: boolean } | undefined;
   return {
     async paid<T>(nodeId: string, run: () => Promise<T>) {
@@ -41,6 +42,10 @@ export function longRefusals(missedFree?: () => MissedSeller | undefined) {
           const { open, unread, freeing } = refusalOf(error, nodeId);
           if (open || unread) unpaid = { error, freeing };
           throw error;
+        }
+        if (error instanceof RefusedOptionsError) {
+          if (optionsRefused) throw error;
+          optionsRefused = true;
         }
         refused = error;
         skipped = true;
