@@ -185,7 +185,7 @@ void test('a recharge that was in flight when the app closed is settled after th
     },
   });
   await f.ask(1798, BIG);
-  await f.until((row) => !!row.recharged?.pendingAtomic);
+  await f.until((row) => !!row.recharged?.pendingAtomic && f.sent.length === 1);
   await f.restart();
   release.resolve();
   assert.equal((await f.stored())?.recharged?.depositAtomic, DEPOSIT);
