@@ -395,7 +395,8 @@ closes the channel in the same way. If the final settlement charges exactly what
 the buyer had signed before that question, the question was not charged: the
 buyer asks for a new quote, opens the new channel and sends it there. Otherwise
 the refusal is returned and the question is not sent again. A channel that was
-never charged is not replaced this way.
+never charged is not replaced this way. A close that becomes final while a
+question is still being prepared is handled in the same way.
 [ADR 0063](adr/0063-replace-a-full-channel.md) has the reasons.
 
 An API key follows the same rules under `"continue"`, with or without a continue

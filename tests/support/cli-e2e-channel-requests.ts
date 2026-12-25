@@ -57,7 +57,8 @@ export async function answersPastTheRequestLimit(
       caller === 'the buyer' ? '0' : String(charged),
     );
     const { wallet, held } = await cliE2eMoney(host, buyer);
-    assert.equal(wallet + held + BigInt(REQUESTS) * charge, funded);
+    const settled = [BigInt(REQUESTS) * charge, charged];
+    assert.ok(settled.includes(funded - wallet - held), `${wallet} ${held}`);
     assert.deepEqual(host.chain.errors(), []);
     assert.deepEqual(host.chain.failures(), []);
   } finally {

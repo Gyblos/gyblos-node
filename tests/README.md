@@ -216,14 +216,14 @@ skips with a reason where the native binding or IPv6 loopback is unavailable.
 
 It asserts the isolated-fixture recovery items: the healthy baseline funds
 exactly one deposit for two client requests, charging each key only its own
-approved amount with no abandoned reservations; a channel settled between turns
-refuses both clients unsent with the evidenced blocker `PAYMENT_SESSION_CLOSED`,
-zero new deposits and zero new seller dispatches, across a buyer restart; an
-uncertain outcome keeps the spending block on both keys with the full
-reservation retained and no automatic paid replay, across a restart; and
-concurrent sends under one replacement authorization fund exactly one
-replacement channel on top of the original, serve one racer and refuse the other
-unsent.
+approved amount with no abandoned reservations; a channel that its owner closed
+between turns refuses both clients unsent with the evidenced blocker
+`PAYMENT_SESSION_CLOSED`, zero new deposits and zero new seller dispatches,
+across a buyer restart; an uncertain outcome keeps the spending block on both
+keys with the full reservation retained and no automatic paid replay, across a
+restart; and concurrent sends under one replacement authorization fund exactly
+one replacement channel on top of the original, serve one racer and refuse the
+other unsent.
 
 Skipped scenarios, which stay with the separately authorized manual run: the
 real Desktop and OpenCode binaries, any live network (devnet or mainnet), expiry

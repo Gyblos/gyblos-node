@@ -38,8 +38,9 @@ tool to open it again at once.
 ## Consequences
 
 - A seller that closes its channels after each answer makes the buyer open one
-  after another. Each one needs a charged question and an exact settlement, the
-  seller pays the network fees, and the key's limit bounds the spending.
+  after another. Each one needs a new question and the final settlement of the
+  previous channel, the seller pays the network fees, and the key's limit bounds
+  the spending.
 - The mark uses the journal's existing map of checkpoints, so the journal format
   does not change and an earlier release can still read it.
 - A channel that the owner closed with an earlier release has no mark. A key can

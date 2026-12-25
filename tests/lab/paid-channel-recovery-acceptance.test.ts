@@ -195,7 +195,7 @@ void test(
 );
 
 void test(
-  'a channel settled between turns refuses both clients unsent with the evidenced reason and no new deposits or dispatches, across restart',
+  'a channel its owner closed between turns refuses both clients unsent with the evidenced reason and no new deposits or dispatches, across restart',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: 90000 },
   async (t) => {
     const { host, first, second } = await twoClients(t);
@@ -203,15 +203,8 @@ void test(
     assert.equal(opened.status, 200, await opened.clone().text());
     const stored = await buyerChannel();
     assert.ok(stored?.snapshot.channelId);
-    const { channelId, cumulativeAtomic } = stored.snapshot;
-    host.finance.settled.set(channelId, {
-      channelId,
-      chargedAtomic: cumulativeAtomic,
-      refundedAtomic: String(
-        BigInt(stored.terms.depositAtomic) - BigInt(cumulativeAtomic),
-      ),
-      transaction: 'syntheticIndependentClose',
-    });
+    await host.buyer().closeChannel?.(stored.terms.sellerNodeId, deadline());
+    assert.ok(host.finance.settled.has(stored.snapshot.channelId));
     assert.equal(
       (await probeChannelEligibility(host, first.owner, stored.terms)).blocker,
       SESSION_CODES.CLOSED,
