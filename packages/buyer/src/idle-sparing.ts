@@ -1,7 +1,13 @@
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 
 import { maximumRises, refuseDearer } from './requote-terms';
-import { picker, refusalOf } from './usable-channel-choice';
+import {
+  alternative,
+  picker,
+  refusalOf,
+  unlisted,
+  withoutDeposit,
+} from './usable-channel-choice';
 
 export interface Sparing {
   sparing?: Set<{
@@ -15,7 +21,7 @@ function sparedQuotes(state: Sparing, requestId: string) {
   return [...(state.sparing ?? [])].find(({ quotes }) => quotes.has(requestId));
 }
 
-export function depositLeft(state: Sparing, requestId: string) {
+function depositLeft(state: Sparing, requestId: string) {
   const spared = sparedQuotes(state, requestId);
   return spared?.byStopped === true && !spared.freesStopped;
 }
@@ -114,5 +120,47 @@ export function spareIdle<T>(
         sparing.delete(spared);
       }
     },
+  };
+}
+export function otherSeller<T>(
+  state: Sparing,
+  config: Parameters<typeof alternative>[2],
+  asked: () => Parameters<BuyerRoutePorts<T>['select']>[2] | undefined,
+  {
+    ports,
+    pick,
+    usable,
+    omitted,
+    holds,
+    tried,
+  }: {
+    ports: Pick<BuyerRoutePorts<T>, 'select' | 'relist'>;
+    pick: BuyerRoutePorts<T>['select'];
+    usable: () => Promise<string[]>;
+    omitted: () => Promise<Set<string>>;
+    holds: (nodeId: string) => Promise<boolean>;
+    tried: ReadonlySet<string>;
+  },
+) {
+  return async (
+    winner: Winner,
+    signal: AbortSignal,
+    refusal: ReturnType<typeof refusalOf>,
+  ) => {
+    const policy = asked();
+    if (!policy) return undefined;
+    return !refusal.unread && unlisted(winner)
+      ? withoutDeposit(ports, config, tried, winner, signal, policy)
+      : alternative(pick, usable, config, {
+          policy,
+          avoid: new Set([...tried, ...(await omitted())]),
+          winner,
+          signal,
+          ...refusal,
+          depositFirst: async () =>
+            refusal.short &&
+            depositLeft(state, winner.quote.offer.requestId) &&
+            !(await holds(winner.nodeId)),
+        });
   };
 }

@@ -20,8 +20,8 @@ import {
 
 import * as observer from './channel-reconcile-observer';
 import {
-  depositLeft,
   idleSellersFor,
+  otherSeller,
   spareIdle,
   type Sparing,
 } from './idle-sparing';
@@ -34,14 +34,7 @@ import {
 import { pinnedFallback } from './pinned-policy';
 import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
 import { busySellers } from './turn-waiting';
-import {
-  alternative,
-  FREE_ONLY,
-  refusalOf,
-  unlisted,
-  withoutDeposit,
-  type BusyTurn,
-} from './usable-channel-choice';
+import { FREE_ONLY, refusalOf, type BusyTurn } from './usable-channel-choice';
 
 export { paysFromOpenChannel } from './usable-channel-choice';
 
@@ -288,11 +281,6 @@ const omittedSellers = async (
   excluded: () => Promise<Set<string>>,
 ) => new Set([...(await excluded()), ...undeliveredOf(state)]);
 type Winner = Parameters<BuyerRoutePorts<unknown>['paid']>[0];
-type Another<T> = (
-  winner: Winner,
-  signal: AbortSignal,
-  refusal: ReturnType<typeof refusalOf>,
-) => Promise<Awaited<ReturnType<BuyerRoutePorts<T>['select']>> | undefined>;
 export function refusals(
   state: RetirementState,
   config: RetirementConfig,
@@ -311,34 +299,20 @@ export function refusals(
       let policy: Parameters<typeof ports.select>[2] | undefined;
       let refused = false;
       const choose = chooser(pick, state, config, omitted);
-      const another: Another<T> = async (winner, signal, refusal) =>
-        policy && !refusal.unread && unlisted(winner)
-          ? withoutDeposit(
-              { select: choose, relist: ports.relist },
-              config,
-              tried,
-              winner,
-              signal,
-              policy,
-            )
-          : policy &&
-            alternative(pick, usable, config, {
-              policy,
-              avoid: new Set([...tried, ...(await omitted())]),
-              winner,
-              signal,
-              ...refusal,
-              depositFirst: async () =>
-                refusal.short &&
-                depositLeft(state, winner.quote.offer.requestId) &&
-                !(await busy.holds(winner.nodeId)),
-            });
+      const another = otherSeller(state, config, () => policy, {
+        ports: { select: choose, relist: ports.relist },
+        pick,
+        usable,
+        omitted,
+        holds: busy.holds,
+        tried,
+      });
       const holders = {
         usable,
         stopped: () => stoppedSellers(state),
         requote: choose,
-        async instead(winner: Winner, signal: AbortSignal) {
-          next = await another(winner, signal, FREE_ONLY);
+        async instead(...asked: [Winner, AbortSignal]) {
+          next = await another(...asked, FREE_ONLY);
           return (refused = next !== undefined);
         },
       };
