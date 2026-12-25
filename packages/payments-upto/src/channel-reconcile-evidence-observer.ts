@@ -18,6 +18,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { openingMessage } from './batch-opening-proof';
+import { confirmedDeposit } from './batch-session-deposit';
 import {
   readBatchScanCheckpoint,
   writeBatchScanCheckpoint,
@@ -201,7 +202,7 @@ export async function settlement(
         transaction,
         channelId,
         mint: terms.mint,
-        maxAtomic: terms.depositAtomic,
+        maxAtomic: confirmedDeposit(current.record),
         payer: terms.buyer,
         payTo: terms.payTo,
         treasury: terms.treasury,
@@ -360,7 +361,9 @@ export function batchSessionObserver(options: BatchObserverOptions) {
       if (channelId !== current.record.channelId)
         return sessionFail(SESSION_CODES.BINDING);
       const found = await channel(state, current);
-      return found && { status: found.status, slot: current.tip.slot };
+      if (!found) return undefined;
+      const { status, deposit } = found;
+      return { status, deposit, slot: current.tip.slot };
     },
     settlement: readSettlement(state, { forWrite: true }),
   };

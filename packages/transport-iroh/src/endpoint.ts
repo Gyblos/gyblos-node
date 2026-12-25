@@ -13,6 +13,7 @@ import {
 } from '@gyblos/protocol/constants';
 import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 import { SESSION_STOP } from '@gyblos/protocol/session-stop';
+import { SESSION_TOP_UP } from '@gyblos/protocol/session-top-up';
 
 import { RELAY_CONFIGURATION_CODES } from './constants';
 import {
@@ -61,7 +62,9 @@ export async function bindEndpoint(
       ...(options.control ? [CONTROL_ALPN] : []),
       ...(options.receipts ? [RECEIPT_CHANNEL.alpn] : []),
       ...(options.freeExecution ? [FREE_EXECUTION.alpn, FREE_STREAM.alpn] : []),
-      ...(options.batchSessions ? [BATCH_CHANNEL.alpn, SESSION_STOP.alpn] : []),
+      ...(options.batchSessions
+        ? [BATCH_CHANNEL.alpn, SESSION_STOP.alpn, SESSION_TOP_UP.alpn]
+        : []),
       ...(options.batchSessions && options.batchBlocks
         ? [SESSION_BLOCKS.alpn]
         : []),

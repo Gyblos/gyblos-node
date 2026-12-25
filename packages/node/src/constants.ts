@@ -702,6 +702,7 @@ export const BUYER_API_KEY_STORAGE = { MAX_BYTES: 262144 } as const;
 export const SELLER_CHANNEL_DIAGNOSTICS = {
   component: 'seller-channel',
   resumeBlock: 'resume-block',
+  topUp: 'top-up',
   phase: 'exchange',
   // No catalog code was found: the cause stays unknown rather than guessed.
   unknownCode: 'SELLER_CHANNEL_FAILED',

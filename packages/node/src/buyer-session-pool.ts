@@ -5,7 +5,11 @@ import { requiresAgentLimits } from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { controlInteger } from '@gyblos/protocol/control-validation';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
-import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+  sessionFail,
+} from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import {
@@ -43,6 +47,7 @@ import {
   doubtfulSellers,
   followDoubts,
   settleDoubt,
+  unproven,
 } from './session-pool-doubt';
 import {
   awaitsDeposit,
@@ -146,17 +151,20 @@ async function recordOwnerClose<Remote extends BatchDestination>(
   signal: AbortSignal,
   nodeId?: string,
 ) {
-  const signed = (await state.options.inspect()).filter(
-    ({ terms: { sellerNodeId }, stored, requestId }) =>
+  const doubtful = (await state.options.inspect()).filter((entry) => {
+    const { sellerNodeId } = entry.terms;
+    return (
       (nodeId ?? sellerNodeId) === sellerNodeId &&
-      stored?.pending &&
-      stored.recoverable &&
-      !state.admission.ownsRequest(requestId, sellerNodeId),
-  );
+      unproven(entry) &&
+      (entry.stored?.recoverable ||
+        (entry.stored?.snapshot.cumulativeAtomic ?? '0') !== '0') &&
+      !state.admission.ownsRequest(entry.requestId, sellerNodeId)
+    );
+  });
   await Promise.all(
-    signed.map((entry) => manager(state, entry).closedByOwner(signal)),
+    doubtful.map((entry) => manager(state, entry).closedByOwner(signal)),
   );
-  return signed.length > 0;
+  return doubtful.length > 0;
 }
 async function closeChannel<Remote extends BatchDestination>(
   state: PoolState<Remote>,
@@ -175,7 +183,15 @@ function settleChannels<Remote extends BatchDestination>(
 ) {
   return maintained(state, signal, async (ports) => {
     await recordOwnerClose(state, signal).catch(() => signal.throwIfAborted());
-    return summarizePool(ports, signal, true);
+    const settled = await summarizePool(ports, signal, true);
+    if (settled) return settled;
+    const rows = await state.options.inspect();
+    const closing = rows.some(
+      ({ stored }) => stored?.snapshot.state === SESSION_STATES.CLOSING,
+    );
+    return rows.some(unproven) && !closing
+      ? sessionFail(SESSION_CODES.UNVERIFIED)
+      : undefined;
   });
 }
 async function run<Remote extends BatchDestination>(

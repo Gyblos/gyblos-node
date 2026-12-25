@@ -11,6 +11,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { atomic } from './batch-session-checks';
+import { confirmedDeposit } from './batch-session-deposit';
 import type { BatchStore } from './batch-session-store';
 import type { BatchRecord } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
@@ -50,7 +51,7 @@ async function fundedAfter(
             transaction,
             channelId: current.record.channelId,
             mint: terms.mint,
-            maxAtomic: terms.depositAtomic,
+            maxAtomic: confirmedDeposit(current.record),
             payer: terms.buyer,
             payTo: terms.payTo,
             treasury: terms.treasury,
@@ -109,7 +110,7 @@ export async function acceptClosedSettlement(
     (exactCharge && proof.chargedAtomic !== current.cumulativeAtomic) ||
     BigInt(atomic(proof.chargedAtomic)) > BigInt(current.cumulativeAtomic) ||
     BigInt(atomic(proof.refundedAtomic)) + BigInt(proof.chargedAtomic) <
-      BigInt(current.terms.depositAtomic) ||
+      BigInt(confirmedDeposit(current)) ||
     !proof.transaction
   )
     return sessionFail(SESSION_CODES.UNVERIFIED);

@@ -1,6 +1,7 @@
 // SDK construction for startup-owned single sessions; restoring never replaces a durable financial attempt.
 import type { createSolanaRpc, KeyPairSigner } from '@solana/kit';
 import { toFacilitatorSvmSigner, type FacilitatorSvmSigner } from '@x402/svm';
+import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
 import { TIMEOUTS } from '@gyblos/config';
 import { canonicalJson } from '@gyblos/protocol';
@@ -32,6 +33,7 @@ import type {
   BatchBuyerBackend,
   BatchPaths,
   BatchSellerBackend,
+  BatchSellerOptions,
 } from './batch-session-types';
 import { waitBatch } from './batch-session-wait';
 import { paymentTokenBalance } from './buyer-funding';
@@ -212,6 +214,25 @@ function requireSellerKeys(
   )
     sessionFail(SESSION_CODES.BINDING);
 }
+function chainReads(
+  observer: ReturnType<typeof batchSessionObserver>,
+  accounts: ReturnType<typeof cachedAccountReads>,
+): Pick<BatchSellerOptions, 'chainStatus' | 'chainDeposit'> {
+  return {
+    chainStatus: async (channelId) => {
+      const found = await observer.chainStatus(channelId);
+      void accounts.refresh().catch(() => {});
+      return found;
+    },
+    chainDeposit: async (channelId) => {
+      const found = await observer.chainStatus(channelId);
+      await accounts.refresh();
+      return found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN
+        ? String(found.deposit)
+        : undefined;
+    },
+  };
+}
 export function openBatchSellerBackend(
   options: Options & {
     feePayer: KeyPairSigner;
@@ -273,11 +294,7 @@ export function openBatchSellerBackend(
         observe: observer.settlement,
         observeOpening: (opening) => observer.opening(opening),
         openingFunds: openingFunds(terms),
-        chainStatus: async (channelId) => {
-          const found = await observer.chainStatus(channelId);
-          void accounts.refresh().catch(() => {});
-          return found;
-        },
+        ...chainReads(observer, accounts),
         operationMs: options.operationMs,
         openingConfirmMs: options.openingConfirmMs,
         reclaimReleasedSlot: payload !== undefined,

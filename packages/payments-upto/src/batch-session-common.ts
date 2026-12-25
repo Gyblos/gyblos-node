@@ -11,6 +11,7 @@ import {
 import { blockCharge } from './batch-block-state';
 import { batchOpeningAbsent } from './batch-opening-proof';
 import { requestFor } from './batch-session-checks';
+import { confirmedDeposit } from './batch-session-deposit';
 import { repeatedQuestion } from './batch-session-questions';
 import {
   makeRoom,
@@ -136,7 +137,7 @@ export async function reserve(
       BigInt(state.cumulativeAtomic) +
         reserved(state) +
         BigInt(request.maxAtomic) >
-      BigInt(state.terms.depositAtomic)
+      BigInt(confirmedDeposit(state))
     )
       sessionFail(SESSION_CODES.LIMIT);
     delete state.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST];
