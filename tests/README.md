@@ -316,8 +316,15 @@ The CSV and SVG cases write a file of 40 KB, dense with numbers, in one tool
 call. In the second case of each file the answer reaches the output limit: a
 tool may stop there, but only what arrived is charged.
 
-The case of 80 quick steps has one file per agent, because the cases of a file
-run one after another and the four together set the time of the whole `lab` job.
+The long conversation case adds 28 KB in each of 14 steps, more than one
+question can hold. The tool must compact at least once, on its own or after the
+refusal that says the conversation is too long, and still end the task: every
+step is asked once, a refused question is followed by a compaction, and no other
+question is refused or left without an answer.
+
+The cases of 80 quick steps and of the long conversation have one file per
+agent, because the cases of a file run one after another and the four together
+set the time of the whole `lab` job.
 
 The tools are pinned in `lab/tools/coding-agents`, outside the workspace,
 because they take about 1 GB:
