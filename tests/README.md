@@ -132,10 +132,11 @@ binary, or when devnet is unreachable, the four cases skip with a reason.
 
 ## Single-slot migration
 
-`tests/lab/cli-e2e-pool-migration.test.ts` writes single-slot buyer journals
-with a develop-era buyer, then adopts them with the current one. Export a commit
-from before the per-seller pool that already has the CLI end-to-end harness
-(`git archive <commit> | tar -x -C <dir>`), run
+`tests/lab/cli-e2e-pool-migration.test.ts` and
+`tests/lab/cli-e2e-slow-chain-single-slot.test.ts` write single-slot buyer
+journals with a develop-era buyer, then adopt them with the current one. Export
+a commit from before the per-seller pool that already has the CLI end-to-end
+harness (`git archive <commit> | tar -x -C <dir>`), run
 `pnpm install --frozen-lockfile --offline` in `<dir>`, and set
 `CLI_E2E_LEGACY_ROOT=<dir>`. Without it the cases skip locally. The Linux lab
 job supplies the pinned single-slot revision

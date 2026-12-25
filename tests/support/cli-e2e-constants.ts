@@ -26,6 +26,7 @@ export const CLI_E2E_ENV = {
   loopMs: 'CLI_E2E_LOOP_MS',
   controlCuts: 'CLI_E2E_CONTROL_CUTS_FILE',
   refusedMethod: 'CLI_E2E_REFUSED_METHOD_FILE',
+  killWrite: 'CLI_E2E_KILL_WRITE_FILE',
 } as const;
 
 export const CLI_E2E_PRICE_ENDED = 'price ended';

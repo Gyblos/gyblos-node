@@ -16,11 +16,13 @@ import {
   SELLER_PUBLIC_RECORDS,
   TOKENIZER_ORIGIN,
 } from '@gyblos/node/constants';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { isMain } from '@gyblos/runtime';
 import { currentRequestTimer } from '@gyblos/runtime/request-timing';
 
 import { cliE2eNow } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
+import { installKillAtWrite } from './cli-e2e-kill-write';
 import { chainReadMethods } from './cli-e2e-latency';
 import { installCliE2eTokenizer } from './cli-e2e-tokenizer';
 import { sampleEventLoop } from './concurrency-load/loop-sampler';
@@ -170,6 +172,9 @@ export function installCliE2eHooks() {
 
 async function main() {
   installCliE2eHooks();
+  const killWrite = process.env[CLI_E2E_ENV.killWrite];
+  if (killWrite && process.argv[2] === P2P_ROLES.BUYER)
+    installKillAtWrite(killWrite);
   const { run } = await import('@gyblos/node-app/entry');
   await run(process.argv.slice(2));
 }

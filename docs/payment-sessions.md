@@ -392,8 +392,10 @@ an expired channel was returned, doesn't end the seller. Under `"continue"` the
 next request to that seller opens a new channel in the same seller journal,
 within the continue limit and `max_channels`. Under `"ask"` it needs the same
 explicit confirmation as a replacement, and under `"stop"` the request is
-refused with `PAYMENT_SESSION_CLOSED` before any deposit. A closed single-slot
-channel adopted from before the pool is not reopened.
+refused with `PAYMENT_SESSION_CLOSED` before any deposit. The single-slot
+channel from before the pool, which beta.17 and earlier use by default, follows
+the same rule, also after its row left the catalog. The new channel opens in its
+same file, and the closed one stays there as history, like any earlier channel.
 
 The question does not have to come after the close is final. When the channel of
 the chosen seller has expired, is closing or is full, and it holds no open
@@ -408,7 +410,9 @@ buyer, and the journal archives a channel only with its settlement. If the close
 cannot be proved, the question is refused with `PAYMENT_SESSION_CLOSED` and
 `gyblos_never_sent: true`, and an unpinned request can move to another seller. A
 channel that was closed below the total the buyer signed is not replaced this
-way.
+way. The single-slot channel is not finished by a question either: the buyer
+closes it in the background once it expires, and the first question after its
+refund is recorded opens the new channel.
 
 A seller can end the channel before the buyer does, because it counts fewer
 requests per channel or is already closing it. When it refuses a question with
@@ -863,11 +867,9 @@ the answer counts it as paid, and a total that ends just before it counts
 nothing for it. Then the next question opens a new channel with that seller.
 While the chain cannot be read, or if the total matches neither, that seller
 stays blocked. A journal that an earlier release left blocked this way works
-again without any step. The single-slot channel from before the pool, which
-beta.17 and earlier use by default, is the exception: once closed it is not
-reopened, whatever its last answer. A reservation of an API key that was not
-finished gets the amount that the settlement shows. A key that already counted
-the answer as approved keeps that amount.
+again without any step. A reservation of an API key that was not finished gets
+the amount that the settlement shows. A key that already counted the answer as
+approved keeps that amount.
 
 The seller keeps an unaccepted request until the same buyer sends its next one
 on that channel. A buyer can't start another request while it holds a signature
@@ -1558,6 +1560,13 @@ downgrade.
 - A renewed buyer journal uses private journal version 3. Versions 1 and 2 stay
   readable and keep their format until renewal; older binaries can't read a
   renewed journal.
+- The single-slot journal of beta.17 or earlier (`batch-session-v1.json`)
+  becomes a renewed journal when its seller gets a new channel. Beta.19 can keep
+  using that channel, with the limits that this list gives for any renewed
+  journal. Beta.17 can't use its own file again once a later release answered a
+  question with it, with or without a new channel: it refuses the `config.toml`
+  of the later release, and it refuses every paid question unsent. No money is
+  lost: update again to use the channel or to recover its deposit.
 - A retired channel stays in the journal history with a `retired` marker,
   including while buyer recovery records its close and final settlement there.
   The journal remains version 3. Binaries without retirement refuse to read that
