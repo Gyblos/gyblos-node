@@ -1074,7 +1074,8 @@ Selection errors:
   records, or this buyer process observed, that channel closed or retired, the
   refusal is `PAYMENT_SESSION_CLOSED` instead.
 - `NO_SELLER_CANDIDATES`: no eligible seller offers the model, whatever the
-  budget; or, for the free buyer, no free seller is available now.
+  budget; or, for the free buyer, no free seller is available now; or the seller
+  an unpinned request was waiting for stopped answering.
 - `SELLER_RATE_LIMITED` (429, with `Retry-After`): this buyer reached the
   seller's requests per minute, no other seller can answer, and the time left
   does not fit in this request or `on_busy` is `reject`. The text is

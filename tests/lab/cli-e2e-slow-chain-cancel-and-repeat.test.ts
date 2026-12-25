@@ -14,6 +14,7 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const { charge, deposit } = CLI_E2E_SLOW;
 const MAX_TOKENS = 16;
+const SELLERS = 4;
 const SENT_MS = 500;
 
 for (const questions of [1, 4])
@@ -21,7 +22,7 @@ for (const questions of [1, 4])
     `on a slow chain, ${questions === 1 ? 'a question' : 'four questions'} cancelled while the deposit is sent and asked again use that deposit`,
     { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
     async (t) => {
-      const { host, buyer, deposits } = await cliE2eSlowHost(2, deposit);
+      const { host, buyer, deposits } = await cliE2eSlowHost(SELLERS, deposit);
       try {
         await buyer.start();
         const sending = batchDeferred<void>();
