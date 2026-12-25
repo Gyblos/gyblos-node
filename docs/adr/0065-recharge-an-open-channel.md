@@ -26,6 +26,10 @@ correctly.
   buyer's wallet on close.
 - What was spent is the settled charge. It is no longer the deposit minus the
   refund, because the deposit can grow.
+- The charge is read from the transaction that empties the channel. If money
+  left the channel before it, the close stays unverified, because that payout
+  would be missing from the charge. Gyblos sellers never pay themselves before
+  the close.
 - The limits on the charge do not change: a settlement above the buyer's signed
   total is refused.
 - The limit of 1 USDC applies to the unspent amount of the channel. A channel
@@ -41,9 +45,11 @@ correctly.
 
 - This record is built in parts. The reading rules are in place. No release
   sends or accepts a recharge yet, so an exhausted channel is still replaced.
-- A release without the reading rules cannot settle a recharged channel in its
-  journal. The part that sends recharges must handle a buyer that goes back to
-  such a release.
+- Going back to a release without the reading rules is not safe after a
+  recharge. That release cannot settle a recharged channel in its journal. When
+  the pool already holds a refund larger than the initial deposit, it refuses
+  the whole pool file, so paid use stops with every seller. The part that sends
+  recharges must handle this.
 - Until recharges are recorded in the journal, a channel recharged by other
   means keeps the initial deposit as its spending limit, and the excess returns
   when the channel closes.

@@ -1,8 +1,12 @@
+import type { UptoSettlementShown } from 'x402-upto-metered';
+
 import { canonicalJson } from '@gyblos/protocol';
+import { settlementShares } from '@gyblos/protocol/payment-binding';
 import {
   SESSION_CODES,
   SESSION_STATES,
   sessionFail,
+  type PaymentSessionTerms,
   type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
@@ -15,6 +19,19 @@ import { openingProofKey } from './channel-reconcile-evidence-reuse';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 type Current = Awaited<ReturnType<typeof context>>;
+
+export function settlesTerms(
+  settled: UptoSettlementShown,
+  terms: PaymentSessionTerms,
+) {
+  const shares = settlementShares(settled.chargedAtomic, terms.protocolFeeBps);
+  return (
+    BigInt(settled.chargedAtomic) + BigInt(settled.refundedAtomic) >=
+      BigInt(terms.depositAtomic) &&
+    settled.sellerAtomic === shares.sellerAtomic &&
+    settled.feeAtomic === shares.feeAtomic
+  );
+}
 
 async function fundedAfter(
   current: Current,

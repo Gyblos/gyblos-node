@@ -66,6 +66,9 @@ channel state:
 
 Guarantees and duties:
 
+- Only the payer's own channel with the given mint, rent payer and splits is
+  touched, and only when it holds `maxAtomic` or more: the payer can raise the
+  deposit after opening.
 - Confirmation describes transaction status, not a verified refund amount; use
   finalized receipt and history checks for that.
 - Nonfinal or unavailable observations stay uncertain.

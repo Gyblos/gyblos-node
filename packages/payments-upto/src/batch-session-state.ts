@@ -185,6 +185,7 @@ function unfinishedOnChain(record: BatchRecord, unanswered: boolean) {
     }),
   };
 }
+
 function settledAmounts({ state, settlement }: BatchRecord) {
   return (
     state === SESSION_STATES.CLOSED &&

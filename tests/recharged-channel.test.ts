@@ -210,16 +210,13 @@ void test('a payout the seller took before the close is not left out of the reco
     rpc: sessionNativeRpc(rig.vm).rpc,
     now: () => clock.now,
   };
-  const recover = () =>
-    recoverBatchBuyer(options).catch((error: { code?: string }) => {
-      assert.equal(error.code, SESSION_CODES.UNVERIFIED);
-      return undefined;
-    });
-  await recover();
+  assert.equal((await recoverBatchBuyer(options))?.settlement, null);
   clock.now += (rig.terms.withdrawDelaySeconds + 10) * 1000;
   rig.vm.time(Math.floor(clock.now / 1000));
-  await recover();
-  assert.equal((await recover())?.settlement ?? null, null);
+  assert.equal((await recoverBatchBuyer(options))?.settlement, null);
+  await assert.rejects(
+    recoverBatchBuyer({ ...options, signal: AbortSignal.timeout(3000) }),
+  );
   assert.equal(
     await rig.vm.balance(rig.terms.buyer),
     rig.before.buyer - 700n,
