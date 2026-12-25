@@ -716,6 +716,7 @@
   "tests/lab/seller-warm-reads-native.test.ts": 1145923270,
   "tests/lab/session-backend-gate-native.test.ts": 3873086333,
   "tests/lab/session-backend-native.test.ts": 1448464500,
+  "tests/lab/session-backend-top-up-native.test.ts": 1286949000,
   "tests/lab/session-block-iroh-native.test.ts": 3165102500,
   "tests/lab/session-block-native.test.ts": 1672274000,
   "tests/lab/session-block-tokenizer.test.ts": 496070500,

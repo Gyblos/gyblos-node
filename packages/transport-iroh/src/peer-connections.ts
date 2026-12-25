@@ -1,10 +1,14 @@
 import type { Connection } from '@number0/iroh';
 
-import { BATCH_METHODS } from '@gyblos/protocol/batch-channel';
+import { BATCH_CHANNEL, BATCH_METHODS } from '@gyblos/protocol/batch-channel';
 import type { SessionStopTarget } from '@gyblos/protocol/session-stop';
 
+import { connectionFamily } from './admission';
 import type { BatchChannelService } from './batch-server';
 import { HTTP_OVER_IROH } from './constants';
+
+export const slotOf = (peer: string, alpn: string) =>
+  `${connectionFamily(alpn)}:${peer}`;
 
 interface HeldConnection {
   serving: number;
@@ -67,11 +71,17 @@ export function createPeerConnections() {
         },
       };
     },
-    stopped(slot: string, target: SessionStopTarget) {
-      const current = held.get(slot);
-      if (current && sameRequest(current.running, target))
-        current.stopped = true;
-    },
+    stopping: (
+      service: BatchChannelService,
+    ): Pick<BatchChannelService, 'stop'> => ({
+      stop(target, peer) {
+        const running = service.stop?.(target, peer) ?? false;
+        const current = held.get(slotOf(peer, BATCH_CHANNEL.alpn));
+        if (running && current && sameRequest(current.running, target))
+          current.stopped = true;
+        return running;
+      },
+    }),
     replace(slot: string) {
       const current = held.get(slot);
       if (current?.serving === 0 || (current?.serving === 1 && current.stopped))
