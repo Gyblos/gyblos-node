@@ -1,0 +1,214 @@
+// A channel whose payer raised its escrow after opening is read, closed and withdrawn at its real total.
+// Synthetic keys and local chain only.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test, type TestContext } from 'node:test';
+
+import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
+import {
+  batchPoolPathsIn,
+  batchSessionPathsIn,
+} from '@gyblos/config/home-payments';
+import { buyerChannelRows } from '@gyblos/node/buyer-channels';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import {
+  batchSessionObserver,
+  batchSessionSpent,
+  inspectBatchPool,
+  inspectBatchSession,
+  proveUnsentBatchOpening,
+  recoverBatchBuyer,
+} from '@gyblos/payments-upto/batch-session';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
+
+import { markedLandedRig } from './support/batch-absence';
+import { batchNativeFinancial } from './support/batch-native';
+import { topUpChannel } from './support/channel-top-up';
+import { sessionNativeRpc } from './support/session-native-rpc';
+import {
+  channelPaths,
+  OFFLINE_RPC_URL,
+  reconciler,
+  unsentRig,
+  type Rig,
+} from './support/unsent-opening';
+
+const TOP_UP = '800';
+const TOTAL = '1800';
+
+async function rechargedRig(t: TestContext) {
+  const clock = { now: 1_800_000_000_000 };
+  t.mock.method(Date, 'now', () => clock.now);
+  t.mock.method(globalThis, 'fetch', async () =>
+    assert.fail('External RPC forbidden'),
+  );
+  const rig = await batchNativeFinancial(() => clock.now, {
+    buyerNodeId: '12'.repeat(32),
+    sellerNodeId: '34'.repeat(32),
+  });
+  t.after(() => rig.dispose());
+  await rig.seller().open(await rig.buyer.open());
+  await topUpChannel(rig, TOP_UP);
+  return { rig, clock, channelId: rig.buyer.snapshot().channelId };
+}
+
+async function ask(rig: Rig, chargedAtomic: string) {
+  const request = {
+    requestId: '1'.padStart(32, '0'),
+    requestDigest: '1'.padStart(64, '0'),
+    maxAtomic: '900',
+  };
+  await rig.buyer.begin(request);
+  await rig.seller().reserve(request, rig.terms.buyerNodeId);
+  const bill = await rig.seller().finish(request.requestId, chargedAtomic);
+  const voucher = await rig.buyer.approve(bill, chargedAtomic);
+  await rig.seller().accept(bill, voucher, rig.terms.buyerNodeId);
+}
+
+function observer(rig: Rig, terms = rig.terms) {
+  return batchSessionObserver({
+    terms,
+    paths: rig.sellerOptions.paths,
+    rpcUrl: OFFLINE_RPC_URL,
+    rpc: sessionNativeRpc(rig.vm).rpc,
+  });
+}
+
+void test('a recharged open channel is still verified as open', async (t) => {
+  const { rig, channelId } = await rechargedRig(t);
+  const read = await observer(rig).status(
+    channelId,
+    new AbortController().signal,
+  );
+  assert.ok(read);
+});
+
+void test('a seller closes a recharged channel and both journals keep the whole refund', async (t) => {
+  const { rig, channelId } = await rechargedRig(t);
+  await ask(rig, '700');
+  const closed = await rig.seller().close();
+  assert.equal(closed.chargedAtomic, '700');
+  assert.equal(closed.refundedAtomic, '1100');
+  assert.equal(
+    await rig.vm.balance(rig.terms.buyer),
+    rig.before.buyer - 700n,
+    'the buyer pays only the charge',
+  );
+  const found = await rig.buyer.reconcile((id) => observer(rig).settlement(id));
+  assert.equal(found?.refundedAtomic, '1100');
+  const stored = await inspectBatchSession(rig.buyerOptions.paths);
+  assert.ok(stored);
+  assert.equal(stored.snapshot.channelId, channelId);
+  assert.equal(stored.snapshot.state, SESSION_STATES.CLOSED);
+  assert.equal(stored.settlementRefundAtomic, '1100');
+  assert.equal(batchSessionSpent(stored), '700');
+  const [row] = buyerChannelRows(
+    [
+      {
+        terms: rig.terms,
+        legacy: true,
+        ready: true,
+        requestId: null,
+        uncertain: false,
+        refundedAtomic: '0',
+        stored,
+      },
+    ],
+    Date.now(),
+  );
+  assert.equal(row?.usedAtomic, '700');
+  assert.equal(row?.returnsAtomic, '1100');
+});
+
+void test('a buyer withdraws the initial deposit and the recharge while the seller is offline', async (t) => {
+  const { rig, clock } = await rechargedRig(t);
+  await rig.dispose();
+  const options = {
+    paths: batchSessionPathsIn({ GYBLOS_HOME: rig.root }, 'buyer'),
+    payer: rig.vm.payer,
+    rpcUrl: OFFLINE_RPC_URL,
+    rpc: sessionNativeRpc(rig.vm).rpc,
+    now: () => clock.now,
+  };
+  assert.equal((await recoverBatchBuyer(options))?.settlement, null);
+  clock.now += (rig.terms.withdrawDelaySeconds + 10) * 1000;
+  rig.vm.time(Math.floor(clock.now / 1000));
+  let settled = await recoverBatchBuyer(options);
+  if (!settled?.settlement) settled = await recoverBatchBuyer(options);
+  assert.equal(settled?.settlement?.chargedAtomic, '0');
+  assert.equal(settled.settlement.refundedAtomic, TOTAL);
+  assert.equal(await rig.vm.balance(rig.terms.buyer), rig.before.buyer);
+});
+
+void test('a recharged opening that the seller returned whole is proven returned', async (t) => {
+  const { financial, options } = await markedLandedRig(t);
+  await topUpChannel(financial, TOP_UP);
+  await financial.seller().close();
+  const proven = await proveUnsentBatchOpening(
+    {
+      pool: options.paths,
+      row: {
+        terms: financial.terms,
+        legacy: true,
+        ready: true,
+        requestId: null,
+        uncertain: false,
+        refundedAtomic: '0',
+        stored: undefined,
+      },
+      now: Date.now,
+      rpcUrl: OFFLINE_RPC_URL,
+      rpc: options.rpc,
+      flights: new Map(),
+      release: async () => true,
+    },
+    new AbortController().signal,
+  );
+  assert.equal(proven, true);
+  const stored = await inspectBatchSession(options.paths.legacy);
+  assert.equal(stored?.openingReturned, true);
+  assert.equal(stored.settlementRefundAtomic, TOTAL);
+});
+
+void test('the pool credits a returned recharge and lets the buyer open again', async (t) => {
+  const rig = await unsentRig(t, false);
+  const { terms, root } = rig.rig;
+  const journal = JSON.parse(
+    await readFile(channelPaths(rig.rig).state, 'utf8'),
+  );
+  await rig.rig.seller().open(JSON.stringify(journal.opening));
+  await topUpChannel(rig.rig, TOP_UP);
+  await rig.rig.seller().close();
+  const reconcile = reconciler(rig.local.rpc, rig.release, rig.records);
+  assert.equal(
+    await reconcile(rig.pool, rig.entries, {}, new AbortController().signal),
+    true,
+  );
+  const [row] = await inspectBatchPool(batchPoolPathsIn({ GYBLOS_HOME: root }));
+  assert.equal(row?.refundedAtomic, TOTAL);
+  assert.equal(row.uncertain, false);
+  const decision = await paidChannelEligibility(
+    { GYBLOS_HOME: root },
+    {
+      payer: terms.buyer,
+      network: terms.network,
+      mint: terms.mint,
+      nodeId: terms.sellerNodeId,
+      owner: terms.owner,
+      replacementAuthorized: true,
+      renewalPolicy: {
+        depositAtomic: terms.depositAtomic,
+        automaticChannels: true,
+        whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+        renewalBudgetAtomic: terms.depositAtomic,
+      },
+    },
+    Date.now,
+    async () => assert.fail('the refunded channel needs no new observation'),
+    new AbortController().signal,
+  );
+  assert.equal(decision.blocker, null);
+});

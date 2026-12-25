@@ -112,6 +112,13 @@ void test('an open channel gets request_close, signed and paid by the payer', as
   assert.ok(deadlines.every((signal) => signal instanceof AbortSignal));
 });
 
+void test('a channel whose payer raised its deposit gets the same request_close', async () => {
+  const { withdrawal, query, sent } = await setup({ deposit: 1800n });
+  const result = await withdrawal().withdraw(query);
+  assert.equal(result.step, UPTO_WITHDRAW_STEPS.CLOSE_REQUESTED);
+  assert.equal(sent.length, 1);
+});
+
 void test('a closing channel waits out the grace period by block time, then seals and distributes', async () => {
   const due = CLOSED_AT + BigInt(GRACE + UPTO_WITHDRAW.graceMarginSeconds);
   const early = await setup(
@@ -241,7 +248,7 @@ void test('nothing is signed for a channel that is not this payer’s with these
     Partial<ChannelFields>,
     (query: UptoWithdrawQuery) => UptoWithdrawQuery,
   ][] = [
-    ['another deposit', { deposit: 999n }, (query) => query],
+    ['a smaller deposit', { deposit: 999n }, (query) => query],
     [
       'another distribution',
       { distributionHash: new Uint8Array(32) },
