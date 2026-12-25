@@ -518,6 +518,7 @@
   "tests/lab/buyer-opening-rollover.test.ts": 1083406000,
   "tests/lab/buyer-receipt-concurrency.test.ts": 5252843500,
   "tests/lab/buyer-warm-predispatch-measurement.test.ts": 1128653500,
+  "tests/lab/chain-double-finality.test.ts": 500000000,
   "tests/lab/channel-reconcile-renewal.test.ts": 3782156729,
   "tests/lab/cli-e2e-agent-loopback.test.ts": 1000000000,
   "tests/lab/cli-e2e-agent-setup.test.ts": 49000000000,
