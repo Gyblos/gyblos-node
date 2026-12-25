@@ -126,8 +126,9 @@ When the app can't learn a model's context size, the configuration uses 8,192 co
 output at 4,096 tokens or the buyer's answer limit, whichever is lower. This fallback is not a verified
 seller capacity. The buyer shortens the answer limit to fit the seller it picks.
 When the conversation does not fit, your tool gets a standard "context too long" error and compacts the
-conversation instead of stopping.
-When the models change, choose **Connect again**.
+conversation instead of stopping. Codex can't do that in the middle of a task, so its settings make it compact
+earlier, at 40,960 tokens or less. If you set up Codex with an earlier version of Gyblos, choose **Connect again**.
+When the models change, choose **Connect again** too.
 
 In Claude Code, `/model` switches between the Gyblos models. Agents that send many tools and long
 instructions, such as Claude Code, need a seller that serves a larger model.
@@ -249,9 +250,8 @@ By default, a seller serves each buyer up to **30 answers per minute**, or **120
 for them. An answer is at most **4096 tokens**. A free offer may allow up to 32,768, and so does a payment
 channel answer. A longer answer stops at the limit with finish reason `length`.
 
-The Responses API refuses `parallel_tool_calls: false` and non-default sampling
-before it contacts a seller, because the signed request can't carry those constraints. Codex versions
-that require them don't work. In every client, turn off HTTP and stream retries.
+The Responses API refuses non-default sampling, and `parallel_tool_calls: false` in a request with tools, before it contacts a seller, because the signed request
+can't carry those constraints. In every client, turn off HTTP and stream retries.
 
 ## Reasoning [#reasoning]
 
@@ -368,8 +368,9 @@ Messages request has been silent for 240 seconds, the buyer sends an empty strea
 again after each further 240 seconds. It has no content and doesn't change what you pay or how long the
 request can last. After the first comment the HTTP status is already 200, so a later error arrives inside
 the stream with less detail: for example, without the `gyblos_never_sent` and `gyblos_uncharged` fields.
-The Responses API doesn't send it, because Codex waits longer without it. If you pick a level in Codex,
-a tool call that takes more than 300 seconds to write after the reasoning can still be cut.
+The Responses API works differently: before the answer begins it sends nothing, because Codex keeps waiting.
+Once the answer has begun, it repeats the `response.in_progress` event after every 240 seconds of silence, so
+Codex doesn't cut a long tool call.
 
 Some sellers run on slow hardware. Each seller measures how fast it reads prompts, and your buyer tells
 every seller it asks roughly how big a request is before choosing one: only the size, rounded up to a
@@ -384,12 +385,11 @@ seller learns its speed from the answers it gives, so this becomes rarer as sell
 
 ## Options and errors [#options-and-errors]
 
-| Option                                                       | Behavior                                                                               |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| `temperature`, `top_p`, `user`, `metadata`, `stream_options` | Accepted and ignored                                                                   |
-| `response_format`, `n`, `logprobs`                           | Refused unless neutral: `text`, `1`, `false`                                           |
-| `stop` (up to 4 strings) and Anthropic `stop_sequences`      | Honored on your computer                                                               |
-| Images                                                       | Refused by Chat Completions and Anthropic; replaced by a text placeholder in Responses |
+| Option                                                  | Behavior                                                                               |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `stop` (up to 4 strings) and Anthropic `stop_sequences` | Honored on your computer                                                               |
+| Images                                                  | Refused by Chat Completions and Anthropic; replaced by a text placeholder in Responses |
+| Every other field                                       | See [Every request field](#request-fields)                                             |
 
 Gyblos applies stop sequences on your computer: the answer ends just before the first sequence, with
 finish reason `stop` (Anthropic: `stop_reason: "stop_sequence"`). A cut answer carries no tool calls. The
@@ -398,7 +398,7 @@ finishes, and `usage` counts everything it generated.
 
 | Answer                                                                               | Meaning                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400                                                                                  | The request uses something Gyblos doesn't support; the message and `param` name it                                                                                                                                                                                                                                                                                                       |
+| 400                                                                                  | The request uses something Gyblos doesn't support; the message says what, and `param` names the field when it can                                                                                                                                                                                                                                                                        |
 | 400 `BUYER_KEY_LIMIT_REACHED`                                                        | The key's remaining limit can't cover this request; nothing was sent. Create a new key                                                                                                                                                                                                                                                                                                   |
 | 402 `INSUFFICIENT_WALLET_BALANCE`                                                    | The wallet can't fund the channel deposit; nothing was sent or signed. It can also come as a 503 you can retry, explained below. The error carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (the wallet's public address), `gyblos_never_sent: true`, and `x-should-retry: false`                                                                       |
 | 429 `PAID_BUYER_BALANCE_FREEING`                                                     | An idle channel could not be checked or closed in time to free its deposit, so the request was not sent; the channel may still be closing. Send the request again later. The error carries `gyblos_never_sent: true`                                                                                                                                                                     |
@@ -433,6 +433,103 @@ When your tool closes the connection during a paid answer, the answer stops ther
 
 Errors use each API's own shape, so SDKs raise their usual exceptions. For other problems, see
 [Troubleshooting](/en/help/troubleshooting#buyer-and-desktop).
+
+## Every request field [#request-fields]
+
+Each field has one of these results:
+
+- **Honored:** the answer follows it.
+- **No effect:** accepted. It doesn't change the answer.
+- **Not applied:** accepted, but the seller doesn't receive it, so the answer doesn't follow it.
+- **Refused:** a 400 error, and no seller receives the request. Some fields are accepted with the one value
+  shown, which changes nothing.
+
+The error names the refused field when the name uses only unaccented letters, digits and underscores, up to 64
+characters. A field inside another one, such as `output_config.format`, is named when each part follows that
+rule. For any other name, the error says only that the request has a field that isn't supported.
+
+A dash means that the format doesn't accept the field. It is refused, and so are the fields that are not in the
+table. A reasoning level or `thinking` type that Gyblos doesn't know is ignored in Chat Completions and Messages.
+`strict` in a tool is accepted, but the seller doesn't receive it.
+
+| Field                                   | Chat Completions                 | Messages            | Responses                        |
+| --------------------------------------- | -------------------------------- | ------------------- | -------------------------------- |
+| `model`                                 | Honored                          | Honored             | Honored                          |
+| `models`                                | Honored                          | Honored             | Honored                          |
+| `messages`                              | Honored                          | Honored             | -                                |
+| `system`                                | -                                | Honored             | -                                |
+| `input`                                 | -                                | -                   | Honored                          |
+| `instructions`                          | -                                | -                   | Honored                          |
+| `max_tokens`                            | Honored                          | Honored             | -                                |
+| `max_completion_tokens`                 | Honored                          | -                   | -                                |
+| `max_output_tokens`                     | -                                | -                   | Honored                          |
+| `stream`                                | Honored                          | Honored             | Honored                          |
+| `stop`                                  | Honored                          | -                   | -                                |
+| `stop_sequences`                        | -                                | Honored             | -                                |
+| `tools`                                 | Honored                          | Honored             | Honored                          |
+| `tool_choice`                           | Honored                          | Honored             | Honored                          |
+| `parallel_tool_calls`                   | Not applied                      | -                   | Refused except `true`            |
+| `tool_choice.disable_parallel_tool_use` | -                                | Not applied         | -                                |
+| `reasoning_effort`                      | Honored                          | -                   | -                                |
+| `reasoning`                             | Honored                          | -                   | Honored                          |
+| `reasoning.effort`                      | Honored                          | -                   | Honored                          |
+| `reasoning.summary`                     | Not applied                      | -                   | Refused except `"auto"`          |
+| `thinking`                              | -                                | Honored             | -                                |
+| `output_config`                         | -                                | Honored             | -                                |
+| `output_config.effort`                  | -                                | Honored             | -                                |
+| `output_config.format`                  | -                                | Refused             | -                                |
+| `output_format`                         | -                                | Refused             | -                                |
+| `response_format`                       | Refused except `{"type":"text"}` | -                   | -                                |
+| `text`                                  | -                                | -                   | Honored                          |
+| `text.format`                           | -                                | -                   | Refused except `{"type":"text"}` |
+| `text.verbosity`                        | -                                | -                   | Not applied                      |
+| `verbosity`                             | Not applied                      | -                   | -                                |
+| `temperature`                           | Not applied                      | Not applied         | Refused except `1`               |
+| `top_p`                                 | Not applied                      | Not applied         | Refused except `1`               |
+| `top_k`                                 | Not applied                      | Not applied         | -                                |
+| `min_p`                                 | Not applied                      | -                   | -                                |
+| `top_a`                                 | Not applied                      | -                   | -                                |
+| `presence_penalty`                      | Not applied                      | -                   | -                                |
+| `frequency_penalty`                     | Not applied                      | -                   | -                                |
+| `repetition_penalty`                    | Not applied                      | -                   | -                                |
+| `seed`                                  | Not applied                      | -                   | -                                |
+| `logit_bias`                            | Refused except `{}`              | -                   | -                                |
+| `logprobs`                              | Refused except `false`           | -                   | -                                |
+| `top_logprobs`                          | Refused                          | -                   | Refused                          |
+| `n`                                     | Refused except `1`               | -                   | -                                |
+| `modalities`                            | Refused except `["text"]`        | -                   | -                                |
+| `audio`                                 | Refused                          | -                   | -                                |
+| `functions`                             | Refused except `[]`              | -                   | -                                |
+| `function_call`                         | Refused except `"none"`          | -                   | -                                |
+| `max_tool_calls`                        | -                                | -                   | Refused                          |
+| `plugins`                               | Refused except `[]`              | -                   | -                                |
+| `web_search_options`                    | Refused                          | -                   | -                                |
+| `mcp_servers`                           | -                                | Refused except `[]` | -                                |
+| `container`                             | -                                | Refused             | -                                |
+| `store`                                 | No effect                        | -                   | Refused except `false`           |
+| `background`                            | -                                | -                   | Refused except `false`           |
+| `previous_response_id`                  | -                                | -                   | Refused                          |
+| `conversation`                          | -                                | -                   | Refused                          |
+| `prompt`                                | -                                | -                   | Refused                          |
+| `truncation`                            | -                                | -                   | Refused except `"disabled"`      |
+| `context_management`                    | -                                | Not applied         | Refused                          |
+| `cache_control`                         | No effect                        | No effect           | -                                |
+| `prompt_cache_key`                      | No effect                        | -                   | No effect                        |
+| `prompt_cache_options`                  | No effect                        | -                   | No effect                        |
+| `prompt_cache_retention`                | No effect                        | -                   | No effect                        |
+| `safety_identifier`                     | No effect                        | -                   | No effect                        |
+| `user`                                  | No effect                        | -                   | No effect                        |
+| `metadata`                              | No effect                        | No effect           | No effect                        |
+| `client_metadata`                       | -                                | -                   | No effect                        |
+| `service_tier`                          | No effect                        | No effect           | No effect                        |
+| `stream_options`                        | No effect                        | -                   | No effect                        |
+| `include`                               | -                                | -                   | Not applied                      |
+| `prediction`                            | No effect                        | -                   | -                                |
+| `provider`                              | Not applied                      | -                   | -                                |
+| `route`                                 | Not applied                      | -                   | -                                |
+| `transforms`                            | Not applied                      | -                   | -                                |
+| `usage`                                 | No effect                        | -                   | -                                |
+| `debug`                                 | No effect                        | -                   | -                                |
 
 ## Clients made for OpenRouter [#clients-made-for-openrouter]
 

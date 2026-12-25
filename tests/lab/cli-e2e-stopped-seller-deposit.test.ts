@@ -55,9 +55,10 @@ async function ask(buyer: Buyer, content: string) {
 }
 
 async function stoppedSeller(full = false) {
-  const host = await cliE2eHost(
-    full ? { [CLI_E2E_ENV.channelRequests]: String(TO_STOP) } : undefined,
-  );
+  const host = await cliE2eHost({
+    [CLI_E2E_ENV.inflatedBill]: '1',
+    ...(full ? { [CLI_E2E_ENV.channelRequests]: String(TO_STOP) } : {}),
+  });
   const prose = answers.find(({ kind }) => kind === 'prose en');
   assert.ok(prose);
   let factor = OVERCOUNT;

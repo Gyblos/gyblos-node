@@ -8,6 +8,7 @@ import { replyError } from './chat-errors';
 import { FREE_BUYER, FREE_BUYER_CODES } from './constants';
 import type { createDesktopApi } from './desktop-api';
 import { FreeBuyerError } from './free-chat';
+import { OversizedRequest } from './free-chat-error';
 import { queuedRequest } from './queued-cancellation';
 
 function isJson(request: IncomingMessage) {
@@ -37,7 +38,14 @@ function admit(
   if (code === undefined) return api;
   if (code === FREE_BUYER_CODES.BUSY)
     response.setHeader(FREE_BUYER.retryAfterHeader, '1');
-  replyError(response, new FreeBuyerError(code), undefined, api);
+  replyError(
+    response,
+    code === FREE_BUYER_CODES.TOO_LARGE
+      ? new OversizedRequest()
+      : new FreeBuyerError(code),
+    undefined,
+    api,
+  );
   return undefined;
 }
 export function admitChat(

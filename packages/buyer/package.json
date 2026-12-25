@@ -47,6 +47,7 @@
     "./constants": "./src/constants.ts",
     "./rpc-route-constants": "./src/rpc-route-constants.ts",
     "./chat-error-reason": "./src/chat-error-reason.ts",
+    "./chat-fields": "./src/chat-fields.ts",
     "./personal-data": "./src/personal-data.ts",
     "./diagnostics": "./src/diagnostics.ts",
     "./http-diagnostics": "./src/http-diagnostics.ts",

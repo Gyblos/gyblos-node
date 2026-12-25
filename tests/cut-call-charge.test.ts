@@ -3,7 +3,10 @@ import { test } from 'node:test';
 
 import { endedToolAnswer } from '@gyblos/core/engine-tools';
 import { textTokenBounds } from '@gyblos/core/text-tokens';
-import { overbilledKind } from '@gyblos/node/declared-usage';
+import {
+  boundDeclaredUsage,
+  overbilledKind,
+} from '@gyblos/node/declared-usage';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
 import {
   ENGINE_DONE_REASONS,
@@ -30,8 +33,9 @@ const EMPTY_USAGE = {
   outputDurationNs: 0,
 };
 const TEXT_MOST = textTokenBounds(TEXT).credible;
+const CUT_TOKENS = 33;
 const CALLS = [
-  { arguments: TEXT.slice(0, 150), tokens: 33, within: 0.15 },
+  { arguments: TEXT.slice(0, 150), tokens: CUT_TOKENS, within: 0.15 },
   { arguments: TEXT, tokens: TEXT_TOKENS, within: 0.4 },
 ];
 const MOST_BELOW: Record<string, number> = { hindi: 0.4, hashtags: 0.25 };
@@ -47,6 +51,7 @@ const LETTERS_PER_TOKEN = {
 const cut = (
   { text = TEXT, reasoning = '' }: { text?: string; reasoning?: string },
   lettersPerToken: number,
+  reported: { reasoningTokens?: number } = {},
 ) =>
   endedToolAnswer({
     finish: ENGINE_DONE_REASONS.LENGTH,
@@ -60,7 +65,12 @@ const cut = (
       },
     ],
     tools: [{ name: 'write', parameters: '{"type":"object"}' }],
-    usage: { inputTokens: 40, outputTokens: MAX_TOKENS },
+    usage: {
+      ...EMPTY_USAGE,
+      ...reported,
+      inputTokens: 40,
+      outputTokens: MAX_TOKENS,
+    },
     maxTokens: MAX_TOKENS,
   });
 
@@ -239,4 +249,35 @@ void test('a cut call never charges more than the provider counted', () => {
     maxTokens: 5,
   });
   assert.equal(usage.outputTokens, 5);
+});
+
+void test('hidden reasoning does not change what the text before a cut call costs', () => {
+  const billed = (reasoningTokens: number) => {
+    const { usage } = endedToolAnswer({
+      finish: ENGINE_DONE_REASONS.LENGTH,
+      text: TEXT,
+      calls: [{ id: 'c1', name: 'write', arguments: TEXT.slice(0, 150) }],
+      tools: [{ name: 'write', parameters: '{"type":"object"}' }],
+      usage: {
+        ...EMPTY_USAGE,
+        inputTokens: 40,
+        outputTokens: TEXT_TOKENS + CUT_TOKENS + reasoningTokens,
+        reasoningTokens,
+      },
+      maxTokens: MAX_TOKENS,
+    });
+    return boundDeclaredUsage(QUESTION, { text: TEXT, usage })?.outputTokens;
+  };
+  const plain = billed(0) ?? 0;
+  assert.ok(plain > 150);
+  for (const hidden of [1, 50, 150, 200, 5000])
+    assert.equal(billed(hidden), plain);
+});
+
+void test('a cut call with no text and hidden reasoning still bills the question', () => {
+  const { usage } = cut({ text: '' }, 1, { reasoningTokens: MAX_TOKENS });
+  assert.deepEqual(boundDeclaredUsage(QUESTION, { text: '', usage }), {
+    inputTokens: 40,
+    outputTokens: 1,
+  });
 });

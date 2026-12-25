@@ -234,6 +234,12 @@ function thoughtStream(event: Emit) {
   };
 }
 
+const started = (base: ReturnType<typeof shell>) => ({
+  ...base,
+  status: 'in_progress',
+  output: [],
+});
+
 // One stream. The message item opens with the first text, so a turn that only calls tools has no empty
 // message; every event carries its sequence number.
 export function responsesStream(model: string): ChatStreamFormat {
@@ -256,15 +262,11 @@ export function responsesStream(model: string): ChatStreamFormat {
           output_index: at.output_index,
           item: messageItem(messageId, text, 'completed'),
         });
+  const begun = (type: string) =>
+    event(type, { response: started(shell(id, model, created)) });
   return {
-    open: () =>
-      event('response.created', {
-        response: {
-          ...shell(id, model, created),
-          status: 'in_progress',
-          output: [],
-        },
-      }),
+    open: () => begun('response.created'),
+    waiting: (opened) => (opened ? begun('response.in_progress') : ''),
     delta: (fragment, _first, _digest, thinking) => {
       if (thinking) {
         if (!opened) at.output_index = 1;
