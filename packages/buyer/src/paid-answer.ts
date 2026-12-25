@@ -15,6 +15,7 @@ import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
 import {
   batchSessionTerminal,
+  entryDeposit,
   inspectBatchPool,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
@@ -52,12 +53,12 @@ export function openFunds(
         terms.sellerNodeId === nodeId &&
         stored !== undefined &&
         !batchSessionTerminal(stored) &&
+        !stored.requestLimitReached &&
         now() < terms.expiresAt,
     );
     if (!row?.stored) return depositAtomic;
     const open =
-      BigInt(row.terms.depositAtomic) -
-      BigInt(row.stored.snapshot.cumulativeAtomic);
+      BigInt(entryDeposit(row)) - BigInt(row.stored.snapshot.cumulativeAtomic);
     return String(open > 0n ? open : 0n);
   };
 }

@@ -10,8 +10,9 @@ import {
   type AgentBenchOptions,
 } from './bench';
 import { scriptedEngine, type AgentEngineOptions } from './engine';
+import type { GatewayRequest } from './gateway';
 import { loopbackMissing } from './loopback';
-import { waitsOfGyblos } from './measure';
+import { refusal, refusedQuestions, waitsOfGyblos } from './measure';
 import { agentMissing, CODING_AGENTS, type CodingAgent } from './tools';
 
 type Bench = Awaited<ReturnType<typeof agentBench>>;
@@ -25,6 +26,7 @@ export interface AgentScenario
   readonly tasks?: readonly string[];
   readonly timeoutMs: number;
   readonly mayStop?: boolean;
+  readonly mayRefuse?: (question: GatewayRequest) => boolean;
   readonly check: (
     runs: readonly Run[],
     measured: ReturnType<Bench['measured']>,
@@ -79,7 +81,13 @@ export function codingAgentScenario(
             );
           const note = await scenario.check(runs, measured, bench);
           if (note) t.diagnostic(note);
-          assert.deepEqual(measured.refused, {}, shown());
+          assert.deepEqual(
+            refusedQuestions(bench.gateway)
+              .filter((question) => !scenario.mayRefuse?.(question))
+              .map(refusal),
+            [],
+            shown(),
+          );
           assert.ok(
             measured.firstAnswerMs < AGENT_BENCH.firstAnswerMs,
             `The first answer took ${measured.firstAnswerMs} ms\n${shown()}`,

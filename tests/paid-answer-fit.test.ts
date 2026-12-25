@@ -145,20 +145,25 @@ void test('a recounted offer is fitted with the exact input count', async () => 
 void test('the open funds are what the seller channel has not spent, or the deposit of a new one', async () => {
   let spent = '600';
   let reads = 0;
-  const row = (sellerNodeId: string, expiresAt: number) => ({
+  const row = (sellerNodeId: string, expiresAt: number, full = false) => ({
     terms: { sellerNodeId, expiresAt, depositAtomic: '1000' },
-    stored: { snapshot: { cumulativeAtomic: spent, reservedAtomic: '400' } },
+    stored: {
+      snapshot: { cumulativeAtomic: spent, reservedAtomic: '400' },
+      ...(full && { requestLimitReached: true }),
+    },
   });
   const funds = openFunds(
     '5000',
     (async () => {
       reads++;
-      return [row('open', 2), row('ended', 1)];
+      return [row('open', 2), row('ended', 1), row('full', 2, true)];
     }) as never,
     () => 1,
   );
-  assert.deepEqual(await Promise.all(['open', 'ended', 'unknown'].map(funds)), [
+  const sellers = ['open', 'ended', 'full', 'unknown'];
+  assert.deepEqual(await Promise.all(sellers.map(funds)), [
     '400',
+    '5000',
     '5000',
     '5000',
   ]);

@@ -80,6 +80,11 @@ buyer records a question before it sends it, so the missing record is the proof.
 A reservation of the current run never uses this proof, because its question may
 not be recorded yet.
 
+A key's reservation whose answer the open channel already records as accepted is
+counted at the exact amount signed for it, as approved, like an answer that
+ended normally. The signature cannot be taken back, so nothing is gained by
+waiting for the channel to close.
+
 ## Consequences
 
 - A seller that never answers costs the buyer that seller, and its deposit until

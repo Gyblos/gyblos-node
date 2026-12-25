@@ -196,6 +196,9 @@ export async function multisellerLoopback(
         wireOf(terms.sellerNodeId).destination,
     },
     settled: () => Promise.all(wires.map((wire) => wire.settled())),
+    reset: () => {
+      for (const wire of wires) wire.reset();
+    },
     async close() {
       for (const wire of wires) await wire.close();
       await fixture.close();

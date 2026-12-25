@@ -844,7 +844,7 @@
   "packages/payments-upto/src/batch-seller-registry.ts": 6,
   "packages/payments-upto/src/batch-seller-store.ts": 4,
   "packages/payments-upto/src/batch-session-backend.ts": 4,
-  "packages/payments-upto/src/batch-session-buyer.ts": 3,
+  "packages/payments-upto/src/batch-session-buyer.ts": 2,
   "packages/payments-upto/src/batch-session-checks.ts": 2,
   "packages/payments-upto/src/batch-session-close.ts": 3,
   "packages/payments-upto/src/batch-session-common.ts": 2,

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 import {
@@ -21,6 +22,8 @@ import {
 import { OVERBILLED_KINDS, PAID_BUYER_CODES } from '@gyblos/node/constants';
 
 import { batchQuote } from './support/batch-quote';
+import { inHome } from './support/buyer-home';
+import { rechargingPool } from './support/recharging-pool';
 import { none, POOL } from './support/session-retirement';
 
 const START = 1_000_000;
@@ -44,6 +47,7 @@ async function ask(
   state: retiring.RetirementState,
   {
     listed = ['A'],
+    closing = [],
     open = ['A', 'B', 'C'],
     doubtful = [],
     pinnedNodeId,
@@ -52,8 +56,11 @@ async function ask(
     short,
     left,
     expiresAt = Number.MAX_SAFE_INTEGER,
+    maxAtomic,
+    usable,
   }: {
     listed?: Seller[];
+    closing?: Seller[];
     open?: Seller[];
     doubtful?: Seller[];
     pinnedNodeId?: Seller;
@@ -62,13 +69,18 @@ async function ask(
     short?: Seller;
     left?: bigint;
     expiresAt?: number;
+    maxAtomic?: string;
+    usable?: Parameters<typeof retiring.refusals>[2];
   } = {},
 ) {
-  const { quote } = await batchQuote();
+  const { quote: listing } = await batchQuote();
+  const offer = { ...listing.offer, ...(maxAtomic && { maxAtomic }) };
+  const quote = { ...listing, offer };
   const policy = parseBuyerRoutingPolicy({
     allowPinnedFallback: pinnedNodeId === undefined,
   });
   const paid: string[] = [];
+  const waits: boolean[] = [];
   const long = retiring.refusals(
     state,
     {
@@ -77,23 +89,27 @@ async function ask(
       pinnedNodeId,
       doubtful: async () => doubtful,
     },
-    async (covers) =>
-      open.filter(
-        (nodeId) =>
-          covers?.({
-            nodeId,
-            expiresAt,
-            leftAtomic: left ?? BigInt(quote.offer.maxAtomic),
-          }) ?? true,
-      ),
+    usable ??
+      (async (covers) =>
+        open.filter(
+          (nodeId) =>
+            covers?.({
+              nodeId,
+              expiresAt,
+              leftAtomic: left ?? BigInt(quote.offer.maxAtomic),
+            }) ?? true,
+        )),
     none,
   );
   const ports: BuyerRoutePorts<string> = {
     free: async () => assert.fail('free route'),
     async select(excluded, _signal, route) {
+      const waited = route.awaitClosed === true;
+      waits.push(waited);
       const nodeId = listed.find(
         (seller) =>
           !excluded.has(seller) &&
+          (waited || !closing.includes(seller)) &&
           (route.pinnedNodeId ?? seller) === seller &&
           BigInt(LISTED[seller]) <=
             BigInt(route.priceCeilings.inputAtomicPerMtok),
@@ -144,7 +160,7 @@ async function ask(
           return { view, message: chatErrorMessage(view) };
         },
       );
-    return { ...answer, paid };
+    return { ...answer, paid, waits };
   } finally {
     await router.close();
   }
@@ -206,6 +222,21 @@ void test('another seller that can answer takes the question, and nobody hears a
   assert.equal(result, 'B');
 });
 
+void test('another seller whose last connection is still closing is waited for only when nobody else can answer', async () => {
+  const late = await ask(marked(['A']), {
+    listed: ['A', 'B'],
+    closing: ['B'],
+  });
+  assert.deepEqual([late.result, late.waits], ['B', [false, false, true]]);
+  const ready = await ask(marked(['A']), { listed: ['A', 'B'] });
+  assert.deepEqual([ready.result, ready.waits], ['B', [false, false]]);
+  const alone = await ask(marked(['A']));
+  assert.equal(alone.view?.code, PAID_BUYER_CODES.SELLER_STOPPED);
+  assert.deepEqual(alone.waits, [false, false, true]);
+  const nobody = await ask({}, { listed: ['B'], closing: ['B'] });
+  assert.deepEqual([nobody.message, nobody.waits], [NO_SELLER, [false]]);
+});
+
 void test('the pause is not blamed when something else also keeps that seller away', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: START });
   const undelivered = marked(['A']);
@@ -253,4 +284,32 @@ void test('a seller that is back before the paused one, or a wallet to fund, kee
 void test('a model without sellers keeps the sentence it had', async () => {
   const { message } = await ask({}, { listed: [] });
   assert.equal(message, NO_SELLER);
+});
+
+void test('a paused seller with a recharged channel is measured with the money that the recharge added', async (t) => {
+  const f = await rechargingPool(t);
+  const state: retiring.RetirementState = {};
+  f.clock.now -= 20 * MINUTE;
+  retiring.overbilledPort(state).onOverbilled('A', OVERBILLED_KINDS.IMPOSSIBLE);
+  f.clock.now += 20 * MINUTE;
+  await f.ask(1798, 1998);
+  const { terms, snapshot, recharged } = await f.until(
+    (row) => row.recharged && !row.recharged.pendingAtomic,
+  );
+  const left =
+    BigInt(recharged?.depositAtomic ?? 0) - BigInt(snapshot.cumulativeAtomic);
+  assert.ok(left > BigInt(terms.depositAtomic) - 1n);
+  const usable: Parameters<typeof retiring.refusals>[2] = async (covers) => {
+    const rows = await retiring.usableChannels(
+      state,
+      (channel) => covers?.({ ...channel, nodeId: 'A' }) ?? true,
+    );
+    return rows.map(() => 'A');
+  };
+  const told = (maxAtomic: bigint) =>
+    ask(state, { usable, maxAtomic: String(maxAtomic) });
+  await inHome(join(f.rig.root, 'multi'), async () => {
+    assert.equal((await told(left)).message, says(40));
+    assert.doesNotMatch((await told(left + 1n)).message ?? '', /paused/u);
+  });
 });

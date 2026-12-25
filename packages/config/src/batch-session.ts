@@ -53,6 +53,7 @@ export const BATCH_SESSION_DEFAULTS = {
   poolBytes: 128 * 1024,
   saltBytes: 8,
   maxRequests: 128,
+  maxChannelRequests: 65_536,
   // Soft checkpoint target measured with the pinned tokenizer; an indivisible prefix can be larger.
   blockTargetTokens: 64,
   stateBytes: 512 * 1024,
@@ -66,6 +67,15 @@ export const BATCH_SESSION_DEFAULTS = {
   maxLifetimeMs: 24 * 60 * 60 * 1000,
   maxWithdrawDelaySeconds: 3600,
   automaticChannels: true,
+} as const;
+
+export const CHANNEL_RECHARGE = {
+  minimumShare: 4n,
+  pauseMs: 60 * 1000,
+  quietPollMs: 200,
+  questionWaitMs: 60 * 1000,
+  settleMs: 3 * 60 * 1000,
+  attempts: 2,
 } as const;
 
 export const SELLER_LONG_REQUESTS = {

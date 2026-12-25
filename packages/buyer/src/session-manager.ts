@@ -123,10 +123,7 @@ export function trustedQuote(
   };
 }
 function activeMeter(state: SessionState): ChatTokenizer {
-  const current = () => {
-    if (!state.meter) return sessionFail();
-    return state.meter;
-  };
+  const current = () => state.meter ?? sessionFail();
   return {
     input: (text) => current().input(text),
     chat: (messages, tools, choice) => current().chat(messages, tools, choice),
@@ -329,7 +326,7 @@ export function makeManager(
   const reconcile = openingChecks(context, state);
   const checkChannel = checkSelectedChannel(context, options, state, reconcile);
   const checks = channelChecksAt(context.role.rpcUrl, options.rpcFetch);
-  const chains = sessionChains(options, context.diagnostics);
+  const chains = sessionChains(options, context.diagnostics, state);
   const common: BuyerSession = {
     policy,
     diagnostics: context.diagnostics,

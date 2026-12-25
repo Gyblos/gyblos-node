@@ -6,6 +6,8 @@ export {
   inspectBatchSession,
   batchSessionSpent,
   batchSessionTerminal,
+  entryCommitted,
+  entryDeposit,
   type BatchStoredSession,
 } from './batch-session-state';
 export {
@@ -13,12 +15,14 @@ export {
   openBatchSellerBackend,
 } from './batch-session-backend';
 export {
+  acceptedKeyCharge,
   acceptedRequestCharge,
   declinedKeyCharge,
   finalizedRequestCharge,
   finalizedKeyCharge,
   unrecordedKeyCharge,
 } from './batch-request-review';
+export type { ForgottenQuestion } from './batch-session-questions';
 export { batchSessionObserver } from './channel-reconcile-evidence-observer';
 export { historicalSettlementReader } from './channel-reconcile-settlement-readers';
 export { untilFinal } from './channel-reconcile-evidence-landed';
@@ -46,6 +50,7 @@ export {
 export { recoverBatchPool } from './batch-pool-recovery';
 export { BatchRecoveryError } from './errors';
 export type {
+  AwaitedQuestions,
   BatchBuyerBackend,
   BatchSellerBackend,
   BatchBuyerOptions,
@@ -76,6 +81,7 @@ export {
 } from './batch-sdk-diagnostics';
 export {
   BATCH_CHANNEL_STATUS,
+  BATCH_QUESTION_STATE,
   BATCH_RENEWAL_STATE,
   BATCH_SDK_DIAGNOSTIC_CODES,
   BATCH_SETTLE_CHAIN_ERRORS,

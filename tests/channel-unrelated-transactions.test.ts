@@ -2,10 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { AccountRole, address } from '@solana/kit';
-
 import {
-  batchSessionObserver,
   inspectBatchSession,
   recoverBatchBuyer,
 } from '@gyblos/payments-upto/batch-session';
@@ -19,6 +16,15 @@ import { renewalSettlementReader } from '../packages/payments-upto/src/channel-r
 import { batchNativeFinancial } from './support/batch-native';
 import { payOutWhileOpen, topUpChannel } from './support/channel-top-up';
 import {
+  MORE_THAN_ONE_LISTING,
+  MORE_THAN_ONE_READ,
+  nameChannel,
+  observedRig,
+  observerOf,
+  recovers,
+  withdraws,
+} from './support/long-history';
+import {
   ask,
   emptiedRig,
   openRig,
@@ -28,32 +34,10 @@ import {
 import { sessionNativeRpc } from './support/session-native-rpc';
 import { OFFLINE_RPC_URL, type Rig } from './support/unsent-opening';
 
-const MORE_THAN_ONE_READ = 60;
-const MORE_THAN_ONE_LISTING = 330;
-
-let named = 0;
-
-async function nameChannel(rig: Rig, channelId: string, times: number) {
-  for (let sent = 0; sent < times; sent++) {
-    const data = Buffer.from([2, 0, 0, 0, 0]);
-    data.writeUInt32LE(200_000 + named++, 1);
-    await rig.vm.send([
-      {
-        programAddress: address('ComputeBudget111111111111111111111111111111'),
-        accounts: [{ address: address(channelId), role: AccountRole.READONLY }],
-        data,
-      },
-    ]);
-  }
-}
-
-function observerOf(rig: Rig, rpc = sessionNativeRpc(rig.vm).rpc) {
-  return batchSessionObserver({
-    terms: rig.terms,
-    paths: rig.sellerOptions.paths,
-    rpcUrl: OFFLINE_RPC_URL,
-    rpc,
-  });
+async function askedRig(t: Parameters<typeof observedRig>[0]) {
+  const opened = await observedRig(t);
+  await ask(opened.rig, '700');
+  return opened;
 }
 
 function historyReader(rig: Rig, paths: Rig['buyerOptions']['paths']) {
@@ -69,24 +53,9 @@ function historyReader(rig: Rig, paths: Rig['buyerOptions']['paths']) {
   };
 }
 
-async function observedRig(t: Parameters<typeof openRig>[0]) {
-  const opened = await openRig(t);
-  const { rig } = opened;
-  delete rig.sellerOptions.pollMs;
-  const useObserver = () => {
-    const current = observerOf(rig);
-    rig.sellerOptions.observe = current.settlement;
-    rig.sellerOptions.chainStatus = current.chainStatus;
-  };
-  useObserver();
-  await rig.restart();
-  await ask(rig, '700');
-  return { ...opened, useObserver };
-}
-
 for (const times of [MORE_THAN_ONE_READ, MORE_THAN_ONE_LISTING])
   void test(`a seller closes after ${times} unrelated transactions name its channel`, async (t) => {
-    const { rig, channelId } = await observedRig(t);
+    const { rig, channelId } = await askedRig(t);
     await nameChannel(rig, channelId, times);
     const settled = await rig.seller().close();
     assert.equal(settled?.chargedAtomic, '700');
@@ -97,7 +66,7 @@ for (const times of [MORE_THAN_ONE_READ, MORE_THAN_ONE_LISTING])
   });
 
 void test('a seller records its settlement when unrelated transactions follow it', async (t) => {
-  const { rig, channelId, useObserver } = await observedRig(t);
+  const { rig, channelId, useObserver } = await askedRig(t);
   const { facilitator } = rig.sellerOptions;
   rig.sellerOptions.facilitator = async (...args) => {
     const scheme = await facilitator(...args);
@@ -120,35 +89,6 @@ void test('a seller records its settlement when unrelated transactions follow it
   assert.equal((await rig.seller().close())?.chargedAtomic, '700');
 });
 
-async function recovers(
-  options: ReturnType<typeof recoveryOptions>,
-  attempts: number,
-) {
-  for (let failed = 1; failed < attempts; failed++)
-    await assert.rejects(recoverBatchBuyer(options), {
-      code: SESSION_CODES.UNAVAILABLE,
-    });
-  return recoverBatchBuyer(options);
-}
-
-async function withdraws(
-  rig: Rig,
-  clock: { now: number },
-  flood: () => Promise<void>,
-) {
-  const options = recoveryOptions(rig, clock);
-  assert.equal((await recovers(options, 1))?.settlement, null);
-  await flood();
-  clock.now += (rig.terms.withdrawDelaySeconds + 10) * 1000;
-  rig.vm.time(Math.floor(clock.now / 1000));
-  await recoverBatchBuyer(options);
-  await recoverBatchBuyer({
-    ...options,
-    waitForFinal: false,
-  });
-  return options;
-}
-
 for (const times of [MORE_THAN_ONE_READ, MORE_THAN_ONE_LISTING]) {
   void test(`a buyer withdraws with ${times} unrelated transactions before and after`, async (t) => {
     const { rig, clock, channelId } = await openRig(t);
@@ -170,7 +110,7 @@ for (const times of [MORE_THAN_ONE_READ, MORE_THAN_ONE_LISTING]) {
   });
 
   void test(`a buyer withdraws the rest after a payout and ${times} unrelated transactions`, async (t) => {
-    const { rig, clock, channelId } = await observedRig(t);
+    const { rig, clock, channelId } = await askedRig(t);
     await payOutWhileOpen(rig);
     await rig.dispose();
     const flood = () => nameChannel(rig, channelId, times);
@@ -185,7 +125,7 @@ for (const times of [MORE_THAN_ONE_READ, MORE_THAN_ONE_LISTING]) {
   });
 
   void test(`a seller collects the rest after a payout and ${times} unrelated transactions`, async (t) => {
-    const { rig, channelId } = await observedRig(t);
+    const { rig, channelId } = await askedRig(t);
     await payOutWhileOpen(rig);
     await ask(rig, '100', '100', '2');
     await nameChannel(rig, channelId, times);
@@ -238,7 +178,7 @@ void test('a channel named before its opening lands still opens, closes and with
 });
 
 void test('a buyer records a close that unrelated transactions precede and follow', async (t) => {
-  const { rig, clock, channelId } = await observedRig(t);
+  const { rig, clock, channelId } = await askedRig(t);
   await nameChannel(rig, channelId, MORE_THAN_ONE_READ);
   await rig.seller().close();
   await rig.dispose();
@@ -250,7 +190,7 @@ void test('a buyer records a close that unrelated transactions precede and follo
 });
 
 void test('a slow chain read does not stop a close', async (t) => {
-  const { rig, channelId } = await observedRig(t);
+  const { rig, channelId } = await askedRig(t);
   await nameChannel(rig, channelId, MORE_THAN_ONE_READ);
   const local = sessionNativeRpc(rig.vm);
   const started = performance.now();
@@ -264,7 +204,7 @@ void test('a slow chain read does not stop a close', async (t) => {
 });
 
 void test('a close with a wrong share is refused when the history is too long', async (t) => {
-  const { rig, channelId } = await observedRig(t);
+  const { rig, channelId } = await askedRig(t);
   await rig.seller().close();
   const local = sessionNativeRpc(rig.vm);
   local.incomplete(true);

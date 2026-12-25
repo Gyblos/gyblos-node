@@ -375,9 +375,9 @@ void test('a seller that does not confirm an unanswered request blocks settlemen
     return close();
   });
   await hung.release();
-  assert.equal(
-    await bounded(rig.buyer.settle(AbortSignal.timeout(WAIT_MS))),
-    undefined,
+  await assert.rejects(
+    bounded(rig.buyer.settle(AbortSignal.timeout(WAIT_MS))),
+    { code: SESSION_CODES.UNVERIFIED },
   );
   assert.equal(closes, 0);
 });

@@ -198,11 +198,13 @@ with another seller within the wallet balance, the continue limit and
 `max_channels`. With continuation enabled by the owner, a delegated request can
 replace an exhausted healthy channel with the same seller, subject to the
 continue limit (live channels only), the full per-channel deposit and the key's
-remaining allowance. With a continue limit it can also open a new channel with a
-seller whose channel was closed or expired; without one, that waits for a
-question from the owner, unless the closed channel was never charged. Other
-replacements require owner review. `pnpm buyer:auto off` returns Auto to free
-offers only; restart the buyer afterwards.
+remaining allowance. It can also open a new channel with a seller whose channel
+is full, expired or was closed by the seller, with or without a continue limit.
+After the owner closes a channel by hand, a key without a continue limit waits
+for a question from the owner, unless that channel was never charged or the
+buyer already freed its row in a full list of 16 sellers. Other replacements
+require owner review. `pnpm buyer:auto off` returns Auto to free offers only;
+restart the buyer afterwards.
 
 ## Errors a client sees
 
@@ -302,6 +304,7 @@ What counts against a key:
 | Free                     | Zero                                                                                                                                                            |
 | Failover proven unsent   | Zero; its reservation is released                                                                                                                               |
 | Uncertain paid outcome   | The reservation stays held                                                                                                                                      |
+| Forgotten paid outcome   | The reservation's maximum, as approved usage                                                                                                                    |
 
 Buyer policy, price ceilings, wallet and payment-session safeguards still apply.
 A key does not allocate wallet funds or replace session collateral. Other
@@ -326,32 +329,43 @@ continue and new keys can be created. Its amount stays counted against the key's
 limit. Revocation stays available and does not clear an obligation. After a
 restart, a reservation whose question no pool row, journal or closed channel of
 its seller holds is released at zero: the buyer records a question before it
-sends it. The buyer checks the matching channel for finalized settlement after
-an interrupted request, at startup and on the next request. Checks start
-immediately and again at two and six seconds, with a ten-second deadline. While
-an abandoned reservation is still unproven and its channel has not expired, the
-buyer runs that full check again, with the same evidence, one check at a time,
-until the settlement is visible or the channel expires. For the first five
-minutes a check starts 15 seconds after the previous one ends; after that the
-wait doubles at each check up to five minutes, so a settlement that only shows
-later clears within about five minutes. Each such check contacts the seller and
-reads the network like the first one. When a check proves the charge but the
-channel itself still shows the request as uncertain, for example because a close
-is still in progress, the buyer keeps reconciling that channel on the same
-schedule, with the same evidence and locks, until the channel clears or expires;
-a reconciliation refused during a close simply waits for the next check, and the
-channel stays blocked meanwhile. A reservation whose channel has no readable
-expiry gets no follow-up check of its own, after three consecutive failed reads
-of the channel pool the buyer stops these checks until it restarts, and shutdown
-stops them; the next request, a manual check or the expiry reconciliation still
-applies. Each abandoned reservation can be released or charged its attributable
-amount when the settlement matches the private usage records. A settlement using
-an earlier recorded voucher can establish a full, partial or zero charge for a
-request with a verified execution digest and cumulative spending baseline. Older
-reservations without an execution digest require proof of zero charge. Missing
-or conflicting proof keeps spending with that seller paused for both Desktop and
-coding tools. The buyer operator can request another check from Payments. A
-status check cannot fund a replacement or resubmit the original prompt.
+sends it. The exception is a journal that already forgot old questions to stay
+small ([ADR 0067](adr/0067-keep-a-journal-small.md)). It cannot prove that the
+question was free, so the reservation is counted at its maximum, as approved and
+not as settled, and requests to that seller continue. The buyer checks the
+matching channel for finalized settlement after an interrupted request, at
+startup and on the next request. Checks start immediately and again at two and
+six seconds, with a ten-second deadline. While an abandoned reservation is still
+unproven and its channel has not expired, the buyer runs that full check again,
+with the same evidence, one check at a time, until the settlement is visible or
+the channel expires. For the first five minutes a check starts 15 seconds after
+the previous one ends; after that the wait doubles at each check up to five
+minutes, so a settlement that only shows later clears within about five minutes.
+Each such check contacts the seller and reads the network like the first one.
+When a check proves the charge but the channel itself still shows the request as
+uncertain, for example because a close is still in progress, the buyer keeps
+reconciling that channel on the same schedule, with the same evidence and locks,
+until the channel clears or expires; a reconciliation refused during a close
+simply waits for the next check, and the channel stays blocked meanwhile. A
+reservation whose channel has no readable expiry gets no follow-up check of its
+own, after three consecutive failed reads of the channel pool the buyer stops
+these checks until it restarts, and shutdown stops them; the next request, a
+manual check or the expiry reconciliation still applies. Each abandoned
+reservation can be released or charged its attributable amount when the
+settlement matches the private usage records. A settlement using an earlier
+recorded voucher can establish a full, partial or zero charge for a request with
+a verified execution digest and cumulative spending baseline. Older reservations
+without an execution digest require proof of zero charge. Missing or conflicting
+proof keeps spending with that seller paused for both Desktop and coding tools.
+The buyer operator can request another check from Payments. A status check
+cannot fund a replacement or resubmit the original prompt.
+
+An answer that is already paid does not wait for that settlement. The channel's
+private record notes a payment just before the key's ledger does, so a buyer
+that stops between the two later finds an answer that its seller accepted as
+paid. If the request matches the reservation, the key counts the exact amount
+signed for it, as approved, and requests to that seller continue, on the same
+channel while it is open.
 
 > **Warning:** Never delete the permission ledger or its lock to resume
 > spending, and never restore an older copy. Doing so erases recorded

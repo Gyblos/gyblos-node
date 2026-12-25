@@ -122,7 +122,7 @@ void test('a sent deposit stays held after its seller declined the first questio
   };
   await buyer.openingRecovery?.claim();
   await buyer.begin(request);
-  await buyer.releaseDeclined?.(signed.channelId, request);
+  await buyer.releaseDeclined?.(signed.channelId, request, false);
   assert.equal(await pool.resolve(sellerNodeId), true);
   assert.deepEqual(await held(), [signed]);
 });

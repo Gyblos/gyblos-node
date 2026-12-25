@@ -1,8 +1,10 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { idleReleaseAllowed } from '@gyblos/core/channel-reconcile';
-import type {
-  BatchBuyerPool,
-  BatchPoolEntry,
+import {
+  entryCommitted,
+  entryDeposit,
+  type BatchBuyerPool,
+  type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { UnsentChannelLimitError } from '@gyblos/protocol/payment-session';
@@ -61,7 +63,7 @@ export async function checkFreeingLimits(
   await checkChannelCount(policy, pool, nodeId);
   const { committedAtomic, availableAtomic } = await pool.budget();
   const freed = plan.reduce(
-    (total, entry) => total + BigInt(entry.terms.depositAtomic),
+    (total, entry) => total + BigInt(entryCommitted(entry)),
     0n,
   );
   const deposit = BigInt(policy.depositAtomic);
@@ -179,7 +181,7 @@ function releaser<Remote extends BatchDestination>(
           state.admission.releases,
           candidate.stored?.snapshot.channelId ?? '',
           state.options.askedAt?.(quote.offer.requestId),
-          () => closeSeller(ports, candidate.terms.sellerNodeId, signal),
+          () => closeSeller(ports, candidate.terms.sellerNodeId, signal, false),
         ),
       report: (code) => reportIdle(state.options.diagnostics, code),
     });
@@ -190,7 +192,7 @@ function releaser<Remote extends BatchDestination>(
 
 export function refundableAtomic(entry: BatchPoolEntry): bigint {
   return (
-    BigInt(entry.terms.depositAtomic) -
+    BigInt(entryDeposit(entry)) -
     BigInt(entry.stored?.snapshot.cumulativeAtomic ?? '0')
   );
 }

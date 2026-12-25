@@ -1,14 +1,17 @@
 import {
   batchPoolChannelPaths,
   batchPoolPathsIn,
+  type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
 import type { ConfirmKeyCharge } from '@gyblos/node/buyer-api-keys';
 import { reviewPayment } from '@gyblos/node/buyer-payment-review';
 import {
+  acceptedKeyCharge,
   declinedKeyCharge,
   finalizedKeyCharge,
   historicalSettlementReader,
   inspectBatchPool,
+  inspectBatchSession,
   unrecordedKeyCharge,
 } from '@gyblos/payments-upto/batch-session';
 
@@ -20,6 +23,10 @@ import {
 import type { BuyerExecutionFactory } from './free-startup';
 import type { BuyerStartupOptions } from './session-requirements';
 
+async function hasChannel(pool: BatchPoolPaths, sellerNodeId: string) {
+  const paths = batchPoolChannelPaths(pool, sellerNodeId);
+  return (await inspectBatchSession(paths)) !== undefined;
+}
 function keyProof(
   context: Parameters<BuyerExecutionFactory>[0],
   options: BuyerStartupOptions,
@@ -34,17 +41,30 @@ function keyProof(
     const slot = entries.find(
       (entry) => entry.terms.sellerNodeId === ref.sellerNodeId,
     );
-    const paths =
-      slot && !slot.legacy
-        ? batchPoolChannelPaths(pool, ref.sellerNodeId)
-        : pool.legacy;
+    const inChannel = slot
+      ? !slot.legacy
+      : await hasChannel(pool, ref.sellerNodeId);
+    const paths = inChannel
+      ? batchPoolChannelPaths(pool, ref.sellerNodeId)
+      : pool.legacy;
     const buyerNodeId = context.endpoint.id().toString();
+    const accepted = async () => {
+      const paid = await acceptedKeyCharge(paths, ref, scope, buyerNodeId);
+      if (paid) followUp?.followProven(ref.sellerNodeId, ref.requestId);
+      return paid;
+    };
     return reviewPayment(async (signal) => {
+      const paid = await accepted();
+      if (paid) return paid;
       await release?.(signal, ref.sellerNodeId).catch(() => undefined);
+      const recovered = await accepted();
+      if (recovered) return recovered;
       const declined = await declinedKeyCharge(paths, ref, scope, buyerNodeId);
       if (declined !== undefined) return declined;
-      if (earlierRun && (await unrecordedKeyCharge(pool, ref)) !== undefined)
-        return '0';
+      const unrecorded = earlierRun
+        ? await unrecordedKeyCharge(pool, ref)
+        : undefined;
+      if (unrecorded) return unrecorded;
       const charge = await finalizedKeyCharge(
         paths,
         ref,

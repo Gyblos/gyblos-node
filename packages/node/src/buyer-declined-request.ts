@@ -15,11 +15,16 @@ import {
   type BatchDestination,
 } from '@gyblos/transport-iroh/batch-client';
 
-import { closeBatchChannel } from './batch-buyer-close';
+import { closeBatchChannel, finishBatchClose } from './batch-buyer-close';
 import type { BuyerBatchContext } from './batch-buyer-types';
 import { rejectUnreached } from './buyer-channel-prepare';
-import { ExpiredFundedQuoteError } from './buyer-opening-retry';
 import {
+  ExpiredFundedQuoteError,
+  openingProgress,
+  openingSink,
+} from './buyer-opening-retry';
+import {
+  connectionLost,
   remoteBusy,
   sellerUnreached,
   UnsentSellerBusyError,
@@ -39,6 +44,7 @@ export class DeclinedChannelRequest extends BatchChannelError {
   }
 }
 export class DeclinedExpiredQuote extends DeclinedChannelRequest {}
+export class DeclinedEndedChannel extends DeclinedExpiredQuote {}
 function declinedCode(code: string): DeclinedCode | undefined {
   if (
     code === PAID_EXECUTION_CODES.ENGINE ||
@@ -73,11 +79,15 @@ async function provenSnapshot<Remote extends BatchDestination>(
     BATCH_SESSION_DEFAULTS.busyResendMaxMs,
     halt ? AbortSignal.any([signal, halt]) : signal,
   );
+  let lost: AbortSignal | undefined;
   for (;;)
     try {
       return await context.rpc(BATCH_METHODS.SNAPSHOT, { channelId }, signal);
     } catch (error) {
-      if (!remoteBusy(error)) throw error;
+      if (remoteBusy(error)) lost = undefined;
+      else if (!connectionLost(error)) throw error;
+      else lost ??= AbortSignal.timeout(BATCH_SESSION_DEFAULTS.operationMs);
+      if (lost?.aborted) throw error;
       await pause();
     }
 }
@@ -101,7 +111,7 @@ async function verifyUnsent<Remote extends BatchDestination>(
 ): Promise<never> {
   const { buyer } = context.options;
   await buyer
-    .releaseDeclined?.(buyer.snapshot().channelId, request)
+    .releaseDeclined?.(buyer.snapshot().channelId, request, false)
     .catch(() => {
       throw failure;
     });
@@ -116,12 +126,33 @@ async function verifyUnsent<Remote extends BatchDestination>(
     new ExpiredFundedQuoteError(failure.code),
   );
 }
+async function verifyEnded<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  requestId: string,
+  signal: AbortSignal,
+  failure: BatchClientError,
+  baseAtomic: string,
+): Promise<never> {
+  const settled = await openingProgress(
+    openingSink(context.options.onOpeningProgress, requestId),
+  )
+    .during(() => finishBatchClose(context, signal))
+    .catch(() => undefined);
+  if (settled?.chargedAtomic !== baseAtomic) throw failure;
+  return askAgain(
+    context,
+    requestId,
+    signal,
+    new DeclinedEndedChannel(context.terms.sellerNodeId),
+  );
+}
 export async function verifyDecline<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   request: SessionRequest,
   signal: AbortSignal,
   failure: unknown,
   shown: boolean,
+  baseAtomic: string,
 ): Promise<never> {
   if (failure instanceof BatchClientError && !failure.remote && !failure.sent)
     return verifyUnsent(context, request, signal, failure);
@@ -132,6 +163,15 @@ export async function verifyDecline<Remote extends BatchDestination>(
     failure instanceof BatchClientError && failure.remote && failure.sent;
   const busy = refused && remoteBusy(failure);
   const expired = refused && failure.code === PAID_EXECUTION_CODES.EXPIRED;
+  if (
+    refused &&
+    !shown &&
+    (failure.code === SESSION_CODES.LIMIT ||
+      failure.code === SESSION_CODES.CLOSED) &&
+    baseAtomic !== '0' &&
+    buyer.snapshot().cumulativeAtomic === baseAtomic
+  )
+    return verifyEnded(context, request.requestId, signal, failure, baseAtomic);
   const ownChannel = busy && failure.code === SESSION_CODES.BUSY;
   if (
     !refused ||
@@ -149,7 +189,7 @@ export async function verifyDecline<Remote extends BatchDestination>(
       result.snapshot.cumulativeAtomic !== buyer.snapshot().cumulativeAtomic
     )
       throw failure;
-    await buyer.releaseDeclined(channelId, request);
+    await buyer.releaseDeclined(channelId, request, !busy && !expired);
     if (
       ownChannel &&
       refusedAgain(buyer, result.snapshot.reservedAtomic !== '0')

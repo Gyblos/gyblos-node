@@ -10,6 +10,7 @@ import type { OverbilledKind } from '@gyblos/node/constants';
 import type { RpcFetch } from '@gyblos/node/request-timing';
 import {
   BATCH_CHANNEL_STATUS,
+  entryDeposit,
   inspectBatchPool,
   poolFundingPending,
 } from '@gyblos/payments-upto/batch-session';
@@ -81,7 +82,7 @@ export function undeliveredPort(
     'onUndelivered'
   >
 > {
-  return { onUndelivered: (nodeId: string) => markUndelivered(state, nodeId) };
+  return { onUndelivered: (nodeId) => markUndelivered(state, nodeId) };
 }
 function recordUndelivered(
   state: RetirementState,
@@ -226,7 +227,7 @@ const openChannel = ({
   nodeId: terms.sellerNodeId,
   expiresAt: terms.expiresAt,
   leftAtomic:
-    BigInt(terms.depositAtomic) -
+    BigInt(entryDeposit({ terms, stored })) -
     BigInt(stored?.snapshot.cumulativeAtomic ?? 0) -
     BigInt(stored?.snapshot.reservedAtomic ?? 0),
 });

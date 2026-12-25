@@ -132,10 +132,11 @@ binary, or when devnet is unreachable, the four cases skip with a reason.
 
 ## Single-slot migration
 
-`tests/lab/cli-e2e-pool-migration.test.ts` writes single-slot buyer journals
-with a develop-era buyer, then adopts them with the current one. Export a commit
-from before the per-seller pool that already has the CLI end-to-end harness
-(`git archive <commit> | tar -x -C <dir>`), run
+`tests/lab/cli-e2e-pool-migration.test.ts` and
+`tests/lab/cli-e2e-slow-chain-single-slot.test.ts` write single-slot buyer
+journals with a develop-era buyer, then adopt them with the current one. Export
+a commit from before the per-seller pool that already has the CLI end-to-end
+harness (`git archive <commit> | tar -x -C <dir>`), run
 `pnpm install --frozen-lockfile --offline` in `<dir>`, and set
 `CLI_E2E_LEGACY_ROOT=<dir>`. Without it the cases skip locally. The Linux lab
 job supplies the pinned single-slot revision
@@ -216,14 +217,14 @@ skips with a reason where the native binding or IPv6 loopback is unavailable.
 
 It asserts the isolated-fixture recovery items: the healthy baseline funds
 exactly one deposit for two client requests, charging each key only its own
-approved amount with no abandoned reservations; a channel settled between turns
-refuses both clients unsent with the evidenced blocker `PAYMENT_SESSION_CLOSED`,
-zero new deposits and zero new seller dispatches, across a buyer restart; an
-uncertain outcome keeps the spending block on both keys with the full
-reservation retained and no automatic paid replay, across a restart; and
-concurrent sends under one replacement authorization fund exactly one
-replacement channel on top of the original, serve one racer and refuse the other
-unsent.
+approved amount with no abandoned reservations; a channel that its owner closed
+between turns refuses both clients unsent with the evidenced blocker
+`PAYMENT_SESSION_CLOSED`, zero new deposits and zero new seller dispatches,
+across a buyer restart; an uncertain outcome keeps the spending block on both
+keys with the full reservation retained and no automatic paid replay, across a
+restart; and concurrent sends under one replacement authorization fund exactly
+one replacement channel on top of the original, serve one racer and refuse the
+other unsent.
 
 Skipped scenarios, which stay with the separately authorized manual run: the
 real Desktop and OpenCode binaries, any live network (devnet or mainnet), expiry
@@ -316,8 +317,17 @@ The CSV and SVG cases write a file of 40 KB, dense with numbers, in one tool
 call. In the second case of each file the answer reaches the output limit: a
 tool may stop there, but only what arrived is charged.
 
-The case of 80 quick steps has one file per agent, because the cases of a file
-run one after another and the four together set the time of the whole `lab` job.
+The long conversation case prints 28 KB in each of 16 steps, in total more than
+one question can hold. The tool must compact at least once and still end the
+task: every step is asked once, no answer is lost on the way, and no question is
+refused or left without an answer. The one exception is a question refused
+because its request is over the limit, which must be followed by a compaction.
+Claude Code, OpenCode and Pi compact after that refusal. Codex is never refused:
+it keeps part of each output and compacts at the size its settings give.
+
+The cases of 80 quick steps and of the long conversation have one file per
+agent, because the cases of a file run one after another and the four together
+set the time of the whole `lab` job.
 
 The tools are pinned in `lab/tools/coding-agents`, outside the workspace,
 because they take about 1 GB:

@@ -59,9 +59,10 @@ The refund can be larger when the payer raised the deposit after opening
 an interrupted request, the background job can start this process ten minutes
 after expiry if the request matches the journal and the seller has no live
 lease. The buyer pays network fees in SOL and the seller retains its grace
-period. For a retired generation, the full deposit counts against the continue
-limit and the signed watermark stays recorded until that proof; the proven
-settled charge then replaces the watermark in the catalog and the retired
+period. For a retired generation, the
+[committed amount](payment-sessions.md#multiple-sellers) counts against the
+continue limit and the signed watermark stays recorded until that proof; the
+proven settled charge then replaces the watermark in the catalog and the retired
 deposit stops counting. A seller close is reconciled without sending another
 buyer transaction. When that close is on chain but not final, recovery marks the
 channel as closing and waits for finality; the background job returns instead
@@ -192,9 +193,9 @@ When the price quote expires during that wait, the buyer asks the same seller
 for a new one, and an API key's reserved amount is freed first.
 
 No prompt is replayed and no replacement channel is opened. Automatic
-same-seller channel rotation, protection against an older home backup and
-automatic top-up are not part of recovery. Older binaries do not recognize the
-terminal marker and keep blocking.
+same-seller channel rotation, protection against an older home backup and a new
+top-up are not part of recovery. Older binaries do not recognize the terminal
+marker and keep blocking.
 
 ## Left-over lock files
 
