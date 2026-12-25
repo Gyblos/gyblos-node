@@ -63,7 +63,10 @@ balance.
   A request of a buyer set to use that one seller stays pinned.
 - A channel that is still opening counts as held even when the question that
   asked for it was cancelled. A later request the wallet cannot fund moves to
-  that seller and pays from that deposit.
+  that seller and pays from that deposit. An open channel whose first payment is
+  uncertain does not count: that seller takes no question until the payment is
+  settled, and it never blocks another one
+  ([ADR 0050](0050-payment-in-doubt-blocks-one-seller.md)).
 - The channel of a seller the buyer stopped using
   ([ADR 0062](0062-stop-an-overbilling-seller-for-an-hour.md)), or of one that
   did not deliver a paid answer, does not count as a usable open channel. When

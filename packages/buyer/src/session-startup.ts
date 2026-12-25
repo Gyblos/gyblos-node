@@ -204,11 +204,12 @@ export async function startSessionQuoteRuntime(
   requireBuyerIdentity(prepared.config, prepared.identity);
   const token = await endpointToken();
   const state: SessionState = { selections: new Map(), sending: new Map() };
-  state.opening = openingChannels;
   const answers = recentSellers(state);
   const manager = answers.recording(
     makeManager(context, withOpeningActivity(state, options), policy, state),
   );
+  const doubtful = doubtfulWithKeys(manager, state);
+  state.opening = () => openingChannels(doubtful);
   const keyGate = startKeyGate(context, state, manager);
   state.releaseOpening = manager.resolveOpening;
   state.releaseHeldOpening = manager.releaseHeldOpening;
