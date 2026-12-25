@@ -4,6 +4,7 @@ import { SESSION_STATES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { coherentBlocks } from './batch-block-state';
 import { batchOpeningAbsent } from './batch-opening-proof';
+import { confirmedDeposit } from './batch-session-deposit';
 import type { BatchRecord } from './batch-session-types';
 
 export function coherentRecord(record: BatchRecord) {
@@ -69,7 +70,7 @@ export function coherentRecord(record: BatchRecord) {
         BigInt(record.cumulativeAtomic) ||
       BigInt(record.settlement.refundedAtomic) +
         BigInt(record.settlement.chargedAtomic) <
-        BigInt(record.terms.depositAtomic))
+        BigInt(confirmedDeposit(record)))
   )
     sessionFail();
 }

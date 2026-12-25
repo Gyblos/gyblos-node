@@ -130,6 +130,7 @@ export async function batchNativeFinancial(
       const found = await channelState(id);
       return found && { status: found.status, slot: vm.slot() };
     },
+    chainDeposit: async (id) => (await channelState(id))?.depositAtomic,
     observeOpening: async (opening) => {
       const channel = await channelState(opening.voucher!.channelId);
       if (
