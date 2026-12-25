@@ -328,7 +328,7 @@ limit. Revocation stays available and does not clear an obligation. After a
 restart, a reservation whose question no pool row, journal or closed channel of
 its seller holds is released at zero: the buyer records a question before it
 sends it. The exception is a journal that already forgot old questions to stay
-small ([ADR 0066](adr/0066-keep-a-journal-small.md)). It cannot prove that the
+small ([ADR 0067](adr/0067-keep-a-journal-small.md)). It cannot prove that the
 question was free, so the reservation is counted at its maximum, as approved and
 not as settled, and requests to that seller continue. The buyer checks the
 matching channel for finalized settlement after an interrupted request, at

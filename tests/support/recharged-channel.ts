@@ -33,10 +33,15 @@ export async function rechargedRig(t: TestContext) {
   return opened;
 }
 
-export async function ask(rig: Rig, chargedAtomic: string, maxAtomic = '900') {
+export async function ask(
+  rig: Rig,
+  chargedAtomic: string,
+  maxAtomic = '900',
+  id = '1',
+) {
   const request = {
-    requestId: '1'.padStart(32, '0'),
-    requestDigest: '1'.padStart(64, '0'),
+    requestId: id.padStart(32, '0'),
+    requestDigest: id.padStart(64, '0'),
     maxAtomic,
   };
   await rig.buyer.begin(request);
@@ -44,6 +49,7 @@ export async function ask(rig: Rig, chargedAtomic: string, maxAtomic = '900') {
   const bill = await rig.seller().finish(request.requestId, chargedAtomic);
   const voucher = await rig.buyer.approve(bill, chargedAtomic);
   await rig.seller().accept(bill, voucher, rig.terms.buyerNodeId);
+  await rig.buyer.acknowledge(request.requestId);
 }
 
 export function recoveryOptions(rig: Rig, clock: { now: number }) {

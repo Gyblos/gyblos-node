@@ -20,10 +20,8 @@ export {
   unrecordedKeyCharge,
 } from './batch-request-review';
 export type { ForgottenQuestion } from './batch-session-questions';
-export {
-  batchSessionObserver,
-  historicalSettlementReader,
-} from './channel-reconcile-evidence-observer';
+export { batchSessionObserver } from './channel-reconcile-evidence-observer';
+export { historicalSettlementReader } from './channel-reconcile-settlement-readers';
 export { untilFinal } from './channel-reconcile-evidence-landed';
 export {
   openBatchSellerRegistry,

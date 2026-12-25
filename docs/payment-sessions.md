@@ -364,7 +364,7 @@ explicit owner command.
 A channel ends because its deposit is spent or its time ends. Its number of
 questions is not a limit in practice: it takes 65,536 (`maxChannelRequests`),
 and the journal of each side stays within its 512 KiB bound because it folds old
-questions ([ADR 0066](adr/0066-keep-a-journal-small.md)). It keeps the newest
+questions ([ADR 0067](adr/0067-keep-a-journal-small.md)). It keeps the newest
 questions whole, one row of 9 bytes with the charge of each older paid question,
 up to 4,096 rows, and the two newest closed channels when it needs room. From
 the channels before those it keeps only what they charged and which answers were

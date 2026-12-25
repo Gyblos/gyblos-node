@@ -134,13 +134,12 @@ void test(
     const deposit = BigInt(terms.depositAtomic);
     assert.deepEqual(seen, { status: CHANNEL_OPEN, deposit, slot: vm.slot() });
     local.incomplete(true);
-    await assert.rejects(observer.chainStatus(opened.channelId), {
-      code: SESSION_CODES.UNVERIFIED,
-    });
+    assert.deepEqual(await observer.chainStatus(opened.channelId), seen);
+    assert.equal(await observer.opening(JSON.parse(payload), signal), true);
     const mismatched = JSON.parse(payload);
     mismatched.voucher.signature = '0'.repeat(64);
     await assert.rejects(observer.opening(mismatched, signal), {
-      code: SESSION_CODES.UNVERIFIED,
+      code: SESSION_CODES.BINDING,
     });
     local.incomplete(false);
     const fresh = batchSessionObserver({ ...base, terms, paths: sellerPaths });
@@ -386,9 +385,7 @@ void test(
     });
     local.wrongFee(false);
     local.incomplete(true);
-    await assert.rejects(observer.settlement(opened.channelId), {
-      code: SESSION_CODES.UNVERIFIED,
-    });
+    assert.equal(await observer.settlement(opened.channelId), undefined);
     local.incomplete(false);
     await writeFile(sellerPaths.state, openJournal);
     const reused = await observer.reused(opened.channelId);
