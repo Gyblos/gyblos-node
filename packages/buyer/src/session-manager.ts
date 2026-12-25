@@ -121,10 +121,7 @@ export function trustedQuote(
   };
 }
 function activeMeter(state: SessionState): ChatTokenizer {
-  const current = () => {
-    if (!state.meter) return sessionFail();
-    return state.meter;
-  };
+  const current = () => state.meter ?? sessionFail();
   return {
     input: (text) => current().input(text),
     chat: (messages, tools, choice) => current().chat(messages, tools, choice),

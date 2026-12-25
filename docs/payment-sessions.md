@@ -326,23 +326,26 @@ pool.
   not lifetime spending: the [committed amount](#multiple-sellers) of every live
   channel across sellers plus the full deposit of the next one. A channel closed
   with its refund credited stops counting, so earlier charges never use up the
-  limit. Every replacement uses the full `deposit_usdc`; the limit must cover at
-  least one deposit. Chat and all delegated keys share the limit across
-  restarts. Continuation is automatic within that limit. When it happens, the
-  turn result carries non-blocking continuation metadata with the replacement
-  deposit and seller; the terminal chat prints it after the answer. If the
-  request that renewed the channel gets no answer, for example because its quote
-  expired while the replacement opened, the next paid answer on that channel
-  carries the metadata instead, even if another client that shares the channel
-  asked for it. Restarting the buyer drops it. A replacement that doesn't fit is
-  refused with `PAYMENT_SESSION_LIMIT` before any close, deposit or journal
-  change; the deposit is never reduced to fit. With `automatic = false`, a
-  continuation needs the same explicit authorization as `"ask"`. Before it
-  replaces a channel that is still open, the buyer
-  [recharges it](#recharging-an-open-channel) when it can. An owner-approved
-  switch to another seller is not a continuation: it skips the same-seller
-  checks and needs no replacement confirmation, but its deposit counts against
-  this limit.
+  limit. Every replacement of a channel that has not ended uses the full
+  `deposit_usdc`; the limit must cover at least one deposit. Chat and all
+  delegated keys share the limit across restarts. Continuation is automatic
+  within that limit. When it happens, the turn result carries non-blocking
+  continuation metadata with the replacement deposit and seller; the terminal
+  chat prints it after the answer. If the request that renewed the channel gets
+  no answer, for example because its quote expired while the replacement opened,
+  the next paid answer on that channel carries the metadata instead, even if
+  another client that shares the channel asked for it. Restarting the buyer
+  drops it. A replacement that doesn't fit is refused with
+  `PAYMENT_SESSION_LIMIT` before any close, deposit or journal change; the
+  deposit is never reduced to fit. A channel that already ended, because it
+  expired or reached its number of requests, is closed first even when the limit
+  does not allow another deposit, and the new channel can open with what the
+  wallet has, like a first one. With `automatic = false`, a continuation needs
+  the same explicit authorization as `"ask"`. Before it replaces a channel that
+  is still open, the buyer [recharges it](#recharging-an-open-channel) when it
+  can. An owner-approved switch to another seller is not a continuation: it
+  skips the same-seller checks and needs no replacement confirmation, but its
+  deposit counts against this limit.
 - `"ask"` stores no budget or channel identifier. A replacement stops before a
   deposit with `PAYMENT_SESSION_REPLACEMENT_REQUIRED`, a typed content-free
   refusal suitable for an owner confirmation. One explicit owner confirmation
@@ -500,9 +503,9 @@ the open channel instead of closing it and opening another one
   replacement deposit would not fit in `continue_budget_usdc`, even if a smaller
   recharge would.
 - A channel takes at most 5 USDC and 16 recharges in its life, and never holds
-  more than 1 USDC unspent. None is sent before the first accepted charge, close
-  to the expiry, while the channel closes, or while a payment to that seller is
-  in doubt.
+  more than 1 USDC unspent. None is signed before the first accepted charge,
+  close to the expiry, once the channel reached its number of requests, while
+  the channel closes, or while a payment to that seller is in doubt.
 - The signed recharge is written to the journal before it is sent. The channel
   spends only its earlier balance until the buyer's own finalized read of the
   public RPC shows the new total and the seller acknowledged it. Until then the
@@ -1498,7 +1501,7 @@ fee payer pays for it. The reasons are in
 | Buyer closes one channel (`gyblos buyer channels close`)       | The seller settles that channel only. If it does not answer, the buyer requests the close on chain for that channel, and a running buyer distributes it after the grace.        |
 | Terms expire                                                   | The online seller worker finalizes the latest accepted total. If both parties are offline, nothing is submitted until one returns.                                              |
 | A running buyer finds a channel expired                        | It checks for a seller close and credits a verified refund. After ten minutes past expiry, if still open, the buyer starts withdrawal and pays the fees.                        |
-| A question to a seller whose channel expired or is closing     | The buyer reads the settlement or asks the seller to close, waits until it is final, and answers the question on a new channel.                                                 |
+| A question to a seller whose channel ended or is closing       | The buyer reads the settlement or asks the seller to close, waits until it is final, and answers the question on a new channel.                                                 |
 | Deposit is fully approved                                      | The seller worker finalizes; the refund is zero, unless a top-up is in progress.                                                                                                |
 | One hour idle with no request ever reserved                    | The seller closes the unused channel and verifies the full refund.                                                                                                              |
 | Ten minutes idle after every request was released              | The seller closes the channel and verifies the full refund.                                                                                                                     |
