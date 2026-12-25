@@ -58,19 +58,20 @@ import {
 import { FreeBuyerError } from './free-chat';
 import {
   executeFreeSse,
+  shownResult,
   type ChatExecutors,
   type ChatStreamFormat,
   type FreeChatExecutor,
   type FreeChatStreamExecutor,
 } from './free-sse';
 import { httpDiagnostics, httpRequestLifecycle } from './http-diagnostics';
+import { maskedExecutors } from './masked-executors';
 import { listModels } from './model-list';
 import { namesNoModel, requestedTexts } from './model-routes';
 import { withPaidAnswers } from './paid-answer-limit';
 import { bearerAuthorizer } from './paid-token';
 import {
   localIdentity,
-  maskedExecutors,
   personalMask,
   type PersonalIdentity,
   type PersonalMask,
@@ -234,7 +235,7 @@ async function serveChat(
     );
     diagnostic.responding();
     if (!controller.signal.aborted) {
-      replyJson(response, api.completion(model, result));
+      replyJson(response, api.completion(model, shownResult(result, routed)));
       diagnostic.success();
     }
   } catch (error) {

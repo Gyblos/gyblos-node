@@ -46,7 +46,7 @@ void test('the OpenRouter compatibility contract is exactly the owned accept-and
       'min_p',
       'top_a',
       'repetition_penalty',
-      'reasoning',
+
       'verbosity',
       'prediction',
     ].sort(),

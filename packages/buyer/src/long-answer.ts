@@ -3,7 +3,7 @@ import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import type { SellerCandidate } from '@gyblos/core/seller-selection';
 import type { QuestionBound } from '@gyblos/node/buyer-routing';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
-import { CONTROL_CODES, REASONING_LEVELS } from '@gyblos/protocol/constants';
+import { CONTROL_CODES } from '@gyblos/protocol/constants';
 
 import { SellerRefusal } from './control';
 import { LONG_ANSWER } from './long-answer-constants';
@@ -46,12 +46,12 @@ function sharedKeyFunds(question: QuestionBound, standard: AnswerTerms) {
 
 export async function answerTerms(
   { question, request }: Pick<BuyerSelectionConfig, 'question' | 'request'>,
-  candidate: Pick<SellerCandidate, 'free' | 'listing' | 'nodeId' | 'reasoning'>,
+  candidate: Pick<SellerCandidate, 'free' | 'listing' | 'nodeId'>,
 ): Promise<{ standard: AnswerTerms; long?: AnswerTerms }> {
   if (candidate.free)
     return { standard: { maxTokens: request.maxTokens, maxAtomic: '0' } };
   const ceiling = request.maxAtomic;
-  if (!question || candidate.reasoning !== REASONING_LEVELS.OFF)
+  if (!question)
     return { standard: { maxTokens: request.maxTokens, maxAtomic: ceiling } };
   const inputTokens = await question.inputTokens().catch(() => undefined);
   const { inputAtomicPerMtok, outputAtomicPerMtok } = candidate.listing.pricing;
