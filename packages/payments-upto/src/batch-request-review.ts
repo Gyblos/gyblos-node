@@ -25,7 +25,7 @@ import {
 } from './batch-session-questions';
 import { readBatchRecord } from './batch-session-state';
 import type { BatchPaths, BatchRecord } from './batch-session-types';
-import { historicalSettlementReader } from './channel-reconcile-evidence-observer';
+import { historicalSettlementReader } from './channel-reconcile-settlement-readers';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 let historicalSettlement:

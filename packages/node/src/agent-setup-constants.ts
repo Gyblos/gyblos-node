@@ -1,4 +1,6 @@
 // Names, limits and shapes shared by the agent configuration generators and the host commands.
+import { REASONING_LEVELS } from '@gyblos/protocol/constants';
+
 export const AGENT_TOOLS = {
   OPENCODE: 'opencode',
   PI: 'pi',
@@ -6,6 +8,11 @@ export const AGENT_TOOLS = {
   CLAUDE_CODE: 'claude',
 } as const;
 export type AgentTool = (typeof AGENT_TOOLS)[keyof typeof AGENT_TOOLS];
+
+const { LOW, MEDIUM, HIGH } = REASONING_LEVELS;
+export const OPENCODE_VARIANTS = Object.fromEntries(
+  [LOW, MEDIUM, HIGH].map((level) => [level, { reasoningEffort: level }]),
+);
 
 export const AGENT_SETUP = {
   provider: 'gyblos',

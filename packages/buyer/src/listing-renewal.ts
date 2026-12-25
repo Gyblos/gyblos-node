@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
 
 import { busyWait, type WaitNotices } from './busy-wait';
@@ -7,6 +8,7 @@ import { BUYER_DISCOVERY, FREE_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat-error';
 import { FreeSelectionFailure } from './free-execution';
 import { UnpricedSellerError } from './listing-record';
+import type { MissedSeller } from './long-refusals';
 
 const refused = (error: unknown) =>
   error instanceof FreeSelectionFailure ||
@@ -101,6 +103,30 @@ export function listingRenewal(
   };
 }
 export type ListingRenewal = ReturnType<typeof listingRenewal>;
+
+export function busyRefusals({
+  turn,
+  wait,
+}: Pick<ListingRenewal, 'turn' | 'wait'>) {
+  let missed: MissedSeller | undefined;
+  return {
+    sawBusy: wait.saw,
+    missedFree: () => missed,
+    async busyTurn(error: unknown, signal: AbortSignal, waiting: boolean) {
+      const failure = error instanceof FreeSelectionFailure ? error : undefined;
+      const limited =
+        failure?.decision.code === SELLER_SELECTION_CODES.RATE_LIMITED;
+      if (
+        (waiting || limited || wait.busyNow().size > 0) &&
+        (await turn(error, signal))
+      )
+        return true;
+      const away = failure?.retryAt !== undefined || wait.awayNow();
+      missed = { error, away };
+      return false;
+    },
+  };
+}
 
 export function relisting<Route, Winner>(
   renewal: ListingRenewal | undefined,

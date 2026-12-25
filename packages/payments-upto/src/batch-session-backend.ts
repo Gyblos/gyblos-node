@@ -41,9 +41,9 @@ import { createBuyerObservationRpc } from './buyer-observation-transport';
 import { resolveAbsentBatchOpening } from './channel-reconcile-evidence-absence';
 import {
   batchSessionObserver,
-  renewalSettlementReader,
   type BatchObserverOptions,
 } from './channel-reconcile-evidence-observer';
+import { renewalSettlementReader } from './channel-reconcile-settlement-readers';
 import { BATCH_OPENING_FAILURE, BATCH_OPENING_LIMITS } from './constants';
 import { assertFeeWire, limitedFeePayer } from './fee-payer';
 import {

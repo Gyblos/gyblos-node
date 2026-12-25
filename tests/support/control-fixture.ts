@@ -15,15 +15,17 @@ import type {
   OfferQuery,
   PublicCatalogV2,
 } from '@gyblos/protocol/control-types';
+import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { catalogDigestV2, signPublicV2 } from '@gyblos/protocol/public-v2';
 import type { Signer } from '@gyblos/protocol/signing';
 
 import { PUBLIC_TEST_NOW, publicFixture } from './public-records';
 
 export interface ListedModel {
-  contextTokens: number;
-  inputAtomicPerMtok: string;
-  outputAtomicPerMtok: string;
+  modelId?: string;
+  contextTokens?: number;
+  inputAtomicPerMtok?: string;
+  outputAtomicPerMtok?: string;
 }
 
 export async function controlFixture(free = false, listed?: ListedModel) {
@@ -39,7 +41,8 @@ export async function controlFixture(free = false, listed?: ListedModel) {
     owner: owner.address,
     models: source.catalog.models.map((model) => ({
       ...model,
-      ...(listed && { contextTokens: listed.contextTokens }),
+      ...(listed?.modelId && { modelId: listed.modelId }),
+      ...(listed?.contextTokens && { contextTokens: listed.contextTokens }),
       pricing: {
         network: model.pricing.network,
         asset: model.pricing.asset,
@@ -109,7 +112,9 @@ export async function controlFixture(free = false, listed?: ListedModel) {
           modelIdentity: MODEL_IDENTITIES.DIGEST,
         },
         reasoning: [REASONING_LEVELS.OFF],
-        meteringMode: CONTROL_METERING_MODES.RECOUNTED,
+        meteringMode: usesPinnedTokenizer(selection.modelId)
+          ? CONTROL_METERING_MODES.RECOUNTED
+          : CONTROL_METERING_MODES.DECLARED,
       },
     ],
     now: () => now,

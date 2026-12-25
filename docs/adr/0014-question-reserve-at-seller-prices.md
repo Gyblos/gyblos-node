@@ -2,6 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-16
+- Amended by: [ADR 0059](0059-reasoning-levels-from-agents.md), for requests
+  with reasoning
 - Owners: Gyblos maintainers
 
 ## Context
@@ -16,11 +18,11 @@ A paid question reserves the most it can cost: its input (counted, or an upper
 bound where the tokenizer is not pinned) plus the output the paid path serves
 (at most 4096 tokens when this was decided, 32,768 since
 [ADR 0057](0057-long-paid-answers.md)), at the seller's listing prices, never
-above the configured maximum. A request with reasoning, or an input that cannot
-be counted in time, keeps the configured maximum. When a candidate needs the
-count, it is awaited before the quote race starts, within a fixed bound. The
-picker and the desktop judge a channel by the smallest such question, at the
-chosen listing's prices or at the saved ceilings when no listing is known.
+above the configured maximum. An input that cannot be counted in time keeps the
+configured maximum. When a candidate needs the count, it is awaited before the
+quote race starts, within a fixed bound. The picker and the desktop judge a
+channel by the smallest such question, at the chosen listing's prices or at the
+saved ceilings when no listing is known.
 
 ## Consequences
 

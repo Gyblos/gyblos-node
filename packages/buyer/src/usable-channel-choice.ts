@@ -3,21 +3,37 @@ import {
   parseBuyerRoutingPolicy,
   type BuyerRoutingPolicy,
 } from '@gyblos/core/buyer-routing';
-import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
+import { UnsentOpeningError } from '@gyblos/node/batch-buyer';
+import {
+  InsufficientWalletBalanceError,
+  UnsentBalanceFreeingError,
+} from '@gyblos/node/buyer-paid-error';
 import {
   fallbackReference,
   type BuyerQuoteWinner,
 } from '@gyblos/node/buyer-quote-execution';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
-import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
+import {
+  UnsentChannelRequestError,
+  UnsentSellerChoiceError,
+} from '@gyblos/node/buyer-session';
+import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 import {
   SESSION_CODES,
   UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
 
-import { unpinned } from './pinned-policy';
+import { pinnedFallback, unpinned } from './pinned-policy';
 
 export class FundedChannelShortfallError extends InsufficientWalletBalanceError {}
+export class FreeSellerAwayError extends Error {
+  constructor(
+    readonly refusal: unknown,
+    readonly until?: number,
+  ) {
+    super('Refused while a free seller is away', { cause: refusal });
+  }
+}
 
 export function sellerRefusal(error: unknown, nodeId: string) {
   return (
@@ -29,6 +45,30 @@ export function sellerRefusal(error: unknown, nodeId: string) {
       error.nodeId === nodeId)
   );
 }
+const channelUnread = (error: unknown, nodeId: string) =>
+  ((error instanceof UnsentChannelRequestError &&
+    !(error.cause instanceof UnsentOpeningError)) ||
+    (error instanceof UnsentSellerChoiceError &&
+      error.code === SESSION_CODES.STATUS_UNKNOWN)) &&
+  error.nodeId === nodeId;
+const balanceFreeing = (error: unknown, nodeId: string) =>
+  error instanceof UnsentBalanceFreeingError && error.nodeId === nodeId;
+export const refusalOf = (error: unknown, nodeId: string) => {
+  const freeing = balanceFreeing(error, nodeId);
+  const open = sellerRefusal(error, nodeId);
+  return {
+    open,
+    short: open && error instanceof InsufficientWalletBalanceError,
+    unread: freeing || channelUnread(error, nodeId),
+    freeing,
+  };
+};
+export const FREE_ONLY: ReturnType<typeof refusalOf> = {
+  open: false,
+  short: false,
+  unread: true,
+  freeing: false,
+};
 export function picker<T>(
   select: BuyerRoutePorts<T>['select'],
   excluded: ReadonlySet<string>,
@@ -49,13 +89,19 @@ export function paysFromOpenChannel(
 ) {
   return requoted || (unlisted(winner) && !model?.replacementConfirmed);
 }
+export type BusyTurn = (
+  error: unknown,
+  signal: AbortSignal,
+  waiting: boolean,
+) => Promise<boolean>;
 interface FallbackConfig {
   session?: object;
   routing?: BuyerRoutingPolicy;
   pinnedNodeId?: string;
+  busyTurn?: BusyTurn;
 }
 type Route = Parameters<BuyerRoutePorts<unknown>['select']>[2];
-export function fallbackCeilings(
+function fallbackCeilings(
   config: FallbackConfig,
   winner: BuyerQuoteWinner,
   { priceCeilings }: Route,
@@ -95,7 +141,7 @@ export async function withoutDeposit<T>(
     return found;
   return (await others(within)) ?? (pinned ? undefined : others(route));
 }
-export async function withUsableChannel<T>(
+async function withUsableChannel<T>(
   select: BuyerRoutePorts<T>['select'],
   usable: () => Promise<string[]>,
   ...[excluded, signal, policy]: Parameters<BuyerRoutePorts<T>['select']>
@@ -108,7 +154,33 @@ export async function withUsableChannel<T>(
   }
   return undefined;
 }
-export async function preferred<T>(
+async function freeInstead<T>(
+  select: BuyerRoutePorts<T>['select'],
+  config: FallbackConfig,
+  winner: BuyerQuoteWinner,
+  ...[excluded, signal, policy]: Parameters<BuyerRoutePorts<T>['select']>
+) {
+  if (winner.quote.offer.reasoning === REASONING_LEVELS.OFF) return undefined;
+  const { pinnedNodeId, ...route } = unpinned(config, winner.nodeId, policy);
+  if (pinnedNodeId === winner.nodeId) return undefined;
+  const free = {
+    ...route,
+    awaitClosed: true as const,
+    pinnedNodeId:
+      pinnedNodeId && excluded.has(pinnedNodeId) ? undefined : pinnedNodeId,
+    priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
+  };
+  let waiting: boolean | undefined = false;
+  for (;;)
+    try {
+      return await select(excluded, signal, free);
+    } catch (error) {
+      signal.throwIfAborted();
+      waiting = await config.busyTurn?.(error, signal, waiting);
+      if (!waiting) return undefined;
+    }
+}
+async function preferred<T>(
   select: BuyerRoutePorts<T>['select'],
   usable: () => Promise<string[]>,
   ...[excluded, signal, policy]: Parameters<BuyerRoutePorts<T>['select']>
@@ -130,4 +202,37 @@ export async function preferred<T>(
       ? { ...policy, pinnedNodeId: undefined }
       : policy,
   );
+}
+export async function alternative<T>(
+  select: BuyerRoutePorts<T>['select'],
+  usable: () => Promise<string[]>,
+  config: FallbackConfig,
+  choice: {
+    policy: Parameters<BuyerRoutePorts<T>['select']>[2];
+    avoid: ReadonlySet<string>;
+    winner: Parameters<BuyerRoutePorts<T>['paid']>[0];
+    signal: AbortSignal;
+    depositFirst: boolean;
+    busyHolder: () => Promise<boolean>;
+  } & ReturnType<typeof refusalOf>,
+) {
+  const { policy, winner, open, freeing } = choice;
+  if (
+    policy.pinnedNodeId === winner.nodeId &&
+    (freeing || !pinnedFallback(config)) &&
+    !(open && policy.waitingFor === winner.nodeId)
+  )
+    return undefined;
+  const priceCeilings = fallbackCeilings(config, winner, policy);
+  if (!priceCeilings) return undefined;
+  const { avoid, signal } = choice;
+  const route = { ...policy, priceCeilings };
+  const { busyTurn, ...once } = config;
+  const free = (asked: FallbackConfig) =>
+    freeInstead(select, asked, winner, avoid, signal, route);
+  if (choice.unread) return free(freeing ? once : config);
+  if (!open) return preferred(select, usable, avoid, signal, route);
+  const held = await withUsableChannel(select, usable, avoid, signal, route);
+  if (held || choice.depositFirst) return held;
+  return free((await choice.busyHolder()) ? once : config);
 }

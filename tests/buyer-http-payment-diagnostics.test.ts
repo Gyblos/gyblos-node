@@ -6,6 +6,7 @@ import test from 'node:test';
 
 import { ERROR_DIAGNOSTICS, PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import { httpDiagnostics } from '@gyblos/buyer/http-diagnostics';
+import { FreeSellerAwayError } from '@gyblos/buyer/usable-channel-choice';
 import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
 import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
@@ -22,6 +23,7 @@ import { PaymentError } from '@gyblos/protocol/payment';
 import {
   PaymentSessionError,
   SESSION_CODES,
+  UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
@@ -102,4 +104,12 @@ void test('buyer HTTP failures keep routing and unsent channel codes', () => {
 void test('buyer HTTP failures keep API key codes', () => {
   for (const code of Object.values(BUYER_KEY_CODES))
     assert.equal(failed(new BuyerApiKeyError(code)).code, code);
+});
+
+void test('a refusal kept while a free seller is away is recorded with its own cause', () => {
+  const refusal = new UnsentChannelLimitError('A');
+  assert.equal(
+    failed(new FreeSellerAwayError(refusal)).code,
+    failed(refusal).code,
+  );
 });

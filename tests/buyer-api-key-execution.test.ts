@@ -11,6 +11,7 @@ import {
 import { createControlQuote } from '@gyblos/core/control-quotes';
 import { UnopenedQuoteError } from '@gyblos/node/batch-buyer';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
+import { UnsentBalanceFreeingError } from '@gyblos/node/buyer-paid-error';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
@@ -316,6 +317,28 @@ void test('a question whose quote ends before its channel opens releases its res
       );
       assert.equal((await f.keys.snapshot()).keys[0]?.reservedAtomic, '0');
     }
+  } finally {
+    op.abandon();
+    await f.keys.close();
+  }
+});
+void test('a deposit still being freed for a seller releases its reservation, so that a free seller can take the question', async () => {
+  const f = await fixture();
+  const signed = await paidQuote();
+  const op = f.keys.operation(f.key.id);
+  try {
+    for (const nodeId of ['other', signed.offer.nodeId]) {
+      if (!op.reserved()) await reserveApiKey(op, signed);
+      const freeing = new UnsentBalanceFreeingError(nodeId);
+      await assert.rejects(
+        executeApiKeySession(op, signed.offer.nodeId, async () => {
+          throw freeing;
+        }),
+        (error: unknown) => error === freeing,
+      );
+      assert.equal(op.reserved(), nodeId === 'other');
+    }
+    assert.equal((await f.keys.snapshot()).keys[0]?.reservedAtomic, '0');
   } finally {
     op.abandon();
     await f.keys.close();
