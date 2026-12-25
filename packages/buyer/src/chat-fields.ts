@@ -20,19 +20,23 @@ export const FIELD_USES = {
 export interface FieldRule {
   readonly use: (typeof FIELD_USES)[keyof typeof FIELD_USES];
   readonly accepts?: readonly unknown[];
-  readonly neutral?: number;
+  readonly neutral?: number | boolean;
   readonly closed?: true;
 }
 type FieldRow = Partial<Readonly<Record<ChatFormat, FieldRule>>>;
 
 const honored: FieldRule = { use: FIELD_USES.HONORED };
 const closed: FieldRule = { ...honored, closed: true };
-const flag: FieldRule = { ...honored, accepts: [true, false] };
 const noEffect: FieldRule = { use: FIELD_USES.NO_EFFECT };
 const notApplied: FieldRule = { use: FIELD_USES.NOT_APPLIED };
 const preferred: FieldRule = { use: FIELD_USES.PREFERRED };
 const penalty: FieldRule = { ...preferred, neutral: 0 };
 const required: FieldRule = { use: FIELD_USES.REQUIRED, neutral: 1 };
+const oneCall = (neutral: boolean): FieldRule => ({
+  use: FIELD_USES.REQUIRED,
+  neutral,
+  accepts: [true, false],
+});
 const refused = (...accepts: unknown[]): FieldRule => ({
   use: FIELD_USES.REFUSED,
   accepts,
@@ -59,8 +63,8 @@ export const REQUEST_FIELDS: Readonly<Record<string, FieldRow>> = {
   stop_sequences: { messages: honored },
   tools: every(honored),
   tool_choice: every(honored),
-  parallel_tool_calls: openAi(flag),
-  'tool_choice.disable_parallel_tool_use': { messages: flag },
+  parallel_tool_calls: openAi(oneCall(true)),
+  'tool_choice.disable_parallel_tool_use': { messages: oneCall(false) },
   reasoning_effort: { chat: honored },
   reasoning: { chat: honored, responses: closed },
   'reasoning.effort': {

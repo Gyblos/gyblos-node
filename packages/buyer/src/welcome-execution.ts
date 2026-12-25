@@ -31,7 +31,7 @@ import { estimatedInputTokens, fittedAnswer } from './input-size';
 import { NO_REASONING } from './level-selection';
 import { questionSent, routedRequest } from './model-routes';
 import { questionNeeds, servedOptions } from './option-needs';
-import { canDropOptions, freeOptionsRefused } from './option-refusals';
+import { freeOptionsRefused } from './option-refusals';
 import type { SessionRequest } from './profile-login';
 import type { BuyerProfile } from './profile-session';
 import { afterTaken } from './quote-selection';
@@ -95,6 +95,7 @@ interface Spend {
   balance: ReturnType<typeof welcomeAccess>['balance'];
   select: (maximum: number) => Promise<FreeWinner>;
   execute: FreeBuyerDependencies['execute'];
+  optionsRefused?: FreeBuyerDependencies['optionsRefused'];
   beforeExecute: () => void;
   turn: (taken: TakenPlace, signal: AbortSignal) => Promise<boolean>;
   permission?: BuyerApiKeyOperation;
@@ -183,8 +184,9 @@ async function spendOnce(
       .catch((error: unknown) => {
         if (delivered || signal.aborted) throw error;
         if (placeTaken(error)) throw new TakenPlace(nodeId, error);
-        if (freeOptionsRefused(error, body.input) && canDropOptions(input))
-          return undefined;
+        const refused = freeOptionsRefused(error, input, body.input);
+        if (refused) options.optionsRefused?.(winner, refused.names);
+        if (refused?.droppable) return undefined;
         throw error;
       });
     return result && { ...result, execution: OFFER_PRICING_KINDS.FREE };
@@ -280,6 +282,7 @@ export function welcomeRoute(
         return chosen ? { ...winner, seller: chosen.seller } : winner;
       },
       execute: context.dependencies.execute,
+      optionsRefused: context.dependencies.optionsRefused,
       beforeExecute() {
         if (!sessionAccess.valid()) return stop();
         manager.checkBeforeExternalExecution(nodeId);

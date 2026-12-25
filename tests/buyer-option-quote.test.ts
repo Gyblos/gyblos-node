@@ -182,6 +182,26 @@ void test('without a seller that applies a needed option the reason says so', as
   assert.equal(winnerOf(await ask([])), plain.nodeId);
 });
 
+void test('without a seller that offers one tool call at a time the reason names it', async (t) => {
+  const { PARALLEL_TOOL_CALLS } = REQUEST_OPTIONS;
+  const old = await seller(t, undefined);
+  const both = [TEMPERATURE, PARALLEL_TOOL_CALLS];
+  const reason = async (pinned?: string) => {
+    const decision = await buyer([old], pinned).ask(both, [
+      PARALLEL_TOOL_CALLS,
+    ]);
+    return 'detail' in decision ? decision.detail : undefined;
+  };
+  assert.equal(
+    await reason(),
+    'no seller offers one tool call at a time for this model right now',
+  );
+  assert.equal(
+    await reason(old.nodeId),
+    'this seller does not offer one tool call at a time for this model',
+  );
+});
+
 void test('a chosen seller that does not apply a needed option is named as the reason', async (t) => {
   const plain = await seller(t, undefined);
   const able = await seller(t, [TEMPERATURE]);

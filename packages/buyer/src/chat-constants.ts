@@ -176,6 +176,10 @@ export const FREE_CHAT_DETAILS = {
     'no seller applies temperature or top_p for this model right now',
   samplingRefused:
     'this seller does not apply temperature or top_p for this model',
+  noOneCallSeller:
+    'no seller offers one tool call at a time for this model right now',
+  oneCallRefused:
+    'this seller does not offer one tool call at a time for this model',
   wholeOption: (name: string) => `${name} must be a whole number`,
   model: (modelId: string) => `model must be ${modelId}`,
   unknownModel: (names: readonly string[]) =>

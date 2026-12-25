@@ -11,7 +11,10 @@ import {
   markRequestLastByte,
   markRequestWinner,
 } from '@gyblos/node/request-timing';
-import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
+import {
+  FREE_EXECUTION_CODES,
+  type RequestOption,
+} from '@gyblos/protocol/constants';
 import type {
   ModelSelection,
   SignedOfferV2,
@@ -48,7 +51,7 @@ import {
   servedOptions,
   type QuestionNeeds,
 } from './option-needs';
-import { canDropOptions, freeOptionsRefused } from './option-refusals';
+import { freeOptionsRefused } from './option-refusals';
 import type { SelectionDecision } from './selection';
 import type { StaticControlSeller } from './selection-config';
 
@@ -122,6 +125,7 @@ export interface FreeBuyerDependencies {
   // The context every eligible seller of a routed model accepts, from verified catalogs; undefined when
   // none is known. Never quotes or sends a prompt.
   contextTokens?: RouteContext;
+  optionsRefused?(winner: FreeWinner, names: readonly RequestOption[]): void;
   execute(
     winner: FreeWinner,
     request: FreeExecutionRequest,
@@ -199,7 +203,7 @@ export async function executeBuyerFree(
           lost.lose(result, winner.nodeId, renewal?.wait);
         } else if (result instanceof turns.Resent) {
           resent = result.error;
-          lost.resent(result.askAgain);
+          lost.resent(winner.nodeId, result.askAgain);
         } else if (result) return result;
       } finally {
         dependencies.done?.(winner);
@@ -297,7 +301,7 @@ export async function executeSelectedBuyerFree(
     return undefined;
   }
   if (result instanceof turns.Resent) {
-    onResend?.(result.error, result.askAgain);
+    onResend?.(result.error, result.askAgain ? winner.nodeId : undefined);
     return undefined;
   }
   return result;
@@ -372,12 +376,10 @@ async function attemptSelectedFree(
     if (!error.sent && !delivered) return turns.unsentOutcome(error);
     if (dependencies.resendAfterSend && !delivered && turns.placeTaken(error))
       return new turns.TakenPlace(winner.nodeId, error);
-    const refused = freeOptionsRefused(error, request.input);
+    const refused = freeOptionsRefused(error, input, request.input);
+    if (refused) dependencies.optionsRefused?.(winner, refused.names);
     if (resend && !visible && (refused || resendable(error)))
-      return new turns.Resent(
-        error,
-        refused && canDropOptions(input) ? winner.nodeId : undefined,
-      );
+      return new turns.Resent(error, refused?.droppable);
     throw error;
   }
 }

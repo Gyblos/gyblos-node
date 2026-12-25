@@ -183,6 +183,9 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
 
 - Read your provider's documentation first. Some models reject an option, and others accept it and ignore it.
   `anthropic` accepts only `temperature` and `top_p` here, and recent Claude models reject most values of both.
+- A program can also ask for one tool call at a time. Every offer does it: your seller stops the engine when a
+  second call starts, and charges for the first. If your provider accepts `parallel_tool_calls: false`, add
+  `parallel_tool_calls` to the list so that it doesn't bill you for calls that are cut.
 - If the engine rejects a request because of an option, the buyer isn't charged and your offer stays up.
 - Buyers can't check that you applied an option, so list only what you know works.
 - Remove `options` before you go back to 0.1.0-beta.19 or earlier: those releases refuse the file.

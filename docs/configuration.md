@@ -268,17 +268,24 @@ An offer needs exactly one of `price` and `free` (`PRICING_MISSING`,
 seller tells a buyer that asks for one of them that the offer serves it, and
 sends the value to the engine.
 
-| `engine.kind` | Names it accepts                                                        | When `options` is omitted |
-| ------------- | ----------------------------------------------------------------------- | ------------------------- |
-| `ollama`      | `temperature`, `top_p`, `presence_penalty`, `frequency_penalty`, `seed` | All of them               |
-| `openai`      | `temperature`, `top_p`, `presence_penalty`, `frequency_penalty`, `seed` | None                      |
-| `anthropic`   | `temperature`, `top_p`                                                  | None                      |
+| `engine.kind` | Names it accepts                                                                               | When `options` is omitted |
+| ------------- | ---------------------------------------------------------------------------------------------- | ------------------------- |
+| `ollama`      | `temperature`, `top_p`, `presence_penalty`, `frequency_penalty`, `seed`                        | All of them               |
+| `openai`      | `temperature`, `top_p`, `presence_penalty`, `frequency_penalty`, `seed`, `parallel_tool_calls` | None                      |
+| `anthropic`   | `temperature`, `top_p`, `parallel_tool_calls`                                                  | None                      |
 
 - List only what your provider applies for that model. A provider can reject an
   option, or accept it and ignore it, and this can change from one model to the
   next. Read its documentation; the validator cannot check it.
-- An empty list turns every option off. A repeated name is `DUPLICATE_VALUE`,
-  and a name that the engine does not accept is `INVALID_VALUE`.
+- Every offer keeps an answer to one tool call when a buyer asks for that,
+  whatever this list says: the seller stops the engine when a second call
+  starts, and charges for the first. `parallel_tool_calls` in the list also
+  sends the request to the engine (`disable_parallel_tool_use` for Anthropic),
+  so your provider does not bill you for calls that are cut. List it only if the
+  provider accepts it with tools: some reject the request.
+- An empty list turns every other option off. A repeated name is
+  `DUPLICATE_VALUE`, and a name that the engine does not accept is
+  `INVALID_VALUE`.
 - When the engine rejects a request that carries options, the buyer is not
   charged and the offer stays up.
 - The native Ollama engine answers with temperature 0 and a fixed seed. A

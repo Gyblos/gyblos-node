@@ -2,15 +2,18 @@ import type { SellerRequest } from '@gyblos/core/seller-selection';
 import {
   REQUEST_OPTION_VALUES,
   REQUEST_OPTIONS,
+  type NumericRequestOption,
   type RequestOption,
 } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { inferenceNeedsTools } from '@gyblos/protocol/inference';
 import {
+  NUMERIC_OPTIONS,
   requestedOptions,
   type RequestOptions,
 } from '@gyblos/protocol/request-options';
+import { TOOL_CHOICES } from '@gyblos/protocol/tools';
 
 import { FREE_CHAT_DETAILS } from './chat-constants';
 import { FIELD_USES, REQUEST_FIELDS, type ChatFormat } from './chat-fields';
@@ -20,7 +23,8 @@ export type OptionInput = FreeExecutionBuildInput & {
   preferred?: readonly RequestOption[];
 };
 
-function optionNumber(name: RequestOption, value: unknown) {
+type Row = Readonly<Record<string, unknown>>;
+function optionNumber(name: NumericRequestOption, value: unknown) {
   const { minimum, maximum, scale } = REQUEST_OPTION_VALUES[name];
   const amount = typeof value === 'number' ? value * scale : Number.NaN;
   if (scale === 1 && !Number.isSafeInteger(amount))
@@ -33,13 +37,28 @@ function optionNumber(name: RequestOption, value: unknown) {
   return Math.round(amount);
 }
 
+const oneCall = (
+  { parallel_tool_calls: parallel, tool_choice: choice }: Row,
+  { tools, toolChoice }: Pick<OptionInput, 'tools' | 'toolChoice'>,
+) =>
+  tools !== undefined &&
+  toolChoice !== TOOL_CHOICES.NONE &&
+  (parallel === false ||
+    (typeof choice === 'object' &&
+      choice !== null &&
+      'disable_parallel_tool_use' in choice &&
+      choice.disable_parallel_tool_use === true));
+
 export function optionInput(
-  row: Readonly<Record<string, unknown>>,
+  row: Row,
   format: ChatFormat,
+  asked: Pick<OptionInput, 'tools' | 'toolChoice'>,
 ): Pick<OptionInput, 'options' | 'preferred'> {
-  const options: RequestOptions = {};
+  const options: RequestOptions = oneCall(row, asked)
+    ? { [REQUEST_OPTIONS.PARALLEL_TOOL_CALLS]: false }
+    : {};
   const preferred: RequestOption[] = [];
-  for (const name of Object.values(REQUEST_OPTIONS)) {
+  for (const name of NUMERIC_OPTIONS) {
     const rule = REQUEST_FIELDS[name]?.[format];
     const value = row[name];
     if (!rule || value === undefined || value === null) continue;

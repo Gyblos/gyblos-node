@@ -17,7 +17,7 @@ export type RequestOptions = NumericOptions & {
   [REQUEST_OPTIONS.PARALLEL_TOOL_CALLS]?: false;
 };
 
-const NUMERIC = Object.values(REQUEST_OPTIONS).filter(
+export const NUMERIC_OPTIONS = Object.values(REQUEST_OPTIONS).filter(
   (name): name is NumericRequestOption =>
     Object.hasOwn(REQUEST_OPTION_VALUES, name),
 );
@@ -55,7 +55,7 @@ export function parseRequestOptions(value: unknown): RequestOptions {
   if (names.includes(single) && row[single] !== false) return controlFail();
   return {
     ...Object.fromEntries(
-      NUMERIC.filter((name) => names.includes(name)).map((name) => {
+      NUMERIC_OPTIONS.filter((name) => names.includes(name)).map((name) => {
         const { minimum, maximum } = REQUEST_OPTION_VALUES[name];
         return [name, controlInteger(row[name], minimum, maximum)];
       }),
@@ -68,7 +68,7 @@ export const optionValues = (
   options: RequestOptions | undefined,
 ): NumericOptions =>
   Object.fromEntries(
-    NUMERIC.flatMap((name) => {
+    NUMERIC_OPTIONS.flatMap((name) => {
       const value = options?.[name];
       return value === undefined
         ? []

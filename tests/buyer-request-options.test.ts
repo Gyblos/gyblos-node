@@ -10,6 +10,7 @@ import { REQUEST_OPTIONS } from '@gyblos/protocol/constants';
 const { CHAT, MESSAGES, RESPONSES } = CHAT_FORMATS;
 const { TEMPERATURE, TOP_P, PRESENCE_PENALTY, FREQUENCY_PENALTY, SEED } =
   REQUEST_OPTIONS;
+const ONE_CALL = REQUEST_OPTIONS.PARALLEL_TOOL_CALLS;
 const SELECTION = { modelId: 'synthetic', variant: null, quantization: null };
 const ASK = [{ role: 'user', content: 'hi' }];
 const REQUESTS = {
@@ -122,6 +123,44 @@ void test('a seller receives only the options its signed offer lists, and never 
 void test('an option the program needs stays in the request even when the offer leaves it out', () => {
   const input = read(RESPONSES, { temperature: 0.3 });
   assert.deepEqual(servedOptions(input, {}).options, { temperature: 300_000 });
+});
+
+void test('one tool call at a time needs a seller that offers it, next to the options it may leave out', () => {
+  const tool = { name: 'shell', description: 'Runs a command.' };
+  const schema = { type: 'object', properties: {} };
+  for (const [format, fields] of [
+    [
+      CHAT,
+      {
+        tools: [
+          { type: 'function', function: { ...tool, parameters: schema } },
+        ],
+        parallel_tool_calls: false,
+        temperature: 0.2,
+      },
+    ],
+    [
+      MESSAGES,
+      {
+        tools: [{ ...tool, input_schema: schema }],
+        tool_choice: { type: 'auto', disable_parallel_tool_use: true },
+        temperature: 0.2,
+      },
+    ],
+  ] as const) {
+    const input = read(format, fields);
+    assert.deepEqual(input.options, {
+      temperature: 200_000,
+      parallel_tool_calls: false,
+    });
+    assert.deepEqual(questionNeeds(input).optionNeeds, {
+      wanted: [TEMPERATURE, ONE_CALL],
+      required: [ONE_CALL],
+    });
+    assert.deepEqual(servedOptions(input, { options: [ONE_CALL] }).options, {
+      parallel_tool_calls: false,
+    });
+  }
 });
 
 void test('a request without options reaches the seller as the same object', () => {

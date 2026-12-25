@@ -7,7 +7,10 @@ import {
   type SellerCandidate,
   type SellerSelectionResult,
 } from '@gyblos/core/seller-selection';
-import type { RequestOption } from '@gyblos/protocol/constants';
+import {
+  REQUEST_OPTIONS,
+  type RequestOption,
+} from '@gyblos/protocol/constants';
 
 import { FREE_CHAT_DETAILS } from './chat-constants';
 import { BUYER_SELECTION, BUYER_SELECTION_CODES } from './constants';
@@ -25,6 +28,15 @@ const elsewhere = (
   code === RATE_LIMITED ||
   code === PINNED_IN_COOLDOWN ||
   (code === PRICE_ABOVE_BUDGET && maxAtomic !== '0');
+function missingDetail(name: RequestOption | undefined, pinned: boolean) {
+  if (name === REQUEST_OPTIONS.PARALLEL_TOOL_CALLS)
+    return pinned
+      ? FREE_CHAT_DETAILS.oneCallRefused
+      : FREE_CHAT_DETAILS.noOneCallSeller;
+  return pinned
+    ? FREE_CHAT_DETAILS.samplingRefused
+    : FREE_CHAT_DETAILS.noSamplingSeller;
+}
 const levelOf = ({ candidates }: Selected) => Math.max(...candidates.map(tier));
 
 export function optionRounds(
@@ -71,9 +83,12 @@ export function optionRounds(
         return {
           ok: false as const,
           code: BUYER_SELECTION_CODES.NO_OFFER,
-          detail: pinnedNodeId
-            ? FREE_CHAT_DETAILS.samplingRefused
-            : FREE_CHAT_DETAILS.noSamplingSeller,
+          detail: missingDetail(
+            asked.required.find(
+              (name) => !select(applying(sellers, [name])).ok,
+            ) ?? asked.required[0],
+            pinnedNodeId !== undefined,
+          ),
         };
       const best = applying(able, asked.wanted);
       const wanted =

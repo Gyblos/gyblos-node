@@ -44,7 +44,6 @@ import { listingRenewal, type ListingRenewal } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { markUnlisted, withListedPrices } from './offer-race';
 import type { QuestionNeeds } from './option-needs';
-import { rememberFreeRefusal } from './option-refusals';
 import { promoControl } from './promo-notice';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
@@ -106,6 +105,13 @@ export function freeBuyerDependencies(
         needs?.hold,
       ),
     contextTokens: routeContextReader(prepared, remembered, now),
+    optionsRefused: ({ nodeId, quote }, names) =>
+      remembered.optionRefusals.add(
+        nodeId,
+        quote.offer.selection,
+        names,
+        now(),
+      ),
     async execute(winner, request, signal, onDelta, beforeExecute) {
       const seller = winner.seller ?? sellers.get(winner.nodeId);
       if (
@@ -132,7 +138,6 @@ export function freeBuyerDependencies(
         sticky.served(winner.nodeId);
         return result;
       } catch (error) {
-        rememberFreeRefusal(remembered, winner, request, error, now());
         // The seller broke the execution (not this buyer's deadline or the client leaving): it counts.
         if (sellerFault(error) && !signal.aborted)
           await recordFault(

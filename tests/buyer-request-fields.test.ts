@@ -4,7 +4,7 @@ import test, { type TestContext } from 'node:test';
 import { FIELD_USES, REQUEST_FIELDS } from '@gyblos/buyer/chat-fields';
 import type { ChatResult } from '@gyblos/buyer/free-sse';
 import type { OptionInput } from '@gyblos/buyer/option-needs';
-import { FREE_EXECUTION } from '@gyblos/protocol/constants';
+import { FREE_EXECUTION, REQUEST_OPTIONS } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 
 import { operatorFetch } from './support/buyer-http-auth';
@@ -134,12 +134,7 @@ void test('an automatic tool choice without tools asks for nothing', async (t) =
 
 void test('fields that do not change the answer are accepted and never reach a seller', async (t) => {
   const { seen, send } = await endpoint(t);
-  const caching = {
-    prompt_cache_key: 'thread',
-    prompt_cache_options: { mode: 'implicit' },
-    prompt_cache_retention: '24h',
-    safety_identifier: 'synthetic',
-  };
+  const caching = { prompt_cache_key: 'thread', prompt_cache_retention: '24h' };
   for (const [path, fields] of [
     ['chat', caching],
     ['chat', { modalities: ['text'] }],
@@ -232,11 +227,17 @@ void test('every field of the table is answered as the table says, in the three 
         await refuses(path, name, { odd: true });
         if (rule.neutral !== undefined)
           await unchanged(path, name, rule.neutral);
-        const value = rule.neutral === 0 ? 1 : 0;
-        const response = await send(path, nested(name, value));
+        const single = typeof rule.neutral === 'boolean';
+        const value = single ? !rule.neutral : rule.neutral === 0 ? 1 : 0;
+        const response = await send(path, {
+          ...(single && TOOLS[path]),
+          ...nested(name, value),
+        });
         assert.equal(response.status, 200, `${path} ${name}`);
         const sent: OptionInput | undefined = seen.at(-1);
-        assert.deepEqual(Object.keys(sent?.options ?? {}), [name]);
+        assert.deepEqual(Object.keys(sent?.options ?? {}), [
+          single ? REQUEST_OPTIONS.PARALLEL_TOOL_CALLS : name,
+        ]);
         assert.deepEqual(
           sent?.preferred,
           rule.use === FIELD_USES.PREFERRED ? [name] : undefined,

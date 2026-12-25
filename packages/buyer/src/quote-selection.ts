@@ -261,7 +261,7 @@ export function delegatedFreeResends(enabled: boolean) {
         failure = error;
         pending = true;
         returning = askAgain !== undefined;
-        lost.resent(askAgain);
+        lost.resent();
       };
     },
   };

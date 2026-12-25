@@ -446,7 +446,8 @@ Each field has one of these results:
 - **Applied when the seller can:** the seller receives it if its offer says that it applies it. Those sellers
   go first. If none is available, another seller answers without it. See [Sampling](#sampling).
 - **Needs a seller that applies it:** only those sellers can answer. If none is available you get an error, and
-  nothing is charged. The value `1` is what the API uses by default, so any seller can answer it.
+  nothing is charged. The API's own default, such as `temperature: 1`, asks for nothing, so any seller can
+  answer it.
 - **No effect:** accepted. It doesn't change the answer.
 - **Not applied:** accepted, but the seller doesn't receive it, so the answer doesn't follow it.
 - **Refused:** a 400 error, and no seller receives the request. Some fields are accepted with the one value
@@ -460,84 +461,84 @@ A dash means that the format doesn't accept the field. It is refused, and so are
 table. A reasoning level or `thinking` type that Gyblos doesn't know is ignored in Chat Completions and Messages.
 `strict` in a tool is accepted, but the seller doesn't receive it.
 
-| Field                                   | Chat Completions                 | Messages                    | Responses                        |
-| --------------------------------------- | -------------------------------- | --------------------------- | -------------------------------- |
-| `model`                                 | Honored                          | Honored                     | Honored                          |
-| `models`                                | Honored                          | Honored                     | Honored                          |
-| `messages`                              | Honored                          | Honored                     | -                                |
-| `system`                                | -                                | Honored                     | -                                |
-| `input`                                 | -                                | -                           | Honored                          |
-| `instructions`                          | -                                | -                           | Honored                          |
-| `max_tokens`                            | Honored                          | Honored                     | -                                |
-| `max_completion_tokens`                 | Honored                          | -                           | -                                |
-| `max_output_tokens`                     | -                                | -                           | Honored                          |
-| `stream`                                | Honored                          | Honored                     | Honored                          |
-| `stop`                                  | Honored                          | -                           | -                                |
-| `stop_sequences`                        | -                                | Honored                     | -                                |
-| `tools`                                 | Honored                          | Honored                     | Honored                          |
-| `tool_choice`                           | Honored                          | Honored                     | Honored                          |
-| `parallel_tool_calls`                   | Not applied                      | -                           | Refused except `true`            |
-| `tool_choice.disable_parallel_tool_use` | -                                | Not applied                 | -                                |
-| `reasoning_effort`                      | Honored                          | -                           | -                                |
-| `reasoning`                             | Honored                          | -                           | Honored                          |
-| `reasoning.effort`                      | Honored                          | -                           | Honored                          |
-| `reasoning.summary`                     | Not applied                      | -                           | Refused except `"auto"`          |
-| `thinking`                              | -                                | Honored                     | -                                |
-| `output_config`                         | -                                | Honored                     | -                                |
-| `output_config.effort`                  | -                                | Honored                     | -                                |
-| `output_config.format`                  | -                                | Refused                     | -                                |
-| `output_format`                         | -                                | Refused                     | -                                |
-| `response_format`                       | Refused except `{"type":"text"}` | -                           | -                                |
-| `text`                                  | -                                | -                           | Honored                          |
-| `text.format`                           | -                                | -                           | Refused except `{"type":"text"}` |
-| `text.verbosity`                        | -                                | -                           | Not applied                      |
-| `verbosity`                             | Not applied                      | -                           | -                                |
-| `temperature`                           | Applied when the seller can      | Applied when the seller can | Needs a seller that applies it   |
-| `top_p`                                 | Applied when the seller can      | Applied when the seller can | Needs a seller that applies it   |
-| `top_k`                                 | Not applied                      | Not applied                 | -                                |
-| `min_p`                                 | Not applied                      | -                           | -                                |
-| `top_a`                                 | Not applied                      | -                           | -                                |
-| `presence_penalty`                      | Applied when the seller can      | -                           | -                                |
-| `frequency_penalty`                     | Applied when the seller can      | -                           | -                                |
-| `repetition_penalty`                    | Not applied                      | -                           | -                                |
-| `seed`                                  | Applied when the seller can      | -                           | -                                |
-| `logit_bias`                            | Refused except `{}`              | -                           | -                                |
-| `logprobs`                              | Refused except `false`           | -                           | -                                |
-| `top_logprobs`                          | Refused                          | -                           | Refused                          |
-| `n`                                     | Refused except `1`               | -                           | -                                |
-| `modalities`                            | Refused except `["text"]`        | -                           | -                                |
-| `audio`                                 | Refused                          | -                           | -                                |
-| `functions`                             | Refused except `[]`              | -                           | -                                |
-| `function_call`                         | Refused except `"none"`          | -                           | -                                |
-| `max_tool_calls`                        | -                                | -                           | Refused                          |
-| `plugins`                               | Refused except `[]`              | -                           | -                                |
-| `web_search_options`                    | Refused                          | -                           | -                                |
-| `mcp_servers`                           | -                                | Refused except `[]`         | -                                |
-| `container`                             | -                                | Refused                     | -                                |
-| `store`                                 | No effect                        | -                           | Refused except `false`           |
-| `background`                            | -                                | -                           | Refused except `false`           |
-| `previous_response_id`                  | -                                | -                           | Refused                          |
-| `conversation`                          | -                                | -                           | Refused                          |
-| `prompt`                                | -                                | -                           | Refused                          |
-| `truncation`                            | -                                | -                           | Refused except `"disabled"`      |
-| `context_management`                    | -                                | Not applied                 | Refused                          |
-| `cache_control`                         | No effect                        | No effect                   | -                                |
-| `prompt_cache_key`                      | No effect                        | -                           | No effect                        |
-| `prompt_cache_options`                  | No effect                        | -                           | No effect                        |
-| `prompt_cache_retention`                | No effect                        | -                           | No effect                        |
-| `safety_identifier`                     | No effect                        | -                           | No effect                        |
-| `user`                                  | No effect                        | -                           | No effect                        |
-| `metadata`                              | No effect                        | No effect                   | No effect                        |
-| `client_metadata`                       | -                                | -                           | No effect                        |
-| `service_tier`                          | No effect                        | No effect                   | No effect                        |
-| `stream_options`                        | No effect                        | -                           | No effect                        |
-| `include`                               | -                                | -                           | Not applied                      |
-| `prediction`                            | No effect                        | -                           | -                                |
-| `provider`                              | Not applied                      | -                           | -                                |
-| `route`                                 | Not applied                      | -                           | -                                |
-| `transforms`                            | Not applied                      | -                           | -                                |
-| `usage`                                 | No effect                        | -                           | -                                |
-| `debug`                                 | No effect                        | -                           | -                                |
+| Field                                   | Chat Completions                 | Messages                       | Responses                        |
+| --------------------------------------- | -------------------------------- | ------------------------------ | -------------------------------- |
+| `model`                                 | Honored                          | Honored                        | Honored                          |
+| `models`                                | Honored                          | Honored                        | Honored                          |
+| `messages`                              | Honored                          | Honored                        | -                                |
+| `system`                                | -                                | Honored                        | -                                |
+| `input`                                 | -                                | -                              | Honored                          |
+| `instructions`                          | -                                | -                              | Honored                          |
+| `max_tokens`                            | Honored                          | Honored                        | -                                |
+| `max_completion_tokens`                 | Honored                          | -                              | -                                |
+| `max_output_tokens`                     | -                                | -                              | Honored                          |
+| `stream`                                | Honored                          | Honored                        | Honored                          |
+| `stop`                                  | Honored                          | -                              | -                                |
+| `stop_sequences`                        | -                                | Honored                        | -                                |
+| `tools`                                 | Honored                          | Honored                        | Honored                          |
+| `tool_choice`                           | Honored                          | Honored                        | Honored                          |
+| `parallel_tool_calls`                   | Needs a seller that applies it   | -                              | Needs a seller that applies it   |
+| `tool_choice.disable_parallel_tool_use` | -                                | Needs a seller that applies it | -                                |
+| `reasoning_effort`                      | Honored                          | -                              | -                                |
+| `reasoning`                             | Honored                          | -                              | Honored                          |
+| `reasoning.effort`                      | Honored                          | -                              | Honored                          |
+| `reasoning.summary`                     | Not applied                      | -                              | Refused except `"auto"`          |
+| `thinking`                              | -                                | Honored                        | -                                |
+| `output_config`                         | -                                | Honored                        | -                                |
+| `output_config.effort`                  | -                                | Honored                        | -                                |
+| `output_config.format`                  | -                                | Refused                        | -                                |
+| `output_format`                         | -                                | Refused                        | -                                |
+| `response_format`                       | Refused except `{"type":"text"}` | -                              | -                                |
+| `text`                                  | -                                | -                              | Honored                          |
+| `text.format`                           | -                                | -                              | Refused except `{"type":"text"}` |
+| `text.verbosity`                        | -                                | -                              | Not applied                      |
+| `verbosity`                             | Not applied                      | -                              | -                                |
+| `temperature`                           | Applied when the seller can      | Applied when the seller can    | Needs a seller that applies it   |
+| `top_p`                                 | Applied when the seller can      | Applied when the seller can    | Needs a seller that applies it   |
+| `top_k`                                 | Not applied                      | Not applied                    | -                                |
+| `min_p`                                 | Not applied                      | -                              | -                                |
+| `top_a`                                 | Not applied                      | -                              | -                                |
+| `presence_penalty`                      | Applied when the seller can      | -                              | -                                |
+| `frequency_penalty`                     | Applied when the seller can      | -                              | -                                |
+| `repetition_penalty`                    | Not applied                      | -                              | -                                |
+| `seed`                                  | Applied when the seller can      | -                              | -                                |
+| `logit_bias`                            | Refused except `{}`              | -                              | -                                |
+| `logprobs`                              | Refused except `false`           | -                              | -                                |
+| `top_logprobs`                          | Refused                          | -                              | Refused                          |
+| `n`                                     | Refused except `1`               | -                              | -                                |
+| `modalities`                            | Refused except `["text"]`        | -                              | -                                |
+| `audio`                                 | Refused                          | -                              | -                                |
+| `functions`                             | Refused except `[]`              | -                              | -                                |
+| `function_call`                         | Refused except `"none"`          | -                              | -                                |
+| `max_tool_calls`                        | -                                | -                              | Refused                          |
+| `plugins`                               | Refused except `[]`              | -                              | -                                |
+| `web_search_options`                    | Refused                          | -                              | -                                |
+| `mcp_servers`                           | -                                | Refused except `[]`            | -                                |
+| `container`                             | -                                | Refused                        | -                                |
+| `store`                                 | No effect                        | -                              | Refused except `false`           |
+| `background`                            | -                                | -                              | Refused except `false`           |
+| `previous_response_id`                  | -                                | -                              | Refused                          |
+| `conversation`                          | -                                | -                              | Refused                          |
+| `prompt`                                | -                                | -                              | Refused                          |
+| `truncation`                            | -                                | -                              | Refused except `"disabled"`      |
+| `context_management`                    | -                                | Not applied                    | Refused                          |
+| `cache_control`                         | No effect                        | No effect                      | -                                |
+| `prompt_cache_key`                      | No effect                        | -                              | No effect                        |
+| `prompt_cache_options`                  | No effect                        | -                              | No effect                        |
+| `prompt_cache_retention`                | No effect                        | -                              | No effect                        |
+| `safety_identifier`                     | No effect                        | -                              | No effect                        |
+| `user`                                  | No effect                        | -                              | No effect                        |
+| `metadata`                              | No effect                        | No effect                      | No effect                        |
+| `client_metadata`                       | -                                | -                              | No effect                        |
+| `service_tier`                          | No effect                        | No effect                      | No effect                        |
+| `stream_options`                        | No effect                        | -                              | No effect                        |
+| `include`                               | -                                | -                              | Not applied                      |
+| `prediction`                            | No effect                        | -                              | -                                |
+| `provider`                              | Not applied                      | -                              | -                                |
+| `route`                                 | Not applied                      | -                              | -                                |
+| `transforms`                            | Not applied                      | -                              | -                                |
+| `usage`                                 | No effect                        | -                              | -                                |
+| `debug`                                 | No effect                        | -                              | -                                |
 
 ### Sampling [#sampling]
 

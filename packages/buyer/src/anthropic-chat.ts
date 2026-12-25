@@ -16,7 +16,6 @@ import { CHAT_FORMATS } from './chat-fields';
 import { chatConversation, textOf, type ChatTurn } from './chat-messages';
 import {
   anthropicBlockTurns,
-  anthropicOneCall,
   anthropicToolChoice,
   anthropicTools,
   anthropicToolUse,
@@ -106,7 +105,7 @@ export function parseAnthropicChat(
   const instructions = system(row.system);
   const conversation = turns(row.messages, instructions);
   const messages = chatConversation(instructions, conversation);
-  return {
+  const input = {
     messages,
     maxTokens: outputTokens(
       row.max_tokens,
@@ -118,9 +117,11 @@ export function parseAnthropicChat(
       anthropicToolChoice(row.tool_choice),
       messages,
       allowTools,
-      anthropicOneCall(row.tool_choice),
     ),
-    ...optionInput(row, CHAT_FORMATS.MESSAGES),
+  };
+  return {
+    ...input,
+    ...optionInput(row, CHAT_FORMATS.MESSAGES, input),
     ...stopInput(row.stop_sequences, 'stop_sequences'),
     ...stream,
   };

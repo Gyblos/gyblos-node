@@ -38,10 +38,18 @@ cannot see which happened.
   that serves them, and otherwise sends the request without them, as before.
   JSON output, one tool call at a time, and sampling in Responses are required:
   the request fails with a clear error and no charge.
-- **One tool call at a time.** The seller's program enforces it for every
-  engine: it stops the engine when a second call starts, delivers the first and
-  charges for what it delivered. The engine receives the field only when the
-  owner lists it. The buyer checks the same before it signs.
+- **One tool call at a time.** The seller's program always enforces it, so every
+  offer announces it, whatever its engine. It stops the engine when a second
+  call starts, delivers the first when it is whole and charges for the text and
+  that call. Stopping leaves no final provider count, so a declared bill is the
+  stopped-answer estimate, within the declared bounds, and the seller never
+  learns from it. The buyer refuses to sign for more than one call. The owner
+  may list the name so that the engine also receives it. Without tools, or with
+  a tool choice of `none`, it asks for nothing.
+- **Two kinds of option in one request.** When an engine refuses a request that
+  carries preferred and required options, the buyer drops the preferred ones and
+  asks the same seller once more. Only a refusal of the required ones moves the
+  question to another seller.
 - **JSON output.** It streams and is paid like any answer, also when it is cut
   by length. The buyer does not check the schema. When an answer that ended on
   its own is not JSON, the buyer delivers and pays it, and does not choose that

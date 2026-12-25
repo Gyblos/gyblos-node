@@ -216,7 +216,7 @@ export function parseResponsesChat(
       : [itemText(row.instructions)];
   const turns = conversation(row.input, instructions);
   const messages = chatConversation(instructions, turns);
-  return {
+  const input = {
     messages,
     maxTokens: outputTokens(
       row.max_output_tokens,
@@ -228,9 +228,11 @@ export function parseResponsesChat(
       responsesToolChoice(row.tool_choice),
       messages,
       allowTools,
-      row.parallel_tool_calls === false,
     ),
-    ...optionInput(row, CHAT_FORMATS.RESPONSES),
+  };
+  return {
+    ...input,
+    ...optionInput(row, CHAT_FORMATS.RESPONSES, input),
     ...stream,
   };
 }

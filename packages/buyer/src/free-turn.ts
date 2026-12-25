@@ -52,7 +52,7 @@ export function placeTaken(error: unknown): error is FreeClientError {
 export class Resent {
   constructor(
     readonly error: FreeClientError,
-    readonly askAgain?: string,
+    readonly askAgain?: boolean,
   ) {}
 }
 
@@ -97,9 +97,11 @@ export function lostPlaces() {
     ) =>
       result instanceof TakenPlace ? add(result, wait) : miss(nodeId, wait),
     mayResend: () => asked.size + resends < FREE_BUYER.maxResends,
-    resent(nodeId?: string) {
+    resent(nodeId?: string, askAgain?: boolean) {
       resends++;
-      if (nodeId) returning.add(nodeId);
+      if (!nodeId || askAgain === undefined) return;
+      if (askAgain) returning.add(nodeId);
+      else returning.delete(nodeId);
     },
     async counted<T>(run: () => Promise<T>) {
       try {

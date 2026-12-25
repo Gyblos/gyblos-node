@@ -13,7 +13,7 @@ import { requestedOptions } from '@gyblos/protocol/request-options';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { createLongAnswerRefusals } from './long-answer';
-import { questionNeeds, type OptionInput } from './option-needs';
+import type { OptionInput } from './option-needs';
 import type { BuyerSelectionConfig } from './selection-config';
 
 export function createOptionRefusals() {
@@ -59,35 +59,27 @@ interface Asked {
   nodeId: string;
   quote: SignedOfferV2;
 }
-const refusedAll = (
-  refusals: OptionRefusals | undefined,
-  { nodeId, quote }: Asked,
+function refusedFirst(
+  { preferred = [] }: OptionInput,
   sent: FreeExecutionBuildInput,
-  now: number,
-) => refusals?.add(nodeId, quote.offer.selection, requestedOptions(sent), now);
-
-export const canDropOptions = (input: OptionInput) =>
-  !questionNeeds(input).optionNeeds?.required.length;
+) {
+  const names = requestedOptions(sent);
+  const optional = names.filter((name) => preferred.includes(name));
+  const droppable = optional.length > 0;
+  return { names: droppable ? optional : names, droppable };
+}
 
 export const freeOptionsRefused = (
   error: unknown,
-  { options }: FreeExecutionBuildInput,
-): error is FreeClientError =>
-  options !== undefined &&
+  input: OptionInput,
+  sent: FreeExecutionBuildInput,
+) =>
+  sent.options &&
   error instanceof FreeClientError &&
   error.remote &&
-  error.code === FREE_EXECUTION_CODES.UNSUPPORTED;
-
-export function rememberFreeRefusal(
-  { optionRefusals }: { optionRefusals?: OptionRefusals },
-  asked: Asked,
-  { input }: { input: FreeExecutionBuildInput },
-  error: unknown,
-  now: number,
-) {
-  if (freeOptionsRefused(error, input))
-    refusedAll(optionRefusals, asked, input, now);
-}
+  error.code === FREE_EXECUTION_CODES.UNSUPPORTED
+    ? refusedFirst(input, sent)
+    : undefined;
 
 export class RefusedOptionsError extends DeclinedChannelRequest {
   constructor(
@@ -128,9 +120,8 @@ export async function paidOptions<T>(
       error.code !== PAID_EXECUTION_CODES.UNSUPPORTED
     )
       throw error;
-    refusedAll(refusals, asked, sent, Date.now());
-    throw shown
-      ? error
-      : new RefusedOptionsError(asked.nodeId, canDropOptions(input));
+    const { names, droppable } = refusedFirst(input, sent);
+    refusals?.add(asked.nodeId, asked.quote.offer.selection, names, Date.now());
+    throw shown ? error : new RefusedOptionsError(asked.nodeId, droppable);
   }
 }
