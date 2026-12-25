@@ -142,7 +142,10 @@ void test('shards follow the weight of the selected suite', () => {
     'tests/lab/a.test.ts': 700e9,
     'tests/lab/b.test.ts': 9e12,
   };
-  assert.deepEqual(shardIndexes(pick('all'), true, durations), [1, 2, 3, 4, 5]);
+  assert.deepEqual(
+    shardIndexes(pick('all'), true, durations),
+    [1, 2, 3, 4, 5, 6, 7, 8],
+  );
   assert.deepEqual(shardIndexes(pick('all'), false, durations), [1, 2, 3]);
   assert.deepEqual(shardIndexes(pick([]), true, durations), []);
   assert.deepEqual(
@@ -159,6 +162,6 @@ void test('shards follow the weight of the selected suite', () => {
   );
   assert.deepEqual(
     shardIndexes(pick(['tests/lab/b.test.ts']), true, durations),
-    [1, 2, 3, 4, 5],
+    [1, 2, 3, 4, 5, 6, 7, 8],
   );
 });

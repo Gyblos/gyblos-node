@@ -9,6 +9,7 @@ export async function verifyBatchQuote(
   terms: Readonly<PaymentSessionTerms>,
   peer: string,
   now: number,
+  depositAtomic = terms.depositAtomic,
 ) {
   if (peer !== terms.buyerNodeId) return batchFail(PAID_EXECUTION_CODES.PEER);
   try {
@@ -35,7 +36,7 @@ export async function verifyBatchQuote(
       return batchFail(PAID_EXECUTION_CODES.NOT_PAID);
     if (
       now >= terms.expiresAt ||
-      BigInt(offer.maxAtomic) > BigInt(terms.depositAtomic)
+      BigInt(offer.maxAtomic) > BigInt(depositAtomic)
     )
       return batchFail(SESSION_CODES.LIMIT);
     return offer;

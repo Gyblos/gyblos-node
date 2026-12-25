@@ -72,6 +72,15 @@ export interface SessionSnapshot {
   cumulativeAtomic: string;
   reservedAtomic: string;
 }
+export function returnsDeposit(
+  settled: Pick<SessionSettlement, 'chargedAtomic' | 'refundedAtomic'>,
+  depositAtomic: string,
+) {
+  return (
+    settled.chargedAtomic === '0' &&
+    BigInt(settled.refundedAtomic) >= BigInt(depositAtomic)
+  );
+}
 export interface SessionSettlement {
   channelId: string;
   chargedAtomic: string;
@@ -89,6 +98,11 @@ export interface SessionSeller {
     voucher: SessionVoucher,
     peer: string,
   ): Promise<void>;
+  depositAtomic?(): string;
+  topUp?(
+    request: import('./session-top-up').SessionTopUp,
+    peer: string,
+  ): Promise<string>;
   close(): Promise<SessionSettlement>;
   tick(): Promise<SessionSettlement | undefined>;
   snapshot(): SessionSnapshot;

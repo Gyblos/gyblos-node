@@ -1,17 +1,31 @@
-import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 
 import { maximumRises, refuseDearer } from './requote-terms';
-import { picker, sellerRefusal } from './usable-channel-choice';
+import type { busySellers } from './turn-waiting';
+import {
+  alternative,
+  picker,
+  refusalOf,
+  unlisted,
+  withoutDeposit,
+} from './usable-channel-choice';
 
 export interface Sparing {
-  sparing?: Set<{ quotes: Set<string>; freesStopped: boolean }>;
+  sparing?: Set<{
+    quotes: Set<string>;
+    byStopped: boolean;
+    freesStopped: boolean;
+  }>;
 }
 
 function sparedQuotes(state: Sparing, requestId: string) {
   return [...(state.sparing ?? [])].find(({ quotes }) => quotes.has(requestId));
 }
 
+function depositLeft(state: Sparing, requestId: string) {
+  const spared = sparedQuotes(state, requestId);
+  return spared?.byStopped === true && !spared.freesStopped;
+}
 export function idleSellersFor(state: Sparing, stopped: () => string[]) {
   return (requestId: string): ReadonlySet<string> | undefined => {
     const spared = sparedQuotes(state, requestId);
@@ -48,10 +62,31 @@ async function heldElsewhere(
     busy,
   };
 }
+function requoteRefusal(
+  winner: Winner,
+  again: Winner | undefined,
+  error: unknown,
+) {
+  if (again?.nodeId !== winner.nodeId) return error;
+  try {
+    refuseDearer(winner, again);
+  } catch (dearer) {
+    return dearer;
+  }
+  return maximumRises(winner, again) ? error : undefined;
+}
+type Winner = Parameters<BuyerRoutePorts<unknown>['paid']>[0];
 export function spareIdle<T>(
   state: Sparing,
   { chosen, pinnedNodeId }: { chosen?: boolean; pinnedNodeId?: string },
-  holders: Holders,
+  {
+    requote,
+    instead,
+    ...holders
+  }: Holders & {
+    requote: BuyerRoutePorts<T>['select'];
+    instead: (winner: Winner, signal: AbortSignal) => Promise<boolean>;
+  },
   policy: () => Parameters<BuyerRoutePorts<T>['select']>[2] | undefined,
   ports: BuyerRoutePorts<T>,
 ): BuyerRoutePorts<T> {
@@ -67,7 +102,8 @@ export function spareIdle<T>(
       if (!held.byOthers && !held.busy)
         return ports.paid(winner, signal, ...rest);
       const quotes = new Set([winner.quote.offer.requestId]);
-      const spared = { quotes, freesStopped: false };
+      const { byStopped } = held;
+      const spared = { quotes, byStopped, freesStopped: false };
       const sparing = (state.sparing ??= new Set());
       sparing.add(spared);
       try {
@@ -75,20 +111,18 @@ export function spareIdle<T>(
       } catch (error) {
         const route = policy();
         if (
-          (held.byOthers && !held.byStopped) ||
+          (held.byOthers && !byStopped) ||
           !route ||
-          !(error instanceof InsufficientWalletBalanceError) ||
-          !sellerRefusal(error, nodeId)
+          !refusalOf(error, nodeId).short
         )
           throw error;
-        const again = await picker(
-          ports.select,
-          new Set(),
-          signal,
-        )({ ...route, pinnedNodeId: nodeId });
-        if (again?.nodeId !== nodeId) throw error;
-        refuseDearer(winner, again);
-        if (maximumRises(winner, again)) throw error;
+        const pick = picker(requote, new Set(), signal);
+        const again = await pick({ ...route, pinnedNodeId: nodeId });
+        const refusal = requoteRefusal(winner, again, error);
+        if (refusal || !again) {
+          if (byStopped && (await instead(winner, signal))) return undefined;
+          throw refusal;
+        }
         quotes.add(again.quote.offer.requestId);
         spared.freesStopped = true;
         const now = await heldElsewhere(holders, nodeId);
@@ -98,5 +132,44 @@ export function spareIdle<T>(
         sparing.delete(spared);
       }
     },
+  };
+}
+export function otherSeller<T>(
+  state: Sparing,
+  config: Parameters<typeof alternative>[2],
+  asked: () => Parameters<BuyerRoutePorts<T>['select']>[2] | undefined,
+  {
+    ports,
+    pick,
+    busy,
+    omitted,
+    tried,
+  }: {
+    ports: Pick<BuyerRoutePorts<T>, 'select' | 'relist'>;
+    pick: BuyerRoutePorts<T>['select'];
+    busy: Pick<ReturnType<typeof busySellers>, 'usable' | 'held' | 'holds'>;
+    omitted: () => Promise<Set<string>>;
+    tried: ReadonlySet<string>;
+  },
+) {
+  return async (
+    winner: Winner,
+    signal: AbortSignal,
+    refusal: ReturnType<typeof refusalOf>,
+  ) => {
+    const policy = asked();
+    if (!policy) return undefined;
+    return !refusal.unread && unlisted(winner)
+      ? withoutDeposit(ports, config, tried, winner, signal, policy)
+      : alternative(pick, busy, config, {
+          policy,
+          avoid: new Set([...tried, ...(await omitted())]),
+          winner,
+          signal,
+          ...refusal,
+          busyHolder: () => busy.holds(winner.nodeId),
+          depositFirst:
+            refusal.short && depositLeft(state, winner.quote.offer.requestId),
+        });
   };
 }

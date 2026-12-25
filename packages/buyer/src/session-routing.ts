@@ -1,6 +1,9 @@
 // Supplies fresh signed reference prices to the shared router; no fallback trust or financial operation.
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
-import type { SellerRequest } from '@gyblos/core/seller-selection';
+import {
+  acceptsLevel,
+  type SellerRequest,
+} from '@gyblos/core/seller-selection';
 import {
   createBuyerRouter,
   UnsentSellerBusyError,
@@ -35,19 +38,16 @@ export interface RequestScope extends BuyerRouteScope {
   request: SellerRequest;
 }
 
-// The listing one request prices: its exact selection, reasoning, network and asset. A busy seller's
-// price reference bounds fallback only for requests with this same key.
 export function routeScope(
   request: SellerRequest,
   priceCeilings?: TokenPricesV2,
 ): RequestScope {
-  const { selection, reasoning, network, asset } = request;
+  const { selection, network, asset } = request;
   return {
     key: JSON.stringify([
       selection.modelId,
       selection.variant,
       selection.quantization,
-      reasoning,
       network,
       asset,
     ]),
@@ -78,7 +78,7 @@ export function referencePrices(
       model.modelId === wanted.selection.modelId &&
       model.variant === wanted.selection.variant &&
       model.quantization === wanted.selection.quantization &&
-      model.reasoning.includes(wanted.reasoning) &&
+      model.reasoning.some((level) => acceptsLevel(wanted, level)) &&
       model.pricing.network === wanted.network &&
       model.pricing.asset === wanted.asset,
   );

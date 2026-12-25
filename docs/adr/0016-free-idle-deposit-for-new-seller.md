@@ -73,7 +73,10 @@ balance.
   it is the only one, idle channels are freed as if there were none. When
   another seller holds one too, the request moves to that seller first; if it
   finds none that can answer, the buyer asks the chosen seller for a new quote
-  and frees the idle channels of stopped sellers only.
+  and frees the idle channels of stopped sellers only. A free seller that could
+  answer at a lower reasoning level is tried only after that. If the other
+  seller is only busy, the buyer waits for it, or for the free seller, and frees
+  nothing ([ADR 0059](0059-reasoning-levels-from-agents.md)).
 - Stop mode, ask mode and automatic opening off never close a channel for an
   opening.
 
@@ -97,9 +100,10 @@ balance.
 - The close of a stopped seller's channel is the same cooperative close: that
   seller pays the network fee, and the buyer gets back the deposit less what it
   already paid. A stopped seller that is offline, or does not close, keeps the
-  deposit until the channel expires or the person closes it, and the question is
-  refused as never sent after one close wait, shared by the questions already
-  waiting.
+  deposit until the channel expires or the person closes it. After one close
+  wait, shared by the questions already waiting, a free seller can answer an
+  unpinned question with a reasoning level above `off`; any other question is
+  refused as never sent.
 - An unpinned request closes the idle channel of a seller it still uses only
   when no other seller holds a usable open channel, so automatic routing does
   not churn channels.

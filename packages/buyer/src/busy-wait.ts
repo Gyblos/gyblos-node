@@ -25,6 +25,10 @@ const LAPSED: ReadonlySet<SellerFailure['code']> = new Set([
   CONTROL_CODES.STALE,
   CONTROL_CODES.EXPIRED,
 ]);
+const UNSERVED: ReadonlySet<SellerFailure['code']> = new Set([
+  CONTROL_CODES.TOOLS,
+  CONTROL_CODES.TOO_SLOW,
+]);
 interface BusyWaitClock {
   now?: () => number;
   random?: () => number;
@@ -96,9 +100,12 @@ class WaitedSellers {
     this.until += ms;
     this.end += ms;
   }
-  limited(waitMs: number) {
+  limited(waitMs: number | undefined) {
     this.freeAt =
-      this.now() + Math.max(waitMs, BUYER_ROUTING_DEFAULTS.queueFirstPollMs);
+      waitMs === undefined
+        ? undefined
+        : this.now() +
+          Math.max(waitMs, BUYER_ROUTING_DEFAULTS.queueFirstPollMs);
   }
   limitMs() {
     const { freeAt } = this;
@@ -161,14 +168,15 @@ export function busyWait(
     mark: (nodeId: string, unreached = false) =>
       sellers.heard(nodeId, unreached),
     extend: (ms: number) => sellers.extend(ms),
-    limited: (waitMs: number) => sellers.limited(waitMs),
+    limited: (waitMs: number | undefined) => sellers.limited(waitMs),
     refusal: () => last,
     saw: (nodeId: string) => seen.has(nodeId),
     busyNow: () => busyIn(latest),
+    awayNow: () => [...latest.values()].some((code) => !UNSERVED.has(code)),
     page: <T>(key: string, read: () => Promise<T>) =>
       last ? kept(key, read) : read(),
-    watching(report: SellerFailureReporter | undefined) {
-      const codes = new Map<string, SellerFailure['code']>();
+    watching(report: SellerFailureReporter | undefined, again = false) {
+      const codes = new Map(again ? latest : []);
       latest = codes;
       return {
         onSellerFailure: (failure: SellerFailure) => {

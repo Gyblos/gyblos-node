@@ -312,6 +312,13 @@ and no retry. The case stops asking after 150 seconds. A run that does not pass
 30 prints `NOT TESTED`, the count and the longest wait: it was a slow machine,
 or a limit, and the case does not tell which.
 
+The CSV and SVG cases write a file of 40 KB, dense with numbers, in one tool
+call. In the second case of each file the answer reaches the output limit: a
+tool may stop there, but only what arrived is charged.
+
+The case of 80 quick steps has one file per agent, because the cases of a file
+run one after another and the four together set the time of the whole `lab` job.
+
 The tools are pinned in `lab/tools/coding-agents`, outside the workspace,
 because they take about 1 GB:
 
@@ -326,6 +333,43 @@ network namespace on Linux, which needs `sudo` without a password. A request to
 any other host is blocked; it also fails the case when it uses the proxy
 settings of the agent, and a direct attempt is blocked without being reported.
 The suite does not prove the behavior of a real model.
+
+### Coding agents with a real model
+
+`pnpm lab:real-agents` gives the same four agents a real task, with answers from
+two models of OpenRouter. It costs real money, so only the owner of the key
+starts it; it never runs in CI. The chain, the seller and the buyer are the ones
+above, and no real USDC moves. It needs macOS.
+
+```sh
+pnpm lab:real-agents check   # one run, about 0.02 USD
+pnpm lab:real-agents full    # 24 runs, about 0.41 USD
+```
+
+The key is one line, `OPENROUTER_API_KEY=...`, in
+`~/.config/gyblos-agents/openrouter.env`, with mode 600. OpenRouter must limit
+the key to 5 USD or less. The command reads the file once and holds the key in
+memory, in the part that stands in for the seller's engine and calls OpenRouter.
+The seller, the buyer and the agents never receive it.
+
+Before each question the command reserves the most it could cost, and stops when
+4.50 USD are spent in total, or 0.10 USD in one check. An interrupted `full` run
+goes on where it stopped. The results, with the prompts and answers, stay in
+`~/gyblos-agents-results`.
+
+The agents run commands written by the model. Their sandbox blocks reading the
+home folder, writing outside the folder of the run, signals to other processes,
+the keychain, opening apps, and the network, except the gateway of the run and,
+for OpenCode, the port of its own server.
+
+macOS lets every program of a user read the environment and the arguments of the
+others, and the sandbox cannot block that. Do not keep a secret in the
+environment of another program while this test runs. The key of this test is
+never in one.
+
+`PASS` is about Gyblos: the tool finished, Gyblos refused nothing, added less
+than 90 seconds to the first answer and 10 to each later one, and charged
+exactly. Whether the model did the work well is said apart.
 
 ### Interrupted OpenCode generation on a paid channel
 

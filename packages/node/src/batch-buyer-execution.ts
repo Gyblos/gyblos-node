@@ -254,7 +254,7 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
   value: SignedOfferV2,
   data: FreeExecutionBuildInput,
   signal: AbortSignal,
-  onDelta?: (text: string) => Promise<void>,
+  onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
 ) {
   const quote = {
     offer: parseOfferV2(value.offer),
@@ -337,7 +337,7 @@ async function runBuyerSession<Remote extends BatchDestination>(
     started: number;
     verifyUsage: (result: FreeExecutionResult) => Promise<string>;
     signal: AbortSignal;
-    onDelta?: (text: string) => Promise<void>;
+    onDelta?: (text: string, reasoning?: boolean) => Promise<void>;
   },
 ) {
   const { options, terms, rpc, approve } = stoppableContext(context, request);
@@ -354,9 +354,9 @@ async function runBuyerSession<Remote extends BatchDestination>(
           BATCH_METHODS.EXECUTE,
           request,
           signal,
-          async (text) => {
+          async (text, reasoning) => {
             if (text) first ??= firstByteAt(started);
-            await onDelta?.(text);
+            await onDelta?.(text, reasoning);
           },
         ).catch((error: unknown) =>
           verifyDecline(context, pending, signal, error, first !== null),

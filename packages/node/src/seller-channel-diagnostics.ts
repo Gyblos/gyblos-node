@@ -38,7 +38,9 @@ import {
 } from './constants';
 
 export type SellerChannelOperation =
-  BatchChannelRequest['method'] | typeof CHANNEL.resumeBlock;
+  | BatchChannelRequest['method']
+  | typeof CHANNEL.resumeBlock
+  | typeof CHANNEL.topUp;
 const CODES = [
   ...Object.values(SESSION_CODES),
   ...Object.values(PAYMENT_ERROR_CODES),

@@ -12,6 +12,7 @@ export interface RecoverySource {
   sellerNodeId: string;
   depositAtomic: string;
   spentAtomic: string;
+  refundedAtomic?: string;
   open: boolean;
   graceSeconds: number;
 }
@@ -43,7 +44,7 @@ export function recoveryRows(input: {
       seller: channel.seller,
       depositAtomic: String(deposit),
       spentAtomic: String(spent),
-      returnAtomic: String(deposit - spent),
+      returnAtomic: channel.refundedAtomic ?? String(deposit - spent),
       state: done
         ? RECOVERY_STATE.DONE
         : intent

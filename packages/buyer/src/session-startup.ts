@@ -12,6 +12,7 @@ import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
 import { answeredSellers } from './known-sellers';
 import { recordChosenListing } from './listing-record';
+import { busyRefusals } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
 import { openingChannels } from './opening-channels';
@@ -108,7 +109,7 @@ function sessionExecutor(
       ...config,
       chosen,
       doubtful,
-      sawBusy: renewal.wait.saw,
+      ...busyRefusals(renewal),
     });
     const ports = sessionPorts({
       context,

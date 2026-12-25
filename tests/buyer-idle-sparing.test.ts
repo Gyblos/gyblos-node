@@ -34,7 +34,13 @@ void test('withholding idle-deposit freeing applies to the unpinned request only
   const spared = spareIdle(
     state,
     {},
-    { usable: async () => ['B'], held: async () => [], stopped: () => [] },
+    {
+      usable: async () => ['B'],
+      held: async () => [],
+      stopped: () => [],
+      requote: async () => assert.fail('requote'),
+      instead: async () => assert.fail('free seller'),
+    },
     () => undefined,
     ports,
   );

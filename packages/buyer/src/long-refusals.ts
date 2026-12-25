@@ -1,36 +1,59 @@
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
-import { UnsentLongRequestError } from '@gyblos/node/buyer-session';
+import { UnopenedQuoteError } from '@gyblos/node/batch-buyer';
+import {
+  UnsentLongRequestError,
+  UnsentSellerChoiceError,
+} from '@gyblos/node/buyer-session';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { FreeSelectionFailure, selectionExhausted } from './free-execution';
+import { FreeSellerAwayError, refusalOf } from './usable-channel-choice';
+
+type PassedOver = UnsentLongRequestError | UnopenedQuoteError;
+const passedOver = (error: unknown): error is PassedOver =>
+  error instanceof UnsentLongRequestError ||
+  error instanceof UnopenedQuoteError;
+
+const closedAgain = (refused: PassedOver, error: unknown) =>
+  refused instanceof UnopenedQuoteError &&
+  error instanceof UnsentSellerChoiceError &&
+  error.code === SESSION_CODES.CLOSED &&
+  (error.nodeId === undefined || error.nodeId === refused.nodeId);
 
 const withoutPin = (error: unknown) =>
   error instanceof FreeSelectionFailure &&
   error.decision.code === SELLER_SELECTION_CODES.PINNED_REJECTED
-    ? new FreeSelectionFailure({
-        ok: false,
-        code: SELLER_SELECTION_CODES.NO_CANDIDATES,
-      })
+    ? new FreeSelectionFailure(
+        { ok: false, code: SELLER_SELECTION_CODES.NO_CANDIDATES },
+        error.retryAt,
+      )
     : error;
 
+export interface MissedSeller {
+  error: unknown;
+  away: boolean;
+}
 interface Asked {
   pinnedNodeId?: string;
   chosen?: boolean;
+  missedFree?: () => MissedSeller | undefined;
 }
-
-export function longRefusals({ pinnedNodeId, chosen }: Asked) {
+export function longRefusals({ pinnedNodeId, chosen, missedFree }: Asked) {
   const pinned = chosen === true || pinnedNodeId !== undefined;
-  let refused: UnsentLongRequestError | undefined;
+  let refused: PassedOver | undefined;
   let skipped = false;
+  let unpaid: { error: unknown; freeing: boolean } | undefined;
   return {
     async paid<T>(nodeId: string, run: () => Promise<T>) {
       try {
         return await run();
       } catch (error) {
-        if (
-          !(error instanceof UnsentLongRequestError) ||
-          error.nodeId !== nodeId
-        )
+        unpaid = undefined;
+        if (!passedOver(error) || error.nodeId !== nodeId) {
+          const { open, unread, freeing } = refusalOf(error, nodeId);
+          if (open || unread) unpaid = { error, freeing };
           throw error;
+        }
         refused = error;
         skipped = true;
         return undefined;
@@ -42,9 +65,36 @@ export function longRefusals({ pinnedNodeId, chosen }: Asked) {
       return taken;
     },
     fail(map: (error: unknown) => unknown) {
-      return (error: unknown): never => {
-        if (refused && selectionExhausted(error)) throw map(refused);
-        throw map(pinned ? error : withoutPin(error));
+      return (raw: unknown): never => {
+        const error = pinned ? raw : withoutPin(raw);
+        if (
+          unpaid?.freeing &&
+          error instanceof FreeSelectionFailure &&
+          map(unpaid.error) === unpaid.error
+        )
+          throw unpaid.error;
+        const exhausted = selectionExhausted(error);
+        const ended = refused && (exhausted || closedAgain(refused, error));
+        const outcome = ended ? refused : error;
+        const told = map(outcome);
+        if (!unpaid || told !== outcome) throw told;
+        const missed =
+          error === unpaid.error
+            ? missedFree?.()
+            : {
+                error,
+                away: error instanceof FreeSelectionFailure,
+              };
+        if (!missed) throw told;
+        const missedAs = map(missed.error);
+        if (missedAs !== missed.error) throw missedAs;
+        if (!missed.away) throw told;
+        throw new FreeSellerAwayError(
+          unpaid.error,
+          missedAs instanceof FreeSelectionFailure
+            ? missedAs.retryAt
+            : undefined,
+        );
       };
     },
   };

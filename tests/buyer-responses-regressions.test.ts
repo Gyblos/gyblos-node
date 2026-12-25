@@ -80,7 +80,7 @@ for (const [field, value] of [
   ['parallel_tool_calls', 'false'],
   ['temperature', 0],
   ['top_p', 0.1],
-  ['reasoning', { effort: 'high' }],
+  ['reasoning', { effort: 'unknown' }],
 ] as const) {
   void test(`Responses refuses unsupported ${field} before execution (${JSON.stringify(value)})`, async (t) => {
     const seen: FreeExecutionBuildInput[] = [];

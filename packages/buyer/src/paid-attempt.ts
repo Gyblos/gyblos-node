@@ -116,7 +116,12 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
         unopened === UNOPENED_QUOTE_RETRIES
       )
         throw error;
-      return attempt(await requote(winner), unopened + 1, false);
+      const next = await requote(winner).catch((failure: unknown) => {
+        throw failure instanceof ExpiredFundedQuoteError
+          ? new UnopenedQuoteError(error.nodeId)
+          : failure;
+      });
+      return attempt(next, unopened + 1, false);
     }
   };
   return attempt(winner, 0, false);
@@ -135,6 +140,8 @@ function receivedBefore(first: unknown, failure: unknown): unknown {
 export function terminalRequoteError(error: unknown, nodeId: string): unknown {
   if (error instanceof InsufficientWalletBalanceError)
     return new FundedChannelShortfallError(error.shortfall);
+  if (error instanceof UnopenedQuoteError)
+    return new ExpiredFundedQuoteError(error.code);
   if (waitableBusy(error))
     return error.unreached
       ? new UnsentChannelPeerError(nodeId)

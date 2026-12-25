@@ -1313,6 +1313,24 @@ details matter when you change or debug the endpoint:
   `POST /v1/responses` and `GET /v1/models`. `POST /v1/messages/count_tokens`
   answers an estimate (about four bytes per token over system, messages and
   tools) without contacting a seller.
+- **Reasoning.** Keep the configured default at `off`. For one terminal session
+  use `gyblos buyer chat --reasoning low`. The buyer maps Chat Completions
+  `reasoning_effort`, OpenRouter and Responses `reasoning.effort`, Messages
+  `output_config.effort` and `thinking` to an offer level: `none` is `off`,
+  `minimal` is `low`, `xhigh` and `max` are `high`. An effort wins over a
+  budget; positive budgets through 1024, through 2048 and above 2048 select low,
+  medium and high, and thinking without a budget selects medium. When no seller
+  offers the level, the buyer uses the closest lower one, down to `off`, and
+  never a higher one. An answer to a request that named a level carries the
+  level used in `gyblos_reasoning_level`. Free and welcome-credit answers, and
+  the catalog's Qwen3 models (whose tokens the buyer recounts), always use
+  `off`. A quote above the level asked for fails before payment.
+  `GET /v1/models` reports `reasoning_levels` from reachable verified offers.
+  Reasoning is billed output, returned separately in Chat Completions
+  `reasoning`, Messages thinking blocks and Responses reasoning summaries.
+  `reasoning.exclude` and Messages `thinking.display: "omitted"` keep it out of
+  the answer. Masking applies to both streams; stop sequences cut only the
+  answer. Only the answer enters CLI history.
 - **Request bounds.** A conversation holds at most 1024 messages and 256 KiB of
   text. A body declared larger than 384 KiB gets 413 before it is read; a larger
   streamed body gets the same 413 once it passes the limit. Both close the
@@ -1336,10 +1354,10 @@ details matter when you change or debug the endpoint:
   tools, and audio or file parts are refused with a 400 that names them. For
   Codex sessions, the `web_search` tool, `namespace` tool groups, `reasoning`
   and `web_search_call` records from another provider are left out, and images
-  become a short `[image omitted ...]` text. Non-neutral reasoning, sampling
-  settings and `parallel_tool_calls: false` are refused, because the signed
-  protocol cannot express those constraints. A failure after the stream starts
-  is `response.failed` with code `invalid_prompt` and the Gyblos code in
+  become a short `[image omitted ...]` text. Non-default sampling settings and
+  `parallel_tool_calls: false` are refused, because the signed protocol cannot
+  express those constraints. A failure after the stream starts is
+  `response.failed` with code `invalid_prompt` and the Gyblos code in
   `gyblos_code`. A conversation larger than the network carries, or one a seller
   refuses as too long, gets `context_length_exceeded`, so Codex compacts it.
 - **Context fit.** Before sending, the buyer lowers `max_tokens` to what fits in
@@ -1521,10 +1539,12 @@ With an OpenAI SDK, set `baseURL` (`base_url` in Python) to
 Startup reasons beyond the free ones: `BUYER_PAYMENT_NETWORK_MISMATCH` (RPC,
 network or asset not the role's network and mint),
 `BUYER_PAID_MODEL_UNSUPPORTED` (a recounted quote for a model outside the Qwen3
-family, or a declared quote for one; declared quotes buy any other model),
-`BUYER_PAID_MODELS_UNSUPPORTED` (the explicit paid entry `startPaidBuyer` serves
-only `request.selection`; the automatic buyer serves the `models` list),
-`BUYER_WALLET_KEY_INVALID`, `BUYER_TOKENIZER_UNAVAILABLE`,
+family, or a declared quote for one; declared quotes buy any other model; this
+is the last check before payment, because the selection already drops such a
+quote as that seller's failure, `CONTROL_POLICY_MISMATCH`, and asks another
+seller), `BUYER_PAID_MODELS_UNSUPPORTED` (the explicit paid entry
+`startPaidBuyer` serves only `request.selection`; the automatic buyer serves the
+`models` list), `BUYER_WALLET_KEY_INVALID`, `BUYER_TOKENIZER_UNAVAILABLE`,
 `BUYER_PAYMENT_JOURNAL_UNAVAILABLE` (another buyer is running with this home, or
 the lock an earlier one left there cannot be taken; the message says which) and
 `PRIVATE_FILE_UNAVAILABLE` (the payment records cannot be read; never delete

@@ -20,6 +20,46 @@ export interface GatewayRequest {
 }
 
 const FAILURE_CHARACTERS = 400;
+const LAST_EVENTS: readonly unknown[] = [
+  'response.completed',
+  'response.incomplete',
+  'message_stop',
+];
+
+function streamReader() {
+  const decoder = new TextDecoder();
+  let rest = '';
+  let ended = false;
+  let failure: string | undefined;
+  const read = (line: string) => {
+    if (!line.startsWith('data: ')) return;
+    const data = line.slice('data: '.length).trim();
+    if (data === '[DONE]') {
+      ended = true;
+      return;
+    }
+    let event: { type?: unknown; error?: unknown } | null;
+    try {
+      event = JSON.parse(data);
+    } catch {
+      return;
+    }
+    if (LAST_EVENTS.includes(event?.type)) ended = true;
+    if (event?.type === 'response.failed' || event?.error)
+      failure ??= data.slice(0, FAILURE_CHARACTERS);
+  };
+  return {
+    add(part: Buffer) {
+      const lines = (rest + decoder.decode(part, { stream: true })).split('\n');
+      rest = lines.pop()!;
+      lines.forEach(read);
+    },
+    failure() {
+      read(rest);
+      return failure ?? (ended ? undefined : 'The answer has no end');
+    },
+  };
+}
 
 export async function agentGateway(target: string, socketPath: string) {
   const requests: GatewayRequest[] = [];
@@ -55,14 +95,20 @@ export async function agentGateway(target: string, socketPath: string) {
         const status = answer.statusCode ?? 0;
         row.status = status;
         let failure = '';
+        const stream = answer.headers['content-type']?.includes('event-stream')
+          ? streamReader()
+          : undefined;
         answer.on('data', (part: Buffer) => {
+          stream?.add(part);
           if (status >= 400 && failure.length < FAILURE_CHARACTERS)
             failure += part.toString('utf8');
         });
         answer.on('end', () =>
           finish(
             status,
-            status >= 400 ? failure.slice(0, FAILURE_CHARACTERS) : undefined,
+            status >= 400
+              ? failure.slice(0, FAILURE_CHARACTERS)
+              : stream?.failure(),
           ),
         );
         answer.on('error', (error) => {

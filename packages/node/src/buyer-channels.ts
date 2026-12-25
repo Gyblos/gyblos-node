@@ -112,6 +112,8 @@ function returns(entry: BatchPoolEntry, state: BuyerChannelState) {
   if (state === BUYER_CHANNEL_STATES.UNCERTAIN) return null;
   if (state === BUYER_CHANNEL_STATES.CLOSED && entry.refundedAtomic !== '0')
     return entry.refundedAtomic;
+  if (entry.stored?.settlementRefundAtomic !== undefined)
+    return entry.stored.settlementRefundAtomic;
   return String(BigInt(entry.terms.depositAtomic) - BigInt(used(entry)));
 }
 
