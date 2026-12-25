@@ -117,6 +117,36 @@ void test('the key spend limit and the expired quote keep their reasons', () => 
   );
 });
 
+void test('a seller paused for its bills says for how many minutes, also after the chat is saved', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const code = PAID_BUYER_CODES.SELLER_STOPPED;
+  for (const [leftMs, minutes] of [
+    [3_600_000, 60],
+    [60_001, 2],
+    [1, 1],
+  ] as const) {
+    const cooldownUntil = 1_000_000 + leftMs;
+    const text = `Seller paused for ${minutes} min: its bills looked too high.`;
+    const { failureReason } = neverSentFailure(code, {
+      ...UNCHARGED,
+      cooldownUntil,
+    });
+    assert.equal(neverSentCopy(failureReason), text);
+    assert.equal(chatFailureReason(failureReason), failureReason);
+    assert.equal(
+      desktopBuyerFailure(
+        { code, [BUYER_API.NEVER_SENT_FIELD]: true, cooldownUntil },
+        policy,
+      ).message,
+      text,
+    );
+  }
+  for (const cooldownUntil of [undefined, '3600000', Infinity, 9_000_000_000]) {
+    const { failureReason } = neverSentFailure(code, { cooldownUntil });
+    assert.equal(failureReason, NEVER_SENT_REASON.SELLER_UNAVAILABLE);
+  }
+});
+
 void test('every mapped never-sent reason has specific copy', () => {
   for (const code of CATALOG_CODES) {
     const copy = neverSentCopy(neverSentFailure(code).failureReason);

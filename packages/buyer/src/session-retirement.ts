@@ -33,6 +33,11 @@ import {
 } from './overbilled-sellers';
 import { pinnedFallback } from './pinned-policy';
 import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
+import {
+  stoppedSellerNotice,
+  type OpenChannel,
+  type UsableSellers,
+} from './stopped-seller';
 import { busySellers } from './turn-waiting';
 import { FREE_ONLY, refusalOf, type BusyTurn } from './usable-channel-choice';
 
@@ -214,7 +219,21 @@ interface RetirementConfig {
   busyTurn?: BusyTurn;
   missedFree?: () => MissedSeller | undefined;
 }
-export async function usableChannels(state: RetirementState) {
+const openChannel = ({
+  terms,
+  stored,
+}: Awaited<ReturnType<typeof inspectBatchPool>>[number]): OpenChannel => ({
+  nodeId: terms.sellerNodeId,
+  expiresAt: terms.expiresAt,
+  leftAtomic:
+    BigInt(terms.depositAtomic) -
+    BigInt(stored?.snapshot.cumulativeAtomic ?? 0) -
+    BigInt(stored?.snapshot.reservedAtomic ?? 0),
+});
+export async function usableChannels(
+  state: RetirementState,
+  covers: (channel: OpenChannel) => boolean = () => true,
+) {
   const { channels } = retirementOf(state);
   const entries = await inspectBatchPool(batchPoolPathsIn(process.env), {
     includeLegacy: false,
@@ -225,7 +244,8 @@ export async function usableChannels(state: RetirementState) {
     !row.stored.openingPending &&
     !poolFundingPending(row) &&
     !channels.has(row.stored.snapshot.channelId) &&
-    Date.now() < row.terms.expiresAt
+    Date.now() < row.terms.expiresAt &&
+    covers(openChannel(row))
       ? [row.terms.sellerNodeId]
       : [],
   );
@@ -284,16 +304,17 @@ type Winner = Parameters<BuyerRoutePorts<unknown>['paid']>[0];
 export function refusals(
   state: RetirementState,
   config: RetirementConfig,
-  usable = () => usableChannels(state),
+  usable: UsableSellers = (covers) => usableChannels(state, covers),
   excluded = () => journalExcluded(state),
 ) {
   const omitted = () => omittedSellers(state, excluded);
   const busy = busySellers(usable, config);
+  const stops = stoppedSellerNotice(state, usable, config.doubtful);
   return {
-    ...longRefusals(config.missedFree),
+    ...stops.telling(longRefusals(config.missedFree)),
     relisting: busy.relisting,
     route<T>(ports: BuyerRoutePorts<T>): BuyerRoutePorts<T> {
-      const pick = stopGuard(state, ports.select, config);
+      const pick = stopGuard(state, ports.select, config, stops.passedOver);
       const tried = new Set<string>();
       let next: Awaited<ReturnType<typeof ports.select>> | undefined;
       let policy: Parameters<typeof ports.select>[2] | undefined;

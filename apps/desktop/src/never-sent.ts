@@ -2,6 +2,7 @@ import {
   BUYER_ROUTING_CODES,
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
+import { stoppedSellerMessage } from '@gyblos/node/buyer-channel-message';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { BUYER_API, isChannelBlocker } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
@@ -40,7 +41,10 @@ const REASON = {
   PAID_OFF: 'never-sent-paid-off',
   RESTART_APP: 'never-sent-restart-app',
 } as const;
-export type NeverSentReason = (typeof REASON)[keyof typeof REASON];
+type FixedReason = (typeof REASON)[keyof typeof REASON];
+const STOPPED_SELLER = 'never-sent-seller-stopped-';
+type StoppedReason = `${typeof STOPPED_SELLER}${number}`;
+export type NeverSentReason = FixedReason | StoppedReason;
 
 export const NEVER_SENT_REASON = { NOT_SENT: 'not-sent', ...REASON } as const;
 
@@ -48,7 +52,7 @@ export const NOT_SENT_REFERENCE = 'BUYER_NOT_SENT_UNMAPPED';
 const GENERIC_NOT_SENT = 'The buyer stopped this question before sending it.';
 export const NOT_SENT_TEXT = `${GENERIC_NOT_SENT} Report code ${NOT_SENT_REFERENCE} if this repeats.`;
 
-const COPY: Record<NeverSentReason, string> = {
+const COPY: Record<FixedReason, string> = {
   [REASON.DEPOSIT_ABSENT]:
     'The channel deposit did not go through, so no funds moved. Your message was not sent.',
   [REASON.DEPOSIT_PENDING]:
@@ -133,6 +137,7 @@ const REASON_ENTRIES: readonly (readonly [CatalogCode, NeverSentReason])[] = [
   [PAID_BUYER_CODES.BUSY, REASON.BUSY],
   [PAID_BUYER_CODES.BALANCE_FREEING, REASON.BUSY],
   [PAID_BUYER_CODES.SELLER_PAUSED, REASON.SELLER_PAUSED],
+  [PAID_BUYER_CODES.SELLER_STOPPED, REASON.SELLER_UNAVAILABLE],
   [PAID_BUYER_CODES.UNAUTHORIZED, REASON.LOCAL_BUYER],
   [PAID_BUYER_CODES.PAYER_LOCKED, REASON.PAYER_LOCKED],
   [PAID_EXECUTION_CODES.INVALID, REASON.REQUEST_REFUSED],
@@ -191,6 +196,7 @@ const REASON_ENTRIES: readonly (readonly [CatalogCode, NeverSentReason])[] = [
 ];
 const REASON_BY_CODE = new Map<string, NeverSentReason>(REASON_ENTRIES);
 const REASONS: ReadonlySet<string> = new Set(Object.values(REASON));
+const STOPPED_MINUTES = new RegExp(`^${STOPPED_SELLER}([1-9][0-9]?)$`, 'u');
 const SAYS_ONLY_NOT_SENT: ReadonlySet<NeverSentReason> = new Set([
   REASON.SELLER_UNAVAILABLE,
   REASON.NOT_PREPARED,
@@ -210,8 +216,15 @@ const SAYS_ONLY_NOT_SENT: ReadonlySet<NeverSentReason> = new Set([
   REASON.SELLER_PAUSED,
 ]);
 
+const stoppedMinutes = (value: unknown) =>
+  typeof value === 'string' ? STOPPED_MINUTES.exec(value)?.[1] : undefined;
+export const stoppedSellerReason = (minutes: number): StoppedReason =>
+  `${STOPPED_SELLER}${minutes}`;
+const isFixedReason = (value: unknown): value is FixedReason =>
+  typeof value === 'string' && REASONS.has(value);
+
 export function isNeverSentReason(value: unknown): value is NeverSentReason {
-  return typeof value === 'string' && REASONS.has(value);
+  return isFixedReason(value) || stoppedMinutes(value) !== undefined;
 }
 
 export function neverSentReasonOf(code: unknown): NeverSentReason | undefined {
@@ -230,11 +243,13 @@ export function provenReasonOf(
 }
 
 export function neverSentCopy(reason: unknown): string | undefined {
-  return isNeverSentReason(reason) ? COPY[reason] : undefined;
+  if (isFixedReason(reason)) return COPY[reason];
+  const minutes = stoppedMinutes(reason);
+  return minutes && stoppedSellerMessage(Number(minutes));
 }
 
 export function neverSentText(reason: NeverSentReason) {
-  return COPY[reason];
+  return neverSentCopy(reason) ?? NOT_SENT_TEXT;
 }
 
 export function isNotSentReason(

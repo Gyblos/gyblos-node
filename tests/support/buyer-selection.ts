@@ -25,9 +25,10 @@ export async function selectionFixture(
   listed?: ListedModel,
 ) {
   const source = await controlFixture(free, listed);
+  const context = adjust(source.context);
   const service = wrap(
     createSellerControlService({
-      context: adjust(source.context),
+      context,
       ownerSigner: source.ownerSigner,
       nodeSigner: source.nodeSigner,
     }),
@@ -75,5 +76,5 @@ export async function selectionFixture(
     random: () => 0,
     windowMs: 2000,
   };
-  return { ...source, service, wire, client, config, dependencies };
+  return { ...source, context, service, wire, client, config, dependencies };
 }

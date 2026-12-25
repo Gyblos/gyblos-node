@@ -193,16 +193,20 @@ For seller fees and channel closure, see
   forgotten when the buyer restarts. Saving Paid models in Billing also restarts
   it. The stop follows the seller's node id, so a seller that serves under a new
   node id is not stopped, and one operator with many identities can keep
-  receiving overbilled responses. A request that passed the stop check before
-  the seller was marked may still open a channel with it. A stop that lands
-  while a request waits on a busy seller fails that request with a routing
-  error; moving it instead is a follow-up. A stop marked after the seller was
-  picked and before its quote is checked fails that request as unavailable. A
-  stop marked during the quote check or the channel check moves that request to
-  another seller that passes the same checks, or fails it as unavailable when
-  none does. A request pinned to one seller without pinned fallback fails
-  instead. A stop marked after the channel check does not stop that request,
-  which may still be sent to the seller; it applies to later requests.
+  receiving overbilled responses. A person is told that the only seller is
+  paused, and for how long, only while a channel with it is open, can pay for
+  the question and lasts longer than the stop. Without one the buyer has not
+  checked that the wallet can open another, so the text is that no seller is
+  available. A request that passed the stop check before the seller was marked
+  may still open a channel with it. A stop that lands while a request waits on a
+  busy seller fails that request with a routing error; moving it instead is a
+  follow-up. A stop marked after the seller was picked and before its quote is
+  checked fails that request as unavailable. A stop marked during the quote
+  check or the channel check moves that request to another seller that passes
+  the same checks, or fails it as unavailable when none does. A request pinned
+  to one seller without pinned fallback fails instead. A stop marked after the
+  channel check does not stop that request, which may still be sent to the
+  seller; it applies to later requests.
 - Declared output and input within their bounds are not verified per seller, and
   padding is not detected. A seller can fill its delivered text or reasoning
   with bytes, even when the client hides the reasoning, which raises its
