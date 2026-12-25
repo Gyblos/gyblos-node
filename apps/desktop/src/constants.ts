@@ -20,6 +20,7 @@ export const CHAT_FAILURE = {
   KEY_REVIEW: BUYER_KEY_CODES.REVIEW,
   KEY_REVIEW_NOT_SENT: 'key-review-not-sent',
   DECLINED: SESSION_CODES.REQUEST_DECLINED,
+  CUT_UNCHARGED: 'cut-uncharged',
   INTERRUPTED: 'interrupted-response',
   NOT_SENT: NEVER_SENT_REASON.NOT_SENT,
   STALE_OFFER: 'stale-seller-offer',

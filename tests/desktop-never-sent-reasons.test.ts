@@ -365,3 +365,19 @@ void test('a deposit still pending never says that a question which may have lef
     /not been sent|not sent/,
   );
 });
+
+void test('a question that was cut and proven uncharged says that, not that the seller declined it', () => {
+  const view = (code: string) => ({
+    code,
+    [BUYER_API.NEVER_SENT_FIELD]: false,
+    ...UNCHARGED,
+  });
+  assert.equal(
+    desktopBuyerFailure(view(PAID_EXECUTION_CODES.INTERNAL), policy).message,
+    'The connection was cut before the seller answered. You were not charged. Send your message again.',
+  );
+  assert.equal(
+    desktopBuyerFailure(view(SESSION_CODES.REQUEST_DECLINED), policy).message,
+    'The seller declined this request before charging you. You can send another message using this channel.',
+  );
+});
