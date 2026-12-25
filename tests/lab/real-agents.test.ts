@@ -289,7 +289,7 @@ void test('a refusal or a pause of Gyblos is never blamed on the provider or the
     [],
   );
   assert.match(
-    judged([asked(0, 70_900, 200)], [called(100, 800)]).join(),
+    judged([asked(0, 100_900, 200)], [called(100, 800)]).join(),
     /first answer/,
   );
   assert.match(judged([asked(0, 900, 0, true)], []).join(), /No question/);
