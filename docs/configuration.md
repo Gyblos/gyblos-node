@@ -350,11 +350,11 @@ seller leaves the ignored reasoning out of the bill: it subtracts the reasoning
 tokens the provider reports, and bills no more output than the buyer believes
 the delivered text and tool calls hold. When that lowers the bill of a complete
 answer, `gyblos logs` shows `SELLER_UNDELIVERED_OUTPUT_UNBILLED` once per
-payment channel. An answer paid with the free signup credit still spends credit
-on the ignored reasoning. An answer with only hidden reasoning fails. Older
-buyers may reject reasoning streams and older sellers may only offer `off`. The
-thinking budgets remain unvalidated. Keep production offers at `off` until a
-paid run has validated each level.
+payment channel. An answer paid with the free signup credit leaves it out of the
+credit it spends in the same way, without that record. An answer with only
+hidden reasoning fails. Older buyers may reject reasoning streams and older
+sellers may only offer `off`. The thinking budgets remain unvalidated. Keep
+production offers at `off` until a paid run has validated each level.
 
 The bill is at most the tokens the buyer believes the delivered text, streamed
 reasoning and tool calls hold, plus 64 tokens for the answer and for each tool

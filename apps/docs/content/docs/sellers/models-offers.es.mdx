@@ -138,11 +138,10 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   mientras el modelo está cargado (en Docker, `docker compose exec ollama ollama ps`). Deja `context_tokens` igual o por debajo.
 - Las ofertas gratuitas y las de uso recontado solo admiten `off`. Con un comprador compatible, una oferta de pago de uso declarado puede transmitir el razonamiento por session/4. Cuenta como salida dentro del tope de cobro. El uso por encima del tope no se paga.
 - En una oferta de pago de uso declarado servida con `off`, el vendedor descarta el razonamiento que el proveedor igual envíe y no se lo cobra al
-  comprador, pero tu proveedor puede cobrártelo a ti. Cuando dejarlo fuera baja el
-  cobro de una respuesta completa, `gyblos logs` muestra `SELLER_UNDELIVERED_OUTPUT_UNBILLED`.
+  comprador, ni en USDC ni del crédito gratis de registro, pero tu proveedor puede cobrártelo a ti. Cuando dejarlo fuera baja el
+  cobro en USDC de una respuesta completa, `gyblos logs` muestra `SELLER_UNDELIVERED_OUTPUT_UNBILLED`.
   Si el proveedor no informa sus tokens de razonamiento, el vendedor cobra como máximo lo que cabe en el texto entregado,
   así que una parte puede quedar en el cobro.
-  Una respuesta pagada con el crédito gratis de registro sí gasta crédito en ese razonamiento.
 - Los compradores anteriores pueden rechazar estos eventos y algunos vendedores solo ofrecen `off`. Los presupuestos de razonamiento aún no se han validado. Mantén `off` en producción hasta validar cada nivel en una ejecución de pago.
 - En un modelo alojado que piensa por defecto, pon `thinking = "enable_thinking"` en el motor. Para `off` el
   vendedor envía `enable_thinking: false` en el nivel superior de cada solicitud; un nivel distinto de `off`
