@@ -29,17 +29,14 @@ import {
 
 import { batchOpeningAbsent, replaceableOpening } from './batch-opening-proof';
 import type { PoolRecord, PoolRow } from './batch-pool-types';
+import { priorBatchSpent, watermarkBatchSpent } from './batch-session-archive';
 import { termsFor } from './batch-session-checks';
 import { initialRecord } from './batch-session-common';
 import { sameBatchParties } from './batch-session-history';
 import { CancelledPublication, withBatchState } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
-import {
-  legacyWithdrawable,
-  priorBatchSpent,
-  readBatchRecord,
-  watermarkBatchSpent,
-} from './batch-session-state';
+import { hasQuestions } from './batch-session-questions';
+import { legacyWithdrawable, readBatchRecord } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
 import { BATCH_POOL_VERSION } from './constants';
 
@@ -164,8 +161,7 @@ async function readPoolState(
               !batchOpeningAbsent(legacy) &&
               ((legacy.state === SESSION_STATES.OPENING &&
                 (legacy.hints !== null || legacy.opening !== null)) ||
-                (legacy.opening !== null &&
-                  Object.keys(legacy.requests).length === 0) ||
+                (legacy.opening !== null && !hasQuestions(legacy)) ||
                 pending !== undefined),
             requestId: batchOpeningAbsent(legacy)
               ? null
@@ -291,7 +287,7 @@ async function seed(paths: BatchPoolPaths, row: PoolRow, now: number) {
         found.history?.at(-1)?.channelId !== row.replacing) ||
       found.hints !== null ||
       found.opening !== null ||
-      Object.keys(found.requests).length > 0
+      hasQuestions(found)
     )
       return sessionFail(SESSION_CODES.UNVERIFIED);
     return;

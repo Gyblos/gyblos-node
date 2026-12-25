@@ -35,11 +35,12 @@ import {
   type BatchRecoveryOptions,
   type BatchRecoveryResult,
 } from './batch-recovery';
+import { priorBatchSpent } from './batch-session-archive';
 import {
   batchGenerationChannelIds,
   retiredBatchGeneration,
 } from './batch-session-history';
-import { priorBatchSpent, readBatchRecord } from './batch-session-state';
+import { readBatchRecord } from './batch-session-state';
 import type { BatchPaths } from './batch-session-types';
 import {
   BATCH_POOL_DIAGNOSTICS,

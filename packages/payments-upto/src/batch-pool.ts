@@ -59,6 +59,11 @@ import {
   emptyPreparation,
   neverRecorded,
 } from './batch-session-opening-release';
+import {
+  findQuestion,
+  hasQuestions,
+  QUESTION,
+} from './batch-session-questions';
 import { inspectBatchSession, storedBatchSession } from './batch-session-state';
 import { serial } from './batch-session-store';
 import type { UnconfirmedDeposit } from './batch-session-types';
@@ -206,9 +211,14 @@ async function resolve(
     return false;
   const closed =
     record.state === SESSION_STATES.CLOSED && record.settlement !== null;
+  const asked =
+    row.requestId === null
+      ? undefined
+      : findQuestion(record, row.requestId, [record]);
   const accepted =
-    row.requestId !== null && record.requests[row.requestId]?.accepted === true;
-  const unused = Object.keys(record.requests).length === 0;
+    asked?.kind === QUESTION.FOLDED ||
+    (asked?.kind === QUESTION.HELD && asked.request.accepted);
+  const unused = !hasQuestions(record);
   const pristine = emptyPreparation(record);
   const checking =
     unsentRequestId ??
@@ -217,7 +227,7 @@ async function resolve(
     row.requestId !== null &&
     record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===
       row.requestId &&
-    !Object.hasOwn(record.requests, row.requestId);
+    asked?.kind === QUESTION.NONE;
   const unsent = checking === row.requestId && neverRecorded(record, checking);
   if (
     batchOpeningAbsent(record) === undefined &&
@@ -319,7 +329,7 @@ export async function openBatchBuyerPool(
           row.requestId !== null ||
           record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===
             requestId ||
-          Object.hasOwn(record.requests, requestId)
+          findQuestion(record, requestId, [record]).kind !== QUESTION.NONE
         )
           return sessionFail(SESSION_CODES.UNVERIFIED);
         if (record.state === SESSION_STATES.CLOSING)

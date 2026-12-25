@@ -15,6 +15,7 @@ import {
 } from '@gyblos/protocol/control-validation';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
+import { hasQuestions } from './batch-session-questions';
 import type { BatchRecord } from './batch-session-types';
 import {
   BATCH_BUYER_CHECKPOINTS,
@@ -163,7 +164,7 @@ export function returnedOpening(record: BatchRecord) {
     record.settlement.chargedAtomic === '0' &&
     record.cumulativeAtomic === '0' &&
     record.settlement.refundedAtomic === record.terms.depositAtomic &&
-    !Object.keys(record.requests).length
+    !hasQuestions(record)
   );
 }
 export function replaceableOpening(record: BatchRecord) {
@@ -174,6 +175,7 @@ export function unfundedOpening(record: BatchRecord) {
     !record.settlement &&
     !record.closing &&
     record.cumulativeAtomic === '0' &&
+    !record.folded &&
     Object.values(record.requests).every(
       (request) => !request.accepted && request.bill === null,
     ) &&

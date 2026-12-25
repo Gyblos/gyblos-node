@@ -96,6 +96,16 @@ export interface BatchHint {
   lastValidBlockHeight: string;
   slot: string;
 }
+export interface FoldedQuestions {
+  count: number;
+  atomic: string;
+  rows: string;
+}
+export interface BatchArchive {
+  spentAtomic: string;
+  questions: string[];
+  seen: string;
+}
 interface BatchFinancialRecord {
   terms: PaymentSessionTerms;
   channelId: string;
@@ -110,6 +120,7 @@ interface BatchFinancialRecord {
     SessionRequest & { bill: SessionBill | null; accepted: boolean }
   >;
   releasedRequests?: Record<string, string>;
+  folded?: FoldedQuestions;
   lastActivity: number;
   closing: BatchFacilitatorPayload | null;
   settlement: SessionSettlement | null;
@@ -125,6 +136,7 @@ export interface BatchGeneration extends BatchFinancialRecord {
 export interface BatchRecord extends BatchFinancialRecord {
   version: BatchGeneration['version'] | typeof BATCH_RENEWAL_STATE.version;
   history?: BatchGeneration[];
+  archive?: BatchArchive;
 }
 export interface BatchCommonOptions {
   terms: PaymentSessionTerms;

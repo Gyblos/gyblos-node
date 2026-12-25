@@ -30,7 +30,7 @@ export function coherentRecord(record: BatchRecord) {
   }
   const committed = accepted.reduce(
     (sum, request) => sum + BigInt(request.bill!.chargedAtomic),
-    coherentBlocks(record),
+    coherentBlocks(record) + BigInt(record.folded?.atomic ?? '0'),
   );
   const signed =
     committed +

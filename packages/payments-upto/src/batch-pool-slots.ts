@@ -23,15 +23,14 @@ import {
 } from './batch-pool-live';
 import { listedIn, poolChild, readPool, withPrior } from './batch-pool-store';
 import type { PoolRecord, PoolRow } from './batch-pool-types';
+import { priorBatchSpent, renewalLimitReached } from './batch-session-archive';
 import { sameBatchParties } from './batch-session-history';
 import { emptyPreparation } from './batch-session-opening-release';
 import {
   batchRecordSettled,
   hasRetiredGeneration,
   legacyWithdrawable,
-  priorBatchSpent,
   readBatchRecord,
-  renewalLimitReached,
 } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
 

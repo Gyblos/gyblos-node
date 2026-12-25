@@ -17,12 +17,13 @@ import {
 } from '@gyblos/runtime/private-file';
 
 import { batchOpeningAbsent } from './batch-opening-proof';
+import { closedCompacted, renewalFull } from './batch-session-archive';
 import { parseRecord, termsFor } from './batch-session-checks';
 import { initialRecord } from './batch-session-common';
 import { retirableGeneration, sameBatchParties } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
-import { readBatchRecord, renewalFull } from './batch-session-state';
+import { readBatchRecord } from './batch-session-state';
 import type {
   BatchGeneration,
   BatchPaths,
@@ -75,10 +76,12 @@ export async function renewBatchSession(
       return sessionFail(SESSION_CODES.UNVERIFIED);
     if (
       terms.expiresAt <= previous.terms.expiresAt ||
-      terms.expiresAt <= options.now() ||
-      (!unsigned && renewalFull(previous))
+      terms.expiresAt <= options.now()
     )
       return sessionFail(SESSION_CODES.LIMIT);
+    const kept =
+      !unsigned && renewalFull(previous) ? closedCompacted(previous) : previous;
+    if (!unsigned && renewalFull(kept)) return sessionFail(SESSION_CODES.LIMIT);
     const observed = exempt
       ? undefined
       : await options.observe(previous.channelId);
@@ -89,7 +92,7 @@ export async function renewBatchSession(
     )
       return sessionFail(SESSION_CODES.UNVERIFIED);
     const serialized = preparedGeneration(
-      previous,
+      kept,
       terms,
       options.now(),
       unsigned,
@@ -118,7 +121,7 @@ function preparedGeneration(
   unsigned: boolean,
   retiring: boolean,
 ) {
-  const { history, ...current } = previous;
+  const { history, archive, ...current } = previous;
   const { [BATCH_BUYER_CHECKPOINTS.CLOSED_BY_OWNER]: _owner, ...pending } =
     current.pending;
   const archived: BatchGeneration = {
@@ -143,6 +146,7 @@ function preparedGeneration(
           ...initialRecord(terms, now),
           version: BATCH_RENEWAL_STATE.version,
           history: [...(history ?? []), archived],
+          ...(archive && { archive }),
         },
     terms,
   );
