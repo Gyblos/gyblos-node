@@ -9,6 +9,7 @@ import type { OverbilledKind } from '@gyblos/node/constants';
 import type { RpcFetch } from '@gyblos/node/request-timing';
 import {
   BATCH_CHANNEL_STATUS,
+  entryDeposit,
   inspectBatchPool,
   poolFundingPending,
 } from '@gyblos/payments-upto/batch-session';
@@ -226,7 +227,7 @@ const openChannel = ({
   nodeId: terms.sellerNodeId,
   expiresAt: terms.expiresAt,
   leftAtomic:
-    BigInt(terms.depositAtomic) -
+    BigInt(entryDeposit({ terms, stored })) -
     BigInt(stored?.snapshot.cumulativeAtomic ?? 0) -
     BigInt(stored?.snapshot.reservedAtomic ?? 0),
 });
