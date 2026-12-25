@@ -44,6 +44,7 @@ import {
   automaticRequest,
   delegatedFreeResends,
 } from './quote-selection';
+import { rememberedFor } from './selection-cache';
 import {
   fittingSelect,
   freeSessionExecution,
@@ -86,7 +87,6 @@ interface SessionPortDependencies {
   select: BuyerRoutePorts<ChatResult>['select'];
   listingGuard?: Parameters<typeof settleAnswer>[0];
   renewal?: ListingRenewal;
-  optionRefusals?: OptionRefusals;
 }
 
 type RouteContext = {
@@ -104,6 +104,7 @@ export interface RoutePortDependencies extends Omit<
 > {
   context: RouteContext;
   manager: RouteManager;
+  optionRefusals?: OptionRefusals;
 }
 
 export function sessionSelection(
@@ -210,7 +211,8 @@ function pinnedRouteSelect(
 export function sessionPorts(
   dependencies: SessionPortDependencies,
 ): BuyerRoutePorts<ChatResult> {
-  const ports = routePorts(dependencies);
+  const { optionRefusals } = rememberedFor(dependencies.context.prepared.stats);
+  const ports = routePorts({ ...dependencies, optionRefusals });
   const defers = dependencies.renewal?.defers;
   const select = pinnedRouteSelect(dependencies, ports.select, defers);
   return { ...ports, select };
@@ -263,14 +265,66 @@ export function routePorts(
   });
 }
 
+type PaidRoute = BuyerRoutePorts<ChatResult>['paid'];
+function paidRun(
+  dependencies: RoutePortDependencies,
+  fit: AnswerFit,
+  current: AbortSignal,
+  sending?: () => void,
+  progress?: () => void,
+) {
+  const { context, manager, state, request, permission, model } = dependencies;
+  const { listingGuard } = dependencies;
+  return async (attempt: Parameters<PaidRoute>[0], requoted: boolean) => {
+    const input = await fit(attempt.quote.offer);
+    const execute = (emit: Parameters<Execute>[2]) => {
+      checkPaidSellerRequest(request, context.role, attempt.quote);
+      return executePaidSession(
+        manager,
+        state,
+        attempt,
+        input,
+        current,
+        emit,
+        sending,
+        permission,
+        model?.openingIntent,
+        () => {
+          progress?.();
+          model?.progress?.();
+        },
+        model?.dispatch,
+        model?.replacementConfirmed === true && !requoted,
+        retiring.paysFromOpenChannel(attempt, requoted, model),
+        listingGuard,
+      ).then(settleAnswer(listingGuard, attempt));
+    };
+    return paidOptions(
+      dependencies.optionRefusals,
+      attempt,
+      dependencies.input,
+      input,
+      dependencies.onDelta,
+      (delta) =>
+        observeBuyerExecution(
+          context.dependencies,
+          attempt,
+          input,
+          current,
+          delta,
+          execute,
+        ),
+    );
+  };
+}
+
 function paidRoute(
   dependencies: RoutePortDependencies,
   fit: AnswerFit,
   select: BuyerRoutePorts<ChatResult>['select'],
-): BuyerRoutePorts<ChatResult>['paid'] {
-  const { context, manager, state, request, permission } = dependencies;
-  const { onDelta, model, retries, long, listingGuard, renewal } = dependencies;
-  const { optionRefusals } = dependencies;
+): PaidRoute {
+  const { context, manager, state, request } = dependencies;
+  const { model, retries, long, listingGuard, renewal } = dependencies;
   const guarded = relisting(renewal, guardedSelect(select, listingGuard));
   return (
     winner,
@@ -282,46 +336,7 @@ function paidRoute(
     long.paid(winner.nodeId, async () => {
       if (retries.failure()) throw retries.failure();
       if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
-      const run = async (attempt: typeof winner, requoted: boolean) => {
-        const input = await fit(attempt.quote.offer);
-        return paidOptions(
-          optionRefusals,
-          attempt,
-          dependencies.input,
-          input,
-          onDelta,
-          (delta) =>
-            observeBuyerExecution(
-              context.dependencies,
-              attempt,
-              input,
-              current,
-              delta,
-              (emit) => {
-                checkPaidSellerRequest(request, context.role, attempt.quote);
-                return executePaidSession(
-                  manager,
-                  state,
-                  attempt,
-                  input,
-                  current,
-                  emit,
-                  sending,
-                  permission,
-                  model?.openingIntent,
-                  () => {
-                    progress?.();
-                    model?.progress?.();
-                  },
-                  model?.dispatch,
-                  model?.replacementConfirmed === true && !requoted,
-                  retiring.paysFromOpenChannel(attempt, requoted, model),
-                  listingGuard,
-                ).then(settleAnswer(listingGuard, attempt));
-              },
-            ),
-        );
-      };
+      const run = paidRun(dependencies, fit, current, sending, progress);
       const requote = (maxTokens: number) =>
         spareRequoted(
           state,

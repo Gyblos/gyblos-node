@@ -4,7 +4,12 @@ import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 
 import { BUYER_SELECTION_CODES, SELLER_FAILURE_PHASES } from './constants';
 import { SellerRefusal } from './control';
+import { quoteAnswer, type answerTerms } from './long-answer';
 import type { OptionRefusals } from './option-refusals';
+import type {
+  BuyerControlClient,
+  VerifiedSelectionDependencies,
+} from './selection';
 import {
   BuyerSelectionError,
   type BuyerSelectionConfig,
@@ -16,7 +21,7 @@ import {
 
 type Request = BuyerSelectionConfig['request'];
 
-export const quoteFields = (
+const quoteFields = (
   request: Request,
   buyer: string,
   { reasoning }: Pick<SellerCandidate, 'reasoning'>,
@@ -30,7 +35,7 @@ export const quoteFields = (
   ...(request.tools ? { tools: true as const } : {}),
 });
 
-export async function quoteOptions(
+async function quoteOptions(
   { optionNeeds: asked, selection }: Pick<Request, 'optionNeeds' | 'selection'>,
   nodeId: string,
   quote: (options?: RequestOption[]) => Promise<SignedOfferV2>,
@@ -62,6 +67,39 @@ export async function quoteOptions(
   }
   refuse(names.filter((name) => !signed.offer.options?.includes(name)));
   return signed;
+}
+
+export function requestQuote(
+  ask: (
+    params: Parameters<BuyerControlClient['requestOffer']>[0],
+    signal: AbortSignal,
+  ) => Promise<SignedOfferV2>,
+  candidate: SellerCandidate,
+  config: BuyerSelectionConfig,
+  dependencies: VerifiedSelectionDependencies,
+  terms: Awaited<ReturnType<typeof answerTerms>>,
+  now: () => number,
+  signal: AbortSignal,
+) {
+  const { nodeId } = candidate;
+  const asked = quoteFields(config.request, dependencies.buyer, candidate);
+  return quoteOptions(
+    config.request,
+    nodeId,
+    (options) =>
+      quoteAnswer(
+        options ? { standard: terms.long ?? terms.standard } : terms,
+        (answer) =>
+          ask({ ...asked, ...answer, ...(options && { options }) }, signal),
+        nodeId,
+        now,
+        signal,
+        dependencies.longRefusals,
+      ),
+    now,
+    signal,
+    dependencies.optionRefusals,
+  );
 }
 
 export function reportedOptions(

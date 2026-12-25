@@ -43,7 +43,7 @@ async function freeRoute({ session = true, gap = false } = {}) {
       };
       const sources={
         './free-selection': "export async function selectWinner(prepared,options,excluded,signal,request,route){return globalThis.select(options,request,route)}",
-        './free-execution': "export function unfitOutcome(error){return error} export async function executeSelectedBuyerFree(){globalThis.probe.executions++;return {text:'synthetic',usage:{inputTokens:1,outputTokens:1},finishReason:'${ENGINE_DONE_REASONS.STOP}'}}",
+        './free-execution': "export async function executeSelectedBuyerFree(){globalThis.probe.executions++;return {text:'synthetic',usage:{inputTokens:1,outputTokens:1},finishReason:'${ENGINE_DONE_REASONS.STOP}'}}",
         './session-requirements': "export function endpointToken(){return undefined} export function checkDesktopPool(){throw Error('unexpected channel check')} export function checkPaidSellerRequest(){throw Error('unexpected paid check')} export function payments(){globalThis.probe.payments++;throw Error('unexpected payments')} export function tokenizer(){throw Error('unexpected tokenizer')}",
         '@gyblos/node/buyer-chain': "export async function buyerPaymentsUnresolved(){return false} export function buyerChainPayments(){globalThis.probe.payments++;throw Error('unexpected chain')}"
       };
@@ -53,7 +53,7 @@ async function freeRoute({ session = true, gap = false } = {}) {
       }});
       const {quoteBuyerExecution}=await import('@gyblos/buyer/quote-startup');
       const runtime=await quoteBuyerExecution({})({
-        prepared:{config:${JSON.stringify(session ? config : { ...config, session: undefined })},identity:{}},role:${JSON.stringify(role)},
+        prepared:{config:${JSON.stringify(session ? config : { ...config, session: undefined })},identity:{},stats:{}},role:${JSON.stringify(role)},
         dependencies:{telemetry:{
           sink:{emit(event){globalThis.probe.events.push(event.type)}},
           buyerNodeId:${JSON.stringify(request.quote.offer.buyerNodeId)},

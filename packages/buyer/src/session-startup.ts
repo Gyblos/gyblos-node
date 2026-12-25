@@ -18,7 +18,6 @@ import { withOpeningActivity } from './opening-activity';
 import { fundedQuestion } from './paid-answer';
 import { stopAnswers } from './paid-stop';
 import { delegatedFreeResends } from './quote-selection';
-import { rememberedFor } from './selection-cache';
 import { classifyPaidError } from './session-errors';
 import { makeManager, type SessionState } from './session-manager';
 import { startChannelPreparation } from './session-prepare';
@@ -127,7 +126,6 @@ function sessionExecutor(
       select,
       listingGuard,
       renewal,
-      optionRefusals: rememberedFor(context.prepared.stats).optionRefusals,
     });
     const relist = long.relisting(renewal.turn);
     Object.assign(ports, waiting.ports, { relist });

@@ -13,9 +13,9 @@ import {
   SELLER_FAILURE_PHASES,
 } from './constants';
 import { SellerRefusal, staleSellerCatalog } from './control';
-import { answerTerms, quoteAnswer } from './long-answer';
+import { answerTerms } from './long-answer';
 import { QuoteTimeout, raceControlOffers } from './offer-race';
-import { quoteFields, quoteOptions, reportedOptions } from './option-quote';
+import { reportedOptions, requestQuote } from './option-quote';
 import { appliesEvery } from './option-refusals';
 import type {
   BuyerControlClient,
@@ -274,7 +274,6 @@ async function requestCandidate(
 ) {
   const { stale } = race;
   const start = now();
-  const asked = quoteFields(config.request, dependencies.buyer, candidate);
   let remembered = false;
   let quoteSignal: AbortSignal | undefined;
   try {
@@ -289,27 +288,19 @@ async function requestCandidate(
     remembered = opened.remembered;
     const terms = await answerTerms(config, candidate);
     quoteSignal = AbortSignal.any([querySignal, AbortSignal.timeout(windowMs)]);
-    const current = quoteSignal;
-    const quote = await quoteOptions(
-      config.request,
-      candidate.nodeId,
-      (options) =>
-        quoteAnswer(
-          options ? { standard: terms.long ?? terms.standard } : terms,
-          (answer) =>
-            requestSized(
-              opened.client,
-              { ...asked, ...answer, ...(options && { options }) },
-              { config, nodeId: candidate.nodeId, signal: current },
-            ),
-          candidate.nodeId,
-          now,
-          current,
-          dependencies.longRefusals,
-        ),
+    const quote = await requestQuote(
+      (params, current) =>
+        requestSized(opened.client, params, {
+          config,
+          nodeId: candidate.nodeId,
+          signal: current,
+        }),
+      candidate,
+      config,
+      dependencies,
+      terms,
       now,
-      current,
-      dependencies.optionRefusals,
+      quoteSignal,
     );
     if (querySignal.aborted || quoteSignal.aborted)
       throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);

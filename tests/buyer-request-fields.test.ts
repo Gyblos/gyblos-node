@@ -318,33 +318,15 @@ void test('Codex compacts a history whose oldest messages it had to drop', async
 
 void test('a field inside another one is refused in a format that does not have it', async (t) => {
   const { seen, send } = await endpoint(t);
-  for (const [path, param, fields] of [
-    [
-      'chat',
-      'tool_choice.disable_parallel_tool_use',
-      {
-        ...TOOLS.chat,
-        tool_choice: {
-          type: 'function',
-          function: { name: SHELL.name },
-          disable_parallel_tool_use: true,
-        },
-      },
-    ],
-    [
-      'responses',
-      'tool_choice.disable_parallel_tool_use',
-      {
-        ...TOOLS.responses,
-        tool_choice: {
-          type: 'function',
-          name: SHELL.name,
-          disable_parallel_tool_use: true,
-        },
-      },
-    ],
+  const param = 'tool_choice.disable_parallel_tool_use';
+  for (const [path, choice] of [
+    ['chat', { type: 'function', function: { name: SHELL.name } }],
+    ['responses', { type: 'function', name: SHELL.name }],
   ] as const) {
-    const response = await send(path, fields);
+    const response = await send(path, {
+      ...TOOLS[path],
+      tool_choice: { ...choice, disable_parallel_tool_use: true },
+    });
     assert.equal(response.status, 400, `${path} ${param}`);
     assert.equal((await response.json()).error.param, param);
   }

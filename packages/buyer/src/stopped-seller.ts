@@ -2,8 +2,9 @@ import type { BuyerQuoteWinner } from '@gyblos/node/buyer-quote-execution';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { FreeSelectionFailure, selectionExhausted } from './free-execution';
+import { FreeSelectionFailure } from './free-execution';
 import { overbilledUntil } from './overbilled-sellers';
+import { selectionExhausted } from './quote-selection';
 import type { StopSets } from './session-retirement-kinds';
 
 export class StoppedSellerError extends UnsentSellerChoiceError {

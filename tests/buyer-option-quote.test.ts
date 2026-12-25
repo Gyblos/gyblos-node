@@ -1,5 +1,3 @@
-// A request that asks for options reaches a seller that lists them in its signed offer. Synthetic signed
-// sellers and loopback control only; no engine, network or payment.
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
