@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import type { GatewayRequest } from '../support/coding-agents/gateway';
 import {
+  limitNotTested,
   measureRun,
   waitsOfGyblos,
   type TimedCall,
@@ -76,4 +77,30 @@ void test('the pause of a tool after a refusal is a wait of Gyblos', () => {
     [first[1], call(31_300, 31_800)],
   );
   assert.match(waits, /30000 ms after a refusal/);
+});
+
+const paced = (everyMs: number) => {
+  const starts = Array.from({ length: 81 }, (_, step) => step * everyMs);
+  const { measured, waits } = run(
+    starts.map((at) => question(at, at + everyMs - 1)),
+    starts.map((at) => call(at + everyMs - 1, at + everyMs - 1)),
+  );
+  assert.equal(waits, '');
+  return measured;
+};
+
+void test('the busiest minute is counted wherever the minutes of the seller begin', () => {
+  assert.equal(paced(750).busiestMinute, 41);
+  const queued = paced(73_842 / 40);
+  assert.equal(queued.busiestMinute, 32);
+  assert.equal(limitNotTested(queued, 30), undefined);
+  assert.equal(measureRun({ requests: [], outside: [] }, []).busiestMinute, 0);
+});
+
+void test('fewer than 30 questions a minute is said with the longest wait, and is not a failure', () => {
+  assert.equal(paced(2_050).busiestMinute, 29);
+  assert.match(
+    limitNotTested(paced(2_050), 30) ?? '',
+    /^NOT TESTED: .* 29 questions .* up to 2049 ms/,
+  );
 });

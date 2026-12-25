@@ -15,13 +15,12 @@ export interface AgentScenario extends AgentEngineOptions {
   readonly name: string;
   readonly tasks?: readonly string[];
   readonly timeoutMs: number;
-  readonly pauseMs?: number;
   readonly mayStop?: boolean;
   readonly check: (
     runs: readonly Run[],
     measured: ReturnType<Bench['measured']>,
     bench: Bench,
-  ) => void | Promise<void>;
+  ) => string | void | Promise<string | void>;
 }
 
 export const skipped = (agent: CodingAgent) =>
@@ -63,14 +62,15 @@ export function codingAgentScenario(scenario: AgentScenario) {
               runs.map(() => [0, false, true]),
               shown(),
             );
-          await scenario.check(runs, measured, bench);
+          const note = await scenario.check(runs, measured, bench);
+          if (note) t.diagnostic(note);
           assert.deepEqual(measured.refused, {}, shown());
           assert.ok(
             measured.firstAnswerMs < AGENT_BENCH.firstAnswerMs,
             `The first answer took ${measured.firstAnswerMs} ms\n${shown()}`,
           );
           assert.deepEqual(
-            waitsOfGyblos(measured, scenario.pauseMs ?? AGENT_BENCH.pauseMs),
+            waitsOfGyblos(measured, AGENT_BENCH.hangMs),
             [],
             shown(),
           );
