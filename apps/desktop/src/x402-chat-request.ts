@@ -78,6 +78,7 @@ export class DesktopChatRequest extends AbortController {
       error instanceof DesktopBuyerFailure &&
       (error.neverSent ||
         error.code === CHAT_FAILURE.DECLINED ||
+        error.code === CHAT_FAILURE.CUT_UNCHARGED ||
         error.code === CHAT_FAILURE.KEY_REVIEW);
     return known ? error : new CreditTurnFailure(error);
   }

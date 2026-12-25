@@ -56,6 +56,10 @@ for (const blocks of [false, true])
           shown(error, { ...dispatch, asked: true }).neverSent,
           false,
         );
+        assert.notEqual(
+          shown(error, { ...dispatch, asked: true, refused: true }).code,
+          PAID_EXECUTION_CODES.INTERNAL,
+        );
         permission.abandon();
         assert.equal(session.offer.generations(), open ? 1 : 0);
         assert.deepEqual(await key.state(), {

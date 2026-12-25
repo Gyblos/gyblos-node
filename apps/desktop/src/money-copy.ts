@@ -5,6 +5,8 @@ export const MONEY_COPY = {
     'The payment could not be prepared. Your question was not sent or charged. Your deposit may already be in a channel.',
   noAnswer:
     "No answer arrived. We don't know yet if it was charged. Check your channels before sending it again.",
+  cutUncharged:
+    'The connection was cut before the seller answered. You were not charged. Send your message again.',
   creditNoAnswer:
     'No answer arrived. Your welcome credit covered this question, so nothing was charged to your wallet.',
   creditCut:
