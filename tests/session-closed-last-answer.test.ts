@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
 import { test, type TestContext } from 'node:test';
 
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
@@ -200,4 +201,21 @@ void test('a last answer that its seller collected counts in full', async (t) =>
   assert.equal(stored.archivedProof, true);
   assert.equal(batchSessionSpent(stored), '120');
   assert.equal(await f.keyCharge(), '40');
+});
+
+void test('a channel that is closing again waits for its new settlement', async (t) => {
+  const f = await signedLast(t);
+  await f.closeAt('80');
+  assert.equal((await f.stored()).recoverable, false);
+  const { state } = f.buyerOptions.paths;
+  const record: unknown = JSON.parse(await readFile(state, 'utf8'));
+  assert.ok(record && typeof record === 'object');
+  await writeFile(
+    state,
+    JSON.stringify({ ...record, state: SESSION_STATES.CLOSING }),
+    { mode: 0o600 },
+  );
+  const stored = await f.stored();
+  assert.equal(stored.pending, true);
+  assert.equal(stored.recoverable, true);
 });

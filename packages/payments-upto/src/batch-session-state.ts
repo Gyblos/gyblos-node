@@ -132,10 +132,11 @@ function owesNoPart(record: Generation) {
   );
 }
 function endedLastAnswer(
-  { settlement }: BatchRecord,
+  { state, settlement }: BatchRecord,
   last: BatchRecord['requests'][string] | undefined,
 ) {
-  if (!settlement || !last?.bill) return false;
+  if (state !== SESSION_STATES.CLOSED || !settlement || !last?.bill)
+    return false;
   const charged = BigInt(settlement.chargedAtomic);
   const total = BigInt(last.bill.cumulativeAtomic);
   return (

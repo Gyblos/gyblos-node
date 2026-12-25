@@ -857,7 +857,8 @@ the answer counts it as paid, and a total that ends just before it counts
 nothing for it. Then the next question opens a new channel with that seller.
 While the chain cannot be read, or if the total matches neither, that seller
 stays blocked. A journal that an earlier release left blocked this way works
-again without any step. A reservation of an API key that was not finished gets
+again without any step, except the single-channel journal of beta.8 and earlier:
+its seller stays closed. A reservation of an API key that was not finished gets
 the amount that the settlement shows. A key that already counted the answer as
 approved keeps that amount.
 
