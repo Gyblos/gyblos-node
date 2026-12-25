@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test, type TestContext } from 'node:test';
 
+import { SellerRefusal } from '@gyblos/buyer/control';
 import { createLongAnswerRefusals } from '@gyblos/buyer/long-answer';
 import {
   selectVerifiedBuyerQuote,
   type VerifiedSelectionDependencies,
 } from '@gyblos/buyer/selection';
+import type { SellerFailure } from '@gyblos/buyer/seller-failures';
 import { questionBoundFor } from '@gyblos/buyer/session-requirements';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { CONTROL_CODES, CONTROL_DOMAINS } from '@gyblos/protocol/constants';
@@ -28,7 +30,11 @@ const LONGEST: number = BATCH_CHANNEL.maxOutputTokens;
 const STANDARD: number = BATCH_CHANNEL.standardOutputTokens;
 type Asked = { seller: string; longInput?: true; inputTokens?: number };
 
-async function buyerOf(t: TestContext, older: boolean[]) {
+async function buyerOf(
+  t: TestContext,
+  older: boolean[],
+  busy?: 'free' | 'paid',
+) {
   const runs = await Promise.all(
     older.map((old) =>
       selectionFixture(
@@ -39,6 +45,17 @@ async function buyerOf(t: TestContext, older: boolean[]) {
       ),
     ),
   );
+  if (busy) {
+    const run = await selectionFixture(
+      busy === 'free',
+      undefined,
+      undefined,
+      LISTED,
+    );
+    run.client.requestOffer = () =>
+      Promise.reject(new SellerRefusal(CONTROL_CODES.BUSY));
+    runs.push(run);
+  }
   t.after(() => Promise.all(runs.map((run) => run.wire.close())));
   const asked: Asked[] = [];
   const connected: string[] = [];
@@ -53,7 +70,7 @@ async function buyerOf(t: TestContext, older: boolean[]) {
     }),
   );
   const first = runs[0]!;
-  const failures: unknown[] = [];
+  const failures: SellerFailure[] = [];
   const dependencies: VerifiedSelectionDependencies = {
     ...first.dependencies,
     connect: async ({ nodeId }) => {
@@ -144,6 +161,30 @@ void test('a long conversation reaches the newer seller past several older ones'
   assert.ok(result.ok);
   assert.equal(result.winner.candidate.nodeId, buyer.nodeIds.at(-1));
   assert.deepEqual(buyer.failures, []);
+});
+
+for (const busy of ['free', 'paid'] as const)
+  void test(`a ${busy} seller that is busy ${busy === 'free' ? 'does not hide' : 'hides'} that a conversation is too long`, async (t) => {
+    const buyer = await buyerOf(t, [true], busy);
+    const { result, refusedBy } = await buyer.select();
+    assert.equal(result.ok, false);
+    const [older, waited] = buyer.nodeIds;
+    const free = busy === 'free';
+    assert.deepEqual(refusedBy, new Set(free ? [older, waited] : [older]));
+    assert.deepEqual(
+      new Map(buyer.failures.map(({ nodeId, code }) => [nodeId, code])),
+      new Map(free ? [] : [[waited, CONTROL_CODES.BUSY]]),
+    );
+  });
+
+void test('a busy free seller is still busy for a question it can carry', async (t) => {
+  const buyer = await buyerOf(t, [], 'free');
+  const { result } = await buyer.select({ long: false });
+  assert.equal(result.ok, false);
+  assert.deepEqual(
+    buyer.failures.map(({ code }) => code),
+    [CONTROL_CODES.BUSY],
+  );
 });
 
 void test('only a conversation an older seller cannot read is marked long', () => {

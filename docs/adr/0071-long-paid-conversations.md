@@ -29,8 +29,9 @@ request so that sellers of earlier releases keep working.
   before any payment. A conversation cannot be shortened like an answer, so the
   buyer goes to another seller. It does not count a failure and does not ask
   again for ten minutes. A seller that can read the conversation but is busy is
-  reported as busy, never as a full context. If no seller is left, the client
-  gets the full-context error that makes an agent compact.
+  reported as busy, never as a full context. A free seller cannot read it, so a
+  busy one is not waited for. If no seller is left, the client gets the
+  full-context error that makes an agent compact.
 - **Pieces.** A request is written and read in pieces of 64 KiB, and the time to
   receive it grows with what has arrived: 5 seconds for the first piece, then
   one second for every 60,000 bytes, 40 seconds at most. Only a buyer with an

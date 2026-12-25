@@ -13,7 +13,7 @@ import {
   SELLER_FAILURE_PHASES,
 } from './constants';
 import { SellerRefusal, staleSellerCatalog } from './control';
-import { answerTerms, LongInputRefusal, quoteAnswer } from './long-answer';
+import { answerTerms, cannotRead, quoteAnswer } from './long-answer';
 import { QuoteTimeout, raceControlOffers } from './offer-race';
 import { reportedOptions, requestQuote } from './option-quote';
 import { appliesEvery } from './option-refusals';
@@ -326,7 +326,7 @@ async function requestCandidate(
       throw error;
     }
     releaseInBackground(race, candidate.nodeId, config, dependencies, signal);
-    if (error instanceof LongInputRefusal)
+    if (cannotRead(error, candidate, config.question))
       config.question?.longInput?.refusedBy.add(candidate.nodeId);
     else if (!querySignal.aborted)
       recordQuoteFailure(

@@ -18,6 +18,17 @@ export interface AnswerTerms {
 
 export class LongInputRefusal extends Error {}
 
+export const cannotRead = (
+  error: unknown,
+  { free }: Pick<SellerCandidate, 'free'>,
+  question: QuestionBound | undefined,
+) =>
+  error instanceof LongInputRefusal ||
+  (free &&
+    question?.longInput !== undefined &&
+    error instanceof SellerRefusal &&
+    error.code === CONTROL_CODES.BUSY);
+
 export function createLongAnswerRefusals() {
   const refused = new Map<string, number>();
   return {
