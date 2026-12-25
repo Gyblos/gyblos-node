@@ -77,3 +77,30 @@ void test('the pause of a tool after a refusal is a wait of Gyblos', () => {
   );
   assert.match(waits, /30000 ms after a refusal/);
 });
+
+void test('a slowdown of Gyblos over 40 steps is seen, and the time of the tool is not in it', () => {
+  const stretch = (added: (step: number) => number, toolMs: number) => {
+    const requests: GatewayRequest[] = [];
+    const calls: TimedCall[] = [];
+    let at = 0;
+    for (let step = 0; step <= 80; step++) {
+      const end = at + added(step);
+      requests.push(question(at, end));
+      calls.push(call(end, end));
+      at = end + toolMs;
+    }
+    return run(requests, calls).measured.addedPerStretchMs;
+  };
+  assert.equal(
+    stretch(() => 1_950, 100),
+    78_000,
+  );
+  assert.equal(
+    stretch((step) => (step <= 41 ? 1_100 : 4_800), 100),
+    188_300,
+  );
+  assert.equal(
+    stretch(() => 1_200, 6_000),
+    48_000,
+  );
+});

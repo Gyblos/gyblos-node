@@ -24,6 +24,19 @@ const spread = (values: readonly number[]) => ({
   max: Math.round(Math.max(0, ...values)),
 });
 
+export const STRETCH = 40;
+const slowestStretch = (values: readonly number[]) =>
+  Math.round(
+    Math.max(
+      ...values.map((_, from) =>
+        values
+          .slice(from, from + STRETCH)
+          .reduce((total, value) => total + value, 0),
+      ),
+      0,
+    ),
+  );
+
 export type TimedCall = Pick<
   EngineCall,
   'task' | 'compaction' | 'startedAt' | 'endedAt'
@@ -103,6 +116,7 @@ export function measureRun(
     refused: counted(refused.map(refusal)),
     firstAnswerMs: spread(opening).max,
     addedPerStepMs: spread(added),
+    addedPerStretchMs: slowestStretch(added),
     toolBetweenStepsMs: spread(waits),
     pauseMs: spread(pauses),
     heldMs: spread(held).max,

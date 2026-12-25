@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { STRETCH } from '../support/coding-agents/measure';
 import {
   assertStepLog,
   assertToolResults,
@@ -7,8 +8,8 @@ import {
   logStep,
 } from '../support/coding-agents/scenarios';
 
-const STEPS = 80;
-const STEP_MS = 60_000 / 30;
+const STEPS = 2 * STRETCH;
+const STRETCH_MS = 72_000;
 
 codingAgentScenario({
   name: '80 quick steps at more than 30 a minute',
@@ -19,7 +20,10 @@ codingAgentScenario({
     assertStepLog(run!, STEPS);
     assert.equal(measured.engineCalls, STEPS + 1);
     assertToolResults(bench, STEPS);
-    const added = measured.addedPerStepMs.median;
-    assert.ok(added < STEP_MS, `Gyblos added ${added} ms to a normal step`);
+    const added = measured.addedPerStretchMs;
+    assert.ok(
+      added < STRETCH_MS,
+      `Gyblos added ${added} ms to ${STRETCH} steps in a row`,
+    );
   },
 });
