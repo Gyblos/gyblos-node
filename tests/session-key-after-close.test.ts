@@ -92,6 +92,29 @@ for (const [name, close] of Object.entries(OWNER_CLOSES)) {
 }
 
 for (const [name, close] of Object.entries(OWNER_CLOSES))
+  void test(`an API key waits for the owner who closes ${name} after a recharge, and the refund has the recharge`, async (t) => {
+    const rig = await closedChannelRig(t, 1);
+    const seller = rig.f.a.seller();
+    rig.f.a.recharge(700n);
+    const refusal = t.mock.method(seller, 'close', async () => {
+      throw new Error('synthetic seller that stops');
+    });
+    await close(rig, t);
+    assert.equal((await rig.row())?.stored?.closedByOwner, true);
+    refusal.mock.restore();
+    await close(rig, t);
+    const stored = (await rig.row())?.stored;
+    assert.equal(stored?.snapshot.state, SESSION_STATES.CLOSED);
+    assert.equal(
+      BigInt(stored.settlementRefundAtomic ?? '0') +
+        BigInt(stored.snapshot.cumulativeAtomic),
+      BigInt(rig.f.a.terms.depositAtomic) + 700n,
+    );
+    assert.equal(await rig.eligible(CONTINUE), SESSION_CODES.CLOSED);
+    assert.equal(await rig.eligible(CONTINUE, true), null);
+  });
+
+for (const [name, close] of Object.entries(OWNER_CLOSES))
   void test(`an API key waits for the owner who closes ${name} while the buyer settles a cut answer`, async (t) => {
     const rig = await closedChannelRig(t, 1, true);
     const seller = rig.f.a.seller();
