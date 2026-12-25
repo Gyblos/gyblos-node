@@ -4,6 +4,7 @@ import {
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
 import {
+  CutQuestionError,
   DeclinedEndedChannel,
   DeclinedExpiredQuote,
   ExpiredFundedQuoteError,
@@ -88,14 +89,15 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
   const renewed = async (unopened: number): Promise<T> =>
     attempt(await requote(winner).catch(fundedRequoteFailure), unopened, true);
   const reopened = async (
-    refusal: DeclinedEndedChannel,
+    refusal: DeclinedEndedChannel | CutQuestionError,
     unopened: number,
+    requoted = false,
   ): Promise<T> => {
     try {
-      return await attempt(await requote(winner), unopened, false);
+      return await attempt(await requote(winner), unopened, requoted);
     } catch (failure) {
       if (waitableBusy(failure) && (await waitsTurn?.(failure)))
-        return reopened(refusal, unopened);
+        return reopened(refusal, unopened, requoted);
       throw receivedBefore(refusal, failure);
     }
   };
@@ -107,6 +109,10 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
     try {
       return await run(current, requoted);
     } catch (error) {
+      if (error instanceof CutQuestionError) {
+        if (unopened === UNOPENED_QUOTE_RETRIES) throw error.failure;
+        return reopened(error, unopened + 1, requoted);
+      }
       if (requoted) {
         if (waitableBusy(error) && (await waitsTurn?.(error)))
           return renewed(unopened);
@@ -148,10 +154,12 @@ const waitableBusy = (error: unknown): error is UnsentSellerBusyError =>
   error instanceof UnsentSellerBusyError && error.waitable;
 
 function receivedBefore(first: unknown, failure: unknown): unknown {
-  return first instanceof DeclinedExpiredQuote &&
-    classifyPaidError(failure)?.neverSent
-    ? first
-    : failure;
+  if (
+    !(first instanceof DeclinedExpiredQuote) ||
+    !classifyPaidError(failure)?.neverSent
+  )
+    return failure;
+  return first instanceof CutQuestionError ? first.failure : first;
 }
 
 export function terminalRequoteError(error: unknown, nodeId: string): unknown {
