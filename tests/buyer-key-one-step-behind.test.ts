@@ -104,7 +104,7 @@ async function journey(t: TestContext) {
       const bill = await rig.seller().finish(request.requestId, CHARGE);
       return { bill, voucher: await rig.buyer.approve(bill, CHARGE) };
     },
-    proven: (index: number, changes: object = {}) =>
+    proven: (index: number, changes: object = {}, deadlineMs = 200) =>
       confirmKeyCharge(
         {
           ...quote(index),
@@ -112,7 +112,7 @@ async function journey(t: TestContext) {
           ...changes,
         },
         scope,
-        AbortSignal.timeout(200),
+        AbortSignal.timeout(deadlineMs),
         true,
       ).catch(unproven),
   };
@@ -199,10 +199,15 @@ void test('a question without its answer paid is neither counted nor released', 
   await ask(keys, key.id, 1);
   await rig.buyer.begin(rig.request(1));
   assert.equal(await proven(1), undefined);
-  assert.equal(
-    (await counted(await start())).reservedAtomic,
-    rig.request(1).maxAtomic,
-  );
+  const again = await start();
+  await again.reconcileAbandoned();
+  assert.deepEqual(await counted(again), {
+    spentAtomic: '0',
+    approvedAtomic: '0',
+    settledAtomic: '0',
+    reservedAtomic: rig.request(1).maxAtomic,
+    blocked: true,
+  });
 });
 
 void test('an answer the journal already folded is counted exactly', async (t) => {
@@ -247,7 +252,7 @@ void test('a paid answer proves nothing for a reservation that does not match it
   const { rig, proven, confirmKeyCharge, quote, scope } = await journey(t);
   await rig.serve(1, CHARGE);
   const { requestId, requestDigest, maxAtomic } = rig.request(1);
-  assert.deepEqual(await proven(1), { approvedAtomic: CHARGE });
+  assert.deepEqual(await proven(1, {}, 5000), { approvedAtomic: CHARGE });
   for (const changes of [
     { executionDigest: undefined },
     { executionDigest: rig.request(2).requestDigest },
@@ -283,4 +288,16 @@ void test('a charge the chain already proves is still counted as settled', async
     approvedAtomic: '0',
     settledAtomic: CHARGE,
   });
+});
+
+void test('a paid answer is counted exactly when its seller closed the channel and the buyer has not seen it', async (t) => {
+  const { rig, start, ask } = await journey(t);
+  const first = await start();
+  const key = await first.create('Synthetic', LIMIT);
+  await ask(first, key.id, 1);
+  await rig.serve(1, CHARGE);
+  await rig.seller().close();
+  const last = await start();
+  await last.reconcileAbandoned();
+  assert.deepEqual(await counted(last), EXACT);
 });

@@ -234,7 +234,7 @@ export async function acceptedKeyCharge(
   buyerNodeId: string,
 ) {
   const record = await keyRecord(paths, ref, scope, buyerNodeId);
-  if (!record || record.settlement || !ref.executionDigest) return undefined;
+  if (!record || record.settlement) return undefined;
   const target = attributable(record, ref);
   return target && chargedTotals(record, target.found).accepted
     ? { approvedAtomic: String(target.charged) }
