@@ -3,6 +3,7 @@ import { test, type TestContext } from 'node:test';
 
 import * as retiring from '@gyblos/buyer/session-retirement';
 import { chargeV2 } from '@gyblos/core/pricing-v2';
+import { textTokenBounds } from '@gyblos/core/text-tokens';
 import { createOpenAiEngine } from '@gyblos/engine-openai/engine';
 import { SELLER_CHANNEL_DIAGNOSTICS } from '@gyblos/node/constants';
 import { startSellerSessions } from '@gyblos/node/seller-sessions';
@@ -166,7 +167,7 @@ void test('reasoning the provider reports but the seller drops is not billed', a
   });
   const { answer, charged } = await seller.ask(1);
   assert.equal(answer.usage.reasoningTokens, undefined);
-  assert.equal(charged, bill(4));
+  assert.equal(charged, bill(textTokenBounds(ANSWER).likely));
   assert.deepEqual(seller.marks, []);
 });
 
@@ -235,5 +236,5 @@ void test('a diagnostic sink that throws does not change the answer or the bill'
   );
   const { answer, charged } = await seller.ask(1);
   assert.equal(answer.text, ANSWER);
-  assert.equal(charged, bill(4));
+  assert.equal(charged, bill(textTokenBounds(ANSWER).likely));
 });

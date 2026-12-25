@@ -41,9 +41,9 @@ import { runBatchSellerExecution } from './batch-session';
 import { createBatchStreamOutput } from './batch-stream-output';
 import { SELLER_ENGINE_FAILURE } from './constants';
 import {
-  billsUndelivered,
   boundDeclaredUsage,
   declaredCharge,
+  leavesOutUndelivered,
 } from './declared-usage';
 import { answerMs, answerPulse, outOfTime } from './paid-answer-time';
 import type { LiveSellerOffer } from './seller-offer-set';
@@ -197,8 +197,10 @@ function boundedMeter(
             ...(toolCalls ? { toolCalls: [...toolCalls] } : {}),
             usage,
           };
-          if (billsUndelivered(counted)) live.onUndeliveredUnbilled?.();
-          return boundDeclaredUsage(input, counted);
+          const billed = boundDeclaredUsage(input, counted);
+          if (billed && leavesOutUndelivered(counted, billed))
+            live.onUndeliveredUnbilled?.();
+          return billed;
         },
       }
     : live.meter;

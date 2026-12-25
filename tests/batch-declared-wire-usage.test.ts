@@ -14,7 +14,7 @@ import {
 
 void test('a declared off answer whose provider reports reasoning tokens is still delivered, and billed without them', async (t) => {
   const f = await blockProduct({
-    offer: declaredSeller(4, 'hola mundo', 2),
+    offer: declaredSeller(60, 'hola mundo', 57),
     declared: true,
   });
   t.after(f.close);
@@ -25,7 +25,7 @@ void test('a declared off answer whose provider reports reasoning tokens is stil
   assert.equal(value.text, 'hola mundo');
   assert.equal(
     f.f.buyer.snapshot().cumulativeAtomic,
-    String(chargeV2({ input: 7, output: 2 }, PRICES)),
+    String(chargeV2({ input: 7, output: 3 }, PRICES)),
   );
 });
 

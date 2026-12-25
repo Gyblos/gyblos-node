@@ -104,9 +104,8 @@ export function boundDeclaredUsage(
   if (bounds.outputFloor > bounds.output) return undefined;
   // A count below the delivered text's floor is refused earlier (DECLARED_METER.usage); this only keeps
   // the bill inside both bounds.
-  const hidden = undeliveredReasoning(result);
   const outputTokens = Math.min(
-    Math.max(bounds.outputFloor, result.usage.outputTokens - hidden),
+    Math.max(bounds.outputFloor, deliveredOutput(result)),
     bounds.output,
     credibleOutput(result),
   );
@@ -116,7 +115,9 @@ export function boundDeclaredUsage(
       Math.min(result.usage.inputTokens, bounds.input, credibleInput(input)),
     ),
     outputTokens,
-    ...(hidden ? {} : reasoningOf(result.usage, outputTokens)),
+    ...(undeliveredReasoning(result)
+      ? {}
+      : reasoningOf(result.usage, outputTokens)),
   };
 }
 
@@ -129,11 +130,21 @@ function undeliveredReasoning({
     : 0;
 }
 
-export const billsUndelivered = (
+function deliveredOutput(result: Delivered & { usage: InferenceUsage }) {
+  const { outputTokens } = result.usage;
+  const hidden = undeliveredReasoning(result);
+  if (!hidden) return outputTokens;
+  const { likely } = textTokenBounds(deliveredParts(result).join(''));
+  return Math.min(outputTokens, Math.max(1, outputTokens - hidden, likely));
+}
+
+export const leavesOutUndelivered = (
   result: Delivered & { usage: InferenceUsage },
+  billed: InferenceUsage,
 ) =>
-  undeliveredReasoning(result) > 0 ||
-  result.usage.outputTokens > credibleOutput(result);
+  billed.outputTokens < result.usage.outputTokens &&
+  (undeliveredReasoning(result) > 0 ||
+    result.usage.outputTokens > credibleOutput(result));
 
 function reasoningOf(usage: InferenceUsage, outputTokens: number) {
   return usage.reasoningTokens !== undefined &&

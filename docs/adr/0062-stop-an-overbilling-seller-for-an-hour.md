@@ -41,7 +41,10 @@ seller was available.
   keep thinking with reasoning off, and the seller drops that text, but the
   provider counts it. The seller subtracts the reasoning tokens the provider
   reports when it delivered no reasoning, and never bills more output than the
-  limit the buyer uses, at any level. Without this, three answers of such a
+  limit the buyer uses, at any level. The subtraction stops at the `likely`
+  tokens of the delivered output, because some providers report reasoning
+  outside their output count, and because the count of an answer with a cut tool
+  call was already reduced to its text. Without this, three answers of such a
   model stopped an honest seller for an hour. Reasoning that is delivered is
   still billed. A model that does not think is billed the count its provider
   reports, as before.
@@ -101,7 +104,8 @@ seller was available.
 - The seller pays its provider for thinking that it cannot bill. It learns it
   from `gyblos logs`, not from the bill.
 - When a provider does not report which tokens were reasoning, the hidden ones
-  that fit below the limit are still billed.
+  that fit below the limit are still billed. The same happens when an answer
+  stops before its final count.
 - A buyer from an earlier release keeps its own rule. A seller on an earlier
   release bills up to the byte ceiling. If its provider adds a lot of hidden
   text to each prompt, or its model thinks with reasoning off, its answers can

@@ -276,6 +276,15 @@ void test('the seller bills delivered reasoning, and leaves out the reasoning it
   });
 });
 
+void test('reasoning a provider reports outside its output count does not take the delivered text off the bill', () => {
+  const { likely } = textTokenBounds(ANSWER);
+  const usage = { inputTokens: 3, outputTokens: likely, reasoningTokens: 150 };
+  assert.deepEqual(boundDeclaredUsage(input, { text: ANSWER, usage }), {
+    inputTokens: 3,
+    outputTokens: likely,
+  });
+});
+
 void test('a reported reasoning token count within the output count is kept in the verified usage', () => {
   const honest = {
     text: 'respuesta',
