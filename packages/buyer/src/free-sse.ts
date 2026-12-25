@@ -153,7 +153,7 @@ async function write(
 }
 // How a stream is spelled on the wire: OpenAI chunks, or Anthropic's named events.
 export interface ChatStreamFormat {
-  signalsWait?: boolean;
+  waiting?(opened: boolean): string;
   // Written once, before the first text; may be empty.
   open(): string;
   delta(
@@ -195,7 +195,8 @@ export async function executeFreeSse(
   const waiting = waitingSignal(
     response,
     signal,
-    format.signalsWait ? head : undefined,
+    head,
+    () => format.waiting?.(opened) ?? '',
   );
   const begin = async () => {
     active(response, signal);
