@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { NATIVE_CAPABILITY } from '../native-runtime';
 import { AGENT_BENCH, agentBench, STEP_LOG, stepsLogged } from './bench';
-import type { AgentEngineOptions } from './engine';
+import { scriptedEngine, type AgentEngineOptions } from './engine';
 import { loopbackMissing } from './loopback';
 import { waitsOfGyblos } from './measure';
 import { agentMissing, CODING_AGENTS, type CodingAgent } from './tools';
@@ -35,7 +35,9 @@ export function codingAgentScenario(
       `${agent.tool}: ${scenario.name}`,
       { skip: skipped(agent), timeout: AGENT_BENCH.caseMs },
       async (t) => {
-        const bench = await agentBench(agent, scenario);
+        const bench = await agentBench(agent, {
+          engine: (stepsDone) => scriptedEngine(scenario, stepsDone),
+        });
         try {
           const began = performance.now();
           const runs = await Promise.all(

@@ -398,3 +398,31 @@ void test(
     assert.equal((await row())?.uncertain, true);
   },
 );
+
+for (const recharged of [0n, 500n])
+  void test(
+    `a live session reports its opening returned when the close refunds the deposit and ${recharged} more`,
+    { timeout: 60_000 },
+    async (t) => {
+      const { fixture, buyer, sent } = await openingPool(
+        t,
+        () => OPENING_STATUS.UNKNOWN,
+      );
+      const offer = fixture.offers[0]!;
+      const stopped = new AbortController();
+      const preparing = buyer.prepare(await offer.quote(1), stopped.signal);
+      await sent();
+      stopped.abort();
+      await assert.rejects(preparing);
+      fixture.a.recharge(recharged);
+      await fixture.a.seller().close();
+      await assert.rejects(
+        buyer.execute(
+          await offer.quote(2),
+          offer.input,
+          AbortSignal.timeout(5000),
+        ),
+        { code: SESSION_CODES.OPENING_RETURNED },
+      );
+    },
+  );
