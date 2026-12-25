@@ -253,10 +253,10 @@ cost. With no spending limit the bar shows no percent item. A pick the pool
 refuses opens one notice, and the pool's reason decides which one. **Channel
 spending limit reached** (`ChannelLimitNotice.tsx`) opens only when the continue
 limit you set does not cover the new deposit. It shows the limit, **Deposits in
-channels** (the full deposit of each open channel plus any locked deposit of a
-retired channel that the pool still counts; the bar's **In open channels**
-subtracts what the channels have spent), what is free under the limit and the
-minimum limit for one more channel. **Raise limit** runs
+channels** (the [committed amount](payment-sessions.md#multiple-sellers) of each
+open channel plus that of a retired channel that the pool still counts; the
+bar's **In open channels** subtracts what the channels have spent), what is free
+under the limit and the minimum limit for one more channel. **Raise limit** runs
 `configure-when-exhausted` with the continue limit only after the user clicks
 it, checks that the saved value is the one requested, and then continues to the
 seller. **A channel is still opening** opens when the pool refuses the pick
@@ -518,12 +518,16 @@ when its text is true; every other refusal keeps its short notice.
 The signed quote decides whether an answer is free or paid. Paid execution keeps
 the buyer's devnet, model, reasoning, identity and journal checks. The buyer
 recounts usage for the catalog's Qwen3 models with the pinned tokenizer. For
-other models, it refuses a declared input count above its byte-based bound and,
-for output, checks the count against twice its own estimate of the delivered
-text; an output count above that is paid within the request's limits, and the
-buyer stops choosing that seller for later paid requests until it restarts or
-the bounded list releases it. Its free offers stay available. Finishing does not
-submit a deferred aggregate payment or prove a refund.
+other models, it refuses a declared input count above its byte-based bound. It
+checks the declared input against the text that was sent, and the declared
+output against the delivered text. An answer with a count above what that text
+can hold is paid within the request's limits, and the buyer then prefers another
+seller at the same reasoning level or a closer one. Three in 24 hours, without
+counting a small excess in the input, stop that seller for paid requests for one
+hour, and a refused input count does so at once
+([ADR 0062](adr/0062-stop-an-overbilling-seller-for-an-hour.md)). Its free
+offers stay available. Finishing does not submit a deferred aggregate payment or
+prove a refund.
 
 The title bar's **Payment network** switch, shown with Developer mode on or
 while on Testnet, reads and changes the network through the

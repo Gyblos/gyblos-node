@@ -110,14 +110,10 @@ export async function openBatchStore(
       const draft = structuredClone(current);
       change(draft);
       const next = parseRecord(structuredClone(draft), options.terms);
-      let writingRecord = next;
-      if (generationChannelId !== undefined)
-        writingRecord = writingEnvelope(
-          envelope,
-          next,
-          generationChannelId,
-          retire,
-        );
+      const writingRecord =
+        generationChannelId === undefined
+          ? next
+          : writingEnvelope(envelope, next, generationChannelId, retire);
       try {
         await withBatchState(options.paths, () =>
           writePrivateFile(
@@ -146,6 +142,7 @@ export async function openBatchStore(
   }
   return {
     read: () => structuredClone(current),
+    awaited: () => options.awaited?.(),
     update,
     async dispose() {
       await queue;

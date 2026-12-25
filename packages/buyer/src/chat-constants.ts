@@ -1,8 +1,10 @@
-// The local chat endpoint's request vocabulary for the OpenAI and Anthropic formats: which fields are
-// served, which are accepted and ignored because they do not change what is asked, and which are refused
-// unless they hold the value that changes nothing. Refusal text is fixed and never quotes the request.
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
-import { FREE_CHAT_ROLES, FREE_EXECUTION } from '@gyblos/protocol/constants';
+import {
+  FREE_CHAT_ROLES,
+  FREE_EXECUTION,
+  REASONING_LEVELS,
+  type ReasoningLevel,
+} from '@gyblos/protocol/constants';
 import { TOOL_LIMITS } from '@gyblos/protocol/tools';
 
 export const FREE_CHAT_FIELDS = {
@@ -11,15 +13,23 @@ export const FREE_CHAT_FIELDS = {
   MAX_TOKENS: 'max_tokens',
   MAX_COMPLETION_TOKENS: 'max_completion_tokens',
   STREAM: 'stream',
-  SYSTEM: 'system',
 } as const;
 // An unsupported field is named back only when it looks like a plain field name.
 export const FREE_CHAT_FIELD_NAME = /^[A-Za-z0-9_]{1,64}$/;
 
-const absent = (value: unknown) => value === null || value === undefined;
-const emptyList = (value: unknown) =>
-  absent(value) || (Array.isArray(value) && value.length === 0);
-const isFalse = (value: unknown) => absent(value) || value === false;
+export const BUDGET_LEVELS = {
+  lowTokens: 1024,
+  mediumTokens: 2048,
+} as const;
+const EFFORT_LEVELS: ReadonlyMap<unknown, ReasoningLevel> = new Map([
+  ...Object.values(REASONING_LEVELS).map((level) => [level, level] as const),
+  ['none', REASONING_LEVELS.OFF],
+  ['minimal', REASONING_LEVELS.LOW],
+  ['xhigh', REASONING_LEVELS.HIGH],
+  ['max', REASONING_LEVELS.HIGH],
+]);
+export const effortLevel = (effort: unknown) => EFFORT_LEVELS.get(effort);
+export const effortNames = [...EFFORT_LEVELS.keys()];
 
 type ChatRole = (typeof FREE_CHAT_ROLES)[keyof typeof FREE_CHAT_ROLES];
 // `developer` is the newer name for system instructions.
@@ -30,25 +40,7 @@ const OPENAI_ROLES: Readonly<Record<string, ChatRole>> = {
   assistant: FREE_CHAT_ROLES.ASSISTANT,
 };
 
-// Extras that clients written for OpenRouter send alongside OpenAI's fields. Routing preferences (provider,
-// route), prompt transforms, usage accounting, debug echo, extra sampling knobs, reasoning settings (reasoning
-// is always off on Gyblos offers), verbosity and predicted output do not change what is asked of a seller, so
-// they are accepted and ignored. `models` (a fallback list) is honored by the endpoint before parsing.
 export const OPENROUTER = {
-  ignored: [
-    'provider',
-    'route',
-    'transforms',
-    'usage',
-    'debug',
-    'top_k',
-    'min_p',
-    'top_a',
-    'repetition_penalty',
-    'reasoning',
-    'verbosity',
-    'prediction',
-  ],
   // The request's own fallback list of model names; the first one this endpoint serves answers.
   fallbackField: 'models',
   maxFallbacks: 8,
@@ -65,56 +57,6 @@ export const CHAT_STOP = {
 } as const;
 
 export const OPENAI_CHAT = {
-  fields: {
-    supported: [
-      FREE_CHAT_FIELDS.MODEL,
-      FREE_CHAT_FIELDS.MESSAGES,
-      FREE_CHAT_FIELDS.MAX_TOKENS,
-      FREE_CHAT_FIELDS.MAX_COMPLETION_TOKENS,
-      FREE_CHAT_FIELDS.STREAM,
-      'tools',
-      'tool_choice',
-      // Honored by the buyer: the answer ends before the first stop sequence (see chat-stop.ts).
-      'stop',
-    ] as readonly string[],
-    // Sampling hints and bookkeeping the official SDKs and agents send by default, and the extras clients
-    // written for OpenRouter add. None changes what is asked; sellers do not receive them.
-    ignored: [
-      'temperature',
-      'top_p',
-      'presence_penalty',
-      'frequency_penalty',
-      'seed',
-      'user',
-      'metadata',
-      'store',
-      'stream_options',
-      'parallel_tool_calls',
-      'reasoning_effort',
-      'service_tier',
-      ...OPENROUTER.ignored,
-    ],
-    neutral: {
-      n: (value: unknown) => absent(value) || value === 1,
-      // The legacy functions API; tools replace it.
-      functions: emptyList,
-      function_call: (value: unknown) => absent(value) || value === 'none',
-      response_format: (value: unknown) =>
-        absent(value) ||
-        (typeof value === 'object' &&
-          (value as { type?: unknown }).type === 'text'),
-      // Provider-run additions (web search and others) no seller runs: refused rather than skipped, so a
-      // client never believes the answer searched the web when it did not.
-      plugins: emptyList,
-      web_search_options: absent,
-      logprobs: isFalse,
-      top_logprobs: absent,
-      logit_bias: (value: unknown) =>
-        absent(value) ||
-        (typeof value === 'object' &&
-          Object.keys(value as object).length === 0),
-    },
-  },
   roles: OPENAI_ROLES,
   messageFields: [
     'role',
@@ -132,35 +74,6 @@ export const OPENAI_CHAT = {
 } as const;
 
 export const ANTHROPIC_CHAT = {
-  fields: {
-    supported: [
-      FREE_CHAT_FIELDS.MODEL,
-      FREE_CHAT_FIELDS.MESSAGES,
-      FREE_CHAT_FIELDS.MAX_TOKENS,
-      FREE_CHAT_FIELDS.STREAM,
-      FREE_CHAT_FIELDS.SYSTEM,
-      'tools',
-      'tool_choice',
-      // Honored by the buyer, as OpenAI's stop is.
-      'stop_sequences',
-    ] as readonly string[],
-    // Sampling hints, bookkeeping and the settings agents such as Claude Code always send: thinking is
-    // always off on Gyblos offers, and effort and context management do not change what is asked.
-    ignored: [
-      'temperature',
-      'top_p',
-      'top_k',
-      'metadata',
-      'service_tier',
-      'thinking',
-      'output_config',
-      'context_management',
-    ],
-    neutral: {
-      // Servers Anthropic would call on the model's behalf.
-      mcp_servers: emptyList,
-    },
-  },
   messageFields: ['role', 'content'] as readonly string[],
   // Prompt-caching marks and citations do not change the text asked.
   partFields: [
@@ -175,66 +88,6 @@ export const ANTHROPIC_CHAT = {
 // accepted and ignored; anything that would store state, change the output's shape or call tools a provider
 // runs is refused, never silently dropped.
 export const RESPONSES_CHAT = {
-  fields: {
-    supported: [
-      FREE_CHAT_FIELDS.MODEL,
-      'input',
-      'instructions',
-      'max_output_tokens',
-      FREE_CHAT_FIELDS.STREAM,
-      'tools',
-      'tool_choice',
-    ] as readonly string[],
-    // Reasoning is always off on Gyblos offers; caching keys, metadata and tiers do not change the answer.
-    ignored: [
-      'include',
-      'prompt_cache_key',
-      'prompt_cache_options',
-      'client_metadata',
-      'metadata',
-      'service_tier',
-      'stream_options',
-      'user',
-      'safety_identifier',
-    ],
-    neutral: {
-      // The signed protocol cannot express these constraints yet; refuse non-neutral values.
-      parallel_tool_calls: (value: unknown) => absent(value) || value === true,
-      temperature: (value: unknown) => absent(value) || value === 1,
-      top_p: (value: unknown) => absent(value) || value === 1,
-      reasoning: (value: unknown) => {
-        if (absent(value)) return true;
-        if (typeof value !== 'object' || Array.isArray(value)) return false;
-        const row = value as Record<string, unknown>;
-        return (
-          Object.keys(row).every(
-            (key) => key === 'summary' || key === 'effort',
-          ) &&
-          (absent(row.effort) || row.effort === 'none') &&
-          (absent(row.summary) || row.summary === 'auto')
-        );
-      },
-      // Nothing is stored, so there is nothing to continue from.
-      store: isFalse,
-      background: isFalse,
-      previous_response_id: absent,
-      conversation: absent,
-      truncation: (value: unknown) => absent(value) || value === 'disabled',
-      max_tool_calls: absent,
-      top_logprobs: absent,
-      // Verbosity is a hint; a structured output format would change the answer's shape.
-      text: (value: unknown) => {
-        if (absent(value)) return true;
-        if (typeof value !== 'object' || Array.isArray(value)) return false;
-        const format = (value as { format?: unknown }).format;
-        return (
-          absent(format) ||
-          (typeof format === 'object' &&
-            (format as { type?: unknown }).type === 'text')
-        );
-      },
-    },
-  },
   // Input items: messages, function calls and their outputs. Message ids, status and phase are bookkeeping.
   messageFields: [
     'type',
@@ -264,6 +117,7 @@ export const RESPONSES_CHAT = {
   ] as readonly string[],
   textParts: ['input_text', 'output_text'] as readonly string[],
   imagePlaceholder: '[image omitted: this model reads text only]',
+  trimmedPlaceholder: '[conversation continues]',
   // History items that record work no seller does: the model's reasoning and a provider's own search.
   skippedItems: ['reasoning', 'web_search_call'] as readonly string[],
   // Provider-run search Codex offers on every request, and the tool groups (namespaces) Codex CLI 0.162+
@@ -310,6 +164,8 @@ export const FREE_CHAT_DETAILS = {
     'This seller was too slow to finish the answer and stopped (engine_timeout). Send it again to try another seller, or ask for a shorter answer.',
   coolingDown: (seconds: number) =>
     `no seller is available: every seller failed recently; retry in ${seconds} s`,
+  sellerAway:
+    'Another seller could not answer this time: ask again in a moment.',
   body: 'the body must be a JSON object with model and messages',
   fields: 'the request has a field this endpoint does not support',
   unsupported: (field: string) =>

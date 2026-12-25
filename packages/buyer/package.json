@@ -6,6 +6,7 @@
   "exports": {
     "./desktop-login": "./src/desktop-login.ts",
     "./busy-wait": "./src/busy-wait.ts",
+    "./question-line": "./src/question-line.ts",
     "./session-access": "./src/session-access.ts",
     "./profile-login": "./src/profile-login.ts",
     "./profile-session": "./src/profile-session.ts",
@@ -23,6 +24,7 @@
     "./buyer-main": "./src/buyer-main.ts",
     "./channel-eligibility": "./src/channel-eligibility.ts",
     "./channel-checks": "./src/channel-checks.ts",
+    "./channel-recharge": "./src/channel-recharge.ts",
     "./channel-refresh": "./src/channel-refresh.ts",
     "./channel-observer": "./src/channel-reconcile-observer.ts",
     "./requoted-channel": "./src/requoted-channel.ts",
@@ -46,6 +48,7 @@
     "./constants": "./src/constants.ts",
     "./rpc-route-constants": "./src/rpc-route-constants.ts",
     "./chat-error-reason": "./src/chat-error-reason.ts",
+    "./chat-fields": "./src/chat-fields.ts",
     "./personal-data": "./src/personal-data.ts",
     "./diagnostics": "./src/diagnostics.ts",
     "./http-diagnostics": "./src/http-diagnostics.ts",
@@ -61,6 +64,7 @@
     "./selection-config": "./src/selection-config.ts",
     "./buyer-config-file": "./src/buyer-config-file.ts",
     "./seller-busy-notice": "./src/seller-busy-notice.ts",
+    "./level-selection": "./src/level-selection.ts",
     "./model-routes": "./src/model-routes.ts",
     "./catalog-routes": "./src/catalog-routes.ts",
     "./selection-stats": "./src/selection-stats.ts",
@@ -101,7 +105,8 @@
     "./buyer-startup": "./src/buyer-startup.ts",
     "./paid-chain": "./src/paid-chain.ts",
     "./seller-failures": "./src/seller-failures.ts",
-    "./sidecar-settings": "./src/sidecar-settings.ts"
+    "./sidecar-settings": "./src/sidecar-settings.ts",
+    "./usable-channel-choice": "./src/usable-channel-choice.ts"
   },
   "dependencies": {
     "@gyblos/inference": "workspace:*",

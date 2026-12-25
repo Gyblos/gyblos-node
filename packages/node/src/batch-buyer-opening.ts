@@ -6,13 +6,13 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import {
   openBuyerChannel,
-  openingSink,
   verifyBuyerQuote,
   verifyPreparation,
 } from './batch-buyer-execution';
 import type { BuyerBatchContext } from './batch-buyer-types';
 import { openSessionBuyer } from './batch-opening-sign';
 import {
+  openingSink,
   recoverBuyerOpening,
   rejectUnopenedQuote,
 } from './buyer-opening-retry';

@@ -14,8 +14,9 @@ import {
   type ToolDefinition,
 } from '@gyblos/protocol/tools';
 
+import { DECLARED_ESTIMATE, TEXT_TOKENS } from './constants';
 import { FrameFailure } from './engine-failures';
-import { estimatedTextTokens } from './text-estimate';
+import { textTokenBounds } from './text-tokens';
 
 export interface PartialToolCall {
   id: string;
@@ -43,7 +44,12 @@ export function finishedToolCalls(
   }
 }
 
-interface EndedAnswer<Usage extends { outputTokens: number }> {
+interface CountedOutput {
+  outputTokens: number;
+  reasoningTokens?: number;
+}
+
+interface EndedAnswer<Usage extends CountedOutput> {
   finish: EngineDoneReason | typeof TOOL_CALLS_DONE;
   text: string;
   reasoning?: string;
@@ -53,26 +59,39 @@ interface EndedAnswer<Usage extends { outputTokens: number }> {
   maxTokens: number;
 }
 
+function weigh(text: string) {
+  const sample = text.slice(0, TEXT_TOKENS.weighedLetters);
+  const { credible, likely } = textTokenBounds(sample);
+  const times = text.length / Math.max(1, sample.length);
+  return { credible: credible * times, likely: Math.ceil(likely * times) };
+}
+
 function deliveredTokens({
   text,
   reasoning = '',
   calls,
   usage,
-}: EndedAnswer<{ outputTokens: number }>) {
-  const delivered = text.length + reasoning.length;
-  const withheld = calls.reduce(
-    (sum, call) => sum + call.name.length + call.arguments.length,
-    0,
+}: EndedAnswer<CountedOutput>) {
+  const received = reasoning + text;
+  const delivered = weigh(received);
+  const withheld = weigh(
+    calls.map((call) => call.name + call.arguments).join(''),
+  ).credible;
+  const share = delivered.credible / Math.max(1, delivered.credible + withheld);
+  const hidden = reasoning ? 0 : (usage.reasoningTokens ?? 0);
+  const counted = Math.round((usage.outputTokens - hidden) * share);
+  const fewest = Math.ceil(
+    new TextEncoder().encode(received).length /
+      DECLARED_ESTIMATE.mostBytesPerToken,
   );
-  const share = delivered / Math.max(1, delivered + withheld);
-  const counted = Math.round(usage.outputTokens * share);
-  return Math.max(1, Math.min(counted, estimatedTextTokens(reasoning, text)));
+  const charged = Math.max(fewest, Math.min(counted, delivered.likely));
+  return Math.max(1, Math.min(usage.outputTokens, charged));
 }
 
 const oversized = (call: PartialToolCall) =>
   new TextEncoder().encode(call.arguments).length > TOOL_LIMITS.jsonBytes;
 
-export function endedToolAnswer<Usage extends { outputTokens: number }>(
+export function endedToolAnswer<Usage extends CountedOutput>(
   answer: EndedAnswer<Usage>,
 ) {
   const { finish, calls, tools, usage, maxTokens } = answer;
@@ -82,7 +101,11 @@ export function endedToolAnswer<Usage extends { outputTokens: number }>(
   }
   const cut = () => ({
     finishReason: ENGINE_DONE_REASONS.LENGTH,
-    usage: { ...usage, outputTokens: deliveredTokens(answer) },
+    usage: {
+      ...usage,
+      reasoningTokens: answer.reasoning ? usage.reasoningTokens : undefined,
+      outputTokens: deliveredTokens(answer),
+    },
   });
   if (finish === ENGINE_DONE_REASONS.LENGTH) return cut();
   if (finish !== TOOL_CALLS_DONE) throw new FrameFailure();

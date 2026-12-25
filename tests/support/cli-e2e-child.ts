@@ -16,11 +16,13 @@ import {
   SELLER_PUBLIC_RECORDS,
   TOKENIZER_ORIGIN,
 } from '@gyblos/node/constants';
+import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { isMain } from '@gyblos/runtime';
 import { currentRequestTimer } from '@gyblos/runtime/request-timing';
 
 import { cliE2eNow } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
+import { installKillAtWrite } from './cli-e2e-kill-write';
 import { chainReadMethods } from './cli-e2e-latency';
 import { installCliE2eTokenizer } from './cli-e2e-tokenizer';
 import { sampleEventLoop } from './concurrency-load/loop-sampler';
@@ -52,6 +54,8 @@ export function installCliE2eHooks() {
     .href;
   const noClipboard = new URL('./cli-e2e-no-clipboard.ts', import.meta.url)
     .href;
+  const inflatedBill = new URL('./cli-e2e-inflated-bill.ts', import.meta.url)
+    .href;
   registerHooks({
     resolve(specifier, context, next) {
       if (
@@ -67,6 +71,12 @@ export function installCliE2eHooks() {
         context.parentURL !== refusals
       )
         return { url: refusals, shortCircuit: true };
+      if (
+        process.env[CLI_E2E_ENV.inflatedBill] &&
+        specifier === './declared-usage' &&
+        context.parentURL !== inflatedBill
+      )
+        return { url: inflatedBill, shortCircuit: true };
       return next(specifier, context);
     },
   });
@@ -120,6 +130,12 @@ export function installCliE2eHooks() {
       value: Number(pollMs),
       enumerable: true,
     });
+  const channelRequests = process.env[CLI_E2E_ENV.channelRequests];
+  if (channelRequests)
+    Object.defineProperty(BATCH_SESSION_DEFAULTS, 'maxChannelRequests', {
+      value: Number(channelRequests),
+      enumerable: true,
+    });
   const catalogMs = process.env[CLI_E2E_ENV.catalogMs];
   if (catalogMs)
     Object.defineProperty(SELLER_PUBLIC_RECORDS, 'catalogMs', {
@@ -164,6 +180,9 @@ export function installCliE2eHooks() {
 
 async function main() {
   installCliE2eHooks();
+  const killWrite = process.env[CLI_E2E_ENV.killWrite];
+  if (killWrite && process.argv[2] === P2P_ROLES.BUYER)
+    installKillAtWrite(killWrite);
   const { run } = await import('@gyblos/node-app/entry');
   await run(process.argv.slice(2));
 }

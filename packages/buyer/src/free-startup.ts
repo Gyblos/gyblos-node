@@ -38,7 +38,7 @@ import { executeBuyerFree, type FreeBuyerDependencies } from './free-execution';
 import { startFreeBuyerHttp, type ChatErrorClassifier } from './free-http';
 import { buyerReceipts } from './free-receipt-runtime';
 import { closeBuyerEndpoint, freeBuyerDependencies } from './free-selection';
-import type { ChatResult } from './free-sse';
+import type { ChatDelta, ChatResult } from './free-sse';
 import { servedCatalog } from './known-routes';
 import type { KnownAnswers } from './known-sellers';
 import type { RoutedModel } from './model-routes';
@@ -73,7 +73,7 @@ export type BuyerExecutionFactory = (context: {
   execute(
     input: FreeExecutionBuildInput,
     signal: AbortSignal,
-    onDelta?: (text: string, requestDigest?: string) => Promise<void>,
+    onDelta?: ChatDelta,
     // The model the request named, when the endpoint serves several.
     model?: RoutedModel,
     permission?: BuyerApiKeyOperation,
@@ -94,6 +94,7 @@ export type BuyerExecutionFactory = (context: {
   confirmKeyCharge?: ConfirmKeyCharge;
   keyFollowUp?: KeyFollowUp;
   requestMs?: number;
+  parallel?: number;
   classify?: ChatErrorClassifier;
   chat(url: string): OwnedChat;
   drain?(): Promise<unknown>;
@@ -176,7 +177,7 @@ function buyerHttp(
         run(input, signal, undefined, model, permission),
       {
         sellerChoice: execution?.sellerChoice,
-        parallel: BUYER_LIMITS.maxConcurrent,
+        parallel: execution?.parallel ?? BUYER_LIMITS.maxConcurrent,
         paidAuto: discovery?.paidAuto,
         paidAnswers: session !== undefined && request.maxAtomic !== '0',
         selection: request.selection,

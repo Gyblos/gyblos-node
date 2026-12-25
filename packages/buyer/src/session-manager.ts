@@ -56,7 +56,7 @@ import {
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
 import { dispatchWrite } from './model-routes';
-import { selectionPorts, type TurnPorts } from './paid-stop';
+import { selectionPorts, waitingPorts, type TurnPorts } from './paid-stop';
 import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation, retiredConfirmation } from './pinned-selection';
 import { channelRefusal, requotedChannel } from './requoted-channel';
@@ -121,10 +121,7 @@ export function trustedQuote(
   };
 }
 function activeMeter(state: SessionState): ChatTokenizer {
-  const current = () => {
-    if (!state.meter) return sessionFail();
-    return state.meter;
-  };
+  const current = () => state.meter ?? sessionFail();
   return {
     input: (text) => current().input(text),
     chat: (messages, tools, choice) => current().chat(messages, tools, choice),
@@ -327,7 +324,7 @@ export function makeManager(
   const reconcile = openingChecks(context, state);
   const checkChannel = checkSelectedChannel(context, options, state, reconcile);
   const checks = channelChecksAt(context.role.rpcUrl, options.rpcFetch);
-  const chains = sessionChains(options);
+  const chains = sessionChains(options, context.diagnostics, state);
   const common: BuyerSession = {
     policy,
     diagnostics: context.diagnostics,
@@ -354,6 +351,7 @@ export function makeManager(
   const manager = withChannelUsage(
     createBuyerSessionPool({
       ...common,
+      ...waitingPorts(state),
       inspect: inspectPool,
       ...poolOpeningProbe(reconcile, credentialGateFor(state)),
       pool: () => checks.proving(chains.pool(role, poolDepositLimit(policy))),

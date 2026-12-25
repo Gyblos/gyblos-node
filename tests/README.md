@@ -132,10 +132,11 @@ binary, or when devnet is unreachable, the four cases skip with a reason.
 
 ## Single-slot migration
 
-`tests/lab/cli-e2e-pool-migration.test.ts` writes single-slot buyer journals
-with a develop-era buyer, then adopts them with the current one. Export a commit
-from before the per-seller pool that already has the CLI end-to-end harness
-(`git archive <commit> | tar -x -C <dir>`), run
+`tests/lab/cli-e2e-pool-migration.test.ts` and
+`tests/lab/cli-e2e-slow-chain-single-slot.test.ts` write single-slot buyer
+journals with a develop-era buyer, then adopt them with the current one. Export
+a commit from before the per-seller pool that already has the CLI end-to-end
+harness (`git archive <commit> | tar -x -C <dir>`), run
 `pnpm install --frozen-lockfile --offline` in `<dir>`, and set
 `CLI_E2E_LEGACY_ROOT=<dir>`. Without it the cases skip locally. The Linux lab
 job supplies the pinned single-slot revision
@@ -216,14 +217,14 @@ skips with a reason where the native binding or IPv6 loopback is unavailable.
 
 It asserts the isolated-fixture recovery items: the healthy baseline funds
 exactly one deposit for two client requests, charging each key only its own
-approved amount with no abandoned reservations; a channel settled between turns
-refuses both clients unsent with the evidenced blocker `PAYMENT_SESSION_CLOSED`,
-zero new deposits and zero new seller dispatches, across a buyer restart; an
-uncertain outcome keeps the spending block on both keys with the full
-reservation retained and no automatic paid replay, across a restart; and
-concurrent sends under one replacement authorization fund exactly one
-replacement channel on top of the original, serve one racer and refuse the other
-unsent.
+approved amount with no abandoned reservations; a channel that its owner closed
+between turns refuses both clients unsent with the evidenced blocker
+`PAYMENT_SESSION_CLOSED`, zero new deposits and zero new seller dispatches,
+across a buyer restart; an uncertain outcome keeps the spending block on both
+keys with the full reservation retained and no automatic paid replay, across a
+restart; and concurrent sends under one replacement authorization fund exactly
+one replacement channel on top of the original, serve one racer and refuse the
+other unsent.
 
 Skipped scenarios, which stay with the separately authorized manual run: the
 real Desktop and OpenCode binaries, any live network (devnet or mainnet), expiry
@@ -298,10 +299,35 @@ Pi to the end of a task, with the settings that `gyblos buyer agent` writes or
 prints and a buyer API key. The buyer, the seller and the channel are real; the
 chain is local and the engine is scripted, so no model, wallet or network is
 used. Each case checks the files the agent leaves, the exact charge (engine
-usage, key spend, channel and wallet), that no wait between two steps reaches 10
-seconds, and that the first answer, which opens the channel, takes less than 60
-seconds. It prints one JSON line with the engine calls, the retries of the tool
-and the time added per step.
+usage, key spend, channel and wallet) and that nothing is refused. Speed is
+printed, not judged, because it depends on the machine: one JSON line per case
+has the times, the engine calls and the retries of the tool. The limits on time
+are wide and catch a hang: 30 seconds that Gyblos adds to a step, holds a
+question without asking the engine, or makes a tool wait after a refusal; 90
+seconds for the first answer, which opens the channel; and the time limits of
+each run and case.
+
+The quick steps case shows that a buyer is not held to 30 questions a minute:
+the engine of the seller must see more than 30 in one minute, with no refusal
+and no retry. The case stops asking after 150 seconds. A run that does not pass
+30 prints `NOT TESTED`, the count and the longest wait: it was a slow machine,
+or a limit, and the case does not tell which.
+
+The CSV and SVG cases write a file of 40 KB, dense with numbers, in one tool
+call. In the second case of each file the answer reaches the output limit: a
+tool may stop there, but only what arrived is charged.
+
+The long conversation case prints 28 KB in each of 16 steps, in total more than
+one question can hold. The tool must compact at least once and still end the
+task: every step is asked once, no answer is lost on the way, and no question is
+refused or left without an answer. The one exception is a question refused
+because its request is over the limit, which must be followed by a compaction.
+Claude Code, OpenCode and Pi compact after that refusal. Codex is never refused:
+it keeps part of each output and compacts at the size its settings give.
+
+The cases of 80 quick steps and of the long conversation have one file per
+agent, because the cases of a file run one after another and the four together
+set the time of the whole `lab` job.
 
 The tools are pinned in `lab/tools/coding-agents`, outside the workspace,
 because they take about 1 GB:
@@ -317,6 +343,43 @@ network namespace on Linux, which needs `sudo` without a password. A request to
 any other host is blocked; it also fails the case when it uses the proxy
 settings of the agent, and a direct attempt is blocked without being reported.
 The suite does not prove the behavior of a real model.
+
+### Coding agents with a real model
+
+`pnpm lab:real-agents` gives the same four agents a real task, with answers from
+two models of OpenRouter. It costs real money, so only the owner of the key
+starts it; it never runs in CI. The chain, the seller and the buyer are the ones
+above, and no real USDC moves. It needs macOS.
+
+```sh
+pnpm lab:real-agents check   # one run, about 0.02 USD
+pnpm lab:real-agents full    # 24 runs, about 0.41 USD
+```
+
+The key is one line, `OPENROUTER_API_KEY=...`, in
+`~/.config/gyblos-agents/openrouter.env`, with mode 600. OpenRouter must limit
+the key to 5 USD or less. The command reads the file once and holds the key in
+memory, in the part that stands in for the seller's engine and calls OpenRouter.
+The seller, the buyer and the agents never receive it.
+
+Before each question the command reserves the most it could cost, and stops when
+4.50 USD are spent in total, or 0.10 USD in one check. An interrupted `full` run
+goes on where it stopped. The results, with the prompts and answers, stay in
+`~/gyblos-agents-results`.
+
+The agents run commands written by the model. Their sandbox blocks reading the
+home folder, writing outside the folder of the run, signals to other processes,
+the keychain, opening apps, and the network, except the gateway of the run and,
+for OpenCode, the port of its own server.
+
+macOS lets every program of a user read the environment and the arguments of the
+others, and the sandbox cannot block that. Do not keep a secret in the
+environment of another program while this test runs. The key of this test is
+never in one.
+
+`PASS` is about Gyblos: the tool finished, Gyblos refused nothing, added less
+than 90 seconds to the first answer and 10 to each later one, and charged
+exactly. Whether the model did the work well is said apart.
 
 ### Interrupted OpenCode generation on a paid channel
 

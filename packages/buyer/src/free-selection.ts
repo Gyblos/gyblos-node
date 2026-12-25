@@ -4,7 +4,6 @@ import type { Endpoint } from '@number0/iroh';
 
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
 import type { createBuyerReceiptRuntime } from '@gyblos/node/receipts';
-import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import { createFreeExecutionClient } from '@gyblos/transport-iroh/free-client';
 
@@ -40,6 +39,7 @@ import {
   verifyBuyerIdentity,
 } from './identity';
 import type { KnownAnswers } from './known-sellers';
+import { NO_REASONING } from './level-selection';
 import { listingRenewal, type ListingRenewal } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { markUnlisted, withListedPrices } from './offer-race';
@@ -79,8 +79,6 @@ export function freeBuyerDependencies(
   );
   const address = (seller: StaticControlSeller) =>
     sellerAddress(seller, options.relayOnly);
-  const permits = (winner: FreeWinner) =>
-    permitsWinner(prepared, winner, now());
 
   return {
     conversationKey: createConversationKey(),
@@ -94,19 +92,23 @@ export function freeBuyerDependencies(
             options.receipts!.exchange(address(seller), evidence, signal);
         }
       : undefined,
-    renewal: () => listingRenewal(undefined, patientWait(policy)),
+    renewal: (model) => listingRenewal(undefined, patientWait(policy, model)),
     enter: () => admission.enter(),
     done: (winner) => admission.done(winner.nodeId),
     select: (excluded, signal, needs) =>
-      admission.select(excluded, signal, (skip) =>
-        selectSticky(prepared, remembered, sticky, skip, signal, needs),
+      admission.select(
+        excluded,
+        signal,
+        (skip) =>
+          selectSticky(prepared, remembered, sticky, skip, signal, needs),
+        needs?.hold,
       ),
     contextTokens: routeContextReader(prepared, remembered, now),
     async execute(winner, request, signal, onDelta, beforeExecute) {
       const seller = winner.seller ?? sellers.get(winner.nodeId);
       if (
         !seller ||
-        !(await permits(winner)) ||
+        !(await permitsWinner(prepared, winner, now())) ||
         !(await verifyBuyerIdentity(prepared.identity, seller, signal))
       )
         throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
@@ -146,7 +148,7 @@ export function freeBuyerDependencies(
 // The free engine serves reasoning off only.
 function requireReasoningOff(policy: BuyerSelectionConfig) {
   if (
-    policy.request.reasoning !== REASONING_LEVELS.OFF ||
+    policy.request.reasoning !== NO_REASONING.reasoning ||
     policy.request.lowestReasoning !== null
   )
     throw new FreeBuyerError(FREE_BUYER_CODES.CONFIG);
@@ -267,6 +269,7 @@ async function selectFreeWinner(
       signal,
       {
         ...routedRequest(prepared.config.request, model),
+        ...NO_REASONING,
         maxAtomic: '0',
         priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
         ...(tools ? { tools: true as const } : {}),

@@ -108,6 +108,7 @@ export interface BuyerSelectionConfig {
   // Set per request: that seller, while its prompt cache likely still holds the conversation.
   warmSeller?: string;
   promoCode?: string;
+  awaitClosed?: true;
   question?: QuestionBound;
   unlisted?: ReadonlySet<string>;
 }

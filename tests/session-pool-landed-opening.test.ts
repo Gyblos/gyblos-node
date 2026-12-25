@@ -256,17 +256,17 @@ async function killedWithRequest(
   const pool = await fixture.options.pool();
   await pool.begin(seller, request.requestId);
   if (written) {
-    const channel = await createBatchBuyer({
+    const child = await createBatchBuyer({
       ...fixture.a.buyerOptions,
       paths: batchPoolChannelPaths(fixture.paths, seller),
     });
-    if (written === 'claimed') await channel.openingRecovery?.claim();
-    else await channel.begin(request);
+    if (written === 'claimed') await child.openingRecovery?.claim();
+    else await child.begin(request);
     if (written === 'declined') {
-      await channel.releaseDeclined?.(channel.snapshot().channelId, request);
+      await child.releaseDeclined?.(child.snapshot().channelId, request, false);
       assert.equal(await pool.resolve(seller), true);
     }
-    await channel.dispose();
+    await child.dispose();
   }
   return pool;
 }
@@ -398,3 +398,31 @@ void test(
     assert.equal((await row())?.uncertain, true);
   },
 );
+
+for (const recharged of [0n, 500n])
+  void test(
+    `a live session reports its opening returned when the close refunds the deposit and ${recharged} more`,
+    { timeout: 60_000 },
+    async (t) => {
+      const { fixture, buyer, sent } = await openingPool(
+        t,
+        () => OPENING_STATUS.UNKNOWN,
+      );
+      const offer = fixture.offers[0]!;
+      const stopped = new AbortController();
+      const preparing = buyer.prepare(await offer.quote(1), stopped.signal);
+      await sent();
+      stopped.abort();
+      await assert.rejects(preparing);
+      fixture.a.recharge(recharged);
+      await fixture.a.seller().close();
+      await assert.rejects(
+        buyer.execute(
+          await offer.quote(2),
+          offer.input,
+          AbortSignal.timeout(5000),
+        ),
+        { code: SESSION_CODES.OPENING_RETURNED },
+      );
+    },
+  );

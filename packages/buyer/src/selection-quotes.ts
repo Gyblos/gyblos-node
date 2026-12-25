@@ -1,8 +1,10 @@
 // The quote race of one selection: each candidate asked for a signed quote on the connection its
 // snapshot came from, or on a new one starting from a remembered catalog; stats and failures recorded.
 import type { SellerCandidate } from '@gyblos/core/seller-selection';
+import { metersAsItsModel } from '@gyblos/core/session-input';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
+import { controlFail } from '@gyblos/protocol/control-validation';
 
 import {
   BUYER_SELECTION,
@@ -22,7 +24,7 @@ import {
   type BuyerSelectionConfig,
 } from './selection-config';
 import { aborted, openCandidate, startDials } from './selection-dials';
-import { channelSeller, settledConfig } from './selection-question';
+import { settledConfig } from './selection-question';
 import { recordQuote } from './selection-snapshots';
 import {
   quoteFailureCode,
@@ -48,6 +50,11 @@ const CATALOG_CHANGED: ReadonlySet<SellerFailureCode> = new Set([
   CONTROL_CODES.STALE,
   CONTROL_CODES.MODEL,
 ]);
+const WORKING: ReadonlySet<SellerFailureCode> = new Set([
+  CONTROL_CODES.TOOLS,
+  CONTROL_CODES.TOO_SLOW,
+  CONTROL_CODES.BUSY,
+]);
 function expiredRefusal(error: unknown) {
   return error instanceof SellerRefusal && error.code === CONTROL_CODES.EXPIRED;
 }
@@ -59,8 +66,6 @@ function catalogChanged(error: unknown, remembered: boolean) {
   );
 }
 
-// A seller without tools answered as designed: it is not cooled down for the requests it serves. Any
-// other refused quote cools it down; returns when it is tried again.
 function coolAfterQuote(
   code: SellerFailureCode,
   nodeId: string,
@@ -68,14 +73,10 @@ function coolAfterQuote(
     dependencies: VerifiedSelectionDependencies;
     elapsedMs: number;
     now: number;
-    held: string | undefined;
   },
 ) {
   const { dependencies } = context;
-  // Neither refusal is a fault: the seller serves other requests (without tools, or smaller ones).
-  if (code === CONTROL_CODES.TOOLS || code === CONTROL_CODES.TOO_SLOW)
-    return null;
-  if (code === CONTROL_CODES.BUSY && nodeId === context.held) return null;
+  if (WORKING.has(code)) return null;
   return recordQuote(
     dependencies.stats,
     nodeId,
@@ -211,6 +212,7 @@ function raceAll(
             nodeId: candidate.nodeId,
             phase: SELLER_FAILURE_PHASES.TIMEOUT,
             code: ERROR_DIAGNOSTICS.TIMEOUT,
+            reasoning: candidate.reasoning,
             ...(retryAt ? { retryAt } : {}),
           });
         }
@@ -313,6 +315,8 @@ async function requestCandidate(
     );
     if (querySignal.aborted || quoteSignal.aborted)
       throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+    if (!candidate.free && !metersAsItsModel(quote.offer))
+      controlFail(CONTROL_CODES.POLICY);
     recordQuote(
       dependencies.stats,
       candidate.nodeId,
@@ -337,7 +341,7 @@ async function requestCandidate(
     else if (!querySignal.aborted)
       recordQuoteFailure(
         error,
-        candidate.nodeId,
+        candidate,
         config,
         dependencies,
         now,
@@ -350,7 +354,7 @@ async function requestCandidate(
 }
 function recordQuoteFailure(
   error: unknown,
-  nodeId: string,
+  { nodeId, reasoning }: SellerCandidate,
   config: BuyerSelectionConfig,
   dependencies: VerifiedSelectionDependencies,
   now: () => number,
@@ -374,6 +378,7 @@ function recordQuoteFailure(
       nodeId,
       phase: SELLER_FAILURE_PHASES.TIMEOUT,
       code: ERROR_DIAGNOSTICS.TIMEOUT,
+      reasoning,
       ...(retryAt ? { retryAt } : {}),
     });
     return;
@@ -383,12 +388,12 @@ function recordQuoteFailure(
     dependencies,
     elapsedMs: now() - start,
     now: now(),
-    held: channelSeller(config),
   });
   reportSellerFailure(dependencies.onSellerFailure, {
     nodeId,
     phase: SELLER_FAILURE_PHASES.QUOTE,
     code,
+    reasoning,
     ...(retryAt ? { retryAt } : {}),
   });
 }

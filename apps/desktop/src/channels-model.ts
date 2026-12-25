@@ -80,7 +80,9 @@ function parseChannel(value: unknown): DesktopChannel {
   if (
     !state ||
     used > deposit ||
-    (returns !== null && BigInt(returns) > deposit) ||
+    (returns !== null &&
+      state !== BUYER_CHANNEL_STATES.CLOSED &&
+      BigInt(returns) > deposit) ||
     typeof row.legacy !== 'boolean' ||
     typeof row.depositPending !== 'boolean' ||
     typeof row.refundSettled !== 'boolean' ||

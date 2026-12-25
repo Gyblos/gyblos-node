@@ -30,7 +30,9 @@
     "./batch-server": "./src/batch-server.ts",
     "./batch-client": "./src/batch-client.ts",
     "./batch-stop-client": "./src/batch-stop-client.ts",
-    "./batch-stop-server": "./src/batch-stop-server.ts"
+    "./batch-stop-server": "./src/batch-stop-server.ts",
+    "./batch-top-up-server": "./src/batch-top-up-server.ts",
+    "./batch-top-up-client": "./src/batch-top-up-client.ts"
   },
   "dependencies": {
     "@gyblos/config": "workspace:*",

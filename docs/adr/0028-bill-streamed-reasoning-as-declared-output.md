@@ -33,6 +33,7 @@ same bounds as the answer.
   `maxTokens`, and at most `maxAtomic`.
 - The declared overbill ratio is unchanged: a count above twice the estimate of
   the delivered output is still paid, and the buyer stops choosing that seller.
+  [ADR 0062](0062-stop-an-overbilling-seller-for-an-hour.md) replaces this rule.
 - A recounted offer is unchanged. It bills the tokenizer's count of the
   delivered output, and it refuses a non-`off` level before reservation.
 - Receipts carry `reasoningTokens` as a count, or `null` when the provider does
@@ -55,11 +56,13 @@ same bounds as the answer.
   answer with a short visible text can reach the bound first.
 - The change lifts the restriction in ADR 0023 only once it is released. Until
   then no declared offer may be configured with a non-`off` level.
-- Existing `off` bills are unchanged: the charge uses the same input and output
-  tokens. A provider's `reasoningTokens` can reach the seller's usage under
-  `off`, but the paid and free wire carries only input and output tokens, so a
-  buyer parses the same usage shape as before. The seller keeps the count for
-  its receipt.
+- Existing `off` bills were unchanged by this record: the charge used the same
+  input and output tokens.
+  [ADR 0062](0062-stop-an-overbilling-seller-for-an-hour.md) later left
+  undelivered reasoning out of them, and out of the usage and the receipt. A
+  provider's `reasoningTokens` can reach the seller's usage under `off`, but the
+  paid and free wire carries only input and output tokens, so a buyer parses the
+  same usage shape as before. The seller kept the count for its receipt.
 
 ## References
 

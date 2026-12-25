@@ -13,6 +13,7 @@ import {
   type BuyerSessionPolicy,
 } from '@gyblos/node/session-policy';
 import {
+  entryDeposit,
   inspectBatchPool,
   poolRenewalFits,
   type BatchPoolEntry,
@@ -23,7 +24,6 @@ import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import {
   SESSION_CODES,
   SESSION_STATES,
-  type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
 import {
@@ -132,12 +132,12 @@ function retiredClosure(
   return settled === undefined || BigInt(settled) === 0n;
 }
 function remainingChannel(
-  terms: PaymentSessionTerms,
-  snapshot: import('@gyblos/protocol/payment-session').SessionSnapshot,
+  stored: BatchStoredSession,
   maxAtomic?: string,
 ): PaidChannelEligibility {
+  const { terms, snapshot } = stored;
   const remaining =
-    BigInt(terms.depositAtomic) -
+    BigInt(entryDeposit({ terms, stored })) -
     BigInt(snapshot.cumulativeAtomic) -
     BigInt(snapshot.reservedAtomic);
   if (remaining < 0n) return unavailable(SESSION_CODES.STATUS_UNKNOWN);
@@ -154,8 +154,8 @@ function selectedChannel(
   stored: BatchStoredSession,
   selection: Selection,
 ): PaidChannelEligibility {
-  const { terms, snapshot } = stored;
-  const result = remainingChannel(terms, snapshot, selection.maxAtomic);
+  const { snapshot } = stored;
+  const result = remainingChannel(stored, selection.maxAtomic);
   if (
     retiredSeller(stored, selection.nodeId) &&
     result.blocker === SESSION_CODES.REPLACEMENT_REQUIRED
@@ -264,7 +264,8 @@ export async function paidChannelEligibility(
       );
     if (
       stored?.openingReturned &&
-      (matching?.refundedAtomic !== stored.terms.depositAtomic ||
+      (BigInt(matching?.refundedAtomic ?? '0') <
+        BigInt(stored.terms.depositAtomic) ||
         selection.replacementAuthorized === false ||
         !selection.renewalPolicy ||
         replacementNeedsConsent(selection.renewalPolicy) ||
@@ -305,9 +306,7 @@ async function eligibleStored(
   if (!switching && terms.owner !== selection.owner)
     return unavailable(SESSION_CODES.BINDING);
   if (opensHere(matching, selection))
-    return snapshot.channelId
-      ? remainingChannel(terms, snapshot)
-      : unavailable(null);
+    return snapshot.channelId ? remainingChannel(stored) : unavailable(null);
   const at = now();
   if (
     (stored.pending || stored.recoverable) &&

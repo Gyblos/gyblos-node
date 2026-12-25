@@ -13,7 +13,7 @@ import type {
   BatchEndpoint,
 } from '@gyblos/transport-iroh/batch-client';
 
-import type { OPENING_PROGRESS_PHASES } from './constants';
+import type { OPENING_PROGRESS_PHASES, OverbilledKind } from './constants';
 import type { BuyerReceiptEvidence } from './receipt-buyer';
 
 export interface OpeningProgress {
@@ -38,7 +38,7 @@ export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
   unsentRelease?(requestId: string): (() => Promise<void>) | undefined;
   onDeclined?(askedAgain: boolean): Promise<void>;
   onUndelivered?(nodeId: string): void;
-  onOverbilled?(nodeId: string): void;
+  onOverbilled?(nodeId: string, kind: OverbilledKind): void;
   onOpeningProgress?(progress: OpeningProgress): void;
   beforeInference?(
     requestId: string,
@@ -86,7 +86,7 @@ export interface BuyerBatchContext<Remote extends BatchDestination> {
     method: import('@gyblos/protocol/batch-channel').BatchMethod,
     params: unknown,
     signal?: AbortSignal,
-    onDelta?: (text: string) => Promise<void>,
+    onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
     blocks?: import('@gyblos/transport-iroh/batch-client').BatchBlockClient,
     deadlineMs?: number,
   ) => Promise<import('@gyblos/protocol/batch-channel').BatchChannelResult>;

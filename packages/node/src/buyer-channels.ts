@@ -3,6 +3,7 @@ import type { HomeEnvironment } from '@gyblos/config/home';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import {
   batchSessionSpent,
+  entryDeposit,
   inspectBatchPool,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
@@ -37,7 +38,7 @@ export interface BuyerChannelRow {
   legacy: boolean;
 }
 
-export interface BuyerChannelListing extends BuyerChannelRow {
+interface BuyerChannelListing extends BuyerChannelRow {
   models: string[];
   closedAt: number | null;
 }
@@ -112,7 +113,9 @@ function returns(entry: BatchPoolEntry, state: BuyerChannelState) {
   if (state === BUYER_CHANNEL_STATES.UNCERTAIN) return null;
   if (state === BUYER_CHANNEL_STATES.CLOSED && entry.refundedAtomic !== '0')
     return entry.refundedAtomic;
-  return String(BigInt(entry.terms.depositAtomic) - BigInt(used(entry)));
+  if (entry.stored?.settlementRefundAtomic !== undefined)
+    return entry.stored.settlementRefundAtomic;
+  return String(BigInt(entryDeposit(entry)) - BigInt(used(entry)));
 }
 
 export function buyerChannelRows(
@@ -129,7 +132,7 @@ export function buyerChannelRows(
         channelId: entry.stored?.snapshot.channelId ?? '',
         state,
         usedAtomic: used(entry),
-        depositAtomic: entry.terms.depositAtomic,
+        depositAtomic: entryDeposit(entry),
         depositPending: depositPending(entry),
         refundSettled: entry.stored?.settling === true,
         expiresAt: entry.terms.expiresAt,

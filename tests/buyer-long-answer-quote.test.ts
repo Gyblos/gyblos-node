@@ -2,16 +2,22 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test, type TestContext } from 'node:test';
 
-import { FREE_BUYER } from '@gyblos/buyer/constants';
 import { createLongAnswerRefusals } from '@gyblos/buyer/long-answer';
 import { LONG_ANSWER } from '@gyblos/buyer/long-answer-constants';
 import {
   selectVerifiedBuyerQuote,
   type VerifiedSelectionDependencies,
 } from '@gyblos/buyer/selection';
+import { BUYER_LIMITS } from '@gyblos/config';
 import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
-import { CONTROL_CODES, CONTROL_DOMAINS } from '@gyblos/protocol/constants';
+import {
+  CONTROL_CODES,
+  CONTROL_DOMAINS,
+  MODEL_IDS,
+  REASONING_LEVELS,
+  type ReasoningLevel,
+} from '@gyblos/protocol/constants';
 import {
   controlRequestDigest,
   parseControlQuery,
@@ -25,6 +31,7 @@ const LONGEST = BATCH_CHANNEL.maxOutputTokens;
 const STANDARD = BATCH_CHANNEL.standardOutputTokens;
 const INPUT_TOKENS = 900;
 const LISTED = {
+  modelId: MODEL_IDS.GPT_OSS_20B,
   contextTokens: 131_072,
   inputAtomicPerMtok: '290000',
   outputAtomicPerMtok: '1450000',
@@ -40,17 +47,25 @@ async function buyerOf(
     maxAtomic = PLENTY,
     openAtomic,
     keyAtomic,
+    reasoning = REASONING_LEVELS.OFF,
   }: {
     older?: boolean;
     maxTokens?: number;
     maxAtomic?: string;
     openAtomic?: string;
     keyAtomic?: string;
+    reasoning?: ReasoningLevel;
   } = {},
 ) {
   const run = await selectionFixture(
     false,
-    undefined,
+    (context) => ({
+      ...context,
+      models: context.models.map((model) => ({
+        ...model,
+        reasoning: [reasoning],
+      })),
+    }),
     older ? olderSeller() : undefined,
     LISTED,
   );
@@ -71,7 +86,12 @@ async function buyerOf(
     const result = await selectVerifiedBuyerQuote(
       {
         ...run.config,
-        request: { ...run.config.request, maxTokens: STANDARD, maxAtomic },
+        request: {
+          ...run.config.request,
+          reasoning,
+          maxTokens: STANDARD,
+          maxAtomic,
+        },
         question: {
           maxTokens,
           inputTokens: () => Promise.resolve(INPUT_TOKENS),
@@ -103,6 +123,26 @@ void test('a question that asks for 32,768 tokens gets a quote for them, reserve
   assert.equal(offer.maxAtomic, buyer.cost(LONGEST));
   assert.equal(buyer.asked.length, 1);
   assert.equal(buyer.asked[0]?.longAnswer, true);
+});
+
+void test('a question with reasoning gets the same long answer, shortened to what its channel holds', async (t) => {
+  const { LOW } = REASONING_LEVELS;
+  const buyer = await buyerOf(t, { reasoning: LOW });
+  const offer = await buyer.select();
+  assert.equal(offer.reasoning, LOW);
+  assert.equal(offer.maxTokens, LONGEST);
+  assert.equal(offer.maxAtomic, buyer.cost(LONGEST));
+  const openAtomic = String(BigInt(buyer.cost(STANDARD)) + 1n);
+  const short = await buyerOf(t, { reasoning: LOW, openAtomic });
+  assert.equal((await short.select()).maxAtomic, openAtomic);
+  for (const little of [
+    { openAtomic: '1' },
+    { keyAtomic: '1' },
+    { maxTokens: STANDARD },
+  ]) {
+    const poor = await buyerOf(t, { reasoning: LOW, ...little });
+    assert.equal((await poor.select()).maxTokens, STANDARD);
+  }
 });
 
 void test('a question within 4,096 tokens sends the request an older seller already reads', async (t) => {
@@ -163,7 +203,7 @@ void test('a long quote reserves no more than the open channel holds, nor less t
 void test('a long quote on a key with a limit leaves a standard answer for each other request at once', async (t) => {
   const shared = await buyerOf(t);
   const standard = BigInt(shared.cost(STANDARD));
-  const others = standard * BigInt(FREE_BUYER.maxHttpRequests - 1);
+  const others = standard * BigInt(BUYER_LIMITS.maxConcurrent - 1);
   const middle = (standard + BigInt(shared.cost(LONGEST))) / 2n;
   for (const [left, maxTokens, maxAtomic] of [
     [others + middle, LONGEST, middle],

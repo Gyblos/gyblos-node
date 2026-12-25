@@ -3,6 +3,7 @@ import { WORD_PIECES } from './word-pieces';
 
 const PART =
   /(?<blanks> +|\t+|\n+)|(?<word>[A-Z]?[a-z]+|[А-ЯЁ]?[а-яё]+|[A-Z]+|[А-ЯЁ]+)|(?<han>[一-鿿]+)|(?<kana>[ぁ-ヿ])|(?<accented>[à-ÿ])|(?<digit>(?=[؀-๿])\p{Nd})|(?<other>[Ͱ-Ͽ֐-ۿऀ-૿஀-ൿ฀-๿Ḁ-ỿ가-힣])|[^]/gu;
+const LOOP = /([^]{1,32}?)\1{2,}/gu;
 const ARABIC = /[\u0600-ۿ]/;
 const HEBREW = /[֐-׿]/;
 const DEVANAGARI = /[ऀ-ॿ]/;
@@ -50,7 +51,8 @@ function* wordTokens(word: string, before: string) {
     while (end > at + 1 && !WORD_PIECES.has(letters.slice(at, end))) end--;
     const piece = letters.slice(at, end);
     const tokens = piece.length === 1 ? letterTokens(piece, known) : known;
-    credible += tokens;
+    credible +=
+      piece === letters ? tokens : tokens * TEXT_TOKENS.splitPieceTokens;
     ceiling +=
       piece === letters ? tokens : Math.max(tokens, piece.length / joined);
     at = end;
@@ -124,10 +126,7 @@ function* composedText(text: string) {
   return composed;
 }
 
-export function* textTokenSteps(received: string) {
-  const composed = yield* composedText(received);
-  const text = bytes(composed) > bytes(received) ? composed : received;
-  const size = bytes(text);
+function* countText(text: string) {
   const counted = { credible: 0, ceiling: 0 };
   let pause: number = TEXT_TOKENS.stepLetters;
   for (const part of text.matchAll(PART)) {
@@ -142,14 +141,36 @@ export function* textTokenSteps(received: string) {
       yield;
     }
   }
+  return counted;
+}
+
+function* loopedTokens(text: string) {
+  let extra = 0;
+  for (const [loop] of text.matchAll(LOOP)) {
+    if (loop.length < TEXT_TOKENS.loopLetters) continue;
+    const { credible, ceiling } = yield* countText(loop);
+    extra += ceiling * (1 + TEXT_TOKENS.ceilingShare) - credible;
+  }
+  return extra;
+}
+
+export function* textTokenSteps(received: string) {
+  const composed = yield* composedText(received);
+  const text = bytes(composed) > bytes(received) ? composed : received;
+  const size = bytes(text);
+  const { credible, ceiling } = yield* countText(text);
+  const most = ceiling * (1 + TEXT_TOKENS.ceilingShare);
   const within = (tokens: number) =>
     Math.min(
       size,
       Math.ceil(Math.max(tokens, size / DECLARED_ESTIMATE.bytesPerToken)),
     );
+  const looped = yield* loopedTokens(text);
+  const believed = within(Math.min(most, credible + looped));
   return {
-    credible: within(counted.credible),
-    ceiling: within(counted.ceiling * (1 + TEXT_TOKENS.ceilingShare)),
+    likely: within(believed - TEXT_TOKENS.looseShare * (size - believed)),
+    credible: believed,
+    ceiling: within(most),
   };
 }
 

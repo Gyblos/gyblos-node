@@ -19,13 +19,17 @@ import {
   prepareSellerChannel,
   prepareWinner,
 } from '@gyblos/buyer/session-prepare';
-import { RetiredSellerChannel } from '@gyblos/buyer/session-retirement';
+import {
+  overbilledPort,
+  RetiredSellerChannel,
+} from '@gyblos/buyer/session-retirement';
 import { sessionSelection } from '@gyblos/buyer/session-startup-ports';
 import { welcomeRoute } from '@gyblos/buyer/welcome-execution';
 import { MAINNET, MAINNET_USDC } from '@gyblos/config';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
+import { OVERBILLED_KINDS } from '@gyblos/node/constants';
 import { setupRole } from '@gyblos/node/roles';
 import {
   CONTROL_METERING_MODES,
@@ -123,7 +127,10 @@ void test('a channel check refusal stops the preparation before any deposit', as
 
 void test('a seller the buyer stopped paying is never prepared', async (t) => {
   const { quote, calls, state, run } = await preparing(t);
-  state.overbilled = new Set([quote.offer.nodeId]);
+  overbilledPort(state).onOverbilled(
+    quote.offer.nodeId,
+    OVERBILLED_KINDS.IMPOSSIBLE,
+  );
   await assert.rejects(run(), RetiredSellerChannel);
   assert.deepEqual(calls, []);
 });

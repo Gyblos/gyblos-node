@@ -22,6 +22,12 @@ export class AfterFreeDispatch extends Error {
   }
 }
 
+export class OversizedRequest extends FreeBuyerError {
+  constructor() {
+    super(FREE_BUYER_CODES.TOO_LARGE);
+  }
+}
+
 export class UnsentAdmissionTimeout extends FreeBuyerError {
   constructor() {
     super(FREE_BUYER_CODES.TIMEOUT);

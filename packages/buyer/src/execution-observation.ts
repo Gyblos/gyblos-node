@@ -19,7 +19,9 @@ export async function observeBuyerExecution<
   winner: FreeWinner,
   input: FreeExecutionBuildInput,
   signal: AbortSignal,
-  onDelta: ((text: string, digest?: string) => Promise<void>) | undefined,
+  onDelta:
+    | ((text: string, digest?: string, reasoning?: boolean) => Promise<void>)
+    | undefined,
   run: (emit: typeof onDelta) => Promise<Result>,
 ): Promise<Result> {
   const request = {
@@ -41,8 +43,8 @@ export async function observeBuyerExecution<
   try {
     const result = await run(
       onDelta
-        ? async (text, digest) => {
-            await onDelta(text, digest);
+        ? async (text, digest, reasoning) => {
+            await onDelta(text, digest, reasoning);
             if (text && !signal.aborted) observer?.firstToken();
           }
         : undefined,

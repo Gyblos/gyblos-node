@@ -25,6 +25,7 @@ async function openGeneration(uncertain = false, declined = false) {
       await rig.buyer.releaseDeclined!(
         rig.buyer.snapshot().channelId!,
         rig.request(2),
+        true,
       );
     const previous = await readFile(rig.buyerOptions.paths.state, 'utf8');
     const channelId = rig.buyer.snapshot().channelId!;

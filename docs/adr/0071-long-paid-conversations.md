@@ -1,4 +1,4 @@
-# ADR 0062: Paid conversations of up to 1 MiB
+# ADR 0071: Paid conversations of up to 1 MiB
 
 - Status: Proposed
 - Date: 2026-12-24

@@ -11,16 +11,24 @@ import {
   REASONING_LEVELS,
   V2_PRICING,
 } from '@gyblos/protocol/constants';
-import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import type {
+  InferenceOfferV2,
+  SignedOfferV2,
+} from '@gyblos/protocol/control-types';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { inferenceNeedsTools } from '@gyblos/protocol/inference';
+import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { conversationBytes } from '@gyblos/protocol/tools';
 
 import { DECLARED_ESTIMATE, RECOUNT_BYTES_PER_TOKEN } from './constants';
 import { leastPaidInputTokens, reservedInputTokens } from './input-reserve';
 import { chargeV2 } from './pricing-v2';
+
+export const metersAsItsModel = (offer: InferenceOfferV2) =>
+  (offer.meteringMode === CONTROL_METERING_MODES.RECOUNTED) ===
+  usesPinnedTokenizer(offer.selection.modelId);
 
 type Conversation = Pick<FreeExecutionBuildInput, 'messages' | 'tools'>;
 

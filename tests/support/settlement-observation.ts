@@ -68,7 +68,10 @@ export async function settlementHistory(
     owner,
     uiTokenAmount: { amount },
   });
-  const escrow = balance(channelId, terms.depositAtomic);
+  const escrow = balance(
+    channelId,
+    String(BigInt(chargedAtomic) + BigInt(refundedAtomic)),
+  );
   const paid = [
     balance(terms.buyer, refundedAtomic),
     balance(terms.payTo, shares.sellerAtomic),

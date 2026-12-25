@@ -8,7 +8,24 @@ import {
   observerState,
   type BatchObserverOptions,
 } from './channel-reconcile-evidence-observer';
+import { evidenceReader } from './channel-reconcile-evidence-reader';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
+import { verifyPaymentNetwork } from './seller-network';
+
+export async function channelAccountExists(
+  rpc: Parameters<typeof evidenceReader>[0],
+  channelId: string,
+  network: string,
+  signal?: AbortSignal,
+  minSlot?: bigint,
+) {
+  const reader = evidenceReader(rpc, signal);
+  await verifyPaymentNetwork(reader.sdk, network, reader.signal);
+  const { context: at, value } = await reader.account(channelId, minSlot);
+  return minSlot !== undefined && at.slot < minSlot
+    ? sessionFail(SESSION_CODES.UNVERIFIED)
+    : value !== null;
+}
 
 async function finalizedChannelAccount(
   options: BatchObserverOptions,

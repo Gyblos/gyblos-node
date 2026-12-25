@@ -2,6 +2,7 @@ import { openingClaimed, unfundedOpening } from './batch-opening-proof';
 import { poolChild, poolPaths } from './batch-pool-store';
 import type { BatchPoolOptions, PoolRow } from './batch-pool-types';
 import { initialRecord } from './batch-session-common';
+import { hasQuestions } from './batch-session-questions';
 import { openBatchStore } from './batch-session-store';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
@@ -16,7 +17,7 @@ export async function markInterruptedOpenings(
       !record.opening ||
       openingClaimed(record) ||
       !unfundedOpening(record) ||
-      Object.keys(record.requests).length > 0
+      hasQuestions(record)
     )
       continue;
     const store = await openBatchStore(

@@ -4,18 +4,19 @@ import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   OPENING_STATUS,
+  returnsDeposit,
   SESSION_CODES,
   SESSION_STATES,
   sessionFail,
 } from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
-import { openingSink } from './batch-buyer-execution';
 import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import {
   ExpiredFundedQuoteError,
   observeOpening,
   openingProgress,
+  openingSink,
   UnsentOpeningError,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
@@ -109,11 +110,7 @@ export async function checkPreviousOpening<Remote extends BatchDestination>(
       const settled = await opened.host
         .reconcile(signal)
         .catch(() => undefined);
-      if (
-        settled &&
-        settled.chargedAtomic === '0' &&
-        settled.refundedAtomic === opened.terms.depositAtomic
-      ) {
+      if (settled && returnsDeposit(settled, opened.terms.depositAtomic)) {
         await disposeAbsent(state, opened);
         throw new UnsentOpeningError(SESSION_CODES.OPENING_RETURNED);
       }
@@ -195,6 +192,8 @@ export function heldOpeningPorts<Remote extends BatchDestination>(
 ) {
   return {
     recordLanded: () => recordLanded(state),
+    closedByOwner: async (signal: AbortSignal) =>
+      (await open(signal)).financial.closedByOwner?.(),
     awaitClose: async (signal: AbortSignal) =>
       (await open(signal)).host.awaitClose(signal),
     finishClose: async (signal: AbortSignal) =>

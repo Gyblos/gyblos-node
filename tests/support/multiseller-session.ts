@@ -158,19 +158,18 @@ export async function multisellerLoopback(
     fund,
     wallet,
   );
+  const services = fixture.rigs.map((rig, index) =>
+    createSellerBatchSession({
+      session: rig.seller(),
+      terms: rig.terms,
+      offers: () => [fixture.offers[index]!.live],
+      now: rig.now,
+      ...(blocks && { blockTargetTokens: 2 }),
+    }),
+  );
   const wires = await Promise.all(
     fixture.rigs.map((rig, index) =>
-      batchLoopback(
-        createSellerBatchSession({
-          session: rig.seller(),
-          terms: rig.terms,
-          offers: () => [fixture.offers[index]!.live],
-          now: rig.now,
-          ...(blocks && { blockTargetTokens: 2 }),
-        }),
-        rig.terms,
-        blocks,
-      ),
+      batchLoopback(services[index]!, rig.terms, blocks),
     ),
   );
   const wireOf = (sellerNodeId: string) =>
@@ -179,6 +178,7 @@ export async function multisellerLoopback(
     ] ?? wires[1]!;
   return {
     ...fixture,
+    services,
     options: {
       ...fixture.options,
       endpoint: {
@@ -196,6 +196,9 @@ export async function multisellerLoopback(
         wireOf(terms.sellerNodeId).destination,
     },
     settled: () => Promise.all(wires.map((wire) => wire.settled())),
+    reset: () => {
+      for (const wire of wires) wire.reset();
+    },
     async close() {
       for (const wire of wires) await wire.close();
       await fixture.close();

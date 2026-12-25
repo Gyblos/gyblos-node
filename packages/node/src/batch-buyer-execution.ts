@@ -40,7 +40,7 @@ import { reportPendingApproval } from './batch-approval';
 import { runBuyerBlocks } from './batch-block-buyer';
 import { executeOpenedBatchBuyer } from './batch-buyer-opened';
 import { stoppableContext } from './batch-buyer-stop';
-import type { BuyerBatchContext, OpeningProgress } from './batch-buyer-types';
+import type { BuyerBatchContext } from './batch-buyer-types';
 import { openSessionBuyer, verifyOpeningTime } from './batch-opening-sign';
 import {
   publishBuyerSessionReceipt,
@@ -56,17 +56,22 @@ import {
 import { verifyDecline } from './buyer-declined-request';
 import {
   ExpiredFundedQuoteError,
+  openingSink,
   recordOpened,
   recoverBuyerOpening,
   rejectUnopenedQuote,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
 import { remoteBusy } from './buyer-paid-error';
-import { BUYER_OVERBILLED_DIAGNOSTICS } from './constants';
+import {
+  BUYER_OVERBILLED_DIAGNOSTICS,
+  OVERBILLED_KINDS,
+  type OverbilledKind,
+} from './constants';
 import {
   declaredCharge,
-  declaredInflated,
   declaredInputAboveCeiling,
+  overbilledKind,
   verifyDeclaredUsage,
 } from './declared-usage';
 import { bounded } from './operation';
@@ -82,6 +87,7 @@ export function batchBuyerSnapshot(
 }
 function reportOverbilled<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
+  kind: OverbilledKind,
 ) {
   const { component, operation, phase, code, level, outcome } =
     BUYER_OVERBILLED_DIAGNOSTICS;
@@ -95,7 +101,7 @@ function reportOverbilled<Remote extends BatchDestination>(
     .start()
     .report({ phase, code, level, outcome });
   try {
-    context.options.onOverbilled?.(context.terms.sellerNodeId);
+    context.options.onOverbilled?.(context.terms.sellerNodeId, kind);
   } catch {
     return;
   }
@@ -114,11 +120,12 @@ function verifiedCharge<Remote extends BatchDestination>(
       : verifyInferenceUsage(input, result, context.options.meter);
   } catch {
     if (declared && declaredInputAboveCeiling(input, result))
-      reportOverbilled(context);
+      reportOverbilled(context, OVERBILLED_KINDS.IMPOSSIBLE);
     return batchFail(SESSION_CODES.UNVERIFIED);
   }
   const { inputTokens, outputTokens } = usage;
-  if (declared && declaredInflated(usage, result)) reportOverbilled(context);
+  const overbilled = declared && overbilledKind(input, usage, result);
+  if (overbilled) reportOverbilled(context, overbilled);
   if (outputTokens && declared) return declaredCharge(usage, quote.offer);
   return outputTokens
     ? String(
@@ -198,17 +205,6 @@ export async function verifyBuyerQuote<Remote extends BatchDestination>(
   signal.throwIfAborted();
 }
 
-export function openingSink(
-  sink: ((progress: OpeningProgress) => void) | undefined,
-  requestId: string,
-) {
-  return (
-    sink &&
-    ((progress: Omit<OpeningProgress, 'requestId'>) =>
-      sink({ ...progress, requestId }))
-  );
-}
-
 function rejectExpiredFunded(error: unknown): never {
   const { code } = batchError(error);
   if (code === PAID_EXECUTION_CODES.EXPIRED)
@@ -253,7 +249,7 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
   value: SignedOfferV2,
   data: FreeExecutionBuildInput,
   signal: AbortSignal,
-  onDelta?: (text: string) => Promise<void>,
+  onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
 ) {
   const quote = {
     offer: parseOfferV2(value.offer),
@@ -335,7 +331,7 @@ async function runBuyerSession<Remote extends BatchDestination>(
     started: number;
     verifyUsage: (result: FreeExecutionResult) => Promise<string>;
     signal: AbortSignal;
-    onDelta?: (text: string) => Promise<void>;
+    onDelta?: (text: string, reasoning?: boolean) => Promise<void>;
   },
 ) {
   const { options, terms, rpc, approve } = stoppableContext(context, request);
@@ -352,12 +348,19 @@ async function runBuyerSession<Remote extends BatchDestination>(
           BATCH_METHODS.EXECUTE,
           request,
           signal,
-          async (text) => {
+          async (text, reasoning) => {
             if (text) first ??= firstByteAt(started);
-            await onDelta?.(text);
+            await onDelta?.(text, reasoning);
           },
         ).catch((error: unknown) =>
-          verifyDecline(context, pending, signal, error, first !== null),
+          verifyDecline(
+            context,
+            pending,
+            signal,
+            error,
+            first !== null,
+            baseAtomic,
+          ),
         );
         if (!('bill' in result)) return batchFail();
         billed = result.bill;

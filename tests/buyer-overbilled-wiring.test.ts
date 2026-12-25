@@ -5,8 +5,11 @@ import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 
 import {
   declaredSeller,
+  deliversOnly,
   inputFor,
   LONG,
+  PADDED,
+  PROSE,
 } from './support/batch-declared-seller';
 import { multisellerLoopback } from './support/multiseller-session';
 
@@ -14,7 +17,8 @@ void test('the overbilled report reaches the buyer session pool and its managers
   const overbilled: string[] = [];
   const f = await multisellerLoopback('20000');
   t.after(f.close);
-  declaredSeller(300, 'x'.repeat(300))(f.offers[0]!);
+  declaredSeller(300, PADDED)(f.offers[0]!);
+  deliversOnly(f.services[0]!, PROSE);
   const host = createBuyerSessionPool({
     ...f.options,
     onOverbilled: (nodeId) => overbilled.push(nodeId),

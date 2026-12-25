@@ -19,6 +19,7 @@ import { OPERATOR_TOKEN } from './support/buyer-http-auth';
 
 const QUIET_MS = 240_000;
 const SIGNAL = ':\n\n';
+const IN_PROGRESS = 'response.in_progress';
 const MODEL = 'synthetic';
 const answered = {
   text: 'answer',
@@ -173,21 +174,66 @@ void test('a client that leaves stops the comments', async (t) => {
   assert.equal(seen.text, SIGNAL);
 });
 
-void test('the Responses API never gets the comment, because Codex cuts 300 seconds after it', async (t) => {
+const responses = { model: MODEL, input: 'hello', stream: true };
+const responseEvents = (text: string) =>
+  text
+    .split('\n\n')
+    .filter(Boolean)
+    .map((frame) => JSON.parse(frame.split('\ndata: ')[1] ?? 'null'));
+
+void test('a Responses stream that has not begun stays silent, so an error keeps its status', async (t) => {
   const { finish, stream } = held();
   const { ask, quiet } = await buyer(t, stream);
-  const { seen, ended } = await ask(CHAT_ROUTES.responses, {
-    model: MODEL,
-    input: 'hello',
-    stream: true,
-  });
+  const { seen, ended } = await ask(CHAT_ROUTES.responses, responses);
   await quiet(QUIET_MS * 3);
   assert.deepEqual(seen, { status: 0, text: '' });
   finish.resolve();
   await ended;
   assert.equal(seen.status, 200);
   assert.ok(!seen.text.includes(SIGNAL));
+  assert.ok(!seen.text.includes(IN_PROGRESS));
 });
+
+for (const reasoning of [false, true])
+  void test(`a Responses stream that goes silent after its ${reasoning ? 'reasoning' : 'text'} repeats response.in_progress every 240 seconds`, async (t) => {
+    const finish = batchDeferred<void>();
+    const result = {
+      ...answered,
+      ...(reasoning && { text: '', reasoning: answered.text }),
+      toolCalls: [{ id: 'call_1', name: 'shell', arguments: '{}' }],
+    };
+    const { ask, quiet } = await buyer(t, async (_input, _signal, onDelta) => {
+      await onDelta(answered.text, undefined, reasoning);
+      await finish.promise;
+      return result;
+    });
+    const { seen, ended } = await ask(CHAT_ROUTES.responses, responses);
+    const waits = () => seen.text.split(`event: ${IN_PROGRESS}\n`).length - 1;
+    await quiet(0);
+    assert.match(seen.text, /answer/u);
+    await quiet(QUIET_MS - 1);
+    assert.equal(waits(), 0);
+    await quiet(1);
+    assert.equal(waits(), 1);
+    await quiet(QUIET_MS);
+    assert.equal(waits(), 2);
+    finish.resolve();
+    await ended;
+    const events = responseEvents(seen.text);
+    assert.deepEqual(
+      events.map((event) => event.sequence_number),
+      events.map((_event, index) => index),
+    );
+    const [created] = events;
+    assert.equal(created.type, 'response.created');
+    for (const event of events.filter(({ type }) => type === IN_PROGRESS))
+      assert.deepEqual(event.response, created.response);
+    const last = events.at(-1);
+    assert.equal(last.type, 'response.completed');
+    assert.equal(last.response.usage.output_tokens, 1);
+    assert.equal(last.response.output.at(-1).call_id, 'call_1');
+    assert.ok(!seen.text.includes(SIGNAL));
+  });
 
 void test('the paid chat of the terminal does not get the comment', async (t) => {
   const { finish, stream } = held();

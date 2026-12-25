@@ -11,6 +11,7 @@ export const CLI_E2E_ENV = {
   clock: 'CLI_E2E_CLOCK_FILE',
   expiredCheckMs: 'CLI_E2E_EXPIRED_CHECK_MS',
   pollMs: 'CLI_E2E_POLL_MS',
+  channelRequests: 'CLI_E2E_CHANNEL_REQUESTS',
   readinessTickMs: 'CLI_E2E_READINESS_TICK_MS',
   catalogMs: 'CLI_E2E_CATALOG_MS',
   publishTickMs: 'CLI_E2E_PUBLISH_TICK_MS',
@@ -25,9 +26,13 @@ export const CLI_E2E_ENV = {
   loopMs: 'CLI_E2E_LOOP_MS',
   controlCuts: 'CLI_E2E_CONTROL_CUTS_FILE',
   refusedMethod: 'CLI_E2E_REFUSED_METHOD_FILE',
+  killWrite: 'CLI_E2E_KILL_WRITE_FILE',
+  inflatedBill: 'CLI_E2E_INFLATED_BILL',
 } as const;
 
 export const CLI_E2E_PRICE_ENDED = 'price ended';
+export const CLI_E2E_REPLY_LOST = 'reply lost';
+export const CLI_E2E_PART_LOST = 'part lost';
 
 export const CLI_E2E_WRITE_METHODS: readonly string[] = ['sendTransaction'];
 

@@ -211,7 +211,20 @@ export const DOCKER_HOST_ALIAS = 'host.docker.internal';
 // floor the provider's output count must reach and a bound a stream must stay within.
 export const FREE_METERING = {
   declaredTemplateTokens: DECLARED_ESTIMATE.templateTokens,
-  declaredMaxTokenBytes: 32,
+  declaredMaxTokenBytes: DECLARED_ESTIMATE.mostBytesPerToken,
+} as const;
+
+export const DECLARED_INPUT_TEMPLATE = {
+  conversationTokens: 1536,
+  messageTokens: 16,
+  callTokens: 32,
+  argumentTokens: 6,
+  toolTokens: 64,
+  escapedLetterTokens: 6,
+} as const;
+export const DECLARED_INPUT_SLIGHT_EXCESS = {
+  tokens: 2048,
+  limitDivisor: 8,
 } as const;
 
 export const STOPPED_ENGINE_GRACE_MS = 250;
@@ -233,10 +246,6 @@ export const DECLARED_LEARNING = {
   maxBuyers: 64,
   lastAsciiCode: 0x7f,
   firstWideCode: 0x2e80,
-} as const;
-
-export const DECLARED_OVERBILL = {
-  maxRatio: 2,
 } as const;
 
 export const NODE_CONFIG_LIMITS = {
@@ -482,6 +491,7 @@ export const PAID_BUYER_CODES = {
   INSUFFICIENT_WALLET_BALANCE: 'INSUFFICIENT_WALLET_BALANCE',
   BALANCE_FREEING: 'PAID_BUYER_BALANCE_FREEING',
   SELLER_PAUSED: 'PAID_BUYER_SELLER_PAUSED',
+  SELLER_STOPPED: 'PAID_BUYER_SELLER_STOPPED',
 } as const;
 export type PaidBuyerCode =
   (typeof PAID_BUYER_CODES)[keyof typeof PAID_BUYER_CODES];
@@ -533,6 +543,14 @@ export const BUYER_SELLER_PROOF_DIAGNOSTICS = {
   code: 'SELLER_PROOF_UNREACHABLE',
 } as const;
 
+export const OVERBILLED_KINDS = {
+  SLIGHT: 'slight',
+  INFLATED: 'inflated',
+  IMPOSSIBLE: 'impossible',
+} as const;
+export type OverbilledKind =
+  (typeof OVERBILLED_KINDS)[keyof typeof OVERBILLED_KINDS];
+
 export const BUYER_OVERBILLED_DIAGNOSTICS = {
   component: 'buyer-channel',
   operation: 'declared-usage',
@@ -552,6 +570,15 @@ export const BUYER_EXPIRED_CHANNEL_DIAGNOSTICS = {
   },
 } as const;
 
+export const BUYER_RECHARGE_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'recharge',
+  phases: { SEND: 'send', SETTLE: 'settle' },
+  codes: {
+    FAILED: 'CHANNEL_RECHARGE_FAILED',
+    UNSETTLED: 'CHANNEL_RECHARGE_UNSETTLED',
+  },
+} as const;
 export const BUYER_IDLE_DEPOSIT_DIAGNOSTICS = {
   component: 'buyer-channel',
   operation: 'free-idle-deposit',
@@ -685,6 +712,7 @@ export const BUYER_API_KEY_STORAGE = { MAX_BYTES: 262144 } as const;
 export const SELLER_CHANNEL_DIAGNOSTICS = {
   component: 'seller-channel',
   resumeBlock: 'resume-block',
+  topUp: 'top-up',
   phase: 'exchange',
   // No catalog code was found: the cause stays unknown rather than guessed.
   unknownCode: 'SELLER_CHANNEL_FAILED',
@@ -692,6 +720,7 @@ export const SELLER_CHANNEL_DIAGNOSTICS = {
   releaseFailedCode: 'SELLER_OPENING_RELEASE_FAILED',
   unbilledReleaseFailedCode: 'SELLER_UNBILLED_RELEASE_FAILED',
   chainStaleCode: 'SELLER_CHAIN_STALE',
+  undeliveredUnbilledCode: 'SELLER_UNDELIVERED_OUTPUT_UNBILLED',
 } as const;
 export const SELLER_ENGINE_FAILURE = Symbol.for('gyblos.seller.engineFailure');
 export const SELLER_UNBILLED_RELEASE_FAILED = Symbol.for(

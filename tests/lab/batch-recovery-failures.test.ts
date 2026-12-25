@@ -156,7 +156,7 @@ void test('a distributed channel whose settlement proof is unreadable waits with
   await writeFile(
     rig.options.paths.scan,
     JSON.stringify({
-      version: 1,
+      version: 2,
       channelId,
       terms: canonicalJson(rig.financial.terms),
       scannedThrough: settled.transaction,

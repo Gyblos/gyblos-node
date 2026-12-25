@@ -40,7 +40,8 @@ import {
   completeBuyerTelemetry,
   failBuyerTelemetry,
 } from './free-telemetry';
-import { lostPlaces, placeTaken, TakenPlace } from './free-turn';
+import * as turns from './free-turn';
+import { answerClock, heldQuestion } from './held-question';
 import {
   estimatedInputTokens,
   fittedAnswer,
@@ -116,9 +117,10 @@ export interface FreeBuyerDependencies {
       model?: RoutedModel;
       conversation?: string;
       renewal?: ListingRenewal;
+      hold?: (() => () => void) | undefined;
     },
   ): Promise<FreeWinner>;
-  renewal?: () => ListingRenewal;
+  renewal?: (model?: RoutedModel) => ListingRenewal;
   // The context every eligible seller of a routed model accepts, from verified catalogs; undefined when
   // none is known. Never quotes or sends a prompt.
   contextTokens?: RouteContext;
@@ -139,19 +141,18 @@ export async function executeBuyerFree(
 ) {
   if (tooLongForFree(input)) throw conversationTooLong();
   const release = dependencies.enter?.();
+  const clock = answerClock(FREE_BUYER.requestMs, external);
   try {
-    const signal = AbortSignal.any([
-      AbortSignal.timeout(FREE_BUYER.requestMs),
-      ...(external ? [external] : []),
-    ]);
+    const { signal } = clock;
     const excluded = new Set<string>();
     // The failure of a seller that already had the prompt: when no other seller can take it, or time
     // runs out, the client sees that failure, not a later selection's.
     let resent: FreeClientError | undefined;
     let unfit = false;
     let fitted = false;
-    const lost = lostPlaces();
-    const renewal = dependencies.renewal?.();
+    const lost = turns.lostPlaces();
+    const renewal = dependencies.renewal?.(model);
+    const hold = heldQuestion(model?.dispatch, renewal?.wait, clock);
     while (!signal.aborted) {
       const winner = await dependencies
         .select(lost.excluding(excluded), signal, {
@@ -160,6 +161,7 @@ export async function executeBuyerFree(
           ...(model ? { model } : {}),
           conversation: dependencies.conversationKey?.(input, model),
           ...(renewal ? { renewal } : {}),
+          hold,
         })
         .catch(async (error) => {
           if (!resent && (await renewal?.turn(error, signal, told(model)))) {
@@ -196,8 +198,8 @@ export async function executeBuyerFree(
           continue;
         }
         fitted = true;
-        if (result instanceof TakenPlace) {
-          lost.add(result, renewal?.wait);
+        if (turns.notTaken(result)) {
+          lost.lose(result, winner.nodeId, renewal?.wait);
         } else if (result instanceof Resent) {
           resent = result.error;
           lost.resent();
@@ -208,6 +210,7 @@ export async function executeBuyerFree(
     }
     throw resent ?? lost.answer() ?? noSeller();
   } finally {
+    clock.close();
     release?.();
   }
 }
@@ -222,7 +225,7 @@ function selectionEnd(
 ) {
   const busy =
     error instanceof FreeBuyerError && error.code === FREE_BUYER_CODES.BUSY;
-  if (sent && (!busy || placeTaken(sent))) return sent;
+  if (sent && (!busy || turns.placeTaken(sent))) return sent;
   const cooling =
     error instanceof FreeSelectionFailure && error.retryAt !== undefined;
   if (unfit && !busy && !cooling) return conversationTooLong();
@@ -274,7 +277,6 @@ function resendable(error: FreeClientError) {
 }
 
 // Caller owns the request admission, deadline and exclusion set; this never selects another seller.
-
 export async function executeSelectedBuyerFree(
   input: FreeExecutionBuildInput,
   dependencies: FreeBuyerDependencies,
@@ -284,6 +286,7 @@ export async function executeSelectedBuyerFree(
   beforeExecute?: (path: DispatchPath) => void,
   onUnfit?: () => void,
   onResend?: (error: FreeClientError) => void,
+  onUnreached?: (nodeId: string) => void,
 ): Promise<FreeExecutionResult | undefined> {
   const result = await attemptSelectedFree(
     input,
@@ -298,7 +301,11 @@ export async function executeSelectedBuyerFree(
     onUnfit?.();
     return undefined;
   }
-  if (result instanceof TakenPlace) throw result;
+  if (result instanceof turns.TakenPlace) throw result;
+  if (result instanceof turns.Unreached) {
+    onUnreached?.(winner.nodeId);
+    return undefined;
+  }
   if (result instanceof Resent) {
     onResend?.(result.error);
     return undefined;
@@ -316,7 +323,8 @@ async function attemptSelectedFree(
   onDelta: ((text: string) => Promise<void>) | undefined,
   beforeExecute: ((path: DispatchPath) => void) | undefined,
   resend: boolean,
-): Promise<FreeExecutionResult | Resent | Unfit | TakenPlace | undefined> {
+): Promise<FreeExecutionResult | Resent | Unfit | turns.NotTaken | undefined> {
+  if (turns.withReasoning(winner.quote)) throw noSeller();
   const maxTokens = fittedAnswer(input, winner.quote.offer);
   if (maxTokens === undefined) return new Unfit();
   const request = buildFreeExecutionRequest(
@@ -369,9 +377,9 @@ async function attemptSelectedFree(
   } catch (error) {
     failBuyerTelemetry(observer, error, signal, delivered);
     if (!(error instanceof FreeClientError) || signal.aborted) throw error;
-    if (!error.sent && !delivered) return undefined;
-    if (dependencies.resendAfterSend && !delivered && placeTaken(error))
-      return new TakenPlace(winner.nodeId, error);
+    if (!error.sent && !delivered) return turns.unsentOutcome(error);
+    if (dependencies.resendAfterSend && !delivered && turns.placeTaken(error))
+      return new turns.TakenPlace(winner.nodeId, error);
     if (resend && !visible && resendable(error)) return new Resent(error);
     throw error;
   }

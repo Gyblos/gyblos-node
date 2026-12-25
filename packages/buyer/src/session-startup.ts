@@ -12,6 +12,7 @@ import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
 import { answeredSellers } from './known-sellers';
 import { recordChosenListing } from './listing-record';
+import { busyRefusals } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
 import { fundedQuestion, refusedByOlder } from './paid-answer';
@@ -89,7 +90,7 @@ function sessionExecutor(
     const retries = delegatedFreeResends(resends);
     const listingGuard = guardFor(options, config, request, model);
     const waiting = turnWaiting(config, options, model?.dispatch, manager);
-    const { renewal, sellerBusy } = waiting;
+    const { renewal } = waiting;
     const sessionPort = sessionSelection(
       context,
       answers.watching(options),
@@ -115,7 +116,7 @@ function sessionExecutor(
       ...config,
       chosen,
       doubtful,
-      sawBusy: renewal.wait.saw,
+      ...busyRefusals(renewal),
     });
     const ports = sessionPorts({
       context,
@@ -134,7 +135,8 @@ function sessionExecutor(
       listingGuard,
       renewal,
     });
-    Object.assign(ports, { sellerBusy, relist: long.relisting(renewal.turn) });
+    const relist = long.relisting(renewal.turn);
+    Object.assign(ports, waiting.ports, { relist });
     const routed = await router
       .execute(ports, signal, chosenScope(request, prices, model?.sellerChoice))
       .catch(
@@ -153,10 +155,11 @@ function startKeyGate(
 ) {
   const lifetime = new AbortController();
   return {
-    bind: ((blocked, review, sellers) => {
+    bind: ((blocked, review, sellers, awaited) => {
       state.keysBlocked = blocked;
       state.reviewKeys = review;
       state.keySellers = sellers;
+      state.awaitedQuestions = awaited;
       const report = reportOpeningFailure(context.diagnostics);
       void manager
         .returnExpired(

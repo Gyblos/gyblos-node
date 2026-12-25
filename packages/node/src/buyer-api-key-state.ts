@@ -1,9 +1,11 @@
 // Validates the private permission ledger; it contains hashes and financial amounts, never prompts.
+import type { ForgottenQuestion } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API, buyerAtomic } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
   BUYER_KEY_CHARGE,
   BUYER_KEY_CODES,
+  BuyerApiKeyError,
   buyerKeyFail,
   keyObject,
   parseBuyerApiKeySummary,
@@ -21,10 +23,10 @@ export interface BuyerApiKeyFiles {
   write(text: string): Promise<void>;
   close?(): Promise<void>;
 }
-export interface BuyerKeyRecord extends BuyerApiKeySummary {
+interface BuyerKeyRecord extends BuyerApiKeySummary {
   digest: string;
 }
-export interface BuyerKeyReservation {
+interface BuyerKeyReservation {
   id: string;
   keyId: string;
   maxAtomic: string;
@@ -154,6 +156,25 @@ export function buyerKeyState(
     return buyerKeyFail(BUYER_KEY_CODES.REVIEW);
   }
 }
+export function withReservation(
+  state: BuyerKeyState,
+  pending: BuyerKeyReservation,
+): BuyerKeyState {
+  return {
+    ...state,
+    keys: state.keys.map((item) =>
+      item.id === pending.keyId
+        ? {
+            ...item,
+            reservedAtomic: String(
+              BigInt(item.reservedAtomic) + BigInt(pending.maxAtomic),
+            ),
+          }
+        : item,
+    ),
+    pending: [...state.pending, pending],
+  };
+}
 export function keyReservation(
   value: Omit<BuyerKeyReservation, 'id' | 'keyId'>,
   id: string,
@@ -254,18 +275,30 @@ export type ConfirmKeyCharge = (
   scope: BuyerKeyScope,
   signal: AbortSignal,
   earlierRun?: boolean,
-) => Promise<string | undefined>;
-export function provenKeyCharge(
+) => Promise<
+  string | { approvedAtomic: string } | ForgottenQuestion | undefined
+>;
+export async function provenKeyCharge(
   prove: ConfirmKeyCharge,
   item: BuyerKeyReservation,
   scope: BuyerKeyScope,
   deadline: AbortSignal,
   earlierRun: boolean,
 ) {
-  if (item.maxAtomic === '0') return Promise.resolve(item.maxAtomic);
-  return bounded(prove(item, scope, deadline, earlierRun), deadline).catch(
-    () => undefined,
-  );
+  const { SETTLED, APPROVED } = BUYER_KEY_CHARGE;
+  const { maxAtomic } = item;
+  if (maxAtomic === '0') return { charge: maxAtomic, kind: SETTLED };
+  const proven = await bounded(
+    prove(item, scope, deadline, earlierRun),
+    deadline,
+  ).catch(() => undefined);
+  if (proven === undefined) return undefined;
+  return typeof proven === 'string'
+    ? { charge: proven, kind: SETTLED }
+    : {
+        charge: 'approvedAtomic' in proven ? proven.approvedAtomic : maxAtomic,
+        kind: APPROVED,
+      };
 }
 export function keysSnapshot(
   state: BuyerKeyState,
@@ -279,4 +312,43 @@ export function keysSnapshot(
     blocked: stopped || inReview,
     ...(stopped && { stopped }),
   };
+}
+
+export class BuyerKeyLimitError extends BuyerApiKeyError {
+  constructor(readonly returned: Promise<void> | undefined) {
+    super(BUYER_KEY_CODES.LIMIT);
+  }
+}
+
+function signal() {
+  let send = () => {};
+  const sent = new Promise<void>((resolve) => {
+    send = resolve;
+  });
+  return { send, sent };
+}
+
+export class ActiveKeyQuestions extends Map<string, AbortController> {
+  private next = signal();
+  override delete(id: string) {
+    const ended = super.delete(id);
+    if (ended) {
+      this.next.send();
+      this.next = signal();
+    }
+    return ended;
+  }
+  returning(
+    key: BuyerApiKeySummary,
+    pending: readonly BuyerKeyReservation[],
+    wanted = '0',
+  ) {
+    const held = pending
+      .filter((item) => item.keyId === key.id && this.has(item.id))
+      .reduce((sum, item) => sum + BigInt(item.maxAtomic), 0n);
+    const others = BigInt(key.spentAtomic) + BigInt(key.reservedAtomic) - held;
+    return held > 0n && others + BigInt(wanted) <= BigInt(key.limitAtomic)
+      ? this.next.sent
+      : undefined;
+  }
 }

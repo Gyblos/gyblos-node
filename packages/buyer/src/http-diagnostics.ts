@@ -55,6 +55,8 @@ import {
 import { errorDiagnostic } from './diagnostics';
 import { FreeBuyerError } from './free-chat';
 import { AfterFreeDispatch } from './free-chat-error';
+import { QUESTION_LINE } from './question-line';
+import { FreeSellerAwayError } from './usable-channel-choice';
 
 const CODES = [
   ...Object.values(PROTOCOL_ERROR_CODES),
@@ -108,6 +110,10 @@ function observeTiming(
     return;
   }
 }
+const primaryFailure = (error: unknown) => {
+  if (error instanceof AfterFreeDispatch) return error.subsequent;
+  return error instanceof FreeSellerAwayError ? error.refusal : error;
+};
 export function httpDiagnostics(
   sink?: DiagnosticSink,
   onTiming?: (timing: DiagnosticTiming) => void,
@@ -156,9 +162,7 @@ export function httpDiagnostics(
       failure: (error: unknown) =>
         report({
           phase,
-          code: failureCode(
-            error instanceof AfterFreeDispatch ? error.subsequent : error,
-          ),
+          code: failureCode(primaryFailure(error)),
           cause: diagnosticCause(error),
         }),
       timeout: () =>
@@ -200,15 +204,36 @@ export function httpRequestLifecycle(
     if (!response.writableEnded) diagnostic.cancelled();
     cancel();
   };
-  const timer = idleTimeout(() => {
+  const late = () => {
     diagnostic.timeout();
     expire(cancel);
-  }, requestMs);
+  };
+  const timer = idleTimeout(late, requestMs);
+  let waitMs: number = QUESTION_LINE.waitMs;
+  const allowance = {
+    left: () => waitMs,
+    spend(ms: number) {
+      waitMs = Math.max(0, waitMs - ms);
+    },
+  };
+  let waiting: NodeJS.Timeout | undefined;
   response.once('close', disconnected);
   return {
     controller,
+    allowance,
     progress: () => timer.refresh(),
+    hold() {
+      const since = Date.now();
+      timer.pause();
+      waiting = setTimeout(late, waitMs);
+      return () => {
+        clearTimeout(waiting);
+        allowance.spend(Math.max(0, Date.now() - since));
+        timer.refresh();
+      };
+    },
     close() {
+      clearTimeout(waiting);
       timer.close();
       response.removeListener('close', disconnected);
     },

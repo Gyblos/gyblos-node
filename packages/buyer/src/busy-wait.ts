@@ -9,6 +9,7 @@ import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
 
 import { FREE_BUYER, SELLER_FAILURES } from './constants';
+import type { WaitAllowance } from './question-line';
 import type { LocalSellerStats } from './selection-stats';
 import {
   reportSellerFailure,
@@ -24,10 +25,15 @@ const LAPSED: ReadonlySet<SellerFailure['code']> = new Set([
   CONTROL_CODES.STALE,
   CONTROL_CODES.EXPIRED,
 ]);
+const UNSERVED: ReadonlySet<SellerFailure['code']> = new Set([
+  CONTROL_CODES.TOOLS,
+  CONTROL_CODES.TOO_SLOW,
+]);
 interface BusyWaitClock {
   now?: () => number;
   random?: () => number;
   pause?: (ms: number, signal: AbortSignal) => Promise<unknown>;
+  allowance?: WaitAllowance | undefined;
 }
 
 type WaitPolicy = Pick<BuyerRoutingPolicy, 'onBusy' | 'queueWaitMs'>;
@@ -35,7 +41,7 @@ class WaitedSellers {
   readonly nodeIds = new Set<string>();
   pollMs: number = BUYER_ROUTING_DEFAULTS.queueFirstPollMs;
   private until: number;
-  private readonly end: number;
+  private end: number;
   private freeAt: number | undefined;
   private busy = false;
   private unreached = false;
@@ -44,6 +50,7 @@ class WaitedSellers {
   constructor(
     private readonly policy: WaitPolicy | undefined,
     private readonly now: () => number,
+    private readonly allowance: WaitAllowance | undefined,
   ) {
     this.end =
       now() + FREE_BUYER.requestMs - BUYER_ROUTING_DEFAULTS.queueReserveMs;
@@ -58,15 +65,21 @@ class WaitedSellers {
   get saidBusy() {
     return this.wereBusy && !this.unreached;
   }
+  private fits(at: number, end: number) {
+    const left = this.allowance?.left() ?? Infinity;
+    return at < end && at - this.now() < left;
+  }
   get open() {
     if (this.freeAt !== undefined)
-      return this.patient && Math.max(this.freeAt, this.now()) < this.end;
+      return (
+        this.patient && this.fits(Math.max(this.freeAt, this.now()), this.end)
+      );
     const { queueSilentPolls } = BUYER_ROUTING_DEFAULTS;
     return (
       this.patient &&
       (this.busy ||
         (this.nodeIds.size > 0 && this.silent < queueSilentPolls)) &&
-      this.now() + this.pollMs < this.until
+      this.fits(this.now() + this.pollMs, this.until)
     );
   }
   heard(nodeId: string, unreached = false) {
@@ -83,14 +96,32 @@ class WaitedSellers {
       this.busy = true;
     this.nodeIds.add(nodeId);
   }
-  limited(waitMs: number) {
+  extend(ms: number) {
+    this.until += ms;
+    this.end += ms;
+  }
+  limited(waitMs: number | undefined) {
     this.freeAt =
-      this.now() + Math.max(waitMs, BUYER_ROUTING_DEFAULTS.queueFirstPollMs);
+      waitMs === undefined
+        ? undefined
+        : this.now() +
+          Math.max(waitMs, BUYER_ROUTING_DEFAULTS.queueFirstPollMs);
   }
   limitMs() {
     const { freeAt } = this;
     this.freeAt = undefined;
     return freeAt === undefined ? undefined : Math.max(0, freeAt - this.now());
+  }
+  async rest(pause: () => Promise<unknown>, signal: AbortSignal) {
+    const since = this.now();
+    try {
+      await pause();
+    } catch (cause) {
+      signal.throwIfAborted();
+      throw cause;
+    } finally {
+      this.allowance?.spend(this.now() - since);
+    }
   }
   asking() {
     this.silent = this.busy ? 0 : this.silent + 1;
@@ -111,30 +142,42 @@ function keptPages(now: () => number) {
   };
 }
 
+type Codes = ReadonlyMap<string, SellerFailure['code']>;
+const busyIn = (codes: Codes) =>
+  new Set(
+    [...codes.keys()].filter((id) => codes.get(id) === CONTROL_CODES.BUSY),
+  );
+
 export function busyWait(
   policy?: WaitPolicy,
   {
     now = () => performance.now(),
     random = Math.random,
     pause = (ms, signal) => delay(ms, undefined, { signal }),
+    allowance,
   }: BusyWaitClock = {},
 ) {
   const { queuePollMs, queuePollSpread } = BUYER_ROUTING_DEFAULTS;
-  const sellers = new WaitedSellers(policy, now);
+  const sellers = new WaitedSellers(policy, now, allowance);
   const kept = keptPages(now);
   const seen = new Set<string>();
+  let latest: Codes = new Map();
   let last: { error: unknown } | undefined;
   return {
     open: () => sellers.open,
     mark: (nodeId: string, unreached = false) =>
       sellers.heard(nodeId, unreached),
-    limited: (waitMs: number) => sellers.limited(waitMs),
+    extend: (ms: number) => sellers.extend(ms),
+    limited: (waitMs: number | undefined) => sellers.limited(waitMs),
     refusal: () => last,
     saw: (nodeId: string) => seen.has(nodeId),
+    busyNow: () => busyIn(latest),
+    awayNow: () => [...latest.values()].some((code) => !UNSERVED.has(code)),
     page: <T>(key: string, read: () => Promise<T>) =>
       last ? kept(key, read) : read(),
-    watching(report: SellerFailureReporter | undefined) {
-      const codes = new Map<string, SellerFailure['code']>();
+    watching(report: SellerFailureReporter | undefined, again = false) {
+      const codes = new Map(again ? latest : []);
+      latest = codes;
       return {
         onSellerFailure: (failure: SellerFailure) => {
           codes.set(failure.nodeId, failure.code);
@@ -169,14 +212,8 @@ export function busyWait(
     ) {
       if (!sellers.open) return false;
       last = { error };
-      const rested = async (ms: number) => {
-        try {
-          await pause(ms, signal);
-        } catch (cause) {
-          signal.throwIfAborted();
-          throw cause;
-        }
-      };
+      const rested = (ms: number) =>
+        sellers.rest(() => pause(ms, signal), signal);
       const limitMs = sellers.limitMs();
       if (limitMs !== undefined) {
         await rested(limitMs);
@@ -191,8 +228,13 @@ export function busyWait(
     },
   };
 }
-export const patientWait = ({ routing }: { routing?: BuyerRoutingPolicy }) =>
-  busyWait(parseBuyerRoutingPolicy(routing));
+export const patientWait = (
+  { routing }: { routing?: BuyerRoutingPolicy },
+  asked: { dispatch?: { allowance?: WaitAllowance } | undefined } | undefined,
+) =>
+  busyWait(parseBuyerRoutingPolicy(routing), {
+    allowance: asked?.dispatch?.allowance,
+  });
 
 export function toldOnce(tell: (() => void) | undefined) {
   let told = false;

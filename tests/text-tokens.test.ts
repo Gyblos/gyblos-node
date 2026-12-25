@@ -3,19 +3,22 @@ import { test } from 'node:test';
 
 import { textTokenBounds } from '@gyblos/core/text-tokens';
 
+import { readLetters } from './support/read-letters';
 import { TOKEN_COUNTS, TOKENIZERS } from './support/token-counts';
 import { TOKEN_SAMPLES } from './support/token-samples';
 
-const BUILT_ON_PURPOSE = [
-  'joinedLatin',
-  'joinedWords',
-  'joinedCyrillic',
-  'capitalPairs',
-  'kana',
-  'rareLetters',
-  'composedHebrew',
-  'capitalisedCyrillic',
-];
+const LOOPS = [
+  ['maybe', 3000, 1799],
+  ['hello', 3000, 600],
+  ['return', 3000, 500],
+  ['ab', 3000, 1500],
+  ['x', 3000, 1500],
+  ['bardash ', 3000, 1125],
+  ['huldee ', 3000, 1714],
+  ['maybemaybemaybem ', 3000, 1588],
+  ['maybemaybemaybemaybemayb_', 3000, 1800],
+  ['\uc548\ub155', 1800, 2700],
+] as const;
 const MOST_TIMES_REAL = {
   english: 2,
   spanish: 2,
@@ -39,8 +42,30 @@ const covers = (name: string, counts: readonly number[], tokens: number) => {
 void test('no tokenizer counts more than the credible tokens of real content', () => {
   assert.equal(samples.length, Object.keys(TOKEN_SAMPLES).length);
   for (const { name, text, counts } of samples)
-    if (!BUILT_ON_PURPOSE.includes(name))
-      covers(name, counts, textTokenBounds(text).credible);
+    covers(name, counts, textTokenBounds(text).credible);
+});
+
+void test('no tokenizer counts more than the credible tokens of a model stuck in a loop', () => {
+  for (const [unit, characters, most] of LOOPS) {
+    const text = unit.repeat(characters).slice(0, characters);
+    for (const [before, after] of [
+      ['', ''],
+      ['The answer is ', '\nand then it ends.'],
+    ]) {
+      const { credible, ceiling } = textTokenBounds(before + text + after);
+      assert.ok(credible >= most, `${unit}: ${credible} for ${most}`);
+      assert.ok(credible <= ceiling, unit);
+    }
+  }
+});
+
+void test('a loop inside an answer raises only its own part', () => {
+  const plain = TOKEN_SAMPLES.english;
+  const loop = 'maybe'.repeat(100);
+  const mixed = textTokenBounds(`${plain}\n${loop}\n${plain}`).credible;
+  const alone =
+    2 * textTokenBounds(plain).credible + textTokenBounds(loop).credible;
+  assert.ok(Math.abs(mixed - alone) <= 6, `${mixed} for ${alone}`);
 });
 
 void test('no tokenizer counts more than the ceiling of any sample', () => {
@@ -76,21 +101,26 @@ void test('a longer text of the same kind counts in proportion', () => {
 });
 
 void test('the bounds of each sample keep their values', () => {
-  for (const { name, text, credible, ceiling } of samples)
-    assert.deepEqual(textTokenBounds(text), { credible, ceiling }, name);
+  for (const { name, text, likely, credible, ceiling } of samples)
+    assert.deepEqual(
+      textTokenBounds(text),
+      { likely, credible, ceiling },
+      name,
+    );
 });
 
-void test('a long run of marks is counted without a long pause', () => {
-  const marks = (size: number) => `a${'\u0301\u0316'.repeat(size)}`;
-  const timed = (text: string) => {
-    const started = performance.now();
-    textTokenBounds(text);
-    return performance.now() - started;
-  };
-  timed(marks(4096));
-  assert.ok(timed(marks(64 * 1024)) < 1500);
+void test('a longer run of marks is composed in more pieces, not in longer ones', (t) => {
+  const pieces = (size: number) =>
+    readLetters(t, 'normalize', () =>
+      textTokenBounds(`a${'\u0301\u0316'.repeat(size)}`),
+    );
+  const short = pieces(4096);
+  const long = pieces(64 * 1024);
+  assert.ok(short.length > 1);
+  assert.ok(long.length > short.length);
+  assert.equal(Math.max(...long), Math.max(...short));
 });
 
 void test('an empty text holds no tokens', () => {
-  assert.deepEqual(textTokenBounds(''), { credible: 0, ceiling: 0 });
+  assert.deepEqual(textTokenBounds(''), { likely: 0, credible: 0, ceiling: 0 });
 });

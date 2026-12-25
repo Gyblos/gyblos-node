@@ -13,6 +13,7 @@ export const OFFER_ID = 'qwen3-0.6b-local-v1';
 export const DECLARED_ESTIMATE = {
   bytesPerToken: 4,
   denseBytesPerToken: 3,
+  mostBytesPerToken: 32,
   minimumAnswer: 256,
   templateTokens: 64,
 } as const;
@@ -33,6 +34,7 @@ export const TEXT_TOKENS = {
   cyrillicCapitalTokens: 2.7,
   capitalPieceTokens: 1.1,
   capitalsPerToken: 1.1,
+  splitPieceTokens: 1.25,
   joinTokens: 0.85,
   hanTokens: 1.2,
   hanJoinTokens: 2,
@@ -47,9 +49,12 @@ export const TEXT_TOKENS = {
   otherDigitTokens: 2,
   composedLetters: 1024,
   stepLetters: 1024,
+  weighedLetters: 262_144,
+  looseShare: 0.8,
   linesTokens: 1,
   newlinesPerToken: 4,
   blanksPerToken: 16,
+  loopLetters: 16,
 } as const;
 
 // Longest issued-to-expiry window a buyer accepts; the seller signs offers with exactly this lifetime.

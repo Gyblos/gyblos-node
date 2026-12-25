@@ -15,6 +15,7 @@ import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
 import {
   batchSessionTerminal,
+  entryDeposit,
   inspectBatchPool,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
@@ -26,10 +27,7 @@ import {
   BUYER_KEY_CODES,
   BuyerApiKeyError,
 } from '@gyblos/protocol/buyer-api-keys';
-import {
-  CONTROL_METERING_MODES,
-  PUBLIC_RECORD_LIMITS,
-} from '@gyblos/protocol/constants';
+import { CONTROL_METERING_MODES } from '@gyblos/protocol/constants';
 import type {
   InferenceOfferV2,
   SignedOfferV2,
@@ -58,12 +56,12 @@ export function openFunds(
         terms.sellerNodeId === nodeId &&
         stored !== undefined &&
         !batchSessionTerminal(stored) &&
+        !stored.requestLimitReached &&
         now() < terms.expiresAt,
     );
     if (!row?.stored) return depositAtomic;
     const open =
-      BigInt(row.terms.depositAtomic) -
-      BigInt(row.stored.snapshot.cumulativeAtomic);
+      BigInt(entryDeposit(row)) - BigInt(row.stored.snapshot.cumulativeAtomic);
     return String(open > 0n ? open : 0n);
   };
 }
@@ -73,7 +71,7 @@ interface QuestionFunds {
     questionFor(input: FreeExecutionBuildInput, modelId: string): QuestionBound;
   };
   config: Pick<BuyerSelectionConfig, 'session'>;
-  permission: Pick<BuyerApiKeyOperation, 'ceiling'> | undefined;
+  permission: Pick<BuyerApiKeyOperation, 'left'> | undefined;
 }
 
 export function fundedQuestion(
@@ -87,7 +85,7 @@ export function fundedQuestion(
     ...question,
     ...(session && { openAtomic: openFunds(session.depositAtomic) }),
     ...(permission && {
-      keyAtomic: () => permission.ceiling(PUBLIC_RECORD_LIMITS.maxAtomic),
+      keyAtomic: () => permission.left(),
     }),
   };
 }

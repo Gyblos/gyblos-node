@@ -59,6 +59,10 @@ export interface BatchChannelService {
     target: import('@gyblos/protocol/session-stop').SessionStopTarget,
     peer: string,
   ): boolean;
+  topUp?(
+    request: import('@gyblos/protocol/session-top-up').SessionTopUp,
+    peer: string,
+  ): Promise<string>;
 }
 // What an exchange takes after its request, peer and signal; layers that only forward it pass it whole.
 export type BatchExchangeTail = [

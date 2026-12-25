@@ -230,7 +230,7 @@ void test('a question settled for less than its signed parts is not sold again e
       BigInt(row.stored.snapshot.cumulativeAtomic),
   );
   assert.notEqual(settled.chargedAtomic, '0');
-  assert.equal(row.stored.archivedProof, undefined);
+  assert.equal(row.stored.archivedProof, true);
   await assert.rejects(buyer.execute(await second!.quote(2), cut, t.signal), {
     code: SESSION_CODES.STATUS_UNKNOWN,
   });
@@ -298,7 +298,9 @@ void test('settling every channel does not spend the whole time waiting for one 
   const recovering = buyer.unresolved(fixture.a.terms.sellerNodeId);
   try {
     await asked.promise;
-    await buyer.settle(t.signal);
+    await assert.rejects(buyer.settle(t.signal), {
+      code: SESSION_CODES.UNVERIFIED,
+    });
     assert.equal(
       (await inspectBatchPool(fixture.paths)).some(
         (entry) =>
