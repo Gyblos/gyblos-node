@@ -356,13 +356,8 @@ async function generateResponse(
       meter: options.meter,
       contextTokens: options.model.contextTokens,
       signal,
-      ...(streaming
-        ? {
-            onText: streaming.onText,
-            onFinalUsage,
-            onRunningUsage: uncounted.onRunningUsage,
-          }
-        : {}),
+      ...(streaming ? { onText: streaming.onText, onFinalUsage } : {}),
+      ...(request.credit && { onRunningUsage: uncounted.onRunningUsage }),
       uncountedUsage: uncounted.usage,
       generated: (duration) => observer?.generated(duration),
     });

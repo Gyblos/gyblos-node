@@ -32,6 +32,7 @@ const ASKED = [REQUEST_OPTIONS.PARALLEL_TOOL_CALLS];
 const ESTIMATED_INPUT = 8;
 const FIRST_CALL_ONLY = Math.floor(('get_time' + UTC).length / 5);
 const TEXT_AND_FIRST_CALL = Math.floor((INTRO + 'get_time' + UTC).length / 5);
+const COUNTED = TEXT_AND_FIRST_CALL + 1;
 const letters = (text: string, calls: readonly ToolCall[] = []) =>
   calls.reduce(
     (sum, call) => sum + call.name.length + call.arguments.length,
@@ -207,6 +208,39 @@ for (const streamed of [true, false]) {
     assert.equal(learning.mock.callCount(), 0);
   });
 
+  for (const [thinks, tokens] of [
+    [false, COUNTED],
+    [true, TEXT_AND_FIRST_CALL],
+  ] as const)
+    void test(`signup credit spends the count the provider gave when the first call ended, ${thinks ? 'unless it holds hidden thinking' : 'when it holds only the answer'} (streamed: ${streamed})`, async () => {
+      const f = await welcomeFixture(false, false, true, ASKED);
+      f.live.meter = DECLARED_METER;
+      const { engine } = twoCallEngine(INTRO, LIMA, [6, COUNTED, 40]);
+      f.live.engine = {
+        ...engine,
+        generate: async (input) => ({
+          ...(await engine.generate(input)),
+          ...(thinks && { reasoning: INTRO }),
+        }),
+      };
+      const asked = {
+        ...f.request,
+        input: { ...f.request.input, tools: TOOLS, options: ONE },
+      };
+      const { signal } = new AbortController();
+      const offers = f.serve();
+      const { result } = streamed
+        ? await offers.stream(asked, f.peer, signal, async () => {})
+        : await offers.respond(asked, f.peer, signal);
+      assert.deepEqual(result?.toolCalls, [FIRST_CALL]);
+      assert.equal(result.usage.outputTokens, tokens);
+      const { inputTokens: input } = result.usage;
+      assert.equal(
+        BUDGET - remaining(f.credit),
+        Number(chargeV2({ input, output: tokens }, f.prices)),
+      );
+    });
+
   void test(`signup credit spends the text and the first call only (streamed: ${streamed})`, async () => {
     const {
       serve: seller,
@@ -244,7 +278,7 @@ for (const streamed of [true, false]) {
     assert.equal(stream.cancelled, true);
     const usage = response.result!.usage;
     assert.equal(usage.outputTokens, TEXT_AND_FIRST_CALL);
-    assert.equal(usage.inputTokens === 5, streamed);
+    assert.equal(usage.inputTokens, 5);
     assert.equal(
       BUDGET - remaining(credit),
       Number(

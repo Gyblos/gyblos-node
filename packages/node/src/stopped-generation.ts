@@ -191,15 +191,18 @@ export function uncountedFreeAnswer(
 ) {
   const running = runningUsage(() => ({ text: '' }));
   const { counted, usage } = uncountedAnswer(live, input, running);
+  let firstCallTokens: number | undefined;
   return {
     counted,
-    usage: ({ reasoning: _private, ...answer }: Delivered) => usage(answer),
-    onRunningUsage:
-      forward &&
-      ((reported: RunningUsage) => {
-        running.onRunningUsage({ inputTokens: reported.inputTokens });
-        forward(reported);
-      }),
+    usage({ reasoning, ...answer }: Delivered) {
+      if (!reasoning) running.onRunningUsage({ firstCallTokens });
+      return usage(answer);
+    },
+    onRunningUsage(reported: RunningUsage) {
+      firstCallTokens = reported.firstCallTokens;
+      running.onRunningUsage({ inputTokens: reported.inputTokens });
+      forward?.(reported);
+    },
   };
 }
 

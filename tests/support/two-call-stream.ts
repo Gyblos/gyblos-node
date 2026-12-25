@@ -50,11 +50,23 @@ export function streamed(events: readonly string[]) {
   return { stream, respond };
 }
 
-export function twoCallEngine(text = INTRO, second = LIMA) {
+const counting = (event: string, completion_tokens?: number) =>
+  completion_tokens === undefined
+    ? event
+    : sse({
+        ...JSON.parse(event.slice('data: '.length)),
+        usage: { prompt_tokens: 40, completion_tokens },
+      });
+
+export function twoCallEngine(
+  text = INTRO,
+  second = LIMA,
+  [spoken, first, both]: readonly number[] = [],
+) {
   const { stream, respond } = streamed([
-    ...(text ? [chunk({ content: text })] : []),
-    openAiCall(0, 'a', UTC),
-    openAiCall(1, 'b'),
+    ...(text ? [counting(chunk({ content: text }), spoken)] : []),
+    counting(openAiCall(0, 'a', UTC), first),
+    counting(openAiCall(1, 'b'), both),
     openAiArguments(1, second),
     ...openAiEnd(),
   ]);
