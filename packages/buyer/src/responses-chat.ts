@@ -34,6 +34,7 @@ import {
   toolInput,
   type FreeChatInput,
 } from './free-chat';
+import { optionInput } from './option-needs';
 
 type Row = Record<string, unknown>;
 const INPUT = 'input';
@@ -234,6 +235,7 @@ export function parseResponsesChat(
       messages,
       allowTools,
     ),
+    ...optionInput(row, CHAT_FORMATS.RESPONSES),
     ...stream,
   };
 }

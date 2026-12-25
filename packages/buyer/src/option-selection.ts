@@ -1,0 +1,99 @@
+import { randomInt } from 'node:crypto';
+
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import {
+  selectSellers,
+  type KnownSeller,
+  type SellerCandidate,
+  type SellerSelectionResult,
+} from '@gyblos/core/seller-selection';
+import type { RequestOption } from '@gyblos/protocol/constants';
+
+import { FREE_CHAT_DETAILS } from './chat-constants';
+import { BUYER_SELECTION, BUYER_SELECTION_CODES } from './constants';
+import { tier } from './offer-race';
+import type { VerifiedSelectionDependencies } from './selection';
+import type { BuyerSelectionConfig } from './selection-config';
+
+type Selected = Extract<SellerSelectionResult, { ok: true }>;
+const { PINNED_IN_COOLDOWN, PRICE_ABOVE_BUDGET, RATE_LIMITED } =
+  SELLER_SELECTION_CODES;
+const elsewhere = (
+  { code }: Exclude<SellerSelectionResult, { ok: true }>,
+  { maxAtomic }: BuyerSelectionConfig['request'],
+) =>
+  code === RATE_LIMITED ||
+  code === PINNED_IN_COOLDOWN ||
+  (code === PRICE_ABOVE_BUDGET && maxAtomic !== '0');
+const levelOf = ({ candidates }: Selected) => Math.max(...candidates.map(tier));
+
+export function optionRounds(
+  { request, pinnedNodeId, previousSeller }: BuyerSelectionConfig,
+  {
+    now = Date.now,
+    random = () =>
+      randomInt(BUYER_SELECTION.randomRange) / BUYER_SELECTION.randomRange,
+    stats,
+    optionRefusals: refusals,
+  }: Pick<
+    VerifiedSelectionDependencies,
+    'now' | 'random' | 'stats' | 'optionRefusals'
+  >,
+) {
+  const { optionNeeds: asked, selection } = request;
+  const select = (sellers: readonly KnownSeller[]) =>
+    selectSellers({
+      request,
+      sellers,
+      stats,
+      pinnedNodeId,
+      previousSeller,
+      now: now(),
+      random,
+    });
+  let chosen: readonly SellerCandidate[] = [];
+  let narrowed = false;
+  let relaxed = false;
+  const applies = (nodeId: string, names: readonly RequestOption[] = []) =>
+    !refusals?.refused(nodeId, selection, names, now()).length;
+  const applying = (
+    sellers: readonly KnownSeller[],
+    names: readonly RequestOption[],
+  ) => sellers.filter(({ catalog }) => applies(catalog.nodeId, names));
+  return {
+    choose(sellers: readonly KnownSeller[]) {
+      const any = select(sellers);
+      if (!asked || !any.ok) return any;
+      const able = applying(sellers, asked.required);
+      const needed = select(able);
+      if (!needed.ok && elsewhere(needed, request)) return needed;
+      if (!needed.ok)
+        return {
+          ok: false as const,
+          code: BUYER_SELECTION_CODES.NO_OFFER,
+          detail: pinnedNodeId
+            ? FREE_CHAT_DETAILS.samplingRefused
+            : FREE_CHAT_DETAILS.noSamplingSeller,
+        };
+      const best = applying(able, asked.wanted);
+      const wanted =
+        relaxed || best.length === able.length ? needed : select(best);
+      narrowed =
+        wanted !== needed && wanted.ok && levelOf(wanted) >= levelOf(needed);
+      const selected = narrowed && wanted.ok ? wanted : needed;
+      chosen = selected.candidates;
+      return selected;
+    },
+    again() {
+      const widen = narrowed;
+      const learned = chosen.some(
+        ({ nodeId }) => !applies(nodeId, asked?.required),
+      );
+      relaxed ||= narrowed;
+      narrowed = false;
+      chosen = [];
+      return widen || learned;
+    },
+  };
+}
+export type OptionRounds = ReturnType<typeof optionRounds>;

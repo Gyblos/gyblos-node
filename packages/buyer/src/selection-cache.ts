@@ -9,6 +9,7 @@ import {
   createLongAnswerRefusals,
   type LongAnswerRefusals,
 } from './long-answer';
+import { createOptionRefusals, type OptionRefusals } from './option-refusals';
 import {
   createSellerBackoff,
   type SellerBackoffMemory,
@@ -127,6 +128,7 @@ const REMEMBERED = new WeakMap<
     snapshots: SnapshotCache;
     backoff: SellerBackoffMemory;
     longRefusals: LongAnswerRefusals;
+    optionRefusals: OptionRefusals;
     listings: SharedListings;
   }
 >();
@@ -139,12 +141,13 @@ export function rememberedFor(owner: object) {
         snapshots: createSnapshotCache(),
         backoff: createSellerBackoff(),
         longRefusals: createLongAnswerRefusals(),
+        optionRefusals: createOptionRefusals(),
         listings: createSharedListings(),
       }),
     );
   return remembered;
 }
 export function selectionMemory(owner: object, own?: SnapshotCache) {
-  const { snapshots, longRefusals } = rememberedFor(owner);
-  return { snapshots: own ?? snapshots, longRefusals };
+  const { snapshots, longRefusals, optionRefusals } = rememberedFor(owner);
+  return { snapshots: own ?? snapshots, longRefusals, optionRefusals };
 }

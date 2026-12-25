@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
 import { freeErrorView } from '@gyblos/buyer/chat-errors';
+import type { OptionInput } from '@gyblos/buyer/option-needs';
 import {
   sellerBusyNotice,
   type SellerBusyNotice,
@@ -19,6 +20,7 @@ import {
   FREE_CHAT_ROLES,
   FREE_EXECUTION_CODES,
   P2P_ROLES,
+  REQUEST_OPTIONS,
 } from '@gyblos/protocol/constants';
 import type { FreeExecutionRequest } from '@gyblos/protocol/free-execution';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -105,11 +107,20 @@ async function creditListing(t: TestContext) {
 
 async function creditQuestion(
   t: TestContext,
-  { losses = 0, partial = false } = {},
+  {
+    losses = 0,
+    partial = false,
+    asked,
+  }: { losses?: number; partial?: boolean; asked?: Partial<OptionInput> } = {},
 ) {
   const { run, home, config, grant } = await creditListing(t);
+  run.context.models = run.context.models.map((model) => ({
+    ...model,
+    options: Object.values(REQUEST_OPTIONS),
+  }));
   await setupRole({ role: P2P_ROLES.BUYER, mint: MAINNET_USDC });
   const sent: string[] = [];
+  const options: unknown[] = [];
   let balances = 0;
   const context = {
     prepared: {
@@ -134,11 +145,18 @@ async function creditQuestion(
     dependencies: {
       execute: async (
         _winner: unknown,
-        { quote }: FreeExecutionRequest,
+        { quote, input }: FreeExecutionRequest,
         _signal: AbortSignal,
         onDelta?: (text: string) => Promise<void>,
       ) => {
         sent.push(quote.offer.requestId);
+        options.push(input.options);
+        if (input.options)
+          throw new FreeClientError(
+            FREE_EXECUTION_CODES.UNSUPPORTED,
+            true,
+            true,
+          );
         if (sent.length > losses) return ANSWER;
         if (partial) await onDelta?.('Hel');
         throw refusedPlace();
@@ -158,11 +176,12 @@ async function creditQuestion(
   return {
     run,
     sent,
+    options,
     notices: () => told,
     balances: () => balances,
     ask: (notice?: SellerBusyNotice) =>
       ask(
-        INPUT,
+        { ...INPUT, ...asked },
         AbortSignal.timeout(20_000),
         async () => {},
         notice && {
@@ -200,6 +219,15 @@ void test('a welcome credit question whose place was taken after its price asks 
   assert.equal(question.sent.length, 3);
   assert.equal(new Set(question.sent).size, 3);
   assert.equal(question.balances(), 1);
+});
+
+void test('a welcome credit question leaves out an optional option that the engine refuses', async (t) => {
+  const options = { temperature: 0 };
+  const optional = await creditQuestion(t, {
+    asked: { options, preferred: [REQUEST_OPTIONS.TEMPERATURE] },
+  });
+  assert.equal((await optional.ask()).text, ANSWER.text);
+  assert.deepEqual(optional.options, [options, undefined]);
 });
 
 void test('a welcome credit answer that already started is never asked again', async (t) => {

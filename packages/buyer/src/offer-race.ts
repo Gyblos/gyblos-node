@@ -33,6 +33,7 @@ interface RaceRun {
   controller: AbortController;
   preferMs?: number;
   preferred?: SellerCandidate;
+  whole?: (candidate: SellerCandidate) => boolean;
   unanswered: Set<SellerCandidate>;
   unresolved: Set<SellerCandidate>;
   finished: boolean;
@@ -40,30 +41,38 @@ interface RaceRun {
   grace?: ReturnType<typeof setTimeout>;
   finish: (winner?: WinningQuote) => void;
 }
-const tier = (candidate: SellerCandidate) =>
+export const tier = (candidate: SellerCandidate) =>
   candidate.downgrade ? levelRank(candidate.reasoning) : Infinity;
 function hold(run: RaceRun, winner: WinningQuote) {
-  const { candidate } = winner;
-  const held = run.best && tier(run.best.candidate);
-  if (
-    held === undefined ||
-    tier(candidate) > held ||
-    (tier(candidate) === held && candidate === run.preferred)
-  )
+  if (!run.best || outranks(winner.candidate, run.best.candidate, run))
     run.best = winner;
 }
+function outranks(
+  next: SellerCandidate,
+  held: SellerCandidate,
+  { preferred, whole }: RaceRun,
+) {
+  if (tier(next) !== tier(held)) return tier(next) > tier(held);
+  if (whole && whole(next) !== whole(held)) return whole(next);
+  return next === preferred;
+}
+function awaited(
+  { preferred, unanswered, whole }: RaceRun,
+  best: WinningQuote,
+) {
+  const level = tier(best.candidate);
+  const alike = [...unanswered].filter((other) => tier(other) === level);
+  return whole && !whole(best.candidate)
+    ? alike.some(whole)
+    : alike.some((other) => other === preferred);
+}
 function settle(run: RaceRun) {
-  const { best, preferred } = run;
+  const { best } = run;
   if (!best) return run.unanswered.size ? undefined : run.finish();
   const level = tier(best.candidate);
   if ([...run.unresolved].some((candidate) => tier(candidate) > level))
     return run.unanswered.size ? undefined : run.finish();
-  if (
-    preferred === undefined ||
-    !run.unanswered.has(preferred) ||
-    tier(preferred) !== level
-  )
-    return run.finish(best);
+  if (!awaited(run, best)) return run.finish(best);
   run.grace ??= setTimeout(
     () => run.finish(run.best),
     run.preferMs ?? BUYER_SELECTION.preferMs,
@@ -102,6 +111,7 @@ export function raceControlOffers(
     // exact quote waits up to `preferMs` for it, and its own quote wins at once.
     preferred?: string;
     preferMs?: number;
+    whole?: ((candidate: SellerCandidate) => boolean) | undefined;
   } = {},
 ): Promise<WinningQuote | undefined> {
   return timedStep(
@@ -138,6 +148,7 @@ function raceOffers(
       controller,
       preferMs: options.preferMs,
       preferred,
+      whole: options.whole,
       unanswered,
       unresolved: new Set(candidates),
       finished: false,

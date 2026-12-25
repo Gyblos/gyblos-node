@@ -1,0 +1,230 @@
+// A request that asks for options reaches a seller that lists them in its signed offer. Synthetic signed
+// sellers and loopback control only; no engine, network or payment.
+import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
+
+import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
+import { LONG_ANSWER } from '@gyblos/buyer/long-answer-constants';
+import { createOptionRefusals } from '@gyblos/buyer/option-refusals';
+import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
+import {
+  REQUEST_OPTIONS,
+  type RequestOption,
+} from '@gyblos/protocol/constants';
+import type { ControlService } from '@gyblos/transport-iroh/control-server';
+
+import { selectionFixture } from './support/buyer-selection';
+
+const { TEMPERATURE, SEED } = REQUEST_OPTIONS;
+type Asked = { options?: readonly string[] };
+type Failure = { nodeId: string; code: string; retryAt?: number };
+
+function beforeOptions(service: ControlService): ControlService {
+  return {
+    ...service,
+    respond(value, peer, signal) {
+      const query = value as { params?: Record<string, unknown> };
+      if (!query.params || !Object.hasOwn(query.params, 'options'))
+        return service.respond(value, peer, signal);
+      const { options, ...params } = query.params;
+      return service.respond(
+        { ...query, params: { ...params, unknownKey: options } },
+        peer,
+        signal,
+      );
+    },
+  };
+}
+
+async function seller(
+  t: TestContext,
+  served: readonly RequestOption[] | undefined,
+  { older = false, delayMs = 0 } = {},
+) {
+  const run = await selectionFixture(
+    true,
+    (context) => ({
+      ...context,
+      models: context.models.map((model) => ({
+        ...model,
+        ...(served && { options: served }),
+      })),
+    }),
+    older ? beforeOptions : undefined,
+  );
+  t.after(() => run.wire.close());
+  const asked: Asked[] = [];
+  const request = run.client.requestOffer.bind(run.client);
+  run.client.requestOffer = async (...args) => {
+    asked.push(args[0]);
+    if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
+    return request(...args);
+  };
+  return { ...run, asked, nodeId: run.config.sellers[0]!.nodeId };
+}
+type Seller = Awaited<ReturnType<typeof seller>>;
+
+function buyer(sellers: readonly Seller[], pinnedNodeId?: string) {
+  const [first] = sellers;
+  assert.ok(first);
+  const failures: Failure[] = [];
+  const optionRefusals = createOptionRefusals();
+  const dependencies = {
+    ...first.dependencies,
+    optionRefusals,
+    onSellerFailure: (failure: Failure) => void failures.push(failure),
+    connect: async ({ nodeId }: { nodeId: string }) => {
+      const found = sellers.find((item) => item.nodeId === nodeId);
+      assert.ok(found);
+      return found.client;
+    },
+  };
+  return {
+    failures,
+    stats: dependencies.stats,
+    ask: (
+      wanted: readonly RequestOption[],
+      required: readonly RequestOption[] = [],
+    ) =>
+      selectVerifiedBuyerQuote(
+        {
+          ...first.config,
+          sellers: sellers.flatMap((item) => item.config.sellers),
+          ...(pinnedNodeId && { pinnedNodeId }),
+          request: {
+            ...first.config.request,
+            ...(wanted.length && { optionNeeds: { wanted, required } }),
+          },
+        },
+        dependencies,
+      ),
+  };
+}
+const winnerOf = (
+  result: Awaited<ReturnType<ReturnType<typeof buyer>['ask']>>,
+) => (result.ok ? result.winner.candidate.nodeId : undefined);
+
+void test('the seller that applies the option wins over a faster one that does not', async (t) => {
+  const plain = await seller(t, undefined);
+  const able = await seller(t, [TEMPERATURE], { delayMs: 50 });
+  const { ask, failures } = buyer([plain, able]);
+  const result = await ask([TEMPERATURE]);
+  assert.equal(winnerOf(result), able.nodeId);
+  assert.ok(result.ok);
+  assert.deepEqual(result.winner.quote.offer.options, [TEMPERATURE]);
+  assert.deepEqual(failures, []);
+});
+
+void test('an optional option never leaves a question without a seller', async (t) => {
+  const plain = await seller(t, undefined);
+  const { ask, failures, stats } = buyer([plain]);
+  const result = await ask([TEMPERATURE]);
+  assert.equal(winnerOf(result), plain.nodeId);
+  assert.ok(result.ok);
+  assert.equal(result.winner.quote.offer.options, undefined);
+  assert.deepEqual(failures, []);
+  assert.equal(stats.get(plain.nodeId)?.cooldownUntil ?? null, null);
+  await ask([TEMPERATURE]);
+  assert.deepEqual(
+    plain.asked.map(({ options }) => options),
+    [[TEMPERATURE], undefined],
+  );
+});
+
+void test('a seller from before options is asked again without them and stays available', async (t) => {
+  const old = await seller(t, undefined, { older: true });
+  const { ask, failures, stats } = buyer([old]);
+  assert.equal(winnerOf(await ask([TEMPERATURE])), old.nodeId);
+  assert.deepEqual(
+    old.asked.map(({ options }) => options),
+    [[TEMPERATURE], undefined],
+  );
+  assert.deepEqual(failures, []);
+  assert.equal(stats.get(old.nodeId)?.failures ?? 0, 0);
+  await ask([TEMPERATURE]);
+  assert.equal(old.asked.at(-1)?.options, undefined);
+  assert.equal(old.asked.length, 3);
+});
+
+void test('a needed option passes over the sellers that do not apply it, without cooling them down', async (t) => {
+  const old = await seller(t, undefined, { older: true });
+  const plain = await seller(t, [SEED]);
+  const able = await seller(t, [SEED, TEMPERATURE], { delayMs: 50 });
+  const { ask, failures, stats } = buyer([old, plain, able]);
+  assert.equal(winnerOf(await ask([TEMPERATURE], [TEMPERATURE])), able.nodeId);
+  for (const { nodeId } of [old, plain])
+    assert.equal(stats.get(nodeId)?.cooldownUntil ?? null, null);
+  assert.ok(
+    failures.every(({ code }) => code === BUYER_SELECTION_CODES.OPTIONS),
+  );
+  assert.ok([old.nodeId, plain.nodeId].includes(winnerOf(await ask([])) ?? ''));
+});
+
+void test('a needed option is looked for beyond the first sellers asked', async (t) => {
+  const plain = await Promise.all(
+    Array.from({ length: 4 }, () => seller(t, undefined)),
+  );
+  const able = await seller(t, [TEMPERATURE]);
+  const { ask } = buyer([...plain, able]);
+  assert.equal(winnerOf(await ask([TEMPERATURE], [TEMPERATURE])), able.nodeId);
+});
+
+void test('without a seller that applies a needed option the reason says so', async (t) => {
+  const plain = await seller(t, undefined);
+  const { ask, stats } = buyer([plain]);
+  const refused = {
+    ok: false,
+    code: BUYER_SELECTION_CODES.NO_OFFER,
+    detail: 'no seller applies temperature or top_p for this model right now',
+  };
+  assert.deepEqual(await ask([TEMPERATURE], [TEMPERATURE]), refused);
+  assert.deepEqual(await ask([TEMPERATURE], [TEMPERATURE]), refused);
+  assert.equal(plain.asked.length, 1);
+  assert.equal(stats.get(plain.nodeId)?.cooldownUntil ?? null, null);
+  assert.equal(winnerOf(await ask([])), plain.nodeId);
+});
+
+void test('a chosen seller that does not apply a needed option is named as the reason', async (t) => {
+  const plain = await seller(t, undefined);
+  const able = await seller(t, [TEMPERATURE]);
+  const { ask } = buyer([plain, able], plain.nodeId);
+  assert.deepEqual(await ask([TEMPERATURE], [TEMPERATURE]), {
+    ok: false,
+    code: BUYER_SELECTION_CODES.NO_OFFER,
+    detail: 'this seller does not apply temperature or top_p for this model',
+  });
+  assert.equal(able.asked.length, 0);
+});
+
+void test('a refusal is remembered for ten minutes, for that seller, model and option', () => {
+  const memory = createOptionRefusals();
+  const model = { modelId: 'synthetic', variant: null, quantization: null };
+  const names = [TEMPERATURE, SEED];
+  memory.add('seller', model, [TEMPERATURE], 0);
+  const refused = (now: number, nodeId = 'seller', modelId = model.modelId) =>
+    memory.refused(nodeId, { ...model, modelId }, names, now);
+  assert.deepEqual(refused(LONG_ANSWER.refusalMs - 1), [TEMPERATURE]);
+  assert.deepEqual(refused(LONG_ANSWER.refusalMs), []);
+  assert.deepEqual(refused(0, 'another'), []);
+  assert.deepEqual(refused(0, 'seller', 'another'), []);
+});
+
+void test('when the seller that applies an optional option is gone, another one answers', async (t) => {
+  const plain = await seller(t, undefined);
+  const able = await seller(t, [TEMPERATURE]);
+  const { ask } = buyer([plain, able]);
+  assert.equal(winnerOf(await ask([TEMPERATURE])), able.nodeId);
+  able.client.requestOffer = async () => {
+    throw new Error('gone');
+  };
+  assert.equal(winnerOf(await ask([TEMPERATURE])), plain.nodeId);
+});
+
+void test('a question without options asks for none', async (t) => {
+  const able = await seller(t, [TEMPERATURE]);
+  const { ask } = buyer([able]);
+  const result = await ask([]);
+  assert.ok(result.ok);
+  assert.equal(Object.hasOwn(able.asked[0] ?? {}, 'options'), false);
+  assert.equal(result.winner.quote.offer.options, undefined);
+});

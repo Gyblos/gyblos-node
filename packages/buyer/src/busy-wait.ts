@@ -8,7 +8,11 @@ import {
 import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
 
-import { FREE_BUYER, SELLER_FAILURES } from './constants';
+import {
+  BUYER_SELECTION_CODES,
+  FREE_BUYER,
+  SELLER_FAILURES,
+} from './constants';
 import type { WaitAllowance } from './question-line';
 import type { LocalSellerStats } from './selection-stats';
 import {
@@ -28,6 +32,7 @@ const LAPSED: ReadonlySet<SellerFailure['code']> = new Set([
 const UNSERVED: ReadonlySet<SellerFailure['code']> = new Set([
   CONTROL_CODES.TOOLS,
   CONTROL_CODES.TOO_SLOW,
+  BUYER_SELECTION_CODES.OPTIONS,
 ]);
 interface BusyWaitClock {
   now?: () => number;

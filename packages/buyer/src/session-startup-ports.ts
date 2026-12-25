@@ -9,7 +9,6 @@ import {
   withBatchOutputLimit,
 } from '@gyblos/protocol/batch-channel';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
-import { inferenceNeedsTools } from '@gyblos/protocol/inference';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import type { reserveApiKey } from './api-key-execution';
@@ -28,6 +27,8 @@ import {
   questionSent,
   type RoutedModel,
 } from './model-routes';
+import { questionNeeds } from './option-needs';
+import { paidOptions, type OptionRefusals } from './option-refusals';
 import {
   answerFit,
   askingFor,
@@ -46,6 +47,7 @@ import {
 import {
   fittingSelect,
   freeSessionExecution,
+  returningFree,
   type FreeSessionManager,
 } from './session-free';
 import { makeManager, type SessionState } from './session-manager';
@@ -84,6 +86,7 @@ interface SessionPortDependencies {
   select: BuyerRoutePorts<ChatResult>['select'];
   listingGuard?: Parameters<typeof settleAnswer>[0];
   renewal?: ListingRenewal;
+  optionRefusals?: OptionRefusals;
 }
 
 type RouteContext = {
@@ -129,7 +132,7 @@ export function sessionSelection(
         request.maxAtomic,
       priceCeilings:
         request.maxAtomic === '0' ? request.priceCeilings : route.priceCeilings,
-      ...(inferenceNeedsTools(input) ? { tools: true as const } : {}),
+      ...questionNeeds(input),
     };
     const select = channelSelector(
       prepared,
@@ -250,8 +253,12 @@ export function routePorts(
     takeRefusal: long.takeRefusal,
     select: routeSelect,
     relist: dependencies.renewal?.relist,
-    free: (winner, current, sending) =>
-      freeExecution(winner, current, freeAttemptSending(model, sending)),
+    free: returningFree(
+      (winner, current, sending) =>
+        freeExecution(winner, current, freeAttemptSending(model, sending)),
+      routeSelect,
+      retries,
+    ),
     paid: paidRoute(dependencies, fit, select),
   });
 }
@@ -263,6 +270,7 @@ function paidRoute(
 ): BuyerRoutePorts<ChatResult>['paid'] {
   const { context, manager, state, request, permission } = dependencies;
   const { onDelta, model, retries, long, listingGuard, renewal } = dependencies;
+  const { optionRefusals } = dependencies;
   const guarded = relisting(renewal, guardedSelect(select, listingGuard));
   return (
     winner,
@@ -276,34 +284,42 @@ function paidRoute(
       if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
       const run = async (attempt: typeof winner, requoted: boolean) => {
         const input = await fit(attempt.quote.offer);
-        return observeBuyerExecution(
-          context.dependencies,
+        return paidOptions(
+          optionRefusals,
           attempt,
+          dependencies.input,
           input,
-          current,
           onDelta,
-          (emit) => {
-            checkPaidSellerRequest(request, context.role, attempt.quote);
-            return executePaidSession(
-              manager,
-              state,
+          (delta) =>
+            observeBuyerExecution(
+              context.dependencies,
               attempt,
               input,
               current,
-              emit,
-              sending,
-              permission,
-              model?.openingIntent,
-              () => {
-                progress?.();
-                model?.progress?.();
+              delta,
+              (emit) => {
+                checkPaidSellerRequest(request, context.role, attempt.quote);
+                return executePaidSession(
+                  manager,
+                  state,
+                  attempt,
+                  input,
+                  current,
+                  emit,
+                  sending,
+                  permission,
+                  model?.openingIntent,
+                  () => {
+                    progress?.();
+                    model?.progress?.();
+                  },
+                  model?.dispatch,
+                  model?.replacementConfirmed === true && !requoted,
+                  retiring.paysFromOpenChannel(attempt, requoted, model),
+                  listingGuard,
+                ).then(settleAnswer(listingGuard, attempt));
               },
-              model?.dispatch,
-              model?.replacementConfirmed === true && !requoted,
-              retiring.paysFromOpenChannel(attempt, requoted, model),
-              listingGuard,
-            ).then(settleAnswer(listingGuard, attempt));
-          },
+            ),
         );
       };
       const requote = (maxTokens: number) =>

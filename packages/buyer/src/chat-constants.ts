@@ -170,6 +170,13 @@ export const FREE_CHAT_DETAILS = {
   fields: 'the request has a field this endpoint does not support',
   unsupported: (field: string) =>
     `${field} is not supported yet; remove it or send its default`,
+  option: (name: string, minimum: number, maximum: number) =>
+    `${name} must be a number from ${minimum} to ${maximum}`,
+  noSamplingSeller:
+    'no seller applies temperature or top_p for this model right now',
+  samplingRefused:
+    'this seller does not apply temperature or top_p for this model',
+  wholeOption: (name: string) => `${name} must be a whole number`,
   model: (modelId: string) => `model must be ${modelId}`,
   unknownModel: (names: readonly string[]) =>
     `model must be one of: ${names.join(', ')}`,

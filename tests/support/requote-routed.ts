@@ -119,6 +119,9 @@ export function portsFor(
     usable?: () => Promise<string[]>;
     input?: RoutedPorts['input'];
     question?: RoutedPorts['question'];
+    optionRefusals?: RoutedPorts['optionRefusals'];
+    onDelta?: RoutedPorts['onDelta'];
+    retries?: RoutedPorts['retries'];
   } = {},
 ) {
   const { run, second, nodeId, request, role, dependencies } = setup;
@@ -175,10 +178,11 @@ export function portsFor(
     input: options.input ?? CONVERSATION_INPUT,
     question: options.question,
     permission: undefined,
-    onDelta: undefined,
+    onDelta: options.onDelta,
+    optionRefusals: options.optionRefusals,
     model,
     onUnfit: () => {},
-    retries: delegatedFreeResends(false),
+    retries: options.retries ?? delegatedFreeResends(false),
     long: refusals(state, {}, options.usable),
     listingGuard: options.listingGuard,
     renewal: options.renewal,

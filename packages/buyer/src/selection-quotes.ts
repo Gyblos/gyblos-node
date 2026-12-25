@@ -15,6 +15,8 @@ import {
 import { SellerRefusal, staleSellerCatalog } from './control';
 import { answerTerms, quoteAnswer } from './long-answer';
 import { QuoteTimeout, raceControlOffers } from './offer-race';
+import { quoteFields, quoteOptions, reportedOptions } from './option-quote';
+import { appliesEvery } from './option-refusals';
 import type {
   BuyerControlClient,
   VerifiedSelectionDependencies,
@@ -123,9 +125,10 @@ async function requestSized(
 ) {
   const inputTokens =
     nodeId === config.warmSeller ? undefined : config.request.inputTokens;
-  if (!inputTokens) return client.requestOffer(params, signal);
+  const sized = { ...params, ...(inputTokens && { inputTokens }) };
+  if (!inputTokens || params.options) return client.requestOffer(sized, signal);
   try {
-    return await client.requestOffer({ ...params, inputTokens }, signal);
+    return await client.requestOffer(sized, signal);
   } catch (error) {
     if (
       signal.aborted ||
@@ -194,6 +197,7 @@ function raceAll(
     {
       signal,
       windowMs: outerMs,
+      whole: appliesEvery(config.request, now, dependencies.optionRefusals),
       ...(config.previousSeller ? { preferred: config.previousSeller } : {}),
       // A seller silent for the whole window is cooled down like one that refused.
       onExpired: (pending) => {
@@ -257,19 +261,6 @@ async function candidateClient(
   await client.useCatalog?.(catalog);
   return { client, remembered: true };
 }
-const quoteFields = (
-  request: BuyerSelectionConfig['request'],
-  buyer: string,
-  { reasoning }: Pick<SellerCandidate, 'reasoning'>,
-) => ({
-  buyer,
-  selection: request.selection,
-  reasoning,
-  priceCeilings: request.priceCeilings,
-  network: request.network,
-  asset: request.asset,
-  ...(request.tools ? { tools: true as const } : {}),
-});
 async function requestCandidate(
   candidate: SellerCandidate,
   race: RaceState,
@@ -299,18 +290,26 @@ async function requestCandidate(
     const terms = await answerTerms(config, candidate);
     quoteSignal = AbortSignal.any([querySignal, AbortSignal.timeout(windowMs)]);
     const current = quoteSignal;
-    const quote = await quoteAnswer(
-      terms,
-      (answer) =>
-        requestSized(
-          opened.client,
-          { ...asked, ...answer },
-          { config, nodeId: candidate.nodeId, signal: current },
-        ),
+    const quote = await quoteOptions(
+      config.request,
       candidate.nodeId,
+      (options) =>
+        quoteAnswer(
+          options ? { standard: terms.long ?? terms.standard } : terms,
+          (answer) =>
+            requestSized(
+              opened.client,
+              { ...asked, ...answer, ...(options && { options }) },
+              { config, nodeId: candidate.nodeId, signal: current },
+            ),
+          candidate.nodeId,
+          now,
+          current,
+          dependencies.longRefusals,
+        ),
       now,
       current,
-      dependencies.longRefusals,
+      dependencies.optionRefusals,
     );
     if (querySignal.aborted || quoteSignal.aborted)
       throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
@@ -359,6 +358,7 @@ function recordQuoteFailure(
   quoteSignal: AbortSignal | undefined,
 ) {
   if (reportedLimit(error, nodeId, dependencies)) return;
+  if (reportedOptions(error, nodeId, dependencies)) return;
   // Its catalog may have changed or it may be gone: the next request verifies it again. A seller
   // that only lost the race keeps its snapshot.
   dependencies.snapshots?.drop(nodeId);

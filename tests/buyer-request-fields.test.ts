@@ -3,6 +3,7 @@ import test, { type TestContext } from 'node:test';
 
 import { FIELD_USES, REQUEST_FIELDS } from '@gyblos/buyer/chat-fields';
 import type { ChatResult } from '@gyblos/buyer/free-sse';
+import type { OptionInput } from '@gyblos/buyer/option-needs';
 import { FREE_EXECUTION } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 
@@ -225,6 +226,22 @@ void test('every field of the table is answered as the table says, in the three 
         await refuses(path, name, { odd: true });
         for (const accepted of rule.accepts ?? [])
           await unchanged(path, name, accepted);
+      } else if (
+        rule.use === FIELD_USES.PREFERRED ||
+        rule.use === FIELD_USES.REQUIRED
+      ) {
+        await refuses(path, name, { odd: true });
+        if (rule.neutral !== undefined)
+          await unchanged(path, name, rule.neutral);
+        const value = rule.neutral === 0 ? 1 : 0;
+        const response = await send(path, nested(name, value));
+        assert.equal(response.status, 200, `${path} ${name}`);
+        const sent: OptionInput | undefined = seen.at(-1);
+        assert.deepEqual(Object.keys(sent?.options ?? {}), [name]);
+        assert.deepEqual(
+          sent?.preferred,
+          rule.use === FIELD_USES.PREFERRED ? [name] : undefined,
+        );
       } else if (rule.use !== FIELD_USES.HONORED)
         await unchanged(path, name, { odd: true });
     }
