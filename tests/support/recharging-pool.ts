@@ -19,6 +19,7 @@ import {
 } from '@gyblos/payments-upto/batch-session';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
+import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { batchOfferFixture } from './batch-iroh-offer';
 import { batchLoopback } from './batch-loopback';
@@ -62,6 +63,7 @@ export async function rechargingPool(
   t.after(() => rig.dispose());
   const offer = await batchOfferFixture(rig.terms, rig.owner, () => clock.now);
   const sent: SessionTopUp[] = [];
+  const events: Parameters<DiagnosticSink>[0][] = [];
   const service = createSellerBatchSession({
     session: rig.seller(),
     terms: rig.terms,
@@ -99,6 +101,7 @@ export async function rechargingPool(
     createBuyerSessionPool({
       policy,
       recharger: channelRecharger,
+      diagnostics: (event) => void events.push(event),
       inspect: () => inspectBatchPool(paths),
       pool: () =>
         openBatchBuyerPool({
@@ -176,6 +179,7 @@ export async function rechargingPool(
     rig,
     clock,
     sent,
+    events,
     ask,
     stored,
     until,

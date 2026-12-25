@@ -5,6 +5,7 @@ import {
   CHANNEL_RECHARGE,
 } from '@gyblos/config/batch-session';
 import type { Current, State } from '@gyblos/node/buyer-session';
+import { BUYER_RECHARGE_DIAGNOSTICS } from '@gyblos/node/constants';
 import { bounded } from '@gyblos/node/operation';
 import { channelDeposit } from '@gyblos/node/session-accounting';
 import type { ChannelRecharger } from '@gyblos/node/session-backend';
@@ -20,6 +21,7 @@ import {
   type SessionBuyerTopUp,
 } from '@gyblos/protocol/payment-session';
 import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
+import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 import { createSessionTopUpClient } from '@gyblos/transport-iroh/batch-top-up-client';
 
@@ -129,10 +131,10 @@ async function settle(topUp: SessionBuyerTopUp, signal: AbortSignal) {
     const settled = await bounded(topUp.settle(limit), limit).catch(
       () => false,
     );
-    limit.throwIfAborted();
-    if (settled) return;
+    signal.throwIfAborted();
+    if (settled || limit.aborted) return;
     await sleep(BATCH_SESSION_DEFAULTS.openingConfirmPollMs, undefined, {
-      signal: limit,
+      signal,
     });
   }
 }
@@ -148,6 +150,23 @@ function mayRecharge<Remote extends BatchDestination>(
       (rechargeable(state, opened) &&
         state.options.now() >= (state.recharge?.pausedUntil ?? 0)))
   );
+}
+
+function report<Remote extends BatchDestination>(
+  { options }: State<Remote>,
+  phase: keyof typeof BUYER_RECHARGE_DIAGNOSTICS.phases,
+  code: keyof typeof BUYER_RECHARGE_DIAGNOSTICS.codes,
+) {
+  const { component, operation, phases, codes } = BUYER_RECHARGE_DIAGNOSTICS;
+  createDiagnostics({
+    component,
+    operation,
+    phases: Object.values(phases),
+    codes: Object.values(codes),
+    sink: options.diagnostics,
+  })
+    .start()
+    .report({ phase: phases[phase], code: codes[code] });
 }
 
 async function runRecharge<Remote extends BatchDestination>(
@@ -174,9 +193,11 @@ async function runRecharge<Remote extends BatchDestination>(
       pausedUntil: state.options.now() + CHANNEL_RECHARGE.pauseMs,
     };
     refused();
+    if (!signal.aborted) report(state, 'SEND', 'FAILED');
   }
   const request = topUp.pending();
   await settle(topUp, signal);
+  if (topUp.pending()) return report(state, 'SETTLE', 'UNSETTLED');
   const deposit = channelDeposit(opened.terms, opened.financial);
   if (told || !request || deposit === request.depositAtomic) return;
   const telling = tell(request);

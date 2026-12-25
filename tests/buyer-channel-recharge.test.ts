@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { BUYER_RECHARGE_DIAGNOSTICS } from '@gyblos/node/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { batchDeferred } from './support/batch-deferred';
@@ -83,6 +84,11 @@ for (const [name, options, sent] of [
     assert.equal(f.sent.length, sent);
     const closed = await f.rig.observe(before?.snapshot.channelId ?? '');
     assert.equal(closed?.chargedAtomic, '14016');
+    const codes = f.events.map((event) => event.code);
+    assert.ok(codes.includes(BUYER_RECHARGE_DIAGNOSTICS.codes.FAILED));
+    const { transaction } = f.sent[0] ?? {};
+    if (transaction)
+      assert.equal(JSON.stringify(f.events).includes(transaction), false);
   });
 
 void test('a wallet without enough balance signs no recharge', async (t) => {

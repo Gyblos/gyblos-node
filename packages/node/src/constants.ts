@@ -569,6 +569,15 @@ export const BUYER_EXPIRED_CHANNEL_DIAGNOSTICS = {
   },
 } as const;
 
+export const BUYER_RECHARGE_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'recharge',
+  phases: { SEND: 'send', SETTLE: 'settle' },
+  codes: {
+    FAILED: 'CHANNEL_RECHARGE_FAILED',
+    UNSETTLED: 'CHANNEL_RECHARGE_UNSETTLED',
+  },
+} as const;
 export const BUYER_IDLE_DEPOSIT_DIAGNOSTICS = {
   component: 'buyer-channel',
   operation: 'free-idle-deposit',
