@@ -220,7 +220,7 @@ void test('a returning seller whose renewal crashes keeps its closed row', async
   );
 });
 
-void test('a returning seller over the history limit is refused before any catalog change', async (t) => {
+void test('a returning seller whose history is full folds it and keeps the exact total', async (t) => {
   const { f, id, old, returning } = await freedA(t);
   const closed = JSON.parse(old);
   const history = [];
@@ -235,13 +235,20 @@ void test('a returning seller over the history limit is refused before any catal
     id,
     JSON.stringify({ ...closed, version: 3, history }),
   );
-  const catalog = await readFile(f.paths.state, 'utf8');
   const pool = await f.options.pool();
   t.after(() => pool.dispose());
-  await assert.rejects(pool.allocate(returning), {
-    code: SESSION_CODES.LIMIT,
-  });
-  assert.equal(await readFile(f.paths.state, 'utf8'), catalog);
+  const row = await pool.allocate(returning);
+  assert.equal(
+    row.priorSpentAtomic,
+    String(
+      BigInt(closed.settlement.chargedAtomic) *
+        BigInt(BATCH_RENEWAL_STATE.maxHistory + 1),
+    ),
+  );
+  const record = JSON.parse(
+    await readFile(batchPoolChannelPaths(f.paths, id).state, 'utf8'),
+  );
+  assert.equal(record.history.length, BATCH_RENEWAL_STATE.keepClosed);
 });
 
 void test('a closed journal past the byte reserve refuses the row-less deposit and the returning allocation before any catalog change', async (t) => {

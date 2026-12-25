@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import { test } from 'node:test';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
   createBatchBuyer,
   createBatchSeller,
@@ -367,8 +368,8 @@ void test('record exhaustion does not close the last active inference', async (t
     '1',
   );
 });
-void test('released request tombstones count toward the retained record limit', async (t) => {
-  const rig = await sessionRig();
+void test('released request tombstones count toward the requests an earlier buyer can ask', async (t) => {
+  const rig = await sessionRig({ productionIdleWindows: true });
   t.after(rig.dispose);
   await rig.open();
   for (let index = 1; index < 128; index++) await rig.serve(index, '0');
@@ -377,6 +378,7 @@ void test('released request tombstones count toward the retained record limit', 
   await rig.seller().reserve(request, rig.terms.buyerNodeId);
   await rig.seller().finish(request.requestId, '0');
   assert.equal(await rig.seller().releaseUnbilled?.(request.requestId), true);
+  rig.time(rig.now() + BATCH_SESSION_DEFAULTS.fullIdleMs);
   const closed = await rig.seller().tick();
   assert.equal(closed?.chargedAtomic, '0');
   assert.equal(closed?.refundedAtomic, rig.terms.depositAtomic);

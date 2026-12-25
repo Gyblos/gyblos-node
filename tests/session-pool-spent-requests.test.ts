@@ -14,9 +14,9 @@ import { closedChannelRig } from './support/closed-channel';
 const REQUESTS = 2;
 
 async function spentRequests(t: TestContext) {
-  const { maxRequests } = BATCH_SESSION_DEFAULTS;
-  Object.assign(BATCH_SESSION_DEFAULTS, { maxRequests: REQUESTS });
-  t.after(() => Object.assign(BATCH_SESSION_DEFAULTS, { maxRequests }));
+  const { maxChannelRequests } = BATCH_SESSION_DEFAULTS;
+  Object.assign(BATCH_SESSION_DEFAULTS, { maxChannelRequests: REQUESTS });
+  t.after(() => Object.assign(BATCH_SESSION_DEFAULTS, { maxChannelRequests }));
   return closedChannelRig(t, REQUESTS);
 }
 

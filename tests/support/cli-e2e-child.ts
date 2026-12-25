@@ -122,7 +122,7 @@ export function installCliE2eHooks() {
     });
   const channelRequests = process.env[CLI_E2E_ENV.channelRequests];
   if (channelRequests)
-    Object.defineProperty(BATCH_SESSION_DEFAULTS, 'maxRequests', {
+    Object.defineProperty(BATCH_SESSION_DEFAULTS, 'maxChannelRequests', {
       value: Number(channelRequests),
       enumerable: true,
     });

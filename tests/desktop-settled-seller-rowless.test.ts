@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
-import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
+import {
+  BATCH_SESSION_DEFAULTS,
+  NO_SPENDING_CAP_ATOMIC,
+} from '@gyblos/config/batch-session';
 import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { switchingCredit } from '@gyblos/node/buyer-funding';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
@@ -77,11 +81,22 @@ async function journalWithoutRow(t: TestContext, renewals: number) {
   return { fixture, child, sellerNodeId, terms };
 }
 
-void test('without a spending cap a seller with a full journal and no pool row is refused by the switching precheck too', async (t) => {
-  const { fixture, sellerNodeId } = await journalWithoutRow(
-    t,
-    BATCH_RENEWAL_STATE.maxHistory,
+async function fullJournalWithoutRow(t: TestContext) {
+  const found = await journalWithoutRow(t, 0);
+  const { state } = found.child;
+  const closed = await readFile(state, 'utf8');
+  const record = JSON.parse(closed);
+  record.pending.padding = 'x'.repeat(
+    BATCH_SESSION_DEFAULTS.stateBytes -
+      Math.floor(BATCH_RENEWAL_STATE.generationBytes / 2) -
+      Buffer.byteLength(closed),
   );
+  await writeFile(state, JSON.stringify(record));
+  return found;
+}
+
+void test('without a spending cap a seller with a full journal and no pool row is refused by the switching precheck too', async (t) => {
+  const { fixture, sellerNodeId } = await fullJournalWithoutRow(t);
   const { a } = fixture;
   const policy = {
     version: BUYER_API.VERSION,
@@ -117,10 +132,7 @@ void test('without a spending cap a seller with a full journal and no pool row i
 });
 
 void test('a seller with a full journal and no pool row is refused by the precheck, as admission refuses it', async (t) => {
-  const { fixture, sellerNodeId, terms } = await journalWithoutRow(
-    t,
-    BATCH_RENEWAL_STATE.maxHistory,
-  );
+  const { fixture, sellerNodeId, terms } = await fullJournalWithoutRow(t);
   const host = createBuyerSessionPool(fixture.options);
   t.after(() => host.close());
   const offer = await batchOfferFixture(terms, fixture.a.owner, fixture.a.now);
