@@ -5,7 +5,9 @@ import {
   type EngineDoneReason,
 } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
+import type { BatchChannelService } from '@gyblos/transport-iroh/batch-server';
 
+import { blockProduct } from './batch-block-product';
 import type { batchOfferFixture } from './batch-iroh-offer';
 
 export const PRICES = {
@@ -53,6 +55,42 @@ export function declaredSeller(
     });
   };
 }
+export const PADDED = PROSE.repeat(4);
+export function deliversOnly(
+  service: Pick<BatchChannelService, 'exchange'>,
+  text: string,
+) {
+  const exchange = service.exchange.bind(service);
+  service.exchange = async (request, peer, signal, onDelta, ...tail) => {
+    let sent = false;
+    const reply = await exchange(
+      request,
+      peer,
+      signal,
+      onDelta &&
+        (async (_padded, event) => {
+          if (!sent) await onDelta(text, event);
+          sent = true;
+        }),
+      ...tail,
+    );
+    if ('value' in reply && 'text' in reply.value) reply.value.text = text;
+    return reply;
+  };
+}
+export async function paddedProduct(
+  options: Parameters<typeof blockProduct>[0],
+  text = PROSE,
+) {
+  const f = await blockProduct({
+    offer: declaredSeller(300, PADDED),
+    declared: true,
+    ...options,
+  });
+  deliversOnly(f.service, text);
+  return f;
+}
+
 export const inputFor =
   (maxTokens: number) => (offers: { input: { messages: unknown[] } }) =>
     ({

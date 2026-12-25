@@ -66,6 +66,7 @@ import {
 } from './receipt-seller';
 import type { FreeSellerOffer, SellerCatalogOffer } from './seller-offer';
 import {
+  creditUsage,
   serveWelcome,
   welcomeAnswer,
   type WelcomeOutput,
@@ -374,15 +375,16 @@ async function generateResponse(
     });
     checkSignal(signal);
     const { buyerNodeId } = request.quote.offer;
-    options.estimate?.learn(buyerNodeId, request.input, result, result.usage);
+    const { reasoning: _private, ...answer } = result;
+    const usage = creditUsage(options.meter, request, answer);
+    options.estimate?.learn(buyerNodeId, request.input, answer, usage);
     streaming?.complete(result.text);
     receipt?.reasoning(result.usage.reasoningTokens);
     if (request.credit && !welcomeAnswer(result))
       return fail(FREE_EXECUTION_CODES.ENGINE);
-    const { reasoning: _private, ...answer } = result;
     return parseFreeExecutionResponse({
       ...header,
-      result: wireExecutionResult(answer),
+      result: wireExecutionResult({ ...answer, usage }),
     });
   } catch (error) {
     if (!signal.aborted && refusesOptions(request.input, error))

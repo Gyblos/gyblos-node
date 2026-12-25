@@ -301,6 +301,14 @@ unreadable file falls back to the defaults and never stops a withdraw.
   request as declined (`PAYMENT_SESSION_REQUEST_DECLINED`): it is not charged,
   and the prompt is not resent automatically.
 
+  `SELLER_UNDELIVERED_OUTPUT_UNBILLED` (`warn`, outcome `success`) says that the
+  provider of a declared offer counted output the seller did not deliver, such
+  as the reasoning of a model that keeps thinking at `off`, and that the seller
+  left it out of the bill. The answer is delivered as usual. It is recorded once
+  per payment channel each time the seller opens or loads it. The provider can
+  still charge the seller for that output, so turn thinking off in the model or
+  stop selling it at `off`.
+
   Refusals a buyer can cause (`PAYMENT_SESSION_INVALID`, `_BINDING`, `_BUSY`,
   `_CLOSED`, `_LIMIT`, `_REQUEST_DECLINED`) are `warn`; the rest, with
   `SELLER_CHAIN_STALE`, are `error`. The error text is never kept: it can hold

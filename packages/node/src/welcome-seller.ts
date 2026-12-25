@@ -2,6 +2,7 @@ import { MAINNET, MAINNET_USDC } from '@gyblos/config';
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { boundedText } from '@gyblos/core/engine-http';
 import {
+  CONTROL_METERING_MODES,
   ENGINE_DONE_REASONS,
   FREE_CREDIT,
   FREE_EXECUTION_CODES,
@@ -31,6 +32,7 @@ import {
 } from '@gyblos/runtime/diagnostics';
 
 import type { DeclaredEstimate } from './declared-estimate';
+import { boundDeclaredUsage } from './declared-usage';
 import type { FreeMeter } from './free-meter';
 import { runningUsage, stoppedResult } from './stopped-generation';
 
@@ -157,6 +159,16 @@ export const welcomeAnswer = (result: InferenceResult) =>
   received(result) ||
   (!result.reasoning && result.finishReason === ENGINE_DONE_REASONS.LENGTH);
 
+export const creditUsage = (
+  { mode }: Pick<FreeMeter, 'mode'>,
+  { credit, input }: FreeExecutionRequest,
+  answer: Parameters<typeof boundDeclaredUsage>[1],
+) =>
+  (credit &&
+    mode === CONTROL_METERING_MODES.DECLARED &&
+    boundDeclaredUsage(input, answer)) ||
+  answer.usage;
+
 function cost(use: FreeCreditUsePayload, input: number, output: number) {
   const scale = BigInt(V2_PRICING.tokensPerUnit);
   return (
@@ -244,12 +256,14 @@ async function reportCut(
   use: FreeCreditUsePayload,
   stream: ReturnType<typeof capture> | undefined,
   inputTokens: number,
-  { input }: FreeExecutionRequest,
+  request: FreeExecutionRequest,
 ) {
   if (!stream?.text) return report(seller, use, 0, 0);
+  const { input } = request;
   const { text, final, live, running } = stream;
-  const usage =
-    final ?? stoppedResult(live, input, inputTokens, { text }, running).usage;
+  const usage = final
+    ? creditUsage(live.meter, request, { text, usage: final })
+    : stoppedResult(live, input, inputTokens, { text }, running).usage;
   if (usage.outputTokens > input.maxTokens)
     return refused(seller, FREE_CREDIT.reportPath, undefined);
   await report(
@@ -347,7 +361,7 @@ export async function serveWelcome(
       (generation.aborted || (remainingMs && remainingMs() <= REPORT_MS))
     )
       return fail(FREE_EXECUTION_CODES.TIMEOUT);
-    usage = response.result && (progress?.final ?? response.result.usage);
+    usage = response.result?.usage;
     if (
       !usage ||
       cost(use, usage.inputTokens, usage.outputTokens) >

@@ -732,6 +732,7 @@ export const SELLER_CHANNEL_DIAGNOSTICS = {
   releaseFailedCode: 'SELLER_OPENING_RELEASE_FAILED',
   unbilledReleaseFailedCode: 'SELLER_UNBILLED_RELEASE_FAILED',
   chainStaleCode: 'SELLER_CHAIN_STALE',
+  undeliveredUnbilledCode: 'SELLER_UNDELIVERED_OUTPUT_UNBILLED',
 } as const;
 export const SELLER_ENGINE_FAILURE = Symbol.for('gyblos.seller.engineFailure');
 export const SELLER_UNBILLED_RELEASE_FAILED = Symbol.for(

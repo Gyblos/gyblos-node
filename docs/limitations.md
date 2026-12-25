@@ -217,14 +217,17 @@ For seller fees and channel closure, see
   and exact tokenizers per model are the fixes, both tracked as follow-ups.
   Until they ship, each answer is capped by the request's maximum and the
   channel deposit, and the buyer's signed limit caps the total spend.
-- Hidden tokens an engine bills beyond its delivered text (reasoning it does not
-  send, for example) can exceed the credible count. Their bill is still paid,
-  but three such answers in 24 hours stop the seller for an hour. This is
-  accepted for this release. An answer of 64 tokens or less cannot be flagged
-  for its output, so a seller that overbills only short answers is not stopped.
-  Each tool call adds 64 tokens to both the output bound and the credible count,
-  and a turn may carry up to 32 calls. A seller that declares many calls on a
-  short answer raises its bill without being flagged, the same way as padding.
+- A seller leaves out of its bill the tokens its engine counts beyond the
+  delivered text (reasoning it does not send, for example): the ones reported as
+  reasoning, and any above the credible count. When the provider does not report
+  them, hidden tokens below the credible count are still billed. A seller on an
+  earlier release bills them all: that bill is still paid, but three such
+  answers above the credible count in 24 hours stop the seller for an hour. An
+  answer of 64 tokens or less cannot be flagged for its output, so a seller that
+  overbills only short answers is not stopped. Each tool call adds 64 tokens to
+  both the output bound and the credible count, and a turn may carry up to 32
+  calls. A seller that declares many calls on a short answer raises its bill
+  without being flagged, the same way as padding.
 - Streaming acceptance runs synthetic engines over native loopback. It doesn't
   establish real-model or production streaming performance.
 - The seller's memory reserve is an admission policy, not a guarantee: 1.5 GiB

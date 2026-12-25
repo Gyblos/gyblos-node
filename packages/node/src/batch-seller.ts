@@ -58,6 +58,7 @@ export interface SellerBatchSessionOptions {
   session: SessionSeller;
   terms: Readonly<PaymentSessionTerms>;
   offers: () => readonly LiveSellerOffer[];
+  onUndeliveredUnbilled?: () => void;
   now: () => number;
 }
 function batchObserver(
@@ -245,7 +246,8 @@ async function executeHeld(
   const hold = live.reserve();
   if (!hold) return batchFail(PAID_EXECUTION_CODES.BUSY);
   const { engine, readiness } = hold;
-  const held = { ...live, engine, readiness };
+  const { onUndeliveredUnbilled } = options;
+  const held = { ...live, engine, readiness, onUndeliveredUnbilled };
   try {
     return await executeObserved(
       request,
