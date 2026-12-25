@@ -25,7 +25,7 @@ const LITTLE = 100_000n;
 const WORDS = 500;
 const MIDDLE = 'word '.repeat(WORDS);
 const LONG = 'word '.repeat(1_000);
-const MAX_TOKENS = 1_000;
+const MAX_TOKENS = 200;
 
 type Host = Awaited<ReturnType<typeof cliE2eHost>>;
 type Buyer = Awaited<ReturnType<Host['buyer']>>;
@@ -78,6 +78,7 @@ for (const [moment, name] of Object.entries(CASES))
           (config) => {
             Object.assign(config.request, {
               priceCeilings: CHAT_ROOMY_CEILINGS,
+              maxTokens: MAX_TOKENS,
             });
           },
           { usdcAtomic: SMALL, desktopChosenPrices: true },
