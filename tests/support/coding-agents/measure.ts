@@ -1,4 +1,5 @@
 import { ROUTES } from '@gyblos/config';
+import { FREE_EXECUTION } from '@gyblos/protocol/constants';
 
 import { taskOf, type EngineCall } from './engine';
 import type { AgentGateway, GatewayRequest } from './gateway';
@@ -13,6 +14,15 @@ const GENERATES: readonly string[] = [
 
 export const refusal = ({ status, failure = '' }: GatewayRequest) =>
   `${status} ${/"code":"([^"]+)"/.exec(failure)?.[1] ?? failure}`;
+export const conversationFull = ({
+  status,
+  body,
+  failure = '',
+}: GatewayRequest) =>
+  status === 400 &&
+  Buffer.byteLength(body) > FREE_EXECUTION.inputBytes &&
+  failure.includes(`at most ${FREE_EXECUTION.inputBytes} bytes`) &&
+  failure.includes('"gyblos_never_sent":true');
 const counted = (names: readonly string[]) =>
   Object.fromEntries(
     names.map((name) => [name, names.filter((same) => same === name).length]),

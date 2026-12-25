@@ -2,8 +2,13 @@ import { AssertionError } from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
+import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
+
+import { cliE2eMoney } from '../../cli-e2e-money';
+import { cliE2eUntil } from '../../cli-e2e-wait';
 import { keepRigCurrent } from '../../concurrency-load/rig-clock';
 import { agentBench } from '../bench';
+import { questions } from '../measure';
 import type { CodingAgent } from '../tools';
 import {
   REAL_RUN,
@@ -12,8 +17,9 @@ import {
   type RealStop,
 } from './constants';
 import type { MoneyLedger } from './ledger';
-import { realProvider } from './provider';
+import { realProvider, type RealCall } from './provider';
 import { realSandbox } from './sandbox';
+import type { RealSituation } from './situations';
 import { checkRealTask, realPrompt, writeRealTask } from './task';
 import { realBlocking } from './verdict';
 
@@ -23,6 +29,8 @@ export interface RealResult {
   readonly model: string;
   readonly tool: string;
   readonly round: number;
+  readonly situation: string | null;
+  readonly untested: string | null;
   readonly passed: boolean;
   readonly blocking: readonly string[];
   readonly notes: readonly string[];
@@ -37,6 +45,7 @@ export interface RealResult {
   readonly longestPauseMs: number;
   readonly refused: Readonly<Record<string, number>>;
   readonly retries: number;
+  readonly providerFailures: number;
   readonly compactions: number;
   readonly correct: boolean;
   readonly usd: number;
@@ -45,6 +54,7 @@ export interface RealRunOptions {
   readonly agent: CodingAgent;
   readonly model: RealModel;
   readonly round: number;
+  readonly situation?: RealSituation;
   readonly key: string;
   readonly ledger: MoneyLedger;
   readonly request: typeof fetch;
@@ -52,21 +62,84 @@ export interface RealRunOptions {
   readonly signal: AbortSignal;
 }
 
-export const realRunName = (model: string, round: number, tool: string) =>
-  `${model}-${round}-${tool}`;
+export const realRunName = (model: string, part: string, tool: string) =>
+  `${model}-${part}-${tool}`;
+
+type Bench = Awaited<ReturnType<typeof agentBench>>;
+
+export interface RealBooks {
+  readonly listed: () => Promise<
+    { readonly reservedAtomic: string } | undefined
+  >;
+  readonly rows: () => Promise<readonly { readonly state: string }[]>;
+  readonly money: () => Promise<bigint>;
+}
+const booksOf = ({ host, buyer, listed, money }: Bench): RealBooks => ({
+  listed,
+  rows: async () => (await cliE2eMoney(host, buyer)).rows,
+  money,
+});
+
+export async function chargeProblem(
+  books: RealBooks,
+): Promise<string | undefined> {
+  try {
+    await cliE2eUntil(
+      async () =>
+        (await books.listed())?.reservedAtomic === '0' &&
+        (await books.rows()).every(
+          ({ state }) => state !== BUYER_CHANNEL_STATES.RECHARGING,
+        )
+          ? true
+          : undefined,
+      () => undefined,
+      'the last question and the last recharge are settled',
+      REAL_RUN.releaseMs,
+    );
+    await books.money();
+    return undefined;
+  } catch (error) {
+    return error instanceof AssertionError
+      ? error.message
+      : 'The charge could not be read';
+  }
+}
+
+const situationSeen = async (
+  bench: Bench,
+  { compactions }: ReturnType<Bench['measured']>,
+) => ({
+  questions: questions(bench.gateway),
+  compactions,
+  deposits: (await cliE2eMoney(bench.host, bench.buyer)).rows.map((row) =>
+    BigInt(row.depositAtomic),
+  ),
+});
+
+const oneLine = (message: string) => message.split(/\s*[\n{]/)[0]!;
+
+const failureOf = ({ status = 0 }: RealCall) =>
+  status >= 400 ? `status ${status}` : 'an unfinished answer';
 
 export async function realRun(options: RealRunOptions): Promise<RealResult> {
-  const { agent, model, round, ledger, signal } = options;
+  const { agent, model, round, situation, ledger, signal } = options;
   const before = ledger.total();
-  const provider = await realProvider(options);
+  const provider = await realProvider({
+    ...options,
+    oneTool: situation?.oneTool,
+  });
   const bench = await agentBench(agent, {
     engine: () => Promise.resolve(provider),
     engineToken: provider.token,
     model,
     hostMs: REAL_RUN.hostMs,
-    prompt: realPrompt,
-    prepareTask: writeRealTask,
+    prompt: (task) => realPrompt(task, situation?.firstPart),
+    prepareTask: async (cwd) => {
+      await writeRealTask(cwd);
+      await situation?.prepare?.(cwd, model.id);
+    },
     profile: realSandbox,
+    ...situation?.bench,
   }).catch(async (error: unknown) => {
     await provider.close();
     throw error;
@@ -82,24 +155,23 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
     const totalMs = performance.now() - began;
     const measured = bench.measured(`${model.id} round ${round}`, totalMs);
     const checked = await checkRealTask(run.cwd, bench.folder);
-    const charge = await bench.money().then(
-      () => undefined,
-      (error: unknown) =>
-        error instanceof AssertionError
-          ? error.message.slice(0, 600)
-          : 'The charge could not be read',
-    );
+    const charge = await chargeProblem(booksOf(bench));
     const stopped = provider.stopped() ?? null;
     const failed = provider.calls.filter((call) => call.failed);
     const blocking = [
-      ...(charge === undefined ? [] : [`The charge is not exact: ${charge}`]),
+      ...(charge === undefined
+        ? []
+        : [`The charge is not exact: ${oneLine(charge)}`]),
       ...realBlocking({
         gateway: bench.gateway,
         calls: provider.calls,
         measured,
         stopped,
+        waitMs: situation?.waitMs,
       }),
     ];
+    const untested =
+      situation?.untested(await situationSeen(bench, measured)) ?? null;
     const unmeasured = provider.calls.filter(
       ({ paid }) => paid.most[0] > 0 && paid.least[0] === 0,
     );
@@ -117,7 +189,7 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
           ]),
       ...(failed.length
         ? [
-            `The model's provider failed ${failed.length} times; refused: ${JSON.stringify(measured.refused)}`,
+            `OpenRouter failed ${failed.length} times (${[...new Set(failed.map(failureOf))].join(', ')})`,
           ]
         : []),
       ...(unmeasured.length
@@ -139,7 +211,10 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
       model: model.id,
       tool: agent.tool,
       round,
-      passed: ended && stopped === null && blocking.length === 0,
+      situation: situation?.name ?? null,
+      untested,
+      passed:
+        ended && stopped === null && untested === null && blocking.length === 0,
       blocking,
       notes,
       stopped,
@@ -153,13 +228,14 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
       longestPauseMs: measured.pauseMs.max,
       refused: measured.refused,
       retries: measured.retries,
+      providerFailures: failed.length,
       compactions: measured.compactions,
       correct: checked.correct && checked.testsUnchanged,
       usd: ledger.total() - before,
     };
     const folder = join(
       options.results,
-      realRunName(model.id, round, agent.tool),
+      realRunName(model.id, situation?.name ?? String(round), agent.tool),
     );
     await mkdir(folder, { recursive: true, mode: 0o700 });
     const clean = (text: string) => text.replaceAll(options.key, '<key>');
@@ -168,6 +244,7 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
     await save('output.txt', run.output);
     await save('last-request.json', bench.gateway.requests.at(-1)?.body ?? '');
     await save('hidden-tests.txt', checked.tests);
+    if (charge !== undefined) await save('charge.txt', charge);
     await save('calls.json', JSON.stringify(provider.calls, null, 1));
     await mkdir(join(folder, 'src'), { recursive: true });
     for (const { name, text } of checked.source) {
@@ -191,9 +268,9 @@ export async function savedResult(
     const saved: RealResult = JSON.parse(
       await readFile(join(results, name, 'result.json'), 'utf8'),
     );
-    return saved.stopped === null || saved.stopped === REAL_STOPS.CALLS
-      ? saved
-      : undefined;
+    const whole = saved.stopped === null || saved.stopped === REAL_STOPS.CALLS;
+    const elsewhere = saved.untested !== null || saved.providerFailures > 0;
+    return whole && (saved.passed || !elsewhere) ? saved : undefined;
   } catch {
     return undefined;
   }

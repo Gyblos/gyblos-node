@@ -30,6 +30,7 @@ export const REAL_RUN = {
   hiddenTestsMs: 60_000,
   readWorkMs: 20_000,
   pauseMs: 10_000,
+  releaseMs: 60_000,
 } as const;
 
 export const REAL_MODELS: readonly [RealModel, ...RealModel[]] = [
