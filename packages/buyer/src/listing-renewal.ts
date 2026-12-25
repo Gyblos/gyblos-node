@@ -9,7 +9,7 @@ import { FreeBuyerError } from './free-chat-error';
 import { FreeSelectionFailure } from './free-execution';
 import { UnpricedSellerError } from './listing-record';
 import type { MissedSeller } from './long-refusals';
-import { restingSellers } from './resting-sellers';
+import { questionRests } from './resting-sellers';
 
 const unchosen = (error: unknown) => error instanceof FreeSelectionFailure;
 const refused = (error: unknown) =>
@@ -31,7 +31,7 @@ export function listingRenewal(
   told: WaitNotices = {},
 ) {
   const askedAt = performance.now();
-  const rest = restingSellers(askedAt);
+  const rest = questionRests(askedAt);
   let unlisted = false;
   let waited = false;
   let looked = false;

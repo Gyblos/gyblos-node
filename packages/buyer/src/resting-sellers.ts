@@ -1,11 +1,14 @@
 import type { SelectionRoute } from './free-route';
+import type { SnapshotCache } from './selection-cache';
+import type { BuyerSelectionConfig } from './selection-config';
 import type { LocalSellerStats } from './selection-stats';
+import {
+  reportSellerFailure,
+  type SellerFailure,
+  type SellerFailureReporter,
+} from './seller-failures';
 
 type Rows = Map<string, LocalSellerStats>;
-interface Selection {
-  sellers: readonly { nodeId: string }[];
-  pinnedNodeId?: string;
-}
 
 const FAILED_AT = new WeakMap<object, Map<string, number>>();
 function failureTimes(owner: object) {
@@ -19,29 +22,17 @@ function wake(stats: Rows, nodeId: string) {
   if (row) stats.set(nodeId, { ...row, cooldownUntil: null });
 }
 
-export function wakeAwaited(stats: Rows, route: SelectionRoute | undefined) {
-  if (route?.waitingFor && route.waitingFor === route.pinnedNodeId)
-    wake(stats, route.waitingFor);
-}
-
-export function noteFailures(
-  owner: object,
-  before: ReadonlyMap<string, LocalSellerStats>,
-  stats: ReadonlyMap<string, LocalSellerStats>,
-) {
-  const times = failureTimes(owner);
-  for (const [nodeId, { cooldownUntil }] of stats)
-    if (cooldownUntil === null) times.delete(nodeId);
-    else if (cooldownUntil !== before.get(nodeId)?.cooldownUntil)
-      times.set(nodeId, performance.now());
-}
-
-export function restingSellers(askedAt: number) {
+export function questionRests(askedAt: number) {
   let resting = false;
   let asking = false;
   const found = () => resting && !asking;
   return {
+    askedAt,
     found,
+    asking: () => asking,
+    rests: () => {
+      resting = true;
+    },
     again() {
       if (!found()) return false;
       asking = true;
@@ -50,16 +41,58 @@ export function restingSellers(askedAt: number) {
     served() {
       resting = false;
     },
-    selecting(owner: object, config: Selection, stats: Rows, now: number) {
-      const times = failureTimes(owner);
+  };
+}
+
+export function restingSellers(
+  owner: object,
+  question: ReturnType<typeof questionRests> | undefined,
+) {
+  const times = failureTimes(owner);
+  const woken = new Map<string, LocalSellerStats>();
+  return {
+    choosing(
+      config: BuyerSelectionConfig,
+      stats: Rows,
+      route: SelectionRoute | undefined,
+      snapshots: Pick<SnapshotCache, 'retiring'>,
+      now: number,
+    ): BuyerSelectionConfig {
       const { sellers, pinnedNodeId } = config;
+      if (route?.waitingFor && route.waitingFor === route.pinnedNodeId)
+        wake(stats, route.waitingFor);
+      if (!question) return config;
       for (const { nodeId } of sellers) {
-        if (pinnedNodeId !== undefined && nodeId !== pinnedNodeId) continue;
-        const until = stats.get(nodeId)?.cooldownUntil ?? now;
-        if (until <= now || (times.get(nodeId) ?? -Infinity) >= askedAt)
+        const row = stats.get(nodeId);
+        const cooling = (row?.cooldownUntil ?? now) > now;
+        if (
+          (pinnedNodeId !== undefined && nodeId !== pinnedNodeId) ||
+          (!cooling && !snapshots.retiring(nodeId)) ||
+          (times.get(nodeId) ?? -Infinity) >= question.askedAt
+        )
           continue;
-        resting = true;
-        if (asking) wake(stats, nodeId);
+        question.rests();
+        if (!row || !cooling || !question.asking()) continue;
+        woken.set(nodeId, row);
+        wake(stats, nodeId);
+      }
+      return question.asking() ? { ...config, awaitClosed: true } : config;
+    },
+    watching: ({
+      onSellerFailure: report,
+    }: {
+      onSellerFailure?: SellerFailureReporter;
+    }) => ({
+      onSellerFailure(failure: SellerFailure) {
+        times.set(failure.nodeId, performance.now());
+        reportSellerFailure(report, failure);
+      },
+    }),
+    chosen(stats: Rows) {
+      for (const [nodeId, row] of woken) {
+        const now = stats.get(nodeId);
+        if (now?.cooldownUntil === null && now.successes === row.successes)
+          stats.set(nodeId, row);
       }
     },
   };

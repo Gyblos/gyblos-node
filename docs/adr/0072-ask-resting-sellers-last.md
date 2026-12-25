@@ -13,6 +13,10 @@ seller that could answer. A seller that restarted in a few seconds was back, and
 the next questions still ended at once with `NO_SELLER_CANDIDATES`, or with
 `PINNED_SELLER_IN_COOLDOWN` for a chosen seller. Some agents stop at that error.
 
+The same happened while the connection of an earlier question to that seller was
+still closing, which takes up to 30 seconds after a crash: the buyer skipped the
+seller without asking it.
+
 The rest exists to prefer other sellers. With no other seller it only keeps the
 buyer from noticing that this one is back.
 
@@ -20,7 +24,8 @@ buyer from noticing that this one is back.
 
 - Before a question ends because no seller can take it, the buyer selects once
   more and also asks the sellers that were already resting when the question was
-  asked.
+  asked. In that selection it waits for an earlier connection to finish closing,
+  within the same 10 seconds.
 - It happens once per question, and only after the waits for busy sellers and
   for the list are over.
 - A seller that failed after the question was asked is not asked again by that
@@ -34,6 +39,8 @@ buyer from noticing that this one is back.
 - A seller that is back answers the next question.
 - While the only seller is off, each new question takes up to 10 seconds to say
   so, instead of failing at once during the rest.
+- After a crash, a question asked while the old connection is still closing may
+  end by time and not reach the seller. The next one does.
 - Nothing changes while another seller can answer: a resting one is not asked.
 - The question has not been sent when this happens, so it cannot be charged
   twice.

@@ -3,6 +3,7 @@ import test, { type TestContext } from 'node:test';
 
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { listingRenewal } from '@gyblos/buyer/listing-renewal';
+import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
 import { noCandidateLeft } from '@gyblos/buyer/session-routing';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
@@ -75,6 +76,26 @@ void test('a chosen seller is asked again by the next question when it comes bac
   await assert.rejects(ask(), FreeSelectionFailure);
   seller.off = false;
   assert.equal(await ask(), 'answered');
+});
+
+void test('the only seller is asked while the connection of an earlier question is still closing', async (t) => {
+  const { rig, seller } = await buyerWithOneSeller(t);
+  const snapshots = createSnapshotCache();
+  const { signal } = new AbortController();
+  const ask = () => {
+    const renewal = listingRenewal(1);
+    return renewal.serve(signal, () => rig.select(renewal, { snapshots }));
+  };
+  let end = () => {};
+  snapshots.retire(
+    rig.run.catalog.nodeId,
+    new Promise<void>((resolve) => {
+      end = resolve;
+    }),
+  );
+  setTimeout(() => end(), 200);
+  assert.equal((await ask()).nodeId, rig.run.catalog.nodeId);
+  assert.equal(seller.dials, 1);
 });
 
 void test('a seller that is still off is asked once by each question, and the question ends as before', async (t) => {
