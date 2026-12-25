@@ -27,6 +27,7 @@ import {
   SHORT_TIMER_MS,
   sleep,
   text,
+  until,
 } from './desktop-money-host';
 import {
   MoneyScreens,
@@ -321,7 +322,7 @@ const cases: Record<string, () => Promise<void>> = {
     wallet.atomic = '2000000';
     wallet.chainAtomic = '3000000';
     setPayer(OTHER_PAYER);
-    await sleep(2 * SETTLE_MS);
+    await until(() => text('chat').includes('Total USDC Unknown'));
   },
   [MONEY_CASE.SELLER_UNREAD]: async () => {
     wallet.sellerSilent = true;
