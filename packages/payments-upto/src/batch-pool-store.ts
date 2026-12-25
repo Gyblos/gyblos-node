@@ -120,6 +120,16 @@ export const poolPaths = (paths: BatchPoolPaths, row: PoolRow) =>
   row.legacy
     ? paths.legacy
     : batchPoolChannelPaths(paths, row.terms.sellerNodeId);
+function keptByCrash(row: PoolRow, found: BatchRecord) {
+  return (
+    row.replacing === found.channelId &&
+    (replaceableOpening(found) ||
+      (found.state === SESSION_STATES.CLOSED && found.settlement !== null) ||
+      found.state === SESSION_STATES.OPEN) &&
+    canonicalJson(found.terms) !== canonicalJson(row.terms) &&
+    sameBatchParties(found.terms, row.terms)
+  );
+}
 async function readPoolState(
   paths: BatchPoolPaths,
   includeLegacy: boolean,
@@ -180,9 +190,7 @@ async function readPoolState(
     legacy &&
     (known
       ? canonicalJson(known.terms) !== canonicalJson(legacy.terms) &&
-        (known.ready ||
-          known.replacing !== legacy.channelId ||
-          !replaceableOpening(legacy))
+        (known.ready || !keptByCrash(known, legacy))
       : !legacyWithdrawable(legacy))
   )
     return sessionFail(SESSION_CODES.UNVERIFIED);
@@ -262,15 +270,7 @@ async function seed(paths: BatchPoolPaths, row: PoolRow, now: number) {
   const found = await readBatchRecord(pathsFor);
   if (found) {
     // A crash before the child rotated leaves the original proof intact. Restore its row.
-    if (
-      row.replacing === found.channelId &&
-      (replaceableOpening(found) ||
-        (found.state === SESSION_STATES.CLOSED && found.settlement !== null) ||
-        found.state === SESSION_STATES.OPEN) &&
-      canonicalJson(found.terms) !== canonicalJson(row.terms) &&
-      sameBatchParties(found.terms, row.terms)
-    )
-      return found;
+    if (keptByCrash(row, found)) return found;
     if (
       row.replacing === undefined &&
       !row.legacy &&
