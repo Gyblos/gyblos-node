@@ -6,6 +6,7 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { batchDeferred } from './support/batch-deferred';
 import {
+  abandonWhileWaiting,
   holdChainRead,
   rechargingPool,
   whileClosing,
@@ -64,7 +65,7 @@ void test('replacing the channel stops a recharge that was not signed yet', asyn
   await f.ask(1798, BIG);
   await reading.promise;
   whileClosing(f, release.resolve);
-  await assert.rejects(f.ask(BIG, BIG, signal(200)));
+  await abandonWhileWaiting(t, f, BIG);
   f.clock.now += 60_000;
   await assert.rejects(f.ask(BIG));
   assert.deepEqual(f.sent, []);
@@ -131,15 +132,17 @@ void test('a channel whose close got no answer is not recharged later', async (t
   const f = await rechargingPool(t);
   await f.ask(FIRST);
   const answered = batchDeferred<void>();
+  const abandoned = new AbortController();
   const seller = f.rig.seller();
   const close = seller.close.bind(seller);
   seller.close = async () => {
+    abandoned.abort();
     await answered.promise;
     return close();
   };
   try {
     await assert.rejects(
-      f.host().closeChannel(f.rig.terms.sellerNodeId, signal(300)),
+      f.host().closeChannel(f.rig.terms.sellerNodeId, abandoned.signal),
     );
     f.clock.now += 120_000;
     await f.ask(BIG, BIG, signal(3000)).catch(() => undefined);

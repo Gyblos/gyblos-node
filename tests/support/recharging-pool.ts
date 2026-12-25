@@ -6,6 +6,7 @@ import { SOLANA_MAINNET_CAIP2 } from '@x402/svm';
 
 import { channelRecharger } from '@gyblos/buyer/channel-recharge';
 import { MAINNET_GYBLOS_TREASURY } from '@gyblos/config';
+import { CHANNEL_RECHARGE } from '@gyblos/config/batch-session';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import { createSellerBatchSession } from '@gyblos/node/batch-seller';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
@@ -243,6 +244,23 @@ export function holdChainRead(f: Awaited<ReturnType<typeof rechargingPool>>) {
     return read(...args);
   };
   return { reading, release };
+}
+
+export async function abandonWhileWaiting(
+  t: TestContext,
+  f: Awaited<ReturnType<typeof rechargingPool>>,
+  tokens: number,
+) {
+  const abandoned = new AbortController();
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  const mocked = t.mock.method(AbortSignal, 'timeout', (ms: number) => {
+    if (ms === CHANNEL_RECHARGE.questionWaitMs)
+      setImmediate(() => abandoned.abort());
+    return timeout(ms);
+  });
+  await assert.rejects(f.ask(tokens, tokens, abandoned.signal));
+  mocked.mock.restore();
+  assert.equal(abandoned.signal.aborted, true);
 }
 
 export function whileClosing(

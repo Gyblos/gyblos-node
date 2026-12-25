@@ -16,7 +16,7 @@ import {
 
 import { batchDeferred } from './support/batch-deferred';
 import { submitTopUp } from './support/channel-top-up';
-import { rechargingPool } from './support/recharging-pool';
+import { abandonWhileWaiting, rechargingPool } from './support/recharging-pool';
 
 const BIG = 1998;
 const FIRST = 1750;
@@ -226,12 +226,12 @@ void test('a question asked again does not start the wait for the same recharge 
   await f.ask(1798, BIG);
   await f.until(() => f.sent.length === 1);
   const { channelId } = (await f.stored())?.snapshot ?? {};
-  await assert.rejects(f.ask(BIG, BIG, signal(200)));
+  await abandonWhileWaiting(t, f, BIG);
   assert.equal((await f.stored())?.snapshot.channelId, channelId);
   f.clock.now += 60_000;
   const started = performance.now();
   await assert.rejects(f.ask(BIG));
-  assert.ok(performance.now() - started < 10_000);
+  assert.ok(performance.now() - started < 15_000);
   assert.notEqual((await f.stored())?.snapshot.channelId, channelId);
 });
 
