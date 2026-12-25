@@ -45,11 +45,14 @@ function refusalMemory() {
 export function createOptionRefusals() {
   const certain = refusalMemory();
   const doubtful = refusalMemory();
+  const late = refusalMemory();
   return {
     refused: certain.has,
     add: certain.add,
     doubted: doubtful.has,
     doubt: doubtful.add,
+    deferred: late.has,
+    defer: late.add,
   };
 }
 interface Asked {
@@ -83,7 +86,7 @@ function questionRefusals(
       const { selection } = quote.offer;
       const refusal = [nodeId, selection, names, now()] as const;
       own.add(...refusal);
-      if (!droppable) shared.doubt(...refusal);
+      if (!droppable) shared.defer(...refusal);
       blamed.set(nodeId, () => shared.doubt(...refusal));
     },
     confirm() {
@@ -122,8 +125,8 @@ export const appliesEvery = (
   optionNeeds &&
   (({ nodeId }: { nodeId: string }) => {
     const asked = [nodeId, selection, optionNeeds.wanted, now()] as const;
-    return (
-      !refusals?.refused(...asked).length && !refusals?.doubted(...asked).length
+    return ![refusals?.refused, refusals?.doubted, refusals?.deferred].some(
+      (known) => known?.(...asked).length,
     );
   });
 

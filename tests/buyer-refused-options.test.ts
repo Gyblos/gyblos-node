@@ -155,6 +155,25 @@ for (const required of [true, false])
     );
   });
 
+void test('a malformed question that needed an option does not take it from the next one that prefers it', async (t) => {
+  const able = await selectionFixture(true, (context) => ({
+    ...context,
+    models: context.models.map((model) => ({
+      ...model,
+      options: [TEMPERATURE],
+    })),
+  }));
+  t.after(() => able.wire.close());
+  const snapshots = createSnapshotCache();
+  const memory = createOptionRefusals();
+  const ask = (content: string, required: boolean) =>
+    askThrough(able, snapshots, memory, content, required);
+  assert.deepEqual(
+    [await ask('malformed', true), await ask('good', false)],
+    [FREE_EXECUTION_CODES.UNSUPPORTED, '200000'],
+  );
+});
+
 void test('a buyer that never sends a question again leaves out only the optional option that was refused', async (t) => {
   const able = await selectionFixture(true, (context) => ({
     ...context,

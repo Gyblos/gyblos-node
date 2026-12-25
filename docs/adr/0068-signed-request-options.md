@@ -35,12 +35,14 @@ cannot see which happened.
   this", never as a seller that is down.
 - **An engine's refusal never excludes a seller.** An engine also rejects a
   malformed question, or one value of an option it does serve. So for ten
-  minutes that seller goes last for the option, and the buyer leaves an optional
-  option out of its quote. The buyer remembers this once the question gets an
-  answer, or at once when the option was needed, so a seller that lists an
-  option it does not serve cannot hold every question. Only a seller whose offer
-  comes back without the option is excluded for it, also for ten minutes. A paid
-  question ends when a second seller rejects it.
+  minutes that seller only goes last for the option. The buyer remembers this
+  once the question gets an answer, or at once when the option was needed, so a
+  seller that lists an option it does not serve cannot hold every question. Once
+  the question got an answer, the buyer also leaves an optional option out of
+  that seller's quote; with `failover = "never"` it does so at once, because it
+  can't ask again. Only a seller whose offer comes back without the option is
+  excluded for it, also for ten minutes. A paid question ends when a second
+  seller rejects it.
 - **A free question stays free.** After a free seller refuses an option, only
   another free seller may take the question, as after a lost connection. The
   next question follows the usual rules, so a paid seller that serves the option

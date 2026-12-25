@@ -64,7 +64,7 @@ void test('a free seller that refuses an optional and a needed option is asked a
     [FIRST, { parallel_tool_calls: false }],
     [SECOND, mixed.options],
   ]);
-  assert.deepEqual(memory.refused(FIRST, selection, names, Date.now()), [
+  assert.deepEqual(memory.doubted(FIRST, selection, names, Date.now()), [
     PARALLEL_TOOL_CALLS,
   ]);
 });
@@ -73,8 +73,8 @@ void test('a paid seller that refuses both kinds keeps the needed option, then l
   const setup = await routeSetup(t);
   const refusals = createOptionRefusals();
   const names = [TEMPERATURE, PARALLEL_TOOL_CALLS];
-  const known = () =>
-    refusals.refused(FIRST, setup.first.offer.selection, names, Date.now());
+  const late = () =>
+    refusals.deferred(FIRST, setup.first.offer.selection, names, Date.now());
   const listing = (options: RequestOption[]) => ({
     ...setup.first,
     offer: { ...setup.first.offer, nodeId: FIRST, options },
@@ -125,5 +125,5 @@ void test('a paid seller that refuses both kinds keeps the needed option, then l
   assert.equal(result, undefined);
   assert.equal(routed.takeRefusal?.(), true);
   assert.deepEqual(sent, [mixed.options, { parallel_tool_calls: false }]);
-  assert.deepEqual(known(), []);
+  assert.deepEqual(late(), [PARALLEL_TOOL_CALLS]);
 });

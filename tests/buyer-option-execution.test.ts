@@ -48,8 +48,8 @@ async function freeRun(required: boolean, sellers: string[], shown = false) {
   const refused = new Set<string>();
   const sent: [string, unknown][] = [];
   const optionRefusals = createOptionRefusals();
-  const known = () =>
-    optionRefusals.doubted(
+  const deferred = () =>
+    optionRefusals.deferred(
       FIRST,
       quote.offer.selection,
       [TEMPERATURE],
@@ -80,7 +80,7 @@ async function freeRun(required: boolean, sellers: string[], shown = false) {
     undefined,
     async () => {},
   );
-  return { result, sent, known };
+  return { result, sent, deferred };
 }
 
 void test('a free seller whose engine refuses an optional option answers without it', async () => {
@@ -106,7 +106,7 @@ void test('without another seller, or once text was shown, the refusal is the an
   await assert.rejects(alone.result, {
     code: FREE_EXECUTION_CODES.UNSUPPORTED,
   });
-  assert.equal(alone.known(), true);
+  assert.equal(alone.deferred(), true);
   const shown = await freeRun(false, [FIRST, SECOND], true);
   await assert.rejects(shown.result, {
     code: FREE_EXECUTION_CODES.UNSUPPORTED,
@@ -126,8 +126,8 @@ async function paidRun(
   const setup = await routeSetup(t);
   const refusals = createOptionRefusals();
   const { selection } = setup.first.offer;
-  const known = () =>
-    refusals.doubted(FIRST, selection, [TEMPERATURE], Date.now()).length > 0;
+  const known = (list: 'doubted' | 'deferred' = 'doubted') =>
+    refusals[list](FIRST, selection, [TEMPERATURE], Date.now()).length > 0;
   const sent: unknown[] = [];
   const state: SessionState = { selections: new Map(), sending: new Map() };
   const execute: RoutedPorts['manager']['execute'] = async (
@@ -213,7 +213,7 @@ void test('a paid seller whose engine refuses a needed option leaves the questio
   assert.equal(await result, undefined);
   assert.equal(routed.takeRefusal?.(), true);
   assert.equal(sent.length, 1);
-  assert.equal(known(), true);
+  assert.deepEqual([known(), known('deferred')], [false, true]);
 });
 
 void test('an API key question goes back to the free seller without the optional option its engine refused', async (t) => {
