@@ -75,18 +75,21 @@ today, and Claude Code sends a level with every request.
   avoids both.
 - When the paid seller of a level refuses before anything is sent, the question
   goes to a free seller at `off` if there is one, and waits for it while it is
-  busy or at its request limit. If that seller does not take the question
-  either, the buyer reports the first refusal. This covers a wallet, continue
-  limit or channel that cannot pay, a replacement that needs consent (`ask`,
-  `stop` or `automatic = false`), and a wallet or channel that cannot be read on
-  the network. Agents that work today with an empty wallet keep working. A
-  failed or returned channel opening, and a balance still being freed, stay
-  errors: a deposit was already attempted, or is about to be, and the API key
-  may still hold its reservation.
+  busy or at its request limit. This covers a wallet, continue limit or channel
+  that cannot pay, a replacement that needs consent (`ask`, `stop` or
+  `automatic = false`), and a channel step that fails before anything is sent,
+  such as a wallet that cannot be read on the network. Agents that work today
+  with an empty wallet keep working. A failed or returned channel opening, and a
+  balance still being freed, stay errors: a deposit was already attempted, or is
+  about to be, and the API key may still hold its reservation.
+- When the free seller does not answer either, the buyer reports the first
+  refusal with its details, such as the address to fund. If the free seller was
+  only silent, busy, at its limit or cooling down, that error is a 503 that
+  agents retry, not a 402, because the next try can be answered for free.
 - `on_busy = "wait"` and `"reject"` also apply when the paid seller of a level
   is busy after it gave its quote: the buyer waits or stops, even with a free
-  seller available. A seller that is busy when asked for the quote never stops
-  the question, whatever the setting.
+  seller available. A seller that is busy when asked for the quote does not stop
+  the question while another seller can answer it.
 - A free seller that is still answering another question of the same buyer is
   waited for up to the usual busy limit, about two and a half minutes.
 - Sellers that list a level and stay silent can delay an answer by up to two

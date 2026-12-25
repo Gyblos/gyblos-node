@@ -724,14 +724,16 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
   the same price limit, or, when the refused seller was chosen for a reasoning
   level above `off`, to a free seller at `off`. The buyer waits for that free
   seller while it is busy or at its request limit, under the same limits as any
-  other wait. The free seller is also tried when the wallet or the channel
-  cannot be read on the network (`PAYMENT_SESSION_UNAVAILABLE`,
-  `PAYMENT_SESSION_STATUS_UNKNOWN`) before anything is sent. In `continue` mode
-  with automatic channels on, a short wallet frees idle channels for the chosen
-  seller (see Multiple sellers) only when no other seller holds a usable open
-  channel; a request pinned to a seller or to a seller the user chose always
-  may. If the move finds no seller, the refusal stands and the chosen seller is
-  not tried again.
+  other wait. The free seller is also tried when a channel step fails before
+  anything is sent (the wallet or the channel cannot be read, or a close does
+  not finish), except a failed channel opening. When the free seller is only
+  away for a moment, the refusal is returned as a retryable 503 with its
+  details, including the wallet amounts, and `Retry-After` when it is known. In
+  `continue` mode with automatic channels on, a short wallet frees idle channels
+  for the chosen seller (see Multiple sellers) only when no other seller holds a
+  usable open channel; a request pinned to a seller or to a seller the user
+  chose always may. If the move finds no seller, the refusal stands and the
+  chosen seller is not tried again.
 - The committed amount is the full deposit of every live channel (open, idle,
   expired, opening or uncertain) plus the full deposit of every retired channel
   whose final settlement isn't recorded yet. A channel closed with its refund

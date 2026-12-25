@@ -5,13 +5,19 @@ import { busyWait } from '@gyblos/buyer/busy-wait';
 import {
   BUYER_SELECTION_CODES,
   SELLER_FAILURE_PHASES,
+  SELLER_FAILURES,
 } from '@gyblos/buyer/constants';
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { busyRefusals, listingRenewal } from '@gyblos/buyer/listing-renewal';
+import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import * as retiring from '@gyblos/buyer/session-retirement';
 import { noCandidateLeft } from '@gyblos/buyer/session-routing';
+import { HTTP_STATUS } from '@gyblos/config';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
-import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import {
+  BUYER_BUSY_POLICIES,
+  SELLER_SELECTION_CODES,
+} from '@gyblos/core/constants';
 import { UnsentOpeningError } from '@gyblos/node/batch-buyer';
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import {
@@ -23,11 +29,13 @@ import {
   UnsentChannelRequestError,
   UnsentSellerChoiceError,
 } from '@gyblos/node/buyer-session';
+import { BatchChannelError } from '@gyblos/protocol/batch-channel';
 import {
   CONTROL_CODES,
   REASONING_LEVELS,
   type ReasoningLevel,
 } from '@gyblos/protocol/constants';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   PaymentSessionError,
   SESSION_CODES,
@@ -152,9 +160,13 @@ async function askWithFree(
     limitedFor?: number;
     free?: boolean;
     passes?: boolean;
+    silent?: boolean;
+    cooling?: number | undefined;
+    reject?: boolean;
     softPin?: boolean;
   } = {},
   seen = { paid: 0, pauses: 0 },
+  state: Parameters<typeof retiring.refusals>[0] = {},
 ) {
   const { quote } = await batchQuote();
   const sellers = [
@@ -169,6 +181,7 @@ async function askWithFree(
   const routing = {
     ...parseBuyerRoutingPolicy(undefined),
     allowPinnedFallback: waiting.softPin === true,
+    ...(waiting.reject && { onBusy: BUYER_BUSY_POLICIES.REJECT }),
   };
   const router = createBuyerRouter({
     policy: routing,
@@ -179,14 +192,18 @@ async function askWithFree(
     noCandidates: noCandidateLeft,
   });
   let { busyFor = 0, limitedFor = 0 } = waiting;
-  const wait = busyWait(parseBuyerRoutingPolicy(undefined), {
+  const wait = busyWait(routing, {
     pause: async () => void seen.pauses++,
   });
-  const { busyTurn } = busyRefusals(listingRenewal(undefined, wait));
   if (waiting.busy) wait.mark(waiting.busy);
   const refusals = retiring.refusals(
-    {},
-    { ...POOL, routing, pinnedNodeId, busyTurn },
+    state,
+    {
+      ...POOL,
+      routing,
+      pinnedNodeId,
+      ...busyRefusals(listingRenewal(undefined, wait)),
+    },
     async () => [],
     none,
   );
@@ -204,10 +221,10 @@ async function askWithFree(
             BigInt(policy.priceCeilings.outputAtomicPerMtok),
       );
       if (!seller)
-        throw new FreeSelectionFailure({
-          ok: false,
-          code: BUYER_SELECTION_CODES.NO_OFFER,
-        });
+        throw new FreeSelectionFailure(
+          { ok: false, code: SELLER_SELECTION_CODES.NO_CANDIDATES },
+          waiting.cooling,
+        );
       const { nodeId, ...terms } = seller;
       if (nodeId === 'F' && limitedFor-- > 0) {
         wait.limited(1);
@@ -221,13 +238,16 @@ async function askWithFree(
         heard.onSellerFailure({
           nodeId,
           phase: SELLER_FAILURE_PHASES.QUOTE,
-          code: CONTROL_CODES.BUSY,
+          code:
+            waiting.silent && busyFor === 0
+              ? SELLER_FAILURES.UNKNOWN
+              : CONTROL_CODES.BUSY,
         });
         heard.unserved(new Map(), new Map());
-        throw new FreeSelectionFailure({
-          ok: false,
-          code: BUYER_SELECTION_CODES.NO_OFFER,
-        });
+        throw new FreeSelectionFailure(
+          { ok: false, code: BUYER_SELECTION_CODES.NO_OFFER },
+          waiting.cooling,
+        );
       }
       return {
         nodeId,
@@ -267,6 +287,8 @@ void test('a free seller that is busy or at its limit is waited for, and no othe
   const { HIGH } = REASONING_LEVELS;
   assert.equal(await askWithFree(short, HIGH, { busyFor: 2 }), 'F');
   assert.equal(await askWithFree(short, HIGH, { limitedFor: 1 }), 'F');
+  const quiet = { busyFor: 2, silent: true };
+  assert.equal(await askWithFree(short, HIGH, quiet), 'F');
   const seen = { paid: 0, pauses: 0 };
   await assert.rejects(
     askWithFree(short, HIGH, { busy: 'B', free: false }, seen),
@@ -281,6 +303,21 @@ void test('a preferred seller that cannot be paid gives way to a free seller', a
   assert.equal(await askWithFree(short, REASONING_LEVELS.HIGH, options), 'F');
 });
 
+const COOLING_MS = 30_000;
+const refusedView = async (
+  refusal: () => Error,
+  options: Parameters<typeof askWithFree>[2],
+  state = {},
+) =>
+  classifyPaidError(
+    await askWithFree(
+      refusal,
+      REASONING_LEVELS.HIGH,
+      options,
+      undefined,
+      state,
+    ).catch((error: unknown) => error),
+  );
 const unread = [
   [
     'the network that reads the wallet is down',
@@ -288,6 +325,14 @@ const unread = [
       new UnsentChannelRequestError(
         'A',
         new PaymentSessionError(SESSION_CODES.UNAVAILABLE),
+      ),
+  ],
+  [
+    'the seller takes too long to close a channel',
+    () =>
+      new UnsentChannelRequestError(
+        'A',
+        new BatchChannelError(PAID_EXECUTION_CODES.TIMEOUT),
       ),
   ],
   [
@@ -312,13 +357,34 @@ for (const [reason, refusal] of unread)
   });
 
 for (const [reason, refusal] of [...REFUSALS, ...unread])
-  void test(`a free seller that does not take the question leaves the refusal in place: ${reason}`, async () => {
-    const code = { message: refusal().message };
-    await assert.rejects(
-      askWithFree(refusal, REASONING_LEVELS.HIGH, { passes: true }),
-      code,
-    );
+  void test(`a free seller that does not take the question leaves the refusal in place, open to a retry: ${reason}`, async () => {
+    const direct = classifyPaidError(refusal());
+    for (const cooling of [undefined, Date.now() + COOLING_MS]) {
+      const view = await refusedView(refusal, { passes: true, cooling });
+      assert.equal(view?.code, direct?.code);
+      assert.deepEqual(view?.wallet, direct?.wallet);
+      assert.equal(view?.status, HTTP_STATUS.serviceUnavailable);
+      assert.equal(view?.neverSent, true);
+      assert.equal(view?.cooldownUntil, cooling);
+    }
   });
+
+void test('a wallet refusal can be retried only while a free seller is away', async () => {
+  const [, [, short]] = REFUSALS;
+  const cooling = Date.now() + COOLING_MS;
+  const state = {};
+  const none = await refusedView(short, { free: false, cooling }, state);
+  assert.equal(none?.status, HTTP_STATUS.paymentRequired);
+  const busy = { reject: true, busyFor: 1, cooling };
+  for (const options of [busy, { free: false }]) {
+    const away = await refusedView(short, options, state);
+    assert.equal(away?.status, HTTP_STATUS.serviceUnavailable);
+    assert.equal(away?.cooldownUntil, cooling);
+    assert.equal(away?.wallet?.deposit_address, 'buyer');
+  }
+  const limited = await refusedView(short, { reject: true, limitedFor: 1 });
+  assert.equal(limited?.status, HTTP_STATUS.serviceUnavailable);
+});
 
 void test('a question that waited for a channel opening that failed keeps that error', async () => {
   const failed = new UnsentOpeningError(SESSION_CODES.OPENING_RETURNED);
