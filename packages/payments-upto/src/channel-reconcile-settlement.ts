@@ -34,6 +34,20 @@ export function settlesTerms(
   );
 }
 
+export function receiptQuery(record: BatchRecord, transaction: string) {
+  const { terms, channelId } = record;
+  return {
+    transaction,
+    channelId,
+    mint: terms.mint,
+    maxAtomic: confirmedDeposit(record),
+    payer: terms.buyer,
+    payTo: terms.payTo,
+    treasury: terms.treasury,
+    expectedSuccess: true,
+  };
+}
+
 async function fundedAfter(
   current: Current,
   settled: string,
@@ -41,22 +55,12 @@ async function fundedAfter(
   const transactions = await current.signatures();
   const index = transactions.indexOf(settled);
   if (index === -1) return true;
-  const { terms } = current.record;
   const { receipts } = current.reader;
   for (const transaction of transactions.slice(index + 1))
     if (
       (
         await beforeAbort(current.signal, () =>
-          receipts.transfer({
-            transaction,
-            channelId: current.record.channelId,
-            mint: terms.mint,
-            maxAtomic: confirmedDeposit(current.record),
-            payer: terms.buyer,
-            payTo: terms.payTo,
-            treasury: terms.treasury,
-            expectedSuccess: true,
-          }),
+          receipts.transfer(receiptQuery(current.record, transaction)),
         )
       ).increased
     )
@@ -69,6 +73,18 @@ const histories = new WeakMap<
   { opening: string; terms: string; signal: AbortSignal }
 >();
 
+export function rememberClosed(
+  current: Pick<Current, 'record' | 'signal'>,
+  settlement: SessionSettlement,
+) {
+  histories.set(settlement, {
+    opening: openingProofKey(current.record),
+    terms: canonicalJson(current.record.terms),
+    signal: current.signal,
+  });
+  return Object.freeze(settlement);
+}
+
 export async function settlementProof(
   current: Current,
   settlement: SessionSettlement,
@@ -77,11 +93,7 @@ export async function settlementProof(
     () => true,
   );
   if (!increased && !current.signal.aborted)
-    histories.set(settlement, {
-      opening: openingProofKey(current.record),
-      terms: canonicalJson(current.record.terms),
-      signal: current.signal,
-    });
+    return rememberClosed(current, settlement);
   return Object.freeze(settlement);
 }
 
