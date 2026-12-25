@@ -3,6 +3,7 @@ import { test, type TestContext } from 'node:test';
 
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { BatchChannelError } from '@gyblos/protocol/batch-channel';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -87,6 +88,31 @@ for (const [name, close] of Object.entries(OWNER_CLOSES)) {
     assert.equal(await rig.eligible(CONTINUE), null);
   });
 }
+
+for (const code of [SESSION_CODES.CLOSED, SESSION_CODES.LIMIT])
+  void test(`an API key waits for the owner when the close that the owner asked for ends while the seller refuses a question (${code})`, async (t) => {
+    const rig = await closedChannelRig(t, 1);
+    const seller = rig.f.a.seller();
+    const close = seller.close.bind(seller);
+    const unanswered = t.mock.method(seller, 'close', async () => {
+      throw new Error('synthetic close without an answer');
+    });
+    await rig.buyer.closeChannel(rig.f.a.terms.sellerNodeId, t.signal);
+    unanswered.mock.restore();
+    t.mock.method(seller, 'reserve', async () => {
+      await close();
+      throw new BatchChannelError(code);
+    });
+    await assert.rejects(rig.ask(2), {
+      code: SESSION_CODES.REQUEST_DECLINED,
+    });
+    assert.equal(
+      (await rig.row())?.stored?.snapshot.state,
+      SESSION_STATES.CLOSED,
+    );
+    assert.equal(await rig.eligible(CONTINUE), SESSION_CODES.CLOSED);
+    assert.equal(await rig.eligible(CONTINUE, true), null);
+  });
 
 void test('a channel that its seller closed before the owner did does not make the API key wait', async (t) => {
   const rig = await closedChannelRig(t, 1);

@@ -9,6 +9,7 @@ import {
 import { active } from './batch-session-common';
 import type { BatchStore } from './batch-session-store';
 import type { BatchRecord, BatchRequestBlocks } from './batch-session-types';
+import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 export function intentFor(value: unknown): SessionBlockIntent {
   try {
@@ -89,6 +90,7 @@ export function acknowledgeBlock(
   if (intent.terminal) {
     request.bill = intent.bill;
     request.accepted = true;
+    delete record.pending[BATCH_BUYER_CHECKPOINTS.CLOSED_BY_OWNER];
   }
   record.lastActivity = now;
 }
