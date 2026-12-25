@@ -467,9 +467,9 @@ the open channel instead of closing it and opening another one
   replacement deposit would not fit in `continue_budget_usdc`, even if a smaller
   recharge would.
 - A channel takes at most 5 USDC and 16 recharges in its life, and never holds
-  more than 1 USDC unspent. None is sent before the first accepted charge, close
-  to the expiry, while the channel closes, or while a payment to that seller is
-  in doubt.
+  more than 1 USDC unspent. None is signed before the first accepted charge,
+  close to the expiry, once the channel reached its number of requests, while
+  the channel closes, or while a payment to that seller is in doubt.
 - The signed recharge is written to the journal before it is sent. The channel
   spends only its earlier balance until the buyer's own finalized read of the
   public RPC shows the new total and the seller acknowledged it. Until then the
@@ -1445,7 +1445,7 @@ fee payer pays for it. The reasons are in
 | Buyer closes one channel (`gyblos buyer channels close`)       | The seller settles that channel only. If it does not answer, the buyer requests the close on chain for that channel, and a running buyer distributes it after the grace.        |
 | Terms expire                                                   | The online seller worker finalizes the latest accepted total. If both parties are offline, nothing is submitted until one returns.                                              |
 | A running buyer finds a channel expired                        | It checks for a seller close and credits a verified refund. After ten minutes past expiry, if still open, the buyer starts withdrawal and pays the fees.                        |
-| A question to a seller whose channel expired or is closing     | The buyer reads the settlement or asks the seller to close, waits until it is final, and answers the question on a new channel.                                                 |
+| A question to a seller whose channel ended or is closing       | The buyer reads the settlement or asks the seller to close, waits until it is final, and answers the question on a new channel.                                                 |
 | Deposit is fully approved                                      | The seller worker finalizes; the refund is zero, unless a top-up is in progress.                                                                                                |
 | One hour idle with no request ever reserved                    | The seller closes the unused channel and verifies the full refund.                                                                                                              |
 | Ten minutes idle after every request was released              | The seller closes the channel and verifies the full refund.                                                                                                                     |
