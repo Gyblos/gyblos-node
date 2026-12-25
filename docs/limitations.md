@@ -98,8 +98,7 @@ For seller fees and channel closure, see
   returned, or never funded, is freed when a new seller needs one. Each channel
   runs one request at a time.
 - Only `when_exhausted = "continue"` with `automatic` on recharges an open
-  channel, up to 5 USDC and 16 recharges in its life, and within the 128
-  questions a channel takes
+  channel, up to 5 USDC and 16 recharges in its life
   ([details](payment-sessions.md#recharging-an-open-channel)). A deposit raised
   by other means is closed, recovered and withdrawn at its real total and adds
   nothing to what the channel can spend. A buyer can replace a verified closed,

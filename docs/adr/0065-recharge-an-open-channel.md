@@ -93,4 +93,10 @@ correctly.
   spending limit, and the excess returns when the channel closes.
 - The buyer does not recharge a channel whose journal is closing or closed. The
   review of a single charge does not trust a payout of a recharged channel; it
-  waits until the journal records the close.
+  waits until the journal records the close. The buyer records that close by
+  itself, also when an API key waits for its last answer, so neither the key nor
+  the seller needs another question.
+- The limit of questions of a channel includes the ones that its journal folded
+  ([ADR 0067](0067-keep-a-journal-small.md)). A journal that is about to fold
+  does not stop a recharge, and a signed recharge stays in the journal when it
+  folds.
