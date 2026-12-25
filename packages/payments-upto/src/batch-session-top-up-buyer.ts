@@ -15,6 +15,7 @@ import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
 import { requirementsFor } from './batch-session-checks';
 import { active } from './batch-session-common';
 import { confirmedDeposit, topUpsOf } from './batch-session-deposit';
+import { requestLimitReached } from './batch-session-released-requests';
 import type { BatchStore, serial } from './batch-session-store';
 import type {
   BatchBuyerOptions,
@@ -28,7 +29,6 @@ const {
   maxDepositAtomic,
   maxChannelDepositAtomic,
   maxChannelTopUps,
-  maxRequests,
   topUpMs,
 } = BATCH_SESSION_DEFAULTS;
 
@@ -58,7 +58,7 @@ function requireRechargeable(record: BatchRecord, now: number) {
   if (
     record.cumulativeAtomic === '0' ||
     sent >= maxChannelTopUps ||
-    Object.keys(record.requests).length >= maxRequests
+    requestLimitReached(record)
   )
     return sessionFail(SESSION_CODES.LIMIT);
 }

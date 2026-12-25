@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { ClosedChannelQuoteError } from '@gyblos/node/batch-buyer';
 import { BUYER_RECHARGE_DIAGNOSTICS } from '@gyblos/node/constants';
-import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+  sessionFail,
+} from '@gyblos/protocol/payment-session';
 
 import { batchDeferred } from './support/batch-deferred';
 import {
@@ -69,6 +75,20 @@ void test('replacing the channel stops a recharge that was not signed yet', asyn
   f.clock.now += 60_000;
   await assert.rejects(f.ask(BIG));
   assert.deepEqual(f.sent, []);
+});
+
+void test('a channel that runs low and is full of requests is replaced, not recharged', async (t) => {
+  const { maxRequests } = BATCH_SESSION_DEFAULTS;
+  Object.assign(BATCH_SESSION_DEFAULTS, { maxRequests: 2 });
+  t.after(() => Object.assign(BATCH_SESSION_DEFAULTS, { maxRequests }));
+  const f = await rechargingPool(t);
+  await f.ask(10);
+  await f.ask(1798, BIG);
+  await assert.rejects(f.ask(BIG), ClosedChannelQuoteError);
+  assert.deepEqual(f.sent, []);
+  const closed = await f.stored();
+  assert.equal(closed?.snapshot.state, SESSION_STATES.CLOSED);
+  assert.equal(closed.recharged, undefined);
 });
 
 void test('the close after an interrupted answer stops a recharge that was not signed yet', async (t) => {

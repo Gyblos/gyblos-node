@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { test, type TestContext } from 'node:test';
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
   acceptedRequestCharge,
   finalizedKeyCharge,
@@ -198,6 +199,21 @@ void test('a channel never signs more than sixteen recharges', async (t) => {
   await rig.buyer.dispose();
   await writeFile(state, JSON.stringify({ ...stored, topUps }));
   await rig.restartBuyer();
+  await assert.rejects(sign(rig), { code: SESSION_CODES.LIMIT });
+});
+
+void test('a channel full of requests is not recharged, counting the released ones', async (t) => {
+  const { maxRequests } = BATCH_SESSION_DEFAULTS;
+  const { rig, channelId } = await chargedRig(t);
+  const request = {
+    requestId: '2'.padStart(32, '0'),
+    requestDigest: '2'.padStart(64, '0'),
+    maxAtomic: '100',
+  };
+  await rig.buyer.begin(request);
+  await rig.buyer.releaseDeclined?.(channelId, request, true);
+  Object.assign(BATCH_SESSION_DEFAULTS, { maxRequests: 2 });
+  t.after(() => Object.assign(BATCH_SESSION_DEFAULTS, { maxRequests }));
   await assert.rejects(sign(rig), { code: SESSION_CODES.LIMIT });
 });
 
