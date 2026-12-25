@@ -5,6 +5,7 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { ClosedChannelQuoteError } from '@gyblos/node/batch-buyer';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import {
+  PaymentSessionError,
   SESSION_CODES,
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
@@ -49,6 +50,32 @@ void test('a question on a full channel is quoted again when the connection drop
   });
   await assert.rejects(ask(REQUESTS + 1), ClosedChannelQuoteError);
   assert.equal((await row())?.stored?.snapshot.state, SESSION_STATES.CLOSED);
+  assert.equal(f.offers[0]!.generations(), REQUESTS);
+});
+
+void test('a question on a full channel waits for the chain only once when its seller cannot prove the close', async (t) => {
+  const { f, ask, row } = await spentRequests(t);
+  const { closedConfirmMs, maxOpeningConfirmMs } = BATCH_SESSION_DEFAULTS;
+  t.after(() =>
+    Object.assign(BATCH_SESSION_DEFAULTS, {
+      closedConfirmMs,
+      maxOpeningConfirmMs,
+    }),
+  );
+  Object.assign(BATCH_SESSION_DEFAULTS, {
+    closedConfirmMs: 500,
+    maxOpeningConfirmMs: 4_000,
+  });
+  const close = t.mock.method(f.a.seller(), 'close', async () => {
+    throw new PaymentSessionError(SESSION_CODES.UNVERIFIED);
+  });
+  const asked = performance.now();
+  await assert.rejects(ask(REQUESTS + 1), { code: SESSION_CODES.CLOSED });
+  assert.ok(performance.now() - asked < 4_000);
+  assert.equal((await row())?.uncertain, false);
+  close.mock.restore();
+  await f.a.seller().close();
+  await assert.rejects(ask(REQUESTS + 1), ClosedChannelQuoteError);
   assert.equal(f.offers[0]!.generations(), REQUESTS);
 });
 
