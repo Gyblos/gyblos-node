@@ -555,9 +555,12 @@
   "tests/lab/cli-e2e-clock-transition.test.ts": 1000000000,
   "tests/lab/cli-e2e-clock.test.ts": 1000000000,
   "tests/lab/cli-e2e-close-pending-signature.test.ts": 129000000000,
+  "tests/lab/cli-e2e-coding-agents-csv.test.ts": 340000000000,
   "tests/lab/cli-e2e-coding-agents-quick-steps.test.ts": 380000000000,
+  "tests/lab/cli-e2e-coding-agents-settled.test.ts": 110000000000,
   "tests/lab/cli-e2e-coding-agents-six-at-once.test.ts": 270000000000,
   "tests/lab/cli-e2e-coding-agents-steps.test.ts": 250000000000,
+  "tests/lab/cli-e2e-coding-agents-svg.test.ts": 340000000000,
   "tests/lab/cli-e2e-coding-agents-three-at-once.test.ts": 230000000000,
   "tests/lab/cli-e2e-config-validate.test.ts": 55000000000,
   "tests/lab/cli-e2e-delivered-is-charged.test.ts": 73000000000,
@@ -1048,5 +1051,6 @@
   "tests/lab/cli-e2e-slow-chain-channel-requests-cut.test.ts": 180000000000,
   "tests/lab/cli-e2e-slow-chain-key-after-close.test.ts": 240000000000,
   "tests/lab/cli-e2e-slow-chain-channel-requests-key.test.ts": 86000000000,
-  "tests/lab/cli-e2e-slow-chain-channel-requests-fewer.test.ts": 77000000000
+  "tests/lab/cli-e2e-slow-chain-channel-requests-fewer.test.ts": 77000000000,
+  "tests/lab/cli-e2e-slow-chain-channel-requests-late.test.ts": 96000000000
 }

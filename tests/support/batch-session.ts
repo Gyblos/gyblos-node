@@ -84,6 +84,7 @@ export async function sessionRig(nodes?: {
   });
   let opened = false;
   let chainSettlement: SessionSettlement | undefined;
+  let recharged = 0n;
   const observeAt = (paths: BatchSellerOptions['paths'], id: string) =>
     observedSettlement(
       paths,
@@ -135,7 +136,9 @@ export async function sessionRig(nodes?: {
             channelId: voucher.channelId,
             chargedAtomic: voucher.maxClaimableAmount,
             refundedAtomic: String(
-              BigInt(terms.depositAtomic) - BigInt(voucher.maxClaimableAmount),
+              BigInt(terms.depositAtomic) +
+                recharged -
+                BigInt(voucher.maxClaimableAmount),
             ),
             transaction: nodes?.transaction ?? 'synthetic-confirmed-close',
           };
@@ -177,6 +180,9 @@ export async function sessionRig(nodes?: {
     buyer,
     buyerOptions,
     observeAt,
+    recharge: (atomic: bigint) => {
+      recharged += atomic;
+    },
     sellerOptions,
     calls,
     request,

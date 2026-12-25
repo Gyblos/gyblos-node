@@ -83,8 +83,6 @@ function parse(value: unknown): PoolRecord {
       (entry.requestId !== null && !entry.uncertain)
     )
       return sessionFail();
-    if (BigInt(refundedAtomic) > BigInt(terms.depositAtomic))
-      return sessionFail();
     return {
       terms,
       legacy: entry.legacy,

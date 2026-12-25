@@ -122,7 +122,7 @@ export const BATCH_RENEWAL_STATE = {
   retiredWithdrawalBytes: 4096,
 } as const;
 export const BATCH_SCAN_STATE = {
-  version: 1,
+  version: 2,
   maxBytes: 4096,
 } as const;
 export const BATCH_CHANNEL_STATUS = {

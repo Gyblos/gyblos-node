@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { NATIVE_CAPABILITY } from '../native-runtime';
 import { AGENT_BENCH, agentBench, STEP_LOG, stepsLogged } from './bench';
-import type { AgentScript } from './engine';
+import type { AgentEngineOptions } from './engine';
 import { loopbackMissing } from './loopback';
 import { waitsOfGyblos } from './measure';
 import { agentMissing, CODING_AGENTS, type CodingAgent } from './tools';
@@ -11,12 +11,11 @@ import { agentMissing, CODING_AGENTS, type CodingAgent } from './tools';
 type Bench = Awaited<ReturnType<typeof agentBench>>;
 type Run = Awaited<ReturnType<Bench['run']>>;
 
-export interface AgentScenario {
+export interface AgentScenario extends AgentEngineOptions {
   readonly name: string;
-  readonly script: AgentScript;
-  readonly answerMs?: number;
   readonly tasks?: readonly string[];
   readonly timeoutMs: number;
+  readonly mayStop?: boolean;
   readonly check: (
     runs: readonly Run[],
     measured: ReturnType<Bench['measured']>,
@@ -24,7 +23,7 @@ export interface AgentScenario {
   ) => string | void | Promise<string | void>;
 }
 
-const skipped = (agent: CodingAgent) =>
+export const skipped = (agent: CodingAgent) =>
   agentMissing(agent) || loopbackMissing() || NATIVE_CAPABILITY.transportSkip;
 
 export function codingAgentScenario(scenario: AgentScenario) {
@@ -33,11 +32,7 @@ export function codingAgentScenario(scenario: AgentScenario) {
       `${agent.tool}: ${scenario.name}`,
       { skip: skipped(agent), timeout: AGENT_BENCH.caseMs },
       async (t) => {
-        const bench = await agentBench(
-          agent,
-          scenario.script,
-          scenario.answerMs,
-        );
+        const bench = await agentBench(agent, scenario);
         try {
           const began = performance.now();
           const runs = await Promise.all(
@@ -52,11 +47,19 @@ export function codingAgentScenario(scenario: AgentScenario) {
           t.diagnostic(JSON.stringify(measured));
           const shown = () =>
             `${JSON.stringify(measured, null, 1)}\n${runs.map((run) => run.output.slice(-1500)).join('\n---\n')}`;
-          assert.deepEqual(
-            runs.map((run) => [run.code, run.timedOut, run.finished]),
-            runs.map(() => [0, false, true]),
-            shown(),
-          );
+          const ends = runs.map((run) => [
+            run.code,
+            run.timedOut,
+            run.finished,
+          ]);
+          if (scenario.mayStop) t.diagnostic(`ended ${JSON.stringify(ends)}`);
+          assert.ok(!runs.some((run) => run.timedOut), shown());
+          if (!scenario.mayStop)
+            assert.deepEqual(
+              ends,
+              runs.map(() => [0, false, true]),
+              shown(),
+            );
           const note = await scenario.check(runs, measured, bench);
           if (note) t.diagnostic(note);
           assert.deepEqual(measured.refused, {}, shown());

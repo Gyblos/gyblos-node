@@ -13,7 +13,11 @@ import {
   controlHex,
   controlObject,
 } from '@gyblos/protocol/control-validation';
-import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import {
+  returnsDeposit,
+  SESSION_CODES,
+  sessionFail,
+} from '@gyblos/protocol/payment-session';
 
 import { hasQuestions } from './batch-session-questions';
 import type { BatchRecord } from './batch-session-types';
@@ -161,9 +165,8 @@ export function returnedOpening(record: BatchRecord) {
   return (
     !!record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] &&
     !!record.settlement &&
-    record.settlement.chargedAtomic === '0' &&
+    returnsDeposit(record.settlement, record.terms.depositAtomic) &&
     record.cumulativeAtomic === '0' &&
-    record.settlement.refundedAtomic === record.terms.depositAtomic &&
     !hasQuestions(record)
   );
 }

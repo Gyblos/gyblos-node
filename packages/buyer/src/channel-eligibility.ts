@@ -264,7 +264,8 @@ export async function paidChannelEligibility(
       );
     if (
       stored?.openingReturned &&
-      (matching?.refundedAtomic !== stored.terms.depositAtomic ||
+      (BigInt(matching?.refundedAtomic ?? '0') <
+        BigInt(stored.terms.depositAtomic) ||
         selection.replacementAuthorized === false ||
         !selection.renewalPolicy ||
         replacementNeedsConsent(selection.renewalPolicy) ||

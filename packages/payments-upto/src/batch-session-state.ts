@@ -44,6 +44,7 @@ export interface BatchStoredSession {
   archivedProof?: true;
   settled?: true;
   settlementRefundAtomic?: string;
+  settlementChargeAtomic?: string;
   settling?: true;
   closedByOwner?: true;
   interruptedQuestions?: string[];
@@ -165,6 +166,18 @@ function reachedLimits(record: BatchRecord) {
     ...(requestLimitReached(record) && { requestLimitReached: true as const }),
   };
 }
+
+function settledAmounts({ state, settlement }: BatchRecord) {
+  return (
+    state === SESSION_STATES.CLOSED &&
+    settlement !== null && {
+      settled: true as const,
+      settlementRefundAtomic: settlement.refundedAtomic,
+      settlementChargeAtomic: settlement.chargedAtomic,
+    }
+  );
+}
+
 export function storedBatchSession(record: BatchRecord): BatchStoredSession {
   const partial = settledQuestion(record);
   const interruptedQuestions = [
@@ -221,11 +234,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
     ...unfinishedOnChain(record, pending.length > 0),
     ...(archivedProof ? { archivedProof: true as const } : {}),
-    ...(record.state === SESSION_STATES.CLOSED &&
-      record.settlement !== null && {
-        settled: true as const,
-        settlementRefundAtomic: record.settlement.refundedAtomic,
-      }),
+    ...settledAmounts(record),
     ...(notCreated ? { notCreated: true as const } : {}),
     ...(record.released ? { released: true as const } : {}),
     ...(emptyPreparation(record) ? { empty: true as const } : {}),
@@ -250,13 +259,10 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
 }
 
 export function batchSessionSpent({
-  terms,
   snapshot,
-  settlementRefundAtomic,
+  settlementChargeAtomic,
 }: BatchStoredSession) {
-  return settlementRefundAtomic === undefined
-    ? snapshot.cumulativeAtomic
-    : String(BigInt(terms.depositAtomic) - BigInt(settlementRefundAtomic));
+  return settlementChargeAtomic ?? snapshot.cumulativeAtomic;
 }
 
 // Closed with proof, or released never funded: such a session leaves the seller's buyer index.

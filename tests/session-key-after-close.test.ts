@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
@@ -10,6 +11,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { closedChannelRig } from './support/closed-channel';
+import { latch } from './support/desktop-stream';
 
 const { ASK, CONTINUE, STOP } = CHANNEL_WHEN_EXHAUSTED;
 type Rig = Awaited<ReturnType<typeof closedChannelRig>>;
@@ -88,6 +90,37 @@ for (const [name, close] of Object.entries(OWNER_CLOSES)) {
     assert.equal(await rig.eligible(CONTINUE), null);
   });
 }
+
+for (const [name, close] of Object.entries(OWNER_CLOSES))
+  void test(`an API key waits for the owner who closes ${name} while the buyer settles a cut answer`, async (t) => {
+    const rig = await closedChannelRig(t, 1, true);
+    const seller = rig.f.a.seller();
+    const accept = t.mock.method(seller, 'acceptBlock', async () => {
+      throw new Error('synthetic seller that stops');
+    });
+    await assert.rejects(rig.ask(2));
+    accept.mock.restore();
+    const closeNow = seller.close.bind(seller);
+    const asked = latch();
+    const owned = latch();
+    t.mock.method(seller, 'close', async () => {
+      asked.resolve();
+      await owned.promise;
+      return closeNow();
+    });
+    const settling = rig.buyer.unresolved(rig.f.a.terms.sellerNodeId);
+    await asked.promise;
+    const closing = close(rig, t);
+    await delay(200);
+    owned.resolve();
+    await Promise.all([closing, settling]);
+    assert.equal(
+      (await rig.row())?.stored?.snapshot.state,
+      SESSION_STATES.CLOSED,
+    );
+    assert.equal(await rig.eligible(CONTINUE), SESSION_CODES.CLOSED);
+    assert.equal(await rig.eligible(CONTINUE, true), null);
+  });
 
 for (const code of [SESSION_CODES.CLOSED, SESSION_CODES.LIMIT])
   void test(`an API key waits for the owner when the close that the owner asked for ends while the seller refuses a question (${code})`, async (t) => {

@@ -298,10 +298,12 @@ memory ends by time.
 A tool call that the engine cuts at the answer limit, or whose arguments pass 64
 KiB, reaches the client as an answer cut by length. The buyer pays the input and
 the text it received, never the arguments it did not. On a declared offer that
-text costs at most one token for every 4 bytes, the estimate the buyer checks a
-declared bill with. An answer still being written when the time of its request
-ends is delivered as cut by length too, and pays what arrived. If nothing
-arrived, nothing is charged.
+text costs its share of the provider's count. That share is an estimate: the
+text and the call that did not arrive are weighed by kind of text, with the
+count the buyer uses to check a declared bill, and the text never costs more
+than the likely count for a text of its kind. An answer still being written when
+the time of its request ends is delivered as cut by length too, and pays what
+arrived. If nothing arrived, nothing is charged.
 
 `request.max_tokens = 4096`, the value earlier releases wrote in the buyer
 settings, counts as the default: on the paid path the endpoint then takes
@@ -378,15 +380,16 @@ The question does not have to come after the close is final. When the channel of
 the chosen seller has expired, is closing or already holds the 128 requests that
 a channel takes, and it holds no open request, no uncertain payment and no
 pending opening, the buyer finishes that close first. It reads the settlement;
-if there is none, it asks the seller to close, and it waits up to
-`closedConfirmMs` for the settlement to be final. It then asks the seller for a
-new quote and opens the new channel, so the first question after an expiry is
-answered. The new channel never opens before that final settlement: a seller
-accepts one channel per buyer, and the journal archives a channel only with its
-settlement. If the close cannot be proved, the question is refused with
-`PAYMENT_SESSION_CLOSED` and `gyblos_never_sent: true`, and an unpinned request
-can move to another seller. A channel that was closed below the total the buyer
-signed is not replaced this way.
+if there is none, it asks the seller to close and waits up to 20 seconds
+(`operationMs`) for its answer. With or without that answer, it then looks for
+the final settlement on chain for up to `closedConfirmMs`. After that it asks
+the seller for a new quote and opens the new channel, so the first question
+after an expiry is answered. The new channel never opens before that final
+settlement: a seller accepts one channel per buyer, and the journal archives a
+channel only with its settlement. If the close cannot be proved, the question is
+refused with `PAYMENT_SESSION_CLOSED` and `gyblos_never_sent: true`, and an
+unpinned request can move to another seller. A channel that was closed below the
+total the buyer signed is not replaced this way.
 
 A seller can end the channel before the buyer does, because it counts fewer
 requests per channel or is already closing it. When it refuses a question with
