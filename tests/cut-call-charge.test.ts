@@ -23,7 +23,7 @@ const QUESTION = {
 const TEXT_TOKENS = 195;
 const TEXT_MOST = textTokenBounds(TEXT).credible;
 const CALLS = [
-  { arguments: TEXT.slice(0, 150), tokens: 33, within: 0.15 },
+  { arguments: TEXT.slice(0, 150), tokens: 33, within: 0.3 },
   { arguments: TEXT, tokens: TEXT_TOKENS, within: 0.4 },
 ];
 const LETTERS_PER_TOKEN = {
@@ -98,3 +98,71 @@ void test('a few words before a cut call are not charged as part of the call', (
   assert.equal(cut({ text: 'Done.' }, 0.01).usage.outputTokens, 3);
   assert.equal(cut({ text: '' }, 1).usage.outputTokens, 1);
 });
+
+void test('the same text costs the same as reasoning, as text and split between both', () => {
+  const cost = (parts: { text?: string; reasoning?: string }) =>
+    cut({ text: '', ...parts }, 0.01).usage.outputTokens;
+  const whole = cost({ text: TEXT });
+  assert.ok(whole > 100);
+  assert.equal(cost({ reasoning: TEXT }), whole);
+  assert.equal(
+    cost({ reasoning: TEXT.slice(0, 300), text: TEXT.slice(300) }),
+    whole,
+  );
+});
+
+void test('the name of a cut call is not charged as text', () => {
+  const { usage } = endedToolAnswer({
+    finish: ENGINE_DONE_REASONS.LENGTH,
+    text: 'Done now.',
+    calls: [{ id: 'c1', name: 'write_the_whole_file_again', arguments: '' }],
+    tools: [{ name: 'write_the_whole_file_again', parameters: '{}' }],
+    usage: { inputTokens: 40, outputTokens: 9 },
+    maxTokens: 9,
+  });
+  assert.ok(usage.outputTokens <= 4, String(usage.outputTokens));
+});
+
+for (const [name, repeated] of Object.entries({
+  spaces: ' ',
+  letters: 'x',
+  digits: '0',
+  'a pair of characters': '0,',
+}))
+  void test(`a cut call with millions of repeated ${name} still charges the text`, () => {
+    const { usage, finishReason } = endedToolAnswer({
+      finish: ENGINE_DONE_REASONS.LENGTH,
+      text: TEXT,
+      calls: [
+        { id: 'c1', name: 'write', arguments: repeated.repeat(4_194_304) },
+      ],
+      tools: [{ name: 'write', parameters: '{"type":"object"}' }],
+      usage: { inputTokens: 40, outputTokens: MAX_TOKENS },
+      maxTokens: MAX_TOKENS,
+    });
+    assert.equal(finishReason, ENGINE_DONE_REASONS.LENGTH);
+    assert.ok(usage.outputTokens >= 1 && usage.outputTokens <= TEXT_MOST);
+  });
+
+const NUMBERS = answers.find(({ kind }) => kind === 'csv nums')!;
+const PLAIN = ['prose en', 'docs es', 'ts code', 'chinese'];
+for (const { kind, text, tokens } of answers.filter((answer) =>
+  PLAIN.includes(answer.kind),
+))
+  void test(`${kind} before a cut file of numbers does not pay for the numbers`, () => {
+    for (const [tokenizer, count] of Object.entries(tokens)) {
+      const numbers = NUMBERS.tokens[tokenizer as keyof typeof tokens];
+      const { usage } = endedToolAnswer({
+        finish: ENGINE_DONE_REASONS.LENGTH,
+        text,
+        calls: [{ id: 'c1', name: 'write', arguments: NUMBERS.text.repeat(4) }],
+        tools: [{ name: 'write', parameters: '{"type":"object"}' }],
+        usage: { inputTokens: 40, outputTokens: count + numbers * 4 },
+        maxTokens: MAX_TOKENS,
+      });
+      assert.ok(
+        usage.outputTokens <= count * 1.5,
+        `${tokenizer}: ${usage.outputTokens} for ${count}`,
+      );
+    }
+  });

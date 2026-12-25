@@ -15,7 +15,7 @@ and some scripts hold one.
 ## Decision
 
 `textTokenBounds` in `packages/core/src/text-tokens.ts` counts by kind of text
-and returns two numbers. It is pure and needs no tokenizer.
+and returns three numbers. It is pure and needs no tokenizer.
 
 - `credible`: at least what each measured tokenizer counts in ordinary content.
   Use it to judge a declared count, with a small fixed allowance: a tokenizer
@@ -23,6 +23,11 @@ and returns two numbers. It is pure and needs no tokenizer.
 - `ceiling`: also covers text that tokenizers split into more parts than usual,
   such as words joined without spaces. Use it to set money aside or to accept a
   question before running it.
+- `likely`: close to what the measured tokenizers count, and never above
+  `credible`. Use it to limit what one part of an answer costs when the count
+  covers more than that part. `credible` leaves most room in prose and code and
+  almost none in numbers, so `likely` takes off 0.4 of the distance between
+  `credible` and one token per byte, down to one token for every four bytes.
 
 Letters count by the word pieces that six public tokenizers share
 (`word-pieces.ts`): Qwen, DeepSeek, Mistral, gpt-oss, Llama and GLM. Digits and
@@ -50,6 +55,10 @@ longer, because one of those tokenizers composes the text first.
   tokens for each piece of the word.
 - `ceiling` is 2 to 3 times the highest count in most code and prose. The search
   for text above it ended 3 percent over, with repeated capitalized words.
+- `likely` can fall below the real count: by up to a quarter in Hindi with one
+  tokenizer, and by about a fifth in lowercase hashtags.
+- Text is counted in pieces of 65,536 characters, so a very long repetition
+  cannot exhaust the matcher.
 - A tokenizer released later may split text into more parts. Measure it before
   relying on these rates for its model.
 - Both sides of a payment may depend on these values.

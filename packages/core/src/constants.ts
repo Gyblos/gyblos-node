@@ -39,6 +39,8 @@ export const TEXT_TOKENS = {
   otherTokens: 1.2,
   otherDigitTokens: 2,
   composedLetters: 1024,
+  countedLetters: 65_536,
+  looseShare: 0.4,
   linesTokens: 1,
   newlinesPerToken: 4,
   blanksPerToken: 16,
