@@ -272,7 +272,6 @@ function resendable(error: FreeClientError) {
 }
 
 // Caller owns the request admission, deadline and exclusion set; this never selects another seller.
-
 export async function executeSelectedBuyerFree(
   input: FreeExecutionBuildInput,
   dependencies: FreeBuyerDependencies,
@@ -320,6 +319,7 @@ async function attemptSelectedFree(
   beforeExecute: ((path: DispatchPath) => void) | undefined,
   resend: boolean,
 ): Promise<FreeExecutionResult | Resent | Unfit | turns.NotTaken | undefined> {
+  if (turns.withReasoning(winner.quote)) throw noSeller();
   const maxTokens = fittedAnswer(input, winner.quote.offer);
   if (maxTokens === undefined) return new Unfit();
   const request = buildFreeExecutionRequest(

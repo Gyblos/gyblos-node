@@ -7,6 +7,7 @@ import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { refusals } from '@gyblos/buyer/session-retirement';
 import { noCandidateLeft } from '@gyblos/buyer/session-routing';
 import { desktopBuyerFailure } from '@gyblos/desktop/buyer-error';
+import { UnopenedQuoteError } from '@gyblos/node/batch-buyer';
 import { createBuyerRouter } from '@gyblos/node/buyer-routing';
 import { UnsentPausedSellerError } from '@gyblos/node/buyer-session';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
@@ -27,7 +28,10 @@ import { batchQuote } from './support/batch-quote';
 import { policy } from './support/desktop-stream';
 import { none, POOL, prices } from './support/session-retirement';
 
-async function askSellers(sellers: string[], failure: UnsentPausedSellerError) {
+async function askSellers(
+  sellers: string[],
+  failure: UnsentPausedSellerError | UnopenedQuoteError,
+) {
   const { quote } = await batchQuote();
   const router = createBuyerRouter({
     policy: POOL.routing,
@@ -64,6 +68,15 @@ async function askSellers(sellers: string[], failure: UnsentPausedSellerError) {
     await router.close();
   }
 }
+
+void test('a seller whose quotes keep expiring before a channel opens is passed over, and is named when it is the only one', async () => {
+  const failure = new UnopenedQuoteError('seller-a');
+  assert.equal(await askSellers(['seller-a', 'seller-b'], failure), 'seller-b');
+  await assert.rejects(
+    askSellers(['seller-a'], failure),
+    (error) => error === failure,
+  );
+});
 
 for (const [kind, content] of [
   ['short', 'question'],

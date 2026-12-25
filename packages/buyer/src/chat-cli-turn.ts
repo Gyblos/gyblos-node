@@ -7,6 +7,7 @@ import {
   sessionApproval,
   type SessionApproval,
 } from '@gyblos/node/session-accounting';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import type { ChatMessage } from '@gyblos/protocol/chat';
 import {
   ENGINE_DONE_REASONS,
@@ -14,12 +15,15 @@ import {
   FREE_STREAM,
   OFFER_PRICING_KINDS,
   PAYMENT_ERROR_CODES,
+  REASONING_LEVELS,
+  type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
-import { createChatText } from './chat-cli-text';
+import { frameDigest, record } from './chat-cli-frame';
+import { createChatOutput } from './chat-cli-text';
 import {
   walletShortfallFields,
   type ShortfallFields,
@@ -39,6 +43,7 @@ import {
 import { skipWaiting } from './waiting-signal';
 
 export interface ChatTurnOptions {
+  reasoning?: ReasoningLevel;
   model: string;
   maxTokens: number;
   prompt: string;
@@ -52,6 +57,7 @@ interface ChatAccounting extends ShortfallFields {
   requestDigest?: string;
   code?: string;
   usage?: { input: number; output: number };
+  reasoningLevel?: ReasoningLevel;
   payment?: {
     session?: SessionApproval;
     verdict: string;
@@ -65,7 +71,11 @@ type ChatTerminal = ChatAccounting & {
 };
 export type ChatTurnResult = ChatAccounting &
   (
-    | { status: typeof CHAT_TURN_STATUSES.COMPLETE; text: string }
+    | {
+        status: typeof CHAT_TURN_STATUSES.COMPLETE;
+        text: string;
+        reasoning?: string;
+      }
     | {
         status:
           | typeof CHAT_TURN_STATUSES.UNCERTAIN
@@ -80,10 +90,6 @@ const BOUNDS = {
     FREE_STREAM.maxEvents * SSE_FRAMING.envelopeBytes,
   timeoutMs: CHAT_TURN_TIMEOUT_MS,
 } as const;
-const record = (value: unknown): Record<string, unknown> | undefined =>
-  value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : undefined;
 const count = (value: unknown): value is number =>
   Number.isSafeInteger(value) && typeof value === 'number' && value >= 0;
 const amount = (value: unknown): value is string | null =>
@@ -166,6 +172,10 @@ function completeResult(
     status: CHAT_TURN_STATUSES.COMPLETE,
     usage: { input: usage.prompt_tokens, output: usage.completion_tokens },
   };
+  const level = Object.values(REASONING_LEVELS).find(
+    (item) => item === body[BUYER_API.REASONING_LEVEL_FIELD],
+  );
+  if (level) terminal.reasoningLevel = level;
   const payment = record(body[PAID_BUYER.paymentField]);
   if (options.automatic) {
     const route = body[BUYER_EXECUTION_FIELD];
@@ -241,6 +251,7 @@ export async function chatTurn(
         },
         body: JSON.stringify({
           model: options.model,
+          reasoning_effort: options.reasoning,
           messages,
           max_tokens: options.maxTokens,
           stream: true,
@@ -263,46 +274,6 @@ export async function chatTurn(
   }
 }
 
-function streamDigest(
-  value: unknown,
-  previous: string | undefined,
-): string | undefined {
-  if (value === undefined) return previous;
-  if (
-    typeof value !== 'string' ||
-    !/^[0-9a-f]{64}$/.test(value) ||
-    (previous !== undefined && previous !== value)
-  )
-    throw new Error('digest');
-  return value;
-}
-function frameDigest(
-  body: Record<string, unknown> | undefined,
-  previous: string | undefined,
-  paid: boolean | undefined,
-  terminal: ChatTerminal | undefined,
-) {
-  const candidate = paid ? body?.[PAID_BUYER.requestDigestField] : undefined;
-  if (candidate === undefined) return previous;
-  if (
-    terminal ||
-    !body ||
-    !Array.isArray(body.choices) ||
-    body.choices.length !== 1
-  )
-    throw new Error('digest');
-  const choice = record(body.choices[0]);
-  const delta = record(choice?.delta);
-  if (
-    !choice ||
-    !delta ||
-    choice.finish_reason !== null ||
-    typeof delta.content !== 'string' ||
-    delta.content.length === 0
-  )
-    throw new Error('digest');
-  return streamDigest(candidate, previous);
-}
 const uncertain = (requestDigest?: string): ChatTurnResult =>
   requestDigest
     ? { status: CHAT_TURN_STATUSES.UNCERTAIN, requestDigest }
@@ -319,7 +290,7 @@ async function readStream(
   let bytes = 0;
   let done = false;
   let terminal: ChatTerminal | undefined;
-  const output = createChatText(options.write);
+  const output = createChatOutput(options.write, progress);
   let requestDigest: string | undefined;
   try {
     while (true) {
@@ -344,7 +315,7 @@ async function readStream(
               body,
               requestDigest,
               options.paid || options.automatic,
-              terminal,
+              terminal !== undefined,
             );
           } catch {
             requestDigest = undefined;
@@ -367,9 +338,7 @@ async function readStream(
           const choice = record(body.choices[0]);
           const delta = record(choice?.delta);
           if (!choice || !delta) throw new Error('choice');
-          output.append(delta.content);
-          if (typeof delta.content === 'string' && delta.content.length)
-            progress();
+          output.append(delta);
           if (choice.finish_reason !== null) {
             terminal = completeResult(choice, body, options);
           }
@@ -390,10 +359,14 @@ async function readStream(
 function verifiedStreamResult(
   terminal: ChatTerminal,
   requestDigest: string | undefined,
-  text: string,
+  answer: { text: string; reasoning?: string },
 ): ChatTurnResult {
   if (terminal.status === CHAT_TURN_STATUSES.COMPLETE)
-    return { ...terminal, status: CHAT_TURN_STATUSES.COMPLETE, text };
+    return {
+      ...terminal,
+      status: CHAT_TURN_STATUSES.COMPLETE,
+      ...answer,
+    };
   return requestDigest
     ? { ...terminal, status: CHAT_TURN_STATUSES.UNCERTAIN, requestDigest }
     : { ...terminal, status: CHAT_TURN_STATUSES.UNCERTAIN };

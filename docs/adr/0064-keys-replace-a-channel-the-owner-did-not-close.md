@@ -48,5 +48,8 @@ tool to open it again at once.
   does not change and an earlier release can still read it.
 - A channel that the owner closed with an earlier release has no mark. A key can
   open a new one with that seller.
+- The mark counts only while the pool catalog has a row for that seller. The
+  catalog holds 16 rows, and a full one frees a closed row for another seller. A
+  key can then open a new channel with the seller whose row was freed.
 - After a buyer dies in the middle of a paid question, the key still waits until
   the chain proves what that question cost.

@@ -3,6 +3,7 @@ import {
   parseBuyerRoutingPolicy,
 } from '@gyblos/core/buyer-routing';
 import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
+import { levelRank } from '@gyblos/core/seller-selection';
 import {
   buyerQuoteKind,
   limitPrices,
@@ -28,6 +29,8 @@ export interface StopSets {
 
 const isFree = (winner: BuyerQuoteWinner) =>
   buyerQuoteKind(winner.quote) === OFFER_PRICING_KINDS.FREE;
+
+const level = ({ quote }: BuyerQuoteWinner) => levelRank(quote.offer.reasoning);
 
 export function refuseStopped(state: StopSets, winner: BuyerQuoteWinner) {
   if (
@@ -76,10 +79,12 @@ export function stopGuard<T>(
         moves &&
         route.pinnedNodeId !== winner.nodeId &&
         overbilledLately(state.overbilled, winner.nodeId);
-      if (!undelivered && !overbilled && !doubtful)
-        return doubted
-          ? { ...winner, fallbackPrices: limitPrices(doubted) }
-          : winner;
+      if (!undelivered && !overbilled && !doubtful) {
+        if (!doubted) return winner;
+        return level(winner) < level(doubted)
+          ? doubted
+          : { ...winner, fallbackPrices: limitPrices(doubted) };
+      }
       if (doubtful) doubted ??= winner;
       const unavailable = () => {
         if (doubted) return doubted;

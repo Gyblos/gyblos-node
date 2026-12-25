@@ -26,7 +26,7 @@ import {
   type BuyerSelectionConfig,
   type StaticControlSeller,
 } from './selection-config';
-import { closedInTime, settledValues } from './selection-settled';
+import { settledValues, unsettled } from './selection-settled';
 import { forgetStale, retryBusySnapshot } from './selection-snapshot-retry';
 import type { LocalSellerStats } from './selection-stats';
 import {
@@ -109,12 +109,14 @@ export function recordQuote(
 
 // Skip only unpinned cooldowns that outlast the snapshot; recheck expiry afterward.
 function coolingPastSnapshot(
+  { pinnedNodeId }: BuyerSelectionConfig,
   seller: StaticControlSeller,
   dependencies: VerifiedSelectionDependencies,
   now: number,
 ) {
   const until = dependencies.stats.get(seller.nodeId)?.cooldownUntil;
   return (
+    seller.nodeId !== pinnedNodeId &&
     until != null &&
     until > now + (dependencies.snapshotMs ?? BUYER_SELECTION.snapshotMs)
   );
@@ -299,15 +301,14 @@ async function snapshotBatch(
   return settledValues(
     await Promise.allSettled(
       config.sellers.map(async (seller) => {
-        const pinned = seller.nodeId === config.pinnedNodeId;
-        if (!pinned && coolingPastSnapshot(seller, dependencies, now())) {
+        if (coolingPastSnapshot(config, seller, dependencies, now())) {
           skipped.add(seller);
           return undefined;
         }
         const failed = failureReporter(dependencies, seller, signal);
         const deadline = askWithin(config, dependencies, seller, batchDeadline);
         try {
-          if (pinned && !(await closedInTime(dependencies, seller, deadline)))
+          if (await unsettled(config, dependencies, seller, deadline, failed))
             return undefined;
           const remembered = await beforeSnapshot(
             seller,

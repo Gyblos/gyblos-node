@@ -25,7 +25,7 @@ import {
 } from './batch-session-questions';
 import { readBatchRecord } from './batch-session-state';
 import type { BatchPaths, BatchRecord } from './batch-session-types';
-import { historicalSettlementReader } from './channel-reconcile-evidence-observer';
+import { historicalSettlementReader } from './channel-reconcile-settlement-readers';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 let historicalSettlement:
@@ -213,6 +213,35 @@ function earlierKeyCharge(
     return undefined;
   return clamped(settled - base, charged);
 }
+async function keyRecord(
+  paths: BatchPaths,
+  ref: KeyReservation,
+  scope: BuyerKeyScope,
+  buyerNodeId: string,
+) {
+  const record = await readBatchRecord(paths);
+  return record?.channelId &&
+    record.terms.buyer === scope.payer &&
+    record.terms.network === scope.network &&
+    record.terms.mint === scope.mint &&
+    record.terms.buyerNodeId === buyerNodeId &&
+    record.terms.sellerNodeId === ref.sellerNodeId
+    ? record
+    : undefined;
+}
+export async function acceptedKeyCharge(
+  paths: BatchPaths,
+  ref: KeyReservation,
+  scope: BuyerKeyScope,
+  buyerNodeId: string,
+) {
+  const record = await keyRecord(paths, ref, scope, buyerNodeId);
+  if (!record || record.settlement) return undefined;
+  const target = attributable(record, ref);
+  return target && chargedTotals(record, target.found).accepted
+    ? { approvedAtomic: String(target.charged) }
+    : undefined;
+}
 export async function finalizedKeyCharge(
   paths: BatchPaths,
   ref: KeyReservation,
@@ -224,14 +253,9 @@ export async function finalizedKeyCharge(
   ) => Promise<SessionSettlement | undefined>,
 ) {
   const read = async () => {
-    const record = await readBatchRecord(paths);
+    const record = await keyRecord(paths, ref, scope, buyerNodeId);
     if (
-      !record?.channelId ||
-      record.terms.buyer !== scope.payer ||
-      record.terms.network !== scope.network ||
-      record.terms.mint !== scope.mint ||
-      record.terms.buyerNodeId !== buyerNodeId ||
-      record.terms.sellerNodeId !== ref.sellerNodeId ||
+      !record ||
       record.history?.some((entry) => recordedQuestion(entry, ref.requestId)) ||
       attributable(record, ref) === undefined
     )
@@ -257,14 +281,9 @@ export async function declinedKeyCharge(
   scope: BuyerKeyScope,
   buyerNodeId: string,
 ) {
-  const record = await readBatchRecord(paths);
+  const record = await keyRecord(paths, ref, scope, buyerNodeId);
   if (
-    !record?.channelId ||
-    record.terms.buyer !== scope.payer ||
-    record.terms.network !== scope.network ||
-    record.terms.mint !== scope.mint ||
-    record.terms.buyerNodeId !== buyerNodeId ||
-    record.terms.sellerNodeId !== ref.sellerNodeId ||
+    !record ||
     record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] !== ref.requestId
   )
     return undefined;

@@ -12,6 +12,10 @@ import {
   type KnownSeller,
   type SellerRequest,
 } from '@gyblos/core/seller-selection';
+import {
+  REASONING_LEVELS,
+  type ReasoningLevel,
+} from '@gyblos/protocol/constants';
 
 import { FREE_BUYER } from './constants';
 import { connectFreeControl } from './control';
@@ -34,6 +38,7 @@ import { referencePrices } from './session-routing';
 export interface RouteLimits {
   contextTokens: number;
   paidOnly: boolean;
+  reasoning?: ReasoningLevel[];
 }
 // What reports a route's context; undefined when no seller's is known.
 export type RouteContext<Route extends RoutedModel = RoutedModel> = (
@@ -41,9 +46,7 @@ export type RouteContext<Route extends RoutedModel = RoutedModel> = (
   signal: AbortSignal,
 ) => Promise<RouteLimits | undefined>;
 
-// The sellers a request may reach, as selection reaches them: configured sellers at the buyer's own
-// prices, and, with open discovery, sellers found in the index at the authorized ceilings.
-export function routeLimits(input: {
+type ReachableOffers = {
   request: SellerRequest;
   sellers: readonly KnownSeller[];
   configured: ReadonlySet<string>;
@@ -52,7 +55,29 @@ export function routeLimits(input: {
   pinned?: string;
   fallback?: BuyerRoutingPolicy;
   now: number;
-}): RouteLimits | undefined {
+};
+// The sellers a request may reach, as selection reaches them: configured sellers at the buyer's own
+// prices, and, with open discovery, sellers found in the index at the authorized ceilings.
+export function routeLimits(input: ReachableOffers): RouteLimits | undefined {
+  const reasoning: ReasoningLevel[] = [];
+  const contexts: number[] = [];
+  let paidOnly = true;
+  for (const level of Object.values(REASONING_LEVELS)) {
+    const limits = levelLimits({
+      ...input,
+      request: { ...input.request, reasoning: level, lowestReasoning: null },
+    });
+    if (!limits) continue;
+    reasoning.push(level);
+    contexts.push(limits.contextTokens);
+    paidOnly &&= limits.paidOnly;
+  }
+  const contextTokens = announcedContext(contexts);
+  return contextTokens === undefined
+    ? undefined
+    : { contextTokens, paidOnly, reasoning };
+}
+function levelLimits(input: ReachableOffers): RouteLimits | undefined {
   const isConfigured = (seller: KnownSeller) =>
     input.configured.has(seller.catalog.nodeId);
   const reached = (sellers: readonly KnownSeller[]) => [
@@ -124,7 +149,11 @@ export async function routeContext(
   const { verifyIdentity, verifyIdentities } = buyerIdentityVerification(
     prepared.identity,
   );
-  const request = routedRequest(prepared.config.request, model);
+  const request = {
+    ...routedRequest(prepared.config.request, model),
+    reasoning: REASONING_LEVELS.HIGH,
+    lowestReasoning: REASONING_LEVELS.OFF,
+  };
   const open = prepared.config.discovery?.open === true;
   const config = await withDiscovered(
     prepared,

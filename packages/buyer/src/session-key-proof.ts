@@ -6,6 +6,7 @@ import {
 import type { ConfirmKeyCharge } from '@gyblos/node/buyer-api-keys';
 import { reviewPayment } from '@gyblos/node/buyer-payment-review';
 import {
+  acceptedKeyCharge,
   declinedKeyCharge,
   finalizedKeyCharge,
   historicalSettlementReader,
@@ -47,8 +48,17 @@ function keyProof(
       ? batchPoolChannelPaths(pool, ref.sellerNodeId)
       : pool.legacy;
     const buyerNodeId = context.endpoint.id().toString();
+    const accepted = async () => {
+      const paid = await acceptedKeyCharge(paths, ref, scope, buyerNodeId);
+      if (paid) followUp?.followProven(ref.sellerNodeId, ref.requestId);
+      return paid;
+    };
     return reviewPayment(async (signal) => {
+      const paid = await accepted();
+      if (paid) return paid;
       await release?.(signal, ref.sellerNodeId).catch(() => undefined);
+      const recovered = await accepted();
+      if (recovered) return recovered;
       const declined = await declinedKeyCharge(paths, ref, scope, buyerNodeId);
       if (declined !== undefined) return declined;
       const unrecorded = earlierRun

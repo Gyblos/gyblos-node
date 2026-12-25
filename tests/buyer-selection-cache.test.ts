@@ -9,7 +9,10 @@ import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import { createBuyerControlClient, SellerRefusal } from '@gyblos/buyer/control';
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
 import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
-import { CONTROL_CODES } from '@gyblos/protocol/constants';
+import {
+  CONTROL_CODES,
+  CONTROL_METERING_MODES,
+} from '@gyblos/protocol/constants';
 import type { PublicCatalogV2 } from '@gyblos/protocol/control-types';
 import { controlFail } from '@gyblos/protocol/control-validation';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
@@ -270,7 +273,11 @@ void test('a request for a newly listed model refreshes a remembered catalog tha
   source.context.catalog = await signPublicV2(catalog, source.nodeSigner);
   source.context.models = [
     ...source.context.models,
-    { ...source.context.models[0]!, selection },
+    {
+      ...source.context.models[0]!,
+      selection,
+      meteringMode: CONTROL_METERING_MODES.DECLARED,
+    },
   ];
   const request = {
     ...host.run.config,

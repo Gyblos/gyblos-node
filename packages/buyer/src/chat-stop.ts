@@ -76,8 +76,9 @@ export function stoppingStream(
     const result = await execute(
       input,
       signal,
-      async (fragment, requestDigest) => {
+      async (fragment, requestDigest, thinking) => {
         digest = requestDigest ?? digest;
+        if (thinking) return onDelta(fragment, digest, true);
         if (found) return;
         seen += fragment;
         found = firstStop(seen, stops, Math.max(0, shown - hold));
