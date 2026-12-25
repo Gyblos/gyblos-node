@@ -85,7 +85,7 @@ export function undeliveredPort(
     'onUndelivered'
   >
 > {
-  return { onUndelivered: (nodeId: string) => markUndelivered(state, nodeId) };
+  return { onUndelivered: (nodeId) => markUndelivered(state, nodeId) };
 }
 function recordUndelivered(
   state: RetirementState,

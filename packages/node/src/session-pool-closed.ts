@@ -10,11 +10,14 @@ import {
 } from '@gyblos/runtime/diagnostics';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
-import { openingSink } from './batch-buyer-execution';
-import { UnsentChannelRequestError } from './buyer-channel-prepare';
+import {
+  UnsentChannelRequestError,
+  UnsentSellerChoiceError,
+} from './buyer-channel-prepare';
 import {
   ClosedChannelQuoteError,
   openingProgress,
+  openingSink,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
 import { endedChannel } from './buyer-pool-return';
@@ -123,17 +126,38 @@ export function closedBeforeQuestion(nodeId: string) {
   };
 }
 
+async function foundClosed<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  nodeId: string,
+  error: unknown,
+  signal: AbortSignal,
+) {
+  if (error instanceof UnsentSessionPreflightError)
+    return error.code === SESSION_CODES.CLOSED;
+  if (
+    !(error instanceof UnsentSellerChoiceError) ||
+    error.code !== SESSION_CODES.CLOSED
+  )
+    return false;
+  const stored = (await sellerEntry(state, nodeId, signal))?.stored;
+  return (
+    !!stored?.snapshot.channelId &&
+    !stored.retiredSellerNodeIds?.includes(nodeId) &&
+    !state.options.retired?.(stored.snapshot.channelId)
+  );
+}
+
 export async function closedChannelError<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   quote: SignedOfferV2,
   signal: AbortSignal,
   error: unknown,
 ) {
+  const { nodeId } = quote.offer;
   if (
-    !(error instanceof UnsentSessionPreflightError) ||
-    error.code !== SESSION_CODES.CLOSED ||
+    !(await foundClosed(state, nodeId, error, signal).catch(() => false)) ||
     !(await provenClose(state, quote, signal))
   )
     return error;
-  return new ClosedChannelQuoteError(quote.offer.nodeId);
+  return new ClosedChannelQuoteError(nodeId);
 }

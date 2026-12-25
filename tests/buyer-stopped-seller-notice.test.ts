@@ -44,6 +44,7 @@ async function ask(
   state: retiring.RetirementState,
   {
     listed = ['A'],
+    closing = [],
     open = ['A', 'B', 'C'],
     doubtful = [],
     pinnedNodeId,
@@ -54,6 +55,7 @@ async function ask(
     expiresAt = Number.MAX_SAFE_INTEGER,
   }: {
     listed?: Seller[];
+    closing?: Seller[];
     open?: Seller[];
     doubtful?: Seller[];
     pinnedNodeId?: Seller;
@@ -69,6 +71,7 @@ async function ask(
     allowPinnedFallback: pinnedNodeId === undefined,
   });
   const paid: string[] = [];
+  const waits: boolean[] = [];
   const long = retiring.refusals(
     state,
     {
@@ -91,9 +94,12 @@ async function ask(
   const ports: BuyerRoutePorts<string> = {
     free: async () => assert.fail('free route'),
     async select(excluded, _signal, route) {
+      const waited = route.awaitClosed === true;
+      waits.push(waited);
       const nodeId = listed.find(
         (seller) =>
           !excluded.has(seller) &&
+          (waited || !closing.includes(seller)) &&
           (route.pinnedNodeId ?? seller) === seller &&
           BigInt(LISTED[seller]) <=
             BigInt(route.priceCeilings.inputAtomicPerMtok),
@@ -144,7 +150,7 @@ async function ask(
           return { view, message: chatErrorMessage(view) };
         },
       );
-    return { ...answer, paid };
+    return { ...answer, paid, waits };
   } finally {
     await router.close();
   }
@@ -204,6 +210,21 @@ void test('a seller fixed by the person says that it is paused too', async (t) =
 void test('another seller that can answer takes the question, and nobody hears about the pause', async () => {
   const { result } = await ask(marked(['A']), { listed: ['A', 'B'] });
   assert.equal(result, 'B');
+});
+
+void test('another seller whose last connection is still closing is waited for only when nobody else can answer', async () => {
+  const late = await ask(marked(['A']), {
+    listed: ['A', 'B'],
+    closing: ['B'],
+  });
+  assert.deepEqual([late.result, late.waits], ['B', [false, false, true]]);
+  const ready = await ask(marked(['A']), { listed: ['A', 'B'] });
+  assert.deepEqual([ready.result, ready.waits], ['B', [false, false]]);
+  const alone = await ask(marked(['A']));
+  assert.equal(alone.view?.code, PAID_BUYER_CODES.SELLER_STOPPED);
+  assert.deepEqual(alone.waits, [false, false, true]);
+  const nobody = await ask({}, { listed: ['B'], closing: ['B'] });
+  assert.deepEqual([nobody.message, nobody.waits], [NO_SELLER, [false]]);
 });
 
 void test('the pause is not blamed when something else also keeps that seller away', async (t) => {

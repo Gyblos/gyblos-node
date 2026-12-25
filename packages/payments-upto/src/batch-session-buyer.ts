@@ -29,14 +29,18 @@ import {
 import { batchOpeningSigner } from './batch-opening-signer';
 import { atomic, billFor, termsFor } from './batch-session-checks';
 import {
+  acceptRequest,
   active,
   initialRecord,
   recordClosing,
   recordLandedOpening,
+  recordOwnerClose,
   reserve,
   snapshot,
 } from './batch-session-common';
 import { confirmedDeposit } from './batch-session-deposit';
+import { workCheckpoints } from './batch-session-history';
+import { releaseRequest } from './batch-session-released-requests';
 import { openBatchStore, serial, type BatchStore } from './batch-session-store';
 import { buyerTopUp } from './batch-session-top-up-buyer';
 import type { BatchBuyerOptions } from './batch-session-types';
@@ -59,8 +63,8 @@ export async function createBatchBuyer(
   );
   const exclusive = serial();
   return {
-    releaseDeclined: (channel, request) =>
-      exclusive(() => releaseDeclined(store, channel, request)),
+    releaseDeclined: (channel, request, counted) =>
+      exclusive(() => releaseDeclined(store, channel, request, counted)),
     releaseAbandoned: (confirm) =>
       exclusive(() => releaseAbandoned(store, confirm)),
     openingRecovery: openingRecovery(options, store, exclusive),
@@ -92,7 +96,7 @@ export async function createBatchBuyer(
             state.voucher?.maxClaimableAmount !== request.bill.cumulativeAtomic
           )
             sessionFail(SESSION_CODES.BINDING);
-          request.accepted = true;
+          acceptRequest(state, request);
         }),
       ),
     reconcile: (observe) =>
@@ -104,6 +108,7 @@ export async function createBatchBuyer(
         return acceptClosedSettlement(store, observed, false);
       }),
     closing: () => exclusive(() => recordClosing(store)),
+    closedByOwner: () => exclusive(() => recordOwnerClose(store)),
     recoverApproval: () => exclusive(() => recoverApproval(options, store)),
     depositAtomic: () => confirmedDeposit(store.read()),
     topUp: buyerTopUp(options, store, exclusive),
@@ -302,6 +307,7 @@ function releaseDeclined(
   store: BatchStore,
   channelId: string,
   request: Parameters<SessionBuyer['begin']>[0],
+  counted: boolean,
 ) {
   return store.update((state) => {
     const entry = state.requests[request.requestId];
@@ -317,10 +323,11 @@ function releaseDeclined(
       block?.pending ||
       block?.accepted ||
       (block && block.baseAtomic !== state.cumulativeAtomic) ||
-      Object.keys(state.pending).length
+      workCheckpoints(state).length
     )
       return sessionFail(SESSION_CODES.UNVERIFIED);
     state.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] = request.requestId;
+    if (counted) return releaseRequest(state, entry);
     delete state.requests[request.requestId];
     if (state.blocks) delete state.blocks[request.requestId];
   });
@@ -348,11 +355,12 @@ async function releaseAbandoned(
   )
     return false;
   const { requestId, requestDigest, maxAtomic } = abandoned;
-  return releaseDeclined(store, state.channelId, {
-    requestId,
-    requestDigest,
-    maxAtomic,
-  }).then(
+  return releaseDeclined(
+    store,
+    state.channelId,
+    { requestId, requestDigest, maxAtomic },
+    true,
+  ).then(
     () => true,
     () => false,
   );

@@ -23,15 +23,15 @@ import {
 } from './batch-pool-live';
 import { listedIn, poolChild, readPool, withPrior } from './batch-pool-store';
 import type { PoolRecord, PoolRow } from './batch-pool-types';
+import { priorBatchSpent, renewalLimitReached } from './batch-session-archive';
 import { sameBatchParties } from './batch-session-history';
 import { emptyPreparation } from './batch-session-opening-release';
 import {
   batchRecordSettled,
   hasRetiredGeneration,
   legacyWithdrawable,
-  priorBatchSpent,
   readBatchRecord,
-  renewalLimitReached,
+  storedBatchSession,
 } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
 
@@ -47,13 +47,19 @@ function adoptableSettlement(record: BatchRecord) {
     batchRecordSettled(record)
   );
 }
+async function unlistedJournal(paths: BatchPoolPaths, id: string) {
+  const channel = await readBatchRecord(batchPoolChannelPaths(paths, id));
+  if (channel) return { record: channel, legacy: false };
+  const record = await readBatchRecord(paths.legacy);
+  return record?.terms.sellerNodeId === id
+    ? { record, legacy: true }
+    : undefined;
+}
 export async function rowlessDepositRefused(
   paths: BatchPoolPaths,
   sellerNodeId: string,
 ) {
-  const record = await readBatchRecord(
-    batchPoolChannelPaths(paths, sellerNodeId),
-  );
+  const record = (await unlistedJournal(paths, sellerNodeId))?.record;
   if (!record) return false;
   return (
     hasRetiredGeneration(record) ||
@@ -61,7 +67,7 @@ export async function rowlessDepositRefused(
     (!emptyPreparation(record) && renewalLimitReached(record))
   );
 }
-async function freeable(context: PoolContext, row: PoolRow) {
+async function freeableRecord(context: PoolContext, row: PoolRow) {
   if (
     row.legacy ||
     !row.ready ||
@@ -69,24 +75,28 @@ async function freeable(context: PoolContext, row: PoolRow) {
     row.requestId !== null ||
     row.uncertain
   )
-    return false;
+    return undefined;
   const record = await poolChild(context.options.paths, row);
-  if (!batchRecordSettled(record)) return false;
-  return (
+  if (!batchRecordSettled(record)) return undefined;
+  const returned =
     returnedRow(row, context.live) ||
     (context.live.unfunded.has(row.terms.sellerNodeId) &&
-      unfundedReplaceable(record))
-  );
+      unfundedReplaceable(record));
+  return returned ? record : undefined;
 }
 async function freeableRow(context: PoolContext) {
-  let chosen: PoolRow | undefined;
-  for (const row of context.store.read().entries)
-    if (
-      (!chosen || row.terms.expiresAt < chosen.terms.expiresAt) &&
-      (await freeable(context, row))
-    )
-      chosen = row;
-  return chosen?.terms.sellerNodeId;
+  const rows = [...context.store.read().entries].sort(
+    (row, next) => row.terms.expiresAt - next.terms.expiresAt,
+  );
+  let refusing: string | undefined;
+  for (const row of rows) {
+    const record = await freeableRecord(context, row);
+    if (!record) continue;
+    if (!storedBatchSession(record).interruptedQuestions)
+      return row.terms.sellerNodeId;
+    refusing ??= row.terms.sellerNodeId;
+  }
+  return refusing;
 }
 export async function slotFor(context: PoolContext, nodeId: string) {
   if (context.store.read().entries.length < BATCH_SESSION_DEFAULTS.maxSessions)
@@ -156,9 +166,9 @@ export async function readoptRow(
   checked: PaymentSessionTerms,
 ) {
   const id = checked.sellerNodeId;
-  const paths = batchPoolChannelPaths(context.options.paths, id);
-  const record = await readBatchRecord(paths);
-  if (!record) return undefined;
+  const found = await unlistedJournal(context.options.paths, id);
+  if (!found) return undefined;
+  const { record, legacy } = found;
   const closed = closedWithSettlement(record);
   if (hasRetiredGeneration(record)) throw new UnsentChannelLimitError(id);
   if (!adoptableSettlement(record))
@@ -181,7 +191,7 @@ export async function readoptRow(
   const freed = await slotFor(context, id);
   const row: PoolRow = {
     terms: record.terms,
-    legacy: false,
+    legacy,
     ready: true,
     requestId: null,
     uncertain: false,

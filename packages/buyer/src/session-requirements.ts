@@ -30,7 +30,10 @@ import {
   sessionTerms,
   type BuyerSessionPolicy,
 } from '@gyblos/node/session-policy';
-import type { BatchBuyerPool } from '@gyblos/payments-upto/batch-session';
+import type {
+  AwaitedQuestions,
+  BatchBuyerPool,
+} from '@gyblos/payments-upto/batch-session';
 import {
   BATCH_CHANNEL,
   batchFail,
@@ -176,7 +179,8 @@ export type BuyerRuntimePorts = Pick<
 
 export function sessionChains(
   options: BuyerStartupOptions,
-  diagnostics?: DiagnosticSink,
+  diagnostics: DiagnosticSink | undefined,
+  keys: { awaitedQuestions?: AwaitedQuestions },
 ) {
   return {
     pool:
@@ -188,6 +192,7 @@ export function sessionChains(
           options.payer,
           options.rpcFetch,
           diagnostics,
+          () => keys.awaitedQuestions?.(),
         )),
     withdraw: (role: RoleConfig) =>
       options.pool ? undefined : buyerExpiredWithdraw(role, options.payer),

@@ -3,6 +3,7 @@ import {
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
 
+import { hasQuestions } from './batch-session-questions';
 import type { BatchStore } from './batch-session-store';
 import type { BatchPaths, BatchRecord } from './batch-session-types';
 import {
@@ -36,7 +37,7 @@ export async function refundedOpeningProof(
   if (
     !record.channelId ||
     record.cumulativeAtomic !== '0' ||
-    Object.keys(record.requests).length > 0
+    hasQuestions(record)
   )
     return false;
   const observed =

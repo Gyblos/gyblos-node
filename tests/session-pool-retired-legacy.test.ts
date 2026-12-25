@@ -14,6 +14,7 @@ import {
 
 import { adoptedPool } from './support/adopted-pool';
 import { poolUnresolved } from './support/pool-unresolved';
+import { refusedOpening } from './support/refused-opening';
 
 type Policy =
   (typeof CHANNEL_WHEN_EXHAUSTED)[keyof typeof CHANNEL_WHEN_EXHAUSTED];
@@ -69,7 +70,7 @@ function ownEligibility(f: Fixture, whenExhausted: Policy) {
   );
 }
 
-void test('a retired adopted channel keeps its own seller closed under ask before any new channel', async (t) => {
+void test('a retired adopted channel asks the owner under ask before any new channel with its seller', async (t) => {
   const { f, buyer } = await retiredPool(t);
   await buyer.close();
   const asking = await askingBuyer(t, f, CHANNEL_WHEN_EXHAUSTED.ASK);
@@ -81,26 +82,26 @@ void test('a retired adopted channel keeps its own seller closed under ask befor
       (error: unknown) => error,
     );
   assert.ok(refused instanceof Error && 'code' in refused);
-  assert.equal(refused.code, SESSION_CODES.CLOSED);
+  assert.equal(refused.code, SESSION_CODES.REPLACEMENT_REQUIRED);
 });
 
-void test('a retired adopted channel blocks its own seller in eligibility under ask as closed', async (t) => {
+void test('a retired adopted channel asks the owner in eligibility under ask', async (t) => {
   const { f } = await retiredPool(t);
   assert.equal(
     (await ownEligibility(f, CHANNEL_WHEN_EXHAUSTED.ASK)).blocker,
-    SESSION_CODES.CLOSED,
+    SESSION_CODES.REPLACEMENT_REQUIRED,
   );
 });
 
-void test('a retired adopted channel blocks its own seller in eligibility under continue as closed', async (t) => {
+void test('a retired adopted channel does not block its own seller in eligibility under continue', async (t) => {
   const { f } = await retiredPool(t);
   assert.equal(
     (await ownEligibility(f, CHANNEL_WHEN_EXHAUSTED.CONTINUE)).blocker,
-    SESSION_CODES.CLOSED,
+    null,
   );
 });
 
-void test('a retired adopted channel still blocks its own seller as closed in eligibility once another seller has a channel', async (t) => {
+void test('a retired adopted channel still asks the owner in eligibility once another seller has a channel', async (t) => {
   const { f, buyer, signal } = await adoptedPool(
     t,
     [],
@@ -114,11 +115,11 @@ void test('a retired adopted channel still blocks its own seller as closed in el
   assert.equal(await poolUnresolved(buyer), false);
   assert.equal(
     (await ownEligibility(f, CHANNEL_WHEN_EXHAUSTED.ASK)).blocker,
-    SESSION_CODES.CLOSED,
+    SESSION_CODES.REPLACEMENT_REQUIRED,
   );
 });
 
-void test('a retired adopted channel stays closed in eligibility after its row is withdrawn while another seller has a channel', async (t) => {
+void test('a retired adopted channel can be replaced after its row is withdrawn while another seller has a channel', async (t) => {
   const { f, buyer, signal } = await adoptedPool(
     t,
     [],
@@ -135,18 +136,18 @@ void test('a retired adopted channel stays closed in eligibility after its row i
     (await f.options.inspect()).map((row) => row.terms.sellerNodeId),
     [f.b.terms.sellerNodeId],
   );
-  const refused = await buyer
-    .execute(await f.offers[0]!.quote(2), f.offers[0]!.input, signal)
-    .then(
-      () => undefined,
-      (error: unknown) => error,
-    );
-  assert.ok(refused instanceof Error && 'code' in refused);
-  assert.equal(refused.code, SESSION_CODES.CLOSED);
   assert.equal(
     (await ownEligibility(f, CHANNEL_WHEN_EXHAUSTED.ASK)).blocker,
-    SESSION_CODES.CLOSED,
+    SESSION_CODES.REPLACEMENT_REQUIRED,
   );
+  f.a.time(f.a.now() + 1);
+  await assert.rejects(
+    buyer.execute(await f.offers[0]!.quote(2), f.offers[0]!.input, signal),
+    refusedOpening,
+  );
+  const replaced = (await f.options.inspect()).find((row) => row.legacy);
+  assert.equal(replaced?.stored?.snapshot.channelId, '');
+  assert.equal(replaced.priorSpentAtomic, '40');
 });
 
 void test('a closed adopted channel whose refund is recorded still counts in the summary totals', async (t) => {

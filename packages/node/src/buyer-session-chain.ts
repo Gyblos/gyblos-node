@@ -13,6 +13,7 @@ import {
   openBatchBuyerBackend,
   openBatchBuyerPool,
   recoverBatchBuyer,
+  type AwaitedQuestions,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
@@ -74,6 +75,7 @@ export async function buyerSessionPoolChain(
   payer: BuyerPayer = filePayer,
   fetcher?: RpcFetch,
   sink?: DiagnosticSink,
+  awaited?: AwaitedQuestions,
 ) {
   if (role.role !== P2P_ROLES.BUYER)
     return sessionFail(SESSION_CODES.UNAVAILABLE);
@@ -84,6 +86,7 @@ export async function buyerSessionPoolChain(
       ...buyerBackendRpcs(role.rpcUrl, fetcher, sink),
       rpcUrl: role.rpcUrl,
       payer: await payer(),
+      awaited,
     });
   return openBatchBuyerPool({
     paths,

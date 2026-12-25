@@ -54,6 +54,7 @@ import { bounded } from './operation';
 
 export {
   DeclinedChannelRequest,
+  DeclinedEndedChannel,
   DeclinedExpiredQuote,
 } from './buyer-declined-request';
 export {

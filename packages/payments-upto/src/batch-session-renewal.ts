@@ -16,26 +16,38 @@ import {
   writePrivateFile,
 } from '@gyblos/runtime/private-file';
 
-import { batchOpeningAbsent } from './batch-opening-proof';
+import { absentSinceSlot, batchOpeningAbsent } from './batch-opening-proof';
+import {
+  closedCompacted,
+  olderAbsences,
+  renewalFull,
+} from './batch-session-archive';
 import { parseRecord, termsFor } from './batch-session-checks';
 import { initialRecord } from './batch-session-common';
 import { retirableGeneration, sameBatchParties } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
-import { readBatchRecord, renewalFull } from './batch-session-state';
+import { readBatchRecord } from './batch-session-state';
 import type {
+  AwaitedQuestions,
   BatchGeneration,
   BatchPaths,
   BatchRecord,
 } from './batch-session-types';
-import { BATCH_BLOCK_STATE, BATCH_RENEWAL_STATE } from './constants';
+import {
+  BATCH_BLOCK_STATE,
+  BATCH_BUYER_CHECKPOINTS,
+  BATCH_RENEWAL_STATE,
+} from './constants';
 
 export interface BatchRenewalOptions {
   paths: BatchPaths;
   expectedChannelId: string;
   terms: PaymentSessionTerms;
   now: () => number;
+  awaited?: AwaitedQuestions;
   observe(channelId: string): Promise<SessionSettlement | undefined>;
+  channelExists?(channelId: string, minSlot: bigint): Promise<boolean>;
   retire?: boolean;
   pooled?: boolean;
 }
@@ -71,10 +83,10 @@ export async function renewBatchSession(
       return sessionFail(SESSION_CODES.UNVERIFIED);
     if (
       terms.expiresAt <= previous.terms.expiresAt ||
-      terms.expiresAt <= options.now() ||
-      (!unsigned && renewalFull(previous))
+      terms.expiresAt <= options.now()
     )
       return sessionFail(SESSION_CODES.LIMIT);
+    const kept = unsigned ? previous : await withRoom(previous, options);
     const observed = exempt
       ? undefined
       : await options.observe(previous.channelId);
@@ -85,7 +97,7 @@ export async function renewBatchSession(
     )
       return sessionFail(SESSION_CODES.UNVERIFIED);
     const serialized = preparedGeneration(
-      previous,
+      kept,
       terms,
       options.now(),
       unsigned,
@@ -107,6 +119,23 @@ export async function renewBatchSession(
   }
 }
 
+async function withRoom(
+  previous: BatchRecord,
+  { awaited, channelExists }: BatchRenewalOptions,
+) {
+  if (!renewalFull(previous)) return previous;
+  const missing = new Set<string>();
+  let kept = closedCompacted(previous, awaited?.());
+  for (const entry of channelExists ? olderAbsences(previous) : []) {
+    if (!renewalFull(kept)) break;
+    if (await channelExists?.(entry.channelId, absentSinceSlot(entry)))
+      continue;
+    missing.add(entry.channelId);
+    kept = closedCompacted(previous, awaited?.(), missing);
+  }
+  return renewalFull(kept) ? sessionFail(SESSION_CODES.LIMIT) : kept;
+}
+
 function preparedGeneration(
   previous: BatchRecord,
   terms: PaymentSessionTerms,
@@ -114,9 +143,12 @@ function preparedGeneration(
   unsigned: boolean,
   retiring: boolean,
 ) {
-  const { history, ...current } = previous;
+  const { history, archive, ...current } = previous;
+  const { [BATCH_BUYER_CHECKPOINTS.CLOSED_BY_OWNER]: _owner, ...pending } =
+    current.pending;
   const archived: BatchGeneration = {
     ...current,
+    pending,
     ...(retiring && { retired: true as const }),
     version: current.blocks
       ? BATCH_BLOCK_STATE.version
@@ -136,6 +168,7 @@ function preparedGeneration(
           ...initialRecord(terms, now),
           version: BATCH_RENEWAL_STATE.version,
           history: [...(history ?? []), archived],
+          ...(archive && { archive }),
         },
     terms,
   );

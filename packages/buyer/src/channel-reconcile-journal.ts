@@ -4,7 +4,6 @@ import {
   batchPoolChannelPaths,
   type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
-import { ownJournal } from '@gyblos/node/buyer-pool-return';
 import { bounded } from '@gyblos/node/operation';
 import {
   inspectBatchPool,
@@ -94,8 +93,31 @@ export async function heldJournal(wait: JournalWait): Promise<boolean> {
   }
 }
 
+async function retiredLegacyRow(
+  pool: BatchPoolPaths,
+  nodeId: string,
+): Promise<BatchPoolEntry | undefined> {
+  const stored = await inspectBatchSession(pool.legacy);
+  if (
+    stored?.terms.sellerNodeId !== nodeId ||
+    (await inspectBatchSession(batchPoolChannelPaths(pool, nodeId)))
+  )
+    return undefined;
+  return {
+    terms: stored.terms,
+    legacy: true,
+    ready: true,
+    requestId: null,
+    uncertain: false,
+    refundedAtomic: stored.settlementRefundAtomic ?? '0',
+    stored,
+  };
+}
+
 export async function priorChannel(pool: BatchPoolPaths, nodeId: string) {
-  const prior = await inspectBatchSession(batchPoolChannelPaths(pool, nodeId));
+  const prior =
+    (await inspectBatchSession(batchPoolChannelPaths(pool, nodeId))) ??
+    (await retiredLegacyRow(pool, nodeId))?.stored;
   return prior?.snapshot.state === SESSION_STATES.CLOSED;
 }
 
@@ -108,14 +130,13 @@ export async function readChannelRow(
     inspectBatchPool(pool, { includeLegacy: true }),
     signal,
   );
-  const matching = entries.find((entry) => entry.terms.sellerNodeId === nodeId);
+  const matching =
+    entries.find((entry) => entry.terms.sellerNodeId === nodeId) ??
+    (await bounded(retiredLegacyRow(pool, nodeId), signal));
   const paths =
     matching && !matching.legacy
       ? batchPoolChannelPaths(pool, nodeId)
       : pool.legacy;
-  const stored = matching
-    ? matching.stored
-    : await ownJournal(paths, nodeId, signal);
 
-  return { pool, entries, matching, paths, stored };
+  return { pool, entries, matching, paths, stored: matching?.stored };
 }

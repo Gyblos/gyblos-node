@@ -132,10 +132,11 @@ binary, or when devnet is unreachable, the four cases skip with a reason.
 
 ## Single-slot migration
 
-`tests/lab/cli-e2e-pool-migration.test.ts` writes single-slot buyer journals
-with a develop-era buyer, then adopts them with the current one. Export a commit
-from before the per-seller pool that already has the CLI end-to-end harness
-(`git archive <commit> | tar -x -C <dir>`), run
+`tests/lab/cli-e2e-pool-migration.test.ts` and
+`tests/lab/cli-e2e-slow-chain-single-slot.test.ts` write single-slot buyer
+journals with a develop-era buyer, then adopt them with the current one. Export
+a commit from before the per-seller pool that already has the CLI end-to-end
+harness (`git archive <commit> | tar -x -C <dir>`), run
 `pnpm install --frozen-lockfile --offline` in `<dir>`, and set
 `CLI_E2E_LEGACY_ROOT=<dir>`. Without it the cases skip locally. The Linux lab
 job supplies the pinned single-slot revision
@@ -216,14 +217,14 @@ skips with a reason where the native binding or IPv6 loopback is unavailable.
 
 It asserts the isolated-fixture recovery items: the healthy baseline funds
 exactly one deposit for two client requests, charging each key only its own
-approved amount with no abandoned reservations; a channel settled between turns
-refuses both clients unsent with the evidenced blocker `PAYMENT_SESSION_CLOSED`,
-zero new deposits and zero new seller dispatches, across a buyer restart; an
-uncertain outcome keeps the spending block on both keys with the full
-reservation retained and no automatic paid replay, across a restart; and
-concurrent sends under one replacement authorization fund exactly one
-replacement channel on top of the original, serve one racer and refuse the other
-unsent.
+approved amount with no abandoned reservations; a channel that its owner closed
+between turns refuses both clients unsent with the evidenced blocker
+`PAYMENT_SESSION_CLOSED`, zero new deposits and zero new seller dispatches,
+across a buyer restart; an uncertain outcome keeps the spending block on both
+keys with the full reservation retained and no automatic paid replay, across a
+restart; and concurrent sends under one replacement authorization fund exactly
+one replacement channel on top of the original, serve one racer and refuse the
+other unsent.
 
 Skipped scenarios, which stay with the separately authorized manual run: the
 real Desktop and OpenCode binaries, any live network (devnet or mainnet), expiry

@@ -139,7 +139,11 @@ export interface SessionBuyerTopUp {
 export interface SessionBuyer {
   depositAtomic?(): string;
   topUp?: SessionBuyerTopUp;
-  releaseDeclined?(channelId: string, request: SessionRequest): Promise<void>;
+  releaseDeclined?(
+    channelId: string,
+    request: SessionRequest,
+    counted: boolean,
+  ): Promise<void>;
   releaseAbandoned?(
     confirm: (proof: SellerProof) => Promise<boolean>,
   ): Promise<boolean>;
@@ -159,6 +163,7 @@ export interface SessionBuyer {
     observe: (channelId: string) => Promise<SessionSettlement | undefined>,
   ): Promise<SessionSettlement | undefined>;
   closing?(): Promise<void>;
+  closedByOwner?(): Promise<void>;
   recoverApproval(): Promise<
     { bill: SessionBill; voucher: SessionVoucher } | undefined
   >;

@@ -25,8 +25,9 @@ import {
 import type { BatchPoolOptions, PoolRow } from './batch-pool-types';
 import { termsFor } from './batch-session-checks';
 import { unlandedAtomic } from './batch-session-deposit';
-import { sameBatchParties } from './batch-session-history';
+import { sameBatchParties, workCheckpoints } from './batch-session-history';
 import { emptyPreparation } from './batch-session-opening-release';
+import { recordedQuestion } from './batch-session-questions';
 import type {
   BatchRecord,
   OpeningHints,
@@ -251,8 +252,8 @@ export async function renewPoolEntry(
     return;
   const unsent =
     row.requestId !== null &&
-    !Object.hasOwn(old.requests, row.requestId) &&
-    Object.keys(old.pending).length === 0;
+    !recordedQuestion(old, row.requestId) &&
+    workCheckpoints(old).length === 0;
   if (
     ((row.requestId !== null || row.uncertain) && !unsent) ||
     old.state === SESSION_STATES.CLOSING ||

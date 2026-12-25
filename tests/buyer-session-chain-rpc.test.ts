@@ -69,7 +69,7 @@ void test('the buyer channel backend reads the chain through the RPC fetch the b
 
 void test('the buyer startup option for the RPC fetch reaches the channel backend', (t) =>
   readsThroughComposedFetch(t, (role, limit, payer, rpcFetch, sink) =>
-    sessionChains({ payer, rpcFetch }, sink).pool(role, limit),
+    sessionChains({ payer, rpcFetch }, sink, {}).pool(role, limit),
   ));
 
 void test('the channel backend keeps the opening absence proof and its hints on the configured RPC, never on the composed fetch', async (t) => {

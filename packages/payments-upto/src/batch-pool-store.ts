@@ -29,17 +29,14 @@ import {
 
 import { batchOpeningAbsent, replaceableOpening } from './batch-opening-proof';
 import type { PoolRecord, PoolRow } from './batch-pool-types';
+import { priorBatchSpent, watermarkBatchSpent } from './batch-session-archive';
 import { termsFor } from './batch-session-checks';
 import { initialRecord } from './batch-session-common';
 import { sameBatchParties } from './batch-session-history';
 import { CancelledPublication, withBatchState } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
-import {
-  legacyWithdrawable,
-  priorBatchSpent,
-  readBatchRecord,
-  watermarkBatchSpent,
-} from './batch-session-state';
+import { hasQuestions } from './batch-session-questions';
+import { legacyWithdrawable, readBatchRecord } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
 import { BATCH_POOL_VERSION } from './constants';
 
@@ -72,7 +69,6 @@ function parse(value: unknown): PoolRecord {
       typeof entry.ready !== 'boolean' ||
       typeof entry.uncertain !== 'boolean' ||
       (entry.ready && entry.replacing !== undefined) ||
-      (!entry.ready && entry.legacy && entry.replacing === undefined) ||
       keys.has(terms.sellerNodeId)
     )
       return sessionFail();
@@ -123,6 +119,21 @@ export const poolPaths = (paths: BatchPoolPaths, row: PoolRow) =>
   row.legacy
     ? paths.legacy
     : batchPoolChannelPaths(paths, row.terms.sellerNodeId);
+function keptByCrash(row: PoolRow, found: BatchRecord) {
+  const kept =
+    row.replacing === undefined
+      ? emptyPreparation(found)
+      : row.replacing === found.channelId &&
+        (replaceableOpening(found) ||
+          (found.state === SESSION_STATES.CLOSED &&
+            found.settlement !== null) ||
+          found.state === SESSION_STATES.OPEN);
+  return (
+    kept &&
+    canonicalJson(found.terms) !== canonicalJson(row.terms) &&
+    sameBatchParties(found.terms, row.terms)
+  );
+}
 async function readPoolState(
   paths: BatchPoolPaths,
   includeLegacy: boolean,
@@ -162,8 +173,7 @@ async function readPoolState(
               !batchOpeningAbsent(legacy) &&
               ((legacy.state === SESSION_STATES.OPENING &&
                 (legacy.hints !== null || legacy.opening !== null)) ||
-                (legacy.opening !== null &&
-                  Object.keys(legacy.requests).length === 0) ||
+                (legacy.opening !== null && !hasQuestions(legacy)) ||
                 pending !== undefined),
             requestId: batchOpeningAbsent(legacy)
               ? null
@@ -184,9 +194,7 @@ async function readPoolState(
     legacy &&
     (known
       ? canonicalJson(known.terms) !== canonicalJson(legacy.terms) &&
-        (known.ready ||
-          known.replacing !== legacy.channelId ||
-          !replaceableOpening(legacy))
+        (known.ready || !keptByCrash(known, legacy))
       : !legacyWithdrawable(legacy))
   )
     return sessionFail(SESSION_CODES.UNVERIFIED);
@@ -266,30 +274,14 @@ async function seed(paths: BatchPoolPaths, row: PoolRow, now: number) {
   const found = await readBatchRecord(pathsFor);
   if (found) {
     // A crash before the child rotated leaves the original proof intact. Restore its row.
-    if (
-      row.replacing === found.channelId &&
-      (replaceableOpening(found) ||
-        (found.state === SESSION_STATES.CLOSED && found.settlement !== null) ||
-        found.state === SESSION_STATES.OPEN) &&
-      canonicalJson(found.terms) !== canonicalJson(row.terms) &&
-      sameBatchParties(found.terms, row.terms)
-    )
-      return found;
-    if (
-      row.replacing === undefined &&
-      !row.legacy &&
-      emptyPreparation(found) &&
-      canonicalJson(found.terms) !== canonicalJson(row.terms) &&
-      sameBatchParties(found.terms, row.terms)
-    )
-      return found;
+    if (keptByCrash(row, found)) return found;
     if (
       canonicalJson(found.terms) !== canonicalJson(row.terms) ||
       (row.replacing !== undefined &&
         found.history?.at(-1)?.channelId !== row.replacing) ||
       found.hints !== null ||
       found.opening !== null ||
-      Object.keys(found.requests).length > 0
+      hasQuestions(found)
     )
       return sessionFail(SESSION_CODES.UNVERIFIED);
     return;

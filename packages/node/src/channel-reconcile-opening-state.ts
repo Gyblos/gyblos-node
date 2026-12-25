@@ -11,12 +11,12 @@ import {
 } from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
-import { openingSink } from './batch-buyer-execution';
 import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import {
   ExpiredFundedQuoteError,
   observeOpening,
   openingProgress,
+  openingSink,
   UnsentOpeningError,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
@@ -192,6 +192,8 @@ export function heldOpeningPorts<Remote extends BatchDestination>(
 ) {
   return {
     recordLanded: () => recordLanded(state),
+    closedByOwner: async (signal: AbortSignal) =>
+      (await open(signal)).financial.closedByOwner?.(),
     awaitClose: async (signal: AbortSignal) =>
       (await open(signal)).host.awaitClose(signal),
     finishClose: async (signal: AbortSignal) =>

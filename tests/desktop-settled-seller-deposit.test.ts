@@ -141,9 +141,7 @@ async function fullHistoryA(t: TestContext) {
       await host.close();
     }
   }
-  const host = createBuyerSessionPool(fixture.options);
-  t.after(() => host.close());
-  return { fixture, host };
+  return { fixture };
 }
 
 void test('a seller whose settled channel closed may take a new deposit when no cap is set', async (t) => {
@@ -307,18 +305,13 @@ void test('without a spending cap the desktop precheck allows a new deposit whil
   );
 });
 
-void test('a settled seller at the channel history limit is refused a new deposit when no cap is set', async (t) => {
-  const { fixture, host } = await fullHistoryA(t);
+void test('a settled seller whose channel history is full may take a new deposit when no cap is set', async (t) => {
+  const { fixture } = await fullHistoryA(t);
   const row = (await inspectBatchPool(fixture.paths)).find(
     (entry) => entry.terms.sellerNodeId === fixture.a.terms.sellerNodeId,
   );
-  assert.equal(row?.stored?.renewalLimitReached, true);
+  assert.equal(row?.stored?.renewalLimitReached, undefined);
   assert.equal(row?.stored?.archivedProof, true);
-  const offer = fixture.offers[0]!;
-  await assert.rejects(
-    host.execute(await offer.quote(1), offer.input, t.signal),
-    { code: SESSION_CODES.LIMIT },
-  );
   assert.equal(
     await poolAllowsSellerDeposit(
       fixture.paths,
@@ -326,6 +319,6 @@ void test('a settled seller at the channel history limit is refused a new deposi
       undefined,
       DEPOSIT,
     ),
-    false,
+    true,
   );
 });
