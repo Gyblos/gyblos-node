@@ -15,7 +15,6 @@ import {
   PaidBuyerError,
 } from '@gyblos/node/buyer-paid-error';
 import {
-  buyerQuoteKind,
   limitPrices,
   type BuyerQuoteWinner,
 } from '@gyblos/node/buyer-quote-execution';
@@ -59,6 +58,7 @@ import {
 import { errorDiagnostic } from './diagnostics';
 import { FreeSelectionFailure } from './free-execution';
 import { UNOPENED_QUOTE_RETRIES } from './requote-constants';
+import { refuseMaxRise, sameTerms } from './requote-terms';
 import { classifyPaidError } from './session-errors';
 import { RetiredSellerChannel } from './session-retirement';
 import { refusePriceRise } from './session-seller-choice';
@@ -229,24 +229,6 @@ function requoteCode(error: unknown): RequoteCode {
   } catch {
     return ERROR_DIAGNOSTICS.UNKNOWN;
   }
-}
-
-function sameTerms<Winner extends BuyerQuoteWinner>(
-  previous: Winner,
-  next: Winner,
-): void {
-  if (
-    next.nodeId !== previous.nodeId ||
-    buyerQuoteKind(next.quote) !== buyerQuoteKind(previous.quote)
-  )
-    throw new UnsentSellerChoiceError(SESSION_CODES.BINDING, previous.nodeId);
-}
-
-function refuseMaxRise(previous: BuyerQuoteWinner, next: BuyerQuoteWinner) {
-  if (
-    BigInt(next.quote.offer.maxAtomic) > BigInt(previous.quote.offer.maxAtomic)
-  )
-    throw new UnsentSellerChoiceError(SESSION_CODES.PRICE_CHANGED, next.nodeId);
 }
 
 export function requotedPrice<Winner extends PricedWinner>(

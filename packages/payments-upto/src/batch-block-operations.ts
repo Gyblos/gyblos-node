@@ -6,10 +6,9 @@ import {
   type SessionBlockIntent,
 } from '@gyblos/protocol/session-blocks';
 
-import { active } from './batch-session-common';
+import { acceptRequest, active } from './batch-session-common';
 import type { BatchStore } from './batch-session-store';
 import type { BatchRecord, BatchRequestBlocks } from './batch-session-types';
-import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 export function intentFor(value: unknown): SessionBlockIntent {
   try {
@@ -89,8 +88,7 @@ export function acknowledgeBlock(
   const request = record.requests[intent.bill.requestId]!;
   if (intent.terminal) {
     request.bill = intent.bill;
-    request.accepted = true;
-    delete record.pending[BATCH_BUYER_CHECKPOINTS.CLOSED_BY_OWNER];
+    acceptRequest(record, request);
   }
   record.lastActivity = now;
 }

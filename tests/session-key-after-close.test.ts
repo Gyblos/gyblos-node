@@ -114,6 +114,60 @@ for (const code of [SESSION_CODES.CLOSED, SESSION_CODES.LIMIT])
     assert.equal(await rig.eligible(CONTINUE, true), null);
   });
 
+for (const later of [false, true])
+  void test(`an API key waits for the owner when an answer from before the close is confirmed ${later ? 'after it' : 'during it'}`, async (t) => {
+    const rig = await closedChannelRig(t, 1);
+    const seller = rig.f.a.seller();
+    const stopped = async () => {
+      throw new Error('synthetic seller that stops');
+    };
+    const accept = t.mock.method(seller, 'accept', stopped);
+    await rig.ask(2);
+    const close = later && t.mock.method(seller, 'close', stopped);
+    if (!close) accept.mock.restore();
+    await rig.buyer.settle(t.signal).catch(() => undefined);
+    if (close) {
+      accept.mock.restore();
+      close.mock.restore();
+      const { sellerNodeId } = rig.f.a.terms;
+      assert.equal(await rig.buyer.unresolved(sellerNodeId), false);
+      await sellerCloses(rig, t);
+    }
+    assert.equal(
+      (await rig.row())?.stored?.snapshot.state,
+      SESSION_STATES.CLOSED,
+    );
+    assert.equal(await rig.eligible(CONTINUE), SESSION_CODES.CLOSED);
+  });
+
+for (const refused of [false, true])
+  void test(`an API key waits for the owner when the owner closes a channel with a cut answer${refused ? ' and the close ends later' : ''}`, async (t) => {
+    const rig = await closedChannelRig(t, 1, true);
+    const seller = rig.f.a.seller();
+    const { sellerNodeId } = rig.f.a.terms;
+    const stopped = async () => {
+      throw new Error('synthetic seller that stops');
+    };
+    const accept = t.mock.method(seller, 'acceptBlock', stopped);
+    await assert.rejects(rig.ask(2));
+    if (refused) {
+      const close = t.mock.method(seller, 'close', stopped);
+      await assert.rejects(rig.buyer.closeChannel(sellerNodeId, t.signal), {
+        code: SESSION_CODES.UNVERIFIED,
+      });
+      close.mock.restore();
+    }
+    accept.mock.restore();
+    if (refused) assert.equal(await rig.buyer.unresolved(sellerNodeId), false);
+    else await rig.buyer.closeChannel(sellerNodeId, t.signal);
+    assert.equal(
+      (await rig.row())?.stored?.snapshot.state,
+      SESSION_STATES.CLOSED,
+    );
+    assert.equal(await rig.eligible(CONTINUE), SESSION_CODES.CLOSED);
+    assert.equal(await rig.eligible(CONTINUE, true), null);
+  });
+
 void test('a channel that its seller closed before the owner did does not make the API key wait', async (t) => {
   const rig = await closedChannelRig(t, 1);
   await sellerCloses(rig, t);

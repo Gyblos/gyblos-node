@@ -276,9 +276,12 @@ reintentable.
 Un vendedor puede cerrar un canal justo antes de que tu siguiente pregunta le
 llegue, por ejemplo porque estaba inactivo. El vendedor la rechaza sin generar.
 Cuando tus ajustes permiten que el comprador abra un canal, espera ese cierre,
-abre un canal nuevo y responde la misma pregunta. Si no, o cuando no puede
-confirmar el cierre a tiempo, la solicitud falla con `PAYMENT_SESSION_CLOSED` y
-`gyblos_never_sent: true`, sin cobro, y puedes enviar la pregunta otra vez.
+abre un canal nuevo y responde la misma pregunta. Cuando no puede confirmar el
+cierre a tiempo, la solicitud falla con `PAYMENT_SESSION_CLOSED` y
+`gyblos_never_sent: true`, sin cobro, y puedes enviar la pregunta otra vez. Con
+`ask` falla con `PAYMENT_SESSION_REPLACEMENT_REQUIRED` hasta que confirmes un
+canal nuevo, y con `stop` falla con `PAYMENT_SESSION_CLOSED` hasta que cambies
+ese ajuste.
 
 ## Pide ayuda de forma segura [#pide-ayuda-de-forma-segura]
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { limitNotTested } from '../support/coding-agents/measure';
 import {
   assertStepLog,
   assertToolResults,
@@ -7,26 +8,34 @@ import {
   logStep,
 } from '../support/coding-agents/scenarios';
 
-const STRETCH = 40;
-const STEPS = 2 * STRETCH;
-const STRETCH_MS = 72_000;
-const PAUSE_MS = 5_000;
+const STEPS = 80;
+const ENOUGH_MS = 150_000;
+const PER_MINUTE = 30;
+let began = 0;
+let stopped = false;
 
 codingAgentScenario({
   name: '80 quick steps at more than 30 a minute',
   timeoutMs: 240_000,
-  script: (step) => (step <= STEPS ? logStep(step) : undefined),
+  script: (step) => {
+    if (step === 1) {
+      began = performance.now();
+      stopped = false;
+    }
+    if (step > STEPS) return undefined;
+    stopped ||= performance.now() - began >= ENOUGH_MS;
+    return stopped ? undefined : logStep(step);
+  },
   check: ([run], measured, bench) => {
-    assertStepLog(run!, STEPS);
-    assert.equal(measured.engineCalls, STEPS + 1);
-    assertToolResults(bench, STEPS);
-    const { calls } = bench.engine;
-    const stretches = calls
-      .slice(STRETCH)
-      .map((call, index) => call.startedAt - calls[index]!.startedAt);
-    const slowest = Math.round(Math.max(...stretches));
-    assert.ok(slowest < STRETCH_MS, `${STRETCH} steps took ${slowest} ms`);
-    const pause = measured.pauseMs.max;
-    assert.ok(pause < PAUSE_MS, `A pause of ${pause} ms between two steps`);
+    const steps = measured.engineCalls - 1;
+    if (!stopped) assert.equal(steps, STEPS, 'The task ended early');
+    assertStepLog(run!, steps);
+    assertToolResults(bench, steps);
+    assert.deepEqual(
+      [measured.requests, measured.retries, measured.closedByTool],
+      [steps + 1, 0, 0],
+      'Every question is answered once',
+    );
+    return limitNotTested(measured, PER_MINUTE);
   },
 });

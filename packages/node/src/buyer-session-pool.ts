@@ -81,7 +81,7 @@ async function execute<Remote extends BatchDestination>(
     state,
     quote,
     signal,
-    state.options.freeIdle?.(quote.offer.requestId) !== false,
+    state.options.idleSellers?.(quote.offer.requestId)?.size !== 0,
   );
   const authority = channelTurnAuthority(
     state.options.authorizeRequest,
@@ -146,11 +146,17 @@ async function closeChannel<Remote extends BatchDestination>(
   nodeId: string,
   signal: AbortSignal,
 ) {
-  const signed = (await state.options.inspect()).some(
-    ({ terms, stored }) =>
-      terms.sellerNodeId === nodeId && stored?.pending && stored.recoverable,
+  const signed = (await state.options.inspect()).find(
+    ({ terms, stored, requestId }) =>
+      terms.sellerNodeId === nodeId &&
+      stored?.pending &&
+      stored.recoverable &&
+      !state.admission.ownsRequest(requestId, nodeId),
   );
-  if (signed) await bounded(settleDoubt(state, nodeId), signal);
+  if (signed) {
+    await manager(state, signed).closedByOwner(signal);
+    await bounded(settleDoubt(state, nodeId), signal);
+  }
   return maintained(state, signal, (ports) =>
     closeSeller(ports, nodeId, signal),
   );

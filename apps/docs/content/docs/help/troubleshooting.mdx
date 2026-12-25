@@ -273,10 +273,11 @@ answer stays the retryable `BUYER_ROUTING_BUSY`.
 A seller can close a channel just before your next question reaches it, for
 example when it was idle. The seller refuses it without generating. When your
 settings let the buyer open a channel, it waits for that close, opens a new
-channel and answers the same question. Otherwise, or when it cannot confirm the
-close in time, the request fails with `PAYMENT_SESSION_CLOSED` and
-`gyblos_never_sent: true`, with nothing charged, and you can send the question
-again.
+channel and answers the same question. When it cannot confirm the close in time,
+the request fails with `PAYMENT_SESSION_CLOSED` and `gyblos_never_sent: true`,
+with nothing charged, and you can send the question again. Under `ask` it fails
+with `PAYMENT_SESSION_REPLACEMENT_REQUIRED` until you confirm a new channel, and
+under `stop` with `PAYMENT_SESSION_CLOSED` until you change that setting.
 
 ## Ask for help safely [#ask-for-help-safely]
 

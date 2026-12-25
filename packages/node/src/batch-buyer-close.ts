@@ -14,6 +14,7 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import { approveBeforeClose } from './batch-approval';
 import type { BuyerBatchContext } from './batch-buyer-types';
+import { sellerUnreached } from './buyer-paid-error';
 import { bounded } from './operation';
 
 function finalSettlement<Remote extends BatchDestination>(
@@ -64,7 +65,7 @@ export async function finishBatchClose<Remote extends BatchDestination>(
   try {
     return await settleBatchChannel(context, signal);
   } catch (error) {
-    if (!(error instanceof BatchChannelError) || !error.remote) throw error;
+    if (sellerUnreached(error)) throw error;
     return finalSettlement(
       context,
       signal,

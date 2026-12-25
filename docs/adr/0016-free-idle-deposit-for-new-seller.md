@@ -45,8 +45,10 @@ balance.
 - If an observation or a close fails or does not return in time, the question is
   not sent. It is refused as never sent with `PAID_BUYER_BALANCE_FREEING` (HTTP
   429). The question does not retry the close, and no journal or lock is
-  cleared. The channel may still be closing: the seller may settle it, and a
-  later observation counts that settlement at zero.
+  cleared. A question that was already waiting when a close failed does not
+  repeat that close: it observes the channel once more and, if it is still open,
+  is refused the same way. The channel may still be closing: the seller may
+  settle it, and a later observation counts that settlement at zero.
 - A failed or unsettled close records a diagnostic with the code
   `IDLE_DEPOSIT_CLOSE_FAILED` or `IDLE_DEPOSIT_CLOSE_UNSETTLED`. It never
   records the error text.
@@ -55,6 +57,13 @@ balance.
   the request moves to such a seller. The buyer never retries the same quote,
   because a retry would repeat its authorization. A pinned request, or one for a
   seller the user chose, frees on its first attempt.
+- The channel of a seller the buyer stopped using
+  ([ADR 0062](0062-stop-an-overbilling-seller-for-an-hour.md)), or of one that
+  did not deliver a paid answer, does not count as a usable open channel. When
+  it is the only one, idle channels are freed as if there were none. When
+  another seller holds one too, the request moves to that seller first; if it
+  finds none that can answer, the buyer asks the chosen seller for a new quote
+  and frees the idle channels of stopped sellers only.
 - Stop mode, ask mode and automatic opening off never close a channel for an
   opening.
 
@@ -71,8 +80,16 @@ balance.
 - The desktop shows the refusal with its existing busy reason; a dedicated line
   needs a copy decision.
 - Known limit: the next new-seller question starts with the same least recently
-  used channel. A seller that never closes costs each such question one close
-  wait, until it settles or the channel expires. Skipping that channel for one
-  question is the follow-up option; it is not implemented here.
-- An unpinned request closes an idle channel only when no other seller holds a
-  usable open channel, so automatic routing does not churn channels.
+  used channel. A seller that never closes costs one close wait to each such
+  question asked after the last failed close, until it settles or the channel
+  expires. Questions asked together share one wait. Skipping that channel for
+  one question is the follow-up option; it is not implemented here.
+- The close of a stopped seller's channel is the same cooperative close: that
+  seller pays the network fee, and the buyer gets back the deposit less what it
+  already paid. A stopped seller that is offline, or does not close, keeps the
+  deposit until the channel expires or the person closes it, and the question is
+  refused as never sent after one close wait, shared by the questions already
+  waiting.
+- An unpinned request closes the idle channel of a seller it still uses only
+  when no other seller holds a usable open channel, so automatic routing does
+  not churn channels.

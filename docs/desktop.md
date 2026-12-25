@@ -518,12 +518,13 @@ when its text is true; every other refusal keeps its short notice.
 The signed quote decides whether an answer is free or paid. Paid execution keeps
 the buyer's devnet, model, reasoning, identity and journal checks. The buyer
 recounts usage for the catalog's Qwen3 models with the pinned tokenizer. For
-other models, it refuses a declared input count above its byte-based bound and,
-for output, compares the count with the tokens it believes the delivered text
-holds. An output count above that is paid within the request's limits, and the
-buyer then prefers another seller. Three in 24 hours stop that seller for paid
-requests for one hour, and a refused input count does so at once
-([ADR 0062](adr/0062-stop-an-overbilling-seller-for-an-hour.md)). Its free
+other models, it refuses a declared input count above its byte-based bound. It
+checks the declared input against the text that was sent, and the declared
+output against the delivered text. An answer with a count above what that text
+can hold is paid within the request's limits, and the buyer then prefers another
+seller. Three in 24 hours, without counting a small excess in the input, stop
+that seller for paid requests for one hour, and a refused input count does so at
+once ([ADR 0062](adr/0062-stop-an-overbilling-seller-for-an-hour.md)). Its free
 offers stay available. Finishing does not submit a deferred aggregate payment or
 prove a refund.
 
