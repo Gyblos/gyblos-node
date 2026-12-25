@@ -29,8 +29,17 @@ number of questions.
 - **A closed channel is folded when the journal needs room.** All its questions
   become rows. The journal keeps the two newest closed channels and adds the
   older ones to `archive`: the total they charged and the digests of up to 256
-  answers that were cut. A retired channel, or one without its settlement, is
-  never archived.
+  answers that were cut. A retired channel, or an opened one without its
+  settlement, is never archived.
+- **An opening that never landed is forgotten only after a second look.** The
+  buyer keeps the openings that the chain proved absent, because that answer can
+  be wrong and the channel then holds a deposit. When a renewal needs their
+  room, it asks the chain again about the oldest ones, beyond the 16 newest, and
+  forgets only those whose account still does not exist. If the chain does not
+  answer, nothing is forgotten and the renewal is refused. A question never
+  forgets an opening.
+- **The identifiers of the 32 newest released questions are kept.** The older
+  ones are only counted.
 - **The seller folds its own journal with the same rules.**
 - **No clock decides what is folded.** Only the number of questions and the size
   do, so clocks that differ or jump back change nothing.
@@ -48,11 +57,10 @@ number of questions.
   other chats.
 - **A channel takes 65,536 questions** (`maxChannelRequests`), as a last bound.
   At that number it is replaced as ADR 0063 describes.
-- **A seller still closes for an older buyer.** An older buyer stops at 128
-  questions and cannot say so. A channel that stays for 30 seconds
-  (`fullIdleMs`) with exactly 128 questions and nothing folded is closed by its
-  seller, as before. With a newer buyer that pause costs one change of channel,
-  and the next question is answered on the new one.
+- **A seller does nothing special at 128 questions.** Only a buyer of beta.19 or
+  earlier stops there, and such a buyer gets no quote from a seller of this
+  release, because it cannot prove its sign-in
+  ([ADR 0026](0026-control-buyer-access.md)).
 
 ## Consequences
 
@@ -60,8 +68,9 @@ number of questions.
   journal passed 105 KiB, and the last hundred questions took no longer than the
   first hundred.
 - An older seller still ends a channel after 128 questions, and the buyer
-  replaces it. The two sides do not have to be updated together, and no wire
-  value changes.
+  replaces it. The journal of that seller still fills after about seven
+  channels. It then refuses the next one, and the question ends without a
+  charge, until that seller is updated. No wire value changes.
 - Beta.19 and earlier refuse a journal that has `folded` or `archive`. A buyer
   or a seller must not go back to them after its journal was folded.
 - An identifier has 16 bytes and a row keeps 6. Two questions of one channel can

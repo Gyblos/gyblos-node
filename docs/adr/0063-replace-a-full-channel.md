@@ -65,4 +65,3 @@ that was stopped before anything was signed, and the buyer forgot it.
   [ADR 0066](0066-keep-a-journal-small.md) keeps that journal small and raises
   the number of requests that a channel takes, so this change of channel is rare
   between updated sides.
-- The limit itself stays. A later change can raise it.

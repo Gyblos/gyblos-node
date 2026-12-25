@@ -361,11 +361,14 @@ and the journal of each side stays within its 512 KiB bound because it folds old
 questions ([ADR 0066](adr/0066-keep-a-journal-small.md)). It keeps the newest
 questions whole, one row of 9 bytes with the charge of each older paid question,
 up to 4,096 rows, and the two newest closed channels when it needs room. From
-the channels before those it keeps only what they charged. A question that is
-not finished and a channel without its settlement are always kept whole. When a
-journal has already forgotten the question that somebody asks about, the answer
-is "not known", never zero. An older seller still ends a channel after 128
-questions, and the next question then opens a new one.
+the channels before those it keeps only what they charged and which answers were
+cut. In an open channel, a question that is not finished is always kept whole. A
+channel that was opened and has no settlement is never removed. An opening that
+the chain proved absent is removed only when a renewal needs its room and the
+chain says again that the channel does not exist. When a journal has already
+forgotten the question that somebody asks about, the answer is "not known",
+never zero. An older seller still ends a channel after 128 questions, and the
+next question then opens a new one.
 
 A renewal is refused only when folding cannot make room: the journal holds 32
 closed generations that must stay, or the bound leaves less than 192 KiB for one
@@ -1552,12 +1555,16 @@ downgrade.
   accepted voucher meanwhile.
 - A seller or buyer journal that released a failed or cancelled request keeps
   that request's identifier and digest in `releasedRequests`, so the identifier
-  stays single-use and both sides count the same requests. Binaries without that
-  field refuse the journal: don't downgrade after such a release.
+  stays single-use and both sides count the same requests. The 32 newest are
+  kept once the journal folds. Binaries without that field refuse the journal:
+  don't downgrade after such a release.
 - A journal that folded its questions, on either side, has `folded` or `archive`
   fields since beta.20. Beta.19 and earlier refuse that journal: don't downgrade
   a buyer or a seller after that. Journals of earlier releases stay readable. A
-  channel folds after its first 128 questions.
+  channel folds after its first 128 questions. An earlier release changes
+  nothing in a folded journal: its buyer answers `PAYMENT_SESSION_UNAVAILABLE`
+  and cannot list or withdraw the channel, and its seller does not start. Update
+  that side again to use the channel or to recover its deposit.
 - A channel that its owner closed by hand has a mark in the buyer journal since
   beta.20, until a later question is answered on it. A channel closed with an
   earlier release has none, so an API key without a continue limit can open a
