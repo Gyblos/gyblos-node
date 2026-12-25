@@ -19,6 +19,24 @@ seller was available.
 - The buyer compares the declared output with the `credible` tokens of the
   delivered text ([ADR 0061](0061-count-tokens-by-kind-of-text.md)), plus 64
   tokens for the answer and for each tool call.
+- The declared input is checked against the text that was sent: the `credible`
+  tokens of the messages, the tool calls with their ids, and the tool
+  definitions, plus what a chat template adds. That is 1,536 tokens for the
+  conversation, 16 for each message, 32 for each tool call, 6 for each argument
+  of a call and 64 for each tool. The name of a called tool counts twice,
+  because some templates repeat it. Some engines write tool calls, tool results
+  and tool definitions as JSON with the signs `< > & '` and the letters outside
+  ASCII escaped, so each of those adds 6 more. An answer with the input, the
+  output or both above their limit is reported once.
+- A small excess in the input makes the buyer prefer another seller for 24
+  hours, and does not count for the stop. A larger one, or any excess in the
+  output, counts. A chat sends the whole conversation again with each question,
+  so its input is counted again each time: if a template adds a little more than
+  the margin, one wrong mark repeats in every question and would stop an honest
+  seller within a few of them.
+- The seller cuts the input it bills to the same limit, so a provider that adds
+  hidden text to the prompt does not make a seller with this release look
+  inflated. It is not paid for what goes above the limit.
 - When an answer stops before the provider reports a count, the seller bills an
   estimate learned from its earlier answers. It never bills more than the
   `credible` tokens of that text, so the buyer does not count it as inflated.
@@ -30,9 +48,9 @@ seller was available.
   before the question is sent, the question can come back to this one: the price
   limit stays at the price of this first choice. A buyer set to wait for a busy
   seller, or to refuse, does not move, so it keeps this seller until the stop.
-- The third one in 24 hours stops the seller for paid requests for one hour.
-  When the hour ends, one more stops it for another hour while three remain
-  within 24 hours.
+- The third one that counts in 24 hours stops the seller for paid requests for
+  one hour. When the hour ends, one more stops it for another hour while three
+  remain within 24 hours.
 - An input count above the conversation's byte ceiling cannot be honest. It is
   refused, not paid, and stops the seller for one hour the first time. It also
   counts among the three.
@@ -44,22 +62,38 @@ seller was available.
 - An honest seller is not stopped for the kind of content it writes. The counts
   of 1,200 files of this repository with six tokenizers marked 96 of 7,200
   before, and none now.
+- The template margins come from more than 30 pairs of chat template and
+  tokenizer, applied to 161 conversations: requests of four coding agents, and
+  long conversations with code, tables, dense data and several languages, with
+  JSON escaped and not. They were also applied to chats that grow question by
+  question. No honest count was above the limit, so this limit cut none. The
+  largest part is the fixed text that some templates add when the request has no
+  system message, such as the one published for Devstral. The margin for each
+  message also covers a model whose tokenizer splits the marks around a message
+  as plain text.
+- The input is not refused when it is above this limit, only when it is above
+  the byte ceiling. The buyer can sign only for the whole bill, so refusing
+  would leave an honest seller with an unknown template unpaid for the whole
+  answer.
 - A seller that inflates its counts is paid three such answers in 24 hours by a
   person with no other seller, and then one for each hour. Questions already on
-  their way when it stops are paid too, and a restart forgets the record.
-- An inflated count below the credible one is not noticed. On average that is
-  1.9 times the middle count of six tokenizers in code, 1.9 in English, 1.8 in
-  Spanish, and between 1.2 and 1.6 in tables of numbers, SVG, hexadecimal and
-  base64. One file can go higher: 3.4 times in the most extreme of 981
+  their way when it stops are paid too, and a restart forgets the record. A
+  small excess in the input is paid each time, never past the signed maximum:
+  the buyer only prefers another seller.
+- An inflated output count below the credible one is not noticed. On average
+  that is 1.9 times the middle count of six tokenizers in code, 1.9 in English,
+  1.8 in Spanish, and between 1.2 and 1.6 in tables of numbers, SVG, hexadecimal
+  and base64. One file can go higher: 3.4 times in the most extreme of 981
   TypeScript files.
-- Some languages are split very differently by each tokenizer. There the limit
-  favors the honest seller, and a count can pass the middle one by more. With
-  the earlier rule in parentheses: Hindi 3.2 (3.2), Greek 2.9 (2.3), Vietnamese
-  2.8 (2.3), Hebrew 2.8 (1.8), Russian 2.7 (2.9), Arabic 2.7 (2.4), Ukrainian
-  2.5 (2.4) and Thai 2.5 (2.9).
+- Some languages are split very differently by each tokenizer. These figures
+  come from twelve tokenizers. There the limit favors the honest seller, and a
+  count can pass the middle one by more. With the earlier rule in parentheses:
+  Hindi 3.2 (3.2), Greek 2.9 (2.3), Vietnamese 2.8 (2.3), Hebrew 2.8 (1.8),
+  Russian 2.7 (2.9), Arabic 2.7 (2.4), Ukrainian 2.5 (2.4) and Thai 2.5 (2.9).
 - A clock set back never makes a stop longer. It can end one early.
 - A buyer from an earlier release keeps its own rule. A seller on an earlier
-  release needs no change.
+  release bills up to the byte ceiling. If its provider adds a lot of hidden
+  text to each prompt, its answers can be marked until it updates.
 
 ## Alternatives considered
 
@@ -67,3 +101,6 @@ seller was available.
   four times, which leaves nothing to notice in prose.
 - Stop the seller at the first count above the limit. A new tokenizer or hidden
   tokens could then take away a person's only seller at once.
+- Count every excess in the input for the stop. A template with a little more
+  text than the ones measured would then cost an honest seller an hour in one
+  ordinary chat.
