@@ -17,7 +17,11 @@ import {
 } from '@gyblos/runtime/private-file';
 
 import { batchOpeningAbsent } from './batch-opening-proof';
-import { closedCompacted, renewalFull } from './batch-session-archive';
+import {
+  closedCompacted,
+  olderAbsences,
+  renewalFull,
+} from './batch-session-archive';
 import { parseRecord, termsFor } from './batch-session-checks';
 import { initialRecord } from './batch-session-common';
 import { retirableGeneration, sameBatchParties } from './batch-session-history';
@@ -43,6 +47,7 @@ export interface BatchRenewalOptions {
   now: () => number;
   awaited?: AwaitedQuestions;
   observe(channelId: string): Promise<SessionSettlement | undefined>;
+  channelExists?(channelId: string): Promise<boolean>;
   retire?: boolean;
   pooled?: boolean;
 }
@@ -81,11 +86,7 @@ export async function renewBatchSession(
       terms.expiresAt <= options.now()
     )
       return sessionFail(SESSION_CODES.LIMIT);
-    const kept =
-      !unsigned && renewalFull(previous)
-        ? closedCompacted(previous, options.awaited?.())
-        : previous;
-    if (!unsigned && renewalFull(kept)) return sessionFail(SESSION_CODES.LIMIT);
+    const kept = unsigned ? previous : await withRoom(previous, options);
     const observed = exempt
       ? undefined
       : await options.observe(previous.channelId);
@@ -116,6 +117,22 @@ export async function renewBatchSession(
   } finally {
     await lock.release();
   }
+}
+
+async function withRoom(
+  previous: BatchRecord,
+  { awaited, channelExists }: BatchRenewalOptions,
+) {
+  if (!renewalFull(previous)) return previous;
+  const missing = new Set<string>();
+  let kept = closedCompacted(previous, awaited?.());
+  for (const { channelId } of channelExists ? olderAbsences(previous) : []) {
+    if (!renewalFull(kept)) break;
+    if (await channelExists?.(channelId)) continue;
+    missing.add(channelId);
+    kept = closedCompacted(previous, awaited?.(), missing);
+  }
+  return renewalFull(kept) ? sessionFail(SESSION_CODES.LIMIT) : kept;
 }
 
 function preparedGeneration(

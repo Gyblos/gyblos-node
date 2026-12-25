@@ -12,6 +12,7 @@ import {
   type SessionBuyer,
 } from '@gyblos/protocol/payment-session';
 
+import { channelAccountExists } from './batch-archived-absence';
 import {
   selfFundedOpeningFunds,
   type OpeningsInProgress,
@@ -119,6 +120,8 @@ export function openBatchBuyerBackend(
         now: options.now ?? Date.now,
         awaited: options.awaited,
         observe: (id) => renewal(existing.terms, id, hints),
+        channelExists: (id) =>
+          channelAccountExists(absenceRpc, id, terms.network),
       });
     },
     async create(terms: PaymentSessionTerms): Promise<SessionBuyer> {

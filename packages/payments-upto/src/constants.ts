@@ -103,7 +103,6 @@ export const BATCH_OPENING_FUNDS = {
 export const BATCH_POOL_VERSION = 1;
 // Private block checkpoints do not change the native memo, voucher or existing v1 session record.
 export const BATCH_BLOCK_STATE = { version: 2 } as const;
-// Closed generations stay in the same atomic journal; neither count nor bytes may grow without bound.
 export const BATCH_QUESTION_STATE = {
   keepWhole: 64,
   keepReleased: 32,
@@ -113,6 +112,7 @@ export const BATCH_QUESTION_STATE = {
   maxCharge: 0xffffff,
   maxInterrupted: 256,
 } as const;
+// Closed generations stay in the same atomic journal; neither count nor bytes may grow without bound.
 export const BATCH_RENEWAL_STATE = {
   version: 3,
   maxHistory: 32,

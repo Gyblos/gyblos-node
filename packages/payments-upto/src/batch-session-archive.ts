@@ -49,7 +49,14 @@ export function renewalLimitReached(record: BatchRecord) {
       : BATCH_RENEWAL_STATE.closingBytes;
   return (
     renewalFull(record, closing) &&
-    renewalFull(closedCompacted(record, []), closing)
+    renewalFull(
+      closedCompacted(
+        record,
+        [],
+        new Set(olderAbsences(record).map((entry) => entry.channelId)),
+      ),
+      closing,
+    )
   );
 }
 export function unfinishedParts(record: Generation) {
@@ -128,23 +135,27 @@ function archiveGeneration(
   };
 }
 
+export function olderAbsences(record: BatchRecord) {
+  return (record.history ?? [])
+    .filter((entry) => !entry.retired && !!batchOpeningAbsent(entry))
+    .slice(0, -BATCH_RENEWAL_STATE.keepAbsent);
+}
+
 export function compactRecord(
   root: BatchRecord,
   keepWhole: number,
   keepClosed: number,
   awaited: readonly string[] | undefined,
+  missing: ReadonlySet<string> = new Set(),
 ) {
   const spent = [priorBatchSpent(root), watermarkBatchSpent(root)].join();
   const history = root.history ?? [];
   const closed = history.filter(closedForGood);
-  const absent = history.filter(
-    (entry) => !entry.retired && !!batchOpeningAbsent(entry),
-  );
   for (const entry of closed) foldQuestions(root, entry, 0, awaited);
   foldQuestions(root, root, keepWhole, awaited);
   const older = new Set([
     ...closed.slice(0, Math.max(0, closed.length - keepClosed)),
-    ...absent.slice(0, -BATCH_RENEWAL_STATE.keepAbsent),
+    ...olderAbsences(root).filter((entry) => missing.has(entry.channelId)),
   ]);
   for (const entry of older) archiveGeneration(root, entry, awaited);
   if (older.size) root.history = history.filter((entry) => !older.has(entry));
@@ -155,9 +166,11 @@ export function compactRecord(
 export function closedCompacted(
   record: BatchRecord,
   awaited: readonly string[] | undefined,
+  missing?: ReadonlySet<string>,
 ) {
   const compacted = structuredClone(record);
-  compactRecord(compacted, 0, BATCH_RENEWAL_STATE.keepClosed - 1, awaited);
+  const keepClosed = BATCH_RENEWAL_STATE.keepClosed - 1;
+  compactRecord(compacted, 0, keepClosed, awaited, missing);
   return compacted;
 }
 
