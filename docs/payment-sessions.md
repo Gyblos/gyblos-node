@@ -407,7 +407,7 @@ withdrawal. Without a continue limit the key is then refused with
 `PAYMENT_SESSION_CLOSED` until the owner asks that seller a question, unless the
 channel was never charged. The buyer writes the owner's request in the channel
 journal before it asks the seller to close, so the rule also holds after a
-restart; a later question on the same channel removes it
+restart; a later question answered on the same channel removes it
 ([ADR 0064](adr/0064-keys-replace-a-channel-the-owner-did-not-close.md)).
 
 In Desktop, **Settings → Payment channels → When a channel runs out** stores one
@@ -1529,9 +1529,9 @@ downgrade.
   stays single-use and both sides count the same requests. Binaries without that
   field refuse the journal: don't downgrade after such a release.
 - A channel that its owner closed by hand has a mark in the buyer journal since
-  beta.20, until a question is answered on it. A channel closed with an earlier
-  release has none, so an API key without a continue limit can open a new one
-  with that seller. An earlier release can read a journal with the mark.
+  beta.20, until a later question is answered on it. A channel closed with an
+  earlier release has none, so an API key without a continue limit can open a
+  new one with that seller. An earlier release can read a journal with the mark.
 
 ## Wire and code
 

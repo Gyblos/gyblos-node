@@ -8,21 +8,43 @@ import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
+import { blockTestMeter, configureBlockEngine } from './batch-block-product';
 import { multisellerLoopback } from './multiseller-session';
 
-export async function closedChannelRig(t: TestContext, asked: number) {
-  const f = await multisellerLoopback(null);
+export async function closedChannelRig(
+  t: TestContext,
+  asked: number,
+  blocks = false,
+) {
+  const f = await multisellerLoopback(
+    null,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    blocks,
+  );
   t.after(f.close);
+  if (blocks) for (const offers of f.offers) configureBlockEngine(offers);
   const policy = {
     ...f.options.policy,
     renewalBudgetAtomic: NO_SPENDING_CAP_ATOMIC,
     whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
   };
-  const buyer = createBuyerSessionPool({ ...f.options, policy });
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    policy,
+    ...(blocks && { meter: blockTestMeter }),
+  });
   t.after(buyer.close);
   const offer = f.offers[0]!;
   const ask = async (index: number) =>
-    buyer.execute(await offer.quote(index), offer.input, t.signal);
+    buyer.execute(
+      await offer.quote(index),
+      offer.input,
+      t.signal,
+      blocks ? async () => undefined : undefined,
+    );
   for (let index = 1; index <= asked; index++) await ask(index);
   const row = async () => (await inspectBatchPool(f.paths))[0];
   const eligible = async (

@@ -27,10 +27,12 @@ tool to open it again at once.
   app, `gyblos buyer channels close`, `/settle` or a withdrawal. Without a
   continue limit the key waits for a question from the owner, as before.
 - The buyer writes that in the journal of the channel before it asks the seller
-  to close, so it also holds when the close is confirmed later or the buyer
-  restarts. The next question that is answered on that channel removes it: the
-  close did not happen and the channel is in use. A question that the seller
-  refuses because the channel is closing leaves it.
+  to close or settles an answer that was cut, so it also holds when the close is
+  confirmed later or the buyer restarts. A question asked after it and answered
+  on that channel removes it: the close did not happen and the channel is in
+  use. A question that the seller refuses because the channel is closing leaves
+  it, and so does an answer from before the close whose payment is confirmed
+  later.
 - `ask`, `stop` and automatic channels off do not change.
 - The record that a channel refused a question
   ([ADR 0063](0063-replace-a-full-channel.md)) lived in memory only for this

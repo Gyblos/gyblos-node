@@ -30,6 +30,7 @@ import {
 import { batchOpeningSigner } from './batch-opening-signer';
 import { atomic, billFor, termsFor } from './batch-session-checks';
 import {
+  acceptRequest,
   active,
   initialRecord,
   recordClosing,
@@ -94,8 +95,7 @@ export async function createBatchBuyer(
             state.voucher?.maxClaimableAmount !== request.bill.cumulativeAtomic
           )
             sessionFail(SESSION_CODES.BINDING);
-          request.accepted = true;
-          delete state.pending[BATCH_BUYER_CHECKPOINTS.CLOSED_BY_OWNER];
+          acceptRequest(state, request);
         }),
       ),
     reconcile: (observe) =>
