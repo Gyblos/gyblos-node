@@ -10,6 +10,7 @@ import { blockProduct } from './support/batch-block-product';
 import {
   DECLARED,
   declaredSeller,
+  deliversOnly,
   input,
   PRICES,
 } from './support/batch-declared-seller';
@@ -79,7 +80,7 @@ for (const [what, times, outputTokens, kind] of [
     const reports: string[][] = [];
     const f = await blockProduct({
       offer: (offers) => {
-        declaredSeller(outputTokens, 'ok')(offers);
+        declaredSeller(outputTokens, 'ok ok ok')(offers);
         offers.live.offer = { ...offers.live.offer, prices } as never;
         offers.live.model = {
           ...offers.live.model,
@@ -90,6 +91,7 @@ for (const [what, times, outputTokens, kind] of [
       onOverbilled: (...report) => reports.push(report),
     });
     t.after(f.close);
+    deliversOnly(f.service, 'ok');
     const content = SENTENCE.repeat(times);
     const question = {
       ...f.offers.input,

@@ -36,8 +36,6 @@ export const SHELL = {
     required: ['command'],
   },
 };
-// Supported Responses subset of a Codex-shaped request. Actual parallel_tool_calls:false is refused
-// until the signed protocol can convey that constraint.
 export const CODEX = {
   model: MODEL,
   tools: [

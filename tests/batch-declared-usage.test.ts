@@ -9,6 +9,7 @@ import {
   buildPaidSellerReceipt,
   type PaidSellerReceiptInput,
 } from '@gyblos/core/receipts';
+import { textTokenBounds } from '@gyblos/core/text-tokens';
 import { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import {
@@ -41,11 +42,14 @@ import {
   input,
   inputFor,
   LONG,
+  paddedProduct,
   PRICES,
   PROSE,
 } from './support/batch-declared-seller';
 import { batchLoopback } from './support/batch-loopback';
 import { multisellerLoopback } from './support/multiseller-session';
+
+const OK_TOKENS = textTokenBounds('ok').credible;
 
 void test('a declared paid offer bills the provider-reported usage, even for a buyer set up for blocks', async (t) => {
   const f = await blockProduct({ offer: declaredSeller(4), declared: true });
@@ -61,14 +65,14 @@ void test('a declared paid offer bills the provider-reported usage, even for a b
   );
 });
 
-void test('a provider count above the byte bound is billed only up to it, and approved', async (t) => {
+void test('a provider count above the credible count of its text is billed only up to it, and approved', async (t) => {
   const f = await blockProduct({
     offer: declaredSeller(90, 'ok'),
     declared: true,
   });
   t.after(f.close);
   await f.buyer.execute(await f.offers.quote(1, DECLARED), input(f.offers));
-  const ceiling = 'ok'.length + FREE_METERING.declaredTemplateTokens;
+  const ceiling = OK_TOKENS + FREE_METERING.declaredTemplateTokens;
   assert.equal(
     f.f.buyer.snapshot().cumulativeAtomic,
     String(chargeV2({ input: 7, output: ceiling }, PRICES)),
@@ -87,7 +91,7 @@ void test('a provider count above maxTokens still delivers the answer, billed wi
     input(f.offers),
   );
   assert.equal(value.text, 'ok');
-  const ceiling = 'ok'.length + FREE_METERING.declaredTemplateTokens;
+  const ceiling = OK_TOKENS + FREE_METERING.declaredTemplateTokens;
   assert.equal(
     f.f.buyer.snapshot().cumulativeAtomic,
     String(chargeV2({ input: 7, output: ceiling }, PRICES)),
@@ -275,9 +279,7 @@ for (const metering of [
 
 void test('a declared count above the credible count of its text is still approved, and the seller is reported as overbilled', async (t) => {
   const overbilled: string[] = [];
-  const f = await blockProduct({
-    offer: declaredSeller(300, PROSE),
-    declared: true,
+  const f = await paddedProduct({
     onOverbilled: (nodeId) => overbilled.push(nodeId),
   });
   t.after(f.close);
@@ -307,13 +309,14 @@ void test('a declared count within the credible count of its text is approved wi
 
 void test('the overbilled report is a warning for a delivered, paid answer, and holds no content', async (t) => {
   const records: DiagnosticRecord[] = [];
-  const f = await blockProduct({
-    offer: declaredSeller(300, `CANARY${PROSE.slice(6)}`),
-    declared: true,
-    diagnostics: (record) => {
-      records.push(record);
+  const f = await paddedProduct(
+    {
+      diagnostics: (record) => {
+        records.push(record);
+      },
     },
-  });
+    `CANARY${PROSE.slice(6)}`,
+  );
   t.after(f.close);
   await f.buyer.execute(await f.offers.quote(1, LONG), inputFor(400)(f.offers));
   const { component, operation, phase, code } = BUYER_OVERBILLED_DIAGNOSTICS;
@@ -344,9 +347,7 @@ void test('the overbilled report is a warning for a delivered, paid answer, and 
 
 void test('an overbilled answer is still billed no more than the offer maxAtomic', async (t) => {
   const overbilled: string[] = [];
-  const f = await blockProduct({
-    offer: declaredSeller(300, PROSE),
-    declared: true,
+  const f = await paddedProduct({
     onOverbilled: (nodeId) => overbilled.push(nodeId),
   });
   t.after(f.close);
@@ -360,9 +361,7 @@ void test('an overbilled answer is still billed no more than the offer maxAtomic
 
 void test('a diagnostic sink that throws leaves the approval, the bill and the overbilled stop unchanged', async (t) => {
   const overbilled: string[] = [];
-  const f = await blockProduct({
-    offer: declaredSeller(300, PROSE),
-    declared: true,
+  const f = await paddedProduct({
     diagnostics: () => {
       throw new Error('sink unavailable');
     },
@@ -378,9 +377,7 @@ void test('a diagnostic sink that throws leaves the approval, the bill and the o
 });
 
 void test('an overbilled callback that throws leaves the approval and the bill unchanged', async (t) => {
-  const f = await blockProduct({
-    offer: declaredSeller(300, PROSE),
-    declared: true,
+  const f = await paddedProduct({
     onOverbilled: () => {
       throw new Error('stop callback failed');
     },

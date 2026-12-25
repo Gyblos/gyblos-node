@@ -1156,12 +1156,13 @@ tool call, which reaches the client whole at the end. It is not content: it
 doesn't renew the request's deadline, count as output or affect the charge. It
 commits the 200 status, so a later failure is reported inside the stream, with
 its code and message but without the fields that only the JSON error has. The
-Responses API never gets it: Codex still waited for the headers after 620
-seconds, but it closes an open stream that has no events for 300. Reasoning
-opens the stream early, so with a level picked in Codex, a tool call that takes
-more than 300 seconds to write after the reasoning can still be cut. The app's
-chat and the paid terminal chat do not get it either: they need the full error
-body when nothing was sent.
+Responses API never gets the comment, because Codex does not count it: Codex
+still waited for the headers after 620 seconds, but it closes an open stream
+that has no events for 300. So once a Responses stream has begun, 240 seconds of
+silence repeat `response.in_progress`, with its sequence number and the same
+rules. Before it begins nothing is sent, and an error keeps its status. The
+app's chat and the paid terminal chat do not get it either: they need the full
+error body when nothing was sent.
 
 One deadline and one seller-exclusion set cover the whole request. An attempt
 proven unsent may move to another seller, even across free and paid. A possible

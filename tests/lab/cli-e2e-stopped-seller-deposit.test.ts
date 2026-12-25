@@ -7,7 +7,7 @@ import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 
 import answers from '../fixtures/dense-answers.json' with { type: 'json' };
 import { CHAT_ROOMY_CEILINGS } from '../support/cli-e2e-chat';
-import { CLI_E2E } from '../support/cli-e2e-constants';
+import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
 import {
   CLI_E2E_MODEL,
   CLI_E2E_OFFERS,
@@ -55,7 +55,7 @@ async function ask(buyer: Buyer, content: string) {
 }
 
 async function stoppedSeller() {
-  const host = await cliE2eHost();
+  const host = await cliE2eHost({ [CLI_E2E_ENV.inflatedBill]: '1' });
   const prose = answers.find(({ kind }) => kind === 'prose en');
   assert.ok(prose);
   let factor = OVERCOUNT;

@@ -8,7 +8,7 @@ import { BUYER_API } from '@gyblos/protocol/buyer-api';
 
 import answers from '../fixtures/dense-answers.json' with { type: 'json' };
 import { CHAT_ROOMY_CEILINGS, chatQuestions } from '../support/cli-e2e-chat';
-import { CLI_E2E } from '../support/cli-e2e-constants';
+import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
 import {
   CLI_E2E_MODEL,
   CLI_E2E_OFFERS,
@@ -16,6 +16,7 @@ import {
   cliE2eHost,
 } from '../support/cli-e2e-host';
 import { assertCliE2eMoney, cliE2eMoney } from '../support/cli-e2e-money';
+import type { CliE2ePrice } from '../support/cli-e2e-setup';
 import {
   chunk,
   DONE,
@@ -33,8 +34,11 @@ const OVERCOUNT = 3;
 const FUNDED = 50_000_000n;
 const PAUSED = /Seller paused for (\d+) min: its bills looked too high\./u;
 
-async function overbilledBuyer(price = CLI_E2E_PRICES.LOW, funded = FUNDED) {
-  const host = await cliE2eHost({ CLI_E2E_INFLATED_BILL: '1' });
+async function overbilledBuyer(
+  price: CliE2ePrice = CLI_E2E_PRICES.LOW,
+  funded = FUNDED,
+) {
+  const host = await cliE2eHost({ [CLI_E2E_ENV.inflatedBill]: '1' });
   const prose = answers.find(({ kind }) => kind === 'prose en');
   assert.ok(prose);
   const written: Completion = (response) => {
