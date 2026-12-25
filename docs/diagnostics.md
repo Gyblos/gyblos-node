@@ -136,11 +136,13 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `ANSWER_APPROVAL_PENDING` as a warning. That payment stays pending with that
   seller until the buyer sends the same signature again.
 - **Overbilled declared usage.** Component `buyer-channel`, operation
-  `declared-usage`, phase `verify`: when a declared seller's output count is
-  above the most tokens the delivered text can credibly hold, the buyer records
+  `declared-usage`, phase `verify`: when a declared seller's input count is
+  above the most tokens the text that was sent can credibly hold, or its output
+  count above those of the delivered text, the buyer records
   `DECLARED_USAGE_OVERBILLED` as a warning on a delivered answer, still pays the
-  approved bill, and prefers other sellers. The third one in 24 hours stops that
-  seller for paid requests for an hour, while its free offers stay available
+  approved bill, and prefers other sellers. The third one in 24 hours, without
+  counting a small excess in the input, stops that seller for paid requests for
+  an hour, while its free offers stay available
   ([ADR 0062](adr/0062-stop-an-overbilling-seller-for-an-hour.md)). The record
   holds no model id, channel id, count or text.
 - **Buyer channel close.** Component `buyer-channel`, operation `close`, phase

@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { textTokenBounds } from '@gyblos/core/text-tokens';
-import { FREE_METERING } from '@gyblos/node/constants';
+import { FREE_METERING, OVERBILLED_KINDS } from '@gyblos/node/constants';
 import {
   boundDeclaredUsage,
   declaredCharge,
-  declaredInflated,
   declaredInputAboveCeiling,
+  overbilledKind,
   verifyDeclaredUsage,
 } from '@gyblos/node/declared-usage';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
@@ -138,21 +138,23 @@ const credible =
 
 void test('a declared output up to the credible count of its text is not inflated', () => {
   assert.equal(
-    declaredInflated(
+    overbilledKind(
+      input,
       { inputTokens: 3, outputTokens: credible },
       result(3, 2, ANSWER),
     ),
-    false,
+    undefined,
   );
 });
 
 void test('a declared output above the credible count of its text is inflated', () => {
   assert.equal(
-    declaredInflated(
+    overbilledKind(
+      input,
       { inputTokens: 3, outputTokens: credible + 1 },
       result(3, 2, ANSWER),
     ),
-    true,
+    OVERBILLED_KINDS.INFLATED,
   );
 });
 
@@ -211,11 +213,12 @@ void test('a short prompt whose provider template counts 60 input tokens is acce
 
 void test('a 92-byte answer counted at 100 tokens is not inflated: the template allowance bounds short answers', () => {
   assert.equal(
-    declaredInflated(
+    overbilledKind(
+      input,
       { inputTokens: 7, outputTokens: 100 },
       result(7, 100, 'x'.repeat(92)),
     ),
-    false,
+    undefined,
   );
 });
 
@@ -244,7 +247,7 @@ void test('streamed reasoning is delivered output: an honest declared count is a
     usage: { inputTokens: 3, outputTokens: 300 },
   } as never;
   const usage = verifyDeclaredUsage(input, honest);
-  assert.equal(declaredInflated(usage, honest), false);
+  assert.equal(overbilledKind(input, usage, honest), undefined);
 });
 
 void test('the seller keeps a declared count that includes streamed reasoning, within the bounds', () => {

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { FREE_METERING } from '@gyblos/node/constants';
+import { FREE_METERING, OVERBILLED_KINDS } from '@gyblos/node/constants';
 import { createDeclaredEstimate } from '@gyblos/node/declared-estimate';
 import {
-  declaredInflated,
+  overbilledKind,
   verifyDeclaredUsage,
 } from '@gyblos/node/declared-usage';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
@@ -43,11 +43,12 @@ for (const { kind, text, tokens } of answers) {
     for (const [shape, delivered] of Object.entries(shapes(long)))
       for (const [tokenizer, count] of Object.entries(tokens))
         assert.equal(
-          declaredInflated(
+          overbilledKind(
+            input,
             { inputTokens: 10, outputTokens: count * REPEATS },
             delivered,
           ),
-          false,
+          undefined,
           `${shape}: ${tokenizer} counts ${count * REPEATS} tokens`,
         );
   });
@@ -69,11 +70,12 @@ for (const { kind, text, tokens } of answers) {
     void test(`a seller that declares two and a half times the tokens of ${kind} is still marked`, () => {
       const outputTokens = Math.ceil(Math.max(...counts) * REPEATS * 2.5);
       assert.equal(
-        declaredInflated(
+        overbilledKind(
+          input,
           { inputTokens: 10, outputTokens },
           { text: text.repeat(REPEATS) },
         ),
-        true,
+        OVERBILLED_KINDS.INFLATED,
       );
     });
 }
@@ -82,8 +84,8 @@ void test('a model stuck in a loop never costs an honest seller a mark', () => {
   const text = 'maybe'.repeat(600);
   for (const delivered of Object.values(shapes(text)))
     assert.equal(
-      declaredInflated({ inputTokens: 10, outputTokens: 1799 }, delivered),
-      false,
+      overbilledKind(input, { inputTokens: 10, outputTokens: 1799 }, delivered),
+      undefined,
     );
 });
 
@@ -115,8 +117,8 @@ for (const learned of answers)
           );
           verifyDeclaredUsage(input, result);
           assert.equal(
-            declaredInflated(result.usage, result),
-            false,
+            overbilledKind(input, result.usage, result),
+            undefined,
             `${result.usage.outputTokens} for ${written} characters of ${kind}`,
           );
         }
@@ -130,11 +132,12 @@ void test('each tool call has its own allowance', () => {
     arguments: '{}',
   }));
   const inflated = (outputTokens: number) =>
-    declaredInflated(
+    overbilledKind(
+      input,
       { inputTokens: 10, outputTokens },
       { text: '', toolCalls },
     );
   const { declaredTemplateTokens } = FREE_METERING;
-  assert.equal(inflated(5 * declaredTemplateTokens), false);
-  assert.equal(inflated(6 * declaredTemplateTokens), true);
+  assert.equal(inflated(5 * declaredTemplateTokens), undefined);
+  assert.equal(inflated(6 * declaredTemplateTokens), OVERBILLED_KINDS.INFLATED);
 });
