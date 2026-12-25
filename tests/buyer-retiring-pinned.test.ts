@@ -118,13 +118,25 @@ void test('the route of a question reaches the seller choice that waits for a cl
   const { nodeId } = rig.run.catalog;
   const snapshots = createSnapshotCache();
   assert.equal((await rig.select(undefined, { snapshots })).nodeId, nodeId);
-  snapshots.retire(nodeId, delay(50));
+  let close!: () => void;
+  snapshots.retire(
+    nodeId,
+    new Promise<void>((resolve) => {
+      close = resolve;
+    }),
+  );
+  const closing: typeof snapshots = {
+    ...snapshots,
+    settled(...asked) {
+      close();
+      return snapshots.settled(...asked);
+    },
+  };
   await assert.rejects(
-    rig.select(undefined, { snapshots }),
+    rig.select(undefined, { snapshots: closing }),
     FreeSelectionFailure,
   );
-  snapshots.retire(nodeId, delay(50));
   const route = { awaitClosed: true } as const;
-  const found = await rig.select(undefined, { snapshots, route });
+  const found = await rig.select(undefined, { snapshots: closing, route });
   assert.equal(found.nodeId, nodeId);
 });
