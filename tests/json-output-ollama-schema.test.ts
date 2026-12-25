@@ -116,3 +116,39 @@ for (const [shape, schema] of Object.entries({
       formats: [],
     });
   });
+
+const BYTES = 64_000;
+const CPU_MS = 200;
+const wide = (rest: object) => {
+  const count = Math.floor((BYTES - JSON.stringify(rest).length) / 10);
+  return {
+    ...rest,
+    ...Object.fromEntries(
+      Array.from({ length: count }, (_, index) => [`k${index}`, 1]),
+    ),
+  };
+};
+for (const [shape, schema] of Object.entries({
+  'its start': wide({ $ref: '#' }),
+  'each other': wide({
+    $ref: '#/$defs/a',
+    $defs: { a: { $ref: '#/$defs/b' }, b: { $ref: '#' } },
+  }),
+  'one long name many times': {
+    $ref: '#/$defs/all',
+    $defs: {
+      ['n'.repeat(BYTES / 3)]: TEXT,
+      one: { $ref: `#/$defs/${'n'.repeat(BYTES / 3)}` },
+      all: object(fields(600, { $ref: '#/$defs/one' })),
+    },
+  },
+}))
+  void test(`a schema of 64 KB whose references lead to ${shape} is refused at once`, async () => {
+    assert.ok(JSON.stringify(schema).length <= 64 * 1024);
+    await outcome(TEXT);
+    const before = process.cpuUsage();
+    const { code } = await outcome(schema);
+    const { user, system } = process.cpuUsage(before);
+    assert.equal(code, ENGINE_ERROR_CODES.REJECTED);
+    assert.ok((user + system) / 1000 < CPU_MS, `${(user + system) / 1000} ms`);
+  });

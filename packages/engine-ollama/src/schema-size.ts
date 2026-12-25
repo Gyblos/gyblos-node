@@ -26,17 +26,23 @@ function referenced(root: unknown, reference: unknown) {
   );
 }
 
+const refuse = (): never => {
+  throw new EngineError(ENGINE_ERROR_CODES.REJECTED);
+};
+
 export function servedSchema(text: string): unknown {
   const root: unknown = JSON.parse(text);
   let left: number = MODEL_LIMITS.maxSchemaValues;
+  const around = new Set<unknown>();
   const choicesUnder = (value: unknown): number => {
     left -= 1;
-    if (value === undefined || left < 0) return Infinity;
+    if (value === undefined || left < 0 || around.has(value)) return refuse();
     if (!isRow(value)) return 1;
+    around.add(value);
     const open = Object.entries(value).map(([key, inner]) => {
       if (value === root && DEFINITIONS.includes(key)) return 1;
       const list = Array.isArray(inner);
-      if (key === PATTERN && (list || !isRow(inner))) return Infinity;
+      if (key === PATTERN && (list || !isRow(inner))) return refuse();
       if (key === REFERENCE && (list || !isRow(inner)))
         return choicesUnder(referenced(root, inner));
       if (!list) return choicesUnder(inner);
@@ -47,9 +53,8 @@ export function servedSchema(text: string): unknown {
       const names = NAMES_PER_CHOICE[key];
       return Math.max(1, ...each, names ? inner.length / names : 1);
     });
+    around.delete(value);
     return Math.max(1, ...open);
   };
-  if (choicesUnder(root) > MODEL_LIMITS.maxSchemaChoices)
-    throw new EngineError(ENGINE_ERROR_CODES.REJECTED);
-  return root;
+  return choicesUnder(root) > MODEL_LIMITS.maxSchemaChoices ? refuse() : root;
 }
