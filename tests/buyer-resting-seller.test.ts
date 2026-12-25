@@ -98,6 +98,32 @@ void test('the only seller is asked while the connection of an earlier question 
   assert.equal(seller.dials, 1);
 });
 
+void test('a resting seller that could not be reached in time keeps the time to try again', async (t) => {
+  const { rig, seller } = await buyerWithOneSeller(t);
+  const { nodeId } = rig.run.catalog;
+  const cooldownUntil = rig.run.context.now() + REST_MS;
+  rig.stats().set(nodeId, {
+    successes: 1,
+    failures: 1,
+    latencyMs: 1,
+    waitAccuracy: null,
+    cooldownUntil,
+    quotedWaitMs: null,
+    observedWaitMs: null,
+  });
+  const snapshots = createSnapshotCache();
+  snapshots.retire(nodeId, new Promise<void>(() => {}));
+  const renewal = listingRenewal(1);
+  const { signal } = new AbortController();
+  await assert.rejects(
+    renewal.serve(signal, () => rig.select(renewal, { snapshots })),
+    (error) =>
+      error instanceof FreeSelectionFailure && error.retryAt === cooldownUntil,
+  );
+  assert.equal(seller.dials, 0);
+  assert.equal(rig.stats().get(nodeId)?.cooldownUntil, cooldownUntil);
+});
+
 void test('a seller that is still off is asked once by each question, and the question ends as before', async (t) => {
   const { rig, seller, ask } = await buyerWithOneSeller(t);
   seller.off = true;

@@ -38,7 +38,8 @@ buyer from noticing that this one is back.
 
 - A seller that is back answers the next question.
 - While the only seller is off, each new question takes up to 10 seconds to say
-  so, instead of failing at once during the rest.
+  so, instead of failing at once during the rest. For a chosen seller whose
+  earlier connection never finishes closing it is up to 20 seconds.
 - After a crash, a question asked while the old connection is still closing may
   end by time and not reach the seller. The next one does.
 - Nothing changes while another seller can answer: a resting one is not asked.
