@@ -333,6 +333,7 @@ from explicit buyer policy (`packages/buyer/src/session-startup.ts`).
 | Channel wire, parsing, digests | `@gyblos/protocol` batch channel and session blocks                    |
 | Iroh I/O and admission         | `transport-iroh` batch client and server                               |
 | Financial session              | `@gyblos/payments-upto/batch-session`                                  |
+| Recharge policy                | `packages/buyer/src/channel-recharge.ts`                               |
 | Composition and recounting     | `@gyblos/node/batch-session`, `batch-buyer`, `batch-seller`            |
 | Execution and conversation     | `packages/inference` (engine, metering and observation ports injected) |
 

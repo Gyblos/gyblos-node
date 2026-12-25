@@ -35,7 +35,7 @@ async function replyTo(
   }
 }
 
-async function serveSessionTopUp(
+export async function serveSessionTopUp(
   stream: ControlStream,
   service: TopUpService,
   peer: string,

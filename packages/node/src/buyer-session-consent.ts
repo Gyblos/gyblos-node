@@ -8,6 +8,7 @@ import {
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import type { Current, State } from './buyer-session';
+import { channelDeposit } from './session-accounting';
 import { replacementNeedsConsent } from './session-policy';
 
 export async function replacementPermitted<Remote extends BatchDestination>(
@@ -35,6 +36,24 @@ export async function unauthorizedStage<Remote extends BatchDestination>(
     stored?.priorSpentAtomic !== undefined &&
     !(await replacementPermitted(options, quote))
   );
+}
+
+export const spendableTerms = <Remote extends BatchDestination>({
+  terms,
+  financial,
+}: Current<Remote>) => ({
+  ...terms,
+  depositAtomic: channelDeposit(terms, financial),
+});
+
+export function refundableDeposit<Remote extends BatchDestination>(
+  { terms, financial }: Current<Remote>,
+  retired: boolean,
+) {
+  const { state, cumulativeAtomic } = financial.snapshot();
+  return state === SESSION_STATES.CLOSED || retired
+    ? 0n
+    : BigInt(channelDeposit(terms, financial)) - BigInt(cumulativeAtomic);
 }
 
 export function longerThanRemains(

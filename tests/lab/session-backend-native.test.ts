@@ -132,7 +132,8 @@ void test(
     }
     const seen = await observer.chainStatus(opened.channelId);
     const deposit = BigInt(terms.depositAtomic);
-    assert.deepEqual(seen, { status: CHANNEL_OPEN, deposit, slot: vm.slot() });
+    const account = { status: CHANNEL_OPEN, deposit, slot: vm.slot() };
+    assert.deepEqual(seen, { ...account, height: vm.height() });
     local.incomplete(true);
     assert.deepEqual(await observer.chainStatus(opened.channelId), seen);
     assert.equal(await observer.opening(JSON.parse(payload), signal), true);

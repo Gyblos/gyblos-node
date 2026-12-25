@@ -371,14 +371,15 @@ export function batchSessionObserver(options: BatchObserverOptions) {
         return sessionFail(SESSION_CODES.UNVERIFIED);
       return landedOrTooLong(current, originalLanded(state, current));
     },
-    async chainStatus(channelId: string) {
-      const current = await context(state);
+    async chainStatus(channelId: string, signal?: AbortSignal) {
+      const current = await context(state, signal);
       if (channelId !== current.record.channelId)
         return sessionFail(SESSION_CODES.BINDING);
       const found = await channel(state, current);
       if (!found) return undefined;
       const { status, deposit } = found;
-      return { status, deposit, slot: current.tip.slot };
+      const { slot, height } = current.tip;
+      return { status, deposit, slot, height };
     },
     settlement: readSettlement(state, { forWrite: true }),
   };

@@ -1,5 +1,4 @@
 // Builds one durable zero-charge deposit, then signs cumulative vouchers only after usage approval.
-// Reopening retains the original channel, hints and salt; it never silently tops up or rotates.
 import { randomBytes } from 'node:crypto';
 
 import { signBatchVoucher } from '@x402/svm/batch-settlement/client';
@@ -37,7 +36,9 @@ import {
   reserve,
   snapshot,
 } from './batch-session-common';
+import { confirmedDeposit } from './batch-session-deposit';
 import { openBatchStore, serial, type BatchStore } from './batch-session-store';
+import { buyerTopUp } from './batch-session-top-up-buyer';
 import type { BatchBuyerOptions } from './batch-session-types';
 import { acceptClosedSettlement } from './channel-reconcile-settlement';
 import {
@@ -104,6 +105,8 @@ export async function createBatchBuyer(
       }),
     closing: () => exclusive(() => recordClosing(store)),
     recoverApproval: () => exclusive(() => recoverApproval(options, store)),
+    depositAtomic: () => confirmedDeposit(store.read()),
+    topUp: buyerTopUp(options, store, exclusive),
     snapshot: () => snapshot(store),
     dispose: () =>
       exclusive(async () => {
@@ -253,7 +256,7 @@ async function approveBuyer(
   if (
     BigInt(bill.cumulativeAtomic) !==
       BigInt(current.cumulativeAtomic) + BigInt(verifiedAtomic) ||
-    BigInt(bill.cumulativeAtomic) > BigInt(options.terms.depositAtomic)
+    BigInt(bill.cumulativeAtomic) > BigInt(confirmedDeposit(current))
   )
     sessionFail(SESSION_CODES.LIMIT);
   // The exact intended total is durable before its signature can escape this process.

@@ -27,6 +27,7 @@ import type {
   SessionVoucher,
 } from '@gyblos/protocol/payment-session';
 import type { SessionBlockIntent } from '@gyblos/protocol/session-blocks';
+import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
 
 import type { BatchStoredSession } from './batch-session-state';
 import type { BATCH_BLOCK_STATE, BATCH_RENEWAL_STATE } from './constants';
@@ -62,6 +63,17 @@ export interface BatchBuyerBackend {
     hints?: OpeningHints,
   ): Promise<void>;
   admitRenewal?(terms: PaymentSessionTerms, retire: boolean): Promise<void>;
+  topUp?(
+    terms: PaymentSessionTerms,
+    request: ChannelTopUp,
+    sign: (amountAtomic: string) => Promise<SessionTopUp>,
+    signal: AbortSignal,
+  ): Promise<SessionTopUp | undefined>;
+}
+export interface ChannelTopUp {
+  channelId: string;
+  targetAtomic: string;
+  minimumAtomic: bigint;
 }
 export interface BatchSellerBackend {
   inspect(): Promise<BatchStoredSession | undefined>;
@@ -96,6 +108,22 @@ export interface BatchHint {
   lastValidBlockHeight: string;
   slot: string;
 }
+export interface BatchTopUps {
+  depositedAtomic: string;
+  sent: number;
+  sentAt: number;
+  inFlight?: {
+    amountAtomic: string;
+    transaction: string;
+    lastValidBlockHeight: string;
+    landed?: true;
+  };
+}
+export interface ChannelDeposit {
+  open: boolean;
+  depositAtomic: string;
+  blockHeight: bigint;
+}
 interface BatchFinancialRecord {
   terms: PaymentSessionTerms;
   channelId: string;
@@ -110,7 +138,7 @@ interface BatchFinancialRecord {
     SessionRequest & { bill: SessionBill | null; accepted: boolean }
   >;
   releasedRequests?: Record<string, string>;
-  topUps?: { depositedAtomic: string; sent: number; sentAt: number };
+  topUps?: BatchTopUps;
   lastActivity: number;
   closing: BatchFacilitatorPayload | null;
   settlement: SessionSettlement | null;
@@ -139,6 +167,10 @@ export interface BatchBuyerOptions extends BatchCommonOptions {
     signal: AbortSignal,
   ) => ReturnType<NonNullable<SessionBuyer['openingRecovery']>['status']>;
   hints: () => Promise<BatchHint>;
+  chainDeposit?: (
+    channelId: string,
+    signal: AbortSignal,
+  ) => Promise<ChannelDeposit | undefined>;
 }
 export interface BatchFacilitator {
   verify(

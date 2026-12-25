@@ -35,7 +35,9 @@ import type { Current, State } from './buyer-session';
 import {
   canUseCurrent,
   longerThanRemains,
+  refundableDeposit,
   replacementPermitted,
+  spendableTerms,
   unauthorizedStage,
 } from './buyer-session-consent';
 import { checkWalletBalance } from './buyer-wallet-check';
@@ -127,11 +129,13 @@ export async function prepareRenewal<Remote extends BatchDestination>(
 ) {
   const options = state.options;
   const known = retiredChannel(options, opened);
+  if (!known && !switching)
+    await options.recharger?.forQuestion(state, opened, quote, signal, start);
   if (
     !known &&
     !switching &&
     longerThanRemains(
-      opened.terms,
+      spendableTerms(opened),
       opened.financial.snapshot(),
       quote,
       options.now(),
@@ -164,7 +168,12 @@ export async function prepareRenewal<Remote extends BatchDestination>(
   if (
     !known &&
     !switching &&
-    canUseCurrent(opened.terms, snapshot, quote.offer.maxAtomic, options.now())
+    canUseCurrent(
+      spendableTerms(opened),
+      snapshot,
+      quote.offer.maxAtomic,
+      options.now(),
+    )
   )
     return undefined;
   if (!known && snapshot.channelId)
@@ -212,6 +221,7 @@ export async function prepareRenewal<Remote extends BatchDestination>(
         switching,
       }),
     );
+  await options.recharger?.stop(state);
   if (!retired)
     await settlePrevious(snapshot, opened, signal, start, switching);
   const terms = replacement();
@@ -325,7 +335,6 @@ async function checkWallet<Remote extends BatchDestination>(
   unknownAllowed = false,
 ) {
   const previous = opened.terms;
-  const snapshot = opened.financial.snapshot();
   const backend = await state.backend;
   const available = await bounded(
     backend?.availableBalance?.(previous, signal) ?? Promise.resolve(null),
@@ -338,10 +347,7 @@ async function checkWallet<Remote extends BatchDestination>(
       SESSION_CODES.STATUS_UNKNOWN,
       next.sellerNodeId,
     );
-  const refundable =
-    snapshot.state === SESSION_STATES.CLOSED || retired
-      ? 0n
-      : BigInt(previous.depositAtomic) - BigInt(snapshot.cumulativeAtomic);
+  const refundable = refundableDeposit(opened, retired);
   if (BigInt(available) + refundable < BigInt(next.depositAtomic))
     throw new UnfundedChannelError(next.sellerNodeId);
   if (!unknownAllowed) await backend?.admitRenewal?.(next, retired);
