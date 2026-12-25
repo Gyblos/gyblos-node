@@ -19,6 +19,7 @@ export interface BuyerQuoteWinner {
   listedPrices?: TokenPricesV2;
   fallbackPrices?: TokenPricesV2;
   raisedFrom?: TokenPricesV2;
+  fundedInstead?: true;
 }
 export type AnswerClock = Pick<
   ReturnType<typeof idleTimeout>,

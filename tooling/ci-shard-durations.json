@@ -1026,6 +1026,7 @@
   "tests/lab/cli-e2e-send-while-opening.test.ts": 74000000000,
   "tests/lab/cli-e2e-send-when-picked.test.ts": 67000000000,
   "tests/lab/cli-e2e-prepared-listed.test.ts": 63000000000,
+  "tests/lab/cli-e2e-spent-channel-dearer.test.ts": 40000000000,
   "tests/lab/cli-e2e-start-prepare.test.ts": 72000000000,
   "tests/lab/cli-e2e-refused-deposit-lands.test.ts": 45000000000,
   "tests/lab/cli-e2e-ended-while-opening.test.ts": 111000000000,

@@ -29,6 +29,7 @@ import {
   type StartChannelWork,
 } from './buyer-channel-prepare';
 import { UnopenedQuoteError } from './buyer-opening-retry';
+import { UnfundedChannelError } from './buyer-paid-error';
 import { UnsentSellerBusyError } from './buyer-routing';
 import type { Current, State } from './buyer-session';
 import {
@@ -342,7 +343,7 @@ async function checkWallet<Remote extends BatchDestination>(
       ? 0n
       : BigInt(previous.depositAtomic) - BigInt(snapshot.cumulativeAtomic);
   if (BigInt(available) + refundable < BigInt(next.depositAtomic))
-    throw new UnsentChannelLimitError(next.sellerNodeId);
+    throw new UnfundedChannelError(next.sellerNodeId);
   if (!unknownAllowed) await backend?.admitRenewal?.(next, retired);
 }
 

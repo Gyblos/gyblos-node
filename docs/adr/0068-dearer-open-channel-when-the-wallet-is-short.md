@@ -20,7 +20,9 @@ cheaper seller. Here the cheaper seller cannot be paid.
 ## Decision
 
 When the wallet cannot fund the deposit of the chosen seller, the question may
-use the open channel of a dearer seller. All of these hold:
+use the open channel of a dearer seller. The same applies when the chosen seller
+already has an open channel that cannot pay for the question and the wallet
+cannot replace it. All of these hold:
 
 - the price is within the person's own price ceilings, also when a busy seller
   had already lowered the limit of this question, and the quote passes the same

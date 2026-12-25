@@ -28,6 +28,7 @@ import {
   createQuoteQueue,
 } from './buyer-routing-queue';
 import {
+  ceilingsFor,
   createRoutingReferences,
   nextQuoteCeilings,
   type BuyerRouteScope,
@@ -203,7 +204,7 @@ async function retrySeller<T>(
 ): Promise<T | undefined> {
   const fresh = await select(state, request, new Set(), signal);
   if (request.doubted?.has(winner.nodeId)) return undefined;
-  if (fresh.nodeId !== winner.nodeId)
+  if (fresh.nodeId !== winner.nodeId && !fresh.fundedInstead)
     throw new BuyerRoutingError(BUYER_ROUTING_CODES.INVALID);
   const kind = buyerQuoteKind(fresh.quote);
   return attempt(
@@ -281,7 +282,7 @@ async function attempt<T>(
       current,
       sending,
       request.progress,
-      request.priceCeilings,
+      ceilingsFor(request, winner.nodeId),
     );
     if (result === undefined && !request.ports.takeRefusal?.())
       passOver(state, request, winner);
@@ -363,10 +364,8 @@ function run<T>(
         }
     });
   state.pending.add(pending);
-  void pending.then(
-    () => state.pending.delete(pending),
-    () => state.pending.delete(pending),
-  );
+  const ended = () => state.pending.delete(pending);
+  void pending.then(ended, ended);
   return pending;
 }
 export function createBuyerRouter<S extends BuyerRouteScope = BuyerRouteScope>(

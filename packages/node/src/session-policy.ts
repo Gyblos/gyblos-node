@@ -21,6 +21,7 @@ import {
   CHANNEL_WHEN_EXHAUSTED,
   type ChannelWhenExhausted,
 } from './buyer-init-constants';
+import { UnfundedChannelError } from './buyer-paid-error';
 
 export {
   UnsentChannelCountError,
@@ -209,45 +210,68 @@ export interface DepositShortfall {
   refresh: () => Promise<bigint | null>;
 }
 
+interface OpeningState {
+  admission: { reserved: Map<string, bigint> };
+  options: { policy: Policy; now: () => number };
+}
+async function openingFunds(
+  { admission, options }: OpeningState,
+  pool: BatchBuyerPool,
+  quote: SignedOfferV2,
+  signal: AbortSignal,
+) {
+  const { depositAtomic } = options.policy;
+  const full = newSessionTerms(quote, options.policy, options.now());
+  const read = async () => {
+    const spendable = await spendableOf(pool, full, signal);
+    if (spendable === null) return null;
+    let left = BigInt(spendable);
+    for (const [id, held] of admission.reserved)
+      if (id !== quote.offer.nodeId) left -= held;
+    return left;
+  };
+  const available = await read();
+  if (available === null) return { full, read };
+  const { maxAtomic } = quote.offer;
+  const deposit = openingDepositAtomic(
+    depositAtomic,
+    String(available),
+    maxAtomic,
+  );
+  return { full, read, funds: { available, deposit } };
+}
+export function unfundedChannel(
+  ...[state, pool, quote, signal]: Parameters<typeof openingFunds>
+) {
+  return async (error: unknown): Promise<never> => {
+    if (!(error instanceof UnsentChannelLimitError)) throw error;
+    const { funds } = await openingFunds(state, pool, quote, signal);
+    throw funds?.deposit === null
+      ? new UnfundedChannelError(quote.offer.nodeId)
+      : error;
+  };
+}
+
 export async function openingTerms(
-  state: {
-    admission: { reserved: Map<string, bigint> };
-    options: { policy: Policy; now: () => number };
-  },
+  state: OpeningState,
   pool: BatchBuyerPool,
   quote: SignedOfferV2,
   signal: AbortSignal,
 ): Promise<{ terms: PaymentSessionTerms; shortfall?: DepositShortfall }> {
   const { options } = state;
-  const { reserved } = state.admission;
-  const full = newSessionTerms(quote, options.policy, options.now());
-  const spendable = await spendableOf(pool, full, signal);
-  if (spendable === null) return { terms: full };
-  const free = (atomic: string) => {
-    let left = BigInt(atomic);
-    for (const [id, held] of reserved)
-      if (id !== quote.offer.nodeId) left -= held;
-    return left;
-  };
-  const available = free(spendable);
-  const deposit = openingDepositAtomic(
-    options.policy.depositAtomic,
-    String(available),
-    quote.offer.maxAtomic,
-  );
+  const { full, read, funds } = await openingFunds(state, pool, quote, signal);
+  if (!funds) return { terms: full };
+  const { available, deposit } = funds;
   if (deposit === null)
     return {
       terms: full,
       shortfall: {
         available,
         target: openingFloorAtomic(quote.offer.maxAtomic),
-        refresh: async () => {
-          const updated = await spendableOf(pool, full, signal);
-          return updated === null ? null : free(updated);
-        },
+        refresh: read,
       },
     };
-  reserved.set(quote.offer.nodeId, BigInt(deposit));
+  state.admission.reserved.set(quote.offer.nodeId, BigInt(deposit));
   return {
     terms: newSessionTerms(
       quote,

@@ -260,7 +260,7 @@ export function dearerAtItsTurn<T>(
         signal,
         route,
       );
-      if (held) return held;
+      if (held) return { ...held, fundedInstead: true };
       if (short) await busy.cannotPay(refusing, error);
       throw short
         ? new FreeSelectionFailure({

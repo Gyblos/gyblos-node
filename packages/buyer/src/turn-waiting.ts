@@ -2,6 +2,7 @@ import type { BuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
 import {
   InsufficientWalletBalanceError,
+  UnfundedChannelError,
   UnsentSellerBusyError,
 } from '@gyblos/node/buyer-paid-error';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
@@ -123,7 +124,9 @@ export function busySellers(
       paying = payingNow();
       passed = route?.sellerBusy ? tried : new Set();
       if (error instanceof UnsentSellerBusyError) busy.add(error.nodeId);
-      wasShort ||= error instanceof InsufficientWalletBalanceError;
+      wasShort ||=
+        error instanceof InsufficientWalletBalanceError ||
+        error instanceof UnfundedChannelError;
     },
     async cannotPay(refusing: string, error: unknown) {
       if (!(await holds(refusing))) throw error;
