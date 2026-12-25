@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import {
+  BATCH_CHANNEL,
   batchExecutionDigest,
   buildBatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
@@ -94,6 +95,10 @@ void test('one tool call at a time is asked, offered and signed on both channels
   );
   assert.deepEqual(paid, execution);
   assert.equal(await batchExecutionDigest(paid), vector.executionDigest);
+  assert.equal(
+    hex(BATCH_CHANNEL.requestDomain, paid),
+    vector.executionSigningHex,
+  );
 });
 
 void test('its only value is false, and it needs a signed offer that lists it', () => {

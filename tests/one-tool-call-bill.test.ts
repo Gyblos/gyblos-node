@@ -171,7 +171,7 @@ void test('the size of the second call never changes a declared bill', async (t)
 });
 
 for (const streamed of [true, false]) {
-  void test(`a free declared offer delivers the first call with an estimated count (streamed: ${streamed})`, async () => {
+  void test(`a free declared offer delivers the first call with an estimated count, and does not learn from it (streamed: ${streamed})`, async (t) => {
     const f = await freeSellerFixture(
       { dailyTokenCap: 10_000, perBuyerCap: 10_000 },
       { meter: DECLARED_METER, tools: true },
@@ -183,6 +183,7 @@ for (const streamed of [true, false]) {
       options: ASKED,
     }));
     const learned = createDeclaredEstimate();
+    const learning = t.mock.method(learned, 'learn');
     f.options.estimate = learned;
     const { engine, stream } = twoCallEngine();
     f.options.engine.generate = engine.generate;
@@ -203,6 +204,7 @@ for (const streamed of [true, false]) {
     assert.deepEqual(response.result?.toolCalls, [FIRST_CALL]);
     assert.equal(response.result?.usage.outputTokens, TEXT_AND_FIRST_CALL);
     assert.equal(stream.cancelled, true);
+    assert.equal(learning.mock.callCount(), 0);
   });
 
   void test(`signup credit spends the text and the first call only (streamed: ${streamed})`, async () => {

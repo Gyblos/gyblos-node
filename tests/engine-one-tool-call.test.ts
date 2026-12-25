@@ -207,6 +207,15 @@ for (const [name, { create, whole, rest, inputTokens }] of Object.entries(
 
 const OPENAI = ENGINES['an OpenAI-compatible engine']!;
 
+void test('a provider that counts its input only at the end still gives the first call', async () => {
+  const { create, whole, rest } = ENGINES['an Anthropic engine']!;
+  const started = sse({ type: 'message_start', message: {} });
+  const { fetchImpl, stream } = provider([started, ...whole.slice(1), ...rest]);
+  const result = await create(fetchImpl).generate(asking({ options: ONE }));
+  assert.equal(result.toolCalls?.length, 1);
+  assert.equal(stream.cancelled, true);
+});
+
 void test('calls opened together are read until the first one is whole', async () => {
   const opened = [openAiCall(0, 'a'), openAiCall(1, 'b')];
   const first = [openAiArguments(0, '{"zone"'), openAiArguments(0, ':"UTC"}')];

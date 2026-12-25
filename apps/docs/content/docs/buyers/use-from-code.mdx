@@ -280,7 +280,7 @@ long priced requests on a recounted Qwen3 model.
 
 To get at most one tool call in an answer, send `parallel_tool_calls: false` (Anthropic:
 `disable_parallel_tool_use: true` inside `tool_choice`). The seller stops when the model starts a second call, and
-the answer you pay for is the text and the first call.
+you pay for the text, any reasoning and the first call.
 
 Send `tools` as each API defines them. When the model wants a tool, the answer ends with
 `finish_reason: "tool_calls"` (Anthropic: `stop_reason: "tool_use"`) and carries the call. Your program

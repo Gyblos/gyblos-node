@@ -253,6 +253,7 @@ async function readCompletion(
     ) {
       completion.finish = TOOL_CALLS_DONE;
       completion.output = 0;
+      completion.input.input_tokens ??= 0;
       break;
     }
     // Finished and counted by this event: a proxy that keeps the stream open cannot hold the answer.

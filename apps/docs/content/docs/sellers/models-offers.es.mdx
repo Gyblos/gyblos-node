@@ -184,11 +184,12 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
 ```
 
 - Lee antes la documentación de tu proveedor. Algunos modelos rechazan una opción y otros la aceptan y la
-  ignoran. `anthropic` solo acepta aquí `temperature` y `top_p`, y los modelos Claude recientes rechazan casi
+  ignoran. De estas, `anthropic` solo acepta `temperature` y `top_p`, y los modelos Claude recientes rechazan casi
   todos los valores de ambas.
 - Un programa también puede pedir una sola llamada a herramienta por vez. Todas las ofertas lo cumplen: tu vendedor
-  detiene el motor cuando empieza una segunda llamada y cobra la primera. Si tu proveedor acepta
-  `parallel_tool_calls: false`, agrega `parallel_tool_calls` a la lista para que no te cobre llamadas que se cortan.
+  detiene el motor cuando empieza una segunda llamada y cobra la primera. Si tu proveedor también puede
+  limitarlo (`parallel_tool_calls: false`, o `disable_parallel_tool_use` en Anthropic), agrega `parallel_tool_calls`
+  a la lista para que no te cobre llamadas que se cortan.
 - Si el motor rechaza una solicitud por una opción, al comprador no se le cobra y tu oferta sigue publicada.
 - Los compradores no pueden comprobar que aplicaste una opción, así que escribe solo las que sabes que funcionan.
 - Quita `options` antes de volver a la 0.1.0-beta.19 o a una anterior: esas versiones rechazan el archivo.

@@ -249,23 +249,27 @@ void test('a refusal is remembered for ten minutes, for that seller, model and o
   assert.deepEqual(refused(0, 'seller', 'another'), []);
 });
 
-void test('a seller that refused an option goes last for it, and is still asked when it is the only one', async (t) => {
-  const doubted = await seller(t, [TEMPERATURE]);
-  const other = await seller(t, [TEMPERATURE], { delayMs: 200 });
-  const memory = createOptionRefusals();
-  const now = doubted.dependencies.now();
-  const { selection } = doubted.config.request;
-  memory.doubt(doubted.nodeId, selection, [TEMPERATURE], now);
-  const needed = [[TEMPERATURE], [TEMPERATURE]] as const;
-  const both = buyer([doubted, other], undefined, [], memory);
-  assert.equal(winnerOf(await both.ask(...needed)), other.nodeId);
-  assert.equal(winnerOf(await both.ask([])), doubted.nodeId);
-  const alone = buyer([doubted], undefined, [], memory);
-  assert.equal(winnerOf(await alone.ask(...needed)), doubted.nodeId);
-  assert.deepEqual(doubted.asked.at(-1)?.options, [TEMPERATURE]);
-  assert.equal(winnerOf(await alone.ask([TEMPERATURE])), doubted.nodeId);
-  assert.equal(doubted.asked.at(-1)?.options, undefined);
-});
+for (const [list, kept] of [
+  ['doubt', undefined],
+  ['defer', [TEMPERATURE]],
+] as const)
+  void test(`a seller that refused an option goes last for it, and is still asked when it is the only one (${list})`, async (t) => {
+    const doubted = await seller(t, [TEMPERATURE]);
+    const other = await seller(t, [TEMPERATURE], { delayMs: 200 });
+    const memory = createOptionRefusals();
+    const now = doubted.dependencies.now();
+    const { selection } = doubted.config.request;
+    memory[list](doubted.nodeId, selection, [TEMPERATURE], now);
+    const needed = [[TEMPERATURE], [TEMPERATURE]] as const;
+    const both = buyer([doubted, other], undefined, [], memory);
+    assert.equal(winnerOf(await both.ask(...needed)), other.nodeId);
+    assert.equal(winnerOf(await both.ask([])), doubted.nodeId);
+    const alone = buyer([doubted], undefined, [], memory);
+    assert.equal(winnerOf(await alone.ask(...needed)), doubted.nodeId);
+    assert.deepEqual(doubted.asked.at(-1)?.options, [TEMPERATURE]);
+    assert.equal(winnerOf(await alone.ask([TEMPERATURE])), doubted.nodeId);
+    assert.deepEqual(doubted.asked.at(-1)?.options, kept);
+  });
 
 void test('when the seller that applies an optional option is gone, another one answers', async (t) => {
   const plain = await seller(t, undefined);

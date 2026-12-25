@@ -288,7 +288,7 @@ de pagar. Esto incluye las solicitudes largas de pago en un modelo Qwen3 cuyo us
 
 Para recibir como máximo una llamada a herramienta por respuesta, envía `parallel_tool_calls: false` (Anthropic:
 `disable_parallel_tool_use: true` dentro de `tool_choice`). El vendedor se detiene cuando el modelo empieza una
-segunda llamada, y la respuesta que pagas es el texto y la primera.
+segunda llamada, y pagas el texto, el razonamiento si lo hay y la primera llamada.
 
 Envía `tools` como define cada API. Cuando el modelo quiere usar una herramienta, la respuesta termina con
 `finish_reason: "tool_calls"` (Anthropic: `stop_reason: "tool_use"`) y trae la llamada. Tu programa
