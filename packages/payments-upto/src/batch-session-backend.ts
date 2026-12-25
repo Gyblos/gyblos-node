@@ -193,6 +193,16 @@ async function firstProof(
   requireVerifiedPayer(verified, terms.buyer);
   return opening;
 }
+function requireSellerKeys(
+  keys: { feePayer: KeyPairSigner; authorizer: KeyPairSigner },
+  terms: PaymentSessionTerms,
+) {
+  if (
+    keys.feePayer.address !== terms.feePayer ||
+    keys.authorizer.address !== terms.authorizer
+  )
+    sessionFail(SESSION_CODES.BINDING);
+}
 export function openBatchSellerBackend(
   options: Options & {
     feePayer: KeyPairSigner;
@@ -218,11 +228,7 @@ export function openBatchSellerBackend(
   return {
     inspect: () => inspectBatchSession(options.paths),
     async renew(expectedChannelId, terms, payload, hints) {
-      if (
-        options.feePayer.address !== terms.feePayer ||
-        options.authorizer.address !== terms.authorizer
-      )
-        return sessionFail(SESSION_CODES.BINDING);
+      requireSellerKeys(options, terms);
       const existing = await inspectBatchSession(options.paths);
       if (!existing) return sessionFail(SESSION_CODES.UNAVAILABLE);
       await firstProof(batchFacilitatorFor(signer, terms), terms, payload);
@@ -236,11 +242,7 @@ export function openBatchSellerBackend(
       });
     },
     async create(terms: PaymentSessionTerms, payload?: string) {
-      if (
-        options.feePayer.address !== terms.feePayer ||
-        options.authorizer.address !== terms.authorizer
-      )
-        return sessionFail(SESSION_CODES.BINDING);
+      requireSellerKeys(options, terms);
       const existing = await compatible(options, terms);
       const rpc = options.rpc ?? createBuyerObservationRpc(options.rpcUrl);
       await verifyPaymentNetwork(rpc, terms.network);

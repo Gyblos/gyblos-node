@@ -40,10 +40,10 @@ export interface ForgottenQuestion {
 export type FoundQuestion =
   HeldQuestion | FoldedQuestion | NoQuestion | ForgottenQuestion;
 
-const { idBytes, chargeBytes } = BATCH_QUESTION_STATE;
+const { idBytes, chargeBytes, maxCharge } = BATCH_QUESTION_STATE;
 const ROW_BYTES = idBytes + chargeBytes;
-const MAX_CHARGE = 2 ** (8 * chargeBytes) - 1;
-const rowId = (requestId: string) => requestId.slice(-2 * idBytes);
+const rowId = (requestId: string) =>
+  requestId.slice(requestId.length - 2 * idBytes);
 
 export const uncharged = (_found: NoQuestion): '0' => '0';
 export const hasQuestions = (record: Generation) =>
@@ -187,7 +187,7 @@ export function foldQuestions(
   const added = Buffer.alloc(folding.length * ROW_BYTES);
   folding.forEach((request, index) => {
     const charged = questionCharge(record, request);
-    if (charged > BigInt(MAX_CHARGE)) sessionFail(SESSION_CODES.LIMIT);
+    if (charged > BigInt(maxCharge)) sessionFail(SESSION_CODES.LIMIT);
     const at = index * ROW_BYTES;
     added.write(rowId(request.requestId), at, 'hex');
     added.writeUIntBE(Number(charged), at + idBytes, chargeBytes);

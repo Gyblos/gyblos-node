@@ -143,7 +143,6 @@ export interface BuyerStartupOptions {
   pool?: (
     role: RoleConfig,
     depositLimitAtomic: string | undefined,
-    awaited?: AwaitedQuestions,
   ) => Promise<BatchBuyerPool>;
   payer?: BuyerPayer;
   bind?: typeof bindEndpoint;
@@ -176,23 +175,20 @@ export type BuyerRuntimePorts = Pick<
 
 export function sessionChains(
   options: BuyerStartupOptions,
-  diagnostics?: DiagnosticSink,
+  diagnostics: DiagnosticSink | undefined,
+  keys: { awaitedQuestions?: AwaitedQuestions },
 ) {
   return {
     pool:
       options.pool ??
-      ((
-        role: RoleConfig,
-        depositLimitAtomic: string | undefined,
-        awaited?: AwaitedQuestions,
-      ) =>
+      ((role: RoleConfig, depositLimitAtomic: string | undefined) =>
         buyerSessionPoolChain(
           role,
           depositLimitAtomic,
           options.payer,
           options.rpcFetch,
           diagnostics,
-          awaited,
+          () => keys.awaitedQuestions?.(),
         )),
     withdraw: (role: RoleConfig) =>
       options.pool ? undefined : buyerExpiredWithdraw(role, options.payer),

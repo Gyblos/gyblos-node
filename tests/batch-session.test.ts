@@ -383,7 +383,6 @@ void test('released request tombstones count toward the requests an earlier buye
   assert.equal(closed?.chargedAtomic, '0');
   assert.equal(closed?.refundedAtomic, rig.terms.depositAtomic);
 });
-
 void test('a buyer or seller store refuses a journal bound to other terms', async () => {
   const rig = await sessionRig();
   await rig.open();

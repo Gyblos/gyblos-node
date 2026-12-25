@@ -110,6 +110,7 @@ export const BATCH_QUESTION_STATE = {
   maxRows: 4096,
   idBytes: 6,
   chargeBytes: 3,
+  maxCharge: 0xffffff,
   maxInterrupted: 256,
 } as const;
 export const BATCH_RENEWAL_STATE = {
