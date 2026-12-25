@@ -54,9 +54,9 @@ correctly.
   only after a finalized read of the channel shows it.
 - The seller pays the network fee of each recharge, also when it fails on chain.
   It accepts one only on a channel with an accepted charge, one at a time, and
-  within the limits above. It sends at most 16 for a channel, counting the ones
-  that fail. That bounds the fees, the size of the journal and the channel's
-  history on chain, which the seller must read to close.
+  within the limits above. It makes at most 16 attempts for a channel, counting
+  the ones that are refused or fail. That bounds the fees, the size of the
+  journal and the transactions that the seller adds to the channel's history.
 - While a sent recharge can still land, the seller refuses a different one. Two
   recharges for the same total would leave a deposit that it cannot record.
 - A seller journal that recorded a recharge, also a failed one, is refused by

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { test, type TestContext } from 'node:test';
 
 import {
@@ -181,4 +181,40 @@ void test('a chain that cannot be read answers unavailable', async (t) => {
   await assert.rejects(send(rig, await topUpRequest(rig)), {
     code: SESSION_CODES.UNAVAILABLE,
   });
+});
+
+void test('a recharge that fails after the wait ended leaves no transaction', async (t) => {
+  const { rig } = await chargedRig(t);
+  failOnChain(t, rig);
+  const simulated = batchDeferred<void>();
+  t.mock.method(rig.vm.signer, 'simulateTransaction', () => simulated.promise);
+  rig.sellerOptions.operationMs = 200;
+  await rig.restart();
+  await assert.rejects(send(rig, await topUpRequest(rig)), {
+    code: SESSION_CODES.UNAVAILABLE,
+  });
+  simulated.resolve();
+  await rig.seller().dispose();
+  const { pending } = JSON.parse(
+    await readFile(rig.sellerOptions.paths.state, 'utf8'),
+  );
+  assert.deepEqual(
+    Object.keys(pending).filter((key) => key.endsWith(':wire')),
+    [],
+  );
+});
+
+void test('a recharge whose bytes sit inside the one in doubt still waits', async (t) => {
+  const { rig, clock } = await chargedRig(t);
+  const request = await topUpRequest(rig);
+  const { state } = rig.sellerOptions.paths;
+  await rig.seller().dispose();
+  const journal = JSON.parse(await readFile(state, 'utf8'));
+  journal.topUps = { depositedAtomic: DEPOSIT, sent: 1, sentAt: clock.now };
+  journal.pending[
+    `batch:topup:${rig.terms.network}:AAAA${request.transaction}`
+  ] = '1'.repeat(64);
+  await writeFile(state, JSON.stringify(journal));
+  await rig.restart();
+  await assert.rejects(send(rig, request), { code: SESSION_CODES.BUSY });
 });

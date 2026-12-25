@@ -1,7 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { getTransactionDecoder } from '@solana/kit';
-
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
   PaymentSessionError,
@@ -15,9 +13,10 @@ import { requireSettlementResponse } from './batch-sdk-diagnostics';
 import { atomic } from './batch-session-checks';
 import { active } from './batch-session-common';
 import { confirmedDeposit, topUpsOf } from './batch-session-deposit';
+import { depositAttempts } from './batch-session-opening-release';
 import type { BatchRecord, BatchSellerContext } from './batch-session-types';
 import { waitBatch } from './batch-session-wait';
-import { BATCH_TOP_UP_PENDING, BATCH_WIRE_PENDING } from './constants';
+import { BATCH_TOP_UP_PENDING } from './constants';
 import { assertFeeWire } from './fee-payer';
 
 const {
@@ -71,21 +70,22 @@ function sendTopUp(
 }
 
 const isTopUpOf = (key: string, transaction: string) =>
-  key.startsWith(BATCH_TOP_UP_PENDING) && key.includes(transaction);
+  key.startsWith(BATCH_TOP_UP_PENDING) && key.split(':').includes(transaction);
 
-const messageOf = (wire: string) =>
-  Buffer.from(
-    getTransactionDecoder().decode(Buffer.from(wire, 'base64')).messageBytes,
-  );
-
-function forgetTopUp({ pending }: BatchRecord, transaction: string) {
-  const message = messageOf(transaction);
-  for (const [key, value] of Object.entries(pending))
-    if (
-      isTopUpOf(key, transaction) ||
-      (key.endsWith(BATCH_WIRE_PENDING) && messageOf(value).equals(message))
-    )
-      delete pending[key];
+async function forgetFailedWire(
+  { store }: BatchSellerContext,
+  transaction: string,
+) {
+  const orphans = ({ pending }: BatchRecord) =>
+    Object.keys(pending).some((key) => isTopUpOf(key, transaction))
+      ? []
+      : depositAttempts(pending, transaction);
+  if (orphans(store.read()).length > 0)
+    await store
+      .update((state) => {
+        for (const key of orphans(state)) delete state.pending[key];
+      })
+      .catch(() => undefined);
 }
 
 function forgetTopUps({ pending }: BatchRecord) {
@@ -175,12 +175,7 @@ async function runTopUp(
         requirements.network,
       );
     } catch (error) {
-      if (!sentTopUp(context, request.transaction)) {
-        await context.store.update((state) =>
-          forgetTopUp(state, request.transaction),
-        );
-        throw error;
-      }
+      if (!sentTopUp(context, request.transaction)) throw error;
     }
     await confirmTopUp(context, readDeposit, total);
   }
@@ -212,11 +207,12 @@ async function topUpSeller(
   if (context.topUp) return sessionFail(SESSION_CODES.BUSY);
   let sent: Promise<unknown> | undefined;
   const work = runTopUp(context, record, request, String(total), (sending) => {
-    sent = sending;
+    sent = sending.catch(() => undefined).finally(() => (sent = undefined));
   });
   const topUp = work
     .catch(() => undefined)
-    .then(() => sent?.catch(() => undefined))
+    .then(() => sent)
+    .then(() => forgetFailedWire(context, request.transaction))
     .finally(() => {
       context.topUp = undefined;
     });
@@ -226,6 +222,8 @@ async function topUpSeller(
   } catch (error) {
     if (error instanceof PaymentSessionError) throw error;
     throw new PaymentSessionError(SESSION_CODES.UNAVAILABLE, { cause: error });
+  } finally {
+    if (!sent) await topUp;
   }
   return String(total);
 }

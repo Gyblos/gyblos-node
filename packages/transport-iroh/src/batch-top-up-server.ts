@@ -57,16 +57,23 @@ async function serveSessionTopUp(
   );
   if (signal.aborted || !allowed()) return close();
   const served = serve();
-  await controlDeadline(
-    async (current) => {
-      const reply = await replyTo(service, request, peer);
-      if (current.aborted || !allowed()) return close();
-      await writeControlFrame(stream, reply, SESSION_TOP_UP.replyBytes);
-    },
-    IROH_DEADLINES.topUpMs,
-    close,
-    signal,
-  ).finally(served);
+  try {
+    const reply = await controlDeadline(
+      () => replyTo(service, request, peer),
+      IROH_DEADLINES.topUpMs,
+      close,
+      signal,
+    );
+    if (!allowed()) return close();
+    await controlDeadline(
+      () => writeControlFrame(stream, reply, SESSION_TOP_UP.replyBytes),
+      IROH_DEADLINES.egressMs,
+      close,
+      signal,
+    );
+  } finally {
+    served();
+  }
 }
 
 export function handleTopUpConnection(

@@ -32,14 +32,13 @@ const WIRE_KEY = /^batch:transaction:.+:wire$/;
 // channel key and sends. With no key naming the channel, an attempt of this deposit was never sent or
 // failed on chain (the SDK drops the channel key only then, or discards the wire itself), so its wire is
 // no evidence of funds.
-function depositAttempts(
+export function depositAttempts(
   pending: Record<string, string>,
-  opening: BatchOpening,
+  transaction: string,
 ) {
   const message = Buffer.from(
-    getTransactionDecoder().decode(
-      Buffer.from(opening.deposit.transaction, 'base64'),
-    ).messageBytes,
+    getTransactionDecoder().decode(Buffer.from(transaction, 'base64'))
+      .messageBytes,
   );
   return Object.entries(pending).flatMap(([key, wire]) => {
     if (!WIRE_KEY.test(key)) return [];
@@ -76,7 +75,10 @@ async function releaseUnsentOpening(
         pendingNamesChannel(state.pending, channelId)
       )
         return;
-      for (const key of depositAttempts(state.pending, opening))
+      for (const key of depositAttempts(
+        state.pending,
+        opening.deposit.transaction,
+      ))
         delete state.pending[key];
       state.opening = null;
       state.channelId = '';

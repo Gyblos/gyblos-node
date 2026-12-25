@@ -1902,19 +1902,24 @@ session channel. It runs on its own connection, so an answer in progress on
 - Repeating the same request is safe. A total already confirmed is answered
   again, a deposit that already reached the chain is recorded without sending
   anything, and a sent transaction is followed, not replaced.
-- After an uncertain answer the buyer repeats the same transaction. The seller
-  answers `PAYMENT_SESSION_BUSY` to a different one until the first is confirmed
-  or fails, or until five minutes pass and a finalized read still shows the
-  previous deposit.
+- After an uncertain answer the buyer repeats the same transaction. While the
+  seller cannot tell whether it landed, a different one gets
+  `PAYMENT_SESSION_BUSY` for five minutes, and then is accepted only if a
+  finalized read still shows the previous deposit. A seller whose RPC wrongly
+  reports the first one as expired can accept the second early. If both land,
+  the seller keeps its confirmed total and the excess returns with the close.
 - `PAYMENT_SESSION_BINDING`: another channel or previous total.
   `PAYMENT_SESSION_LIMIT`: less than 0.01 USDC, more than 1 USDC unspent
-  afterwards, more than 5 USDC in total, more than 16 top-ups sent for the
-  channel counting the ones that fail, or a channel with no accepted charge yet.
-  `PAYMENT_SESSION_BUSY`: another top-up of that channel is in progress or can
-  still land. `PAYMENT_SESSION_CLOSED`: the channel is closing, closed or
-  expired. `PAYMENT_SESSION_UNVERIFIED`: the transaction does not fit the
-  seller's fee rules, or the deposit on chain is neither the previous nor the
-  new total. `PAYMENT_SESSION_UNAVAILABLE`: the buyer has no open session here,
+  afterwards, more than 5 USDC in total, more than 16 attempts for the channel,
+  or a channel with no accepted charge yet. An attempt counts when the seller
+  passes the transaction to its payment SDK, even if it is refused or fails.
+  `PAYMENT_SESSION_BUSY`: a top-up of that channel is running, or a different
+  one can still land. `PAYMENT_SESSION_CLOSED`: the channel is closing, closed
+  or expired; a fully spent channel can close after an uncertain answer, and a
+  top-up that landed returns with the close. `PAYMENT_SESSION_UNVERIFIED`: the
+  transaction does not fit the seller's fee rules, the deposit on chain is
+  neither the previous nor the new total, or the seller's chain read is
+  incomplete. `PAYMENT_SESSION_UNAVAILABLE`: the buyer has no open session here,
   the payment SDK refused the transaction (for example, another amount), it
   failed on chain, or it is not confirmed yet. This code does not say which.
 - A top-up in progress keeps its connection, and a new top-up connection of the
