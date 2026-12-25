@@ -43,7 +43,9 @@ import { NO_REASONING } from './level-selection';
 import { listingRenewal, type ListingRenewal } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { markUnlisted, withListedPrices } from './offer-race';
-import { promoAnswers } from './promo-notice';
+import type { QuestionNeeds } from './option-needs';
+import { rememberFreeRefusal } from './option-refusals';
+import { promoControl } from './promo-notice';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
 import * as memory from './selection-cache';
@@ -130,6 +132,7 @@ export function freeBuyerDependencies(
         sticky.served(winner.nodeId);
         return result;
       } catch (error) {
+        rememberFreeRefusal(remembered, winner, request, error, now());
         // The seller broke the execution (not this buyer's deadline or the client leaving): it counts.
         if (sellerFault(error) && !signal.aborted)
           await recordFault(
@@ -191,13 +194,6 @@ export interface FreeSelectionOptions {
   renewal?: ListingRenewal;
   known?: KnownAnswers;
 }
-function promoControl(
-  options: FreeSelectionOptions,
-  { buyerAccessToken }: PreparedSelection,
-) {
-  const { mark, onPromo } = promoAnswers();
-  return { mark, control: { ...options, buyerAccessToken, onPromo } };
-}
 export { restoredSellerAddress, sellerAddress } from './seller-address';
 export { relayAllowed } from './seller-address';
 export async function permitsWinner(
@@ -233,15 +229,14 @@ async function selectFreeWinner(
   excluded: ReadonlySet<string>,
   signal: AbortSignal,
   {
-    tools = false,
+    tools,
     inputTokens,
+    optionNeeds,
     model,
     previousSeller,
     warmSeller,
     renewal,
-  }: {
-    tools?: boolean;
-    inputTokens?: number;
+  }: QuestionNeeds & {
     model?: RoutedModel;
     previousSeller?: string;
     warmSeller?: string;
@@ -272,8 +267,9 @@ async function selectFreeWinner(
         ...NO_REASONING,
         maxAtomic: '0',
         priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
-        ...(tools ? { tools: true as const } : {}),
+        ...(tools ? { tools } : {}),
         ...(inputTokens ? { inputTokens } : {}),
+        ...(optionNeeds && { optionNeeds }),
       },
       {
         open: true,

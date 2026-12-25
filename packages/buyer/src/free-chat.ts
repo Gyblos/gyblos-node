@@ -5,7 +5,6 @@
 import { REQUEST_OPTIONS } from '@gyblos/protocol/constants';
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 import { controlInteger } from '@gyblos/protocol/control-validation';
-import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { hasToolTurns, TOOL_CHOICES } from '@gyblos/protocol/tools';
 
 import { CHAT_FORMATS, refusedField, type ChatFormat } from './chat-fields';
@@ -25,10 +24,11 @@ import {
   OPENAI_CHAT,
 } from './constants';
 import { invalidChat } from './free-chat-error';
+import { optionInput, type OptionInput } from './option-needs';
 
 export { FreeBuyerError, invalidChat } from './free-chat-error';
 
-export interface FreeChatInput extends FreeExecutionBuildInput {
+export interface FreeChatInput extends OptionInput {
   stream?: true;
   // Honored by the buyer and never sent to a seller (see chat-stop.ts).
   stop?: string[];
@@ -219,6 +219,7 @@ export function parseFreeChat(
       allowTools,
       row.parallel_tool_calls === false,
     ),
+    ...optionInput(row, CHAT_FORMATS.CHAT),
     ...stopInput(row.stop, 'stop'),
     ...stream,
   };

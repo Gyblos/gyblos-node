@@ -35,6 +35,7 @@ import {
   UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
 
+import { servedOptions } from './option-needs';
 import type { BuyerSelectionConfig } from './selection-config';
 
 export function openFunds(
@@ -94,7 +95,7 @@ export function answerFit(
 ): AnswerFit {
   return async (offer) => {
     const fitted = (count?: number) => ({
-      ...input,
+      ...servedOptions(input, offer),
       maxTokens: fittedSessionAnswer(offer, input, count),
     });
     if (offer.meteringMode !== CONTROL_METERING_MODES.RECOUNTED)

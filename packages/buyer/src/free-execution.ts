@@ -4,7 +4,6 @@
 import { createHmac, randomBytes } from 'node:crypto';
 
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
-import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerReceiptEvidence } from '@gyblos/node/receipts';
 import {
   markRequestDispatch,
@@ -24,13 +23,12 @@ import {
   type FreeExecutionRequest,
   type FreeExecutionResult,
 } from '@gyblos/protocol/free-execution';
-import { inferenceNeedsTools } from '@gyblos/protocol/inference';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 import type { DispatchPath } from '@gyblos/transport-iroh/types';
 
 import type { IndexListing } from './confirmed-listing';
-import { FREE_BUYER, FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
+import { FREE_BUYER, FREE_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat';
 import type { RouteContext } from './free-context';
 import { buyerReceiptObservation } from './free-receipts';
@@ -45,6 +43,12 @@ import { answerClock, heldQuestion } from './held-question';
 import { estimatedInputTokens, fittedAnswer } from './input-size';
 import type { ListingRenewal } from './listing-renewal';
 import { questionSent, told, type RoutedModel } from './model-routes';
+import {
+  questionNeeds,
+  servedOptions,
+  type QuestionNeeds,
+} from './option-needs';
+import { canDropOptions, freeOptionsRefused } from './option-refusals';
 import type { SelectionDecision } from './selection';
 import type { StaticControlSeller } from './selection-config';
 
@@ -107,9 +111,7 @@ export interface FreeBuyerDependencies {
   select(
     excluded: ReadonlySet<string>,
     signal: AbortSignal,
-    needs?: {
-      tools?: boolean;
-      inputTokens?: number;
+    needs?: QuestionNeeds & {
       model?: RoutedModel;
       conversation?: string;
       renewal?: ListingRenewal;
@@ -151,7 +153,7 @@ export async function executeBuyerFree(
     while (!signal.aborted) {
       const winner = await dependencies
         .select(lost.excluding(excluded), signal, {
-          tools: inferenceNeedsTools(input),
+          ...questionNeeds(input),
           inputTokens: estimatedInputTokens(input),
           ...(model ? { model } : {}),
           conversation: dependencies.conversationKey?.(input, model),
@@ -195,9 +197,9 @@ export async function executeBuyerFree(
         fitted = true;
         if (turns.notTaken(result)) {
           lost.lose(result, winner.nodeId, renewal?.wait);
-        } else if (result instanceof Resent) {
+        } else if (result instanceof turns.Resent) {
           resent = result.error;
-          lost.resent();
+          lost.resent(result.askAgain);
         } else if (result) return result;
       } finally {
         dependencies.done?.(winner);
@@ -223,7 +225,7 @@ function selectionEnd(
   if (sent && (!busy || turns.placeTaken(sent))) return sent;
   const cooling =
     error instanceof FreeSelectionFailure && error.retryAt !== undefined;
-  if (unfit && !busy && !cooling) return contextFull();
+  if (unfit && !busy && !cooling) return turns.contextFull();
   if (!busy) unserved();
   return freeSelectionError(error);
 }
@@ -249,15 +251,8 @@ export function createConversationKey() {
   };
 }
 
-// Returned, with the seller's failure, when the prompt was sent to a seller that failed before any visible
-// text: another seller may take the whole request again.
-class Resent {
-  constructor(readonly error: FreeClientError) {}
-}
 class Unfit {}
 const noSeller = () => new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
-const contextFull = () =>
-  new FreeClientError(FREE_EXECUTION_CODES.LIMIT, false);
 // Failures after sending that another seller can fix: the seller dropped (the connection broke) or
 // stalled (this buyer's own timeout). Both count against that seller (free-memory.ts `sellerFault`).
 // An error the seller itself answered is not resent: a refusal (busy, caps) would let a seller read
@@ -280,7 +275,7 @@ export async function executeSelectedBuyerFree(
   onDelta?: (text: string) => Promise<void>,
   beforeExecute?: (path: DispatchPath) => void,
   onUnfit?: () => void,
-  onResend?: (error: FreeClientError) => void,
+  onResend?: (error: FreeClientError, askAgain?: string) => void,
   onUnreached?: (nodeId: string) => void,
 ): Promise<FreeExecutionResult | undefined> {
   const result = await attemptSelectedFree(
@@ -301,8 +296,8 @@ export async function executeSelectedBuyerFree(
     onUnreached?.(winner.nodeId);
     return undefined;
   }
-  if (result instanceof Resent) {
-    onResend?.(result.error);
+  if (result instanceof turns.Resent) {
+    onResend?.(result.error, result.askAgain);
     return undefined;
   }
   return result;
@@ -318,13 +313,15 @@ async function attemptSelectedFree(
   onDelta: ((text: string) => Promise<void>) | undefined,
   beforeExecute: ((path: DispatchPath) => void) | undefined,
   resend: boolean,
-): Promise<FreeExecutionResult | Resent | Unfit | turns.NotTaken | undefined> {
+): Promise<
+  FreeExecutionResult | turns.Resent | Unfit | turns.NotTaken | undefined
+> {
   if (turns.withReasoning(winner.quote)) throw noSeller();
   const maxTokens = fittedAnswer(input, winner.quote.offer);
   if (maxTokens === undefined) return new Unfit();
   const request = buildFreeExecutionRequest(
     winner.quote,
-    maxTokens === input.maxTokens ? input : { ...input, maxTokens },
+    servedOptions({ ...input, maxTokens }, winner.quote.offer),
   );
   const observer = buyerExecutionTelemetry(
     request,
@@ -375,26 +372,12 @@ async function attemptSelectedFree(
     if (!error.sent && !delivered) return turns.unsentOutcome(error);
     if (dependencies.resendAfterSend && !delivered && turns.placeTaken(error))
       return new turns.TakenPlace(winner.nodeId, error);
-    if (resend && !visible && resendable(error)) return new Resent(error);
+    const refused = freeOptionsRefused(error, request.input);
+    if (resend && !visible && (refused || resendable(error)))
+      return new turns.Resent(
+        error,
+        refused && canDropOptions(input) ? winner.nodeId : undefined,
+      );
     throw error;
   }
-}
-
-export function selectionExhausted(
-  error: unknown,
-  failedSend?: FreeClientError,
-) {
-  return (
-    (error instanceof FreeSelectionFailure &&
-      (failedSend !== undefined || error.retryAt === undefined)) ||
-    (error instanceof FreeBuyerError &&
-      error.code === FREE_BUYER_CODES.UNAVAILABLE) ||
-    (error instanceof PaidBuyerError &&
-      error.code === PAID_BUYER_CODES.UNAVAILABLE)
-  );
-}
-export function unfitOutcome(error: unknown, failedSend?: FreeClientError) {
-  return selectionExhausted(error, failedSend)
-    ? (failedSend ?? contextFull())
-    : error;
 }

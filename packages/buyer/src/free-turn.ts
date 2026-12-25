@@ -37,6 +37,9 @@ export const notTaken = (result: unknown): result is NotTaken =>
 export const unsentOutcome = ({ remote, code }: FreeClientError) =>
   !remote && NOT_SENT.has(code) ? new Unreached() : undefined;
 
+export const contextFull = () =>
+  new FreeClientError(FREE_EXECUTION_CODES.LIMIT, false);
+
 export function placeTaken(error: unknown): error is FreeClientError {
   return (
     error instanceof FreeClientError &&
@@ -44,6 +47,13 @@ export function placeTaken(error: unknown): error is FreeClientError {
     !error.consumerFailure &&
     error.code === FREE_EXECUTION_CODES.BUSY
   );
+}
+
+export class Resent {
+  constructor(
+    readonly error: FreeClientError,
+    readonly askAgain?: string,
+  ) {}
 }
 
 export function lostPlaces() {
@@ -87,7 +97,10 @@ export function lostPlaces() {
     ) =>
       result instanceof TakenPlace ? add(result, wait) : miss(nodeId, wait),
     mayResend: () => asked.size + resends < FREE_BUYER.maxResends,
-    resent: () => void resends++,
+    resent(nodeId?: string) {
+      resends++;
+      if (nodeId) returning.add(nodeId);
+    },
     async counted<T>(run: () => Promise<T>) {
       try {
         return await run();

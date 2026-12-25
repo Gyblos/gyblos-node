@@ -45,6 +45,7 @@ import {
   type ChatResult,
   type ChatStreamFormat,
 } from './free-sse';
+import { optionInput } from './option-needs';
 import { slowSellerMessage } from './slow-seller';
 
 function system(value: unknown): string[] {
@@ -119,6 +120,7 @@ export function parseAnthropicChat(
       allowTools,
       anthropicOneCall(row.tool_choice),
     ),
+    ...optionInput(row, CHAT_FORMATS.MESSAGES),
     ...stopInput(row.stop_sequences, 'stop_sequences'),
     ...stream,
   };

@@ -1,6 +1,7 @@
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 import type { GuardedWinner } from './confirmed-listing';
+import type { PreparedSelection } from './free-selection';
 
 export interface PromoNotice {
   accepted: boolean;
@@ -10,7 +11,7 @@ export interface PromoNotice {
   live: TokenPricesV2;
 }
 
-export function promoAnswers() {
+function promoAnswers() {
   const answers = new Map<string, boolean>();
   return {
     onPromo: (nodeId: string, accepted: boolean) => {
@@ -23,6 +24,14 @@ export function promoAnswers() {
         : { ...winner, promoAccepted };
     },
   };
+}
+
+export function promoControl<Options>(
+  options: Options,
+  { buyerAccessToken }: Pick<PreparedSelection, 'buyerAccessToken'>,
+) {
+  const { mark, onPromo } = promoAnswers();
+  return { mark, control: { ...options, buyerAccessToken, onPromo } };
 }
 
 export function promoNotice(winner: GuardedWinner): PromoNotice | undefined {

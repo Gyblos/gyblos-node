@@ -24,9 +24,10 @@ public metrics, none of which reads a verification result today.
 ## Why not the other candidate signals
 
 **Identical tokens at temperature 0.** Only the Ollama engine adapter generates
-with temperature 0 and a fixed seed, and it serves only `qwen3-0.6b`. Every
-other Qwen3 size is served through the OpenAI-compatible engine, which sends no
-temperature or seed, so the engine samples with its own defaults (Ollama's Qwen3
+with temperature 0 and a fixed seed when a request does not ask for others, and
+it serves only `qwen3-0.6b`. Every other Qwen3 size is served through the
+OpenAI-compatible engine, which sends no temperature or seed unless the request
+asks for them, so the engine samples with its own defaults (Ollama's Qwen3
 defaults are temperature 0.6, top-k 20, top-p 0.95). The same prompt sent three
 times to an honest local seller returned three different answers. Published
 audits also report that greedy decoding does not reproduce across serving

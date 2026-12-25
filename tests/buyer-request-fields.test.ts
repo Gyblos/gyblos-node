@@ -3,6 +3,7 @@ import test, { type TestContext } from 'node:test';
 
 import { FIELD_USES, REQUEST_FIELDS } from '@gyblos/buyer/chat-fields';
 import type { ChatResult } from '@gyblos/buyer/free-sse';
+import type { OptionInput } from '@gyblos/buyer/option-needs';
 import { FREE_EXECUTION } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 
@@ -224,6 +225,22 @@ void test('every field of the table is answered as the table says, in the three 
         await refuses(path, name, { odd: true });
         for (const accepted of rule.accepts ?? [])
           await unchanged(path, name, accepted);
+      } else if (
+        rule.use === FIELD_USES.PREFERRED ||
+        rule.use === FIELD_USES.REQUIRED
+      ) {
+        await refuses(path, name, { odd: true });
+        if (rule.neutral !== undefined)
+          await unchanged(path, name, rule.neutral);
+        const value = rule.neutral === 0 ? 1 : 0;
+        const response = await send(path, nested(name, value));
+        assert.equal(response.status, 200, `${path} ${name}`);
+        const sent: OptionInput | undefined = seen.at(-1);
+        assert.deepEqual(Object.keys(sent?.options ?? {}), [name]);
+        assert.deepEqual(
+          sent?.preferred,
+          rule.use === FIELD_USES.PREFERRED ? [name] : undefined,
+        );
       } else if (rule.use !== FIELD_USES.HONORED)
         await unchanged(path, name, { odd: true });
     }
@@ -300,33 +317,15 @@ void test('Codex compacts a history whose oldest messages it had to drop', async
 
 void test('a field inside another one is refused in a format that does not have it', async (t) => {
   const { seen, send } = await endpoint(t);
-  for (const [path, param, fields] of [
-    [
-      'chat',
-      'tool_choice.disable_parallel_tool_use',
-      {
-        ...TOOLS.chat,
-        tool_choice: {
-          type: 'function',
-          function: { name: SHELL.name },
-          disable_parallel_tool_use: true,
-        },
-      },
-    ],
-    [
-      'responses',
-      'tool_choice.disable_parallel_tool_use',
-      {
-        ...TOOLS.responses,
-        tool_choice: {
-          type: 'function',
-          name: SHELL.name,
-          disable_parallel_tool_use: true,
-        },
-      },
-    ],
+  const param = 'tool_choice.disable_parallel_tool_use';
+  for (const [path, choice] of [
+    ['chat', { type: 'function', function: { name: SHELL.name } }],
+    ['responses', { type: 'function', name: SHELL.name }],
   ] as const) {
-    const response = await send(path, fields);
+    const response = await send(path, {
+      ...TOOLS[path],
+      tool_choice: { ...choice, disable_parallel_tool_use: true },
+    });
     assert.equal(response.status, 400, `${path} ${param}`);
     assert.equal((await response.json()).error.param, param);
   }

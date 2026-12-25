@@ -77,8 +77,6 @@ void test('Responses token exhaustion emits incomplete with preserved text and u
 
 for (const [field, value] of [
   ['parallel_tool_calls', 'false'],
-  ['temperature', 0],
-  ['top_p', 0.1],
   ['reasoning', 'unknown'],
 ] as const) {
   void test(`Responses refuses unsupported ${field} before execution (${JSON.stringify(value)})`, async (t) => {

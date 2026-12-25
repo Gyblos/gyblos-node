@@ -92,6 +92,7 @@ const reasons: Partial<Record<ChatErrorCode, string>> = {
   [PAID_BUYER_CODES.TOKENIZER]: "The buyer's tokenizer is unavailable.",
   [PAID_BUYER_CODES.SELLER_PAUSED]:
     'This seller is not taking your paid questions right now. It takes them again within an hour.',
+  [PAID_BUYER_CODES.SELLER_STOPPED]: NO_SELLER,
   [PAID_BUYER_CODES.UNRESOLVED]: 'An earlier payment still needs recovery.',
   [PAID_BUYER_CODES.UNAVAILABLE]:
     'No paid seller offer is available for this model.',
@@ -136,11 +137,15 @@ const reasons: Partial<Record<ChatErrorCode, string>> = {
 };
 const DECLINED_UNCHARGED =
   'The seller declined this question and charged nothing. Ask again.';
+const ENGINE_REFUSED =
+  "the seller's engine refused this request; you were not charged";
 export const chatErrorReason = (
   code: ChatErrorCode,
   uncharged = false,
 ): string | undefined => {
   if (uncharged && code === SESSION_CODES.REQUEST_DECLINED)
     return DECLINED_UNCHARGED;
+  if (uncharged && code === PAID_EXECUTION_CODES.UNSUPPORTED)
+    return ENGINE_REFUSED;
   return Object.hasOwn(reasons, code) ? reasons[code] : undefined;
 };

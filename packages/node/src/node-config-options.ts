@@ -1,5 +1,5 @@
 import {
-  ENGINE_KINDS,
+  REQUEST_OPTIONS,
   type EngineKind,
   type RequestOption,
 } from '@gyblos/protocol/constants';
@@ -41,7 +41,9 @@ export function offerOptions(
     Array.isArray(value)
       ? distinctItems<RequestOption>(
           value,
-          ENGINE_REQUEST_OPTIONS[kind ?? ENGINE_KINDS.OPENAI].accepted,
+          kind
+            ? ENGINE_REQUEST_OPTIONS[kind].accepted
+            : Object.values(REQUEST_OPTIONS),
           at,
           issues,
         )

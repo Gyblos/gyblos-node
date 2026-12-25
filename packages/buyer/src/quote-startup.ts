@@ -7,7 +7,6 @@ import {
 import { executeBuyerQuote } from '@gyblos/node/buyer-quote-execution';
 import { bounded } from '@gyblos/node/operation';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
-import { inferenceNeedsTools } from '@gyblos/protocol/inference';
 
 import { executeApiKeyFree } from './api-key-execution';
 import { withBuyerApiKeys } from './api-key-runtime';
@@ -23,6 +22,7 @@ import { unreachedSeller } from './free-turn';
 import { selectAtLevel } from './level-selection';
 import { listingRenewal } from './listing-renewal';
 import { questionSent, routedRequest, told } from './model-routes';
+import { questionNeeds } from './option-needs';
 import { pinnedRefusals } from './pinned-refusal';
 import {
   delegatedFreeResends,
@@ -141,7 +141,7 @@ function quoteExecutor(
                   ...request,
                   maxAtomic:
                     permission?.ceiling(request.maxAtomic) ?? request.maxAtomic,
-                  ...(inferenceNeedsTools(input) ? { tools: true } : {}),
+                  ...questionNeeds(input),
                 }),
               ),
             )

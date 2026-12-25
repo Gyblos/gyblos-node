@@ -18,7 +18,6 @@ import {
   welcomeUse,
   type FreeExecutionBuildInput,
 } from '@gyblos/protocol/free-execution';
-import { inferenceNeedsTools } from '@gyblos/protocol/inference';
 import type { Signer } from '@gyblos/protocol/signing';
 
 import { executeApiKeyFree } from './api-key-execution';
@@ -31,6 +30,8 @@ import { lostPlaces, placeTaken, TakenPlace } from './free-turn';
 import { estimatedInputTokens, fittedAnswer } from './input-size';
 import { NO_REASONING } from './level-selection';
 import { questionSent, routedRequest } from './model-routes';
+import { questionNeeds, servedOptions } from './option-needs';
+import { canDropOptions, freeOptionsRefused } from './option-refusals';
 import type { SessionRequest } from './profile-login';
 import type { BuyerProfile } from './profile-session';
 import { afterTaken } from './quote-selection';
@@ -106,6 +107,7 @@ export async function executeWelcome(options: Spend) {
   const credit = await options.balance(signal);
   if (!credit.valueUsdMicros) return stop();
   const lost = lostPlaces();
+  let { input } = options;
   for (;;) {
     const winner = await options
       .select(credit.valueUsdMicros)
@@ -113,13 +115,19 @@ export async function executeWelcome(options: Spend) {
         const answer = lost.answer();
         throw answer ? afterTaken(answer, error) : error;
       });
-    const response = await spendOnce(options, credit, winner).catch(
-      (error: unknown) => {
-        if (error instanceof TakenPlace) return error;
-        throw error;
-      },
-    );
-    if (!(response instanceof TakenPlace)) return response ?? stop();
+    const response = await spendOnce(
+      { ...options, input },
+      credit,
+      winner,
+    ).catch((error: unknown) => {
+      if (error instanceof TakenPlace) return error;
+      throw error;
+    });
+    if (!response) {
+      input = servedOptions(input, {});
+      continue;
+    }
+    if (!(response instanceof TakenPlace)) return response;
     lost.add(response);
     if (!(await options.turn(response, signal))) throw response.answer;
   }
@@ -149,7 +157,7 @@ async function spendOnce(
   const useSignature = await signFreeCreditMessage('use', use, options.sign);
   const body = buildFreeExecutionRequest(
     quote,
-    { ...input, maxTokens },
+    { ...servedOptions(input, offer), maxTokens },
     { grant, useSignature },
   );
   const { onDelta } = options;
@@ -173,11 +181,13 @@ async function spendOnce(
         },
       )
       .catch((error: unknown) => {
-        if (!delivered && !signal.aborted && placeTaken(error))
-          throw new TakenPlace(nodeId, error);
+        if (delivered || signal.aborted) throw error;
+        if (placeTaken(error)) throw new TakenPlace(nodeId, error);
+        if (freeOptionsRefused(error, body.input) && canDropOptions(input))
+          return undefined;
         throw error;
       });
-    return { ...result, execution: OFFER_PRICING_KINDS.FREE };
+    return result && { ...result, execution: OFFER_PRICING_KINDS.FREE };
   });
 }
 
@@ -261,7 +271,7 @@ export function welcomeRoute(
               priceCeilings: choice
                 ? choiceLimits(options, choice, request, request)
                 : request.priceCeilings,
-              ...(inferenceNeedsTools(input) ? { tools: true as const } : {}),
+              ...questionNeeds(input),
             },
             { pinnedNodeId: nodeId, open: true },
           ),

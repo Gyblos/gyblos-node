@@ -5,13 +5,17 @@ import {
 } from '@gyblos/node/buyer-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { FreeSelectionFailure, selectionExhausted } from './free-execution';
+import { FreeSelectionFailure } from './free-execution';
+import { RefusedOptionsError } from './option-refusals';
+import { selectionExhausted } from './quote-selection';
 import { FreeSellerAwayError, refusalOf } from './usable-channel-choice';
 
-type PassedOver = UnsentLongRequestError | UnopenedQuoteError;
+type PassedOver =
+  UnsentLongRequestError | UnopenedQuoteError | RefusedOptionsError;
 const passedOver = (error: unknown): error is PassedOver =>
   error instanceof UnsentLongRequestError ||
-  error instanceof UnopenedQuoteError;
+  error instanceof UnopenedQuoteError ||
+  error instanceof RefusedOptionsError;
 
 const closedAgain = (refused: PassedOver, error: unknown) =>
   refused instanceof UnopenedQuoteError &&
