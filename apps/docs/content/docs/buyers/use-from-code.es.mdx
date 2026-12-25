@@ -252,14 +252,14 @@ console.log(message.content[0].text);
 | Ofertas con precio (USDC de la red elegida)                               | Sí, dentro del límite de gasto de la key                     |
 | Herramientas (function calling), ambos formatos, completas y en streaming | Sí, gratis y de pago; consulta [Herramientas](#herramientas) |
 | Modo agente de Cursor                                                     | No: llama desde la nube de Cursor                            |
-| Imágenes, salida estructurada, varias respuestas por solicitud            | No: se rechazan con un error 400                             |
+| Salida JSON (`json_object`, `json_schema`)                                | Sí; consulta [Salida JSON](#salida-json)                     |
+| Imágenes, varias respuestas por solicitud                                 | No: se rechazan con un error 400                             |
 
 Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minuto**, o **120** cuando pagas
 por ellas. Una respuesta tiene como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768, y
 una respuesta por canal de pago también. Una respuesta más larga se corta en el límite con finish reason `length`.
 
-La API Responses rechaza el muestreo distinto del predeterminado, y `parallel_tool_calls: false` en una solicitud con herramientas, antes de contactar a un vendedor, porque la
-solicitud firmada no puede llevar esas condiciones. En todos los clientes, desactiva los reintentos HTTP y de stream.
+En todos los clientes, desactiva los reintentos HTTP y de stream.
 
 ## Razonamiento [#razonamiento]
 
@@ -286,6 +286,10 @@ Claude Code y pi piden razonamiento por defecto, así que una respuesta puede co
 
 Las solicitudes de herramientas de pago se responden completas: el comprador verifica el resultado completo antes
 de pagar. Esto incluye las solicitudes largas de pago en un modelo Qwen3 cuyo uso se recuenta.
+
+Para recibir como máximo una llamada a herramienta por respuesta, envía `parallel_tool_calls: false` (Anthropic:
+`disable_parallel_tool_use: true` dentro de `tool_choice`). El vendedor se detiene cuando el modelo empieza una
+segunda llamada, y pagas el texto, el razonamiento si lo hay y la primera llamada.
 
 Envía `tools` como define cada API. Cuando el modelo quiere usar una herramienta, la respuesta termina con
 `finish_reason: "tool_calls"` (Anthropic: `stop_reason: "tool_use"`) y trae la llamada. Tu programa
@@ -408,6 +412,42 @@ secuencia, con finish reason `stop` (Anthropic: `stop_reason: "stop_sequence"`).
 trae llamadas a herramientas. El vendedor no recibe las secuencias y sigue generando, así que un stream
 se cierra solo cuando el vendedor termina, y `usage` cuenta todo lo que generó.
 
+### Salida JSON [#salida-json]
+
+Pide JSON como en cada API: `response_format` en Chat Completions, `text.format` en Responses y
+`output_config.format` en Messages (`output_format` también funciona):
+
+```json
+{
+  "model": "your-model",
+  "messages": [
+    { "role": "user", "content": "Which city is the Eiffel Tower in?" }
+  ],
+  "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+      "name": "place",
+      "schema": {
+        "type": "object",
+        "properties": { "city": { "type": "string" } }
+      }
+    }
+  }
+}
+```
+
+- **Quién responde:** solo un vendedor que ofrece salida JSON para ese modelo. Si tu solicitud también trae
+  herramientas, el vendedor debe ofrecer las dos cosas juntas.
+- **Qué comprueba Gyblos:** que una respuesta que terminó por sí sola es JSON. No comprueba tu esquema. Que la
+  respuesta lo cumpla depende del motor del vendedor, así que compruébalo en tu programa.
+- **Qué pagas:** la respuesta que recibes, como cualquier otra, aunque no sea JSON o `max_tokens` la haya
+  cortado. Después de una respuesta que terminó y no es JSON, tu comprador no elige a ese vendedor para JSON
+  durante una hora.
+- **`json_object`:** un mensaje debe contener la palabra JSON. Messages no tiene `json_object`.
+- **Tamaño del esquema:** hasta 64 KB. El esquema cuenta como entrada, igual que una herramienta.
+- **Esquemas que algunos vendedores rechazan:** un vendedor que usa Ollama rechaza un esquema con `pattern`, uno que
+  se refiere a sí mismo o uno muy grande. Tu comprador pregunta entonces a otro vendedor, y ese rechazo no se cobra.
+
 | Respuesta                                                                            | Significado                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 400                                                                                  | La solicitud usa algo que Gyblos no admite; el mensaje dice qué, y `param` nombra el campo cuando puede                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -436,7 +476,7 @@ Cuando la wallet no alcanza para fondear un canal de pago, una solicitud fijada 
 
 La tabla indica el estado HTTP antes de enviar las cabeceras de respuesta. Una reserva de una key cuyo cobro aún no se conoce detiene solo las solicitudes a su propio vendedor; los demás siguen respondiendo. Una solicitud fijada a ese vendedor recibe 503 `PAID_BUYER_UNRESOLVED_PAYMENT` con `gyblos_never_sent: true` y puedes enviarla de nuevo más tarde: el comprador aclara la duda por sí solo. Con `BUYER_KEY_NEEDS_REVIEW`, el comprador envía `x-should-retry: false`. Configura el cliente para detener los reintentos automáticos con ese código. En el cuerpo JSON de un rechazo por revisión de claves en Responses, el código de Gyblos aparece en `error.code` si se verificó que la solicitud no se envió, o en `error.gyblos_code` si pudo haberse enviado.
 
-Si el motor de un vendedor falla antes de enviar cualquier respuesta, el comprador libera esa solicitud, la herramienta recibe 503 `PAID_EXECUTION_ENGINE_UNAVAILABLE` y tus claves siguen activas. No se cobró nada por ella.
+Si el motor de un vendedor falla antes de enviar cualquier respuesta, el comprador libera esa solicitud, la herramienta recibe 503 `PAID_EXECUTION_ENGINE_UNAVAILABLE`, o `PAID_EXECUTION_UNSUPPORTED` cuando el vendedor no puede servir lo que pide la solicitud, y tus claves siguen activas. No se cobró nada por ella.
 
 Una vez iniciado el stream, el estado HTTP sigue siendo 200. Chat Completions envía un último evento de datos con `error.code`. Anthropic Messages envía un evento `error` con `error.code`. Responses envía un evento `response.failed` con `response.error.gyblos_code`.
 
@@ -452,6 +492,11 @@ Cuando tu herramienta cierra la conexión durante una respuesta de pago, la resp
 Cada campo tiene uno de estos resultados:
 
 - **Se respeta:** la respuesta lo sigue.
+- **Se aplica si el vendedor puede:** el vendedor lo recibe si su oferta dice que lo aplica. Esos vendedores van
+  primero. Si no hay ninguno disponible, otro vendedor responde sin aplicarlo. Consulta [Muestreo](#muestreo).
+- **Necesita un vendedor que lo aplique:** solo esos vendedores pueden responder. Si no hay ninguno disponible
+  recibes un error y no se cobra nada. El valor predeterminado de la API, como `temperature: 1`, no pide nada, así
+  que cualquier vendedor puede responderlo. Para JSON, consulta [Salida JSON](#salida-json).
 - **Sin efecto:** se acepta. No cambia la respuesta.
 - **No se aplica:** se acepta, pero el vendedor no lo recibe, así que la respuesta no lo sigue.
 - **Se rechaza:** un error 400, y ningún vendedor recibe la solicitud. Algunos campos se aceptan con el único
@@ -465,84 +510,97 @@ Un guion significa que el formato no acepta ese campo. Se rechaza, igual que los
 Un nivel de razonamiento o un tipo de `thinking` que Gyblos no conoce se ignora en Chat Completions y Messages.
 `strict` en una herramienta se acepta, pero el vendedor no lo recibe.
 
-| Campo                                   | Chat Completions                   | Messages              | Responses                          |
-| --------------------------------------- | ---------------------------------- | --------------------- | ---------------------------------- |
-| `model`                                 | Se respeta                         | Se respeta            | Se respeta                         |
-| `models`                                | Se respeta                         | Se respeta            | Se respeta                         |
-| `messages`                              | Se respeta                         | Se respeta            | -                                  |
-| `system`                                | -                                  | Se respeta            | -                                  |
-| `input`                                 | -                                  | -                     | Se respeta                         |
-| `instructions`                          | -                                  | -                     | Se respeta                         |
-| `max_tokens`                            | Se respeta                         | Se respeta            | -                                  |
-| `max_completion_tokens`                 | Se respeta                         | -                     | -                                  |
-| `max_output_tokens`                     | -                                  | -                     | Se respeta                         |
-| `stream`                                | Se respeta                         | Se respeta            | Se respeta                         |
-| `stop`                                  | Se respeta                         | -                     | -                                  |
-| `stop_sequences`                        | -                                  | Se respeta            | -                                  |
-| `tools`                                 | Se respeta                         | Se respeta            | Se respeta                         |
-| `tool_choice`                           | Se respeta                         | Se respeta            | Se respeta                         |
-| `parallel_tool_calls`                   | No se aplica                       | -                     | Se rechaza salvo `true`            |
-| `tool_choice.disable_parallel_tool_use` | -                                  | No se aplica          | -                                  |
-| `reasoning_effort`                      | Se respeta                         | -                     | -                                  |
-| `reasoning`                             | Se respeta                         | -                     | Se respeta                         |
-| `reasoning.effort`                      | Se respeta                         | -                     | Se respeta                         |
-| `reasoning.summary`                     | No se aplica                       | -                     | Se rechaza salvo `"auto"`          |
-| `thinking`                              | -                                  | Se respeta            | -                                  |
-| `output_config`                         | -                                  | Se respeta            | -                                  |
-| `output_config.effort`                  | -                                  | Se respeta            | -                                  |
-| `output_config.format`                  | -                                  | Se rechaza            | -                                  |
-| `output_format`                         | -                                  | Se rechaza            | -                                  |
-| `response_format`                       | Se rechaza salvo `{"type":"text"}` | -                     | -                                  |
-| `text`                                  | -                                  | -                     | Se respeta                         |
-| `text.format`                           | -                                  | -                     | Se rechaza salvo `{"type":"text"}` |
-| `text.verbosity`                        | -                                  | -                     | No se aplica                       |
-| `verbosity`                             | No se aplica                       | -                     | -                                  |
-| `temperature`                           | No se aplica                       | No se aplica          | Se rechaza salvo `1`               |
-| `top_p`                                 | No se aplica                       | No se aplica          | Se rechaza salvo `1`               |
-| `top_k`                                 | No se aplica                       | No se aplica          | -                                  |
-| `min_p`                                 | No se aplica                       | -                     | -                                  |
-| `top_a`                                 | No se aplica                       | -                     | -                                  |
-| `presence_penalty`                      | No se aplica                       | -                     | -                                  |
-| `frequency_penalty`                     | No se aplica                       | -                     | -                                  |
-| `repetition_penalty`                    | No se aplica                       | -                     | -                                  |
-| `seed`                                  | No se aplica                       | -                     | -                                  |
-| `logit_bias`                            | Se rechaza salvo `{}`              | -                     | -                                  |
-| `logprobs`                              | Se rechaza salvo `false`           | -                     | -                                  |
-| `top_logprobs`                          | Se rechaza                         | -                     | Se rechaza                         |
-| `n`                                     | Se rechaza salvo `1`               | -                     | -                                  |
-| `modalities`                            | Se rechaza salvo `["text"]`        | -                     | -                                  |
-| `audio`                                 | Se rechaza                         | -                     | -                                  |
-| `functions`                             | Se rechaza salvo `[]`              | -                     | -                                  |
-| `function_call`                         | Se rechaza salvo `"none"`          | -                     | -                                  |
-| `max_tool_calls`                        | -                                  | -                     | Se rechaza                         |
-| `plugins`                               | Se rechaza salvo `[]`              | -                     | -                                  |
-| `web_search_options`                    | Se rechaza                         | -                     | -                                  |
-| `mcp_servers`                           | -                                  | Se rechaza salvo `[]` | -                                  |
-| `container`                             | -                                  | Se rechaza            | -                                  |
-| `store`                                 | Sin efecto                         | -                     | Se rechaza salvo `false`           |
-| `background`                            | -                                  | -                     | Se rechaza salvo `false`           |
-| `previous_response_id`                  | -                                  | -                     | Se rechaza                         |
-| `conversation`                          | -                                  | -                     | Se rechaza                         |
-| `prompt`                                | -                                  | -                     | Se rechaza                         |
-| `truncation`                            | -                                  | -                     | Se rechaza salvo `"disabled"`      |
-| `context_management`                    | -                                  | No se aplica          | Se rechaza                         |
-| `cache_control`                         | Sin efecto                         | Sin efecto            | -                                  |
-| `prompt_cache_key`                      | Sin efecto                         | -                     | Sin efecto                         |
-| `prompt_cache_options`                  | Sin efecto                         | -                     | Sin efecto                         |
-| `prompt_cache_retention`                | Sin efecto                         | -                     | Sin efecto                         |
-| `safety_identifier`                     | Sin efecto                         | -                     | Sin efecto                         |
-| `user`                                  | Sin efecto                         | -                     | Sin efecto                         |
-| `metadata`                              | Sin efecto                         | Sin efecto            | Sin efecto                         |
-| `client_metadata`                       | -                                  | -                     | Sin efecto                         |
-| `service_tier`                          | Sin efecto                         | Sin efecto            | Sin efecto                         |
-| `stream_options`                        | Sin efecto                         | -                     | Sin efecto                         |
-| `include`                               | -                                  | -                     | No se aplica                       |
-| `prediction`                            | Sin efecto                         | -                     | -                                  |
-| `provider`                              | No se aplica                       | -                     | -                                  |
-| `route`                                 | No se aplica                       | -                     | -                                  |
-| `transforms`                            | No se aplica                       | -                     | -                                  |
-| `usage`                                 | Sin efecto                         | -                     | -                                  |
-| `debug`                                 | Sin efecto                         | -                     | -                                  |
+| Campo                                   | Chat Completions                    | Messages                            | Responses                           |
+| --------------------------------------- | ----------------------------------- | ----------------------------------- | ----------------------------------- |
+| `model`                                 | Se respeta                          | Se respeta                          | Se respeta                          |
+| `models`                                | Se respeta                          | Se respeta                          | Se respeta                          |
+| `messages`                              | Se respeta                          | Se respeta                          | -                                   |
+| `system`                                | -                                   | Se respeta                          | -                                   |
+| `input`                                 | -                                   | -                                   | Se respeta                          |
+| `instructions`                          | -                                   | -                                   | Se respeta                          |
+| `max_tokens`                            | Se respeta                          | Se respeta                          | -                                   |
+| `max_completion_tokens`                 | Se respeta                          | -                                   | -                                   |
+| `max_output_tokens`                     | -                                   | -                                   | Se respeta                          |
+| `stream`                                | Se respeta                          | Se respeta                          | Se respeta                          |
+| `stop`                                  | Se respeta                          | -                                   | -                                   |
+| `stop_sequences`                        | -                                   | Se respeta                          | -                                   |
+| `tools`                                 | Se respeta                          | Se respeta                          | Se respeta                          |
+| `tool_choice`                           | Se respeta                          | Se respeta                          | Se respeta                          |
+| `parallel_tool_calls`                   | Necesita un vendedor que lo aplique | -                                   | Necesita un vendedor que lo aplique |
+| `tool_choice.disable_parallel_tool_use` | -                                   | Necesita un vendedor que lo aplique | -                                   |
+| `reasoning_effort`                      | Se respeta                          | -                                   | -                                   |
+| `reasoning`                             | Se respeta                          | -                                   | Se respeta                          |
+| `reasoning.effort`                      | Se respeta                          | -                                   | Se respeta                          |
+| `reasoning.summary`                     | No se aplica                        | -                                   | Se rechaza salvo `"auto"`           |
+| `thinking`                              | -                                   | Se respeta                          | -                                   |
+| `output_config`                         | -                                   | Se respeta                          | -                                   |
+| `output_config.effort`                  | -                                   | Se respeta                          | -                                   |
+| `output_config.format`                  | -                                   | Necesita un vendedor que lo aplique | -                                   |
+| `output_format`                         | -                                   | Necesita un vendedor que lo aplique | -                                   |
+| `response_format`                       | Necesita un vendedor que lo aplique | -                                   | -                                   |
+| `text`                                  | -                                   | -                                   | Se respeta                          |
+| `text.format`                           | -                                   | -                                   | Necesita un vendedor que lo aplique |
+| `text.verbosity`                        | -                                   | -                                   | No se aplica                        |
+| `verbosity`                             | No se aplica                        | -                                   | -                                   |
+| `temperature`                           | Se aplica si el vendedor puede      | Se aplica si el vendedor puede      | Necesita un vendedor que lo aplique |
+| `top_p`                                 | Se aplica si el vendedor puede      | Se aplica si el vendedor puede      | Necesita un vendedor que lo aplique |
+| `top_k`                                 | No se aplica                        | No se aplica                        | -                                   |
+| `min_p`                                 | No se aplica                        | -                                   | -                                   |
+| `top_a`                                 | No se aplica                        | -                                   | -                                   |
+| `presence_penalty`                      | Se aplica si el vendedor puede      | -                                   | -                                   |
+| `frequency_penalty`                     | Se aplica si el vendedor puede      | -                                   | -                                   |
+| `repetition_penalty`                    | No se aplica                        | -                                   | -                                   |
+| `seed`                                  | Se aplica si el vendedor puede      | -                                   | -                                   |
+| `logit_bias`                            | Se rechaza salvo `{}`               | -                                   | -                                   |
+| `logprobs`                              | Se rechaza salvo `false`            | -                                   | -                                   |
+| `top_logprobs`                          | Se rechaza                          | -                                   | Se rechaza                          |
+| `n`                                     | Se rechaza salvo `1`                | -                                   | -                                   |
+| `modalities`                            | Se rechaza salvo `["text"]`         | -                                   | -                                   |
+| `audio`                                 | Se rechaza                          | -                                   | -                                   |
+| `functions`                             | Se rechaza salvo `[]`               | -                                   | -                                   |
+| `function_call`                         | Se rechaza salvo `"none"`           | -                                   | -                                   |
+| `max_tool_calls`                        | -                                   | -                                   | Se rechaza                          |
+| `plugins`                               | Se rechaza salvo `[]`               | -                                   | -                                   |
+| `web_search_options`                    | Se rechaza                          | -                                   | -                                   |
+| `mcp_servers`                           | -                                   | Se rechaza salvo `[]`               | -                                   |
+| `container`                             | -                                   | Se rechaza                          | -                                   |
+| `store`                                 | Sin efecto                          | -                                   | Se rechaza salvo `false`            |
+| `background`                            | -                                   | -                                   | Se rechaza salvo `false`            |
+| `previous_response_id`                  | -                                   | -                                   | Se rechaza                          |
+| `conversation`                          | -                                   | -                                   | Se rechaza                          |
+| `prompt`                                | -                                   | -                                   | Se rechaza                          |
+| `truncation`                            | -                                   | -                                   | Se rechaza salvo `"disabled"`       |
+| `context_management`                    | -                                   | No se aplica                        | Se rechaza                          |
+| `cache_control`                         | Sin efecto                          | Sin efecto                          | -                                   |
+| `prompt_cache_key`                      | Sin efecto                          | -                                   | Sin efecto                          |
+| `prompt_cache_options`                  | Sin efecto                          | -                                   | Sin efecto                          |
+| `prompt_cache_retention`                | Sin efecto                          | -                                   | Sin efecto                          |
+| `safety_identifier`                     | Sin efecto                          | -                                   | Sin efecto                          |
+| `user`                                  | Sin efecto                          | -                                   | Sin efecto                          |
+| `metadata`                              | Sin efecto                          | Sin efecto                          | Sin efecto                          |
+| `client_metadata`                       | -                                   | -                                   | Sin efecto                          |
+| `service_tier`                          | Sin efecto                          | Sin efecto                          | Sin efecto                          |
+| `stream_options`                        | Sin efecto                          | -                                   | Sin efecto                          |
+| `include`                               | -                                   | -                                   | No se aplica                        |
+| `prediction`                            | Sin efecto                          | -                                   | -                                   |
+| `provider`                              | No se aplica                        | -                                   | -                                   |
+| `route`                                 | No se aplica                        | -                                   | -                                   |
+| `transforms`                            | No se aplica                        | -                                   | -                                   |
+| `usage`                                 | Sin efecto                          | -                                   | -                                   |
+| `debug`                                 | Sin efecto                          | -                                   | -                                   |
+
+### Muestreo [#muestreo]
+
+`temperature`, `top_p`, `presence_penalty`, `frequency_penalty` y `seed` llegan firmados al vendedor, como parte de
+tu solicitud. Cada vendedor dice en su oferta firmada cuáles aplica para ese modelo.
+
+- `temperature` va de 0 a 2, `top_p` de 0 a 1 y las dos penalizaciones de -2 a 2. `seed` es un número entero.
+  Cualquier otro valor da un error 400.
+- Si el motor del vendedor rechaza alguno, no se te cobra. En Chat Completions y Messages la pregunta puede
+  hacerse otra vez sin él. En Responses la recibe otro vendedor, si lo hay;
+  después de uno gratis, solo otro gratis.
+- Gyblos no puede comprobar que un vendedor los aplicó, y la respuesta no lo dice. Un modelo también puede
+  ignorarlos, por ejemplo mientras piensa. El mismo `seed` puede dar respuestas distintas.
 
 ## Clientes hechos para OpenRouter [#clientes-hechos-para-openrouter]
 

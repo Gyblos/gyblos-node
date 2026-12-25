@@ -7,6 +7,7 @@ import {
 } from './constants';
 import type { ModelSelection } from './control-types';
 import type { EngineUsage } from './engine';
+import type { RequestOptions } from './request-options';
 import {
   hasToolTurns,
   TOOL_CHOICES,
@@ -31,12 +32,14 @@ export class InferenceError extends Error {
 export interface InferenceBuildInput extends ToolInput {
   messages: readonly ToolChatMessage[];
   maxTokens: number;
+  options?: RequestOptions;
 }
 export interface InferenceInput extends ToolInput {
   messages: ToolChatMessage[];
   maxTokens: number;
   selection: ModelSelection;
   reasoning: ReasoningLevel;
+  options?: RequestOptions;
 }
 export interface InferenceUsage {
   inputTokens: number;

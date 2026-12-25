@@ -93,6 +93,8 @@ export async function executePaidSession(
   } finally {
     turn.close(state, id);
   }
+  if (!turn.stopping.halt.aborted)
+    state.brokenJson?.note(winner.nodeId, input, result.value);
   const payment = approvedPayment(quote.offer.maxAtomic, result.approval);
   await recordApiKeyPayment(permission, payment);
   return { ...result.value, payment, reasoningLevel: quote.offer.reasoning };

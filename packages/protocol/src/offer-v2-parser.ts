@@ -24,6 +24,7 @@ import {
   controlText,
 } from './control-validation';
 import { parseTokenPricesV2 } from './pricing-v2';
+import { parseOptionNames } from './request-options';
 
 function endpointV2(value: unknown, relayOnly: unknown) {
   const input = controlObject(value, ['relayUrl', 'directAddresses']);
@@ -129,12 +130,15 @@ const OFFER_KEYS = [
   'availability',
 ];
 export function parseOfferV2(value: unknown): InferenceOfferV2 {
-  const authenticated =
-    !!value && typeof value === 'object' && Object.hasOwn(value, 'buyerAccess');
-  const input = controlObject(
-    value,
-    authenticated ? [...OFFER_KEYS, 'buyerAccess'] : OFFER_KEYS,
-  );
+  const present = (key: string) =>
+    !!value && typeof value === 'object' && Object.hasOwn(value, key);
+  const authenticated = present('buyerAccess');
+  const optional = present('options');
+  const input = controlObject(value, [
+    ...OFFER_KEYS,
+    ...(authenticated ? ['buyerAccess'] : []),
+    ...(optional ? ['options'] : []),
+  ]);
   if (authenticated && input.buyerAccess !== true) return controlFail();
   if (
     input.schemaVersion !== CONTROL_RECORD_VERSION ||
@@ -154,6 +158,7 @@ export function parseOfferV2(value: unknown): InferenceOfferV2 {
   const capabilities = capabilitiesV2(input.capabilities);
   return {
     ...(authenticated ? { buyerAccess: true as const } : {}),
+    ...(optional ? { options: parseOptionNames(input.options) } : {}),
     schemaVersion: CONTROL_RECORD_VERSION,
     protocol: CONTROL_PAID_ALPN,
     owner: controlAddress(input.owner),

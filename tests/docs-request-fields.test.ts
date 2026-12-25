@@ -23,6 +23,8 @@ const LOCALES = [
     here: 'Honored on your computer',
     uses: {
       [FIELD_USES.HONORED]: 'Honored',
+      [FIELD_USES.PREFERRED]: 'Applied when the seller can',
+      [FIELD_USES.REQUIRED]: 'Needs a seller that applies it',
       [FIELD_USES.NO_EFFECT]: 'No effect',
       [FIELD_USES.NOT_APPLIED]: 'Not applied',
       [FIELD_USES.REFUSED]: 'Refused',
@@ -36,6 +38,8 @@ const LOCALES = [
     here: 'en tu equipo',
     uses: {
       [FIELD_USES.HONORED]: 'Se respeta',
+      [FIELD_USES.PREFERRED]: 'Se aplica si el vendedor puede',
+      [FIELD_USES.REQUIRED]: 'Necesita un vendedor que lo aplique',
       [FIELD_USES.NO_EFFECT]: 'Sin efecto',
       [FIELD_USES.NOT_APPLIED]: 'No se aplica',
       [FIELD_USES.REFUSED]: 'Se rechaza',

@@ -1315,7 +1315,11 @@ paid dispatch, visible output, remote refusal or uncertain authorization stops
 rerouting. The exception for a possibly sent free prompt is
 [safe failover](#when-the-selected-seller-is-busy): a delegated request may move
 to another verified free seller after a lost connection or a local read timeout
-before visible output. Routing never stores prompts or answers.
+before visible output. An engine that refuses a request that carries options is
+the other one: nothing is charged, and the question goes to the same seller
+without them or to another seller, which is free if the first one was
+([ADR 0068](adr/0068-signed-request-options.md)). Routing never stores prompts
+or answers.
 
 ### When the selected seller is busy
 

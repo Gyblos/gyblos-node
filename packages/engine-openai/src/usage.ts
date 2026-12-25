@@ -4,6 +4,8 @@ import {
   providerCount,
   type JsonFields,
 } from '@gyblos/core/engine-provider';
+import type { EngineInput, RunningUsage } from '@gyblos/protocol/engine';
+import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
 export function reasoningTokensOf(details: unknown, completionTokens: number) {
   if (!isJsonFields(details)) return {};
@@ -28,6 +30,47 @@ export function providerUsage(usage: JsonFields) {
     reasoningTokens > 0 &&
     usage.total_tokens === inputTokens + outputTokens + reasoningTokens;
   return { inputTokens, outputTokens, ...(outside ? {} : reported) };
+}
+
+interface CountedCalls {
+  reasoning?: string;
+  hidden: boolean;
+  calls: readonly { arguments: string }[];
+  firstCall?: { tokens: number; length: number };
+}
+
+export function runningCount(
+  completion: CountedCalls,
+  reported: ReturnType<typeof providerUsage>,
+  fragments: { text: string; reasoning: string },
+): RunningUsage {
+  const { hidden, calls } = completion;
+  const [first, second] = calls;
+  const { inputTokens, reasoningTokens = 0 } = reported;
+  const undelivered =
+    completion.reasoning || fragments.reasoning ? 0 : reasoningTokens;
+  const outputTokens = reported.outputTokens - undelivered;
+  if (first && !second && !hidden)
+    completion.firstCall = {
+      tokens: outputTokens,
+      length: first.arguments.length,
+    };
+  return hidden || first || !(fragments.text || fragments.reasoning)
+    ? { inputTokens }
+    : { inputTokens, outputTokens };
+}
+
+export function endAtFirstCall(
+  completion: CountedCalls,
+  { onRunningUsage }: Pick<EngineInput, 'onRunningUsage'>,
+) {
+  const { firstCall, calls } = completion;
+  if (firstCall && firstCall.length === calls[0]?.arguments.length)
+    onRunningUsage?.({ firstCallTokens: firstCall.tokens });
+  Object.assign(completion, {
+    finish: TOOL_CALLS_DONE,
+    usage: { inputTokens: 0, outputTokens: 0 },
+  });
 }
 
 export function usageOf(

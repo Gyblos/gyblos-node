@@ -6,13 +6,17 @@ import {
 } from '@gyblos/node/buyer-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { FreeSelectionFailure, selectionExhausted } from './free-execution';
+import { FreeSelectionFailure } from './free-execution';
+import { RefusedOptionsError } from './option-refusals';
+import { selectionExhausted } from './quote-selection';
 import { FreeSellerAwayError, refusalOf } from './usable-channel-choice';
 
-type PassedOver = UnsentLongRequestError | UnopenedQuoteError;
+type PassedOver =
+  UnsentLongRequestError | UnopenedQuoteError | RefusedOptionsError;
 const passedOver = (error: unknown): error is PassedOver =>
   error instanceof UnsentLongRequestError ||
-  error instanceof UnopenedQuoteError;
+  error instanceof UnopenedQuoteError ||
+  error instanceof RefusedOptionsError;
 
 const closedAgain = (refused: PassedOver, error: unknown) =>
   refused instanceof UnopenedQuoteError &&
@@ -42,6 +46,7 @@ export function longRefusals({ pinnedNodeId, chosen, missedFree }: Asked) {
   const pinned = chosen === true || pinnedNodeId !== undefined;
   let refused: PassedOver | undefined;
   let skipped = false;
+  let optionsRefused = false;
   let unpaid: { error: unknown; freeing: boolean } | undefined;
   return {
     async paid<T>(nodeId: string, run: () => Promise<T>) {
@@ -53,6 +58,10 @@ export function longRefusals({ pinnedNodeId, chosen, missedFree }: Asked) {
           const { open, unread, freeing } = refusalOf(error, nodeId);
           if (open || unread) unpaid = { error, freeing };
           throw error;
+        }
+        if (error instanceof RefusedOptionsError) {
+          if (optionsRefused) throw error;
+          optionsRefused = true;
         }
         refused = error;
         skipped = true;

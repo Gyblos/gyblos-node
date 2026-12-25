@@ -1,13 +1,9 @@
-// Validates the supported OpenAI-compatible subset: a whole conversation of text turns, tools and tool turns.
-// Options clients send by default and that do not change what is asked are accepted and ignored; stop
-// sequences are honored by the buyer; options that would change the answer in ways no seller serves
-// (structured output, several answers, provider-run plugins) are refused, never silently dropped.
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 import { controlInteger } from '@gyblos/protocol/control-validation';
-import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { hasToolTurns, TOOL_CHOICES } from '@gyblos/protocol/tools';
 
 import { CHAT_FORMATS, refusedField, type ChatFormat } from './chat-fields';
+import { withJson } from './chat-json';
 import {
   chatConversation,
   checkInputBytes,
@@ -24,10 +20,11 @@ import {
   OPENAI_CHAT,
 } from './constants';
 import { invalidChat } from './free-chat-error';
+import { optionInput, type OptionInput } from './option-needs';
 
 export { FreeBuyerError, invalidChat } from './free-chat-error';
 
-export interface FreeChatInput extends FreeExecutionBuildInput {
+export interface FreeChatInput extends OptionInput {
   stream?: true;
   // Honored by the buyer and never sent to a seller (see chat-stop.ts).
   stop?: string[];
@@ -201,7 +198,7 @@ export function parseFreeChat(
   checkModel(row, selection);
   const stream = checkStream(row, allowStreaming);
   const messages = openAiConversation(row.messages);
-  return {
+  const input = {
     messages,
     maxTokens: requestedTokens(row, maximum),
     ...toolInput(
@@ -210,7 +207,15 @@ export function parseFreeChat(
       messages,
       allowTools,
     ),
-    ...stopInput(row.stop, 'stop'),
-    ...stream,
   };
+  return withJson(
+    {
+      ...input,
+      ...optionInput(row, CHAT_FORMATS.CHAT, input),
+      ...stopInput(row.stop, 'stop'),
+      ...stream,
+    },
+    row,
+    CHAT_FORMATS.CHAT,
+  );
 }

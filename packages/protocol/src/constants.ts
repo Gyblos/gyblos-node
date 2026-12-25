@@ -210,6 +210,60 @@ export const CONTROL_LIMITS = {
 } as const;
 export const CONTROL_AVAILABILITY = 'ready';
 
+export const REQUEST_OPTIONS = {
+  TEMPERATURE: 'temperature',
+  TOP_P: 'top_p',
+  PRESENCE_PENALTY: 'presence_penalty',
+  FREQUENCY_PENALTY: 'frequency_penalty',
+  SEED: 'seed',
+  PARALLEL_TOOL_CALLS: 'parallel_tool_calls',
+  JSON_OBJECT: 'json_object',
+  JSON_SCHEMA: 'json_schema',
+  JSON_WITH_TOOLS: 'json_with_tools',
+} as const;
+export type RequestOption =
+  (typeof REQUEST_OPTIONS)[keyof typeof REQUEST_OPTIONS];
+export type NumericRequestOption = Exclude<
+  RequestOption,
+  | typeof REQUEST_OPTIONS.PARALLEL_TOOL_CALLS
+  | typeof REQUEST_OPTIONS.JSON_OBJECT
+  | typeof REQUEST_OPTIONS.JSON_SCHEMA
+  | typeof REQUEST_OPTIONS.JSON_WITH_TOOLS
+>;
+const MILLIONTHS = 1_000_000;
+const PENALTY = {
+  minimum: -2 * MILLIONTHS,
+  maximum: 2 * MILLIONTHS,
+  scale: MILLIONTHS,
+} as const;
+export const REQUEST_OPTION_VALUES = {
+  [REQUEST_OPTIONS.TEMPERATURE]: {
+    minimum: 0,
+    maximum: 2 * MILLIONTHS,
+    scale: MILLIONTHS,
+  },
+  [REQUEST_OPTIONS.TOP_P]: {
+    minimum: 0,
+    maximum: MILLIONTHS,
+    scale: MILLIONTHS,
+  },
+  [REQUEST_OPTIONS.PRESENCE_PENALTY]: PENALTY,
+  [REQUEST_OPTIONS.FREQUENCY_PENALTY]: PENALTY,
+  [REQUEST_OPTIONS.SEED]: {
+    minimum: Number.MIN_SAFE_INTEGER,
+    maximum: Number.MAX_SAFE_INTEGER,
+    scale: 1,
+  },
+} as const satisfies Record<
+  NumericRequestOption,
+  { minimum: number; maximum: number; scale: number }
+>;
+export const REQUEST_OPTION_LIMITS = {
+  names: 16,
+  nameCharacters: 32,
+  schemaLevels: 128,
+} as const;
+
 export const PROMO_CODE = {
   version: 1,
   prefix: 'gyblos-promo-v1',

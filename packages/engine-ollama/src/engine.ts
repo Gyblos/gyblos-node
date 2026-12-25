@@ -34,6 +34,7 @@ export function createOllamaEngine(
         text: result.text,
         finishReason: result.doneReason,
         ...(result.toolCalls ? { toolCalls: result.toolCalls } : {}),
+        ...(result.uncounted ? { uncounted: result.uncounted } : {}),
         usage: {
           inputTokens: result.usage.prompt_eval_count,
           outputTokens: result.usage.eval_count,

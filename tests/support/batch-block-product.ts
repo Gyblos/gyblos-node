@@ -144,7 +144,7 @@ export async function blockProduct(
     buyer: f.buyer,
     meter: blocks
       ? (options.meter ?? blockTestMeter)
-      : { ...blockTestMeter, stablePrefix: undefined },
+      : { ...(options.meter ?? blockTestMeter), stablePrefix: undefined },
     now: f.now,
     unresolved: async () => false,
     verify: async () => {},

@@ -1344,24 +1344,33 @@ details matter when you change or debug the endpoint:
   ignored, never sent to a seller. A `system` message later in the conversation
   is added to the leading instructions, as the Anthropic format does, instead of
   being refused; the Responses route keeps it in place as user text.
-- **Input limit.** Messages and tools together may hold 256 KiB. More is
-  answered as a full context before any seller is asked, so Claude Code,
-  OpenCode and Pi compact. Codex does not compact on that error during a task,
-  so its profile sets `model_auto_compact_token_limit` to 40,960 tokens, which
-  stays under the limit up to 6.4 bytes per token
+- **Input limit.** Messages, tools and the JSON schema of the answer together
+  may hold 256 KiB. More is answered as a full context before any seller is
+  asked, so Claude Code, OpenCode and Pi compact. Codex does not compact on that
+  error during a task, so its profile sets `model_auto_compact_token_limit` to
+  40,960 tokens, which stays under the limit up to 6.4 bytes per token
   (`AGENT_SETUP.codexCompactTokens`), or to what the model's context leaves for
   input if that is less.
 - **Request fields.** `REQUEST_FIELDS` in `packages/buyer/src/chat-fields.ts` is
-  the one list of fields for the three formats. Each is honored, has no effect,
-  is accepted without being applied, or is refused with a 400; a field that is
-  not listed is refused. The error names the field only when the name, or each
-  part of a nested name, is 1 to 64 ASCII letters, digits or underscores.
+  the one list of fields for the three formats. Each is honored, is sent to a
+  seller whose offer lists it (preferred or required), has no effect, is
+  accepted without being applied, or is refused with a 400; a field that is not
+  listed is refused. The error names the field only when the name, or each part
+  of a nested name, is 1 to 64 ASCII letters, digits or underscores.
   `tests/docs-request-fields.test.ts` compares the table on the site with it.
-  One tool call at a time does not reach the seller: Chat Completions and
-  Messages accept the option without applying it, so every call arrives and is
-  paid, and Responses refuses `parallel_tool_calls: false` when the request has
-  tools. Without tools, as in Codex's compaction, it asks for nothing and is
-  accepted.
+  One tool call at a time travels in the signed request as
+  `options.parallel_tool_calls: false`, from `parallel_tool_calls: false` or
+  from `disable_parallel_tool_use: true` inside `tool_choice`. The seller stops
+  its engine at a second call, and the buyer refuses to sign for more than one.
+  Without tools, as in Codex's compaction, or with a tool choice of `none`, it
+  asks for nothing.
+- **JSON output.** `packages/buyer/src/chat-json.ts` reads `response_format`,
+  `text.format`, `output_config.format` and `output_format` into the signed
+  `options.response_format`. A schema is at most 64 KiB and needs a name like a
+  tool's, except in Messages, which has none. When an answer that asked for JSON
+  ends with `stop` and does not parse, `broken-json-sellers.ts` remembers its
+  seller for one hour, in memory only. The answer is delivered and paid. The
+  buyer does not check the schema.
 - **Tool limits.** At most 128 tools; a name is 1 to 64 letters, digits, `_` or
   `-` and unique; an input schema is at most 64 KiB. More than 128 tools is
   refused for the whole list; the other limits name the tool by its index
@@ -1371,13 +1380,13 @@ details matter when you change or debug the endpoint:
   other content types get 400, and a foreign `Host` gets 421, so a web page
   cannot reach the endpoint. There is no CORS.
 - **Responses API.** It is stateless: `store` must be false, and
-  `previous_response_id`, structured `text.format`, custom or other provider
-  tools, and audio or file parts are refused with a 400 that names them. For
-  Codex sessions, the `web_search` tool, `namespace` tool groups, `reasoning`
-  and `web_search_call` records from another provider are left out, and images
-  become a short `[image omitted ...]` text. Non-default sampling settings, and
-  one call at a time with tools, are refused, because the signed protocol cannot
-  express them. A failure after the stream starts is `response.failed` with code
+  `previous_response_id`, custom or other provider tools, and audio or file
+  parts are refused with a 400 that names them. For Codex sessions, the
+  `web_search` tool, `namespace` tool groups, `reasoning` and `web_search_call`
+  records from another provider are left out, and images become a short
+  `[image omitted ...]` text. A `temperature` or `top_p` other than 1, one tool
+  call at a time and a JSON `text.format` need a seller whose offer lists them.
+  A failure after the stream starts is `response.failed` with code
   `invalid_prompt` and the Gyblos code in `gyblos_code`. A conversation larger
   than the network carries, or one a seller refuses as too long, gets
   `context_length_exceeded`. Codex then drops its oldest items until its
@@ -1455,7 +1464,12 @@ details matter when you change or debug the endpoint:
   after the prompt was sent, before any visible text, also triggers a resend: at
   most two resends per request, each counted against the failed seller. An error
   the seller answered itself (busy, caps, engine failure), a refused request or
-  a client that left is never resent. No seller runs twice in one request, and
+  a client that left is never resent, with one exception: an engine that refuses
+  a request that carries options. The same seller is then asked once more
+  without the options that are only preferred, or another seller is asked when
+  one is needed, inside the same two resends. With `"never"` nothing is sent
+  again, and for ten minutes questions to that seller leave out the preferred
+  options that it refused. Otherwise no seller runs twice in one request, and
   visible text is never restarted.
 - **Concurrency.** `buyer:free` runs up to two requests at once, each on a
   different seller, because a seller serves one request per buyer at a time.
@@ -1785,9 +1799,10 @@ Buyer cancellation or a failed response write during generation leaves cached
 engine readiness intact. A seller that leaves discovery while it answers signs
 its catalog and publishes it again as soon as the answer ends, unless that would
 exceed the index quota or an earlier publication failed; then a later check
-publishes it. An engine failure or a seller deadline invalidates readiness. The
-seller rechecks as soon as the engine is idle, and quotes stay closed until a
-check succeeds.
+publishes it. An engine failure or a seller deadline invalidates readiness,
+except when the engine refuses a request that carried options. The seller
+rechecks as soon as the engine is idle, and quotes stay closed until a check
+succeeds.
 
 Free quotes keep the shared quote shape: `authorizer` and `feePayer` hold the
 owner's address as placeholders, and both prices and `maxAtomic` are zero. These

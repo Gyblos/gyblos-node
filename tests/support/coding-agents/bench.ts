@@ -70,6 +70,8 @@ export interface AgentBenchOptions<Engine extends AgentEngine> {
   readonly hostMs?: number;
   readonly depositAtomic?: bigint;
   readonly prompt?: (task: string) => string;
+  readonly offer?: readonly string[];
+  readonly args?: (args: readonly string[], cwd: string) => readonly string[];
   readonly prepareTask?: (cwd: string) => Promise<void>;
   readonly profile?: (folder: string, ports: readonly number[]) => string;
 }
@@ -119,6 +121,7 @@ export async function agentBench<Engine extends AgentEngine>(
             'publish = true',
             `url = "${indexUrl}"`,
             '[[offers]]',
+            ...(options.offer ?? []),
             `model = "${model.id}"`,
             ...(model.custom ? ['custom = true'] : []),
             'reasoning = ["off"]',
@@ -202,9 +205,14 @@ export async function agentBench<Engine extends AgentEngine>(
       await cp(prepared, home, { recursive: true });
       const port =
         options.profile && agent.ownServer ? await freePort() : undefined;
+      const args = agent.args(
+        (options.prompt ?? taskPrompt)(task),
+        model.id,
+        port,
+      );
       const program = [
         agentBinary(agent),
-        ...agent.args((options.prompt ?? taskPrompt)(task), model.id, port),
+        ...(options.args?.(args, cwd) ?? args),
       ];
       const ports = port === undefined ? [gateway.port] : [gateway.port, port];
       const served =
