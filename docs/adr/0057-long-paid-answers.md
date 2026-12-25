@@ -53,13 +53,15 @@ The founder approved the design for 0.1.0-beta.20.
   ([0061](0061-count-tokens-by-kind-of-text.md)). The share weighs the text and
   the arguments with the count the buyer uses to check a declared bill, because
   numbers or base64 can take more tokens per letter than prose. It does not
-  charge the arguments, which never arrive, but the split is an estimate: with
-  six tokenizers, prose and code before a cut call cost between 0.6 and 1.4
-  times their real count, and the middle case costs 1.0. Text in a few scripts,
-  or made only of digits or emoji, can cost more than that. A free answer cut by
-  length returns nothing to the daily limits, and welcome credit still pays the
-  provider's final count when some text arrived, or the share that is text
-  without one, and nothing when no text arrived.
+  charge the arguments, which never arrive, but the split is an estimate. In the
+  texts measured with six tokenizers, the middle case costs about 1.0 times its
+  real count, and more than nine of every ten cost between 0.6 and 1.4 times. A
+  short text before a long run of digits can cost about half. Text with many
+  capitals or signs, and text in Russian, Arabic, Chinese or a rare script,
+  often costs more, and in the worst cases three or four times. A free answer
+  cut by length returns nothing to the daily limits, and welcome credit still
+  pays the provider's final count when some text arrived, or the share that is
+  text without one, and nothing when no text arrived.
 - **Time.** An engine that gives no first sign keeps the limit of 170 seconds.
   Once it has begun, a paid request with tools allows a silence of 25 ms per
   requested token, and the seller keeps sending the progress frame that earlier

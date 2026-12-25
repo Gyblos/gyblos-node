@@ -141,21 +141,14 @@ export function textTokenBounds(received: string) {
   const composed = composedText(received);
   const text = bytes(composed) > bytes(received) ? composed : received;
   const size = bytes(text);
-  let credible = 0;
-  let ceiling = 0;
-  for (let at = 0; at < text.length; at += TEXT_TOKENS.countedLetters) {
-    const piece = text.slice(at, at + TEXT_TOKENS.countedLetters);
-    const counted = countText(piece);
-    credible += counted.credible + loopedTokens(piece);
-    ceiling += counted.ceiling;
-  }
+  const { credible, ceiling } = countText(text);
   const most = ceiling * (1 + TEXT_TOKENS.ceilingShare);
   const within = (tokens: number) =>
     Math.min(
       size,
       Math.ceil(Math.max(tokens, size / DECLARED_ESTIMATE.bytesPerToken)),
     );
-  const believed = within(Math.min(most, credible));
+  const believed = within(Math.min(most, credible + loopedTokens(text)));
   return {
     likely: within(believed - TEXT_TOKENS.looseShare * (size - believed)),
     credible: believed,

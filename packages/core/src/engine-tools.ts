@@ -14,6 +14,7 @@ import {
   type ToolDefinition,
 } from '@gyblos/protocol/tools';
 
+import { TEXT_TOKENS } from './constants';
 import { FrameFailure } from './engine-failures';
 import { textTokenBounds } from './text-tokens';
 
@@ -53,19 +54,26 @@ interface EndedAnswer<Usage extends { outputTokens: number }> {
   maxTokens: number;
 }
 
+function weigh(text: string) {
+  const sample = text.slice(0, TEXT_TOKENS.weighedLetters);
+  const { credible, likely } = textTokenBounds(sample);
+  const times = text.length / Math.max(1, sample.length);
+  return { credible: credible * times, likely: Math.ceil(likely * times) };
+}
+
 function deliveredTokens({
   text,
   reasoning = '',
   calls,
   usage,
 }: EndedAnswer<{ outputTokens: number }>) {
-  const { credible: delivered, likely } = textTokenBounds(reasoning + text);
-  const withheld = textTokenBounds(
+  const delivered = weigh(reasoning + text);
+  const withheld = weigh(
     calls.map((call) => call.name + call.arguments).join(''),
   ).credible;
-  const share = delivered / Math.max(1, delivered + withheld);
+  const share = delivered.credible / Math.max(1, delivered.credible + withheld);
   const counted = Math.round(usage.outputTokens * share);
-  return Math.max(1, Math.min(counted, likely));
+  return Math.max(1, Math.min(counted, delivered.likely));
 }
 
 const oversized = (call: PartialToolCall) =>

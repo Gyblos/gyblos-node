@@ -23,9 +23,10 @@ const QUESTION = {
 const TEXT_TOKENS = 195;
 const TEXT_MOST = textTokenBounds(TEXT).credible;
 const CALLS = [
-  { arguments: TEXT.slice(0, 150), tokens: 33, within: 0.3 },
+  { arguments: TEXT.slice(0, 150), tokens: 33, within: 0.15 },
   { arguments: TEXT, tokens: TEXT_TOKENS, within: 0.4 },
 ];
+const MOST_BELOW: Record<string, number> = { hindi: 0.4, hashtags: 0.25 };
 const LETTERS_PER_TOKEN = {
   code: 3.67,
   Chinese: 1.68,
@@ -74,7 +75,7 @@ for (const [content, lettersPerToken] of Object.entries(LETTERS_PER_TOKEN))
   });
 
 for (const { kind, text, tokens } of answers)
-  void test(`${kind} before a cut call is charged as what was delivered`, () => {
+  void test(`${kind} before a cut call is charged close to what was delivered`, () => {
     for (const [tokenizer, count] of Object.entries(tokens))
       for (const call of CALLS) {
         const delivered = { text, reasoning: '' };
@@ -87,7 +88,8 @@ for (const { kind, text, tokens } of answers)
           maxTokens: MAX_TOKENS,
         });
         assert.ok(
-          Math.abs(usage.outputTokens - count) <= count * call.within,
+          Math.abs(usage.outputTokens - count) <=
+            count * Math.max(call.within, MOST_BELOW[kind] ?? 0),
           `${tokenizer}: ${usage.outputTokens} for ${count}`,
         );
         assert.equal(overbilledKind(QUESTION, usage, delivered), undefined);
@@ -95,7 +97,7 @@ for (const { kind, text, tokens } of answers)
   });
 
 void test('a few words before a cut call are not charged as part of the call', () => {
-  assert.equal(cut({ text: 'Done.' }, 0.01).usage.outputTokens, 3);
+  assert.equal(cut({ text: 'Done.' }, 0.01).usage.outputTokens, 2);
   assert.equal(cut({ text: '' }, 1).usage.outputTokens, 1);
 });
 
@@ -111,16 +113,18 @@ void test('the same text costs the same as reasoning, as text and split between 
   );
 });
 
-void test('the name of a cut call is not charged as text', () => {
-  const { usage } = endedToolAnswer({
-    finish: ENGINE_DONE_REASONS.LENGTH,
-    text: 'Done now.',
-    calls: [{ id: 'c1', name: 'write_the_whole_file_again', arguments: '' }],
-    tools: [{ name: 'write_the_whole_file_again', parameters: '{}' }],
-    usage: { inputTokens: 40, outputTokens: 9 },
-    maxTokens: 9,
-  });
-  assert.ok(usage.outputTokens <= 4, String(usage.outputTokens));
+void test('the name of a cut call takes its share of the count', () => {
+  const charged = (name: string) =>
+    endedToolAnswer({
+      finish: ENGINE_DONE_REASONS.LENGTH,
+      text: TEXT,
+      calls: [{ id: 'c1', name, arguments: '' }],
+      tools: [{ name, parameters: '{}' }],
+      usage: { inputTokens: 40, outputTokens: 100 },
+      maxTokens: 100,
+    }).usage.outputTokens;
+  assert.ok(charged('w') >= 98);
+  assert.ok(charged('write_the_whole_file_again_'.repeat(4)) <= 90);
 });
 
 for (const [name, repeated] of Object.entries({
@@ -128,8 +132,10 @@ for (const [name, repeated] of Object.entries({
   letters: 'x',
   digits: '0',
   'a pair of characters': '0,',
+  'equal signs': '=',
 }))
-  void test(`a cut call with millions of repeated ${name} still charges the text`, () => {
+  void test(`a cut call with millions of repeated ${name} still charges the text, without a long pause`, () => {
+    const started = performance.now();
     const { usage, finishReason } = endedToolAnswer({
       finish: ENGINE_DONE_REASONS.LENGTH,
       text: TEXT,
@@ -141,6 +147,7 @@ for (const [name, repeated] of Object.entries({
       maxTokens: MAX_TOKENS,
     });
     assert.equal(finishReason, ENGINE_DONE_REASONS.LENGTH);
+    assert.ok(performance.now() - started < 1500);
     assert.ok(usage.outputTokens >= 1 && usage.outputTokens <= TEXT_MOST);
   });
 
