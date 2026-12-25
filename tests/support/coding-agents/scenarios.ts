@@ -5,6 +5,7 @@ import { NATIVE_CAPABILITY } from '../native-runtime';
 import { AGENT_BENCH, agentBench, STEP_LOG, stepsLogged } from './bench';
 import type { AgentScript } from './engine';
 import { loopbackMissing } from './loopback';
+import { waitsOfGyblos } from './measure';
 import { agentMissing, CODING_AGENTS, type CodingAgent } from './tools';
 
 type Bench = Awaited<ReturnType<typeof agentBench>>;
@@ -16,7 +17,7 @@ export interface AgentScenario {
   readonly answerMs?: number;
   readonly tasks?: readonly string[];
   readonly timeoutMs: number;
-  readonly pauseMs?: number;
+  readonly addedMs?: number;
   readonly check: (
     runs: readonly Run[],
     measured: ReturnType<Bench['measured']>,
@@ -63,13 +64,10 @@ export function codingAgentScenario(scenario: AgentScenario) {
             measured.firstAnswerMs < AGENT_BENCH.firstAnswerMs,
             `The first answer took ${measured.firstAnswerMs} ms\n${shown()}`,
           );
-          const pause = Math.max(
-            measured.pauseMs.max,
-            measured.toolBetweenStepsMs.max,
-          );
-          assert.ok(
-            pause < (scenario.pauseMs ?? AGENT_BENCH.pauseMs),
-            `A pause of ${pause} ms between two steps\n${shown()}`,
+          assert.deepEqual(
+            waitsOfGyblos(measured, scenario.addedMs ?? AGENT_BENCH.addedMs),
+            [],
+            shown(),
           );
           assert.deepEqual(measured.outside, [], 'Requests outside loopback');
           t.diagnostic(`charged ${await bench.money()} atomic USDC`);
