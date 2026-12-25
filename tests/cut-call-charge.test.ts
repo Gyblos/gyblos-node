@@ -11,6 +11,7 @@ import {
 } from '@gyblos/protocol/constants';
 
 import answers from './fixtures/dense-answers.json' with { type: 'json' };
+import { readLetters } from './support/read-letters';
 
 const MAX_TOKENS = 8192;
 const TEXT =
@@ -141,21 +142,27 @@ for (const [name, repeated] of Object.entries({
   'a pair of characters': '0,',
   'equal signs': '=',
 }))
-  void test(`a cut call with millions of repeated ${name} still charges the text, without a long pause`, () => {
-    const started = performance.now();
-    const { usage, finishReason } = endedToolAnswer({
-      finish: ENGINE_DONE_REASONS.LENGTH,
-      text: TEXT,
-      calls: [
-        { id: 'c1', name: 'write', arguments: repeated.repeat(4_194_304) },
-      ],
-      tools: [{ name: 'write', parameters: '{"type":"object"}' }],
-      usage: { inputTokens: 40, outputTokens: MAX_TOKENS },
-      maxTokens: MAX_TOKENS,
-    });
-    assert.equal(finishReason, ENGINE_DONE_REASONS.LENGTH);
-    assert.ok(performance.now() - started < 1500);
-    assert.ok(usage.outputTokens >= 1 && usage.outputTokens <= TEXT_MOST);
+  void test(`a cut call with millions of repeated ${name} still charges the text, and a longer call is no more work`, (t) => {
+    const work = (times: number) => {
+      const read = readLetters(t, 'matchAll', () => {
+        const { usage, finishReason } = endedToolAnswer({
+          finish: ENGINE_DONE_REASONS.LENGTH,
+          text: TEXT,
+          calls: [
+            { id: 'c1', name: 'write', arguments: repeated.repeat(times) },
+          ],
+          tools: [{ name: 'write', parameters: '{"type":"object"}' }],
+          usage: { inputTokens: 40, outputTokens: MAX_TOKENS },
+          maxTokens: MAX_TOKENS,
+        });
+        assert.equal(finishReason, ENGINE_DONE_REASONS.LENGTH);
+        assert.ok(usage.outputTokens >= 1 && usage.outputTokens <= TEXT_MOST);
+      });
+      return read.reduce((letters, length) => letters + length, 0);
+    };
+    const long = work(1_048_576);
+    assert.ok(long > TEXT.length * 2, String(long));
+    assert.equal(work(4_194_304), long);
   });
 
 const NUMBERS = answers.find(({ kind }) => kind === 'csv nums')!;
