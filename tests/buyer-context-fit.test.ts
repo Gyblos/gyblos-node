@@ -7,9 +7,9 @@ import {
   executeBuyerFree,
   executeSelectedBuyerFree,
   FreeSelectionFailure,
-  unfitOutcome,
 } from '@gyblos/buyer/free-execution';
 import { BYTES_PER_TOKEN, MIN_FITTED_ANSWER } from '@gyblos/buyer/input-size';
+import { unfitOutcome } from '@gyblos/buyer/quote-selection';
 import { fittingSelect } from '@gyblos/buyer/session-free';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';

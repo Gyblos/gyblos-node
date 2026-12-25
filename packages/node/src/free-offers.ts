@@ -57,6 +57,7 @@ export function createSellerFreeOffers(
           kind: OFFER_PRICING_KINDS.FREE,
           modelId: live.offer.modelId,
           reasoning: live.offer.reasoning,
+          options: live.offer.options,
           caps: {
             maxOutputTokens: live.model.contextTokens,
             dailyTokenCap: Number.MAX_SAFE_INTEGER,

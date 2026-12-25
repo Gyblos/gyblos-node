@@ -7,11 +7,14 @@
 // 3. any engine or upstream failure rejects with EngineError;
 // 4. programming errors (invalid maxTokens, unsupported messages) stay plain Error.
 import { isConversation, type ChatMessage } from './chat';
-import type {
-  EngineDoneReason,
-  EngineErrorCode,
-  ReasoningLevel,
+import {
+  ENGINE_ERROR_CODES,
+  REQUEST_OPTIONS,
+  type EngineDoneReason,
+  type EngineErrorCode,
+  type ReasoningLevel,
 } from './constants';
+import { requestedOptions, type RequestOptions } from './request-options';
 import {
   hasToolTurns,
   isToolConversation,
@@ -58,6 +61,7 @@ export interface EngineUsage {
 export interface EngineResult {
   text: string;
   usage: EngineUsage;
+  uncounted?: true;
   // tool_calls only when the input offered tools and the model called at least one.
   finishReason: EngineDoneReason | typeof TOOL_CALLS_DONE;
   toolCalls?: ToolCall[];
@@ -67,6 +71,7 @@ export interface EngineResult {
 export interface RunningUsage {
   inputTokens?: number;
   outputTokens?: number;
+  firstCallTokens?: number;
 }
 
 export type EngineInput = (
@@ -82,6 +87,7 @@ export type EngineInput = (
   // Offered only to an engine whose supportsTools() is true.
   tools?: readonly ToolDefinition[];
   toolChoice?: ToolChoice;
+  options?: RequestOptions;
   signal?: AbortSignal;
   onFinalMetering?: (generated: string, usage: EngineUsage) => void;
   onRunningUsage?: (usage: RunningUsage) => void;
@@ -92,12 +98,26 @@ export type EngineInput = (
   onReasoning?: (text: string) => Promise<void>;
 };
 
+export const refusesOptions = (
+  { options, tools }: Pick<EngineInput, 'options' | 'tools'>,
+  error: unknown,
+  engine: Pick<Engine, 'sendsOneToolCall'>,
+): boolean =>
+  error instanceof EngineError &&
+  error.code === ENGINE_ERROR_CODES.REJECTED &&
+  requestedOptions({ options }).some(
+    (name) =>
+      name !== REQUEST_OPTIONS.PARALLEL_TOOL_CALLS ||
+      (!!tools?.length && engine.sendsOneToolCall?.() === true),
+  );
+
 export interface Engine {
   generate(input: EngineInput): Promise<EngineResult>;
   capabilities(): EngineCapabilities;
   describe(): Promise<EngineDescription>;
   // Whether generate() accepts tools and tool turns for this engine's model.
   supportsTools?(): boolean;
+  sendsOneToolCall?(): boolean;
 }
 
 // The one user message the paid and HTTP paths serve; tools and other roles are programming errors there.

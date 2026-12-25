@@ -30,6 +30,7 @@ import {
 } from './control-validation';
 import { parseTokenPricesV2 } from './pricing-v2';
 import { bytesHex } from './public-validation';
+import { parseOptionNames } from './request-options';
 import { signingBytes } from './signing';
 
 export function parseModelSelection(value: unknown): ModelSelection {
@@ -80,11 +81,13 @@ function parseOfferParams(value: unknown): ControlOfferParams {
   const sized = present('inputTokens');
   const promo = present('promoCode');
   const long = present('longAnswer');
+  const optional = present('options');
   const params = controlObject(value, [
     ...(tools ? ['tools'] : []),
     ...(sized ? ['inputTokens'] : []),
     ...(promo ? ['promoCode'] : []),
     ...(long ? ['longAnswer'] : []),
+    ...(optional ? ['options'] : []),
     'buyer',
     'buyerNodeId',
     'selection',
@@ -124,6 +127,7 @@ function parseOfferParams(value: unknown): ControlOfferParams {
     ...(long
       ? { longAnswer: params.longAnswer === true ? true : controlFail() }
       : {}),
+    ...(optional ? { options: parseOptionNames(params.options) } : {}),
     ...(promo
       ? {
           promoCode: controlText(

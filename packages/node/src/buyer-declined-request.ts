@@ -32,7 +32,9 @@ import {
 import { growingPause } from './operation';
 
 type DeclinedCode =
-  typeof SESSION_CODES.REQUEST_DECLINED | typeof PAID_EXECUTION_CODES.ENGINE;
+  | typeof SESSION_CODES.REQUEST_DECLINED
+  | typeof PAID_EXECUTION_CODES.ENGINE
+  | typeof PAID_EXECUTION_CODES.UNSUPPORTED;
 export class DeclinedChannelRequest extends BatchChannelError {
   constructor(
     readonly nodeId: string,
@@ -44,7 +46,11 @@ export class DeclinedChannelRequest extends BatchChannelError {
 export class DeclinedExpiredQuote extends DeclinedChannelRequest {}
 export class DeclinedEndedChannel extends DeclinedExpiredQuote {}
 function declinedCode(code: string): DeclinedCode | undefined {
-  if (code === PAID_EXECUTION_CODES.ENGINE) return code;
+  if (
+    code === PAID_EXECUTION_CODES.ENGINE ||
+    code === PAID_EXECUTION_CODES.UNSUPPORTED
+  )
+    return code;
   if (
     code === SESSION_CODES.UNVERIFIED ||
     code === SESSION_CODES.UNAVAILABLE ||

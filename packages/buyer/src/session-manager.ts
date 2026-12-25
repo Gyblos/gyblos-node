@@ -27,6 +27,7 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { reserveApiKey } from './api-key-execution';
 import type { KeyReviewState } from './api-key-follow-up';
+import type { BrokenJsonSellers } from './broken-json-sellers';
 import { channelChecksAt } from './channel-checks';
 import {
   poolChannelSeller,
@@ -95,6 +96,7 @@ export interface SessionState extends retiring.RetirementState, KeyReviewState {
   selections: Map<string, SelectionEntry>;
   sending: Map<string, () => void>;
   meter?: ChatTokenizer;
+  brokenJson?: BrokenJsonSellers;
 }
 export function trustedQuote(
   context: Context,

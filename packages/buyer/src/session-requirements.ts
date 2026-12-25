@@ -54,6 +54,7 @@ import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import { countedTools } from '@gyblos/protocol/request-options';
 import type {
   DiagnosticSink,
   DiagnosticTiming,
@@ -303,7 +304,7 @@ export function questionBoundFor(load: ReturnType<typeof sessionMeter>) {
     maxTokens: withBatchOutputLimit(input).maxTokens,
     inputTokens: async () => {
       if (!usesPinnedTokenizer(modelId))
-        return DECLARED_METER.chat(input.messages, input.tools);
+        return DECLARED_METER.chat(input.messages, countedTools(input));
       const meter = await bounded(
         load(),
         AbortSignal.timeout(PAID_BUYER_HTTP_MS),

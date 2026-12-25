@@ -48,7 +48,13 @@ export function limitedSellers(
       renewal: ListingRenewal | undefined,
     ) {
       if (busy || freeAt.size === 0)
-        return new FreeSelectionFailure(decision, retryAt);
+        return new FreeSelectionFailure(
+          decision,
+          retryAt,
+          retryAt === undefined && 'detail' in decision
+            ? decision.detail
+            : undefined,
+        );
       const cooldownUntil = Math.min(...freeAt.values());
       renewal?.wait.limited(cooldownUntil - now());
       return new FreeSelectionFailure(
