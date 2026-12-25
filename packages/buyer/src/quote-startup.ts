@@ -23,6 +23,7 @@ import { selectAtLevel } from './level-selection';
 import { listingRenewal } from './listing-renewal';
 import { questionSent, routedRequest, told } from './model-routes';
 import { questionNeeds } from './option-needs';
+import { questionContext } from './option-refusals';
 import { pinnedRefusals } from './pinned-refusal';
 import {
   delegatedFreeResends,
@@ -122,7 +123,7 @@ function quoteExecutor(
       {
         enter: state.enter,
         unresolved: () => buyerPaymentsUnresolved(),
-        retry: retries.lost.returns,
+        retry: retries.lost.takeReturn,
         select: (excluded, selectionSignal) =>
           renewal
             .serve(selectionSignal, () =>
@@ -134,6 +135,7 @@ function quoteExecutor(
                   relayOnly: context.relayOnly,
                   onSellerFailure: options.onSellerFailure,
                   renewal,
+                  optionRefusals: context.dependencies.optionRefusals,
                 },
                 retries.lost.excluding(excluded),
                 selectionSignal,
@@ -194,7 +196,13 @@ async function startQuoteRuntime(
 
   const { request } = context.prepared.config;
   return {
-    execute: quoteExecutor(context, options, state, buyer),
+    execute: (...question) =>
+      quoteExecutor(
+        questionContext(context),
+        options,
+        state,
+        buyer,
+      )(...question),
     token,
     requestMs: PAID_BUYER_HTTP_MS,
     parallel: 1,

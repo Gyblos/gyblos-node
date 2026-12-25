@@ -15,6 +15,7 @@ import { recordChosenListing } from './listing-record';
 import { busyRefusals } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
+import { questionContext } from './option-refusals';
 import { fundedQuestion } from './paid-answer';
 import { stopAnswers } from './paid-stop';
 import { delegatedFreeResends } from './quote-selection';
@@ -221,15 +222,16 @@ export async function startSessionQuoteRuntime(
     return run();
   };
   const buyer = role.buyer;
-  const execute = sessionExecutor(
-    context,
-    options,
-    manager,
-    state,
-    buyer,
-    router,
-    answers,
-  );
+  const execute: ReturnType<typeof sessionExecutor> = (...question) =>
+    sessionExecutor(
+      questionContext(context),
+      options,
+      manager,
+      state,
+      buyer,
+      router,
+      answers,
+    )(...question);
   return {
     known: answers.known,
     confirmKeyCharge: manager.confirmKeyCharge,

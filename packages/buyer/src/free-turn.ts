@@ -115,7 +115,7 @@ export function lostPlaces() {
       for (const nodeId of lost) returning.add(nodeId);
       lost.clear();
     },
-    returns: (nodeId: string) => returning.has(nodeId),
+    takeReturn: (nodeId: string) => returning.delete(nodeId),
     excluding: (excluded: ReadonlySet<string>) =>
       new Set([...excluded].filter((nodeId) => !returning.has(nodeId))),
   };

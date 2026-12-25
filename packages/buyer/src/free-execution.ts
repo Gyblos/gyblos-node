@@ -48,7 +48,12 @@ import {
   servedOptions,
   type QuestionNeeds,
 } from './option-needs';
-import { canDropOptions, freeOptionsRefused } from './option-refusals';
+import {
+  canDropOptions,
+  freeOptionsRefused,
+  questionDependencies,
+  type OptionRefusals,
+} from './option-refusals';
 import type { SelectionDecision } from './selection';
 import type { StaticControlSeller } from './selection-config';
 
@@ -101,6 +106,7 @@ export interface FreeBuyerDependencies {
     now?: () => number;
   };
   conversationKey?: ReturnType<typeof createConversationKey>;
+  optionRefusals?: OptionRefusals;
   resendAfterSend?: boolean;
   enter?(): () => void;
   // Hands a selected seller back once this request is done with it (free requests side by side).
@@ -116,6 +122,7 @@ export interface FreeBuyerDependencies {
       conversation?: string;
       renewal?: ListingRenewal;
       hold?: (() => () => void) | undefined;
+      optionRefusals?: OptionRefusals;
     },
   ): Promise<FreeWinner>;
   renewal?: (model?: RoutedModel) => ListingRenewal;
@@ -132,11 +139,12 @@ export interface FreeBuyerDependencies {
 }
 export async function executeBuyerFree(
   input: FreeExecutionBuildInput,
-  dependencies: FreeBuyerDependencies,
+  shared: FreeBuyerDependencies,
   external?: AbortSignal,
   onDelta?: (text: string) => Promise<void>,
   model?: RoutedModel,
 ) {
+  const dependencies = questionDependencies(shared);
   const release = dependencies.enter?.();
   const clock = answerClock(FREE_BUYER.requestMs, external);
   try {
@@ -178,7 +186,7 @@ export async function executeBuyerFree(
       if (!winner) continue;
       try {
         signal.throwIfAborted();
-        if (excluded.has(winner.nodeId) && !lost.returns(winner.nodeId))
+        if (excluded.has(winner.nodeId) && !lost.takeReturn(winner.nodeId))
           throw noSeller();
         excluded.add(winner.nodeId);
         const result = await attemptSelectedFree(
@@ -364,6 +372,7 @@ async function attemptSelectedFree(
     signal.throwIfAborted();
     markRequestLastByte(answered);
     completeBuyerTelemetry(observer, request, result);
+    dependencies.optionRefusals?.confirm?.();
     await receipt?.finish(winner, request, result, signal);
     return result;
   } catch (error) {
@@ -373,6 +382,7 @@ async function attemptSelectedFree(
     if (dependencies.resendAfterSend && !delivered && turns.placeTaken(error))
       return new turns.TakenPlace(winner.nodeId, error);
     const refused = freeOptionsRefused(error, request.input);
+    if (refused) dependencies.optionRefusals?.blame?.(winner, request.input);
     if (resend && !visible && (refused || resendable(error)))
       return new turns.Resent(
         error,

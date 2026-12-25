@@ -12,6 +12,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { requestedOptions } from '@gyblos/protocol/request-options';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
+import type { FreeBuyerDependencies } from './free-execution';
 import { createLongAnswerRefusals } from './long-answer';
 import { questionNeeds, type OptionInput } from './option-needs';
 import type { BuyerSelectionConfig } from './selection-config';
@@ -41,7 +42,64 @@ export function createOptionRefusals() {
     },
   };
 }
-export type OptionRefusals = ReturnType<typeof createOptionRefusals>;
+interface Asked {
+  nodeId: string;
+  quote: SignedOfferV2;
+}
+export interface OptionRefusals extends ReturnType<
+  typeof createOptionRefusals
+> {
+  blame?(asked: Asked, sent: FreeExecutionBuildInput): void;
+  confirm?(): void;
+}
+
+function questionRefusals(
+  shared: OptionRefusals = createOptionRefusals(),
+  now: () => number = Date.now,
+): OptionRefusals {
+  const own = createOptionRefusals();
+  const blamed = new Map<string, () => void>();
+  return {
+    add: shared.add,
+    refused: (...asked) => {
+      const known = [...shared.refused(...asked), ...own.refused(...asked)];
+      return asked[2].filter((name) => known.includes(name));
+    },
+    blame({ nodeId, quote }, sent) {
+      const { selection } = quote.offer;
+      const refusal = [
+        nodeId,
+        selection,
+        requestedOptions(sent),
+        now(),
+      ] as const;
+      own.add(...refusal);
+      blamed.set(nodeId, () => shared.add(...refusal));
+    },
+    confirm() {
+      for (const remember of blamed.values()) remember();
+      blamed.clear();
+    },
+  };
+}
+
+export const questionDependencies = (shared: FreeBuyerDependencies) => {
+  const optionRefusals = questionRefusals(
+    shared.optionRefusals,
+    shared.receiptNow,
+  );
+  return {
+    ...shared,
+    optionRefusals,
+    select: (excluded, signal, needs) =>
+      shared.select(excluded, signal, { ...needs, optionRefusals }),
+  } satisfies FreeBuyerDependencies;
+};
+export const questionContext = <
+  T extends { dependencies: FreeBuyerDependencies },
+>(
+  context: T,
+) => ({ ...context, dependencies: questionDependencies(context.dependencies) });
 
 export const appliesEvery = (
   {
@@ -55,17 +113,6 @@ export const appliesEvery = (
   (({ nodeId }: { nodeId: string }) =>
     !refusals?.refused(nodeId, selection, optionNeeds.wanted, now()).length);
 
-interface Asked {
-  nodeId: string;
-  quote: SignedOfferV2;
-}
-const refusedAll = (
-  refusals: OptionRefusals | undefined,
-  { nodeId, quote }: Asked,
-  sent: FreeExecutionBuildInput,
-  now: number,
-) => refusals?.add(nodeId, quote.offer.selection, requestedOptions(sent), now);
-
 export const canDropOptions = (input: OptionInput) =>
   !questionNeeds(input).optionNeeds?.required.length;
 
@@ -77,17 +124,6 @@ export const freeOptionsRefused = (
   error instanceof FreeClientError &&
   error.remote &&
   error.code === FREE_EXECUTION_CODES.UNSUPPORTED;
-
-export function rememberFreeRefusal(
-  { optionRefusals }: { optionRefusals?: OptionRefusals },
-  asked: Asked,
-  { input }: { input: FreeExecutionBuildInput },
-  error: unknown,
-  now: number,
-) {
-  if (freeOptionsRefused(error, input))
-    refusedAll(optionRefusals, asked, input, now);
-}
 
 export class RefusedOptionsError extends DeclinedChannelRequest {
   constructor(
@@ -113,13 +149,15 @@ export async function paidOptions<T>(
 ): Promise<T> {
   let shown = false;
   try {
-    return await run(
+    const answer = await run(
       onDelta &&
         (async (...delta) => {
           shown = true;
           await onDelta(...delta);
         }),
     );
+    refusals?.confirm?.();
+    return answer;
   } catch (error) {
     if (
       !sent.options ||
@@ -128,7 +166,7 @@ export async function paidOptions<T>(
       error.code !== PAID_EXECUTION_CODES.UNSUPPORTED
     )
       throw error;
-    refusedAll(refusals, asked, sent, Date.now());
+    refusals?.blame?.(asked, sent);
     throw shown
       ? error
       : new RefusedOptionsError(asked.nodeId, canDropOptions(input));

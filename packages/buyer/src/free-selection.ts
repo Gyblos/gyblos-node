@@ -44,7 +44,7 @@ import { listingRenewal, type ListingRenewal } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { markUnlisted, withListedPrices } from './offer-race';
 import type { QuestionNeeds } from './option-needs';
-import { rememberFreeRefusal } from './option-refusals';
+import type { OptionRefusals } from './option-refusals';
 import { promoControl } from './promo-notice';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
@@ -84,6 +84,7 @@ export function freeBuyerDependencies(
 
   return {
     conversationKey: createConversationKey(),
+    optionRefusals: remembered.optionRefusals,
     resendAfterSend: policy.failover !== BUYER_FAILOVER.NEVER,
     telemetry: freeTelemetry(options, policy, now),
     receiptNow: now,
@@ -132,7 +133,6 @@ export function freeBuyerDependencies(
         sticky.served(winner.nodeId);
         return result;
       } catch (error) {
-        rememberFreeRefusal(remembered, winner, request, error, now());
         // The seller broke the execution (not this buyer's deadline or the client leaving): it counts.
         if (sellerFault(error) && !signal.aborted)
           await recordFault(
@@ -189,6 +189,7 @@ export interface FreeSelectionOptions {
   parallel?: number;
   // Seller snapshots remembered across requests; the free buyer keeps one for its lifetime.
   snapshots?: memory.SnapshotCache;
+  optionRefusals?: OptionRefusals;
   // Repeated failures of each seller, for longer cooldowns; the free buyer keeps one for its lifetime.
   backoff?: SellerBackoffMemory;
   renewal?: ListingRenewal;
@@ -232,11 +233,13 @@ async function selectFreeWinner(
     tools,
     inputTokens,
     optionNeeds,
+    optionRefusals,
     model,
     previousSeller,
     warmSeller,
     renewal,
   }: QuestionNeeds & {
+    optionRefusals?: OptionRefusals;
     model?: RoutedModel;
     previousSeller?: string;
     warmSeller?: string;
@@ -248,6 +251,7 @@ async function selectFreeWinner(
   const watched: FreeSelectionOptions = {
     ...options,
     ...(renewal ? { renewal } : {}),
+    ...(optionRefusals && { optionRefusals }),
     ...(prepared.config.promoCode === undefined
       ? {}
       : { promoCode: prepared.config.promoCode }),
@@ -337,7 +341,7 @@ export async function selectWinner(
             })
         : undefined,
       connect: (seller) => connectFreeControl(seller, control, now),
-      ...memory.selectionMemory(prepared.stats, options.snapshots),
+      ...memory.selectionMemory(prepared.stats, options),
       ...(backoff ? { backoff: backoff.backoff } : {}),
       onSellerFailure: limits.onSellerFailure,
       onPinnedBusy: options.onPinnedBusy,
