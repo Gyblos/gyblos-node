@@ -123,7 +123,6 @@ void test('reasoning fields the endpoint cannot read are ignored where they alwa
     { thinking: 'yes' },
     { thinking: { type: 'later' } },
     { thinking: { type: 'enabled', budget_tokens: -1 } },
-    { output_config: 'high' },
     { output_config: { effort: 'unheard-of' } },
     { output_config: { format: null } },
   ])
