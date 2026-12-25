@@ -1350,10 +1350,11 @@ details matter when you change or debug the endpoint:
   (`AGENT_SETUP.codexCompactTokens`), or to what the model's context leaves for
   input if that is less.
 - **Request fields.** `REQUEST_FIELDS` in `packages/buyer/src/chat-fields.ts` is
-  the one list of fields for the three formats. Each is honored, has no effect,
-  is accepted without being applied, or is refused with a 400; a field that is
-  not listed is refused. The error names the field only when the name, or each
-  part of a nested name, is 1 to 64 ASCII letters, digits or underscores.
+  the one list of fields for the three formats. Each is honored, is sent to a
+  seller whose offer lists it (preferred or required), has no effect, is
+  accepted without being applied, or is refused with a 400; a field that is not
+  listed is refused. The error names the field only when the name, or each part
+  of a nested name, is 1 to 64 ASCII letters, digits or underscores.
   `tests/docs-request-fields.test.ts` compares the table on the site with it.
   One tool call at a time does not reach the seller: Chat Completions and
   Messages accept the option without applying it, so every call arrives and is
@@ -1373,14 +1374,14 @@ details matter when you change or debug the endpoint:
   tools, and audio or file parts are refused with a 400 that names them. For
   Codex sessions, the `web_search` tool, `namespace` tool groups, `reasoning`
   and `web_search_call` records from another provider are left out, and images
-  become a short `[image omitted ...]` text. Non-default sampling settings, and
-  one call at a time with tools, are refused, because the signed protocol cannot
-  express them. A failure after the stream starts is `response.failed` with code
-  `invalid_prompt` and the Gyblos code in `gyblos_code`. A conversation larger
-  than the network carries, or one a seller refuses as too long, gets
-  `context_length_exceeded`. Codex then drops its oldest items until its
-  compaction request fits; a history that does not start with a user message
-  gets `[conversation continues]` as its first one.
+  become a short `[image omitted ...]` text. A `temperature` or `top_p` other
+  than 1 needs a seller whose offer lists it. One call at a time with tools is
+  refused, because the signed protocol cannot express it. A failure after the
+  stream starts is `response.failed` with code `invalid_prompt` and the Gyblos
+  code in `gyblos_code`. A conversation larger than the network carries, or one
+  a seller refuses as too long, gets `context_length_exceeded`. Codex then drops
+  its oldest items until its compaction request fits; a history that does not
+  start with a user message gets `[conversation continues]` as its first one.
 - **Context fit.** Before sending, the buyer lowers `max_tokens` to what fits in
   the chosen seller's advertised context, estimating four bytes per token of the
   conversation and tools; the answer then ends with finish reason `length` if it

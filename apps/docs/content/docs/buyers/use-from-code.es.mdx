@@ -258,8 +258,8 @@ Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minu
 por ellas. Una respuesta tiene como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768, y
 una respuesta por canal de pago también. Una respuesta más larga se corta en el límite con finish reason `length`.
 
-La API Responses rechaza el muestreo distinto del predeterminado, y `parallel_tool_calls: false` en una solicitud con herramientas, antes de contactar a un vendedor, porque la
-solicitud firmada no puede llevar esas condiciones. En todos los clientes, desactiva los reintentos HTTP y de stream.
+La API Responses rechaza `parallel_tool_calls: false` en una solicitud con herramientas antes de contactar a un
+vendedor, porque la solicitud firmada no puede llevar esa condición. En todos los clientes, desactiva los reintentos HTTP y de stream.
 
 ## Razonamiento [#razonamiento]
 
