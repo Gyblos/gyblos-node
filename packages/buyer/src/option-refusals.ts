@@ -17,7 +17,7 @@ import { createLongAnswerRefusals } from './long-answer';
 import type { OptionInput } from './option-needs';
 import type { BuyerSelectionConfig } from './selection-config';
 
-export function createOptionRefusals() {
+function refusalMemory() {
   const refusals = createLongAnswerRefusals();
   const key = (
     nodeId: string,
@@ -25,7 +25,7 @@ export function createOptionRefusals() {
     name: RequestOption,
   ) => JSON.stringify([nodeId, modelId, variant, quantization, name]);
   return {
-    refused: (
+    has: (
       nodeId: string,
       selection: ModelSelection,
       names: readonly RequestOption[],
@@ -42,6 +42,16 @@ export function createOptionRefusals() {
     },
   };
 }
+export function createOptionRefusals() {
+  const certain = refusalMemory();
+  const doubtful = refusalMemory();
+  return {
+    refused: certain.has,
+    add: certain.add,
+    doubted: doubtful.has,
+    doubt: doubtful.add,
+  };
+}
 interface Asked {
   nodeId: string;
   quote: SignedOfferV2;
@@ -49,7 +59,11 @@ interface Asked {
 export interface OptionRefusals extends ReturnType<
   typeof createOptionRefusals
 > {
-  blame?(asked: Asked, names: readonly RequestOption[]): void;
+  blame?(
+    asked: Asked,
+    names: readonly RequestOption[],
+    droppable: boolean,
+  ): void;
   confirm?(): void;
 }
 
@@ -60,16 +74,17 @@ function questionRefusals(
   const own = createOptionRefusals();
   const blamed = new Map<string, () => void>();
   return {
-    add: shared.add,
+    ...shared,
     refused: (...asked) => {
       const known = [...shared.refused(...asked), ...own.refused(...asked)];
       return asked[2].filter((name) => known.includes(name));
     },
-    blame({ nodeId, quote }, names) {
+    blame({ nodeId, quote }, names, droppable) {
       const { selection } = quote.offer;
       const refusal = [nodeId, selection, names, now()] as const;
       own.add(...refusal);
-      blamed.set(nodeId, () => shared.add(...refusal));
+      if (!droppable) shared.doubt(...refusal);
+      blamed.set(nodeId, () => shared.doubt(...refusal));
     },
     confirm() {
       for (const remember of blamed.values()) remember();
@@ -105,8 +120,12 @@ export const appliesEvery = (
   refusals?: OptionRefusals,
 ) =>
   optionNeeds &&
-  (({ nodeId }: { nodeId: string }) =>
-    !refusals?.refused(nodeId, selection, optionNeeds.wanted, now()).length);
+  (({ nodeId }: { nodeId: string }) => {
+    const asked = [nodeId, selection, optionNeeds.wanted, now()] as const;
+    return (
+      !refusals?.refused(...asked).length && !refusals?.doubted(...asked).length
+    );
+  });
 
 function refusedFirst(
   { preferred = [] }: OptionInput,
@@ -118,7 +137,7 @@ function refusedFirst(
   return { names: droppable ? optional : names, droppable };
 }
 
-export const freeOptionsRefused = (
+const freeOptionsRefused = (
   error: unknown,
   input: OptionInput,
   sent: FreeExecutionBuildInput,
@@ -131,7 +150,10 @@ export const freeOptionsRefused = (
     : undefined;
 
 export function freeRefusal(
-  { optionRefusals, resendAfterSend }: FreeBuyerDependencies,
+  {
+    optionRefusals,
+    resendAfterSend,
+  }: Pick<FreeBuyerDependencies, 'optionRefusals' | 'resendAfterSend'>,
   input: OptionInput,
   asked: Asked,
   { input: sent }: { input: FreeExecutionBuildInput },
@@ -139,7 +161,7 @@ export function freeRefusal(
 ) {
   const refused = freeOptionsRefused(error, input, sent);
   if (!refused) return undefined;
-  optionRefusals?.blame?.(asked, refused.names);
+  optionRefusals?.blame?.(asked, refused.names, refused.droppable);
   if (!refused.droppable) return {};
   if (!resendAfterSend) optionRefusals?.confirm?.();
   return { askAgain: asked.nodeId };
@@ -187,7 +209,7 @@ export async function paidOptions<T>(
     )
       throw error;
     const { names, droppable } = refusedFirst(input, sent);
-    refusals?.blame?.(asked, names);
+    refusals?.blame?.(asked, names, droppable);
     throw shown ? error : new RefusedOptionsError(asked.nodeId, droppable);
   }
 }

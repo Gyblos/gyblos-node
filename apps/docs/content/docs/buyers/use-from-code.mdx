@@ -548,7 +548,8 @@ request. Each seller says in its signed offer which ones it applies for that mod
 - `temperature` goes from 0 to 2, `top_p` from 0 to 1 and both penalties from -2 to 2. `seed` is a whole number.
   Any other value is a 400 error.
 - If the seller's engine refuses one of them, you aren't charged. In Chat Completions and Messages the question
-  can be asked again without it. In Responses another seller gets it, if there is one.
+  can be asked again without it. In Responses another seller gets it, if there is one;
+  after a free seller, only another free one.
 - Gyblos can't check that a seller applied them, and the answer doesn't say whether it did. A model can also
   ignore them, for example while it thinks. The same `seed` can still give different answers.
 

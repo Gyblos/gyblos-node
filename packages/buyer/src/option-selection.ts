@@ -15,6 +15,7 @@ import {
 import { FREE_CHAT_DETAILS } from './chat-constants';
 import { BUYER_SELECTION, BUYER_SELECTION_CODES } from './constants';
 import { tier } from './offer-race';
+import { appliesEvery } from './option-refusals';
 import type { VerifiedSelectionDependencies } from './selection';
 import type { BuyerSelectionConfig } from './selection-config';
 
@@ -68,6 +69,7 @@ export function optionRounds(
   let relaxed = false;
   const applies = (nodeId: string, names: readonly RequestOption[] = []) =>
     !refusals?.refused(nodeId, selection, names, now()).length;
+  const whole = appliesEvery(request, now, refusals);
   const applying = (
     sellers: readonly KnownSeller[],
     names: readonly RequestOption[],
@@ -90,7 +92,7 @@ export function optionRounds(
             pinnedNodeId !== undefined,
           ),
         };
-      const best = applying(able, asked.wanted);
+      const best = able.filter(({ catalog }) => whole?.(catalog));
       const wanted =
         relaxed || best.length === able.length ? needed : select(best);
       narrowed =

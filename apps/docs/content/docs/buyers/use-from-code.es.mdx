@@ -560,7 +560,8 @@ tu solicitud. Cada vendedor dice en su oferta firmada cuáles aplica para ese mo
 - `temperature` va de 0 a 2, `top_p` de 0 a 1 y las dos penalizaciones de -2 a 2. `seed` es un número entero.
   Cualquier otro valor da un error 400.
 - Si el motor del vendedor rechaza alguno, no se te cobra. En Chat Completions y Messages la pregunta puede
-  hacerse otra vez sin él. En Responses la recibe otro vendedor, si lo hay.
+  hacerse otra vez sin él. En Responses la recibe otro vendedor, si lo hay;
+  después de uno gratis, solo otro gratis.
 - Gyblos no puede comprobar que un vendedor los aplicó, y la respuesta no lo dice. Un modelo también puede
   ignorarlos, por ejemplo mientras piensa. El mismo `seed` puede dar respuestas distintas.
 

@@ -33,11 +33,22 @@ cannot see which happened.
   carries options, the seller answers `UNSUPPORTED`, releases the reservation
   and keeps its offer up. The buyer treats it as "this seller does not serve
   this", never as a seller that is down.
-- **An option is blamed only when the question is then answered.** An engine
-  also rejects a malformed question, and that says nothing about the option. The
-  buyer keeps a refusal to itself until the question gets an answer, without the
-  option or from another seller, and only then remembers it for ten minutes. A
-  paid question ends when a second seller rejects it.
+- **An engine's refusal never excludes a seller.** An engine also rejects a
+  malformed question, or one value of an option it does serve. So for ten
+  minutes that seller goes last for the option, and the buyer leaves an optional
+  option out of its quote. The buyer remembers this once the question gets an
+  answer, or at once when the option was needed, so a seller that lists an
+  option it does not serve cannot hold every question. Only a seller whose offer
+  comes back without the option is excluded for it, also for ten minutes. A paid
+  question ends when a second seller rejects it.
+- **A free question stays free.** After a free seller refuses an option, only
+  another free seller may take the question, as after a lost connection. The
+  next question follows the usual rules, so a paid seller that serves the option
+  can come before that free one.
+- **An optional option does not lengthen the search.** The buyer asks the same
+  few sellers for a price as without options. When none of them serves it, the
+  question goes without it. The buyer remembers who does not serve it, so the
+  next question reaches other sellers.
 - **Without a seller that serves them.** Sampling, penalties and `seed` in Chat
   Completions and Messages are preferred: the buyer looks first for a seller
   that serves them, and otherwise sends the request without them, as before.

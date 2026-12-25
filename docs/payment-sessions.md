@@ -1172,7 +1172,7 @@ rerouting. The exception for a possibly sent free prompt is
 to another verified free seller after a lost connection or a local read timeout
 before visible output. An engine that refuses a request that carries options is
 the other one: nothing is charged, and the question goes to the same seller
-without them or to another seller
+without them or to another seller, which is free if the first one was
 ([ADR 0068](adr/0068-signed-request-options.md)). Routing never stores prompts
 or answers.
 

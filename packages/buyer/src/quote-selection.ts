@@ -232,8 +232,6 @@ export function delegatedFreeResends(enabled: boolean) {
   const lost = lostPlaces();
   let pending = false;
   let returning = false;
-  let refused = false;
-  let refusal: FreeClientError | undefined;
   let failure: FreeClientError | undefined;
   return {
     request: (request: Request) =>
@@ -245,11 +243,6 @@ export function delegatedFreeResends(enabled: boolean) {
       pending = false;
       return allowed;
     },
-    takeRefusal() {
-      const taken = refused;
-      refused = false;
-      return taken;
-    },
     takeReturn() {
       const allowed = returning;
       returning = false;
@@ -258,24 +251,18 @@ export function delegatedFreeResends(enabled: boolean) {
     selectionError(error: unknown, unfit = false) {
       const taken = lost.answer();
       if (!failure && taken) return afterTaken(taken, error);
-      if (!failure)
-        return unfit || refusal ? unfitOutcome(error, refusal) : error;
+      if (!failure) return unfit ? unfitOutcome(error) : error;
       const outcome = unfitOutcome(error, failure);
       return outcome === failure ? failure : new AfterFreeDispatch(outcome);
     },
     get onResend() {
-      if (!enabled || !lost.mayResend()) return undefined;
-      return (error: FreeClientError) => {
-        failure = error;
-        pending = true;
-        lost.resent();
-      };
+      return enabled ? this.onRefused : undefined;
     },
     get onRefused() {
       if (!lost.mayResend()) return undefined;
       return (error: FreeClientError, askAgain?: string) => {
-        refusal = error;
-        refused = true;
+        failure = error;
+        pending = true;
         returning = askAgain !== undefined;
         lost.resent(askAgain);
       };
