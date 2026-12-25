@@ -1,0 +1,49 @@
+# ADR 0068: Use a dearer open channel when the wallet cannot open a cheaper one
+
+- Status: Accepted
+- Date: 2026-12-25
+- Owners: Gyblos maintainers
+
+## Context
+
+A buyer puts its money in the channel of one seller. A later question can choose
+a cheaper seller, and the wallet has nothing left for its deposit. The buyer
+then looked for another open channel, but only at the price of the seller it had
+just chosen. The channel with the money was dearer, so the question ended as
+`INSUFFICIENT_WALLET_BALANCE` although a seller the person accepts could answer
+it with money already deposited.
+
+`allow_higher_price_fallback` is `false` by default: a replacement never costs
+more than the first quote. That rule protects a person who could have had the
+cheaper seller. Here the cheaper seller cannot be paid.
+
+## Decision
+
+When the wallet cannot fund the deposit of the chosen seller, the question may
+use the open channel of a dearer seller. All of these hold:
+
+- the price is within the person's own price ceilings, also when a busy seller
+  had already lowered the limit of this question, and the quote passes the same
+  checks as any other: the limit of the API key, the price guard and the maximum
+  per request;
+- of several open channels, the question uses the cheapest;
+- a seller that this buyer stopped for its bills, that did not deliver a paid
+  answer, or whose payment is in doubt is never used for being open;
+- a seller that the person fixed or chose is respected: the refusal stays, also
+  with `allow_pinned_fallback`;
+- if an open channel within the first price is only busy, the question waits for
+  it, and pays the dearer price only when that wait ends without an answer.
+
+No deposit is made and no channel is closed. The dearer channel is tried before
+the deposit of a stopped seller is freed and before a free seller at `off`.
+
+## Consequences
+
+- A question can cost more than its first quote with
+  `allow_higher_price_fallback = false`, only in this case and never above the
+  person's ceilings.
+- The buyer asks every seller with an open channel for a quote before it
+  chooses, instead of stopping at the first one. This happens only when the
+  wallet is short.
+- Other refusals before sending (a spent channel, the continue limit or
+  `max_channels`) keep the price of the first quote.

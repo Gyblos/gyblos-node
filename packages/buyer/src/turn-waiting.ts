@@ -5,6 +5,7 @@ import { patientWait, toldOnce } from './busy-wait';
 import { heldQuestion } from './held-question';
 import { listingRenewal } from './listing-renewal';
 import type { ChatRequestDispatch } from './model-routes';
+import { refusalOf } from './usable-channel-choice';
 
 export function turnWaiting(
   config: Parameters<typeof patientWait>[0],
@@ -35,9 +36,39 @@ export interface PayingSellers {
   opening?: () => Promise<string[]>;
 }
 
+interface BusySigns {
+  sawBusy?: (nodeId: string) => boolean;
+  isBusy?: (nodeId: string) => boolean;
+}
+function cheaperFirst(
+  awaited: (...besides: string[]) => Promise<string[]>,
+  refused: (nodeId: string) => boolean,
+  isBusy: BusySigns['isBusy'] = () => true,
+) {
+  let waits = false;
+  let waited = false;
+  return {
+    async turnFirst(
+      refusing: string,
+      held: string,
+      quotes: (nodeId: string) => Promise<boolean>,
+    ) {
+      if (waited) return false;
+      for (const id of await awaited(refusing, held))
+        if (refused(id) || (await quotes(id)) || isBusy(id))
+          return (waits = true);
+      return false;
+    },
+    lastCall() {
+      const last = waits && !waited;
+      waited = waits;
+      return last;
+    },
+  };
+}
 export function busySellers(
   usable: () => Promise<string[]>,
-  { sawBusy }: { sawBusy?: (nodeId: string) => boolean },
+  { sawBusy, isBusy }: BusySigns,
   { selections, opening = async () => [] }: PayingSellers = {},
 ) {
   const busy = new Set<string>();
@@ -52,18 +83,25 @@ export function busySellers(
   };
   let paying: string[] = [];
   let passed: ReadonlySet<string> = new Set();
-  let short: { error: unknown } | undefined;
-  const holds = async (refusing: string) => {
-    const waits = (id: string) =>
-      busy.has(id) || passed.has(id) || sawBusy?.(id);
-    return [...(await held()), ...paying].some(
-      (id) => id !== refusing && waits(id),
+  let short: { error: unknown; refusing: string } | undefined;
+  const awaited = async (...besides: string[]) =>
+    [...new Set([...(await held()), ...paying])].filter(
+      (id) =>
+        !besides.includes(id) &&
+        (busy.has(id) || passed.has(id) || sawBusy?.(id)),
     );
-  };
+  const dearer = cheaperFirst(
+    awaited,
+    (id) => busy.has(id) || passed.has(id),
+    isBusy,
+  );
+  const holds = async (refusing: string) =>
+    (await awaited(refusing)).length > 0;
   return {
     usable,
     held,
     holds,
+    turnFirst: dearer.turnFirst,
     note(
       error: unknown,
       route?: { sellerBusy?: boolean },
@@ -75,9 +113,13 @@ export function busySellers(
     },
     async cannotPay(refusing: string, error: unknown) {
       if (!(await holds(refusing))) throw error;
-      short = { error };
+      short = { error, refusing };
     },
     short: () => short !== undefined,
+    shortAt: () =>
+      short && refusalOf(short.error, short.refusing).short
+        ? short.refusing
+        : undefined,
     settle() {
       short = undefined;
     },
@@ -86,6 +128,7 @@ export function busySellers(
       (relist: Relist): Relist =>
       async (error, signal) => {
         if (await relist(error, signal)) return true;
+        if (short && dearer.lastCall()) return true;
         if (short) throw short.error;
         return false;
       },

@@ -34,7 +34,13 @@ import {
 import { pinnedFallback } from './pinned-policy';
 import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
 import { busySellers, type PayingSellers } from './turn-waiting';
-import { FREE_ONLY, refusalOf, type BusyTurn } from './usable-channel-choice';
+import {
+  cheapestOpen,
+  fixedSeller,
+  FREE_ONLY,
+  refusalOf,
+  type BusyTurn,
+} from './usable-channel-choice';
 
 export { paysFromOpenChannel } from './usable-channel-choice';
 
@@ -211,6 +217,7 @@ interface RetirementConfig {
   chosen?: boolean;
   doubtful?: () => Promise<string[]>;
   sawBusy?: (nodeId: string) => boolean;
+  isBusy?: (nodeId: string) => boolean;
   busyTurn?: BusyTurn;
   missedFree?: () => MissedSeller | undefined;
 }
@@ -276,6 +283,33 @@ function chooser<T>(
       ...asked,
     );
 }
+function dearerAtItsTurn<T>(
+  choose: BuyerRoutePorts<T>['select'],
+  pick: BuyerRoutePorts<T>['select'],
+  busy: ReturnType<typeof busySellers>,
+  config: RetirementConfig,
+  omitted: () => Promise<Set<string>>,
+): BuyerRoutePorts<T>['select'] {
+  return async (skipped, signal, route) => {
+    try {
+      return await choose(skipped, signal, route);
+    } catch (error) {
+      signal.throwIfAborted();
+      const refusing = busy.shortAt();
+      if (refusing === undefined || fixedSeller(config)) throw error;
+      const held = await cheapestOpen(
+        pick,
+        busy.held,
+        (...asked) => busy.turnFirst(refusing, ...asked),
+        new Set([...skipped, ...(await omitted())]),
+        signal,
+        route,
+      );
+      if (!held) throw error;
+      return held;
+    }
+  };
+}
 const omittedSellers = async (
   state: RetirementState,
   excluded: () => Promise<Set<string>>,
@@ -299,6 +333,7 @@ export function refusals(
       let policy: Parameters<typeof ports.select>[2] | undefined;
       let refused = false;
       const choose = chooser(pick, state, config, omitted);
+      const atTurn = dearerAtItsTurn(choose, pick, busy, config, omitted);
       const another = otherSeller(state, config, () => policy, {
         ports: { select: choose, relist: ports.relist },
         pick,
@@ -326,7 +361,7 @@ export function refusals(
         async select(skipped, signal, route) {
           policy = route;
           const winner =
-            handOff(state, next) ?? (await choose(skipped, signal, route));
+            handOff(state, next) ?? (await atTurn(skipped, signal, route));
           next = undefined;
           tried.add(winner.nodeId);
           return winner;

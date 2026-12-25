@@ -9,6 +9,7 @@ import {
   UnsentBalanceFreeingError,
 } from '@gyblos/node/buyer-paid-error';
 import {
+  exceedsCeilings,
   fallbackReference,
   type BuyerQuoteWinner,
 } from '@gyblos/node/buyer-quote-execution';
@@ -98,6 +99,7 @@ interface FallbackConfig {
   session?: object;
   routing?: BuyerRoutingPolicy;
   pinnedNodeId?: string;
+  chosen?: boolean;
   busyTurn?: BusyTurn;
 }
 type Route = Parameters<BuyerRoutePorts<unknown>['select']>[2];
@@ -154,6 +156,44 @@ async function withUsableChannel<T>(
   }
   return undefined;
 }
+const price = ({ quote }: BuyerQuoteWinner) =>
+  BigInt(quote.offer.prices.inputAtomicPerMtok) +
+  BigInt(quote.offer.prices.outputAtomicPerMtok);
+async function cheapestChannel<T>(
+  select: BuyerRoutePorts<T>['select'],
+  holders: () => Promise<string[]>,
+  ...[excluded, signal, policy]: Parameters<BuyerRoutePorts<T>['select']>
+) {
+  const pick = picker(select, excluded, signal);
+  let cheapest: BuyerQuoteWinner | undefined;
+  for (const nodeId of await holders().catch(() => [])) {
+    if (excluded.has(nodeId)) continue;
+    const found = await pick({ ...policy, pinnedNodeId: nodeId });
+    if (found?.nodeId !== nodeId) continue;
+    if (!cheapest || price(found) < price(cheapest)) cheapest = found;
+  }
+  return cheapest;
+}
+type Quotes = (nodeId: string) => Promise<boolean>;
+type CheaperTurn = (nodeId: string, quotes: Quotes) => Promise<boolean>;
+export async function cheapestOpen<T>(
+  select: BuyerRoutePorts<T>['select'],
+  holders: () => Promise<string[]>,
+  cheaperTurn: CheaperTurn,
+  ...[excluded, signal, route]: Parameters<BuyerRoutePorts<T>['select']>
+) {
+  const priceCeilings = route.maximumCeilings ?? route.priceCeilings;
+  const within = { ...route, priceCeilings };
+  const held = await cheapestChannel(select, holders, excluded, signal, within);
+  if (!held || !exceedsCeilings(held, route.priceCeilings)) return held;
+  const pick = picker(select, excluded, signal);
+  const quotes = async (pinnedNodeId: string) =>
+    (await pick({ ...route, pinnedNodeId }))?.nodeId === pinnedNodeId;
+  if (await cheaperTurn(held.nodeId, quotes)) return undefined;
+  return { ...held, withinMaximum: true as const };
+}
+export const fixedSeller = ({ chosen, pinnedNodeId }: FallbackConfig) =>
+  chosen === true || pinnedNodeId !== undefined;
 async function freeInstead<T>(
   select: BuyerRoutePorts<T>['select'],
   config: FallbackConfig,
@@ -214,6 +254,7 @@ export async function alternative<T>(
     signal: AbortSignal;
     depositFirst: boolean;
     busyHolder: () => Promise<boolean>;
+    cheaperTurn: CheaperTurn;
   } & ReturnType<typeof refusalOf>,
 ) {
   const { policy, winner, open, freeing } = choice;
@@ -232,7 +273,17 @@ export async function alternative<T>(
     freeInstead(select, asked, winner, avoid, signal, route);
   if (choice.unread) return free(freeing ? once : config);
   if (!open) return preferred(select, usable, avoid, signal, route);
-  const held = await withUsableChannel(select, holders, avoid, signal, route);
+  const held =
+    choice.short && !fixedSeller(config)
+      ? await cheapestOpen(
+          select,
+          holders,
+          choice.cheaperTurn,
+          avoid,
+          signal,
+          route,
+        )
+      : await withUsableChannel(select, holders, avoid, signal, route);
   if (held || choice.depositFirst) return held;
   return free((await choice.busyHolder()) ? once : config);
 }

@@ -149,7 +149,7 @@ void test('a buyer whose deposit is with a seller that is not busy hears that th
   assert.deepEqual(paid, ['B']);
 });
 
-void test('a buyer that waits because its wallet is short never pays more than the price it was already given', async (t) => {
+void test('a buyer that waits because its wallet is short pays more only for the open channel, when no cheaper seller can answer', async (t) => {
   for (const [sellers, times] of [
     [['B', 'A', 'D'], { D: 5n }],
     [['B', 'A'], { A: 5n }],
@@ -157,10 +157,8 @@ void test('a buyer that waits because its wallet is short never pays more than t
     const { asking, paid } = await shortOfMoney(t, BUSY_AT.PRICE, times, [
       ...sellers,
     ]);
-    if (sellers.length === 2)
-      await assert.rejects(asking, InsufficientWalletBalanceError);
-    else assert.equal((await asking).result, ANSWER);
-    assert.deepEqual(paid, sellers.slice(0, sellers.length - 1));
+    assert.equal((await asking).result, ANSWER);
+    assert.deepEqual(paid, ['B', 'A']);
   }
 });
 

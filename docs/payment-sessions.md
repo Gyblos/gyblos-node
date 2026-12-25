@@ -742,17 +742,21 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
   wallet can't fund a deposit (`INSUFFICIENT_WALLET_BALANCE`), or the continue
   limit or `max_channels` is reached (`PAYMENT_SESSION_LIMIT`), an unpinned
   request moves to another seller that already holds a usable open channel under
-  the same price limit, or, when the refused seller was chosen for a reasoning
-  level above `off`, to a free seller at `off`. A short wallet that the deposit
-  of a stopped seller can help frees that deposit before the free seller is
-  tried. The buyer waits for the free seller while it is busy, at its request
-  limit or still closing its last connection, under the same limits as any other
-  wait. If another seller with an open channel is busy too, the first of the two
-  that can answer takes the question and no deposit is freed; if neither does in
-  time, the refusal stays a 402. The free seller is also tried when a channel
-  step fails before anything is sent (the wallet or the channel cannot be read,
-  or a close does not finish), except a failed channel opening. While a deposit
-  is still being freed for an unpinned request, it is asked for a quote once,
+  the same price limit. When the wallet is what is short, it can also move to a
+  dearer seller with an open channel, the cheapest of them, within the
+  configured price ceilings and the key's limit
+  ([ADR 0068](adr/0068-dearer-open-channel-when-the-wallet-is-short.md)). If
+  none takes it and the refused seller was chosen for a reasoning level above
+  `off`, it goes to a free seller at `off`. A short wallet that the deposit of a
+  stopped seller can help frees that deposit before the free seller is tried.
+  The buyer waits for the free seller while it is busy, at its request limit or
+  still closing its last connection, under the same limits as any other wait. If
+  another seller with an open channel is busy too, the first of the two that can
+  answer takes the question and no deposit is freed; if neither does in time,
+  the refusal stays a 402. The free seller is also tried when a channel step
+  fails before anything is sent (the wallet or the channel cannot be read, or a
+  close does not finish), except a failed channel opening. While a deposit is
+  still being freed for an unpinned request, it is asked for a quote once,
   without waiting; if it gives none, `PAID_BUYER_BALANCE_FREEING` stands. When a
   seller that may be free is only away for a moment, the refusal is returned as
   a retryable 503 with its details, including the wallet amounts, and
@@ -1195,11 +1199,14 @@ queue_wait_ms = 30000
 Rerouting rules:
 
 - A replacement's input and output prices must each be no higher than the
-  original verified quote, unless `allowHigherPriceFallback` is true. Even then,
-  it can't exceed the configured price ceilings or the per-request and total
-  budgets. If a promo code lowered that quote, the limit is the price the seller
-  lists: a code lowers what is charged, never what the buyer accepts. With the
-  default rule, a free request can't become a paid one.
+  original verified quote, unless `allowHigherPriceFallback` is true or the
+  wallet cannot fund the deposit and a dearer seller already holds an open
+  channel
+  ([ADR 0068](adr/0068-dearer-open-channel-when-the-wallet-is-short.md)). Even
+  then, it can't exceed the configured price ceilings or the per-request and
+  total budgets. If a promo code lowered that quote, the limit is the price the
+  seller lists: a code lowers what is charged, never what the buyer accepts.
+  With the default rule, a free request can't become a paid one.
 - A seller used while the index does not list it, whose channel cannot cover the
   question, is replaced under the same price limit first. If nobody fits it, a
   dearer seller within the configured limits is used, never instead of a pinned

@@ -12,7 +12,11 @@ import type { OfferPricingKind } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 import { PaidBuyerError, UnsentSellerBusyError } from './buyer-paid-error';
-import type { AnswerClock } from './buyer-quote-execution';
+import {
+  exceedsCeilings,
+  type AnswerClock,
+  type BuyerQuoteWinner,
+} from './buyer-quote-execution';
 import {
   deferAgain,
   deferBusy,
@@ -37,6 +41,7 @@ export interface RouteCore {
     now?(): number;
     policy: BuyerRoutingPolicy;
     pinnedNodeId?: string;
+    priceCeilings: TokenPricesV2;
     unresolved(nodeId: string): Promise<boolean>;
     noCandidates?(error: unknown): boolean;
   };
@@ -67,9 +72,24 @@ export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
   doubted?: Set<string>;
 }
 
-export function selectionPolicy(request: RouteRequest): BuyerRouteSelection {
+const maximumCeilings = ({ options }: RouteCore, { scope }: RouteRequest) =>
+  scope?.priceCeilings ?? options.priceCeilings;
+export function exceedsRoute(
+  state: RouteCore,
+  request: RouteRequest,
+  winner: BuyerQuoteWinner,
+) {
+  if (winner.withinMaximum)
+    request.priceCeilings = maximumCeilings(state, request);
+  return exceedsCeilings(winner, request.priceCeilings);
+}
+export function selectionPolicy(
+  state: RouteCore,
+  request: RouteRequest,
+): BuyerRouteSelection {
   return {
     priceCeilings: request.priceCeilings,
+    maximumCeilings: maximumCeilings(state, request),
     pinnedNodeId: request.pinnedNodeId,
     waitingFor: request.waitingFor,
     ...(request.deferred?.length ? { sellerBusy: true } : {}),

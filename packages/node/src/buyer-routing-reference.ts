@@ -26,6 +26,7 @@ export interface BuyerRouteSelection {
   sellerBusy?: boolean;
   pinnedNodeId?: string;
   priceCeilings: TokenPricesV2;
+  maximumCeilings?: TokenPricesV2;
   maxAtomic?: string;
   awaitClosed?: true;
   question?: QuestionBound | undefined;
@@ -88,15 +89,4 @@ export function nextQuoteCeilings(
   if (policy.onBusy === BUYER_BUSY_POLICIES.WAIT && !waits)
     throw new PaidBuyerError(PAID_BUYER_CODES.UNAVAILABLE);
   return fallbackPriceCeilings(policy, fallbackReference(winner), current)!;
-}
-
-export function exceedsCeilings(
-  winner: BuyerQuoteWinner,
-  ceilings: TokenPricesV2,
-) {
-  const { prices } = winner.quote.offer;
-  return (
-    BigInt(prices.inputAtomicPerMtok) > BigInt(ceilings.inputAtomicPerMtok) ||
-    BigInt(prices.outputAtomicPerMtok) > BigInt(ceilings.outputAtomicPerMtok)
-  );
 }

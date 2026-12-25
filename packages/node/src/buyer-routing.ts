@@ -29,7 +29,6 @@ import {
 } from './buyer-routing-queue';
 import {
   createRoutingReferences,
-  exceedsCeilings,
   nextQuoteCeilings,
   type BuyerRouteScope,
   type BuyerRouteSelection,
@@ -38,6 +37,7 @@ import {
 import {
   busy,
   deferLocal,
+  exceedsRoute,
   fallback,
   idle,
   leaveGranted,
@@ -147,7 +147,7 @@ async function select<T>(
       return request.ports.select(
         selectionExclusions(excluded, request),
         checking,
-        selectionPolicy(request),
+        selectionPolicy(state, request),
       );
     });
     try {
@@ -251,7 +251,7 @@ async function attempt<T>(
 ) {
   const prices = fallbackReference(winner);
   request.resumed = undefined;
-  if (exceedsCeilings(winner, request.priceCeilings)) return busy();
+  if (exceedsRoute(state, request, winner)) return busy();
   if (occupied(state, request, winner.nodeId))
     return busyWinner(state, request, winner, signal);
   if (

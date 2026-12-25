@@ -111,6 +111,7 @@ export function busyRefusals({
   let missed: MissedSeller | undefined;
   return {
     sawBusy: wait.saw,
+    isBusy: (nodeId: string) => wait.busyNow().has(nodeId),
     missedFree: () => missed,
     async busyTurn(error: unknown, signal: AbortSignal, waiting: boolean) {
       const failure = error instanceof FreeSelectionFailure ? error : undefined;
