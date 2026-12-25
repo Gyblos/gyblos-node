@@ -57,6 +57,13 @@ balance.
   the request moves to such a seller. The buyer never retries the same quote,
   because a retry would repeat its authorization. A pinned request, or one for a
   seller the user chose, frees on its first attempt.
+- A request that waited for its turn at a seller is not pinned to it for this
+  rule. The buyer returns it to that seller only to keep its place, so it frees
+  nothing on its first attempt while another seller holds a usable open channel.
+  A request of a buyer set to use that one seller stays pinned.
+- A channel that is still opening counts as held even when the question that
+  asked for it was cancelled. A later request the wallet cannot fund moves to
+  that seller and pays from that deposit.
 - The channel of a seller the buyer stopped using
   ([ADR 0062](0062-stop-an-overbilling-seller-for-an-hour.md)), or of one that
   did not deliver a paid answer, does not count as a usable open channel. When

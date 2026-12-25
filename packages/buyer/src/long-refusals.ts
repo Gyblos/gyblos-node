@@ -1,8 +1,24 @@
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { UnsentLongRequestError } from '@gyblos/node/buyer-session';
 
-import { selectionExhausted } from './free-execution';
+import { FreeSelectionFailure, selectionExhausted } from './free-execution';
 
-export function longRefusals() {
+const withoutPin = (error: unknown) =>
+  error instanceof FreeSelectionFailure &&
+  error.decision.code === SELLER_SELECTION_CODES.PINNED_REJECTED
+    ? new FreeSelectionFailure({
+        ok: false,
+        code: SELLER_SELECTION_CODES.NO_CANDIDATES,
+      })
+    : error;
+
+interface Asked {
+  pinnedNodeId?: string;
+  chosen?: boolean;
+}
+
+export function longRefusals({ pinnedNodeId, chosen }: Asked) {
+  const pinned = chosen === true || pinnedNodeId !== undefined;
   let refused: UnsentLongRequestError | undefined;
   let skipped = false;
   return {
@@ -27,7 +43,8 @@ export function longRefusals() {
     },
     fail(map: (error: unknown) => unknown) {
       return (error: unknown): never => {
-        throw map(refused && selectionExhausted(error) ? refused : error);
+        if (refused && selectionExhausted(error)) throw map(refused);
+        throw map(pinned ? error : withoutPin(error));
       };
     },
   };

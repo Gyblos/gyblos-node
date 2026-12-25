@@ -322,7 +322,7 @@ export function refusals(
     new Set([...(await excluded()), ...undeliveredOf(state)]);
   const busy = busySellers(usable, config, state);
   return {
-    ...longRefusals(),
+    ...longRefusals(config),
     relisting: busy.relisting,
     route<T>(ports: BuyerRoutePorts<T>): BuyerRoutePorts<T> {
       const pick = stopGuard(state, ports.select, config);
@@ -350,7 +350,7 @@ export function refusals(
               open,
             });
       const held = { ...busy, stopped: () => stoppedSellers(state) };
-      return spareIdle(state, config.chosen, held, () => policy, {
+      return spareIdle(state, config, held, () => policy, {
         ...ports,
         waitsForDeposit: busy.short,
         takeRefusal() {

@@ -33,8 +33,8 @@ void test('withholding idle-deposit freeing applies to the unpinned request only
   const signal = new AbortController().signal;
   const spared = spareIdle(
     state,
-    false,
-    { usable: async () => ['B'], paying: () => [], stopped: () => [] },
+    {},
+    { usable: async () => ['B'], held: async () => [], stopped: () => [] },
     () => undefined,
     ports,
   );

@@ -32,26 +32,29 @@ type Relist = NonNullable<BuyerRoutePorts<unknown>['relist']>;
 
 export interface PayingSellers {
   selections?: ReadonlyMap<string, { nodeId: string }>;
+  opening?: () => Promise<string[]>;
 }
 
 export function busySellers(
   usable: () => Promise<string[]>,
   { sawBusy }: { sawBusy?: (nodeId: string) => boolean },
-  { selections }: PayingSellers = {},
+  { selections, opening = async () => [] }: PayingSellers = {},
 ) {
   const busy = new Set<string>();
   const payingNow = () =>
     [...(selections?.values() ?? [])].map(({ nodeId }) => nodeId);
   const held = async () => {
     const now = payingNow();
-    return [...new Set([...(await usable().catch(() => [])), ...now])];
+    const open = await usable().catch(() => []);
+    return [
+      ...new Set([...open, ...(await opening().catch(() => [])), ...now]),
+    ];
   };
   let paying: string[] = [];
   let passed: ReadonlySet<string> = new Set();
   let short: { error: unknown } | undefined;
   return {
     usable,
-    paying: payingNow,
     held,
     note(
       error: unknown,

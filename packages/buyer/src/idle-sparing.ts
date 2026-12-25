@@ -31,17 +31,16 @@ export function spareRequoted<
 }
 interface Holders {
   usable: () => Promise<string[]>;
-  paying: () => string[];
+  held: () => Promise<string[]>;
   stopped: () => string[];
 }
 async function heldElsewhere(
-  { usable, paying, stopped }: Holders,
+  { usable, held: holding, stopped }: Holders,
   sellerNodeId: string,
 ) {
-  const busy = paying().some((id) => id !== sellerNodeId);
-  const held = (await usable().catch(() => [])).filter(
-    (id) => id !== sellerNodeId,
-  );
+  const others = (id: string) => id !== sellerNodeId;
+  const held = (await usable().catch(() => [])).filter(others);
+  const busy = (await holding()).some((id) => others(id) && !held.includes(id));
   const stops = new Set(stopped());
   return {
     byStopped: held.some((id) => stops.has(id)),
@@ -51,7 +50,7 @@ async function heldElsewhere(
 }
 export function spareIdle<T>(
   state: Sparing,
-  chosen: boolean | undefined,
+  { chosen, pinnedNodeId }: { chosen?: boolean; pinnedNodeId?: string },
   holders: Holders,
   policy: () => Parameters<BuyerRoutePorts<T>['select']>[2] | undefined,
   ports: BuyerRoutePorts<T>,
@@ -60,7 +59,9 @@ export function spareIdle<T>(
     ...ports,
     async paid(winner, signal, ...rest) {
       const { nodeId } = winner;
-      if (chosen === true || policy()?.pinnedNodeId === nodeId)
+      const asked = policy();
+      const waited = asked?.waitingFor === nodeId && pinnedNodeId !== nodeId;
+      if (chosen === true || (asked?.pinnedNodeId === nodeId && !waited))
         return ports.paid(winner, signal, ...rest);
       const held = await heldElsewhere(holders, nodeId);
       if (!held.byOthers && !held.busy)

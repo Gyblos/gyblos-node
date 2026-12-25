@@ -7,7 +7,7 @@ import { OVERBILLED_KINDS } from '@gyblos/node/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { batchQuote } from './support/batch-quote';
-import { market, none, POOL, run } from './support/session-retirement';
+import { market, none, POOL, prices, run } from './support/session-retirement';
 
 function shortWallet() {
   return new InsufficientWalletBalanceError({
@@ -274,4 +274,47 @@ void test('an unpinned request does not free a channel that another question ope
   await assert.rejects(run(routed), InsufficientWalletBalanceError);
   assert.deepEqual(freed, []);
   assert.deepEqual(new Set(paid), new Set(['A']));
+});
+
+const WAITED = { pinnedNodeId: 'A', waitingFor: 'A', priceCeilings: prices };
+
+void test('a question that waited for its turn at a seller does not free the deposit of another as if it had been chosen', async () => {
+  const state: retiring.RetirementState = {};
+  const { ports, paid } = await market(['A', 'C'], { refused: [] });
+  const freed: string[] = [];
+  const routed = retiring
+    .refusals(state, POOL, async () => ['C'], none)
+    .route(freeingSeller(state, ports, freed));
+  const { signal } = new AbortController();
+  const waited = await routed.select(new Set(), signal, WAITED);
+  assert.equal(await routed.paid(waited, signal), undefined);
+  assert.equal(routed.takeRefusal?.(), true);
+  assert.equal((await run(routed))?.result, 'C');
+  assert.deepEqual(paid, ['A', 'C']);
+  assert.deepEqual(freed, []);
+});
+
+void test('a question that waited for the seller its buyer is set to use still frees an idle deposit', async () => {
+  const state: retiring.RetirementState = {};
+  const { ports } = await market(['A', 'C'], { refused: [] });
+  const freed: string[] = [];
+  const routed = retiring
+    .refusals(state, { ...POOL, pinnedNodeId: 'A' }, async () => ['C'], none)
+    .route(freeingSeller(state, ports, freed));
+  const { signal } = new AbortController();
+  const waited = await routed.select(new Set(), signal, WAITED);
+  assert.equal(await routed.paid(waited, signal), 'A');
+  assert.deepEqual(freed, ['A']);
+});
+
+void test('a question moves to the seller whose channel is still opening for a question that was cancelled', async () => {
+  const state: retiring.RetirementState = { opening: async () => ['C'] };
+  const { ports, paid } = await market(['A', 'C'], { refused: [] });
+  const freed: string[] = [];
+  const routed = retiring
+    .refusals(state, POOL, async () => [], none)
+    .route(freeingSeller(state, ports, freed));
+  assert.equal((await run(routed))?.result, 'C');
+  assert.deepEqual(paid, ['A', 'C']);
+  assert.deepEqual(freed, []);
 });

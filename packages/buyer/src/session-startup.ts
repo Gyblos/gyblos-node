@@ -14,6 +14,7 @@ import { answeredSellers } from './known-sellers';
 import { recordChosenListing } from './listing-record';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
+import { openingChannels } from './opening-channels';
 import { fundedQuestion } from './paid-answer';
 import { stopAnswers } from './paid-stop';
 import { delegatedFreeResends } from './quote-selection';
@@ -203,6 +204,7 @@ export async function startSessionQuoteRuntime(
   requireBuyerIdentity(prepared.config, prepared.identity);
   const token = await endpointToken();
   const state: SessionState = { selections: new Map(), sending: new Map() };
+  state.opening = openingChannels;
   const answers = recentSellers(state);
   const manager = answers.recording(
     makeManager(context, withOpeningActivity(state, options), policy, state),
