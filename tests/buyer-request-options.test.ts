@@ -104,6 +104,13 @@ void test('a value outside its range is refused by name', () => {
     );
 });
 
+void test('a seed out of range says which numbers fit', () => {
+  assert.throws(() => read(CHAT, { seed: 2 ** 60 }), {
+    detail:
+      'seed must be a whole number from -9007199254740991 to 9007199254740991',
+  });
+});
+
 void test('a seller receives only the options its signed offer lists, and never the list of optional ones', () => {
   const input = read(CHAT, { temperature: 0.2, seed: 7 });
   const sent = (options?: string[]) =>

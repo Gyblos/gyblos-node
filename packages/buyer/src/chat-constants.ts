@@ -173,10 +173,11 @@ export const FREE_CHAT_DETAILS = {
   option: (name: string, minimum: number, maximum: number) =>
     `${name} must be a number from ${minimum} to ${maximum}`,
   noSamplingSeller:
-    'no seller applies temperature or top_p for this model right now',
+    'no seller you can use right now applies temperature or top_p for this model',
   samplingRefused:
     'this seller does not apply temperature or top_p for this model',
-  wholeOption: (name: string) => `${name} must be a whole number`,
+  wholeOption: (name: string, minimum: number, maximum: number) =>
+    `${name} must be a whole number from ${minimum} to ${maximum}`,
   model: (modelId: string) => `model must be ${modelId}`,
   unknownModel: (names: readonly string[]) =>
     `model must be one of: ${names.join(', ')}`,

@@ -24,7 +24,10 @@ function optionNumber(name: RequestOption, value: unknown) {
   const { minimum, maximum, scale } = REQUEST_OPTION_VALUES[name];
   const amount = typeof value === 'number' ? value * scale : Number.NaN;
   if (scale === 1 && !Number.isSafeInteger(amount))
-    throw invalidChat(name, FREE_CHAT_DETAILS.wholeOption(name));
+    throw invalidChat(
+      name,
+      FREE_CHAT_DETAILS.wholeOption(name, minimum, maximum),
+    );
   if (!(amount >= minimum && amount <= maximum))
     throw invalidChat(
       name,
