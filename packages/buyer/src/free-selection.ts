@@ -43,7 +43,9 @@ import { NO_REASONING } from './level-selection';
 import { listingRenewal, type ListingRenewal } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { markUnlisted, withListedPrices } from './offer-race';
-import { promoAnswers } from './promo-notice';
+import type { QuestionNeeds } from './option-needs';
+import type { OptionRefusals } from './option-refusals';
+import { promoControl } from './promo-notice';
 import { restingSellers } from './resting-sellers';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
@@ -83,6 +85,7 @@ export function freeBuyerDependencies(
 
   return {
     conversationKey: createConversationKey(),
+    optionRefusals: remembered.optionRefusals,
     resendAfterSend: policy.failover !== BUYER_FAILOVER.NEVER,
     telemetry: freeTelemetry(options, policy, now),
     receiptNow: now,
@@ -129,7 +132,7 @@ export function freeBuyerDependencies(
       try {
         const result = await client.execute(request, signal);
         sticky.served(winner.nodeId);
-        return result;
+        return remembered.brokenJson.note(winner.nodeId, request.input, result);
       } catch (error) {
         // The seller broke the execution (not this buyer's deadline or the client leaving): it counts.
         if (sellerFault(error) && !signal.aborted)
@@ -187,17 +190,11 @@ export interface FreeSelectionOptions {
   parallel?: number;
   // Seller snapshots remembered across requests; the free buyer keeps one for its lifetime.
   snapshots?: memory.SnapshotCache;
+  optionRefusals?: OptionRefusals;
   // Repeated failures of each seller, for longer cooldowns; the free buyer keeps one for its lifetime.
   backoff?: SellerBackoffMemory;
   renewal?: ListingRenewal;
   known?: KnownAnswers;
-}
-function promoControl(
-  options: FreeSelectionOptions,
-  { buyerAccessToken }: PreparedSelection,
-) {
-  const { mark, onPromo } = promoAnswers();
-  return { mark, control: { ...options, buyerAccessToken, onPromo } };
 }
 export { restoredSellerAddress, sellerAddress } from './seller-address';
 export { relayAllowed } from './seller-address';
@@ -234,15 +231,16 @@ async function selectFreeWinner(
   excluded: ReadonlySet<string>,
   signal: AbortSignal,
   {
-    tools = false,
+    tools,
     inputTokens,
+    optionNeeds,
+    optionRefusals,
     model,
     previousSeller,
     warmSeller,
     renewal,
-  }: {
-    tools?: boolean;
-    inputTokens?: number;
+  }: QuestionNeeds & {
+    optionRefusals?: OptionRefusals;
     model?: RoutedModel;
     previousSeller?: string;
     warmSeller?: string;
@@ -254,6 +252,7 @@ async function selectFreeWinner(
   const watched: FreeSelectionOptions = {
     ...options,
     ...(renewal ? { renewal } : {}),
+    ...(optionRefusals && { optionRefusals }),
     ...(prepared.config.promoCode === undefined
       ? {}
       : { promoCode: prepared.config.promoCode }),
@@ -273,8 +272,9 @@ async function selectFreeWinner(
         ...NO_REASONING,
         maxAtomic: '0',
         priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
-        ...(tools ? { tools: true as const } : {}),
+        ...(tools ? { tools } : {}),
         ...(inputTokens ? { inputTokens } : {}),
+        ...(optionNeeds && { optionNeeds }),
       },
       {
         open: true,
@@ -321,7 +321,7 @@ export async function selectWinner(
   const before = new Map([...prepared.stats.rows, ...unsaved]);
   const stats = new Map(before);
   const backoff = options.backoff?.fork();
-  const remembered = memory.selectionMemory(prepared.stats, options.snapshots);
+  const remembered = memory.selectionMemory(prepared.stats, options);
   const rests = restingSellers(unsaved, options.renewal?.rest);
   const watch = options.renewal?.wait.watching(options.onSellerFailure);
   const limits = limitedSellers(rests.watching(watch ?? options), now);

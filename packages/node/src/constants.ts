@@ -5,6 +5,12 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { DECLARED_ESTIMATE } from '@gyblos/core/constants';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
+  ENGINE_KINDS,
+  REQUEST_OPTIONS,
+  type EngineKind,
+  type RequestOption,
+} from '@gyblos/protocol/constants';
+import {
   DIAGNOSTIC_LEVELS,
   DIAGNOSTIC_OUTCOMES,
 } from '@gyblos/runtime/constants';
@@ -196,6 +202,38 @@ export const SELLER_DAEMON_STATES = {
   // Startup threw; status.json keeps the phase and, for a NodeError, its static code.
   FAILED: 'failed',
 } as const;
+
+const EVERY_OPTION = Object.values(REQUEST_OPTIONS);
+const NOT_APPLIED_BY_OLLAMA: readonly RequestOption[] = [
+  REQUEST_OPTIONS.JSON_WITH_TOOLS,
+  REQUEST_OPTIONS.PARALLEL_TOOL_CALLS,
+];
+const APPLIED_BY_OLLAMA = EVERY_OPTION.filter(
+  (name) => !NOT_APPLIED_BY_OLLAMA.includes(name),
+);
+export const ENGINE_REQUEST_OPTIONS = {
+  [ENGINE_KINDS.OLLAMA]: {
+    accepted: APPLIED_BY_OLLAMA,
+    byDefault: APPLIED_BY_OLLAMA,
+  },
+  [ENGINE_KINDS.OPENAI]: { accepted: EVERY_OPTION, byDefault: [] },
+  [ENGINE_KINDS.ANTHROPIC]: {
+    accepted: [
+      REQUEST_OPTIONS.TEMPERATURE,
+      REQUEST_OPTIONS.TOP_P,
+      REQUEST_OPTIONS.PARALLEL_TOOL_CALLS,
+      REQUEST_OPTIONS.JSON_SCHEMA,
+      REQUEST_OPTIONS.JSON_WITH_TOOLS,
+    ],
+    byDefault: [],
+  },
+} as const satisfies Record<
+  EngineKind,
+  {
+    accepted: readonly RequestOption[];
+    byDefault: readonly RequestOption[];
+  }
+>;
 
 export const OFFER_CURRENCIES = { USDC: 'USDC' } as const;
 export type OfferCurrency =

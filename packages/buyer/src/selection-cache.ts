@@ -4,11 +4,16 @@
 import type { KnownSeller } from '@gyblos/core/seller-selection';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
 
+import {
+  createBrokenJsonSellers,
+  type BrokenJsonSellers,
+} from './broken-json-sellers';
 import { BUYER_SELECTION } from './constants';
 import {
   createLongAnswerRefusals,
   type LongAnswerRefusals,
 } from './long-answer';
+import { createOptionRefusals, type OptionRefusals } from './option-refusals';
 import {
   createSellerBackoff,
   type SellerBackoffMemory,
@@ -127,24 +132,37 @@ const REMEMBERED = new WeakMap<
     snapshots: SnapshotCache;
     backoff: SellerBackoffMemory;
     longRefusals: LongAnswerRefusals;
+    brokenJson: BrokenJsonSellers;
+    optionRefusals: OptionRefusals;
     listings: SharedListings;
   }
 >();
 export function rememberedFor(owner: object) {
   let remembered = REMEMBERED.get(owner);
-  if (!remembered)
+  if (!remembered) {
+    const brokenJson = createBrokenJsonSellers();
     REMEMBERED.set(
       owner,
       (remembered = {
         snapshots: createSnapshotCache(),
         backoff: createSellerBackoff(),
         longRefusals: createLongAnswerRefusals(),
+        brokenJson,
+        optionRefusals: createOptionRefusals(brokenJson),
         listings: createSharedListings(),
       }),
     );
+  }
   return remembered;
 }
-export function selectionMemory(owner: object, own?: SnapshotCache) {
-  const { snapshots, longRefusals } = rememberedFor(owner);
-  return { snapshots: own ?? snapshots, longRefusals };
+export function selectionMemory(
+  owner: object,
+  own: { snapshots?: SnapshotCache; optionRefusals?: OptionRefusals } = {},
+) {
+  const remembered = rememberedFor(owner);
+  return {
+    snapshots: own.snapshots ?? remembered.snapshots,
+    longRefusals: remembered.longRefusals,
+    optionRefusals: own.optionRefusals ?? remembered.optionRefusals,
+  };
 }

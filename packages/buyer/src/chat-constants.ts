@@ -170,6 +170,25 @@ export const FREE_CHAT_DETAILS = {
   fields: 'the request has a field this endpoint does not support',
   unsupported: (field: string) =>
     `${field} is not supported yet; remove it or send its default`,
+  option: (name: string, minimum: number, maximum: number) =>
+    `${name} must be a number from ${minimum} to ${maximum}`,
+  noSamplingSeller:
+    'no seller you can use right now applies temperature or top_p for this model',
+  samplingRefused:
+    'this seller does not apply temperature or top_p for this model',
+  noOneCallSeller:
+    'no seller you can use right now offers one tool call at a time for this model',
+  oneCallRefused:
+    'this seller does not offer one tool call at a time for this model',
+  noJsonSeller:
+    'no seller you can use right now offers JSON output for this model',
+  jsonRefused: "this seller can't give JSON output for this model right now",
+  noJsonToolsSeller:
+    'no seller you can use right now offers JSON output together with tools for this model',
+  jsonToolsRefused:
+    "this seller can't give JSON output together with tools for this model right now",
+  wholeOption: (name: string, minimum: number, maximum: number) =>
+    `${name} must be a whole number from ${minimum} to ${maximum}`,
   model: (modelId: string) => `model must be ${modelId}`,
   unknownModel: (names: readonly string[]) =>
     `model must be one of: ${names.join(', ')}`,
@@ -191,6 +210,9 @@ export const FREE_CHAT_DETAILS = {
     `tools[${index}]: another tool already has this name`,
   toolSchema: (index: number) =>
     `tools[${index}]: the input schema must be a JSON object of at most ${TOOL_LIMITS.jsonBytes} bytes`,
+  jsonSchema: 'the JSON schema is not valid or is larger than 64 KB',
+  jsonSchemaName: `the JSON schema needs a name of 1 to ${TOOL_LIMITS.nameCharacters} letters, digits, _ or -`,
+  jsonWord: 'to use json_object, a message must contain the word JSON',
   toolChoice:
     'tool_choice must be auto, none, required (any) or one named tool',
   serverTools:

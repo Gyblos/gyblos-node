@@ -7,7 +7,6 @@ import {
 import { executeBuyerQuote } from '@gyblos/node/buyer-quote-execution';
 import { bounded } from '@gyblos/node/operation';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
-import { inferenceNeedsTools } from '@gyblos/protocol/inference';
 
 import { executeApiKeyFree } from './api-key-execution';
 import { withBuyerApiKeys } from './api-key-runtime';
@@ -23,6 +22,8 @@ import { unreachedSeller } from './free-turn';
 import { selectAtLevel } from './level-selection';
 import { listingRenewal } from './listing-renewal';
 import { questionSent, routedRequest, told } from './model-routes';
+import { questionNeeds } from './option-needs';
+import { questionContext } from './option-refusals';
 import { pinnedRefusals } from './pinned-refusal';
 import {
   delegatedFreeResends,
@@ -86,7 +87,11 @@ async function selectQuoted(
     (policy, route) =>
       selectAtLevel(selectWinner)(
         context.prepared,
-        { ...selection, promoCode: context.prepared.config.promoCode },
+        {
+          ...selection,
+          optionRefusals: context.dependencies.optionRefusals,
+          promoCode: context.prepared.config.promoCode,
+        },
         excluded,
         signal,
         policy,
@@ -122,7 +127,7 @@ function quoteExecutor(
       {
         enter: state.enter,
         unresolved: () => buyerPaymentsUnresolved(),
-        retry: retries.lost.returns,
+        retry: retries.lost.takeReturn,
         select: (excluded, selectionSignal) =>
           renewal
             .serve(selectionSignal, () =>
@@ -141,7 +146,7 @@ function quoteExecutor(
                   ...request,
                   maxAtomic:
                     permission?.ceiling(request.maxAtomic) ?? request.maxAtomic,
-                  ...(inferenceNeedsTools(input) ? { tools: true } : {}),
+                  ...questionNeeds(input),
                 }),
               ),
             )
@@ -166,6 +171,7 @@ function quoteExecutor(
                 () => void (unfit = true),
                 retries.onResend,
                 unreachedSeller,
+                retries.onRefused,
               ),
             ),
           ).catch(backInTurn(renewal)),
@@ -194,7 +200,13 @@ async function startQuoteRuntime(
 
   const { request } = context.prepared.config;
   return {
-    execute: quoteExecutor(context, options, state, buyer),
+    execute: (...question) =>
+      quoteExecutor(
+        questionContext(context),
+        options,
+        state,
+        buyer,
+      )(...question),
     token,
     requestMs: PAID_BUYER_HTTP_MS,
     parallel: 1,

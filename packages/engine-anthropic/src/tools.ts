@@ -3,6 +3,8 @@
 import { FrameFailure } from '@gyblos/core/engine-failures';
 import { isJsonFields } from '@gyblos/core/engine-provider';
 import type { PartialToolCall } from '@gyblos/core/engine-tools';
+import { REQUEST_OPTIONS } from '@gyblos/protocol/constants';
+import type { RequestOptions } from '@gyblos/protocol/request-options';
 import {
   TOOL_CHOICES,
   TOOL_LIMITS,
@@ -14,6 +16,18 @@ import {
 
 export const ANTHROPIC_TOOL_USE = 'tool_use';
 export const ANTHROPIC_INPUT_DELTA = 'input_json_delta';
+
+export const anthropicFormat = (format: RequestOptions['response_format']) =>
+  format?.type === REQUEST_OPTIONS.JSON_SCHEMA
+    ? {
+        output_config: {
+          format: {
+            type: format.type,
+            schema: JSON.parse(format.schema) as unknown,
+          },
+        },
+      }
+    : {};
 
 // The turns after the system message; a run of tool results is one user turn of tool_result blocks.
 export function anthropicTurns(messages: readonly ToolChatMessage[]) {
@@ -67,8 +81,14 @@ const CHOICES: Readonly<Record<string, string>> = {
 export function anthropicTools(
   tools: readonly ToolDefinition[] | undefined,
   choice: ToolChoice | undefined,
+  single = false,
 ) {
   if (!tools?.length) return {};
+  const chosen = choice ?? (single ? TOOL_CHOICES.AUTO : undefined);
+  const limit =
+    single && choice !== TOOL_CHOICES.NONE
+      ? { disable_parallel_tool_use: true }
+      : {};
   return {
     tools: tools.map((tool) => ({
       name: tool.name,
@@ -77,13 +97,13 @@ export function anthropicTools(
         : {}),
       input_schema: JSON.parse(tool.parameters) as unknown,
     })),
-    ...(choice === undefined
+    ...(chosen === undefined
       ? {}
       : {
           tool_choice:
-            typeof choice === 'object'
-              ? { type: 'tool', name: choice.name }
-              : { type: CHOICES[choice] },
+            typeof chosen === 'object'
+              ? { type: 'tool', name: chosen.name, ...limit }
+              : { type: CHOICES[chosen], ...limit },
         }),
   };
 }

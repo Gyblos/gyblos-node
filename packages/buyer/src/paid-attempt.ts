@@ -57,6 +57,7 @@ import {
 } from './constants';
 import { errorDiagnostic } from './diagnostics';
 import { FreeSelectionFailure } from './free-execution';
+import { RefusedOptionsError } from './option-refusals';
 import { UNOPENED_QUOTE_RETRIES } from './requote-constants';
 import { refuseMaxRise, sameTerms } from './requote-terms';
 import { classifyPaidError } from './session-errors';
@@ -123,7 +124,8 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
       }
       if (
         error instanceof ExpiredFundedQuoteError ||
-        error instanceof DeclinedExpiredQuote
+        error instanceof DeclinedExpiredQuote ||
+        droppedOptions(error)
       )
         return renewed(unopened).catch((failure: unknown) => {
           throw receivedBefore(error, failure);
@@ -147,8 +149,11 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
 const waitableBusy = (error: unknown): error is UnsentSellerBusyError =>
   error instanceof UnsentSellerBusyError && error.waitable;
 
+const droppedOptions = (error: unknown) =>
+  error instanceof RefusedOptionsError && error.droppable;
+
 function receivedBefore(first: unknown, failure: unknown): unknown {
-  return first instanceof DeclinedExpiredQuote &&
+  return (first instanceof DeclinedExpiredQuote || droppedOptions(first)) &&
     classifyPaidError(failure)?.neverSent
     ? first
     : failure;

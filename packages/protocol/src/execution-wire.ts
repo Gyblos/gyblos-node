@@ -31,6 +31,11 @@ import {
   freeExecutionText,
 } from './free-execution-validation';
 import {
+  countedTools,
+  parseRequestOptions,
+  requestedOptions,
+} from './request-options';
+import {
   checkToolInput,
   parseToolCalls,
   parseToolChoice,
@@ -56,7 +61,7 @@ function toolMessages(
   value: unknown,
   inputBytes: number,
   maxMessages: number,
-  tools: readonly ToolDefinition[] = [],
+  tools?: readonly ToolDefinition[],
 ): ToolChatMessage[] {
   const entries = controlArray(value, maxMessages);
   if (!entries.length) return freeExecutionFail();
@@ -98,6 +103,20 @@ function boundInput(
     return freeExecutionFail(FREE_EXECUTION_CODES.LIMIT);
   return { selection, reasoning, maxTokens };
 }
+function offeredOptions(
+  value: unknown,
+  offered: InferenceOfferV2,
+  tools: ToolDefinition[] | undefined,
+) {
+  const options = parseRequestOptions(value);
+  if (
+    requestedOptions({ options, tools }).some(
+      (name) => !offered.options?.includes(name),
+    )
+  )
+    return freeExecutionFail(FREE_EXECUTION_CODES.BINDING);
+  return { options };
+}
 const INPUT_KEYS = ['messages', 'selection', 'reasoning', 'maxTokens'];
 // All active channels share tools and turns; their byte and message bounds remain explicit.
 export function parseExecutionInput(
@@ -109,20 +128,31 @@ export function parseExecutionInput(
 ): ExecutionInput {
   const hasTools = hasField(value, 'tools');
   const hasChoice = hasField(value, 'toolChoice');
+  const hasOptions = hasField(value, 'options');
   const params = controlObject(value, [
     ...INPUT_KEYS,
     ...(hasTools ? ['tools'] : []),
     ...(hasChoice ? ['toolChoice'] : []),
+    ...(hasOptions ? ['options'] : []),
   ]);
   const bound = boundInput(params, requestId, offered);
   const tools = hasTools ? parseTools(params.tools) : undefined;
   const toolChoice = hasChoice ? parseToolChoice(params.toolChoice) : undefined;
   checkToolInput({ tools, toolChoice });
+  const options = hasOptions
+    ? offeredOptions(params.options, offered, tools)
+    : {};
   return {
-    messages: toolMessages(params.messages, inputBytes, maxMessages, tools),
+    messages: toolMessages(
+      params.messages,
+      inputBytes,
+      maxMessages,
+      countedTools({ ...options, tools }),
+    ),
     ...bound,
     ...(tools ? { tools } : {}),
     ...(toolChoice ? { toolChoice } : {}),
+    ...options,
   };
 }
 

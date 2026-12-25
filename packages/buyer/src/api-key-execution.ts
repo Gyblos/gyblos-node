@@ -104,8 +104,11 @@ export async function executeApiKeySession<T>(
       error instanceof DeclinedChannelRequest &&
       error.nodeId === nodeId &&
       operation?.reserved()
-    )
-      await operation.complete('0', BUYER_KEY_CHARGE.SETTLED);
+    ) {
+      if (error.code === PAID_EXECUTION_CODES.UNSUPPORTED)
+        await operation.releaseUnsent();
+      else await operation.complete('0', BUYER_KEY_CHARGE.SETTLED);
+    }
     if (
       error instanceof PaidUndeliveredError &&
       error.nodeId === nodeId &&
