@@ -3,10 +3,12 @@ import { test, type TestContext } from 'node:test';
 
 import { waitingPorts } from '@gyblos/buyer/paid-stop';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { openChannelsAtomic } from '@gyblos/desktop/channel-rows';
 import { parseDesktopChannels } from '@gyblos/desktop/channels-model';
 import { buyerChannelRows } from '@gyblos/node/buyer-channels';
 import { UnsentLongRequestError } from '@gyblos/node/buyer-session';
+import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 import { refundableAtomic } from '@gyblos/node/idle-deposit-release';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -46,6 +48,7 @@ void test('a recharge seen final counts as deposit and as money that returns alt
     assert.equal(refundableAtomic(entry), BigInt(LEFT));
     const rows = buyerChannelRows([entry], f.clock.now);
     assert.equal(rows[0]?.depositAtomic, HELD);
+    assert.equal(rows[0]?.state, BUYER_CHANNEL_STATES.OPEN);
     assert.equal(rows[0]?.returnsAtomic, LEFT);
     const shown = parseDesktopChannels({
       channels: rows.map((row) => ({
@@ -70,6 +73,10 @@ void test('a recharge that is not final yet does not count as deposit', async (t
   await f.until(() => f.sent.length === 1);
   const [row] = buyerChannelRows(await inspectBatchPool(f.paths), f.clock.now);
   assert.equal(row?.depositAtomic, DEPOSIT);
+  assert.equal(row?.state, BUYER_CHANNEL_STATES.RECHARGING);
+  f.clock.now += BATCH_SESSION_DEFAULTS.topUpExpiryMs;
+  const [late] = buyerChannelRows(await inspectBatchPool(f.paths), f.clock.now);
+  assert.equal(late?.state, BUYER_CHANNEL_STATES.OPEN);
 });
 
 void test('the money of a recharge seen final pays for the channel that replaces it', async (t) => {

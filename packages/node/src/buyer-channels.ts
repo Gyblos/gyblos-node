@@ -87,6 +87,10 @@ function channelState(entry: BatchPoolEntry, now: number): BuyerChannelState {
     [BUYER_CHANNEL_CAUSES.CHANNEL_EXPIRED]: now >= expiresAt,
     [BUYER_CHANNEL_CAUSES.EXPIRING_WINDOW]:
       now >= expiresAt - BUYER_CHANNEL_LISTING.expiringMs,
+    [BUYER_CHANNEL_CAUSES.CHANNEL_RECHARGING]:
+      now <
+      (stored?.recharged?.sendingSince ?? -Infinity) +
+        BATCH_SESSION_DEFAULTS.topUpExpiryMs,
     [BUYER_CHANNEL_CAUSES.CHANNEL_LIVE]: true,
   };
   const transition = BUYER_CHANNEL_VIEW_TRANSITIONS.find(

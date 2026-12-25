@@ -120,6 +120,7 @@ export function rechargedAmounts(record: BatchRecord) {
       committedAtomic: String(committedDeposit(record)),
       ...(pendingAtomic && { pendingAtomic }),
       ...(landed && { landedAtomic: landed }),
+      ...(pendingAtomic && !landed && { sendingSince: topUps.sentAt }),
     },
   };
 }
