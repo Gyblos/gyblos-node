@@ -15,9 +15,12 @@ import { recordChosenListing } from './listing-record';
 import { busyRefusals } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
+import { openingChannels } from './opening-channels';
+import { questionContext } from './option-refusals';
 import { fundedQuestion, refusedByOlder } from './paid-answer';
 import { stopAnswers } from './paid-stop';
 import { delegatedFreeResends } from './quote-selection';
+import { rememberedFor } from './selection-cache';
 import { classifyPaidError } from './session-errors';
 import { makeManager, type SessionState } from './session-manager';
 import { startChannelPreparation } from './session-prepare';
@@ -116,7 +119,7 @@ function sessionExecutor(
       ...config,
       chosen,
       doubtful,
-      ...busyRefusals(renewal),
+      ...busyRefusals(renewal, question),
     });
     const ports = sessionPorts({
       context,
@@ -204,6 +207,12 @@ function recentSellers(state: SessionState) {
   });
 }
 
+const sessionState = ({ stats }: Context['prepared']): SessionState => ({
+  selections: new Map(),
+  sending: new Map(),
+  brokenJson: rememberedFor(stats).brokenJson,
+});
+
 export async function startSessionQuoteRuntime(
   context: Context,
   options: BuyerStartupOptions,
@@ -214,11 +223,12 @@ export async function startSessionQuoteRuntime(
     return sessionFail();
   requireBuyerIdentity(prepared.config, prepared.identity);
   const token = await endpointToken();
-  const state: SessionState = { selections: new Map(), sending: new Map() };
+  const state = sessionState(prepared);
   const answers = recentSellers(state);
   const manager = answers.recording(
     makeManager(context, withOpeningActivity(state, options), policy, state),
   );
+  state.opening = () => openingChannels(doubtfulWithKeys(manager, state));
   const keyGate = startKeyGate(context, state, manager);
   state.releaseOpening = manager.resolveOpening;
   state.releaseHeldOpening = manager.releaseHeldOpening;
@@ -232,15 +242,16 @@ export async function startSessionQuoteRuntime(
     return run();
   };
   const buyer = role.buyer;
-  const execute = sessionExecutor(
-    context,
-    options,
-    manager,
-    state,
-    buyer,
-    router,
-    answers,
-  );
+  const execute: ReturnType<typeof sessionExecutor> = (...question) =>
+    sessionExecutor(
+      questionContext(context),
+      options,
+      manager,
+      state,
+      buyer,
+      router,
+      answers,
+    )(...question);
   return {
     known: answers.known,
     confirmKeyCharge: manager.confirmKeyCharge,

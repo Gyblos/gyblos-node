@@ -47,6 +47,15 @@ export function sameModel(left: EngineDescription, right: EngineDescription) {
   );
 }
 
+export const engineTraits = (source: Engine): Omit<Engine, 'generate'> => ({
+  describe: () => source.describe(),
+  capabilities: () => source.capabilities(),
+  ...(source.supportsTools
+    ? { supportsTools: () => source.supportsTools!() }
+    : {}),
+  sendsOneToolCall: () => source.sendsOneToolCall?.() === true,
+});
+
 export async function unlessAborted(
   work: Promise<void>,
   signal: AbortSignal | undefined,

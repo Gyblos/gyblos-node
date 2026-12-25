@@ -12,10 +12,8 @@ import {
   FREE_CHAT_ROLES,
 } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import {
-  conversationBytes,
-  type ToolChatMessage,
-} from '@gyblos/protocol/tools';
+import { conversationBytes } from '@gyblos/protocol/request-options';
+import type { ToolChatMessage } from '@gyblos/protocol/tools';
 
 import { batchStreamFixture } from './support/batch-stream-fixture';
 import { TOKEN_COUNTS } from './support/token-counts';

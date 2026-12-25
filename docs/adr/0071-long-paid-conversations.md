@@ -21,7 +21,9 @@ A paid question may be four times longer, and the buyer says so in its quote
 request so that sellers of earlier releases keep working.
 
 - **Limit.** A paid question may carry 1 MiB of conversation and tools, and its
-  request up to 2 MiB of JSON. Free sellers and welcome credit keep 256 KiB.
+  request up to 2 MiB of JSON. Free sellers and welcome credit keep 256 KiB. The
+  JSON schema that a request asks its answer to follow counts as one more tool,
+  on both sides.
 - **Asking.** The quote request for a conversation above 256 KiB carries
   `longInput: true`. A seller of an earlier release refuses the unknown field
   before any payment. A conversation cannot be shortened like an answer, so the

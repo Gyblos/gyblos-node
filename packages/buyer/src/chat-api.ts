@@ -12,6 +12,8 @@ import {
   anthropicStream,
   parseAnthropicChat,
 } from './anthropic-chat';
+import { CHAT_FORMATS } from './chat-fields';
+import { askedFormat } from './chat-json';
 import { openAiCallsOut } from './chat-tools';
 import {
   CHAT_ROUTES,
@@ -169,7 +171,13 @@ export const isCountTokensRoute = (url: string | undefined) =>
 export function estimatedTokens(body: unknown) {
   const row =
     body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
-  const text = JSON.stringify([row.system, row.messages, row.tools]);
+  const { value } = askedFormat(row, CHAT_FORMATS.MESSAGES);
+  const text = JSON.stringify([
+    row.system,
+    row.messages,
+    row.tools,
+    ...(value ? [value] : []),
+  ]);
   return {
     input_tokens: Math.ceil(Buffer.byteLength(text) / BYTES_PER_TOKEN),
   };

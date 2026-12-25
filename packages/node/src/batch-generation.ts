@@ -23,7 +23,7 @@ import {
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
-import { EngineError } from '@gyblos/protocol/engine';
+import { EngineError, refusesOptions } from '@gyblos/protocol/engine';
 import { wireUsage } from '@gyblos/protocol/execution-wire';
 import type { ExecutionResult } from '@gyblos/protocol/free-execution';
 import {
@@ -46,11 +46,13 @@ import {
   leavesOutUndelivered,
 } from './declared-usage';
 import { answerMs, answerPulse, outOfTime } from './paid-answer-time';
+import { servesOptions } from './seller-offer';
 import type { LiveSellerOffer } from './seller-offer-set';
 import {
   generateUntilStopped,
   runningUsage,
   stoppedResult,
+  uncountedAnswer,
 } from './stopped-generation';
 
 export function batchLiveOffer(
@@ -74,7 +76,8 @@ export function batchLiveOffer(
     canonicalJson(live.model) !== canonicalJson(offer.model) ||
     canonicalJson(live.capabilities) !== canonicalJson(offer.capabilities) ||
     live.meter.mode !== offer.meteringMode ||
-    !live.offer.reasoning.includes(offer.reasoning)
+    !live.offer.reasoning.includes(offer.reasoning) ||
+    !servesOptions(live.offer, offer)
   )
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
   const readiness = live.readiness();
@@ -164,13 +167,21 @@ export async function generateBatch(
     if (run.generated.error instanceof BatchChannelError)
       throw run.generated.error;
     if (signal.aborted) return batchFail(PAID_EXECUTION_CODES.CANCELLED);
-    throw engineRefusal(run.generated.error);
+    throw engineRefusal(input, run.generated.error, live.engine);
   }
   return { value: run.generated.value, bill: run.settlement };
 }
 
-function engineRefusal(error: unknown) {
-  const refusal = new BatchChannelError(PAID_EXECUTION_CODES.ENGINE);
+function engineRefusal(
+  input: BatchExecutionRequest['input'],
+  error: unknown,
+  engine: LiveSellerOffer['engine'],
+) {
+  const refusal = new BatchChannelError(
+    refusesOptions(input, error, engine)
+      ? PAID_EXECUTION_CODES.UNSUPPORTED
+      : PAID_EXECUTION_CODES.ENGINE,
+  );
   return error instanceof EngineError
     ? Object.defineProperty(refusal, SELLER_ENGINE_FAILURE, {
         value: error.code,
@@ -231,6 +242,7 @@ function completeAnswer({
 }: AnswerSteps) {
   let emitted = false;
   let emittedReasoning = false;
+  const uncounted = uncountedAnswer(live, input, running);
   return async (
     signal: AbortSignal,
     write: (delivery: () => Promise<void>) => Promise<void>,
@@ -251,6 +263,7 @@ function completeAnswer({
       check,
       generated: onGenerated,
       onRunningUsage: running.onRunningUsage,
+      uncountedUsage: uncounted.usage,
       ...(onFragment
         ? {
             answerMs: answerMs(input),
@@ -268,7 +281,7 @@ function completeAnswer({
       },
     });
     check();
-    learn(generated);
+    if (uncounted.counted()) learn(generated);
     if (!emitted && generated.text)
       await deliver(() => output.onText(generated.text));
     const { reasoning } = generated;

@@ -8,10 +8,15 @@ import { NODE_ENVIRONMENT, type HomeEnvironment } from '@gyblos/config';
 import { solanaChain, type SolanaChain } from '@gyblos/config/chain';
 import { validateDiscoveryBaseUrl } from '@gyblos/discovery-http';
 import { FREE_CONTEXT_TOKENS } from '@gyblos/engine-ollama/constants';
-import { ENGINE_KINDS, OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
+import {
+  ENGINE_KINDS,
+  OFFER_PRICING_KINDS,
+  REQUEST_OPTIONS,
+} from '@gyblos/protocol/constants';
 import type { RelayEnvironment } from '@gyblos/transport-iroh/endpoint';
 
 import {
+  ENGINE_REQUEST_OPTIONS,
   NODE_CONFIG_SOURCES,
   NODE_ERROR_CODES,
   NODE_SETTINGS,
@@ -85,6 +90,9 @@ function offerSettings(
     model: offer.model,
     engine: withFreeContext(offer),
     reasoning: [...offer.reasoning],
+    ...(offer.options?.includes(REQUEST_OPTIONS.PARALLEL_TOOL_CALLS)
+      ? { sendsOneToolCall: true }
+      : {}),
   };
   const refuse = (code: NodeErrorCode) => fail(code, { offer: index });
   const refusal = engineOfferRefusal(engine);
@@ -100,6 +108,12 @@ function offerSettings(
     if (!environment.values[apiKeyEnv])
       refuse(NODE_ERROR_CODES.SELLER_OFFER_API_KEY_MISSING);
   }
+  const options =
+    offer.options ?? ENGINE_REQUEST_OPTIONS[offer.engine.kind].byDefault;
+  const served = {
+    reasoning: [...offer.reasoning],
+    ...(options.length ? { options: [...options] } : {}),
+  };
   const { pricing } = offer;
   if (pricing.kind === OFFER_PRICING_KINDS.PAID) {
     if (!environment.paidSelling)
@@ -109,7 +123,7 @@ function offerSettings(
     return {
       offer: {
         modelId: offer.model.id,
-        reasoning: [...offer.reasoning],
+        ...served,
         kind: OFFER_PRICING_KINDS.PAID,
         prices: {
           inputAtomicPerMtok: String(
@@ -126,7 +140,7 @@ function offerSettings(
   return {
     offer: {
       modelId: offer.model.id,
-      reasoning: [...offer.reasoning],
+      ...served,
       kind: OFFER_PRICING_KINDS.FREE,
       caps: {
         dailyTokenCap: pricing.dailyTokenCap,

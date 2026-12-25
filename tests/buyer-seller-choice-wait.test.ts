@@ -127,6 +127,7 @@ void test('a desktop request for a chosen seller waits behind a routed request o
           withdrawDelaySeconds: BATCH_SESSION_DEFAULTS.withdrawDelaySeconds,
         },
       },
+      stats: { rows: new Map() },
     },
     role: {
       role: P2P_ROLES.BUYER,

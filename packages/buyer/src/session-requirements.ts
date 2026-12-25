@@ -55,6 +55,7 @@ import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import { countedTools } from '@gyblos/protocol/request-options';
 import type {
   DiagnosticSink,
   DiagnosticTiming,

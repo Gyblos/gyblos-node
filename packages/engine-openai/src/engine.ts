@@ -28,7 +28,7 @@ import {
   visibleFragment,
   type JsonFields,
 } from '@gyblos/core/engine-provider';
-import { endedToolAnswer } from '@gyblos/core/engine-tools';
+import { endedToolAnswer, firstCallEnded } from '@gyblos/core/engine-tools';
 import {
   ENGINE_DONE_REASONS,
   ENGINE_ERROR_CODES,
@@ -56,7 +56,7 @@ import {
 } from './constants';
 import { completionRequest } from './request';
 import { applyToolDeltas } from './tools';
-import { providerUsage, usageOf } from './usage';
+import { endAtFirstCall, providerUsage, runningCount, usageOf } from './usage';
 
 export interface OpenAiEngineSettings {
   // The API base, ending in its version (https://api.example.com/v1).
@@ -69,6 +69,7 @@ export interface OpenAiEngineSettings {
   // True when the seller recounts this model's output with its pinned public tokenizer.
   recountable: boolean;
   thinking?: OpenAiThinkingSwitch;
+  sendsOneToolCall?: boolean;
 }
 
 export interface OpenAiOptions {
@@ -146,8 +147,9 @@ interface Completion {
   finish?: EngineDoneReason | typeof TOOL_CALLS_DONE;
   usage?: ReturnType<typeof providerUsage>;
   toolProgress: boolean;
-  undelivered: boolean;
+  hidden: boolean;
   calls: { id: string; name: string; arguments: string }[];
+  firstCall?: { tokens: number; length: number };
 }
 
 const hasChoice = ({ choices }: JsonFields) =>
@@ -178,8 +180,7 @@ function applyEvent(
   const thought = delta.reasoning_content ?? delta.reasoning ?? '';
   const reasoning = thinks ? visibleFragment(thought, !!completion.finish) : '';
   completion.toolProgress = applyToolDeltas(delta.tool_calls, completion.calls);
-  completion.undelivered ||=
-    completion.calls.length > 0 || (!thinks && !!thought);
+  completion.hidden ||= !thinks && !!thought;
   if (choice.finish_reason !== undefined && choice.finish_reason !== null)
     completion.finish = TOOL_FINISHES.includes(String(choice.finish_reason))
       ? TOOL_CALLS_DONE
@@ -223,7 +224,7 @@ async function readCompletion(
     reasoning: '',
     calls: [],
     toolProgress: false,
-    undelivered: false,
+    hidden: false,
   };
   const thinks =
     (input.reasoning ?? REASONING_LEVELS.OFF) !== REASONING_LEVELS.OFF;
@@ -241,7 +242,8 @@ async function readCompletion(
     const final =
       completion.finish && reported && !(running && hasChoice(event));
     if (input.onFinalMetering && !final) completion.usage = undefined;
-    if (final && completion.usage && input.onFinalMetering) {
+    const cut = firstCallEnded(input, completion.calls, completion.finish);
+    if (final && !cut && completion.usage && input.onFinalMetering) {
       const text = completion.text + fragments.text;
       const reasoning = completion.reasoning + fragments.reasoning;
       const tools = completion.calls
@@ -277,14 +279,11 @@ async function readCompletion(
       );
     }
     if (reported && !final)
-      input.onRunningUsage?.(
-        completion.undelivered || !(fragments.text || fragments.reasoning)
-          ? { inputTokens: reported.inputTokens }
-          : reported,
-      );
+      input.onRunningUsage?.(runningCount(completion, reported, fragments));
+    if (cut) endAtFirstCall(completion, input);
     // Finished, then counted by this event: a proxy that keeps the stream open cannot hold a complete
     // answer, and an earlier running count is never taken for the final one.
-    if (final) break;
+    if (final || cut) break;
   }
   return resultOf(completion, input, started);
 }
@@ -304,13 +303,12 @@ function resultOf(
     text,
     ...(reasoning ? { reasoning } : {}),
     ...endedToolAnswer({
+      ...input,
       finish,
       text,
       reasoning,
       calls,
-      tools: input.tools,
       usage: usageOf(usage, started),
-      maxTokens: input.maxTokens,
     }),
   };
 }
@@ -390,6 +388,7 @@ export function createOpenAiEngine(
       describeModel(settings, fetchImpl, describeTimeoutMs, running),
     // Chat completions carry tools natively; whether the model uses them well is the seller's choice.
     supportsTools: () => true,
+    sendsOneToolCall: () => settings.sendsOneToolCall === true,
     generate: (input) =>
       generate(settings, fetchImpl, generationTimeoutMs, input, running),
   };

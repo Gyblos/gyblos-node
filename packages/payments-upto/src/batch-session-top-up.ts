@@ -148,7 +148,8 @@ async function confirmTopUp(
 function recordTopUp({ store, options }: BatchSellerContext, total: string) {
   return store.update((state) => {
     active(state, options.now());
-    state.topUps = { ...topUpsOf(state), depositedAtomic: total };
+    const { sent } = topUpsOf(state);
+    state.topUps = { depositedAtomic: total, sent, sentAt: 0 };
     forgetTopUps(state);
     state.lastActivity = options.now();
   });
@@ -234,7 +235,7 @@ async function topUpSeller(
 
 export async function stopTopUp(context: BatchSellerContext) {
   context.disposed = true;
-  if (context.topUp)
+  if (context.topUp && !context.store.read().settlement)
     await waitBatch(context.topUp, context.options.operationMs).catch(
       () => undefined,
     );

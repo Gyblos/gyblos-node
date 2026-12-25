@@ -116,6 +116,8 @@ void test('an Anthropic request carries system text apart and needs max_tokens',
       { role: 'user', content: 'bye' },
     ],
     maxTokens: 5,
+    options: { temperature: 0 },
+    preferred: ['temperature'],
   });
   for (const change of [
     { max_tokens: undefined },

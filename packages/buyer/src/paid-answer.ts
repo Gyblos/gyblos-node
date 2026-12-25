@@ -40,6 +40,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { conversationTooLong } from './free-chat-error';
+import { servedOptions } from './option-needs';
 import type { BuyerSelectionConfig } from './selection-config';
 
 export function openFunds(
@@ -103,7 +104,7 @@ export function answerFit(
 ): AnswerFit {
   return async (offer) => {
     const fitted = async (count?: number) => ({
-      ...input,
+      ...servedOptions(input, offer),
       maxTokens: await fittedSessionAnswer(offer, input, count),
     });
     if (offer.meteringMode !== CONTROL_METERING_MODES.RECOUNTED)

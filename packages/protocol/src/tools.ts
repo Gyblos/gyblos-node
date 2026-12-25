@@ -9,6 +9,7 @@ import {
   freeExecutionFail,
   freeExecutionText,
 } from './free-execution-validation';
+import { asksOneToolCall, type RequestOptions } from './request-options';
 
 export const TOOL_ROLE = 'tool';
 export const TOOL_CALLS_DONE = 'tool_calls';
@@ -198,17 +199,6 @@ export function toolsBytes(tools: readonly ToolDefinition[] = []): number {
     0,
   );
 }
-export const conversationBytes = ({
-  messages,
-  tools,
-}: {
-  messages: readonly ToolChatMessage[];
-  tools?: readonly ToolDefinition[] | undefined;
-}) =>
-  messages.reduce(
-    (bytes, message) => bytes + toolMessageBytes(message),
-    toolsBytes(tools),
-  );
 export const hasToolTurns = (messages: readonly ToolChatMessage[]) =>
   messages.some((message) => 'toolCalls' in message || 'toolCallId' in message);
 
@@ -278,7 +268,7 @@ export const recordedFinishReason = <Reason extends string>(
 // an offered tool, and only the named tool for a named choice. A buyer checks this whatever the seller's
 // adapter did.
 export function checkToolCalls(
-  input: ToolInput,
+  input: ToolInput & { options?: RequestOptions },
   calls: readonly ToolCall[] | undefined,
 ): void {
   if (!calls?.length) return;
@@ -286,6 +276,7 @@ export function checkToolCalls(
   if (
     !input.tools ||
     choice === TOOL_CHOICES.NONE ||
+    (calls.length > 1 && asksOneToolCall(input)) ||
     calls.some(
       (call) =>
         !input.tools!.some((tool) => tool.name === call.name) ||

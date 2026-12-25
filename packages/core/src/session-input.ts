@@ -20,7 +20,7 @@ import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { inferenceNeedsTools } from '@gyblos/protocol/inference';
 import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import { conversationBytes } from '@gyblos/protocol/tools';
+import { conversationBytes } from '@gyblos/protocol/request-options';
 
 import { DECLARED_ESTIMATE, RECOUNT_BYTES_PER_TOKEN } from './constants';
 import { leastPaidInputTokens, reservedInputTokens } from './input-reserve';
@@ -30,7 +30,10 @@ export const metersAsItsModel = (offer: InferenceOfferV2) =>
   (offer.meteringMode === CONTROL_METERING_MODES.RECOUNTED) ===
   usesPinnedTokenizer(offer.selection.modelId);
 
-type Conversation = Pick<FreeExecutionBuildInput, 'messages' | 'tools'>;
+type Conversation = Pick<
+  FreeExecutionBuildInput,
+  'messages' | 'tools' | 'options'
+>;
 
 // A declared offer's prompt, before execution: its bytes at a typical bytes-per-token ratio.
 function declaredEstimate(input: Conversation) {
@@ -113,7 +116,7 @@ export async function recountSessionInput(
       )
         return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
       if (
-        conversationBytes(input) >
+        conversationBytes({ messages: input.messages, tools: input.tools }) >
         quote.offer.model.contextTokens * RECOUNT_BYTES_PER_TOKEN
       )
         throw new SessionContextOverflow();

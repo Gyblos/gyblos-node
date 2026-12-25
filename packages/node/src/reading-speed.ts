@@ -5,6 +5,8 @@
 // loading and hidden reasoning, which are not reading. In memory only; a restarted seller measures again.
 import type { Engine, EngineInput } from '@gyblos/protocol/engine';
 
+import { engineTraits } from './engine-evidence';
+
 const NANOSECONDS_PER_SECOND = 1e9;
 // Prompts shorter than this do not measure a seller's reading speed.
 const MIN_SAMPLE_TOKENS = 256;
@@ -28,11 +30,7 @@ export function readingSpeedEngine(engine: Engine) {
   };
   return {
     engine: {
-      describe: () => engine.describe(),
-      capabilities: () => engine.capabilities(),
-      ...(engine.supportsTools
-        ? { supportsTools: engine.supportsTools.bind(engine) }
-        : {}),
+      ...engineTraits(engine),
       generate,
     } satisfies Engine,
     tokensPerSecond: () => speed,

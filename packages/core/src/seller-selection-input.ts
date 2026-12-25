@@ -6,6 +6,7 @@ import {
   REASONING_LEVELS,
   type DataRetention,
   type ReasoningLevel,
+  type RequestOption,
 } from '@gyblos/protocol/constants';
 import type {
   ModelSelection,
@@ -47,6 +48,10 @@ export interface SellerRequest {
   tools?: true;
   // The estimated input tokens, sent in quotes: an offer too slow to read them in time refuses.
   inputTokens?: number;
+  optionNeeds?: {
+    wanted: readonly RequestOption[];
+    required: readonly RequestOption[];
+  };
 }
 export interface KnownSeller {
   catalog: PublicCatalogV2;

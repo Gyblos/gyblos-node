@@ -35,6 +35,8 @@ The seller declares the bill and the buyer verifies it, as in a complete answer:
   characters per token.
 - A count that includes output the buyer did not receive, such as an unfinished
   tool call, is not used. The last count before it stands.
+  [ADR 0068](0068-signed-request-options.md) adds what happens when a count is
+  above what the delivered part can hold.
 - The bill never exceeds the requested or quoted maximum, and passes the same
   declared-usage limits and overbilling check as any declared answer.
 - Reasoning counts as delivered text. An unfinished tool call does not.

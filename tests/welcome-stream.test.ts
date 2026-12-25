@@ -285,7 +285,7 @@ void test('v4 transmits credit deltas during generation and a matching terminal 
 const CUT_COST = {
   final: 18,
   running: 4,
-  missing: 18,
+  missing: 10,
   oversize: 4,
   overbudget: 85,
   reasoning: 4,

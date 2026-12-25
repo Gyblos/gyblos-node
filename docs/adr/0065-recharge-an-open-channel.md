@@ -50,7 +50,10 @@ correctly.
   answer that leaves less than the last question could cost. A question that
   does not fit waits up to 60 seconds for a recharge. When the seller does not
   support it, refuses it or does not answer, or the wallet or the limits do not
-  cover it, the channel is replaced as before.
+  cover it, the channel is replaced as before. The time limit of the question
+  starts again when the wait ends, and a seller releases a settled channel
+  without waiting for a recharge it did not finish. Otherwise the wait and the
+  seller's delay would leave no time to replace the channel.
 - A recharge brings the unspent amount back to the configured deposit, never
   above it. The background one is at least a quarter of that deposit and never
   less than 0.01 USDC, so small ones do not add fees.
@@ -59,9 +62,11 @@ correctly.
   new total counts after the buyer's own finalized read of the channel, always
   from the public RPC ([ADR 0032](0032-gyblos-rpc-proxy.md)), and after the
   seller acknowledged it. A buyer that counted it without the seller would send
-  questions that the seller refuses. The recharge is dropped only when a
-  finalized read shows the old deposit after the transaction expired. Any other
-  deposit stops further recharges of that channel.
+  questions that the seller refuses. What the buyer shows as deposit and as
+  money that returns counts it from the finalized read, because the wallet has
+  already paid it. The recharge is dropped only when a finalized read shows the
+  old deposit after the transaction expired. Any other deposit stops further
+  recharges of that channel.
 - After a restart, or a lost reply, the buyer sends the same signed transaction
   again and never a second one, so the seller also records a recharge that
   landed.
@@ -79,7 +84,10 @@ correctly.
 - While a sent recharge can still land, the seller refuses a different one. Two
   recharges for the same total would leave a deposit that it cannot record. A
   seller whose RPC wrongly reports the first as expired can still accept both;
-  the excess then returns with the close.
+  the excess then returns with the close. A recharge already recorded in the
+  deposit never holds back the next one, also when the seller stopped before it
+  cleaned its journal. The only wait is while the same seller process is still
+  finishing the request that sent it.
 - A seller journal that recorded a recharge, also a failed one, is refused by
   releases that do not know the field, so a seller must not go back to one of
   them.

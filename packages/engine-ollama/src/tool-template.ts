@@ -140,6 +140,14 @@ export function parseToolOutput(
   if (rest.trim() || CONTROL.test(text)) return undefined;
   return { text, toolCalls: calls };
 }
+export function firstCallBeforeAnother(
+  raw: string,
+  tools: readonly ToolDefinition[],
+) {
+  const end = raw.indexOf(TOOL_CALL_CLOSE);
+  const next = end === -1 ? -1 : raw.indexOf(TOOL_CALL_OPEN, end);
+  return next === -1 ? undefined : parseToolOutput(raw.slice(0, next), tools);
+}
 function toolCall(
   body: string,
   tools: readonly ToolDefinition[],

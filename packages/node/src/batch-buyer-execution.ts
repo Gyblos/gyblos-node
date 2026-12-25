@@ -76,6 +76,7 @@ import {
 } from './declared-usage';
 import { bounded } from './operation';
 import { firstByteAt, markRequestLastByte, timedOpen } from './request-timing';
+import { channelDeposit } from './session-accounting';
 
 export function batchBuyerSnapshot(
   result: BatchChannelResult,
@@ -200,6 +201,7 @@ export async function verifyBuyerQuote<Remote extends BatchDestination>(
     terms,
     options.endpoint.id().toString(),
     options.now(),
+    channelDeposit(terms, options.buyer),
   );
   verifyOpeningTime(quote, terms.expiresAt, options.now());
   signal.throwIfAborted();

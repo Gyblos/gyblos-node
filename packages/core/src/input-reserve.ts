@@ -1,27 +1,23 @@
 import { requiresLongInput } from '@gyblos/protocol/batch-channel';
 import {
   conversationBytes,
-  type ToolChatMessage,
-  type ToolDefinition,
-} from '@gyblos/protocol/tools';
+  countedTools,
+} from '@gyblos/protocol/request-options';
 import { inTurns } from '@gyblos/runtime/turns';
 
 import { DECLARED_ESTIMATE, INPUT_RESERVE } from './constants';
 import { textTokenSteps, type textTokenBounds } from './text-tokens';
 
-type Conversation = {
-  messages: readonly ToolChatMessage[];
-  tools?: readonly ToolDefinition[] | undefined;
-};
+type Conversation = Parameters<typeof conversationBytes>[0];
 type Bound = keyof ReturnType<typeof textTokenBounds>;
 
-function* textsOf({ messages, tools = [] }: Conversation) {
-  for (const message of messages) {
+function* textsOf(input: Conversation) {
+  for (const message of input.messages) {
     yield [message.content, 'toolCallId' in message ? message.toolCallId : ''];
     const calls = 'toolCalls' in message ? message.toolCalls : [];
     for (const call of calls) yield [call.id, call.name, call.arguments];
   }
-  for (const tool of tools)
+  for (const tool of countedTools(input) ?? [])
     yield [tool.name, tool.description ?? '', tool.parameters];
 }
 

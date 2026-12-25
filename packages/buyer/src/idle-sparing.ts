@@ -1,6 +1,7 @@
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 
 import { maximumRises, refuseDearer } from './requote-terms';
+import type { busySellers } from './turn-waiting';
 import {
   alternative,
   picker,
@@ -42,18 +43,23 @@ export function spareRequoted<
     return next;
   };
 }
+interface Holders {
+  usable: () => Promise<string[]>;
+  held: () => Promise<string[]>;
+  stopped: () => string[];
+}
 async function heldElsewhere(
-  usable: () => Promise<string[]>,
-  stopped: () => string[],
+  { usable, held: holding, stopped }: Holders,
   sellerNodeId: string,
 ) {
-  const held = (await usable().catch(() => [])).filter(
-    (id) => id !== sellerNodeId,
-  );
+  const others = (id: string) => id !== sellerNodeId;
+  const held = (await usable().catch(() => [])).filter(others);
+  const busy = (await holding()).some((id) => others(id) && !held.includes(id));
   const stops = new Set(stopped());
   return {
     byStopped: held.some((id) => stops.has(id)),
     byOthers: held.some((id) => !stops.has(id)),
+    busy,
   };
 }
 function requoteRefusal(
@@ -72,15 +78,12 @@ function requoteRefusal(
 type Winner = Parameters<BuyerRoutePorts<unknown>['paid']>[0];
 export function spareIdle<T>(
   state: Sparing,
-  chosen: boolean | undefined,
+  { chosen, pinnedNodeId }: { chosen?: boolean; pinnedNodeId?: string },
   {
-    usable,
-    stopped,
     requote,
     instead,
-  }: {
-    usable: () => Promise<string[]>;
-    stopped: () => string[];
+    ...holders
+  }: Holders & {
     requote: BuyerRoutePorts<T>['select'];
     instead: (winner: Winner, signal: AbortSignal) => Promise<boolean>;
   },
@@ -91,10 +94,13 @@ export function spareIdle<T>(
     ...ports,
     async paid(winner, signal, ...rest) {
       const { nodeId } = winner;
-      if (chosen === true || policy()?.pinnedNodeId === nodeId)
+      const asked = policy();
+      const waited = asked?.waitingFor === nodeId && pinnedNodeId !== nodeId;
+      if (chosen === true || (asked?.pinnedNodeId === nodeId && !waited))
         return ports.paid(winner, signal, ...rest);
-      const held = await heldElsewhere(usable, stopped, nodeId);
-      if (!held.byOthers) return ports.paid(winner, signal, ...rest);
+      const held = await heldElsewhere(holders, nodeId);
+      if (!held.byOthers && !held.busy)
+        return ports.paid(winner, signal, ...rest);
       const quotes = new Set([winner.quote.offer.requestId]);
       const { byStopped } = held;
       const spared = { quotes, byStopped, freesStopped: false };
@@ -104,17 +110,23 @@ export function spareIdle<T>(
         return await ports.paid(winner, signal, ...rest);
       } catch (error) {
         const route = policy();
-        if (!byStopped || !route || !refusalOf(error, nodeId).short)
+        if (
+          (held.byOthers && !byStopped) ||
+          !route ||
+          !refusalOf(error, nodeId).short
+        )
           throw error;
         const pick = picker(requote, new Set(), signal);
         const again = await pick({ ...route, pinnedNodeId: nodeId });
         const refusal = requoteRefusal(winner, again, error);
         if (refusal || !again) {
-          if (await instead(winner, signal)) return undefined;
+          if (byStopped && (await instead(winner, signal))) return undefined;
           throw refusal;
         }
         quotes.add(again.quote.offer.requestId);
         spared.freesStopped = true;
+        const now = await heldElsewhere(holders, nodeId);
+        if (!now.byOthers) sparing.delete(spared);
         return await ports.paid(again, signal, ...rest);
       } finally {
         sparing.delete(spared);
@@ -129,16 +141,17 @@ export function otherSeller<T>(
   {
     ports,
     pick,
-    usable,
+    busy,
     omitted,
-    holds,
     tried,
   }: {
     ports: Pick<BuyerRoutePorts<T>, 'select' | 'relist'>;
     pick: BuyerRoutePorts<T>['select'];
-    usable: () => Promise<string[]>;
+    busy: Pick<
+      ReturnType<typeof busySellers>,
+      'usable' | 'held' | 'holds' | 'turnFirst' | 'wasShort'
+    >;
     omitted: () => Promise<Set<string>>;
-    holds: (nodeId: string) => Promise<boolean>;
     tried: ReadonlySet<string>;
   },
 ) {
@@ -151,13 +164,15 @@ export function otherSeller<T>(
     if (!policy) return undefined;
     return !refusal.unread && unlisted(winner)
       ? withoutDeposit(ports, config, tried, winner, signal, policy)
-      : alternative(pick, usable, config, {
+      : alternative(pick, busy, config, {
           policy,
           avoid: new Set([...tried, ...(await omitted())]),
           winner,
           signal,
           ...refusal,
-          busyHolder: () => holds(winner.nodeId),
+          busyHolder: () => busy.holds(winner.nodeId),
+          shortWallet: busy.wasShort(),
+          cheaperTurn: (...held) => busy.turnFirst(winner.nodeId, ...held),
           depositFirst:
             refusal.short && depositLeft(state, winner.quote.offer.requestId),
         });

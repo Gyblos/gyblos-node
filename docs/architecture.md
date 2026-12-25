@@ -313,6 +313,9 @@ by weighted sampling:
   accepts a downgrade while an exact candidate's offer is pending or available.
 - A pinned seller skips sampling, never the filters. A pinned seller in cooldown
   is refused with its cooldown end.
+- The buyer repeats a selection that nobody could win once per question, without
+  the cooldowns that are older than the question and waiting for connections
+  that are still closing ([ADR 0072](adr/0072-ask-resting-sellers-last.md)).
 
 The buyer package composes it: `packages/buyer/src/selection*.ts` builds the
 inputs and persists stats, and `offer-race.ts` asks the candidates for live

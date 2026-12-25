@@ -1,9 +1,10 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import { rechargeOnItsWay } from '@gyblos/core/channel-reconcile';
 import {
   batchSessionSpent,
-  entryDeposit,
+  entryHeld,
   inspectBatchPool,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
@@ -87,6 +88,7 @@ function channelState(entry: BatchPoolEntry, now: number): BuyerChannelState {
     [BUYER_CHANNEL_CAUSES.CHANNEL_EXPIRED]: now >= expiresAt,
     [BUYER_CHANNEL_CAUSES.EXPIRING_WINDOW]:
       now >= expiresAt - BUYER_CHANNEL_LISTING.expiringMs,
+    [BUYER_CHANNEL_CAUSES.CHANNEL_RECHARGING]: rechargeOnItsWay(stored),
     [BUYER_CHANNEL_CAUSES.CHANNEL_LIVE]: true,
   };
   const transition = BUYER_CHANNEL_VIEW_TRANSITIONS.find(
@@ -115,7 +117,7 @@ function returns(entry: BatchPoolEntry, state: BuyerChannelState) {
     return entry.refundedAtomic;
   if (entry.stored?.settlementRefundAtomic !== undefined)
     return entry.stored.settlementRefundAtomic;
-  return String(BigInt(entryDeposit(entry)) - BigInt(used(entry)));
+  return String(BigInt(entryHeld(entry)) - BigInt(used(entry)));
 }
 
 export function buyerChannelRows(
@@ -132,7 +134,7 @@ export function buyerChannelRows(
         channelId: entry.stored?.snapshot.channelId ?? '',
         state,
         usedAtomic: used(entry),
-        depositAtomic: entryDeposit(entry),
+        depositAtomic: entryHeld(entry),
         depositPending: depositPending(entry),
         refundSettled: entry.stored?.settling === true,
         expiresAt: entry.terms.expiresAt,

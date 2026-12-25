@@ -35,8 +35,9 @@ import {
   type SessionRequest,
 } from './payment-session';
 import { bytesHex } from './public-validation';
+import { conversationBytes, countedTools } from './request-options';
 import { signingBytes } from './signing';
-import { conversationBytes, isToolConversation } from './tools';
+import { isToolConversation } from './tools';
 
 function quoteFor(value: unknown): SignedOfferV2 {
   const row = controlObject(value, ['offer', 'signature']);
@@ -227,6 +228,7 @@ export function batchExecutionInput(
         messages: input.messages,
         ...(input.tools ? { tools: input.tools } : {}),
         ...(input.toolChoice ? { toolChoice: input.toolChoice } : {}),
+        ...(input.options !== undefined ? { options: input.options } : {}),
         maxTokens: input.maxTokens,
         selection: quote.offer.selection,
         reasoning: quote.offer.reasoning,
@@ -253,12 +255,14 @@ export function buildBatchExecutionRequest(
 
 type Conversation = Parameters<typeof conversationBytes>[0];
 const passes = (
-  { messages, tools = [] }: Conversation,
+  input: Conversation,
   inputBytes: number,
   requestBytes: number,
 ) =>
-  conversationBytes({ messages, tools }) > inputBytes ||
-  new TextEncoder().encode(JSON.stringify([messages, tools])).length >
+  conversationBytes(input) > inputBytes ||
+  new TextEncoder().encode(
+    JSON.stringify([input.messages, countedTools(input) ?? []]),
+  ).length >
     requestBytes - BATCH_CHANNEL.envelopeBytes;
 export const requiresLongInput = (input: Conversation) =>
   passes(
