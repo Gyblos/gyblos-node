@@ -1032,6 +1032,7 @@
   "tests/lab/cli-e2e-uncertain-channel-record.test.ts": 56000000000,
   "tests/lab/cli-e2e-two-answers-at-once.test.ts": 32000000000,
   "tests/lab/cli-e2e-wait-for-turn.test.ts": 126000000000,
+  "tests/lab/coding-agent-waits.test.ts": 1000000000,
   "tests/lab/concurrency-load-checks.test.ts": 1000000000,
   "tests/lab/concurrency-load-receipts.test.ts": 1000000000,
   "tests/lab/concurrency-load-rig.test.ts": 3000000000,
