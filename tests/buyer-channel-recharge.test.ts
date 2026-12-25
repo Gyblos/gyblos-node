@@ -101,6 +101,33 @@ void test('a wallet without enough balance signs no recharge', async (t) => {
   assert.equal((await f.stored())?.recharged, undefined);
 });
 
+void test('a payment in doubt stops a recharge that was not signed yet', async (t) => {
+  const reading = batchDeferred<void>();
+  const release = batchDeferred<void>();
+  let answers = 0;
+  const f = await rechargingPool(t, {
+    async generating() {
+      if (++answers > 1) f.wire.reset();
+    },
+  });
+  const read = f.rig.buyerOptions.chainDeposit;
+  assert.ok(read);
+  f.rig.buyerOptions.chainDeposit = async (...args) => {
+    reading.resolve();
+    await release.promise;
+    return read(...args);
+  };
+  await f.ask(1798, BIG);
+  await reading.promise;
+  await assert.rejects(f.ask(10));
+  assert.notEqual((await f.stored())?.snapshot.reservedAtomic, '0');
+  release.resolve();
+  const { FAILED } = BUYER_RECHARGE_DIAGNOSTICS.codes;
+  await f.until(() => f.events.some(({ code }) => code === FAILED));
+  assert.deepEqual(f.sent, []);
+  assert.equal((await f.stored())?.recharged, undefined);
+});
+
 void test('only automatic replacement recharges a channel', async (t) => {
   for (const policy of [
     { whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK },

@@ -227,17 +227,18 @@ void test('a charge on a recharged channel is reviewed only against its recorded
   const review = () =>
     finalizedRequestCharge(paths, 'http://127.0.0.1:9', reference, policy);
   assert.equal(await review(), undefined);
-  assert.equal(
-    await finalizedKeyCharge(
+  const { requestDigest } = (await journal(rig)).requests[reference.requestId];
+  const reviewKey = () =>
+    finalizedKeyCharge(
       paths,
-      { ...reference, maxAtomic: DEPOSIT },
+      { ...reference, maxAtomic: DEPOSIT, executionDigest: requestDigest },
       policy,
       terms.buyerNodeId,
       async () => assert.fail('a payout of a recharged channel was trusted'),
-    ),
-    undefined,
-  );
+    );
+  assert.equal(await reviewKey(), undefined);
   await rig.seller().close();
   await rig.buyer.reconcile(rig.observe);
   assert.equal((await review())?.chargeAtomic, CHARGED);
+  assert.equal(await reviewKey(), CHARGED);
 });

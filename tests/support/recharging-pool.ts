@@ -38,11 +38,13 @@ export async function rechargingPool(
     policy: patch,
     supported = true,
     wallet,
+    generating,
   }: {
     topUp?: (request: SessionTopUp, send: TopUp) => Promise<string>;
     policy?: Partial<Policy>;
     supported?: boolean;
     wallet?: () => Promise<string | null>;
+    generating?: () => Promise<void>;
   } = {},
 ) {
   const clock = { now: 1_800_000_000_000 };
@@ -140,18 +142,21 @@ export async function rechargingPool(
   let asked = 0;
   const ask = async (tokens: number, maxTokens = tokens) => {
     if (asked > 0) clock.now++;
-    offer.generate(async () => ({
-      text: 'x'.repeat(tokens),
-      finishReason: ENGINE_DONE_REASONS.STOP,
-      usage: {
-        inputTokens: INPUT_TOKENS,
-        outputTokens: tokens,
-        totalDurationNs: 0,
-        loadDurationNs: 0,
-        inputDurationNs: 0,
-        outputDurationNs: 0,
-      },
-    }));
+    offer.generate(async () => {
+      await generating?.();
+      return {
+        text: 'x'.repeat(tokens),
+        finishReason: ENGINE_DONE_REASONS.STOP,
+        usage: {
+          inputTokens: INPUT_TOKENS,
+          outputTokens: tokens,
+          totalDurationNs: 0,
+          loadDurationNs: 0,
+          inputDurationNs: 0,
+          outputDurationNs: 0,
+        },
+      };
+    });
     return host.execute(
       await offer.quote(++asked, {
         maxTokens,

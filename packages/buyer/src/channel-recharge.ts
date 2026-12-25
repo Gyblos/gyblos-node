@@ -104,7 +104,11 @@ async function send<Remote extends BatchDestination>(
   const fund = backend?.topUp;
   if (target < minimumAtomic || !fund) return;
   await withSeller(state, opened, signal, async (tell, checkDoubt) => {
-    const sign = await bounded(topUp.prepare(signal), signal);
+    const limit = AbortSignal.any([
+      signal,
+      AbortSignal.timeout(BATCH_SESSION_DEFAULTS.operationMs),
+    ]);
+    const sign = await bounded(topUp.prepare(limit), limit);
     const request = await fund(
       terms,
       {
@@ -116,7 +120,7 @@ async function send<Remote extends BatchDestination>(
         checkDoubt();
         return sign(amountAtomic);
       },
-      signal,
+      limit,
     );
     if (request) await tell(request);
   });
