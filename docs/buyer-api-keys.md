@@ -211,6 +211,7 @@ offers only; restart the buyer afterwards.
 | `BUYER_KEY_LIMIT_REACHED`     | 400                                                         | The key's remaining limit cannot cover this request; nothing was sent                                                                                                                                                                           |
 | `PAID_BUYER_BALANCE_FREEING`  | 429                                                         | An idle channel could not be checked or closed in time, so the request was not sent; the channel may still be closing. Send the request again later.                                                                                            |
 | `PAID_BUYER_SELLER_PAUSED`    | 429                                                         | The seller is not taking paid questions from this buyer right now; nothing was sent. It takes them again within an hour. Use another seller until then.                                                                                         |
+| `PAID_BUYER_SELLER_STOPPED`   | 503                                                         | This buyer paused the only seller that could answer, because its bills looked too high; nothing was sent or charged. The text gives the minutes left and `Retry-After` the seconds.                                                             |
 | `SELLER_RATE_LIMITED`         | 429                                                         | This buyer reached the seller's requests per minute, and no other seller could answer in the time of the request; nothing was sent. `Retry-After` says when to send it again.                                                                   |
 | `INSUFFICIENT_WALLET_BALANCE` | 402                                                         | The wallet cannot fund the channel deposit; nothing was sent or signed. The body carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (public address) and `gyblos_never_sent: true`, with `x-should-retry: false` |
 | `BUYER_KEY_REVOKED`           | 403                                                         | The key was revoked; nothing was charged                                                                                                                                                                                                        |
@@ -254,9 +255,10 @@ unsent request or `error.gyblos_code` after possible dispatch.
 A seller engine failure before any output does not put the key under review.
 When the seller confirms that its channel holds no reservation, the buyer
 releases the request and the key reservation and returns 503
-`PAID_EXECUTION_ENGINE_UNAVAILABLE`. When that confirmation is not possible, the
-buyer's bounded automatic check releases a request it never signed a voucher
-for. Nothing that could have been charged is released.
+`PAID_EXECUTION_ENGINE_UNAVAILABLE`, or `PAID_EXECUTION_UNSUPPORTED` when the
+seller stopped serving what the request asks for. When that confirmation is not
+possible, the buyer's bounded automatic check releases a request it never signed
+a voucher for. Nothing that could have been charged is released.
 
 Once streaming starts, the HTTP status stays 200. Chat Completions sends a final
 data event with `error.code`. Anthropic Messages sends an `error` event with

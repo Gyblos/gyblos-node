@@ -1783,9 +1783,10 @@ Buyer cancellation or a failed response write during generation leaves cached
 engine readiness intact. A seller that leaves discovery while it answers signs
 its catalog and publishes it again as soon as the answer ends, unless that would
 exceed the index quota or an earlier publication failed; then a later check
-publishes it. An engine failure or a seller deadline invalidates readiness. The
-seller rechecks as soon as the engine is idle, and quotes stay closed until a
-check succeeds.
+publishes it. An engine failure or a seller deadline invalidates readiness,
+except when the engine refuses a request that carried options. The seller
+rechecks as soon as the engine is idle, and quotes stay closed until a check
+succeeds.
 
 Free quotes keep the shared quote shape: `authorizer` and `feePayer` hold the
 owner's address as placeholders, and both prices and `maxAtomic` are zero. These

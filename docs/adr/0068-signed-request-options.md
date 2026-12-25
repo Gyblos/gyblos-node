@@ -47,6 +47,9 @@ cannot see which happened.
   its own is not JSON, the buyer delivers and pays it, and does not choose that
   seller for JSON for one hour.
 - **Same rules without money.** Free offers and signup credit follow them too.
+  Signup credit comes back in full. A free offer keeps counting the refused
+  request against its daily limits, as after any engine failure: that is what
+  bounds repeated refusals.
 
 ## Alternatives
 

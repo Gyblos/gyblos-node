@@ -292,7 +292,11 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `ENGINE_UNAVAILABLE` (no connection, a server error or any other refusal),
   `ENGINE_INTERRUPTED` (the stream broke after some text), `ENGINE_TIMEOUT` or
   `ENGINE_INVALID_RESPONSE` (the answer cannot be served, before or after text).
-  The provider's status, body and message are never recorded.
+  When the provider refuses a request that carried options (such as
+  `temperature`), the first record is a `warn` with
+  `PAID_EXECUTION_UNSUPPORTED`, which is what the buyer sees, and the added one
+  is `ENGINE_REQUEST_REJECTED`: check the offer's `options`. The provider's
+  status, body and message are never recorded.
 
   `SELLER_CHAIN_STALE` (`error`) marks a paid request refused when it is
   reserved (plain or block mode) because the seller has not seen the channel
@@ -310,11 +314,12 @@ unreadable file falls back to the defaults and never stops a withdraw.
   stop selling it at `off`.
 
   Refusals a buyer can cause (`PAYMENT_SESSION_INVALID`, `_BINDING`, `_BUSY`,
-  `_CLOSED`, `_LIMIT`, `_REQUEST_DECLINED`) are `warn`; the rest, with
-  `SELLER_CHAIN_STALE`, are `error`. The error text is never kept: it can hold
-  transactions, addresses or RPC URLs. A failed attempt does not establish the
-  outcome of earlier attempts. Check confirmed chain state and local recovery
-  status before considering a retry.
+  `_CLOSED`, `_LIMIT`, `_REQUEST_DECLINED`, `PAID_EXECUTION_BUDGET_EXHAUSTED`,
+  `PAID_EXECUTION_UNSUPPORTED`) are `warn`; the rest, with `SELLER_CHAIN_STALE`,
+  are `error`. The error text is never kept: it can hold transactions, addresses
+  or RPC URLs. A failed attempt does not establish the outcome of earlier
+  attempts. Check confirmed chain state and local recovery status before
+  considering a retry.
 
 - **Seller rent sweeps.** Component `seller-rent`, operation `reclaim`: one
   record per failed step of the sweep that returns the rent of finished channel

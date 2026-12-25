@@ -3,7 +3,10 @@ import { test } from 'node:test';
 
 import { DeclinedChannelRequest } from '@gyblos/node/batch-buyer';
 import { observeControlReadiness } from '@gyblos/node/control-readiness';
-import { BatchChannelError } from '@gyblos/protocol/batch-channel';
+import {
+  BATCH_METHODS,
+  BatchChannelError,
+} from '@gyblos/protocol/batch-channel';
 import {
   ENGINE_ERROR_CODES,
   FREE_EXECUTION_CODES,
@@ -98,6 +101,31 @@ void test('a paid offer that stopped serving an option refuses it before a depos
   assert.equal(f.f.buyer.snapshot().cumulativeAtomic, cumulativeAtomic);
 });
 
+void test('a paid question that the offer stopped serving is released, and the next one is answered', async (t) => {
+  const { f, ask } = await paidSeller(false);
+  t.after(f.close);
+  await ask(false);
+  const { cumulativeAtomic } = f.f.buyer.snapshot();
+  const served = f.offers.live.offer;
+  const { exchange } = f.service;
+  f.service.exchange = (request, ...rest) => {
+    if (request.method === BATCH_METHODS.EXECUTE)
+      f.offers.live.offer = { ...served, reasoning: [] };
+    return exchange(request, ...rest);
+  };
+  const failure = await failureOf(ask(false));
+  assert.ok(failure instanceof DeclinedChannelRequest);
+  assert.equal(failure.code, PAID_EXECUTION_CODES.UNSUPPORTED);
+  for (const side of [f.f.buyer, f.f.seller()]) {
+    assert.equal(side.snapshot().reservedAtomic, '0');
+    assert.equal(side.snapshot().cumulativeAtomic, cumulativeAtomic);
+  }
+  f.service.exchange = exchange;
+  f.offers.live.offer = served;
+  await ask(false);
+  assert.equal(f.offers.generations(), 2);
+});
+
 void test('a free offer answers the same way, and its engine receives the options', async () => {
   const fixture = await freeSellerFixture();
   const { params } = fixture.source.request;
@@ -125,6 +153,32 @@ void test('a free offer answers the same way, and its engine receives the option
   assert.equal(refusal.error?.code, FREE_EXECUTION_CODES.UNSUPPORTED);
   const plain = await ask(4, false);
   assert.equal(plain.error?.code, FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE);
+});
+
+void test('a refused option still counts against the free allowance, like any engine failure', async () => {
+  const fixture = await freeSellerFixture();
+  const { params } = fixture.source.request;
+  params.options = SEED;
+  fixture.source.context.models = fixture.source.context.models.map(
+    (model) => ({ ...model, options: SEED }),
+  );
+  fixture.options.offer.options = SEED;
+  fixture.setRun(refused);
+  const codes = [];
+  for (const sequence of [1, 2, 3, 4]) {
+    const request = await fixture.request(sequence);
+    const answer = await fixture.service.respond(
+      { ...request, input: { ...request.input, options } },
+      params.buyerNodeId,
+      freeSellerSignal(),
+    );
+    codes.push(answer.error?.code);
+  }
+  assert.deepEqual(codes, [
+    ...Array.from({ length: 3 }, () => FREE_EXECUTION_CODES.UNSUPPORTED),
+    FREE_EXECUTION_CODES.BUYER_CAP,
+  ]);
+  assert.equal(fixture.calls(), 3);
 });
 
 void test('signup credit pays nothing for a refused option, and its engine receives the options', async () => {
