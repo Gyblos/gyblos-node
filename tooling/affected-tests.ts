@@ -12,7 +12,7 @@ export type Selection = {
 type Manifest = { dir: string; exports: unknown };
 
 export const TEST_SHARD_COUNT = 3;
-export const LAB_SHARD_COUNT = 5;
+export const LAB_SHARD_COUNT = 8;
 const SHARD_SECONDS = 600;
 const NANOSECONDS = 1e9;
 const ROOT_MARK = '<root>';
