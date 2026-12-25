@@ -86,7 +86,11 @@ export function scheduledExecutors(
   sessionAccess?: BuyerSessionAccess,
 ) {
   let waits = 0;
-  const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
+  const dispatch: ChatRequestDispatch = {
+    paid: false,
+    dispatched: false,
+    askedAt: Date.now(),
+  };
   const enter = async <T>(
     signal: AbortSignal,
     run: () => Promise<T>,

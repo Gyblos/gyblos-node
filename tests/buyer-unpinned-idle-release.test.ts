@@ -108,7 +108,9 @@ void test('a request for a seller the user chose frees an idle deposit on the fi
 function stoppedHolder(...stopped: string[]) {
   const state: retiring.RetirementState = {};
   for (const nodeId of stopped)
-    retiring.overbilledPort(state).onOverbilled(nodeId, OVERBILLED_KINDS.INPUT);
+    retiring
+      .overbilledPort(state)
+      .onOverbilled(nodeId, OVERBILLED_KINDS.IMPOSSIBLE);
   return state;
 }
 

@@ -4,7 +4,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
+import {
+  InsufficientWalletBalanceError,
+  UnsentBalanceFreeingError,
+} from '@gyblos/node/buyer-paid-error';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { poolWalletFunding } from '@gyblos/node/buyer-wallet-check';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
@@ -196,6 +199,38 @@ for (const rival of ['question that may not free deposits', 'preparation'])
     assert.equal(await refused, true);
     assert.deepEqual([sent('deposit'), sent('refund')], [2, 1]);
   });
+
+void test('questions that were waiting when a close failed do not repeat it, and a later question does', async (t) => {
+  const { f, sent, idle, other, third, fourth, asking } = await market(t, 1);
+  let askedAt = Infinity;
+  const buyer = createBuyerSessionPool({
+    ...f.options,
+    askedAt: () => askedAt,
+  });
+  t.after(buyer.close);
+  const ask = asking(buyer);
+  await ask(idle, 1);
+  let closes = 0;
+  const close = t.mock.method(f.a.seller(), 'close', async () => {
+    closes++;
+    await delay(300);
+    throw new Error('Synthetic close without an answer');
+  });
+  const freeing = (error: unknown) =>
+    error instanceof UnsentBalanceFreeingError;
+  askedAt = f.options.now();
+  await Promise.all([
+    assert.rejects(ask(other, 10), freeing),
+    assert.rejects(ask(third, 20), freeing),
+  ]);
+  await assert.rejects(ask(fourth, 40), freeing);
+  assert.equal(closes, 1);
+  assert.deepEqual([sent('deposit'), sent('refund')], [1, 0]);
+  close.mock.restore();
+  askedAt = f.options.now() + 1;
+  assert.equal((await ask(fourth, 50)).value.text, 'ok!');
+  assert.deepEqual([sent('deposit'), sent('refund')], [2, 1]);
+});
 
 void test('a question that may free only the deposit of a stopped seller closes that channel and no other', async (t) => {
   const { f, idle, other, third, asking } = await market(t, SELLERS / 2);

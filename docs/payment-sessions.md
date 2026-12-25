@@ -510,8 +510,10 @@ quote lasts at most 30 seconds and can expire while the refund returns.
 Questions to other sellers do not wait for that refund. A second question that
 also needs an idle deposit releases another idle channel. If there is none, or
 if both choose the same one, it waits until the first release ends and then
-looks again. An unpinned request that may not free idle channels does not wait
-for that release, and neither does a channel opened ahead of a question.
+looks again. A question that was already waiting when a close failed does not
+repeat that close: if the channel is still open, it is refused with the same
+code. An unpinned request that may not free idle channels does not wait for that
+release, and neither does a channel opened ahead of a question.
 
 A question asks for a new quote whenever its quote ends before its channel is
 opened: a channel had to be closed, an idle deposit was freed, or the quote

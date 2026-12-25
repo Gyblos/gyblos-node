@@ -160,9 +160,16 @@ function releaser<Remote extends BatchDestination>(
         ),
       check: (plan) =>
         checkFreeingLimits(state.options.policy, pool, plan, sellerNodeId),
-      close: async (candidate) =>
-        (await closeSeller(ports, candidate.terms.sellerNodeId, signal))
-          .settlement,
+      close: async (candidate) => {
+        const id = candidate.terms.sellerNodeId;
+        const { releases } = state.admission;
+        const askedAt = state.options.askedAt?.(quote.offer.requestId);
+        if (askedAt !== undefined && releases.unsettledSince(id, askedAt))
+          return undefined;
+        const { settlement } = await closeSeller(ports, id, signal);
+        releases.closed(id, settlement !== undefined, state.options.now());
+        return settlement;
+      },
       report: (code) => reportIdle(state.options.diagnostics, code),
     });
     if (freed > available && freed >= target)

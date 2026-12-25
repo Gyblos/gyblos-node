@@ -3,6 +3,8 @@ import { test } from 'node:test';
 
 import { PAID_BUYER } from '@gyblos/buyer/constants';
 import { ROUTES } from '@gyblos/config';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 
 import answers from '../fixtures/dense-answers.json' with { type: 'json' };
 import { CHAT_ROOMY_CEILINGS } from '../support/cli-e2e-chat';
@@ -31,6 +33,7 @@ const MAX_TOKENS = 4096;
 const TO_STOP = 3;
 const OVERCOUNT = 3;
 const HONEST = 1;
+const AT_ONCE = 4;
 
 async function ask(buyer: Buyer, content: string) {
   const started = performance.now();
@@ -142,16 +145,26 @@ void test(
 );
 
 void test(
-  'a stopped seller that is gone keeps its deposit until the channel ends: the question says so and nothing is sent',
+  'a stopped seller that is gone keeps its deposit until the channel ends: four questions at once share one wait, say so and send nothing',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: 2 * CLI_E2E.caseMs },
   async (t) => {
     const { host, buyer, stopped, other } = await stoppedSeller();
     try {
       await stopped.current().stop('SIGKILL');
       const sent = host.chain.sent().length;
-      const reply = await ask(buyer, 'synthetic question for another seller');
-      t.diagnostic(JSON.stringify(reply));
-      assert.equal(reply.status, 429);
+      const replies = await Promise.all(
+        Array.from({ length: AT_ONCE }, (_, index) =>
+          ask(buyer, `synthetic question ${index} for another seller`),
+        ),
+      );
+      t.diagnostic(JSON.stringify(replies));
+      for (const { status, code, ms } of replies) {
+        assert.deepEqual(
+          [status, code],
+          [429, PAID_BUYER_CODES.BALANCE_FREEING],
+        );
+        assert.ok(ms < 2 * BATCH_SESSION_DEFAULTS.closeMs);
+      }
       assert.equal(other.generations(), 0);
       assert.equal(host.chain.sent().length, sent);
       const money = await cliE2eMoney(host, buyer);

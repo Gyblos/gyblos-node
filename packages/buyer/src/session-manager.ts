@@ -56,7 +56,7 @@ import {
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
 import { dispatchWrite } from './model-routes';
-import { selectionPorts, type TurnPorts } from './paid-stop';
+import { selectionPorts, waitingPorts, type TurnPorts } from './paid-stop';
 import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation, retiredConfirmation } from './pinned-selection';
 import { channelRefusal, requotedChannel } from './requoted-channel';
@@ -354,6 +354,7 @@ export function makeManager(
   const manager = withChannelUsage(
     createBuyerSessionPool({
       ...common,
+      ...waitingPorts(state),
       inspect: inspectPool,
       ...poolOpeningProbe(reconcile, credentialGateFor(state)),
       pool: () => checks.proving(chains.pool(role, poolDepositLimit(policy))),
