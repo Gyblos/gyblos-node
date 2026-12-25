@@ -280,7 +280,10 @@ function paidErrorView(
       detail:
         'This seller is not taking paid questions from this buyer right now. Nothing was sent or charged. It will take them again within an hour; until then, use another seller.',
     };
-  if (error instanceof UnsentLongRequestError)
+  if (
+    error instanceof UnsentLongRequestError &&
+    error.code !== PAID_EXECUTION_CODES.TIMEOUT
+  )
     return {
       ...unavailable(error.code, true),
       detail:

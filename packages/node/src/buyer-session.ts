@@ -95,6 +95,7 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   openingSupportsBlocks?: boolean;
   preparation?: PreparedChannel;
   recharger?: import('./session-backend').ChannelRecharger;
+  onWaited?(requestId: string): void;
   receipt?: BuyerBatchSessionOptions<Remote>['receipt'];
   policy: BuyerSessionPolicy;
   inspect(signal?: AbortSignal): Promise<BatchStoredSession | undefined>;

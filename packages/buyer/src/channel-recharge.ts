@@ -364,9 +364,9 @@ async function rechargeForQuestion<Remote extends BatchDestination>(
   ) => {
     waitUntil = running.waitUntil ??=
       waitUntil ?? now() + CHANNEL_RECHARGE.questionWaitMs;
-    return limited(work, signal, Math.max(0, waitUntil - now())).catch(() =>
-      signal.throwIfAborted(),
-    );
+    return limited(work, signal, Math.max(0, waitUntil - now()))
+      .catch(() => signal.throwIfAborted())
+      .finally(() => state.options.onWaited?.(offer.requestId));
   };
   if (!quiet(opened)) return;
   const before = state.recharge?.running;

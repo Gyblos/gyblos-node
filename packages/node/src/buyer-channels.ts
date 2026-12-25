@@ -3,7 +3,7 @@ import type { HomeEnvironment } from '@gyblos/config/home';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import {
   batchSessionSpent,
-  entryDeposit,
+  entryHeld,
   inspectBatchPool,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
@@ -115,7 +115,7 @@ function returns(entry: BatchPoolEntry, state: BuyerChannelState) {
     return entry.refundedAtomic;
   if (entry.stored?.settlementRefundAtomic !== undefined)
     return entry.stored.settlementRefundAtomic;
-  return String(BigInt(entryDeposit(entry)) - BigInt(used(entry)));
+  return String(BigInt(entryHeld(entry)) - BigInt(used(entry)));
 }
 
 export function buyerChannelRows(
@@ -132,7 +132,7 @@ export function buyerChannelRows(
         channelId: entry.stored?.snapshot.channelId ?? '',
         state,
         usedAtomic: used(entry),
-        depositAtomic: entryDeposit(entry),
+        depositAtomic: entryHeld(entry),
         depositPending: depositPending(entry),
         refundSettled: entry.stored?.settling === true,
         expiresAt: entry.terms.expiresAt,

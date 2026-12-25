@@ -234,7 +234,7 @@ async function topUpSeller(
 
 export async function stopTopUp(context: BatchSellerContext) {
   context.disposed = true;
-  if (context.topUp)
+  if (context.topUp && !context.store.read().settlement)
     await waitBatch(context.topUp, context.options.operationMs).catch(
       () => undefined,
     );

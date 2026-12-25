@@ -464,8 +464,10 @@ the open channel instead of closing it and opening another one
   `continue_budget_usdc` can lower it.
 - A question that does not fit waits up to 60 seconds for that recharge, or
   starts one of at least what it is missing. The wait does not start over when
-  the question needs a new quote. If it still does not fit, the channel is
-  replaced as described above. A question that fits never waits.
+  the question needs a new quote. When the wait ends, the time limit of the
+  question starts again, so there is time to close the channel and open another
+  one. If it still does not fit, the channel is replaced as described above. A
+  question that fits never waits.
 - A question that does not fit is refused before any recharge when a full
   replacement deposit would not fit in `continue_budget_usdc`, even if a smaller
   recharge would.
@@ -477,8 +479,10 @@ the open channel instead of closing it and opening another one
   spends only its earlier balance until the buyer's own finalized read of the
   public RPC shows the new total and the seller acknowledged it. Until then the
   pending amount counts as committed, and the buyer sends the same signed
-  recharge again, also after a restart. If the seller never acknowledges a
-  recharge that landed, the whole unspent amount returns when the channel
+  recharge again, also after a restart. Once the buyer's read shows the
+  recharge, the lists of channels, the money that returns and the money that
+  replaces the channel count it, although the seller has not acknowledged it. If
+  the seller never does, the whole unspent amount returns when the channel
   closes.
 - A recharge that expired without landing is dropped. After a failure the buyer
   waits 60 seconds before it tries again on that channel.

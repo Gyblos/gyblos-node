@@ -78,7 +78,7 @@ export type BuyerSession = BuyerSessionOptions<
   ReturnType<typeof sellerAddress>
 >;
 type Transport = NonNullable<BuyerSession['transport']>;
-type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
+export type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
   permission?: BuyerApiKeyOperation;
   replacementConfirmed?: boolean;
   progress?: () => void;

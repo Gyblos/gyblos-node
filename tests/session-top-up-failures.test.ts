@@ -274,3 +274,28 @@ void test('a refused copy with another signature keeps the transaction of the on
   );
   assert.deepEqual(await wires(), kept);
 });
+
+void test(
+  'a settled channel is released without waiting for its unfinished recharge',
+  { timeout: 60_000 },
+  async (t) => {
+    const { rig } = await chargedRig(t);
+    const simulating = batchDeferred<void>();
+    const simulated = batchDeferred<void>();
+    const held = t.mock.method(rig.vm.signer, 'simulateTransaction', () => {
+      simulating.resolve();
+      return simulated.promise;
+    });
+    await rig.restart();
+    const request = await topUpRequest(rig);
+    const recharge = send(rig, request).catch(() => undefined);
+    await simulating.promise;
+    held.mock.restore();
+    await rig.seller().close();
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    await rig.seller().dispose();
+    t.mock.timers.reset();
+    simulated.resolve();
+    await recharge;
+  },
+);
