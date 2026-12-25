@@ -72,9 +72,10 @@ for (const [ended, price, spend, waitMs] of [
         let spent = 0n;
         while (spent < spend) spent = await paid(key);
         const before = seller.generations();
+        const sent = host.chain.sent().length;
         await host.advance(waitMs);
         await cliE2eUntil(
-          async () => (host.chain.sent().length > 1 ? true : undefined),
+          async () => (host.chain.sent().length > sent ? true : undefined),
           () => buyer.current().stderr() || undefined,
           'the seller closes the channel',
         );
