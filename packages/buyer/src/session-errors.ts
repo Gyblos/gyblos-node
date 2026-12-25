@@ -9,7 +9,11 @@ import {
   UnsentOpeningError,
   UnsentSessionPreflightError,
 } from '@gyblos/node/batch-buyer';
-import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
+import {
+  channelBlockerMessage,
+  minutesUntil,
+  stoppedSellerMessage,
+} from '@gyblos/node/buyer-channel-message';
 import {
   InsufficientWalletBalanceError,
   PaidBuyerError,
@@ -53,6 +57,7 @@ import {
 import type { ChatErrorView } from './free-http';
 import { UnpricedSellerError } from './listing-record';
 import { provenRefusal, type ChatRequestDispatch } from './model-routes';
+import { StoppedSellerError } from './stopped-seller';
 import { FreeSellerAwayError } from './usable-channel-choice';
 
 const unavailable = (
@@ -243,6 +248,12 @@ function paidErrorView(
     };
   }
   if (error instanceof UnpricedSellerError) return unpricedView(error);
+  if (error instanceof StoppedSellerError)
+    return {
+      ...unavailable(PAID_BUYER_CODES.SELLER_STOPPED, true),
+      detail: stoppedSellerMessage(minutesUntil(error.until)),
+      cooldownUntil: error.until,
+    };
   if (error instanceof UnsentSellerChoiceError && isChannelBlocker(error.code))
     return {
       ...unavailable(error.code, true),

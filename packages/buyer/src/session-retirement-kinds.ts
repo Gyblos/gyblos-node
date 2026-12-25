@@ -50,6 +50,7 @@ export function stopGuard<T>(
   state: StopSets,
   select: BuyerRoutePorts<T>['select'],
   config: Parameters<typeof pinnedFallback>[0],
+  passedOver?: (nodeId: string) => void,
 ): BuyerRoutePorts<T>['select'] {
   const softPin = pinnedFallback(config);
   const routing = parseBuyerRoutingPolicy(config.routing);
@@ -72,6 +73,7 @@ export function stopGuard<T>(
       const overbilled =
         !isFree(winner) &&
         stoppedForOverbilling(state.overbilled, winner.nodeId);
+      if (overbilled && !undelivered) passedOver?.(winner.nodeId);
       const doubtful =
         !isFree(winner) &&
         !undelivered &&

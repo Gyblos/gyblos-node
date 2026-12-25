@@ -33,6 +33,7 @@ import {
 } from './overbilled-sellers';
 import { pinnedFallback } from './pinned-policy';
 import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
+import { stoppedSellerNotice } from './stopped-seller';
 import { busySellers } from './turn-waiting';
 import { FREE_ONLY, refusalOf, type BusyTurn } from './usable-channel-choice';
 
@@ -289,11 +290,12 @@ export function refusals(
 ) {
   const omitted = () => omittedSellers(state, excluded);
   const busy = busySellers(usable, config);
+  const stops = stoppedSellerNotice(state, usable, config.doubtful);
   return {
-    ...longRefusals(config.missedFree),
+    ...stops.telling(longRefusals(config.missedFree)),
     relisting: busy.relisting,
     route<T>(ports: BuyerRoutePorts<T>): BuyerRoutePorts<T> {
-      const pick = stopGuard(state, ports.select, config);
+      const pick = stopGuard(state, ports.select, config, stops.passedOver);
       const tried = new Set<string>();
       let next: Awaited<ReturnType<typeof ports.select>> | undefined;
       let policy: Parameters<typeof ports.select>[2] | undefined;

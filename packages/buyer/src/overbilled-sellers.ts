@@ -56,6 +56,14 @@ export const stoppedForOverbilling = (
     OVERBILLED_SELLER.stopMs,
   );
 
+export const overbilledUntil = (
+  sellers: OverbilledSellers | undefined,
+  nodeId: string,
+) =>
+  stoppedForOverbilling(sellers, nodeId)
+    ? sellers!.get(nodeId)!.stoppedAt + OVERBILLED_SELLER.stopMs
+    : undefined;
+
 export const overbilledStops = (sellers: OverbilledSellers | undefined) =>
   [...(sellers?.keys() ?? [])].filter((nodeId) =>
     stoppedForOverbilling(sellers, nodeId),
