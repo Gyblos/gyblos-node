@@ -47,13 +47,15 @@ export async function closedChannelRig(
     );
   for (let index = 1; index <= asked; index++) await ask(index);
   const row = async () => (await inspectBatchPool(f.paths))[0];
-  const eligible = async (
+  const environment = { GYBLOS_HOME: join(f.a.root, 'multi') };
+  const eligibility = (
     whenExhausted: (typeof CHANNEL_WHEN_EXHAUSTED)[keyof typeof CHANNEL_WHEN_EXHAUSTED],
     replacementAuthorized = false,
+    renewalBudgetAtomic = NO_SPENDING_CAP_ATOMIC,
   ) => {
     const { terms } = f.a;
-    const { blocker } = await paidChannelEligibility(
-      { GYBLOS_HOME: join(f.a.root, 'multi') },
+    return paidChannelEligibility(
+      environment,
       {
         payer: terms.buyer,
         network: terms.network,
@@ -66,7 +68,7 @@ export async function closedChannelRig(
           depositAtomic: terms.depositAtomic,
           whenExhausted,
           ...(whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE && {
-            renewalBudgetAtomic: NO_SPENDING_CAP_ATOMIC,
+            renewalBudgetAtomic,
           }),
         },
       },
@@ -74,7 +76,8 @@ export async function closedChannelRig(
       async () => SESSION_STATES.OPEN,
       t.signal,
     );
-    return blocker;
   };
-  return { f, buyer, ask, row, eligible };
+  const eligible = async (...args: Parameters<typeof eligibility>) =>
+    (await eligibility(...args)).blocker;
+  return { f, buyer, ask, row, environment, eligibility, eligible };
 }
