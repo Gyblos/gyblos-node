@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
+import { busyWait } from '@gyblos/buyer/busy-wait';
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { listingRenewal } from '@gyblos/buyer/listing-renewal';
 import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
@@ -124,6 +125,17 @@ void test('a resting seller that could not be reached in time keeps the time to 
   );
   assert.equal(seller.dials, 0);
   assert.equal(rig.stats().get(nodeId)?.cooldownUntil, cooldownUntil);
+});
+
+void test('a seller that could not be reached keeps the time to try again while the question may still wait', async (t) => {
+  const { rig, seller } = await buyerWithOneSeller(t);
+  seller.off = true;
+  const renewal = listingRenewal(
+    1,
+    busyWait(parseBuyerRoutingPolicy(undefined)),
+  );
+  await assert.rejects(rig.select(renewal), noSeller);
+  assert.equal(renewal.wait.open(), true);
 });
 
 void test('a seller that is still off is asked once by each question, and the question ends as before', async (t) => {
