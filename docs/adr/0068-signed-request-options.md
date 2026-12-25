@@ -48,7 +48,9 @@ cannot see which happened.
 - **An optional option does not lengthen the search.** The buyer asks the same
   few sellers for a price as without options. When none of them serves it, the
   question goes without it. The buyer remembers who does not serve it, so the
-  next question reaches other sellers.
+  next question reaches other sellers. The seller that served the conversation
+  before is always among them, and keeps it until another one serves the option:
+  a search never spreads a paid conversation over many channels.
 - **Without a seller that serves them.** Sampling, penalties and `seed` in Chat
   Completions and Messages are preferred: the buyer looks first for a seller
   that serves them, and otherwise sends the request without them, as before.

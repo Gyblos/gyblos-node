@@ -92,12 +92,14 @@ function buyer(
     ask: (
       wanted: readonly RequestOption[],
       required: readonly RequestOption[] = [],
+      previousSeller?: string,
     ) =>
       selectVerifiedBuyerQuote(
         {
           ...first.config,
           sellers: sellers.flatMap((item) => item.config.sellers),
           ...(pinnedNodeId && { pinnedNodeId }),
+          ...(previousSeller && { previousSeller }),
           request: {
             ...first.config.request,
             ...(wanted.length && { optionNeeds: { wanted, required } }),
@@ -254,6 +256,27 @@ void test('when the seller that applies an optional option is gone, another one 
     throw new Error('gone');
   };
   assert.equal(winnerOf(await ask([TEMPERATURE])), plain.nodeId);
+});
+
+void test('without a seller that applies an optional option the conversation stays with its seller', async (t) => {
+  const previous = await seller(t, undefined, { delayMs: 50 });
+  const others = await Promise.all(
+    Array.from({ length: 6 }, () => seller(t, undefined)),
+  );
+  const { ask } = buyer([previous, ...others]);
+  const winners: (string | undefined)[] = [];
+  for (let asked = 0; asked < 3; asked++)
+    winners.push(winnerOf(await ask([TEMPERATURE], [], previous.nodeId)));
+  assert.deepEqual(winners, Array(3).fill(previous.nodeId));
+});
+
+void test('a conversation moves once to the seller that applies its optional option', async (t) => {
+  const previous = await seller(t, undefined);
+  const able = await seller(t, [TEMPERATURE], { delayMs: 50 });
+  const { ask } = buyer([previous, able]);
+  const first = winnerOf(await ask([TEMPERATURE], [], previous.nodeId));
+  assert.equal(first, able.nodeId);
+  assert.equal(winnerOf(await ask([TEMPERATURE], [], first)), able.nodeId);
 });
 
 void test('a question without options asks for none', async (t) => {
