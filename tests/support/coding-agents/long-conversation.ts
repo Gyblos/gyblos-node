@@ -17,7 +17,10 @@ export const conversationFull = ({ status, failure = '' }: GatewayRequest) =>
   failure.includes('"gyblos_never_sent":true');
 
 export function longConversationScenario(agent: CodingAgent) {
-  assert.ok(STEPS * STEP_BYTES > FREE_EXECUTION.inputBytes);
+  assert.ok(
+    STEPS * STEP_BYTES > FREE_EXECUTION.inputBytes,
+    'The steps no longer fill a conversation',
+  );
   codingAgentScenario(
     {
       name: 'a conversation longer than one question can hold is compacted and the task ends',
@@ -56,9 +59,10 @@ export function longConversationScenario(agent: CodingAgent) {
         for (const [index, call] of engine.calls.entries()) {
           const next = engine.calls[index + 1];
           if (!call.compaction || next?.compaction) continue;
-          const before = steps.findLast(
-            (other) => engine.calls.indexOf(other) < index,
-          );
+          const before = engine.calls
+            .slice(0, index)
+            .filter((other) => !other.compaction)
+            .at(-1);
           assert.ok(next && before, 'A compaction ends the task');
           assert.ok(next.input < before.input, 'The compaction freed no room');
         }
