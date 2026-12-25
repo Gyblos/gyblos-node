@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { cliE2eApiKey } from './cli-e2e-ask';
+import { cliE2eApiKey, cliE2eQuestions } from './cli-e2e-ask';
 import { cliE2eSendGate } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
 import { cliE2eMoney } from './cli-e2e-money';
@@ -14,6 +14,7 @@ import { NATIVE_CAPABILITY } from './native-runtime';
 const REQUESTS = 3;
 const AT_ONCE = 4;
 const SELLER_CLOSES_FIRST_MS = CLI_E2E.pollMs;
+const CHANNEL_CHANGE_MS = 120_000;
 const { charge, deposit } = CLI_E2E_SLOW;
 
 export const CHANNEL_REQUESTS_OPTIONS = {
@@ -23,7 +24,11 @@ export const CHANNEL_REQUESTS_OPTIONS = {
 
 export async function answersPastTheRequestLimit(
   caller: 'the buyer' | 'an API key',
-  { sellerCloses = false, buyerCountsMore = false } = {},
+  {
+    sellerCloses = false,
+    buyerCountsMore = false,
+    finalMs = Number(CLI_E2E_SLOW.finalMs),
+  } = {},
 ) {
   const slow = await cliE2eSlowHost(1, undefined, {
     [CLI_E2E_ENV.channelRequests]: String(REQUESTS),
@@ -32,11 +37,13 @@ export async function answersPastTheRequestLimit(
     }),
   });
   const { host, buyer, paid, funded, deposits } = slow;
+  host.chain.finalAfter(finalMs);
   if (buyerCountsMore) delete buyer.env[CLI_E2E_ENV.channelRequests];
   try {
     await buyer.start();
-    const key = await cliE2eApiKey(buyer, String(deposit));
-    const from = caller === 'the buyer' ? buyer : key;
+    const key = await cliE2eApiKey(buyer, String(deposit), CHANNEL_CHANGE_MS);
+    const from =
+      caller === 'the buyer' ? cliE2eQuestions(buyer, CHANNEL_CHANGE_MS) : key;
     const ask = async (index: number) => {
       const reply = await from.ask(`synthetic question ${index}`);
       assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
@@ -76,7 +83,7 @@ export async function answersAfterAStopWhileClosing(
   const seller = paid[0]!;
   try {
     await buyer.start();
-    const key = await cliE2eApiKey(buyer, String(deposit));
+    const key = await cliE2eApiKey(buyer, String(deposit), CHANNEL_CHANGE_MS);
     const ask = async (index: number) => {
       const reply = await key.ask(`synthetic question ${index}`);
       assert.equal(reply.execution, 'paid', paidReply(buyer, reply));

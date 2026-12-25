@@ -1051,5 +1051,6 @@
   "tests/lab/cli-e2e-slow-chain-channel-requests-cut.test.ts": 180000000000,
   "tests/lab/cli-e2e-slow-chain-key-after-close.test.ts": 240000000000,
   "tests/lab/cli-e2e-slow-chain-channel-requests-key.test.ts": 86000000000,
-  "tests/lab/cli-e2e-slow-chain-channel-requests-fewer.test.ts": 77000000000
+  "tests/lab/cli-e2e-slow-chain-channel-requests-fewer.test.ts": 77000000000,
+  "tests/lab/cli-e2e-slow-chain-channel-requests-late.test.ts": 96000000000
 }
