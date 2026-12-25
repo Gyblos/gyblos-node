@@ -9,7 +9,6 @@ import {
   type TransportLimits,
 } from '@gyblos/config';
 import { ControlAdmission } from '@gyblos/core/control-admission';
-import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import {
   CONTROL_ALPN,
   FREE_EXECUTION,
@@ -19,11 +18,13 @@ import {
 } from '@gyblos/protocol/constants';
 import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 import { SESSION_STOP } from '@gyblos/protocol/session-stop';
+import { SESSION_TOP_UP } from '@gyblos/protocol/session-top-up';
 
 import {
   connectionFamily,
   connectionSource,
   createConnectionAdmission,
+  isPaidAlpn,
 } from './admission';
 import { admitBatchQuery } from './batch-admission';
 import {
@@ -31,6 +32,7 @@ import {
   type BatchChannelService,
 } from './batch-server';
 import { handleStopConnection } from './batch-stop-server';
+import { handleTopUpConnection } from './batch-top-up-server';
 import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
 import { refusalClose } from './control-refusal';
 import { handleControlConnection, type ControlService } from './control-server';
@@ -43,7 +45,7 @@ import { handleIrohConnection } from './iroh-connection';
 import { createPeerLimiter } from './limiter';
 import { loopbackRequest } from './loopback';
 import { relayOnlyAllows } from './paths';
-import { createPeerConnections } from './peer-connections';
+import { createPeerConnections, slotOf } from './peer-connections';
 import { createReceiptServer } from './receipt-server';
 import type { ReceiptService } from './receipt-service';
 import { decodeRequest, encodeResponse } from './wire';
@@ -51,16 +53,6 @@ import { decodeRequest, encodeResponse } from './wire';
 const { streamCloseCode } = HTTP_OVER_IROH;
 const { connectMs, requestMs } = TRANSPORT_TIMEOUTS;
 const REQUEST_BYTES = HTTP_OVER_IROH.bodyBytes + HTTP_OVER_IROH.headerBytes;
-
-function isPaidAlpn(alpn: string) {
-  return (
-    alpn === BATCH_CHANNEL.alpn ||
-    alpn === SESSION_BLOCKS.alpn ||
-    alpn === SESSION_STOP.alpn
-  );
-}
-const slotOf = (peer: string, alpn: string) =>
-  `${connectionFamily(alpn)}:${peer}`;
 
 export function serveIroh(
   endpoint: Endpoint,
@@ -219,24 +211,29 @@ export function serveIroh(
     );
   }
 
-  async function stopConnection(
+  async function servePaid(
+    alpn: string,
     connection: Connection,
     service: BatchChannelService,
-    signal: AbortSignal,
+    { signal }: AbortController,
+    mine: ReturnType<typeof held.hold>,
   ) {
-    await handleStopConnection(
-      connection,
-      {
-        stop(target, peer) {
-          const running = service.stop?.(target, peer) ?? false;
-          if (running) held.stopped(slotOf(peer, BATCH_CHANNEL.alpn), target);
-          return running;
-        },
-      },
-      signal,
-      () => closed,
-      () => routeAllowed(connection),
-    );
+    const peer = connection.remoteId().toString();
+    const isClosed = () => closed;
+    const allowed = () => routeAllowed(connection);
+    if (alpn === SESSION_TOP_UP.alpn)
+      return handleTopUpConnection(
+        connection,
+        service,
+        signal,
+        (querySignal) => admitBatchQuery(sessionQueries, peer, querySignal),
+        isClosed,
+        allowed,
+      );
+    if (alpn !== SESSION_STOP.alpn)
+      return batchConnection(connection, signal, peer, mine);
+    const stops = held.stopping(service);
+    return handleStopConnection(connection, stops, signal, isClosed, allowed);
   }
 
   function leasesFor(peer: string, alpn: string, paid: boolean) {
@@ -307,10 +304,12 @@ export function serveIroh(
       }
       if (paid) {
         const mine = held.hold(slotOf(peer, alpn), connection, leases);
-        await (
-          alpn === SESSION_STOP.alpn
-            ? stopConnection(connection, batchSessions, controller.signal)
-            : batchConnection(connection, controller.signal, peer, mine)
+        await servePaid(
+          alpn,
+          connection,
+          batchSessions,
+          controller,
+          mine,
         ).finally(mine.end);
         return;
       }

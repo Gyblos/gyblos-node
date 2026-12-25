@@ -22,6 +22,7 @@ export const IROH_DEADLINES = {
   engineProgressMs: 10_000,
   ingressMs: 5_000,
   egressMs: 5_000,
+  topUpMs: 100_000,
   connectionIdleMs: 30_000,
   connectionLifetimeMs: 15 * 60_000,
   routePollMs: 100,
@@ -45,6 +46,7 @@ export const CONNECTION_FAMILIES = {
   DATA: 'data',
   RECEIPT: 'receipt',
   STOP: 'stop',
+  TOP_UP: 'top-up',
 } as const;
 export type ConnectionFamily =
   (typeof CONNECTION_FAMILIES)[keyof typeof CONNECTION_FAMILIES];

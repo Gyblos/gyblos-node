@@ -31,6 +31,7 @@ import {
 
 import { parseBlocks } from './batch-block-state';
 import { coherentRecord } from './batch-session-consistency';
+import { depositedField, depositedKey } from './batch-session-deposit';
 import { parseBatchHistory } from './batch-session-history';
 import { strictBatchOpening } from './batch-session-opening';
 import {
@@ -227,7 +228,7 @@ function recordFields(value: unknown) {
       ? ['blocks']
       : []),
     ...(renewalVersion ? ['history'] : []),
-    ...releasedKey(value).concat(requestsKey(value)),
+    ...releasedKey(value).concat(requestsKey(value), depositedKey(value)),
   ]);
   return { row, blockVersion, renewalVersion };
 }
@@ -253,8 +254,6 @@ export function parseRecord(
   if (typeof row.channelId !== 'string') sessionFail();
   const channelId = row.channelId === '' ? '' : controlAddress(row.channelId);
   const cumulativeAtomic = atomic(row.cumulativeAtomic);
-  if (BigInt(String(row.cumulativeAtomic)) > BigInt(terms.depositAtomic))
-    sessionFail();
   const lastActivity = controlInteger(row.lastActivity, 0);
   const opening = row.opening === null ? null : openingFor(row.opening, terms);
   const voucher = row.voucher === null ? null : voucherFor(row.voucher);
@@ -305,6 +304,7 @@ export function parseRecord(
       : {}),
     ...requestsField(row, parsed),
     ...releasedField(row),
+    ...depositedField(row, terms, cumulativeAtomic),
   };
   coherentRecord(record);
   if (record.released && !emptyPreparation(record)) sessionFail();

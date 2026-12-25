@@ -110,6 +110,7 @@ interface BatchFinancialRecord {
     SessionRequest & { bill: SessionBill | null; accepted: boolean }
   >;
   releasedRequests?: Record<string, string>;
+  depositedAtomic?: string;
   lastActivity: number;
   closing: BatchFacilitatorPayload | null;
   settlement: SessionSettlement | null;
@@ -148,6 +149,7 @@ export interface BatchFacilitator {
     payload: PaymentPayload,
     requirements: PaymentRequirements,
   ): Promise<SettleResponse>;
+  topUp?: BatchFacilitator['settle'];
 }
 export interface BatchSellerOptions extends BatchCommonOptions {
   authorizer: MessagePartialSigner;
@@ -172,6 +174,7 @@ export interface BatchSellerOptions extends BatchCommonOptions {
   chainStatus: (
     channelId: string,
   ) => Promise<{ status: number; slot: bigint } | undefined>;
+  chainDeposit?: (channelId: string) => Promise<string | undefined>;
   // Created for an opening: a released session takes its slot back now, before the opening is stored.
   reclaimReleasedSlot?: boolean;
   verifiedOpening?: BatchDepositPayload;
@@ -193,5 +196,7 @@ export interface BatchSellerContext {
   facilitator: BatchFacilitator;
   chainReadAt: number;
   chainSlot?: bigint;
+  topUp?: Promise<unknown>;
+  disposed?: boolean;
   verifiedOpening?: BatchDepositPayload;
 }

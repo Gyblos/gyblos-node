@@ -56,6 +56,7 @@ export const BATCH_SESSION_DEFAULTS = {
   minDepositAtomic: '10000',
   minDepositUsdc: '0.01',
   maxDepositAtomic: '1000000',
+  maxChannelDepositAtomic: '5000000',
   minLifetimeMs: 5 * 60 * 1000,
   maxLifetimeMs: 24 * 60 * 60 * 1000,
   maxWithdrawDelaySeconds: 3600,

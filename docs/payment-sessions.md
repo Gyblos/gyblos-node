@@ -1337,7 +1337,7 @@ fee payer pays for it. The reasons are in
 | Terms expire                                                   | The online seller worker finalizes the latest accepted total. If both parties are offline, nothing is submitted until one returns.                                              |
 | A running buyer finds a channel expired                        | It checks for a seller close and credits a verified refund. After ten minutes past expiry, if still open, the buyer starts withdrawal and pays the fees.                        |
 | A question to a seller whose channel expired or is closing     | The buyer reads the settlement or asks the seller to close, waits until it is final, and answers the question on a new channel.                                                 |
-| Deposit is fully approved                                      | The seller worker finalizes; the refund is zero. There is no automatic top-up.                                                                                                  |
+| Deposit is fully approved                                      | The seller worker finalizes; the refund is zero, unless a top-up is in progress.                                                                                                |
 | One hour idle with no request ever reserved                    | The seller closes the unused channel and verifies the full refund.                                                                                                              |
 | Ten minutes idle after every request was released              | The seller closes the channel and verifies the full refund.                                                                                                                     |
 | Ten minutes idle with at least 10,000 atomic units accrued     | The seller worker finalizes. The threshold is a soft default, not an extra charge.                                                                                              |
@@ -1515,13 +1515,17 @@ downgrade.
   request's identifier and digest in `releasedRequests`, so the identifier stays
   single-use. Binaries without that field refuse the journal: don't downgrade
   after such a release.
+- A seller journal of a topped-up channel keeps the confirmed total in
+  `depositedAtomic`. Binaries without that field refuse the journal: don't
+  downgrade a seller after it accepted a top-up.
 
 ## Wire and code
 
 - Wire: the session channel is ALPN `gyblos/session/4`, and block checkpoints
   use `gyblos/session/6`. One bidirectional stream carries one request and
   reply; the operations are `prepare`, `open`, `execute`, `approve`, `snapshot`
-  and `close`. The stop notice uses `gyblos/session-stop/1`. The
+  and `close`. The stop notice uses `gyblos/session-stop/1` and a deposit top-up
+  `gyblos/session-top-up/1`, each on its own connection. The
   [wire specification](../packages/protocol/SPEC.md) owns the formats.
 - Admission: endpoint connection and rate limits and request quotas apply before
   the session's own one-call budget. A new paid connection replaces the same
@@ -1539,9 +1543,9 @@ downgrade.
   [Reusable payment session composition](architecture.md#reusable-payment-session-composition)
   lists the owning modules.
 
-Not provided: concurrent requests inside one channel, automatic rotation or
-top-up, rollback defense for a restored journal, and validation on a live
-network or the deployed program.
+Not provided: concurrent requests inside one channel, automatic rotation, a
+buyer that sends top-ups, rollback defense for a restored journal, and
+validation on a live network or the deployed program.
 
 ## Related
 

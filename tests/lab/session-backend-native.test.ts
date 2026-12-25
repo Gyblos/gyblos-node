@@ -131,7 +131,8 @@ void test(
       local.calls.length = 0;
     }
     const seen = await observer.chainStatus(opened.channelId);
-    assert.deepEqual(seen, { status: CHANNEL_OPEN, slot: vm.slot() });
+    const deposit = BigInt(terms.depositAtomic);
+    assert.deepEqual(seen, { status: CHANNEL_OPEN, deposit, slot: vm.slot() });
     local.incomplete(true);
     await assert.rejects(observer.chainStatus(opened.channelId), {
       code: SESSION_CODES.UNVERIFIED,
