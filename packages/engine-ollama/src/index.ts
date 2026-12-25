@@ -1,6 +1,3 @@
-// Ollama HTTP client restricted to a literal loopback origin: checks the pinned model is present and runs
-// bounded raw generations. Failures follow the Engine port contract in @gyblos/protocol/engine.
-// It must not know wallets or payments.
 import {
   generationDeadlineMs,
   IPV6_LOOPBACK,
