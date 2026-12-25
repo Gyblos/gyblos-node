@@ -3,7 +3,10 @@ import {
   SELLER_SELECTION_CODES,
   type SellerSelectionCode,
 } from '@gyblos/core/constants';
-import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
+import {
+  channelBlockerMessage,
+  minutesUntil,
+} from '@gyblos/node/buyer-channel-message';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 // Static desktop explanations for validated buyer failures; remote text is never displayed.
 // Presentation does not change retry decisions, budget reservations or payment uncertainty.
@@ -24,10 +27,12 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { CHAT_FAILURE } from './constants';
 import {
+  isNeverSentReason,
   NEVER_SENT_REASON,
   neverSentText,
   NOT_SENT_TEXT,
   provenReasonOf,
+  stoppedSellerReason,
   type NeverSentReason,
 } from './never-sent';
 
@@ -180,6 +185,27 @@ function walletFailure(row: Record<string, unknown>) {
     );
   return undefined;
 }
+function stoppedFailure({
+  code,
+  cooldownUntil,
+  ...row
+}: Record<string, unknown>) {
+  if (
+    row[BUYER_API.NEVER_SENT_FIELD] !== true ||
+    code !== PAID_BUYER_CODES.SELLER_STOPPED ||
+    typeof cooldownUntil !== 'number'
+  )
+    return undefined;
+  const reason = stoppedSellerReason(minutesUntil(cooldownUntil));
+  return isNeverSentReason(reason)
+    ? new DesktopBuyerFailure(
+        CHAT_FAILURE.NOT_SENT,
+        neverSentText(reason),
+        true,
+        reason,
+      )
+    : undefined;
+}
 export function desktopBuyerFailure(
   value: unknown,
   policy: BuyerApiPolicy,
@@ -218,8 +244,8 @@ export function desktopBuyerFailure(
       'The app could not download or verify the files it needs to count tokens. Check your internet connection and try again. No payment was made.',
       true,
     );
-  const wallet = walletFailure(row);
-  if (wallet) return wallet;
+  const known = walletFailure(row) ?? stoppedFailure(row);
+  if (known) return known;
   if (uncharged && row[BUYER_API.NEVER_SENT_FIELD] === false)
     return new DesktopBuyerFailure(
       SESSION_CODES.REQUEST_DECLINED,
