@@ -24,7 +24,6 @@ import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import {
   SESSION_CODES,
   SESSION_STATES,
-  type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
 import {
@@ -155,7 +154,7 @@ function selectedChannel(
   stored: BatchStoredSession,
   selection: Selection,
 ): PaidChannelEligibility {
-  const { terms, snapshot } = stored;
+  const { snapshot } = stored;
   const result = remainingChannel(stored, selection.maxAtomic);
   if (
     retiredSeller(stored, selection.nodeId) &&

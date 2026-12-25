@@ -87,15 +87,15 @@ lifetime_ms = 85800000
 withdraw_delay_seconds = 900
 ```
 
-| Key                      | Meaning                                                                                         | Allowed values                                                                                                                                                                       |
-| ------------------------ | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `deposit_usdc`           | Deposit for each seller channel, as a decimal USDC string                                       | New channels: `"0.01"` to `"1"` (0.01 to 1 USDC)                                                                                                                                     |
-| `lifetime_ms`            | How long the seller serves the session                                                          | 5 minutes to 24 hours                                                                                                                                                                |
-| `max_channels`           | Most seller channels open at once                                                               | 1 to 16; 5 when omitted                                                                                                                                                              |
-| `withdraw_delay_seconds` | Grace for the seller to claim after a buyer-forced close                                        | 900 to 3600; 900 when omitted                                                                                                                                                        |
-| `automatic`              | Open (or replace) a channel automatically for a chosen paid seller                              | `true` when omitted; `false` requires the explicit consent path                                                                                                                      |
-| `when_exhausted`         | What happens when the open channel can't cover the next request                                 | Omitted means `"continue"` with no continue limit (your wallet balance is the limit); explicit values are `"continue"` with `continue_budget_usdc`, `"ask"` alone, or `"stop"` alone |
-| `continue_budget_usdc`   | Optional limit on the live amount: every live channel's full deposit plus the next full deposit | Only with `"continue"`; when set, a positive decimal USDC string of at least `deposit_usdc`                                                                                          |
+| Key                      | Meaning                                                                                                 | Allowed values                                                                                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `deposit_usdc`           | Deposit for each seller channel, as a decimal USDC string                                               | New channels: `"0.01"` to `"1"` (0.01 to 1 USDC)                                                                                                                                     |
+| `lifetime_ms`            | How long the seller serves the session                                                                  | 5 minutes to 24 hours                                                                                                                                                                |
+| `max_channels`           | Most seller channels open at once                                                                       | 1 to 16; 5 when omitted                                                                                                                                                              |
+| `withdraw_delay_seconds` | Grace for the seller to claim after a buyer-forced close                                                | 900 to 3600; 900 when omitted                                                                                                                                                        |
+| `automatic`              | Open (or replace) a channel automatically for a chosen paid seller                                      | `true` when omitted; `false` requires the explicit consent path                                                                                                                      |
+| `when_exhausted`         | What happens when the open channel can't cover the next request                                         | Omitted means `"continue"` with no continue limit (your wallet balance is the limit); explicit values are `"continue"` with `continue_budget_usdc`, `"ask"` alone, or `"stop"` alone |
+| `continue_budget_usdc`   | Optional limit on the live amount: the [committed amount](#multiple-sellers) plus the next full deposit | Only with `"continue"`; when set, a positive decimal USDC string of at least `deposit_usdc`                                                                                          |
 
 Before any deposit, the buyer compares the wallet's token balance with the
 deposit about to be made. When the wallet is still short after any idle channels
@@ -459,7 +459,15 @@ the open channel instead of closing it and opening another one
   closes.
 - A recharge that expired without landing is dropped. After a failure the buyer
   waits 60 seconds before it tries again on that channel.
-- Closing or replacing the channel stops a recharge that was not signed yet.
+- A recharge that is ready while another question runs waits until that question
+  ends, and is signed only if its payment is settled.
+- Closing or replacing the channel stops a recharge that was not signed yet. A
+  channel that the buyer asked to close is not recharged again, even if the
+  close got no answer, until the buyer restarts; if it is still open then, it
+  counts as an open channel like any other.
+- If a channel is retired while a recharge is still unconfirmed, that amount
+  stays out of the available wallet balance until the channel's settlement is
+  recorded, even when the recharge never landed.
 
 ### A seller that settles a channel early
 
@@ -479,8 +487,8 @@ continues without an error, a review or another approval.
   the request then fails with `BUYER_ROUTING_BUSY` and is never sent. Choose
   another seller, or wait until the seller closes the old channel.
 - **Other sellers:** the retired channel blocks no other seller. It keeps its
-  full deposit committed until a verified refund, and its seller can't be used
-  again by this buyer.
+  [committed amount](#multiple-sellers) until a verified refund, and its seller
+  can't be used again by this buyer.
 - **A second early settlement:** a seller gets at most one replacement channel.
   If that channel is also settled early, this buyer no longer uses the seller,
   also after a restart. Auto selection skips it, and with no other seller the
@@ -498,11 +506,12 @@ at the moment it is detected: one of them can fail unsent with
 The unspent part of the deposit returns to the wallet when the seller closes the
 channel or when buyer withdrawal force-closes the retired generation after the
 withdrawal grace. Until its final settlement is independently verified and
-recorded, the retired channel's full deposit counts against the continue limit;
-afterwards it stops counting. Its signed usage stays recorded as evidence. An
-uncertain payment on that channel still blocks requests to its seller until it
-is reconciled; it is never retired. A seller with a retired channel keeps its
-catalog row, so the row is never freed for another seller.
+recorded, the retired channel's [committed amount](#multiple-sellers) counts
+against the continue limit; afterwards it stops counting. Its signed usage stays
+recorded as evidence. An uncertain payment on that channel still blocks requests
+to its seller until it is reconciled; it is never retired. A seller with a
+retired channel keeps its catalog row, so the row is never freed for another
+seller.
 
 ### Multiple sellers
 

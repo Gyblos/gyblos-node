@@ -9,7 +9,6 @@ import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
-  SESSION_STATES,
   sessionFail,
   type PaymentSessionTerms,
   type SessionBuyer,

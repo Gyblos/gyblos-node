@@ -18,6 +18,7 @@ import {
 } from '@gyblos/node/session-policy';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import {
+  PaymentSessionError,
   SESSION_CODES,
   SESSION_STATES,
   SESSION_TOP_UP_STATUS,
@@ -46,6 +47,7 @@ function live<Remote extends BatchDestination>(
   return (
     state === SESSION_STATES.OPEN &&
     !!channelId &&
+    financial.topUp?.halted() !== true &&
     options.retired?.(channelId) !== true
   );
 }
@@ -72,36 +74,44 @@ function limited<T>(work: Promise<T>, signal: AbortSignal, timeoutMs: number) {
   );
 }
 
+function quiet<Remote extends BatchDestination>({
+  financial,
+}: Current<Remote>) {
+  return (
+    !financial.topUp?.doubtful() && financial.snapshot().reservedAtomic === '0'
+  );
+}
+
+async function untilQuiet<Remote extends BatchDestination>(
+  state: State<Remote>,
+  opened: Current<Remote>,
+  signal: AbortSignal,
+) {
+  while (!quiet(opened)) {
+    if (!state.active) return sessionFail(SESSION_CODES.UNVERIFIED);
+    await sleep(CHANNEL_RECHARGE.quietPollMs, undefined, { signal });
+  }
+}
+
 async function withSeller<Remote extends BatchDestination, T>(
   state: State<Remote>,
-  { financial, terms }: Current<Remote>,
+  opened: Current<Remote>,
   signal: AbortSignal,
-  run: (
-    tell: (request: SessionTopUp) => Promise<string>,
-    checkDoubt: () => void,
-  ) => Promise<T>,
+  run: (tell: (request: SessionTopUp) => Promise<string>) => Promise<T>,
 ) {
   const { endpoint, destination, transport } = state.options;
+  const { terms } = opened;
+  await untilQuiet(state, opened, signal);
   const client = createSessionTopUpClient(
     endpoint,
     destination(terms),
     terms.sellerNodeId,
     transport,
   );
-  const checkDoubt = () => {
-    if (
-      financial.topUp?.doubtful() ||
-      (!state.active && financial.snapshot().reservedAtomic !== '0')
-    )
-      sessionFail(SESSION_CODES.UNVERIFIED);
-  };
   try {
-    checkDoubt();
     await limited(client.connect(), signal, BATCH_SESSION_DEFAULTS.operationMs);
-    return await run(
-      (request) =>
-        limited(client.topUp(request), signal, BATCH_SESSION_DEFAULTS.topUpMs),
-      checkDoubt,
+    return await run((request) =>
+      limited(client.topUp(request), signal, BATCH_SESSION_DEFAULTS.topUpMs),
     );
   } finally {
     client.close();
@@ -113,25 +123,26 @@ function acknowledges(reply: string, request: SessionTopUp) {
   return reply === String(total) || sessionFail(SESSION_CODES.UNVERIFIED);
 }
 
-async function send<Remote extends BatchDestination>(
+async function signed<Remote extends BatchDestination>(
   state: State<Remote>,
   opened: Current<Remote>,
   topUp: SessionBuyerTopUp,
   minimumAtomic: bigint,
   signal: AbortSignal,
-) {
+): Promise<SessionTopUp | undefined> {
   const { financial, terms } = opened;
+  const fund = (await state.backend)?.topUp;
+  await untilQuiet(state, opened, signal);
   const target = BigInt(state.options.policy.depositAtomic) - unspent(opened);
-  const backend = await state.backend;
-  const fund = backend?.topUp;
-  if (target < minimumAtomic || !fund) return false;
-  return withSeller(state, opened, signal, async (tell, checkDoubt) => {
-    const limit = AbortSignal.any([
-      signal,
-      AbortSignal.timeout(BATCH_SESSION_DEFAULTS.operationMs),
-    ]);
+  if (target < minimumAtomic || !fund || !rechargeable(state, opened))
+    return undefined;
+  const limit = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(BATCH_SESSION_DEFAULTS.operationMs),
+  ]);
+  try {
     const sign = await bounded(topUp.prepare(limit), limit);
-    const request = await fund(
+    return await fund(
       terms,
       {
         channelId: financial.snapshot().channelId,
@@ -139,11 +150,28 @@ async function send<Remote extends BatchDestination>(
         minimumAtomic,
       },
       async (amountAtomic) => {
-        checkDoubt();
+        if (!quiet(opened)) return sessionFail(SESSION_CODES.BUSY);
         return sign(amountAtomic);
       },
       limit,
     );
+  } catch (error) {
+    const interrupted =
+      error instanceof PaymentSessionError && error.code === SESSION_CODES.BUSY;
+    if (topUp.pending() || (!interrupted && quiet(opened))) throw error;
+  }
+  return signed(state, opened, topUp, minimumAtomic, signal);
+}
+
+async function send<Remote extends BatchDestination>(
+  state: State<Remote>,
+  opened: Current<Remote>,
+  topUp: SessionBuyerTopUp,
+  minimumAtomic: bigint,
+  signal: AbortSignal,
+) {
+  return withSeller(state, opened, signal, async (tell) => {
+    const request = await signed(state, opened, topUp, minimumAtomic, signal);
     return !!request && acknowledges(await tell(request), request);
   });
 }
@@ -193,10 +221,11 @@ function mayRecharge<Remote extends BatchDestination>(
   );
 }
 
-async function pause<Remote extends BatchDestination>(state: State<Remote>) {
-  const opened = await state.current?.catch(() => undefined);
-  if (!opened) return;
-  const { channelId } = opened.financial.snapshot();
+function pause<Remote extends BatchDestination>(
+  state: State<Remote>,
+  { financial }: Current<Remote>,
+) {
+  const { channelId } = financial.snapshot();
   const until = state.options.now() + CHANNEL_RECHARGE.pauseMs;
   state.recharge = { ...state.recharge, paused: { channelId, until } };
 }
@@ -243,8 +272,8 @@ async function runRecharge<Remote extends BatchDestination>(
   refused: () => void,
 ) {
   const attempt = (work: Promise<boolean>) =>
-    work.catch(async () => {
-      await pause(state);
+    work.catch(() => {
+      pause(state, opened);
       if (!signal.aborted) report(state, 'SEND', 'FAILED');
       return undefined;
     });
@@ -338,6 +367,7 @@ async function rechargeForQuestion<Remote extends BatchDestination>(
       signal.throwIfAborted(),
     );
   };
+  if (!quiet(opened)) return;
   const before = state.recharge?.running;
   if (missing() > 0n && before?.telling) await settled(before, before.telling);
   for (let attempt = 0; attempt < CHANNEL_RECHARGE.attempts; attempt++) {
@@ -356,7 +386,6 @@ async function stopRecharge<Remote extends BatchDestination>(
   state: State<Remote>,
 ) {
   const running = state.recharge?.running;
-  await pause(state);
   running?.stop();
   await running?.ended;
 }

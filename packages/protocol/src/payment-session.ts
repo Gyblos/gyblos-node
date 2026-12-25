@@ -124,6 +124,8 @@ export interface SessionBuyerTopUp {
   pending(): import('./session-top-up').SessionTopUp | undefined;
   landed(): boolean;
   doubtful(): boolean;
+  halted(): boolean;
+  halt(): Promise<void>;
   prepare(
     signal: AbortSignal,
   ): Promise<

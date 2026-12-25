@@ -343,6 +343,16 @@ export async function openBatchBuyerPool(
     budget: () =>
       exclusive(async () => budget(store.read().entries, total, context.live)),
     ...balanceReaders(options, context, exclusive),
+    topUp: (terms, request, sign, signal) =>
+      topUpPoolEntry(
+        context,
+        exclusive,
+        terms.sellerNodeId,
+        request,
+        (unconfirmed) =>
+          poolAvailableBalance(options, terms, signal, unconfirmed),
+        sign,
+      ),
     dispose: () => exclusive(store.dispose),
   };
 }
@@ -365,26 +375,16 @@ function balanceReaders(
   options: BatchPoolOptions,
   context: PoolContext,
   exclusive: ReturnType<typeof serial>,
-): Pick<BatchBuyerPool, 'availableBalance' | 'spendableBalance' | 'topUp'> {
-  const spendable = (terms: PaymentSessionTerms, signal: AbortSignal) =>
-    spendableAtomic(context, terms.sellerNodeId, (unconfirmed) =>
-      poolAvailableBalance(options, terms, signal, unconfirmed),
-    );
+): Pick<BatchBuyerPool, 'availableBalance' | 'spendableBalance'> {
   return {
-    topUp: (terms, request, sign, signal) =>
-      topUpPoolEntry(
-        context,
-        exclusive,
-        terms.sellerNodeId,
-        request,
-        (unconfirmed) =>
-          poolAvailableBalance(options, terms, signal, unconfirmed),
-        sign,
-      ),
     availableBalance: (terms, signal) =>
       exclusive(() => poolAvailableBalance(options, terms, signal)),
     spendableBalance: (terms, signal) =>
-      exclusive(() => spendable(terms, signal)),
+      exclusive(() =>
+        spendableAtomic(context, terms.sellerNodeId, (unconfirmed) =>
+          poolAvailableBalance(options, terms, signal, unconfirmed),
+        ),
+      ),
   };
 }
 async function poolAvailableBalance(

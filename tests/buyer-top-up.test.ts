@@ -134,6 +134,11 @@ void test('a deposit that is neither total stops further recharges', async (t) =
     return found && { open, depositAtomic, blockHeight };
   };
   await rig.restartBuyer();
+  depositAtomic = '40000';
+  await assert.rejects(port(rig).prepare(signal()), {
+    code: SESSION_CODES.UNVERIFIED,
+  });
+  depositAtomic = DEPOSIT;
   await sign(rig);
   blockHeight = BigInt(rig.vm.hints().lastValidBlockHeight) + 1n;
   depositAtomic = '40000';
@@ -279,7 +284,7 @@ void test('no recharge is signed while a signed approval has no acknowledgement'
   const voucher = await rig.buyer.approve(bill, '5000');
   assert.equal(rig.buyer.snapshot().reservedAtomic, '0');
   assert.equal(port(rig).doubtful(), true);
-  const refused = { code: SESSION_CODES.UNVERIFIED };
+  const refused = { code: SESSION_CODES.BUSY };
   await assert.rejects(signRecharge(AMOUNT), refused);
   await assert.rejects(port(rig).prepare(signal()), refused);
   assert.equal((await journal(rig)).topUps, undefined);

@@ -19,6 +19,7 @@ import {
   renewBatchSession,
 } from '@gyblos/payments-upto/batch-session';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import type { EngineInput } from '@gyblos/protocol/engine';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
@@ -42,13 +43,15 @@ export async function rechargingPool(
     supported = true,
     wallet,
     generating,
+    retired,
     blocks = false,
   }: {
     topUp?: (request: SessionTopUp, send: TopUp) => Promise<string>;
     policy?: Partial<Policy>;
     supported?: boolean;
     wallet?: () => Promise<string | null>;
-    generating?: () => Promise<void>;
+    generating?: (input: EngineInput) => Promise<void>;
+    retired?: () => boolean;
     blocks?: boolean;
   } = {},
 ) {
@@ -115,6 +118,7 @@ export async function rechargingPool(
     createBuyerSessionPool({
       policy,
       recharger: channelRecharger,
+      retired,
       diagnostics: (event) => void events.push(event),
       inspect: () => inspectBatchPool(paths),
       pool: () =>
@@ -159,7 +163,7 @@ export async function rechargingPool(
   ) => {
     if (asked > 0) clock.now++;
     offer.generate(async (input) => {
-      await generating?.();
+      await generating?.(input);
       const text = 'x '.repeat(tokens / 2);
       if (blocks) await input.onText?.(text);
       return {
@@ -201,6 +205,7 @@ export async function rechargingPool(
   return {
     rig,
     clock,
+    paths,
     sent,
     events,
     ask,

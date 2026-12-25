@@ -52,7 +52,7 @@ function requireRechargeable(record: BatchRecord, now: number) {
     )
   )
     return sessionFail(SESSION_CODES.CLOSED);
-  if (signedInDoubt(record)) return sessionFail(SESSION_CODES.UNVERIFIED);
+  if (signedInDoubt(record)) return sessionFail(SESSION_CODES.BUSY);
   const { sent, inFlight } = topUpsOf(record);
   if (inFlight) return sessionFail(SESSION_CODES.BUSY);
   if (
@@ -198,7 +198,13 @@ export function buyerTopUp(
 ): SessionBuyerTopUp | undefined {
   const read = options.chainDeposit;
   if (!read) return undefined;
+  let halted = false;
   return {
+    halted: () => halted,
+    halt: () =>
+      exclusive(async () => {
+        halted = true;
+      }),
     pending: () => pendingTopUp(store.read()),
     landed: () => topUpsOf(store.read()).inFlight?.landed === true,
     doubtful: () => signedInDoubt(store.read()),
@@ -218,6 +224,7 @@ export function buyerTopUp(
       return (amountAtomic) =>
         exclusive(async () => {
           signal.throwIfAborted();
+          if (halted) return sessionFail(SESSION_CODES.CLOSED);
           return recordTopUp(options, store, hints, amountAtomic);
         });
     },

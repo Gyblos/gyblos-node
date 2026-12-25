@@ -71,6 +71,7 @@ export const BATCH_SESSION_DEFAULTS = {
 export const CHANNEL_RECHARGE = {
   minimumShare: 4n,
   pauseMs: 60 * 1000,
+  quietPollMs: 200,
   questionWaitMs: 60 * 1000,
   settleMs: 3 * 60 * 1000,
   attempts: 2,

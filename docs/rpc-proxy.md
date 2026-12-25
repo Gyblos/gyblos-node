@@ -155,9 +155,9 @@ that test:
   question that follows a paid request still unresolved first looks for that
   channel's settlement.
 - **While a channel is recharged:** the buyer reads the channel once before it
-  signs and then every few seconds until the recharge lands or expires. This
-  runs in the background; only a question that does not fit in the channel
-  waits.
+  signs and then every few seconds until the recharge lands or expires, for up
+  to 3 minutes. This runs in the background; only a question that does not fit
+  in the channel waits.
 - **Outside any question:** withdrawal, recovery, expired channels and API key
   charge reviews.
 
