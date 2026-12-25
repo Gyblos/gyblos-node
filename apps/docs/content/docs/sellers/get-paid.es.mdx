@@ -25,10 +25,12 @@ Los canales reutilizables admiten conversaciones con herramientas.
   conversación y las herramientas más 64 tokens por mensaje, y la salida es como mucho los bytes UTF-8 de la
   respuesta más 64 tokens por respuesta y por llamada a herramienta, y también como mucho el máximo de la
   solicitud. El código del vendedor de Gyblos mantiene sus conteos dentro de esos límites, así que un conteo mayor
-  de tu proveedor se cobra en el límite. Un comprador compara tu conteo de salida
-  declarado con el máximo de tokens que cabe en tu respuesta, contado por tipo de texto, así que las respuestas
-  honestas con números, código o base64 quedan dentro. Si ve un conteo mayor, lo paga y prefiere a otros vendedores.
-  Tras tres en 24 horas, deja de enviarte solicitudes de pago durante una hora. Tus ofertas gratis siguen
+  de tu proveedor se cobra en el límite. El comprador compara la entrada que
+  declaras con el texto que envió, y la salida que declaras con el texto que entregaste. Las dos se cuentan por tipo
+  de texto, así que los conteos honestos con números, código o base64 quedan dentro. La entrada también deja espacio
+  para la plantilla de chat de tu modelo, y el código del vendedor de Gyblos nunca cobra más entrada que esa. Si ve un
+  conteo mayor, lo paga y prefiere a otros vendedores.
+  Un exceso pequeño en la entrada no pasa de ahí. Tras tres más grandes en 24 horas, deja de enviarte solicitudes de pago durante una hora. Tus ofertas gratis siguen
   disponibles.
 - Las llaves de pago del vendedor, que crea el instalador: el **dueño** (`owner`) recibe tus USDC y el
   **pagador de comisiones** (`fee payer`) paga los costes de las transacciones. Qué hace cada llave y cómo
