@@ -423,11 +423,11 @@ requests use `redirect: "error"` to prevent redirect-based attacks.
 
 `gyblos buyer quickstart` shows the wallet address, its Solana network, the
 wallet's USDC balance and the USDC held in payment channels in any state that
-still holds money (opening, in use, open, expiring, returning; an amount in
-doubt shows as `unknown`). With no USDC anywhere it prints funding instructions
-and names missing setup (`gyblos buyer max`, `gyblos buyer auto`). It always
-lists the steps that sign in, start the buyer, create a key, save it and connect
-a tool, and exits 0 — free answers need no money. In `--json` a channel amount
-that is not known is `null`, not `"0"`. `gyblos buyer wallet address` prints the
-wallet's public address and Solana network after verifying it matches the buyer
-role.
+still holds money (opening, in use, open, recharging, expiring, returning; an
+amount in doubt shows as `unknown`). With no USDC anywhere it prints funding
+instructions and names missing setup (`gyblos buyer max`, `gyblos buyer auto`).
+It always lists the steps that sign in, start the buyer, create a key, save it
+and connect a tool, and exits 0 — free answers need no money. In `--json` a
+channel amount that is not known is `null`, not `"0"`.
+`gyblos buyer wallet address` prints the wallet's public address and Solana
+network after verifying it matches the buyer role.

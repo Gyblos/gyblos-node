@@ -1507,10 +1507,12 @@ the buyer running or stopped. The state is derived, never stored: an uncertain
 row is `uncertain` with an unknown return; a closing channel, or an open one
 more than `expiredWithdrawAfterMs` past its expiry, is `returning`; an open one
 past expiry is `expired`; one within `BUYER_CHANNEL_LISTING.expiringMs` (10
-minutes) of expiry is `expiring`. Rows that never funded a channel (proved not
-created, released or empty) are left out unless uncertain. `refundSettled` is
-true while a channel is closing and the seller already settled it, so its refund
-is in the wallet but not final yet; the desktop does not count it as held.
+minutes) of expiry is `expiring`; an open one whose recharge was sent and is not
+seen final yet is `recharging`, until that recharge's transaction can no longer
+land. Rows that never funded a channel (proved not created, released or empty)
+are left out unless uncertain. `refundSettled` is true while a channel is
+closing and the seller already settled it, so its refund is in the wallet but
+not final yet; the desktop does not count it as held.
 
 `gyblos buyer channels close <seller id prefix> [--yes] [--json]` ends one
 channel on purpose
