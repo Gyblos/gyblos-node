@@ -1350,10 +1350,11 @@ details matter when you change or debug the endpoint:
   (`AGENT_SETUP.codexCompactTokens`), or to what the model's context leaves for
   input if that is less.
 - **Request fields.** `REQUEST_FIELDS` in `packages/buyer/src/chat-fields.ts` is
-  the one list of fields for the three formats. Each is honored, has no effect,
-  is accepted without being applied, or is refused with a 400; a field that is
-  not listed is refused. The error names the field only when the name, or each
-  part of a nested name, is 1 to 64 ASCII letters, digits or underscores.
+  the one list of fields for the three formats. Each is honored, is sent to a
+  seller whose offer lists it (preferred or required), has no effect, is
+  accepted without being applied, or is refused with a 400; a field that is not
+  listed is refused. The error names the field only when the name, or each part
+  of a nested name, is 1 to 64 ASCII letters, digits or underscores.
   `tests/docs-request-fields.test.ts` compares the table on the site with it.
   One tool call at a time travels in the signed request as
   `options.parallel_tool_calls: false`, from `parallel_tool_calls: false` or
@@ -1374,8 +1375,8 @@ details matter when you change or debug the endpoint:
   tools, and audio or file parts are refused with a 400 that names them. For
   Codex sessions, the `web_search` tool, `namespace` tool groups, `reasoning`
   and `web_search_call` records from another provider are left out, and images
-  become a short `[image omitted ...]` text. Non-default sampling settings are
-  refused, because the signed protocol cannot express them. A failure after the
+  become a short `[image omitted ...]` text. A `temperature` or `top_p` other
+  than 1 needs a seller whose offer lists it. A failure after the
   stream starts is `response.failed` with code `invalid_prompt` and the Gyblos
   code in `gyblos_code`. A conversation larger than the network carries, or one
   a seller refuses as too long, gets `context_length_exceeded`. Codex then drops

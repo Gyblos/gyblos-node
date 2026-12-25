@@ -250,8 +250,7 @@ By default, a seller serves each buyer up to **30 answers per minute**, or **120
 for them. An answer is at most **4096 tokens**. A free offer may allow up to 32,768, and so does a payment
 channel answer. A longer answer stops at the limit with finish reason `length`.
 
-The Responses API refuses non-default sampling before it contacts a seller, because the signed request
-can't carry those constraints. In every client, turn off HTTP and stream retries.
+In every client, turn off HTTP and stream retries.
 
 ## Reasoning [#reasoning]
 
