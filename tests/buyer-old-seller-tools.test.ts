@@ -46,6 +46,7 @@ for (const tools of [true, false])
       failures[0]?.code,
       tools ? CONTROL_CODES.TOOLS : CONTROL_CODES.INVALID,
     );
+    assert.equal(failures[0]?.reasoning, run.config.request.reasoning);
     assert.equal(
       stats.get(nodeId)?.cooldownUntil == null,
       tools,

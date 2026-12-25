@@ -7,7 +7,10 @@ import test from 'node:test';
 
 import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
 import { FreeBuyerError } from '@gyblos/buyer/free-chat';
-import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  REASONING_LEVELS,
+} from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 
 import {
@@ -311,5 +314,39 @@ void test('options, items and tools this endpoint cannot serve are refused by na
     assert.equal(seen.length, 0);
   } finally {
     await server.close();
+  }
+});
+
+void test('Responses reports zero reasoning at off and omits a count the seller did not give at another level', async (t) => {
+  for (const [reasoningLevel, reasoningTokens, shown] of [
+    [undefined, undefined, 0],
+    [REASONING_LEVELS.OFF, undefined, 0],
+    [REASONING_LEVELS.HIGH, undefined, undefined],
+    [REASONING_LEVELS.HIGH, 0, 0],
+    [REASONING_LEVELS.HIGH, 2, 2],
+  ] as const) {
+    const server = await host(
+      {
+        ...CALLS,
+        usage: { ...CALLS.usage, reasoningTokens },
+        reasoningLevel,
+      },
+      [],
+    );
+    t.after(server.close);
+    for (const stream of [false, true]) {
+      const response = await post(server.url, {
+        ...CODEX,
+        input: 'hello',
+        stream,
+        reasoning: { effort: 'high' },
+      });
+      assert.equal(response.status, 200);
+      const body = stream
+        ? events(await response.text()).at(-1).response
+        : await response.json();
+      assert.equal(body.usage.output_tokens_details?.reasoning_tokens, shown);
+      assert.equal(body.output[0].type, 'function_call');
+    }
   }
 });

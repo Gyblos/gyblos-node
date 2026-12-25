@@ -7,7 +7,7 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { executeApiKeySession, recordApiKeyPayment } from './api-key-execution';
 import { recheckListing, type ListingGuard } from './confirmed-listing';
-import type { ChatResult } from './free-sse';
+import type { ChatDelta, ChatResult } from './free-sse';
 import {
   attemptRouteStarted,
   questionSent,
@@ -28,7 +28,7 @@ export async function executePaidSession(
   winner: Parameters<BuyerRoutePorts<ChatResult>['paid']>[0],
   input: FreeExecutionBuildInput,
   current: AbortSignal,
-  onDelta?: (text: string, requestDigest?: string) => Promise<void>,
+  onDelta?: ChatDelta,
   sending?: () => void,
   permission?: BuyerApiKeyOperation,
   openingIntent?: string,
@@ -82,7 +82,8 @@ export async function executePaidSession(
           input,
           turn.work,
           onDelta
-            ? (text) => onDelta(text, winner.quote.offer.requestDigest)
+            ? (text, reasoning) =>
+                onDelta(text, winner.quote.offer.requestDigest, reasoning)
             : undefined,
         ),
       ),
@@ -94,5 +95,5 @@ export async function executePaidSession(
   }
   const payment = approvedPayment(quote.offer.maxAtomic, result.approval);
   await recordApiKeyPayment(permission, payment);
-  return { ...result.value, payment };
+  return { ...result.value, payment, reasoningLevel: quote.offer.reasoning };
 }

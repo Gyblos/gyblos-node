@@ -3,6 +3,7 @@
 // The caller contract (verification, badge, offer race) is documented above `selectSellers`.
 import {
   CONTROL_LIMITS,
+  REASONING_LEVELS,
   type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 import type {
@@ -11,6 +12,7 @@ import type {
   PublicModelV2,
   TokenPricesV2,
 } from '@gyblos/protocol/control-types';
+import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 
 import {
   PINNED_REJECTIONS,
@@ -48,6 +50,7 @@ import {
   type Eligible,
 } from './seller-selection-weight';
 
+export { levelRank } from './seller-selection-input';
 export type { SellerCandidate } from './seller-selection-sample';
 export type {
   KnownSeller,
@@ -196,6 +199,18 @@ function acceptableLevels(request: SellerRequest) {
   return LEVEL_ORDER.slice(bottom, top + 1).reverse();
 }
 
+export function acceptsLevel(request: SellerRequest, level: ReasoningLevel) {
+  return acceptableLevels(request).includes(level);
+}
+
+function supportsLevel(listing: PublicModelV2, level: ReasoningLevel) {
+  return (
+    listing.reasoning.includes(level) &&
+    (level === REASONING_LEVELS.OFF ||
+      (!isFree(listing) && !usesPinnedTokenizer(listing.modelId)))
+  );
+}
+
 function selectPinned(
   input: SellerSelectionInput,
   pinnedNodeId: string,
@@ -211,7 +226,7 @@ function selectPinned(
   const entry = seller && eligible(input, seller, false);
   if (!entry) return rejected;
   const levels = acceptableLevels(input.request);
-  const level = levels.find((item) => entry.listing.reasoning.includes(item));
+  const level = levels.find((item) => supportsLevel(entry.listing, item));
   if (level === undefined) return rejected;
   const cooldownUntil = entry.stats?.cooldownUntil;
   if (cooldownUntil != null && isCooling(entry.stats, input.now))
@@ -242,7 +257,7 @@ function selectAutomatic(
   for (const [rank, level] of acceptableLevels(input.request).entries()) {
     if (candidates.length >= count) break;
     const tier = pool.filter(
-      (entry) => !used.has(entry) && entry.listing.reasoning.includes(level),
+      (entry) => !used.has(entry) && supportsLevel(entry.listing, level),
     );
     for (const entry of tier) used.add(entry);
     const weighted = onePerOwner(weigh(tier, level, rank > 0, policy), owners);
@@ -264,11 +279,10 @@ function selectAutomatic(
     return { ok: false, code: SELLER_SELECTION_CODES.LEVEL_UNSUPPORTED };
   // Only a listing at an acceptable reasoning level counts, so raising the budget would admit it.
   const levels = acceptableLevels(input.request);
-  const priced = input.sellers.some((seller) =>
-    offersModel(input, seller)?.listing.reasoning.some((level) =>
-      levels.includes(level),
-    ),
-  );
+  const priced = input.sellers.some((seller) => {
+    const listing = offersModel(input, seller)?.listing;
+    return listing && levels.some((level) => supportsLevel(listing, level));
+  });
   return {
     ok: false,
     code: priced
@@ -316,8 +330,7 @@ function servingListing(
 ) {
   const entry = eligible({ request, stats: new Map(), now }, seller, false);
   const levels = acceptableLevels(request);
-  return entry &&
-    levels.some((level) => entry.listing.reasoning.includes(level))
+  return entry && levels.some((level) => supportsLevel(entry.listing, level))
     ? entry.listing
     : undefined;
 }

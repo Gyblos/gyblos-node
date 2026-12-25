@@ -343,5 +343,5 @@ void test('a non-off level reaches the server as the offer thinking switch, with
     reasoning: REASONING_LEVELS.HIGH,
   });
   assert.equal(bodies[0]!.enable_thinking, true);
-  assert.equal(bodies[0]!.thinking_budget, 3072);
+  assert.equal(bodies[0]!.thinking_budget, 6);
 });

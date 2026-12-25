@@ -5,10 +5,13 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { ERROR_DIAGNOSTICS } from '@gyblos/buyer/constants';
+import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
 import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
 
 import { selectionFixture } from './support/buyer-selection';
+import { listing, renewalRig } from './support/renewal-rig';
 
 async function isolatedHome(context: test.TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'buyer-retiring-'));
@@ -57,6 +60,11 @@ async function retiringSeller(context: test.TestContext, closingMs: number) {
         { ...run.config, pinnedNodeId: nodeId },
         dependencies,
       ),
+    awaited: () =>
+      selectVerifiedBuyerQuote(
+        { ...run.config, awaitClosed: true },
+        dependencies,
+      ),
   };
 }
 
@@ -82,4 +90,41 @@ void test('a pinned seller waits for a second close that starts while it waits f
   const seller = await retiringSeller(context, 50);
   setTimeout(() => seller.closeAgain(150), 20);
   assert.equal((await seller.pinned()).ok, true);
+});
+
+void test('a free seller asked in place of a refused one is selected once its earlier connection closes', async (context) => {
+  const seller = await retiringSeller(context, 50);
+  assert.equal((await seller.unpinned()).ok, false);
+  assert.equal((await seller.awaited()).ok, true);
+});
+
+void test('a free seller whose earlier connection outlasts the deadline is reported, without a cooldown', async (context) => {
+  const seller = await retiringSeller(context, 600);
+  assert.equal((await seller.awaited()).ok, false);
+  assert.partialDeepStrictEqual(seller.failures, [
+    { code: ERROR_DIAGNOSTICS.TIMEOUT },
+  ]);
+  await seller.closing;
+  assert.equal((await seller.unpinned()).ok, true);
+});
+
+void test('the route of a question reaches the seller choice that waits for a closing connection', async (context) => {
+  const rig = await renewalRig(
+    context,
+    (run) => [listing(run)],
+    undefined,
+    true,
+  );
+  const { nodeId } = rig.run.catalog;
+  const snapshots = createSnapshotCache();
+  assert.equal((await rig.select(undefined, { snapshots })).nodeId, nodeId);
+  snapshots.retire(nodeId, delay(50));
+  await assert.rejects(
+    rig.select(undefined, { snapshots }),
+    FreeSelectionFailure,
+  );
+  snapshots.retire(nodeId, delay(50));
+  const route = { awaitClosed: true } as const;
+  const found = await rig.select(undefined, { snapshots, route });
+  assert.equal(found.nodeId, nodeId);
 });
