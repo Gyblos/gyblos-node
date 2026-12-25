@@ -143,16 +143,17 @@ export function findQuestion(
   for (const record of generations) {
     const found = recordedQuestion(record, requestId);
     if (found) return found;
-    if (
-      record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] === requestId ||
-      Object.hasOwn(record.releasedRequests ?? {}, requestId)
-    )
-      return { kind: QUESTION.NONE };
   }
+  const refused = generations.some(
+    (record) =>
+      record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] === requestId ||
+      Object.hasOwn(record.releasedRequests ?? {}, requestId),
+  );
   const forgotten =
-    root.archive?.unsure ||
-    (baseAtomic !== undefined &&
-      generations.some((record) => forgottenAt(record, baseAtomic)));
+    !refused &&
+    (root.archive?.unsure ||
+      (baseAtomic !== undefined &&
+        generations.some((record) => forgottenAt(record, baseAtomic))));
   return { kind: forgotten ? QUESTION.UNKNOWN : QUESTION.NONE };
 }
 
