@@ -24,7 +24,7 @@ import {
 } from './batch-session-archive';
 import { parseRecord, termsFor } from './batch-session-checks';
 import { reserved } from './batch-session-common';
-import { committedDeposit, confirmedDeposit } from './batch-session-deposit';
+import { rechargedAmounts } from './batch-session-deposit';
 import { retiredBatchGeneration } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
@@ -69,6 +69,7 @@ export interface BatchStoredSession {
     depositAtomic: string;
     committedAtomic: string;
     pendingAtomic?: string;
+    landedAtomic?: string;
   };
 }
 export function projectRecord(raw: unknown): BatchRecord {
@@ -194,30 +195,18 @@ function settledAmounts({ state, settlement }: BatchRecord) {
   );
 }
 
-function rechargedAmounts(record: BatchRecord) {
-  if (!record.topUps) return undefined;
-  const { settlement, topUps } = record;
-  const pendingAtomic = settlement ? undefined : topUps.inFlight?.amountAtomic;
-  return {
-    recharged: {
-      depositAtomic: settlement
-        ? String(
-            BigInt(settlement.chargedAtomic) +
-              BigInt(settlement.refundedAtomic),
-          )
-        : confirmedDeposit(record),
-      committedAtomic: String(committedDeposit(record)),
-      ...(pendingAtomic && { pendingAtomic }),
-    },
-  };
-}
-
 interface FundedEntry {
   terms: Pick<PaymentSessionTerms, 'depositAtomic'>;
   stored?: Pick<BatchStoredSession, 'recharged'>;
 }
 export const entryDeposit = ({ terms, stored }: FundedEntry) =>
   stored?.recharged?.depositAtomic ?? terms.depositAtomic;
+
+export const entryHeld = (entry: FundedEntry) =>
+  String(
+    BigInt(entryDeposit(entry)) +
+      BigInt(entry.stored?.recharged?.landedAtomic ?? '0'),
+  );
 
 export const entryCommitted = ({ terms, stored }: FundedEntry) =>
   stored?.recharged?.committedAtomic ?? terms.depositAtomic;

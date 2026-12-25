@@ -4,6 +4,7 @@ import {
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
 import {
+  CutQuestionError,
   DeclinedEndedChannel,
   DeclinedExpiredQuote,
   ExpiredFundedQuoteError,
@@ -89,14 +90,15 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
   const renewed = async (unopened: number): Promise<T> =>
     attempt(await requote(winner).catch(fundedRequoteFailure), unopened, true);
   const reopened = async (
-    refusal: DeclinedEndedChannel,
+    refusal: DeclinedEndedChannel | CutQuestionError,
     unopened: number,
+    requoted = false,
   ): Promise<T> => {
     try {
-      return await attempt(await requote(winner), unopened, false);
+      return await attempt(await requote(winner), unopened, requoted);
     } catch (failure) {
       if (waitableBusy(failure) && (await waitsTurn?.(failure)))
-        return reopened(refusal, unopened);
+        return reopened(refusal, unopened, requoted);
       throw receivedBefore(refusal, failure);
     }
   };
@@ -108,6 +110,10 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
     try {
       return await run(current, requoted);
     } catch (error) {
+      if (error instanceof CutQuestionError) {
+        if (unopened === UNOPENED_QUOTE_RETRIES) throw error.failure;
+        return reopened(error, unopened + 1, requoted);
+      }
       if (requoted) {
         if (waitableBusy(error) && (await waitsTurn?.(error)))
           return renewed(unopened);
@@ -153,10 +159,12 @@ const droppedOptions = (error: unknown) =>
   error instanceof RefusedOptionsError && error.droppable;
 
 function receivedBefore(first: unknown, failure: unknown): unknown {
-  return (first instanceof DeclinedExpiredQuote || droppedOptions(first)) &&
-    classifyPaidError(failure)?.neverSent
-    ? first
-    : failure;
+  if (
+    !(first instanceof DeclinedExpiredQuote || droppedOptions(first)) ||
+    !classifyPaidError(failure)?.neverSent
+  )
+    return failure;
+  return first instanceof CutQuestionError ? first.failure : first;
 }
 
 export function terminalRequoteError(error: unknown, nodeId: string): unknown {
@@ -322,9 +330,11 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
     });
     sameTerms(previous, next);
     refuseMaxRise(previous, next);
+    const { raisedFrom } = previous;
+    const kept = raisedFrom ? { ...next, raisedFrom } : next;
     return sellerChoice
-      ? next
-      : requotedPrice(authorizedCeilings ?? limitPrices(previous), next);
+      ? kept
+      : requotedPrice(authorizedCeilings ?? limitPrices(previous), kept);
   };
 }
 

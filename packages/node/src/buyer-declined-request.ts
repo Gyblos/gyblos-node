@@ -17,6 +17,7 @@ import {
 
 import { closeBatchChannel, finishBatchClose } from './batch-buyer-close';
 import type { BuyerBatchContext } from './batch-buyer-types';
+import { sellerProof } from './batch-seller-proof';
 import { rejectUnreached } from './buyer-channel-prepare';
 import {
   ExpiredFundedQuoteError,
@@ -31,6 +32,10 @@ import {
 } from './buyer-paid-error';
 import { growingPause } from './operation';
 
+type CutFailure = Pick<
+  BatchClientError,
+  'code' | 'sent' | 'remote' | 'unreached'
+>;
 type DeclinedCode =
   | typeof SESSION_CODES.REQUEST_DECLINED
   | typeof PAID_EXECUTION_CODES.ENGINE
@@ -45,6 +50,14 @@ export class DeclinedChannelRequest extends BatchChannelError {
 }
 export class DeclinedExpiredQuote extends DeclinedChannelRequest {}
 export class DeclinedEndedChannel extends DeclinedExpiredQuote {}
+export class UnchargedCutError extends BatchClientError {}
+export class CutQuestionError extends DeclinedExpiredQuote {
+  readonly failure: UnchargedCutError;
+  constructor(nodeId: string, { code, sent, remote, unreached }: CutFailure) {
+    super(nodeId);
+    this.failure = new UnchargedCutError(code, sent, remote, unreached);
+  }
+}
 function declinedCode(code: string): DeclinedCode | undefined {
   if (
     code === PAID_EXECUTION_CODES.ENGINE ||
@@ -146,6 +159,31 @@ async function verifyEnded<Remote extends BatchDestination>(
     new DeclinedEndedChannel(context.terms.sellerNodeId),
   );
 }
+async function verifyCut<Remote extends BatchDestination>(
+  context: BuyerBatchContext<Remote>,
+  { requestId }: SessionRequest,
+  signal: AbortSignal,
+  failure: BatchClientError,
+): Promise<never> {
+  const limit = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(BATCH_SESSION_DEFAULTS.cutQuestionProofMs),
+  ]);
+  const proven = sellerProof(context, limit);
+  const released = await context.options.buyer
+    .releaseAbandoned?.(async (proof) => {
+      const { confirmed, held } = await proven(proof);
+      return proof.requestId === requestId && confirmed && !held;
+    })
+    .catch(() => false);
+  if (!released) throw failure;
+  return askAgain(
+    context,
+    requestId,
+    signal,
+    new CutQuestionError(context.terms.sellerNodeId, failure),
+  );
+}
 export async function verifyDecline<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   request: SessionRequest,
@@ -159,6 +197,8 @@ export async function verifyDecline<Remote extends BatchDestination>(
   const { buyer } = context.options;
   const { channelId } = buyer.snapshot();
   const halt = context.options.stopping?.(request.requestId)?.halt;
+  if (connectionLost(failure) && !shown && !signal.aborted && !halt?.aborted)
+    return verifyCut(context, request, signal, failure);
   const refused =
     failure instanceof BatchClientError && failure.remote && failure.sent;
   const busy = refused && remoteBusy(failure);

@@ -106,6 +106,7 @@ void test('every channel state reads with the approved wording and progress spin
     busy: true,
   });
   assert.equal(tag(CHANNEL_VIEW.OPEN).text, 'Open');
+  assert.equal(tag(CHANNEL_VIEW.RECHARGING).text, 'Recharging');
   assert.equal(tag(CHANNEL_VIEW.EXPIRING).text, 'Ends soon');
   assert.equal(tag(CHANNEL_VIEW.EXPIRED).text, 'Returns 0.75 USDC soon');
   assert.equal(tag(CHANNEL_VIEW.RETURNING).text, 'Returning 0.75 USDC');

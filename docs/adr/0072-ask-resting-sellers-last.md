@@ -1,6 +1,6 @@
 # ADR 0072: Ask a resting seller when nobody else can answer
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-25
 - Owners: Gyblos maintainers
 
@@ -29,8 +29,9 @@ buyer from noticing that this one is back.
 - It happens once per question, and only after the waits for busy sellers and
   for the list are over.
 - A seller that failed after the question was asked is not asked again by that
-  question. Questions that were waiting behind it take the same answer, so
-  several at once do not wait one after another for a seller that is off.
+  question, and a chosen seller is waited for only once. Questions that were
+  waiting behind it take the same answer, so several at once do not wait one
+  after another for a seller that is off.
 - A seller that does not answer rests again, and the question ends with the same
   error and the same `Retry-After` as before.
 
@@ -44,8 +45,8 @@ buyer from noticing that this one is back.
   connection has closed, up to about 40 seconds after the crash. None of them is
   sent or charged.
 - Nothing changes while another seller can answer: a resting one is not asked.
-- The question has not been sent when this happens, so it cannot be charged
-  twice.
+- When this happens the question has not been sent, or it was cut and the seller
+  proved that it charged nothing, so it cannot be charged twice.
 
 ## Alternatives considered
 

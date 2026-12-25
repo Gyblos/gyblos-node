@@ -349,9 +349,9 @@ export async function selectWinner(
   );
   signal.throwIfAborted();
   backoff?.commit();
+  rests.chosen(stats);
   const retryAt = coolingUntil(config.sellers, stats, now());
   if (!result.ok) watch?.unserved(stats, before);
-  rests.chosen(stats);
   // Only the rows this selection changed: an execution or another selection may have recorded others
   // meanwhile, and a whole rewrite would erase them.
   const configured = new Set(policy.sellers.map((seller) => seller.nodeId));

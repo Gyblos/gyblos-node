@@ -23,23 +23,23 @@ function wake(stats: Rows, nodeId: string) {
 }
 
 export function questionRests(askedAt: number) {
-  let resting = false;
+  const resting = new Map<string, () => boolean>();
   let asking = false;
-  const found = () => resting && !asking;
+  const found = () => !asking && [...resting.values()].some((free) => free());
   return {
     askedAt,
     found,
     asking: () => asking,
-    rests: () => {
-      resting = true;
-    },
+    rests: (nodeId: string, free: () => boolean) =>
+      void resting.set(nodeId, free),
+    failed: (nodeId: string) => void resting.delete(nodeId),
     again() {
       if (!found()) return false;
       asking = true;
       return true;
     },
     served() {
-      resting = false;
+      resting.clear();
     },
   };
 }
@@ -59,6 +59,7 @@ export function restingSellers(
       now: number,
     ): BuyerSelectionConfig {
       const { sellers, pinnedNodeId } = config;
+      const pinned = pinnedNodeId !== undefined;
       if (route?.waitingFor && route.waitingFor === route.pinnedNodeId)
         wake(stats, route.waitingFor);
       if (!question) return config;
@@ -66,12 +67,12 @@ export function restingSellers(
         const row = stats.get(nodeId);
         const cooling = (row?.cooldownUntil ?? now) > now;
         if (
-          (pinnedNodeId !== undefined && nodeId !== pinnedNodeId) ||
+          (pinned && nodeId !== pinnedNodeId) ||
           (!cooling && !snapshots.retiring(nodeId)) ||
           (times.get(nodeId) ?? -Infinity) >= question.askedAt
         )
           continue;
-        question.rests();
+        question.rests(nodeId, () => !pinned || !snapshots.retiring(nodeId));
         if (!row || !cooling || !question.asking()) continue;
         woken.set(nodeId, row);
         wake(stats, nodeId);
@@ -85,6 +86,7 @@ export function restingSellers(
     }) => ({
       onSellerFailure(failure: SellerFailure) {
         times.set(failure.nodeId, performance.now());
+        question?.failed(failure.nodeId);
         reportSellerFailure(report, failure);
       },
     }),

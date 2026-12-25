@@ -1,3 +1,4 @@
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { UnopenedQuoteError } from '@gyblos/node/batch-buyer';
 import {
   UnsentLongRequestError,
@@ -23,11 +24,26 @@ const closedAgain = (refused: PassedOver, error: unknown) =>
   error.code === SESSION_CODES.CLOSED &&
   (error.nodeId === undefined || error.nodeId === refused.nodeId);
 
+const withoutPin = (error: unknown) =>
+  error instanceof FreeSelectionFailure &&
+  error.decision.code === SELLER_SELECTION_CODES.PINNED_REJECTED
+    ? new FreeSelectionFailure(
+        { ok: false, code: SELLER_SELECTION_CODES.NO_CANDIDATES },
+        error.retryAt,
+      )
+    : error;
+
 export interface MissedSeller {
   error: unknown;
   away: boolean;
 }
-export function longRefusals(missedFree?: () => MissedSeller | undefined) {
+interface Asked {
+  pinnedNodeId?: string;
+  chosen?: boolean;
+  missedFree?: () => MissedSeller | undefined;
+}
+export function longRefusals({ pinnedNodeId, chosen, missedFree }: Asked) {
+  const pinned = chosen === true || pinnedNodeId !== undefined;
   let refused: PassedOver | undefined;
   let skipped = false;
   let optionsRefused = false;
@@ -58,7 +74,8 @@ export function longRefusals(missedFree?: () => MissedSeller | undefined) {
       return taken;
     },
     fail(map: (error: unknown) => unknown) {
-      return (error: unknown): never => {
+      return (raw: unknown): never => {
+        const error = pinned ? raw : withoutPin(raw);
         if (
           unpaid?.freeing &&
           error instanceof FreeSelectionFailure &&

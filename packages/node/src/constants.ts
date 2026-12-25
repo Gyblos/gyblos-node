@@ -637,6 +637,7 @@ export const BUYER_PREVIOUS_CLOSE_DIAGNOSTICS = {
 export const BUYER_CHANNEL_STATES = {
   OPENING: 'opening',
   OPEN: 'open',
+  RECHARGING: 'recharging',
   EXPIRING: 'expiring',
   EXPIRED: 'expired',
   RETURNING: 'returning',
@@ -660,6 +661,7 @@ export const BUYER_CHANNEL_CAUSES = {
   WITHDRAW_WINDOW: 'withdraw-window-elapsed',
   CHANNEL_EXPIRED: 'channel-expired',
   EXPIRING_WINDOW: 'expiring-window',
+  CHANNEL_RECHARGING: 'channel-recharging',
   CHANNEL_LIVE: 'channel-live',
 } as const;
 export type BuyerChannelCause =
@@ -709,7 +711,16 @@ export const BUYER_CHANNEL_VIEW_TRANSITIONS: readonly {
     to: BUYER_CHANNEL_STATES.EXPIRING,
   },
   {
-    from: [BUYER_CHANNEL_STATES.OPENING, BUYER_CHANNEL_STATES.OPEN],
+    from: [BUYER_CHANNEL_STATES.OPEN],
+    cause: BUYER_CHANNEL_CAUSES.CHANNEL_RECHARGING,
+    to: BUYER_CHANNEL_STATES.RECHARGING,
+  },
+  {
+    from: [
+      BUYER_CHANNEL_STATES.OPENING,
+      BUYER_CHANNEL_STATES.RECHARGING,
+      BUYER_CHANNEL_STATES.OPEN,
+    ],
     cause: BUYER_CHANNEL_CAUSES.CHANNEL_LIVE,
     to: BUYER_CHANNEL_STATES.OPEN,
   },

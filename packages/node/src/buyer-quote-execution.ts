@@ -18,6 +18,8 @@ export interface BuyerQuoteWinner {
   quote: SignedOfferV2;
   listedPrices?: TokenPricesV2;
   fallbackPrices?: TokenPricesV2;
+  raisedFrom?: TokenPricesV2;
+  fundedInstead?: true;
 }
 export type AnswerClock = Pick<
   ReturnType<typeof idleTimeout>,
@@ -56,6 +58,16 @@ export function limitPrices({
 }
 export const fallbackReference = (winner: BuyerQuoteWinner) =>
   winner.fallbackPrices ?? limitPrices(winner);
+export function exceedsCeilings(
+  winner: BuyerQuoteWinner,
+  ceilings: TokenPricesV2,
+) {
+  const { prices } = winner.quote.offer;
+  return (
+    BigInt(prices.inputAtomicPerMtok) > BigInt(ceilings.inputAtomicPerMtok) ||
+    BigInt(prices.outputAtomicPerMtok) > BigInt(ceilings.outputAtomicPerMtok)
+  );
+}
 export function isFreePrices(prices: TokenPricesV2): boolean {
   return (
     prices.inputAtomicPerMtok === '0' && prices.outputAtomicPerMtok === '0'

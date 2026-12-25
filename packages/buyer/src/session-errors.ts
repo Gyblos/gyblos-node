@@ -5,6 +5,7 @@ import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
 import { SessionContextOverflow } from '@gyblos/core/session-input';
 import {
   DeclinedChannelRequest,
+  UnchargedCutError,
   UnsentChannelPeerError,
   UnsentOpeningError,
   UnsentSessionPreflightError,
@@ -138,6 +139,7 @@ const provenUncharged = (error: unknown): boolean =>
       : error instanceof UnsentSellerChoiceError ||
         error instanceof UnsentChannelLimitError ||
         error instanceof DeclinedChannelRequest ||
+        error instanceof UnchargedCutError ||
         error instanceof PaymentError ||
         (error instanceof UnsentSessionPreflightError &&
           error.code === SESSION_CODES.LIMIT) ||
@@ -280,7 +282,10 @@ function paidErrorView(
       detail:
         'This seller is not taking paid questions from this buyer right now. Nothing was sent or charged. It will take them again within an hour; until then, use another seller.',
     };
-  if (error instanceof UnsentLongRequestError)
+  if (
+    error instanceof UnsentLongRequestError &&
+    error.code !== PAID_EXECUTION_CODES.TIMEOUT
+  )
     return {
       ...unavailable(error.code, true),
       detail:

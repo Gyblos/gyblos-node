@@ -4,7 +4,7 @@ import type { TestContext } from 'node:test';
 
 import { SOLANA_MAINNET_CAIP2 } from '@x402/svm';
 
-import { channelRecharger } from '@gyblos/buyer/channel-recharge';
+import { waitingPorts } from '@gyblos/buyer/paid-stop';
 import { MAINNET_GYBLOS_TREASURY } from '@gyblos/config';
 import { CHANNEL_RECHARGE } from '@gyblos/config/batch-session';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
@@ -39,6 +39,7 @@ type Policy = Parameters<typeof createBuyerSessionPool>[0]['policy'];
 
 const TOKEN_ATOMIC = 8;
 const INPUT_TOKENS = 2;
+const DEPOSIT_ATOMIC = '30000';
 
 export async function rechargingPool(
   t: TestContext,
@@ -51,6 +52,9 @@ export async function rechargingPool(
     retired,
     blocks = false,
     topUpIdleMs,
+    openingAtomic = DEPOSIT_ATOMIC,
+    onWaited,
+    dearer = false,
   }: {
     topUp?: (request: SessionTopUp, send: TopUp) => Promise<string>;
     policy?: Partial<Policy>;
@@ -60,6 +64,9 @@ export async function rechargingPool(
     retired?: () => boolean;
     blocks?: boolean;
     topUpIdleMs?: number;
+    openingAtomic?: string;
+    onWaited?: (requestId: string) => void;
+    dearer?: boolean;
   } = {},
 ) {
   const clock = { now: 1_800_000_000_000 };
@@ -69,7 +76,7 @@ export async function rechargingPool(
     { buyerNodeId: '12'.repeat(32), sellerNodeId: '34'.repeat(32) },
     {
       network: SOLANA_MAINNET_CAIP2,
-      depositAtomic: '30000',
+      depositAtomic: openingAtomic,
       signers: {
         funds: 200_000n,
         usdc: true,
@@ -115,7 +122,7 @@ export async function rechargingPool(
   t.after(wire.close);
   const paths = batchPoolPathsIn({ GYBLOS_HOME: join(rig.root, 'multi') });
   const policy: Policy = {
-    depositAtomic: rig.terms.depositAtomic,
+    depositAtomic: DEPOSIT_ATOMIC,
     lifetimeMs: rig.terms.expiresAt - clock.now,
     withdrawDelaySeconds: rig.terms.withdrawDelaySeconds,
     ...(patch ?? {
@@ -123,11 +130,14 @@ export async function rechargingPool(
       renewalBudgetAtomic: '1000000',
     }),
   };
+  const selections: Parameters<typeof waitingPorts>[0]['selections'] &
+    Map<string, object> = new Map();
   const open = () =>
     createBuyerSessionPool({
       policy,
-      recharger: channelRecharger,
+      recharger: waitingPorts({ selections }).recharger,
       retired,
+      onWaited,
       diagnostics: (event) => void events.push(event),
       inspect: () => inspectBatchPool(paths),
       pool: () =>
@@ -189,14 +199,15 @@ export async function rechargingPool(
         },
       };
     });
-    return host.execute(
-      await offer.quote(++asked, {
-        maxTokens,
-        maxAtomic: String((maxTokens + INPUT_TOKENS) * TOKEN_ATOMIC),
-      }),
-      { ...offer.input, messages, maxTokens },
-      signal,
+    const quote = await offer.quote(++asked, {
+      maxTokens,
+      maxAtomic: String((maxTokens + INPUT_TOKENS) * TOKEN_ATOMIC),
+    });
+    selections.set(
+      quote.offer.requestId,
+      dearer ? { raisedFrom: quote.offer.prices } : {},
     );
+    return host.execute(quote, { ...offer.input, messages, maxTokens }, signal);
   };
   const stored = async () => (await inspectBatchPool(paths))[0]?.stored;
   const until = async (

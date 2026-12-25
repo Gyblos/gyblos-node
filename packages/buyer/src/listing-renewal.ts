@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
+import type { QuestionBound } from '@gyblos/node/buyer-routing';
 
 import { busyWait, type WaitNotices } from './busy-wait';
 import { BUYER_DISCOVERY, FREE_BUYER_CODES } from './constants';
@@ -107,13 +108,16 @@ export function listingRenewal(
 }
 export type ListingRenewal = ReturnType<typeof listingRenewal>;
 
-export function busyRefusals({
-  turn,
-  wait,
-}: Pick<ListingRenewal, 'turn' | 'wait'>) {
+export function busyRefusals(
+  { turn, wait }: Pick<ListingRenewal, 'turn' | 'wait'>,
+  { openAtomic }: Pick<QuestionBound, 'openAtomic'> = {},
+) {
   let missed: MissedSeller | undefined;
   return {
     sawBusy: wait.saw,
+    isBusy: (nodeId: string) => wait.busyNow().has(nodeId),
+    markBusy: wait.mark,
+    openAtomic,
     missedFree: () => missed,
     async busyTurn(error: unknown, signal: AbortSignal, waiting: boolean) {
       const failure = error instanceof FreeSelectionFailure ? error : undefined;

@@ -57,7 +57,7 @@ gyblos buyer quickstart
 
 Muestra la dirección de tu billetera, su red de Solana, el saldo de USDC de tu billetera y el USDC que aún
 mantienen tus canales de pago. Si esa cantidad aún se está moviendo, dice qué ocurre en vez de un número:
-`opening` (abriendo), `confirming a payment` (confirmando un pago) o `closing, the rest returns to your wallet`
+`opening` (abriendo), `recharging` (recargando), `confirming a payment` (confirmando un pago) o `closing, the rest returns to your wallet`
 (cerrando, el resto vuelve a tu billetera); `--json` da `null`. Cuando no hay USDC disponible en ninguna parte, lo dice,
 muestra la dirección para fondear y nombra la configuración que falta, como `gyblos buyer max` y
 `gyblos buyer auto`. Siempre muestra los pasos que conectan una herramienta — inicia sesión, arranca el
@@ -397,15 +397,16 @@ el depósito está pendiente (no se cuenta como retenido), y `refundSettled`, qu
 el canal y su reembolso está en tu billetera, mientras el comprador espera que la red haga definitivo ese cierre
 (tampoco se cuenta como retenido).
 
-| Estado      | Significado                                                                                                                            |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `opening`   | El depósito se está abriendo y aún no está confirmado. Una pregunta que lo espera no se ha enviado.                                    |
-| `open`      | Listo para respuestas de pago.                                                                                                         |
-| `expiring`  | Termina en menos de 10 minutos.                                                                                                        |
-| `expired`   | Terminó; normalmente el vendedor lo cierra y el depósito no usado vuelve a tu billetera.                                               |
-| `returning` | Se está cerrando, o terminó hace más de 10 minutos sin que el vendedor lo cerrara, así que un comprador en ejecución fuerza el cierre. |
-| `closed`    | Cerrado; el importe mostrado ya volvió a tu billetera.                                                                                 |
-| `uncertain` | Aún no se conoce el resultado de una petición de pago; solo este vendedor espera hasta resolverlo. Su retorno es `unknown`.            |
+| Estado       | Significado                                                                                                                            |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `opening`    | El depósito se está abriendo y aún no está confirmado. Una pregunta que lo espera no se ha enviado.                                    |
+| `open`       | Listo para respuestas de pago.                                                                                                         |
+| `recharging` | Una recarga va en camino y aún no cuenta en el depósito. El canal sigue sirviendo.                                                     |
+| `expiring`   | Termina en menos de 10 minutos.                                                                                                        |
+| `expired`    | Terminó; normalmente el vendedor lo cierra y el depósito no usado vuelve a tu billetera.                                               |
+| `returning`  | Se está cerrando, o terminó hace más de 10 minutos sin que el vendedor lo cerrara, así que un comprador en ejecución fuerza el cierre. |
+| `closed`     | Cerrado; el importe mostrado ya volvió a tu billetera.                                                                                 |
+| `uncertain`  | Aún no se conoce el resultado de una petición de pago; solo este vendedor espera hasta resolverlo. Su retorno es `unknown`.            |
 
 ## Cierra un canal ahora [#close-channel]
 
