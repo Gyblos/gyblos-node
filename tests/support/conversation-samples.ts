@@ -82,17 +82,23 @@ export const AGENT_TOOLS = [
     },
   }),
 ] as const;
-const SMALL_TOOLS = Array.from({ length: 12 }, (_, index) =>
-  tool(`f${index}`, '', {}),
+const smallTools = (count: number) =>
+  Array.from({ length: count }, (_, index) => tool(`f${index}`, '', {}));
+const LONG_NAME =
+  'mcp__browser_automation_server__click_element_by_accessible_name';
+
+const SMALL_ARGUMENTS = Object.fromEntries(
+  Array.from('abcdefghijklmnop', (name, index) => [name, String(index)]),
 );
 
-const callId = (index: number) =>
+const longId = (index: number) =>
   `call_${(index * 7_919 + 1_000_003).toString(36).repeat(5)}`.slice(0, 29);
 
 function agent(
   steps: readonly Step[],
   parallel: number,
   tools: readonly ToolDefinition[] = AGENT_TOOLS,
+  callId: (index: number) => string = longId,
 ): Conversation {
   const messages: ToolChatMessage[] = [
     { role: SYSTEM, content: 'You are a coding agent. Use the tools.' },
@@ -179,7 +185,8 @@ const LANGUAGES = [
 export const CONVERSATIONS = {
   oneWord: turns(['hi']),
   oneWordWithTools: { ...turns(['hi']), tools: [...AGENT_TOOLS] },
-  oneWordWithSmallTools: { ...turns(['hi']), tools: SMALL_TOOLS },
+  oneWordWithSmallTools: { ...turns(['hi']), tools: smallTools(12) },
+  oneWordWithManyTools: { ...turns(['hi']), tools: smallTools(100) },
   shortTurns: turns(
     Array.from({ length: SHORT_TURNS }, (_, index) =>
       index % 2 ? 'Done.' : 'go',
@@ -199,8 +206,55 @@ export const CONVERSATIONS = {
     1,
   ),
   writesChinese: agent(writes(Array.from({ length: 12 }, () => chinese)), 1),
+  tinyCalls: agent(
+    Array.from({ length: 400 }, () => ({ name: 'ls', input: {}, output: '' })),
+    1,
+    [tool('ls', 'List.', {})],
+    String,
+  ),
+  manyArguments: agent(
+    Array.from({ length: 100 }, () => ({
+      name: 'draw',
+      input: SMALL_ARGUMENTS,
+      output: 'ok',
+    })),
+    1,
+    [tool('draw', 'Draw.', { x: text('Column.') })],
+  ),
+  shortCalls: agent(
+    Array.from({ length: 400 }, () => ({
+      name: LONG_NAME,
+      input: {},
+      output: 'Done.',
+    })),
+    1,
+    [tool(LONG_NAME, 'Click.', {})],
+    String,
+  ),
   emptySteps: agent(
     Array.from({ length: 80 }, () => ({ name: 'list', input: {}, output: '' })),
     4,
   ),
 } as const satisfies Record<string, Conversation>;
+
+const QUESTIONS = 12;
+const SHORT_QUESTIONS = 120;
+const eachQuestion = (contents: readonly string[], every = 1) => {
+  const { messages } = turns(contents);
+  return messages.flatMap((_, index) =>
+    index % (2 * every) ? [] : [{ messages: messages.slice(0, index + 1) }],
+  );
+};
+const chat = (question: string, answer: string) =>
+  eachQuestion(
+    Array.from({ length: QUESTIONS }, () => [question, answer]).flat(),
+  );
+
+export const CHATS = {
+  englishChat: chat('Can you explain that part again, please?', english),
+  spanishChat: chat('¿Me explicas otra vez esa parte, por favor?', spanish),
+  shortChat: eachQuestion(
+    Array.from({ length: SHORT_QUESTIONS }, () => ['go on', 'Done.']).flat(),
+    10,
+  ),
+} as const;

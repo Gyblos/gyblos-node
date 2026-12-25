@@ -17,11 +17,16 @@ import {
 } from '@gyblos/protocol/inference';
 import { checkToolCalls } from '@gyblos/protocol/tools';
 
-import { DECLARED_INPUT_TEMPLATE, FREE_METERING } from './constants';
+import {
+  DECLARED_INPUT_SLIGHT_EXCESS,
+  DECLARED_INPUT_TEMPLATE,
+  FREE_METERING,
+  OVERBILLED_KINDS,
+  type OverbilledKind,
+} from './constants';
 import { DECLARED_METER } from './free-meter';
 
 const JSON_ESCAPED = /[<>&'\u0080-\uffff]/g;
-const ANY_ESCAPE = '\\u0000';
 const bytes = (text: string) => new TextEncoder().encode(text).length;
 const count = (value: number) => Number.isSafeInteger(value) && value >= 0;
 
@@ -41,32 +46,36 @@ function inputCeiling(input: InferenceBuildInput) {
   return DECLARED_METER.chat(input.messages, input.tools);
 }
 
-const jsonText = (text: string) => text.replace(JSON_ESCAPED, ANY_ESCAPE);
-
 function credibleInput({ messages, tools = [] }: InferenceBuildInput) {
-  const { conversationTokens, messageTokens, callTokens, toolTokens } =
-    DECLARED_INPUT_TEMPLATE;
+  const template = DECLARED_INPUT_TEMPLATE;
   const calls = messages.flatMap((message) =>
     'toolCalls' in message ? message.toolCalls : [],
   );
-  const sent = [
-    ...messages.flatMap((message) =>
-      'toolCallId' in message
-        ? [message.toolCallId, jsonText(message.content)]
-        : [message.content],
+  const results = messages.filter((message) => 'toolCallId' in message);
+  const json = [
+    ...calls.map((call) => call.arguments),
+    ...results.map((result) => result.content),
+    ...tools.map((tool) => (tool.description ?? '') + tool.parameters),
+  ].join('');
+  const sentArguments = calls.reduce(
+    (sum, call) => sum + Object.keys(JSON.parse(call.arguments)).length,
+    0,
+  );
+  const plain = [
+    ...messages.map((message) =>
+      'toolCallId' in message ? message.toolCallId : message.content,
     ),
-    ...calls.flatMap((call) => [call.id, call.name, jsonText(call.arguments)]),
-    ...tools.flatMap((tool) => [
-      tool.name,
-      jsonText((tool.description ?? '') + tool.parameters),
-    ]),
-  ];
+    ...calls.map(({ id, name }) => id + name + name),
+    ...tools.map((tool) => tool.name),
+  ].join('');
   return (
-    textTokenBounds(sent.join('')).credible +
-    conversationTokens +
-    messageTokens * messages.length +
-    callTokens * calls.length +
-    toolTokens * tools.length
+    textTokenBounds(plain + json).credible +
+    template.escapedLetterTokens * (json.match(JSON_ESCAPED)?.length ?? 0) +
+    template.conversationTokens +
+    template.messageTokens * messages.length +
+    template.callTokens * calls.length +
+    template.argumentTokens * sentArguments +
+    template.toolTokens * tools.length
   );
 }
 
@@ -168,13 +177,21 @@ function credibleOutput(result: Delivered) {
   );
 }
 
-export const declaredInflated = (
+export function overbilledKind(
   input: InferenceBuildInput,
   usage: InferenceUsage,
   result: Delivered,
-) =>
-  usage.outputTokens > credibleOutput(result) ||
-  usage.inputTokens > credibleInput(input);
+): OverbilledKind | undefined {
+  if (usage.outputTokens > credibleOutput(result))
+    return OVERBILLED_KINDS.INFLATED;
+  const limit = credibleInput(input);
+  const excess = usage.inputTokens - limit;
+  if (excess <= 0) return undefined;
+  const { tokens, limitDivisor } = DECLARED_INPUT_SLIGHT_EXCESS;
+  return excess <= Math.max(tokens, limit / limitDivisor)
+    ? OVERBILLED_KINDS.SLIGHT
+    : OVERBILLED_KINDS.INFLATED;
+}
 
 export function declaredInputAboveCeiling(
   input: InferenceBuildInput,

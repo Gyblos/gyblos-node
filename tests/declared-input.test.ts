@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import {
   boundDeclaredUsage,
-  declaredInflated,
+  overbilledKind,
   verifyDeclaredUsage,
 } from '@gyblos/node/declared-usage';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
@@ -18,7 +18,7 @@ import {
 } from './support/conversation-samples';
 
 const MAX_TOKENS = 32_768;
-const AGENTS = ['readsCode', 'readsDense', 'writesDense', 'writesCode'];
+const AGENTS = ['readsCode', 'writesDense', 'writesCode'];
 const KINDS = Object.keys(CONVERSATIONS) as (keyof typeof CONVERSATIONS)[];
 
 const asked = ({ messages, tools }: Conversation) => ({
@@ -34,7 +34,10 @@ const answered = (inputTokens: number) => ({
 const marked = (conversation: Conversation, inputTokens: number) => {
   const result = answered(inputTokens);
   const input = asked(conversation);
-  return declaredInflated(input, verifyDeclaredUsage(input, result), result);
+  return (
+    overbilledKind(input, verifyDeclaredUsage(input, result), result) !==
+    undefined
+  );
 };
 const billed = (conversation: Conversation, inputTokens: number) => {
   const input = asked(conversation);

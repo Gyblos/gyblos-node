@@ -258,8 +258,9 @@ A request flows like this:
    charge, and checks the input count against the text that was sent and the
    output count against the delivered text; a count above the most tokens that
    text can credibly hold is paid and recorded as overbilled. The buyer then
-   prefers other sellers, and the third one in 24 hours stops that seller for
-   paid requests for an hour ([limitations](limitations.md)).
+   prefers other sellers, and the third one in 24 hours, without counting a
+   small excess in the input, stops that seller for paid requests for an hour
+   ([limitations](limitations.md)).
 6. Both sides write signed receipts locally; release builds upload them to the
    metrics collector ([receipts.md](receipts.md)).
 

@@ -69,8 +69,8 @@ import {
 } from './constants';
 import {
   declaredCharge,
-  declaredInflated,
   declaredInputAboveCeiling,
+  overbilledKind,
   verifyDeclaredUsage,
 } from './declared-usage';
 import { bounded } from './operation';
@@ -123,8 +123,8 @@ function verifiedCharge<Remote extends BatchDestination>(
     return batchFail(SESSION_CODES.UNVERIFIED);
   }
   const { inputTokens, outputTokens } = usage;
-  if (declared && declaredInflated(input, usage, result))
-    reportOverbilled(context, OVERBILLED_KINDS.INFLATED);
+  const overbilled = declared && overbilledKind(input, usage, result);
+  if (overbilled) reportOverbilled(context, overbilled);
   if (outputTokens && declared) return declaredCharge(usage, quote.offer);
   return outputTokens
     ? String(
