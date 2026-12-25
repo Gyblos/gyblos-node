@@ -59,6 +59,11 @@ interface Asked {
   nodeId: string;
   quote: SignedOfferV2;
 }
+export const rememberOptions =
+  (refusals: OptionRefusals, now: () => number) =>
+  ({ nodeId, quote }: Asked, names: readonly RequestOption[]) =>
+    refusals.add(nodeId, quote.offer.selection, names, now());
+
 function refusedFirst(
   { preferred = [] }: OptionInput,
   sent: FreeExecutionBuildInput,

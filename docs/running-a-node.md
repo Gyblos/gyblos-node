@@ -1376,12 +1376,12 @@ details matter when you change or debug the endpoint:
   Codex sessions, the `web_search` tool, `namespace` tool groups, `reasoning`
   and `web_search_call` records from another provider are left out, and images
   become a short `[image omitted ...]` text. A `temperature` or `top_p` other
-  than 1 needs a seller whose offer lists it. A failure after the
-  stream starts is `response.failed` with code `invalid_prompt` and the Gyblos
-  code in `gyblos_code`. A conversation larger than the network carries, or one
-  a seller refuses as too long, gets `context_length_exceeded`. Codex then drops
-  its oldest items until its compaction request fits; a history that does not
-  start with a user message gets `[conversation continues]` as its first one.
+  than 1 needs a seller whose offer lists it. A failure after the stream starts
+  is `response.failed` with code `invalid_prompt` and the Gyblos code in
+  `gyblos_code`. A conversation larger than the network carries, or one a seller
+  refuses as too long, gets `context_length_exceeded`. Codex then drops its
+  oldest items until its compaction request fits; a history that does not start
+  with a user message gets `[conversation continues]` as its first one.
 - **Context fit.** Before sending, the buyer lowers `max_tokens` to what fits in
   the chosen seller's advertised context, estimating four bytes per token of the
   conversation and tools; the answer then ends with finish reason `length` if it
