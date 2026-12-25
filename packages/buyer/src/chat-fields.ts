@@ -46,6 +46,7 @@ const every = (rule: FieldRule): FieldRow => ({
   messages: rule,
   responses: rule,
 });
+const json: FieldRule = { use: FIELD_USES.REQUIRED };
 const openAi = (rule: FieldRule): FieldRow => ({ chat: rule, responses: rule });
 
 export const REQUEST_FIELDS: Readonly<Record<string, FieldRow>> = {
@@ -75,11 +76,11 @@ export const REQUEST_FIELDS: Readonly<Record<string, FieldRow>> = {
   thinking: { messages: honored },
   output_config: { messages: closed },
   'output_config.effort': { messages: honored },
-  'output_config.format': { messages: refused() },
-  output_format: { messages: refused() },
-  response_format: { chat: refused({ type: 'text' }) },
+  'output_config.format': { messages: json },
+  output_format: { messages: json },
+  response_format: { chat: json },
   text: { responses: closed },
-  'text.format': { responses: refused({ type: 'text' }) },
+  'text.format': { responses: json },
   'text.verbosity': { responses: notApplied },
   verbosity: { chat: notApplied },
   temperature: { chat: preferred, messages: preferred, responses: required },

@@ -59,6 +59,7 @@ import {
 import {
   ANTHROPIC_INPUT_DELTA,
   ANTHROPIC_TOOL_USE,
+  anthropicFormat,
   anthropicTools,
   anthropicTurns,
   orderedCalls,
@@ -323,6 +324,7 @@ async function generate(
             settings.sendsOneToolCall && asksOneToolCall(input),
           ),
           ...optionValues(input.options),
+          ...anthropicFormat(input.options?.response_format),
           stream: true,
         }),
         signal,

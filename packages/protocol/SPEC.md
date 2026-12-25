@@ -1520,6 +1520,21 @@ the request as any other option it rejects.
 fixes the bytes and digests of a query, an offer, a free request and a paid
 request that ask for it.
 
+A free or paid execution input asks for a JSON answer with
+`options.response_format`: `{type: "json_object"}`, or `{type: "json_schema",
+name, schema}` with an optional `description` and an optional `strict`, whose
+only value is `true`. `name` follows the rules of a tool name. `schema` is the
+JSON text of one object, at most 65536 bytes and 128 nested levels, so signing
+never reorders it and any engine can write it. The query and the signed offer
+name `json_object` or `json_schema`, and `json_with_tools` too when the same
+input offers tools. The name, description and schema consume the input bound and
+count as input as one more tool does. A recounted offer adds nothing for the
+schema, because the pinned template never holds it. The seller passes the format
+to its engine and does not check the answer against it. The answer streams, ends
+and is billed as any other, also when `finishReason` is `length`.
+`vectors/request-options-json-v1.json` fixes the bytes and digests of a query,
+an offer, a free request and a paid request.
+
 Recounted input includes the model's whole conversation template, tool
 specifications and tool results. Tool choice `none` uses exactly the template
 sent to the engine, excluding the definitions block. Recounted output includes

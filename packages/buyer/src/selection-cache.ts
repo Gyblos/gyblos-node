@@ -4,6 +4,10 @@
 import type { KnownSeller } from '@gyblos/core/seller-selection';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
 
+import {
+  createBrokenJsonSellers,
+  type BrokenJsonSellers,
+} from './broken-json-sellers';
 import { BUYER_SELECTION } from './constants';
 import {
   createLongAnswerRefusals,
@@ -128,23 +132,27 @@ const REMEMBERED = new WeakMap<
     snapshots: SnapshotCache;
     backoff: SellerBackoffMemory;
     longRefusals: LongAnswerRefusals;
+    brokenJson: BrokenJsonSellers;
     optionRefusals: OptionRefusals;
     listings: SharedListings;
   }
 >();
 export function rememberedFor(owner: object) {
   let remembered = REMEMBERED.get(owner);
-  if (!remembered)
+  if (!remembered) {
+    const brokenJson = createBrokenJsonSellers();
     REMEMBERED.set(
       owner,
       (remembered = {
         snapshots: createSnapshotCache(),
         backoff: createSellerBackoff(),
         longRefusals: createLongAnswerRefusals(),
-        optionRefusals: createOptionRefusals(),
+        brokenJson,
+        optionRefusals: createOptionRefusals(brokenJson),
         listings: createSharedListings(),
       }),
     );
+  }
   return remembered;
 }
 export function selectionMemory(

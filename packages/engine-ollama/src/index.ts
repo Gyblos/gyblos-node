@@ -24,7 +24,6 @@ import {
   engineToolConversation,
   type EngineInput,
 } from '@gyblos/protocol/engine';
-import { optionValues } from '@gyblos/protocol/request-options';
 import {
   TOOL_CALLS_DONE,
   type ToolCall,
@@ -36,6 +35,7 @@ import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 import { GENERATION, MODEL_LIMITS } from './constants';
 import { cutAtSecondCall } from './first-call';
 import { MODEL } from './model';
+import { generateBody } from './request';
 import {
   createToolStreamSplitter,
   parseToolOutput,
@@ -241,31 +241,6 @@ function generationPrompt(input: GenerateInput) {
   );
 }
 
-const FIXED_ANSWER = {
-  temperature: GENERATION.temperature,
-  seed: GENERATION.seed,
-} as const;
-const asksForSampling = (options: GenerateInput['options']) =>
-  options?.temperature !== undefined || options?.top_p !== undefined;
-
-const generateBody = (
-  prompt: string,
-  { maxTokens, options }: GenerateInput,
-  contextTokens: number,
-) =>
-  JSON.stringify({
-    model: MODEL.name,
-    prompt,
-    raw: true,
-    stream: true,
-    keep_alive: GENERATION.keepAlive,
-    options: {
-      ...(asksForSampling(options) ? {} : FIXED_ANSWER),
-      ...optionValues(options),
-      num_predict: maxTokens,
-      num_ctx: contextTokens,
-    },
-  });
 // Ollama's own inventory is local: any refusal or a changed pin means the model is unavailable.
 async function checkModel(
   origin: URL,

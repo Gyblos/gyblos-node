@@ -1,6 +1,7 @@
 import { DeclinedChannelRequest } from '@gyblos/node/batch-buyer';
 import {
   FREE_EXECUTION_CODES,
+  REQUEST_OPTIONS,
   type RequestOption,
 } from '@gyblos/protocol/constants';
 import type {
@@ -12,12 +13,18 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { requestedOptions } from '@gyblos/protocol/request-options';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
+import type { BrokenJsonSellers } from './broken-json-sellers';
 import type { FreeBuyerDependencies } from './free-execution';
 import { createLongAnswerRefusals } from './long-answer';
 import type { OptionInput } from './option-needs';
 import type { BuyerSelectionConfig } from './selection-config';
 
-function refusalMemory() {
+const JSON_FORMATS: readonly RequestOption[] = [
+  REQUEST_OPTIONS.JSON_OBJECT,
+  REQUEST_OPTIONS.JSON_SCHEMA,
+];
+
+function refusalMemory(brokenJson?: Pick<BrokenJsonSellers, 'has'>) {
   const refusals = createLongAnswerRefusals();
   const key = (
     nodeId: string,
@@ -31,7 +38,11 @@ function refusalMemory() {
       names: readonly RequestOption[],
       now: number,
     ) =>
-      names.filter((name) => refusals.has(key(nodeId, selection, name), now)),
+      names.filter(
+        (name) =>
+          refusals.has(key(nodeId, selection, name), now) ||
+          (JSON_FORMATS.includes(name) && brokenJson?.has(nodeId)),
+      ),
     add(
       nodeId: string,
       selection: ModelSelection,
@@ -42,8 +53,10 @@ function refusalMemory() {
     },
   };
 }
-export function createOptionRefusals() {
-  const certain = refusalMemory();
+export function createOptionRefusals(
+  brokenJson?: Pick<BrokenJsonSellers, 'has'>,
+) {
+  const certain = refusalMemory(brokenJson);
   const doubtful = refusalMemory();
   const late = refusalMemory();
   return {

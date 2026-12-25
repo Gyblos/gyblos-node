@@ -19,6 +19,7 @@ import { questionContext } from './option-refusals';
 import { fundedQuestion } from './paid-answer';
 import { stopAnswers } from './paid-stop';
 import { delegatedFreeResends } from './quote-selection';
+import { rememberedFor } from './selection-cache';
 import { classifyPaidError } from './session-errors';
 import { makeManager, type SessionState } from './session-manager';
 import { startChannelPreparation } from './session-prepare';
@@ -194,6 +195,12 @@ function recentSellers(state: SessionState) {
   });
 }
 
+const sessionState = ({ stats }: Context['prepared']): SessionState => ({
+  selections: new Map(),
+  sending: new Map(),
+  brokenJson: rememberedFor(stats).brokenJson,
+});
+
 export async function startSessionQuoteRuntime(
   context: Context,
   options: BuyerStartupOptions,
@@ -204,7 +211,7 @@ export async function startSessionQuoteRuntime(
     return sessionFail();
   requireBuyerIdentity(prepared.config, prepared.identity);
   const token = await endpointToken();
-  const state: SessionState = { selections: new Map(), sending: new Map() };
+  const state = sessionState(prepared);
   const answers = recentSellers(state);
   const manager = answers.recording(
     makeManager(context, withOpeningActivity(state, options), policy, state),

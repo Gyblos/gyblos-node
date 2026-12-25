@@ -5,8 +5,12 @@ import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
 import { LONG_ANSWER } from '@gyblos/buyer/long-answer-constants';
 import { createOptionRefusals } from '@gyblos/buyer/option-refusals';
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
-import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
 import {
+  createSnapshotCache,
+  rememberedFor,
+} from '@gyblos/buyer/selection-cache';
+import {
+  ENGINE_DONE_REASONS,
   REQUEST_OPTIONS,
   type RequestOption,
 } from '@gyblos/protocol/constants';
@@ -217,6 +221,60 @@ void test('without a seller that offers one tool call at a time the reason names
     await reason(old.nodeId),
     'this seller does not offer one tool call at a time for this model',
   );
+});
+
+void test('without a seller that offers JSON output the reason says so, alone or with tools', async (t) => {
+  const { JSON_OBJECT, JSON_SCHEMA, JSON_WITH_TOOLS } = REQUEST_OPTIONS;
+  const alone = await seller(t, [JSON_SCHEMA]);
+  const reason = async (
+    from: Seller,
+    names: readonly RequestOption[],
+    pinned?: string,
+  ) => {
+    const decision = await buyer([from], pinned).ask(names, names);
+    return 'detail' in decision ? decision.detail : undefined;
+  };
+  for (const name of [JSON_OBJECT, JSON_SCHEMA]) {
+    const plain = await seller(t, undefined);
+    assert.equal(
+      await reason(plain, [name]),
+      'no seller offers JSON output for this model right now',
+    );
+    assert.equal(
+      await reason(plain, [name], plain.nodeId),
+      "this seller can't give JSON output for this model right now",
+    );
+  }
+  const both = [JSON_SCHEMA, JSON_WITH_TOOLS];
+  assert.equal(
+    await reason(alone, both),
+    'no seller offers JSON output together with tools for this model right now',
+  );
+  assert.equal(
+    await reason(alone, both, alone.nodeId),
+    "this seller can't give JSON output together with tools for this model right now",
+  );
+  assert.equal(await reason(alone, [JSON_SCHEMA]), undefined);
+});
+
+void test('a seller whose JSON answer was not JSON is passed over for JSON only', async (t) => {
+  const { JSON_OBJECT, JSON_SCHEMA } = REQUEST_OPTIONS;
+  const served = [TEMPERATURE, JSON_OBJECT, JSON_SCHEMA];
+  const broken = await seller(t, served);
+  const other = await seller(t, served, { delayMs: 200 });
+  const { brokenJson, optionRefusals } = rememberedFor({});
+  const { ask } = buyer([broken, other], undefined, [], optionRefusals);
+  const json = [JSON_OBJECT];
+  assert.equal(winnerOf(await ask(json, json)), broken.nodeId);
+  brokenJson.note(
+    broken.nodeId,
+    { options: { response_format: { type: JSON_OBJECT } } },
+    { text: 'sorry', finishReason: ENGINE_DONE_REASONS.STOP },
+  );
+  assert.equal(winnerOf(await ask(json, json)), other.nodeId);
+  assert.equal(winnerOf(await ask([JSON_SCHEMA], [JSON_SCHEMA])), other.nodeId);
+  assert.equal(winnerOf(await ask([TEMPERATURE])), broken.nodeId);
+  assert.equal(winnerOf(await ask([])), broken.nodeId);
 });
 
 void test('two questions at once never take an offer without the option they need', async (t) => {

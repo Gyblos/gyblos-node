@@ -268,15 +268,18 @@ An offer needs exactly one of `price` and `free` (`PRICING_MISSING`,
 seller tells a buyer that asks for one of them that the offer serves it, and
 sends the value to the engine.
 
-| `engine.kind` | Names it accepts                                                                               | When `options` is omitted |
-| ------------- | ---------------------------------------------------------------------------------------------- | ------------------------- |
-| `ollama`      | `temperature`, `top_p`, `presence_penalty`, `frequency_penalty`, `seed`                        | All of them               |
-| `openai`      | `temperature`, `top_p`, `presence_penalty`, `frequency_penalty`, `seed`, `parallel_tool_calls` | None                      |
-| `anthropic`   | `temperature`, `top_p`, `parallel_tool_calls`                                                  | None                      |
+| `engine.kind` | Names it accepts                                                                                      | When `options` is omitted |
+| ------------- | ----------------------------------------------------------------------------------------------------- | ------------------------- |
+| `ollama`      | `temperature`, `top_p`, `presence_penalty`, `frequency_penalty`, `seed`, `json_object`, `json_schema` | All of them               |
+| `openai`      | The same, `json_with_tools` and `parallel_tool_calls`                                                 | None                      |
+| `anthropic`   | `temperature`, `top_p`, `json_schema`, `json_with_tools`, `parallel_tool_calls`                       | None                      |
 
 - List only what your provider applies for that model. A provider can reject an
   option, or accept it and ignore it, and this can change from one model to the
   next. Read its documentation; the validator cannot check it.
+- List `json_schema` only if your engine really applies the schema, and
+  `json_with_tools` only if it does so together with tools. When an answer that
+  should be JSON is not, that buyer stops choosing you for JSON for one hour.
 - Every offer keeps an answer to one tool call when a buyer asks for that,
   whatever this list says: the seller stops the engine when a second call
   starts, and charges for the first. `parallel_tool_calls` in the list also

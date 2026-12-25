@@ -37,6 +37,7 @@
     "./session-manager": "./src/session-manager.ts",
     "./opening-activity": "./src/opening-activity.ts",
     "./long-answer": "./src/long-answer.ts",
+    "./broken-json-sellers": "./src/broken-json-sellers.ts",
     "./option-needs": "./src/option-needs.ts",
     "./option-refusals": "./src/option-refusals.ts",
     "./long-answer-constants": "./src/long-answer-constants.ts",

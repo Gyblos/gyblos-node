@@ -152,9 +152,7 @@ void test('fields that do not change the answer are accepted and never reach a s
 
 void test('a field that would change the answer is refused by its name, before any seller', async (t) => {
   const { seen, send } = await endpoint(t);
-  const schema = { type: 'json_schema', schema: { type: 'object' } };
   for (const [path, fields, name] of [
-    ['messages', { output_config: { format: schema } }, 'output_config.format'],
     [
       'messages',
       { output_config: { effort: 'high', task_budget: { total: 1 } } },
@@ -162,12 +160,9 @@ void test('a field that would change the answer is refused by its name, before a
     ],
     ['messages', { output_config: 'high' }, 'output_config'],
     ['responses', { reasoning: { effort: 'x' } }, 'reasoning.effort'],
-    ['messages', { output_format: schema }, 'output_format'],
     ['messages', { container: 'c_1' }, 'container'],
-    ['chat', { response_format: schema }, 'response_format'],
     ['chat', { modalities: ['text', 'audio'] }, 'modalities'],
     ['chat', { audio: { voice: 'x' } }, 'audio'],
-    ['responses', { text: { format: schema } }, 'text.format'],
     ['responses', { prompt: { id: 'p_1' } }, 'prompt'],
     ['chat', { frobnicate: 1 }, 'frobnicate'],
     ['messages', { frobnicate: 1 }, 'frobnicate'],
@@ -225,8 +220,9 @@ void test('every field of the table is answered as the table says, in the three 
         rule.use === FIELD_USES.REQUIRED
       ) {
         await refuses(path, name, { odd: true });
-        if (rule.neutral !== undefined)
-          await unchanged(path, name, rule.neutral);
+        await unchanged(path, name, rule.neutral ?? null);
+        if (rule.use === FIELD_USES.REQUIRED && rule.neutral === undefined)
+          continue;
         const single = typeof rule.neutral === 'boolean';
         const value = single ? !rule.neutral : rule.neutral === 0 ? 1 : 0;
         const response = await send(path, {

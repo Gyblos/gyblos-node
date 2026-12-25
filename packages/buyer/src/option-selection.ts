@@ -29,14 +29,30 @@ const elsewhere = (
   code === RATE_LIMITED ||
   code === PINNED_IN_COOLDOWN ||
   (code === PRICE_ABOVE_BUDGET && maxAtomic !== '0');
+const JSON_DETAILS = [
+  FREE_CHAT_DETAILS.noJsonSeller,
+  FREE_CHAT_DETAILS.jsonRefused,
+] as const;
+const MISSING_DETAILS: Partial<
+  Record<RequestOption, readonly [any: string, pinned: string]>
+> = {
+  [REQUEST_OPTIONS.PARALLEL_TOOL_CALLS]: [
+    FREE_CHAT_DETAILS.noOneCallSeller,
+    FREE_CHAT_DETAILS.oneCallRefused,
+  ],
+  [REQUEST_OPTIONS.JSON_OBJECT]: JSON_DETAILS,
+  [REQUEST_OPTIONS.JSON_SCHEMA]: JSON_DETAILS,
+  [REQUEST_OPTIONS.JSON_WITH_TOOLS]: [
+    FREE_CHAT_DETAILS.noJsonToolsSeller,
+    FREE_CHAT_DETAILS.jsonToolsRefused,
+  ],
+};
 function missingDetail(name: RequestOption | undefined, pinned: boolean) {
-  if (name === REQUEST_OPTIONS.PARALLEL_TOOL_CALLS)
-    return pinned
-      ? FREE_CHAT_DETAILS.oneCallRefused
-      : FREE_CHAT_DETAILS.noOneCallSeller;
-  return pinned
-    ? FREE_CHAT_DETAILS.samplingRefused
-    : FREE_CHAT_DETAILS.noSamplingSeller;
+  const [any, only] = (name && MISSING_DETAILS[name]) ?? [
+    FREE_CHAT_DETAILS.noSamplingSeller,
+    FREE_CHAT_DETAILS.samplingRefused,
+  ];
+  return pinned ? only : any;
 }
 const levelOf = ({ candidates }: Selected) => Math.max(...candidates.map(tier));
 

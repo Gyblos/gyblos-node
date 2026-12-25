@@ -186,6 +186,9 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
 - Lee antes la documentación de tu proveedor. Algunos modelos rechazan una opción y otros la aceptan y la
   ignoran. De estas, `anthropic` solo acepta `temperature` y `top_p`, y los modelos Claude recientes rechazan casi
   todos los valores de ambas.
+- Un programa también puede pedir JSON. Con `ollama` tu vendedor cumple `json_object` y `json_schema`. Con los otros
+  motores, escribe `json_schema` solo si tu motor aplica de verdad el esquema, y `json_with_tools` solo si también lo
+  hace con herramientas. `anthropic` no tiene `json_object`.
 - Un programa también puede pedir una sola llamada a herramienta por vez. Todas las ofertas lo cumplen: tu vendedor
   detiene el motor cuando empieza una segunda llamada y cobra la primera. Si tu proveedor también puede
   limitarlo (`parallel_tool_calls: false`, o `disable_parallel_tool_use` en Anthropic), agrega `parallel_tool_calls`

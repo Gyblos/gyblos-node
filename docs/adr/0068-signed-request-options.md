@@ -74,7 +74,16 @@ cannot see which happened.
 - **JSON output.** It streams and is paid like any answer, also when it is cut
   by length. The buyer does not check the schema. When an answer that ended on
   its own is not JSON, the buyer delivers and pays it, and does not choose that
-  seller for JSON for one hour.
+  seller for JSON for one hour. It keeps that only in memory.
+- **The JSON schema travels as text.** Canonical JSON would reorder its keys,
+  and some engines write the answer in that order. It is at most 64 KiB and 128
+  levels deep, and counts as input like one more tool. A recounted offer adds
+  nothing for it, because its template never holds the schema. Messages has no
+  name for a schema, so the buyer sends `response`.
+- **Three names for JSON.** An offer lists `json_object`, `json_schema` and
+  `json_with_tools` apart, because engines differ in each. Several refuse JSON
+  with tools, or stop calling them. The native Ollama engine serves the first
+  two; an Anthropic engine has no `json_object`.
 - **Same rules without money.** Free offers and signup credit follow them too.
   Signup credit comes back in full. A free offer keeps counting the refused
   request against its daily limits, as after any engine failure: that is what

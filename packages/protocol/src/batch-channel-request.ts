@@ -34,6 +34,7 @@ import {
   type SessionRequest,
 } from './payment-session';
 import { bytesHex } from './public-validation';
+import { countedTools } from './request-options';
 import { signingBytes } from './signing';
 import { isToolConversation, toolMessageBytes, toolsBytes } from './tools';
 
@@ -254,7 +255,7 @@ export function buildBatchExecutionRequest(
 function inputBytes(input: BatchExecutionRequest['input']) {
   return input.messages.reduce(
     (bytes, message) => bytes + toolMessageBytes(message),
-    toolsBytes(input.tools),
+    toolsBytes(countedTools(input)),
   );
 }
 export function requiresAgentLimits(input: BatchExecutionRequest['input']) {

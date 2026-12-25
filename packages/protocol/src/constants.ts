@@ -217,12 +217,18 @@ export const REQUEST_OPTIONS = {
   FREQUENCY_PENALTY: 'frequency_penalty',
   SEED: 'seed',
   PARALLEL_TOOL_CALLS: 'parallel_tool_calls',
+  JSON_OBJECT: 'json_object',
+  JSON_SCHEMA: 'json_schema',
+  JSON_WITH_TOOLS: 'json_with_tools',
 } as const;
 export type RequestOption =
   (typeof REQUEST_OPTIONS)[keyof typeof REQUEST_OPTIONS];
 export type NumericRequestOption = Exclude<
   RequestOption,
-  typeof REQUEST_OPTIONS.PARALLEL_TOOL_CALLS
+  | typeof REQUEST_OPTIONS.PARALLEL_TOOL_CALLS
+  | typeof REQUEST_OPTIONS.JSON_OBJECT
+  | typeof REQUEST_OPTIONS.JSON_SCHEMA
+  | typeof REQUEST_OPTIONS.JSON_WITH_TOOLS
 >;
 const MILLIONTHS = 1_000_000;
 const PENALTY = {
@@ -252,7 +258,11 @@ export const REQUEST_OPTION_VALUES = {
   NumericRequestOption,
   { minimum: number; maximum: number; scale: number }
 >;
-export const REQUEST_OPTION_LIMITS = { names: 16, nameCharacters: 32 } as const;
+export const REQUEST_OPTION_LIMITS = {
+  names: 16,
+  nameCharacters: 32,
+  schemaLevels: 128,
+} as const;
 
 export const PROMO_CODE = {
   version: 1,

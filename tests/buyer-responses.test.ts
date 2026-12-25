@@ -269,8 +269,8 @@ const REFUSED: [string, Record<string, unknown>, RegExp][] = [
     /previous_response_id/,
   ],
   [
-    'structured output',
-    { text: { format: { type: 'json_schema', name: 'x', schema: {} } } },
+    'an unknown output format',
+    { text: { format: { type: 'grammar', name: 'x', schema: {} } } },
     /text\.format/,
   ],
   ['an unknown option', { frobnicate: 1 }, /frobnicate/],

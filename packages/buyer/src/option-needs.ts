@@ -101,13 +101,9 @@ export function servedOptions(
 ): FreeExecutionBuildInput {
   if (!input.options) return input;
   const { options, preferred = [], ...rest } = input;
-  const kept = requestedOptions(input).filter(
-    (name) => offer.options?.includes(name) || !preferred.includes(name),
+  const dropped = new Set<string>(
+    preferred.filter((name) => !offer.options?.includes(name)),
   );
-  return kept.length
-    ? {
-        ...rest,
-        options: Object.fromEntries(kept.map((name) => [name, options[name]])),
-      }
-    : rest;
+  const kept = Object.entries(options).filter(([name]) => !dropped.has(name));
+  return kept.length ? { ...rest, options: Object.fromEntries(kept) } : rest;
 }

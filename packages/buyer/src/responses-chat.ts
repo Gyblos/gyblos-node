@@ -15,6 +15,7 @@ import {
 } from '@gyblos/protocol/tools';
 
 import { CHAT_FORMATS } from './chat-fields';
+import { withJson } from './chat-json';
 import { chatConversation, type ChatTurn } from './chat-messages';
 import { openAiTools } from './chat-tools';
 import {
@@ -230,9 +231,13 @@ export function parseResponsesChat(
       allowTools,
     ),
   };
-  return {
-    ...input,
-    ...optionInput(row, CHAT_FORMATS.RESPONSES, input),
-    ...stream,
-  };
+  return withJson(
+    {
+      ...input,
+      ...optionInput(row, CHAT_FORMATS.RESPONSES, input),
+      ...stream,
+    },
+    row,
+    CHAT_FORMATS.RESPONSES,
+  );
 }

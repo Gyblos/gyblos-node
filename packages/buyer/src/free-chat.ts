@@ -1,12 +1,9 @@
-// Validates the supported OpenAI-compatible subset: a whole conversation of text turns, tools and tool turns.
-// Options clients send by default and that do not change what is asked are accepted and ignored; stop
-// sequences are honored by the buyer; options that would change the answer in ways no seller serves
-// (structured output, several answers, provider-run plugins) are refused, never silently dropped.
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 import { controlInteger } from '@gyblos/protocol/control-validation';
 import { hasToolTurns, TOOL_CHOICES } from '@gyblos/protocol/tools';
 
 import { CHAT_FORMATS, refusedField, type ChatFormat } from './chat-fields';
+import { withJson } from './chat-json';
 import {
   chatConversation,
   checkInputBytes,
@@ -211,10 +208,14 @@ export function parseFreeChat(
       allowTools,
     ),
   };
-  return {
-    ...input,
-    ...optionInput(row, CHAT_FORMATS.CHAT, input),
-    ...stopInput(row.stop, 'stop'),
-    ...stream,
-  };
+  return withJson(
+    {
+      ...input,
+      ...optionInput(row, CHAT_FORMATS.CHAT, input),
+      ...stopInput(row.stop, 'stop'),
+      ...stream,
+    },
+    row,
+    CHAT_FORMATS.CHAT,
+  );
 }

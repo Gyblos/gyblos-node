@@ -13,6 +13,7 @@ import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
 import { chatErrorReason } from './chat-error-reason';
 import { CHAT_FORMATS } from './chat-fields';
+import { withJson } from './chat-json';
 import { chatConversation, textOf, type ChatTurn } from './chat-messages';
 import {
   anthropicBlockTurns,
@@ -119,12 +120,16 @@ export function parseAnthropicChat(
       allowTools,
     ),
   };
-  return {
-    ...input,
-    ...optionInput(row, CHAT_FORMATS.MESSAGES, input),
-    ...stopInput(row.stop_sequences, 'stop_sequences'),
-    ...stream,
-  };
+  return withJson(
+    {
+      ...input,
+      ...optionInput(row, CHAT_FORMATS.MESSAGES, input),
+      ...stopInput(row.stop_sequences, 'stop_sequences'),
+      ...stream,
+    },
+    row,
+    CHAT_FORMATS.MESSAGES,
+  );
 }
 
 export const anthropicStop = (

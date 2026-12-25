@@ -131,7 +131,7 @@ export function freeBuyerDependencies(
       try {
         const result = await client.execute(request, signal);
         sticky.served(winner.nodeId);
-        return result;
+        return remembered.brokenJson.note(winner.nodeId, request.input, result);
       } catch (error) {
         // The seller broke the execution (not this buyer's deadline or the client leaving): it counts.
         if (sellerFault(error) && !signal.aborted)

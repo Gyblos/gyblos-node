@@ -30,7 +30,11 @@ import {
   freeExecutionFail,
   freeExecutionText,
 } from './free-execution-validation';
-import { parseRequestOptions, requestedOptions } from './request-options';
+import {
+  countedTools,
+  parseRequestOptions,
+  requestedOptions,
+} from './request-options';
 import {
   checkToolInput,
   parseToolCalls,
@@ -57,7 +61,7 @@ function toolMessages(
   value: unknown,
   inputBytes: number,
   maxMessages: number,
-  tools: readonly ToolDefinition[] = [],
+  tools?: readonly ToolDefinition[],
 ): ToolChatMessage[] {
   const entries = controlArray(value, maxMessages);
   if (!entries.length) return freeExecutionFail();
@@ -99,10 +103,14 @@ function boundInput(
     return freeExecutionFail(FREE_EXECUTION_CODES.LIMIT);
   return { selection, reasoning, maxTokens };
 }
-function offeredOptions(value: unknown, offered: InferenceOfferV2) {
+function offeredOptions(
+  value: unknown,
+  offered: InferenceOfferV2,
+  tools: ToolDefinition[] | undefined,
+) {
   const options = parseRequestOptions(value);
   if (
-    requestedOptions({ options }).some(
+    requestedOptions({ options, tools }).some(
       (name) => !offered.options?.includes(name),
     )
   )
@@ -131,9 +139,16 @@ export function parseExecutionInput(
   const tools = hasTools ? parseTools(params.tools) : undefined;
   const toolChoice = hasChoice ? parseToolChoice(params.toolChoice) : undefined;
   checkToolInput({ tools, toolChoice });
-  const options = hasOptions ? offeredOptions(params.options, offered) : {};
+  const options = hasOptions
+    ? offeredOptions(params.options, offered, tools)
+    : {};
   return {
-    messages: toolMessages(params.messages, inputBytes, maxMessages, tools),
+    messages: toolMessages(
+      params.messages,
+      inputBytes,
+      maxMessages,
+      countedTools({ ...options, tools }),
+    ),
     ...bound,
     ...(tools ? { tools } : {}),
     ...(toolChoice ? { toolChoice } : {}),

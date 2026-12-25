@@ -24,6 +24,7 @@ import {
   type InferenceMeter,
   type InferenceResult,
 } from '@gyblos/protocol/inference';
+import { countedTools } from '@gyblos/protocol/request-options';
 import {
   checkToolCalls,
   checkToolInput,
@@ -57,7 +58,13 @@ export function prepareInference(
   let tokens: number;
   try {
     checkToolInput(input);
-    tokens = options.meter.chat(input.messages, input.tools, input.toolChoice);
+    tokens = options.meter.chat(
+      input.messages,
+      options.meter.mode === CONTROL_METERING_MODES.DECLARED
+        ? countedTools(input)
+        : input.tools,
+      input.toolChoice,
+    );
   } catch {
     throw new InferenceError(INFERENCE_CODES.UNSUPPORTED);
   }

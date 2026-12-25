@@ -1342,11 +1342,11 @@ details matter when you change or debug the endpoint:
   ignored, never sent to a seller. A `system` message later in the conversation
   is added to the leading instructions, as the Anthropic format does, instead of
   being refused; the Responses route keeps it in place as user text.
-- **Input limit.** Messages and tools together may hold 256 KiB. More is
-  answered as a full context before any seller is asked, so Claude Code,
-  OpenCode and Pi compact. Codex does not compact on that error during a task,
-  so its profile sets `model_auto_compact_token_limit` to 40,960 tokens, which
-  stays under the limit up to 6.4 bytes per token
+- **Input limit.** Messages, tools and the JSON schema of the answer together
+  may hold 256 KiB. More is answered as a full context before any seller is
+  asked, so Claude Code, OpenCode and Pi compact. Codex does not compact on that
+  error during a task, so its profile sets `model_auto_compact_token_limit` to
+  40,960 tokens, which stays under the limit up to 6.4 bytes per token
   (`AGENT_SETUP.codexCompactTokens`), or to what the model's context leaves for
   input if that is less.
 - **Request fields.** `REQUEST_FIELDS` in `packages/buyer/src/chat-fields.ts` is
@@ -1362,6 +1362,13 @@ details matter when you change or debug the endpoint:
   its engine at a second call, and the buyer refuses to sign for more than one.
   Without tools, as in Codex's compaction, or with a tool choice of `none`, it
   asks for nothing.
+- **JSON output.** `packages/buyer/src/chat-json.ts` reads `response_format`,
+  `text.format`, `output_config.format` and `output_format` into the signed
+  `options.response_format`. A schema is at most 64 KiB and needs a name like a
+  tool's, except in Messages, which has none. When an answer that asked for JSON
+  ends with `stop` and does not parse, `broken-json-sellers.ts` remembers its
+  seller for one hour, in memory only. The answer is delivered and paid. The
+  buyer does not check the schema.
 - **Tool limits.** At most 128 tools; a name is 1 to 64 letters, digits, `_` or
   `-` and unique; an input schema is at most 64 KiB. More than 128 tools is
   refused for the whole list; the other limits name the tool by its index
@@ -1371,17 +1378,18 @@ details matter when you change or debug the endpoint:
   other content types get 400, and a foreign `Host` gets 421, so a web page
   cannot reach the endpoint. There is no CORS.
 - **Responses API.** It is stateless: `store` must be false, and
-  `previous_response_id`, structured `text.format`, custom or other provider
-  tools, and audio or file parts are refused with a 400 that names them. For
-  Codex sessions, the `web_search` tool, `namespace` tool groups, `reasoning`
-  and `web_search_call` records from another provider are left out, and images
-  become a short `[image omitted ...]` text. A `temperature` or `top_p` other
-  than 1 needs a seller whose offer lists it. A failure after the stream starts
-  is `response.failed` with code `invalid_prompt` and the Gyblos code in
-  `gyblos_code`. A conversation larger than the network carries, or one a seller
-  refuses as too long, gets `context_length_exceeded`. Codex then drops its
-  oldest items until its compaction request fits; a history that does not start
-  with a user message gets `[conversation continues]` as its first one.
+  `previous_response_id`, custom or other provider tools, and audio or file
+  parts are refused with a 400 that names them. For Codex sessions, the
+  `web_search` tool, `namespace` tool groups, `reasoning` and `web_search_call`
+  records from another provider are left out, and images become a short
+  `[image omitted ...]` text. A `temperature` or `top_p` other than 1, one tool
+  call at a time and a JSON `text.format` need a seller whose offer lists them.
+  A failure after the stream starts is `response.failed` with code
+  `invalid_prompt` and the Gyblos code in `gyblos_code`. A conversation larger
+  than the network carries, or one a seller refuses as too long, gets
+  `context_length_exceeded`. Codex then drops its oldest items until its
+  compaction request fits; a history that does not start with a user message
+  gets `[conversation continues]` as its first one.
 - **Context fit.** Before sending, the buyer lowers `max_tokens` to what fits in
   the chosen seller's advertised context, estimating four bytes per token of the
   conversation and tools; the answer then ends with finish reason `length` if it

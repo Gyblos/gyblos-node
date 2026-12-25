@@ -6,15 +6,16 @@ import { DECLARED_METER } from '@gyblos/node/free-meter';
 import { CONTROL_METERING_MODES } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
+import { countedTools } from '@gyblos/protocol/request-options';
 
 export const BYTES_PER_TOKEN = 4;
 export const INPUT_SIZE_STEP = 1024;
 
 export function estimatedInputTokens(
-  input: Pick<FreeExecutionBuildInput, 'messages' | 'tools'>,
+  input: Pick<FreeExecutionBuildInput, 'messages' | 'tools' | 'options'>,
 ) {
   const bytes = Buffer.byteLength(
-    JSON.stringify([input.messages, input.tools ?? null]),
+    JSON.stringify([input.messages, countedTools(input) ?? null]),
   );
   const tokens = Math.max(1, Math.ceil(bytes / BYTES_PER_TOKEN));
   return Math.ceil(tokens / INPUT_SIZE_STEP) * INPUT_SIZE_STEP;
@@ -22,12 +23,12 @@ export function estimatedInputTokens(
 
 export const MIN_FITTED_ANSWER = 256;
 export function fittedAnswer(
-  input: Pick<FreeExecutionBuildInput, 'messages' | 'tools' | 'maxTokens'>,
+  input: FreeExecutionBuildInput,
   offer: Pick<InferenceOfferV2, 'maxTokens' | 'meteringMode' | 'model'>,
 ) {
   const used =
     offer.meteringMode === CONTROL_METERING_MODES.DECLARED
-      ? DECLARED_METER.chat(input.messages, input.tools)
+      ? DECLARED_METER.chat(input.messages, countedTools(input))
       : Math.ceil(
           Buffer.byteLength(
             JSON.stringify([input.messages, input.tools ?? null]),

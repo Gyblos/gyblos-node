@@ -15,6 +15,7 @@ import {
   type InferenceResult,
   type InferenceUsage,
 } from '@gyblos/protocol/inference';
+import { countedTools } from '@gyblos/protocol/request-options';
 import { checkToolCalls } from '@gyblos/protocol/tools';
 
 import {
@@ -43,10 +44,12 @@ export const deliveredParts = ({
 ];
 
 function inputCeiling(input: InferenceBuildInput) {
-  return DECLARED_METER.chat(input.messages, input.tools);
+  return DECLARED_METER.chat(input.messages, countedTools(input));
 }
 
-function credibleInput({ messages, tools = [] }: InferenceBuildInput) {
+function credibleInput(input: InferenceBuildInput) {
+  const { messages } = input;
+  const tools = countedTools(input) ?? [];
   const template = DECLARED_INPUT_TEMPLATE;
   const calls = messages.flatMap((message) =>
     'toolCalls' in message ? message.toolCalls : [],

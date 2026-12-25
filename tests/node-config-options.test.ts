@@ -38,13 +38,23 @@ void test('only Ollama serves request options without being told; an API engine 
   assert.deepEqual(
     served('ollama'),
     Object.values(REQUEST_OPTIONS).filter(
-      (name) => name !== REQUEST_OPTIONS.PARALLEL_TOOL_CALLS,
+      (name) =>
+        name !== REQUEST_OPTIONS.JSON_WITH_TOOLS &&
+        name !== REQUEST_OPTIONS.PARALLEL_TOOL_CALLS,
     ),
   );
   assert.equal(served('openai'), undefined);
   assert.equal(served('anthropic'), undefined);
   assert.deepEqual(served('openai', '["seed", "top_p"]'), ['seed', 'top_p']);
   assert.deepEqual(served('anthropic', '["temperature"]'), ['temperature']);
+  assert.deepEqual(served('openai', '["json_object", "json_with_tools"]'), [
+    'json_object',
+    'json_with_tools',
+  ]);
+  assert.deepEqual(served('anthropic', '["json_schema", "json_with_tools"]'), [
+    'json_schema',
+    'json_with_tools',
+  ]);
 });
 
 void test('an empty list turns every option off', () => {
@@ -59,6 +69,8 @@ void test('an unknown or repeated option, and one the engine API does not have, 
     ['openai', '"seed"', 'WRONG_TYPE', ''],
     ['anthropic', '["temperature", "seed"]', 'INVALID_VALUE', '[1]'],
     ['anthropic', '["presence_penalty"]', 'INVALID_VALUE', '[0]'],
+    ['anthropic', '["json_schema", "json_object"]', 'INVALID_VALUE', '[1]'],
+    ['ollama', '["json_schema", "json_with_tools"]', 'INVALID_VALUE', '[1]'],
   ] as const) {
     const result = parsed(kind, options);
     assert.equal(result.ok, false, options);

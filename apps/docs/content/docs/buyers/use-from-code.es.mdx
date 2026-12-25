@@ -252,7 +252,8 @@ console.log(message.content[0].text);
 | Ofertas con precio (USDC de la red elegida)                               | Sí, dentro del límite de gasto de la key                     |
 | Herramientas (function calling), ambos formatos, completas y en streaming | Sí, gratis y de pago; consulta [Herramientas](#herramientas) |
 | Modo agente de Cursor                                                     | No: llama desde la nube de Cursor                            |
-| Imágenes, salida estructurada, varias respuestas por solicitud            | No: se rechazan con un error 400                             |
+| Salida JSON (`json_object`, `json_schema`)                                | Sí; consulta [Salida JSON](#salida-json)                     |
+| Imágenes, varias respuestas por solicitud                                 | No: se rechazan con un error 400                             |
 
 Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minuto**, o **120** cuando pagas
 por ellas. Una respuesta tiene como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768, y
@@ -411,6 +412,40 @@ secuencia, con finish reason `stop` (Anthropic: `stop_reason: "stop_sequence"`).
 trae llamadas a herramientas. El vendedor no recibe las secuencias y sigue generando, así que un stream
 se cierra solo cuando el vendedor termina, y `usage` cuenta todo lo que generó.
 
+### Salida JSON [#salida-json]
+
+Pide JSON como en cada API: `response_format` en Chat Completions, `text.format` en Responses y
+`output_config.format` en Messages (`output_format` también funciona):
+
+```json
+{
+  "model": "tu-modelo",
+  "messages": [
+    { "role": "user", "content": "¿En qué ciudad está la torre Eiffel?" }
+  ],
+  "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+      "name": "place",
+      "schema": {
+        "type": "object",
+        "properties": { "city": { "type": "string" } }
+      }
+    }
+  }
+}
+```
+
+- **Quién responde:** solo un vendedor que ofrece salida JSON para ese modelo. Si tu solicitud también trae
+  herramientas, el vendedor debe ofrecer las dos cosas juntas.
+- **Qué comprueba Gyblos:** que una respuesta que terminó por sí sola es JSON. No comprueba tu esquema. Que la
+  respuesta lo cumpla depende del motor del vendedor, así que compruébalo en tu programa.
+- **Qué pagas:** la respuesta que recibes, como cualquier otra, aunque no sea JSON o `max_tokens` la haya
+  cortado. Después de una respuesta que terminó y no es JSON, tu comprador no elige a ese vendedor para JSON
+  durante una hora.
+- **`json_object`:** un mensaje debe contener la palabra JSON. Messages no tiene `json_object`.
+- **Tamaño del esquema:** hasta 64 KB. El esquema cuenta como entrada, igual que una herramienta.
+
 | Respuesta                                                                            | Significado                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 400                                                                                  | La solicitud usa algo que Gyblos no admite; el mensaje dice qué, y `param` nombra el campo cuando puede                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -459,7 +494,7 @@ Cada campo tiene uno de estos resultados:
   primero. Si no hay ninguno disponible, otro vendedor responde sin aplicarlo. Consulta [Muestreo](#muestreo).
 - **Necesita un vendedor que lo aplique:** solo esos vendedores pueden responder. Si no hay ninguno disponible
   recibes un error y no se cobra nada. El valor predeterminado de la API, como `temperature: 1`, no pide nada, así
-  que cualquier vendedor puede responderlo.
+  que cualquier vendedor puede responderlo. Para JSON, consulta [Salida JSON](#salida-json).
 - **Sin efecto:** se acepta. No cambia la respuesta.
 - **No se aplica:** se acepta, pero el vendedor no lo recibe, así que la respuesta no lo sigue.
 - **Se rechaza:** un error 400, y ningún vendedor recibe la solicitud. Algunos campos se aceptan con el único
@@ -498,11 +533,11 @@ Un nivel de razonamiento o un tipo de `thinking` que Gyblos no conoce se ignora 
 | `thinking`                              | -                                   | Se respeta                          | -                                   |
 | `output_config`                         | -                                   | Se respeta                          | -                                   |
 | `output_config.effort`                  | -                                   | Se respeta                          | -                                   |
-| `output_config.format`                  | -                                   | Se rechaza                          | -                                   |
-| `output_format`                         | -                                   | Se rechaza                          | -                                   |
-| `response_format`                       | Se rechaza salvo `{"type":"text"}`  | -                                   | -                                   |
+| `output_config.format`                  | -                                   | Necesita un vendedor que lo aplique | -                                   |
+| `output_format`                         | -                                   | Necesita un vendedor que lo aplique | -                                   |
+| `response_format`                       | Necesita un vendedor que lo aplique | -                                   | -                                   |
 | `text`                                  | -                                   | -                                   | Se respeta                          |
-| `text.format`                           | -                                   | -                                   | Se rechaza salvo `{"type":"text"}`  |
+| `text.format`                           | -                                   | -                                   | Necesita un vendedor que lo aplique |
 | `text.verbosity`                        | -                                   | -                                   | No se aplica                        |
 | `verbosity`                             | No se aplica                        | -                                   | -                                   |
 | `temperature`                           | Se aplica si el vendedor puede      | Se aplica si el vendedor puede      | Necesita un vendedor que lo aplique |
