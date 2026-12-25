@@ -5,7 +5,7 @@ import {
 } from '@gyblos/protocol/control-validation';
 import { sessionFail } from '@gyblos/protocol/payment-session';
 
-export interface SessionContinuation {
+interface SessionContinuation {
   depositAtomic: string;
   sellerNodeId: string;
 }
@@ -15,7 +15,7 @@ export interface SessionApproval {
   cumulativeAtomic: string;
   depositAtomic: string;
 }
-export function sessionContinuation(value: unknown): SessionContinuation {
+function sessionContinuation(value: unknown): SessionContinuation {
   try {
     const row = controlObject(value, ['depositAtomic', 'sellerNodeId']);
     if (
