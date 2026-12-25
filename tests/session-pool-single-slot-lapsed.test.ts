@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { closedChannelRig } from './support/closed-channel';
 import { everyWrite } from './support/journal-writes';
+import { readCatalog, writeCatalog } from './support/pool-slots';
 import { refusedOpening } from './support/refused-opening';
 import { singleSlot } from './support/single-slot';
 
@@ -74,4 +77,26 @@ for (const [name, prepare] of Object.entries(PREPARED))
     const first = turned.indexOf(true);
     assert.ok(first > 0);
     assert.ok(turned.slice(first).every(Boolean));
+  });
+
+for (const closed of [false, true])
+  void test(`a list that prepares a single-slot channel over ${closed ? 'a closed' : 'an open'} one without naming it is refused`, async (t) => {
+    const rig = await closedChannelRig(t, 1);
+    const { a, options, paths } = rig.f;
+    const open = await singleSlot(rig);
+    const buyer = open(t);
+    await buyer.execute(...(await question(rig, 2)), t.signal);
+    if (closed) await a.seller().close();
+    await buyer.reconcileNow(a.terms.sellerNodeId, t.signal);
+    await buyer.close();
+    const list = await readCatalog(paths);
+    const row = list.entries[0]!;
+    assert.equal(row.legacy, true);
+    row.ready = false;
+    row.refundedAtomic = '0';
+    row.terms.expiresAt += 1;
+    await writeCatalog(paths, list);
+    const refused = { code: SESSION_CODES.UNVERIFIED };
+    await assert.rejects(inspectBatchPool(paths), refused);
+    await assert.rejects(options.pool(), refused);
   });
