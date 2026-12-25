@@ -128,6 +128,12 @@ export function installCliE2eHooks() {
       value: Number(pollMs),
       enumerable: true,
     });
+  const channelRequests = process.env[CLI_E2E_ENV.channelRequests];
+  if (channelRequests)
+    Object.defineProperty(BATCH_SESSION_DEFAULTS, 'maxRequests', {
+      value: Number(channelRequests),
+      enumerable: true,
+    });
   const catalogMs = process.env[CLI_E2E_ENV.catalogMs];
   if (catalogMs)
     Object.defineProperty(SELLER_PUBLIC_RECORDS, 'catalogMs', {

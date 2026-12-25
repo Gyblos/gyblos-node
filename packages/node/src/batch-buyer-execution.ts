@@ -40,7 +40,7 @@ import { reportPendingApproval } from './batch-approval';
 import { runBuyerBlocks } from './batch-block-buyer';
 import { executeOpenedBatchBuyer } from './batch-buyer-opened';
 import { stoppableContext } from './batch-buyer-stop';
-import type { BuyerBatchContext, OpeningProgress } from './batch-buyer-types';
+import type { BuyerBatchContext } from './batch-buyer-types';
 import { openSessionBuyer, verifyOpeningTime } from './batch-opening-sign';
 import {
   publishBuyerSessionReceipt,
@@ -56,6 +56,7 @@ import {
 import { verifyDecline } from './buyer-declined-request';
 import {
   ExpiredFundedQuoteError,
+  openingSink,
   recordOpened,
   recoverBuyerOpening,
   rejectUnopenedQuote,
@@ -202,17 +203,6 @@ export async function verifyBuyerQuote<Remote extends BatchDestination>(
   );
   verifyOpeningTime(quote, terms.expiresAt, options.now());
   signal.throwIfAborted();
-}
-
-export function openingSink(
-  sink: ((progress: OpeningProgress) => void) | undefined,
-  requestId: string,
-) {
-  return (
-    sink &&
-    ((progress: Omit<OpeningProgress, 'requestId'>) =>
-      sink({ ...progress, requestId }))
-  );
 }
 
 function rejectExpiredFunded(error: unknown): never {

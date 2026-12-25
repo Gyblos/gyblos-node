@@ -11,12 +11,12 @@ import {
 } from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
-import { openingSink } from './batch-buyer-execution';
 import { UnsentSellerChoiceError } from './buyer-channel-prepare';
 import {
   ExpiredFundedQuoteError,
   observeOpening,
   openingProgress,
+  openingSink,
   UnsentOpeningError,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';

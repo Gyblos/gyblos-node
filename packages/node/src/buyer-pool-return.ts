@@ -61,7 +61,9 @@ export function endedChannel(entry: BatchPoolEntry | undefined, now: number) {
       !stored.openingPending &&
       reservedAtomic === '0' &&
       (state === SESSION_STATES.CLOSING ||
-        (state === SESSION_STATES.OPEN && now >= entry.terms.expiresAt)))
+        (state === SESSION_STATES.OPEN &&
+          (now >= entry.terms.expiresAt ||
+            stored.requestLimitReached === true))))
   );
 }
 export function returningSeller(

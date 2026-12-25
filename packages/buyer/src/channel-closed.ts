@@ -19,6 +19,7 @@ export interface ClosedSelection {
   picker?: boolean;
   replacementAuthorized?: boolean;
   replacementConfirmed?: boolean;
+  endedChannel?(channelId: string): boolean;
   renewalPolicy?: Pick<
     BuyerSessionPolicy,
     | 'depositAtomic'
@@ -44,13 +45,15 @@ export function closedChannel(
   now: number,
 ) {
   const policy = selection.renewalPolicy;
-  const refused = () =>
-    unavailable(
-      stored.snapshot.state === SESSION_STATES.OPEN &&
-        now >= stored.terms.expiresAt
+  const refused = () => {
+    if (stored.snapshot.state !== SESSION_STATES.OPEN)
+      return unavailable(SESSION_CODES.CLOSED);
+    return unavailable(
+      now >= stored.terms.expiresAt
         ? SESSION_CODES.EXPIRED
-        : SESSION_CODES.CLOSED,
+        : SESSION_CODES.REPLACEMENT_REQUIRED,
     );
+  };
   if (!stored.archivedProof && !closedWithoutProof(stored, matching, now))
     return stored.settled
       ? refused()
@@ -59,6 +62,8 @@ export function closedChannel(
     return refused();
   if (
     stored.snapshot.cumulativeAtomic !== '0' &&
+    !stored.requestLimitReached &&
+    !selection.endedChannel?.(stored.snapshot.channelId) &&
     !(selection.replacementAuthorized ?? selection.picker) &&
     !replacementNeedsConsent(policy) &&
     (policy.renewalBudgetAtomic === undefined ||

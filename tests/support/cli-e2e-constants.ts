@@ -11,6 +11,7 @@ export const CLI_E2E_ENV = {
   clock: 'CLI_E2E_CLOCK_FILE',
   expiredCheckMs: 'CLI_E2E_EXPIRED_CHECK_MS',
   pollMs: 'CLI_E2E_POLL_MS',
+  channelRequests: 'CLI_E2E_CHANNEL_REQUESTS',
   readinessTickMs: 'CLI_E2E_READINESS_TICK_MS',
   catalogMs: 'CLI_E2E_CATALOG_MS',
   publishTickMs: 'CLI_E2E_PUBLISH_TICK_MS',

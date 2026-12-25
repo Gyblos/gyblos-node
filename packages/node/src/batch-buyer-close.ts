@@ -52,7 +52,7 @@ async function awaitBatchClose<Remote extends BatchDestination>(
   );
 }
 
-async function finishBatchClose<Remote extends BatchDestination>(
+export async function finishBatchClose<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   signal: AbortSignal,
 ) {
