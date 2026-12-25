@@ -160,8 +160,9 @@ for (const [name, repeated] of Object.entries({
       });
       return read.reduce((letters, length) => letters + length, 0);
     };
-    const long = work(1_048_576);
+    const long = work(300_000);
     assert.ok(long > TEXT.length * 2, String(long));
+    assert.equal(work(1_048_576), long);
     assert.equal(work(4_194_304), long);
   });
 
