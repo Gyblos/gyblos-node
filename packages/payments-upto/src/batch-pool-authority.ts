@@ -1,3 +1,4 @@
+import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { canonicalJson } from '@gyblos/protocol';
 import {
   SESSION_CODES,
@@ -146,6 +147,17 @@ export async function depositsInFlight(
       });
   }
   return { unsignedAtomic: String(unsigned), unconfirmed };
+}
+export async function poolAvailableBalance(
+  options: BatchPoolOptions,
+  terms: PaymentSessionTerms,
+  signal: AbortSignal,
+  unconfirmed?: readonly UnconfirmedDeposit[],
+) {
+  const backend = await options.backend(
+    batchPoolChannelPaths(options.paths, terms.sellerNodeId),
+  );
+  return backend.availableBalance?.(terms, signal, unconfirmed) ?? null;
 }
 export async function spendableAtomic(
   context: PoolContext,

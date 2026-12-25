@@ -1,5 +1,4 @@
 // Shared deposit authority counts spent plus still-committed funds; only proved refunds return credit.
-import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { canonicalJson } from '@gyblos/protocol';
 import { controlAtomic, controlHex } from '@gyblos/protocol/control-validation';
 import {
@@ -19,6 +18,7 @@ import {
 import {
   admitRenewal,
   fundDeposit,
+  poolAvailableBalance,
   refreshLive,
   renewPoolEntry,
   replacePoolEntry,
@@ -48,7 +48,7 @@ import {
   readPool,
   retiredLegacy as retired,
 } from './batch-pool-store';
-import { topUpPoolEntry } from './batch-pool-top-up';
+import { poolTopUp } from './batch-pool-top-up';
 import type {
   BatchBuyerPool,
   BatchPoolOptions,
@@ -62,7 +62,6 @@ import {
 } from './batch-session-opening-release';
 import { inspectBatchSession, storedBatchSession } from './batch-session-state';
 import { serial } from './batch-session-store';
-import type { UnconfirmedDeposit } from './batch-session-types';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 export async function inspectBatchPool(
@@ -343,16 +342,7 @@ export async function openBatchBuyerPool(
     budget: () =>
       exclusive(async () => budget(store.read().entries, total, context.live)),
     ...balanceReaders(options, context, exclusive),
-    topUp: (terms, request, sign, signal) =>
-      topUpPoolEntry(
-        context,
-        exclusive,
-        terms.sellerNodeId,
-        request,
-        (unconfirmed) =>
-          poolAvailableBalance(options, terms, signal, unconfirmed),
-        sign,
-      ),
+    topUp: poolTopUp(context, exclusive),
     dispose: () => exclusive(store.dispose),
   };
 }
@@ -386,15 +376,4 @@ function balanceReaders(
         ),
       ),
   };
-}
-async function poolAvailableBalance(
-  options: BatchPoolOptions,
-  terms: PaymentSessionTerms,
-  signal: AbortSignal,
-  unconfirmed?: readonly UnconfirmedDeposit[],
-) {
-  const backend = await options.backend(
-    batchPoolChannelPaths(options.paths, terms.sellerNodeId),
-  );
-  return backend.availableBalance?.(terms, signal, unconfirmed) ?? null;
 }

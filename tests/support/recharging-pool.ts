@@ -25,6 +25,7 @@ import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
 import { blockTestMeter } from './batch-block-product';
+import { batchDeferred } from './batch-deferred';
 import { batchOfferFixture } from './batch-iroh-offer';
 import { batchLoopback } from './batch-loopback';
 import { batchNativeFinancial } from './batch-native';
@@ -224,5 +225,31 @@ export async function rechargingPool(
       await host.close();
       host = open();
     },
+  };
+}
+
+export function holdChainRead(f: Awaited<ReturnType<typeof rechargingPool>>) {
+  const reading = batchDeferred<void>();
+  const release = batchDeferred<void>();
+  const read = f.rig.buyerOptions.chainDeposit;
+  assert.ok(read);
+  f.rig.buyerOptions.chainDeposit = async (...args) => {
+    reading.resolve();
+    await release.promise;
+    return read(...args);
+  };
+  return { reading, release };
+}
+
+export function whileClosing(
+  f: Awaited<ReturnType<typeof rechargingPool>>,
+  run: () => void,
+) {
+  const seller = f.rig.seller();
+  const close = seller.close.bind(seller);
+  seller.close = async () => {
+    run();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return close();
   };
 }

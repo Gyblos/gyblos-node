@@ -9,13 +9,14 @@ import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
 
 import {
   depositsInFlight,
+  poolAvailableBalance,
   refreshLive,
   spendableAtomic,
   type PoolContext,
 } from './batch-pool-authority';
 import { budget } from './batch-pool-live';
 import { poolChild } from './batch-pool-store';
-import type { PoolTopUp } from './batch-pool-types';
+import type { BatchBuyerPool, PoolTopUp } from './batch-pool-types';
 import { confirmedDeposit } from './batch-session-deposit';
 import type { serial } from './batch-session-store';
 import type { UnconfirmedDeposit } from './batch-session-types';
@@ -39,37 +40,34 @@ function budgetRoom(context: PoolContext, id: string, unspent: bigint) {
   );
 }
 
-type ReadBalance = (
-  unconfirmed: readonly UnconfirmedDeposit[],
-) => Promise<string | null>;
-
 async function heldDeposits(context: PoolContext, id: string) {
   const held = await depositsInFlight(context, id);
   const terms = context.store.read().entries.map((entry) => entry.terms);
   return { ...held, basis: canonicalJson({ ...held, terms }) };
 }
 
-export async function topUpPoolEntry(
+export function poolTopUp(
   context: PoolContext,
   exclusive: ReturnType<typeof serial>,
-  id: string,
-  request: PoolTopUp,
-  read: ReadBalance,
-  sign: (amountAtomic: string) => Promise<SessionTopUp>,
-): Promise<SessionTopUp | undefined> {
-  const { basis, unconfirmed } = await exclusive(() =>
-    heldDeposits(context, id),
-  );
-  const balance = await read(unconfirmed);
-  return exclusive(async () => {
-    const now = await heldDeposits(context, id);
-    const free = await spendableAtomic(
-      context,
-      id,
-      now.basis === basis ? async () => balance : read,
+): NonNullable<BatchBuyerPool['topUp']> {
+  return async (terms, request, sign, signal) => {
+    const id = terms.sellerNodeId;
+    const read = (unconfirmed: readonly UnconfirmedDeposit[]) =>
+      poolAvailableBalance(context.options, terms, signal, unconfirmed);
+    const { basis, unconfirmed } = await exclusive(() =>
+      heldDeposits(context, id),
     );
-    return signTopUp(context, id, request, free, sign);
-  });
+    const balance = await read(unconfirmed);
+    return exclusive(async () => {
+      const now = await heldDeposits(context, id);
+      const free = await spendableAtomic(
+        context,
+        id,
+        now.basis === basis ? async () => balance : read,
+      );
+      return signTopUp(context, id, request, free, sign);
+    });
+  };
 }
 
 async function signTopUp(
