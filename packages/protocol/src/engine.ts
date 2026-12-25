@@ -71,6 +71,7 @@ export interface EngineResult {
 export interface RunningUsage {
   inputTokens?: number;
   outputTokens?: number;
+  firstCallTokens?: number;
 }
 
 export type EngineInput = (

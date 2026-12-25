@@ -120,8 +120,8 @@ for (const [name, text, output, reported] of [
   [
     'the provider count so far and the first call',
     INTRO,
-    12 + FIRST_CALL_ONLY,
-    { inputTokens: 40, outputTokens: 12 },
+    6 + FIRST_CALL_ONLY,
+    { inputTokens: 40, outputTokens: 6 },
   ],
 ] as const satisfies readonly (readonly [
   string,

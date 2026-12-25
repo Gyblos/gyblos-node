@@ -56,7 +56,7 @@ import {
 } from './constants';
 import { completionRequest } from './request';
 import { applyToolDeltas } from './tools';
-import { FIRST_CALL_ENDED, providerUsage, usageOf } from './usage';
+import { endAtFirstCall, providerUsage, runningCount, usageOf } from './usage';
 
 export interface OpenAiEngineSettings {
   // The API base, ending in its version (https://api.example.com/v1).
@@ -147,8 +147,9 @@ interface Completion {
   finish?: EngineDoneReason | typeof TOOL_CALLS_DONE;
   usage?: ReturnType<typeof providerUsage>;
   toolProgress: boolean;
-  undelivered: boolean;
+  hidden: boolean;
   calls: { id: string; name: string; arguments: string }[];
+  firstCall?: { tokens: number; length: number };
 }
 
 const hasChoice = ({ choices }: JsonFields) =>
@@ -179,8 +180,7 @@ function applyEvent(
   const thought = delta.reasoning_content ?? delta.reasoning ?? '';
   const reasoning = thinks ? visibleFragment(thought, !!completion.finish) : '';
   completion.toolProgress = applyToolDeltas(delta.tool_calls, completion.calls);
-  completion.undelivered ||=
-    completion.calls.length > 0 || (!thinks && !!thought);
+  completion.hidden ||= !thinks && !!thought;
   if (choice.finish_reason !== undefined && choice.finish_reason !== null)
     completion.finish = TOOL_FINISHES.includes(String(choice.finish_reason))
       ? TOOL_CALLS_DONE
@@ -224,7 +224,7 @@ async function readCompletion(
     reasoning: '',
     calls: [],
     toolProgress: false,
-    undelivered: false,
+    hidden: false,
   };
   const thinks =
     (input.reasoning ?? REASONING_LEVELS.OFF) !== REASONING_LEVELS.OFF;
@@ -279,12 +279,8 @@ async function readCompletion(
       );
     }
     if (reported && !final)
-      input.onRunningUsage?.(
-        completion.undelivered || !(fragments.text || fragments.reasoning)
-          ? { inputTokens: reported.inputTokens }
-          : reported,
-      );
-    if (cut) Object.assign(completion, FIRST_CALL_ENDED);
+      input.onRunningUsage?.(runningCount(completion, reported, fragments));
+    if (cut) endAtFirstCall(completion, input);
     // Finished, then counted by this event: a proxy that keeps the stream open cannot hold a complete
     // answer, and an earlier running count is never taken for the final one.
     if (final || cut) break;

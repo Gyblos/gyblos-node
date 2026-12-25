@@ -92,37 +92,65 @@ const UNREPORTED = {
   outputDurationNs: 0,
 } as const;
 
+const boundsOf = (answer: Delivered) =>
+  textTokenBounds(deliveredParts(answer).join(''));
+
+function receivedTokens(count: number, answer: Delivered) {
+  const { likely, credible } = boundsOf(answer);
+  return count > credible ? likely : count;
+}
+
 export function runningUsage(delivered: () => Delivered) {
-  const last: RunningUsage = {};
-  let text = 0;
-  let reasoning = 0;
+  const last: Omit<RunningUsage, 'outputTokens'> = {};
+  const start = { tokens: 0, text: 0, reasoning: 0 };
+  let before = start;
+  let counted = start;
   return {
     onRunningUsage(usage: RunningUsage) {
       if (usage.inputTokens) last.inputTokens = usage.inputTokens;
-      if ((usage.outputTokens ?? 0) <= (last.outputTokens ?? 0)) return;
-      last.outputTokens = usage.outputTokens;
-      const now = delivered();
-      text = now.text.length;
-      reasoning = now.reasoning?.length ?? 0;
+      if (usage.firstCallTokens) last.firstCallTokens = usage.firstCallTokens;
+      const { outputTokens: tokens = 0 } = usage;
+      if (tokens <= counted.tokens) return;
+      const { text, reasoning = '' } = delivered();
+      before = counted;
+      counted = { tokens, text: text.length, reasoning: reasoning.length };
     },
     usage(
       estimate: DeclaredEstimate,
       input: InferenceBuildInput,
-      now = delivered(),
+      answer?: Delivered,
     ) {
-      const uncounted = {
-        text: now.text.slice(text),
-        reasoning: now.reasoning?.slice(reasoning) ?? '',
-        toolCalls: now.toolCalls,
-      };
+      const now = answer ?? delivered();
+      const between = (from: typeof start, to?: typeof start) => ({
+        text: now.text.slice(from.text, to?.text),
+        reasoning: now.reasoning?.slice(from.reasoning, to?.reasoning) ?? '',
+      });
+      const uncounted = { ...between(counted), toolCalls: now.toolCalls };
+      const inputTokens = last.inputTokens ?? estimate.input(input);
+      const { firstCallTokens } = last;
+      if (firstCallTokens && now.toolCalls)
+        return {
+          inputTokens,
+          outputTokens: receivedTokens(firstCallTokens, now),
+        };
+      const inParts =
+        receivedTokens(
+          before.tokens +
+            receivedTokens(
+              counted.tokens - before.tokens,
+              between(before, counted),
+            ),
+          between(start, counted),
+        ) +
+        Math.min(
+          estimate.output(outputUnits(uncounted)),
+          boundsOf(uncounted).credible,
+        );
       return {
-        inputTokens: last.inputTokens ?? estimate.input(input),
-        outputTokens:
-          (last.outputTokens ?? 0) +
-          Math.min(
-            estimate.output(outputUnits(uncounted)),
-            textTokenBounds(deliveredParts(uncounted).join('')).credible,
-          ),
+        inputTokens,
+        outputTokens: now.toolCalls
+          ? Math.max(inParts, Math.min(counted.tokens, boundsOf(now).likely))
+          : inParts,
       };
     },
   };
