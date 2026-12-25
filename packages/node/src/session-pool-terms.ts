@@ -32,7 +32,6 @@ import {
   newSessionTerms,
   openingTerms,
   replacementConfigured,
-  unfundedChannel,
 } from './session-policy';
 import { checkDoubt, settleDoubt } from './session-pool-doubt';
 import { catalog, manager, type PoolState } from './session-pool-state';
@@ -162,7 +161,7 @@ async function quotedTerms<Remote extends BatchDestination>(
       quoted,
       state.options.endpoint.id().toString(),
       state.options.now(),
-    ).catch(unfundedChannel(state, pool, quote, signal));
+    );
     if (
       !renewing &&
       (((batchSessionTerminal(stored) || retired) && !fresh) ||

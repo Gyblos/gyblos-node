@@ -349,7 +349,9 @@ async function checkWallet<Remote extends BatchDestination>(
     );
   const refundable = refundableDeposit(opened, retired);
   if (BigInt(available) + refundable < BigInt(next.depositAtomic))
-    throw new UnfundedChannelError(next.sellerNodeId);
+    throw opened.financial.topUp?.pending()
+      ? new UnsentChannelLimitError(next.sellerNodeId)
+      : new UnfundedChannelError(next.sellerNodeId);
   if (!unknownAllowed) await backend?.admitRenewal?.(next, retired);
 }
 
