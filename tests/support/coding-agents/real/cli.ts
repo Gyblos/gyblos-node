@@ -25,6 +25,9 @@ async function main(): Promise<number> {
   spawn('/usr/bin/caffeinate', ['-i', '-w', String(process.pid)], {
     stdio: 'ignore',
   }).unref();
+  console.log(
+    'The agents run commands on this Mac in a sandbox. They could still read the environment of your other open programs, so close programs that hold secrets there.',
+  );
   const interrupted = new AbortController();
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
     process.once(signal, () => {

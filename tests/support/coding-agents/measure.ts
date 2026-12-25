@@ -26,21 +26,46 @@ const spread = (values: readonly number[]) => ({
   max: Math.round(Math.max(0, ...values)),
 });
 
-const questions = ({ requests }: Seen) =>
+export const questions = ({ requests }: Seen) =>
   requests.filter((request) => GENERATES.includes(request.path));
 export const refusedQuestions = (gateway: Seen) =>
   questions(gateway).filter(
     (request) => request.status !== 200 && !request.closedByTool,
   );
-export const callsOf = <Call extends EngineCall>(
-  request: GatewayRequest,
+const during = (request: GatewayRequest, call: EngineCall) =>
+  call.startedAt >= request.startedAt &&
+  call.startedAt <= (request.endedAt ?? Infinity);
+
+export function callOfEach<Call extends EngineCall>(
+  requests: readonly GatewayRequest[],
   calls: readonly Call[],
-) =>
-  calls.filter(
-    (call) =>
-      call.startedAt >= request.startedAt &&
-      call.startedAt <= (request.endedAt ?? Infinity),
+) {
+  const claimed = new Set<Call>();
+  const found = new Map<GatewayRequest, Call>();
+  for (const request of requests) {
+    const call = calls.find(
+      (candidate) => !claimed.has(candidate) && during(request, candidate),
+    );
+    if (!call) continue;
+    claimed.add(call);
+    found.set(request, call);
+  }
+  return found;
+}
+
+export function blamelessQuestions<
+  Call extends EngineCall & { readonly failed?: true },
+>(gateway: Seen, calls: readonly Call[]) {
+  const requests = questions(gateway);
+  const own = callOfEach(requests, calls);
+  return new Set(
+    requests.filter(
+      (request) =>
+        own.get(request)?.failed &&
+        calls.every((call) => !during(request, call) || call.failed),
+    ),
   );
+}
 
 export function measureRun(gateway: Seen, engineCalls: readonly EngineCall[]) {
   const generated = questions(gateway);
@@ -58,21 +83,20 @@ export function measureRun(gateway: Seen, engineCalls: readonly EngineCall[]) {
   let retries = 0;
   for (const [task, requests] of tasks) {
     const calls = engineCalls.filter((call) => call.task === task);
+    const callOf = callOfEach(requests, calls);
     let answered = false;
     for (const [index, request] of requests.entries()) {
       const next = requests[index + 1];
       if (next && refused.includes(request)) retries++;
       if (next && request.endedAt !== undefined)
         waits.push(next.startedAt - request.endedAt);
-      const [call] = callsOf(request, calls);
-      if (!call && answered)
-        unanswered.push(
-          (request.endedAt ?? performance.now()) - request.startedAt,
-        );
-      if (!call || request.endedAt === undefined) continue;
+      const call = callOf.get(request);
+      const endedAt = request.endedAt ?? performance.now();
+      if (!call && answered) unanswered.push(endedAt - request.startedAt);
+      if (!call) continue;
       const asked = answered ? request : requests[0]!;
       const own =
-        request.endedAt -
+        endedAt -
         asked.startedAt -
         ((call.endedAt ?? call.startedAt) - call.startedAt);
       (answered ? added : opening).push(own);

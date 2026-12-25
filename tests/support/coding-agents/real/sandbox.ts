@@ -26,6 +26,14 @@ const PRIVATE = [
   '/usr/local',
   '/opt',
 ];
+const SERVICES = [
+  'com.apple.system.opendirectoryd.libinfo',
+  'com.apple.system.opendirectoryd.membership',
+  'com.apple.system.logger',
+  'com.apple.system.notification_center',
+  'com.apple.logd',
+  'com.apple.diagnosticd',
+];
 
 export const realSandbox = (folder: string, ports: readonly number[]) =>
   [
@@ -49,5 +57,9 @@ export const realSandbox = (folder: string, ports: readonly number[]) =>
     '(deny job-creation)',
     '(deny appleevent-send)',
     '(deny lsopen)',
-    '(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc") (global-name "com.apple.pasteboard.1") (global-name "com.apple.coreservices.launchservicesd"))',
+    '(deny hid-control)',
+    '(deny iokit-open)',
+    '(deny mach-register)',
+    '(deny mach-lookup)',
+    `(allow mach-lookup ${SERVICES.map((name) => `(global-name "${name}")`).join(' ')})`,
   ].join('');

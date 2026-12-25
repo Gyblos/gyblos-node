@@ -1,6 +1,6 @@
 import { AssertionError } from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { keepRigCurrent } from '../../concurrency-load/rig-clock';
 import { agentBench } from '../bench';
@@ -81,7 +81,7 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
     );
     const totalMs = performance.now() - began;
     const measured = bench.measured(`${model.id} round ${round}`, totalMs);
-    const checked = await checkRealTask(run.cwd);
+    const checked = await checkRealTask(run.cwd, bench.folder);
     const charge = await bench.money().then(
       () => undefined,
       (error: unknown) =>
@@ -170,8 +170,10 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
     await save('hidden-tests.txt', checked.tests);
     await save('calls.json', JSON.stringify(provider.calls, null, 1));
     await mkdir(join(folder, 'src'), { recursive: true });
-    for (const { name, text } of checked.source)
+    for (const { name, text } of checked.source) {
+      await mkdir(dirname(join(folder, 'src', name)), { recursive: true });
       await save(join('src', name), text);
+    }
     if (!signal.aborted)
       await save('result.json', `${JSON.stringify(result, null, 1)}\n`);
     return result;

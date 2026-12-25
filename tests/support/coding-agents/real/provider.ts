@@ -186,8 +186,8 @@ export async function realProvider({
       }
       response.end();
     } catch {
-      if (leaving.signal.aborted) row.hungUp = true;
-      else row.failed = true;
+      if (!leaving.signal.aborted) row.failed = true;
+      else if (!usage) row.hungUp = true;
       response.destroy();
     } finally {
       row.endedAt ??= performance.now();

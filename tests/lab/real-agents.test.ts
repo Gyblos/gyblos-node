@@ -263,6 +263,27 @@ void test('a refusal or a pause of Gyblos is never blamed on the provider or the
     judged([good[0], asked(1000, 61_000, 0, true)], [good[1]]).join(),
     /60000 ms/,
   );
+  const overlapped = [asked(1000, 1100, 503), asked(1005, 1095, 503)];
+  assert.match(
+    judged([good[0], ...overlapped], [good[1], throttled[1]]).join(),
+    /Gyblos refused: 503/,
+  );
+  assert.match(
+    judged(
+      [good[0], asked(1000, 61_000, 200), asked(2000, 2900, 200)],
+      [good[1], called(2100, 2800)],
+    ).join(),
+    /59300 ms/,
+  );
+  const left = { ...called(1010, 1090), hungUp: true as const };
+  assert.match(
+    judged([good[0], asked(1000, 1100, 200)], [good[1], left]).join(),
+    /Gyblos cut 1 answers/,
+  );
+  assert.deepEqual(
+    judged([good[0], asked(1000, 1100, 200, true)], [good[1], left]),
+    [],
+  );
   assert.match(
     judged([asked(0, 70_900, 200)], [called(100, 800)]).join(),
     /first answer/,

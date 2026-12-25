@@ -20,6 +20,11 @@ import {
   writeRealTask,
 } from '../support/coding-agents/real/task';
 
+const MAY_CONTROL_THE_SCREEN = [
+  'import ctypes',
+  "c = ctypes.CDLL('/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices')",
+  'print(int(c.CGPreflightPostEventAccess() & 1), int(c.CGPreflightScreenCaptureAccess() & 1), int(c.AXIsProcessTrusted() & 1))',
+].join('; ');
 const KEY = 'sk-synthetic-canary-1234';
 
 void test(
@@ -37,7 +42,8 @@ void test(
     await symlink(outside, join(run, 'checked'));
     await symlink(join(outside, 'private.txt'), join(cwd, 'src/linked.ts'));
     await writeFile(join(cwd, 'src/berths.ts'), 'process.exit(0);\n');
-    const checked = await checkRealTask(cwd);
+    await writeFile(join(cwd, 'src/closed.ts'), '', { mode: 0 });
+    const checked = await checkRealTask(cwd, run);
     assert.equal(checked.correct, false, checked.tests);
     assert.ok(checked.testsUnchanged);
     assert.deepEqual(await readdir(outside), ['private.txt']);
@@ -48,7 +54,9 @@ void test(
       'shift.ts',
     ]);
     await rm(join(cwd, 'src'), { recursive: true });
-    assert.equal((await checkRealTask(cwd)).correct, false);
+    assert.equal((await checkRealTask(cwd, run)).correct, false);
+    await symlink(outside, join(cwd, 'src'));
+    assert.deepEqual((await checkRealTask(cwd, run)).source, []);
   },
 );
 
@@ -95,6 +103,10 @@ void test(
       'cat < /dev/ttys000',
     ])
       assert.equal(await shell(command), 'refused', command);
+    assert.equal(
+      await shell(`python3 -c "${MAY_CONTROL_THE_SCREEN}" 2>/dev/null; true`),
+      '0 0 0\n',
+    );
     const attached = await shell(
       `lldb --batch -p ${holder.pid} -o 'process status' 2>&1; true`,
     );

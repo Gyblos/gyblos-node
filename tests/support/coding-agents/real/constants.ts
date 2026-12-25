@@ -28,6 +28,7 @@ export const REAL_RUN = {
   agentMs: 900_000,
   hostMs: 1_500_000,
   hiddenTestsMs: 60_000,
+  readWorkMs: 20_000,
   pauseMs: 10_000,
 } as const;
 
