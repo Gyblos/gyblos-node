@@ -66,8 +66,11 @@ correctly.
   again and never a second one, so the seller also records a recharge that
   landed.
 - A recharge travels on its own connection and does not wait for the answer in
-  progress. The seller signs as fee payer, sends it, and counts the new total
-  only after a finalized read of the channel shows it.
+  progress. The buyer connects once to check that the seller accepts recharges,
+  and again when the recharge is signed, because the seller closes a recharge
+  connection that stays idle for 5 seconds. The seller signs as fee payer, sends
+  it, and counts the new total only after a finalized read of the channel shows
+  it.
 - The seller pays the network fee of each recharge, also when it fails on chain.
   It accepts one only on a channel with an accepted charge, one at a time, and
   within the limits above. It makes at most 16 attempts for a channel, counting

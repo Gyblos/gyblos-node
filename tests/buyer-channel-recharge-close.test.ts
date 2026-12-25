@@ -97,7 +97,7 @@ void test('the close after an interrupted answer stops a recharge that was not s
 });
 
 void test('a recharge waits for the approval of a question in progress', async (t) => {
-  const f = await rechargingPool(t);
+  const f = await rechargingPool(t, { topUpIdleMs: 200 });
   const { reading, release } = holdChainRead(f);
   await f.ask(1798, BIG);
   await reading.promise;
@@ -115,6 +115,18 @@ void test('a recharge waits for the approval of a question in progress', async (
   assert.deepEqual(f.events, []);
 });
 
+void test('a recharge that is slow to prepare still reaches the seller', async (t) => {
+  const f = await rechargingPool(t, { topUpIdleMs: 200 });
+  const { reading, release } = holdChainRead(f);
+  await f.ask(1798, BIG);
+  await reading.promise;
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  release.resolve();
+  await f.until((row) => row.recharged?.depositAtomic === '44400');
+  assert.equal(f.sent.length, 1);
+  assert.deepEqual(f.events, []);
+});
+
 void test('a channel whose close got no answer is not recharged later', async (t) => {
   const f = await rechargingPool(t);
   await f.ask(FIRST);
@@ -125,14 +137,17 @@ void test('a channel whose close got no answer is not recharged later', async (t
     await answered.promise;
     return close();
   };
-  await assert.rejects(
-    f.host().closeChannel(f.rig.terms.sellerNodeId, signal(300)),
-  );
-  f.clock.now += 120_000;
-  await f.ask(BIG, BIG, signal(3000)).catch(() => undefined);
-  assert.deepEqual(f.sent, []);
-  assert.equal((await f.stored())?.recharged, undefined);
-  answered.resolve();
+  try {
+    await assert.rejects(
+      f.host().closeChannel(f.rig.terms.sellerNodeId, signal(300)),
+    );
+    f.clock.now += 120_000;
+    await f.ask(BIG, BIG, signal(3000)).catch(() => undefined);
+    assert.deepEqual(f.sent, []);
+    assert.equal((await f.stored())?.recharged, undefined);
+  } finally {
+    answered.resolve();
+  }
 });
 
 void test('a retired channel is not recharged', async (t) => {

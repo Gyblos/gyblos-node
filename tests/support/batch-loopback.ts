@@ -34,6 +34,7 @@ export async function batchLoopback(
   blocks: boolean | 'alpn' = false,
   // The path the seller observes, as an Iroh connection would report it; none over plain TCP.
   route?: RouteProbe,
+  topUpIdleMs?: number,
 ) {
   const sockets = new Set<Socket>();
   const serverSockets = new Set<Socket>();
@@ -191,6 +192,7 @@ export async function batchLoopback(
           closed.resolve();
         },
         async openBi() {
+          clearTimeout(idle);
           if (!open) throw new Error('Synthetic connection closed');
           const socket = connect({
             host: LOCALHOST,
@@ -217,6 +219,11 @@ export async function batchLoopback(
           return stream;
         },
       };
+      const idle =
+        aside && aside === topUps && topUpIdleMs !== undefined
+          ? setTimeout(() => connection.close(0n, []), topUpIdleMs)
+          : undefined;
+      idle?.unref();
       return connection;
     },
   };

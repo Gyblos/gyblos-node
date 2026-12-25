@@ -46,6 +46,7 @@ export async function rechargingPool(
     generating,
     retired,
     blocks = false,
+    topUpIdleMs,
   }: {
     topUp?: (request: SessionTopUp, send: TopUp) => Promise<string>;
     policy?: Partial<Policy>;
@@ -54,6 +55,7 @@ export async function rechargingPool(
     generating?: (input: EngineInput) => Promise<void>;
     retired?: () => boolean;
     blocks?: boolean;
+    topUpIdleMs?: number;
   } = {},
 ) {
   const clock = { now: 1_800_000_000_000 };
@@ -103,6 +105,8 @@ export async function rechargingPool(
     },
     rig.terms,
     blocks,
+    undefined,
+    topUpIdleMs,
   );
   t.after(wire.close);
   const paths = batchPoolPathsIn({ GYBLOS_HOME: join(rig.root, 'multi') });

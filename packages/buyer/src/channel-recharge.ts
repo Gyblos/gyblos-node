@@ -93,34 +93,36 @@ async function untilQuiet<Remote extends BatchDestination>(
   }
 }
 
-async function withSeller<Remote extends BatchDestination, T>(
-  state: State<Remote>,
-  opened: Current<Remote>,
-  signal: AbortSignal,
-  run: (tell: (request: SessionTopUp) => Promise<string>) => Promise<T>,
+function sellerClient<Remote extends BatchDestination>(
+  { options: { endpoint, destination, transport } }: State<Remote>,
+  { terms }: Current<Remote>,
 ) {
-  const { endpoint, destination, transport } = state.options;
-  const { terms } = opened;
-  await untilQuiet(state, opened, signal);
-  const client = createSessionTopUpClient(
+  return createSessionTopUpClient(
     endpoint,
     destination(terms),
     terms.sellerNodeId,
     transport,
   );
+}
+
+async function contact(
+  client: ReturnType<typeof sellerClient>,
+  signal: AbortSignal,
+  request?: SessionTopUp,
+) {
   try {
     await limited(client.connect(), signal, BATCH_SESSION_DEFAULTS.operationMs);
-    return await run((request) =>
-      limited(client.topUp(request), signal, BATCH_SESSION_DEFAULTS.topUpMs),
+    if (!request) return true;
+    const total = BigInt(request.depositAtomic) + BigInt(request.amountAtomic);
+    const reply = await limited(
+      client.topUp(request),
+      signal,
+      BATCH_SESSION_DEFAULTS.topUpMs,
     );
+    return reply === String(total) || sessionFail(SESSION_CODES.UNVERIFIED);
   } finally {
     client.close();
   }
-}
-
-function acknowledges(reply: string, request: SessionTopUp) {
-  const total = BigInt(request.depositAtomic) + BigInt(request.amountAtomic);
-  return reply === String(total) || sessionFail(SESSION_CODES.UNVERIFIED);
 }
 
 async function signed<Remote extends BatchDestination>(
@@ -160,6 +162,7 @@ async function signed<Remote extends BatchDestination>(
       error instanceof PaymentSessionError && error.code === SESSION_CODES.BUSY;
     if (topUp.pending() || (!interrupted && quiet(opened))) throw error;
   }
+  await sleep(CHANNEL_RECHARGE.quietPollMs, undefined, { signal });
   return signed(state, opened, topUp, minimumAtomic, signal);
 }
 
@@ -170,10 +173,9 @@ async function send<Remote extends BatchDestination>(
   minimumAtomic: bigint,
   signal: AbortSignal,
 ) {
-  return withSeller(state, opened, signal, async (tell) => {
-    const request = await signed(state, opened, topUp, minimumAtomic, signal);
-    return !!request && acknowledges(await tell(request), request);
-  });
+  await contact(sellerClient(state, opened), signal);
+  const request = await signed(state, opened, topUp, minimumAtomic, signal);
+  return !!request && contact(sellerClient(state, opened), signal, request);
 }
 
 async function settle(
@@ -253,14 +255,13 @@ async function resend<Remote extends BatchDestination>(
   topUp: SessionBuyerTopUp,
   signal: AbortSignal,
 ) {
+  await untilQuiet(state, opened, signal);
   const request = topUp.pending();
   const allowed = topUp.landed()
     ? live(state, opened)
     : rechargeable(state, opened);
   if (!request || !allowed) return false;
-  return withSeller(state, opened, signal, async (tell) =>
-    acknowledges(await tell(request), request),
-  );
+  return contact(sellerClient(state, opened), signal, request);
 }
 
 async function runRecharge<Remote extends BatchDestination>(
