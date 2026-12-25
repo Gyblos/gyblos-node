@@ -132,7 +132,6 @@ export async function reserve(
       sessionFail(SESSION_CODES.LIMIT);
     delete state.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST];
     delete state.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT];
-    delete state.pending[BATCH_BUYER_CHECKPOINTS.CLOSED_BY_OWNER];
     state.requests[request.requestId] = {
       ...request,
       bill: null,

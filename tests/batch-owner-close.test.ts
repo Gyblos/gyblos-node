@@ -11,6 +11,7 @@ import {
 
 import { batchRecoveryRig } from './support/batch-recovery';
 import { sessionRig } from './support/batch-session';
+import { blockIntent } from './support/session-block-intent';
 
 async function paidRig(t: TestContext) {
   const rig = await sessionRig();
@@ -25,13 +26,35 @@ async function paidRig(t: TestContext) {
   };
 }
 
-void test('a close that the owner asked for stays in the journal until the next question', async (t) => {
+void test('a close that the owner asked for stays in the journal until a question is answered', async (t) => {
   const { rig, marked } = await paidRig(t);
   assert.equal(await marked(), undefined);
   await rig.buyer.closedByOwner!();
   assert.equal(await marked(), true);
-  await rig.serve(2, '40');
+  const channelId = rig.buyer.snapshot().channelId!;
+  await rig.buyer.begin(rig.request(2));
+  assert.equal(await marked(), true);
+  await rig.buyer.releaseDeclined!(channelId, rig.request(2), true);
+  assert.equal(await marked(), true);
+  await rig.serve(3, '40');
   assert.equal(await marked(), undefined);
+});
+
+void test('an answer paid in parts removes the mark of the owner with its last part', async (t) => {
+  const { rig, marked } = await paidRig(t);
+  await rig.buyer.closedByOwner!();
+  const request = rig.request(2);
+  await rig.buyer.beginBlocks(request);
+  await rig.seller().reserveBlocks(request, rig.terms.buyerNodeId);
+  for (const [index, charged] of ['10', '20'].entries()) {
+    const intent = blockIntent(request, index, charged, index === 1, '40');
+    await rig.seller().checkpoint(intent);
+    const voucher = await rig.buyer.approveBlock(intent, charged);
+    await rig.seller().acceptBlock(intent, voucher, rig.terms.buyerNodeId);
+    assert.equal(await marked(), true);
+    await rig.buyer.acknowledgeBlock(intent);
+    assert.equal(await marked(), index === 1 ? undefined : true);
+  }
 });
 
 void test('a channel that was never charged keeps no mark of its owner', async (t) => {

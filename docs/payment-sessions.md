@@ -1529,9 +1529,9 @@ downgrade.
   stays single-use and both sides count the same requests. Binaries without that
   field refuse the journal: don't downgrade after such a release.
 - A channel that its owner closed by hand has a mark in the buyer journal since
-  beta.20. A channel closed with an earlier release has none, so an API key
-  without a continue limit can open a new one with that seller. An earlier
-  release can read a journal with the mark.
+  beta.20, until a question is answered on it. A channel closed with an earlier
+  release has none, so an API key without a continue limit can open a new one
+  with that seller. An earlier release can read a journal with the mark.
 
 ## Wire and code
 

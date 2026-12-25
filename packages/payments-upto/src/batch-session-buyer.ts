@@ -95,6 +95,7 @@ export async function createBatchBuyer(
           )
             sessionFail(SESSION_CODES.BINDING);
           request.accepted = true;
+          delete state.pending[BATCH_BUYER_CHECKPOINTS.CLOSED_BY_OWNER];
         }),
       ),
     reconcile: (observe) =>
