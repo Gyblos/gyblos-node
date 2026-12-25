@@ -1233,7 +1233,9 @@ Selection errors:
   the stop is the one thing that keeps that seller away: it quoted the request
   within the price limits, it has an open channel that can pay for this request
   and that lasts longer than the stop, no payment with it is in doubt, and it
-  did not fail to deliver a paid answer. When a seller that is cooling down
+  did not fail to deliver a paid answer. Before it says so, the buyer asks once
+  more for a seller, and waits up to 10 seconds for one whose last connection is
+  still closing. When a seller that is cooling down
   comes back sooner, its own `Retry-After` stays. In any other case the earlier
   error stays.
 
