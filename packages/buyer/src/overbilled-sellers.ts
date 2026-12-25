@@ -5,6 +5,7 @@ import { OVERBILLED_SELLER } from './overbilled-constants';
 
 interface Overbilled {
   seen: number[];
+  slightAt: number;
   stoppedAt: number;
 }
 export type OverbilledSellers = Map<string, Overbilled>;
@@ -21,13 +22,19 @@ export function noteOverbilled(
   nodeId: string,
   kind: OverbilledKind,
 ) {
-  const known = sellers.get(nodeId) ?? { seen: [], stoppedAt: -Infinity };
-  const seen = [...recent(known), Date.now()].slice(
+  const known = sellers.get(nodeId) ?? {
+    seen: [],
+    slightAt: -Infinity,
+    stoppedAt: -Infinity,
+  };
+  const now = Date.now();
+  const slight = kind === OVERBILLED_KINDS.SLIGHT;
+  const seen = [...recent(known), ...(slight ? [] : [now])].slice(
     -OVERBILLED_SELLER.answersToStop,
   );
   const stops =
-    kind === OVERBILLED_KINDS.INPUT ||
-    seen.length === OVERBILLED_SELLER.answersToStop;
+    kind === OVERBILLED_KINDS.IMPOSSIBLE ||
+    (!slight && seen.length === OVERBILLED_SELLER.answersToStop);
   sellers.delete(nodeId);
   if (sellers.size >= BATCH_SESSION_DEFAULTS.maxSessions) {
     const oldest = sellers.keys().next();
@@ -35,7 +42,8 @@ export function noteOverbilled(
   }
   sellers.set(nodeId, {
     seen,
-    stoppedAt: stops ? Date.now() : known.stoppedAt,
+    slightAt: slight ? now : known.slightAt,
+    stoppedAt: stops ? now : known.stoppedAt,
   });
 }
 
@@ -58,5 +66,9 @@ export function overbilledLately(
   nodeId: string,
 ) {
   const known = sellers?.get(nodeId);
-  return known !== undefined && recent(known).length > 0;
+  return (
+    known !== undefined &&
+    (recent(known).length > 0 ||
+      within(known.slightAt, OVERBILLED_SELLER.rememberMs))
+  );
 }
