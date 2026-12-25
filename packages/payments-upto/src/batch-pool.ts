@@ -123,7 +123,6 @@ async function changeTerms(
 ) {
   const old = await poolChild(context.options.paths, row);
   if (
-    row.legacy ||
     replaceableOpening(old) ||
     !(returnedRow(row, context.live) || emptyPreparation(old))
   )

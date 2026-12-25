@@ -47,13 +47,19 @@ function adoptableSettlement(record: BatchRecord) {
     batchRecordSettled(record)
   );
 }
+async function unlistedJournal(paths: BatchPoolPaths, id: string) {
+  const channel = await readBatchRecord(batchPoolChannelPaths(paths, id));
+  if (channel) return { record: channel, legacy: false };
+  const record = await readBatchRecord(paths.legacy);
+  return record?.terms.sellerNodeId === id
+    ? { record, legacy: true }
+    : undefined;
+}
 export async function rowlessDepositRefused(
   paths: BatchPoolPaths,
   sellerNodeId: string,
 ) {
-  const record = await readBatchRecord(
-    batchPoolChannelPaths(paths, sellerNodeId),
-  );
+  const record = (await unlistedJournal(paths, sellerNodeId))?.record;
   if (!record) return false;
   return (
     hasRetiredGeneration(record) ||
@@ -160,9 +166,9 @@ export async function readoptRow(
   checked: PaymentSessionTerms,
 ) {
   const id = checked.sellerNodeId;
-  const paths = batchPoolChannelPaths(context.options.paths, id);
-  const record = await readBatchRecord(paths);
-  if (!record) return undefined;
+  const found = await unlistedJournal(context.options.paths, id);
+  if (!found) return undefined;
+  const { record, legacy } = found;
   const closed = closedWithSettlement(record);
   if (hasRetiredGeneration(record)) throw new UnsentChannelLimitError(id);
   if (!adoptableSettlement(record))
@@ -185,7 +191,7 @@ export async function readoptRow(
   const freed = await slotFor(context, id);
   const row: PoolRow = {
     terms: record.terms,
-    legacy: false,
+    legacy,
     ready: true,
     requestId: null,
     uncertain: false,
