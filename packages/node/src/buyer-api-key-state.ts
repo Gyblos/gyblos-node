@@ -275,7 +275,9 @@ export type ConfirmKeyCharge = (
   scope: BuyerKeyScope,
   signal: AbortSignal,
   earlierRun?: boolean,
-) => Promise<string | ForgottenQuestion | undefined>;
+) => Promise<
+  string | { approvedAtomic: string } | ForgottenQuestion | undefined
+>;
 export async function provenKeyCharge(
   prove: ConfirmKeyCharge,
   item: BuyerKeyReservation,
@@ -293,7 +295,10 @@ export async function provenKeyCharge(
   if (proven === undefined) return undefined;
   return typeof proven === 'string'
     ? { charge: proven, kind: SETTLED }
-    : { charge: maxAtomic, kind: APPROVED };
+    : {
+        charge: 'approvedAtomic' in proven ? proven.approvedAtomic : maxAtomic,
+        kind: APPROVED,
+      };
 }
 export function keysSnapshot(
   state: BuyerKeyState,

@@ -345,6 +345,13 @@ proof keeps spending with that seller paused for both Desktop and coding tools.
 The buyer operator can request another check from Payments. A status check
 cannot fund a replacement or resubmit the original prompt.
 
+An answer that is already paid does not wait for that settlement. The channel's
+private record notes a payment just before the key's ledger does, so a buyer
+that stops between the two finds, when it starts again, an answer that its
+seller accepted as paid. If the request matches the reservation, the key counts
+the exact amount signed for it, as approved, and requests to that seller
+continue on the same open channel.
+
 > **Warning:** Never delete the permission ledger or its lock to resume
 > spending, and never restore an older copy. Doing so erases recorded
 > obligations, and the buyer cannot tell that spending authority was rolled

@@ -101,7 +101,11 @@ void test('key reviews reuse the same opening proof only for the current buyer m
     else process.env.GYBLOS_HOME = old;
   });
   await rig.open();
-  await rig.serve(1, '40');
+  await rig.buyer.begin(rig.request(1));
+  await rig.seller().reserve(rig.request(1), rig.terms.buyerNodeId);
+  const bill = await rig.seller().finish(rig.request(1).requestId, '40');
+  const voucher = await rig.buyer.approve(bill, '40');
+  await rig.seller().accept(bill, voucher, rig.terms.buyerNodeId);
   const close = await rig.seller().close();
   const history = await settlementHistory(rig.buyerOptions.paths, close);
   assert.ok(history);
