@@ -37,6 +37,14 @@ seller was available.
 - The seller cuts the input it bills to the same limit, so a provider that adds
   hidden text to the prompt does not make a seller with this release look
   inflated. It is not paid for what goes above the limit.
+- The seller leaves out of the bill the output it did not deliver. A model can
+  keep thinking with reasoning off, and the seller drops that text, but the
+  provider counts it. The seller subtracts the reasoning tokens the provider
+  reports when it delivered no reasoning, and never bills more output than the
+  limit the buyer uses, at any level. Without this, three answers of such a
+  model stopped an honest seller for an hour. Reasoning that is delivered is
+  still billed. A model that does not think is billed the count its provider
+  reports, as before.
 - When an answer stops before the provider reports a count, the seller bills an
   estimate learned from its earlier answers. It never bills more than the
   `credible` tokens of that text, so the buyer does not count it as inflated.
@@ -90,9 +98,14 @@ seller was available.
   Hindi 3.2 (3.2), Greek 2.9 (2.3), Vietnamese 2.8 (2.3), Hebrew 2.8 (1.8),
   Russian 2.7 (2.9), Arabic 2.7 (2.4), Ukrainian 2.5 (2.4) and Thai 2.5 (2.9).
 - A clock set back never makes a stop longer. It can end one early.
+- The seller pays its provider for thinking that it cannot bill. It learns it
+  from `gyblos logs`, not from the bill.
+- When a provider does not report which tokens were reasoning, the hidden ones
+  that fit below the limit are still billed.
 - A buyer from an earlier release keeps its own rule. A seller on an earlier
   release bills up to the byte ceiling. If its provider adds a lot of hidden
-  text to each prompt, its answers can be marked until it updates.
+  text to each prompt, or its model thinks with reasoning off, its answers can
+  be marked until it updates.
 
 ## Alternatives considered
 
