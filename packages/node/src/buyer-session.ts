@@ -380,10 +380,11 @@ export function createBuyerSessionManager<Remote extends BatchDestination>(
       if (!stored || stored.notCreated) return undefined;
       return (await current(state, undefined, signal)).host.reconcile(signal);
     },
-    async settle(signal: AbortSignal, closeMs?: number) {
+    async settle(signal: AbortSignal, closeMs?: number, byOwner = true) {
       const stored = await bounded(options.inspect(signal), signal);
       if (!stored || stored.notCreated) return undefined;
-      const { host } = await current(state, undefined, signal);
+      const { financial, host } = await current(state, undefined, signal);
+      if (byOwner) await financial.closedByOwner?.();
       await options.recharger?.stop(state);
       return (await host.reconcile(signal)) ?? host.close(signal, closeMs);
     },

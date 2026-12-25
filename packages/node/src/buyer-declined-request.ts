@@ -24,6 +24,7 @@ import {
   openingSink,
 } from './buyer-opening-retry';
 import {
+  connectionLost,
   remoteBusy,
   sellerUnreached,
   UnsentSellerBusyError,
@@ -72,11 +73,15 @@ async function provenSnapshot<Remote extends BatchDestination>(
     BATCH_SESSION_DEFAULTS.busyResendMaxMs,
     halt ? AbortSignal.any([signal, halt]) : signal,
   );
+  let lost: AbortSignal | undefined;
   for (;;)
     try {
       return await context.rpc(BATCH_METHODS.SNAPSHOT, { channelId }, signal);
     } catch (error) {
-      if (!remoteBusy(error)) throw error;
+      if (remoteBusy(error)) lost = undefined;
+      else if (!connectionLost(error)) throw error;
+      else lost ??= AbortSignal.timeout(BATCH_SESSION_DEFAULTS.operationMs);
+      if (lost?.aborted) throw error;
       await pause();
     }
 }
@@ -120,15 +125,14 @@ async function verifyEnded<Remote extends BatchDestination>(
   requestId: string,
   signal: AbortSignal,
   failure: BatchClientError,
+  baseAtomic: string,
 ): Promise<never> {
-  const { channelId, cumulativeAtomic } = context.options.buyer.snapshot();
-  context.options.onEnded?.(channelId);
   const settled = await openingProgress(
     openingSink(context.options.onOpeningProgress, requestId),
   )
     .during(() => finishBatchClose(context, signal))
     .catch(() => undefined);
-  if (settled?.chargedAtomic !== cumulativeAtomic) throw failure;
+  if (settled?.chargedAtomic !== baseAtomic) throw failure;
   return askAgain(
     context,
     requestId,
@@ -142,6 +146,7 @@ export async function verifyDecline<Remote extends BatchDestination>(
   signal: AbortSignal,
   failure: unknown,
   shown: boolean,
+  baseAtomic: string,
 ): Promise<never> {
   if (failure instanceof BatchClientError && !failure.remote && !failure.sent)
     return verifyUnsent(context, request, signal, failure);
@@ -157,9 +162,10 @@ export async function verifyDecline<Remote extends BatchDestination>(
     !shown &&
     (failure.code === SESSION_CODES.LIMIT ||
       failure.code === SESSION_CODES.CLOSED) &&
-    buyer.snapshot().cumulativeAtomic !== '0'
+    baseAtomic !== '0' &&
+    buyer.snapshot().cumulativeAtomic === baseAtomic
   )
-    return verifyEnded(context, request.requestId, signal, failure);
+    return verifyEnded(context, request.requestId, signal, failure, baseAtomic);
   const ownChannel = busy && failure.code === SESSION_CODES.BUSY;
   if (
     !refused ||

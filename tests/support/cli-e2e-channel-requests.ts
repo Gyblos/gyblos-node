@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { cliE2eApiKey } from './cli-e2e-ask';
+import { cliE2eApiKey, cliE2eQuestions } from './cli-e2e-ask';
 import { cliE2eSendGate } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
 import { cliE2eMoney } from './cli-e2e-money';
@@ -14,6 +14,7 @@ import { NATIVE_CAPABILITY } from './native-runtime';
 const REQUESTS = 3;
 const AT_ONCE = 4;
 const SELLER_CLOSES_FIRST_MS = CLI_E2E.pollMs;
+const CHANNEL_CHANGE_MS = 120_000;
 const { charge, deposit } = CLI_E2E_SLOW;
 
 export const CHANNEL_REQUESTS_OPTIONS = {
@@ -23,7 +24,11 @@ export const CHANNEL_REQUESTS_OPTIONS = {
 
 export async function answersPastTheRequestLimit(
   caller: 'the buyer' | 'an API key',
-  { sellerCloses = false, buyerCountsMore = false } = {},
+  {
+    sellerCloses = false,
+    buyerCountsMore = false,
+    finalMs = Number(CLI_E2E_SLOW.finalMs),
+  } = {},
 ) {
   const slow = await cliE2eSlowHost(1, undefined, {
     [CLI_E2E_ENV.channelRequests]: String(REQUESTS),
@@ -32,11 +37,13 @@ export async function answersPastTheRequestLimit(
     }),
   });
   const { host, buyer, paid, funded, deposits } = slow;
+  host.chain.finalAfter(finalMs);
   if (buyerCountsMore) delete buyer.env[CLI_E2E_ENV.channelRequests];
   try {
     await buyer.start();
-    const key = await cliE2eApiKey(buyer, String(deposit));
-    const from = caller === 'the buyer' ? buyer : key;
+    const key = await cliE2eApiKey(buyer, String(deposit), CHANNEL_CHANGE_MS);
+    const from =
+      caller === 'the buyer' ? cliE2eQuestions(buyer, CHANNEL_CHANGE_MS) : key;
     const ask = async (index: number) => {
       const reply = await from.ask(`synthetic question ${index}`);
       assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
@@ -73,7 +80,9 @@ export async function answersPastTheRequestLimit(
   }
 }
 
-export async function answersAfterTheSellerStopsWhileClosing() {
+export async function answersAfterAStopWhileClosing(
+  stopped: 'the seller' | 'the buyer',
+) {
   const { host, buyer, paid, funded } = await cliE2eSlowHost(1, undefined, {
     [CLI_E2E_ENV.channelRequests]: String(REQUESTS),
   });
@@ -81,7 +90,7 @@ export async function answersAfterTheSellerStopsWhileClosing() {
   const seller = paid[0]!;
   try {
     await buyer.start();
-    const key = await cliE2eApiKey(buyer, String(deposit));
+    const key = await cliE2eApiKey(buyer, String(deposit), CHANNEL_CHANGE_MS);
     const ask = async (index: number) => {
       const reply = await key.ask(`synthetic question ${index}`);
       assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
@@ -90,12 +99,28 @@ export async function answersAfterTheSellerStopsWhileClosing() {
     const closing = cliE2eSendGate();
     host.chain.beforeSend(closing.hook);
     const cut = key.ask('synthetic question that meets the close');
+    const refused = cut.catch((error: unknown) => error);
     await closing.arrived;
-    await seller.current().stop('SIGKILL');
+    const side = stopped === 'the seller' ? seller : buyer;
+    await side.current().stop('SIGKILL');
     closing.release();
-    const refused = await cut;
-    assert.equal(refused.error, SESSION_CODES.LIMIT, paidReply(buyer, refused));
-    await seller.start();
+    if (stopped === 'the seller') {
+      const reply = await cut;
+      assert.equal(
+        reply.error,
+        SESSION_CODES.REQUEST_DECLINED,
+        paidReply(buyer, reply),
+      );
+      await seller.start();
+    } else {
+      assert.ok((await refused) instanceof Error);
+      await buyer.start();
+      await cliE2eUntil(
+        async () => (await key.listed())?.reservedAtomic === '0' || undefined,
+        () => buyer.current().stderr() || undefined,
+        'the buyer reads that the cut question was not charged',
+      );
+    }
     await ask(REQUESTS + 1);
     await ask(REQUESTS + 2);
     const asked = REQUESTS + 2;

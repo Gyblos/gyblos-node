@@ -60,6 +60,11 @@ import {
   emptyPreparation,
   neverRecorded,
 } from './batch-session-opening-release';
+import {
+  hasQuestions,
+  QUESTION,
+  recordedQuestion,
+} from './batch-session-questions';
 import { inspectBatchSession, storedBatchSession } from './batch-session-state';
 import { serial } from './batch-session-store';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
@@ -118,7 +123,6 @@ async function changeTerms(
 ) {
   const old = await poolChild(context.options.paths, row);
   if (
-    row.legacy ||
     replaceableOpening(old) ||
     !(returnedRow(row, context.live) || emptyPreparation(old))
   )
@@ -206,9 +210,14 @@ async function resolve(
     return false;
   const closed =
     record.state === SESSION_STATES.CLOSED && record.settlement !== null;
+  const asked =
+    row.requestId === null
+      ? undefined
+      : recordedQuestion(record, row.requestId);
   const accepted =
-    row.requestId !== null && record.requests[row.requestId]?.accepted === true;
-  const unused = Object.keys(record.requests).length === 0;
+    asked?.kind === QUESTION.FOLDED ||
+    (asked?.kind === QUESTION.HELD && asked.request.accepted);
+  const unused = !hasQuestions(record);
   const pristine = emptyPreparation(record);
   const checking =
     unsentRequestId ??
@@ -217,7 +226,7 @@ async function resolve(
     row.requestId !== null &&
     record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===
       row.requestId &&
-    !Object.hasOwn(record.requests, row.requestId);
+    !asked;
   const unsent = checking === row.requestId && neverRecorded(record, checking);
   if (
     batchOpeningAbsent(record) === undefined &&
@@ -319,7 +328,7 @@ export async function openBatchBuyerPool(
           row.requestId !== null ||
           record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===
             requestId ||
-          Object.hasOwn(record.requests, requestId)
+          recordedQuestion(record, requestId)
         )
           return sessionFail(SESSION_CODES.UNVERIFIED);
         if (record.state === SESSION_STATES.CLOSING)

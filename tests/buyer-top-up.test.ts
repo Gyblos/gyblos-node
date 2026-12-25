@@ -203,7 +203,7 @@ void test('a channel never signs more than sixteen recharges', async (t) => {
 });
 
 void test('a channel full of requests is not recharged, counting the released ones', async (t) => {
-  const { maxRequests } = BATCH_SESSION_DEFAULTS;
+  const { maxChannelRequests } = BATCH_SESSION_DEFAULTS;
   const { rig, channelId } = await chargedRig(t);
   const request = {
     requestId: '2'.padStart(32, '0'),
@@ -212,8 +212,8 @@ void test('a channel full of requests is not recharged, counting the released on
   };
   await rig.buyer.begin(request);
   await rig.buyer.releaseDeclined?.(channelId, request, true);
-  Object.assign(BATCH_SESSION_DEFAULTS, { maxRequests: 2 });
-  t.after(() => Object.assign(BATCH_SESSION_DEFAULTS, { maxRequests }));
+  Object.assign(BATCH_SESSION_DEFAULTS, { maxChannelRequests: 2 });
+  t.after(() => Object.assign(BATCH_SESSION_DEFAULTS, { maxChannelRequests }));
   await assert.rejects(sign(rig), { code: SESSION_CODES.LIMIT });
 });
 

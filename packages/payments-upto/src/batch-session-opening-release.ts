@@ -6,6 +6,8 @@ import { getTransactionDecoder } from '@solana/kit';
 import { SESSION_STATES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import type { openingFor } from './batch-session-checks';
+import { workCheckpoints } from './batch-session-history';
+import { hasQuestions, recordedQuestion } from './batch-session-questions';
 import type { BatchStore } from './batch-session-store';
 import type { BatchRecord } from './batch-session-types';
 import { BATCH_BUYER_CHECKPOINTS, OPENING_RELEASE_FAILED } from './constants';
@@ -170,7 +172,7 @@ export function emptyPreparation(record: BatchRecord) {
     record.opening === null &&
     record.voucher === null &&
     record.cumulativeAtomic === '0' &&
-    Object.keys(record.requests).length === 0 &&
+    !hasQuestions(record) &&
     Object.keys(record.releasedRequests ?? {}).length === 0 &&
     Object.keys(record.pending).every(
       (key) =>
@@ -212,10 +214,9 @@ const WITHDRAWAL_CHECKPOINTS: ReadonlySet<string> = new Set([
   BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT,
 ]);
 export function neverRecorded(record: BatchRecord, requestId: string | null) {
-  if (requestId === null || Object.hasOwn(record.requests, requestId))
-    return false;
+  if (requestId === null || recordedQuestion(record, requestId)) return false;
   const closing = record.state === SESSION_STATES.CLOSING;
-  const expected = Object.keys(record.pending).every(
+  const expected = workCheckpoints(record).every(
     (key) =>
       key === BATCH_BUYER_CHECKPOINTS.OPENING_SENT ||
       (key === BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST &&

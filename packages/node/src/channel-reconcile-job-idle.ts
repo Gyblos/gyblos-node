@@ -181,7 +181,7 @@ function releaser<Remote extends BatchDestination>(
           state.admission.releases,
           candidate.stored?.snapshot.channelId ?? '',
           state.options.askedAt?.(quote.offer.requestId),
-          () => closeSeller(ports, candidate.terms.sellerNodeId, signal),
+          () => closeSeller(ports, candidate.terms.sellerNodeId, signal, false),
         ),
       report: (code) => reportIdle(state.options.diagnostics, code),
     });

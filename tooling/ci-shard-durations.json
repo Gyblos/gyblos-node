@@ -518,6 +518,7 @@
   "tests/lab/buyer-opening-rollover.test.ts": 1083406000,
   "tests/lab/buyer-receipt-concurrency.test.ts": 5252843500,
   "tests/lab/buyer-warm-predispatch-measurement.test.ts": 1128653500,
+  "tests/lab/chain-double-finality.test.ts": 500000000,
   "tests/lab/channel-reconcile-renewal.test.ts": 3782156729,
   "tests/lab/cli-e2e-agent-loopback.test.ts": 1000000000,
   "tests/lab/cli-e2e-agent-setup.test.ts": 49000000000,
@@ -628,7 +629,7 @@
   "tests/lab/cli-e2e-slow-chain-reopen.test.ts": 90000000000,
   "tests/lab/cli-e2e-stopped-answer.test.ts": 123000000000,
   "tests/lab/cli-e2e-stopped-buyer.test.ts": 72000000000,
-  "tests/lab/cli-e2e-stopped-seller-deposit.test.ts": 97000000000,
+  "tests/lab/cli-e2e-stopped-seller-deposit.test.ts": 150000000000,
   "tests/lab/collector-acceptance.test.ts": 1264382500,
   "tests/lab/delegated-interrupted-close.test.ts": 5380249000,
   "tests/lab/delegated-interrupted-prefix-native.test.ts": 91893063000,
@@ -1062,7 +1063,14 @@
   "tests/lab/seller-parallel-openings.test.ts": 2548913125,
   "tests/lab/seller-startup-requests-at-once.test.ts": 3055667209,
   "tests/lab/cli-e2e-slow-chain-channel-requests-buyer.test.ts": 75000000000,
-  "tests/lab/cli-e2e-slow-chain-channel-requests-cut.test.ts": 90000000000,
+  "tests/lab/cli-e2e-slow-chain-channel-requests-cut.test.ts": 180000000000,
+  "tests/lab/cli-e2e-slow-chain-key-after-close.test.ts": 240000000000,
   "tests/lab/cli-e2e-slow-chain-channel-requests-key.test.ts": 86000000000,
-  "tests/lab/cli-e2e-slow-chain-channel-requests-fewer.test.ts": 77000000000
+  "tests/lab/cli-e2e-slow-chain-channel-requests-fewer.test.ts": 77000000000,
+  "tests/lab/cli-e2e-slow-chain-channel-requests-late.test.ts": 96000000000,
+  "tests/lab/cli-e2e-slow-chain-last-answer-asleep.test.ts": 138000000000,
+  "tests/lab/cli-e2e-slow-chain-last-answer-dead.test.ts": 207000000000,
+  "tests/lab/cli-e2e-slow-chain-lost-part.test.ts": 213000000000,
+  "tests/lab/cli-e2e-slow-chain-single-slot.test.ts": 218000000000,
+  "tests/lab/cli-e2e-slow-chain-key-one-step-behind.test.ts": 37000000000
 }

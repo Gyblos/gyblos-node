@@ -266,7 +266,6 @@ function checkSelectedChannel(
           intent,
         ),
         replacementConfirmed,
-        endedChannel: retiring.endedChannel(state),
         activeRequest: state.activeRequest,
       },
       options.channelClock ?? Date.now,
@@ -325,7 +324,7 @@ export function makeManager(
   const reconcile = openingChecks(context, state);
   const checkChannel = checkSelectedChannel(context, options, state, reconcile);
   const checks = channelChecksAt(context.role.rpcUrl, options.rpcFetch);
-  const chains = sessionChains(options, context.diagnostics);
+  const chains = sessionChains(options, context.diagnostics, state);
   const common: BuyerSession = {
     policy,
     diagnostics: context.diagnostics,

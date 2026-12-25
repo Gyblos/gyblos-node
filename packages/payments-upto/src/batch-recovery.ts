@@ -21,7 +21,10 @@ import {
 } from '@gyblos/protocol/payment-session';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
-import { disproveArchivedAbsence } from './batch-archived-absence';
+import {
+  channelAccountExists,
+  disproveArchivedAbsence,
+} from './batch-archived-absence';
 import { archivedAbsenceDiagnostics } from './batch-archived-diagnostics';
 import { batchOpeningAbsent } from './batch-opening-proof';
 import {
@@ -41,7 +44,6 @@ import type { BatchBuyerOptions, BatchPaths } from './batch-session-types';
 import { createBuyerRecoveryRpc } from './buyer-observation-transport';
 import { resolveAbsentBatchOpening } from './channel-reconcile-evidence-absence';
 import { batchSessionObserver } from './channel-reconcile-evidence-observer';
-import { evidenceReader } from './channel-reconcile-evidence-reader';
 import {
   BATCH_BUYER_CHECKPOINTS,
   WITHDRAW_PHASES,
@@ -55,7 +57,6 @@ import {
   recoveryFail,
   recoveryFailure,
 } from './errors';
-import { verifyPaymentNetwork } from './seller-network';
 import { createUptoWithdrawal, type UptoWithdrawRpc } from './withdrawal';
 
 export interface BatchRecoveryOptions {
@@ -70,6 +71,7 @@ export interface BatchRecoveryOptions {
   sleep?: (ms: number) => Promise<void>;
   policy?: Pick<PaymentSessionTerms, 'network' | 'mint'>;
   waitForFinal?: boolean;
+  byOwner?: true;
 }
 export interface BatchRecoveryResult extends Omit<UptoWithdrawResult, 'step'> {
   // One channel spans many requests, so it has no single inference digest.
@@ -170,13 +172,12 @@ async function archivedAccountExists(
   network: string,
 ) {
   try {
-    const reader = evidenceReader(
+    return await channelAccountExists(
       input.rpc ?? createBuyerRecoveryRpc(input.rpcUrl),
+      channelId,
+      network,
       input.signal,
     );
-    await verifyPaymentNetwork(reader.sdk, network, reader.signal);
-    const account = await reader.account(channelId);
-    return account.value !== null;
   } catch (error) {
     if (input.signal?.aborted) throw error;
     archivedAbsenceDiagnostics(input.diagnostics)(error);
@@ -300,6 +301,8 @@ async function withdrawBatch(
     return store.update((state) => {
       state.state = SESSION_STATES.CLOSING;
       delete state.pending[BATCH_BUYER_CHECKPOINTS.CLOSE_SETTLED];
+      if (input.byOwner && input.generationChannelId === undefined)
+        state.pending[BATCH_BUYER_CHECKPOINTS.CLOSED_BY_OWNER] = channelId;
     });
   });
   const outcome = await recoveryBoundary(WITHDRAW_PHASES.WITHDRAWAL, () =>

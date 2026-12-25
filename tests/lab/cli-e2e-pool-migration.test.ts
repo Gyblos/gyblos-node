@@ -155,7 +155,7 @@ void test(
 );
 
 void test(
-  'a single-slot channel closed by /settle is adopted with its refund and never reopened',
+  'a single-slot channel closed by /settle is adopted with its refund, and the next question opens another in the same file',
   OPTIONS,
   async () => {
     const host = await cliE2eHost({}, LEGACY);
@@ -179,14 +179,20 @@ void test(
       assert.equal(closed?.stored?.snapshot.state, 'closed');
       assert.equal(closed?.uncertain, false);
       assert.equal(closed?.refundedAtomic, String(DEPOSIT - 8n));
-      const refused = await buyer.ask('synthetic question after settle');
-      assert.deepEqual(refused, {
-        status: 400,
-        error: 'PAYMENT_SESSION_CLOSED',
-        neverSent: true,
-      });
-      assert.equal(host.chain.sent().length, sent);
-      assert.equal(await buyer.balance(), funded - 8n);
+      const reply = await buyer.ask('synthetic question after settle');
+      assert.equal(reply.execution, 'paid', JSON.stringify(reply));
+      assert.equal(reply.payment?.cumulativeAtomic, '8');
+      const [opened, ...others] = await buyer.pool();
+      assert.equal(others.length, 0);
+      assert.equal(opened?.legacy, true);
+      assert.equal(opened.priorSpentAtomic, '8');
+      assert.equal(opened.stored?.snapshot.state, 'open');
+      assert.notEqual(
+        opened.stored.snapshot.channelId,
+        closed?.stored?.snapshot.channelId,
+      );
+      assert.equal(host.chain.sent().length, sent + 1);
+      assert.equal(await buyer.balance(), funded - 8n - DEPOSIT);
       assert.equal(host.externalBlocked(), false);
     } finally {
       await host.close();
