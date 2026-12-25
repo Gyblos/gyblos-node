@@ -6,6 +6,8 @@ import {
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import type { SessionApproval } from '@gyblos/node/session-accounting';
+import type { ChannelRecharger } from '@gyblos/node/session-backend';
+import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 import { channelRecharger } from './channel-recharge';
 import type { ChatPayment } from './free-sse';
@@ -16,6 +18,7 @@ export interface TurnPorts {
   dispatch?: ChatRequestDispatch;
   stopping?: BuyerStopping;
   stop?: () => boolean;
+  raisedFrom?: TokenPricesV2;
 }
 
 export function stoppableTurn(current: AbortSignal) {
@@ -72,16 +75,32 @@ export const selectionPorts = ({
   stopping: (id: string) => selections.get(id)?.stopping,
 });
 
+const rechargerExcept = (
+  onlyOpen: (requestId: string) => boolean,
+): ChannelRecharger => ({
+  ...channelRecharger,
+  afterAnswer(state, opened, quote) {
+    if (!onlyOpen(quote.offer.requestId) || opened.financial.topUp?.pending())
+      channelRecharger.afterAnswer(state, opened, quote);
+  },
+  async forQuestion(state, opened, quote, ...rest) {
+    if (!onlyOpen(quote.offer.requestId) || opened.financial.topUp?.pending())
+      await channelRecharger.forQuestion(state, opened, quote, ...rest);
+  },
+});
+
 export const waitingPorts = ({
   selections,
 }: {
   selections: ReadonlyMap<
     string,
-    Pick<SelectionEntry, 'dispatch' | 'progress'>
+    Pick<SelectionEntry, 'dispatch' | 'progress' | 'raisedFrom'>
   >;
 }) => ({
   askedAt: (id: string) => selections.get(id)?.dispatch?.askedAt,
-  recharger: channelRecharger,
+  recharger: rechargerExcept(
+    (id) => selections.get(id)?.raisedFrom !== undefined,
+  ),
   onWaited: (id: string) => selections.get(id)?.progress?.(),
 });
 

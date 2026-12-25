@@ -174,6 +174,10 @@ async function withUsableChannel<T>(
 const price = ({ quote }: BuyerQuoteWinner) =>
   BigInt(quote.offer.prices.inputAtomicPerMtok) +
   BigInt(quote.offer.prices.outputAtomicPerMtok);
+const cheaper = (
+  current: BuyerQuoteWinner | undefined,
+  found: BuyerQuoteWinner,
+) => (current && price(current) <= price(found) ? current : found);
 async function covers(
   { openAtomic }: FallbackConfig,
   { nodeId, quote }: BuyerQuoteWinner,
@@ -194,6 +198,7 @@ async function cheapestChannel<T>(
 ) {
   const busy: UnsentSellerBusyError[] = [];
   const priceCeilings = route.maximumCeilings ?? route.priceCeilings;
+  let within: BuyerQuoteWinner | undefined;
   let cheapest: BuyerQuoteWinner | undefined;
   for (const pinnedNodeId of await holders().catch(() => [])) {
     if (excluded.has(pinnedNodeId)) continue;
@@ -206,12 +211,13 @@ async function cheapestChannel<T>(
     if (found?.nodeId !== pinnedNodeId) continue;
     const dearer = exceedsCeilings(found, route.priceCeilings);
     if (dearer && !(await covers(config, found))) continue;
-    if (!cheapest || price(found) < price(cheapest)) cheapest = found;
+    if (!dearer) within = cheaper(within, found);
+    cheapest = cheaper(cheapest, found);
   }
   if (!cheapest)
     for (const { nodeId, unreached } of busy)
       config.markBusy?.(nodeId, unreached);
-  return cheapest;
+  return within ?? cheapest;
 }
 type Quotes = (nodeId: string) => Promise<boolean>;
 type CheaperTurn = (nodeId: string, quotes: Quotes) => Promise<boolean>;

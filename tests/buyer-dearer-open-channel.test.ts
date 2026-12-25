@@ -38,6 +38,19 @@ void test('of several open channels, the question uses the cheapest', async (t) 
   }
 });
 
+void test('an open channel within the first price is used before a dearer one that costs less in total', async (t) => {
+  for (const open of [
+    ['within', 'dear'],
+    ['dear', 'within'],
+  ]) {
+    const { asked } = await askDearerMarket(t, {
+      sellers: { cheap: 10, within: [8, 10], dear: [15, 1] },
+      open,
+    });
+    assert.equal(await asked, 'within');
+  }
+});
+
 void test('a dearer open channel is used within the highest price of the person, also after a cheaper seller was busy', async (t) => {
   const { asked, paid } = await askDearerMarket(t, {
     sellers: { first: 1, cheap: 1, dear: DEARER_MOST },

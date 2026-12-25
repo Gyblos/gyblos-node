@@ -28,15 +28,19 @@ import { UnsentChannelLimitError } from '@gyblos/protocol/payment-session';
 import { batchQuote } from './batch-quote';
 import { none, POOL } from './session-retirement';
 
-const both = (price: number) => ({
-  inputAtomicPerMtok: String(price),
-  outputAtomicPerMtok: String(price),
-});
+type Price = number | readonly [input: number, output: number];
+const both = (price: Price) => {
+  const [input, output] = typeof price === 'number' ? [price, price] : price;
+  return {
+    inputAtomicPerMtok: String(input),
+    outputAtomicPerMtok: String(output),
+  };
+};
 export const DEARER_MOST = 100;
 const MONEY = 1_000_000_000_000n;
 
 interface Market {
-  sellers: Record<string, number>;
+  sellers: Record<string, Price>;
   open: string[];
   busyMs?: Record<string, number>;
   onBusy?: string;
@@ -104,7 +108,13 @@ export async function askDearerMarket(t: TestContext, market: Market) {
         });
       const nodeId = Object.keys(sellers).find((id) => {
         if (excluded.has(id) || (pin ?? id) !== id) return false;
-        if (sellers[id]! > Number(priceCeilings.outputAtomicPerMtok))
+        const { inputAtomicPerMtok, outputAtomicPerMtok } = both(sellers[id]!);
+        if (
+          Number(inputAtomicPerMtok) >
+            Number(priceCeilings.inputAtomicPerMtok) ||
+          Number(outputAtomicPerMtok) >
+            Number(priceCeilings.outputAtomicPerMtok)
+        )
           return false;
         if (busy(id))
           heard.onSellerFailure({

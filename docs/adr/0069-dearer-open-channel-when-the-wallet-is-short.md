@@ -28,7 +28,8 @@ cannot replace it. All of these hold:
   had already lowered the limit of this question, and the quote passes the same
   checks as any other: the limit of the API key, the price guard and the maximum
   per request;
-- of several open channels, the question uses the cheapest by input plus output
+- of several open channels, one within the first price comes before a dearer
+  one, and among equals the question uses the cheapest by input plus output
   price. A dearer channel that has less left than the most the question can cost
   is passed over;
 - a seller that this buyer stopped for its bills, that did not deliver a paid
@@ -51,8 +52,9 @@ its price. The dearer channel is used only when the wallet cannot recharge that
 channel, or the recharge fails, and it cannot fund a replacement either. While a
 recharge is in doubt, the question does not move to a dearer seller.
 
-No deposit is made and no channel is closed. The dearer channel is tried before
-the deposit of a stopped seller is freed and before a free seller at `off`.
+No deposit is made, the channel is not recharged for this question or after it,
+and no channel is closed. The dearer channel is tried before the deposit of a
+stopped seller is freed and before a free seller at `off`.
 
 ## Consequences
 
