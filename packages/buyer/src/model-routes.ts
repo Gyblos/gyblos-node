@@ -60,6 +60,7 @@ export type RoutedModel = Pick<
 export interface ChatRequestDispatch {
   paid: boolean;
   dispatched: boolean;
+  askedAt?: number;
   questionSent?: true;
   asked?: true;
   refused?: true;

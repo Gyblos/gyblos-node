@@ -19,7 +19,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import * as observer from './channel-reconcile-observer';
-import { idleFreeing, spareIdle } from './idle-sparing';
+import { idleSellersFor, spareIdle, type Sparing } from './idle-sparing';
 import { longRefusals, type MissedSeller } from './long-refusals';
 import {
   noteOverbilled,
@@ -46,11 +46,10 @@ export class RetiredSellerChannel extends Error {
 }
 const retiredBy = (error: unknown, { nodeId }: { nodeId: string }) =>
   error instanceof RetiredSellerChannel && error.nodeId === nodeId;
-export interface RetirementState {
+export interface RetirementState extends Sparing {
   retirement?: { channels: Map<string, string>; discovered: Set<string> };
   undelivered?: Set<string>;
   overbilled?: OverbilledSellers;
-  sparing?: Set<Set<string>>;
 }
 function undeliveredOf(state: RetirementState) {
   return (state.undelivered ??= new Set());
@@ -155,7 +154,7 @@ export function channels<
         );
     },
     retired: (channelId: string) => retirementOf(state).channels.has(channelId),
-    freeIdle: idleFreeing(state),
+    idleSellers: idleSellersFor(state, () => stoppedSellers(state)),
   };
 }
 export function check<
@@ -324,7 +323,8 @@ export function refusals(
               signal,
               ...refusal,
             });
-      return spareIdle(state, config.chosen, usable, () => policy, {
+      const holders = { usable, stopped: () => stoppedSellers(state) };
+      return spareIdle(state, config.chosen, holders, () => policy, {
         ...ports,
         waitsForDeposit: busy.short,
         takeRefusal() {

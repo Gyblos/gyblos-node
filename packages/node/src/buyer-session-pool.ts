@@ -81,7 +81,7 @@ async function execute<Remote extends BatchDestination>(
     state,
     quote,
     signal,
-    state.options.freeIdle?.(quote.offer.requestId) !== false,
+    state.options.idleSellers?.(quote.offer.requestId)?.size !== 0,
   );
   const authority = channelTurnAuthority(
     state.options.authorizeRequest,

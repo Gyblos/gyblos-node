@@ -71,6 +71,12 @@ export const selectionPorts = ({
   stopping: (id: string) => selections.get(id)?.stopping,
 });
 
+export const waitingPorts = ({
+  selections,
+}: Pick<SessionState, 'selections'>) => ({
+  askedAt: (id: string) => selections.get(id)?.dispatch?.askedAt,
+});
+
 export const approvedPayment = (
   maxAtomic: string,
   approval: SessionApproval,

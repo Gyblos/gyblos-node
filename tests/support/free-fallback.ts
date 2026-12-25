@@ -42,7 +42,7 @@ import {
 import { batchQuote } from './batch-quote';
 import { none, POOL, prices } from './session-retirement';
 
-const FREE = { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' };
+export const FREE = { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' };
 export const REFUSALS = [
   [
     'an exhausted channel under ask or stop',
