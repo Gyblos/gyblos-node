@@ -258,7 +258,7 @@ Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minu
 por ellas. Una respuesta tiene como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768, y
 una respuesta por canal de pago también. Una respuesta más larga se corta en el límite con finish reason `length`.
 
-La API Responses rechaza el muestreo distinto del predeterminado, y `parallel_tool_calls: false` en una solicitud con herramientas, antes de contactar a un vendedor, porque la
+La API Responses rechaza el muestreo distinto del predeterminado antes de contactar a un vendedor, porque la
 solicitud firmada no puede llevar esas condiciones. En todos los clientes, desactiva los reintentos HTTP y de stream.
 
 ## Razonamiento [#razonamiento]
@@ -286,6 +286,10 @@ Claude Code y pi piden razonamiento por defecto, así que una respuesta puede co
 
 Las solicitudes de herramientas de pago se responden completas: el comprador verifica el resultado completo antes
 de pagar. Esto incluye las solicitudes largas de pago en un modelo Qwen3 cuyo uso se recuenta.
+
+Para recibir como máximo una llamada a herramienta por respuesta, envía `parallel_tool_calls: false` (Anthropic:
+`disable_parallel_tool_use: true` dentro de `tool_choice`). El vendedor se detiene cuando el modelo empieza una
+segunda llamada, y la respuesta que pagas es el texto y la primera.
 
 Envía `tools` como define cada API. Cuando el modelo quiere usar una herramienta, la respuesta termina con
 `finish_reason: "tool_calls"` (Anthropic: `stop_reason: "tool_use"`) y trae la llamada. Tu programa
@@ -480,8 +484,8 @@ Un nivel de razonamiento o un tipo de `thinking` que Gyblos no conoce se ignora 
 | `stop_sequences`                        | -                                  | Se respeta            | -                                  |
 | `tools`                                 | Se respeta                         | Se respeta            | Se respeta                         |
 | `tool_choice`                           | Se respeta                         | Se respeta            | Se respeta                         |
-| `parallel_tool_calls`                   | No se aplica                       | -                     | Se rechaza salvo `true`            |
-| `tool_choice.disable_parallel_tool_use` | -                                  | No se aplica          | -                                  |
+| `parallel_tool_calls`                   | Se respeta                         | -                     | Se respeta                         |
+| `tool_choice.disable_parallel_tool_use` | -                                  | Se respeta            | -                                  |
 | `reasoning_effort`                      | Se respeta                         | -                     | -                                  |
 | `reasoning`                             | Se respeta                         | -                     | Se respeta                         |
 | `reasoning.effort`                      | Se respeta                         | -                     | Se respeta                         |

@@ -2,6 +2,7 @@
 // Options clients send by default and that do not change what is asked are accepted and ignored; stop
 // sequences are honored by the buyer; options that would change the answer in ways no seller serves
 // (structured output, several answers, provider-run plugins) are refused, never silently dropped.
+import { REQUEST_OPTIONS } from '@gyblos/protocol/constants';
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 import { controlInteger } from '@gyblos/protocol/control-validation';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
@@ -70,7 +71,8 @@ export function toolInput(
   toolChoice: FreeChatInput['toolChoice'],
   messages: FreeChatInput['messages'],
   allowed: boolean,
-): Pick<FreeChatInput, 'tools' | 'toolChoice'> {
+  oneCall: boolean,
+): Pick<FreeChatInput, 'tools' | 'toolChoice' | 'options'> {
   if (!allowed && (tools || hasToolTurns(messages)))
     throw invalidChat('tools', FREE_CHAT_DETAILS.unsupportedTools);
   if (!tools) {
@@ -88,7 +90,13 @@ export function toolInput(
   )
     throw invalidChat('tool_choice', FREE_CHAT_DETAILS.toolChoice);
   checkInputBytes(messages, tools);
-  return { tools, ...(toolChoice ? { toolChoice } : {}) };
+  return {
+    tools,
+    ...(toolChoice ? { toolChoice } : {}),
+    ...(oneCall && toolChoice !== TOOL_CHOICES.NONE
+      ? { options: { [REQUEST_OPTIONS.PARALLEL_TOOL_CALLS]: false } }
+      : {}),
+  };
 }
 
 export function checkStream(row: Row, allowStreaming: boolean) {
@@ -209,6 +217,7 @@ export function parseFreeChat(
       openAiToolChoice(row.tool_choice),
       messages,
       allowTools,
+      row.parallel_tool_calls === false,
     ),
     ...stopInput(row.stop, 'stop'),
     ...stream,

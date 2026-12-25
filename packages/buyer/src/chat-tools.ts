@@ -192,6 +192,9 @@ export function anthropicToolChoice(value: unknown): ToolChoice | undefined {
   throw invalidChat('tool_choice', FREE_CHAT_DETAILS.toolChoice);
 }
 
+export const anthropicOneCall = (choice: unknown) =>
+  isRow(choice) && choice.disable_parallel_tool_use === true;
+
 // One block list's text, from text parts only; the caller decides what else a block may be.
 function blockText(blocks: readonly Row[]) {
   return blocks.map((block) => block.text as string).join('\n\n');

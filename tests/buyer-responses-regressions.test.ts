@@ -76,7 +76,6 @@ void test('Responses token exhaustion emits incomplete with preserved text and u
 });
 
 for (const [field, value] of [
-  ['parallel_tool_calls', false],
   ['parallel_tool_calls', 'false'],
   ['temperature', 0],
   ['top_p', 0.1],

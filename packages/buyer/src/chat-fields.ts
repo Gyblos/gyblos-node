@@ -24,6 +24,7 @@ type FieldRow = Partial<Readonly<Record<ChatFormat, FieldRule>>>;
 
 const honored: FieldRule = { use: FIELD_USES.HONORED };
 const closed: FieldRule = { ...honored, closed: true };
+const flag: FieldRule = { ...honored, accepts: [true, false] };
 const noEffect: FieldRule = { use: FIELD_USES.NO_EFFECT };
 const notApplied: FieldRule = { use: FIELD_USES.NOT_APPLIED };
 const refused = (...accepts: unknown[]): FieldRule => ({
@@ -52,8 +53,8 @@ export const REQUEST_FIELDS: Readonly<Record<string, FieldRow>> = {
   stop_sequences: { messages: honored },
   tools: every(honored),
   tool_choice: every(honored),
-  parallel_tool_calls: { chat: notApplied, responses: refused(true, false) },
-  'tool_choice.disable_parallel_tool_use': { messages: notApplied },
+  parallel_tool_calls: openAi(flag),
+  'tool_choice.disable_parallel_tool_use': { messages: flag },
   reasoning_effort: { chat: honored },
   reasoning: { chat: honored, responses: closed },
   'reasoning.effort': {

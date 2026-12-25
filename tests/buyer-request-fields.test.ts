@@ -8,7 +8,6 @@ import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 
 import { operatorFetch } from './support/buyer-http-auth';
 import {
-  CALLS,
   CODEX,
   developer,
   events,
@@ -47,11 +46,11 @@ const TOOLS: Readonly<Record<Path, Fields>> = {
   messages: { tools: [{ ...TOOL, input_schema: SHELL.parameters }] },
   responses: { tools: [SHELL] },
 };
-const ONE_CALL: Readonly<Record<Path, Fields>> = {
-  chat: { parallel_tool_calls: false },
-  messages: { tool_choice: { type: 'auto', disable_parallel_tool_use: true } },
-  responses: { parallel_tool_calls: false },
-};
+const ASKS_FOR_ONE = { chat: false, messages: true, responses: false } as const;
+const calls = (path: Path, value: unknown, choice = 'auto'): Fields =>
+  path === 'messages'
+    ? { tool_choice: { type: choice, disable_parallel_tool_use: value } }
+    : { tool_choice: choice, parallel_tool_calls: value };
 const EVERY_PATH = Object.keys(PATHS) as Path[];
 
 async function endpoint(t: TestContext, result: ChatResult = TEXT) {
@@ -365,36 +364,35 @@ void test('a deeply nested value is refused by name, not answered as an internal
   }
 });
 
-const [FIRST, SECOND] = CALLS.toolCalls!.map(({ id }) => id);
-
-for (const path of ['chat', 'messages'] as const)
-  void test(`${path}: asking for one call at a time is not applied, and every call arrives`, async (t) => {
-    const { seen, send } = await endpoint(t, CALLS);
-    for (const stream of [false, true]) {
-      const response = await send(path, {
-        ...TOOLS[path],
-        ...ONE_CALL[path],
-        stream,
-      });
-      const text = await response.text();
-      assert.equal(response.status, 200, text);
-      assert.ok(text.includes(FIRST!) && text.includes(SECOND!), text);
-      assert.equal(JSON.stringify(seen.at(-1)).includes('parallel'), false);
-    }
+for (const path of EVERY_PATH)
+  void test(`${path}: asking for one call at a time is part of the request, only with tools it may call`, async (t) => {
+    const { seen, send } = await endpoint(t);
+    const options = async (fields: Fields) => {
+      for (const stream of [false, true]) {
+        const response = await send(path, { ...fields, stream });
+        assert.equal(response.status, 200, await response.text());
+      }
+      const [first, second] = seen.splice(0);
+      assert.deepEqual(first?.options, second?.options);
+      return first?.options;
+    };
+    const one = ASKS_FOR_ONE[path];
+    assert.deepEqual(await options({ ...TOOLS[path], ...calls(path, one) }), {
+      parallel_tool_calls: false,
+    });
+    for (const fields of [
+      TOOLS[path],
+      calls(path, one),
+      { ...TOOLS[path], ...calls(path, one, 'none') },
+      { ...TOOLS[path], ...calls(path, !one) },
+      { ...TOOLS[path], ...calls(path, null) },
+    ])
+      assert.equal(await options(fields), undefined);
+    const wrong = await send(path, {
+      ...TOOLS[path],
+      ...calls(path, String(one)),
+    });
+    assert.equal(wrong.status, 400);
+    assert.match((await wrong.json()).error.param, /parallel_tool_/);
+    assert.equal(seen.length, 0);
   });
-
-void test('responses: one call at a time is refused with tools, and asks for nothing without them', async (t) => {
-  const { seen, send } = await endpoint(t, CALLS);
-  const refused = await send('responses', {
-    ...TOOLS.responses,
-    ...ONE_CALL.responses,
-  });
-  assert.equal(refused.status, 400);
-  assert.equal((await refused.json()).error.param, 'parallel_tool_calls');
-  assert.equal(seen.length, 0);
-  for (const fields of [{}, { tools: [] }, { tools: [{ type: 'web_search' }] }])
-    assert.equal(
-      (await send('responses', { ...fields, ...ONE_CALL.responses })).status,
-      200,
-    );
-});
