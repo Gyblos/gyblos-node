@@ -132,6 +132,19 @@ void test('an option the program needs stays in the request even when the offer 
   assert.deepEqual(servedOptions(input, {}).options, { temperature: 300_000 });
 });
 
+void test('the JSON format stays in the request when an optional option is left out', () => {
+  const input = read(CHAT, {
+    messages: [{ role: 'user', content: 'answer in JSON' }],
+    response_format: { type: 'json_object' },
+    temperature: 0.2,
+  });
+  const { JSON_OBJECT } = REQUEST_OPTIONS;
+  for (const options of [[], [JSON_OBJECT]])
+    assert.deepEqual(servedOptions(input, { options }).options, {
+      response_format: { type: JSON_OBJECT },
+    });
+});
+
 void test('one tool call at a time needs a seller that offers it, next to the options it may leave out', () => {
   const tool = { name: 'shell', description: 'Runs a command.' };
   const schema = { type: 'object', properties: {} };

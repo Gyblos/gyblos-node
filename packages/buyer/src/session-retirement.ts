@@ -18,7 +18,6 @@ import {
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
 
-import type { BrokenJsonSellers } from './broken-json-sellers';
 import * as observer from './channel-reconcile-observer';
 import {
   idleSellersFor,
@@ -55,7 +54,6 @@ export interface RetirementState extends Sparing {
   retirement?: { channels: Map<string, string>; discovered: Set<string> };
   undelivered?: Set<string>;
   overbilled?: OverbilledSellers;
-  brokenJson?: BrokenJsonSellers;
 }
 function undeliveredOf(state: RetirementState) {
   return (state.undelivered ??= new Set());
