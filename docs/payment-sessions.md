@@ -246,8 +246,8 @@ printed when the chat closes are text in both modes.
   finalized chain evidence. If the channel is already closed, it reads that
   evidence without the seller. Missing proof stays pending. When a request is
   still in doubt and no channel is closing, it says that the settlement could
-  not be verified, and an API key without a continue limit then waits for the
-  owner.
+  not be verified. If that channel already charged something, an API key without
+  a continue limit then waits for the owner.
 - `/exit` closes the local connection. The seller's worker keeps the channel and
   settles it later.
 - `/new` clears the conversation only. It sends nothing, closes no channel and
@@ -1441,10 +1441,11 @@ flight, refuses a seller with no channel row with `PAYMENT_SESSION_INVALID`, a
 row whose opening is still pending after a check on chain with
 `PAYMENT_SESSION_OPENING_PENDING`, and an uncertain, owned or pending row with
 `PAYMENT_SESSION_UNVERIFIED`, the same rows the expiry check skips. When only a
-signature is pending, it sends that signature first, so the row closes once the
-seller takes it. While the seller refuses it, `gyblos buyer withdraw` closes the
-channel on chain and returns the deposit. `closeChannel` then asks that seller
-to settle through the same path as `/settle`. Only this call, from
+signature is pending, or an answer was cut on a channel that already charged
+something, it first settles that request with the seller, so the row closes once
+the seller takes it. While the seller refuses it, `gyblos buyer withdraw` closes
+the channel on chain and returns the deposit. `closeChannel` then asks that
+seller to settle through the same path as `/settle`. Only this call, from
 `gyblos buyer channels close` or the host's `closeChannel`, lets its CLOSE
 request wait `closeMs` (the seller's five operation steps plus a margin, in
 `BATCH_SESSION_DEFAULTS`) and adds the buyer's own `operationMs` observation, so
