@@ -83,9 +83,13 @@ today, and Claude Code sends a level with every request.
   balance still being freed, stay errors: a deposit was already attempted, or is
   about to be, and the API key may still hold its reservation.
 - When the free seller does not answer either, the buyer reports the first
-  refusal with its details, such as the address to fund. If the free seller was
-  only silent, busy, at its limit or cooling down, that error is a 503 that
-  agents retry, not a 402, because the next try can be answered for free.
+  refusal with its details, such as the address to fund. If a seller that may be
+  free was only silent, busy, at its limit or cooling down, that error is a 503
+  that agents retry, not a 402, because the next try can be answered for free.
+  The buyer cannot know the price of a seller it did not reach, so a paid seller
+  that is away has the same effect: an agent with an empty wallet can retry a
+  few times before it shows the error. If the question is too long for the free
+  seller, the buyer says that instead, so that an agent can compact it.
 - `on_busy = "wait"` and `"reject"` also apply when the paid seller of a level
   is busy after it gave its quote: the buyer waits or stops, even with a free
   seller available. A seller that is busy when asked for the quote does not stop

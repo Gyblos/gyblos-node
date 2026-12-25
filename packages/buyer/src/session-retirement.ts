@@ -20,7 +20,7 @@ import {
 
 import * as observer from './channel-reconcile-observer';
 import { idleFreeing, spareIdle } from './idle-sparing';
-import { longRefusals } from './long-refusals';
+import { longRefusals, type MissedSeller } from './long-refusals';
 import {
   noteOverbilled,
   overbilledStops,
@@ -51,7 +51,6 @@ export interface RetirementState {
   undelivered?: Set<string>;
   overbilled?: OverbilledSellers;
   sparing?: Set<Set<string>>;
-  freeBackAt?: number | undefined;
 }
 function undeliveredOf(state: RetirementState) {
   return (state.undelivered ??= new Set());
@@ -215,7 +214,7 @@ interface RetirementConfig {
   doubtful?: () => Promise<string[]>;
   sawBusy?: (nodeId: string) => boolean;
   busyTurn?: BusyTurn;
-  missedFree?: Parameters<typeof longRefusals>[1]['missedFree'];
+  missedFree?: () => MissedSeller | undefined;
 }
 export async function usableChannels(state: RetirementState) {
   const { channels } = retirementOf(state);
@@ -298,7 +297,7 @@ export function refusals(
   const omitted = () => omittedSellers(state, excluded);
   const busy = busySellers(usable, config);
   return {
-    ...longRefusals(state, config),
+    ...longRefusals(config.missedFree),
     relisting: busy.relisting,
     route<T>(ports: BuyerRoutePorts<T>): BuyerRoutePorts<T> {
       const pick = stopGuard(state, ports.select, config);

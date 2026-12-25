@@ -103,7 +103,9 @@ are closed, nothing is sent to the seller and no deposit transaction is built or
 signed; the request fails with HTTP 402 `INSUFFICIENT_WALLET_BALANCE`,
 `x-should-retry: false`, `gyblos_never_sent: true`, and a structured body
 carrying `required_atomic`, `balance_atomic`, `network`, `mint` and
-`deposit_address` (the buyer wallet's public address). With `automatic` on (the
+`deposit_address` (the buyer wallet's public address). A request chosen for a
+reasoning level can get the same body as a retryable 503 instead, while a seller
+that may answer it for free is away for a moment. With `automatic` on (the
 default) and enough balance, the same request opens the channel with no extra
 prompt. With `automatic = false`, nothing opens automatically: the request fails
 with the explicit `PAYMENT_SESSION_REPLACEMENT_REQUIRED` "channel needed"
@@ -726,14 +728,15 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
   seller while it is busy or at its request limit, under the same limits as any
   other wait. The free seller is also tried when a channel step fails before
   anything is sent (the wallet or the channel cannot be read, or a close does
-  not finish), except a failed channel opening. When the free seller is only
-  away for a moment, the refusal is returned as a retryable 503 with its
-  details, including the wallet amounts, and `Retry-After` when it is known. In
-  `continue` mode with automatic channels on, a short wallet frees idle channels
-  for the chosen seller (see Multiple sellers) only when no other seller holds a
-  usable open channel; a request pinned to a seller or to a seller the user
-  chose always may. If the move finds no seller, the refusal stands and the
-  chosen seller is not tried again.
+  not finish), except a failed channel opening. When a seller that may be free
+  is only away for a moment, the refusal is returned as a retryable 503 with its
+  details, including the wallet amounts, and `Retry-After` when it is known. A
+  question too long for the free seller is refused as too long. In `continue`
+  mode with automatic channels on, a short wallet frees idle channels for the
+  chosen seller (see Multiple sellers) only when no other seller holds a usable
+  open channel; a request pinned to a seller or to a seller the user chose
+  always may. If the move finds no seller, the refusal stands and the chosen
+  seller is not tried again.
 - The committed amount is the full deposit of every live channel (open, idle,
   expired, opening or uncertain) plus the full deposit of every retired channel
   whose final settlement isn't recorded yet. A channel closed with its refund

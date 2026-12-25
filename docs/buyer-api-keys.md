@@ -221,6 +221,11 @@ then ends with `INSUFFICIENT_WALLET_BALANCE`, the body carries
 `gyblos_never_sent: false` and `gyblos_uncharged: true` instead: a seller
 received the request, and nothing was charged.
 
+A request with a reasoning level above `off` can get the same
+`INSUFFICIENT_WALLET_BALANCE` body with 503 and without `x-should-retry: false`:
+a seller that may answer it for free is away for a moment, so the client can
+send it again.
+
 A reservation under review stops requests to its own seller only. Other sellers,
 free or paid, keep answering, and the reserved amount stays counted against the
 key's limit. Automatic selection leaves that seller out while another one

@@ -103,7 +103,8 @@
     "./buyer-startup": "./src/buyer-startup.ts",
     "./paid-chain": "./src/paid-chain.ts",
     "./seller-failures": "./src/seller-failures.ts",
-    "./sidecar-settings": "./src/sidecar-settings.ts"
+    "./sidecar-settings": "./src/sidecar-settings.ts",
+    "./usable-channel-choice": "./src/usable-channel-choice.ts"
   },
   "dependencies": {
     "@gyblos/inference": "workspace:*",

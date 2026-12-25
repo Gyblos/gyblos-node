@@ -19,13 +19,11 @@ const closedAgain = (refused: PassedOver, error: unknown) =>
   error.code === SESSION_CODES.CLOSED &&
   (error.nodeId === undefined || error.nodeId === refused.nodeId);
 
-interface FreeAway {
-  missedFree?: () => { away: boolean; until?: number | undefined } | undefined;
+export interface MissedSeller {
+  error: unknown;
+  away: boolean;
 }
-export function longRefusals(
-  state: { freeBackAt?: number | undefined },
-  { missedFree }: FreeAway,
-) {
+export function longRefusals(missedFree?: () => MissedSeller | undefined) {
   let refused: PassedOver | undefined;
   let skipped = false;
   let unpaid: { error: unknown } | undefined;
@@ -34,9 +32,10 @@ export function longRefusals(
       try {
         return await run();
       } catch (error) {
+        unpaid = undefined;
         if (!passedOver(error) || error.nodeId !== nodeId) {
           const { open, unread } = refusalOf(error, nodeId);
-          unpaid = open || unread ? { error } : undefined;
+          if (open || unread) unpaid = { error };
           throw error;
         }
         refused = error;
@@ -56,15 +55,23 @@ export function longRefusals(
         const outcome = ended ? refused : error;
         const told = map(outcome);
         if (!unpaid || told !== outcome) throw told;
-        if (exhausted || error instanceof FreeSelectionFailure)
-          throw new FreeSellerAwayError(
-            unpaid.error,
-            error instanceof FreeSelectionFailure ? error.retryAt : undefined,
-          );
-        const missed = error === unpaid.error ? missedFree?.() : undefined;
-        if (missed?.away) state.freeBackAt = missed.until;
-        else if (!missed || (state.freeBackAt ?? 0) <= Date.now()) throw told;
-        throw new FreeSellerAwayError(told, state.freeBackAt);
+        const missed =
+          error === unpaid.error
+            ? missedFree?.()
+            : {
+                error,
+                away: exhausted || error instanceof FreeSelectionFailure,
+              };
+        if (!missed) throw told;
+        const missedAs = map(missed.error);
+        if (missedAs !== missed.error) throw missedAs;
+        if (!missed.away) throw told;
+        throw new FreeSellerAwayError(
+          unpaid.error,
+          missedAs instanceof FreeSelectionFailure
+            ? missedAs.retryAt
+            : undefined,
+        );
       };
     },
   };

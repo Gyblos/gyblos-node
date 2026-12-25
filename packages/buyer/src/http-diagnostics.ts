@@ -56,6 +56,7 @@ import { errorDiagnostic } from './diagnostics';
 import { FreeBuyerError } from './free-chat';
 import { AfterFreeDispatch } from './free-chat-error';
 import { QUESTION_LINE } from './question-line';
+import { FreeSellerAwayError } from './usable-channel-choice';
 
 const CODES = [
   ...Object.values(PROTOCOL_ERROR_CODES),
@@ -109,6 +110,10 @@ function observeTiming(
     return;
   }
 }
+const primaryFailure = (error: unknown) => {
+  if (error instanceof AfterFreeDispatch) return error.subsequent;
+  return error instanceof FreeSellerAwayError ? error.refusal : error;
+};
 export function httpDiagnostics(
   sink?: DiagnosticSink,
   onTiming?: (timing: DiagnosticTiming) => void,
@@ -157,9 +162,7 @@ export function httpDiagnostics(
       failure: (error: unknown) =>
         report({
           phase,
-          code: failureCode(
-            error instanceof AfterFreeDispatch ? error.subsequent : error,
-          ),
+          code: failureCode(primaryFailure(error)),
           cause: diagnosticCause(error),
         }),
       timeout: () =>

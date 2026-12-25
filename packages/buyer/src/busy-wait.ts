@@ -8,7 +8,7 @@ import {
 import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
 
-import { FREE_BUYER, SELLER_FAILURES } from './constants';
+import { ERROR_DIAGNOSTICS, FREE_BUYER, SELLER_FAILURES } from './constants';
 import type { WaitAllowance } from './question-line';
 import type { LocalSellerStats } from './selection-stats';
 import {
@@ -25,16 +25,15 @@ const LAPSED: ReadonlySet<SellerFailure['code']> = new Set([
   CONTROL_CODES.STALE,
   CONTROL_CODES.EXPIRED,
 ]);
-const LASTING: ReadonlySet<SellerFailure['code']> = new Set([
-  CONTROL_CODES.INVALID,
-  CONTROL_CODES.VERSION,
-  CONTROL_CODES.ACCESS_REQUIRED,
-  CONTROL_CODES.MODEL,
-  CONTROL_CODES.LEVEL,
-  CONTROL_CODES.POLICY,
-  CONTROL_CODES.SIGNATURE,
-  CONTROL_CODES.TOOLS,
-  CONTROL_CODES.TOO_SLOW,
+const AWAY: ReadonlySet<SellerFailure['code']> = new Set([
+  ...LAPSED,
+  CONTROL_CODES.BUSY,
+  CONTROL_CODES.LIMIT,
+  CONTROL_CODES.INTERNAL,
+  CONTROL_CODES.CANCELLED,
+  ERROR_DIAGNOSTICS.ABORTED,
+  ERROR_DIAGNOSTICS.TIMEOUT,
+  SELLER_FAILURES.UNKNOWN,
 ]);
 interface BusyWaitClock {
   now?: () => number;
@@ -179,7 +178,7 @@ export function busyWait(
     refusal: () => last,
     saw: (nodeId: string) => seen.has(nodeId),
     busyNow: () => busyIn(latest),
-    awayNow: () => [...latest.values()].some((code) => !LASTING.has(code)),
+    awayNow: () => [...latest.values()].some((code) => AWAY.has(code)),
     page: <T>(key: string, read: () => Promise<T>) =>
       last ? kept(key, read) : read(),
     watching(report: SellerFailureReporter | undefined, again = false) {
