@@ -3,6 +3,7 @@ import { test, type TestContext } from 'node:test';
 
 import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
+import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
 import {
   BATCH_METHODS,
   BatchChannelError,
@@ -23,8 +24,10 @@ async function cutQuestions(
     cuts = 1,
     text,
     snapshot,
+    requoteFailure,
   }: {
     cuts?: number;
+    requoteFailure?: Error;
     text?: string;
     snapshot?: Partial<SessionSnapshot> | 'none';
   } = {},
@@ -61,7 +64,10 @@ async function cutQuestions(
       ({ quote }) =>
         f.buyer.execute(quote, f.offers.input, undefined, async () => {}),
       await winner(),
-      winner,
+      async () => {
+        if (requoteFailure) throw requoteFailure;
+        return winner();
+      },
     );
   return { f, ask, paid: BigInt(paid), sent: () => sent };
 }
@@ -84,11 +90,24 @@ void test('a question that is cut every time ends with the error of the cut and 
   const view = classifyPaidError(await failure(ask()));
   assert.equal(view?.code, PAID_EXECUTION_CODES.INTERNAL);
   assert.equal(view.neverSent, false);
+  assert.equal(view.uncharged, true);
   assert.equal(sent(), RETRIES + 1);
   assert.equal(f.offers.generations(), 1);
   const { cumulativeAtomic, reservedAtomic } = f.rig.buyer.snapshot();
   assert.equal(BigInt(cumulativeAtomic), paid);
   assert.equal(reservedAtomic, '0');
+});
+
+void test('a question that was cut and then found no new price says that nothing was charged', async (t) => {
+  const { f, ask, sent } = await cutQuestions(t, {
+    requoteFailure: new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED),
+  });
+  const view = classifyPaidError(await failure(ask()));
+  assert.equal(view?.code, PAID_EXECUTION_CODES.INTERNAL);
+  assert.equal(view.neverSent, false);
+  assert.equal(view.uncharged, true);
+  assert.equal(sent(), 1);
+  assert.equal(f.rig.buyer.snapshot().reservedAtomic, '0');
 });
 
 for (const [claim, value] of Object.entries({
@@ -108,6 +127,7 @@ for (const [claim, value] of Object.entries({
     assert.ok(performance.now() - started < PROOF_LIMIT_MS);
     assert.equal(view?.code, PAID_EXECUTION_CODES.INTERNAL);
     assert.equal(view.neverSent, false);
+    assert.equal(view.uncharged, undefined);
     assert.equal(sent(), 1);
     assert.equal(f.offers.generations(), 1);
     assert.notEqual(f.rig.buyer.snapshot().reservedAtomic, '0');

@@ -57,6 +57,7 @@ export {
   DeclinedChannelRequest,
   DeclinedEndedChannel,
   DeclinedExpiredQuote,
+  UnchargedCutError,
 } from './buyer-declined-request';
 export {
   ClosedChannelQuoteError,

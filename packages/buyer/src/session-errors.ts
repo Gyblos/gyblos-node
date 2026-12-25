@@ -5,6 +5,7 @@ import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
 import { SessionContextOverflow } from '@gyblos/core/session-input';
 import {
   DeclinedChannelRequest,
+  UnchargedCutError,
   UnsentChannelPeerError,
   UnsentOpeningError,
   UnsentSessionPreflightError,
@@ -138,6 +139,7 @@ const provenUncharged = (error: unknown): boolean =>
       : error instanceof UnsentSellerChoiceError ||
         error instanceof UnsentChannelLimitError ||
         error instanceof DeclinedChannelRequest ||
+        error instanceof UnchargedCutError ||
         error instanceof PaymentError ||
         (error instanceof UnsentSessionPreflightError &&
           error.code === SESSION_CODES.LIMIT) ||

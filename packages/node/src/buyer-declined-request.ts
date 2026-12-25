@@ -32,6 +32,10 @@ import {
 } from './buyer-paid-error';
 import { growingPause } from './operation';
 
+type CutFailure = Pick<
+  BatchClientError,
+  'code' | 'sent' | 'remote' | 'unreached'
+>;
 type DeclinedCode =
   typeof SESSION_CODES.REQUEST_DECLINED | typeof PAID_EXECUTION_CODES.ENGINE;
 export class DeclinedChannelRequest extends BatchChannelError {
@@ -44,12 +48,12 @@ export class DeclinedChannelRequest extends BatchChannelError {
 }
 export class DeclinedExpiredQuote extends DeclinedChannelRequest {}
 export class DeclinedEndedChannel extends DeclinedExpiredQuote {}
+export class UnchargedCutError extends BatchClientError {}
 export class CutQuestionError extends DeclinedExpiredQuote {
-  constructor(
-    nodeId: string,
-    readonly failure: BatchClientError,
-  ) {
+  readonly failure: UnchargedCutError;
+  constructor(nodeId: string, { code, sent, remote, unreached }: CutFailure) {
     super(nodeId);
+    this.failure = new UnchargedCutError(code, sent, remote, unreached);
   }
 }
 function declinedCode(code: string): DeclinedCode | undefined {
