@@ -322,7 +322,7 @@ const cases: Record<string, () => Promise<void>> = {
     wallet.atomic = '2000000';
     wallet.chainAtomic = '3000000';
     setPayer(OTHER_PAYER);
-    await until(() => text('chat').includes('Total USDC Unknown'));
+    await until(() => /Total USDC Unknown .*1\.00 opening/.test(text('chat')));
   },
   [MONEY_CASE.SELLER_UNREAD]: async () => {
     wallet.sellerSilent = true;
