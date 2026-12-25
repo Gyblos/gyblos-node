@@ -62,6 +62,7 @@
     "./selection-config": "./src/selection-config.ts",
     "./buyer-config-file": "./src/buyer-config-file.ts",
     "./seller-busy-notice": "./src/seller-busy-notice.ts",
+    "./level-selection": "./src/level-selection.ts",
     "./model-routes": "./src/model-routes.ts",
     "./catalog-routes": "./src/catalog-routes.ts",
     "./selection-stats": "./src/selection-stats.ts",
@@ -102,7 +103,8 @@
     "./buyer-startup": "./src/buyer-startup.ts",
     "./paid-chain": "./src/paid-chain.ts",
     "./seller-failures": "./src/seller-failures.ts",
-    "./sidecar-settings": "./src/sidecar-settings.ts"
+    "./sidecar-settings": "./src/sidecar-settings.ts",
+    "./usable-channel-choice": "./src/usable-channel-choice.ts"
   },
   "dependencies": {
     "@gyblos/inference": "workspace:*",

@@ -26,6 +26,7 @@ import {
   executionFields,
   openAiStream,
   paymentFields,
+  reasoningUsage,
   type ChatErrorCode,
   type ChatPayment,
   type ChatResult,
@@ -84,6 +85,7 @@ const openAi: ChatApi = {
         message: {
           role: FREE_CHAT_ROLES.ASSISTANT,
           // A turn that only calls tools has no content, as OpenAI writes it.
+          ...(result.reasoning && { reasoning: result.reasoning }),
           content: result.text || (result.toolCalls ? null : ''),
           ...(result.toolCalls
             ? { tool_calls: openAiCallsOut(result.toolCalls) }
@@ -95,6 +97,7 @@ const openAi: ChatApi = {
     usage: {
       prompt_tokens: result.usage.inputTokens,
       completion_tokens: result.usage.outputTokens,
+      ...reasoningUsage(result),
       total_tokens: result.usage.inputTokens + result.usage.outputTokens,
     },
     ...paymentFields(result.payment),
@@ -191,6 +194,7 @@ function routeEntry(route: ModelRoute, limits: RouteLimits | undefined) {
     id: route.id,
     object: 'model',
     created: 0,
+    ...(limits?.reasoning && { reasoning_levels: limits.reasoning }),
     owned_by: 'gyblos',
     // Anthropic's model list fields, for clients that read that shape.
     type: 'model',

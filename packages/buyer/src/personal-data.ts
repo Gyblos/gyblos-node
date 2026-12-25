@@ -4,7 +4,6 @@ import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import type { ToolCall, ToolChatMessage } from '@gyblos/protocol/tools';
 
 import { PERSONAL_MASK, PERSONAL_PLACEHOLDERS } from './constants';
-import type { ChatExecutors, ChatResult, FreeChatExecutor } from './free-sse';
 
 export interface PersonalIdentity {
   home: string;
@@ -309,58 +308,6 @@ function maskedRules(rules: Rules): PersonalMask {
         arguments: shownText(call.arguments, rules),
       })),
     stream: () => textStream(rules),
-  };
-}
-
-export function maskedExecutors(
-  scope: ChatExecutors,
-  mask: PersonalMask,
-): ChatExecutors {
-  const received = (result: ChatResult): ChatResult => ({
-    ...result,
-    text: mask.shown(result.text),
-    ...(result.toolCalls
-      ? { toolCalls: mask.shownCalls(result.toolCalls) }
-      : {}),
-  });
-  const execute: FreeChatExecutor = async (
-    input,
-    signal,
-    _onDelta,
-    model,
-    permission,
-  ) =>
-    received(
-      await scope.execute(
-        mask.sent(input),
-        signal,
-        undefined,
-        model,
-        permission,
-      ),
-    );
-  const inner = scope.stream;
-  if (!inner) return { execute };
-  return {
-    execute,
-    stream: async (input, signal, onDelta, model, permission) => {
-      const channel = mask.stream();
-      let digest: string | undefined;
-      const result = await inner(
-        mask.sent(input),
-        signal,
-        async (fragment, requestDigest) => {
-          digest = requestDigest ?? digest;
-          const shown = channel.next(fragment);
-          if (shown) await onDelta(shown, digest);
-        },
-        model,
-        permission,
-      );
-      const tail = channel.flush();
-      if (tail) await onDelta(tail, digest);
-      return received(result);
-    },
   };
 }
 

@@ -2,7 +2,12 @@
 // served, which are accepted and ignored because they do not change what is asked, and which are refused
 // unless they hold the value that changes nothing. Refusal text is fixed and never quotes the request.
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
-import { FREE_CHAT_ROLES, FREE_EXECUTION } from '@gyblos/protocol/constants';
+import {
+  FREE_CHAT_ROLES,
+  FREE_EXECUTION,
+  REASONING_LEVELS,
+  type ReasoningLevel,
+} from '@gyblos/protocol/constants';
 import { TOOL_LIMITS } from '@gyblos/protocol/tools';
 
 export const FREE_CHAT_FIELDS = {
@@ -15,6 +20,19 @@ export const FREE_CHAT_FIELDS = {
 } as const;
 // An unsupported field is named back only when it looks like a plain field name.
 export const FREE_CHAT_FIELD_NAME = /^[A-Za-z0-9_]{1,64}$/;
+
+export const BUDGET_LEVELS = {
+  lowTokens: 1024,
+  mediumTokens: 2048,
+} as const;
+const EFFORT_LEVELS: ReadonlyMap<unknown, ReasoningLevel> = new Map([
+  ...Object.values(REASONING_LEVELS).map((level) => [level, level] as const),
+  ['none', REASONING_LEVELS.OFF],
+  ['minimal', REASONING_LEVELS.LOW],
+  ['xhigh', REASONING_LEVELS.HIGH],
+  ['max', REASONING_LEVELS.HIGH],
+]);
+export const effortLevel = (effort: unknown) => EFFORT_LEVELS.get(effort);
 
 const absent = (value: unknown) => value === null || value === undefined;
 const emptyList = (value: unknown) =>
@@ -30,10 +48,6 @@ const OPENAI_ROLES: Readonly<Record<string, ChatRole>> = {
   assistant: FREE_CHAT_ROLES.ASSISTANT,
 };
 
-// Extras that clients written for OpenRouter send alongside OpenAI's fields. Routing preferences (provider,
-// route), prompt transforms, usage accounting, debug echo, extra sampling knobs, reasoning settings (reasoning
-// is always off on Gyblos offers), verbosity and predicted output do not change what is asked of a seller, so
-// they are accepted and ignored. `models` (a fallback list) is honored by the endpoint before parsing.
 export const OPENROUTER = {
   ignored: [
     'provider',
@@ -45,7 +59,6 @@ export const OPENROUTER = {
     'min_p',
     'top_a',
     'repetition_penalty',
-    'reasoning',
     'verbosity',
     'prediction',
   ],
@@ -76,6 +89,8 @@ export const OPENAI_CHAT = {
       'tool_choice',
       // Honored by the buyer: the answer ends before the first stop sequence (see chat-stop.ts).
       'stop',
+      'reasoning',
+      'reasoning_effort',
     ] as readonly string[],
     // Sampling hints and bookkeeping the official SDKs and agents send by default, and the extras clients
     // written for OpenRouter add. None changes what is asked; sellers do not receive them.
@@ -90,7 +105,6 @@ export const OPENAI_CHAT = {
       'store',
       'stream_options',
       'parallel_tool_calls',
-      'reasoning_effort',
       'service_tier',
       ...OPENROUTER.ignored,
     ],
@@ -143,17 +157,15 @@ export const ANTHROPIC_CHAT = {
       'tool_choice',
       // Honored by the buyer, as OpenAI's stop is.
       'stop_sequences',
+      'thinking',
+      'output_config',
     ] as readonly string[],
-    // Sampling hints, bookkeeping and the settings agents such as Claude Code always send: thinking is
-    // always off on Gyblos offers, and effort and context management do not change what is asked.
     ignored: [
       'temperature',
       'top_p',
       'top_k',
       'metadata',
       'service_tier',
-      'thinking',
-      'output_config',
       'context_management',
     ],
     neutral: {
@@ -185,7 +197,6 @@ export const RESPONSES_CHAT = {
       'tools',
       'tool_choice',
     ] as readonly string[],
-    // Reasoning is always off on Gyblos offers; caching keys, metadata and tiers do not change the answer.
     ignored: [
       'include',
       'prompt_cache_key',
@@ -210,7 +221,7 @@ export const RESPONSES_CHAT = {
           Object.keys(row).every(
             (key) => key === 'summary' || key === 'effort',
           ) &&
-          (absent(row.effort) || row.effort === 'none') &&
+          (absent(row.effort) || effortLevel(row.effort) !== undefined) &&
           (absent(row.summary) || row.summary === 'auto')
         );
       },
@@ -310,6 +321,8 @@ export const FREE_CHAT_DETAILS = {
     'This seller was too slow to finish the answer and stopped (engine_timeout). Send it again to try another seller, or ask for a shorter answer.',
   coolingDown: (seconds: number) =>
     `no seller is available: every seller failed recently; retry in ${seconds} s`,
+  sellerAway:
+    'Another seller could not answer this time: ask again in a moment.',
   body: 'the body must be a JSON object with model and messages',
   fields: 'the request has a field this endpoint does not support',
   unsupported: (field: string) =>

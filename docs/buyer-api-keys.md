@@ -135,6 +135,13 @@ and writes a copy for each tool you connect, pointing that tool at it:
 - The renderer receives only file paths (settings, key file, backup and Codex
   profiles) and, for Claude Code, the exact `claude --settings "<file>"`
   command.
+- Each tool sends the reasoning level the user picks in it. OpenCode's models
+  carry `reasoning: true`, and `low`, `medium` and `high` as `variants`, because
+  OpenCode 1 lists no levels for some families, such as Qwen; pi's models carry
+  `reasoning`, `supportsReasoningEffort` and a `thinkingLevelMap`; Claude Code
+  gets `CLAUDE_CODE_ALWAYS_ENABLE_EFFORT`. Codex needs no setting. With no level
+  picked, Claude Code asks for `high` and pi for `medium`; Codex and OpenCode
+  ask for none ([ADR 0059](adr/0059-reasoning-levels-from-agents.md)).
 - OpenCode's automatic conversation titles are disabled in the generated
   configuration; otherwise every new session would make an extra charged
   request. Other OpenCode agent settings are preserved.
@@ -194,9 +201,10 @@ continue limit (live channels only), the full per-channel deposit and the key's
 remaining allowance. It can also open a new channel with a seller whose channel
 is full, expired or was closed by the seller, with or without a continue limit.
 After the owner closes a channel by hand, a key without a continue limit waits
-for a question from the owner, unless that channel was never charged. Other
-replacements require owner review. `pnpm buyer:auto off` returns Auto to free
-offers only; restart the buyer afterwards.
+for a question from the owner, unless that channel was never charged or the
+buyer already freed its row in a full list of 16 sellers. Other replacements
+require owner review. `pnpm buyer:auto off` returns Auto to free offers only;
+restart the buyer afterwards.
 
 ## Errors a client sees
 
@@ -214,6 +222,11 @@ A seller can receive a request and refuse it because it is busy. If the wait
 then ends with `INSUFFICIENT_WALLET_BALANCE`, the body carries
 `gyblos_never_sent: false` and `gyblos_uncharged: true` instead: a seller
 received the request, and nothing was charged.
+
+A request with a reasoning level above `off` can get the same
+`INSUFFICIENT_WALLET_BALANCE` body with 503 and without `x-should-retry: false`:
+a seller that may answer it for free is away for a moment, so the client can
+send it again.
 
 A reservation under review stops requests to its own seller only. Other sellers,
 free or paid, keep answering, and the reserved amount stays counted against the
