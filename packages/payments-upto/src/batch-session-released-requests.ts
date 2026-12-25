@@ -2,27 +2,35 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { controlHex } from '@gyblos/protocol/control-validation';
 import { PAYMENT_SESSION, sessionFail } from '@gyblos/protocol/payment-session';
 
-import { compactRecord, renewalFull } from './batch-session-archive';
-import { foldQuestions } from './batch-session-questions';
+import {
+  compactRecord,
+  parseArchive,
+  renewalFull,
+} from './batch-session-archive';
+import {
+  clearDoubt,
+  foldedField,
+  foldQuestions,
+} from './batch-session-questions';
 import type { BatchRecord } from './batch-session-types';
 import { BATCH_QUESTION_STATE, BATCH_RENEWAL_STATE } from './constants';
 
 export const requestsKey = (value: unknown) =>
-  !!value &&
-  typeof value === 'object' &&
-  Object.hasOwn(value, 'releasedRequests')
-    ? ['releasedRequests']
-    : [];
+  ['releasedRequests', 'folded', 'archive'].filter(
+    (key) => !!value && typeof value === 'object' && Object.hasOwn(value, key),
+  );
 
 export function requestsField(
   row: Record<string, unknown>,
   requests: BatchRecord['requests'],
 ) {
-  return Object.hasOwn(row, 'releasedRequests')
-    ? {
-        releasedRequests: parseReleasedRequests(row.releasedRequests, requests),
-      }
-    : {};
+  return {
+    ...(Object.hasOwn(row, 'releasedRequests') && {
+      releasedRequests: parseReleasedRequests(row.releasedRequests, requests),
+    }),
+    ...foldedField(row),
+    ...parseArchive(row),
+  };
 }
 
 export function releaseRequest(
@@ -56,12 +64,17 @@ export function earlierLimitReached(record: BatchRecord) {
   );
 }
 
-export function makeRoom(state: BatchRecord) {
+export function makeRoom(
+  state: BatchRecord,
+  requestId: string,
+  awaited: readonly string[] | undefined,
+) {
+  clearDoubt(state, requestId, awaited);
   if (heldRequests(state) < BATCH_SESSION_DEFAULTS.maxRequests) return;
   const { keepWhole, keepReleased } = BATCH_QUESTION_STATE;
   if (renewalFull(state))
-    compactRecord(state, keepWhole, BATCH_RENEWAL_STATE.keepClosed);
-  else foldQuestions(state, state, keepWhole);
+    compactRecord(state, keepWhole, BATCH_RENEWAL_STATE.keepClosed, awaited);
+  else foldQuestions(state, state, keepWhole, awaited);
   const released = Object.entries(state.releasedRequests ?? {});
   const dropped = Math.max(0, released.length - keepReleased);
   if (!dropped) return;

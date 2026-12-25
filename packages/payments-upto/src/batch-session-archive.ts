@@ -15,8 +15,7 @@ import { batchOpeningAbsent } from './batch-opening-proof';
 import {
   foldedQuestions,
   foldQuestions,
-  parseSeen,
-  rememberQuestions,
+  forgetQuestions,
 } from './batch-session-questions';
 import type {
   BatchArchive,
@@ -50,7 +49,7 @@ export function renewalLimitReached(record: BatchRecord) {
       : BATCH_RENEWAL_STATE.closingBytes;
   return (
     renewalFull(record, closing) &&
-    renewalFull(closedCompacted(record), closing)
+    renewalFull(closedCompacted(record, []), closing)
   );
 }
 export function unfinishedParts(record: Generation) {
@@ -103,21 +102,29 @@ const closedForGood = (entry: BatchGeneration) =>
   entry.state === SESSION_STATES.CLOSED &&
   entry.settlement !== null;
 
-function archiveGeneration(root: BatchRecord, entry: BatchGeneration) {
-  rememberQuestions(root, [
-    ...Object.keys(entry.requests),
-    ...Array.from(foldedQuestions(entry.folded), ({ id }) => id),
-  ]);
-  const { spentAtomic, questions, seen } = root.archive!;
+function archiveGeneration(
+  root: BatchRecord,
+  entry: BatchGeneration,
+  awaited: readonly string[] | undefined,
+) {
+  forgetQuestions(
+    root,
+    [
+      ...Object.keys(entry.requests),
+      ...Array.from(foldedQuestions(entry.folded), ({ id }) => id),
+    ],
+    awaited,
+  );
+  const { spentAtomic = '0', questions = [], ...archive } = root.archive ?? {};
   const cut = chargedQuestion(entry);
   root.archive = {
+    ...archive,
     spentAtomic: String(
       BigInt(spentAtomic) + BigInt(entry.settlement?.chargedAtomic ?? '0'),
     ),
     questions: [...questions, ...(cut ? [cut] : [])].slice(
       -BATCH_QUESTION_STATE.maxInterrupted,
     ),
-    seen,
   };
 }
 
@@ -125,6 +132,7 @@ export function compactRecord(
   root: BatchRecord,
   keepWhole: number,
   keepClosed: number,
+  awaited: readonly string[] | undefined,
 ) {
   const spent = [priorBatchSpent(root), watermarkBatchSpent(root)].join();
   const history = root.history ?? [];
@@ -132,21 +140,24 @@ export function compactRecord(
   const absent = history.filter(
     (entry) => !entry.retired && !!batchOpeningAbsent(entry),
   );
-  for (const entry of closed) foldQuestions(root, entry, 0);
-  foldQuestions(root, root, keepWhole);
+  for (const entry of closed) foldQuestions(root, entry, 0, awaited);
+  foldQuestions(root, root, keepWhole, awaited);
   const older = new Set([
     ...closed.slice(0, Math.max(0, closed.length - keepClosed)),
     ...absent.slice(0, -BATCH_RENEWAL_STATE.keepAbsent),
   ]);
-  for (const entry of older) archiveGeneration(root, entry);
+  for (const entry of older) archiveGeneration(root, entry, awaited);
   if (older.size) root.history = history.filter((entry) => !older.has(entry));
   if ([priorBatchSpent(root), watermarkBatchSpent(root)].join() !== spent)
     sessionFail(SESSION_CODES.UNAVAILABLE);
 }
 
-export function closedCompacted(record: BatchRecord) {
+export function closedCompacted(
+  record: BatchRecord,
+  awaited: readonly string[] | undefined,
+) {
   const compacted = structuredClone(record);
-  compactRecord(compacted, 0, BATCH_RENEWAL_STATE.keepClosed - 1);
+  compactRecord(compacted, 0, BATCH_RENEWAL_STATE.keepClosed - 1, awaited);
   return compacted;
 }
 
@@ -154,13 +165,17 @@ export function parseArchive(
   row: Record<string, unknown>,
 ): Pick<BatchRecord, 'archive'> {
   if (!Object.hasOwn(row, 'archive')) return {};
-  const value = controlObject(row.archive, [
+  const stored = row.archive;
+  const unsure =
+    !!stored && typeof stored === 'object' && Object.hasOwn(stored, 'unsure');
+  const value = controlObject(stored, [
     'spentAtomic',
     'questions',
-    'seen',
+    ...(unsure ? ['unsure'] : []),
   ]);
   const { questions } = value;
   if (
+    (unsure && value.unsure !== true) ||
     !Array.isArray(questions) ||
     questions.length > BATCH_QUESTION_STATE.maxInterrupted
   )
@@ -168,7 +183,7 @@ export function parseArchive(
   const archive: BatchArchive = {
     spentAtomic: controlAtomic(value.spentAtomic),
     questions: questions.map((digest: unknown) => controlHex(digest)),
-    seen: parseSeen(value.seen),
+    ...(unsure && { unsure: true as const }),
   };
   return { archive };
 }

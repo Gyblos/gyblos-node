@@ -146,6 +146,7 @@ export async function openBatchStore(
   }
   return {
     read: () => structuredClone(current),
+    awaited: () => options.awaited?.(),
     update,
     async dispose() {
       await queue;

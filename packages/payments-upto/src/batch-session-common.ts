@@ -119,7 +119,7 @@ export async function reserve(
     release?.(state);
     if (repeatedQuestion(state, request)) sessionFail(SESSION_CODES.BINDING);
     if (requestLimitReached(state)) sessionFail(SESSION_CODES.LIMIT);
-    makeRoom(state);
+    makeRoom(state, request.requestId, store.awaited());
     // Stage one is sequential; reservations remain separate records for future concurrency.
     if (Object.values(state.requests).some((previous) => !previous.accepted))
       sessionFail(SESSION_CODES.BUSY);

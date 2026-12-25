@@ -30,7 +30,6 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { parseBlocks } from './batch-block-state';
-import { parseArchive } from './batch-session-archive';
 import { coherentRecord } from './batch-session-consistency';
 import { parseBatchHistory } from './batch-session-history';
 import { strictBatchOpening } from './batch-session-opening';
@@ -39,7 +38,6 @@ import {
   releasedField,
   releasedKey,
 } from './batch-session-opening-release';
-import { foldedField, foldedKeys } from './batch-session-questions';
 import { requestsField, requestsKey } from './batch-session-released-requests';
 import type { BatchRecord } from './batch-session-types';
 import {
@@ -229,7 +227,7 @@ function recordFields(value: unknown) {
       ? ['blocks']
       : []),
     ...(renewalVersion ? ['history'] : []),
-    ...releasedKey(value).concat(requestsKey(value), foldedKeys(value)),
+    ...releasedKey(value).concat(requestsKey(value)),
   ]);
   return { row, blockVersion, renewalVersion };
 }
@@ -306,8 +304,6 @@ export function parseRecord(
         }
       : {}),
     ...requestsField(row, parsed),
-    ...foldedField(row),
-    ...parseArchive(row),
     ...releasedField(row),
   };
   coherentRecord(record);

@@ -40,10 +40,9 @@ export type FoundQuestion =
   | NoQuestion
   | { kind: typeof QUESTION.UNKNOWN };
 
-const { idBytes, chargeBytes, seenBytes, seenMarks } = BATCH_QUESTION_STATE;
+const { idBytes, chargeBytes } = BATCH_QUESTION_STATE;
 const ROW_BYTES = idBytes + chargeBytes;
 const MAX_CHARGE = 2 ** (8 * chargeBytes) - 1;
-const HALF_ID = 2 ** (4 * idBytes);
 const rowId = (requestId: string) => requestId.slice(-2 * idBytes);
 
 export const uncharged = (_found: NoQuestion) => '0';
@@ -81,67 +80,65 @@ function findFolded(record: Generation, requestId: string) {
   return undefined;
 }
 
-function seenMarksOf(id: string) {
-  const value = Number.parseInt(id, 16);
-  const step = Math.floor(value / HALF_ID) | 1;
-  return Array.from(
-    { length: seenMarks },
-    (_, index) => ((value % HALF_ID) + index * step) % (8 * seenBytes),
-  );
-}
-function maybeSeen(root: BatchRecord, requestId: string) {
-  if (!root.archive) return false;
-  const seen = Buffer.from(root.archive.seen, 'base64');
-  return seenMarksOf(rowId(requestId)).every(
-    (mark) => (seen[mark >> 3]! & (1 << (mark & 7))) !== 0,
-  );
-}
-export function rememberQuestions(root: BatchRecord, ids: readonly string[]) {
-  const seen = root.archive
-    ? Buffer.from(root.archive.seen, 'base64')
-    : Buffer.alloc(seenBytes);
-  for (const id of ids)
-    for (const mark of seenMarksOf(rowId(id)))
-      seen[mark >> 3]! |= 1 << (mark & 7);
+export function forgetQuestions(
+  root: BatchRecord,
+  ids: readonly string[],
+  awaited: readonly string[] | undefined,
+) {
+  const needed = new Set(awaited?.map(rowId));
+  if (awaited && !ids.some((id) => needed.has(rowId(id)))) return;
   root.archive = {
     spentAtomic: '0',
     questions: [],
     ...root.archive,
-    seen: seen.toString('base64'),
+    unsure: true,
   };
 }
+export function clearDoubt(
+  root: BatchRecord,
+  requestId: string,
+  awaited: readonly string[] | undefined,
+) {
+  if (awaited?.every((id) => id === requestId)) delete root.archive?.unsure;
+}
 
+export function recordedQuestion(
+  record: Generation,
+  requestId: string,
+): HeldQuestion | FoldedQuestion | undefined {
+  const request = Object.hasOwn(record.requests, requestId)
+    ? record.requests[requestId]
+    : undefined;
+  if (request)
+    return {
+      kind: QUESTION.HELD,
+      request,
+      progress: record.blocks?.[requestId],
+    };
+  const row = findFolded(record, requestId);
+  return (
+    row && {
+      kind: QUESTION.FOLDED,
+      chargedAtomic: String(row.charged),
+      cumulativeAtomic: String(row.cumulative),
+    }
+  );
+}
 export function findQuestion(
   root: BatchRecord,
   requestId: string,
   generations: readonly Generation[] = [root, ...(root.history ?? [])],
 ): FoundQuestion {
   for (const record of generations) {
-    const request = Object.hasOwn(record.requests, requestId)
-      ? record.requests[requestId]
-      : undefined;
-    if (request)
-      return {
-        kind: QUESTION.HELD,
-        request,
-        progress: record.blocks?.[requestId],
-      };
+    const found = recordedQuestion(record, requestId);
+    if (found) return found;
     if (
       record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] === requestId ||
       Object.hasOwn(record.releasedRequests ?? {}, requestId)
     )
       return { kind: QUESTION.NONE };
-    const row = findFolded(record, requestId);
-    if (row)
-      return {
-        kind: QUESTION.FOLDED,
-        chargedAtomic: String(row.charged),
-        cumulativeAtomic: String(row.cumulative),
-      };
   }
-  return {
-    kind: maybeSeen(root, requestId) ? QUESTION.UNKNOWN : QUESTION.NONE,
-  };
+  return { kind: root.archive?.unsure ? QUESTION.UNKNOWN : QUESTION.NONE };
 }
 
 export function repeatedQuestion(
@@ -164,6 +161,7 @@ export function foldQuestions(
   root: BatchRecord,
   record: Generation,
   keep: number,
+  awaited: readonly string[] | undefined,
 ) {
   const accepted = Object.values(record.requests).filter(
     (request) => request.accepted,
@@ -191,11 +189,12 @@ export function foldQuestions(
     rows.length - BATCH_QUESTION_STATE.maxRows * ROW_BYTES,
   );
   if (extra)
-    rememberQuestions(
+    forgetQuestions(
       root,
       Array.from({ length: extra / ROW_BYTES }, (_, index) =>
         rows.toString('hex', index * ROW_BYTES, index * ROW_BYTES + idBytes),
       ),
+      awaited,
     );
   record.folded = {
     count: (record.folded?.count ?? 0) + folding.length,
@@ -204,10 +203,6 @@ export function foldQuestions(
   };
 }
 
-export const foldedKeys = (value: unknown) =>
-  ['folded', 'archive'].filter(
-    (key) => !!value && typeof value === 'object' && Object.hasOwn(value, key),
-  );
 function base64Bytes(value: unknown) {
   if (typeof value !== 'string') return sessionFail();
   const bytes = Buffer.from(value, 'base64');
@@ -238,8 +233,4 @@ export function foldedField(
   for (const { charged, cumulative } of foldedQuestions(folded))
     if (charged > cumulative) sessionFail();
   return { folded };
-}
-export function parseSeen(value: unknown) {
-  if (base64Bytes(value).length !== seenBytes) sessionFail();
-  return String(value);
 }

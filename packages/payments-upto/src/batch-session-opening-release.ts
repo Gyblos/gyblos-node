@@ -7,11 +7,7 @@ import { SESSION_STATES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import type { openingFor } from './batch-session-checks';
 import { workCheckpoints } from './batch-session-history';
-import {
-  findQuestion,
-  hasQuestions,
-  QUESTION,
-} from './batch-session-questions';
+import { hasQuestions, recordedQuestion } from './batch-session-questions';
 import type { BatchStore } from './batch-session-store';
 import type { BatchRecord } from './batch-session-types';
 import { BATCH_BUYER_CHECKPOINTS, OPENING_RELEASE_FAILED } from './constants';
@@ -216,11 +212,7 @@ const WITHDRAWAL_CHECKPOINTS: ReadonlySet<string> = new Set([
   BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT,
 ]);
 export function neverRecorded(record: BatchRecord, requestId: string | null) {
-  if (
-    requestId === null ||
-    findQuestion(record, requestId, [record]).kind !== QUESTION.NONE
-  )
-    return false;
+  if (requestId === null || recordedQuestion(record, requestId)) return false;
   const closing = record.state === SESSION_STATES.CLOSING;
   const expected = workCheckpoints(record).every(
     (key) =>

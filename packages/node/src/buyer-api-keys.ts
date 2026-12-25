@@ -252,6 +252,9 @@ export class BuyerApiKeys {
   reviewable() {
     return this.state.pending.filter((item) => !this.active.has(item.id));
   }
+  awaited() {
+    return this.state.pending.map((item) => item.requestId);
+  }
   private async recoverCharge(manual: boolean) {
     const prove = this.confirmCharge;
     if (!prove || this.closed) return;

@@ -356,7 +356,12 @@ export function makeManager(
       ...common,
       inspect: inspectPool,
       ...poolOpeningProbe(reconcile, credentialGateFor(state)),
-      pool: () => checks.proving(chains.pool(role, poolDepositLimit(policy))),
+      pool: () =>
+        checks.proving(
+          chains.pool(role, poolDepositLimit(policy), () =>
+            state.awaitedQuestions?.(),
+          ),
+        ),
       retiredTotals: () => retiredLegacyTotal(batchPoolPathsIn(process.env)),
       withdrawExpired: chains.withdraw(role),
     }),

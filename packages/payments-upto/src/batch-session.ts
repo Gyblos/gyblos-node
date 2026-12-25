@@ -48,6 +48,7 @@ export {
 export { recoverBatchPool } from './batch-pool-recovery';
 export { BatchRecoveryError } from './errors';
 export type {
+  AwaitedQuestions,
   BatchBuyerBackend,
   BatchSellerBackend,
   BatchBuyerOptions,

@@ -104,7 +104,7 @@ export interface FoldedQuestions {
 export interface BatchArchive {
   spentAtomic: string;
   questions: string[];
-  seen: string;
+  unsure?: true;
 }
 interface BatchFinancialRecord {
   terms: PaymentSessionTerms;
@@ -138,10 +138,12 @@ export interface BatchRecord extends BatchFinancialRecord {
   history?: BatchGeneration[];
   archive?: BatchArchive;
 }
+export type AwaitedQuestions = () => readonly string[] | undefined;
 export interface BatchCommonOptions {
   terms: PaymentSessionTerms;
   paths: BatchPaths;
   now: () => number;
+  awaited?: AwaitedQuestions;
 }
 export interface BatchBuyerOptions extends BatchCommonOptions {
   payer: TransactionPartialSigner & MessagePartialSigner;

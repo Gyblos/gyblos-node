@@ -110,8 +110,6 @@ export const BATCH_QUESTION_STATE = {
   maxRows: 4096,
   idBytes: 6,
   chargeBytes: 3,
-  seenBytes: 32 * 1024,
-  seenMarks: 4,
   maxInterrupted: 256,
 } as const;
 export const BATCH_RENEWAL_STATE = {
@@ -119,7 +117,7 @@ export const BATCH_RENEWAL_STATE = {
   maxHistory: 32,
   keepClosed: 2,
   keepAbsent: 16,
-  generationBytes: 224 * 1024,
+  generationBytes: 192 * 1024,
   closingBytes: 4096,
   retiredWithdrawalBytes: 4096,
 } as const;

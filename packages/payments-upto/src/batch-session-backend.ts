@@ -27,6 +27,7 @@ import { createBatchSeller } from './batch-session-seller';
 import { inspectBatchSession } from './batch-session-state';
 import type { BatchStore } from './batch-session-store';
 import type {
+  AwaitedQuestions,
   BatchBuyerBackend,
   BatchPaths,
   BatchSellerBackend,
@@ -89,6 +90,7 @@ async function openingStatusOf(
 export function openBatchBuyerBackend(
   options: Options & {
     payer: KeyPairSigner;
+    awaited?: AwaitedQuestions;
     absenceRpc?: BatchObserverOptions['rpc'];
   },
 ): BatchBuyerBackend {
@@ -115,6 +117,7 @@ export function openBatchBuyerBackend(
         retire: retire ?? false,
         pooled: pooled ?? false,
         now: options.now ?? Date.now,
+        awaited: options.awaited,
         observe: (id) => renewal(existing.terms, id, hints),
       });
     },
@@ -129,6 +132,7 @@ export function openBatchBuyerBackend(
         paths: options.paths,
         payer: options.payer,
         now: options.now ?? Date.now,
+        awaited: options.awaited,
         openingStatus: (store, signal) =>
           openingStatusOf(store, current, absenceRpc, signal),
         hints: async () => {
@@ -227,6 +231,7 @@ export function openBatchSellerBackend(
         expectedChannelId,
         terms,
         now: options.now ?? Date.now,
+        awaited: () => [],
         observe: (id) => renewal(existing.terms, id, hints),
       });
     },

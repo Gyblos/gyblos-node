@@ -142,10 +142,11 @@ function startKeyGate(
 ) {
   const lifetime = new AbortController();
   return {
-    bind: ((blocked, review, sellers) => {
+    bind: ((blocked, review, sellers, awaited) => {
       state.keysBlocked = blocked;
       state.reviewKeys = review;
       state.keySellers = sellers;
+      state.awaitedQuestions = awaited;
       const report = reportOpeningFailure(context.diagnostics);
       void manager
         .returnExpired(

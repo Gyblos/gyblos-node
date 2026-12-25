@@ -24,7 +24,10 @@ import {
   sessionTerms,
   type BuyerSessionPolicy,
 } from '@gyblos/node/session-policy';
-import type { BatchBuyerPool } from '@gyblos/payments-upto/batch-session';
+import type {
+  AwaitedQuestions,
+  BatchBuyerPool,
+} from '@gyblos/payments-upto/batch-session';
 import {
   BATCH_CHANNEL,
   batchFail,
@@ -140,6 +143,7 @@ export interface BuyerStartupOptions {
   pool?: (
     role: RoleConfig,
     depositLimitAtomic: string | undefined,
+    awaited?: AwaitedQuestions,
   ) => Promise<BatchBuyerPool>;
   payer?: BuyerPayer;
   bind?: typeof bindEndpoint;
@@ -177,13 +181,18 @@ export function sessionChains(
   return {
     pool:
       options.pool ??
-      ((role: RoleConfig, depositLimitAtomic: string | undefined) =>
+      ((
+        role: RoleConfig,
+        depositLimitAtomic: string | undefined,
+        awaited?: AwaitedQuestions,
+      ) =>
         buyerSessionPoolChain(
           role,
           depositLimitAtomic,
           options.payer,
           options.rpcFetch,
           diagnostics,
+          awaited,
         )),
     withdraw: (role: RoleConfig) =>
       options.pool ? undefined : buyerExpiredWithdraw(role, options.payer),

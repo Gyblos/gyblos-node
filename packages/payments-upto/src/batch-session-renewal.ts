@@ -25,6 +25,7 @@ import { withBatchState } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
 import { readBatchRecord } from './batch-session-state';
 import type {
+  AwaitedQuestions,
   BatchGeneration,
   BatchPaths,
   BatchRecord,
@@ -40,6 +41,7 @@ export interface BatchRenewalOptions {
   expectedChannelId: string;
   terms: PaymentSessionTerms;
   now: () => number;
+  awaited?: AwaitedQuestions;
   observe(channelId: string): Promise<SessionSettlement | undefined>;
   retire?: boolean;
   pooled?: boolean;
@@ -80,7 +82,9 @@ export async function renewBatchSession(
     )
       return sessionFail(SESSION_CODES.LIMIT);
     const kept =
-      !unsigned && renewalFull(previous) ? closedCompacted(previous) : previous;
+      !unsigned && renewalFull(previous)
+        ? closedCompacted(previous, options.awaited?.())
+        : previous;
     if (!unsigned && renewalFull(kept)) return sessionFail(SESSION_CODES.LIMIT);
     const observed = exempt
       ? undefined

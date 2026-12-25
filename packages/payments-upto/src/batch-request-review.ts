@@ -15,6 +15,7 @@ import {
   foldedQuestions,
   QUESTION,
   questionCharge,
+  recordedQuestion,
   uncharged,
   type FoldedQuestion,
   type FoundQuestion,
@@ -148,8 +149,8 @@ interface KeyReservation {
   sellerNodeId: string;
 }
 function attributable(record: BatchRecord, ref: KeyReservation) {
-  const found = findQuestion(record, ref.requestId, [record]);
-  if (!recorded(found)) return undefined;
+  const found = recordedQuestion(record, ref.requestId);
+  if (!found) return undefined;
   let total = BigInt(record.folded?.atomic ?? '0');
   for (const item of Object.values(record.requests)) {
     if (item.requestId !== ref.requestId && (!item.bill || !item.accepted))
@@ -225,7 +226,7 @@ export async function finalizedKeyCharge(
       record.terms.mint !== scope.mint ||
       record.terms.buyerNodeId !== buyerNodeId ||
       record.terms.sellerNodeId !== ref.sellerNodeId ||
-      recorded(findQuestion(record, ref.requestId, record.history ?? [])) ||
+      record.history?.some((entry) => recordedQuestion(entry, ref.requestId)) ||
       attributable(record, ref) === undefined
     )
       return undefined;
