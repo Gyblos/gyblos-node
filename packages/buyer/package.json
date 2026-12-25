@@ -39,7 +39,6 @@
     "./long-answer": "./src/long-answer.ts",
     "./option-needs": "./src/option-needs.ts",
     "./option-refusals": "./src/option-refusals.ts",
-    "./option-selection": "./src/option-selection.ts",
     "./long-answer-constants": "./src/long-answer-constants.ts",
     "./paid-answer": "./src/paid-answer.ts",
     "./paid-attempt": "./src/paid-attempt.ts",
