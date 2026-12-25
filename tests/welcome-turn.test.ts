@@ -111,7 +111,13 @@ async function creditQuestion(
     losses = 0,
     partial = false,
     asked,
-  }: { losses?: number; partial?: boolean; asked?: Partial<OptionInput> } = {},
+    resendAfterSend = true,
+  }: {
+    losses?: number;
+    partial?: boolean;
+    asked?: Partial<OptionInput>;
+    resendAfterSend?: boolean;
+  } = {},
 ) {
   const { run, home, config, grant } = await creditListing(t);
   run.context.models = run.context.models.map((model) => ({
@@ -143,6 +149,7 @@ async function creditQuestion(
       },
     },
     dependencies: {
+      resendAfterSend,
       execute: async (
         _winner: unknown,
         { quote, input }: FreeExecutionRequest,
@@ -219,6 +226,16 @@ void test('a welcome credit question whose place was taken after its price asks 
   assert.equal(question.sent.length, 3);
   assert.equal(new Set(question.sent).size, 3);
   assert.equal(question.balances(), 1);
+});
+
+void test('a welcome credit question is never sent again when the buyer forbids it', async (t) => {
+  const options = { temperature: 0 };
+  const { ask, options: sent } = await creditQuestion(t, {
+    asked: { options, preferred: [REQUEST_OPTIONS.TEMPERATURE] },
+    resendAfterSend: false,
+  });
+  await assert.rejects(ask(), { code: FREE_EXECUTION_CODES.UNSUPPORTED });
+  assert.deepEqual(sent, [options]);
 });
 
 void test('a welcome credit question leaves out an optional option that the engine refuses', async (t) => {

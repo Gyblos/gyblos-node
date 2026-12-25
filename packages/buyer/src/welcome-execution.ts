@@ -31,11 +31,7 @@ import { estimatedInputTokens, fittedAnswer } from './input-size';
 import { NO_REASONING } from './level-selection';
 import { questionSent, routedRequest } from './model-routes';
 import { questionNeeds, servedOptions } from './option-needs';
-import {
-  canDropOptions,
-  freeOptionsRefused,
-  type OptionRefusals,
-} from './option-refusals';
+import { freeRefusal, type OptionRefusals } from './option-refusals';
 import type { SessionRequest } from './profile-login';
 import type { BuyerProfile } from './profile-session';
 import { afterTaken } from './quote-selection';
@@ -103,6 +99,7 @@ interface Spend {
   turn: (taken: TakenPlace, signal: AbortSignal) => Promise<boolean>;
   permission?: BuyerApiKeyOperation;
   optionRefusals?: OptionRefusals;
+  resendAfterSend?: boolean;
 }
 type Credit = Awaited<ReturnType<Spend['balance']>>;
 
@@ -188,9 +185,8 @@ async function spendOnce(
       .catch((error: unknown) => {
         if (delivered || signal.aborted) throw error;
         if (placeTaken(error)) throw new TakenPlace(nodeId, error);
-        if (!freeOptionsRefused(error, body.input) || !canDropOptions(input))
-          throw error;
-        options.optionRefusals?.blame?.(winner, body.input, false);
+        const refusal = freeRefusal(options, input, winner, body, error);
+        if (!refusal?.askAgain || !options.resendAfterSend) throw error;
         return undefined;
       });
     if (result) options.optionRefusals?.confirm?.();
@@ -233,12 +229,11 @@ export function welcomeRoute(
     const choice = model?.sellerChoice;
     const modelId = request.selection.modelId;
     const nodeId = WELCOME_NODES.find((row) => row.id === modelId)?.node;
-    const pinned = prepared.config.pinnedNodeId;
     if (
       !nodeId ||
       !access ||
       request.network !== MAINNET ||
-      (pinned && pinned !== nodeId) ||
+      (prepared.config.pinnedNodeId ?? nodeId) !== nodeId ||
       (choice && (choice.nodeId !== nodeId || permission))
     )
       return stop();
@@ -248,9 +243,10 @@ export function welcomeRoute(
       releaseConnection: () => {},
     });
     const chosen = choice ? prepareChosenSeller(prepared, choice) : undefined;
-    const { optionRefusals, execute } = context.dependencies;
+    const { optionRefusals, resendAfterSend, execute } = context.dependencies;
     return executeWelcome({
       optionRefusals,
+      resendAfterSend,
       onDelta,
       signal,
       input,

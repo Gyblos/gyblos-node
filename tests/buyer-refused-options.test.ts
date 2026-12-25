@@ -178,6 +178,25 @@ void test('a buyer that never sends a question again leaves out only the optiona
   );
 });
 
+void test('a value that the engine refuses does not keep a later question from the seller that needs another value', async (t) => {
+  const able = await selectionFixture(true, (context) => ({
+    ...context,
+    models: context.models.map((model) => ({
+      ...model,
+      options: [TEMPERATURE],
+    })),
+  }));
+  t.after(() => able.wire.close());
+  const snapshots = createSnapshotCache();
+  const memory = createOptionRefusals();
+  const ask = (content: string, required: boolean) =>
+    askThrough(able, snapshots, memory, content, required);
+  assert.deepEqual(
+    [await ask('unapplied', false), await ask('good', true)],
+    ['undefined', '200000'],
+  );
+});
+
 void test('a paid question stops after two sellers refuse its options', async () => {
   const long = refusals({}, {});
   const refuse = (nodeId: string) =>

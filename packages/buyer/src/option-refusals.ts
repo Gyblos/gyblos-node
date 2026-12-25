@@ -85,7 +85,7 @@ function questionRefusals(
       ] as const;
       own.add(...refusal);
       if (doubt) shared.doubt(...refusal);
-      blamed.set(nodeId, () => shared.add(...refusal));
+      blamed.set(nodeId, () => shared.doubt(...refusal));
     },
     confirm() {
       for (const remember of blamed.values()) remember();
@@ -121,13 +121,17 @@ export const appliesEvery = (
   refusals?: OptionRefusals,
 ) =>
   optionNeeds &&
-  (({ nodeId }: { nodeId: string }) =>
-    !refusals?.refused(nodeId, selection, optionNeeds.wanted, now()).length);
+  (({ nodeId }: { nodeId: string }) => {
+    const asked = [nodeId, selection, optionNeeds.wanted, now()] as const;
+    return (
+      !refusals?.refused(...asked).length && !refusals?.doubted(...asked).length
+    );
+  });
 
-export const canDropOptions = (input: OptionInput) =>
+const canDropOptions = (input: OptionInput) =>
   !questionNeeds(input).optionNeeds?.required.length;
 
-export const freeOptionsRefused = (
+const freeOptionsRefused = (
   error: unknown,
   { options }: FreeExecutionBuildInput,
 ): error is FreeClientError =>
@@ -137,7 +141,10 @@ export const freeOptionsRefused = (
   error.code === FREE_EXECUTION_CODES.UNSUPPORTED;
 
 export function freeRefusal(
-  { optionRefusals, resendAfterSend }: FreeBuyerDependencies,
+  {
+    optionRefusals,
+    resendAfterSend,
+  }: Pick<FreeBuyerDependencies, 'optionRefusals' | 'resendAfterSend'>,
   input: OptionInput,
   asked: Asked,
   { input: sent }: { input: FreeExecutionBuildInput },
