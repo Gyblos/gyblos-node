@@ -90,6 +90,7 @@
     "lab:scenario": "node --import tsx lab/tools/scenario/cli.ts",
     "lab:concurrency": "node --import tsx lab/tools/concurrency-load/cli.ts",
     "invariants:deep": "node --import tsx tooling/invariants-deep-cli.ts",
+    "lab:real-agents": "node --import tsx tests/support/coding-agents/real/cli.ts",
     "lab:real-opencode": "node --import tsx lab/tools/real-opencode-e2e.ts"
   },
   "dependencies": {

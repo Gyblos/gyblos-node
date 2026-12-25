@@ -1,0 +1,8 @@
+{
+  "name": "harbor-rota",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
