@@ -370,7 +370,7 @@ void test('once paid text was shown, or for another failure, the seller is not a
   assert.equal(down.known(), false);
 });
 
-void test('an API key may send the question again after a refused option, and pays once', async (t) => {
+void test('an API key may send the question again after a refused option', async (t) => {
   const keys = await createBuyerApiKeys({
     files: { read: async () => undefined, write: async () => {} },
     scope: {
@@ -412,14 +412,14 @@ void test('an API key may send the question again after a refused option, and pa
   assert.equal(row?.spentAtomic, '0');
 });
 
-void test('a refused paid question says that nothing was charged', () => {
+void test('a paid question that the seller cannot serve says that nothing was charged', () => {
   const message = (error: unknown) =>
     chatErrorMessage(chatErrorView(error, classifyPaidError));
   assert.equal(
     message(
       new DeclinedChannelRequest(FIRST, PAID_EXECUTION_CODES.UNSUPPORTED),
     ),
-    "the seller's engine refused this request; you were not charged",
+    "The seller can't serve this request. You were not charged.",
   );
   assert.equal(
     message(refusal()),
