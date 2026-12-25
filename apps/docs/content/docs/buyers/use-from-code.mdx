@@ -358,7 +358,7 @@ What happens when a seller fails depends on how far the answer got:
 
 When your agent sends several requests together, the buyer answers two at a time, on different sellers, and the rest wait in line. Each API key can have 16 requests, running or waiting, and the buyer 32 in total; the next one returns HTTP 429. Keys take turns. Waiting doesn't use up the time of the answer. A request waits ten minutes at most; then it ends with a timeout error and nothing is charged. Cancelling a request in line removes it before the buyer contacts a seller. If a seller is renewing its catalog, the buyer can wait for the renewal during the same request.
 
-With an API key, automatic resending after a lost connection or a local timeout while waiting for the first output is limited to verified free offers and stops as soon as your tool receives any output. A possible paid dispatch ends automatic resending.
+With an API key, automatic resending after a lost connection or a local timeout while waiting for the first output is limited to verified free offers and stops as soon as your tool receives any output. A paid request is sent again only when the connection is cut before any output and the seller proves that it charged nothing: your buyer then asks the same seller again, up to 3 times, and you pay once. In any other case, a possible paid dispatch ends automatic resending.
 
 A broken connection may deliver no response headers at all, so turn off HTTP and stream retries in your
 tool. Resending a request yourself starts a new seller selection.

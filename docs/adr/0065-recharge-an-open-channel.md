@@ -86,7 +86,8 @@ correctly.
   seller whose RPC wrongly reports the first as expired can still accept both;
   the excess then returns with the close. A recharge already recorded in the
   deposit never holds back the next one, also when the seller stopped before it
-  cleaned its journal.
+  cleaned its journal. The only wait is while the same seller process is still
+  finishing the request that sent it.
 - A seller journal that recorded a recharge, also a failed one, is refused by
   releases that do not know the field, so a seller must not go back to one of
   them.
