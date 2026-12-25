@@ -378,15 +378,16 @@ The question does not have to come after the close is final. When the channel of
 the chosen seller has expired, is closing or already holds the 128 requests that
 a channel takes, and it holds no open request, no uncertain payment and no
 pending opening, the buyer finishes that close first. It reads the settlement;
-if there is none, it asks the seller to close, and it waits up to
-`closedConfirmMs` for the settlement to be final. It then asks the seller for a
-new quote and opens the new channel, so the first question after an expiry is
-answered. The new channel never opens before that final settlement: a seller
-accepts one channel per buyer, and the journal archives a channel only with its
-settlement. If the close cannot be proved, the question is refused with
-`PAYMENT_SESSION_CLOSED` and `gyblos_never_sent: true`, and an unpinned request
-can move to another seller. A channel that was closed below the total the buyer
-signed is not replaced this way.
+if there is none, it asks the seller to close and waits up to 20 seconds
+(`operationMs`) for its answer. With or without that answer, it then looks for
+the final settlement on chain for up to `closedConfirmMs`. After that it asks
+the seller for a new quote and opens the new channel, so the first question
+after an expiry is answered. The new channel never opens before that final
+settlement: a seller accepts one channel per buyer, and the journal archives a
+channel only with its settlement. If the close cannot be proved, the question is
+refused with `PAYMENT_SESSION_CLOSED` and `gyblos_never_sent: true`, and an
+unpinned request can move to another seller. A channel that was closed below the
+total the buyer signed is not replaced this way.
 
 A seller can end the channel before the buyer does, because it counts fewer
 requests per channel or is already closing it. When it refuses a question with
