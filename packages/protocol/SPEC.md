@@ -1511,9 +1511,10 @@ call starts, it stops the engine and answers with the text and the first call.
 Calls that an engine opens together are read until the first one is complete. A
 buyer refuses a result with more than one call before it signs for it, and the
 seller refuses to send one. A recounted bill counts the text and that call. A
-declared bill has no final count from the provider: it is the seller's estimate
-for the text, the reasoning of a paid answer and that call, as for a stopped answer, within the bounds of any
-declared bill. The key changes nothing in a request without callable tools. A
+declared bill has no final count from the provider. It is the count the provider
+gave when that call ended, or the seller's estimate for the text, the reasoning
+of a paid answer and that call, as for a stopped answer. Both stay within the
+bounds of any declared bill. The key changes nothing in a request without callable tools. A
 seller may also send the limit to its engine, and an engine that rejects it ends
 the request as any other option it rejects.
 `vectors/request-options-one-tool-v1.json`, computed independently with Python,
