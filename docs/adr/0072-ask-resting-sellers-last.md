@@ -41,7 +41,9 @@ buyer from noticing that this one is back.
 - While the only seller is off, each new question takes up to 10 seconds to say
   so, instead of failing at once during the rest.
 - After a crash, a question asked while the old connection is still closing may
-  end by time and not reach the seller. The next one does.
+  wait 10 seconds and not reach the seller, and so may the next ones until that
+  connection has closed, up to about 40 seconds after the crash. None of them is
+  sent or charged.
 - Nothing changes while another seller can answer: a resting one is not asked.
 - When this happens the question has not been sent, or it was cut and the seller
   proved that it charged nothing, so it cannot be charged twice.

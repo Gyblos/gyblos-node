@@ -10,10 +10,11 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const KEY_LIMIT = '1000000';
 const RESTS = /connect CONTROL_CANCELLED retry_in=/;
+const CLOSING = { misses: 3, waitedMs: 5_000 } as const;
 
 for (const from of ['the list', 'the settings'] as const)
   void test(
-    `the only seller, from ${from}, answers the first question after it comes back from a crash`,
+    `the only seller, from ${from}, answers after it comes back from a crash, once its old connection has closed`,
     { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
     async () => {
       const host = await cliE2eHost();
@@ -42,8 +43,21 @@ for (const from of ['the list', 'the settings'] as const)
           'the buyer could not reach the seller and lets it rest',
         );
         await seller.start();
-        const reply = await asker.ask('synthetic question once it is back');
-        assert.equal(reply.execution, 'paid', JSON.stringify(reply));
+        for (let misses = 0; ; misses++) {
+          const asked = performance.now();
+          const reply = await asker.ask('synthetic question once it is back');
+          if (reply.execution === 'paid') break;
+          const waitedMs = performance.now() - asked;
+          const seen = JSON.stringify({
+            reply,
+            waitedMs,
+            misses,
+            buyer: buyer.current().stderr(),
+          });
+          assert.deepEqual([reply.status, reply.neverSent], [503, true], seen);
+          assert.ok(waitedMs >= CLOSING.waitedMs, seen);
+          assert.ok(misses < CLOSING.misses, seen);
+        }
         assert.equal(seller.generations(), 2);
         assert.deepEqual(host.chain.errors(), []);
       } finally {
