@@ -92,7 +92,12 @@ export function optionRounds(
             pinnedNodeId !== undefined,
           ),
         };
-      const best = able.filter(({ catalog }) => whole?.(catalog));
+      const serving = able.filter(({ catalog }) => whole?.(catalog));
+      const best = able.filter(
+        (known) =>
+          serving.includes(known) ||
+          (serving.length && known.catalog.nodeId === previousSeller),
+      );
       const wanted =
         relaxed || best.length === able.length ? needed : select(best);
       narrowed =

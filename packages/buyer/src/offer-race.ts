@@ -56,16 +56,11 @@ function outranks(
   if (whole && whole(next) !== whole(held)) return whole(next);
   return next === preferred;
 }
-function awaited(
-  { preferred, unanswered, whole }: RaceRun,
-  best: WinningQuote,
-) {
-  const level = tier(best.candidate);
-  const alike = [...unanswered].filter((other) => tier(other) === level);
-  return whole && !whole(best.candidate)
-    ? alike.some(whole)
-    : alike.some((other) => other === preferred);
-}
+const awaited = (run: RaceRun, { candidate }: WinningQuote) =>
+  [...run.unanswered].some(
+    (other) =>
+      tier(other) === tier(candidate) && outranks(other, candidate, run),
+  );
 function settle(run: RaceRun) {
   const { best } = run;
   if (!best) return run.unanswered.size ? undefined : run.finish();
