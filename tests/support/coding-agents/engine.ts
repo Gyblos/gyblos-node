@@ -26,7 +26,7 @@ interface Tool {
     };
   };
 }
-interface Message {
+export interface Message {
   readonly role: string;
   readonly content: unknown;
 }
@@ -35,15 +35,16 @@ interface ChatBody {
   readonly tools?: readonly Tool[];
   readonly max_tokens: number;
 }
+type Tokens = readonly [input: number, output: number];
 export interface EngineCall {
   readonly task: string;
   readonly step: number;
   readonly compaction: boolean;
   readonly toolResults: number;
-  readonly input: number;
-  readonly output: number;
-  readonly cut: boolean;
-  readonly paidOutput: number;
+  input: number;
+  output: number;
+  cut: boolean;
+  paid: { readonly least: Tokens; readonly most: Tokens };
   readonly startedAt: number;
   endedAt?: number;
 }
@@ -116,8 +117,11 @@ function shellCall(tools: readonly Tool[], command: string) {
   };
 }
 
-const lastText = (messages: readonly Message[]) =>
+export const lastText = (messages: readonly Message[]) =>
   JSON.stringify(messages.at(-1)?.content ?? '');
+export const isCompaction = (messages: readonly Message[]) =>
+  messages.at(-1)?.role === 'user' &&
+  COMPACTION_PROMPTS.some((prompt) => prompt.test(lastText(messages)));
 
 export async function scriptedEngine(
   {
@@ -145,9 +149,7 @@ export async function scriptedEngine(
     const [only, ...others] = tasks;
     const task =
       taskOf(messages) ?? (others.length ? undefined : only) ?? 'unknown';
-    const compaction =
-      chat.messages.at(-1)?.role === 'user' &&
-      COMPACTION_PROMPTS.some((prompt) => prompt.test(lastText(chat.messages)));
+    const compaction = isCompaction(chat.messages);
     tasks.add(task);
     const step = stepsDone(task) + 1;
     const cuts = calls.filter((past) => past.task === task && past.cut).length;
@@ -160,6 +162,7 @@ export async function scriptedEngine(
     const output = Math.min(wanted, chat.max_tokens);
     const cut = wanted > chat.max_tokens;
     const input = tokens(messages) + tokens(JSON.stringify(chat.tools ?? []));
+    const paid = [input, cut && call ? 1 : output] as const;
     const row: EngineCall = {
       task,
       step,
@@ -168,7 +171,7 @@ export async function scriptedEngine(
       input,
       output,
       cut,
-      paidOutput: cut && call ? 1 : output,
+      paid: { least: paid, most: paid },
       startedAt,
     };
     calls.push(row);

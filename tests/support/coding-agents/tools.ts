@@ -25,13 +25,16 @@ export interface CodingAgent {
   readonly writes: boolean;
   readonly env: Readonly<Record<string, string>>;
   readonly prepare?: (root: string) => Promise<void>;
-  readonly args: (prompt: string) => readonly string[];
+  readonly args: (
+    prompt: string,
+    model?: string,
+    port?: number,
+  ) => readonly string[];
+  readonly ownServer?: boolean;
 }
 
-const [CODEX_PROFILE] = profileNames([
-  { id: CLI_E2E_MODEL, maxOutputTokens: 1 },
-]);
-const GYBLOS_MODEL = `gyblos/${CLI_E2E_MODEL}`;
+const codexProfile = (id: string) =>
+  profileNames([{ id, maxOutputTokens: 1 }])[0]!;
 
 export const CODING_AGENTS: Readonly<Record<AgentTool, CodingAgent>> = {
   codex: {
@@ -40,10 +43,10 @@ export const CODING_AGENTS: Readonly<Record<AgentTool, CodingAgent>> = {
     bin: 'codex',
     writes: true,
     env: {},
-    args: (prompt) => [
+    args: (prompt, model = CLI_E2E_MODEL) => [
       'exec',
       '--profile',
-      CODEX_PROFILE!,
+      codexProfile(model),
       '--skip-git-repo-check',
       '--dangerously-bypass-approvals-and-sandbox',
       '--disable',
@@ -68,12 +71,15 @@ export const CODING_AGENTS: Readonly<Record<AgentTool, CodingAgent>> = {
       await mkdir(dirname(file), { recursive: true });
       await writeFile(file, JSON.stringify({ update: 'disable' }));
     },
-    args: (prompt) => [
+    ownServer: true,
+    args: (prompt, model = CLI_E2E_MODEL, port) => [
       'run',
-      '--standalone',
+      ...(port === undefined
+        ? ['--standalone']
+        : ['--server', `http://127.0.0.1:${port}`]),
       '--auto',
       '--model',
-      GYBLOS_MODEL,
+      `gyblos/${model}`,
       prompt,
     ],
   },
@@ -96,7 +102,12 @@ export const CODING_AGENTS: Readonly<Record<AgentTool, CodingAgent>> = {
     bin: 'pi',
     writes: true,
     env: { PI_OFFLINE: '1' },
-    args: (prompt) => ['--print', '--model', GYBLOS_MODEL, prompt],
+    args: (prompt, model = CLI_E2E_MODEL) => [
+      '--print',
+      '--model',
+      `gyblos/${model}`,
+      prompt,
+    ],
   },
 };
 

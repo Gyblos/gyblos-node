@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { formatHours, parseClock } from '../src/clock.ts';
+import { paidByPerson, report } from '../src/report.ts';
+
+test('reads and writes times', () => {
+  assert.equal(parseClock('07:45'), 465);
+  assert.equal(formatHours(465), '7h45');
+  assert.throws(() => parseClock('24:10'));
+});
+
+test('takes the break out of a long day shift only', () => {
+  assert.equal(report(['ana 08:00-16:00', 'leo 09:00-13:00']), 'ana 7h30\nleo 4h00');
+});
+
+test('pays a night shift', () => {
+  assert.equal(report(['ana 22:00-06:00']), 'ana 7h30');
+});
+
+test('adds day and night shifts of the same person', () => {
+  const paid = paidByPerson([
+    'ana 08:00-12:00',
+    'ana 21:30-01:00',
+    'leo 23:15-07:15',
+  ]);
+  assert.deepEqual([...paid], [['ana', 450], ['leo', 450]]);
+});

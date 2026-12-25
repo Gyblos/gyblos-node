@@ -1,0 +1,55 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+import { MODEL_IDS } from '@gyblos/protocol/constants';
+
+export const REAL_KEY_FILE = join(
+  homedir(),
+  '.config/gyblos-agents/openrouter.env',
+);
+export const REAL_KEY_NAME = 'OPENROUTER_API_KEY';
+export const REAL_RESULTS = join(homedir(), 'gyblos-agents-results');
+
+export interface RealModel {
+  readonly id: string;
+  readonly custom: boolean;
+  readonly upstream: string;
+  readonly usdPerMillion: { readonly input: number; readonly output: number };
+}
+
+export const REAL_RUN = {
+  upstream: 'https://openrouter.ai/api/v1',
+  keyLimitUsd: 5,
+  totalUsd: 4.5,
+  checkUsd: 0.1,
+  priceMargin: 2,
+  rounds: 3,
+  calls: 60,
+  agentMs: 900_000,
+  hostMs: 1_500_000,
+  hiddenTestsMs: 60_000,
+  readWorkMs: 20_000,
+  pauseMs: 10_000,
+} as const;
+
+export const REAL_MODELS: readonly [RealModel, ...RealModel[]] = [
+  {
+    id: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
+    custom: false,
+    upstream: 'deepseek/deepseek-v4.1-flash-1214',
+    usdPerMillion: { input: 0.02, output: 0.1 },
+  },
+  {
+    id: 'qwen4-35b-a3b',
+    custom: true,
+    upstream: 'qwen/qwen4-35b-a3b',
+    usdPerMillion: { input: 0.02, output: 0.15 },
+  },
+];
+
+export const REAL_STOPS = {
+  MONEY: 'money',
+  CALLS: 'calls',
+  PROVIDER: 'provider',
+} as const;
+export type RealStop = (typeof REAL_STOPS)[keyof typeof REAL_STOPS];

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { AGENT_BENCH, agentBench } from '../support/coding-agents/bench';
+import { scriptedEngine } from '../support/coding-agents/engine';
 import {
   assertStepLog,
   logStep,
@@ -18,7 +19,11 @@ void test(
   async () => {
     const bench = await agentBench(pi, {
       depositAtomic: 10_000n,
-      script: (step) => (step <= STEPS ? logStep(step) : undefined),
+      engine: (stepsDone) =>
+        scriptedEngine(
+          { script: (step) => (step <= STEPS ? logStep(step) : undefined) },
+          stepsDone,
+        ),
     });
     try {
       const { buyer, seller, host } = bench;
