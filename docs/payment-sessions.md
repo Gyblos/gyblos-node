@@ -800,10 +800,10 @@ that can't be read or written, or that contradicts the catalog, still stops
 every request.
 
 A single-seller journal from before the pool existed is adopted in place and
-counted first; it is never moved or overwritten. A renewed single-seller journal
-joins with its closed generations' verified charges recorded as evidence, not as
-committed amount; every read cross-checks the catalog against the journal and
-fails closed on any mismatch.
+counted first. The file never moves, and its closed channels stay in it as
+history. A renewed single-seller journal joins with its closed generations'
+verified charges recorded as evidence, not as committed amount; every read
+cross-checks the catalog against the journal and fails closed on any mismatch.
 
 A request sent without an answer is settled with its seller, not by the buyer
 alone. The buyer asks that seller for its snapshot, retrying a few times over up

@@ -3,9 +3,14 @@ import filesystem from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { basename } from 'node:path';
 
+import {
+  BATCH_POOL_FILES,
+  BATCH_SESSION_FILES,
+} from '@gyblos/config/home-payments';
+
 const PAYMENT_FILES: readonly string[] = [
-  'batch-pool-v1.json',
-  'batch-session-v1.json',
+  BATCH_POOL_FILES.state,
+  BATCH_SESSION_FILES.state,
 ];
 
 export function killAtWrite(plan: string, write: number) {
