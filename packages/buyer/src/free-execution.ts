@@ -11,10 +11,7 @@ import {
   markRequestLastByte,
   markRequestWinner,
 } from '@gyblos/node/request-timing';
-import {
-  FREE_EXECUTION_CODES,
-  type RequestOption,
-} from '@gyblos/protocol/constants';
+import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import type {
   ModelSelection,
   SignedOfferV2,
@@ -52,7 +49,7 @@ import {
   type QuestionNeeds,
 } from './option-needs';
 import {
-  freeOptionsRefused,
+  freeRefusal,
   questionDependencies,
   type OptionRefusals,
 } from './option-refusals';
@@ -209,7 +206,7 @@ export async function executeBuyerFree(
           lost.lose(result, winner.nodeId, renewal?.wait);
         } else if (result instanceof turns.Resent) {
           resent = result.error;
-          lost.resent(winner.nodeId, result.askAgain);
+          lost.resent(result.refusal?.askAgain);
         } else if (result) return result;
       } finally {
         dependencies.done?.(winner);
@@ -285,8 +282,9 @@ export async function executeSelectedBuyerFree(
   onDelta?: (text: string) => Promise<void>,
   beforeExecute?: (path: DispatchPath) => void,
   onUnfit?: () => void,
-  onResend?: (error: FreeClientError, askAgain?: string) => void,
+  onResend?: (error: FreeClientError) => void,
   onUnreached?: (nodeId: string) => void,
+  onRefused?: (error: FreeClientError, askAgain?: string) => void,
 ): Promise<FreeExecutionResult | undefined> {
   const result = await attemptSelectedFree(
     input,
@@ -296,6 +294,7 @@ export async function executeSelectedBuyerFree(
     onDelta,
     beforeExecute,
     onResend !== undefined,
+    dependencies.resendAfterSend === true && onRefused !== undefined,
   );
   if (result instanceof Unfit) {
     onUnfit?.();
@@ -307,7 +306,8 @@ export async function executeSelectedBuyerFree(
     return undefined;
   }
   if (result instanceof turns.Resent) {
-    onResend?.(result.error, result.askAgain ? winner.nodeId : undefined);
+    const { error, refusal } = result;
+    (refusal ? onRefused : onResend)?.(error, refusal?.askAgain);
     return undefined;
   }
   return result;
@@ -323,6 +323,7 @@ async function attemptSelectedFree(
   onDelta: ((text: string) => Promise<void>) | undefined,
   beforeExecute: ((path: DispatchPath) => void) | undefined,
   resend: boolean,
+  another = resend,
 ): Promise<
   FreeExecutionResult | turns.Resent | Unfit | turns.NotTaken | undefined
 > {
@@ -383,10 +384,9 @@ async function attemptSelectedFree(
     if (!error.sent && !delivered) return turns.unsentOutcome(error);
     if (dependencies.resendAfterSend && !delivered && turns.placeTaken(error))
       return new turns.TakenPlace(winner.nodeId, error);
-    const refused = freeOptionsRefused(error, input, request.input);
-    if (refused) dependencies.optionRefusals?.blame?.(winner, refused.names);
-    if (resend && !visible && (refused || resendable(error)))
-      return new turns.Resent(error, refused?.droppable);
+    const refusal = freeRefusal(dependencies, input, winner, request, error);
+    if (!visible && (refusal ? another : resend && resendable(error)))
+      return new turns.Resent(error, refusal);
     throw error;
   }
 }

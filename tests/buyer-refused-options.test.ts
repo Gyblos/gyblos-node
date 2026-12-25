@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import {
   executeBuyerFree,
   FreeSelectionFailure,
@@ -10,13 +11,17 @@ import {
   RefusedOptionsError,
   type OptionRefusals,
 } from '@gyblos/buyer/option-refusals';
+import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
 import {
   createSnapshotCache,
   type SnapshotCache,
 } from '@gyblos/buyer/selection-cache';
 import { refusals } from '@gyblos/buyer/session-retirement';
+import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
+import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
+import { createBuyerRouter } from '@gyblos/node/buyer-routing';
 import {
   FREE_EXECUTION_CODES,
   REQUEST_OPTIONS,
@@ -32,8 +37,10 @@ import {
   SECOND,
   serving,
 } from './support/option-question';
+import { portsFor, routeSetup } from './support/requote-routed';
 
 const { TEMPERATURE } = REQUEST_OPTIONS;
+const IDLE = { blocker: null, channelRemainingAtomic: null };
 
 void test('a free seller that refuses an option and then does not fit is asked once more, not for ever', async () => {
   const { quote } = await (await freeSellerFixture()).request();
@@ -149,4 +156,118 @@ void test('a paid question stops after two sellers refuse its options', async ()
   assert.equal(long.takeRefusal(), true);
   await assert.rejects(refuse(SECOND), { nodeId: SECOND });
   assert.equal(long.takeRefusal(), false);
+});
+
+for (const required of [false, true])
+  void test(`without an API key a free seller that refuses its ${required ? 'needed' : 'optional'} option does not stop the question`, async (t) => {
+    const setup = await routeSetup(t);
+    const zero = { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' };
+    const quoted = {
+      ...setup.first,
+      offer: { ...setup.first.offer, prices: zero, maxAtomic: '0' },
+    };
+    const sent: [string, unknown][] = [];
+    setup.dependencies.resendAfterSend = true;
+    setup.dependencies.execute = async ({ nodeId }, { input }) => {
+      sent.push([nodeId, input.options]);
+      if (nodeId === FIRST && input.options) throw refusal();
+      return answer;
+    };
+    const unused = async (): Promise<never> => {
+      throw new Error('nothing is paid');
+    };
+    const routed = portsFor(
+      setup,
+      {
+        unresolved: async () => false,
+        preflight: unused,
+        checkChannel: unused,
+        execute: unused,
+        pinned: async () => IDLE,
+        retired: async () => IDLE,
+      },
+      undefined,
+      { selections: new Map(), sending: new Map() },
+      [],
+      {
+        sellers: [
+          {
+            nodeId: FIRST,
+            get quote() {
+              return serving(quoted, FIRST, !sent.length);
+            },
+          },
+          { nodeId: SECOND, quote: serving(quoted, SECOND, true) },
+        ],
+        input: question(required),
+        retries: delegatedFreeResends(false),
+      },
+    );
+    const router = createBuyerRouter({
+      policy: parseBuyerRoutingPolicy(undefined),
+      priceCeilings: setup.request.priceCeilings,
+      unresolved: async () => false,
+      reference: async () => undefined,
+    });
+    t.after(() => router.close());
+    const { result } = await router.execute(routed, AbortSignal.timeout(5000));
+    assert.equal(result.text, 'answer');
+    assert.deepEqual(sent, [
+      [FIRST, { temperature: 200_000 }],
+      required ? [SECOND, { temperature: 200_000 }] : [FIRST, undefined],
+    ]);
+  });
+
+void test('a buyer that never sends a question again learns the optional option for the next one', async () => {
+  const { quote } = await (await freeSellerFixture()).request();
+  const { selection } = quote.offer;
+  const optionRefusals = createOptionRefusals();
+  const ask = (required: boolean) =>
+    executeBuyerFree(question(required), {
+      resendAfterSend: false,
+      optionRefusals,
+      select: async (_excluded, _signal, needs) => {
+        const refused = needs?.optionRefusals?.refused(
+          FIRST,
+          selection,
+          [TEMPERATURE],
+          Date.now(),
+        );
+        return {
+          nodeId: FIRST,
+          quote: serving(quote, FIRST, !refused?.length),
+        };
+      },
+      execute: async (_winner, { input }) => {
+        if (input.options) throw refusal();
+        return answer;
+      },
+    }).then(
+      ({ text }) => text,
+      ({ code }: { code?: string }) => code,
+    );
+  const { UNSUPPORTED } = FREE_EXECUTION_CODES;
+  assert.deepEqual(
+    [await ask(true), await ask(false), await ask(false)],
+    [UNSUPPORTED, UNSUPPORTED, 'answer'],
+  );
+});
+
+void test('after a free seller refuses an option the question may still go to a paid one', async () => {
+  const { config, wire } = await selectionFixture();
+  await wire.close();
+  const retries = delegatedFreeResends(false);
+  const refused = refusal();
+  retries.onRefused?.(refused);
+  assert.equal(retries.request(config.request), config.request);
+  assert.equal(retries.takeRefusal(), true);
+  assert.equal(retries.takeRefusal(), false);
+  assert.equal(
+    retries.selectionError(new PaidBuyerError(PAID_BUYER_CODES.UNAVAILABLE)),
+    refused,
+  );
+  const unresolved = new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
+  assert.equal(retries.selectionError(unresolved), unresolved);
+  retries.onRefused?.(refused);
+  assert.equal(retries.onRefused, undefined);
 });

@@ -130,6 +130,21 @@ export const freeOptionsRefused = (
     ? refusedFirst(input, sent)
     : undefined;
 
+export function freeRefusal(
+  { optionRefusals, resendAfterSend }: FreeBuyerDependencies,
+  input: OptionInput,
+  asked: Asked,
+  { input: sent }: { input: FreeExecutionBuildInput },
+  error: unknown,
+) {
+  const refused = freeOptionsRefused(error, input, sent);
+  if (!refused) return undefined;
+  optionRefusals?.blame?.(asked, refused.names);
+  if (!refused.droppable) return {};
+  if (!resendAfterSend) optionRefusals?.confirm?.();
+  return { askAgain: asked.nodeId };
+}
+
 export class RefusedOptionsError extends DeclinedChannelRequest {
   constructor(
     nodeId: string,
