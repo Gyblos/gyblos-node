@@ -120,11 +120,17 @@ async function recordTopUp(
       },
     };
   });
+  return pendingTopUp(store.read()) ?? sessionFail(SESSION_CODES.UNAVAILABLE);
+}
+
+function pendingTopUp(record: BatchRecord): SessionTopUp | undefined {
+  const { inFlight, depositedAtomic } = topUpsOf(record);
+  if (!inFlight || record.settlement) return undefined;
   return {
     channelId: record.channelId,
     depositAtomic: depositedAtomic,
-    amountAtomic,
-    transaction,
+    amountAtomic: inFlight.amountAtomic,
+    transaction: inFlight.transaction,
   };
 }
 
@@ -163,7 +169,7 @@ export function buyerTopUp(
   const read = options.chainDeposit;
   if (!read) return undefined;
   return {
-    pending: () => topUpsOf(store.read()).inFlight !== undefined,
+    pending: () => pendingTopUp(store.read()),
     settle: (signal) => settleTopUp(store, read, exclusive, signal),
     async prepare(signal) {
       const record = store.read();

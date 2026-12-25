@@ -332,9 +332,11 @@ pool.
   doesn't fit is refused with `PAYMENT_SESSION_LIMIT` before any close, deposit
   or journal change; the deposit is never reduced to fit. With
   `automatic = false`, a continuation needs the same explicit authorization as
-  `"ask"`. An owner-approved switch to another seller is not a continuation: it
-  skips the same-seller checks and needs no replacement confirmation, but its
-  deposit counts against this limit.
+  `"ask"`. Before it replaces a channel that is still open, the buyer
+  [recharges it](#recharging-an-open-channel) when it can. An owner-approved
+  switch to another seller is not a continuation: it skips the same-seller
+  checks and needs no replacement confirmation, but its deposit counts against
+  this limit.
 - `"ask"` stores no budget or channel identifier. A replacement stops before a
   deposit with `PAYMENT_SESSION_REPLACEMENT_REQUIRED`, a typed content-free
   refusal suitable for an owner confirmation. One explicit owner confirmation
@@ -425,6 +427,32 @@ pnpm gyblos buyer when-exhausted stop
 
 `stop` uses only channels that are already open and opens no new one. `stop` and
 `continue` remove each other's value, so exactly one mode is stored.
+
+### Recharging an open channel
+
+With `when_exhausted = "continue"` and `automatic` on, the buyer adds money to
+the open channel instead of closing it and opening another one
+([ADR 0065](adr/0065-recharge-an-open-channel.md)).
+
+- After a paid answer that leaves less than that question could have cost, the
+  buyer recharges in the background. The amount brings the unspent balance back
+  to `deposit_usdc`. It must be at least a quarter of `deposit_usdc` and at
+  least 0.01 USDC; the wallet, the wallet balance reserved for openings, and
+  `continue_budget_usdc` can lower it.
+- A question that does not fit waits up to 60 seconds for that recharge, or
+  starts one of at least what it is missing. If it still does not fit, the
+  channel is replaced as described above.
+- A channel takes at most 5 USDC and 16 recharges in its life, and never holds
+  more than 1 USDC unspent. None is sent before the first accepted charge, close
+  to the expiry, while the channel closes, or while a payment to that seller is
+  in doubt.
+- The signed recharge is written to the journal before it is sent. Until the
+  buyer's own finalized read shows the new total, the channel spends only its
+  confirmed balance, and the pending amount counts as committed. A recharge that
+  expired without landing is dropped. After a refusal the buyer waits 60 seconds
+  before it tries again.
+- Under the continue limit, a recharged channel counts its first deposit or what
+  it still holds, whichever is larger.
 
 ### A seller that settles a channel early
 
@@ -1515,9 +1543,10 @@ downgrade.
   request's identifier and digest in `releasedRequests`, so the identifier stays
   single-use. Binaries without that field refuse the journal: don't downgrade
   after such a release.
-- A seller journal of a topped-up channel keeps the confirmed total and how many
-  attempts it made in `topUps`. Binaries without that field refuse the journal:
-  don't downgrade a seller after a top-up attempt.
+- The journal of a topped-up channel, on either side, keeps the confirmed total
+  and how many attempts it made in `topUps`; the buyer's also keeps the signed
+  top-up until it is settled. Binaries without that field refuse the journal:
+  don't downgrade a seller or a buyer after a top-up attempt.
 
 ## Wire and code
 
@@ -1543,9 +1572,9 @@ downgrade.
   [Reusable payment session composition](architecture.md#reusable-payment-session-composition)
   lists the owning modules.
 
-Not provided: concurrent requests inside one channel, automatic rotation, a
-buyer that sends top-ups, rollback defense for a restored journal, and
-validation on a live network or the deployed program.
+Not provided: concurrent requests inside one channel, automatic rotation,
+rollback defense for a restored journal, and validation on a live network or the
+deployed program.
 
 ## Related
 

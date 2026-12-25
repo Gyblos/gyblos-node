@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { test, type TestContext } from 'node:test';
 
-import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
+import {
+  acceptedRequestCharge,
+  finalizedKeyCharge,
+  finalizedRequestCharge,
+  inspectBatchSession,
+} from '@gyblos/payments-upto/batch-session';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
 
@@ -64,7 +70,7 @@ void test('the signed recharge is on disk before it can leave, and a restart kee
   assert.equal(topUps.depositedAtomic, DEPOSIT);
   await send(rig, request);
   await rig.restartBuyer();
-  assert.equal(port(rig).pending(), true);
+  assert.equal(port(rig).pending()?.amountAtomic, AMOUNT);
   await assert.rejects(port(rig).prepare(signal()), {
     code: SESSION_CODES.BUSY,
   });
@@ -103,7 +109,7 @@ void test('an expired recharge is dropped only after its deadline and allows ano
   assert.equal(await port(rig).settle(signal()), false);
   blockHeight += 1n;
   assert.equal(await port(rig).settle(signal()), true);
-  assert.equal(port(rig).pending(), false);
+  assert.equal(port(rig).pending(), undefined);
   assert.equal(rig.buyer.depositAtomic?.(), DEPOSIT);
   assert.equal(await send(rig, await sign(rig)), TOTAL);
 });
@@ -147,7 +153,7 @@ void test('the buyer never signs a recharge outside its limits', async (t) => {
   await ask(rig, CHARGED, DEPOSIT);
   for (const amount of ['9999', '995001'])
     await assert.rejects(sign(rig, amount), { code: SESSION_CODES.LIMIT });
-  assert.equal(port(rig).pending(), false);
+  assert.equal(port(rig).pending(), undefined);
   const { now } = clock;
   clock.now = rig.terms.expiresAt - 1000;
   await assert.rejects(sign(rig));
@@ -192,4 +198,46 @@ void test('a recharge that lands before the close returns with it', async (t) =>
   assert.equal(await port(rig).settle(signal()), false);
   const stored = await inspectBatchSession(rig.buyerOptions.paths);
   assert.equal(stored?.settlementRefundAtomic, '25000');
+});
+
+void test('a charge on a recharged channel is reviewed only against its recorded close', async (t) => {
+  const { rig } = await chargedRig(t);
+  await send(rig, await sign(rig));
+  assert.equal(await port(rig).settle(signal()), true);
+  const { paths } = rig.buyerOptions;
+  const { terms } = rig;
+  const reference = {
+    channelId: rig.buyer.snapshot().channelId,
+    sellerNodeId: terms.sellerNodeId,
+    requestId: '1'.padStart(32, '0'),
+    baseAtomic: '0',
+  };
+  const policy = {
+    version: BUYER_API.VERSION,
+    policyId: '1'.repeat(32),
+    model: 'synthetic',
+    maxTokens: 10,
+    payer: terms.buyer,
+    network: terms.network,
+    mint: terms.mint,
+    maxAtomic: '100000',
+  };
+  const accepted = await acceptedRequestCharge(paths, reference, policy);
+  assert.equal(accepted?.depositAtomic, TOTAL);
+  const review = () =>
+    finalizedRequestCharge(paths, 'http://127.0.0.1:9', reference, policy);
+  assert.equal(await review(), undefined);
+  assert.equal(
+    await finalizedKeyCharge(
+      paths,
+      { ...reference, maxAtomic: DEPOSIT },
+      policy,
+      terms.buyerNodeId,
+      async () => assert.fail('a payout of a recharged channel was trusted'),
+    ),
+    undefined,
+  );
+  await rig.seller().close();
+  await rig.buyer.reconcile(rig.observe);
+  assert.equal((await review())?.chargeAtomic, CHARGED);
 });

@@ -46,9 +46,23 @@ correctly.
 
 ## Consequences
 
-- This record is built in parts. The reading rules are in place, and sellers
-  accept a recharge. No buyer sends one yet, so an exhausted channel is still
-  replaced.
+- With automatic continuation, the buyer recharges in the background after an
+  answer that leaves less than the last question could cost. A question that
+  does not fit waits up to 60 seconds for a recharge. When the seller does not
+  support it, refuses it or does not answer, or the wallet or the limits do not
+  cover it, the channel is replaced as before.
+- A recharge brings the unspent amount back to the configured deposit, never
+  above it. The background one is at least a quarter of that deposit and never
+  less than 0.01 USDC, so small ones do not add fees.
+- The buyer connects first, so nothing is signed for a seller without the
+  protocol. It writes the signed recharge to its journal before it sends it. The
+  seller's reply is only a hint: the new total counts after the buyer's own
+  finalized read of the channel. The recharge is dropped only when a finalized
+  read shows the old deposit after the transaction expired. Any other deposit
+  stops further recharges of that channel.
+- After a restart, or a lost reply, the buyer sends the same signed transaction
+  again and never a second one, so the seller also records a recharge that
+  landed.
 - A recharge travels on its own connection and does not wait for the answer in
   progress. The seller signs as fee payer, sends it, and counts the new total
   only after a finalized read of the channel shows it.
@@ -67,10 +81,11 @@ correctly.
 - Going back to a release without the reading rules is not safe after a
   recharge. That release cannot settle a recharged channel in its journal. When
   the pool already holds a refund larger than the initial deposit, it refuses
-  the whole pool file, so paid use stops with every seller. The part that sends
-  recharges must handle this.
+  the whole pool file, so paid use stops with every seller. No money is lost:
+  the newer release reads the same files again. Do not go back to a buyer
+  release without these rules after a recharge.
 - A channel recharged by other means keeps its last recorded deposit as its
   spending limit, and the excess returns when the channel closes.
-- The part that sends recharges must refuse to recharge a channel whose journal
-  is closed. It must also stop the review of a single charge from trusting a
-  payout that a later recharge followed.
+- The buyer does not recharge a channel whose journal is closing or closed. The
+  review of a single charge does not trust a payout of a recharged channel; it
+  waits until the journal records the close.

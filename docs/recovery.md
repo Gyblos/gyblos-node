@@ -192,9 +192,9 @@ When the price quote expires during that wait, the buyer asks the same seller
 for a new one, and an API key's reserved amount is freed first.
 
 No prompt is replayed and no replacement channel is opened. Automatic
-same-seller channel rotation, protection against an older home backup and
-automatic top-up are not part of recovery. Older binaries do not recognize the
-terminal marker and keep blocking.
+same-seller channel rotation, protection against an older home backup and a new
+top-up are not part of recovery. Older binaries do not recognize the terminal
+marker and keep blocking.
 
 ## Left-over lock files
 

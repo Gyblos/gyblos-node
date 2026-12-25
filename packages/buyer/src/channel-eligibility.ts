@@ -13,6 +13,7 @@ import {
   type BuyerSessionPolicy,
 } from '@gyblos/node/session-policy';
 import {
+  entryDeposit,
   inspectBatchPool,
   poolRenewalFits,
   type BatchPoolEntry,
@@ -132,12 +133,12 @@ function retiredClosure(
   return settled === undefined || BigInt(settled) === 0n;
 }
 function remainingChannel(
-  terms: PaymentSessionTerms,
-  snapshot: import('@gyblos/protocol/payment-session').SessionSnapshot,
+  stored: BatchStoredSession,
   maxAtomic?: string,
 ): PaidChannelEligibility {
+  const { terms, snapshot } = stored;
   const remaining =
-    BigInt(terms.depositAtomic) -
+    BigInt(entryDeposit({ terms, stored })) -
     BigInt(snapshot.cumulativeAtomic) -
     BigInt(snapshot.reservedAtomic);
   if (remaining < 0n) return unavailable(SESSION_CODES.STATUS_UNKNOWN);
@@ -155,7 +156,7 @@ function selectedChannel(
   selection: Selection,
 ): PaidChannelEligibility {
   const { terms, snapshot } = stored;
-  const result = remainingChannel(terms, snapshot, selection.maxAtomic);
+  const result = remainingChannel(stored, selection.maxAtomic);
   if (
     retiredSeller(stored, selection.nodeId) &&
     result.blocker === SESSION_CODES.REPLACEMENT_REQUIRED
@@ -306,9 +307,7 @@ async function eligibleStored(
   if (!switching && terms.owner !== selection.owner)
     return unavailable(SESSION_CODES.BINDING);
   if (opensHere(matching, selection))
-    return snapshot.channelId
-      ? remainingChannel(terms, snapshot)
-      : unavailable(null);
+    return snapshot.channelId ? remainingChannel(stored) : unavailable(null);
   const at = now();
   if (
     (stored.pending || stored.recoverable) &&

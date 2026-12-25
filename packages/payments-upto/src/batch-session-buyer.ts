@@ -1,5 +1,4 @@
 // Builds one durable zero-charge deposit, then signs cumulative vouchers only after usage approval.
-// Reopening retains the original channel, hints and salt; it never rotates.
 import { randomBytes } from 'node:crypto';
 
 import { signBatchVoucher } from '@x402/svm/batch-settlement/client';

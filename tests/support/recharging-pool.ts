@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import type { TestContext } from 'node:test';
+
+import { SOLANA_MAINNET_CAIP2 } from '@x402/svm';
+
+import { channelRecharger } from '@gyblos/buyer/channel-recharge';
+import { MAINNET_GYBLOS_TREASURY } from '@gyblos/config';
+import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import { createSellerBatchSession } from '@gyblos/node/batch-seller';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import {
+  createBatchBuyer,
+  inspectBatchPool,
+  inspectBatchSession,
+  openBatchBuyerPool,
+  renewBatchSession,
+} from '@gyblos/payments-upto/batch-session';
+import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
+
+import { batchOfferFixture } from './batch-iroh-offer';
+import { batchLoopback } from './batch-loopback';
+import { batchNativeFinancial } from './batch-native';
+
+type TopUp = (request: SessionTopUp) => Promise<string>;
+type Policy = Parameters<typeof createBuyerSessionPool>[0]['policy'];
+
+const TOKEN_ATOMIC = 8;
+const INPUT_TOKENS = 2;
+
+export async function rechargingPool(
+  t: TestContext,
+  {
+    topUp = (request, send) => send(request),
+    policy: patch,
+    supported = true,
+    wallet,
+  }: {
+    topUp?: (request: SessionTopUp, send: TopUp) => Promise<string>;
+    policy?: Partial<Policy>;
+    supported?: boolean;
+    wallet?: () => Promise<string | null>;
+  } = {},
+) {
+  const clock = { now: 1_800_000_000_000 };
+  t.mock.method(Date, 'now', () => clock.now);
+  const rig = await batchNativeFinancial(
+    () => clock.now,
+    { buyerNodeId: '12'.repeat(32), sellerNodeId: '34'.repeat(32) },
+    {
+      network: SOLANA_MAINNET_CAIP2,
+      depositAtomic: '30000',
+      signers: {
+        funds: 200_000n,
+        usdc: true,
+        treasury: MAINNET_GYBLOS_TREASURY,
+      },
+    },
+  );
+  t.after(() => rig.dispose());
+  const offer = await batchOfferFixture(rig.terms, rig.owner, () => clock.now);
+  const sent: SessionTopUp[] = [];
+  const service = createSellerBatchSession({
+    session: rig.seller(),
+    terms: rig.terms,
+    offers: () => [offer.live],
+    now: () => clock.now,
+  });
+  const wire = await batchLoopback(
+    {
+      ...service,
+      ...(supported && {
+        topUp: (request, peer) => {
+          sent.push(request);
+          return topUp(request, (each) => {
+            const seller = rig.seller();
+            assert.ok(seller.topUp);
+            return seller.topUp(each, peer);
+          });
+        },
+      }),
+    },
+    rig.terms,
+  );
+  t.after(wire.close);
+  const paths = batchPoolPathsIn({ GYBLOS_HOME: join(rig.root, 'multi') });
+  const policy: Policy = {
+    depositAtomic: rig.terms.depositAtomic,
+    lifetimeMs: rig.terms.expiresAt - clock.now,
+    withdrawDelaySeconds: rig.terms.withdrawDelaySeconds,
+    ...(patch ?? {
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+      renewalBudgetAtomic: '1000000',
+    }),
+  };
+  const open = () =>
+    createBuyerSessionPool({
+      policy,
+      recharger: channelRecharger,
+      inspect: () => inspectBatchPool(paths),
+      pool: () =>
+        openBatchBuyerPool({
+          paths,
+          now: () => clock.now,
+          totalDepositAtomic: policy.renewalBudgetAtomic,
+          backend: async (child) => ({
+            inspect: () => inspectBatchSession(child),
+            create: (terms) =>
+              createBatchBuyer({ ...rig.buyerOptions, terms, paths: child }),
+            renew: async (expectedChannelId, terms, _switch, retire, pooled) =>
+              renewBatchSession({
+                paths: child,
+                expectedChannelId,
+                terms,
+                retire,
+                pooled,
+                now: () => clock.now,
+                observe: rig.observe,
+              }),
+            observe: rig.observe,
+            availableBalance:
+              wallet ??
+              (async () => String(await rig.vm.balance(rig.vm.payer.address))),
+          }),
+        }),
+      now: () => clock.now,
+      meter: offer.meter,
+      unresolved: async () => false,
+      verify: async () => {},
+      endpoint: wire.endpoint,
+      destination: () => wire.destination,
+    });
+  let host = open();
+  t.after(() => host.close());
+  let asked = 0;
+  const ask = async (tokens: number, maxTokens = tokens) => {
+    if (asked > 0) clock.now++;
+    offer.generate(async () => ({
+      text: 'x'.repeat(tokens),
+      finishReason: ENGINE_DONE_REASONS.STOP,
+      usage: {
+        inputTokens: INPUT_TOKENS,
+        outputTokens: tokens,
+        totalDurationNs: 0,
+        loadDurationNs: 0,
+        inputDurationNs: 0,
+        outputDurationNs: 0,
+      },
+    }));
+    return host.execute(
+      await offer.quote(++asked, {
+        maxTokens,
+        maxAtomic: String((maxTokens + INPUT_TOKENS) * TOKEN_ATOMIC),
+      }),
+      { ...offer.input, maxTokens },
+      AbortSignal.timeout(20_000),
+    );
+  };
+  const stored = async () => (await inspectBatchPool(paths))[0]?.stored;
+  const until = async (
+    check: (
+      row: NonNullable<Awaited<ReturnType<typeof stored>>>,
+    ) => boolean | undefined,
+  ) => {
+    const deadline = performance.now() + 10_000;
+    for (;;) {
+      const row = await stored();
+      if (row && check(row)) return row;
+      assert.ok(performance.now() < deadline, JSON.stringify(row?.recharged));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+  return {
+    rig,
+    clock,
+    sent,
+    ask,
+    stored,
+    until,
+    wire,
+    host: () => host,
+    async restart() {
+      await host.close();
+      host = open();
+    },
+  };
+}

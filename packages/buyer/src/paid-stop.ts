@@ -7,6 +7,7 @@ import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import type { SessionApproval } from '@gyblos/node/session-accounting';
 
+import { channelRecharger } from './channel-recharge';
 import type { ChatPayment } from './free-sse';
 import type { ChatRequestDispatch } from './model-routes';
 import type { SessionState } from './session-manager';
@@ -75,6 +76,7 @@ export const waitingPorts = ({
   selections,
 }: Pick<SessionState, 'selections'>) => ({
   askedAt: (id: string) => selections.get(id)?.dispatch?.askedAt,
+  recharger: channelRecharger,
 });
 
 export const approvedPayment = (

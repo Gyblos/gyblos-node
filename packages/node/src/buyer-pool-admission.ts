@@ -303,6 +303,7 @@ export function allocateFunded(
 export async function poolChannelBackend(
   pool: BatchBuyerPool,
   id: string,
+  reserved: ReadonlyMap<string, bigint>,
 ): Promise<BuyerSessionBackend> {
   const backend = await pool.backend(id);
   return {
@@ -311,6 +312,14 @@ export async function poolChannelBackend(
     observe: backend.observe.bind(backend),
     availableBalance: backend.availableBalance?.bind(backend),
     admitRenewal: (terms, retire) => pool.admitRenewal(id, terms, retire),
+    topUp:
+      pool.topUp &&
+      ((terms, request, sign, signal) => {
+        let reservedAtomic = 0n;
+        for (const [seller, held] of reserved)
+          if (seller !== id) reservedAtomic += held;
+        return pool.topUp!(terms, { ...request, reservedAtomic }, sign, signal);
+      }),
     renew: (channelId, terms, switchSeller, retire) =>
       switchSeller
         ? sessionFail(SESSION_CODES.BINDING)

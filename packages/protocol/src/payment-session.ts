@@ -114,7 +114,7 @@ export interface SellerProof {
   cumulativeAtomic: string;
 }
 export interface SessionBuyerTopUp {
-  pending(): boolean;
+  pending(): import('./session-top-up').SessionTopUp | undefined;
   prepare(
     signal: AbortSignal,
   ): Promise<

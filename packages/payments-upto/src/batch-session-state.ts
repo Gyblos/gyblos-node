@@ -205,23 +205,31 @@ function settledAmounts({ state, settlement }: BatchRecord) {
 
 function rechargedAmounts(record: BatchRecord) {
   if (!record.topUps) return undefined;
-  const pendingAtomic = record.topUps.inFlight?.amountAtomic;
+  const { settlement, topUps } = record;
+  const pendingAtomic = settlement ? undefined : topUps.inFlight?.amountAtomic;
   return {
     recharged: {
-      depositAtomic: confirmedDeposit(record),
+      depositAtomic: settlement
+        ? String(
+            BigInt(settlement.chargedAtomic) +
+              BigInt(settlement.refundedAtomic),
+          )
+        : confirmedDeposit(record),
       committedAtomic: String(committedDeposit(record)),
       ...(pendingAtomic && { pendingAtomic }),
     },
   };
 }
 
-export const storedDeposit = (
-  stored: Pick<BatchStoredSession, 'terms' | 'recharged'>,
-) => stored.recharged?.depositAtomic ?? stored.terms.depositAtomic;
+interface FundedEntry {
+  terms: Pick<PaymentSessionTerms, 'depositAtomic'>;
+  stored?: Pick<BatchStoredSession, 'recharged'>;
+}
+export const entryDeposit = ({ terms, stored }: FundedEntry) =>
+  stored?.recharged?.depositAtomic ?? terms.depositAtomic;
 
-export const storedCommitted = (
-  stored: Pick<BatchStoredSession, 'terms' | 'recharged'>,
-) => stored.recharged?.committedAtomic ?? stored.terms.depositAtomic;
+export const entryCommitted = ({ terms, stored }: FundedEntry) =>
+  stored?.recharged?.committedAtomic ?? terms.depositAtomic;
 
 export function storedBatchSession(record: BatchRecord): BatchStoredSession {
   const partial = settledQuestion(record);

@@ -109,11 +109,11 @@ void test('nothing is signed when the wallet covers less than the minimum or is 
   for (const wallet of ['9999', null]) {
     const f = await pooled(t, wallet);
     assert.equal(await f.recharge(), undefined);
-    assert.equal(f.topUp.pending(), false);
+    assert.equal(f.topUp.pending(), undefined);
   }
   const wanted = await pooled(t, '20000');
   assert.equal(await wanted.recharge({ minimumAtomic: 20_001n }), undefined);
-  assert.equal(wanted.topUp.pending(), false);
+  assert.equal(wanted.topUp.pending(), undefined);
 });
 
 void test('a recharge in flight is not offered as wallet balance to another channel', async (t) => {
@@ -130,5 +130,5 @@ void test('the pool refuses a recharge for a channel it no longer holds', async 
   await assert.rejects(f.recharge({ channelId: 'another-channel' }), {
     code: SESSION_CODES.BINDING,
   });
-  assert.equal(f.topUp.pending(), false);
+  assert.equal(f.topUp.pending(), undefined);
 });

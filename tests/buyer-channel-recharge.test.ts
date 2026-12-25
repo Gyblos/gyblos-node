@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+
+import { batchDeferred } from './support/batch-deferred';
+import { submitTopUp } from './support/channel-top-up';
+import { rechargingPool } from './support/recharging-pool';
+
+const BIG = 1998;
+const FIRST = 1750;
+const DEPOSIT = '30000';
+
+void test('an answer that leaves too little recharges the channel in the background and the next question uses it', async (t) => {
+  const f = await rechargingPool(t);
+  await f.ask(1798, BIG);
+  const { recharged, snapshot } = await f.until(
+    (row) => !!row.recharged && !row.recharged.pendingAtomic,
+  );
+  assert.equal(recharged?.depositAtomic, '44400');
+  assert.equal(snapshot.cumulativeAtomic, '14400');
+  const { channelId } = snapshot;
+  const second = await f.ask(BIG);
+  assert.equal(second.approval.depositAtomic, '44400');
+  assert.equal(second.approval.cumulativeAtomic, '30400');
+  assert.equal((await f.stored())?.snapshot.channelId, channelId);
+  assert.equal(f.sent.length >= 1, true);
+});
+
+void test('an answer that leaves enough for another one sends no recharge', async (t) => {
+  const f = await rechargingPool(t);
+  await f.ask(100);
+  await f.ask(100);
+  assert.deepEqual(f.sent, []);
+  assert.equal((await f.stored())?.recharged, undefined);
+});
+
+void test('a question that does not fit waits for the recharge and is answered on the same channel', async (t) => {
+  const f = await rechargingPool(t);
+  await f.ask(FIRST);
+  const before = await f.stored();
+  assert.equal(before?.recharged, undefined);
+  const { approval } = await f.ask(BIG);
+  assert.equal(f.sent.length, 1);
+  assert.equal(approval.cumulativeAtomic, '30016');
+  assert.equal(
+    (await f.stored())?.snapshot.channelId,
+    before?.snapshot.channelId,
+  );
+});
+
+void test('a question that does not fit joins the recharge already running', async (t) => {
+  const release = batchDeferred<void>();
+  const f = await rechargingPool(t, {
+    async topUp(request, send) {
+      await release.promise;
+      return send(request);
+    },
+  });
+  await f.ask(1798, BIG);
+  await f.until((row) => !!row.recharged?.pendingAtomic);
+  const asked = f.ask(BIG);
+  setTimeout(release.resolve, 100);
+  assert.equal((await asked).approval.cumulativeAtomic, '30400');
+});
+
+for (const [name, options, sent] of [
+  ['a seller that cannot recharge', { supported: false }, 0],
+  [
+    'a seller that refuses the recharge',
+    { topUp: async () => sessionFail(SESSION_CODES.UNVERIFIED) },
+    1,
+  ],
+] as const)
+  void test(`${name} leaves the question on the close and open path`, async (t) => {
+    const f = await rechargingPool(t, options);
+    await f.ask(FIRST);
+    const before = await f.stored();
+    await assert.rejects(f.ask(BIG));
+    const stored = await f.stored();
+    assert.notEqual(stored?.snapshot.channelId, before?.snapshot.channelId);
+    assert.equal(f.sent.length, sent);
+    const closed = await f.rig.observe(before?.snapshot.channelId ?? '');
+    assert.equal(closed?.chargedAtomic, '14016');
+  });
+
+void test('a wallet without enough balance signs no recharge', async (t) => {
+  let balance = '100000';
+  const f = await rechargingPool(t, { wallet: async () => balance });
+  await f.ask(FIRST);
+  balance = '9999';
+  await assert.rejects(f.ask(BIG));
+  assert.deepEqual(f.sent, []);
+  assert.equal((await f.stored())?.recharged, undefined);
+});
+
+void test('only automatic replacement recharges a channel', async (t) => {
+  for (const policy of [
+    { whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK },
+    {
+      whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+      renewalBudgetAtomic: '1000000',
+      automaticChannels: false,
+    },
+  ]) {
+    const f = await rechargingPool(t, { policy });
+    await f.ask(1798, BIG);
+    await assert.rejects(f.ask(BIG));
+    assert.deepEqual(f.sent, []);
+  }
+});
+
+void test('a recharge whose reply is lost is found on the chain', async (t) => {
+  const f = await rechargingPool(t, {
+    async topUp(request, send) {
+      await send(request);
+      return sessionFail(SESSION_CODES.UNAVAILABLE);
+    },
+  });
+  await f.ask(1798, BIG);
+  const { recharged } = await f.until(
+    (row) => row.recharged?.depositAtomic === '44400',
+  );
+  assert.equal(recharged?.pendingAtomic, undefined);
+  assert.equal(new Set(f.sent.map((each) => each.transaction)).size, 1);
+});
+
+void test('a seller that never recorded a landed recharge is told again before the next question', async (t) => {
+  let calls = 0;
+  const f = await rechargingPool(t, {
+    async topUp(request, send) {
+      if (calls++ > 0) return send(request);
+      await submitTopUp(f.rig, request.transaction);
+      return sessionFail(SESSION_CODES.UNAVAILABLE);
+    },
+  });
+  await f.ask(1798, BIG);
+  await f.until((row) => row.recharged?.depositAtomic === '44400');
+  const { approval } = await f.ask(BIG);
+  assert.equal(approval.cumulativeAtomic, '30400');
+  assert.equal(calls, 2);
+});
+
+void test('a recharge that was in flight when the app closed is settled after the next answer', async (t) => {
+  const release = batchDeferred<void>();
+  const f = await rechargingPool(t, {
+    async topUp(request, send) {
+      const total = await send(request);
+      await release.promise;
+      return total;
+    },
+  });
+  await f.ask(1798, BIG);
+  await f.until((row) => !!row.recharged?.pendingAtomic);
+  await f.restart();
+  release.resolve();
+  assert.equal((await f.stored())?.recharged?.depositAtomic, DEPOSIT);
+  await f.ask(10);
+  await f.until((row) => row.recharged?.depositAtomic === '44400');
+  assert.equal(f.sent.length, 2);
+  assert.equal(f.sent[0]?.transaction, f.sent[1]?.transaction);
+});

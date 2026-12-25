@@ -5,7 +5,11 @@ import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
 
 import type { openBatchBuyerBackend } from './batch-session-backend';
 import type { BatchStoredSession } from './batch-session-state';
-import type { BatchPaths, UnconfirmedDeposit } from './batch-session-types';
+import type {
+  BatchPaths,
+  ChannelTopUp,
+  UnconfirmedDeposit,
+} from './batch-session-types';
 
 export interface BatchPoolEntry {
   terms: PaymentSessionTerms;
@@ -28,10 +32,7 @@ export interface BatchPoolOptions {
   ): Promise<void>;
   backend(paths: BatchPaths): Promise<ReturnType<typeof openBatchBuyerBackend>>;
 }
-export interface PoolTopUp {
-  channelId: string;
-  targetAtomic: string;
-  minimumAtomic: bigint;
+export interface PoolTopUp extends ChannelTopUp {
   reservedAtomic: bigint;
 }
 export interface BatchBuyerPool {
