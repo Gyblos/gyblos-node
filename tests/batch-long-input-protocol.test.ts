@@ -10,7 +10,6 @@ import {
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
 import {
-  EXECUTION_ROUTES,
   FREE_CHAT_ROLES,
   FREE_EXECUTION,
   REASONING_LEVELS,
@@ -18,6 +17,7 @@ import {
 import { encodeControlFrame } from '@gyblos/protocol/control-framing';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { EXECUTION_ROUTES } from '@gyblos/protocol/telemetry';
 import { createBatchChannelClient } from '@gyblos/transport-iroh/batch-client';
 import { ingressTime } from '@gyblos/transport-iroh/batch-ingress';
 import {
