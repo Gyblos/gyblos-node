@@ -315,7 +315,7 @@ by weighted sampling:
   is refused with its cooldown end.
 - The buyer repeats a selection that nobody could win without the cooldowns that
   are older than the question, once per question
-  ([ADR 0072](adr/0072-ask-a-resting-seller-when-nobody-else-can-answer.md)).
+  ([ADR 0072](adr/0072-ask-resting-sellers-last.md)).
 
 The buyer package composes it: `packages/buyer/src/selection*.ts` builds the
 inputs and persists stats, and `offer-race.ts` asks the candidates for live
