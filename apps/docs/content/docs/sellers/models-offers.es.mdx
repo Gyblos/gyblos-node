@@ -136,22 +136,23 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
 - `context_tokens` es lo que se anuncia a los compradores; no cambia Ollama. La API compatible con OpenAI
   de Ollama sirve el contexto que tenga su servidor (`OLLAMA_CONTEXT_LENGTH`), que `ollama ps` muestra
   mientras el modelo está cargado (en Docker, `docker compose exec ollama ollama ps`). Deja `context_tokens` igual o por debajo.
-- En este motor mantén el razonamiento en `off` hasta que una versión a la vez facture el razonamiento transmitido y dé soporte de razonamiento al comprador.
-  Apaga el pensamiento en el modelo si tiene ese interruptor. Un nivel distinto de `off` hace que el vendedor transmita el razonamiento, que el comprador del producto rechaza antes de pagar; una oferta declarada lo factura como tokens de salida dentro del tope del
-  cobro; el uso que pase del tope no se paga. Un cobro recontado de Qwen3 nunca incluye el razonamiento oculto. En una oferta
-  de uso declarado servida con `off`, el vendedor descarta el razonamiento que el proveedor igual envíe y no se lo cobra al
+- Las ofertas gratuitas y las de uso recontado solo admiten `off`. Con un comprador compatible, una oferta de pago de uso declarado puede transmitir el razonamiento por session/4. Cuenta como salida dentro del tope de cobro. El uso por encima del tope no se paga.
+- En una oferta de pago de uso declarado servida con `off`, el vendedor descarta el razonamiento que el proveedor igual envíe y no se lo cobra al
   comprador, pero tu proveedor puede cobrártelo a ti. Cuando dejarlo fuera baja el
   cobro de una respuesta completa, `gyblos logs` muestra `SELLER_UNDELIVERED_OUTPUT_UNBILLED`.
   Si el proveedor no informa sus tokens de razonamiento, el vendedor cobra como máximo lo que cabe en el texto entregado,
   así que una parte puede quedar en el cobro.
+  Una respuesta pagada con el crédito gratis de registro sí gasta crédito en ese razonamiento.
+- Los compradores anteriores pueden rechazar estos eventos y algunos vendedores solo ofrecen `off`. Los presupuestos de razonamiento aún no se han validado. Mantén `off` en producción hasta validar cada nivel en una ejecución de pago.
 - En un modelo alojado que piensa por defecto, pon `thinking = "enable_thinking"` en el motor. Para `off` el
   vendedor envía `enable_thinking: false` en el nivel superior de cada solicitud; un nivel distinto de `off`
-  envía `enable_thinking: true` con un `thinking_budget` de 1024, 2048 o 3072 tokens. Úsalo solo con un
+  envía `enable_thinking: true` con un `thinking_budget` de un cuarto (`low`), la mitad (`medium`) o tres
+  cuartos (`high`) del límite de la respuesta. Úsalo solo con un
   proveedor que acepte estos campos: el modo compatible de Alibaba Model Studio documenta `enable_thinking`
   para modelos híbridos, y un modelo solo de pensamiento no puede apagarlo. Una configuración que todavía
   ponga `disable_thinking` se rechaza.
 - Los compradores recuentan los tokens solo de los modelos Qwen3 del catálogo. `gpt-oss-20b` y `gpt-oss-120b` del catálogo no
-  pueden apagar el razonamiento, así que los compradores de Gyblos hoy los rechazan. Para cualquier otro modelo,
+  pueden apagar el razonamiento. No los uses en producción hasta validar los presupuestos. Para cualquier otro modelo,
   incluidos los demás IDs del catálogo, el uso lo declara el vendedor, con un tope por el tamaño
   del texto. Solo los compradores en 0.1.0-beta.13 o posterior aceptan esa oferta.
 - Las etiquetas `qwen3:4b` y `qwen3:30b-a3b` de Ollama no son alias del catálogo: pueden nombrar

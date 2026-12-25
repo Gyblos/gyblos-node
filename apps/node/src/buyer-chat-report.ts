@@ -104,6 +104,10 @@ export function reportTurn(
         output,
         successDocument({
           text: result.text,
+          ...(result.reasoning && { reasoning: result.reasoning }),
+          ...(result.reasoningLevel && {
+            reasoningLevel: result.reasoningLevel,
+          }),
           usage: result.usage ?? null,
           payment: result.payment ?? null,
           ...(stopped === undefined ? {} : { stopped: true }),
@@ -129,6 +133,8 @@ export function reportTurn(
     write(
       `Tokens: ${result.usage.input} input, ${result.usage.output} output\n`,
     );
+  if (result.reasoningLevel)
+    write(`Reasoning level used: ${result.reasoningLevel}\n`);
   const continuation = result.payment?.session?.continuation;
   if (continuation)
     write(

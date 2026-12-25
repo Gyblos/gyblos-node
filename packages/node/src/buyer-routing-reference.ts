@@ -15,8 +15,6 @@ import {
 } from './buyer-quote-execution';
 import { PAID_BUYER_CODES } from './constants';
 
-// The exact listing one request prices (its selection, reasoning, network and asset), as an opaque key.
-// A busy seller's price reference bounds another request's fallback only when both keys match.
 export interface BuyerRouteScope {
   key: string;
   priceCeilings?: TokenPricesV2;
@@ -29,6 +27,7 @@ export interface BuyerRouteSelection {
   pinnedNodeId?: string;
   priceCeilings: TokenPricesV2;
   maxAtomic?: string;
+  awaitClosed?: true;
   question?: QuestionBound | undefined;
 }
 export interface QuestionBound {

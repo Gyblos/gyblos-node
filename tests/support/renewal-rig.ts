@@ -12,6 +12,7 @@ import {
 } from '@gyblos/buyer/free-selection';
 import { type KnownAnswers } from '@gyblos/buyer/known-sellers';
 import { type ListingRenewal } from '@gyblos/buyer/listing-renewal';
+import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
 import type { LocalSellerStats } from '@gyblos/buyer/selection-stats';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 
@@ -96,11 +97,17 @@ export async function renewalRig(
       excluded?: ReadonlySet<string>;
       signal?: AbortSignal;
       known?: KnownAnswers;
+      snapshots?: ReturnType<typeof createSnapshotCache>;
     } = {},
   ) =>
     selectWinner(
       prepared,
-      { ...options, renewal, known: needs.known },
+      {
+        ...options,
+        renewal,
+        known: needs.known,
+        snapshots: needs.snapshots,
+      },
       needs.excluded ?? new Set(),
       needs.signal ?? new AbortController().signal,
       needs.request ?? config.request,

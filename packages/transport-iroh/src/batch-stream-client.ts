@@ -12,7 +12,6 @@ import {
   decodeBatchStreamEvent,
 } from '@gyblos/protocol/batch-stream';
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
-import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { IROH_DEADLINES } from './constants';
@@ -26,7 +25,7 @@ export async function readBatchStreamResponse(
   >,
   check: () => void,
   stage: <T>(operation: Promise<T>, milliseconds: number) => Promise<T>,
-  onDelta: (text: string) => Promise<void>,
+  onDelta: (text: string, reasoning?: boolean) => Promise<void>,
   progress: () => void,
 ) {
   const verifier = await createBatchStreamVerifier(request);
@@ -70,7 +69,7 @@ export async function readBatchStreamResponse(
     check();
     if (accepted.progress) progress();
     if (accepted.reasoning !== undefined)
-      return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
+      await stage(onDelta(accepted.reasoning, true), IROH_DEADLINES.egressMs);
     if (accepted.delta !== undefined) {
       await stage(onDelta(accepted.delta), IROH_DEADLINES.egressMs);
       check();

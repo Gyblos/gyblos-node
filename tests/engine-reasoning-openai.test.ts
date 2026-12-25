@@ -119,6 +119,33 @@ void test('a Qwen-style hosted server thinks within the budget of a non-off leve
   }
 });
 
+void test('a thinking budget is a share of the answer limit, so every level leaves room for the answer', async () => {
+  for (const [maxTokens, level, budget] of [
+    [4096, REASONING_LEVELS.LOW, 1024],
+    [4096, REASONING_LEVELS.MEDIUM, 2048],
+    [32768, REASONING_LEVELS.LOW, 8192],
+    [32768, REASONING_LEVELS.MEDIUM, 16384],
+    [32768, REASONING_LEVELS.HIGH, 24576],
+    [512, REASONING_LEVELS.HIGH, 384],
+    [1, REASONING_LEVELS.LOW, 1],
+  ] as const) {
+    const server = await startFakeOpenAi(
+      streamOf(answer('ok') + ended() + counted(1) + DONE),
+    );
+    try {
+      await engineAt(server.base, 'enable_thinking').generate({
+        prompt: 'synthetic',
+        maxTokens,
+        reasoning: level,
+        onReasoning: async () => {},
+      });
+      assert.equal(chatRequest(server.seen).thinking_budget, budget);
+    } finally {
+      await server.close();
+    }
+  }
+});
+
 void test('an off level keeps a Qwen-style hosted server thinking off and never delivers what it thinks anyway', async () => {
   const server = await startFakeOpenAi(
     streamOf(thinking('private') + answer('ok') + ended() + counted(4) + DONE),

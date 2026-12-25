@@ -7,13 +7,16 @@ import { HTTP_STATUS, UNITS } from '@gyblos/config';
 import type { BuyerRoutingCode } from '@gyblos/core/constants';
 import type { BuyerApiKeyOperation } from '@gyblos/node/buyer-api-keys';
 import type { SessionApproval } from '@gyblos/node/session-accounting';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import type { BuyerKeyCode } from '@gyblos/protocol/buyer-api-keys';
 import {
   FREE_CHAT_ROLES,
   FREE_EXECUTION,
+  REASONING_LEVELS,
   type FreeExecutionCode,
   type OfferPricingKind,
   type PaymentErrorCode,
+  type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 import type {
   FreeExecutionBuildInput,
@@ -55,13 +58,28 @@ export interface ChatPayment {
   transaction?: string;
 }
 export type ChatResult = FreeExecutionResult & {
+  reasoningLevel?: ReasoningLevel | undefined;
+  reasoning?: string | undefined;
   payment?: ChatPayment;
   execution?: OfferPricingKind;
   // The stop sequence the buyer ended the answer at (see chat-stop.ts), for formats that name it.
   stopSequence?: string;
 };
-export const executionFields = (result: ChatResult) =>
-  result.execution ? { [BUYER_EXECUTION_FIELD]: result.execution } : {};
+export const executionFields = (result: ChatResult) => ({
+  ...(result.execution && { [BUYER_EXECUTION_FIELD]: result.execution }),
+  ...(result.reasoningLevel && {
+    [BUYER_API.REASONING_LEVEL_FIELD]: result.reasoningLevel,
+  }),
+});
+export const shownResult = (
+  result: ChatResult,
+  model: RoutedModel | undefined,
+): ChatResult => ({
+  ...result,
+  ...(model?.excludeReasoning && { reasoning: undefined }),
+  reasoningLevel:
+    model?.reasoning && (result.reasoningLevel ?? REASONING_LEVELS.OFF),
+});
 
 export type ChatErrorCode =
   | BuyerRoutingCode
@@ -81,7 +99,11 @@ export const paymentFields = (payment: ChatPayment | undefined) =>
 export type FreeChatStreamExecutor = (
   input: FreeExecutionBuildInput,
   signal: AbortSignal,
-  onDelta: (text: string, requestDigest?: string) => Promise<void>,
+  onDelta: (
+    text: string,
+    requestDigest?: string,
+    reasoning?: boolean,
+  ) => Promise<void>,
   model?: RoutedModel,
   permission?: BuyerApiKeyOperation,
 ) => Promise<ChatResult>;
@@ -92,6 +114,7 @@ export type FreeChatExecutor = (
   model?: RoutedModel,
   permission?: BuyerApiKeyOperation,
 ) => Promise<ChatResult>;
+export type ChatDelta = Parameters<FreeChatStreamExecutor>[2];
 export type ChatExecutors = {
   execute: FreeChatExecutor;
   stream?: FreeChatStreamExecutor;
@@ -133,7 +156,12 @@ export interface ChatStreamFormat {
   signalsWait?: boolean;
   // Written once, before the first text; may be empty.
   open(): string;
-  delta(text: string, first: boolean, requestDigest?: string): string;
+  delta(
+    text: string,
+    first: boolean,
+    requestDigest?: string,
+    reasoning?: boolean,
+  ): string;
   // Everything after the last text, through the stream's terminal marker.
   close(result: ChatResult): string;
   error(
@@ -152,6 +180,7 @@ export async function executeFreeSse(
   model?: RoutedModel,
 ) {
   let text = '';
+  let reasoning = '';
   let textBytes = 0;
   let initial = true;
   let opened = false;
@@ -179,20 +208,23 @@ export async function executeFreeSse(
   const result = await execute(
     input,
     signal,
-    async (fragment, requestDigest) => {
+    async (fragment, requestDigest, thinking) => {
       active(response, signal);
-      const lead = text.charCodeAt(text.length - 1);
+      const previous = thinking ? reasoning : text;
+      const lead = previous.charCodeAt(previous.length - 1);
       const trail = fragment.charCodeAt(0);
       const pair =
         lead >= 0xd800 && lead <= 0xdbff && trail >= 0xdc00 && trail <= 0xdfff;
       textBytes += Buffer.byteLength(fragment) - (pair ? 2 : 0);
       if (textBytes > FREE_EXECUTION.outputBytes)
         throw new FreeBuyerError(FREE_BUYER_CODES.TOO_LARGE);
-      text += fragment;
+      if (thinking) reasoning += fragment;
+      else text += fragment;
+      if (thinking && model?.excludeReasoning) return;
       await begin();
       await write(
         response,
-        format.delta(fragment, initial, requestDigest),
+        format.delta(fragment, initial, requestDigest, thinking),
         signal,
       );
       initial = false;
@@ -201,9 +233,10 @@ export async function executeFreeSse(
     model,
   ).finally(waiting.close);
   active(response, signal);
-  if (text !== result.text) throw new FreeBuyerError(FREE_BUYER_CODES.INTERNAL);
+  if (text !== result.text || reasoning !== (result.reasoning ?? ''))
+    throw new FreeBuyerError(FREE_BUYER_CODES.INTERNAL);
   await begin();
-  await write(response, format.close(result), signal);
+  await write(response, format.close(shownResult(result, model)), signal);
   active(response, signal);
   response.end();
 }
@@ -211,6 +244,12 @@ export async function executeFreeSse(
 const sse = (data: unknown, event?: string) =>
   `${event ? `event: ${event}\n` : ''}data: ${JSON.stringify(data)}\n\n`;
 
+export function reasoningUsage(result: ChatResult) {
+  const count = result.usage.reasoningTokens;
+  return count === undefined
+    ? {}
+    : { completion_tokens_details: { reasoning_tokens: count } };
+}
 export function openAiStream(
   model: string,
   includeDigest = false,
@@ -223,7 +262,7 @@ export function openAiStream(
   };
   return {
     open: () => '',
-    delta: (content, first, requestDigest) =>
+    delta: (content, first, requestDigest, thinking) =>
       sse({
         ...header,
         ...(includeDigest && requestDigest
@@ -234,7 +273,7 @@ export function openAiStream(
             index: 0,
             delta: {
               ...(first ? { role: FREE_CHAT_ROLES.ASSISTANT } : {}),
-              content,
+              ...(thinking ? { reasoning: content } : { content }),
             },
             finish_reason: null,
           },
@@ -265,6 +304,7 @@ export function openAiStream(
         usage: {
           prompt_tokens: result.usage.inputTokens,
           completion_tokens: result.usage.outputTokens,
+          ...reasoningUsage(result),
           total_tokens: result.usage.inputTokens + result.usage.outputTokens,
         },
         ...paymentFields(result.payment),
