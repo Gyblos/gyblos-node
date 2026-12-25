@@ -59,12 +59,13 @@ The founder approved the design for 0.1.0-beta.20.
   0.6 and 1.4 times. A short text before a long run of digits can cost about
   half. In unusual calls it can fall further, but never under one token for
   every 32 bytes. Text in Russian, Greek, Hebrew, Arabic, Hindi, Thai,
-  Vietnamese or a rare script passes 1.4 times more often than the rest, and
-  text made mostly of capitals or signs can too. The highest case measured, a
-  short text in Burmese, cost five times its real count. A free answer cut by
-  length returns nothing to the daily limits, and welcome credit still pays the
-  provider's final count when some text arrived, or the share that is text
-  without one, and nothing when no text arrived.
+  Vietnamese or a rare script goes above 1.4 times its real count more often
+  than the rest, and text made mostly of capitals or signs can too. The highest
+  case measured, a short text in Burmese, cost between five and six times its
+  real count. A free answer cut by length returns nothing to the daily limits,
+  and welcome credit still pays the provider's final count when some text
+  arrived, or the share that is text without one, and nothing when no text
+  arrived.
 - **Time.** An engine that gives no first sign keeps the limit of 170 seconds.
   Once it has begun, a paid request with tools allows a silence of 25 ms per
   requested token, and the seller keeps sending the progress frame that earlier

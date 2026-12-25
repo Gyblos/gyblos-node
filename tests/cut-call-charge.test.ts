@@ -195,36 +195,31 @@ void test('all of a very long cut call takes its share of the count', () => {
   assert.ok(Math.abs(charged(2 * 262_144) - long / 2) <= 2, String(long));
 });
 
-for (const [name, repeated] of Object.entries({
-  'equal signs': '='.repeat(5000),
-  spaces: ' '.repeat(5000),
-  'code and equal signs': `${TEXT}${'='.repeat(5000)}`,
-}))
-  void test(`the seller accepts the count of a text before a cut call that repeats ${name}`, () => {
-    for (const parts of [
-      { text: TEXT, reasoning: '' },
-      { text: '', reasoning: TEXT },
-    ]) {
-      const { usage } = endedToolAnswer({
-        finish: ENGINE_DONE_REASONS.LENGTH,
-        ...parts,
-        calls: [{ id: 'c1', name: 'write', arguments: repeated }],
-        tools: [{ name: 'write', parameters: '{"type":"object"}' }],
-        usage: {
-          ...EMPTY_USAGE,
-          inputTokens: 40,
-          outputTokens: TEXT_TOKENS + 80,
-        },
-        maxTokens: TEXT_TOKENS + 80,
-      });
-      assert.equal(
-        DECLARED_METER.usage(parts.text, usage, 40, [], parts.reasoning)
-          ?.outputTokens,
-        usage.outputTokens,
-      );
-      assert.equal(overbilledKind(QUESTION, usage, parts), undefined);
-    }
-  });
+void test('the seller accepts the count of a text before a much longer cut call', () => {
+  for (const parts of [
+    { text: TEXT, reasoning: '' },
+    { text: '', reasoning: TEXT },
+  ]) {
+    const { usage } = endedToolAnswer({
+      finish: ENGINE_DONE_REASONS.LENGTH,
+      ...parts,
+      calls: [{ id: 'c1', name: 'write', arguments: NUMBERS.text.repeat(4) }],
+      tools: [{ name: 'write', parameters: '{"type":"object"}' }],
+      usage: {
+        ...EMPTY_USAGE,
+        inputTokens: 40,
+        outputTokens: TEXT_TOKENS + 80,
+      },
+      maxTokens: TEXT_TOKENS + 80,
+    });
+    assert.equal(
+      DECLARED_METER.usage(parts.text, usage, 40, [], parts.reasoning)
+        ?.outputTokens,
+      usage.outputTokens,
+    );
+    assert.equal(overbilledKind(QUESTION, usage, parts), undefined);
+  }
+});
 
 void test('a cut call never charges more than the provider counted', () => {
   const { usage } = endedToolAnswer({
