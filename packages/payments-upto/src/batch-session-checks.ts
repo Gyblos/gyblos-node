@@ -31,7 +31,7 @@ import {
 
 import { parseBlocks } from './batch-block-state';
 import { coherentRecord } from './batch-session-consistency';
-import { depositedField, depositedKey } from './batch-session-deposit';
+import { topUpsField, topUpsKey } from './batch-session-deposit';
 import { parseBatchHistory } from './batch-session-history';
 import { strictBatchOpening } from './batch-session-opening';
 import {
@@ -228,7 +228,7 @@ function recordFields(value: unknown) {
       ? ['blocks']
       : []),
     ...(renewalVersion ? ['history'] : []),
-    ...releasedKey(value).concat(requestsKey(value), depositedKey(value)),
+    ...releasedKey(value).concat(requestsKey(value), topUpsKey(value)),
   ]);
   return { row, blockVersion, renewalVersion };
 }
@@ -304,7 +304,7 @@ export function parseRecord(
       : {}),
     ...requestsField(row, parsed),
     ...releasedField(row),
-    ...depositedField(row, terms, cumulativeAtomic),
+    ...topUpsField(row, terms, cumulativeAtomic),
   };
   coherentRecord(record);
   if (record.released && !emptyPreparation(record)) sessionFail();

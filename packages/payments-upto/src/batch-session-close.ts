@@ -172,6 +172,7 @@ async function tickBatch(
   if (!state.opening || state.state === SESSION_STATES.CLOSED) return undefined;
   const sinceActivity = options.now() - state.lastActivity;
   const idle =
+    !context.topUp &&
     sinceActivity >= (options.idleMs ?? BATCH_SESSION_DEFAULTS.idleMs);
   const requests = Object.values(state.requests);
   const retained =

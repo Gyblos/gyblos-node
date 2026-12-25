@@ -41,6 +41,7 @@ async function serveSessionTopUp(
   peer: string,
   signal: AbortSignal,
   admit: (signal: AbortSignal) => Promise<void>,
+  serve: () => () => void,
   allowed: () => boolean,
   close: () => void,
 ) {
@@ -55,6 +56,7 @@ async function serveSessionTopUp(
     signal,
   );
   if (signal.aborted || !allowed()) return close();
+  const served = serve();
   await controlDeadline(
     async (current) => {
       const reply = await replyTo(service, request, peer);
@@ -64,7 +66,7 @@ async function serveSessionTopUp(
     IROH_DEADLINES.topUpMs,
     close,
     signal,
-  );
+  ).finally(served);
 }
 
 export function handleTopUpConnection(
@@ -72,6 +74,7 @@ export function handleTopUpConnection(
   service: TopUpService,
   signal: AbortSignal,
   admit: (signal: AbortSignal) => Promise<void>,
+  serve: () => () => void,
   isClosed: () => boolean,
   allowed: () => boolean,
 ) {
@@ -86,6 +89,7 @@ export function handleTopUpConnection(
         connection.remoteId().toString(),
         signal,
         admit,
+        serve,
         allowed,
         close,
       );

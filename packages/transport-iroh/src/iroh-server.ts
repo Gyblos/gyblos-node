@@ -227,6 +227,7 @@ export function serveIroh(
         service,
         signal,
         (querySignal) => admitBatchQuery(sessionQueries, peer, querySignal),
+        mine.serve,
         isClosed,
         allowed,
       );

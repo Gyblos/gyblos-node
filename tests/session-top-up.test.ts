@@ -202,7 +202,8 @@ void test('a journal keeps one recharge total and no transaction', async (t) => 
   await send(rig, request);
   const { paths } = rig.sellerOptions;
   const text = await readFile(paths.state, 'utf8');
-  assert.equal(JSON.parse(text).depositedAtomic, TOTAL);
+  assert.equal(JSON.parse(text).topUps.depositedAtomic, TOTAL);
+  assert.equal(rig.seller().depositAtomic?.(), TOTAL);
   assert.ok(!text.includes(request.transaction));
   assert.ok(await inspectBatchSession(paths));
 });

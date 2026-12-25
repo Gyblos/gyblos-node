@@ -188,6 +188,7 @@ async function operation(
       terms,
       peer,
       options.now(),
+      replacing ? undefined : state.current?.session.depositAtomic?.(),
     );
     signal.throwIfAborted();
     const opening = request.method === BATCH_METHODS.OPEN;

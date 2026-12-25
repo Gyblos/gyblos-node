@@ -284,6 +284,7 @@ async function exchange(
       options.terms,
       peer,
       options.now(),
+      session.depositAtomic?.(),
     );
     signal.throwIfAborted();
     if (request.method === BATCH_METHODS.PREPARE) {

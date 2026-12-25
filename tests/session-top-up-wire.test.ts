@@ -17,6 +17,7 @@ import {
 import type { BatchChannelService } from '@gyblos/transport-iroh/batch-server';
 import { serveIroh } from '@gyblos/transport-iroh/iroh-server';
 
+import { batchDeferred } from './support/batch-deferred';
 import { endpoint, within } from './support/native-fixture';
 import { NATIVE_TEST_OPTIONS } from './support/native-runtime';
 
@@ -163,6 +164,30 @@ void test(
       await within(send(vector.requestFrameHex)),
       vector.refusedFrameHex,
     );
+  },
+);
+
+void test(
+  'a second connection is refused and never cuts the recharge in progress',
+  NATIVE_TEST_OPTIONS,
+  async (t) => {
+    const entered = batchDeferred<void>();
+    const release = batchDeferred<void>();
+    t.after(() => release.resolve());
+    let calls = 0;
+    const { send } = await native(t, async () => {
+      calls++;
+      entered.resolve();
+      await release.promise;
+      return '1250000';
+    });
+    const first = send(vector.requestFrameHex);
+    first.catch(() => undefined);
+    await within(entered.promise);
+    await assert.rejects(within(send(vector.requestFrameHex)));
+    release.resolve();
+    assert.equal(await within(first), vector.confirmedFrameHex);
+    assert.equal(calls, 1);
   },
 );
 

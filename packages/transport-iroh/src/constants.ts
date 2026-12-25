@@ -1,6 +1,8 @@
 // Transport route names, relay configuration error codes, relay token length bounds, HTTP-over-Iroh
 // framing limits and internal stream deadlines. Operator-tunable capacity lives in @gyblos/config.
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+
 // Wire-visible framing limits; tests pin these values.
 export const HTTP_OVER_IROH = {
   bodyBytes: 64 * 1024,
@@ -22,7 +24,7 @@ export const IROH_DEADLINES = {
   engineProgressMs: 10_000,
   ingressMs: 5_000,
   egressMs: 5_000,
-  topUpMs: 100_000,
+  topUpMs: BATCH_SESSION_DEFAULTS.topUpMs,
   connectionIdleMs: 30_000,
   connectionLifetimeMs: 15 * 60_000,
   routePollMs: 100,

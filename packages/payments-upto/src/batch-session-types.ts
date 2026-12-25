@@ -110,7 +110,7 @@ interface BatchFinancialRecord {
     SessionRequest & { bill: SessionBill | null; accepted: boolean }
   >;
   releasedRequests?: Record<string, string>;
-  depositedAtomic?: string;
+  topUps?: { depositedAtomic: string; sent: number; sentAt: number };
   lastActivity: number;
   closing: BatchFacilitatorPayload | null;
   settlement: SessionSettlement | null;

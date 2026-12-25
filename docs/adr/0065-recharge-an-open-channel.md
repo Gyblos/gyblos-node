@@ -52,10 +52,16 @@ correctly.
 - A recharge travels on its own connection and does not wait for the answer in
   progress. The seller signs as fee payer, sends it, and counts the new total
   only after a finalized read of the channel shows it.
-- The seller pays the network fee of each recharge. It accepts one only on a
-  channel with an accepted charge, one at a time, and within the limits above.
-- A seller journal that recorded a recharge is refused by releases that do not
-  know the field, so a seller must not go back to one of them.
+- The seller pays the network fee of each recharge, also when it fails on chain.
+  It accepts one only on a channel with an accepted charge, one at a time, and
+  within the limits above. It sends at most 16 for a channel, counting the ones
+  that fail. That bounds the fees, the size of the journal and the channel's
+  history on chain, which the seller must read to close.
+- While a sent recharge can still land, the seller refuses a different one. Two
+  recharges for the same total would leave a deposit that it cannot record.
+- A seller journal that recorded a recharge, also a failed one, is refused by
+  releases that do not know the field, so a seller must not go back to one of
+  them.
 - Going back to a release without the reading rules is not safe after a
   recharge. That release cannot settle a recharged channel in its journal. When
   the pool already holds a refund larger than the initial deposit, it refuses

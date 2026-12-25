@@ -55,7 +55,7 @@ import {
   type OpeningLease,
 } from './batch-session-opening-release';
 import { openBatchStore, serial, type BatchStore } from './batch-session-store';
-import { stopTopUp, topUpSeller } from './batch-session-top-up';
+import { stopTopUp, topUpPort } from './batch-session-top-up';
 import type {
   BatchSellerContext,
   BatchSellerOptions,
@@ -145,7 +145,7 @@ export async function createBatchSeller(
       exclusive(() => releaseUnbilledSeller(context, requestId)),
     accept: (bill, voucher, peer) =>
       exclusive(() => acceptSeller(context, bill, voucher, peer)),
-    topUp: (request, peer) => topUpSeller(context, request, peer),
+    ...topUpPort(context),
     observeSettlement: () => exclusive(() => observeBatchSettlement(context)),
     close: () => exclusive(() => closeBatch(context)),
     tick: polls.tick,

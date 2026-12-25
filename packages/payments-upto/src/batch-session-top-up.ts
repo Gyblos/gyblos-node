@@ -1,22 +1,31 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { getTransactionDecoder } from '@solana/kit';
+
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import {
+  PaymentSessionError,
+  SESSION_CODES,
+  sessionFail,
+  type SessionSeller,
+} from '@gyblos/protocol/payment-session';
 import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
 
 import { requireSettlementResponse } from './batch-sdk-diagnostics';
 import { atomic } from './batch-session-checks';
 import { active } from './batch-session-common';
-import { confirmedDeposit } from './batch-session-deposit';
+import { confirmedDeposit, topUpsOf } from './batch-session-deposit';
 import type { BatchRecord, BatchSellerContext } from './batch-session-types';
 import { waitBatch } from './batch-session-wait';
-import { BATCH_TOP_UP_PENDING } from './constants';
+import { BATCH_TOP_UP_PENDING, BATCH_WIRE_PENDING } from './constants';
 import { assertFeeWire } from './fee-payer';
 
 const {
   minDepositAtomic,
   maxDepositAtomic,
   maxChannelDepositAtomic,
+  maxChannelTopUps,
+  topUpExpiryMs,
   openingConfirmPollMs,
 } = BATCH_SESSION_DEFAULTS;
 
@@ -61,23 +70,56 @@ function sendTopUp(
   );
 }
 
-function forgetTopUps({ pending }: BatchRecord, kept?: string) {
-  for (const [key, signature] of Object.entries(pending)) {
+const isTopUpOf = (key: string, transaction: string) =>
+  key.startsWith(BATCH_TOP_UP_PENDING) && key.includes(transaction);
+
+const messageOf = (wire: string) =>
+  Buffer.from(
+    getTransactionDecoder().decode(Buffer.from(wire, 'base64')).messageBytes,
+  );
+
+function forgetTopUp({ pending }: BatchRecord, transaction: string) {
+  const message = messageOf(transaction);
+  for (const [key, value] of Object.entries(pending))
     if (
-      !key.startsWith(BATCH_TOP_UP_PENDING) ||
-      (kept !== undefined && key.includes(kept))
+      isTopUpOf(key, transaction) ||
+      (key.endsWith(BATCH_WIRE_PENDING) && messageOf(value).equals(message))
     )
-      continue;
+      delete pending[key];
+}
+
+function forgetTopUps({ pending }: BatchRecord) {
+  for (const [key, signature] of Object.entries(pending)) {
+    if (!key.startsWith(BATCH_TOP_UP_PENDING)) continue;
     delete pending[key];
     for (const wire of Object.keys(pending))
       if (wire.includes(signature)) delete pending[wire];
   }
 }
 
+function admitTopUp(
+  { store, options }: BatchSellerContext,
+  transaction: string,
+) {
+  return store.update((state) => {
+    const now = options.now();
+    active(state, now);
+    const pending = Object.keys(state.pending);
+    if (pending.some((key) => isTopUpOf(key, transaction))) return;
+    const { depositedAtomic, sent, sentAt } = topUpsOf(state);
+    if (
+      pending.some((key) => key.startsWith(BATCH_TOP_UP_PENDING)) &&
+      now < sentAt + topUpExpiryMs
+    )
+      sessionFail(SESSION_CODES.BUSY);
+    if (sent >= maxChannelTopUps) sessionFail(SESSION_CODES.LIMIT);
+    forgetTopUps(state);
+    state.topUps = { depositedAtomic, sent: sent + 1, sentAt: now };
+  });
+}
+
 const sentTopUp = ({ store }: BatchSellerContext, transaction: string) =>
-  Object.keys(store.read().pending).some(
-    (key) => key.startsWith(BATCH_TOP_UP_PENDING) && key.includes(transaction),
-  );
+  Object.keys(store.read().pending).some((key) => isTopUpOf(key, transaction));
 
 async function confirmTopUp(
   context: BatchSellerContext,
@@ -89,6 +131,7 @@ async function confirmTopUp(
   const deadline = performance.now() + openingConfirmMs;
   for (;;) {
     if ((await readDeposit().catch(() => undefined)) === total) return;
+    active(context.store.read(), context.options.now());
     if (
       context.disposed ||
       performance.now() + openingConfirmPollMs >= deadline
@@ -101,7 +144,7 @@ async function confirmTopUp(
 function recordTopUp({ store, options }: BatchSellerContext, total: string) {
   return store.update((state) => {
     active(state, options.now());
-    state.depositedAtomic = total;
+    state.topUps = { ...topUpsOf(state), depositedAtomic: total };
     forgetTopUps(state);
     state.lastActivity = options.now();
   });
@@ -123,9 +166,7 @@ async function runTopUp(
   if (found !== total) {
     if (found !== request.depositAtomic)
       return sessionFail(SESSION_CODES.UNVERIFIED);
-    await context.store.update((state) =>
-      forgetTopUps(state, request.transaction),
-    );
+    await admitTopUp(context, request.transaction);
     const sent = sendTopUp(context, record, request);
     sending(sent);
     try {
@@ -134,14 +175,19 @@ async function runTopUp(
         requirements.network,
       );
     } catch (error) {
-      if (!sentTopUp(context, request.transaction)) throw error;
+      if (!sentTopUp(context, request.transaction)) {
+        await context.store.update((state) =>
+          forgetTopUp(state, request.transaction),
+        );
+        throw error;
+      }
     }
     await confirmTopUp(context, readDeposit, total);
   }
   await recordTopUp(context, total);
 }
 
-export async function topUpSeller(
+async function topUpSeller(
   context: BatchSellerContext,
   request: SessionTopUp,
   peer: string,
@@ -162,7 +208,8 @@ export async function topUpSeller(
     return sessionFail(SESSION_CODES.BINDING);
   requireAllowed(record, amount, total);
   requireFeeWire(request.transaction, options.terms.feePayer);
-  if (context.topUp || context.disposed) return sessionFail(SESSION_CODES.BUSY);
+  if (context.disposed) return sessionFail(SESSION_CODES.UNAVAILABLE);
+  if (context.topUp) return sessionFail(SESSION_CODES.BUSY);
   let sent: Promise<unknown> | undefined;
   const work = runTopUp(context, record, request, String(total), (sending) => {
     sent = sending;
@@ -174,7 +221,12 @@ export async function topUpSeller(
       context.topUp = undefined;
     });
   context.topUp = topUp;
-  await work;
+  try {
+    await work;
+  } catch (error) {
+    if (error instanceof PaymentSessionError) throw error;
+    throw new PaymentSessionError(SESSION_CODES.UNAVAILABLE, { cause: error });
+  }
   return String(total);
 }
 
@@ -185,3 +237,10 @@ export async function stopTopUp(context: BatchSellerContext) {
       () => undefined,
     );
 }
+
+export const topUpPort = (
+  context: BatchSellerContext,
+): Required<Pick<SessionSeller, 'depositAtomic' | 'topUp'>> => ({
+  depositAtomic: () => confirmedDeposit(context.store.read()),
+  topUp: (request, peer) => topUpSeller(context, request, peer),
+});
