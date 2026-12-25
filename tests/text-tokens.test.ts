@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { textTokenBounds } from '@gyblos/core/text-tokens';
 
+import { readLetters } from './support/read-letters';
 import { TOKEN_COUNTS, TOKENIZERS } from './support/token-counts';
 import { TOKEN_SAMPLES } from './support/token-samples';
 
@@ -108,15 +109,16 @@ void test('the bounds of each sample keep their values', () => {
     );
 });
 
-void test('a long run of marks is counted without a long pause', () => {
-  const marks = (size: number) => `a${'\u0301\u0316'.repeat(size)}`;
-  const timed = (text: string) => {
-    const started = performance.now();
-    textTokenBounds(text);
-    return performance.now() - started;
-  };
-  timed(marks(4096));
-  assert.ok(timed(marks(64 * 1024)) < 1500);
+void test('a longer run of marks is composed in more pieces, not in longer ones', (t) => {
+  const pieces = (size: number) =>
+    readLetters(t, 'normalize', () =>
+      textTokenBounds(`a${'\u0301\u0316'.repeat(size)}`),
+    );
+  const short = pieces(4096);
+  const long = pieces(64 * 1024);
+  assert.ok(short.length > 1);
+  assert.ok(long.length > short.length);
+  assert.equal(Math.max(...long), Math.max(...short));
 });
 
 void test('an empty text holds no tokens', () => {

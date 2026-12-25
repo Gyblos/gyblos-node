@@ -3,13 +3,15 @@ import { ROUTES } from '@gyblos/config';
 import { taskOf, type EngineCall } from './engine';
 import type { AgentGateway, GatewayRequest } from './gateway';
 
+type Seen = Pick<AgentGateway, 'requests' | 'outside'>;
+
 const GENERATES: readonly string[] = [
   ROUTES.inference,
   '/v1/messages',
   '/v1/responses',
 ];
 
-const refusal = ({ status, failure = '' }: GatewayRequest) =>
+export const refusal = ({ status, failure = '' }: GatewayRequest) =>
   `${status} ${/"code":"([^"]+)"/.exec(failure)?.[1] ?? failure}`;
 const counted = (names: readonly string[]) =>
   Object.fromEntries(
@@ -24,6 +26,12 @@ const spread = (values: readonly number[]) => ({
   max: Math.round(Math.max(0, ...values)),
 });
 
+export const questions = ({ requests }: Seen) =>
+  requests.filter((request) => GENERATES.includes(request.path));
+export const refusedQuestions = (gateway: Seen) =>
+  questions(gateway).filter(
+    (request) => request.status !== 200 && !request.closedByTool,
+  );
 export type TimedCall = Pick<
   EngineCall,
   'task' | 'compaction' | 'startedAt' | 'endedAt'
@@ -43,16 +51,44 @@ function busiestMinute(times: readonly number[]) {
   return busiest.length === 0 ? 0 : Math.min(...busiest);
 }
 
-export function measureRun(
-  gateway: Pick<AgentGateway, 'requests' | 'outside'>,
-  engineCalls: readonly TimedCall[],
+const during = (request: GatewayRequest, call: TimedCall) =>
+  call.startedAt >= request.startedAt &&
+  call.startedAt <= (request.endedAt ?? Infinity);
+
+export function callOfEach<Call extends TimedCall>(
+  requests: readonly GatewayRequest[],
+  calls: readonly Call[],
 ) {
-  const generated = gateway.requests.filter((request) =>
-    GENERATES.includes(request.path),
+  const claimed = new Set<Call>();
+  const found = new Map<GatewayRequest, Call>();
+  for (const request of requests) {
+    const call = calls.find(
+      (candidate) => !claimed.has(candidate) && during(request, candidate),
+    );
+    if (!call) continue;
+    claimed.add(call);
+    found.set(request, call);
+  }
+  return found;
+}
+
+export function blamelessQuestions<
+  Call extends TimedCall & { readonly failed?: true },
+>(gateway: Seen, calls: readonly Call[]) {
+  const requests = questions(gateway);
+  const own = callOfEach(requests, calls);
+  return new Set(
+    requests.filter(
+      (request) =>
+        own.get(request)?.failed &&
+        calls.every((call) => !during(request, call) || call.failed),
+    ),
   );
-  const refused = generated.filter(
-    (request) => request.status !== 200 && !request.closedByTool,
-  );
+}
+
+export function measureRun(gateway: Seen, engineCalls: readonly TimedCall[]) {
+  const generated = questions(gateway);
+  const refused = refusedQuestions(gateway);
   const tasks = new Map<string, GatewayRequest[]>();
   for (const request of generated) {
     const task = taskOf(request.body) ?? 'unknown';
@@ -67,6 +103,7 @@ export function measureRun(
   let retries = 0;
   for (const [task, requests] of tasks) {
     const calls = engineCalls.filter((call) => call.task === task);
+    const callOf = callOfEach(requests, calls);
     let answered = false;
     for (const [index, request] of requests.entries()) {
       const next = requests[index + 1];
@@ -79,17 +116,13 @@ export function measureRun(
         (refused.includes(request) || request.closedByTool)
       )
         afterRefusal.push(next.startedAt - request.endedAt);
-      const call = calls.find(
-        (candidate) =>
-          candidate.startedAt >= request.startedAt &&
-          candidate.startedAt <= (request.endedAt ?? Infinity),
-      );
-      if (!call && answered)
-        held.push((request.endedAt ?? performance.now()) - request.startedAt);
-      if (!call || request.endedAt === undefined) continue;
+      const call = callOf.get(request);
+      const endedAt = request.endedAt ?? performance.now();
+      if (!call && answered) held.push(endedAt - request.startedAt);
+      if (!call) continue;
       const asked = answered ? request : requests[0]!;
       const own =
-        request.endedAt -
+        endedAt -
         asked.startedAt -
         ((call.endedAt ?? call.startedAt) - call.startedAt);
       (answered ? added : opening).push(own);
