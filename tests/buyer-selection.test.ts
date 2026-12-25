@@ -182,6 +182,10 @@ void test('a seller that signs a metering mode its model cannot use never takes 
       honest.nodeSigner,
     );
     const failures: SellerFailure[] = [];
+    let report!: () => void;
+    const reported = new Promise<void>((resolve) => {
+      report = resolve;
+    });
     const result = await selectVerifiedBuyerQuote(
       {
         request: {
@@ -194,8 +198,21 @@ void test('a seller that signs a metering mode its model cannot use never takes 
       {
         ...wrong.dependencies,
         connect: async (seller) =>
-          seller.nodeId === wrong.catalog.nodeId ? wrong.client : honest.client,
-        onSellerFailure: (failure) => failures.push(failure),
+          seller.nodeId === wrong.catalog.nodeId
+            ? wrong.client
+            : {
+                getCatalog: honest.client.getCatalog.bind(honest.client),
+                getPresence: honest.client.getPresence.bind(honest.client),
+                close: honest.client.close.bind(honest.client),
+                async requestOffer(params, signal) {
+                  await reported;
+                  return honest.client.requestOffer(params, signal);
+                },
+              },
+        onSellerFailure: (failure) => {
+          failures.push(failure);
+          report();
+        },
       },
     );
     assert.equal(
