@@ -116,16 +116,17 @@ buyer through it changes who answers the trust root.
   remove it: a proxy that lies with a 2xx answer is final. The buyer therefore
   never lets a proxy answer become evidence. The opening absence proof and the
   hints that bound it (blockhash, slot, last valid block height) come from a
-  direct client on the configured URL, and every transaction read, which carries
-  the content of every opening and settlement proof, bypasses the proxy. What
-  the proxy still answers (account state, signature lists, slots, the genesis
-  hash) can hide or delay evidence but cannot supply it: a made-up signature
-  finds no transaction on the configured URL, and an account state alone never
-  closes, releases or proves a channel. A lying proxy can delay a paid request,
-  leave a channel's status unverified, or make the buyer retire a channel early
-  (the buyer opens another and recovers the first by withdrawal after expiry);
-  it cannot make the buyer record a landed deposit as absent or a settlement
-  that did not happen.
+  direct client on the configured URL. So do the reads that decide whether a
+  recharge landed or expired ([ADR 0065](0065-recharge-an-open-channel.md)).
+  Every transaction read, which carries the content of every opening and
+  settlement proof, bypasses the proxy. What the proxy still answers (account
+  state, signature lists, slots, the genesis hash) can hide or delay evidence
+  but cannot supply it: a made-up signature finds no transaction on the
+  configured URL, and an account state alone never closes, releases or proves a
+  channel. A lying proxy can delay a paid request, leave a channel's status
+  unverified, or make the buyer retire a channel early (the buyer opens another
+  and recovers the first by withdrawal after expiry); it cannot make the buyer
+  record a landed deposit as absent or a settlement that did not happen.
 - The founder accepted this on 2026-12-21, replacing the call-by-call
   cross-check first required: evidence that a payment settled or a deposit was
   lost always comes from the public RPC and never from the proxy. Comparing the

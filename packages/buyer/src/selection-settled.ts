@@ -1,4 +1,11 @@
+import {
+  ERROR_DIAGNOSTICS,
+  SELLER_FAILURE_PHASES,
+  type SellerFailurePhase,
+} from './constants';
 import type { SnapshotCache } from './selection-cache';
+import type { BuyerSelectionConfig } from './selection-config';
+import type { SellerFailureCode } from './seller-failures';
 
 export function settledValues<T>(outcomes: PromiseSettledResult<T>[]) {
   return outcomes.map((outcome) => {
@@ -7,12 +14,17 @@ export function settledValues<T>(outcomes: PromiseSettledResult<T>[]) {
   });
 }
 
-export async function closedInTime(
+export async function unsettled(
+  { pinnedNodeId, awaitClosed }: BuyerSelectionConfig,
   dependencies: { snapshots?: SnapshotCache },
-  seller: { nodeId: string },
+  { nodeId }: { nodeId: string },
   deadline: AbortSignal,
+  failed: (phase: SellerFailurePhase, code: SellerFailureCode) => void,
 ) {
-  return (
-    (await dependencies.snapshots?.settled(seller.nodeId, deadline)) !== false
-  );
+  const pinned = nodeId === pinnedNodeId;
+  if (!pinned && !awaitClosed) return false;
+  if ((await dependencies.snapshots?.settled(nodeId, deadline)) !== false)
+    return false;
+  if (!pinned) failed(SELLER_FAILURE_PHASES.CONNECT, ERROR_DIAGNOSTICS.TIMEOUT);
+  return true;
 }

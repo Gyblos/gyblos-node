@@ -87,7 +87,7 @@ export interface BuyerBatchContext<Remote extends BatchDestination> {
     method: import('@gyblos/protocol/batch-channel').BatchMethod,
     params: unknown,
     signal?: AbortSignal,
-    onDelta?: (text: string) => Promise<void>,
+    onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
     blocks?: import('@gyblos/transport-iroh/batch-client').BatchBlockClient,
     deadlineMs?: number,
   ) => Promise<import('@gyblos/protocol/batch-channel').BatchChannelResult>;

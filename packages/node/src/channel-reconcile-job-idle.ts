@@ -1,8 +1,10 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { idleReleaseAllowed } from '@gyblos/core/channel-reconcile';
-import type {
-  BatchBuyerPool,
-  BatchPoolEntry,
+import {
+  entryCommitted,
+  entryDeposit,
+  type BatchBuyerPool,
+  type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { UnsentChannelLimitError } from '@gyblos/protocol/payment-session';
@@ -17,6 +19,7 @@ import { UnopenedQuoteError } from './buyer-opening-retry';
 import { UnsentBalanceFreeingError } from './buyer-paid-error';
 import { checkChannelCount } from './buyer-pool-admission';
 import { closeSeller, type summarizePool } from './buyer-pool-summary';
+import type { createReleases } from './channel-reconcile-job-checks';
 import { BUYER_IDLE_DEPOSIT_DIAGNOSTICS } from './constants';
 import {
   mayFreeIdleDeposits,
@@ -60,7 +63,7 @@ export async function checkFreeingLimits(
   await checkChannelCount(policy, pool, nodeId);
   const { committedAtomic, availableAtomic } = await pool.budget();
   const freed = plan.reduce(
-    (total, entry) => total + BigInt(entry.terms.depositAtomic),
+    (total, entry) => total + BigInt(entryCommitted(entry)),
     0n,
   );
   const deposit = BigInt(policy.depositAtomic);
@@ -71,6 +74,19 @@ export async function checkFreeingLimits(
       BigInt(committedAtomic) - freed + deposit > BigInt(limit))
   )
     throw new UnsentChannelLimitError(nodeId);
+}
+
+async function closeOnce(
+  releases: ReturnType<typeof createReleases>,
+  channelId: string,
+  askedAt: number | undefined,
+  close: () => ReturnType<typeof closeSeller>,
+) {
+  if (askedAt !== undefined && releases.unsettledSince(channelId, askedAt))
+    return undefined;
+  const { settlement } = await close();
+  releases.closed(channelId, settlement !== undefined);
+  return settlement;
 }
 
 export function idleRelease<Remote extends BatchDestination>(
@@ -84,11 +100,8 @@ export function idleRelease<Remote extends BatchDestination>(
   ) => ReturnType<SummaryPorts['host']>,
   shortfall: DepositShortfall,
 ) {
-  if (
-    !mayFreeIdleDeposits(state.options.policy) ||
-    state.options.freeIdle?.(quote.offer.requestId) === false
-  )
-    return;
+  const only = state.options.idleSellers?.(quote.offer.requestId);
+  if (!mayFreeIdleDeposits(state.options.policy) || only?.size === 0) return;
   const ports: SummaryPorts = {
     ...state.options,
     pool: async () => pool,
@@ -97,7 +110,7 @@ export function idleRelease<Remote extends BatchDestination>(
     lifetime: state.lifetime.signal,
     operationMs: state.operationMs,
   };
-  return releaser(state, pool, quote, signal, ports, shortfall);
+  return releaser(state, pool, quote, signal, ports, shortfall, only);
 }
 
 function releaser<Remote extends BatchDestination>(
@@ -107,6 +120,7 @@ function releaser<Remote extends BatchDestination>(
   signal: AbortSignal,
   ports: SummaryPorts,
   { target, refresh, ...shortfall }: DepositShortfall,
+  only?: ReadonlySet<string>,
 ) {
   return async () => {
     let { available } = shortfall;
@@ -130,7 +144,7 @@ function releaser<Remote extends BatchDestination>(
       busy: (id) =>
         state.admission.leases.has(id) || state.admission.touching(id),
       retired: (channelId) => state.options.retired?.(channelId) === true,
-    });
+    }).filter((entry) => only?.has(entry.terms.sellerNodeId) ?? true);
     const freed = await freeIdleDeposits({
       sellerNodeId,
       candidates,
@@ -162,9 +176,13 @@ function releaser<Remote extends BatchDestination>(
         ),
       check: (plan) =>
         checkFreeingLimits(state.options.policy, pool, plan, sellerNodeId),
-      close: async (candidate) =>
-        (await closeSeller(ports, candidate.terms.sellerNodeId, signal))
-          .settlement,
+      close: (candidate) =>
+        closeOnce(
+          state.admission.releases,
+          candidate.stored?.snapshot.channelId ?? '',
+          state.options.askedAt?.(quote.offer.requestId),
+          () => closeSeller(ports, candidate.terms.sellerNodeId, signal),
+        ),
       report: (code) => reportIdle(state.options.diagnostics, code),
     });
     if (freed > available && freed >= target)
@@ -174,7 +192,7 @@ function releaser<Remote extends BatchDestination>(
 
 export function refundableAtomic(entry: BatchPoolEntry): bigint {
   return (
-    BigInt(entry.terms.depositAtomic) -
+    BigInt(entryDeposit(entry)) -
     BigInt(entry.stored?.snapshot.cumulativeAtomic ?? '0')
   );
 }

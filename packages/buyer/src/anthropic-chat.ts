@@ -12,6 +12,7 @@ import type { ModelSelection } from '@gyblos/protocol/control-types';
 import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
 import { chatErrorReason } from './chat-error-reason';
+import { CHAT_FORMATS } from './chat-fields';
 import { chatConversation, textOf, type ChatTurn } from './chat-messages';
 import {
   anthropicBlockTurns,
@@ -92,7 +93,7 @@ export function parseAnthropicChat(
   allowTools = true,
 ): FreeChatInput {
   const row = chatObject(value);
-  checkFields(row, ANTHROPIC_CHAT.fields);
+  checkFields(row, CHAT_FORMATS.MESSAGES);
   checkModel(row, selection);
   const stream = checkStream(row, allowStreaming);
   if (row.max_tokens === undefined || row.max_tokens === null)
@@ -134,7 +135,10 @@ export const anthropicStop = (
         : 'end_turn';
 // The answer's content blocks: its text, then a tool_use block per call.
 const anthropicContent = (result: ChatResult) => [
-  ...(result.text || !result.toolCalls?.length
+  ...(result.reasoning
+    ? [{ type: 'thinking', thinking: result.reasoning, signature: '' }]
+    : []),
+  ...(result.text || (!result.reasoning && !result.toolCalls?.length)
     ? [{ type: 'text', text: result.text }]
     : []),
   ...anthropicToolUse(result.toolCalls ?? []),
@@ -166,10 +170,50 @@ export function anthropicErrorKind(status: number) {
   return HTTP_ERROR_KINDS[status] ?? HTTP_ERROR_KINDS.default;
 }
 
-// Anthropic's stream: message_start and one text block opened before the first text, text deltas, then the
-// block's stop, the stop reason with usage, and message_stop.
+function contentBlocks() {
+  let index = -1;
+  let thinking = false;
+  const end = () =>
+    index < 0
+      ? ''
+      : event('content_block_stop', { type: 'content_block_stop', index });
+  const begin = (reasoning: boolean) => {
+    const previous = end();
+    index++;
+    thinking = reasoning;
+    return (
+      previous +
+      event('content_block_start', {
+        type: 'content_block_start',
+        index,
+        content_block: thinking
+          ? { type: 'thinking', thinking: '', signature: '' }
+          : { type: 'text', text: '' },
+      })
+    );
+  };
+  return {
+    count: () => index + 1,
+    close: () => (index < 0 ? begin(false) : '') + end(),
+    delta(text: string, reasoning: boolean) {
+      const start = index < 0 || thinking !== reasoning ? begin(reasoning) : '';
+      return (
+        start +
+        event('content_block_delta', {
+          type: 'content_block_delta',
+          index,
+          delta: thinking
+            ? { type: 'thinking_delta', thinking: text }
+            : { type: 'text_delta', text },
+        })
+      );
+    },
+  };
+}
+
 export function anthropicStream(model: string): ChatStreamFormat {
   const id = anthropicMessageId();
+  const blocks = contentBlocks();
   return {
     open: () =>
       event('message_start', {
@@ -184,21 +228,12 @@ export function anthropicStream(model: string): ChatStreamFormat {
           stop_sequence: null,
           usage: { input_tokens: 0, output_tokens: 0 },
         },
-      }) +
-      event('content_block_start', {
-        type: 'content_block_start',
-        index: 0,
-        content_block: { type: 'text', text: '' },
       }),
-    delta: (text) =>
-      event('content_block_delta', {
-        type: 'content_block_delta',
-        index: 0,
-        delta: { type: 'text_delta', text },
-      }),
+    delta: (text, _first, _digest, reasoning = false) =>
+      blocks.delta(text, reasoning),
     close: (result) =>
-      event('content_block_stop', { type: 'content_block_stop', index: 0 }) +
-      toolUseEvents(result) +
+      blocks.close() +
+      toolUseEvents(result, blocks.count()) +
       event('message_delta', {
         type: 'message_delta',
         delta: {
@@ -232,10 +267,10 @@ export function anthropicStream(model: string): ChatStreamFormat {
 
 // Each call as its own tool_use block after the text block: its start, its whole input as one JSON delta,
 // and its stop.
-const toolUseEvents = (result: ChatResult) =>
+const toolUseEvents = (result: ChatResult, first: number) =>
   anthropicToolUse(result.toolCalls ?? [])
     .map((block, offset) => {
-      const index = offset + 1;
+      const index = offset + first;
       return (
         event('content_block_start', {
           type: 'content_block_start',

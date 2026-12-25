@@ -135,6 +135,13 @@ and writes a copy for each tool you connect, pointing that tool at it:
 - The renderer receives only file paths (settings, key file, backup and Codex
   profiles) and, for Claude Code, the exact `claude --settings "<file>"`
   command.
+- Each tool sends the reasoning level the user picks in it. OpenCode's models
+  carry `reasoning: true`, and `low`, `medium` and `high` as `variants`, because
+  OpenCode 1 lists no levels for some families, such as Qwen; pi's models carry
+  `reasoning`, `supportsReasoningEffort` and a `thinkingLevelMap`; Claude Code
+  gets `CLAUDE_CODE_ALWAYS_ENABLE_EFFORT`. Codex needs no setting. With no level
+  picked, Claude Code asks for `high` and pi for `medium`; Codex and OpenCode
+  ask for none ([ADR 0059](adr/0059-reasoning-levels-from-agents.md)).
 - OpenCode's automatic conversation titles are disabled in the generated
   configuration; otherwise every new session would make an extra charged
   request. Other OpenCode agent settings are preserved.
@@ -206,6 +213,7 @@ afterwards.
 | `BUYER_KEY_LIMIT_REACHED`     | 400                                                         | The key's remaining limit cannot cover this request; nothing was sent                                                                                                                                                                           |
 | `PAID_BUYER_BALANCE_FREEING`  | 429                                                         | An idle channel could not be checked or closed in time, so the request was not sent; the channel may still be closing. Send the request again later.                                                                                            |
 | `PAID_BUYER_SELLER_PAUSED`    | 429                                                         | The seller is not taking paid questions from this buyer right now; nothing was sent. It takes them again within an hour. Use another seller until then.                                                                                         |
+| `PAID_BUYER_SELLER_STOPPED`   | 503                                                         | This buyer paused the only seller that could answer, because its bills looked too high; nothing was sent or charged. The text gives the minutes left and `Retry-After` the seconds.                                                             |
 | `SELLER_RATE_LIMITED`         | 429                                                         | This buyer reached the seller's requests per minute, and no other seller could answer in the time of the request; nothing was sent. `Retry-After` says when to send it again.                                                                   |
 | `INSUFFICIENT_WALLET_BALANCE` | 402                                                         | The wallet cannot fund the channel deposit; nothing was sent or signed. The body carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (public address) and `gyblos_never_sent: true`, with `x-should-retry: false` |
 | `BUYER_KEY_REVOKED`           | 403                                                         | The key was revoked; nothing was charged                                                                                                                                                                                                        |
@@ -215,6 +223,11 @@ A seller can receive a request and refuse it because it is busy. If the wait
 then ends with `INSUFFICIENT_WALLET_BALANCE`, the body carries
 `gyblos_never_sent: false` and `gyblos_uncharged: true` instead: a seller
 received the request, and nothing was charged.
+
+A request with a reasoning level above `off` can get the same
+`INSUFFICIENT_WALLET_BALANCE` body with 503 and without `x-should-retry: false`:
+a seller that may answer it for free is away for a moment, so the client can
+send it again.
 
 A reservation under review stops requests to its own seller only. Other sellers,
 free or paid, keep answering, and the reserved amount stays counted against the

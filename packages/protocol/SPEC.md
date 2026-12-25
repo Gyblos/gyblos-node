@@ -16,17 +16,18 @@ only.
 Iroh channels (ALPNs). A seller registers each one only when its host composes
 the matching service (`packages/transport-iroh/src/endpoint.ts`).
 
-| ALPN                    | Version | Status                                                                                           | Golden vectors                                                                                                                                             | Section                                                                   |
-| ----------------------- | ------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `gyblos/control/1`      | 1       | Active; carries v2 public records and offers                                                     | `control-v2.json`, `control-v2-mtok.json`                                                                                                                  | [Control contracts](#control-contracts-and-iroh-runtime)                  |
-| `gyblos/free/4`         | 4       | Active                                                                                           | `free-execution-v4.json`                                                                                                                                   | [Free inference execution v4](#free-inference-execution-v4)               |
-| `gyblos/free-stream/4`  | 4       | Active                                                                                           | `free-stream-v4.json`                                                                                                                                      | [Free streaming execution v4](#free-streaming-execution-v4)               |
-| `gyblos/session/4`      | 4       | Active when the seller has reusable sessions                                                     | `batch-channel-v4.json`, `batch-prepare-v4.json`, `batch-startup-v4.json`, `batch-stream-reasoning-v4.json`, `batch-stream-v4.json`, `batch-tools-v4.json` | [Active common tool-aware execution](#active-common-tool-aware-execution) |
-| `gyblos/session/6`      | 6       | Active alongside `gyblos/session/4` (response blocks, sealed final block)                        | `session-blocks-v6.json`                                                                                                                                   | [Session block checkpoints](#reusable-session-block-checkpoints-v6)       |
-| `gyblos/session-stop/1` | 1       | Active alongside `gyblos/session/4`                                                              | `session-stop-v1.json`                                                                                                                                     | [Session stop notice v1](#session-stop-notice-v1)                         |
-| `gyblos/receipt/1`      | 1       | Active                                                                                           | `receipt-channel-v1.json`                                                                                                                                  | [Receipt exchange channel v1](#receipt-exchange-channel-v1)               |
-| `gyblos/http/1`         | 1       | HTTP over Iroh; endpoints register it by default, but the seller node and buyer apps turn it off | —                                                                                                                                                          | [Canonical JSON and signing bytes](#canonical-json-and-signing-bytes)     |
-| `gyblos/http/2`         | —       | Reserved identifier; never registered                                                            | —                                                                                                                                                          | [Control contracts](#control-contracts-and-iroh-runtime)                  |
+| ALPN                      | Version | Status                                                                                           | Golden vectors                                                                                                                                             | Section                                                                   |
+| ------------------------- | ------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `gyblos/control/1`        | 1       | Active; carries v2 public records and offers                                                     | `control-v2.json`, `control-v2-mtok.json`                                                                                                                  | [Control contracts](#control-contracts-and-iroh-runtime)                  |
+| `gyblos/free/4`           | 4       | Active                                                                                           | `free-execution-v4.json`                                                                                                                                   | [Free inference execution v4](#free-inference-execution-v4)               |
+| `gyblos/free-stream/4`    | 4       | Active                                                                                           | `free-stream-v4.json`                                                                                                                                      | [Free streaming execution v4](#free-streaming-execution-v4)               |
+| `gyblos/session/4`        | 4       | Active when the seller has reusable sessions                                                     | `batch-channel-v4.json`, `batch-prepare-v4.json`, `batch-startup-v4.json`, `batch-stream-reasoning-v4.json`, `batch-stream-v4.json`, `batch-tools-v4.json` | [Active common tool-aware execution](#active-common-tool-aware-execution) |
+| `gyblos/session/6`        | 6       | Active alongside `gyblos/session/4` (response blocks, sealed final block)                        | `session-blocks-v6.json`                                                                                                                                   | [Session block checkpoints](#reusable-session-block-checkpoints-v6)       |
+| `gyblos/session-stop/1`   | 1       | Active alongside `gyblos/session/4`                                                              | `session-stop-v1.json`                                                                                                                                     | [Session stop notice v1](#session-stop-notice-v1)                         |
+| `gyblos/session-top-up/1` | 1       | Active alongside `gyblos/session/4`; a buyer sends it only with automatic continuation           | `session-top-up-v1.json`                                                                                                                                   | [Session top-up v1](#session-top-up-v1)                                   |
+| `gyblos/receipt/1`        | 1       | Active                                                                                           | `receipt-channel-v1.json`                                                                                                                                  | [Receipt exchange channel v1](#receipt-exchange-channel-v1)               |
+| `gyblos/http/1`           | 1       | HTTP over Iroh; endpoints register it by default, but the seller node and buyer apps turn it off | —                                                                                                                                                          | [Canonical JSON and signing bytes](#canonical-json-and-signing-bytes)     |
+| `gyblos/http/2`           | —       | Reserved identifier; never registered                                                            | —                                                                                                                                                          | [Control contracts](#control-contracts-and-iroh-runtime)                  |
 
 Retired channels: `gyblos/session/1`, `/2` and `/3` (vectors
 `batch-*-v1.json` to `batch-*-v3.json`), `gyblos/session/5` (vectors
@@ -66,6 +67,7 @@ Signed records and envelopes outside the Iroh channels:
 - [Active common tool-aware execution](#active-common-tool-aware-execution)
 - [Reusable session block checkpoints (v6)](#reusable-session-block-checkpoints-v6)
 - [Session stop notice v1](#session-stop-notice-v1)
+- [Session top-up v1](#session-top-up-v1)
 - [Paid receipt/v2: signed channel reference](#paid-receiptv2-signed-channel-reference)
 - [Receipt upload envelope v1](#receipt-upload-envelope-v1)
 - [Receipt upload envelope v2](#receipt-upload-envelope-v2)
@@ -402,7 +404,7 @@ counts against each query's own deadline.
 
 The seller registers `gyblos/control/1` alongside the configured execution
 channels. Control requests never forward to an execution channel. Catalogs map the startup-cached, warmed engine identity explicitly
-to its public model; only implemented reasoning levels (currently `off`) are
+to its public model; only the offer's reasoning levels that its engine implements are
 announced. Busy/readiness state is observed from normal inference lifecycle,
 without querying or loading an engine on the control channel. Catalog and
 readiness expire at the existing warmup deadline; restart is required to
@@ -818,7 +820,7 @@ read, engine or writer ignoring cancellation retains its request permit until
 actual settlement. Timeout closes the connection and suppresses late output.
 The seller never registers HTTP over Iroh. The free-configured seller starts no
 facilitator, does not check the devnet payment program or load the auxiliary
-payment signers, and advertises only control and free ALPNs. Transport allows one control connection and one data connection per
+payment signers, and advertises only control and free ALPNs. Transport allows one control connection, one data connection and one top-up connection per
 authenticated peer at a time (the global connection pool and the per-peer
 request quota stay shared). A new paid connection from the same authenticated
 peer closes and replaces its previous paid connection when no request is being
@@ -1877,6 +1879,55 @@ stream stays open for the terminal and the approval.
   other connection.
 
 Independent vectors are in `session-stop-v1.json`.
+
+## Session top-up v1
+
+`gyblos/session-top-up/1` lets a buyer raise the deposit of its own open
+session channel. It runs on its own connection, so an answer in progress on
+`gyblos/session/4` or `gyblos/session/6` is not delayed.
+
+- One bidirectional stream carries one length-prefixed canonical JSON frame each
+  way, bounded by `SESSION_TOP_UP.requestBytes` and `SESSION_TOP_UP.replyBytes`.
+  Unknown fields, versions and malformed values close the connection.
+- Request: `{ "version": 1, "channelId", "depositAtomic", "amountAtomic",
+"transaction" }`. `depositAtomic` is the total deposit before the top-up and
+  `amountAtomic` what it adds. `transaction` is the canonical base64 of the
+  channel program's top-up, signed by the buyer, with the seller's fee payer
+  still unsigned; at most `SESSION_TOP_UP.transactionBytes`.
+- Reply: `{ "version": 1, "depositAtomic" }` with the confirmed total, or
+  `{ "version": 1, "error": { "code" } }` with a session or paid execution code.
+- The seller answers a total only after a finalized read of the channel shows
+  exactly that deposit. An error does not prove that the transaction was not
+  sent.
+- Repeating the same request is safe. A total already confirmed is answered
+  again, a deposit that already reached the chain is recorded without sending
+  anything, and a sent transaction is followed, not replaced.
+- After an uncertain answer the buyer repeats the same transaction. While the
+  seller cannot tell whether it landed, a different one gets
+  `PAYMENT_SESSION_BUSY` for five minutes, and then is accepted only if a
+  finalized read still shows the previous deposit. A seller whose RPC wrongly
+  reports the first one as expired can accept the second early. If both land,
+  the seller keeps its confirmed total and the excess returns with the close.
+- `PAYMENT_SESSION_BINDING`: another channel or previous total.
+  `PAYMENT_SESSION_LIMIT`: less than 0.01 USDC, more than 1 USDC unspent
+  afterwards, more than 5 USDC in total, more than 16 attempts for the channel,
+  or a channel with no accepted charge yet. An attempt counts when the seller
+  passes the transaction to its payment SDK, even if it is refused or fails.
+  `PAYMENT_SESSION_BUSY`: a top-up of that channel is running, or a different
+  one can still land. `PAYMENT_SESSION_CLOSED`: the channel is closing, closed
+  or expired; a fully spent channel can close after an uncertain answer, and a
+  top-up that landed returns with the close. `PAYMENT_SESSION_UNVERIFIED`: the
+  transaction does not fit the seller's fee rules, the deposit on chain is
+  neither the previous nor the new total, or the seller's chain read is
+  incomplete. `PAYMENT_SESSION_UNAVAILABLE`: the buyer has no open session here,
+  the payment SDK refused the transaction (for example, another amount), it
+  failed on chain, or it is not confirmed yet. This code does not say which.
+- A top-up in progress keeps its connection, and a new top-up connection of the
+  same buyer is refused.
+- A seller without the protocol refuses the connection's ALPN and keeps every
+  other connection.
+
+Independent vectors are in `session-top-up-v1.json`.
 
 ## Paid receipt/v2: signed channel reference
 

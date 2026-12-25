@@ -195,6 +195,35 @@ void test('a top-up that leaves the escrow below the ceiling is reported as an i
       payTo: PAY_TO,
       treasury: TREASURY,
     }),
-    { settled: undefined, deposited: false, increased: true },
+    {
+      settled: undefined,
+      deposited: false,
+      increased: true,
+      decreased: false,
+    },
+  );
+});
+
+void test('a payout that leaves money in the escrow is reported as a decrease and no settlement', async () => {
+  const payout: Flow[] = [
+    { owner: CHANNEL, before: 1800n, after: 1100n },
+    { owner: PAY_TO, before: 0n, after: 700n },
+  ];
+  assert.deepEqual(
+    await createUptoReceiptReader(rpc(transaction(payout))).transfer({
+      transaction: SIGNATURE,
+      channelId: CHANNEL,
+      mint: MINT,
+      maxAtomic: '1000',
+      payer: PAYER,
+      payTo: PAY_TO,
+      treasury: TREASURY,
+    }),
+    {
+      settled: undefined,
+      deposited: false,
+      increased: false,
+      decreased: true,
+    },
   );
 });

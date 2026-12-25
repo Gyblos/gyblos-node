@@ -5,6 +5,7 @@ import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 import { batchOpeningAbsent } from './batch-opening-proof';
 import { poolChild } from './batch-pool-store';
 import type { PoolRow } from './batch-pool-types';
+import { committedDeposit } from './batch-session-deposit';
 import { emptyPreparation } from './batch-session-opening-release';
 import type { BatchRecord } from './batch-session-types';
 
@@ -12,9 +13,15 @@ export interface PoolLive {
   unfunded: Set<string>;
   closed: Map<string, { terms: string; refundedAtomic: string }>;
   retired: Map<string, bigint>;
+  recharged: Map<string, bigint>;
 }
 export function emptyLive(): PoolLive {
-  return { unfunded: new Set(), closed: new Map(), retired: new Map() };
+  return {
+    unfunded: new Set(),
+    closed: new Map(),
+    retired: new Map(),
+    recharged: new Map(),
+  };
 }
 export function holdsNoDeposit(record: BatchRecord) {
   return (
@@ -28,7 +35,7 @@ export function retiredLockedAtomic(record: BatchRecord) {
     (total, entry) =>
       entry.retired &&
       !(entry.state === SESSION_STATES.CLOSED && entry.settlement !== null)
-        ? total + BigInt(entry.terms.depositAtomic)
+        ? total + committedDeposit(entry)
         : total,
     0n,
   );
@@ -41,6 +48,10 @@ export function noteLive(live: PoolLive, record: BatchRecord) {
       refundedAtomic: record.settlement.refundedAtomic,
     });
   else live.closed.delete(id);
+  const recharged =
+    committedDeposit(record) - BigInt(record.terms.depositAtomic);
+  if (recharged > 0n) live.recharged.set(id, recharged);
+  else live.recharged.delete(id);
   const retired = retiredLockedAtomic(record);
   if (retired > 0n) live.retired.set(id, retired);
   else live.retired.delete(id);
@@ -49,6 +60,7 @@ export function forgetLive(live: PoolLive, id: string) {
   live.unfunded.delete(id);
   live.closed.delete(id);
   live.retired.delete(id);
+  live.recharged.delete(id);
 }
 export async function poolLive(paths: BatchPoolPaths, rows: PoolRow[]) {
   const live = emptyLive();
@@ -74,7 +86,7 @@ export function liveAtomic(entry: PoolRow, live: PoolLive) {
   const current =
     live.unfunded.has(id) || returnedRow(entry, live)
       ? 0n
-      : BigInt(entry.terms.depositAtomic);
+      : BigInt(entry.terms.depositAtomic) + (live.recharged.get(id) ?? 0n);
   return current + (live.retired.get(id) ?? 0n);
 }
 export function budget(

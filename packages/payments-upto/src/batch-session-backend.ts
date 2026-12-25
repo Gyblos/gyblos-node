@@ -1,6 +1,7 @@
 // SDK construction for startup-owned single sessions; restoring never replaces a durable financial attempt.
 import type { createSolanaRpc, KeyPairSigner } from '@solana/kit';
 import { toFacilitatorSvmSigner, type FacilitatorSvmSigner } from '@x402/svm';
+import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
 import { TIMEOUTS } from '@gyblos/config';
 import { canonicalJson } from '@gyblos/protocol';
@@ -28,8 +29,10 @@ import { inspectBatchSession } from './batch-session-state';
 import type { BatchStore } from './batch-session-store';
 import type {
   BatchBuyerBackend,
+  BatchBuyerOptions,
   BatchPaths,
   BatchSellerBackend,
+  BatchSellerOptions,
 } from './batch-session-types';
 import { waitBatch } from './batch-session-wait';
 import { paymentTokenBalance } from './buyer-funding';
@@ -37,9 +40,9 @@ import { createBuyerObservationRpc } from './buyer-observation-transport';
 import { resolveAbsentBatchOpening } from './channel-reconcile-evidence-absence';
 import {
   batchSessionObserver,
-  renewalSettlementReader,
   type BatchObserverOptions,
 } from './channel-reconcile-evidence-observer';
+import { renewalSettlementReader } from './channel-reconcile-settlement-readers';
 import { BATCH_OPENING_FAILURE, BATCH_OPENING_LIMITS } from './constants';
 import { assertFeeWire, limitedFeePayer } from './fee-payer';
 import {
@@ -84,6 +87,22 @@ async function openingStatusOf(
     proof.reason === BATCH_OPENING_FAILURE.FEE_PAYER_RENT
     ? OPENING_STATUS.FEE_PAYER_RENT
     : OPENING_STATUS.ABSENT;
+}
+
+function provenDeposit(
+  options: BatchObserverOptions,
+): NonNullable<BatchBuyerOptions['chainDeposit']> {
+  const proof = batchSessionObserver(options);
+  return async (channelId, signal) => {
+    const found = await proof.chainStatus(channelId, signal);
+    return (
+      found && {
+        open: found.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN,
+        depositAtomic: String(found.deposit),
+        blockHeight: found.height,
+      }
+    );
+  };
 }
 
 export function openBatchBuyerBackend(
@@ -131,6 +150,7 @@ export function openBatchBuyerBackend(
         now: options.now ?? Date.now,
         openingStatus: (store, signal) =>
           openingStatusOf(store, current, absenceRpc, signal),
+        chainDeposit: provenDeposit({ ...options, terms, rpc: absenceRpc }),
         hints: async () => {
           const abortSignal = AbortSignal.timeout(TIMEOUTS.rpc);
           const block = await absenceRpc
@@ -188,6 +208,25 @@ async function firstProof(
   );
   requireVerifiedPayer(verified, terms.buyer);
   return opening;
+}
+function chainReads(
+  observer: ReturnType<typeof batchSessionObserver>,
+  accounts: ReturnType<typeof cachedAccountReads>,
+): Pick<BatchSellerOptions, 'chainStatus' | 'chainDeposit'> {
+  return {
+    chainStatus: async (channelId) => {
+      const found = await observer.chainStatus(channelId);
+      void accounts.refresh().catch(() => {});
+      return found;
+    },
+    chainDeposit: async (channelId) => {
+      const found = await observer.chainStatus(channelId);
+      await accounts.refresh();
+      return found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN
+        ? String(found.deposit)
+        : undefined;
+    },
+  };
 }
 export function openBatchSellerBackend(
   options: Options & {
@@ -257,11 +296,7 @@ export function openBatchSellerBackend(
         observe: observer.settlement,
         observeOpening: (opening) => observer.opening(opening),
         openingFunds: openingFunds(terms),
-        chainStatus: async (channelId) => {
-          const found = await observer.chainStatus(channelId);
-          void accounts.refresh().catch(() => {});
-          return found;
-        },
+        ...chainReads(observer, accounts),
         operationMs: options.operationMs,
         openingConfirmMs: options.openingConfirmMs,
         reclaimReleasedSlot: payload !== undefined,

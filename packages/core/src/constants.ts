@@ -13,6 +13,7 @@ export const OFFER_ID = 'qwen3-0.6b-local-v1';
 export const DECLARED_ESTIMATE = {
   bytesPerToken: 4,
   denseBytesPerToken: 3,
+  mostBytesPerToken: 32,
   minimumAnswer: 256,
 } as const;
 
@@ -39,6 +40,8 @@ export const TEXT_TOKENS = {
   otherTokens: 1.2,
   otherDigitTokens: 2,
   composedLetters: 1024,
+  weighedLetters: 262_144,
+  looseShare: 0.8,
   linesTokens: 1,
   newlinesPerToken: 4,
   blanksPerToken: 16,

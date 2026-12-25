@@ -41,8 +41,10 @@ that a reader already enforces, kept so a regression names the broken value
 instead of surfacing as a refusal.
 
 - **A1 budget**: committed deposits never exceed the pool total, `available` is
-  the exact remainder, no row refunds more than its deposit, and an over-budget
-  allocation is refused before any deposit is funded.
+  the exact remainder, no row refunds more than its deposit (the model never
+  recharges a channel; the reader itself only requires the refund to equal the
+  one in the closed journal), and an over-budget allocation is refused before
+  any deposit is funded.
 - **A2 conservation**: the journal reader (`coherentRecord` through
   `inspectBatchPool`) refuses an incoherent record, so each read proves that
   settlement totals, voucher amounts and block indices agree, and that the row

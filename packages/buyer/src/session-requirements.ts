@@ -2,8 +2,14 @@
 import { INFERENCE_REQUEST_LIMITS } from '@gyblos/config';
 import { chainForMint } from '@gyblos/config/chain';
 import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
-import type { SellerRequest } from '@gyblos/core/seller-selection';
-import { recountSessionInput } from '@gyblos/core/session-input';
+import {
+  acceptsLevel,
+  type SellerRequest,
+} from '@gyblos/core/seller-selection';
+import {
+  metersAsItsModel,
+  recountSessionInput,
+} from '@gyblos/core/session-input';
 import { ensureModelTokenizer, modelTokenizer } from '@gyblos/node/artifacts';
 import type { OpeningProgress } from '@gyblos/node/batch-buyer';
 import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
@@ -45,7 +51,10 @@ import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
-import type { DiagnosticTiming } from '@gyblos/runtime/diagnostics';
+import type {
+  DiagnosticSink,
+  DiagnosticTiming,
+} from '@gyblos/runtime/diagnostics';
 import type { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
 import type { PriceDrop } from './confirmed-listing';
@@ -70,8 +79,9 @@ export function checkPaidSellerRequest(
   if (request.maxTokens > INFERENCE_REQUEST_LIMITS.maxOutputTokens)
     refuse(FREE_BUYER_STARTUP.MAX_TOKENS);
   if (
-    request.reasoning !== REASONING_LEVELS.OFF ||
-    request.lowestReasoning !== null
+    quote
+      ? !acceptsLevel(request, quote.offer.reasoning)
+      : request.lowestReasoning !== null
   )
     refuse(FREE_BUYER_STARTUP.REASONING);
   if (
@@ -81,18 +91,15 @@ export function checkPaidSellerRequest(
     refuse(FREE_BUYER_STARTUP.PAID_NETWORK);
   // Any model can be bought on declared usage, except one this buyer can recount: a recounted quote needs
   // the pinned tokenizer, and a recountable model is never bought on the seller's word.
-  if (quote) {
-    const recounted =
-      quote.offer.meteringMode === CONTROL_METERING_MODES.RECOUNTED;
-    const recountable = usesPinnedTokenizer(quote.offer.selection.modelId);
-    if (recounted !== recountable) refuse(FREE_BUYER_STARTUP.PAID_MODEL);
-  }
+  if (quote && !metersAsItsModel(quote.offer))
+    refuse(FREE_BUYER_STARTUP.PAID_MODEL);
   if (quote)
     checkPaidSellerRequest(
       {
         ...request,
         selection: quote.offer.selection,
         reasoning: quote.offer.reasoning,
+        lowestReasoning: null,
         network: quote.offer.network,
         asset: quote.offer.mint,
       },
@@ -167,7 +174,10 @@ export type BuyerRuntimePorts = Pick<
   | 'rpcFetch'
 >;
 
-export function sessionChains(options: BuyerStartupOptions) {
+export function sessionChains(
+  options: BuyerStartupOptions,
+  diagnostics?: DiagnosticSink,
+) {
   return {
     pool:
       options.pool ??
@@ -177,6 +187,7 @@ export function sessionChains(options: BuyerStartupOptions) {
           depositLimitAtomic,
           options.payer,
           options.rpcFetch,
+          diagnostics,
         )),
     withdraw: (role: RoleConfig) =>
       options.pool ? undefined : buyerExpiredWithdraw(role, options.payer),
@@ -299,17 +310,10 @@ export function questionBoundFor(load: ReturnType<typeof sessionMeter>) {
 }
 
 export function pickMaximumAtomic(
-  request: Pick<
-    SellerRequest,
-    'maxAtomic' | 'maxTokens' | 'reasoning' | 'priceCeilings'
-  >,
+  request: Pick<SellerRequest, 'maxAtomic' | 'maxTokens' | 'priceCeilings'>,
   listing?: TokenPricesV2,
 ) {
-  if (
-    isFreeAtomic(request.maxAtomic) ||
-    request.reasoning !== REASONING_LEVELS.OFF
-  )
-    return request.maxAtomic;
+  if (isFreeAtomic(request.maxAtomic)) return request.maxAtomic;
   const prices = listing
     ? {
         inputAtomicPerMtok: listing.inputAtomicPerMtok,

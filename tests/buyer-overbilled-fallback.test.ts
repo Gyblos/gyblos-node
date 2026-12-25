@@ -16,6 +16,10 @@ import {
   type BuyerRoutePorts,
 } from '@gyblos/node/buyer-routing';
 import { OVERBILLED_KINDS } from '@gyblos/node/constants';
+import {
+  REASONING_LEVELS,
+  type ReasoningLevel,
+} from '@gyblos/protocol/constants';
 
 import { batchQuote } from './support/batch-quote';
 import { none } from './support/session-retirement';
@@ -45,10 +49,12 @@ async function ask(
     onBusy = BUYER_BUSY_POLICIES.REROUTE,
     listed = ['A', 'B'],
     marks = 1,
+    levels = {},
   }: {
     onBusy?: BuyerBusyPolicy;
     listed?: Seller[];
     marks?: number;
+    levels?: Partial<Record<Seller, ReasoningLevel>>;
   } = {},
 ) {
   const { quote } = await batchQuote();
@@ -56,7 +62,7 @@ async function ask(
   const policy = parseBuyerRoutingPolicy({ allowPinnedFallback: true, onBusy });
   const { onOverbilled } = retiring.overbilledPort(state);
   for (let mark = 0; mark < marks; mark += 1)
-    onOverbilled('A', OVERBILLED_KINDS.OUTPUT);
+    onOverbilled('A', OVERBILLED_KINDS.INFLATED);
   const asked: string[] = [];
   const ports: BuyerRoutePorts<string> = {
     free: async () => assert.fail('free route'),
@@ -70,9 +76,10 @@ async function ask(
       );
       if (!nodeId) throw new Error('No seller');
       const prices = both(LISTED[nodeId]);
+      const reasoning = levels[nodeId] ?? quote.offer.reasoning;
       return {
         nodeId,
-        quote: { ...quote, offer: { ...quote.offer, prices } },
+        quote: { ...quote, offer: { ...quote.offer, prices, reasoning } },
       };
     },
     async paid({ nodeId }) {
@@ -117,6 +124,20 @@ void test('another seller within the price of the first choice still goes before
   });
   assert.equal(result, 'C');
   assert.deepEqual(asked, ['B', 'C']);
+});
+
+void test('one inflated answer never lowers the reasoning level of the question', async () => {
+  const { HIGH, LOW, OFF } = REASONING_LEVELS;
+  const answered = async (other: ReasoningLevel) =>
+    (
+      await ask(FAILURES['is busy'], {
+        listed: ['A', 'C'],
+        levels: { A: HIGH, C: other },
+      })
+    ).asked;
+  assert.deepEqual(await answered(OFF), ['A']);
+  assert.deepEqual(await answered(LOW), ['A']);
+  assert.deepEqual(await answered(HIGH), ['C']);
 });
 
 void test('a buyer set not to move from a busy seller keeps the seller with one inflated answer', async () => {

@@ -29,6 +29,7 @@ import { selectWinner } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
 import { lostPlaces, placeTaken, TakenPlace } from './free-turn';
 import { estimatedInputTokens, fittedAnswer } from './input-size';
+import { NO_REASONING } from './level-selection';
 import { questionSent, routedRequest } from './model-routes';
 import type { SessionRequest } from './profile-login';
 import type { BuyerProfile } from './profile-session';
@@ -254,6 +255,7 @@ export function welcomeRoute(
             signal,
             {
               ...request,
+              ...NO_REASONING,
               maxAtomic,
               inputTokens: estimatedInputTokens(input),
               priceCeilings: choice

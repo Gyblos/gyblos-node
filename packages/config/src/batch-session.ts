@@ -5,6 +5,7 @@ const OPENING_CONFIRM_MS = 30 * 1000;
 const OPENING_OPERATIONS = 4;
 const OPEN_MARGIN_MS = 10 * 1000;
 const CLOSE_OPERATIONS = 5;
+const TOP_UP_OPERATIONS = 3;
 
 // Operator defaults for capped client-signed batch sessions; thresholds never change a buyer's price.
 export const BATCH_SESSION_DEFAULTS = {
@@ -40,6 +41,8 @@ export const BATCH_SESSION_DEFAULTS = {
   // Dropping the connection earlier loses the reply to an opening the seller still completes.
   openMs:
     OPENING_OPERATIONS * OPERATION_MS + OPENING_CONFIRM_MS + OPEN_MARGIN_MS,
+  topUpMs:
+    TOP_UP_OPERATIONS * OPERATION_MS + OPENING_CONFIRM_MS + OPEN_MARGIN_MS,
   closeMs: CLOSE_OPERATIONS * OPERATION_MS + OPEN_MARGIN_MS,
   maxOpeningConfirmMs: 120 * 1000,
   closedConfirmMs: 60 * 1000,
@@ -56,10 +59,22 @@ export const BATCH_SESSION_DEFAULTS = {
   minDepositAtomic: '10000',
   minDepositUsdc: '0.01',
   maxDepositAtomic: '1000000',
+  maxChannelDepositAtomic: '5000000',
+  maxChannelTopUps: 16,
+  topUpExpiryMs: 5 * 60 * 1000,
   minLifetimeMs: 5 * 60 * 1000,
   maxLifetimeMs: 24 * 60 * 60 * 1000,
   maxWithdrawDelaySeconds: 3600,
   automaticChannels: true,
+} as const;
+
+export const CHANNEL_RECHARGE = {
+  minimumShare: 4n,
+  pauseMs: 60 * 1000,
+  quietPollMs: 200,
+  questionWaitMs: 60 * 1000,
+  settleMs: 3 * 60 * 1000,
+  attempts: 2,
 } as const;
 
 export const SELLER_LONG_REQUESTS = {

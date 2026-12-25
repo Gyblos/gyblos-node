@@ -58,7 +58,7 @@ void test('the buyer manager passes its overbilled report to the pool, which mar
   const onOverbilled = Reflect.get(options, 'onOverbilled');
   if (typeof onOverbilled !== 'function')
     assert.fail('the pool options carry no onOverbilled');
-  onOverbilled('A', OVERBILLED_KINDS.INPUT);
+  onOverbilled('A', OVERBILLED_KINDS.IMPOSSIBLE);
   const { stoppedSellers } = await import('@gyblos/buyer/session-retirement');
   assert.deepEqual(stoppedSellers(state), ['A']);
 });

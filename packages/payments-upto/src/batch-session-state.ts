@@ -18,6 +18,7 @@ import { blockCharge } from './batch-block-state';
 import { batchOpeningAbsent, returnedOpening } from './batch-opening-proof';
 import { parseRecord, termsFor } from './batch-session-checks';
 import { reserved } from './batch-session-common';
+import { committedDeposit, confirmedDeposit } from './batch-session-deposit';
 import { retiredBatchGeneration } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
@@ -32,6 +33,7 @@ export interface BatchStoredSession {
   archivedProof?: true;
   settled?: true;
   settlementRefundAtomic?: string;
+  settlementChargeAtomic?: string;
   settling?: true;
   interruptedQuestions?: string[];
   partialQuestion?: string;
@@ -50,6 +52,11 @@ export interface BatchStoredSession {
   empty?: true;
   priorSpentAtomic?: string;
   retiredSellerNodeIds?: string[];
+  recharged?: {
+    depositAtomic: string;
+    committedAtomic: string;
+    pendingAtomic?: string;
+  };
 }
 export function projectRecord(raw: unknown): BatchRecord {
   if (!raw || typeof raw !== 'object' || !('terms' in raw))
@@ -192,6 +199,46 @@ function reachedLimits(record: BatchRecord) {
     ...(requestLimitReached(record) && { requestLimitReached: true as const }),
   };
 }
+
+function settledAmounts({ state, settlement }: BatchRecord) {
+  return (
+    state === SESSION_STATES.CLOSED &&
+    settlement !== null && {
+      settled: true as const,
+      settlementRefundAtomic: settlement.refundedAtomic,
+      settlementChargeAtomic: settlement.chargedAtomic,
+    }
+  );
+}
+
+function rechargedAmounts(record: BatchRecord) {
+  if (!record.topUps) return undefined;
+  const { settlement, topUps } = record;
+  const pendingAtomic = settlement ? undefined : topUps.inFlight?.amountAtomic;
+  return {
+    recharged: {
+      depositAtomic: settlement
+        ? String(
+            BigInt(settlement.chargedAtomic) +
+              BigInt(settlement.refundedAtomic),
+          )
+        : confirmedDeposit(record),
+      committedAtomic: String(committedDeposit(record)),
+      ...(pendingAtomic && { pendingAtomic }),
+    },
+  };
+}
+
+interface FundedEntry {
+  terms: Pick<PaymentSessionTerms, 'depositAtomic'>;
+  stored?: Pick<BatchStoredSession, 'recharged'>;
+}
+export const entryDeposit = ({ terms, stored }: FundedEntry) =>
+  stored?.recharged?.depositAtomic ?? terms.depositAtomic;
+
+export const entryCommitted = ({ terms, stored }: FundedEntry) =>
+  stored?.recharged?.committedAtomic ?? terms.depositAtomic;
+
 export function storedBatchSession(record: BatchRecord): BatchStoredSession {
   const partial = settledQuestion(record);
   const interruptedQuestions = [...(record.history ?? []), record].flatMap(
@@ -245,11 +292,8 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
     ...unfinishedOnChain(record, pending.length > 0),
     ...(archivedProof ? { archivedProof: true as const } : {}),
-    ...(record.state === SESSION_STATES.CLOSED &&
-      record.settlement !== null && {
-        settled: true as const,
-        settlementRefundAtomic: record.settlement.refundedAtomic,
-      }),
+    ...settledAmounts(record),
+    ...rechargedAmounts(record),
     ...(notCreated ? { notCreated: true as const } : {}),
     ...(record.released ? { released: true as const } : {}),
     ...(emptyPreparation(record) ? { empty: true as const } : {}),
@@ -274,13 +318,10 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
 }
 
 export function batchSessionSpent({
-  terms,
   snapshot,
-  settlementRefundAtomic,
+  settlementChargeAtomic,
 }: BatchStoredSession) {
-  return settlementRefundAtomic === undefined
-    ? snapshot.cumulativeAtomic
-    : String(BigInt(terms.depositAtomic) - BigInt(settlementRefundAtomic));
+  return settlementChargeAtomic ?? snapshot.cumulativeAtomic;
 }
 
 export function priorBatchSpent(record: BatchRecord): bigint {

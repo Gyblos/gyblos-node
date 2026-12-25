@@ -26,7 +26,7 @@ interface Tool {
     };
   };
 }
-interface Message {
+export interface Message {
   readonly role: string;
   readonly content: unknown;
 }
@@ -35,17 +35,25 @@ interface ChatBody {
   readonly tools?: readonly Tool[];
   readonly max_tokens: number;
 }
+type Tokens = readonly [input: number, output: number];
 export interface EngineCall {
   readonly task: string;
   readonly step: number;
   readonly compaction: boolean;
   readonly toolResults: number;
-  readonly input: number;
-  readonly output: number;
+  input: number;
+  output: number;
+  cut: boolean;
+  paid: { readonly least: Tokens; readonly most: Tokens };
   readonly startedAt: number;
   endedAt?: number;
 }
-export type AgentScript = (step: number) => string | undefined;
+export type AgentScript = (step: number, cuts: number) => string | undefined;
+export interface AgentEngineOptions {
+  readonly script: AgentScript;
+  readonly answerMs?: number;
+  readonly charactersPerToken?: number;
+}
 
 export const taskPrompt = (task: string) =>
   `Task-${task}: do the steps, one at a time, and then say the closing word.`;
@@ -109,13 +117,19 @@ function shellCall(tools: readonly Tool[], command: string) {
   };
 }
 
-const lastText = (messages: readonly Message[]) =>
+export const lastText = (messages: readonly Message[]) =>
   JSON.stringify(messages.at(-1)?.content ?? '');
+export const isCompaction = (messages: readonly Message[]) =>
+  messages.at(-1)?.role === 'user' &&
+  COMPACTION_PROMPTS.some((prompt) => prompt.test(lastText(messages)));
 
 export async function scriptedEngine(
-  script: AgentScript,
+  {
+    script,
+    answerMs = 0,
+    charactersPerToken = CHARACTERS_PER_TOKEN,
+  }: AgentEngineOptions,
   stepsDone: (task: string) => number,
-  answerMs = 0,
 ) {
   const calls: EngineCall[] = [];
   const tasks = new Set<string>();
@@ -135,20 +149,20 @@ export async function scriptedEngine(
     const [only, ...others] = tasks;
     const task =
       taskOf(messages) ?? (others.length ? undefined : only) ?? 'unknown';
-    const compaction =
-      chat.messages.at(-1)?.role === 'user' &&
-      COMPACTION_PROMPTS.some((prompt) => prompt.test(lastText(chat.messages)));
+    const compaction = isCompaction(chat.messages);
     tasks.add(task);
     const step = stepsDone(task) + 1;
-    const command = compaction ? undefined : script(step);
+    const cuts = calls.filter((past) => past.task === task && past.cut).length;
+    const command = compaction ? undefined : script(step, cuts);
     const call =
       command === undefined ? undefined : shellCall(chat.tools ?? [], command);
     const text = compaction ? summaryOf(task, step) : taskFinished(task);
     const payload = call?.arguments ?? text;
-    const wanted = tokens(payload);
+    const wanted = Math.ceil(payload.length / charactersPerToken);
     const output = Math.min(wanted, chat.max_tokens);
     const cut = wanted > chat.max_tokens;
     const input = tokens(messages) + tokens(JSON.stringify(chat.tools ?? []));
+    const paid = [input, cut && call ? 1 : output] as const;
     const row: EngineCall = {
       task,
       step,
@@ -156,6 +170,8 @@ export async function scriptedEngine(
       toolResults: chat.messages.filter(({ role }) => role === 'tool').length,
       input,
       output,
+      cut,
+      paid: { least: paid, most: paid },
       startedAt,
     };
     calls.push(row);
@@ -187,8 +203,8 @@ export async function scriptedEngine(
       });
     for (let at = 0; at < output; at++) {
       const part = payload.slice(
-        at * CHARACTERS_PER_TOKEN,
-        (at + 1) * CHARACTERS_PER_TOKEN,
+        at * charactersPerToken,
+        (at + 1) * charactersPerToken,
       );
       delta(
         call

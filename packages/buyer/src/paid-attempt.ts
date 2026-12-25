@@ -15,7 +15,6 @@ import {
   PaidBuyerError,
 } from '@gyblos/node/buyer-paid-error';
 import {
-  buyerQuoteKind,
   limitPrices,
   type BuyerQuoteWinner,
 } from '@gyblos/node/buyer-quote-execution';
@@ -59,6 +58,7 @@ import {
 import { errorDiagnostic } from './diagnostics';
 import { FreeSelectionFailure } from './free-execution';
 import { UNOPENED_QUOTE_RETRIES } from './requote-constants';
+import { refuseMaxRise, sameTerms } from './requote-terms';
 import { classifyPaidError } from './session-errors';
 import { RetiredSellerChannel } from './session-retirement';
 import { refusePriceRise } from './session-seller-choice';
@@ -133,7 +133,12 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
         unopened === UNOPENED_QUOTE_RETRIES
       )
         throw error;
-      return attempt(await requote(winner), unopened + 1, false);
+      const next = await requote(winner).catch((failure: unknown) => {
+        throw failure instanceof ExpiredFundedQuoteError
+          ? new UnopenedQuoteError(error.nodeId)
+          : failure;
+      });
+      return attempt(next, unopened + 1, false);
     }
   };
   return attempt(winner, 0, false);
@@ -152,6 +157,8 @@ function receivedBefore(first: unknown, failure: unknown): unknown {
 export function terminalRequoteError(error: unknown, nodeId: string): unknown {
   if (error instanceof InsufficientWalletBalanceError)
     return new FundedChannelShortfallError(error.shortfall);
+  if (error instanceof UnopenedQuoteError)
+    return new ExpiredFundedQuoteError(error.code);
   if (waitableBusy(error))
     return error.unreached
       ? new UnsentChannelPeerError(nodeId)
@@ -229,24 +236,6 @@ function requoteCode(error: unknown): RequoteCode {
   } catch {
     return ERROR_DIAGNOSTICS.UNKNOWN;
   }
-}
-
-function sameTerms<Winner extends BuyerQuoteWinner>(
-  previous: Winner,
-  next: Winner,
-): void {
-  if (
-    next.nodeId !== previous.nodeId ||
-    buyerQuoteKind(next.quote) !== buyerQuoteKind(previous.quote)
-  )
-    throw new UnsentSellerChoiceError(SESSION_CODES.BINDING, previous.nodeId);
-}
-
-function refuseMaxRise(previous: BuyerQuoteWinner, next: BuyerQuoteWinner) {
-  if (
-    BigInt(next.quote.offer.maxAtomic) > BigInt(previous.quote.offer.maxAtomic)
-  )
-    throw new UnsentSellerChoiceError(SESSION_CODES.PRICE_CHANGED, next.nodeId);
 }
 
 export function requotedPrice<Winner extends PricedWinner>(

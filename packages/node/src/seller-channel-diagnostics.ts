@@ -11,6 +11,7 @@ import {
   SELLER_CHAIN_STALE,
 } from '@gyblos/payments-upto/batch-session';
 import {
+  BATCH_METHODS,
   BatchChannelError,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
@@ -24,7 +25,10 @@ import {
   PaymentSessionError,
   SESSION_CODES,
 } from '@gyblos/protocol/payment-session';
-import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
+import {
+  DIAGNOSTIC_LEVELS,
+  DIAGNOSTIC_OUTCOMES,
+} from '@gyblos/runtime/constants';
 import {
   createDiagnostics,
   diagnosticCause,
@@ -38,7 +42,9 @@ import {
 } from './constants';
 
 export type SellerChannelOperation =
-  BatchChannelRequest['method'] | typeof CHANNEL.resumeBlock;
+  | BatchChannelRequest['method']
+  | typeof CHANNEL.resumeBlock
+  | typeof CHANNEL.topUp;
 const CODES = [
   ...Object.values(SESSION_CODES),
   ...Object.values(PAYMENT_ERROR_CODES),
@@ -85,6 +91,28 @@ function engineFailureCode(error: unknown) {
     SELLER_ENGINE_FAILURE,
   )?.value;
   return Object.values(ENGINE_ERROR_CODES).find((code) => code === failure);
+}
+
+export function undeliveredUnbilledReport(sink: DiagnosticSink | undefined) {
+  const { component, phase, undeliveredUnbilledCode: code } = CHANNEL;
+  const diagnostics = createDiagnostics({
+    component,
+    operation: BATCH_METHODS.EXECUTE,
+    phases: [phase],
+    codes: [code],
+    sink,
+  });
+  let reported = false;
+  return () => {
+    if (reported) return;
+    reported = true;
+    diagnostics.start().report({
+      phase,
+      code,
+      level: DIAGNOSTIC_LEVELS.WARN,
+      outcome: DIAGNOSTIC_OUTCOMES.SUCCESS,
+    });
+  };
 }
 
 export function sellerChannelDiagnostics(sink: DiagnosticSink | undefined) {

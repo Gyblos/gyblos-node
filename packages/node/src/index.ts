@@ -3,9 +3,9 @@
 
 import { sellerChainPayments } from './chain-payments';
 import { createNodeLifecycle } from './lifecycle';
-import { startSeller } from './seller';
+import { startSeller, type SellerStartOptions } from './seller';
 
-export function createNode(options: Parameters<typeof startSeller>[0] = {}) {
+export function createNode(options: SellerStartOptions = {}) {
   return createNodeLifecycle(() =>
     startSeller({
       ...options,

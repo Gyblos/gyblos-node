@@ -3,6 +3,7 @@ import {
   parseBuyerRoutingPolicy,
 } from '@gyblos/core/buyer-routing';
 import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
+import { levelRank } from '@gyblos/core/seller-selection';
 import {
   buyerQuoteKind,
   limitPrices,
@@ -29,6 +30,8 @@ export interface StopSets {
 const isFree = (winner: BuyerQuoteWinner) =>
   buyerQuoteKind(winner.quote) === OFFER_PRICING_KINDS.FREE;
 
+const level = ({ quote }: BuyerQuoteWinner) => levelRank(quote.offer.reasoning);
+
 export function refuseStopped(state: StopSets, winner: BuyerQuoteWinner) {
   if (
     state.undelivered?.has(winner.nodeId) ||
@@ -47,6 +50,7 @@ export function stopGuard<T>(
   state: StopSets,
   select: BuyerRoutePorts<T>['select'],
   config: Parameters<typeof pinnedFallback>[0],
+  passedOver?: (winner: BuyerQuoteWinner) => void,
 ): BuyerRoutePorts<T>['select'] {
   const softPin = pinnedFallback(config);
   const routing = parseBuyerRoutingPolicy(config.routing);
@@ -69,6 +73,7 @@ export function stopGuard<T>(
       const overbilled =
         !isFree(winner) &&
         stoppedForOverbilling(state.overbilled, winner.nodeId);
+      if (overbilled && !undelivered) passedOver?.(winner);
       const doubtful =
         !isFree(winner) &&
         !undelivered &&
@@ -76,10 +81,12 @@ export function stopGuard<T>(
         moves &&
         route.pinnedNodeId !== winner.nodeId &&
         overbilledLately(state.overbilled, winner.nodeId);
-      if (!undelivered && !overbilled && !doubtful)
-        return doubted
-          ? { ...winner, fallbackPrices: limitPrices(doubted) }
-          : winner;
+      if (!undelivered && !overbilled && !doubtful) {
+        if (!doubted) return winner;
+        return level(winner) < level(doubted)
+          ? doubted
+          : { ...winner, fallbackPrices: limitPrices(doubted) };
+      }
       if (doubtful) doubted ??= winner;
       const unavailable = () => {
         if (doubted) return doubted;

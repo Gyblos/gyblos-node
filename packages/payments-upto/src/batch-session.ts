@@ -6,6 +6,8 @@ export {
   inspectBatchSession,
   batchSessionSpent,
   batchSessionTerminal,
+  entryCommitted,
+  entryDeposit,
   type BatchStoredSession,
 } from './batch-session-state';
 export {
@@ -19,10 +21,8 @@ export {
   finalizedKeyCharge,
   unrecordedKeyCharge,
 } from './batch-request-review';
-export {
-  batchSessionObserver,
-  historicalSettlementReader,
-} from './channel-reconcile-evidence-observer';
+export { batchSessionObserver } from './channel-reconcile-evidence-observer';
+export { historicalSettlementReader } from './channel-reconcile-settlement-readers';
 export { untilFinal } from './channel-reconcile-evidence-landed';
 export {
   openBatchSellerRegistry,

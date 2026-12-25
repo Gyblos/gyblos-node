@@ -255,10 +255,11 @@ A request flows like this:
    it delivered ([Seller execution policies](#seller-execution-policies)).
 5. The buyer recounts usage for models with a pinned tokenizer. For other models
    it refuses a declared input count above a byte-based bound before approving a
-   charge, and checks the output count against the most tokens the delivered
-   text can credibly hold; an output count above that is paid and recorded as
-   overbilled. The buyer then prefers other sellers, and the third one in 24
-   hours stops that seller for paid requests for an hour
+   charge, and checks the input count against the text that was sent and the
+   output count against the delivered text; a count above the most tokens that
+   text can credibly hold is paid and recorded as overbilled. The buyer then
+   prefers other sellers, and the third one in 24 hours, without counting a
+   small excess in the input, stops that seller for paid requests for an hour
    ([limitations](limitations.md)).
 6. Both sides write signed receipts locally; release builds upload them to the
    metrics collector ([receipts.md](receipts.md)).
@@ -306,8 +307,9 @@ by weighted sampling:
   failures outweigh a low price.
 - Each owner contributes at most one NodeId. One slot goes to a seller with no
   local history; a competitive previous seller keeps the first slot.
-- Lower reasoning levels of the same model are used only when the buyer allows
-  them, closest first, after every exact-level candidate. The offer race never
+- Lower reasoning levels of the same model are used closest first, after every
+  exact-level candidate, and the answer reports the level used
+  ([ADR 0059](adr/0059-reasoning-levels-from-agents.md)). The offer race never
   accepts a downgrade while an exact candidate's offer is pending or available.
 - A pinned seller skips sampling, never the filters. A pinned seller in cooldown
   is refused with its cooldown end.
@@ -331,6 +333,7 @@ from explicit buyer policy (`packages/buyer/src/session-startup.ts`).
 | Channel wire, parsing, digests | `@gyblos/protocol` batch channel and session blocks                    |
 | Iroh I/O and admission         | `transport-iroh` batch client and server                               |
 | Financial session              | `@gyblos/payments-upto/batch-session`                                  |
+| Recharge policy                | `packages/buyer/src/channel-recharge.ts`                               |
 | Composition and recounting     | `@gyblos/node/batch-session`, `batch-buyer`, `batch-seller`            |
 | Execution and conversation     | `packages/inference` (engine, metering and observation ports injected) |
 

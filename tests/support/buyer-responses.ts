@@ -1,11 +1,9 @@
 // Fixtures for the Responses API endpoint tests: results, a Codex-like request, and a host with injected
 // executors on a loopback port.
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import type { ChatResult } from '@gyblos/buyer/free-sse';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
-import type {
-  FreeExecutionBuildInput,
-  FreeExecutionResult,
-} from '@gyblos/protocol/free-execution';
+import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
 import { OPERATOR_TOKEN, operatorFetch } from './buyer-http-auth';
@@ -13,12 +11,12 @@ import { SYNTHETIC_IDENTITY } from './personal-identity';
 
 export const MODEL = 'qwen3-0.6b';
 export const SELECTION = { modelId: MODEL, variant: null, quantization: null };
-export const TEXT: FreeExecutionResult = {
+export const TEXT: ChatResult = {
   text: 'hello there',
   usage: { inputTokens: 7, outputTokens: 2 },
   finishReason: ENGINE_DONE_REASONS.STOP,
 };
-export const CALLS: FreeExecutionResult = {
+export const CALLS: ChatResult = {
   text: '',
   toolCalls: [
     { id: 'call_a', name: 'shell', arguments: '{"command":["ls"]}' },
@@ -38,8 +36,6 @@ export const SHELL = {
     required: ['command'],
   },
 };
-// Supported Responses subset of a Codex-shaped request. Actual parallel_tool_calls:false is refused
-// until the signed protocol can convey that constraint.
 export const CODEX = {
   model: MODEL,
   tools: [
@@ -76,10 +72,8 @@ export const user = (text: string) => ({
 
 export async function host(
   result:
-    | FreeExecutionResult
-    | ((
-        onDelta: (text: string) => Promise<void>,
-      ) => Promise<FreeExecutionResult>),
+    | ChatResult
+    | ((onDelta: (text: string) => Promise<void>) => Promise<ChatResult>),
   seen: FreeExecutionBuildInput[],
   tools = true,
 ) {

@@ -70,8 +70,8 @@ import {
 } from './constants';
 import {
   declaredCharge,
-  declaredInflated,
   declaredInputAboveCeiling,
+  overbilledKind,
   verifyDeclaredUsage,
 } from './declared-usage';
 import { bounded } from './operation';
@@ -120,12 +120,12 @@ function verifiedCharge<Remote extends BatchDestination>(
       : verifyInferenceUsage(input, result, context.options.meter);
   } catch {
     if (declared && declaredInputAboveCeiling(input, result))
-      reportOverbilled(context, OVERBILLED_KINDS.INPUT);
+      reportOverbilled(context, OVERBILLED_KINDS.IMPOSSIBLE);
     return batchFail(SESSION_CODES.UNVERIFIED);
   }
   const { inputTokens, outputTokens } = usage;
-  if (declared && declaredInflated(usage, result))
-    reportOverbilled(context, OVERBILLED_KINDS.OUTPUT);
+  const overbilled = declared && overbilledKind(input, usage, result);
+  if (overbilled) reportOverbilled(context, overbilled);
   if (outputTokens && declared) return declaredCharge(usage, quote.offer);
   return outputTokens
     ? String(
@@ -244,7 +244,7 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
   value: SignedOfferV2,
   data: FreeExecutionBuildInput,
   signal: AbortSignal,
-  onDelta?: (text: string) => Promise<void>,
+  onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
 ) {
   const quote = {
     offer: parseOfferV2(value.offer),
@@ -327,7 +327,7 @@ async function runBuyerSession<Remote extends BatchDestination>(
     started: number;
     verifyUsage: (result: FreeExecutionResult) => Promise<string>;
     signal: AbortSignal;
-    onDelta?: (text: string) => Promise<void>;
+    onDelta?: (text: string, reasoning?: boolean) => Promise<void>;
   },
 ) {
   const { options, terms, rpc, approve } = stoppableContext(context, request);
@@ -344,9 +344,9 @@ async function runBuyerSession<Remote extends BatchDestination>(
           BATCH_METHODS.EXECUTE,
           request,
           signal,
-          async (text) => {
+          async (text, reasoning) => {
             if (text) first ??= firstByteAt(started);
-            await onDelta?.(text);
+            await onDelta?.(text, reasoning);
           },
         ).catch((error: unknown) =>
           verifyDecline(context, pending, signal, error, first !== null),

@@ -29,6 +29,7 @@ import { createSellerBatchSession } from './batch-seller';
 import { SELLER_CHANNEL_DIAGNOSTICS } from './constants';
 import {
   sellerChannelDiagnostics,
+  undeliveredUnbilledReport,
   type SellerChannelOperation,
 } from './seller-channel-diagnostics';
 import { requireBlocksForLongRequest } from './seller-long-requests';
@@ -115,6 +116,7 @@ function binding(
       receipts: options.receipts,
       now: options.now,
       offers: options.offers,
+      onUndeliveredUnbilled: undeliveredUnbilledReport(options.diagnostics),
     }),
   };
 }
@@ -188,6 +190,7 @@ async function operation(
       terms,
       peer,
       options.now(),
+      replacing ? undefined : state.current?.session.depositAtomic?.(),
     );
     signal.throwIfAborted();
     const opening = request.method === BATCH_METHODS.OPEN;
@@ -231,6 +234,21 @@ async function operation(
     return batchFail(SESSION_CODES.UNAVAILABLE);
   return { snapshot: await session.open(request.params.payload) };
 }
+function topUpService(
+  options: SellerSessionOptions,
+  state: { current?: Binding },
+  report: ReturnType<typeof sellerChannelDiagnostics>,
+): BatchChannelService['topUp'] {
+  return async (request, peer) => {
+    if (peer !== options.buyerNodeId)
+      return batchFail(PAID_EXECUTION_CODES.PEER);
+    return report(SELLER_CHANNEL_DIAGNOSTICS.topUp, async () => {
+      const session = state.current?.session;
+      if (!session?.topUp) return batchFail(SESSION_CODES.UNAVAILABLE);
+      return session.topUp(request, peer);
+    });
+  };
+}
 export async function startSellerSessions(
   options: SellerSessionOptions,
 ): Promise<SellerSessionHost> {
@@ -238,11 +256,8 @@ export async function startSellerSessions(
   const stored = await options.backend.inspect();
   if (stored) {
     const terms = ownTerms(stored.terms, options, false);
-    state.current = binding(
-      options,
-      terms,
-      await options.backend.create(terms),
-    );
+    const session = await options.backend.create(terms);
+    state.current = binding(options, terms, session);
   }
   let active: Promise<unknown> | undefined;
   let closed = false;
@@ -304,6 +319,7 @@ export async function startSellerSessions(
             return batchFail(SESSION_CODES.UNAVAILABLE);
           return state.current.service.resumeBlock(approval, peer, signal);
         }),
+      topUp: topUpService(options, state, report),
     },
     async close() {
       closed = true;

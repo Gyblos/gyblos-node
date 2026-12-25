@@ -84,6 +84,22 @@ unreadable file falls back to the defaults and never stops a withdraw.
   phase `proxy`. After a proxy failure the buyer skips the proxy for five
   minutes; those reads record nothing. The records omit the token, the request,
   the status and the URL.
+- **Buyer chain reads.** Component `buyer-rpc-read`, operation `read`, level
+  `warn`, for the Solana reads of the buyer's channel pool: opening a channel,
+  replacing one, their proofs and the balance check before a deposit. A read
+  that loses its connection, or gets an HTTP 5xx, a JSON-RPC internal error, an
+  unhealthy node or a node behind the requested slot, is asked again up to
+  twice, after 250 and 500 ms, inside one 20 s limit. A read that still fails
+  records one `failure` whose phase is the RPC method, such as
+  `getSignaturesForAddress`, and whose code is the reason:
+  `BUYER_RPC_READ_UNREACHABLE` (no connection, or an answer cut halfway),
+  `BUYER_RPC_READ_REFUSED` (an HTTP error status), `BUYER_RPC_READ_ERROR` (a
+  JSON-RPC error), `BUYER_RPC_READ_INVALID` (an unusable answer) or
+  `BUYER_RPC_READ_TIMEOUT` (the limit passed, also when slow failed attempts
+  used it up). A read that succeeds on a retry and a cancelled read record
+  nothing. The record holds no URL, address, signature, status or error text.
+  Other reads that share this transport, such as channel checks and the balance
+  the app shows, are asked again in the same way but record nothing here.
 - **Buyer listing record.** Component `buyer-listing`, operation `record`. When
   the confirmed-listing store cannot be read, it records
   `BUYER_LISTING_READ_FAILED` in phase `read`. When a chosen listing cannot be
@@ -120,11 +136,13 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `ANSWER_APPROVAL_PENDING` as a warning. That payment stays pending with that
   seller until the buyer sends the same signature again.
 - **Overbilled declared usage.** Component `buyer-channel`, operation
-  `declared-usage`, phase `verify`: when a declared seller's output count is
-  above the most tokens the delivered text can credibly hold, the buyer records
+  `declared-usage`, phase `verify`: when a declared seller's input count is
+  above the most tokens the text that was sent can credibly hold, or its output
+  count above those of the delivered text, the buyer records
   `DECLARED_USAGE_OVERBILLED` as a warning on a delivered answer, still pays the
-  approved bill, and prefers other sellers. The third one in 24 hours stops that
-  seller for paid requests for an hour, while its free offers stay available
+  approved bill, and prefers other sellers. The third one in 24 hours, without
+  counting a small excess in the input, stops that seller for paid requests for
+  an hour, while its free offers stay available
   ([ADR 0062](adr/0062-stop-an-overbilling-seller-for-an-hour.md)). The record
   holds no model id, channel id, count or text.
 - **Buyer channel close.** Component `buyer-channel`, operation `close`, phase
@@ -164,6 +182,11 @@ unreadable file falls back to the defaults and never stops a withdraw.
   recorded. A diagnostics failure never changes the outcome. A new quote refused
   after it is received (another seller or kind, a higher maximum or price) is
   not recorded.
+- **Recharges of an open buyer channel.** Component `buyer-channel`, operation
+  `recharge`: phase `send` with `CHANNEL_RECHARGE_FAILED` when a recharge could
+  not be prepared, sent or accepted, and phase `settle` with
+  `CHANNEL_RECHARGE_UNSETTLED` when the chain does not show in time whether it
+  landed. The question that waits for it continues with a new channel.
 - **Idle buyer deposits freed for a new seller.** Component `buyer-channel`,
   operation `free-idle-deposit`, phase `close`: `IDLE_DEPOSIT_CLOSE_FAILED` when
   observing or closing an idle channel throws, and
@@ -249,10 +272,10 @@ unreadable file falls back to the defaults and never stops a withdraw.
   switch.
 - **Seller payment channels.** Component `seller-channel`, phase `exchange`: one
   record per failed operation attempt from the authenticated, bound buyer
-  (`prepare`, `open`, `execute`, `approve`, `snapshot`, `close`,
-  `resume-block`). The peer check and concurrent-request guard precede
-  recording. Admission and backend failures during preparation, first opening
-  and renewal are covered. Codes come only from catalogs:
+  (`prepare`, `open`, `execute`, `approve`, `snapshot`, `close`, `resume-block`,
+  `top-up`). The peer check and concurrent-request guard precede recording.
+  Admission and backend failures during preparation, first opening and renewal
+  are covered. Codes come only from catalogs:
   - the payment SDK's error name when the failure carries one, even when a
     session layer replaced it with a generic code (for example
     `invalid_batch_settlement_svm_settlement_simulation`: the SDK reported a
@@ -282,6 +305,14 @@ unreadable file falls back to the defaults and never stops a withdraw.
   failed, stopped advancing or did not find the channel. The buyer reports the
   request as declined (`PAYMENT_SESSION_REQUEST_DECLINED`): it is not charged,
   and the prompt is not resent automatically.
+
+  `SELLER_UNDELIVERED_OUTPUT_UNBILLED` (`warn`, outcome `success`) says that the
+  provider of a declared offer counted output the seller did not deliver, such
+  as the reasoning of a model that keeps thinking at `off`, and that the seller
+  left it out of the bill. The answer is delivered as usual. It is recorded once
+  per payment channel each time the seller opens or loads it. The provider can
+  still charge the seller for that output, so turn thinking off in the model or
+  stop selling it at `off`.
 
   Refusals a buyer can cause (`PAYMENT_SESSION_INVALID`, `_BINDING`, `_BUSY`,
   `_CLOSED`, `_LIMIT`, `_REQUEST_DECLINED`) are `warn`; the rest, with

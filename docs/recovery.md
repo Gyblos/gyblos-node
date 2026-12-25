@@ -52,31 +52,34 @@ seller and treasury accounts. No channel, recipient or split comes from a seller
 reply or a modified checkpoint. A confirmed control operation alone does not
 release the deposit reservation. Recovery independently verifies the original
 opening and final token transfers, checks the charge against the buyer's
-cumulative authorization and checks charge plus refund against the deposit. Only
-then does it persist `closed`, clear uncertainty and credit the verified refund
-in the catalog. For an interrupted request, the background job can start this
-process ten minutes after expiry if the request matches the journal and the
-seller has no live lease. The buyer pays network fees in SOL and the seller
-retains its grace period. For a retired generation, the full deposit counts
-against the continue limit and the signed watermark stays recorded until that
-proof; the proven settled charge then replaces the watermark in the catalog and
-the retired deposit stops counting. A seller close is reconciled without sending
-another buyer transaction. When that close is on chain but not final, recovery
-marks the channel as closing and waits for finality; the background job returns
-instead and looks again after `settledRecheckSeconds`. After recovery closes a
-current channel, its seller can have a new one. Finalized evidence outside the
-normal settle/distribute shape stays unrecovered with
-`PAYMENT_SESSION_UNVERIFIED` at the observation boundary. Missing evidence keeps
-the channel blocked. While the channel is open, an unanswered request is
-released only after the seller's snapshot shows the channel open with the
-buyer's total, so the seller has charged nothing the buyer does not know about.
-If the seller still holds that request, the buyer closes the channel with the
-total both agree on instead of waiting. A failed attempt to reconnect to an
-unreachable seller reports `PAYMENT_SESSION_STATUS_UNKNOWN`. Expiry recovery
-skips reconnection for a matching interrupted request. Its default block is
-`PAYMENT_SESSION_UNVERIFIED` until settlement is verified. A crash between
-settling a retired generation and crediting it in the catalog leaves that seller
-blocked until `gyblos buyer withdraw` runs again.
+cumulative authorization and checks that charge plus refund cover the deposit.
+The refund can be larger when the payer raised the deposit after opening
+([ADR 0065](adr/0065-recharge-an-open-channel.md)). Only then does it persist
+`closed`, clear uncertainty and credit the verified refund in the catalog. For
+an interrupted request, the background job can start this process ten minutes
+after expiry if the request matches the journal and the seller has no live
+lease. The buyer pays network fees in SOL and the seller retains its grace
+period. For a retired generation, the
+[committed amount](payment-sessions.md#multiple-sellers) counts against the
+continue limit and the signed watermark stays recorded until that proof; the
+proven settled charge then replaces the watermark in the catalog and the retired
+deposit stops counting. A seller close is reconciled without sending another
+buyer transaction. When that close is on chain but not final, recovery marks the
+channel as closing and waits for finality; the background job returns instead
+and looks again after `settledRecheckSeconds`. After recovery closes a current
+channel, its seller can have a new one. Finalized evidence outside the normal
+settle/distribute shape stays unrecovered with `PAYMENT_SESSION_UNVERIFIED` at
+the observation boundary. Missing evidence keeps the channel blocked. While the
+channel is open, an unanswered request is released only after the seller's
+snapshot shows the channel open with the buyer's total, so the seller has
+charged nothing the buyer does not know about. If the seller still holds that
+request, the buyer closes the channel with the total both agree on instead of
+waiting. A failed attempt to reconnect to an unreachable seller reports
+`PAYMENT_SESSION_STATUS_UNKNOWN`. Expiry recovery skips reconnection for a
+matching interrupted request. Its default block is `PAYMENT_SESSION_UNVERIFIED`
+until settlement is verified. A crash between settling a retired generation and
+crediting it in the catalog leaves that seller blocked until
+`gyblos buyer withdraw` runs again.
 
 Local journals and the catalog are hints, not prerequisites. When the catalog or
 a channel journal refuses to open — rejected by local validation or unreadable
@@ -190,9 +193,9 @@ When the price quote expires during that wait, the buyer asks the same seller
 for a new one, and an API key's reserved amount is freed first.
 
 No prompt is replayed and no replacement channel is opened. Automatic
-same-seller channel rotation, protection against an older home backup and
-automatic top-up are not part of recovery. Older binaries do not recognize the
-terminal marker and keep blocking.
+same-seller channel rotation, protection against an older home backup and a new
+top-up are not part of recovery. Older binaries do not recognize the terminal
+marker and keep blocking.
 
 ## Left-over lock files
 
