@@ -7,12 +7,17 @@ import { callOfEach, questions } from './measure';
 import { assertStepLog, codingAgentScenario, logStep } from './scenarios';
 import type { CodingAgent } from './tools';
 
-const STEPS = 14;
+const STEPS = 16;
 const STEP_BYTES = 28_000;
 const LINE = 'const value = readFile(path, options); // one more line';
 
-export const conversationFull = ({ status, failure = '' }: GatewayRequest) =>
+export const conversationFull = ({
+  status,
+  body,
+  failure = '',
+}: GatewayRequest) =>
   status === 400 &&
+  Buffer.byteLength(body) > FREE_EXECUTION.inputBytes &&
   failure.includes(`at most ${FREE_EXECUTION.inputBytes} bytes`) &&
   failure.includes('"gyblos_never_sent":true');
 
@@ -23,7 +28,7 @@ export function longConversationScenario(agent: CodingAgent) {
   );
   codingAgentScenario(
     {
-      name: 'a conversation longer than one question can hold is compacted and the task ends',
+      name: 'a long conversation is compacted and the task ends',
       timeoutMs: 240_000,
       script: (step) =>
         step <= STEPS
@@ -35,6 +40,13 @@ export function longConversationScenario(agent: CodingAgent) {
         const asked = questions(gateway);
         const calls = callOfEach(asked, engine.calls);
         assert.equal(calls.size, engine.calls.length, 'A call has no question');
+        assert.deepEqual(
+          asked
+            .filter(({ status, failure }) => status === 200 && failure)
+            .map(({ failure }) => failure),
+          [],
+          'An answer was lost',
+        );
         assert.deepEqual(
           asked.filter(
             (request) => !calls.has(request) && !conversationFull(request),
