@@ -3,17 +3,23 @@ import { test } from 'node:test';
 
 import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
+import { refusals } from '@gyblos/buyer/session-retirement';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
   DeclinedEndedChannel,
   UnsentSessionPreflightError,
 } from '@gyblos/node/batch-buyer';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
+import { DECLARED_METER } from '@gyblos/node/free-meter';
 import {
   BATCH_METHODS,
   BatchChannelError,
 } from '@gyblos/protocol/batch-channel';
 import { BATCH_STREAM } from '@gyblos/protocol/batch-stream';
+import {
+  CONTROL_METERING_MODES,
+  REASONING_LEVELS,
+} from '@gyblos/protocol/constants';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -22,6 +28,8 @@ import {
 
 import { batchPrepareFixture } from './support/batch-prepare';
 import { failure } from './support/ending-price';
+import { REFUSALS, UNREAD } from './support/free-fallback';
+import { market, none, POOL, run } from './support/session-retirement';
 
 type EndedCode = typeof SESSION_CODES.LIMIT | typeof SESSION_CODES.CLOSED;
 
@@ -183,3 +191,52 @@ void test('a question refused by an ended channel waits when the seller is busy 
   reopens.length = 0;
   assert.equal(await failure(ask(false)), outcomes[0]);
 });
+
+void test('a question refused by an ended channel does not go to another seller, whatever fails next', async () => {
+  for (const [reason, later] of [...REFUSALS, ...UNREAD]) {
+    const { ports } = await market(['A', 'C'], { refused: [] });
+    const refusal = new DeclinedEndedChannel('A');
+    const asked: string[] = [];
+    const routed = refusals({}, POOL, async () => ['C'], none).route({
+      ...ports,
+      paid: (winner) =>
+        requotedPaidAttempt(
+          async ({ nodeId }) => {
+            asked.push(nodeId);
+            throw asked.length > 1 ? later() : refusal;
+          },
+          winner,
+          async () => winner,
+        ),
+    });
+    assert.equal(await failure(run(routed)), refusal, reason);
+    assert.ok(asked.length > 1);
+    assert.deepEqual([...new Set(asked)], ['A'], reason);
+  }
+});
+
+for (const shown of [true, false])
+  void test(`a question that ${shown ? 'already showed' : 'showed no'} reasoning ${shown ? 'is not' : 'may be'} asked again when its channel is full`, async (t) => {
+    const f = await batchPrepareFixture();
+    t.after(f.close);
+    const { live } = f.offers;
+    live.meter = DECLARED_METER;
+    live.meteringMode = CONTROL_METERING_MODES.DECLARED;
+    live.offer.reasoning = [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH];
+    const terms = {
+      reasoning: REASONING_LEVELS.HIGH,
+      meteringMode: CONTROL_METERING_MODES.DECLARED,
+    };
+    await f.buyer.execute(await f.offers.quote(1, terms), f.offers.input);
+    f.intercept(async (...args) => {
+      if (args[0].method !== BATCH_METHODS.EXECUTE)
+        return f.service.exchange(...args);
+      if (shown) await args[3]?.('think', BATCH_STREAM.events.REASONING);
+      throw new BatchChannelError(SESSION_CODES.LIMIT);
+    });
+    const error = await failure(
+      f.buyer.execute(await f.offers.quote(2, terms), f.offers.input),
+    );
+    assert.equal(error instanceof DeclinedEndedChannel, !shown);
+    assert.equal(classifyPaidError(error)?.neverSent, false);
+  });
