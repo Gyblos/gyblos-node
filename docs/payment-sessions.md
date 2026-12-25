@@ -882,6 +882,13 @@ still shows a deposit that is on its way. The reasons are in
 that can't be read or written, or that contradicts the catalog, still stops
 every request.
 
+When the connection is cut after a question was sent and before any part of the
+answer arrived, the buyer asks the seller for that proof within the same
+request, for at most 4 seconds. If the seller proves that nothing was charged,
+the buyer releases the question at zero and asks again, up to 3 times. Without
+the proof, the request ends with the error and the question stays in doubt
+([ADR 0070](adr/0070-ask-again-when-a-question-is-cut-unread.md)).
+
 A single-seller journal from before the pool existed is adopted in place and
 counted first. The file never moves, and its closed channels stay in it as
 history. A renewed single-seller journal joins with its closed generations'

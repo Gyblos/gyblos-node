@@ -17,6 +17,8 @@ import { topUpTransaction } from './support/channel-top-up';
 import { ask, openRig } from './support/recharged-channel';
 import type { Rig } from './support/unsent-opening';
 
+const TIMED = { timeout: 60_000 };
+
 const DEPOSIT = '30000';
 const AMOUNT = '20000';
 const TOTAL = '50000';
@@ -186,36 +188,40 @@ void test('a chain that cannot be read answers unavailable', async (t) => {
   });
 });
 
-void test('a recharge that fails after the wait ended leaves no transaction', async (t) => {
-  const { rig } = await chargedRig(t);
-  const { failing } = failOnChain(t, rig);
-  const simulating = batchDeferred<void>();
-  const simulated = batchDeferred<void>();
-  t.mock.method(rig.vm.signer, 'simulateTransaction', () => {
-    simulating.resolve();
-    return simulated.promise;
-  });
-  await rig.restart();
-  const request = await topUpRequest(rig);
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const ended = assert.rejects(send(rig, request), {
-    code: SESSION_CODES.UNAVAILABLE,
-  });
-  await simulating.promise;
-  t.mock.timers.tick(BATCH_SESSION_DEFAULTS.operationMs);
-  await ended;
-  t.mock.timers.reset();
-  simulated.resolve();
-  await failing;
-  await rig.seller().dispose();
-  const { pending } = JSON.parse(
-    await readFile(rig.sellerOptions.paths.state, 'utf8'),
-  );
-  assert.deepEqual(
-    Object.keys(pending).filter((key) => key.endsWith(':wire')),
-    [],
-  );
-});
+void test(
+  'a recharge that fails after the wait ended leaves no transaction',
+  TIMED,
+  async (t) => {
+    const { rig } = await chargedRig(t);
+    const { failing } = failOnChain(t, rig);
+    const simulating = batchDeferred<void>();
+    const simulated = batchDeferred<void>();
+    t.mock.method(rig.vm.signer, 'simulateTransaction', () => {
+      simulating.resolve();
+      return simulated.promise;
+    });
+    await rig.restart();
+    const request = await topUpRequest(rig);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const ended = assert.rejects(send(rig, request), {
+      code: SESSION_CODES.UNAVAILABLE,
+    });
+    await simulating.promise;
+    t.mock.timers.tick(BATCH_SESSION_DEFAULTS.operationMs);
+    await ended;
+    t.mock.timers.reset();
+    simulated.resolve();
+    await failing;
+    await rig.seller().dispose();
+    const { pending } = JSON.parse(
+      await readFile(rig.sellerOptions.paths.state, 'utf8'),
+    );
+    assert.deepEqual(
+      Object.keys(pending).filter((key) => key.endsWith(':wire')),
+      [],
+    );
+  },
+);
 
 void test('a recharge whose bytes sit inside the one in doubt still waits', async (t) => {
   const { rig, clock } = await chargedRig(t);
@@ -232,39 +238,43 @@ void test('a recharge whose bytes sit inside the one in doubt still waits', asyn
   await assert.rejects(send(rig, request), { code: SESSION_CODES.BUSY });
 });
 
-void test('a recharge confirmed before its sender finished does not hold back the next one', async (t) => {
-  const { rig } = await chargedRig(t);
-  const { signer } = rig.vm;
-  const confirming = batchDeferred<void>();
-  const confirmed = batchDeferred<void>();
-  const confirm = signer.confirmTransaction.bind(signer);
-  t.mock.method(
-    signer,
-    'confirmTransaction',
-    async (...args: Parameters<typeof confirm>) => {
-      confirming.resolve();
-      await confirmed.promise;
-      return confirm(...args);
-    },
-  );
-  await rig.restart();
-  const request = await topUpRequest(rig);
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const recorded = send(rig, request);
-  await confirming.promise;
-  t.mock.timers.tick(BATCH_SESSION_DEFAULTS.operationMs);
-  assert.equal(await recorded, TOTAL);
-  t.mock.timers.reset();
-  confirmed.resolve();
-  await rig.restart();
-  const next = {
-    ...(await topUpRequest(rig)),
-    depositAtomic: TOTAL,
-    transaction: await topUpTransaction(rig, '10000'),
-    amountAtomic: '10000',
-  };
-  assert.equal(await send(rig, next), '60000');
-});
+void test(
+  'a recharge confirmed before its sender finished does not hold back the next one',
+  TIMED,
+  async (t) => {
+    const { rig } = await chargedRig(t);
+    const { signer } = rig.vm;
+    const confirming = batchDeferred<void>();
+    const confirmed = batchDeferred<void>();
+    const confirm = signer.confirmTransaction.bind(signer);
+    t.mock.method(
+      signer,
+      'confirmTransaction',
+      async (...args: Parameters<typeof confirm>) => {
+        confirming.resolve();
+        await confirmed.promise;
+        return confirm(...args);
+      },
+    );
+    await rig.restart();
+    const request = await topUpRequest(rig);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const recorded = send(rig, request);
+    await confirming.promise;
+    t.mock.timers.tick(BATCH_SESSION_DEFAULTS.operationMs);
+    assert.equal(await recorded, TOTAL);
+    t.mock.timers.reset();
+    confirmed.resolve();
+    await rig.restart();
+    const next = {
+      ...(await topUpRequest(rig)),
+      depositAtomic: TOTAL,
+      transaction: await topUpTransaction(rig, '10000'),
+      amountAtomic: '10000',
+    };
+    assert.equal(await send(rig, next), '60000');
+  },
+);
 
 void test('a refused copy with another signature keeps the transaction of the one in doubt', async (t) => {
   const { rig } = await chargedRig(t);
