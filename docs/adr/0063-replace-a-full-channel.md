@@ -43,27 +43,30 @@ that was stopped before anything was signed, and the buyer forgot it.
   a seller cannot make the buyer open one channel after another for nothing.
 - A channel that ended by its number of requests can be replaced by a question
   from an API key under `continue`, with or without a continue limit, as when
-  its deposit is spent. A channel that refused a question as above can be
-  replaced the same way until the buyer restarts, when the buyer counts fewer
-  requests than the seller. The refusal is enough: if that close is confirmed
-  only later, the next question from the key opens the new channel. The key's
-  own limit still applies.
+  its deposit is spent. The key's own limit still applies.
+  [ADR 0064](0064-keys-replace-a-channel-the-owner-did-not-close.md) extends
+  this to every close that the owner did not ask for.
 
 ## Consequences
 
 - The person waits for one close and one opening instead of getting an error.
   The new channel never opens before the close is final, because a seller
   accepts one channel per buyer. Opening it earlier would need a second deposit.
+- The chain decides whether the channel closed, not the seller's answer. A
+  seller answers a close when the chain confirms it, and the buyer waits 20
+  seconds for that answer (`operationMs`). When that wait ends, when the seller
+  answers with an error or when the connection drops, the buyer looks for the
+  settlement on chain for up to a minute before it refuses the question. A
+  seller that it cannot connect to is refused at once.
+- The buyer does not wait longer for the seller's answer here. That answer is
+  not proof, and a longer wait would let a silent seller hold the question for
+  more time. A close that the chain takes longer to confirm still ends the
+  question without a charge, and the question is not sent again.
 - The question is asked again at most `UNOPENED_QUOTE_RETRIES` times.
 - No wire value changes. An older seller works with this buyer.
 - A buyer journal that holds `releasedRequests` cannot be read by beta.18 or
   earlier.
-- A seller that counts more requests than the buyer can also close the channel
-  between two questions. The buyer cannot tell that close from an idle one, so
-  an API key without a continue limit then waits for a question from the owner,
-  as after any close by the seller. This can happen with a seller that takes
-  fewer requests per channel, or on a channel opened before this release.
-- The new channel goes in the same journal, so the bounds of
-  [payment sessions](../payment-sessions.md) on the channels it keeps still
-  apply (#1345).
-- The limit itself stays. A later change can raise it.
+- The new channel goes in the same journal.
+  [ADR 0067](0067-keep-a-journal-small.md) keeps that journal small and raises
+  the number of requests that a channel takes, so this change of channel is rare
+  between updated sides.

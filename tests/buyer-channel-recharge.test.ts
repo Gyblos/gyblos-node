@@ -61,6 +61,30 @@ void test('a question that does not fit waits for the recharge and is answered o
   );
 });
 
+void test('of two questions at once during a recharge one waits for it and the other is not charged until it is asked again', async (t) => {
+  const release = batchDeferred<void>();
+  const f = await rechargingPool(t, {
+    async topUp(request, send) {
+      await release.promise;
+      return send(request);
+    },
+  });
+  t.after(() => release.resolve());
+  await f.ask(1798, BIG);
+  const { snapshot } = await f.until((row) => !!row.recharged?.pendingAtomic);
+  const waiting = f.ask(BIG);
+  await assert.rejects(f.ask(BIG), { code: SESSION_CODES.BUSY });
+  assert.equal((await f.stored())?.snapshot.cumulativeAtomic, '14400');
+  release.resolve();
+  assert.equal((await waiting).approval.cumulativeAtomic, '30400');
+  const { approval } = await f.ask(BIG);
+  assert.equal(approval.cumulativeAtomic, '46400');
+  assert.equal(approval.depositAtomic, '60400');
+  const stored = await f.stored();
+  assert.equal(stored?.snapshot.channelId, snapshot.channelId);
+  assert.equal(new Set(f.sent.map((each) => each.transaction)).size, 2);
+});
+
 void test('a question that does not fit joins the recharge already running', async (t) => {
   const release = batchDeferred<void>();
   const f = await rechargingPool(t, {

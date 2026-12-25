@@ -82,7 +82,7 @@ function checkSellerOptions(options: BatchSellerOptions) {
 export async function createBatchSeller(
   input: BatchSellerOptions,
 ): Promise<SessionBlockSeller> {
-  const options = { ...input, terms: termsFor(input.terms) };
+  const options = { ...input, terms: termsFor(input.terms), awaited: () => [] };
   if (options.authorizer.address !== options.terms.authorizer)
     sessionFail(SESSION_CODES.BINDING);
   checkSellerOptions(options);

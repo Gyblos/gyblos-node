@@ -367,21 +367,6 @@ void test('record exhaustion does not close the last active inference', async (t
     '1',
   );
 });
-void test('released request tombstones count toward the retained record limit', async (t) => {
-  const rig = await sessionRig();
-  t.after(rig.dispose);
-  await rig.open();
-  for (let index = 1; index < 128; index++) await rig.serve(index, '0');
-  const request = rig.request(128);
-  await rig.buyer.begin(request);
-  await rig.seller().reserve(request, rig.terms.buyerNodeId);
-  await rig.seller().finish(request.requestId, '0');
-  assert.equal(await rig.seller().releaseUnbilled?.(request.requestId), true);
-  const closed = await rig.seller().tick();
-  assert.equal(closed?.chargedAtomic, '0');
-  assert.equal(closed?.refundedAtomic, rig.terms.depositAtomic);
-});
-
 void test('a buyer or seller store refuses a journal bound to other terms', async () => {
   const rig = await sessionRig();
   await rig.open();

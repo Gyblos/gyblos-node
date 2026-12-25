@@ -54,6 +54,7 @@ export const BATCH_SESSION_DEFAULTS = {
   poolBytes: 128 * 1024,
   saltBytes: 8,
   maxRequests: 128,
+  maxChannelRequests: 65_536,
   // Soft checkpoint target measured with the pinned tokenizer; an indivisible prefix can be larger.
   blockTargetTokens: 64,
   stateBytes: 512 * 1024,

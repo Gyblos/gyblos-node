@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
@@ -112,26 +112,31 @@ void test('a repeated request never replaces itself', async (t) => {
   assert.equal(rig.seller().snapshot().cumulativeAtomic, '50');
 });
 
+function limitedTo(t: TestContext, limit: number) {
+  const { maxChannelRequests } = BATCH_SESSION_DEFAULTS;
+  Object.assign(BATCH_SESSION_DEFAULTS, { maxChannelRequests: limit });
+  t.after(() => Object.assign(BATCH_SESSION_DEFAULTS, { maxChannelRequests }));
+}
+
 void test('requests that gave way still count toward the channel request limit', async (t) => {
+  const limit = BATCH_SESSION_DEFAULTS.maxRequests + 5;
+  limitedTo(t, limit);
   const rig = await sessionRig();
   t.after(rig.dispose);
   await rig.open();
-  for (let index = 1; index <= BATCH_SESSION_DEFAULTS.maxRequests; index++) {
+  for (let index = 1; index <= limit; index++) {
     const request = rig.request(index);
     await reserve(rig, request, false);
     await rig.seller().finish(request.requestId, '0');
   }
-  await assert.rejects(
-    reserve(rig, rig.request(BATCH_SESSION_DEFAULTS.maxRequests + 1), false),
-    { code: SESSION_CODES.LIMIT },
-  );
+  await assert.rejects(reserve(rig, rig.request(limit + 1), false), {
+    code: SESSION_CODES.LIMIT,
+  });
 });
 
 for (const blocks of [false, true])
   void test(`the buyer counts a stopped request toward the limit as its seller does (blocks: ${blocks})`, async (t) => {
-    const { maxRequests } = BATCH_SESSION_DEFAULTS;
-    Object.assign(BATCH_SESSION_DEFAULTS, { maxRequests: 2 });
-    t.after(() => Object.assign(BATCH_SESSION_DEFAULTS, { maxRequests }));
+    limitedTo(t, 2);
     const rig = await sessionRig();
     t.after(rig.dispose);
     await rig.open();

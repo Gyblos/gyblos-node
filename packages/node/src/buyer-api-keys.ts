@@ -252,6 +252,7 @@ export class BuyerApiKeys {
   reviewable() {
     return this.state.pending.filter((item) => !this.active.has(item.id));
   }
+  awaited = () => this.state.pending.map((item) => item.requestId);
   private async recoverCharge(manual: boolean) {
     const prove = this.confirmCharge;
     if (!prove || this.closed) return;
@@ -271,21 +272,21 @@ export class BuyerApiKeys {
         const item = queue.shift();
         if (!item) return;
         this.checked.add(item.id);
-        const charge = await provenKeyCharge(
+        const proven = await provenKeyCharge(
           prove,
           item,
           this.state.scope,
           deadline,
           this.earlier.has(item.id),
         );
-        if (charge === undefined) continue;
+        if (!proven) continue;
         await this.serial(async () => {
           if (
             !this.closed &&
             !this.active.has(item.id) &&
             this.state.pending.includes(item)
           )
-            await this.finish(item.id, charge, BUYER_KEY_CHARGE.SETTLED);
+            await this.finish(item.id, proven.charge, proven.kind);
         });
       }
     };

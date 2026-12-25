@@ -16,7 +16,6 @@ export function poolFundingPending(row: BatchPoolEntry) {
 export function returningSeller(row: BatchPoolEntry) {
   const stored = row.stored;
   return (
-    !row.legacy &&
     row.requestId === null &&
     !row.uncertain &&
     stored?.snapshot.state === SESSION_STATES.CLOSED &&

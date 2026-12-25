@@ -76,6 +76,32 @@ void test('a closed row whose refund is credited frees its slot for a seventeent
   });
 });
 
+void test('a row whose seller charged part of a cut question frees its slot only when no other row can', async (t) => {
+  const { f, fill, journal } = await closedSlots(t, TOTAL);
+  const a = f.a.terms.sellerNodeId;
+  const ids = await fill(15);
+  const archive = { spentAtomic: '0', questions: ['ab'.repeat(32)] };
+  const charged = async (id: string) => {
+    const record = JSON.parse(journal.replaceAll(a, id));
+    await writeJournal(f.paths, id, JSON.stringify({ ...record, archive }));
+  };
+  const listed = async () =>
+    (await readCatalog(f.paths)).entries.map((row) => row.terms.sellerNodeId);
+  await charged(a);
+  let pool = await f.options.pool();
+  await pool.allocate(f.b.terms);
+  assert.equal((await listed()).includes(a), true);
+  assert.equal((await listed()).includes(ids[0]!), false);
+  await pool.dispose();
+  for (const id of ids.slice(1)) await charged(id);
+  await markRow(f.paths, f.b.terms.sellerNodeId, { uncertain: true });
+  pool = await f.options.pool();
+  t.after(() => pool.dispose());
+  await pool.allocate({ ...f.b.terms, sellerNodeId: fresh(1) });
+  assert.equal((await listed()).length, 16);
+  assert.equal((await listed()).includes(a), false);
+});
+
 void test('uncertain and legacy rows never free their slot', async (t) => {
   const { f, fill, journal } = await closedSlots(t, TOTAL);
   await fill(15, { uncertain: true });
@@ -220,7 +246,7 @@ void test('a returning seller whose renewal crashes keeps its closed row', async
   );
 });
 
-void test('a returning seller over the history limit is refused before any catalog change', async (t) => {
+void test('a returning seller whose history is full folds it and keeps the exact total', async (t) => {
   const { f, id, old, returning } = await freedA(t);
   const closed = JSON.parse(old);
   const history = [];
@@ -235,13 +261,20 @@ void test('a returning seller over the history limit is refused before any catal
     id,
     JSON.stringify({ ...closed, version: 3, history }),
   );
-  const catalog = await readFile(f.paths.state, 'utf8');
   const pool = await f.options.pool();
   t.after(() => pool.dispose());
-  await assert.rejects(pool.allocate(returning), {
-    code: SESSION_CODES.LIMIT,
-  });
-  assert.equal(await readFile(f.paths.state, 'utf8'), catalog);
+  const row = await pool.allocate(returning);
+  assert.equal(
+    row.priorSpentAtomic,
+    String(
+      BigInt(closed.settlement.chargedAtomic) *
+        BigInt(BATCH_RENEWAL_STATE.maxHistory + 1),
+    ),
+  );
+  const record = JSON.parse(
+    await readFile(batchPoolChannelPaths(f.paths, id).state, 'utf8'),
+  );
+  assert.equal(record.history.length, BATCH_RENEWAL_STATE.keepClosed);
 });
 
 void test('a closed journal past the byte reserve refuses the row-less deposit and the returning allocation before any catalog change', async (t) => {

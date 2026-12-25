@@ -9,6 +9,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { batchOpeningAbsent } from './batch-opening-proof';
+import { recordedQuestion } from './batch-session-questions';
 import type { BatchGeneration, BatchRecord } from './batch-session-types';
 import {
   BATCH_BLOCK_STATE,
@@ -45,6 +46,11 @@ export function compatibleBuyerGeneration(
     next,
   );
 }
+export function workCheckpoints({ pending }: Pick<BatchRecord, 'pending'>) {
+  return Object.keys(pending).filter(
+    (key) => key !== BATCH_BUYER_CHECKPOINTS.CLOSED_BY_OWNER,
+  );
+}
 export function retirableGeneration(record: BatchRecord) {
   return (
     record.state === SESSION_STATES.OPEN &&
@@ -52,10 +58,10 @@ export function retirableGeneration(record: BatchRecord) {
     record.opening !== null &&
     record.closing === null &&
     record.settlement === null &&
-    Object.entries(record.pending).every(
-      ([key, requestId]) =>
+    workCheckpoints(record).every(
+      (key) =>
         key === BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST &&
-        !Object.hasOwn(record.requests, requestId),
+        !recordedQuestion(record, record.pending[key]!),
     ) &&
     Object.values(record.requests).every((request) => request.accepted) &&
     Object.values(record.blocks ?? {}).every((progress) => !progress.pending)
@@ -81,7 +87,7 @@ function retiredRecoveryPending(record: BatchRecord) {
   return Object.entries(record.pending).every(
     ([key, requestId]) =>
       (key === BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST &&
-        !Object.hasOwn(record.requests, requestId)) ||
+        !recordedQuestion(record, requestId)) ||
       key === BATCH_BUYER_CHECKPOINTS.WITHDRAWAL ||
       key === BATCH_BUYER_CHECKPOINTS.WITHDRAWAL_INTENT,
   );
@@ -150,6 +156,7 @@ export function parseBatchHistory(
       ...(retired && { retired: true as const }),
     };
     if (
+      'archive' in raw ||
       ((entry.state !== SESSION_STATES.CLOSED || !entry.settlement) &&
         !batchOpeningAbsent(entry) &&
         !entry.retired) ||

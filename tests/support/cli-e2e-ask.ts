@@ -59,6 +59,7 @@ export function cliE2ePhase(rows: readonly BatchPoolEntry[], nodeId?: string) {
 async function stalled(
   error: unknown,
   buyer: CliE2eBuyer,
+  answerMs: number,
   nodeId?: string,
 ): Promise<never> {
   if (!(error instanceof Error) || error.name !== 'TimeoutError') throw error;
@@ -66,12 +67,16 @@ async function stalled(
   const phase = rows ? cliE2ePhase(rows, nodeId) : 'unknown';
   const deposits = rows?.map((row) => row.terms.depositAtomic).join(', ');
   throw new Error(
-    `No answer in ${CLI_E2E.stepMs} ms, waiting in phase: ${phase} (deposits: ${rows ? deposits || 'none' : 'unknown'})`,
+    `No answer in ${answerMs} ms, waiting in phase: ${phase} (deposits: ${rows ? deposits || 'none' : 'unknown'})`,
     { cause: error },
   );
 }
 
-export function cliE2eQuestions(buyer: CliE2eBuyer) {
+export function cliE2eQuestions(
+  buyer: CliE2eBuyer,
+  answerMs: number = CLI_E2E.stepMs,
+  model: string = CLI_E2E_MODEL,
+) {
   async function post(
     content: string,
     choice: BuyerSellerChoice | undefined,
@@ -83,14 +88,14 @@ export function cliE2eQuestions(buyer: CliE2eBuyer) {
       buyer.url + (choice ? BUYER_API.CHANNEL_CHAT_PATH : ROUTES.inference),
       {
         method: 'POST',
-        signal: AbortSignal.timeout(CLI_E2E.stepMs),
+        signal: AbortSignal.timeout(answerMs),
         headers: {
           ...headers,
           ...(choice && (await policyMatch(buyer, headers))),
         },
         body: JSON.stringify({
           ...(choice && { [BUYER_API.SELLER_CHOICE_FIELD]: choice }),
-          model: CLI_E2E_MODEL,
+          model,
           messages: [{ role: 'user', content }],
           max_tokens: maxTokens,
           stream,
@@ -107,7 +112,7 @@ export function cliE2eQuestions(buyer: CliE2eBuyer) {
           text: await response.text(),
         });
       } catch (error) {
-        return stalled(error, buyer, choice?.nodeId);
+        return stalled(error, buyer, answerMs, choice?.nodeId);
       }
     },
     async readUntil(
@@ -139,7 +144,12 @@ export function cliE2eQuestions(buyer: CliE2eBuyer) {
   };
 }
 
-export async function cliE2eApiKey(buyer: CliE2eBuyer, limitAtomic: string) {
+export async function cliE2eApiKey(
+  buyer: CliE2eBuyer,
+  limitAtomic: string,
+  answerMs?: number,
+  model?: string,
+) {
   const headers = await authorized(buyer);
   const path = buyer.url + BUYER_API_KEYS.PATH;
   const reply = await fetch(path, {
@@ -158,7 +168,11 @@ export async function cliE2eApiKey(buyer: CliE2eBuyer, limitAtomic: string) {
     return parseBuyerApiKeysReply(await answer.json()).snapshot.keys[0];
   };
   return {
-    ...cliE2eQuestions({ ...buyer, token: async () => created.secret }),
+    ...cliE2eQuestions(
+      { ...buyer, token: async () => created.secret },
+      answerMs,
+      model,
+    ),
     secret: created.secret,
     listed,
   };

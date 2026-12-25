@@ -67,7 +67,9 @@ export function stopGuard<T>(
       } catch (error) {
         signal.throwIfAborted();
         if (doubted) return doubted;
-        throw error;
+        if (skipped.size === excluded.size || route.awaitClosed) throw error;
+        route = { ...route, awaitClosed: true };
+        continue;
       }
       const undelivered = state.undelivered?.has(winner.nodeId) ?? false;
       const overbilled =

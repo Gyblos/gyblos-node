@@ -38,14 +38,16 @@ export function cliE2eFinality(vm: Vm) {
     for (const key of keys)
       before.set(String(key), await vm.accountInfo(key, vm.network));
     vm.nextSlot();
-    const id = await run();
-    landed.push({
-      signature: String(getSignatureFromTransaction(transaction)),
-      slot: vm.slot(),
-      finalAt: Date.now() + finalMs,
-      before,
-    });
-    return id;
+    try {
+      return await run();
+    } finally {
+      landed.push({
+        signature: String(getSignatureFromTransaction(transaction)),
+        slot: vm.slot(),
+        finalAt: Date.now() + finalMs,
+        before,
+      });
+    }
   }
   return {
     after: (ms: number) => (finalMs = ms),

@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 
 import {
-  answersAfterTheSellerStopsWhileClosing,
+  answersAfterAStopWhileClosing,
   CHANNEL_REQUESTS_OPTIONS,
 } from '../support/cli-e2e-channel-requests';
 
-void test(
-  'an API key is answered on a new channel after its seller stopped while it was closing a full one',
-  CHANNEL_REQUESTS_OPTIONS,
-  answersAfterTheSellerStopsWhileClosing,
-);
+for (const stopped of ['the seller', 'the buyer'] as const)
+  void test(
+    `an API key is answered on a new channel after ${stopped} stopped while a full one was closing`,
+    CHANNEL_REQUESTS_OPTIONS,
+    () => answersAfterAStopWhileClosing(stopped),
+  );

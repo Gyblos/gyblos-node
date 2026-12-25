@@ -242,14 +242,17 @@ export async function checkChannelCount(
 export async function sellerRow(
   pool: Pick<BatchBuyerPool, 'list' | 'retiredLegacy'>,
   quote: SignedOfferV2,
-  state: { managers: Map<string, { close(): Promise<void> }> },
+  state: {
+    managers: Map<string, { close(): Promise<void> }>;
+    options: Parameters<typeof admitRetiredLegacy>[0];
+  },
 ) {
   const nodeId = quote.offer.nodeId;
   const row = (await pool.list()).find(
     (entry) => entry.terms.sellerNodeId === nodeId,
   );
   if (row) return row;
-  await admitRetiredLegacy(quote, pool);
+  await admitRetiredLegacy(state.options, quote, state.managers, pool);
   await closeCached(state.managers, nodeId);
 }
 export async function countedPool(

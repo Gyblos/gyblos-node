@@ -19,7 +19,10 @@ import {
   openBatchBuyerPool,
   renewBatchSession,
 } from '@gyblos/payments-upto/batch-session';
-import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  FREE_CHAT_ROLES,
+} from '@gyblos/protocol/constants';
 import type { EngineInput } from '@gyblos/protocol/engine';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
@@ -162,6 +165,7 @@ export async function rechargingPool(
   let host = open();
   t.after(() => host.close());
   let asked = 0;
+  let { messages } = offer.input;
   const ask = async (
     tokens: number,
     maxTokens = tokens,
@@ -190,7 +194,7 @@ export async function rechargingPool(
         maxTokens,
         maxAtomic: String((maxTokens + INPUT_TOKENS) * TOKEN_ATOMIC),
       }),
-      { ...offer.input, maxTokens },
+      { ...offer.input, messages, maxTokens },
       signal,
     );
   };
@@ -219,11 +223,24 @@ export async function rechargingPool(
     until,
     wire,
     host: () => host,
-    loseAcceptance() {
+    nextQuestion(content: string) {
+      messages = [{ role: FREE_CHAT_ROLES.USER, content }];
+    },
+    loseAcceptance(collected = false, part = 0) {
       const seller = rig.seller();
-      seller.accept = async () => {
+      const lose = async () => {
         wire.reset();
         return sessionFail(SESSION_CODES.UNAVAILABLE);
+      };
+      const { accept, acceptBlock } = seller;
+      seller.accept = async (...args) => {
+        if (collected) await accept.call(seller, ...args);
+        return lose();
+      };
+      seller.acceptBlock = async (...args) => {
+        if (args[0].index < part) return acceptBlock.call(seller, ...args);
+        if (collected) await acceptBlock.call(seller, ...args);
+        return lose();
       };
     },
     async restart() {
