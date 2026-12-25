@@ -11,6 +11,7 @@ import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
 import { controlInteger } from '@gyblos/protocol/control-validation';
 import {
   EngineError,
+  refusesOptions,
   type Engine,
   type EngineDescription,
   type EngineInput,
@@ -191,7 +192,12 @@ class SellerReadiness {
         this.evidence.worked();
       return result;
     } catch (error) {
-      if (!signal?.aborted && !isTransportReset(error)) this.doubt();
+      if (
+        !signal?.aborted &&
+        !isTransportReset(error) &&
+        !refusesOptions(input, error)
+      )
+        this.doubt();
       throw error;
     } finally {
       listener?.[Symbol.dispose]();

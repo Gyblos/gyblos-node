@@ -59,6 +59,7 @@ export function quoteModel(offer: ControlOffer): QuoteModel {
     reasoning: [...offer.offer.reasoning],
     meteringMode: offer.meteringMode,
     tools: offer.tools === true,
+    ...(offer.offer.options ? { options: offer.offer.options } : {}),
     ...(offer.readingTokensPerSecond
       ? { readingTokensPerSecond: offer.readingTokensPerSecond }
       : {}),

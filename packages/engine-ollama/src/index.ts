@@ -27,6 +27,7 @@ import {
   engineToolConversation,
   type EngineInput,
 } from '@gyblos/protocol/engine';
+import { optionValues } from '@gyblos/protocol/request-options';
 import {
   TOOL_CALLS_DONE,
   type ToolCall,
@@ -238,10 +239,16 @@ function generationPrompt(input: GenerateInput) {
   );
 }
 
-// One deterministic raw generation of the rendered prompt.
+const FIXED_ANSWER = {
+  temperature: GENERATION.temperature,
+  seed: GENERATION.seed,
+} as const;
+const asksForSampling = (options: GenerateInput['options']) =>
+  options?.temperature !== undefined || options?.top_p !== undefined;
+
 const generateBody = (
   prompt: string,
-  maxTokens: number,
+  { maxTokens, options }: GenerateInput,
   contextTokens: number,
 ) =>
   JSON.stringify({
@@ -251,8 +258,8 @@ const generateBody = (
     stream: true,
     keep_alive: GENERATION.keepAlive,
     options: {
-      temperature: GENERATION.temperature,
-      seed: GENERATION.seed,
+      ...(asksForSampling(options) ? {} : FIXED_ANSWER),
+      ...optionValues(options),
       num_predict: maxTokens,
       num_ctx: contextTokens,
     },
@@ -357,7 +364,7 @@ export function createOllama(
             method: 'POST',
             redirect: 'error',
             headers: { 'content-type': 'application/json' },
-            body: generateBody(prompt, input.maxTokens, contextTokens),
+            body: generateBody(prompt, input, contextTokens),
             signal,
           },
         );

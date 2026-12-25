@@ -25,6 +25,7 @@ import type {
 } from '@gyblos/protocol/control-types';
 import {
   EngineError,
+  refusesOptions,
   type Engine,
   type EngineCapabilities,
   type EngineDescription,
@@ -384,6 +385,8 @@ async function generateResponse(
       result: wireExecutionResult(answer),
     });
   } catch (error) {
+    if (!signal.aborted && refusesOptions(request.input, error))
+      return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
     if (error instanceof EngineError && !signal.aborted)
       return cannotContinue(
         error,

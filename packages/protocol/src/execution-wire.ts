@@ -30,6 +30,7 @@ import {
   freeExecutionFail,
   freeExecutionText,
 } from './free-execution-validation';
+import { parseRequestOptions, requestedOptions } from './request-options';
 import {
   checkToolInput,
   parseToolCalls,
@@ -98,6 +99,16 @@ function boundInput(
     return freeExecutionFail(FREE_EXECUTION_CODES.LIMIT);
   return { selection, reasoning, maxTokens };
 }
+function offeredOptions(value: unknown, offered: InferenceOfferV2) {
+  const options = parseRequestOptions(value);
+  if (
+    requestedOptions({ options }).some(
+      (name) => !offered.options?.includes(name),
+    )
+  )
+    return freeExecutionFail(FREE_EXECUTION_CODES.BINDING);
+  return { options };
+}
 const INPUT_KEYS = ['messages', 'selection', 'reasoning', 'maxTokens'];
 // All active channels share tools and turns; their byte and message bounds remain explicit.
 export function parseExecutionInput(
@@ -109,20 +120,24 @@ export function parseExecutionInput(
 ): ExecutionInput {
   const hasTools = hasField(value, 'tools');
   const hasChoice = hasField(value, 'toolChoice');
+  const hasOptions = hasField(value, 'options');
   const params = controlObject(value, [
     ...INPUT_KEYS,
     ...(hasTools ? ['tools'] : []),
     ...(hasChoice ? ['toolChoice'] : []),
+    ...(hasOptions ? ['options'] : []),
   ]);
   const bound = boundInput(params, requestId, offered);
   const tools = hasTools ? parseTools(params.tools) : undefined;
   const toolChoice = hasChoice ? parseToolChoice(params.toolChoice) : undefined;
   checkToolInput({ tools, toolChoice });
+  const options = hasOptions ? offeredOptions(params.options, offered) : {};
   return {
     messages: toolMessages(params.messages, inputBytes, maxMessages, tools),
     ...bound,
     ...(tools ? { tools } : {}),
     ...(toolChoice ? { toolChoice } : {}),
+    ...options,
   };
 }
 

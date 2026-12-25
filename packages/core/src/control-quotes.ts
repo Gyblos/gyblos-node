@@ -10,6 +10,7 @@ import {
   PUBLIC_RECORD_KINDS,
   type ControlMeteringMode,
   type ReasoningLevel,
+  type RequestOption,
 } from '@gyblos/protocol/constants';
 import {
   controlRequestDigest,
@@ -64,6 +65,7 @@ export interface QuoteModel {
   // undefined until measured.
   readingTokensPerSecond?: () => number | undefined;
   promoRequired?: boolean;
+  options?: readonly RequestOption[];
 }
 export interface QuoteReadiness {
   generation: number;
@@ -202,8 +204,12 @@ async function buildQuote(
   // Paid payout may be the owner but must differ from transaction signing keys.
   if (!free && [context.feePayer, context.authorizer].includes(context.payTo))
     return controlFail(CONTROL_CODES.POLICY);
+  const options = query.params.options?.filter((asked) =>
+    mapped.options?.some((option) => option === asked),
+  );
   return parseOfferV2({
     ...(context.buyerAccessExpiry !== undefined ? { buyerAccess: true } : {}),
+    ...(options?.length ? { options } : {}),
     schemaVersion: CONTROL_RECORD_VERSION,
     protocol: CONTROL_PAID_ALPN,
     owner: context.owner,
@@ -335,6 +341,7 @@ export async function acceptControlQuote(
     offer.maxTokens !== query.params.maxTokens ||
     offer.network !== query.params.network ||
     offer.mint !== query.params.asset ||
+    offer.options?.some((name) => !query.params.options?.includes(name)) ||
     offer.expiresAt > catalog.expiresAt
   )
     return controlFail(CONTROL_CODES.POLICY);

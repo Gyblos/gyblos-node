@@ -38,6 +38,7 @@ import {
   type EngineInput,
   type EngineResult,
 } from '@gyblos/protocol/engine';
+import { optionValues } from '@gyblos/protocol/request-options';
 import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
 import {
@@ -305,6 +306,7 @@ async function generate(
           ...(system === undefined ? {} : { system }),
           messages: anthropicTurns(turns),
           ...anthropicTools(input.tools, input.toolChoice),
+          ...optionValues(input.options),
           stream: true,
         }),
         signal,

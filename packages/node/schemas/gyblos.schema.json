@@ -289,6 +289,20 @@
             "enum": ["off", "low", "medium", "high"]
           }
         },
+        "options": {
+          "description": "Request options the engine applies when a buyer asks for them. An ollama offer applies all of them unless this list says otherwise; an openai or anthropic offer applies only the ones listed here. An anthropic engine takes only temperature and top_p; gyblos config validate checks that rule.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "temperature",
+              "top_p",
+              "presence_penalty",
+              "frequency_penalty",
+              "seed"
+            ]
+          }
+        },
         "price": {
           "$ref": "#/definitions/price"
         },

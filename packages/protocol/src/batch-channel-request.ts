@@ -226,6 +226,7 @@ export function batchExecutionInput(
         messages: input.messages,
         ...(input.tools ? { tools: input.tools } : {}),
         ...(input.toolChoice ? { toolChoice: input.toolChoice } : {}),
+        ...(input.options !== undefined ? { options: input.options } : {}),
         maxTokens: input.maxTokens,
         selection: quote.offer.selection,
         reasoning: quote.offer.reasoning,

@@ -7,11 +7,13 @@
 // 3. any engine or upstream failure rejects with EngineError;
 // 4. programming errors (invalid maxTokens, unsupported messages) stay plain Error.
 import { isConversation, type ChatMessage } from './chat';
-import type {
-  EngineDoneReason,
-  EngineErrorCode,
-  ReasoningLevel,
+import {
+  ENGINE_ERROR_CODES,
+  type EngineDoneReason,
+  type EngineErrorCode,
+  type ReasoningLevel,
 } from './constants';
+import type { RequestOptions } from './request-options';
 import {
   hasToolTurns,
   isToolConversation,
@@ -82,6 +84,7 @@ export type EngineInput = (
   // Offered only to an engine whose supportsTools() is true.
   tools?: readonly ToolDefinition[];
   toolChoice?: ToolChoice;
+  options?: RequestOptions;
   signal?: AbortSignal;
   onFinalMetering?: (generated: string, usage: EngineUsage) => void;
   onRunningUsage?: (usage: RunningUsage) => void;
@@ -91,6 +94,14 @@ export type EngineInput = (
   onText?: (text: string) => Promise<void>;
   onReasoning?: (text: string) => Promise<void>;
 };
+
+export const refusesOptions = (
+  { options }: Pick<EngineInput, 'options'>,
+  error: unknown,
+): boolean =>
+  options !== undefined &&
+  error instanceof EngineError &&
+  error.code === ENGINE_ERROR_CODES.REJECTED;
 
 export interface Engine {
   generate(input: EngineInput): Promise<EngineResult>;

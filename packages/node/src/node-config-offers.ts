@@ -13,10 +13,13 @@ import {
   OFFER_PRICING_KINDS,
   REASONING_LEVELS,
   type CatalogModelId,
+  type EngineKind,
   type ReasoningLevel,
+  type RequestOption,
 } from '@gyblos/protocol/constants';
 
 import {
+  ENGINE_REQUEST_OPTIONS,
   NODE_CONFIG_ISSUE_CODES,
   NODE_CONFIG_LIMITS,
   NODE_CONFIG_WARNING_CODES,
@@ -68,10 +71,19 @@ export interface NodeOffer {
   model: OfferModel;
   engine: OfferEngine;
   reasoning: ReasoningLevel[];
+  options?: RequestOption[];
   pricing: OfferPricing;
 }
 
-const OFFER_KEYS = ['model', 'custom', 'engine', 'reasoning', 'price', 'free'];
+const OFFER_KEYS = [
+  'model',
+  'custom',
+  'engine',
+  'reasoning',
+  'options',
+  'price',
+  'free',
+];
 const PRICE_KEYS = ['input_per_mtok', 'output_per_mtok', 'currency'];
 const FREE_KEYS = [
   'daily_token_cap',
@@ -181,21 +193,43 @@ function listedReasoning(
     return issues.add(NODE_CONFIG_ISSUE_CODES.WRONG_TYPE, path);
   if (!value.length)
     return issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_VALUE, path);
+  return distinct(value, Object.values(REASONING_LEVELS), path, issues);
+}
+
+function distinct<T extends string>(
+  value: readonly unknown[],
+  accepted: readonly T[],
+  path: ConfigPath,
+  issues: IssueList,
+): T[] | undefined {
   const mark = issues.mark();
-  const levels: ReasoningLevel[] = [];
-  value.forEach((item: unknown, index) => {
-    const level = oneOf(
-      item,
-      Object.values(REASONING_LEVELS),
-      [...path, index],
-      issues,
-    );
-    if (level === undefined) return;
-    if (levels.includes(level))
+  const items: T[] = [];
+  value.forEach((entry, index) => {
+    const item = oneOf(entry, accepted, [...path, index], issues);
+    if (item === undefined) return;
+    if (items.includes(item))
       issues.add(NODE_CONFIG_ISSUE_CODES.DUPLICATE_VALUE, [...path, index]);
-    else levels.push(level);
+    else items.push(item);
   });
-  return issues.cleanSince(mark) ? levels : undefined;
+  return issues.cleanSince(mark) ? items : undefined;
+}
+
+function offerOptions(
+  entry: ConfigTable,
+  kind: EngineKind | undefined,
+  path: ConfigPath,
+  issues: IssueList,
+) {
+  return optional(entry, 'options', path, (value, at) =>
+    Array.isArray(value)
+      ? distinct<RequestOption>(
+          value,
+          ENGINE_REQUEST_OPTIONS[kind ?? ENGINE_KINDS.OPENAI].accepted,
+          at,
+          issues,
+        )
+      : issues.add(NODE_CONFIG_ISSUE_CODES.WRONG_TYPE, at),
+  );
 }
 
 function decimal(value: unknown, path: ConfigPath, issues: IssueList) {
@@ -349,6 +383,9 @@ function readOffer(
         resolved.reasoning,
       )
     : listedReasoning(entry.reasoning, [...path, 'reasoning'], issues);
+  const mark = issues.mark();
+  const options = offerOptions(entry, engine?.kind, path, issues);
+  const listed = issues.cleanSince(mark);
   const pricing = offerPricing(entry, path, issues);
   unknownKeys(entry, path, OFFER_KEYS, issues);
   if (
@@ -360,8 +397,15 @@ function readOffer(
       ...path,
       'reasoning',
     ]);
-  if (!resolved || !engine || !reasoning || !pricing) return undefined;
-  return { model: resolved.model, engine, reasoning, pricing };
+  if (!resolved || !engine || !reasoning || !listed || !pricing)
+    return undefined;
+  return {
+    model: resolved.model,
+    engine,
+    reasoning,
+    ...(options ? { options } : {}),
+    pricing,
+  };
 }
 
 // Reads the offers array; a model may be offered once per node (aliases count as the same model).

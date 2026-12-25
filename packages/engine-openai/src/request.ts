@@ -3,6 +3,7 @@ import {
   type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 import type { EngineInput } from '@gyblos/protocol/engine';
+import { optionValues } from '@gyblos/protocol/request-options';
 
 import {
   OPENAI_HOST,
@@ -53,6 +54,7 @@ export const completionRequest = (
   model: settings.model,
   messages: openAiMessages(messages),
   ...openAiTools(input.tools, input.toolChoice),
+  ...optionValues(input.options),
   [isOpenAi(settings.base) ? 'max_completion_tokens' : 'max_tokens']:
     input.maxTokens,
   stream: true,

@@ -96,6 +96,7 @@ interface ExecutionTransport {
 }
 const UNBILLED: readonly string[] = [
   PAID_EXECUTION_CODES.ENGINE,
+  PAID_EXECUTION_CODES.UNSUPPORTED,
   SESSION_CODES.REQUEST_DECLINED,
 ];
 async function releaseFailed(

@@ -102,6 +102,7 @@ export async function generateInference(
     ...(options.input.toolChoice
       ? { toolChoice: options.input.toolChoice }
       : {}),
+    ...(options.input.options ? { options: options.input.options } : {}),
     signal: options.signal,
     ...(options.onFragment && { onFragment: options.onFragment }),
     ...(options.answerMs && { answerMs: options.answerMs }),

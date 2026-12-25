@@ -12,6 +12,7 @@ import { ENGINE_KINDS, OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 import type { RelayEnvironment } from '@gyblos/transport-iroh/endpoint';
 
 import {
+  ENGINE_REQUEST_OPTIONS,
   NODE_CONFIG_SOURCES,
   NODE_ERROR_CODES,
   NODE_SETTINGS,
@@ -100,6 +101,12 @@ function offerSettings(
     if (!environment.values[apiKeyEnv])
       refuse(NODE_ERROR_CODES.SELLER_OFFER_API_KEY_MISSING);
   }
+  const options =
+    offer.options ?? ENGINE_REQUEST_OPTIONS[offer.engine.kind].byDefault;
+  const served = {
+    reasoning: [...offer.reasoning],
+    ...(options.length ? { options: [...options] } : {}),
+  };
   const { pricing } = offer;
   if (pricing.kind === OFFER_PRICING_KINDS.PAID) {
     if (!environment.paidSelling)
@@ -109,7 +116,7 @@ function offerSettings(
     return {
       offer: {
         modelId: offer.model.id,
-        reasoning: [...offer.reasoning],
+        ...served,
         kind: OFFER_PRICING_KINDS.PAID,
         prices: {
           inputAtomicPerMtok: String(
@@ -126,7 +133,7 @@ function offerSettings(
   return {
     offer: {
       modelId: offer.model.id,
-      reasoning: [...offer.reasoning],
+      ...served,
       kind: OFFER_PRICING_KINDS.FREE,
       caps: {
         dailyTokenCap: pricing.dailyTokenCap,

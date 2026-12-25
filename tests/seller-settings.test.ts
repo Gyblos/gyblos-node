@@ -16,6 +16,7 @@ import {
   loadSellerSettings,
   sellerSettings,
 } from '@gyblos/node/seller-settings';
+import { REQUEST_OPTIONS } from '@gyblos/protocol/constants';
 import { assertConfiguredRelay } from '@gyblos/transport-iroh/endpoint';
 
 import {
@@ -31,15 +32,18 @@ const FREE = 'free = { daily_token_cap = 200000, per_buyer_cap = 5000 }';
 const POC_PRICE =
   'price = { input_per_mtok = "1", output_per_mtok = "2", currency = "USDC" }';
 const DEFAULT_RELAY = 'https://na1.relay.gyblos.com/';
+const OPTIONS = Object.values(REQUEST_OPTIONS);
 const PAID_LISTING = {
   modelId: 'qwen3-0.6b',
   reasoning: ['off'],
+  options: OPTIONS,
   kind: 'paid',
   prices: { inputAtomicPerMtok: '1000000', outputAtomicPerMtok: '2000000' },
 } as const;
 const FREE_LISTING = {
   modelId: 'qwen3-0.6b',
   reasoning: ['off'],
+  options: OPTIONS,
   kind: 'free',
   caps: { dailyTokenCap: 200000, perBuyerCap: 5000, maxOutputTokens: 4096 },
 } as const;
@@ -182,8 +186,9 @@ void test('with paid selling wired, recounted and declared paid offers list the 
     { UPSTREAM_API_KEY: 'synthetic' },
     { paidSelling: true },
   );
+  const { options: _ollama, ...listing } = PAID_LISTING;
   assert.deepEqual(declared.offers[0]!.offer, {
-    ...PAID_LISTING,
+    ...listing,
     modelId: 'acme/chat-small',
   });
 });

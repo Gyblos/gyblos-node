@@ -23,7 +23,7 @@ import {
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
-import { EngineError } from '@gyblos/protocol/engine';
+import { EngineError, refusesOptions } from '@gyblos/protocol/engine';
 import { wireUsage } from '@gyblos/protocol/execution-wire';
 import type { ExecutionResult } from '@gyblos/protocol/free-execution';
 import {
@@ -42,6 +42,7 @@ import { createBatchStreamOutput } from './batch-stream-output';
 import { SELLER_ENGINE_FAILURE } from './constants';
 import { boundDeclaredUsage, declaredCharge } from './declared-usage';
 import { answerMs, answerPulse, outOfTime } from './paid-answer-time';
+import { servesOptions } from './seller-offer';
 import type { LiveSellerOffer } from './seller-offer-set';
 import {
   generateUntilStopped,
@@ -70,7 +71,8 @@ export function batchLiveOffer(
     canonicalJson(live.model) !== canonicalJson(offer.model) ||
     canonicalJson(live.capabilities) !== canonicalJson(offer.capabilities) ||
     live.meter.mode !== offer.meteringMode ||
-    !live.offer.reasoning.includes(offer.reasoning)
+    !live.offer.reasoning.includes(offer.reasoning) ||
+    !servesOptions(live.offer, offer)
   )
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
   const readiness = live.readiness();
@@ -160,13 +162,17 @@ export async function generateBatch(
     if (run.generated.error instanceof BatchChannelError)
       throw run.generated.error;
     if (signal.aborted) return batchFail(PAID_EXECUTION_CODES.CANCELLED);
-    throw engineRefusal(run.generated.error);
+    throw engineRefusal(input, run.generated.error);
   }
   return { value: run.generated.value, bill: run.settlement };
 }
 
-function engineRefusal(error: unknown) {
-  const refusal = new BatchChannelError(PAID_EXECUTION_CODES.ENGINE);
+function engineRefusal(input: BatchExecutionRequest['input'], error: unknown) {
+  const refusal = new BatchChannelError(
+    refusesOptions(input, error)
+      ? PAID_EXECUTION_CODES.UNSUPPORTED
+      : PAID_EXECUTION_CODES.ENGINE,
+  );
   return error instanceof EngineError
     ? Object.defineProperty(refusal, SELLER_ENGINE_FAILURE, {
         value: error.code,
