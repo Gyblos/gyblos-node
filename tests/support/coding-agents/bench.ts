@@ -18,7 +18,7 @@ import {
   scriptedEngine,
   taskFinished,
   taskPrompt,
-  type AgentScript,
+  type AgentEngineOptions,
 } from './engine';
 import { agentGateway } from './gateway';
 import { LOOPBACK_PATH, onlyLoopback } from './loopback';
@@ -55,9 +55,9 @@ export function stepsLogged(cwd: string): string[] {
 
 export async function agentBench(
   agent: CodingAgent,
-  script: AgentScript,
-  answerMs?: number,
+  options: AgentEngineOptions & { readonly depositAtomic?: bigint },
 ) {
+  const { depositAtomic } = options;
   const host = await cliE2eHost({}, undefined, undefined, AGENT_BENCH.hostMs);
   const closing: (() => Promise<unknown>)[] = [host.close];
   const close = async () => {
@@ -71,9 +71,8 @@ export async function agentBench(
     closing.push(() => rm(folder, { recursive: true, force: true }));
     const workOf = (task: string) => join(folder, `task-${task}`);
     const engine = await scriptedEngine(
-      script,
+      options,
       (task) => stepsLogged(workOf(task)).length,
-      answerMs,
     );
     const seller = await host.seller(
       undefined,
@@ -104,12 +103,22 @@ export async function agentBench(
       host.index.baseUrl,
       host.registry.url,
     );
-    const buyer = await host.buyer([seller], undefined, {
-      usdcAtomic: AGENT_BENCH.funded,
-      answers: answers.map((answer) =>
-        answer === '64' ? String(FREE_OUTPUT_TOKENS.default) : answer,
-      ),
-    });
+    const buyer = await host.buyer(
+      [seller],
+      (config) => {
+        if (depositAtomic !== undefined)
+          config.session = {
+            ...config.session!,
+            depositAtomic: String(depositAtomic),
+          };
+      },
+      {
+        usdcAtomic: AGENT_BENCH.funded,
+        answers: answers.map((answer) =>
+          answer === '64' ? String(FREE_OUTPUT_TOKENS.default) : answer,
+        ),
+      },
+    );
     await buyer.start();
     const key = await cliE2eApiKey(buyer, AGENT_BENCH.keyLimit);
     const gateway = await agentGateway(buyer.url, join(folder, 's'));
@@ -201,7 +210,7 @@ export async function agentBench(
         (total, call) =>
           total +
           (BigInt(call.input) * price.input +
-            BigInt(call.output) * price.output +
+            BigInt(call.paidOutput) * price.output +
             MILLION -
             1n) /
             MILLION,
@@ -213,9 +222,14 @@ export async function agentBench(
         [String(charged), '0'],
         'key spend',
       );
-      assertCliE2eMoney(await cliE2eMoney(host, buyer), {
+      const seen = await cliE2eMoney(host, buyer);
+      const inOpenChannels = seen.rows
+        .filter((row) => row.heldAtomic > 0n)
+        .reduce((total, row) => total + BigInt(row.usedAtomic), 0n);
+      assertCliE2eMoney(seen, {
         funded: AGENT_BENCH.funded,
-        charged,
+        charged: seen.used,
+        settled: charged - inOpenChannels,
       });
       return charged;
     };
