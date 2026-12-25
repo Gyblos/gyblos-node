@@ -59,7 +59,8 @@ export async function answersPastTheRequestLimit(
     await cliE2eUntil(
       async () => {
         const { wallet, held } = await cliE2eMoney(host, buyer);
-        assert.equal(wallet + held + charged, funded);
+        assert.equal(held, 0n);
+        assert.equal(wallet + charged, funded);
         return true;
       },
       () => undefined,

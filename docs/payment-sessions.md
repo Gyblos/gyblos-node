@@ -323,23 +323,24 @@ pool.
   not lifetime spending: the [committed amount](#multiple-sellers) of every live
   channel across sellers plus the full deposit of the next one. A channel closed
   with its refund credited stops counting, so earlier charges never use up the
-  limit. Every replacement uses the full `deposit_usdc`; the limit must cover at
-  least one deposit. Chat and all delegated keys share the limit across
-  restarts. Continuation is automatic within that limit. When it happens, the
-  turn result carries non-blocking continuation metadata with the replacement
-  deposit and seller; the terminal chat prints it after the answer. If the
-  request that renewed the channel gets no answer, for example because its quote
-  expired while the replacement opened, the next paid answer on that channel
-  carries the metadata instead, even if another client that shares the channel
-  asked for it. Restarting the buyer drops it. A replacement that doesn't fit is
-  refused with `PAYMENT_SESSION_LIMIT` before any close, deposit or journal
-  change; the deposit is never reduced to fit. A channel that already ended,
-  because it expired or reached its number of requests, is closed first in any
-  case; the limit is checked after that, and the new channel can open with what
-  the wallet has, like a first one. With `automatic = false`, a continuation
-  needs the same explicit authorization as `"ask"`. Before it replaces a channel
-  that is still open, the buyer [recharges it](#recharging-an-open-channel) when
-  it can. An owner-approved switch to another seller is not a continuation: it
+  limit. Every replacement of a channel that has not ended uses the full
+  `deposit_usdc`; the limit must cover at least one deposit. Chat and all
+  delegated keys share the limit across restarts. Continuation is automatic
+  within that limit. When it happens, the turn result carries non-blocking
+  continuation metadata with the replacement deposit and seller; the terminal
+  chat prints it after the answer. If the request that renewed the channel gets
+  no answer, for example because its quote expired while the replacement opened,
+  the next paid answer on that channel carries the metadata instead, even if
+  another client that shares the channel asked for it. Restarting the buyer
+  drops it. A replacement that doesn't fit is refused with
+  `PAYMENT_SESSION_LIMIT` before any close, deposit or journal change; the
+  deposit is never reduced to fit. A channel that already ended, because it
+  expired or reached its number of requests, is closed first even when the limit
+  does not allow another deposit, and the new channel can open with what the
+  wallet has, like a first one. With `automatic = false`, a continuation needs
+  the same explicit authorization as `"ask"`. Before it replaces a channel that
+  is still open, the buyer [recharges it](#recharging-an-open-channel) when it
+  can. An owner-approved switch to another seller is not a continuation: it
   skips the same-seller checks and needs no replacement confirmation, but its
   deposit counts against this limit.
 - `"ask"` stores no budget or channel identifier. A replacement stops before a
