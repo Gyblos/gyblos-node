@@ -26,8 +26,11 @@ export interface AgentScenario extends AgentEngineOptions {
 export const skipped = (agent: CodingAgent) =>
   agentMissing(agent) || loopbackMissing() || NATIVE_CAPABILITY.transportSkip;
 
-export function codingAgentScenario(scenario: AgentScenario) {
-  for (const agent of Object.values(CODING_AGENTS))
+export function codingAgentScenario(
+  scenario: AgentScenario,
+  agents: readonly CodingAgent[] = Object.values(CODING_AGENTS),
+) {
+  for (const agent of agents)
     void test(
       `${agent.tool}: ${scenario.name}`,
       { skip: skipped(agent), timeout: AGENT_BENCH.caseMs },
