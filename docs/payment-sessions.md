@@ -1235,9 +1235,8 @@ Selection errors:
   and that lasts longer than the stop, no payment with it is in doubt, and it
   did not fail to deliver a paid answer. Before it says so, the buyer asks once
   more for a seller, and waits up to 10 seconds for one whose last connection is
-  still closing. When a seller that is cooling down
-  comes back sooner, its own `Retry-After` stays. In any other case the earlier
-  error stays.
+  still closing. When a seller that is cooling down comes back sooner, its own
+  `Retry-After` stays. In any other case the earlier error stays.
 
 An automatic (unpinned) selection can also end as `PAYMENT_SESSION_CLOSED`: a
 configured seller's previous channel advanced, its replacement has not settled a
