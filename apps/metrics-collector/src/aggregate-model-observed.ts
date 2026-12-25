@@ -11,7 +11,7 @@ import {
   receiptOfObservation,
   versionFields,
 } from './aggregate-sql';
-import { AGGREGATES } from './constants';
+import { AGGREGATES, COLLECTOR_RECEIPTS_BY_RECEIVED_INDEX } from './constants';
 import type { CollectorDatabase } from './d1-client';
 import type { DayBounds } from './days';
 import {
@@ -29,25 +29,34 @@ export function modelObservedRollup(
   bounds: DayBounds,
   now: number,
 ) {
+  const receiptsByReceived = sql`${receipts} indexed by ${sql.identifier(
+    COLLECTOR_RECEIPTS_BY_RECEIVED_INDEX,
+  )}`;
   const sample = database
     .select({
-      modelId: receipts.modelId,
+      modelId: sql<string>`${receipts.modelId}`.as('model_id'),
       variant: blank(receipts.variant).as('variant'),
       quantization: blank(receipts.quantization).as('quantization'),
-      paid: receipts.paid,
+      paid: sql<number>`${receipts.paid}`.as('paid'),
       ...perReceiptObserved(),
     })
-    .from(receipts)
-    .innerJoin(observations, receiptOfObservation)
+    .from(receiptsByReceived)
+    .crossJoin(observations)
     .innerJoin(envelopes, observationJoin)
-    .where(and(inRange(receipts.sellerReceivedAt, bounds), modelObservedEvents))
+    .where(
+      and(
+        inRange(receipts.sellerReceivedAt, bounds),
+        modelObservedEvents,
+        receiptOfObservation,
+      ),
+    )
     .groupBy(receipts.receiptKey)
     .as('sample');
   const model = [
-    sample.modelId,
+    sql`${sample.modelId}`,
     sql`${sample.variant}`,
     sql`${sample.quantization}`,
-    sample.paid,
+    sql`${sample.paid}`,
   ];
   return [
     database

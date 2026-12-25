@@ -76,6 +76,8 @@ export const ENVELOPE_KINDS = {
   OBSERVATIONS: 'observations',
 } as const;
 export type EnvelopeKind = (typeof ENVELOPE_KINDS)[keyof typeof ENVELOPE_KINDS];
+export const COLLECTOR_RECEIPTS_BY_RECEIVED_INDEX =
+  'collector_receipts_by_received';
 // Static code for unexpected failures; nothing else is reported.
 export const COLLECTOR_INTERNAL_ERROR = 'COLLECTOR_INTERNAL_ERROR';
 export const COLLECTOR_AGGREGATION_FAILED = 'COLLECTOR_AGGREGATION_FAILED';
