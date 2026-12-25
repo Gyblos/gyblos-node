@@ -84,7 +84,9 @@ correctly.
 - While a sent recharge can still land, the seller refuses a different one. Two
   recharges for the same total would leave a deposit that it cannot record. A
   seller whose RPC wrongly reports the first as expired can still accept both;
-  the excess then returns with the close.
+  the excess then returns with the close. A recharge already recorded in the
+  deposit never holds back the next one, also when the seller stopped before it
+  cleaned its journal.
 - A seller journal that recorded a recharge, also a failed one, is refused by
   releases that do not know the field, so a seller must not go back to one of
   them.
