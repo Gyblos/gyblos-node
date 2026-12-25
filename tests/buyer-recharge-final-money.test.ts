@@ -67,16 +67,73 @@ void test('a recharge seen final counts as deposit and as money that returns alt
   await check();
 });
 
-void test('a recharge that is not final yet does not count as deposit', async (t) => {
+async function onItsWay(t: TestContext) {
   const f = await rechargingPool(t, { topUp: () => new Promise(() => {}) });
   await f.ask(1798, BIG);
   await f.until(() => f.sent.length === 1);
-  const [row] = buyerChannelRows(await inspectBatchPool(f.paths), f.clock.now);
-  assert.equal(row?.depositAtomic, DEPOSIT);
-  assert.equal(row?.state, BUYER_CHANNEL_STATES.RECHARGING);
-  f.clock.now += BATCH_SESSION_DEFAULTS.topUpExpiryMs;
-  const [late] = buyerChannelRows(await inspectBatchPool(f.paths), f.clock.now);
-  assert.equal(late?.state, BUYER_CHANNEL_STATES.OPEN);
+  const shown = async () => {
+    const [row] = buyerChannelRows(
+      await inspectBatchPool(f.paths),
+      f.clock.now,
+    );
+    assert.ok(row);
+    return { state: row.state, depositAtomic: row.depositAtomic };
+  };
+  const check = () => f.host().returnExpired(AbortSignal.timeout(20_000));
+  return { ...f, shown, check };
+}
+const { OPEN, RECHARGING } = BUYER_CHANNEL_STATES;
+
+void test('a recharge on its way is shown until its result is known, also after a restart', async (t) => {
+  const f = await onItsWay(t);
+  const waiting = { state: RECHARGING, depositAtomic: DEPOSIT };
+  assert.deepEqual(await f.shown(), waiting);
+  f.clock.now += 2 * BATCH_SESSION_DEFAULTS.topUpExpiryMs;
+  assert.deepEqual(await f.shown(), waiting);
+  await f.restart();
+  await f.check();
+  assert.deepEqual(await f.shown(), waiting);
+});
+
+void test('a buyer that starts again sees that the recharge it left on its way is final', async (t) => {
+  const f = await onItsWay(t);
+  await f.restart();
+  await submitTopUp(f.rig, f.sent[0]!.transaction);
+  await f.check();
+  assert.deepEqual(await f.shown(), { state: OPEN, depositAtomic: HELD });
+});
+
+void test('a buyer that starts again sees that the recharge it left on its way was lost', async (t) => {
+  const f = await onItsWay(t);
+  await f.restart();
+  f.rig.vm.expire();
+  await f.check();
+  assert.deepEqual(await f.shown(), { state: OPEN, depositAtomic: DEPOSIT });
+});
+
+void test('a recharge is seen final although the check of its channel fails', async (t) => {
+  const f = await onItsWay(t);
+  f.rig.observe = async () => {
+    throw new Error('synthetic RPC failure');
+  };
+  await f.restart();
+  await submitTopUp(f.rig, f.sent[0]!.transaction);
+  await f.check();
+  assert.deepEqual(await f.shown(), { state: OPEN, depositAtomic: HELD });
+});
+
+void test('a chain that cannot be read leaves the recharge on its way', async (t) => {
+  const f = await onItsWay(t);
+  await f.restart();
+  f.rig.vm.expire();
+  f.rig.buyerOptions.chainDeposit = async () => {
+    throw new Error('synthetic RPC failure');
+  };
+  await f.check();
+  assert.deepEqual(await f.shown(), {
+    state: RECHARGING,
+    depositAtomic: DEPOSIT,
+  });
 });
 
 void test('the money of a recharge seen final pays for the channel that replaces it', async (t) => {

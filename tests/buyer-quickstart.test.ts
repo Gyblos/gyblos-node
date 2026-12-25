@@ -72,10 +72,15 @@ void test('channelMoney counts what channels hold on chain and names what is mov
       held(states.UNCERTAIN, null),
       held(states.OPEN, '500000'),
       held(states.OPENING, '1000000'),
+      held(states.RECHARGING, '300000'),
     ]),
     {
       totalAtomic: 500000n,
-      notes: [CHANNEL_NOTES.OPENING, CHANNEL_NOTES.CONFIRMING],
+      notes: [
+        CHANNEL_NOTES.OPENING,
+        CHANNEL_NOTES.RECHARGING,
+        CHANNEL_NOTES.CONFIRMING,
+      ],
       holdsMoney: true,
     },
   );

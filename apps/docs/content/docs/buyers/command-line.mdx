@@ -56,7 +56,7 @@ gyblos buyer quickstart
 
 Shows your wallet address, its Solana network, your wallet's USDC balance and the USDC still held in your
 payment channels. When that amount is still moving, it says what is happening instead of a number: `opening`,
-`confirming a payment` or `closing, the rest returns to your wallet`; `--json` gives `null`. When no USDC is available anywhere, it says so, prints the address to fund and names any setup still
+`recharging`, `confirming a payment` or `closing, the rest returns to your wallet`; `--json` gives `null`. When no USDC is available anywhere, it says so, prints the address to fund and names any setup still
 missing, such as `gyblos buyer max` and `gyblos buyer auto`. It always prints the steps that connect a tool —
 sign in, start the buyer, create an API key, save the key and connect your tool — and exits 0, since free
 answers need no money. In `--json`, a channel amount that is not known is `null`, not `"0"`.

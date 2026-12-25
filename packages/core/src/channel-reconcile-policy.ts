@@ -28,8 +28,13 @@ interface ChannelRow {
     released?: boolean;
     empty?: boolean;
     lastActivity: number;
+    recharged?: { pendingAtomic?: string; landedAtomic?: string };
   };
 }
+
+export const rechargeOnItsWay = (stored: ChannelRow['stored']) =>
+  stored?.recharged?.pendingAtomic !== undefined &&
+  stored.recharged.landedAtomic === undefined;
 
 function eligibleChannel(row: ChannelRow) {
   const { stored } = row;
@@ -188,7 +193,11 @@ export function channelAction(
   if (review) return CHANNEL_ACTIONS.OBSERVE;
   if (now >= terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs)
     return CHANNEL_ACTIONS.RECOVER;
-  if (now >= terms.expiresAt || now - stored.lastActivity >= idleMs)
+  if (
+    rechargeOnItsWay(stored) ||
+    now >= terms.expiresAt ||
+    now - stored.lastActivity >= idleMs
+  )
     return CHANNEL_ACTIONS.OBSERVE;
   return CHANNEL_ACTIONS.HOLD;
 }

@@ -57,7 +57,6 @@ export interface BatchStoredSession {
     committedAtomic: string;
     pendingAtomic?: string;
     landedAtomic?: string;
-    sendingSince?: number;
   };
 }
 export function projectRecord(raw: unknown): BatchRecord {
