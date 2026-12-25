@@ -1,3 +1,4 @@
+import type { BuyerQuoteWinner } from '@gyblos/node/buyer-quote-execution';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -14,32 +15,48 @@ export class StoppedSellerError extends UnsentSellerChoiceError {
   }
 }
 
+export interface OpenChannel {
+  nodeId: string;
+  leftAtomic: bigint;
+  expiresAt: number;
+}
+export type UsableSellers = (
+  covers?: (channel: OpenChannel) => boolean,
+) => Promise<string[]>;
+
 type Outcome = (error: unknown) => unknown;
 
 const refusedSeller = (error: unknown) =>
   error instanceof UnsentSellerChoiceError &&
-  error.code === SESSION_CODES.UNAVAILABLE
-    ? error.nodeId
-    : undefined;
+  error.code === SESSION_CODES.UNAVAILABLE;
 
 export function stoppedSellerNotice(
   state: StopSets,
-  usable: () => Promise<string[]>,
+  usable: UsableSellers,
   doubtful: () => Promise<string[]> = async () => [],
 ) {
-  const passed = new Set<string>();
+  const passed = new Map<string, bigint>();
   const stops = () =>
-    [...passed].flatMap((nodeId) => {
+    [...passed].flatMap(([nodeId, maxAtomic]) => {
       const until = overbilledUntil(state.overbilled, nodeId);
       return until === undefined || state.undelivered?.has(nodeId)
         ? []
-        : [{ nodeId, until }];
+        : [{ nodeId, maxAtomic, until }];
     });
   const explain = async (told: unknown): Promise<never> => {
-    const [open, doubts] = await Promise.all([usable(), doubtful()]).catch(
-      (): string[][] => [],
-    );
-    const [first] = stops()
+    const stopped = stops();
+    const covers = ({ nodeId, leftAtomic, expiresAt }: OpenChannel) =>
+      stopped.some(
+        (stop) =>
+          stop.nodeId === nodeId &&
+          leftAtomic >= stop.maxAtomic &&
+          expiresAt > stop.until,
+      );
+    const [open, doubts] = await Promise.all([
+      usable(covers),
+      doubtful(),
+    ]).catch((): string[][] => []);
+    const [first] = stopped
       .filter(
         ({ nodeId }) => open?.includes(nodeId) && !doubts?.includes(nodeId),
       )
@@ -50,7 +67,8 @@ export function stoppedSellerNotice(
     throw new StoppedSellerError(first.nodeId, first.until);
   };
   return {
-    passedOver: (nodeId: string) => void passed.add(nodeId),
+    passedOver: ({ nodeId, quote }: BuyerQuoteWinner) =>
+      void passed.set(nodeId, BigInt(quote.offer.maxAtomic)),
     telling<Long extends { fail(map: Outcome): (error: unknown) => never }>(
       long: Long,
     ) {
@@ -62,10 +80,8 @@ export function stoppedSellerNotice(
             try {
               return rest(error);
             } catch (told) {
-              const refused = refusedSeller(told);
-              if (refused !== undefined) passed.add(refused);
               const ended =
-                refused !== undefined ||
+                refusedSeller(told) ||
                 told instanceof FreeSelectionFailure ||
                 selectionExhausted(told);
               if (!ended || stops().length === 0) throw told;

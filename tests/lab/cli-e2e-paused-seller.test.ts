@@ -27,12 +27,13 @@ import {
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const MAX_TOKENS = 4096;
+const FITTING = 1100;
 const TO_STOP = 3;
 const OVERCOUNT = 3;
 const FUNDED = 50_000_000n;
 const PAUSED = /Seller paused for (\d+) min: its bills looked too high\./u;
 
-async function overbilledBuyer() {
+async function overbilledBuyer(price = CLI_E2E_PRICES.LOW, funded = FUNDED) {
   const host = await cliE2eHost({ CLI_E2E_INFLATED_BILL: '1' });
   const prose = answers.find(({ kind }) => kind === 'prose en');
   assert.ok(prose);
@@ -48,10 +49,9 @@ async function overbilledBuyer() {
         DONE,
     );
   };
-  const { LOW } = CLI_E2E_PRICES;
   const seller = await host.seller(
     CLI_E2E_OFFERS.PAID,
-    LOW,
+    price,
     undefined,
     written,
   );
@@ -62,9 +62,25 @@ async function overbilledBuyer() {
         priceCeilings: CHAT_ROOMY_CEILINGS,
         maxTokens: MAX_TOKENS,
       }),
-    { usdcAtomic: FUNDED },
+    { usdcAtomic: funded },
   );
   return { host, seller, buyer };
+}
+
+type Buyer = Awaited<ReturnType<typeof overbilledBuyer>>['buyer'];
+async function asker(buyer: Buyer) {
+  const authorization = `${PAID_BUYER.authScheme} ${await buyer.token()}`;
+  return (maxTokens = MAX_TOKENS) =>
+    fetch(buyer.url + ROUTES.inference, {
+      method: 'POST',
+      signal: AbortSignal.timeout(CLI_E2E.caseMs),
+      headers: { authorization, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: CLI_E2E_MODEL,
+        messages: [{ role: 'user', content: 'synthetic question' }],
+        max_tokens: maxTokens,
+      }),
+    });
 }
 
 const options = {
@@ -79,18 +95,7 @@ void test(
     const { host, seller, buyer } = await overbilledBuyer();
     try {
       await buyer.start();
-      const authorization = `${PAID_BUYER.authScheme} ${await buyer.token()}`;
-      const ask = () =>
-        fetch(buyer.url + ROUTES.inference, {
-          method: 'POST',
-          signal: AbortSignal.timeout(CLI_E2E.caseMs),
-          headers: { authorization, 'content-type': 'application/json' },
-          body: JSON.stringify({
-            model: CLI_E2E_MODEL,
-            messages: [{ role: 'user', content: 'synthetic question' }],
-            max_tokens: MAX_TOKENS,
-          }),
-        });
+      const ask = await asker(buyer);
       for (let count = 0; count < TO_STOP; count++) {
         const answered = await ask();
         assert.equal(answered.status, 200);
@@ -136,6 +141,35 @@ void test(
       );
       const said = `${chat.stdout}\n${chat.stderr}`;
       assert.match(said, PAUSED);
+      assert.equal(seller.generations(), TO_STOP);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'gyblos buyer: a paused seller whose open channel cannot pay for the question is not said to be back in an hour',
+  options,
+  async () => {
+    const deposit = 1_000_000n;
+    const { host, seller, buyer } = await overbilledBuyer(
+      { input: '1', output: '290' },
+      deposit,
+    );
+    try {
+      await buyer.start();
+      const ask = await asker(buyer);
+      for (let count = 0; count < TO_STOP; count++) {
+        const answered = await ask(FITTING);
+        assert.equal(answered.status, 200);
+        await answered.json();
+      }
+      const refused = await ask();
+      const said = await refused.text();
+      assert.notEqual(refused.status, 200);
+      assert.doesNotMatch(said, /paused/u);
+      assert.equal(refused.headers.get('retry-after'), null);
       assert.equal(seller.generations(), TO_STOP);
     } finally {
       await host.close();

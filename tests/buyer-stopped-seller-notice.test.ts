@@ -50,6 +50,8 @@ async function ask(
     ceiling = '1000000',
     retryAt,
     short,
+    left,
+    expiresAt = Number.MAX_SAFE_INTEGER,
   }: {
     listed?: Seller[];
     open?: Seller[];
@@ -58,6 +60,8 @@ async function ask(
     ceiling?: string;
     retryAt?: number;
     short?: Seller;
+    left?: bigint;
+    expiresAt?: number;
   } = {},
 ) {
   const { quote } = await batchQuote();
@@ -73,7 +77,15 @@ async function ask(
       pinnedNodeId,
       doubtful: async () => doubtful,
     },
-    async () => open,
+    async (covers) =>
+      open.filter(
+        (nodeId) =>
+          covers?.({
+            nodeId,
+            expiresAt,
+            leftAtomic: left ?? BigInt(quote.offer.maxAtomic),
+          }) ?? true,
+      ),
     none,
   );
   const ports: BuyerRoutePorts<string> = {
@@ -202,6 +214,16 @@ void test('the pause is not blamed when something else also keeps that seller aw
     ['it is not listed', marked(['A']), { listed: [] }],
     ['it is above the price limit', marked(['C']), { listed: ['C'] }],
     ['it has no open channel', marked(['A']), { open: [] }],
+    [
+      'its open channel cannot pay for this question',
+      marked(['A']),
+      { left: 1n },
+    ],
+    [
+      'its open channel ends with the pause',
+      marked(['A']),
+      { expiresAt: START + HOUR },
+    ],
     ['its last payment is in doubt', marked(['A']), { doubtful: ['A'] }],
     ['it did not deliver a paid answer', undelivered, {}],
   ] as const) {

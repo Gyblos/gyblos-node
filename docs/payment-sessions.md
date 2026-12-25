@@ -1112,10 +1112,11 @@ Selection errors:
   `Seller paused for 47 min: its bills looked too high.` with the minutes left,
   rounded up, of the stopped seller that comes back first. It appears only when
   the stop is the one thing that keeps that seller away: it quoted the request
-  within the price limits, it has a usable open channel, no payment with it is
-  in doubt, and it did not fail to deliver a paid answer. When a seller that is
-  cooling down comes back sooner, its own `Retry-After` stays. In any other case
-  the earlier error stays.
+  within the price limits, it has an open channel that can pay for this request
+  and that lasts longer than the stop, no payment with it is in doubt, and it
+  did not fail to deliver a paid answer. When a seller that is cooling down
+  comes back sooner, its own `Retry-After` stays. In any other case the earlier
+  error stays.
 
 An automatic (unpinned) selection can also end as `PAYMENT_SESSION_CLOSED`: a
 configured seller's previous channel advanced, its replacement has not settled a
