@@ -1397,8 +1397,8 @@ Rerouting rules:
   busy one.
 - Every alternative passes fresh identity, replay, model, reasoning, network,
   asset and quote checks.
-- A possible paid dispatch ends rerouting; a question cut and proven at zero is
-  asked again to the same seller
+- A possible paid dispatch that is not proven at zero ends rerouting. A question
+  cut and proven at zero is asked again to the same seller
   ([ADR 0070](adr/0070-ask-again-when-a-question-is-cut-unread.md)), and one
   refused for an option, also proven at zero, can be asked again without it or
   go to another seller ([ADR 0068](adr/0068-signed-request-options.md)). A
@@ -1474,11 +1474,10 @@ busy:
   prices still bound it unless higher prices are allowed. No deposit or request
   authorization starts while the request is queued.
 - If the seller stays busy, control-only polls share the original wait deadline.
-  A possible paid send ends the call, except for a question proven at zero after
-  a cut or a refused option. For a delegated request sent to a verified free
-  offer, safe failover can retry a lost connection or a local read timeout
-  before any visible output. A seller explicitly pinned by the operator remains
-  pinned.
+  A possible paid send ends the call, except for a question proven at zero. For
+  a delegated request sent to a verified free offer, safe failover can retry a
+  lost connection or a local read timeout before any visible output. A seller
+  explicitly pinned by the operator remains pinned.
 
 ## Lifecycle
 
