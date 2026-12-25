@@ -64,7 +64,9 @@ The founder approved the design for 0.1.0-beta.20.
   case measured, a short text in Burmese, cost between five and six times its
   real count. A free answer cut by length returns nothing to the daily limits,
   and welcome credit pays the same share as a paid answer, and nothing when no
-  text arrived.
+  text arrived. If the connection drops while the last fragment is sent and the
+  final count came with it, the credit pays that count within the limits of a
+  declared bill.
 - **Time.** An engine that gives no first sign keeps the limit of 170 seconds.
   Once it has begun, a paid request with tools allows a silence of 25 ms per
   requested token, and the seller keeps sending the progress frame that earlier

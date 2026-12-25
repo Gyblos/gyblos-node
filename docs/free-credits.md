@@ -78,7 +78,8 @@ count received with the last fragment survives a failed write. The declared
 meter checks visible text, reasoning and tool output, including incomplete
 arguments. A truncated tool call never executes: the answer ends as cut by
 length, and the report uses the share of the output that is text, as a paid
-answer does ([ADR 0057](adr/0057-long-paid-answers.md)). A declared count is
+answer does ([ADR 0057](adr/0057-long-paid-answers.md)). If the connection drops
+during that last fragment, the report uses the final count. A declared count is
 then held as in a paid bill: the reasoning tokens the provider reports but the
 seller did not deliver come off, and the rest is at most what the buyer believes
 the delivered text and tool calls hold. The input is at most what the buyer
