@@ -129,12 +129,13 @@ applies only to eligibility reads.
 
 Absence follows the [opening recovery rules](recovery.md). For a returned
 opening the journal must contain no requests, the charge must be zero and the
-refund must equal the entire deposit. If the journal recorded the return before
-release failed, a seller check can finish that release after restart. It matches
-the stored channel and request without another RPC read or a second credit.
-Otherwise the adapter checks the original opening and distribution against
-finalized history, including the fee split. A later increase in escrow or an
-unreadable later receipt prevents acceptance.
+refund must cover the whole initial deposit
+([ADR 0065](adr/0065-recharge-an-open-channel.md)). If the journal recorded the
+return before release failed, a seller check can finish that release after
+restart. It matches the stored channel and request without another RPC read or a
+second credit. Otherwise the adapter checks the original opening and
+distribution against finalized history, including the fee split. A later
+increase in escrow or an unreadable later receipt prevents acceptance.
 
 The seller close, buyer reconciliation and recovery writers share
 `acceptClosedSettlement`. It verifies the channel, transaction, amount and
