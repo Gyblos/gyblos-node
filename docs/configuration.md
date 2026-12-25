@@ -296,10 +296,12 @@ sends the value to the engine.
 - The native Ollama engine does not serve every JSON schema. It refuses one with
   a `pattern` (also inside a default or example value), with a `$ref` that leads
   back to itself or out of the schema, with more than 1,000 values once its
-  references are followed, or with more than 50 choices open at once (the
-  entries of `anyOf` and `oneOf` add up, and five `enum` values count as one).
-  The buyer is not charged and asks another seller. The other engines receive
-  the schema unchanged.
+  references are followed, with more than 50 choices open at once (the entries
+  of `anyOf` and `oneOf` add up, and five `enum` values count as one), or with
+  `minLength`, `maxLength`, `minItems` and `maxItems` that add up to more than
+  100,000. When Ollama answers 500 to a request with a schema, that is a refusal
+  too. The buyer is not charged and asks another seller. The other engines
+  receive the schema unchanged.
 - Releases up to 0.1.0-beta.19 refuse a file with `options`
   (`UNKNOWN_KEY offers[0].options`). Remove the key before you go back to one.
 

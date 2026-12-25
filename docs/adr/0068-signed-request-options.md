@@ -72,9 +72,11 @@ cannot see which happened.
   provider count. When the provider counts as it writes, a declared bill uses
   its count at the end of the first call. Otherwise it is the stopped-answer
   estimate, within the declared bounds. The seller never learns from either. A
-  live count may already include text or a call that was not delivered, so a
-  count above what the delivered part can hold gives way to a measure of that
-  part. The same rule bills an answer that the buyer stops.
+  live count may already include text or a call that was not delivered. So when
+  the count grows more than the last piece can hold, a measure of that piece
+  takes its place, and the total is never more than the delivered part can hold.
+  Reasoning that the provider declares but does not send is taken out. The same
+  rule bills an answer that the buyer stops.
 - **Two kinds of option in one request.** When an engine refuses a request that
   carries preferred and required options, the buyer drops the preferred ones for
   that question, and asks that seller last for the required ones. A paid
@@ -96,10 +98,12 @@ cannot see which happened.
   two; an Anthropic engine has no `json_object`.
 - **The Ollama engine serves some schemas only.** It refuses a schema with a
   `pattern`, with a reference that leads back to itself or out of the schema,
-  with more than 1,000 values once its references are followed, or with more
-  than 50 choices open at once. The question then goes to another seller,
-  without charge. The other engines receive every schema unchanged, because
-  programs written for the OpenAI API use these.
+  with more than 1,000 values once its references are followed, with more than
+  50 choices open at once, or with text and list limits that add up to more than
+  100,000. Ollama can also answer 500 to a schema it does not understand, so a
+  500 to a request with a schema counts as a refusal. The question then goes to
+  another seller, without charge. The other engines receive every schema
+  unchanged, because programs written for the OpenAI API use these.
 - **Same rules without money.** Free offers and signup credit follow them too.
   Signup credit comes back in full. A free offer keeps counting the refused
   request against its daily limits, as after any engine failure: that is what
