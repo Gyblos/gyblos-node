@@ -59,7 +59,7 @@ export async function localFundingRole(
     ? role
     : null;
 }
-export interface BuyerPoolLimit {
+interface BuyerPoolLimit {
   poolLimited: true;
   poolRefusal?: BuyerPoolRefusal;
   poolCommittedAtomic?: string;

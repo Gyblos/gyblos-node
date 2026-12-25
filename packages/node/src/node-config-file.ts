@@ -31,7 +31,7 @@ export function nodeConfigPath(environment: HomeEnvironment, cwd: string) {
   };
 }
 
-export type StartupConfigResult =
+type StartupConfigResult =
   | { ok: true; config: NodeConfig | undefined }
   | { ok: false; issues: NodeConfigIssue[] };
 

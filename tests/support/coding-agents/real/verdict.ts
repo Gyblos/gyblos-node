@@ -38,7 +38,7 @@ export function realBlocking({
             call.startedAt <= (request.endedAt ?? Infinity),
         )),
   );
-  const { addedPerStepMs, unansweredMs, firstAnswerMs } = measured;
+  const { addedPerStepMs, heldMs, firstAnswerMs } = measured;
   return [
     ...(calls.length ? [] : ['No question reached the model']),
     ...(own.length && stopped === null
@@ -50,8 +50,8 @@ export function realBlocking({
     ...(addedPerStepMs.max >= REAL_RUN.pauseMs
       ? [`Gyblos added ${addedPerStepMs.max} ms to one step`]
       : []),
-    ...(unansweredMs >= REAL_RUN.pauseMs
-      ? [`Gyblos held a question ${unansweredMs} ms without asking the model`]
+    ...(heldMs >= REAL_RUN.pauseMs
+      ? [`Gyblos held a question ${heldMs} ms without asking the model`]
       : []),
     ...(firstAnswerMs >= AGENT_BENCH.firstAnswerMs
       ? [`Gyblos added ${firstAnswerMs} ms to the first answer`]

@@ -32,11 +32,16 @@ export const refusedQuestions = (gateway: Seen) =>
   questions(gateway).filter(
     (request) => request.status !== 200 && !request.closedByTool,
   );
-const during = (request: GatewayRequest, call: EngineCall) =>
+export type TimedCall = Pick<
+  EngineCall,
+  'task' | 'compaction' | 'startedAt' | 'endedAt'
+>;
+
+const during = (request: GatewayRequest, call: TimedCall) =>
   call.startedAt >= request.startedAt &&
   call.startedAt <= (request.endedAt ?? Infinity);
 
-export function callOfEach<Call extends EngineCall>(
+export function callOfEach<Call extends TimedCall>(
   requests: readonly GatewayRequest[],
   calls: readonly Call[],
 ) {
@@ -54,7 +59,7 @@ export function callOfEach<Call extends EngineCall>(
 }
 
 export function blamelessQuestions<
-  Call extends EngineCall & { readonly failed?: true },
+  Call extends TimedCall & { readonly failed?: true },
 >(gateway: Seen, calls: readonly Call[]) {
   const requests = questions(gateway);
   const own = callOfEach(requests, calls);
@@ -67,7 +72,7 @@ export function blamelessQuestions<
   );
 }
 
-export function measureRun(gateway: Seen, engineCalls: readonly EngineCall[]) {
+export function measureRun(gateway: Seen, engineCalls: readonly TimedCall[]) {
   const generated = questions(gateway);
   const refused = refusedQuestions(gateway);
   const tasks = new Map<string, GatewayRequest[]>();
@@ -79,7 +84,8 @@ export function measureRun(gateway: Seen, engineCalls: readonly EngineCall[]) {
   const opening: number[] = [];
   const waits: number[] = [];
   const pauses: number[] = [];
-  const unanswered: number[] = [];
+  const held: number[] = [];
+  const afterRefusal: number[] = [];
   let retries = 0;
   for (const [task, requests] of tasks) {
     const calls = engineCalls.filter((call) => call.task === task);
@@ -90,9 +96,15 @@ export function measureRun(gateway: Seen, engineCalls: readonly EngineCall[]) {
       if (next && refused.includes(request)) retries++;
       if (next && request.endedAt !== undefined)
         waits.push(next.startedAt - request.endedAt);
+      if (
+        next &&
+        request.endedAt !== undefined &&
+        (refused.includes(request) || request.closedByTool)
+      )
+        afterRefusal.push(next.startedAt - request.endedAt);
       const call = callOf.get(request);
       const endedAt = request.endedAt ?? performance.now();
-      if (!call && answered) unanswered.push(endedAt - request.startedAt);
+      if (!call && answered) held.push(endedAt - request.startedAt);
       if (!call) continue;
       const asked = answered ? request : requests[0]!;
       const own =
@@ -123,10 +135,35 @@ export function measureRun(gateway: Seen, engineCalls: readonly EngineCall[]) {
     closedByTool: generated.filter((request) => request.closedByTool).length,
     refused: counted(refused.map(refusal)),
     firstAnswerMs: spread(opening).max,
-    unansweredMs: spread(unanswered).max,
     addedPerStepMs: spread(added),
     toolBetweenStepsMs: spread(waits),
     pauseMs: spread(pauses),
+    heldMs: spread(held).max,
+    afterRefusalMs: spread(afterRefusal).max,
     outside: gateway.outside,
   };
+}
+
+export function waitsOfGyblos(
+  {
+    addedPerStepMs,
+    heldMs,
+    afterRefusalMs,
+  }: Pick<
+    ReturnType<typeof measureRun>,
+    'addedPerStepMs' | 'heldMs' | 'afterRefusalMs'
+  >,
+  limitMs: number,
+): string[] {
+  return [
+    ...(addedPerStepMs.max < limitMs
+      ? []
+      : [`Gyblos added ${addedPerStepMs.max} ms to a step`]),
+    ...(heldMs < limitMs
+      ? []
+      : [`Gyblos held a question ${heldMs} ms and never asked the engine`]),
+    ...(afterRefusalMs < limitMs
+      ? []
+      : [`The tool waited ${afterRefusalMs} ms after a refusal`]),
+  ];
 }

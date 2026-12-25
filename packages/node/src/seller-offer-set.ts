@@ -10,7 +10,7 @@ import type { DeclaredEstimate } from './declared-estimate';
 import type { FreeMeter } from './free-meter';
 import type { SellerCatalogOffer } from './seller-offer';
 
-export interface SellerOfferObservation {
+interface SellerOfferObservation {
   start(onAvailable?: () => Promise<unknown>): void;
   stop(): Promise<void>;
 }

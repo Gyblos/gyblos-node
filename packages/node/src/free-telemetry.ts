@@ -31,7 +31,7 @@ function refusal(code: FreeExecutionResponse['error']): TelemetryRefusal {
   }
 }
 // The identifiers a seller observation needs; free and paid requests both carry them.
-export interface ObservedRequest {
+interface ObservedRequest {
   requestId: string;
   quote: { offer: { buyerNodeId: string } };
   input: { selection: FreeExecutionRequest['input']['selection'] };
