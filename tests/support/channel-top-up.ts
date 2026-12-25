@@ -32,7 +32,7 @@ export async function topUpChannel(rig: Rig, amount: string) {
   });
   assert.equal(payload.type, 'deposit');
   assert.ok('deposit' in payload);
-  await vm.signer.sendTransaction(
+  const sent = await vm.signer.sendTransaction(
     await vm.signer.signTransaction(
       payload.deposit.transaction,
       vm.feePayer.address,
@@ -40,6 +40,7 @@ export async function topUpChannel(rig: Rig, amount: string) {
     ),
     vm.network,
   );
+  assert.ok(vm.signatureSucceeded(sent), 'the top-up failed');
 }
 
 export async function payOutWhileOpen(rig: Rig) {
