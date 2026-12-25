@@ -3,6 +3,7 @@ import {
   parseBuyerRoutingPolicy,
   type BuyerRoutingPolicy,
 } from '@gyblos/core/buyer-routing';
+import { UnsentOpeningError } from '@gyblos/node/batch-buyer';
 import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import {
   fallbackReference,
@@ -22,6 +23,14 @@ import {
 import { pinnedFallback, unpinned } from './pinned-policy';
 
 export class FundedChannelShortfallError extends InsufficientWalletBalanceError {}
+export class FreeSellerAwayError extends Error {
+  constructor(
+    readonly refusal: unknown,
+    readonly until?: number,
+  ) {
+    super('Refused while a free seller is away', { cause: refusal });
+  }
+}
 
 export function sellerRefusal(error: unknown, nodeId: string) {
   return (
@@ -35,7 +44,7 @@ export function sellerRefusal(error: unknown, nodeId: string) {
 }
 const channelUnread = (error: unknown, nodeId: string) =>
   ((error instanceof UnsentChannelRequestError &&
-    error.code === SESSION_CODES.UNAVAILABLE) ||
+    !(error.cause instanceof UnsentOpeningError)) ||
     (error instanceof UnsentSellerChoiceError &&
       error.code === SESSION_CODES.STATUS_UNKNOWN)) &&
   error.nodeId === nodeId;

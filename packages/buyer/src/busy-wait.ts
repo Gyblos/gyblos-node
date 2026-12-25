@@ -25,6 +25,17 @@ const LAPSED: ReadonlySet<SellerFailure['code']> = new Set([
   CONTROL_CODES.STALE,
   CONTROL_CODES.EXPIRED,
 ]);
+const LASTING: ReadonlySet<SellerFailure['code']> = new Set([
+  CONTROL_CODES.INVALID,
+  CONTROL_CODES.VERSION,
+  CONTROL_CODES.ACCESS_REQUIRED,
+  CONTROL_CODES.MODEL,
+  CONTROL_CODES.LEVEL,
+  CONTROL_CODES.POLICY,
+  CONTROL_CODES.SIGNATURE,
+  CONTROL_CODES.TOOLS,
+  CONTROL_CODES.TOO_SLOW,
+]);
 interface BusyWaitClock {
   now?: () => number;
   random?: () => number;
@@ -168,6 +179,7 @@ export function busyWait(
     refusal: () => last,
     saw: (nodeId: string) => seen.has(nodeId),
     busyNow: () => busyIn(latest),
+    awayNow: () => [...latest.values()].some((code) => !LASTING.has(code)),
     page: <T>(key: string, read: () => Promise<T>) =>
       last ? kept(key, read) : read(),
     watching(report: SellerFailureReporter | undefined, again = false) {

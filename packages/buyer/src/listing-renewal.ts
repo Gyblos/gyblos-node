@@ -103,18 +103,29 @@ export function listingRenewal(
 }
 export type ListingRenewal = ReturnType<typeof listingRenewal>;
 
-export const busyRefusals = ({
+export function busyRefusals({
   turn,
   wait,
-}: Pick<ListingRenewal, 'turn' | 'wait'>) => ({
-  sawBusy: wait.saw,
-  busyTurn: async (error: unknown, signal: AbortSignal, waiting: boolean) =>
-    (waiting ||
-      wait.busyNow().size > 0 ||
-      (error instanceof FreeSelectionFailure &&
-        error.decision.code === SELLER_SELECTION_CODES.RATE_LIMITED)) &&
-    turn(error, signal),
-});
+}: Pick<ListingRenewal, 'turn' | 'wait'>) {
+  let missed: { away: boolean; until?: number | undefined } | undefined;
+  return {
+    sawBusy: wait.saw,
+    missedFree: () => missed,
+    async busyTurn(error: unknown, signal: AbortSignal, waiting: boolean) {
+      const failure = error instanceof FreeSelectionFailure ? error : undefined;
+      const limited =
+        failure?.decision.code === SELLER_SELECTION_CODES.RATE_LIMITED;
+      if (
+        (waiting || limited || wait.busyNow().size > 0) &&
+        (await turn(error, signal))
+      )
+        return true;
+      const away = limited || wait.awayNow();
+      missed = { away, until: failure?.retryAt };
+      return false;
+    },
+  };
+}
 
 export function relisting<Route, Winner>(
   renewal: ListingRenewal | undefined,

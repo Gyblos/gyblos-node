@@ -51,6 +51,7 @@ export interface RetirementState {
   undelivered?: Set<string>;
   overbilled?: OverbilledSellers;
   sparing?: Set<Set<string>>;
+  freeBackAt?: number | undefined;
 }
 function undeliveredOf(state: RetirementState) {
   return (state.undelivered ??= new Set());
@@ -214,6 +215,7 @@ interface RetirementConfig {
   doubtful?: () => Promise<string[]>;
   sawBusy?: (nodeId: string) => boolean;
   busyTurn?: BusyTurn;
+  missedFree?: Parameters<typeof longRefusals>[1]['missedFree'];
 }
 export async function usableChannels(state: RetirementState) {
   const { channels } = retirementOf(state);
@@ -296,7 +298,7 @@ export function refusals(
   const omitted = () => omittedSellers(state, excluded);
   const busy = busySellers(usable, config);
   return {
-    ...longRefusals(),
+    ...longRefusals(state, config),
     relisting: busy.relisting,
     route<T>(ports: BuyerRoutePorts<T>): BuyerRoutePorts<T> {
       const pick = stopGuard(state, ports.select, config);
