@@ -39,6 +39,19 @@ void test('a question on a channel that holds all the requests it can closes it 
   assert.equal(f.offers[0]!.generations(), REQUESTS);
 });
 
+void test('a question on a full channel is quoted again when the connection drops while its seller closes it', async (t) => {
+  const { f, ask, row } = await spentRequests(t);
+  const seller = f.a.seller();
+  const close = seller.close.bind(seller);
+  t.mock.method(seller, 'close', async () => {
+    f.reset();
+    return close();
+  });
+  await assert.rejects(ask(REQUESTS + 1), ClosedChannelQuoteError);
+  assert.equal((await row())?.stored?.snapshot.state, SESSION_STATES.CLOSED);
+  assert.equal(f.offers[0]!.generations(), REQUESTS);
+});
+
 for (const closedFirst of [false, true])
   void test(`an API key keeps asking a seller whose channel holds all its requests, as when the deposit is spent (closed by the seller first: ${closedFirst})`, async (t) => {
     const { f, buyer, row, eligible } = await spentRequests(t);
