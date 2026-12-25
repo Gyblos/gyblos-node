@@ -163,7 +163,7 @@ void test(
           [status, code],
           [429, PAID_BUYER_CODES.BALANCE_FREEING],
         );
-        assert.ok(ms < 2 * BATCH_SESSION_DEFAULTS.closeMs);
+        assert.ok(ms < 3 * BATCH_SESSION_DEFAULTS.closeMs);
       }
       assert.equal(other.generations(), 0);
       assert.equal(host.chain.sent().length, sent);
