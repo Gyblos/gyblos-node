@@ -34,6 +34,7 @@ export async function batchNativeFinancial(
     network?: Parameters<typeof nativeVm>[1];
     signers?: Parameters<typeof nativeVm>[2];
     home?: string;
+    depositAtomic?: string;
   } = {},
 ) {
   const vm = await nativeVm(
@@ -54,7 +55,7 @@ export async function batchNativeFinancial(
     authorizer: vm.authorizer.address,
     treasury: vm.fee.address,
     protocolFeeBps: PROTOCOL_FEE.bps,
-    depositAtomic: '1000',
+    depositAtomic: supplied.depositAtomic ?? '1000',
     withdrawDelaySeconds: 900,
     expiresAt: now() + 3600000,
   };
@@ -129,6 +130,7 @@ export async function batchNativeFinancial(
       const found = await channelState(id);
       return found && { status: found.status, slot: vm.slot() };
     },
+    chainDeposit: async (id) => (await channelState(id))?.depositAtomic,
     observeOpening: async (opening) => {
       const channel = await channelState(opening.voucher!.channelId);
       if (

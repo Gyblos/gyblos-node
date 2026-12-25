@@ -11,6 +11,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { requireSettlementResponse } from './batch-sdk-diagnostics';
+import { confirmedDeposit } from './batch-session-deposit';
 import type { serial } from './batch-session-store';
 import type { BatchSellerContext } from './batch-session-types';
 import { waitBatch } from './batch-session-wait';
@@ -171,6 +172,7 @@ async function tickBatch(
   if (!state.opening || state.state === SESSION_STATES.CLOSED) return undefined;
   const sinceActivity = options.now() - state.lastActivity;
   const idle =
+    !context.topUp &&
     sinceActivity >= (options.idleMs ?? BATCH_SESSION_DEFAULTS.idleMs);
   const requests = Object.values(state.requests);
   const retained =
@@ -200,7 +202,8 @@ async function tickBatch(
   if (
     state.state === SESSION_STATES.CLOSING ||
     options.now() >= options.terms.expiresAt ||
-    BigInt(state.cumulativeAtomic) >= BigInt(options.terms.depositAtomic) ||
+    (!context.topUp &&
+      BigInt(state.cumulativeAtomic) >= BigInt(confirmedDeposit(state))) ||
     (retained >= BATCH_SESSION_DEFAULTS.maxRequests &&
       !generating &&
       !unsigned) ||

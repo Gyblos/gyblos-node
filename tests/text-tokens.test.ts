@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { textTokenBounds } from '@gyblos/core/text-tokens';
 
+import { readLetters } from './support/read-letters';
 import { TOKEN_COUNTS, TOKENIZERS } from './support/token-counts';
 import { TOKEN_SAMPLES } from './support/token-samples';
 
@@ -100,21 +101,26 @@ void test('a longer text of the same kind counts in proportion', () => {
 });
 
 void test('the bounds of each sample keep their values', () => {
-  for (const { name, text, credible, ceiling } of samples)
-    assert.deepEqual(textTokenBounds(text), { credible, ceiling }, name);
+  for (const { name, text, likely, credible, ceiling } of samples)
+    assert.deepEqual(
+      textTokenBounds(text),
+      { likely, credible, ceiling },
+      name,
+    );
 });
 
-void test('a long run of marks is counted without a long pause', () => {
-  const marks = (size: number) => `a${'\u0301\u0316'.repeat(size)}`;
-  const timed = (text: string) => {
-    const started = performance.now();
-    textTokenBounds(text);
-    return performance.now() - started;
-  };
-  timed(marks(4096));
-  assert.ok(timed(marks(64 * 1024)) < 1500);
+void test('a longer run of marks is composed in more pieces, not in longer ones', (t) => {
+  const pieces = (size: number) =>
+    readLetters(t, 'normalize', () =>
+      textTokenBounds(`a${'\u0301\u0316'.repeat(size)}`),
+    );
+  const short = pieces(4096);
+  const long = pieces(64 * 1024);
+  assert.ok(short.length > 1);
+  assert.ok(long.length > short.length);
+  assert.equal(Math.max(...long), Math.max(...short));
 });
 
 void test('an empty text holds no tokens', () => {
-  assert.deepEqual(textTokenBounds(''), { credible: 0, ceiling: 0 });
+  assert.deepEqual(textTokenBounds(''), { likely: 0, credible: 0, ceiling: 0 });
 });

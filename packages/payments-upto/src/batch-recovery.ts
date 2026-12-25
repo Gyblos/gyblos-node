@@ -31,6 +31,7 @@ import {
 import { resumeBatchControl } from './batch-recovery-resend';
 import {
   acceptRecoverySettlement,
+  closeToAccept,
   landedRecovery,
 } from './batch-recovery-settled';
 import { openBuyer } from './batch-session-buyer';
@@ -128,7 +129,7 @@ export async function recoverBatchBuyer(
     );
     const channelId = store.read().channelId;
     const known = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
-      observer.settlement(channelId, input.signal),
+      closeToAccept(store, observer, input.signal),
     );
     if (known) return await acceptRecoverySettlement(store, known);
     const status = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () =>
@@ -324,7 +325,7 @@ async function withdrawBatch(
   );
   const settled = await recoveryBoundary(WITHDRAW_PHASES.OBSERVATION, () => {
     input.signal?.throwIfAborted();
-    return observer.settlement(channelId, input.signal);
+    return closeToAccept(store, observer, input.signal);
   });
   if (settled) return await acceptRecoverySettlement(store, settled);
   return unfinishedWithdrawal(outcome, channelId, status);

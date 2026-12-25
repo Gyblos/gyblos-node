@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { ROUTES } from '@gyblos/config';
 import { FREE_OUTPUT_TOKENS } from '@gyblos/config/limits';
 
 import { cliE2eApiKey } from '../cli-e2e-ask';
@@ -11,19 +11,23 @@ import { CLI_E2E_ENV } from '../cli-e2e-constants';
 import { cliE2eHost } from '../cli-e2e-host';
 import { assertCliE2eMoney, cliE2eMoney } from '../cli-e2e-money';
 import { cliE2eRun } from '../cli-e2e-process';
-import { CLI_E2E_MODEL, cliE2eBuyerInitAnswers } from '../cli-e2e-setup';
+import {
+  CLI_E2E_MODEL,
+  cliE2eBuyerInitAnswers,
+  type CliE2eEngine,
+} from '../cli-e2e-setup';
 import { cliE2eSlow } from '../cli-e2e-slow';
 import { cliE2eUntil } from '../cli-e2e-wait';
 import { FAKE_OPENAI_MODEL } from '../fake-openai';
+import { taskFinished, taskPrompt, type EngineCall } from './engine';
+import { agentGateway } from './gateway';
 import {
-  scriptedEngine,
-  taskFinished,
-  taskOf,
-  taskPrompt,
-  type AgentScript,
-} from './engine';
-import { agentGateway, type GatewayRequest } from './gateway';
-import { LOOPBACK_PATH, onlyLoopback } from './loopback';
+  freePort,
+  LOOPBACK_PATH,
+  onlyLoopback,
+  withOwnServer,
+} from './loopback';
+import { measureRun } from './measure';
 import {
   AGENT_KEY_ENV,
   agentBinary,
@@ -40,16 +44,12 @@ export const AGENT_BENCH = {
   keyLimit: '20000000',
   hostMs: 600_000,
   caseMs: 300_000,
-  pauseMs: 10_000,
-  firstAnswerMs: 60_000,
+  hangMs: 30_000,
+  firstAnswerMs: 90_000,
 } as const;
 
 const MILLION = 1_000_000n;
-const GENERATES: readonly string[] = [
-  ROUTES.inference,
-  '/v1/messages',
-  '/v1/responses',
-];
+const ENGINE_TOKEN_ENV = 'LAB_ENGINE_TOKEN';
 
 export const STEP_LOG = 'log.txt';
 export function stepsLogged(cwd: string): string[] {
@@ -60,27 +60,35 @@ export function stepsLogged(cwd: string): string[] {
   }
 }
 
-const refusal = ({ status, failure = '' }: GatewayRequest) =>
-  `${status} ${/"code":"([^"]+)"/.exec(failure)?.[1] ?? failure}`;
-const counted = (names: readonly string[]) =>
-  Object.fromEntries(
-    names.map((name) => [name, names.filter((same) => same === name).length]),
-  );
-const middle = (values: readonly number[]) =>
-  [...values].sort((left, right) => left - right)[
-    Math.floor(values.length / 2)
-  ] ?? 0;
-const spread = (values: readonly number[]) => ({
-  median: Math.round(middle(values)),
-  max: Math.round(Math.max(0, ...values)),
-});
+interface AgentEngine extends CliE2eEngine {
+  readonly calls: readonly EngineCall[];
+}
+export interface AgentBenchOptions<Engine extends AgentEngine> {
+  readonly engine: (stepsDone: (task: string) => number) => Promise<Engine>;
+  readonly model?: { readonly id: string; readonly custom: boolean };
+  readonly engineToken?: string;
+  readonly hostMs?: number;
+  readonly depositAtomic?: bigint;
+  readonly prompt?: (task: string) => string;
+  readonly prepareTask?: (cwd: string) => Promise<void>;
+  readonly profile?: (folder: string, ports: readonly number[]) => string;
+}
 
-export async function agentBench(
+export async function agentBench<Engine extends AgentEngine>(
   agent: CodingAgent,
-  script: AgentScript,
-  answerMs?: number,
+  options: AgentBenchOptions<Engine>,
 ) {
-  const host = await cliE2eHost({}, undefined, undefined, AGENT_BENCH.hostMs);
+  const {
+    model = { id: CLI_E2E_MODEL, custom: false },
+    engineToken,
+    depositAtomic,
+  } = options;
+  const host = await cliE2eHost(
+    engineToken === undefined ? {} : { [ENGINE_TOKEN_ENV]: engineToken },
+    undefined,
+    undefined,
+    options.hostMs ?? AGENT_BENCH.hostMs,
+  );
   const closing: (() => Promise<unknown>)[] = [host.close];
   const close = async () => {
     const failures: unknown[] = [];
@@ -92,10 +100,8 @@ export async function agentBench(
     const folder = await mkdtemp('/tmp/gyblos-agent-');
     closing.push(() => rm(folder, { recursive: true, force: true }));
     const workOf = (task: string) => join(folder, `task-${task}`);
-    const engine = await scriptedEngine(
-      script,
+    const engine = await options.engine(
       (task) => stepsLogged(workOf(task)).length,
-      answerMs,
     );
     const seller = await host.seller(
       undefined,
@@ -113,9 +119,10 @@ export async function agentBench(
             'publish = true',
             `url = "${indexUrl}"`,
             '[[offers]]',
-            `model = "${CLI_E2E_MODEL}"`,
+            `model = "${model.id}"`,
+            ...(model.custom ? ['custom = true'] : []),
             'reasoning = ["off"]',
-            `engine = { kind = "openai", url = "${engineUrl}", upstream_model = "${FAKE_OPENAI_MODEL}", context_tokens = ${AGENT_BENCH.contextTokens} }`,
+            `engine = { kind = "openai", url = "${engineUrl}", upstream_model = "${FAKE_OPENAI_MODEL}", context_tokens = ${AGENT_BENCH.contextTokens}${engineToken === undefined ? '' : `, api_key_env = "${ENGINE_TOKEN_ENV}"`} }`,
             `price = { input_per_mtok = "${AGENT_BENCH.seller.input}", output_per_mtok = "${AGENT_BENCH.seller.output}", currency = "USDC" }`,
             '',
           ].join('\n'),
@@ -126,18 +133,31 @@ export async function agentBench(
       host.index.baseUrl,
       host.registry.url,
     );
-    const buyer = await host.buyer([seller], undefined, {
-      usdcAtomic: AGENT_BENCH.funded,
-      answers: answers.map((answer) =>
-        answer === '64' ? String(FREE_OUTPUT_TOKENS.default) : answer,
-      ),
-    });
+    const buyer = await host.buyer(
+      [seller],
+      (config) => {
+        if (depositAtomic !== undefined)
+          config.session = {
+            ...config.session!,
+            depositAtomic: String(depositAtomic),
+          };
+      },
+      {
+        usdcAtomic: AGENT_BENCH.funded,
+        answers: answers.map((answer) => {
+          if (answer === '64') return String(FREE_OUTPUT_TOKENS.default);
+          return answer === CLI_E2E_MODEL ? model.id : answer;
+        }),
+      },
+    );
     await buyer.start();
     const key = await cliE2eApiKey(buyer, AGENT_BENCH.keyLimit);
     const gateway = await agentGateway(buyer.url, join(folder, 's'));
     closing.push(gateway.close);
     const prepared = join(folder, 'home');
     await mkdir(prepared);
+    for (const file of ['.zprofile', '.profile'])
+      await writeFile(join(prepared, file), `export PATH="${LOOPBACK_PATH}"\n`);
     await agent.prepare?.(prepared);
     const settings = await cliE2eUntil(
       async () => {
@@ -170,26 +190,47 @@ export async function agentBench(
       : await shellSettings(prepared, settings.stdout);
     cliE2eSlow(host);
 
-    const run = async (task: string, timeoutMs: number) => {
+    const run = async (
+      task: string,
+      timeoutMs: number,
+      signal?: AbortSignal,
+    ) => {
       const cwd = workOf(task);
       await mkdir(cwd);
+      await options.prepareTask?.(cwd);
       const home = join(folder, `home-${task}`);
       await cp(prepared, home, { recursive: true });
-      const program = [agentBinary(agent), ...agent.args(taskPrompt(task))];
+      const port =
+        options.profile && agent.ownServer ? await freePort() : undefined;
+      const program = [
+        agentBinary(agent),
+        ...agent.args((options.prompt ?? taskPrompt)(task), model.id, port),
+      ];
+      const ports = port === undefined ? [gateway.port] : [gateway.port, port];
+      const served =
+        port === undefined ? program : withOwnServer(program, port);
       const outcome = await onlyLoopback(
         shell
           ? ['/bin/sh', '-c', '. "$0" && exec "$@"', shell, ...program]
-          : program,
+          : served,
         {
           cwd,
           gateway,
           timeoutMs,
+          ...(signal && { signal }),
+          ...(options.profile && {
+            profile: options.profile(folder, ports),
+          }),
           env: {
             HOME: home,
             PATH: LOOPBACK_PATH,
             SHELL: '/bin/sh',
             TERM: 'dumb',
             TMPDIR: folder,
+            TMPPREFIX: join(folder, 'zsh'),
+            CLAUDE_CODE_TMPDIR: folder,
+            npm_config_update_notifier: 'false',
+            ...(port !== undefined && { OPENCODE_PASSWORD: randomUUID() }),
             HTTP_PROXY: gateway.origin,
             HTTPS_PROXY: gateway.origin,
             NO_PROXY: '127.0.0.1,localhost',
@@ -209,106 +250,48 @@ export async function agentBench(
       };
     };
 
-    const measured = (scenario: string, totalMs: number) => {
-      const generated = gateway.requests.filter((request) =>
-        GENERATES.includes(request.path),
-      );
-      const refused = generated.filter(
-        (request) => request.status !== 200 && !request.closedByTool,
-      );
-      const tasks = new Map<string, GatewayRequest[]>();
-      for (const request of generated) {
-        const task = taskOf(request.body) ?? 'unknown';
-        tasks.set(task, [...(tasks.get(task) ?? []), request]);
-      }
-      const added: number[] = [];
-      const opening: number[] = [];
-      const waits: number[] = [];
-      const pauses: number[] = [];
-      let retries = 0;
-      for (const [task, requests] of tasks) {
-        const calls = engine.calls.filter((call) => call.task === task);
-        let answered = false;
-        for (const [index, request] of requests.entries()) {
-          const next = requests[index + 1];
-          if (next && refused.includes(request)) retries++;
-          if (next && request.endedAt !== undefined)
-            waits.push(next.startedAt - request.endedAt);
-          const call = calls.find(
-            (candidate) =>
-              candidate.startedAt >= request.startedAt &&
-              candidate.startedAt <= (request.endedAt ?? Infinity),
-          );
-          if (!call || request.endedAt === undefined) continue;
-          const asked = answered ? request : requests[0]!;
-          const own =
-            request.endedAt -
-            asked.startedAt -
-            ((call.endedAt ?? call.startedAt) - call.startedAt);
-          (answered ? added : opening).push(own);
-          answered = true;
-        }
-        for (const [index, call] of calls.entries()) {
-          const next = calls[index + 1];
-          if (next)
-            pauses.push(next.startedAt - (call.endedAt ?? call.startedAt));
-        }
-      }
-      return {
-        tool: agent.tool,
-        version: agentVersion(agent),
-        scenario,
-        totalMs: Math.round(totalMs),
-        afterFirstAnswerMs: Math.round(
-          Math.max(0, ...generated.map((request) => request.endedAt ?? 0)) -
-            Math.min(
-              ...generated.map((request) => request.endedAt ?? Infinity),
-            ),
-        ),
-        engineCalls: engine.calls.length,
-        compactions: engine.calls.filter((call) => call.compaction).length,
-        largestRequestBytes: Math.max(
-          0,
-          ...generated.map((request) => Buffer.byteLength(request.body)),
-        ),
-        requests: generated.length,
-        retries,
-        closedByTool: generated.filter((request) => request.closedByTool)
-          .length,
-        refused: counted(refused.map(refusal)),
-        firstAnswerMs: spread(opening).max,
-        addedPerStepMs: spread(added),
-        toolBetweenStepsMs: spread(waits),
-        pauseMs: spread(pauses),
-        outside: gateway.outside,
-      };
-    };
+    const measured = (scenario: string, totalMs: number) => ({
+      tool: agent.tool,
+      version: agentVersion(agent),
+      scenario,
+      totalMs: Math.round(totalMs),
+      ...measureRun(gateway, engine.calls),
+    });
 
     const money = async () => {
       const { buyerPerMillion: price } = AGENT_BENCH;
-      const charged = engine.calls.reduce(
-        (total, call) =>
-          total +
-          (BigInt(call.input) * price.input +
-            BigInt(call.output) * price.output +
-            MILLION -
-            1n) /
-            MILLION,
-        0n,
-      );
+      const due = (bound: 'least' | 'most') =>
+        engine.calls.reduce((total, { paid }) => {
+          const [input, output] = paid[bound];
+          return (
+            total +
+            (BigInt(input) * price.input +
+              BigInt(output) * price.output +
+              MILLION -
+              1n) /
+              MILLION
+          );
+        }, 0n);
       const listed = await key.listed();
-      assert.deepEqual(
-        [listed?.spentAtomic, listed?.reservedAtomic],
-        [String(charged), '0'],
-        'key spend',
+      const charged = BigInt(listed?.spentAtomic ?? -1);
+      assert.equal(listed?.reservedAtomic, '0', 'key reservation');
+      assert.ok(
+        charged >= due('least') && charged <= due('most'),
+        `The key spent ${charged}, not ${due('least')} to ${due('most')}`,
       );
-      assertCliE2eMoney(await cliE2eMoney(host, buyer), {
+      const seen = await cliE2eMoney(host, buyer);
+      const inOpenChannels = seen.rows
+        .filter((row) => row.heldAtomic > 0n)
+        .reduce((total, row) => total + BigInt(row.usedAtomic), 0n);
+      assertCliE2eMoney(seen, {
         funded: AGENT_BENCH.funded,
-        charged,
+        charged: seen.used,
+        settled: charged - inOpenChannels,
       });
       return charged;
     };
     return {
+      folder,
       host,
       seller,
       buyer,

@@ -27,6 +27,7 @@ export interface BuyerRouteSelection {
   pinnedNodeId?: string;
   priceCeilings: TokenPricesV2;
   maxAtomic?: string;
+  awaitClosed?: true;
   question?: QuestionBound | undefined;
 }
 export interface QuestionBound {

@@ -14,6 +14,7 @@ import {
 import {
   InsufficientWalletBalanceError,
   PaidUndeliveredError,
+  UnsentBalanceFreeingError,
 } from '@gyblos/node/buyer-paid-error';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import {
@@ -122,6 +123,7 @@ export async function executeApiKeySession<T>(
           error instanceof UnsentChannelRequestError ||
           error instanceof UnsentChannelLimitError ||
           error instanceof UnsentChannelPeerError ||
+          error instanceof UnsentBalanceFreeingError ||
           error instanceof UnopenedQuoteError) &&
           error.nodeId === nodeId)) &&
       operation?.reserved()

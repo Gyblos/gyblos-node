@@ -113,3 +113,96 @@ void test(
     }
   },
 );
+
+const STREAMS = [
+  {
+    route: '/v1/chat/completions',
+    body: {
+      messages: [{ role: 'user', content: 'synthetic question' }],
+      reasoning_effort: 'high',
+    },
+    thought: /"reasoning":"([^"]*)"/g,
+    answer: /"content":"([^"]*)"/g,
+    end: /data: \[DONE\]\n\n$/,
+  },
+  {
+    route: '/v1/messages',
+    body: {
+      messages: [{ role: 'user', content: 'synthetic question' }],
+      max_tokens: 64,
+      output_config: { effort: 'high' },
+    },
+    thought: /"type":"thinking_delta","thinking":"([^"]*)"/g,
+    answer: /"type":"text_delta","text":"([^"]*)"/g,
+    end: /data: \{"type":"message_stop"\}\n\n$/,
+  },
+  {
+    route: '/v1/responses',
+    body: { input: 'synthetic question', reasoning: { effort: 'high' } },
+    thought:
+      /"type":"response\.reasoning_summary_text\.delta"[^}]*"delta":"([^"]*)"/g,
+    answer: /"type":"response\.output_text\.delta"[^}]*"delta":"([^"]*)"/g,
+    end: /event: response\.completed\ndata: [^\n]*\n\n$/,
+  },
+];
+
+void test(
+  'a streamed paid answer keeps its reasoning apart, ends without an error and costs the same as a whole one',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const paid = await host.seller(
+        CLI_E2E_OFFERS.PAID,
+        CLI_E2E_PRICES.LOW,
+        undefined,
+        thinks,
+        { config: sellerConfig },
+      );
+      const buyer = await host.buyer([paid], ({ request }) => {
+        request.selection = { ...request.selection, modelId: MODEL };
+        request.maxAtomic = String(DEPOSIT);
+      });
+      await buyer.start();
+      const charged = async () => {
+        const pool = await buyer.pool();
+        assert.ok(pool.length <= 1);
+        const snapshot = pool[0]?.stored?.snapshot;
+        assert.equal(snapshot?.reservedAtomic ?? '0', '0');
+        return BigInt(snapshot?.cumulativeAtomic ?? 0);
+      };
+      const ask = async (route: string, body: object) => {
+        const before = await charged();
+        const response = await fetch(buyer.url + route, {
+          method: 'POST',
+          signal: AbortSignal.timeout(CLI_E2E.stepMs),
+          headers: {
+            authorization: `Bearer ${await buyer.token()}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ model: MODEL, ...body }),
+        });
+        const text = await response.text();
+        assert.equal(response.status, 200, text);
+        return { text, cost: (await charged()) - before };
+      };
+      const joined = (text: string, pattern: RegExp) =>
+        [...text.matchAll(pattern)].map((match) => match[1]).join('');
+      for (const { route, body, thought, answer, end } of STREAMS) {
+        const whole = await ask(route, body);
+        const { text, cost } = await ask(route, { ...body, stream: true });
+        assert.equal(joined(text, thought), THOUGHT, text);
+        assert.equal(joined(text, answer), CONTRACT_TEXT.join(''), text);
+        assert.doesNotMatch(text, /event: error|"error":\{|FREE_BUYER_/);
+        assert.match(text, end);
+        assert.ok(cost > 0n);
+        assert.equal(cost, whole.cost);
+      }
+      assert.equal(paid.generations(), STREAMS.length * 2);
+      assert.deepEqual(host.chain.errors(), []);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);

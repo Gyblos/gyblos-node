@@ -1039,7 +1039,7 @@
   "packages/x402-upto-metered/src/types.ts": 1,
   "packages/x402-upto-metered/src/withdraw-instructions.ts": 13,
   "packages/x402-upto-metered/src/withdraw-recovery.ts": 2,
-  "packages/x402-upto-metered/src/withdraw.ts": 18,
+  "packages/x402-upto-metered/src/withdraw.ts": 17,
   "packages/x402-upto-metered/test/errors.test.ts": 1,
   "patches/@x402__svm@2.34.0.patch": 39,
   "pnpm-workspace.yaml": 0,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { idleFreeing } from '@gyblos/buyer/idle-sparing';
+import { idleSellersFor } from '@gyblos/buyer/idle-sparing';
 import type { ChatRequestDispatch } from '@gyblos/buyer/model-routes';
 import type { SessionState } from '@gyblos/buyer/session-manager';
 import {
@@ -288,13 +288,13 @@ void test('routePorts: a question quoted again before its channel opens still le
   const setup = await routeSetup(t);
   const { first, second, nodeId } = setup;
   const state: SessionState = { selections: new Map(), sending: new Map() };
-  const mayFree = idleFreeing(state);
+  const idleSellers = idleSellersFor(state, () => []);
   const seen: [string, boolean][] = [];
   const manager: RoutedPorts['manager'] = {
     preflight: async () => {},
     checkChannel: async () => {},
     execute: async ({ offer }): Promise<never> => {
-      seen.push([offer.requestId, mayFree(offer.requestId)]);
+      seen.push([offer.requestId, idleSellers(offer.requestId) === undefined]);
       if (offer.requestId === first.offer.requestId)
         throw new ClosedChannelQuoteError(nodeId);
       throw new Error('stop after the second quote');
@@ -323,5 +323,5 @@ void test('routePorts: a question quoted again before its channel opens still le
     seen,
     quotes.map((id) => [id, false]),
   );
-  assert.deepEqual(quotes.map(mayFree), [true, true]);
+  assert.deepEqual(quotes.map(idleSellers), [undefined, undefined]);
 });

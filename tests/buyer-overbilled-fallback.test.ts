@@ -62,7 +62,7 @@ async function ask(
   const policy = parseBuyerRoutingPolicy({ allowPinnedFallback: true, onBusy });
   const { onOverbilled } = retiring.overbilledPort(state);
   for (let mark = 0; mark < marks; mark += 1)
-    onOverbilled('A', OVERBILLED_KINDS.OUTPUT);
+    onOverbilled('A', OVERBILLED_KINDS.INFLATED);
   const asked: string[] = [];
   const ports: BuyerRoutePorts<string> = {
     free: async () => assert.fail('free route'),

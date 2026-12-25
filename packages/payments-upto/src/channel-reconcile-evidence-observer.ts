@@ -7,10 +7,7 @@ import {
 import { UPTO_CHANNEL_ACCOUNT, uptoDistributionHash } from 'x402-upto-metered';
 
 import { canonicalJson } from '@gyblos/protocol';
-import {
-  paymentSplits,
-  settlementShares,
-} from '@gyblos/protocol/payment-binding';
+import { paymentSplits } from '@gyblos/protocol/payment-binding';
 import {
   PaymentSessionError,
   SESSION_CODES,
@@ -21,6 +18,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { openingMessage } from './batch-opening-proof';
+import { confirmedDeposit } from './batch-session-deposit';
 import {
   readBatchScanCheckpoint,
   writeBatchScanCheckpoint,
@@ -43,6 +41,7 @@ import {
 import {
   checkClosedSettlement,
   settlementProof,
+  settlesTerms,
 } from './channel-reconcile-settlement';
 import { BATCH_CHANNEL_STATUS } from './constants';
 
@@ -178,7 +177,7 @@ export async function channel(
     state.authorizedSigner !== terms.buyer ||
     state.mint !== terms.mint ||
     state.rentPayer !== terms.feePayer ||
-    String(state.deposit) !== terms.depositAtomic ||
+    state.deposit < BigInt(terms.depositAtomic) ||
     String(state.salt) !== opening.channelConfig.salt ||
     state.openSlot !== BigInt(opening.channelConfig.openSlot) ||
     state.gracePeriod !== terms.withdrawDelaySeconds ||
@@ -196,13 +195,14 @@ export async function settlement(
   const { terms } = state;
   const channelId = current.record.channelId;
   const { receipts } = current.reader;
+  let paidOut = false;
   for (const transaction of await current.signatures()) {
     const found = await beforeAbort(current.signal, () =>
       receipts.transfer({
         transaction,
         channelId,
         mint: terms.mint,
-        maxAtomic: terms.depositAtomic,
+        maxAtomic: confirmedDeposit(current.record),
         payer: terms.buyer,
         payTo: terms.payTo,
         treasury: terms.treasury,
@@ -210,17 +210,11 @@ export async function settlement(
       }),
     );
     const settled = found.settled;
-    if (!settled) continue;
-    const shares = settlementShares(
-      settled.chargedAtomic,
-      terms.protocolFeeBps,
-    );
-    if (
-      BigInt(settled.chargedAtomic) + BigInt(settled.refundedAtomic) !==
-        BigInt(terms.depositAtomic) ||
-      settled.sellerAtomic !== shares.sellerAtomic ||
-      settled.feeAtomic !== shares.feeAtomic
-    ) {
+    if (!settled) {
+      paidOut ||= found.decreased;
+      continue;
+    }
+    if (paidOut || !settlesTerms(settled, terms)) {
       state.advanced = openingProofKey(current.record);
       return sessionFail(SESSION_CODES.UNVERIFIED);
     }
@@ -235,7 +229,12 @@ export async function settlement(
   const scannedThrough = current.scannedThrough();
   const openingTransaction = current.proof.fresh();
   current.signal.throwIfAborted();
-  if (scannedThrough && current.scanAdvanced() && openingTransaction)
+  if (
+    !paidOut &&
+    scannedThrough &&
+    current.scanAdvanced() &&
+    openingTransaction
+  )
     await writeBatchScanCheckpoint(state.options.paths, terms, channelId, {
       scannedThrough,
       openingTransaction,
@@ -362,7 +361,9 @@ export function batchSessionObserver(options: BatchObserverOptions) {
       if (channelId !== current.record.channelId)
         return sessionFail(SESSION_CODES.BINDING);
       const found = await channel(state, current);
-      return found && { status: found.status, slot: current.tip.slot };
+      if (!found) return undefined;
+      const { status, deposit } = found;
+      return { status, deposit, slot: current.tip.slot };
     },
     settlement: readSettlement(state, { forWrite: true }),
   };

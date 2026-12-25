@@ -8,6 +8,7 @@ import { BUYER_DISCOVERY, FREE_BUYER_CODES } from './constants';
 import { FreeBuyerError } from './free-chat-error';
 import { FreeSelectionFailure } from './free-execution';
 import { UnpricedSellerError } from './listing-record';
+import type { MissedSeller } from './long-refusals';
 
 const refused = (error: unknown) =>
   error instanceof FreeSelectionFailure ||
@@ -107,7 +108,7 @@ export function busyRefusals({
   turn,
   wait,
 }: Pick<ListingRenewal, 'turn' | 'wait'>) {
-  let missed: { away: boolean; until?: number | undefined } | undefined;
+  let missed: MissedSeller | undefined;
   return {
     sawBusy: wait.saw,
     missedFree: () => missed,
@@ -120,8 +121,8 @@ export function busyRefusals({
         (await turn(error, signal))
       )
         return true;
-      const away = limited || wait.awayNow();
-      missed = { away, until: failure?.retryAt };
+      const away = failure?.retryAt !== undefined || wait.awayNow();
+      missed = { error, away };
       return false;
     },
   };

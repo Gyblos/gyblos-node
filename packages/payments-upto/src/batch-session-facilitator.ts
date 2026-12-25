@@ -15,7 +15,10 @@ import { paymentSplits } from '@gyblos/protocol/payment-binding';
 import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
 
 import { requirementsFor } from './batch-session-checks';
-import type { BatchSellerOptions } from './batch-session-types';
+import type {
+  BatchFacilitator,
+  BatchSellerOptions,
+} from './batch-session-types';
 
 export function batchFacilitatorFor(
   signer: FacilitatorSvmSigner,
@@ -51,9 +54,11 @@ export function batchFacilitatorFor(
         transactionVersions: [PAYMENT_TRANSACTION_PRICING.transactionVersion],
       });
     const settling = scheme(signer);
-    if (verifier === signer) return settling;
-    const verifying = scheme(verifier);
+    const topUp: BatchFacilitator['topUp'] = (payload, own) =>
+      settling.settle(payload, own);
+    const verifying = verifier === signer ? settling : scheme(verifier);
     return {
+      topUp,
       verify: (payload, requirements) =>
         verifying.verify(payload, requirements),
       settle: (payload, requirements) =>

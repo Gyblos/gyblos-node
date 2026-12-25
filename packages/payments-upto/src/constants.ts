@@ -111,7 +111,7 @@ export const BATCH_RENEWAL_STATE = {
   retiredWithdrawalBytes: 4096,
 } as const;
 export const BATCH_SCAN_STATE = {
-  version: 1,
+  version: 2,
   maxBytes: 4096,
 } as const;
 export const BATCH_CHANNEL_STATUS = {
@@ -183,6 +183,7 @@ export const BATCH_POOL_DIAGNOSTICS = {
 export const OPENING_RELEASE_FAILED = Symbol.for(
   'gyblos.batch.openingReleaseFailed',
 );
+export const BATCH_TOP_UP_PENDING = 'batch:topup:';
 export const SELLER_CHAIN_STALE = Symbol.for('gyblos.batch.sellerChainStale');
 export const COMPUTE_BUDGET_INSTRUCTIONS = {
   setComputeUnitLimit: 2,

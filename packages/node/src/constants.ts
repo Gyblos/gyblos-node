@@ -2,6 +2,7 @@
 // network or process actions.
 import type { NODE_ENVIRONMENT } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { DECLARED_ESTIMATE } from '@gyblos/core/constants';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   DIAGNOSTIC_LEVELS,
@@ -210,7 +211,20 @@ export const DOCKER_HOST_ALIAS = 'host.docker.internal';
 // floor the provider's output count must reach and a bound a stream must stay within.
 export const FREE_METERING = {
   declaredTemplateTokens: 64,
-  declaredMaxTokenBytes: 32,
+  declaredMaxTokenBytes: DECLARED_ESTIMATE.mostBytesPerToken,
+} as const;
+
+export const DECLARED_INPUT_TEMPLATE = {
+  conversationTokens: 1536,
+  messageTokens: 16,
+  callTokens: 32,
+  argumentTokens: 6,
+  toolTokens: 64,
+  escapedLetterTokens: 6,
+} as const;
+export const DECLARED_INPUT_SLIGHT_EXCESS = {
+  tokens: 2048,
+  limitDivisor: 8,
 } as const;
 
 export const STOPPED_ENGINE_GRACE_MS = 250;
@@ -529,8 +543,9 @@ export const BUYER_SELLER_PROOF_DIAGNOSTICS = {
 } as const;
 
 export const OVERBILLED_KINDS = {
-  OUTPUT: 'output',
-  INPUT: 'input',
+  SLIGHT: 'slight',
+  INFLATED: 'inflated',
+  IMPOSSIBLE: 'impossible',
 } as const;
 export type OverbilledKind =
   (typeof OVERBILLED_KINDS)[keyof typeof OVERBILLED_KINDS];
@@ -687,6 +702,7 @@ export const BUYER_API_KEY_STORAGE = { MAX_BYTES: 262144 } as const;
 export const SELLER_CHANNEL_DIAGNOSTICS = {
   component: 'seller-channel',
   resumeBlock: 'resume-block',
+  topUp: 'top-up',
   phase: 'exchange',
   // No catalog code was found: the cause stays unknown rather than guessed.
   unknownCode: 'SELLER_CHANNEL_FAILED',
