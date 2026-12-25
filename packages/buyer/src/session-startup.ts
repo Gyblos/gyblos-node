@@ -109,7 +109,7 @@ function sessionExecutor(
       ...config,
       chosen,
       doubtful,
-      ...busyRefusals(renewal),
+      ...busyRefusals(renewal, question),
     });
     const ports = sessionPorts({
       context,

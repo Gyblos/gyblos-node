@@ -1,11 +1,15 @@
-import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
+import type { BuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
+import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
+import {
+  InsufficientWalletBalanceError,
+  UnsentSellerBusyError,
+} from '@gyblos/node/buyer-paid-error';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 
 import { patientWait, toldOnce } from './busy-wait';
 import { heldQuestion } from './held-question';
 import { listingRenewal } from './listing-renewal';
 import type { ChatRequestDispatch } from './model-routes';
-import { refusalOf } from './usable-channel-choice';
 
 export function turnWaiting(
   config: Parameters<typeof patientWait>[0],
@@ -36,39 +40,47 @@ export interface PayingSellers {
   opening?: () => Promise<string[]>;
 }
 
+const CHEAPER_TURN_MS = 5_000;
 interface BusySigns {
   sawBusy?: (nodeId: string) => boolean;
   isBusy?: (nodeId: string) => boolean;
+  markBusy?: (nodeId: string) => void;
+  routing?: BuyerRoutingPolicy;
 }
 function cheaperFirst(
   awaited: (...besides: string[]) => Promise<string[]>,
   refused: (nodeId: string) => boolean,
-  isBusy: BusySigns['isBusy'] = () => true,
+  { isBusy = () => true, markBusy, routing }: BusySigns,
 ) {
-  let waits = false;
-  let waited = false;
+  let since: number | undefined;
+  let waited = routing?.onBusy === BUYER_BUSY_POLICIES.REJECT;
   return {
     async turnFirst(
       refusing: string,
       held: string,
       quotes: (nodeId: string) => Promise<boolean>,
     ) {
+      if (since !== undefined && Date.now() - since >= CHEAPER_TURN_MS)
+        waited = true;
       if (waited) return false;
       for (const id of await awaited(refusing, held))
-        if (refused(id) || (await quotes(id)) || isBusy(id))
-          return (waits = true);
+        if (refused(id) || (await quotes(id)) || isBusy(id)) {
+          since ??= Date.now();
+          markBusy?.(id);
+          return true;
+        }
       return false;
     },
     lastCall() {
-      const last = waits && !waited;
-      waited = waits;
+      const last = since !== undefined && !waited;
+      waited ||= last;
       return last;
     },
   };
 }
 export function busySellers(
   usable: () => Promise<string[]>,
-  { sawBusy, isBusy }: BusySigns,
+  signs: BusySigns,
   { selections, opening = async () => [] }: PayingSellers = {},
 ) {
   const busy = new Set<string>();
@@ -81,6 +93,7 @@ export function busySellers(
       ...new Set([...open, ...(await opening().catch(() => [])), ...now]),
     ];
   };
+  let wasShort = false;
   let paying: string[] = [];
   let passed: ReadonlySet<string> = new Set();
   let short: { error: unknown; refusing: string } | undefined;
@@ -88,12 +101,12 @@ export function busySellers(
     [...new Set([...(await held()), ...paying])].filter(
       (id) =>
         !besides.includes(id) &&
-        (busy.has(id) || passed.has(id) || sawBusy?.(id)),
+        (busy.has(id) || passed.has(id) || signs.sawBusy?.(id)),
     );
   const dearer = cheaperFirst(
     awaited,
     (id) => busy.has(id) || passed.has(id),
-    isBusy,
+    signs,
   );
   const holds = async (refusing: string) =>
     (await awaited(refusing)).length > 0;
@@ -110,16 +123,15 @@ export function busySellers(
       paying = payingNow();
       passed = route?.sellerBusy ? tried : new Set();
       if (error instanceof UnsentSellerBusyError) busy.add(error.nodeId);
+      wasShort ||= error instanceof InsufficientWalletBalanceError;
     },
     async cannotPay(refusing: string, error: unknown) {
       if (!(await holds(refusing))) throw error;
       short = { error, refusing };
     },
     short: () => short !== undefined,
-    shortAt: () =>
-      short && refusalOf(short.error, short.refusing).short
-        ? short.refusing
-        : undefined,
+    wasShort: () => wasShort,
+    shortAt: () => (wasShort ? short?.refusing : undefined),
     settle() {
       short = undefined;
     },

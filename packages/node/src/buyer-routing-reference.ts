@@ -2,6 +2,7 @@
 // This is price authority for the same listing only, never trust or execution authorization for a new request.
 import {
   fallbackPriceCeilings,
+  lowestPrices,
   type BuyerRoutingPolicy,
 } from '@gyblos/core/buyer-routing';
 import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
@@ -9,6 +10,7 @@ import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 import { PaidBuyerError } from './buyer-paid-error';
 import {
+  exceedsCeilings,
   fallbackReference,
   limitPrices,
   type BuyerQuoteWinner,
@@ -89,4 +91,30 @@ export function nextQuoteCeilings(
   if (policy.onBusy === BUYER_BUSY_POLICIES.WAIT && !waits)
     throw new PaidBuyerError(PAID_BUYER_CODES.UNAVAILABLE);
   return fallbackPriceCeilings(policy, fallbackReference(winner), current)!;
+}
+
+export interface RaisedCeilings {
+  priceCeilings: TokenPricesV2;
+  raised?: { nodeId: string; others: TokenPricesV2 };
+}
+export function ceilingsFor(
+  { priceCeilings, raised }: RaisedCeilings,
+  nodeId: string | undefined,
+) {
+  return raised && raised.nodeId !== nodeId
+    ? lowestPrices(raised.others, priceCeilings)
+    : priceCeilings;
+}
+export function exceedsRaised(
+  request: RaisedCeilings,
+  winner: BuyerQuoteWinner,
+  maximum: TokenPricesV2,
+) {
+  const { nodeId, raisedFrom } = winner;
+  if (raisedFrom) {
+    const others = lowestPrices(raisedFrom, ceilingsFor(request, undefined));
+    request.raised = { nodeId, others };
+    request.priceCeilings = maximum;
+  }
+  return exceedsCeilings(winner, ceilingsFor(request, nodeId));
 }

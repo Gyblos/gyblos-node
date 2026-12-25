@@ -1,7 +1,6 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
-import type { BuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import type { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
@@ -35,11 +34,10 @@ import { pinnedFallback } from './pinned-policy';
 import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
 import { busySellers, type PayingSellers } from './turn-waiting';
 import {
-  cheapestOpen,
-  fixedSeller,
+  dearerAtItsTurn,
   FREE_ONLY,
   refusalOf,
-  type BusyTurn,
+  type FallbackConfig,
 } from './usable-channel-choice';
 
 export { paysFromOpenChannel } from './usable-channel-choice';
@@ -210,15 +208,10 @@ export async function journalExcluded(
   }
   return excluded;
 }
-interface RetirementConfig {
-  session?: object;
-  routing?: BuyerRoutingPolicy;
-  pinnedNodeId?: string;
-  chosen?: boolean;
+interface RetirementConfig extends FallbackConfig {
   doubtful?: () => Promise<string[]>;
   sawBusy?: (nodeId: string) => boolean;
   isBusy?: (nodeId: string) => boolean;
-  busyTurn?: BusyTurn;
   missedFree?: () => MissedSeller | undefined;
 }
 export async function usableChannels(state: RetirementState) {
@@ -282,33 +275,6 @@ function chooser<T>(
       await softlyAvoided(state, config),
       ...asked,
     );
-}
-function dearerAtItsTurn<T>(
-  choose: BuyerRoutePorts<T>['select'],
-  pick: BuyerRoutePorts<T>['select'],
-  busy: ReturnType<typeof busySellers>,
-  config: RetirementConfig,
-  omitted: () => Promise<Set<string>>,
-): BuyerRoutePorts<T>['select'] {
-  return async (skipped, signal, route) => {
-    try {
-      return await choose(skipped, signal, route);
-    } catch (error) {
-      signal.throwIfAborted();
-      const refusing = busy.shortAt();
-      if (refusing === undefined || fixedSeller(config)) throw error;
-      const held = await cheapestOpen(
-        pick,
-        busy.held,
-        (...asked) => busy.turnFirst(refusing, ...asked),
-        new Set([...skipped, ...(await omitted())]),
-        signal,
-        route,
-      );
-      if (!held) throw error;
-      return held;
-    }
-  };
 }
 const omittedSellers = async (
   state: RetirementState,

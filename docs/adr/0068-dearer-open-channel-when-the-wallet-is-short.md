@@ -26,13 +26,21 @@ use the open channel of a dearer seller. All of these hold:
   had already lowered the limit of this question, and the quote passes the same
   checks as any other: the limit of the API key, the price guard and the maximum
   per request;
-- of several open channels, the question uses the cheapest;
+- of several open channels, the question uses the cheapest by input plus output
+  price. A dearer channel that has less left than the most the question can cost
+  is passed over;
 - a seller that this buyer stopped for its bills, that did not deliver a paid
   answer, or whose payment is in doubt is never used for being open;
 - a seller that the person fixed or chose is respected: the refusal stays, also
   with `allow_pinned_fallback`;
-- if an open channel within the first price is only busy, the question waits for
-  it, and pays the dearer price only when that wait ends without an answer.
+- if an open channel within the first price is only busy, the question waits up
+  to 5 seconds for it before it pays the dearer price. With `on_busy = "reject"`
+  it does not wait;
+- if every open channel that can pay is with a busy seller, the question waits
+  for its turn like any other;
+- the higher limit is only for the seller with the open channel. If that seller
+  does not take the question, the rest of the search goes back to the first
+  price, so a dearer seller never receives a new deposit.
 
 No deposit is made and no channel is closed. The dearer channel is tried before
 the deposit of a stopped seller is freed and before a free seller at `off`.

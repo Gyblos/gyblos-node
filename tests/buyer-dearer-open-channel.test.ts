@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
-import { BUYER_SELECTION_CODES } from '@gyblos/buyer/constants';
+import { busyWait } from '@gyblos/buyer/busy-wait';
+import {
+  BUYER_SELECTION_CODES,
+  SELLER_FAILURE_PHASES,
+} from '@gyblos/buyer/constants';
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
+import { busyRefusals, listingRenewal } from '@gyblos/buyer/listing-renewal';
+import { affordableRouteSelect } from '@gyblos/buyer/quote-selection';
 import * as retiring from '@gyblos/buyer/session-retirement';
 import { noCandidateLeft } from '@gyblos/buyer/session-routing';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import {
   InsufficientWalletBalanceError,
   UnsentSellerBusyError,
@@ -14,8 +21,10 @@ import {
   createBuyerRouter,
   type BuyerRoutePorts,
 } from '@gyblos/node/buyer-routing';
+import { UnsentLongRequestError } from '@gyblos/node/buyer-session';
 import { OVERBILLED_KINDS } from '@gyblos/node/constants';
-import { REASONING_LEVELS } from '@gyblos/protocol/constants';
+import { CONTROL_CODES, REASONING_LEVELS } from '@gyblos/protocol/constants';
+import { UnsentChannelLimitError } from '@gyblos/protocol/payment-session';
 
 import { batchQuote } from './support/batch-quote';
 import { none, POOL } from './support/session-retirement';
@@ -25,16 +34,23 @@ const both = (price: number) => ({
   outputAtomicPerMtok: String(price),
 });
 const MOST = 100;
+const MONEY = 1_000_000_000_000n;
+const SECOND = 1_000;
 
 interface Market {
   sellers: Record<string, number>;
   open: string[];
-  busy?: Record<string, number>;
+  busyMs?: Record<string, number>;
+  onBusy?: string;
+  left?: Record<string, bigint>;
+  tooLong?: string;
+  funded?: string;
   busyQuestion?: string;
   pinnedNodeId?: string;
   chosen?: boolean;
   softPin?: boolean;
   state?: retiring.RetirementState;
+  anySeller?: boolean;
 }
 
 async function ask(t: TestContext, market: Market) {
@@ -42,6 +58,7 @@ async function ask(t: TestContext, market: Market) {
   const { quote } = await batchQuote();
   const routing = parseBuyerRoutingPolicy({
     allowPinnedFallback: market.softPin === true,
+    ...(market.onBusy && { onBusy: market.onBusy }),
   });
   const router = createBuyerRouter({
     policy: routing,
@@ -52,31 +69,51 @@ async function ask(t: TestContext, market: Market) {
     noCandidates: noCandidateLeft,
   });
   t.after(() => router.close());
-  const busy = new Map(Object.entries(market.busy ?? {}));
-  const seen = new Set<string>();
+  const start = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now: start });
+  const now = () => Date.now() - start;
+  const busy = (id: string) => now() < (market.busyMs?.[id] ?? 0);
+  const wait = busyWait(routing, {
+    now: Date.now,
+    pause: async (ms) => t.mock.timers.setTime(Date.now() + ms),
+  });
+  const renewal = listingRenewal(undefined, wait);
   const paid: string[] = [];
-  let busyNow = new Set<string>();
-  let waits = 0;
+  let waitedMs = 0;
   let refusesOnce = market.busyQuestion;
+  const shortWallet = () =>
+    new InsufficientWalletBalanceError({
+      required_atomic: '1000000',
+      balance_atomic: '0',
+      network: 'network',
+      mint: 'mint',
+      deposit_address: 'buyer',
+    });
   const ports: BuyerRoutePorts<string> = {
     free: async ({ nodeId }) => nodeId,
-    async relist() {
-      waits++;
-      const waiting = [...busy].filter(([, turns]) => turns > 0);
-      for (const [nodeId, turns] of waiting) busy.set(nodeId, turns - 1);
-      return waiting.length > 0;
-    },
-    async select(excluded, _signal, { pinnedNodeId: pin, priceCeilings }) {
-      busyNow = new Set();
+    relist: renewal.turn,
+    async select(excluded, _signal, route) {
+      const { pinnedNodeId: pin, priceCeilings, waitingFor } = route;
+      const heard = wait.watching(undefined);
+      if (market.anySeller && pin !== waitingFor)
+        throw new FreeSelectionFailure({
+          ok: false,
+          code: SELLER_SELECTION_CODES.PINNED_REJECTED,
+        });
       const nodeId = Object.keys(sellers).find((id) => {
         if (excluded.has(id) || (pin ?? id) !== id) return false;
         if (sellers[id]! > Number(priceCeilings.outputAtomicPerMtok))
           return false;
-        if (!busy.has(id) || busy.get(id) === 0) return true;
-        seen.add(id);
-        busyNow.add(id);
-        return false;
+        if (busy(id))
+          heard.onSellerFailure({
+            nodeId: id,
+            phase: SELLER_FAILURE_PHASES.QUOTE,
+            code: CONTROL_CODES.BUSY,
+          });
+        return !busy(id);
       });
+      if (nodeId === undefined && pin !== undefined && busy(pin))
+        throw new UnsentSellerBusyError(pin, true);
       if (nodeId === undefined)
         throw new FreeSelectionFailure({
           ok: false,
@@ -98,16 +135,31 @@ async function ask(t: TestContext, market: Market) {
         refusesOnce = undefined;
         throw new UnsentSellerBusyError(nodeId);
       }
-      if (open.includes(nodeId)) return nodeId;
-      throw new InsufficientWalletBalanceError({
-        required_atomic: '1000000',
-        balance_atomic: '0',
-        network: 'network',
-        mint: 'mint',
-        deposit_address: 'buyer',
-      });
+      if (nodeId === market.tooLong)
+        throw new UnsentLongRequestError(nodeId, new Error('too long'));
+      if (nodeId === market.funded) return nodeId;
+      if (open.includes(nodeId)) {
+        if ((market.left?.[nodeId] ?? MONEY) >= BigInt(quote.offer.maxAtomic))
+          return nodeId;
+        throw new UnsentChannelLimitError(nodeId);
+      }
+      throw shortWallet();
     },
   };
+  const affordable = affordableRouteSelect(
+    ports.select,
+    {
+      preflight: async ({ offer }) => {
+        const funded = [...open, market.funded].some(
+          (id) =>
+            id !== undefined &&
+            sellers[id] === Number(offer.prices.outputAtomicPerMtok),
+        );
+        if (!funded) throw shortWallet();
+      },
+    },
+    undefined,
+  );
   const long = retiring.refusals(
     state,
     {
@@ -115,28 +167,46 @@ async function ask(t: TestContext, market: Market) {
       routing,
       pinnedNodeId,
       chosen,
-      sawBusy: (nodeId) => seen.has(nodeId),
-      isBusy: (nodeId) => busyNow.has(nodeId),
+      ...busyRefusals(renewal),
+      openAtomic: async (nodeId) => String(market.left?.[nodeId] ?? MONEY),
     },
     async () => open,
     none,
   );
+  const routed = long.route({
+    ...ports,
+    ...(market.anySeller && { select: affordable }),
+    takeRefusal: long.takeRefusal,
+    paid: (winner, ...rest) =>
+      long.paid(winner.nodeId, () => ports.paid(winner, ...rest)),
+  });
   const asked = router
     .execute(
-      { ...long.route(ports), relist: long.relisting(ports.relist!) },
+      { ...routed, relist: long.relisting(ports.relist!) },
       AbortSignal.timeout(20_000),
     )
-    .then(({ result }) => result);
-  return { asked, paid, waits: () => waits };
+    .catch(long.fail((error) => error))
+    .then(({ result }) => result)
+    .finally(() => {
+      waitedMs = now();
+      t.mock.timers.reset();
+    });
+  return { asked, paid, waitedMs: () => waitedMs };
 }
 
 void test('a question uses the open channel of a dearer seller when the wallet cannot open one with the cheapest', async (t) => {
-  const { asked, paid } = await ask(t, {
-    sellers: { cheap: 1, dear: 5 },
-    open: ['dear'],
-  });
-  assert.equal(await asked, 'dear');
-  assert.deepEqual(paid, ['cheap', 'dear']);
+  for (const [anySeller, tried] of [
+    [false, ['cheap', 'dear']],
+    [true, ['dear']],
+  ] as const) {
+    const { asked, paid } = await ask(t, {
+      sellers: { cheap: 1, dear: 5 },
+      open: ['dear'],
+      anySeller,
+    });
+    assert.equal(await asked, 'dear');
+    assert.deepEqual(paid, tried);
+  }
 });
 
 void test('of several open channels, the question uses the cheapest', async (t) => {
@@ -202,41 +272,100 @@ void test('the open channel of a paused seller, or of one that did not deliver, 
   }
 });
 
-void test('a question waits for a busy open channel at the first price instead of paying a dearer one', async (t) => {
+void test('a question waits a moment for a busy open channel at the first price instead of paying a dearer one', async (t) => {
   const { asked } = await ask(t, {
     sellers: { cheap: 1, held: 1, dear: 5 },
     open: ['held', 'dear'],
-    busy: { held: 2 },
+    busyMs: { held: 3 * SECOND },
   });
   assert.equal(await asked, 'held');
 });
 
+void test('a question does not wait long for a cheaper open channel while a dearer one can answer', async (t) => {
+  for (const [onBusy, most] of [
+    ['reroute', 10 * SECOND],
+    ['reject', 0],
+  ] as const) {
+    const { asked, waitedMs } = await ask(t, {
+      sellers: { cheap: 1, held: 1, dear: 5 },
+      open: ['held', 'dear'],
+      busyMs: { held: Number.POSITIVE_INFINITY },
+      onBusy,
+    });
+    assert.equal(await asked, 'dear');
+    assert.ok(waitedMs() <= most, `${onBusy}: ${waitedMs()} ms`);
+  }
+});
+
 void test('a question does not wait for a busy open channel that is dearer than one it can use now', async (t) => {
-  const { asked, waits } = await ask(t, {
+  const { asked } = await ask(t, {
     sellers: { cheap: 1, dearest: 9, dear: 5 },
     open: ['dearest', 'dear'],
-    busy: { dearest: 2 },
-  });
-  assert.equal(await asked, 'dear');
-  assert.equal(waits(), 0);
-});
-
-void test('a question that waited in vain for a cheaper open channel uses the dearer one', async (t) => {
-  const { asked } = await ask(t, {
-    sellers: { cheap: 1, held: 1, dear: 5 },
-    open: ['held', 'dear'],
-    busy: { held: 0.5 },
+    busyMs: { dearest: SECOND },
   });
   assert.equal(await asked, 'dear');
 });
 
-void test('a dearer open channel that is busy takes the question at its turn', async (t) => {
+void test('a dearer open channel that is busy with another buyer takes the question at its turn', async (t) => {
+  for (const anySeller of [false, true]) {
+    const { asked } = await ask(t, {
+      sellers: { cheap: 1, dear: 5 },
+      open: ['dear'],
+      busyMs: { dear: 40 * SECOND },
+      anySeller,
+    });
+    assert.equal(await asked, 'dear');
+  }
+});
+
+void test('with any seller and a dearer open channel that stays busy, the answer asks to fund the wallet', async (t) => {
+  for (const onBusy of ['reroute', 'reject']) {
+    const { asked, paid } = await ask(t, {
+      sellers: { cheap: 1, dear: 5 },
+      open: ['dear'],
+      busyMs: { dear: Number.POSITIVE_INFINITY },
+      anySeller: true,
+      onBusy,
+    });
+    await assert.rejects(asked, InsufficientWalletBalanceError);
+    assert.deepEqual(paid, []);
+  }
+});
+
+void test('an open channel that cannot pay for the question does not hide a dearer one that can', async (t) => {
+  for (const middle of [1, 3]) {
+    const { asked } = await ask(t, {
+      sellers: { cheap: 1, middle, dear: 5 },
+      open: ['middle', 'dear'],
+      left: { middle: 1n },
+    });
+    assert.equal(await asked, 'dear');
+  }
+});
+
+void test('when no open channel can pay for the question, the answer still asks to fund the wallet', async (t) => {
   const { asked } = await ask(t, {
     sellers: { cheap: 1, dear: 5 },
     open: ['dear'],
-    busy: { dear: 2 },
+    left: { dear: 1n },
   });
-  assert.equal(await asked, 'dear');
+  await assert.rejects(asked, InsufficientWalletBalanceError);
+});
+
+void test('a dearer seller without an open channel never takes the question after an open one', async (t) => {
+  for (const after of [
+    { tooLong: 'dear' },
+    { busyQuestion: 'dear', busyMs: { dear: 1 } },
+  ]) {
+    const { asked, paid } = await ask(t, {
+      sellers: { cheap: 1, dear: 5, other: 4 },
+      open: ['dear'],
+      funded: 'other',
+      ...after,
+    });
+    await asked.catch(() => undefined);
+    assert.ok(!paid.includes('other'), JSON.stringify(paid));
+  }
 });
 
 void test('a dearer open channel answers at the level that was asked before a free seller answers without it', async (t) => {

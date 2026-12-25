@@ -12,11 +12,7 @@ import type { OfferPricingKind } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 import { PaidBuyerError, UnsentSellerBusyError } from './buyer-paid-error';
-import {
-  exceedsCeilings,
-  type AnswerClock,
-  type BuyerQuoteWinner,
-} from './buyer-quote-execution';
+import type { AnswerClock, BuyerQuoteWinner } from './buyer-quote-execution';
 import {
   deferAgain,
   deferBusy,
@@ -29,9 +25,12 @@ import {
   type createBuyerQueue,
   type createIdleWaiters,
 } from './buyer-routing-queue';
-import type {
-  BuyerRouteScope,
-  BuyerRouteSelection,
+import {
+  ceilingsFor,
+  exceedsRaised,
+  type BuyerRouteScope,
+  type BuyerRouteSelection,
+  type RaisedCeilings,
 } from './buyer-routing-reference';
 import { BUYER_PAID_TIMEOUTS, PAID_BUYER_CODES } from './constants';
 import { bounded } from './operation';
@@ -55,7 +54,8 @@ export interface RouteWaitPorts {
   busySellers?(): ReadonlySet<string>;
   relist?(error: unknown, signal: AbortSignal): Promise<boolean>;
 }
-export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
+export interface RouteRequest
+  extends BuyerRouteSelection, DeferringRequest, RaisedCeilings {
   ports: RouteWaitPorts;
   clock?: AnswerClock;
   refusal?: UnsentSellerBusyError;
@@ -74,21 +74,17 @@ export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
 
 const maximumCeilings = ({ options }: RouteCore, { scope }: RouteRequest) =>
   scope?.priceCeilings ?? options.priceCeilings;
-export function exceedsRoute(
+export const exceedsRoute = (
   state: RouteCore,
   request: RouteRequest,
   winner: BuyerQuoteWinner,
-) {
-  if (winner.withinMaximum)
-    request.priceCeilings = maximumCeilings(state, request);
-  return exceedsCeilings(winner, request.priceCeilings);
-}
+) => exceedsRaised(request, winner, maximumCeilings(state, request));
 export function selectionPolicy(
   state: RouteCore,
   request: RouteRequest,
 ): BuyerRouteSelection {
   return {
-    priceCeilings: request.priceCeilings,
+    priceCeilings: ceilingsFor(request, request.pinnedNodeId),
     maximumCeilings: maximumCeilings(state, request),
     pinnedNodeId: request.pinnedNodeId,
     waitingFor: request.waitingFor,

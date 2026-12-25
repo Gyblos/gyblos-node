@@ -149,7 +149,7 @@ export function otherSeller<T>(
     pick: BuyerRoutePorts<T>['select'];
     busy: Pick<
       ReturnType<typeof busySellers>,
-      'usable' | 'held' | 'holds' | 'turnFirst'
+      'usable' | 'held' | 'holds' | 'turnFirst' | 'wasShort'
     >;
     omitted: () => Promise<Set<string>>;
     tried: ReadonlySet<string>;
@@ -171,6 +171,7 @@ export function otherSeller<T>(
           signal,
           ...refusal,
           busyHolder: () => busy.holds(winner.nodeId),
+          shortWallet: busy.wasShort(),
           cheaperTurn: (...held) => busy.turnFirst(winner.nodeId, ...held),
           depositFirst:
             refusal.short && depositLeft(state, winner.quote.offer.requestId),
