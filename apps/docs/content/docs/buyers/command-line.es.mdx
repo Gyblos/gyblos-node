@@ -290,8 +290,8 @@ gyblos buyer when-exhausted ask
 gyblos buyer when-exhausted stop
 ```
 
-Ejecuta el comando con el comprador detenido. `continue` reemplaza automáticamente un canal con el mismo
-vendedor mientras los canales todavía abiertos quepan en el límite que elijas (por defecto no hay límite: el saldo de tu billetera es el límite); un canal cerrado y devuelto deja de contar. `ask` se detiene antes de cada
+Ejecuta el comando con el comprador detenido. `continue` recarga automáticamente un canal, o lo reemplaza por uno nuevo con el mismo
+vendedor, mientras los canales todavía abiertos quepan en el límite que elijas (por defecto no hay límite: el saldo de tu billetera es el límite); un canal cerrado y devuelto deja de contar. `ask` nunca recarga y se detiene antes de cada
 reemplazo; la línea de comandos no tiene un paso de confirmación, así que ejecuta `when-exhausted continue` para
 permitir otro depósito. `stop` usa solo los canales ya
 abiertos; cuando uno se agota, las peticiones de pago a ese vendedor fallan antes de cualquier depósito o respuesta nueva. Las

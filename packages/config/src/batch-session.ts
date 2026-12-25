@@ -69,6 +69,15 @@ export const BATCH_SESSION_DEFAULTS = {
   automaticChannels: true,
 } as const;
 
+export const CHANNEL_RECHARGE = {
+  minimumShare: 4n,
+  pauseMs: 60 * 1000,
+  quietPollMs: 200,
+  questionWaitMs: 60 * 1000,
+  settleMs: 3 * 60 * 1000,
+  attempts: 2,
+} as const;
+
 export const SELLER_LONG_REQUESTS = {
   windowMs: 60 * 60 * 1000,
   unpaidBudgetMs: 10 * 60 * 1000,

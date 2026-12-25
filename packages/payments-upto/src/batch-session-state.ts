@@ -24,6 +24,7 @@ import {
 } from './batch-session-archive';
 import { parseRecord, termsFor } from './batch-session-checks';
 import { reserved } from './batch-session-common';
+import { committedDeposit, confirmedDeposit } from './batch-session-deposit';
 import { retiredBatchGeneration } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
@@ -64,6 +65,11 @@ export interface BatchStoredSession {
   empty?: true;
   priorSpentAtomic?: string;
   retiredSellerNodeIds?: string[];
+  recharged?: {
+    depositAtomic: string;
+    committedAtomic: string;
+    pendingAtomic?: string;
+  };
 }
 export function projectRecord(raw: unknown): BatchRecord {
   if (!raw || typeof raw !== 'object' || !('terms' in raw))
@@ -188,6 +194,34 @@ function settledAmounts({ state, settlement }: BatchRecord) {
   );
 }
 
+function rechargedAmounts(record: BatchRecord) {
+  if (!record.topUps) return undefined;
+  const { settlement, topUps } = record;
+  const pendingAtomic = settlement ? undefined : topUps.inFlight?.amountAtomic;
+  return {
+    recharged: {
+      depositAtomic: settlement
+        ? String(
+            BigInt(settlement.chargedAtomic) +
+              BigInt(settlement.refundedAtomic),
+          )
+        : confirmedDeposit(record),
+      committedAtomic: String(committedDeposit(record)),
+      ...(pendingAtomic && { pendingAtomic }),
+    },
+  };
+}
+
+interface FundedEntry {
+  terms: Pick<PaymentSessionTerms, 'depositAtomic'>;
+  stored?: Pick<BatchStoredSession, 'recharged'>;
+}
+export const entryDeposit = ({ terms, stored }: FundedEntry) =>
+  stored?.recharged?.depositAtomic ?? terms.depositAtomic;
+
+export const entryCommitted = ({ terms, stored }: FundedEntry) =>
+  stored?.recharged?.committedAtomic ?? terms.depositAtomic;
+
 export function storedBatchSession(record: BatchRecord): BatchStoredSession {
   const partial = settledQuestion(record);
   const interruptedQuestions = [
@@ -246,6 +280,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...unfinishedOnChain(record, pending.length > 0),
     ...(archivedProof ? { archivedProof: true as const } : {}),
     ...settledAmounts(record),
+    ...rechargedAmounts(record),
     ...(notCreated ? { notCreated: true as const } : {}),
     ...(record.released ? { released: true as const } : {}),
     ...(emptyPreparation(record) ? { empty: true as const } : {}),

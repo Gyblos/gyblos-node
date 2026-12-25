@@ -15,6 +15,7 @@ import {
   createBatchBuyer,
   createBatchSeller,
   inspectBatchSession,
+  type BatchBuyerOptions,
   type BatchSellerOptions,
 } from '@gyblos/payments-upto/batch-session';
 import { settlementShares } from '@gyblos/protocol/payment-binding';
@@ -108,7 +109,7 @@ export async function batchNativeFinancial(
       rpc: sessionNativeRpc(vm).rpc,
     }).settlement(channelId);
   };
-  const buyerOptions = {
+  const buyerOptions: BatchBuyerOptions = {
     terms,
     payer: vm.payer,
     now,
@@ -118,6 +119,16 @@ export async function batchNativeFinancial(
       lastValidBlockHeight: vm.hints().lastValidBlockHeight,
       slot: vm.hints().recentSlot,
     }),
+    chainDeposit: async (id) => {
+      const found = await channelState(id);
+      return (
+        found && {
+          open: found.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN,
+          depositAtomic: found.depositAtomic,
+          blockHeight: vm.height(),
+        }
+      );
+    },
   };
   const sellerOptions: BatchSellerOptions = {
     terms,
@@ -154,14 +165,16 @@ export async function batchNativeFinancial(
     unusedIdleMs: 1000,
     pollMs: 20,
   };
-  const buyer = await createBatchBuyer(buyerOptions);
+  let buyer = await createBatchBuyer(buyerOptions);
   let seller = await createBatchSeller(sellerOptions);
   return {
     vm,
     root,
     terms,
     before,
-    buyer,
+    get buyer() {
+      return buyer;
+    },
     buyerOptions,
     sellerOptions,
     owner: vm.seller,
@@ -170,6 +183,10 @@ export async function batchNativeFinancial(
     async restart() {
       await seller.dispose();
       seller = await createBatchSeller(sellerOptions);
+    },
+    async restartBuyer() {
+      await buyer.dispose();
+      buyer = await createBatchBuyer(buyerOptions);
     },
     async dispose() {
       await buyer.dispose();

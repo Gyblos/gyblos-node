@@ -39,17 +39,23 @@ export async function topUpTransaction(rig: Recharged, amount: string) {
   return payload.deposit.transaction;
 }
 
-export async function topUpChannel(rig: Rig, amount: string) {
-  const { vm } = rig;
+export async function submitTopUp(
+  { vm }: Pick<Rig, 'vm'>,
+  transaction: string,
+) {
   const sent = await vm.signer.sendTransaction(
     await vm.signer.signTransaction(
-      await topUpTransaction(rig, amount),
+      transaction,
       vm.feePayer.address,
       vm.network,
     ),
     vm.network,
   );
   assert.ok(vm.signatureSucceeded(sent), 'the top-up failed');
+}
+
+export async function topUpChannel(rig: Rig, amount: string) {
+  await submitTopUp(rig, await topUpTransaction(rig, amount));
 }
 
 export async function payOutWhileOpen(rig: Rig) {

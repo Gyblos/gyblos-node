@@ -11,8 +11,8 @@ import type {
 import {
   batchBill,
   batchBoundary,
-  BatchChannelError,
   batchFail,
+  batchRefusal,
   batchSnapshot,
 } from './batch-channel-validation';
 import { BATCH_CHANNEL, BATCH_METHODS } from './batch/constants';
@@ -25,7 +25,6 @@ import {
   controlObject,
 } from './control-validation';
 import { parseExecutionResult } from './execution-wire';
-import { PAID_EXECUTION_CODES } from './paid/constants';
 import { PAYMENT_SESSION, SESSION_CODES } from './payment-session';
 import { checkToolCalls } from './tools';
 
@@ -127,13 +126,7 @@ export async function matchBatchChannelResponse(
   )
     return batchFail(SESSION_CODES.BINDING);
   if (row.error !== undefined) {
-    const failure = batchBoundary(() => controlObject(row.error, ['code']));
-    const code = [
-      ...Object.values(SESSION_CODES),
-      ...Object.values(PAID_EXECUTION_CODES),
-    ].find((known) => known === failure.code);
-    if (!code) return batchFail();
-    throw new BatchChannelError(code, true);
+    return batchRefusal(row.error);
   }
   const response = await batchChannelResponse(request, row.result);
   if (

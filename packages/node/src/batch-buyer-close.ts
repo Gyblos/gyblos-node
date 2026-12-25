@@ -107,6 +107,7 @@ export async function closeBatchChannel<Remote extends BatchDestination>(
   signal: AbortSignal,
   deadlineMs?: number,
 ) {
+  await context.options.buyer.topUp?.halt();
   const reported = await requestClose(context, signal, deadlineMs);
   await context.options.buyer.closing?.();
   const settled = await finalSettlement(context, signal);

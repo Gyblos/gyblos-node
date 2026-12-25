@@ -31,6 +31,7 @@ import type { BatchStore } from './batch-session-store';
 import type {
   AwaitedQuestions,
   BatchBuyerBackend,
+  BatchBuyerOptions,
   BatchPaths,
   BatchSellerBackend,
   BatchSellerOptions,
@@ -90,6 +91,39 @@ async function openingStatusOf(
     : OPENING_STATUS.ABSENT;
 }
 
+function provenDeposit(
+  options: BatchObserverOptions,
+): NonNullable<BatchBuyerOptions['chainDeposit']> {
+  const proof = batchSessionObserver(options);
+  return async (channelId, signal) => {
+    const found = await proof.chainStatus(channelId, signal);
+    return (
+      found && {
+        open: found.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN,
+        depositAtomic: String(found.deposit),
+        blockHeight: found.height,
+      }
+    );
+  };
+}
+
+const finalizedHints =
+  (rpc: ReturnType<typeof createSolanaRpc>): BatchBuyerOptions['hints'] =>
+  async () => {
+    const abortSignal = AbortSignal.timeout(TIMEOUTS.rpc);
+    const block = await rpc
+      .getLatestBlockhash({ commitment: 'finalized' })
+      .send({ abortSignal });
+    const slot = await rpc
+      .getSlot({ commitment: 'finalized' })
+      .send({ abortSignal });
+    return {
+      blockhash: block.value.blockhash,
+      lastValidBlockHeight: String(block.value.lastValidBlockHeight),
+      slot: String(slot),
+    };
+  };
+
 export function openBatchBuyerBackend(
   options: Options & {
     payer: KeyPairSigner;
@@ -146,20 +180,8 @@ export function openBatchBuyerBackend(
         awaited: options.awaited,
         openingStatus: (store, signal) =>
           openingStatusOf(store, current, absenceRpc, signal),
-        hints: async () => {
-          const abortSignal = AbortSignal.timeout(TIMEOUTS.rpc);
-          const block = await absenceRpc
-            .getLatestBlockhash({ commitment: 'finalized' })
-            .send({ abortSignal });
-          const slot = await absenceRpc
-            .getSlot({ commitment: 'finalized' })
-            .send({ abortSignal });
-          return {
-            blockhash: block.value.blockhash,
-            lastValidBlockHeight: String(block.value.lastValidBlockHeight),
-            slot: String(slot),
-          };
-        },
+        chainDeposit: provenDeposit({ ...options, terms, rpc: absenceRpc }),
+        hints: finalizedHints(absenceRpc),
       });
       observer = current;
       return buyer;

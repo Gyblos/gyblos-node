@@ -9,7 +9,6 @@ import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
-  SESSION_STATES,
   sessionFail,
   type PaymentSessionTerms,
   type SessionBuyer,
@@ -34,6 +33,7 @@ import {
 import { UnopenedQuoteError, UnsentOpeningError } from './buyer-opening-retry';
 import type { SummaryResult } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
+import { refundableDeposit, spendableTerms } from './buyer-session-consent';
 import {
   checkInterruptedQuestion,
   prepareRenewal,
@@ -94,6 +94,7 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   replacementAllowed?(requestId: string): Promise<boolean>;
   openingSupportsBlocks?: boolean;
   preparation?: PreparedChannel;
+  recharger?: import('./session-backend').ChannelRecharger;
   receipt?: BuyerBatchSessionOptions<Remote>['receipt'];
   policy: BuyerSessionPolicy;
   inspect(signal?: AbortSignal): Promise<BatchStoredSession | undefined>;
@@ -118,6 +119,7 @@ export interface State<Remote extends BatchDestination> {
   current?: Promise<Current<Remote>>;
   unreportedRenewal?: string;
   active: boolean;
+  recharge?: import('./session-backend').RechargeState;
 }
 export { checkWalletBalance };
 export type { BuyerSessionPermissionKey } from './buyer-session-permissions';
@@ -233,7 +235,8 @@ async function run<Remote extends BatchDestination>(
     throw error;
   });
   const after = ready.financial.snapshot();
-  const { depositAtomic, sellerNodeId } = ready.terms;
+  const { depositAtomic, sellerNodeId } = spendableTerms(ready);
+  options.recharger?.afterAnswer(state, ready, quote);
   const continued = state.unreportedRenewal === sellerNodeId;
   state.unreportedRenewal = undefined;
   return {
@@ -281,11 +284,7 @@ async function renewable<Remote extends BatchDestination>(
   });
   if (!plan) return opened;
   state.current = undefined;
-  const snapshot = opened.financial.snapshot();
-  const refundable =
-    snapshot.state === SESSION_STATES.CLOSED || plan.retired
-      ? 0n
-      : BigInt(opened.terms.depositAtomic) - BigInt(snapshot.cumulativeAtomic);
+  const refundable = refundableDeposit(opened, plan.retired);
   await checkWalletBalance(backend, plan.terms, signal, refundable);
   await start(() =>
     backend.renew!(plan.channelId, plan.terms, switching, plan.retired),
@@ -299,12 +298,14 @@ async function unresolved<Remote extends BatchDestination>(
   state: State<Remote>,
 ) {
   if (await state.options.unresolved()) return true;
-  let stored = await state.options.inspect();
-  if (stored?.pending && stored.recoverable) {
-    const signal = AbortSignal.any([
+  const limit = () =>
+    AbortSignal.any([
       state.lifetime.signal,
       AbortSignal.timeout(BATCH_SESSION_DEFAULTS.operationMs),
     ]);
+  let stored = await state.options.inspect();
+  if (stored?.pending && stored.recoverable) {
+    const signal = limit();
     try {
       await (
         await current(state, undefined, signal)
@@ -315,10 +316,7 @@ async function unresolved<Remote extends BatchDestination>(
     stored = await state.options.inspect();
   }
   if (stored?.pending) {
-    const signal = AbortSignal.any([
-      state.lifetime.signal,
-      AbortSignal.timeout(BATCH_SESSION_DEFAULTS.operationMs),
-    ]);
+    const signal = limit();
     await (await current(state, undefined, signal)).host.reconcile(signal);
     stored = await state.options.inspect();
   }
@@ -387,10 +385,12 @@ export function createBuyerSessionManager<Remote extends BatchDestination>(
       if (!stored || stored.notCreated) return undefined;
       const { financial, host } = await current(state, undefined, signal);
       if (byOwner) await financial.closedByOwner?.();
+      await options.recharger?.stop(state);
       return (await host.reconcile(signal)) ?? host.close(signal, closeMs);
     },
     async close() {
       state.lifetime.abort();
+      await options.recharger?.stop(state);
       const opened = await state.current?.catch(() => undefined);
       if (opened) await disconnectChannel(opened);
     },

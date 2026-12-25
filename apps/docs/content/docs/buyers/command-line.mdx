@@ -281,8 +281,8 @@ gyblos buyer when-exhausted ask
 gyblos buyer when-exhausted stop
 ```
 
-Run it with the buyer stopped. `continue` automatically replaces a channel with the same seller while the channels still open fit the limit
-you choose (by default there is no limit: your wallet balance is the limit); a closed and returned channel stops counting. `ask` stops before each replacement; the command line
+Run it with the buyer stopped. `continue` automatically recharges a channel, or replaces it with a new one with the same seller, while the channels still open fit the limit
+you choose (by default there is no limit: your wallet balance is the limit); a closed and returned channel stops counting. `ask` never recharges and stops before each replacement; the command line
 has no confirmation step, so run `when-exhausted continue` to allow another deposit. `stop` uses only the channels already open; when one runs out, paid requests to that seller fail before any new
 deposit or answer. API keys can't confirm replacements or change this setting. See
 [Payment channel settings](/en/buyers/payment-channel-settings) for all channel options and their defaults.

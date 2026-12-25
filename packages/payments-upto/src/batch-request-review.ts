@@ -10,6 +10,7 @@ import type {
 } from '@gyblos/protocol/payment-session';
 
 import { inspectBatchPool } from './batch-pool';
+import { confirmedDeposit } from './batch-session-deposit';
 import {
   findQuestion,
   foldedQuestions,
@@ -99,7 +100,7 @@ export async function acceptedRequestCharge(
   return {
     chargedAtomic: String(charged),
     cumulativeAtomic: String(base + charged),
-    depositAtomic: record.terms.depositAtomic,
+    depositAtomic: confirmedDeposit(record),
   };
 }
 export async function finalizedRequestCharge(
@@ -119,6 +120,7 @@ export async function finalizedRequestCharge(
       (pool && (await unrecordedKeyCharge(pool, ref)) === '0'))
   )
     return { chargeAtomic: uncharged(read.found), transaction: null };
+  if (!read.record.settlement && read.record.topUps) return undefined;
   const confirmed =
     read.record.settlement ??
     (await (historicalSettlement ??= historicalSettlementReader())(
@@ -263,7 +265,7 @@ export async function finalizedKeyCharge(
     return record;
   };
   const initial = await read();
-  if (!initial) return undefined;
+  if (!initial || (!initial.settlement && initial.topUps)) return undefined;
   const settlement =
     initial.settlement ?? (await observe(initial.terms, initial.channelId));
   if (!settlement?.transaction || settlement.channelId !== initial.channelId)

@@ -6,6 +6,8 @@ export {
   inspectBatchSession,
   batchSessionSpent,
   batchSessionTerminal,
+  entryCommitted,
+  entryDeposit,
   type BatchStoredSession,
 } from './batch-session-state';
 export {

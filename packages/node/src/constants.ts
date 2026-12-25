@@ -491,6 +491,7 @@ export const PAID_BUYER_CODES = {
   INSUFFICIENT_WALLET_BALANCE: 'INSUFFICIENT_WALLET_BALANCE',
   BALANCE_FREEING: 'PAID_BUYER_BALANCE_FREEING',
   SELLER_PAUSED: 'PAID_BUYER_SELLER_PAUSED',
+  SELLER_STOPPED: 'PAID_BUYER_SELLER_STOPPED',
 } as const;
 export type PaidBuyerCode =
   (typeof PAID_BUYER_CODES)[keyof typeof PAID_BUYER_CODES];
@@ -569,6 +570,15 @@ export const BUYER_EXPIRED_CHANNEL_DIAGNOSTICS = {
   },
 } as const;
 
+export const BUYER_RECHARGE_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'recharge',
+  phases: { SEND: 'send', SETTLE: 'settle' },
+  codes: {
+    FAILED: 'CHANNEL_RECHARGE_FAILED',
+    UNSETTLED: 'CHANNEL_RECHARGE_UNSETTLED',
+  },
+} as const;
 export const BUYER_IDLE_DEPOSIT_DIAGNOSTICS = {
   component: 'buyer-channel',
   operation: 'free-idle-deposit',

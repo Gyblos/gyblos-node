@@ -1,3 +1,4 @@
+import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { canonicalJson } from '@gyblos/protocol';
 import {
   SESSION_CODES,
@@ -23,6 +24,7 @@ import {
 } from './batch-pool-store';
 import type { BatchPoolOptions, PoolRow } from './batch-pool-types';
 import { termsFor } from './batch-session-checks';
+import { unlandedAtomic } from './batch-session-deposit';
 import { sameBatchParties, workCheckpoints } from './batch-session-history';
 import { emptyPreparation } from './batch-session-opening-release';
 import { recordedQuestion } from './batch-session-questions';
@@ -110,19 +112,27 @@ function mayStillLand(row: PoolRow, record: BatchRecord) {
       !!record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST])
   );
 }
-async function depositsInFlight(context: PoolContext, sellerNodeId: string) {
+function rechargesInFlight(record: BatchRecord) {
+  return [record, ...(record.history ?? [])].reduce(
+    (total, entry) =>
+      entry.settlement === null ? total + unlandedAtomic(entry) : total,
+    0n,
+  );
+}
+export async function depositsInFlight(
+  context: PoolContext,
+  sellerNodeId: string,
+) {
   let unsigned = 0n;
   const unconfirmed: UnconfirmedDeposit[] = [];
   for (const row of context.store.read().entries) {
-    if (
-      row.terms.sellerNodeId === sellerNodeId ||
-      context.live.unfunded.has(row.terms.sellerNodeId)
-    )
-      continue;
+    if (context.live.unfunded.has(row.terms.sellerNodeId)) continue;
     const { depositAtomic } = row.terms;
     const record = row.ready
       ? await poolChild(context.options.paths, row)
       : undefined;
+    if (record) unsigned += rechargesInFlight(record);
+    if (row.terms.sellerNodeId === sellerNodeId) continue;
     if (record && (record.released || batchOpeningAbsent(record))) continue;
     if (!record || record.state === SESSION_STATES.OPENING)
       unsigned += BigInt(depositAtomic);
@@ -138,6 +148,17 @@ async function depositsInFlight(context: PoolContext, sellerNodeId: string) {
       });
   }
   return { unsignedAtomic: String(unsigned), unconfirmed };
+}
+export async function poolAvailableBalance(
+  options: BatchPoolOptions,
+  terms: PaymentSessionTerms,
+  signal: AbortSignal,
+  unconfirmed?: readonly UnconfirmedDeposit[],
+) {
+  const backend = await options.backend(
+    batchPoolChannelPaths(options.paths, terms.sellerNodeId),
+  );
+  return backend.availableBalance?.(terms, signal, unconfirmed) ?? null;
 }
 export async function spendableAtomic(
   context: PoolContext,
@@ -185,7 +206,7 @@ function checkRenewalLimit(
   const row = entries.find((entry) => entry.terms.sellerNodeId === id);
   const retiring =
     retire && row && !context.live.unfunded.has(id)
-      ? BigInt(row.terms.depositAtomic)
+      ? BigInt(row.terms.depositAtomic) + (context.live.recharged.get(id) ?? 0n)
       : 0n;
   if (
     BigInt(others.committedAtomic) +

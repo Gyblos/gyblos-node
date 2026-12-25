@@ -37,8 +37,8 @@ The receipts already examined are kept, so the next read starts after them. A
 payout that is not a close is never skipped.
 
 A failed read or an ambiguous receipt is not a long history and never reaches
-this path. The seller's status check of its channel (`chainStatus`) uses the
-account alone.
+this path. The status check of a channel (`chainStatus`), which the seller uses
+for its channel and the buyer for a recharge, uses the account alone.
 
 ## Consequences
 
