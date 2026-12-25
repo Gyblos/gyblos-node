@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { chargeV2 } from '@gyblos/core/pricing-v2';
 import { textTokenBounds } from '@gyblos/core/text-tokens';
 import { createOpenAiEngine } from '@gyblos/engine-openai/engine';
 import { createDeclaredEstimate } from '@gyblos/node/declared-estimate';
@@ -13,6 +14,7 @@ import {
 import { FREE_CHAT_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constants';
 
 import answers from './fixtures/dense-answers.json' with { type: 'json' };
+import { BUDGET, remaining } from './support/free-credits-usage-helpers';
 import {
   INTRO,
   LIMA,
@@ -23,6 +25,7 @@ import {
   TOOLS,
   UTC,
 } from './support/two-call-stream';
+import { welcomeFixture } from './support/welcome-spending';
 
 const TEXT = 6;
 const CALL = 14;
@@ -36,13 +39,20 @@ const live = {
   model: { contextTokens: 65_536 },
 };
 
-const counted = (delta: unknown, completion_tokens: number, hidden: number) =>
+const counted = (
+  delta: unknown,
+  completion_tokens: number,
+  hidden: number,
+  declared = true,
+) =>
   sse({
     choices: [{ index: 0, delta, finish_reason: null }],
     usage: {
       prompt_tokens: 40,
       completion_tokens: completion_tokens + hidden,
-      completion_tokens_details: { reasoning_tokens: hidden },
+      ...(declared && {
+        completion_tokens_details: { reasoning_tokens: hidden },
+      }),
     },
   });
 const called = (id: string, zone: string, tokens: number, hidden: number) =>
@@ -75,7 +85,12 @@ function served(events: readonly string[]) {
 async function stoppedAfter(
   text: string,
   tokens: number,
-  { size, share, hidden }: { size: number; share: number; hidden: number },
+  {
+    size,
+    share,
+    hidden,
+    declared,
+  }: { size: number; share: number; hidden: number; declared?: boolean },
 ) {
   const letters = [...text];
   const pieces = Array.from(
@@ -87,7 +102,7 @@ async function stoppedAfter(
   const events = pieces.map((piece) => {
     sent += piece.length;
     received = Math.floor((tokens * sent) / letters.length);
-    return counted({ content: piece.join('') }, received, hidden);
+    return counted({ content: piece.join('') }, received, hidden, declared);
   });
   let said = '';
   const running = runningUsage(() => ({ text: said }));
@@ -121,6 +136,23 @@ for (const { kind, text, tokens } of answers) {
             hidden,
           });
           assert.ok(billed <= received, `${billed} for ${received}`);
+        }
+  });
+
+  void test(`a stopped ${kind} is not billed for tokens counted before its first piece`, async () => {
+    for (const count of Object.values(tokens))
+      for (const hidden of [134, 500])
+        for (const share of [0.1, 0.6]) {
+          const { billed, received, credible, lastPiece } = await stoppedAfter(
+            text,
+            count,
+            { size: 4, share, hidden, declared: false },
+          );
+          assert.ok(billed <= received + 16, `${billed} for ${received}`);
+          assert.ok(
+            billed >= Math.min(received, credible) - 16 - lastPiece,
+            `${billed} for ${received}`,
+          );
         }
   });
 
@@ -185,4 +217,23 @@ void test('thinking the provider sends stays in the live count', async () => {
   );
   const { usage } = stoppedResult(live, input, 40, said, running);
   assert.equal(usage.outputTokens, 2 * TEXT);
+});
+
+void test('signup credit is not spent on thinking that stays with the seller when the answer is cut', async () => {
+  const f = await welcomeFixture(false, false, true);
+  f.live.meter = DECLARED_METER;
+  const { generate } = served([
+    counted({ reasoning_content: INTRO }, 0, 20),
+    counted({ reasoning_content: INTRO }, 0, 40),
+    counted({ content: INTRO }, TEXT, 40),
+  ]);
+  f.live.engine = { ...f.live.engine, generate };
+  const { error } = await f
+    .serve()
+    .stream(f.request, f.peer, new AbortController().signal, async () => {});
+  assert.ok(error);
+  assert.equal(
+    BUDGET - remaining(f.credit),
+    Number(chargeV2({ input: 40, output: TEXT }, f.prices)),
+  );
 });

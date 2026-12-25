@@ -72,11 +72,12 @@ cannot see which happened.
   provider count. When the provider counts as it writes, a declared bill uses
   its count at the end of the first call. Otherwise it is the stopped-answer
   estimate, within the declared bounds. The seller never learns from either. A
-  live count may already include text or a call that was not delivered. So when
-  the count grows more than the last piece can hold, a measure of that piece
-  takes its place, and the total is never more than the delivered part can hold.
-  Reasoning that the provider declares but does not send is taken out. The same
-  rule bills an answer that the buyer stops.
+  live count may already include tokens that were not delivered: reasoning, text
+  or a call. So when the first count or its last growth is more than the text it
+  covers can hold, a measure of that text takes its place, and the total is
+  never more than the delivered part can hold. Reasoning that the provider
+  declares but does not send is taken out. The same rule bills an answer that
+  the buyer stops.
 - **Two kinds of option in one request.** When an engine refuses a request that
   carries preferred and required options, the buyer drops the preferred ones for
   that question, and asks that seller last for the required ones. A paid

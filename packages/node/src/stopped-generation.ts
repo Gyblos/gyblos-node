@@ -105,13 +105,19 @@ export function runningUsage(delivered: () => Delivered) {
   const start = { tokens: 0, text: 0, reasoning: 0 };
   let before = start;
   let counted = start;
+  let ahead = 0;
   return {
     onRunningUsage(usage: RunningUsage) {
       if (usage.inputTokens) last.inputTokens = usage.inputTokens;
       if (usage.firstCallTokens) last.firstCallTokens = usage.firstCallTokens;
-      const { outputTokens: tokens = 0 } = usage;
-      if (tokens <= counted.tokens) return;
+      const { outputTokens = 0 } = usage;
       const { text, reasoning = '' } = delivered();
+      if (!outputTokens || !(text || reasoning)) return;
+      if (counted === start)
+        ahead =
+          outputTokens - receivedTokens(outputTokens, { text, reasoning });
+      const tokens = outputTokens - ahead;
+      if (tokens <= counted.tokens) return;
       before = counted;
       counted = { tokens, text: text.length, reasoning: reasoning.length };
     },
@@ -149,7 +155,10 @@ export function runningUsage(delivered: () => Delivered) {
       return {
         inputTokens,
         outputTokens: now.toolCalls
-          ? Math.max(inParts, Math.min(counted.tokens, boundsOf(now).likely))
+          ? Math.max(
+              inParts,
+              Math.min(counted.tokens + ahead, boundsOf(now).likely),
+            )
           : inParts,
       };
     },
