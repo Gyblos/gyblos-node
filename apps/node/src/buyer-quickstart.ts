@@ -51,6 +51,7 @@ interface BuyerContext {
 
 export const CHANNEL_NOTES = {
   OPENING: 'opening',
+  RECHARGING: 'recharging',
   CONFIRMING: 'confirming a payment',
   CLOSING: 'closing, the rest returns to your wallet',
 } as const;
@@ -66,6 +67,8 @@ function channelNote(row: BuyerChannelRow): ChannelNote | undefined {
   if (row.returnsAtomic === null) return CHANNEL_NOTES.CONFIRMING;
   if (row.depositPending || row.state === BUYER_CHANNEL_STATES.OPENING)
     return CHANNEL_NOTES.OPENING;
+  if (row.state === BUYER_CHANNEL_STATES.RECHARGING)
+    return CHANNEL_NOTES.RECHARGING;
   if (
     row.state === BUYER_CHANNEL_STATES.EXPIRED ||
     row.state === BUYER_CHANNEL_STATES.RETURNING

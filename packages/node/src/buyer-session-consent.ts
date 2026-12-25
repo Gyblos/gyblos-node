@@ -51,9 +51,14 @@ export function refundableDeposit<Remote extends BatchDestination>(
   retired: boolean,
 ) {
   const { state, cumulativeAtomic } = financial.snapshot();
-  return state === SESSION_STATES.CLOSED || retired
-    ? 0n
-    : BigInt(channelDeposit(terms, financial)) - BigInt(cumulativeAtomic);
+  if (state === SESSION_STATES.CLOSED || retired) return 0n;
+  const { topUp } = financial;
+  const landed = topUp?.landed() ? topUp.pending()?.amountAtomic : undefined;
+  return (
+    BigInt(channelDeposit(terms, financial)) +
+    BigInt(landed ?? '0') -
+    BigInt(cumulativeAtomic)
+  );
 }
 
 export function longerThanRemains(

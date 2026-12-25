@@ -2,7 +2,7 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { idleReleaseAllowed } from '@gyblos/core/channel-reconcile';
 import {
   entryCommitted,
-  entryDeposit,
+  entryHeld,
   type BatchBuyerPool,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
@@ -192,7 +192,7 @@ function releaser<Remote extends BatchDestination>(
 
 export function refundableAtomic(entry: BatchPoolEntry): bigint {
   return (
-    BigInt(entryDeposit(entry)) -
+    BigInt(entryHeld(entry)) -
     BigInt(entry.stored?.snapshot.cumulativeAtomic ?? '0')
   );
 }

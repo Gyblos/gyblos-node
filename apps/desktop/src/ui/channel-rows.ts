@@ -41,12 +41,14 @@ export type ChannelOverlay = {
 
 const channelClosable = ({ state }: Pick<DesktopChannel, 'state'>) =>
   state === BUYER_CHANNEL_STATES.OPEN ||
+  state === BUYER_CHANNEL_STATES.RECHARGING ||
   state === BUYER_CHANNEL_STATES.EXPIRING;
 
 export const channelNeedsAction = (view: ChannelView, canCheck: boolean) =>
   (canCheck && view === CHANNEL_VIEW.OPENING) ||
   view === CHANNEL_VIEW.NEEDS_SOL ||
   view === CHANNEL_VIEW.OPEN ||
+  view === CHANNEL_VIEW.RECHARGING ||
   view === CHANNEL_VIEW.EXPIRING;
 
 export function openingMessage(
@@ -107,6 +109,7 @@ export const channelReturnsAtomic = (row: DesktopChannel) =>
 
 const BUSY = new Set<ChannelView>([
   CHANNEL_VIEW.OPENING,
+  CHANNEL_VIEW.RECHARGING,
   CHANNEL_VIEW.RETURNING,
   CHANNEL_VIEW.UNCERTAIN,
   CHANNEL_VIEW.CLOSING,
@@ -118,6 +121,7 @@ function tagText(view: ChannelView, returns: string, minutes: number) {
   return {
     [CHANNEL_VIEW.OPENING]: 'Opening',
     [CHANNEL_VIEW.OPEN]: 'Open',
+    [CHANNEL_VIEW.RECHARGING]: 'Recharging',
     [CHANNEL_VIEW.EXPIRING]: 'Ends soon',
     [CHANNEL_VIEW.EXPIRED]: 'Returns ' + usdc + ' soon',
     [CHANNEL_VIEW.RETURNING]: 'Returning ' + usdc,
@@ -134,6 +138,7 @@ function tagText(view: ChannelView, returns: string, minutes: number) {
 const TONES: Record<ChannelView, Tone> = {
   [CHANNEL_VIEW.OPENING]: TONE.INFO,
   [CHANNEL_VIEW.OPEN]: TONE.SUCCESS,
+  [CHANNEL_VIEW.RECHARGING]: TONE.INFO,
   [CHANNEL_VIEW.EXPIRING]: TONE.WARNING,
   [CHANNEL_VIEW.EXPIRED]: TONE.NEUTRAL,
   [CHANNEL_VIEW.RETURNING]: TONE.INFO,

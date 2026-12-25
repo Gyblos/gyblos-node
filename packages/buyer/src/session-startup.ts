@@ -15,6 +15,7 @@ import { recordChosenListing } from './listing-record';
 import { busyRefusals } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
+import { openingChannels } from './opening-channels';
 import { fundedQuestion } from './paid-answer';
 import { stopAnswers } from './paid-stop';
 import { delegatedFreeResends } from './quote-selection';
@@ -108,7 +109,7 @@ function sessionExecutor(
       ...config,
       chosen,
       doubtful,
-      ...busyRefusals(renewal),
+      ...busyRefusals(renewal, question),
     });
     const ports = sessionPorts({
       context,
@@ -209,6 +210,8 @@ export async function startSessionQuoteRuntime(
   const manager = answers.recording(
     makeManager(context, withOpeningActivity(state, options), policy, state),
   );
+  const doubtful = doubtfulWithKeys(manager, state);
+  state.opening = () => openingChannels(doubtful);
   const keyGate = startKeyGate(context, state, manager);
   state.releaseOpening = manager.resolveOpening;
   state.releaseHeldOpening = manager.releaseHeldOpening;

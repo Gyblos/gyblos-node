@@ -325,9 +325,11 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
     });
     sameTerms(previous, next);
     refuseMaxRise(previous, next);
+    const { raisedFrom } = previous;
+    const kept = raisedFrom ? { ...next, raisedFrom } : next;
     return sellerChoice
-      ? next
-      : requotedPrice(authorizedCeilings ?? limitPrices(previous), next);
+      ? kept
+      : requotedPrice(authorizedCeilings ?? limitPrices(previous), kept);
   };
 }
 

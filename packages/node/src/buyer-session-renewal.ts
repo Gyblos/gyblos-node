@@ -29,6 +29,7 @@ import {
   type StartChannelWork,
 } from './buyer-channel-prepare';
 import { UnopenedQuoteError } from './buyer-opening-retry';
+import { UnfundedChannelError } from './buyer-paid-error';
 import { UnsentSellerBusyError } from './buyer-routing';
 import type { Current, State } from './buyer-session';
 import {
@@ -264,7 +265,11 @@ async function checkReplacementLimits<Remote extends BatchDestination>(
     await prepareNewChannel(options, quote, proposed, signal, true);
   else if (opened.financial.snapshot().state === SESSION_STATES.CLOSED)
     await opened.host.checkAgentLimits(quote, signal, proposed);
-  else if (options.now() < opened.terms.expiresAt)
+  else if (
+    options.now() < opened.terms.expiresAt &&
+    BigInt(quote.offer.maxAtomic) <=
+      BigInt(spendableTerms(opened).depositAtomic)
+  )
     await opened.host.checkAgentLimits(quote, signal);
 }
 
@@ -348,7 +353,9 @@ async function checkWallet<Remote extends BatchDestination>(
     );
   const refundable = refundableDeposit(opened, retired);
   if (BigInt(available) + refundable < BigInt(next.depositAtomic))
-    throw new UnsentChannelLimitError(next.sellerNodeId);
+    throw opened.financial.topUp?.pending()
+      ? new UnsentChannelLimitError(next.sellerNodeId)
+      : new UnfundedChannelError(next.sellerNodeId);
   if (!unknownAllowed) await backend?.admitRenewal?.(next, retired);
 }
 
