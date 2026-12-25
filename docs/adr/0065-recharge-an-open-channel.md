@@ -30,6 +30,9 @@ correctly.
   left the channel before it, the close stays unverified, because that payout
   would be missing from the charge. Gyblos sellers never pay themselves before
   the close.
+- A payout that empties an open channel looks like a close until the channel is
+  recharged. The buyer can still withdraw the recharge, and the journal stays
+  unverified.
 - The limits on the charge do not change: a settlement above the buyer's signed
   total is refused.
 - The limit of 1 USDC applies to the unspent amount of the channel. A channel

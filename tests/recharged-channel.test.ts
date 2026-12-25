@@ -242,7 +242,8 @@ void test('a scan saved by an earlier release past a payout does not hide it', a
   const [payout] = rig.vm.history.signatures(channelId);
   const openingTransaction = rig.vm.history
     .signatures(channelId, undefined, 100)
-    .findLast((entry) => entry.err === null)?.signature;
+    .filter((entry) => entry.err === null)
+    .at(-1)?.signature;
   assert.ok(payout && openingTransaction && options.paths.scan);
   await writeFile(
     options.paths.scan,
@@ -279,6 +280,7 @@ void test('a buyer withdraws a recharge made after the seller took the whole fir
   assert.equal((await recoverBatchBuyer(options))?.settlement, null);
   clock.now += (rig.terms.withdrawDelaySeconds + 10) * 1000;
   rig.vm.time(Math.floor(clock.now / 1000));
+  assert.equal((await recoverBatchBuyer(options))?.settlement, null);
   await recoverBatchBuyer({
     ...options,
     signal: AbortSignal.timeout(3000),

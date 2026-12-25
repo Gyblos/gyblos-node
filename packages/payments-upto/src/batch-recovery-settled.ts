@@ -1,3 +1,5 @@
+import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
+
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
   SESSION_STATES,
@@ -14,7 +16,10 @@ import {
   untilFinal,
 } from './channel-reconcile-evidence-landed';
 import type { batchSessionObserver } from './channel-reconcile-evidence-observer';
-import { acceptClosedSettlement } from './channel-reconcile-settlement';
+import {
+  acceptClosedSettlement,
+  checkClosedSettlement,
+} from './channel-reconcile-settlement';
 import {
   BATCH_BUYER_CHECKPOINTS,
   WITHDRAW_PHASES,
@@ -39,6 +44,33 @@ export async function acceptRecoverySettlement(
     failure: null,
     failurePhase: null,
   };
+}
+
+function provesClose(settled: SessionSettlement, store: BatchStore) {
+  try {
+    checkClosedSettlement(settled, store.read());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function closeToAccept(
+  store: BatchStore,
+  observer: Pick<
+    ReturnType<typeof batchSessionObserver>,
+    'settlement' | 'bound'
+  >,
+  signal?: AbortSignal,
+): Promise<SessionSettlement | undefined> {
+  const { channelId } = store.read();
+  const { DISTRIBUTED } = UPTO_CHANNEL_ACCOUNT.statuses;
+  const settled = await observer.settlement(channelId, signal);
+  if (!settled || provesClose(settled, store)) return settled;
+  const status = await observer
+    .bound(channelId, signal)
+    .catch(() => DISTRIBUTED);
+  return status === DISTRIBUTED ? settled : undefined;
 }
 
 export async function landedRecovery(
