@@ -592,6 +592,7 @@
   "tests/lab/cli-e2e-paid-journey.test.ts": 37000000000,
   "tests/lab/cli-e2e-paid-reasoning.test.ts": 30000000000,
   "tests/lab/cli-e2e-paid.test.ts": 50000000000,
+  "tests/lab/cli-e2e-paused-seller.test.ts": 40000000000,
   "tests/lab/cli-e2e-pool-exhausted.test.ts": 272000000000,
   "tests/lab/cli-e2e-pool-migration.test.ts": 182000000000,
   "tests/lab/cli-e2e-pool-recovery.test.ts": 159000000000,
