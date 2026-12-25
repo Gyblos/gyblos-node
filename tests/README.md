@@ -312,6 +312,10 @@ and no retry. The case stops asking after 150 seconds. A run that does not pass
 30 prints `NOT TESTED`, the count and the longest wait: it was a slow machine,
 or a limit, and the case does not tell which.
 
+The CSV and SVG cases write a file of 40 KB, dense with numbers, in one tool
+call. In the second case of each file the answer reaches the output limit: a
+tool may stop there, but only what arrived is charged.
+
 The tools are pinned in `lab/tools/coding-agents`, outside the workspace,
 because they take about 1 GB:
 
