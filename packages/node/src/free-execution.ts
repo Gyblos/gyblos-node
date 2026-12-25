@@ -64,6 +64,7 @@ import {
   type SellerReceiptOptions,
 } from './receipt-seller';
 import type { FreeSellerOffer, SellerCatalogOffer } from './seller-offer';
+import { uncountedFreeAnswer } from './stopped-generation';
 import {
   creditUsage,
   serveWelcome,
@@ -345,6 +346,7 @@ async function generateResponse(
         onDelta,
       )
     : undefined;
+  const uncounted = uncountedFreeAnswer(options, request.input, onRunningUsage);
   try {
     const result = await generateInference({
       engine: options.engine,
@@ -355,15 +357,21 @@ async function generateResponse(
       contextTokens: options.model.contextTokens,
       signal,
       ...(streaming
-        ? { onText: streaming.onText, onFinalUsage, onRunningUsage }
+        ? {
+            onText: streaming.onText,
+            onFinalUsage,
+            onRunningUsage: uncounted.onRunningUsage,
+          }
         : {}),
+      uncountedUsage: uncounted.usage,
       generated: (duration) => observer?.generated(duration),
     });
     checkSignal(signal);
     const { buyerNodeId } = request.quote.offer;
     const { reasoning: _private, ...answer } = result;
     const usage = creditUsage(options.meter, request, answer);
-    options.estimate?.learn(buyerNodeId, request.input, answer, usage);
+    if (uncounted.counted())
+      options.estimate?.learn(buyerNodeId, request.input, answer, usage);
     streaming?.complete(result.text);
     receipt?.reasoning(result.usage.reasoningTokens);
     if (request.credit && !welcomeAnswer(result))
@@ -373,7 +381,7 @@ async function generateResponse(
       result: wireExecutionResult({ ...answer, usage }),
     });
   } catch (error) {
-    if (!signal.aborted && refusesOptions(request.input, error))
+    if (!signal.aborted && refusesOptions(request.input, error, options.engine))
       return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
     if (error instanceof EngineError && !signal.aborted)
       return cannotContinue(

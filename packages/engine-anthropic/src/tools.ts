@@ -67,8 +67,14 @@ const CHOICES: Readonly<Record<string, string>> = {
 export function anthropicTools(
   tools: readonly ToolDefinition[] | undefined,
   choice: ToolChoice | undefined,
+  single = false,
 ) {
   if (!tools?.length) return {};
+  const chosen = choice ?? (single ? TOOL_CHOICES.AUTO : undefined);
+  const limit =
+    single && choice !== TOOL_CHOICES.NONE
+      ? { disable_parallel_tool_use: true }
+      : {};
   return {
     tools: tools.map((tool) => ({
       name: tool.name,
@@ -77,13 +83,13 @@ export function anthropicTools(
         : {}),
       input_schema: JSON.parse(tool.parameters) as unknown,
     })),
-    ...(choice === undefined
+    ...(chosen === undefined
       ? {}
       : {
           tool_choice:
-            typeof choice === 'object'
-              ? { type: 'tool', name: choice.name }
-              : { type: CHOICES[choice] },
+            typeof chosen === 'object'
+              ? { type: 'tool', name: chosen.name, ...limit }
+              : { type: CHOICES[chosen], ...limit },
         }),
   };
 }

@@ -1476,6 +1476,23 @@ usage verification before any new cumulative voucher is signed. Incomplete or
 invalid terminals authorize no new charge; prior accepted obligations remain
 recoverable without sending another prompt.
 
+`parallel_tool_calls` in a request's signed `options` asks for at most one tool
+call. Its only value is `false`; a request that does not ask has no such key. A
+seller of this release lists the name in every offer whose query asks for it,
+whatever its engine, because the seller applies the limit itself: when a second
+call starts, it stops the engine and answers with the text and the first call.
+Calls that an engine opens together are read until the first one is complete. A
+buyer refuses a result with more than one call before it signs for it, and the
+seller refuses to send one. A recounted bill counts the text and that call. A
+declared bill has no final count from the provider: it is the seller's estimate
+for the text and that call, as for a stopped answer, within the bounds of any
+declared bill. The key changes nothing in a request without callable tools. A
+seller may also send the limit to its engine, and an engine that rejects it ends
+the request as any other option it rejects.
+`vectors/request-options-one-tool-v1.json`, computed independently with Python,
+fixes the bytes and digests of a query, an offer, a free request and a paid
+request that ask for it.
+
 Recounted input includes the model's whole conversation template, tool
 specifications and tool results. Tool choice `none` uses exactly the template
 sent to the engine, excluding the definitions block. Recounted output includes

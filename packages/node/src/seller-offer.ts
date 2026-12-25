@@ -6,6 +6,7 @@ import {
   MODEL_IDS,
   OFFER_PRICING_KINDS,
   REASONING_LEVELS,
+  REQUEST_OPTIONS,
   type ReasoningLevel,
   type RequestOption,
 } from '@gyblos/protocol/constants';
@@ -56,12 +57,19 @@ export function recountsWithPinnedTokenizer(model: OfferModel) {
   );
 }
 
+export const servedOptions = ({
+  options = [],
+}: SellerCatalogOffer): RequestOption[] => [
+  ...new Set([...options, REQUEST_OPTIONS.PARALLEL_TOOL_CALLS]),
+];
+
 export const servesOptions = (
-  { options }: SellerCatalogOffer,
+  offer: SellerCatalogOffer,
   signed: InferenceOfferV2,
 ) =>
-  signed.options?.every((name) => options?.some((option) => option === name)) ??
-  true;
+  signed.options?.every((name) =>
+    servedOptions(offer).some((option) => option === name),
+  ) ?? true;
 
 export type FreeSellerOffer = Extract<
   SellerCatalogOffer,

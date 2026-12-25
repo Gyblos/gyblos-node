@@ -1,9 +1,13 @@
 import {
   REASONING_LEVELS,
+  REQUEST_OPTIONS,
   type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 import type { EngineInput } from '@gyblos/protocol/engine';
-import { optionValues } from '@gyblos/protocol/request-options';
+import {
+  asksOneToolCall,
+  optionValues,
+} from '@gyblos/protocol/request-options';
 
 import {
   OPENAI_HOST,
@@ -54,6 +58,9 @@ export const completionRequest = (
   model: settings.model,
   messages: openAiMessages(messages),
   ...openAiTools(input.tools, input.toolChoice),
+  ...(settings.sendsOneToolCall && input.tools?.length && asksOneToolCall(input)
+    ? { [REQUEST_OPTIONS.PARALLEL_TOOL_CALLS]: false }
+    : {}),
   ...optionValues(input.options),
   [isOpenAi(settings.base) ? 'max_completion_tokens' : 'max_tokens']:
     input.maxTokens,

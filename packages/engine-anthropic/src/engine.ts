@@ -26,7 +26,7 @@ import {
   visibleFragment,
   type JsonFields,
 } from '@gyblos/core/engine-provider';
-import { endedToolAnswer } from '@gyblos/core/engine-tools';
+import { endedToolAnswer, firstCallEnded } from '@gyblos/core/engine-tools';
 import {
   ENGINE_ERROR_CODES,
   MODEL_IDENTITIES,
@@ -38,7 +38,10 @@ import {
   type EngineInput,
   type EngineResult,
 } from '@gyblos/protocol/engine';
-import { optionValues } from '@gyblos/protocol/request-options';
+import {
+  asksOneToolCall,
+  optionValues,
+} from '@gyblos/protocol/request-options';
 import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
 import {
@@ -75,6 +78,7 @@ export interface AnthropicEngineSettings {
   // Whether the model's usage is recounted with its pinned public tokenizer (the Qwen3 family); Claude and
   // other models are declared by the provider.
   recountable?: boolean;
+  sendsOneToolCall?: boolean;
 }
 
 export interface AnthropicOptions {
@@ -244,6 +248,13 @@ async function readCompletion(
         signal,
         attempt,
       );
+    if (
+      firstCallEnded(input, orderedCalls(completion.calls), completion.finish)
+    ) {
+      completion.finish = TOOL_CALLS_DONE;
+      completion.output = 0;
+      break;
+    }
     // Finished and counted by this event: a proxy that keeps the stream open cannot hold the answer.
     if (
       completion.finish &&
@@ -305,7 +316,11 @@ async function generate(
             : {}),
           ...(system === undefined ? {} : { system }),
           messages: anthropicTurns(turns),
-          ...anthropicTools(input.tools, input.toolChoice),
+          ...anthropicTools(
+            input.tools,
+            input.toolChoice,
+            settings.sendsOneToolCall && asksOneToolCall(input),
+          ),
           ...optionValues(input.options),
           stream: true,
         }),
@@ -334,6 +349,7 @@ async function generate(
           outputDurationNs: 0,
         },
         maxTokens: input.maxTokens,
+        options: input.options,
       }),
     };
   } catch (error) {
@@ -363,6 +379,7 @@ export function createAnthropicEngine(
     describe: () => describeModel(settings, fetchImpl, describeTimeoutMs),
     // The Messages API carries tools natively.
     supportsTools: () => true,
+    sendsOneToolCall: () => settings.sendsOneToolCall === true,
     generate: (input) =>
       generate(settings, fetchImpl, generationTimeoutMs, input),
   };

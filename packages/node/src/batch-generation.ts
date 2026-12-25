@@ -52,6 +52,7 @@ import {
   generateUntilStopped,
   runningUsage,
   stoppedResult,
+  uncountedAnswer,
 } from './stopped-generation';
 
 export function batchLiveOffer(
@@ -166,14 +167,18 @@ export async function generateBatch(
     if (run.generated.error instanceof BatchChannelError)
       throw run.generated.error;
     if (signal.aborted) return batchFail(PAID_EXECUTION_CODES.CANCELLED);
-    throw engineRefusal(input, run.generated.error);
+    throw engineRefusal(input, run.generated.error, live.engine);
   }
   return { value: run.generated.value, bill: run.settlement };
 }
 
-function engineRefusal(input: BatchExecutionRequest['input'], error: unknown) {
+function engineRefusal(
+  input: BatchExecutionRequest['input'],
+  error: unknown,
+  engine: LiveSellerOffer['engine'],
+) {
   const refusal = new BatchChannelError(
-    refusesOptions(input, error)
+    refusesOptions(input, error, engine)
       ? PAID_EXECUTION_CODES.UNSUPPORTED
       : PAID_EXECUTION_CODES.ENGINE,
   );
@@ -237,6 +242,7 @@ function completeAnswer({
 }: AnswerSteps) {
   let emitted = false;
   let emittedReasoning = false;
+  const uncounted = uncountedAnswer(live, input, running);
   return async (
     signal: AbortSignal,
     write: (delivery: () => Promise<void>) => Promise<void>,
@@ -257,6 +263,7 @@ function completeAnswer({
       check,
       generated: onGenerated,
       onRunningUsage: running.onRunningUsage,
+      uncountedUsage: uncounted.usage,
       ...(onFragment
         ? {
             answerMs: answerMs(input),
@@ -274,7 +281,7 @@ function completeAnswer({
       },
     });
     check();
-    learn(generated);
+    if (uncounted.counted()) learn(generated);
     if (!emitted && generated.text)
       await deliver(() => output.onText(generated.text));
     const { reasoning } = generated;

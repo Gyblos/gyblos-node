@@ -216,9 +216,14 @@ export const REQUEST_OPTIONS = {
   PRESENCE_PENALTY: 'presence_penalty',
   FREQUENCY_PENALTY: 'frequency_penalty',
   SEED: 'seed',
+  PARALLEL_TOOL_CALLS: 'parallel_tool_calls',
 } as const;
 export type RequestOption =
   (typeof REQUEST_OPTIONS)[keyof typeof REQUEST_OPTIONS];
+export type NumericRequestOption = Exclude<
+  RequestOption,
+  typeof REQUEST_OPTIONS.PARALLEL_TOOL_CALLS
+>;
 const MILLIONTHS = 1_000_000;
 const PENALTY = {
   minimum: -2 * MILLIONTHS,
@@ -244,7 +249,7 @@ export const REQUEST_OPTION_VALUES = {
     scale: 1,
   },
 } as const satisfies Record<
-  RequestOption,
+  NumericRequestOption,
   { minimum: number; maximum: number; scale: number }
 >;
 export const REQUEST_OPTION_LIMITS = { names: 16, nameCharacters: 32 } as const;

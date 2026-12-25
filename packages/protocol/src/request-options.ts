@@ -2,6 +2,7 @@ import {
   REQUEST_OPTION_LIMITS,
   REQUEST_OPTION_VALUES,
   REQUEST_OPTIONS,
+  type NumericRequestOption,
   type RequestOption,
 } from './constants';
 import {
@@ -11,7 +12,15 @@ import {
   controlObject,
 } from './control-validation';
 
-export type RequestOptions = Partial<Record<RequestOption, number>>;
+type NumericOptions = Partial<Record<NumericRequestOption, number>>;
+export type RequestOptions = NumericOptions & {
+  [REQUEST_OPTIONS.PARALLEL_TOOL_CALLS]?: false;
+};
+
+const NUMERIC = Object.values(REQUEST_OPTIONS).filter(
+  (name): name is NumericRequestOption =>
+    Object.hasOwn(REQUEST_OPTION_VALUES, name),
+);
 
 const NAME = /^[a-z][a-z0-9_]*$/;
 
@@ -42,22 +51,30 @@ export function parseRequestOptions(value: unknown): RequestOptions {
   );
   if (!names.length) return controlFail();
   const row = controlObject(value, names);
-  return Object.fromEntries(
-    names.map((name) => {
-      const { minimum, maximum } = REQUEST_OPTION_VALUES[name];
-      return [name, controlInteger(row[name], minimum, maximum)];
-    }),
-  );
+  const single = REQUEST_OPTIONS.PARALLEL_TOOL_CALLS;
+  if (names.includes(single) && row[single] !== false) return controlFail();
+  return {
+    ...Object.fromEntries(
+      NUMERIC.filter((name) => names.includes(name)).map((name) => {
+        const { minimum, maximum } = REQUEST_OPTION_VALUES[name];
+        return [name, controlInteger(row[name], minimum, maximum)];
+      }),
+    ),
+    ...(names.includes(single) ? { [single]: false } : {}),
+  };
 }
 
 export const optionValues = (
   options: RequestOptions | undefined,
-): RequestOptions =>
+): NumericOptions =>
   Object.fromEntries(
-    Object.values(REQUEST_OPTIONS).flatMap((name) => {
+    NUMERIC.flatMap((name) => {
       const value = options?.[name];
       return value === undefined
         ? []
         : [[name, value / REQUEST_OPTION_VALUES[name].scale]];
     }),
   );
+
+export const asksOneToolCall = ({ options }: { options?: RequestOptions }) =>
+  options?.[REQUEST_OPTIONS.PARALLEL_TOOL_CALLS] === false;

@@ -4,6 +4,7 @@ import {
   providerCount,
   type JsonFields,
 } from '@gyblos/core/engine-provider';
+import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
 export function reasoningTokensOf(details: unknown, completionTokens: number) {
   if (!isJsonFields(details)) return {};
@@ -29,6 +30,11 @@ export function providerUsage(usage: JsonFields) {
     usage.total_tokens === inputTokens + outputTokens + reasoningTokens;
   return { inputTokens, outputTokens, ...(outside ? {} : reported) };
 }
+
+export const FIRST_CALL_ENDED = {
+  finish: TOOL_CALLS_DONE,
+  usage: { inputTokens: 0, outputTokens: 0 },
+} as const;
 
 export function usageOf(
   usage: ReturnType<typeof providerUsage>,

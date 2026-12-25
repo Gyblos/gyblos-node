@@ -8,7 +8,11 @@ import { NODE_ENVIRONMENT, type HomeEnvironment } from '@gyblos/config';
 import { solanaChain, type SolanaChain } from '@gyblos/config/chain';
 import { validateDiscoveryBaseUrl } from '@gyblos/discovery-http';
 import { FREE_CONTEXT_TOKENS } from '@gyblos/engine-ollama/constants';
-import { ENGINE_KINDS, OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
+import {
+  ENGINE_KINDS,
+  OFFER_PRICING_KINDS,
+  REQUEST_OPTIONS,
+} from '@gyblos/protocol/constants';
 import type { RelayEnvironment } from '@gyblos/transport-iroh/endpoint';
 
 import {
@@ -86,6 +90,9 @@ function offerSettings(
     model: offer.model,
     engine: withFreeContext(offer),
     reasoning: [...offer.reasoning],
+    ...(offer.options?.includes(REQUEST_OPTIONS.PARALLEL_TOOL_CALLS)
+      ? { sendsOneToolCall: true }
+      : {}),
   };
   const refuse = (code: NodeErrorCode) => fail(code, { offer: index });
   const refusal = engineOfferRefusal(engine);

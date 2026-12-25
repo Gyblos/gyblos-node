@@ -32,7 +32,7 @@ const count = (value: number) => Number.isSafeInteger(value) && value >= 0;
 
 type Delivered = Pick<InferenceResult, 'text' | 'toolCalls' | 'reasoning'>;
 
-const deliveredParts = ({
+export const deliveredParts = ({
   reasoning = '',
   text,
   toolCalls = [],

@@ -204,11 +204,21 @@ export const SELLER_DAEMON_STATES = {
 } as const;
 
 const EVERY_OPTION = Object.values(REQUEST_OPTIONS);
+const APPLIED_BY_OLLAMA = EVERY_OPTION.filter(
+  (name) => name !== REQUEST_OPTIONS.PARALLEL_TOOL_CALLS,
+);
 export const ENGINE_REQUEST_OPTIONS = {
-  [ENGINE_KINDS.OLLAMA]: { accepted: EVERY_OPTION, byDefault: EVERY_OPTION },
+  [ENGINE_KINDS.OLLAMA]: {
+    accepted: APPLIED_BY_OLLAMA,
+    byDefault: APPLIED_BY_OLLAMA,
+  },
   [ENGINE_KINDS.OPENAI]: { accepted: EVERY_OPTION, byDefault: [] },
   [ENGINE_KINDS.ANTHROPIC]: {
-    accepted: [REQUEST_OPTIONS.TEMPERATURE, REQUEST_OPTIONS.TOP_P],
+    accepted: [
+      REQUEST_OPTIONS.TEMPERATURE,
+      REQUEST_OPTIONS.TOP_P,
+      REQUEST_OPTIONS.PARALLEL_TOOL_CALLS,
+    ],
     byDefault: [],
   },
 } as const satisfies Record<

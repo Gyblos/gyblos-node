@@ -37,6 +37,7 @@ import type { EngineWireUsage } from '@gyblos/protocol/wire-usage';
 import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 import { GENERATION, MODEL_LIMITS } from './constants';
+import { cutAtSecondCall } from './first-call';
 import { MODEL } from './model';
 import {
   createToolStreamSplitter,
@@ -50,6 +51,7 @@ export interface InferenceResult {
   done: true;
   doneReason: EngineDoneReason | typeof TOOL_CALLS_DONE;
   toolCalls?: ToolCall[];
+  uncounted?: true;
 }
 
 export { renderChat, renderConversation } from './model';
@@ -98,7 +100,9 @@ function frameEvent(line: string): Record<string, unknown> {
   }
   if (!event || typeof event !== 'object' || Array.isArray(event))
     throw new FrameFailure();
-  return Object.fromEntries(Object.entries(event));
+  const fields = Object.fromEntries(Object.entries(event));
+  if (fields.error) throw new FrameFailure(true);
+  return fields;
 }
 function terminalUsage(terminal: Record<string, unknown>): EngineWireUsage {
   const usageValue = (key: keyof EngineWireUsage): number => {
@@ -170,7 +174,6 @@ async function readGeneration(
         buffer = buffer.slice(newline + 1);
         if (!line.trim()) continue;
         const event = frameEvent(line);
-        if (event.error) throw new FrameFailure(true);
         if (
           terminal ||
           event.model !== MODEL.name ||
@@ -182,14 +185,16 @@ async function readGeneration(
         text += event.response;
         if (text.length > MODEL_LIMITS.maxOutputCharacters)
           throw new BoundFailure();
-        if (event.response) {
-          const fragment = event.response;
+        const fragment = event.response;
+        if (fragment) {
           progress();
           attempt.fragments++;
           signal.throwIfAborted();
           await callerCallback(attempt, input.onFragment);
           signal.throwIfAborted();
           await deliver(splitter ? splitter.push(fragment) : fragment);
+          const cut = cutAtSecondCall(text, input, tools);
+          if (cut) return cut;
         }
         if (event.done === true) terminal = event;
       }

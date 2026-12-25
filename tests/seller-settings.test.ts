@@ -32,7 +32,9 @@ const FREE = 'free = { daily_token_cap = 200000, per_buyer_cap = 5000 }';
 const POC_PRICE =
   'price = { input_per_mtok = "1", output_per_mtok = "2", currency = "USDC" }';
 const DEFAULT_RELAY = 'https://na1.relay.gyblos.com/';
-const OPTIONS = Object.values(REQUEST_OPTIONS);
+const OPTIONS = Object.values(REQUEST_OPTIONS).filter(
+  (name) => name !== REQUEST_OPTIONS.PARALLEL_TOOL_CALLS,
+);
 const PAID_LISTING = {
   modelId: 'qwen3-0.6b',
   reasoning: ['off'],

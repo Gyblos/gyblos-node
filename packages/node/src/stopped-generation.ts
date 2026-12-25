@@ -9,7 +9,7 @@ import {
   CONTROL_METERING_MODES,
   ENGINE_DONE_REASONS,
 } from '@gyblos/protocol/constants';
-import type { RunningUsage } from '@gyblos/protocol/engine';
+import type { EngineInput, RunningUsage } from '@gyblos/protocol/engine';
 import type {
   InferenceBuildInput,
   InferenceResult,
@@ -24,7 +24,7 @@ import {
   type DeclaredEstimate,
   type Delivered,
 } from './declared-estimate';
-import { boundDeclaredUsage } from './declared-usage';
+import { boundDeclaredUsage, deliveredParts } from './declared-usage';
 import type { FreeMeter } from './free-meter';
 
 type Deliver = (deliver: () => Promise<void>) => Promise<void>;
@@ -105,11 +105,15 @@ export function runningUsage(delivered: () => Delivered) {
       text = now.text.length;
       reasoning = now.reasoning?.length ?? 0;
     },
-    usage(estimate: DeclaredEstimate, input: InferenceBuildInput) {
-      const now = delivered();
+    usage(
+      estimate: DeclaredEstimate,
+      input: InferenceBuildInput,
+      now = delivered(),
+    ) {
       const uncounted = {
         text: now.text.slice(text),
         reasoning: now.reasoning?.slice(reasoning) ?? '',
+        toolCalls: now.toolCalls,
       };
       return {
         inputTokens: last.inputTokens ?? estimate.input(input),
@@ -117,10 +121,57 @@ export function runningUsage(delivered: () => Delivered) {
           (last.outputTokens ?? 0) +
           Math.min(
             estimate.output(outputUnits(uncounted)),
-            textTokenBounds(uncounted.reasoning + uncounted.text).credible,
+            textTokenBounds(deliveredParts(uncounted).join('')).credible,
           ),
       };
     },
+  };
+}
+
+export function uncountedAnswer(
+  live: { estimate?: DeclaredEstimate; model: { contextTokens: number } },
+  input: InferenceBuildInput,
+  running: ReturnType<typeof runningUsage>,
+) {
+  let counted = true;
+  return {
+    counted: () => counted,
+    usage(answer: Delivered) {
+      counted = false;
+      const usage = boundDeclaredUsage(input, {
+        ...answer,
+        usage: running.usage(
+          live.estimate ?? createDeclaredEstimate(),
+          input,
+          answer,
+        ),
+      });
+      if (!usage) return undefined;
+      const room = live.model.contextTokens - usage.outputTokens;
+      return {
+        ...usage,
+        inputTokens: Math.max(1, Math.min(usage.inputTokens, room)),
+      };
+    },
+  };
+}
+
+export function uncountedFreeAnswer(
+  live: Parameters<typeof uncountedAnswer>[0],
+  input: InferenceBuildInput,
+  forward: EngineInput['onRunningUsage'],
+) {
+  const running = runningUsage(() => ({ text: '' }));
+  const { counted, usage } = uncountedAnswer(live, input, running);
+  return {
+    counted,
+    usage: ({ reasoning: _private, ...answer }: Delivered) => usage(answer),
+    onRunningUsage:
+      forward &&
+      ((reported: RunningUsage) => {
+        running.onRunningUsage({ inputTokens: reported.inputTokens });
+        forward(reported);
+      }),
   };
 }
 

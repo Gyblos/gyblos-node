@@ -35,7 +35,12 @@ function served(kind: Kind, options?: string) {
 }
 
 void test('only Ollama serves request options without being told; an API engine serves the listed ones', () => {
-  assert.deepEqual(served('ollama'), Object.values(REQUEST_OPTIONS));
+  assert.deepEqual(
+    served('ollama'),
+    Object.values(REQUEST_OPTIONS).filter(
+      (name) => name !== REQUEST_OPTIONS.PARALLEL_TOOL_CALLS,
+    ),
+  );
   assert.equal(served('openai'), undefined);
   assert.equal(served('anthropic'), undefined);
   assert.deepEqual(served('openai', '["seed", "top_p"]'), ['seed', 'top_p']);

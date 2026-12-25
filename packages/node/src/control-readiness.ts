@@ -19,6 +19,7 @@ import {
 
 import {
   EngineEvidence,
+  engineTraits,
   isDeadline,
   isTransportReset,
   sameModel,
@@ -129,11 +130,7 @@ class SellerReadiness {
   private observed(generate: Engine['generate']): Engine {
     const { source } = this;
     return {
-      describe: () => source.describe(),
-      capabilities: () => source.capabilities(),
-      ...(source.supportsTools
-        ? { supportsTools: () => source.supportsTools!() }
-        : {}),
+      ...engineTraits(source),
       generate,
     };
   }
@@ -192,7 +189,8 @@ class SellerReadiness {
         this.evidence.worked();
       return result;
     } catch (error) {
-      const kept = isTransportReset(error) || refusesOptions(input, error);
+      const kept =
+        isTransportReset(error) || refusesOptions(input, error, this.source);
       if (!signal?.aborted && !kept) this.doubt();
       throw error;
     } finally {

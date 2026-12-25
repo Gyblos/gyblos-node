@@ -9,11 +9,12 @@
 import { isConversation, type ChatMessage } from './chat';
 import {
   ENGINE_ERROR_CODES,
+  REQUEST_OPTIONS,
   type EngineDoneReason,
   type EngineErrorCode,
   type ReasoningLevel,
 } from './constants';
-import type { RequestOptions } from './request-options';
+import { requestedOptions, type RequestOptions } from './request-options';
 import {
   hasToolTurns,
   isToolConversation,
@@ -60,6 +61,7 @@ export interface EngineUsage {
 export interface EngineResult {
   text: string;
   usage: EngineUsage;
+  uncounted?: true;
   // tool_calls only when the input offered tools and the model called at least one.
   finishReason: EngineDoneReason | typeof TOOL_CALLS_DONE;
   toolCalls?: ToolCall[];
@@ -96,12 +98,17 @@ export type EngineInput = (
 };
 
 export const refusesOptions = (
-  { options }: Pick<EngineInput, 'options'>,
+  { options, tools }: Pick<EngineInput, 'options' | 'tools'>,
   error: unknown,
+  engine: Pick<Engine, 'sendsOneToolCall'>,
 ): boolean =>
-  options !== undefined &&
   error instanceof EngineError &&
-  error.code === ENGINE_ERROR_CODES.REJECTED;
+  error.code === ENGINE_ERROR_CODES.REJECTED &&
+  requestedOptions({ options }).some(
+    (name) =>
+      name !== REQUEST_OPTIONS.PARALLEL_TOOL_CALLS ||
+      (!!tools?.length && engine.sendsOneToolCall?.() === true),
+  );
 
 export interface Engine {
   generate(input: EngineInput): Promise<EngineResult>;
@@ -109,6 +116,7 @@ export interface Engine {
   describe(): Promise<EngineDescription>;
   // Whether generate() accepts tools and tool turns for this engine's model.
   supportsTools?(): boolean;
+  sendsOneToolCall?(): boolean;
 }
 
 // The one user message the paid and HTTP paths serve; tools and other roles are programming errors there.

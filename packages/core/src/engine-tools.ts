@@ -6,6 +6,10 @@ import {
   type EngineDoneReason,
 } from '@gyblos/protocol/constants';
 import {
+  asksOneToolCall,
+  type RequestOptions,
+} from '@gyblos/protocol/request-options';
+import {
   jsonObjectText,
   TOOL_CALLS_DONE,
   TOOL_LIMITS,
@@ -44,6 +48,26 @@ export function finishedToolCalls(
   }
 }
 
+function isWhole(json: string) {
+  if (!json.trimEnd().endsWith('}')) return false;
+  try {
+    JSON.parse(json);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function firstCallEnded(
+  input: { options?: RequestOptions },
+  [first, second]: readonly PartialToolCall[],
+  finish?: string,
+) {
+  if (!first || !second || !asksOneToolCall(input)) return false;
+  if (finish === TOOL_CALLS_DONE) return true;
+  return first.arguments ? isWhole(first.arguments) : !!second.arguments;
+}
+
 interface CountedOutput {
   outputTokens: number;
   reasoningTokens?: number;
@@ -54,9 +78,10 @@ interface EndedAnswer<Usage extends CountedOutput> {
   text: string;
   reasoning?: string;
   calls: readonly PartialToolCall[];
-  tools: readonly ToolDefinition[] | undefined;
+  tools?: readonly ToolDefinition[];
   usage: Usage;
   maxTokens: number;
+  options?: RequestOptions;
 }
 
 function weigh(text: string) {
@@ -88,6 +113,22 @@ function deliveredTokens({
   return Math.max(1, Math.min(usage.outputTokens, charged));
 }
 
+function firstCallAnswer<Usage extends CountedOutput>(
+  { finish, tools, usage }: EndedAnswer<Usage>,
+  first: PartialToolCall,
+) {
+  return {
+    ...(oversized(first)
+      ? { finishReason: ENGINE_DONE_REASONS.LENGTH }
+      : {
+          finishReason: finish,
+          toolCalls: finishedToolCalls([first], tools),
+        }),
+    usage,
+    uncounted: true as const,
+  };
+}
+
 const oversized = (call: PartialToolCall) =>
   new TextEncoder().encode(call.arguments).length > TOOL_LIMITS.jsonBytes;
 
@@ -109,6 +150,9 @@ export function endedToolAnswer<Usage extends CountedOutput>(
   });
   if (finish === ENGINE_DONE_REASONS.LENGTH) return cut();
   if (finish !== TOOL_CALLS_DONE) throw new FrameFailure();
+  const [first, second] = calls;
+  if (first && second && asksOneToolCall(answer))
+    return firstCallAnswer(answer, first);
   if (calls.some(oversized)) return cut();
   try {
     return {
