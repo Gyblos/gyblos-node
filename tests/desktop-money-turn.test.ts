@@ -223,3 +223,32 @@ void test('an error that proves nothing stays uncertain', () => {
     MONEY_COPY.noAnswer,
   );
 });
+
+void test('the turn of a question that was cut and proven uncharged says that, not that the seller declined it', () => {
+  const failed = (code: string) =>
+    rendered(
+      reported(
+        desktopBuyerFailure(
+          {
+            code,
+            [BUYER_API.NEVER_SENT_FIELD]: false,
+            [BUYER_API.UNCHARGED_FIELD]: true,
+          },
+          policy,
+        ),
+      ).failureReason,
+    );
+  const cut = failed(PAID_EXECUTION_CODES.INTERNAL);
+  assert.match(
+    cut,
+    /The connection was cut before the seller answered\. You were not charged\. Send your message again\./,
+  );
+  assert.match(cut, /Edit question/);
+  assert.doesNotMatch(cut, /declined|unknown|Check status|Billing/);
+  const declined = failed(SESSION_CODES.REQUEST_DECLINED);
+  assert.match(
+    declined,
+    /The seller declined this question before charging you\./,
+  );
+  assert.match(declined, /Edit question/);
+});

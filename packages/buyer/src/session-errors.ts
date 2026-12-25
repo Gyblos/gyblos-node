@@ -196,6 +196,7 @@ const waitEnded = (error: unknown) =>
   error instanceof UnsentSellerBusyError ||
   error instanceof UnsentChannelPeerError;
 const UNPROVEN_CLAIMS: readonly ChatErrorView['code'][] = [
+  PAID_EXECUTION_CODES.INTERNAL,
   SESSION_CODES.OPENING_ABSENT,
   SESSION_CODES.OPENING_RETURNED,
   SESSION_CODES.FEE_PAYER_RENT,

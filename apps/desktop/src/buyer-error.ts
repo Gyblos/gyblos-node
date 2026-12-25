@@ -26,6 +26,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { CHAT_FAILURE } from './constants';
+import { MONEY_COPY } from './money-copy';
 import {
   isNeverSentReason,
   NEVER_SENT_REASON,
@@ -60,6 +61,7 @@ type BuyerCode =
   | FreeExecutionCode
   | SellerSelectionCode
   | typeof SESSION_CODES.REQUEST_DECLINED
+  | typeof CHAT_FAILURE.CUT_UNCHARGED
   | typeof SESSION_CODES.OPENING_ABSENT
   | typeof SESSION_CODES.OPENING_RETURNED
   | typeof SESSION_CODES.BINDING
@@ -206,6 +208,16 @@ function stoppedFailure({
       )
     : undefined;
 }
+const unchargedFailure = (code: unknown) =>
+  code === PAID_EXECUTION_CODES.INTERNAL
+    ? new DesktopBuyerFailure(
+        CHAT_FAILURE.CUT_UNCHARGED,
+        MONEY_COPY.cutUncharged,
+      )
+    : new DesktopBuyerFailure(
+        SESSION_CODES.REQUEST_DECLINED,
+        explanation(SESSION_CODES.REQUEST_DECLINED, undefined, false),
+      );
 export function desktopBuyerFailure(
   value: unknown,
   policy: BuyerApiPolicy,
@@ -247,10 +259,7 @@ export function desktopBuyerFailure(
   const known = walletFailure(row) ?? stoppedFailure(row);
   if (known) return known;
   if (uncharged && row[BUYER_API.NEVER_SENT_FIELD] === false)
-    return new DesktopBuyerFailure(
-      SESSION_CODES.REQUEST_DECLINED,
-      explanation(SESSION_CODES.REQUEST_DECLINED, undefined, false),
-    );
+    return unchargedFailure(row.code);
   if (
     row.code === PAID_EXECUTION_CODES.PEER &&
     row[BUYER_API.NEVER_SENT_FIELD] === true
