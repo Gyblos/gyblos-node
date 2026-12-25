@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 import {
@@ -21,6 +22,8 @@ import {
 import { OVERBILLED_KINDS, PAID_BUYER_CODES } from '@gyblos/node/constants';
 
 import { batchQuote } from './support/batch-quote';
+import { inHome } from './support/buyer-home';
+import { rechargingPool } from './support/recharging-pool';
 import { none, POOL } from './support/session-retirement';
 
 const START = 1_000_000;
@@ -52,6 +55,8 @@ async function ask(
     short,
     left,
     expiresAt = Number.MAX_SAFE_INTEGER,
+    maxAtomic,
+    usable,
   }: {
     listed?: Seller[];
     open?: Seller[];
@@ -62,9 +67,13 @@ async function ask(
     short?: Seller;
     left?: bigint;
     expiresAt?: number;
+    maxAtomic?: string;
+    usable?: Parameters<typeof retiring.refusals>[2];
   } = {},
 ) {
-  const { quote } = await batchQuote();
+  const { quote: listing } = await batchQuote();
+  const offer = { ...listing.offer, ...(maxAtomic && { maxAtomic }) };
+  const quote = { ...listing, offer };
   const policy = parseBuyerRoutingPolicy({
     allowPinnedFallback: pinnedNodeId === undefined,
   });
@@ -77,15 +86,16 @@ async function ask(
       pinnedNodeId,
       doubtful: async () => doubtful,
     },
-    async (covers) =>
-      open.filter(
-        (nodeId) =>
-          covers?.({
-            nodeId,
-            expiresAt,
-            leftAtomic: left ?? BigInt(quote.offer.maxAtomic),
-          }) ?? true,
-      ),
+    usable ??
+      (async (covers) =>
+        open.filter(
+          (nodeId) =>
+            covers?.({
+              nodeId,
+              expiresAt,
+              leftAtomic: left ?? BigInt(quote.offer.maxAtomic),
+            }) ?? true,
+        )),
     none,
   );
   const ports: BuyerRoutePorts<string> = {
@@ -253,4 +263,32 @@ void test('a seller that is back before the paused one, or a wallet to fund, kee
 void test('a model without sellers keeps the sentence it had', async () => {
   const { message } = await ask({}, { listed: [] });
   assert.equal(message, NO_SELLER);
+});
+
+void test('a paused seller with a recharged channel is measured with the money that the recharge added', async (t) => {
+  const f = await rechargingPool(t);
+  const state: retiring.RetirementState = {};
+  f.clock.now -= 20 * MINUTE;
+  retiring.overbilledPort(state).onOverbilled('A', OVERBILLED_KINDS.IMPOSSIBLE);
+  f.clock.now += 20 * MINUTE;
+  await f.ask(1798, 1998);
+  const { terms, snapshot, recharged } = await f.until(
+    (row) => row.recharged && !row.recharged.pendingAtomic,
+  );
+  const left =
+    BigInt(recharged?.depositAtomic ?? 0) - BigInt(snapshot.cumulativeAtomic);
+  assert.ok(left > BigInt(terms.depositAtomic) - 1n);
+  const usable: Parameters<typeof retiring.refusals>[2] = async (covers) => {
+    const rows = await retiring.usableChannels(
+      state,
+      (channel) => covers?.({ ...channel, nodeId: 'A' }) ?? true,
+    );
+    return rows.map(() => 'A');
+  };
+  const told = (maxAtomic: bigint) =>
+    ask(state, { usable, maxAtomic: String(maxAtomic) });
+  await inHome(join(f.rig.root, 'multi'), async () => {
+    assert.equal((await told(left)).message, says(40));
+    assert.doesNotMatch((await told(left + 1n)).message ?? '', /paused/u);
+  });
 });
