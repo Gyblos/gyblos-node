@@ -365,14 +365,8 @@ export async function nativeVm(
     sends: () => wires.length,
     lastWire: () => wires.at(-1),
     failureCode: () => (lastFailure ? nativeCode(lastFailure) : undefined),
-    signatureSucceeded: (signature: string) => {
-      const found = svm.getTransaction(asSignature(signature));
-      return (
-        !confirmationLost &&
-        !!found &&
-        !(found instanceof FailedTransactionMetadata)
-      );
-    },
+    signatureSucceeded: (signature: string) =>
+      !confirmationLost && history.status(asSignature(signature))?.err === null,
     async replay() {
       const wire = wires.at(-1);
       assert.ok(wire);

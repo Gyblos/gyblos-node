@@ -65,6 +65,10 @@ For seller fees and channel closure, see
 
 **Local state**
 
+- A close or withdrawal works whatever the length of a channel's history, but a
+  side that did not send it may never record it when the history is too long. No
+  money moves, and the channel stays in that side's journal
+  ([ADR 0066](adr/0066-long-channel-history.md)).
 - Recovery covers same-host process crashes. It doesn't cover power loss, other
   PID namespaces or a restored older backup; restoring an old journal can lose
   later checkpoints.
