@@ -361,13 +361,7 @@ export async function serveWelcome(
       (generation.aborted || (remainingMs && remainingMs() <= REPORT_MS))
     )
       return fail(FREE_EXECUTION_CODES.TIMEOUT);
-    usage =
-      response.result && stream && progress?.final
-        ? creditUsage(stream.meter, request, {
-            ...response.result,
-            usage: progress.final,
-          })
-        : response.result?.usage;
+    usage = response.result?.usage;
     if (
       !usage ||
       cost(use, usage.inputTokens, usage.outputTokens) >

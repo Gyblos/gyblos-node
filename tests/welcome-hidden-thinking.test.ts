@@ -25,10 +25,16 @@ interface Reported {
   completion_tokens_details?: { reasoning_tokens: number };
 }
 
+interface Provided {
+  thought?: string;
+  call?: string;
+  finish?: string;
+}
+
 async function spend(
   delivery: (typeof DELIVERIES)[number],
   reported: Reported,
-  { thought = 'private plan ', call }: { thought?: string; call?: string } = {},
+  { thought = 'private plan ', call, finish }: Provided = {},
 ) {
   const f = await welcomeFixture();
   const { live, request, peer, credit, diagnostics } = f;
@@ -63,7 +69,7 @@ async function spend(
                       }
                     : {}),
                 },
-                finish_reason: call ? 'tool_calls' : 'stop',
+                finish_reason: finish ?? (call ? 'tool_calls' : 'stop'),
               },
             ],
             usage: { prompt_tokens: INPUT_TOKENS, ...reported },
@@ -142,3 +148,25 @@ for (const delivery of ['streamed', 'complete'] as const)
     );
     assert.ok(spent > text.spent + 91);
   });
+
+void test('a credit answer whose tool call is cut spends the usage it shows, streamed or complete', async () => {
+  const cut = {
+    thought: '',
+    call: '{"text":"' + 'one two three '.repeat(8),
+    finish: 'length',
+  };
+  const reported = { completion_tokens: 40 };
+  const complete = await spend('complete', reported, cut);
+  assert.equal(complete.result?.toolCalls, undefined);
+  assert.deepEqual(await spend('streamed', reported, cut), complete);
+  const { usage } = complete.result!;
+  assert.ok(usage.outputTokens < reported.completion_tokens);
+  assert.deepEqual(
+    await spend(
+      'complete',
+      { completion_tokens: usage.outputTokens },
+      { thought: '', finish: 'length' },
+    ),
+    complete,
+  );
+});
