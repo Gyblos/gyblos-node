@@ -47,6 +47,10 @@ that was stopped before anything was signed, and the buyer forgot it.
 - The person waits for one close and one opening instead of getting an error.
   The new channel never opens before the close is final, because a seller
   accepts one channel per buyer. Opening it earlier would need a second deposit.
+- The chain decides whether the channel closed, not the seller's answer. When the
+  connection drops during the close, or the seller answers with an error, the
+  buyer looks for the settlement on chain for up to a minute before it refuses
+  the question. A seller that it cannot connect to is refused at once.
 - The question is asked again at most `UNOPENED_QUOTE_RETRIES` times.
 - No wire value changes. An older seller works with this buyer.
 - A buyer journal that holds `releasedRequests` cannot be read by beta.18 or

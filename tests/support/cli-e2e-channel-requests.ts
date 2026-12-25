@@ -92,7 +92,11 @@ export async function answersAfterAStopWhileClosing(
     closing.release();
     if (stopped === 'the seller') {
       const reply = await cut;
-      assert.equal(reply.error, SESSION_CODES.LIMIT, paidReply(buyer, reply));
+      assert.equal(
+        reply.error,
+        SESSION_CODES.REQUEST_DECLINED,
+        paidReply(buyer, reply),
+      );
       await seller.start();
     } else {
       assert.ok((await refused) instanceof Error);
