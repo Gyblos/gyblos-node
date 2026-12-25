@@ -94,7 +94,7 @@ interface QuotedTerms {
 }
 
 function reach(entry: BatchPoolEntry, { depositAtomic }: PaymentSessionTerms) {
-  if (entry.stored?.openingPending) return entry.terms;
+  if (entry.stored?.openingPending || entry.stored?.empty) return entry.terms;
   const held = entryDeposit(entry);
   const most = BigInt(held) > BigInt(depositAtomic) ? held : depositAtomic;
   return { ...entry.terms, depositAtomic: most };

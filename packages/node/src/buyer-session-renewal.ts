@@ -265,7 +265,11 @@ async function checkReplacementLimits<Remote extends BatchDestination>(
     await prepareNewChannel(options, quote, proposed, signal, true);
   else if (opened.financial.snapshot().state === SESSION_STATES.CLOSED)
     await opened.host.checkAgentLimits(quote, signal, proposed);
-  else if (options.now() < opened.terms.expiresAt)
+  else if (
+    options.now() < opened.terms.expiresAt &&
+    BigInt(quote.offer.maxAtomic) <=
+      BigInt(spendableTerms(opened).depositAtomic)
+  )
     await opened.host.checkAgentLimits(quote, signal);
 }
 
