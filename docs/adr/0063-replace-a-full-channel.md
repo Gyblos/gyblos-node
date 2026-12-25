@@ -56,7 +56,7 @@ that was stopped before anything was signed, and the buyer forgot it.
 - The buyer does not wait longer for the seller's answer here. That answer is
   not proof, and a longer wait would let a silent seller hold the question for
   more time. A close that the chain takes longer to confirm still ends the
-  question, which is not sent or charged.
+  question without a charge, and the question is not sent again.
 - The question is asked again at most `UNOPENED_QUOTE_RETRIES` times.
 - No wire value changes. An older seller works with this buyer.
 - A buyer journal that holds `releasedRequests` cannot be read by beta.18 or
