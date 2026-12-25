@@ -364,8 +364,9 @@ others, and the sandbox cannot block that. Do not keep a secret in the
 environment of another program while this test runs. The key of this test is
 never in one.
 
-`PASS` is about Gyblos: the tool finished, Gyblos refused nothing, added no long
-wait and charged exactly. Whether the model did the work well is said apart.
+`PASS` is about Gyblos: the tool finished, Gyblos refused nothing, added less
+than 90 seconds to the first answer and 10 to each later one, and charged
+exactly. Whether the model did the work well is said apart.
 
 ### Interrupted OpenCode generation on a paid channel
 
