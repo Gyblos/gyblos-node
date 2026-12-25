@@ -17,11 +17,14 @@ export async function channelAccountExists(
   channelId: string,
   network: string,
   signal?: AbortSignal,
+  minSlot?: bigint,
 ) {
   const reader = evidenceReader(rpc, signal);
   await verifyPaymentNetwork(reader.sdk, network, reader.signal);
-  const account = await reader.account(channelId);
-  return account.value !== null;
+  const { context: at, value } = await reader.account(channelId, minSlot);
+  return minSlot !== undefined && at.slot < minSlot
+    ? sessionFail(SESSION_CODES.UNVERIFIED)
+    : value !== null;
 }
 
 async function finalizedChannelAccount(

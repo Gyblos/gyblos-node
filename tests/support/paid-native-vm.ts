@@ -361,6 +361,7 @@ export async function nativeVm(
     network,
     atInclusion: (seconds: number) => void (inclusion = seconds),
     loseConfirmation: (lost: boolean) => void (confirmationLost = lost),
+    expireBlockhash: () => svm.expireBlockhash(),
     sends: () => wires.length,
     lastWire: () => wires.at(-1),
     failureCode: () => (lastFailure ? nativeCode(lastFailure) : undefined),

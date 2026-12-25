@@ -131,6 +131,23 @@ void test('a buyer withdraws a recharge made after the journal recorded the clos
   );
 });
 
+void test('a recharged channel that its owner withdraws keeps the mark of the owner', async (t) => {
+  const { rig, clock } = await rechargedRig(t);
+  await ask(rig, '700');
+  await rig.dispose();
+  const options = { ...recoveryOptions(rig, clock), byOwner: true as const };
+  assert.equal((await recoverBatchBuyer(options))?.settlement, null);
+  const marked = async () =>
+    (await inspectBatchSession(options.paths))?.closedByOwner;
+  assert.equal(await marked(), true);
+  clock.now += (rig.terms.withdrawDelaySeconds + 10) * 1000;
+  rig.vm.time(Math.floor(clock.now / 1000));
+  let settled = await recoverBatchBuyer(options);
+  if (!settled?.settlement) settled = await recoverBatchBuyer(options);
+  assert.equal(settled?.settlement?.refundedAtomic, TOTAL);
+  assert.equal(await marked(), true);
+});
+
 void test('a failed status read is not reported as an unverified close', async (t) => {
   const { rig, clock } = await emptiedRig(t);
   await topUpChannel(rig, TOP_UP);

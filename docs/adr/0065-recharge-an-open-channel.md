@@ -46,16 +46,31 @@ correctly.
 
 ## Consequences
 
-- This record is built in parts. The reading rules are in place. No release
-  sends or accepts a recharge yet, so an exhausted channel is still replaced.
+- This record is built in parts. The reading rules are in place, and sellers
+  accept a recharge. No buyer sends one yet, so an exhausted channel is still
+  replaced.
+- A recharge travels on its own connection and does not wait for the answer in
+  progress. The seller signs as fee payer, sends it, and counts the new total
+  only after a finalized read of the channel shows it.
+- The seller pays the network fee of each recharge, also when it fails on chain.
+  It accepts one only on a channel with an accepted charge, one at a time, and
+  within the limits above. It makes at most 16 attempts for a channel, counting
+  the ones that are refused or fail. That bounds the fees, the size of the
+  journal and the transactions that the seller adds to the channel's history.
+- While a sent recharge can still land, the seller refuses a different one. Two
+  recharges for the same total would leave a deposit that it cannot record. A
+  seller whose RPC wrongly reports the first as expired can still accept both;
+  the excess then returns with the close.
+- A seller journal that recorded a recharge, also a failed one, is refused by
+  releases that do not know the field, so a seller must not go back to one of
+  them.
 - Going back to a release without the reading rules is not safe after a
   recharge. That release cannot settle a recharged channel in its journal. When
   the pool already holds a refund larger than the initial deposit, it refuses
   the whole pool file, so paid use stops with every seller. The part that sends
   recharges must handle this.
-- Until recharges are recorded in the journal, a channel recharged by other
-  means keeps the initial deposit as its spending limit, and the excess returns
-  when the channel closes.
+- A channel recharged by other means keeps its last recorded deposit as its
+  spending limit, and the excess returns when the channel closes.
 - The part that sends recharges must refuse to recharge a channel whose journal
   is closed. It must also stop the review of a single charge from trusting a
   payout that a later recharge followed.

@@ -36,8 +36,10 @@ number of questions.
   be wrong and the channel then holds a deposit. When a renewal needs their
   room, it asks the chain again about the oldest ones, beyond the 16 newest, and
   forgets only those whose account still does not exist. If the chain does not
-  answer, nothing is forgotten and the renewal is refused. A question never
-  forgets an opening.
+  answer, or answers from before the first look, nothing is forgotten and the
+  renewal is refused. A question never forgets an opening. An endpoint that
+  gives the same false answer both times makes the buyer forget that deposit for
+  good.
 - **The identifiers of the 32 newest released questions are kept.** The older
   ones are only counted.
 - **The seller folds its own journal with the same rules.**

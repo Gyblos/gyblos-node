@@ -16,7 +16,7 @@ import {
   writePrivateFile,
 } from '@gyblos/runtime/private-file';
 
-import { batchOpeningAbsent } from './batch-opening-proof';
+import { absentSinceSlot, batchOpeningAbsent } from './batch-opening-proof';
 import {
   closedCompacted,
   olderAbsences,
@@ -47,7 +47,7 @@ export interface BatchRenewalOptions {
   now: () => number;
   awaited?: AwaitedQuestions;
   observe(channelId: string): Promise<SessionSettlement | undefined>;
-  channelExists?(channelId: string): Promise<boolean>;
+  channelExists?(channelId: string, minSlot: bigint): Promise<boolean>;
   retire?: boolean;
   pooled?: boolean;
 }
@@ -126,10 +126,11 @@ async function withRoom(
   if (!renewalFull(previous)) return previous;
   const missing = new Set<string>();
   let kept = closedCompacted(previous, awaited?.());
-  for (const { channelId } of channelExists ? olderAbsences(previous) : []) {
+  for (const entry of channelExists ? olderAbsences(previous) : []) {
     if (!renewalFull(kept)) break;
-    if (await channelExists?.(channelId)) continue;
-    missing.add(channelId);
+    if (await channelExists?.(entry.channelId, absentSinceSlot(entry)))
+      continue;
+    missing.add(entry.channelId);
     kept = closedCompacted(previous, awaited?.(), missing);
   }
   return renewalFull(kept) ? sessionFail(SESSION_CODES.LIMIT) : kept;

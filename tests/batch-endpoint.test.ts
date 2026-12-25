@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { CONTROL_ALPN } from '@gyblos/protocol/constants';
 import { SESSION_STOP } from '@gyblos/protocol/session-stop';
+import { SESSION_TOP_UP } from '@gyblos/protocol/session-top-up';
 
 import { NATIVE_CAPABILITY } from './support/native-runtime';
 import { endpointProbe } from './support/relay-fixture';
@@ -20,7 +21,11 @@ void test(
       PROBE_HTTP: '0',
     });
     assert.equal(enabled.error, undefined);
-    assert.deepEqual(enabled.alpns, [BATCH_CHANNEL.alpn, SESSION_STOP.alpn]);
+    assert.deepEqual(enabled.alpns, [
+      BATCH_CHANNEL.alpn,
+      SESSION_STOP.alpn,
+      SESSION_TOP_UP.alpn,
+    ]);
     const disabled = endpointProbe({
       GYBLOS_RELAY_TOKEN: token,
       PROBE_CONTROL: '1',
