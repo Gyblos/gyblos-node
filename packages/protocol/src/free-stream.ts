@@ -95,12 +95,26 @@ export function decodeFreeStreamEvent(bytes: Uint8Array) {
     return parseFreeStreamEvent(reader.finish());
   });
 }
+const UTF8_ASCII_END = 0x80;
+const UTF8_TWO_BYTE_END = 0x800;
+const UTF8_BASIC_PLANE_END = 0x10000;
+const UTF8_THREE_BYTES = 3;
+const UTF8_FOUR_BYTES = 4;
+
+function utf8Width(character: string) {
+  const code = character.codePointAt(0) ?? 0;
+  if (code < UTF8_ASCII_END) return 1;
+  if (code < UTF8_TWO_BYTE_END) return 2;
+  if (code < UTF8_BASIC_PLANE_END) return UTF8_THREE_BYTES;
+  return UTF8_FOUR_BYTES;
+}
+
 export function* freeStreamDeltas(text: string) {
   freeExecutionText(text, FREE_EXECUTION.outputBytes);
   let chunk = '';
   let bytes = 0;
   for (const character of text) {
-    const size = new TextEncoder().encode(character).length;
+    const size = utf8Width(character);
     if (bytes + size > FREE_STREAM.deltaBytes) {
       yield chunk;
       chunk = '';
