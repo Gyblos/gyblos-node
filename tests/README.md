@@ -317,14 +317,14 @@ The CSV and SVG cases write a file of 40 KB, dense with numbers, in one tool
 call. In the second case of each file the answer reaches the output limit: a
 tool may stop there, but only what arrived is charged.
 
-The long conversation case prints 28 KB in each of 40 steps, in total more than
+The long conversation case prints 28 KB in each of 38 steps, in total more than
 1 MiB, which one question cannot hold. The tool must compact at least once and
 still end the task: every step is asked once, no answer is lost on the way, and
 no question is refused or left without an answer. The one exception is a
 question refused because its request is over the limit, which must be followed
-by a compaction. Claude Code, OpenCode and Pi compact after that refusal. Codex
-is never refused: it keeps part of each output and compacts at the size its
-settings give.
+by a compaction. Claude Code, OpenCode and Pi compact below the context that the
+endpoint announces, before any refusal. Codex keeps part of each output and
+compacts at the size its settings give.
 
 The cases of 80 quick steps and of the long conversation have one file per
 agent, because the cases of a file run one after another and the four together
