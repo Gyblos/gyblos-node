@@ -42,13 +42,14 @@ cannot replace it. All of these hold:
   for its turn like any other;
 - the higher limit is only for the seller with the open channel. If that seller
   does not take the question, the rest of the search goes back to the first
-  price, so a dearer seller never receives a new deposit.
+  price, so a dearer seller never receives a new deposit. This also holds after
+  the question waited for that seller or its quote was renewed.
 
 A recharge comes first: when the chosen seller has an open channel that already
 paid for an answer and the wallet can recharge it, the question stays there at
 its price. The dearer channel is used only when the wallet cannot recharge that
 channel, or the recharge fails, and it cannot fund a replacement either. While a
-recharge is in doubt, the question is refused and does not move.
+recharge is in doubt, the question does not move to a dearer seller.
 
 No deposit is made and no channel is closed. The dearer channel is tried before
 the deposit of a stopped seller is freed and before a free seller at `off`.

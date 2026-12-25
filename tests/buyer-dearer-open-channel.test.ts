@@ -234,3 +234,17 @@ void test('with on_busy wait, a wallet that runs short during the wait still lea
     assert.deepEqual(paid, ['cheap', 'dear']);
   }
 });
+
+for (const onBusy of ['reroute', 'wait'])
+  void test(`a dearer seller that was busy is still paid only from its open channel (on_busy: ${onBusy})`, async (t) => {
+    const { asked, paid, reuseOnly } = await askDearerMarket(t, {
+      sellers: { cheap: 1, dear: 5 },
+      open: ['dear'],
+      busyQuestion: 'dear',
+      waitable: true,
+      onBusy,
+    });
+    assert.equal(await asked, 'dear');
+    assert.deepEqual(paid.slice(-2), ['dear', 'dear']);
+    assert.deepEqual(reuseOnly.slice(-2), [true, true]);
+  });

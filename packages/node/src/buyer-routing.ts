@@ -30,6 +30,7 @@ import {
 import {
   ceilingsFor,
   createRoutingReferences,
+  keepRaised,
   nextQuoteCeilings,
   type BuyerRouteScope,
   type BuyerRouteSelection,
@@ -152,7 +153,7 @@ async function select<T>(
       );
     });
     try {
-      return await bounded(running, checking);
+      return keepRaised(request, await bounded(running, checking));
     } catch (error) {
       if (await waitAgain(state, request, error, signal, checking)) continue;
       if (request.doubted && state.options.noCandidates?.(error))

@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { paidRequote } from '@gyblos/buyer/paid-attempt';
 import {
   paysFromOpenChannel,
   usableChannels,
 } from '@gyblos/buyer/session-retirement';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 
+import { batchQuote } from './support/batch-quote';
 import { rechargingPool } from './support/recharging-pool';
 
 const PRICES = { inputAtomicPerMtok: '1', outputAtomicPerMtok: '1' };
@@ -36,4 +38,22 @@ void test('a dearer seller chosen for its open channel is paid only from that ch
     true,
   );
   assert.equal(paysFromOpenChannel({ nodeId: 'first' }, false), false);
+});
+
+void test('a dearer seller chosen for its open channel keeps that rule when its quote is renewed', async () => {
+  const { quote } = await batchQuote();
+  const { nodeId } = quote.offer;
+  const renew = paidRequote(
+    async () => ({ nodeId, quote }),
+    AbortSignal.timeout(5_000),
+    false,
+    async () => false,
+  );
+  const renewed = async (raisedFrom?: typeof PRICES) =>
+    paysFromOpenChannel(
+      await renew({ nodeId, quote, ...(raisedFrom && { raisedFrom }) }),
+      false,
+    );
+  assert.equal(await renewed(PRICES), true);
+  assert.equal(await renewed(), false);
 });

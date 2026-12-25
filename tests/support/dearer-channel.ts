@@ -44,6 +44,7 @@ interface Market {
   tooLong?: string;
   funded?: string;
   busyQuestion?: string;
+  waitable?: boolean;
   pinnedNodeId?: string;
   chosen?: boolean;
   softPin?: boolean;
@@ -78,6 +79,7 @@ export async function askDearerMarket(t: TestContext, market: Market) {
   });
   const renewal = listingRenewal(undefined, wait);
   const paid: string[] = [];
+  const reuseOnly: boolean[] = [];
   const sellerOf = new Map<object, string>();
   let waitedMs = 0;
   let refusesOnce = market.busyQuestion;
@@ -131,11 +133,13 @@ export async function askDearerMarket(t: TestContext, market: Market) {
       sellerOf.set(quoted, nodeId);
       return { nodeId, quote: quoted };
     },
-    async paid({ nodeId }) {
+    async paid(winner) {
+      const { nodeId } = winner;
       paid.push(nodeId);
+      reuseOnly.push(retiring.paysFromOpenChannel(winner, false));
       if (nodeId === refusesOnce) {
         refusesOnce = undefined;
-        throw new UnsentSellerBusyError(nodeId);
+        throw new UnsentSellerBusyError(nodeId, market.waitable);
       }
       if (nodeId === market.tooLong)
         throw new UnsentLongRequestError(nodeId, new Error('too long'));
@@ -193,5 +197,5 @@ export async function askDearerMarket(t: TestContext, market: Market) {
       waitedMs = now();
       t.mock.timers.reset();
     });
-  return { asked, paid, waitedMs: () => waitedMs };
+  return { asked, paid, reuseOnly, waitedMs: () => waitedMs };
 }

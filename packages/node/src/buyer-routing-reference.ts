@@ -105,6 +105,15 @@ export function ceilingsFor(
     ? lowestPrices(raised.others, priceCeilings)
     : priceCeilings;
 }
+export function keepRaised(
+  { raised }: RaisedCeilings,
+  winner: BuyerQuoteWinner,
+): BuyerQuoteWinner {
+  return raised?.nodeId === winner.nodeId &&
+    exceedsCeilings(winner, raised.others)
+    ? { ...winner, raisedFrom: raised.others }
+    : winner;
+}
 export function exceedsRaised(
   request: RaisedCeilings,
   winner: BuyerQuoteWinner,
