@@ -120,13 +120,11 @@ export async function inspectBatchSession(
 }
 function owesNoPart(record: Generation) {
   const parts = unfinishedParts(record);
-  const part = parts?.pending;
   return (
     record.state === SESSION_STATES.CLOSED &&
     !!record.settlement?.transaction &&
     parts?.questionDigest !== undefined &&
-    !!part &&
-    (part.intent.terminal || part.voucher === null) &&
+    parts.pending !== null &&
     record.settlement.chargedAtomic ===
       (parts.accepted?.bill.cumulativeAtomic ?? parts.baseAtomic)
   );

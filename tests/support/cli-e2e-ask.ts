@@ -75,6 +75,7 @@ async function stalled(
 export function cliE2eQuestions(
   buyer: CliE2eBuyer,
   answerMs: number = CLI_E2E.stepMs,
+  model: string = CLI_E2E_MODEL,
 ) {
   async function post(
     content: string,
@@ -94,7 +95,7 @@ export function cliE2eQuestions(
         },
         body: JSON.stringify({
           ...(choice && { [BUYER_API.SELLER_CHOICE_FIELD]: choice }),
-          model: CLI_E2E_MODEL,
+          model,
           messages: [{ role: 'user', content }],
           max_tokens: maxTokens,
           stream,
@@ -147,6 +148,7 @@ export async function cliE2eApiKey(
   buyer: CliE2eBuyer,
   limitAtomic: string,
   answerMs?: number,
+  model?: string,
 ) {
   const headers = await authorized(buyer);
   const path = buyer.url + BUYER_API_KEYS.PATH;
@@ -169,6 +171,7 @@ export async function cliE2eApiKey(
     ...cliE2eQuestions(
       { ...buyer, token: async () => created.secret },
       answerMs,
+      model,
     ),
     secret: created.secret,
     listed,

@@ -1061,5 +1061,6 @@
   "tests/lab/cli-e2e-slow-chain-channel-requests-fewer.test.ts": 77000000000,
   "tests/lab/cli-e2e-slow-chain-channel-requests-late.test.ts": 96000000000,
   "tests/lab/cli-e2e-slow-chain-last-answer-asleep.test.ts": 138000000000,
-  "tests/lab/cli-e2e-slow-chain-last-answer-dead.test.ts": 207000000000
+  "tests/lab/cli-e2e-slow-chain-last-answer-dead.test.ts": 207000000000,
+  "tests/lab/cli-e2e-slow-chain-lost-part.test.ts": 213000000000
 }

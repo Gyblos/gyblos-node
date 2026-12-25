@@ -9,7 +9,12 @@ import { BATCH_METHODS } from '@gyblos/protocol/batch-channel';
 
 import { cliE2eApiKey } from './cli-e2e-ask';
 import { CLI_E2E_ENV, CLI_E2E_REPLY_LOST } from './cli-e2e-constants';
-import { CLI_E2E_OFFERS, CLI_E2E_PRICES, cliE2eHost } from './cli-e2e-host';
+import {
+  CLI_E2E_OFFERS,
+  CLI_E2E_PRICES,
+  cliE2eHost,
+  type CliE2eHost,
+} from './cli-e2e-host';
 import { cliE2eListed } from './cli-e2e-listed';
 import { cliE2eMoney } from './cli-e2e-money';
 import { paidReply } from './cli-e2e-seller-failures';
@@ -22,10 +27,73 @@ const ASLEEP_MS = 11 * 60_000;
 const FINAL_MS = 90_000;
 const RETRY_MS = 1_000;
 
-export interface LastAnswer {
+type Seller = Awaited<ReturnType<CliE2eHost['seller']>>;
+type Buyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
+export interface UnconfirmedPayment {
   caller: 'the owner' | 'an API key';
   ends: 'dies' | 'sleeps';
+}
+export interface LastAnswer extends UnconfirmedPayment {
   collected: boolean;
+}
+export const CLI_E2E_HIGH_CEILINGS = {
+  inputAtomicPerMtok: '200000000',
+  outputAtomicPerMtok: '400000000',
+};
+
+export async function answeredAfterClose({
+  host,
+  seller,
+  buyer,
+  ends,
+  ask,
+  restore,
+  model,
+}: {
+  host: CliE2eHost;
+  seller: Seller;
+  buyer: Buyer;
+  ends: UnconfirmedPayment['ends'];
+  ask: () => ReturnType<Buyer['ask']>;
+  restore: () => Promise<void>;
+  model?: string;
+}) {
+  if (ends === 'dies') await buyer.current().stop('SIGKILL');
+  else buyer.current().child.kill('SIGSTOP');
+  await restore();
+  const sent = host.chain.sent().length;
+  await host.advance(ASLEEP_MS);
+  await cliE2eUntil(
+    async () => host.chain.sent().length > sent || undefined,
+    () => seller.current().finished()?.stderr,
+    'the seller closes the channel',
+  );
+  await cliE2eListed(host, seller, model);
+  if (ends === 'dies') await buyer.start();
+  else buyer.current().child.kill('SIGCONT');
+  const deadline = Date.now() + FINAL_MS;
+  let reply = await ask();
+  while (reply.execution !== 'paid' && Date.now() < deadline) {
+    assert.equal(reply.neverSent, true, paidReply(buyer, reply));
+    await delay(RETRY_MS);
+    reply = await ask();
+  }
+  assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
+  const next = BigInt(reply.payment?.cumulativeAtomic ?? '0');
+  assert.ok(next > 0n);
+  return next;
+}
+
+export async function paidExactly(
+  host: CliE2eHost,
+  buyer: Buyer,
+  funded: bigint,
+  charged: bigint,
+) {
+  const [renewed] = await buyer.pool();
+  assert.equal(renewed?.priorSpentAtomic, String(charged));
+  const { wallet, held } = await cliE2eMoney(host, buyer);
+  assert.equal(wallet + held + charged, funded);
 }
 
 export async function answersAfterUnconfirmed({
@@ -40,10 +108,7 @@ export async function answersAfterUnconfirmed({
     const seller = await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.HIGH);
     const buyer = await host.buyer([seller], (config) => {
       config.request.maxAtomic = '9000';
-      config.request.priceCeilings = {
-        inputAtomicPerMtok: '200000000',
-        outputAtomicPerMtok: '400000000',
-      };
+      config.request.priceCeilings = CLI_E2E_HIGH_CEILINGS;
     });
     const funded = await buyer.balance();
     await buyer.start();
@@ -68,34 +133,17 @@ export async function answersAfterUnconfirmed({
     const last = (await paid()) - signed;
     const [row] = await buyer.pool();
     assert.equal(row?.uncertain, true);
-    if (ends === 'dies') await buyer.current().stop('SIGKILL');
-    else buyer.current().child.kill('SIGSTOP');
-    await rm(refusing);
     const charged = signed + (collected ? last : 0n);
-    const sent = host.chain.sent().length;
-    await host.advance(ASLEEP_MS);
-    await cliE2eUntil(
-      async () => host.chain.sent().length > sent || undefined,
-      () => seller.current().finished()?.stderr,
-      'the seller closes the channel',
-    );
-    await cliE2eListed(host, seller);
-    if (ends === 'dies') await buyer.start();
-    else buyer.current().child.kill('SIGCONT');
-    const deadline = Date.now() + FINAL_MS;
-    let reply = await ask();
-    while (reply.execution !== 'paid' && Date.now() < deadline) {
-      assert.equal(reply.neverSent, true, paidReply(buyer, reply));
-      await delay(RETRY_MS);
-      reply = await ask();
-    }
-    assert.equal(reply.execution, 'paid', paidReply(buyer, reply));
-    const next = BigInt(reply.payment?.cumulativeAtomic ?? '0');
-    assert.ok(next > 0n && next < signed);
-    const [renewed] = await buyer.pool();
-    assert.equal(renewed?.priorSpentAtomic, String(charged));
-    const { wallet, held } = await cliE2eMoney(host, buyer);
-    assert.equal(wallet + held + charged, funded);
+    const next = await answeredAfterClose({
+      host,
+      seller,
+      buyer,
+      ends,
+      ask,
+      restore: () => rm(refusing),
+    });
+    assert.ok(next < signed);
+    await paidExactly(host, buyer, funded, charged);
     const used = await key.listed();
     assert.equal(used?.reservedAtomic, '0');
     assert.equal(

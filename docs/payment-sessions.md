@@ -846,9 +846,11 @@ An answer that was cut after part of it was signed ends with the seller's close.
 Once that charge and refund are verified, the channel is a closed channel like
 any other: automatic selection can use any seller, paid or free, and the same
 seller can open a new channel. The interrupted question itself stays refused for
-the same key. The same holds when the last part was signed but never shown nor
-paid; if nothing of that answer was charged, the question can be asked again. A
-buyer that is still running does not choose that seller again until it restarts.
+the same key. The same holds when the buyer signed a part, in the middle or at
+the end, and the settlement does not include it because the seller closed before
+that part arrived; if nothing of that answer was charged, the question can be
+asked again. When the missing part was the last one, a buyer that is still
+running does not choose that seller again until it restarts.
 
 An answer that is paid whole ends the same way when its seller closes the
 channel before the buyer knows whether that payment arrived, for example because

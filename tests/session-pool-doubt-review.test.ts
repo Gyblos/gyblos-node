@@ -230,7 +230,7 @@ void test('a question settled for less than its signed parts is not sold again e
       BigInt(row.stored.snapshot.cumulativeAtomic),
   );
   assert.notEqual(settled.chargedAtomic, '0');
-  assert.equal(row.stored.archivedProof, undefined);
+  assert.equal(row.stored.archivedProof, true);
   await assert.rejects(buyer.execute(await second!.quote(2), cut, t.signal), {
     code: SESSION_CODES.STATUS_UNKNOWN,
   });

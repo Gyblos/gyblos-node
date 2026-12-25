@@ -30,6 +30,7 @@ export const CLI_E2E_ENV = {
 
 export const CLI_E2E_PRICE_ENDED = 'price ended';
 export const CLI_E2E_REPLY_LOST = 'reply lost';
+export const CLI_E2E_PART_LOST = 'part lost';
 
 export const CLI_E2E_WRITE_METHODS: readonly string[] = ['sendTransaction'];
 
