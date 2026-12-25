@@ -39,7 +39,7 @@ export const AGENT_BENCH = {
   keyLimit: '20000000',
   hostMs: 600_000,
   caseMs: 300_000,
-  addedMs: 10_000,
+  pauseMs: 10_000,
   firstAnswerMs: 60_000,
 } as const;
 

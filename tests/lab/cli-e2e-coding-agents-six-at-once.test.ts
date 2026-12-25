@@ -12,7 +12,7 @@ const STEPS = 3;
 codingAgentScenario({
   name: 'six sessions at once with one key',
   timeoutMs: 180_000,
-  addedMs: 20_000,
+  pauseMs: 20_000,
   answerMs: 500,
   tasks: ['1', '2', '3', '4', '5', '6'],
   script: (step) => (step <= STEPS ? logStep(step) : undefined),

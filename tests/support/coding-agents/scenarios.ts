@@ -17,7 +17,7 @@ export interface AgentScenario {
   readonly answerMs?: number;
   readonly tasks?: readonly string[];
   readonly timeoutMs: number;
-  readonly addedMs?: number;
+  readonly pauseMs?: number;
   readonly check: (
     runs: readonly Run[],
     measured: ReturnType<Bench['measured']>,
@@ -65,7 +65,7 @@ export function codingAgentScenario(scenario: AgentScenario) {
             `The first answer took ${measured.firstAnswerMs} ms\n${shown()}`,
           );
           assert.deepEqual(
-            waitsOfGyblos(measured, scenario.addedMs ?? AGENT_BENCH.addedMs),
+            waitsOfGyblos(measured, scenario.pauseMs ?? AGENT_BENCH.pauseMs),
             [],
             shown(),
           );
