@@ -1,0 +1,55 @@
+import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
+import { EngineError } from '@gyblos/protocol/engine';
+
+import { MODEL_LIMITS } from './constants';
+
+const REFERENCE = '$ref';
+const PATTERN = 'pattern';
+const DEFINITIONS = ['$defs', 'definitions'];
+const ESCAPED = /[~%]/;
+const CHOICES = ['anyOf', 'oneOf'];
+const NAMES_PER_CHOICE: Readonly<Record<string, number | undefined>> = {
+  enum: MODEL_LIMITS.schemaNamesPerChoice,
+  type: 1,
+};
+
+const isRow = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null;
+
+function referenced(root: unknown, reference: unknown) {
+  if (typeof reference !== 'string') return undefined;
+  const [start, ...path] = reference.split('/');
+  if (start !== '#' || ESCAPED.test(reference)) return undefined;
+  return path.reduce<unknown>(
+    (at, key) => (isRow(at) && Object.hasOwn(at, key) ? at[key] : undefined),
+    root,
+  );
+}
+
+export function servedSchema(text: string): unknown {
+  const root: unknown = JSON.parse(text);
+  let left: number = MODEL_LIMITS.maxSchemaValues;
+  const choicesUnder = (value: unknown): number => {
+    left -= 1;
+    if (value === undefined || left < 0) return Infinity;
+    if (!isRow(value)) return 1;
+    const open = Object.entries(value).map(([key, inner]) => {
+      if (value === root && DEFINITIONS.includes(key)) return 1;
+      const list = Array.isArray(inner);
+      if (key === PATTERN && (list || !isRow(inner))) return Infinity;
+      if (key === REFERENCE && (list || !isRow(inner)))
+        return choicesUnder(referenced(root, inner));
+      if (!list) return choicesUnder(inner);
+      left -= 1;
+      const each = inner.map(choicesUnder);
+      if (CHOICES.includes(key))
+        return each.reduce((sum, choices) => sum + choices, 0);
+      const names = NAMES_PER_CHOICE[key];
+      return Math.max(1, ...each, names ? inner.length / names : 1);
+    });
+    return Math.max(1, ...open);
+  };
+  if (choicesUnder(root) > MODEL_LIMITS.maxSchemaChoices)
+    throw new EngineError(ENGINE_ERROR_CODES.REJECTED);
+  return root;
+}

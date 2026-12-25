@@ -186,6 +186,8 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
 - A program can also ask for JSON. With `ollama` your seller serves `json_object` and `json_schema`. With the other
   engines, list `json_schema` only if your engine really applies the schema, and `json_with_tools` only if it does
   so together with tools. `anthropic` has no `json_object`.
+- With `ollama`, your seller refuses a JSON schema with a `pattern`, one that refers to itself, and one with more
+  than 1,000 values or 50 alternatives. The buyer isn't charged and asks another seller.
 - A program can also ask for one tool call at a time. Every offer does it: your seller stops the engine when a
   second call starts, and charges for the first. If your provider can also limit it (`parallel_tool_calls: false`,
   or `disable_parallel_tool_use` at Anthropic), add `parallel_tool_calls` to the list so that it doesn't bill you

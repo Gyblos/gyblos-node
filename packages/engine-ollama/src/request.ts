@@ -4,6 +4,7 @@ import { optionValues } from '@gyblos/protocol/request-options';
 
 import { GENERATION } from './constants';
 import { MODEL } from './model';
+import { servedSchema } from './schema-size';
 
 const OLLAMA_JSON = 'json';
 const FIXED_ANSWER = {
@@ -19,7 +20,7 @@ function formatFields(options: EngineInput['options']) {
   return {
     format:
       format.type === REQUEST_OPTIONS.JSON_SCHEMA
-        ? (JSON.parse(format.schema) as unknown)
+        ? servedSchema(format.schema)
         : OLLAMA_JSON,
   };
 }

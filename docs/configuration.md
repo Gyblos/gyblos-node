@@ -293,6 +293,12 @@ sends the value to the engine.
   charged and the offer stays up.
 - The native Ollama engine answers with temperature 0 and a fixed seed. A
   request that asks for `temperature` or `top_p` drops both.
+- The native Ollama engine does not serve every JSON schema. It refuses one with
+  a `pattern`, with a `$ref` that leads back to itself or out of the schema,
+  with more than 1,000 values once its references are followed, or with more
+  than 50 choices open at once (the entries of `anyOf` and `oneOf` add up, and
+  five `enum` values count as one). The buyer is not charged and asks another
+  seller. The other engines receive the schema unchanged.
 - Releases up to 0.1.0-beta.19 refuse a file with `options`
   (`UNKNOWN_KEY offers[0].options`). Remove the key before you go back to one.
 

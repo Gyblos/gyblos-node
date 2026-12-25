@@ -64,12 +64,17 @@ cannot see which happened.
   offer announces it, whatever its engine. It stops the engine when a second
   call starts, delivers the first when it is whole and charges for the text and
   that call. An OpenAI-type engine may write two calls at once, so there a first
-  call without arguments is whole only when the answer ends. Stopping leaves no
-  final provider count, so a declared bill is the stopped-answer estimate,
-  within the declared bounds, and the seller never learns from it. The buyer
-  refuses to sign for more than one call. The owner may list the name so that
-  the engine also receives it. Without tools, or with a tool choice of `none`,
-  it asks for nothing.
+  call without arguments is whole only when the answer ends. The buyer refuses
+  to sign for more than one call. The owner may list the name so that the engine
+  also receives it. Without tools, or with a tool choice of `none`, it asks for
+  nothing.
+- **A stopped engine is paid for what was delivered.** Stopping leaves no final
+  provider count. When the provider counts as it writes, a declared bill uses
+  its count at the end of the first call. Otherwise it is the stopped-answer
+  estimate, within the declared bounds. The seller never learns from either. A
+  live count may already include text or a call that was not delivered, so a
+  count above what the delivered part can hold gives way to a measure of that
+  part. The same rule bills an answer that the buyer stops.
 - **Two kinds of option in one request.** When an engine refuses a request that
   carries preferred and required options, the buyer drops the preferred ones and
   asks the same seller once more. Only a refusal of the required ones moves the
@@ -87,6 +92,12 @@ cannot see which happened.
   `json_with_tools` apart, because engines differ in each. Several refuse JSON
   with tools, or stop calling them. The native Ollama engine serves the first
   two; an Anthropic engine has no `json_object`.
+- **The Ollama engine serves some schemas only.** It refuses a schema with a
+  `pattern`, with a reference that leads back to itself or out of the schema,
+  with more than 1,000 values once its references are followed, or with more
+  than 50 choices open at once. The question then goes to another seller,
+  without charge. The other engines receive every schema unchanged, because
+  programs written for the OpenAI API use these.
 - **Same rules without money.** Free offers and signup credit follow them too.
   Signup credit comes back in full. A free offer keeps counting the refused
   request against its daily limits, as after any engine failure: that is what

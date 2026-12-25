@@ -109,6 +109,26 @@ void test('an Anthropic engine receives the schema in output_config', async () =
   });
 });
 
+void test('an API engine receives a pattern and a schema that refers to itself unchanged', async () => {
+  const schema = {
+    type: 'object',
+    properties: {
+      day: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
+      children: { type: 'array', items: { $ref: '#' } },
+    },
+  };
+  const asked: RequestOptions = {
+    response_format: { ...NAMED, schema: JSON.stringify(schema) },
+  };
+  assert.deepEqual((await openai(asked)).response_format, {
+    type: 'json_schema',
+    json_schema: { name: 'place', schema },
+  });
+  assert.deepEqual((await anthropic(asked)).output_config, {
+    format: { type: 'json_schema', schema },
+  });
+});
+
 void test('Ollama receives the format beside its options and keeps its fixed answer', async () => {
   const plain = await ollama();
   assert.equal(Object.hasOwn(plain, 'format'), false);
