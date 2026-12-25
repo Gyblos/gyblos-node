@@ -90,7 +90,8 @@ export function spareIdle<T>(
         if (maximumRises(winner, again)) throw error;
         quotes.add(again.quote.offer.requestId);
         spared.freesStopped = true;
-        if (!held.byOthers) sparing.delete(spared);
+        const now = await heldElsewhere(holders, nodeId);
+        if (!now.byOthers) sparing.delete(spared);
         return await ports.paid(again, signal, ...rest);
       } finally {
         sparing.delete(spared);

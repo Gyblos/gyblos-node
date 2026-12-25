@@ -246,3 +246,32 @@ void test('an unpinned request frees a deposit no question can use while another
   assert.deepEqual(paid, ['A', 'A']);
   assert.deepEqual(freed, ['A']);
 });
+
+void test('an unpinned request does not free a channel that another question opened while the request was refused', async () => {
+  const state: retiring.RetirementState = {
+    selections: new Map([['another question', { nodeId: 'D' }]]),
+  };
+  const usable: string[] = [];
+  const { ports, paid } = await market(['A'], {
+    refused: [],
+    failures: new Set(['D']),
+  });
+  const freed: string[] = [];
+  const seller = freeingSeller(state, ports, freed);
+  const routed = retiring
+    .refusals(state, POOL, async () => usable, none)
+    .route({
+      ...seller,
+      async paid(...asked) {
+        try {
+          return await seller.paid(...asked);
+        } finally {
+          state.selections = new Map();
+          usable.push('D');
+        }
+      },
+    });
+  await assert.rejects(run(routed), InsufficientWalletBalanceError);
+  assert.deepEqual(freed, []);
+  assert.deepEqual(new Set(paid), new Set(['A']));
+});
