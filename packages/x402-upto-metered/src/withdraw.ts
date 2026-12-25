@@ -166,11 +166,10 @@ async function channelAt(
 
 type Channel = NonNullable<Awaited<ReturnType<typeof channelAt>>>;
 
-// Only the payer's own channel with exactly the terms it signed is ever touched.
 const ours = (channel: Channel, payer: string, query: UptoWithdrawQuery) =>
   channel.payer === payer &&
   channel.mint === query.mint &&
-  channel.deposit === BigInt(query.maxAtomic) &&
+  channel.deposit >= BigInt(query.maxAtomic) &&
   sameBytes(channel.distributionHash, uptoDistributionHash(query.splits)) &&
   Object.values(UPTO_CHANNEL_ACCOUNT.statuses).some(
     (known) => known === channel.status,

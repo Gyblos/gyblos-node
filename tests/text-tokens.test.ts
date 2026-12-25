@@ -100,8 +100,12 @@ void test('a longer text of the same kind counts in proportion', () => {
 });
 
 void test('the bounds of each sample keep their values', () => {
-  for (const { name, text, credible, ceiling } of samples)
-    assert.deepEqual(textTokenBounds(text), { credible, ceiling }, name);
+  for (const { name, text, likely, credible, ceiling } of samples)
+    assert.deepEqual(
+      textTokenBounds(text),
+      { likely, credible, ceiling },
+      name,
+    );
 });
 
 void test('a long run of marks is counted without a long pause', () => {
@@ -116,5 +120,5 @@ void test('a long run of marks is counted without a long pause', () => {
 });
 
 void test('an empty text holds no tokens', () => {
-  assert.deepEqual(textTokenBounds(''), { credible: 0, ceiling: 0 });
+  assert.deepEqual(textTokenBounds(''), { likely: 0, credible: 0, ceiling: 0 });
 });
