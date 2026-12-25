@@ -24,6 +24,7 @@ import {
   openingSink,
 } from './buyer-opening-retry';
 import {
+  connectionLost,
   remoteBusy,
   sellerUnreached,
   UnsentSellerBusyError,
@@ -72,11 +73,15 @@ async function provenSnapshot<Remote extends BatchDestination>(
     BATCH_SESSION_DEFAULTS.busyResendMaxMs,
     halt ? AbortSignal.any([signal, halt]) : signal,
   );
+  let lost: AbortSignal | undefined;
   for (;;)
     try {
       return await context.rpc(BATCH_METHODS.SNAPSHOT, { channelId }, signal);
     } catch (error) {
-      if (!remoteBusy(error)) throw error;
+      if (remoteBusy(error)) lost = undefined;
+      else if (!connectionLost(error)) throw error;
+      else lost ??= AbortSignal.timeout(BATCH_SESSION_DEFAULTS.operationMs);
+      if (lost?.aborted) throw error;
       await pause();
     }
 }

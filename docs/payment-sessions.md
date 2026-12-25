@@ -646,12 +646,14 @@ charged, and an API key gets its reserved amount back.
 
 The same is true when every attempt ends in busy. A seller can say that it is
 busy after it received the question; the buyer then proves that nothing was
-charged before it waits or asks another seller. If nobody answers, the code is
-`BUYER_ROUTING_BUSY` (429) or `BUYER_ROUTING_QUEUE_TIMEOUT` (504) with
-`gyblos_never_sent: false` and `gyblos_uncharged: true`. Asking again is safe,
-so the answer has no `x-should-retry: false`, and the desktop app says that the
-seller declined the question before charging. When no seller received it, both
-codes still say `gyblos_never_sent: true`.
+charged before it waits or asks another seller. When the connection is lost
+during that check, the buyer connects again and repeats it for up to 20 seconds
+(`operationMs`). If nobody answers, the code is `BUYER_ROUTING_BUSY` (429) or
+`BUYER_ROUTING_QUEUE_TIMEOUT` (504) with `gyblos_never_sent: false` and
+`gyblos_uncharged: true`. Asking again is safe, so the answer has no
+`x-should-retry: false`, and the desktop app says that the seller declined the
+question before charging. When no seller received it, both codes still say
+`gyblos_never_sent: true`.
 
 The time limit, and any other failure that provably comes before the next
 attempt is sent, are reported with the same two fields and with
