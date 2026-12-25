@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { endedToolAnswer } from '@gyblos/core/engine-tools';
 import { textTokenBounds } from '@gyblos/core/text-tokens';
 import { overbilledKind } from '@gyblos/node/declared-usage';
+import { DECLARED_METER } from '@gyblos/node/free-meter';
 import {
   ENGINE_DONE_REASONS,
   FREE_CHAT_ROLES,
@@ -21,6 +22,12 @@ const QUESTION = {
   maxTokens: MAX_TOKENS,
 };
 const TEXT_TOKENS = 195;
+const EMPTY_USAGE = {
+  totalDurationNs: 0,
+  loadDurationNs: 0,
+  inputDurationNs: 0,
+  outputDurationNs: 0,
+};
 const TEXT_MOST = textTokenBounds(TEXT).credible;
 const CALLS = [
   { arguments: TEXT.slice(0, 150), tokens: 33, within: 0.15 },
@@ -173,3 +180,60 @@ for (const { kind, text, tokens } of answers.filter((answer) =>
       );
     }
   });
+
+void test('all of a very long cut call takes its share of the count', () => {
+  const charged = (size: number) =>
+    endedToolAnswer({
+      finish: ENGINE_DONE_REASONS.LENGTH,
+      text: TEXT,
+      calls: [{ id: 'c1', name: 'write', arguments: 'x'.repeat(size) }],
+      tools: [{ name: 'write', parameters: '{"type":"object"}' }],
+      usage: { inputTokens: 40, outputTokens: 100_000 },
+      maxTokens: 100_000,
+    }).usage.outputTokens;
+  const long = charged(262_144);
+  assert.ok(Math.abs(charged(2 * 262_144) - long / 2) <= 2, String(long));
+});
+
+for (const [name, repeated] of Object.entries({
+  'equal signs': '='.repeat(5000),
+  spaces: ' '.repeat(5000),
+  'code and equal signs': `${TEXT}${'='.repeat(5000)}`,
+}))
+  void test(`the seller accepts the count of a text before a cut call that repeats ${name}`, () => {
+    for (const parts of [
+      { text: TEXT, reasoning: '' },
+      { text: '', reasoning: TEXT },
+    ]) {
+      const { usage } = endedToolAnswer({
+        finish: ENGINE_DONE_REASONS.LENGTH,
+        ...parts,
+        calls: [{ id: 'c1', name: 'write', arguments: repeated }],
+        tools: [{ name: 'write', parameters: '{"type":"object"}' }],
+        usage: {
+          ...EMPTY_USAGE,
+          inputTokens: 40,
+          outputTokens: TEXT_TOKENS + 80,
+        },
+        maxTokens: TEXT_TOKENS + 80,
+      });
+      assert.equal(
+        DECLARED_METER.usage(parts.text, usage, 40, [], parts.reasoning)
+          ?.outputTokens,
+        usage.outputTokens,
+      );
+      assert.equal(overbilledKind(QUESTION, usage, parts), undefined);
+    }
+  });
+
+void test('a cut call never charges more than the provider counted', () => {
+  const { usage } = endedToolAnswer({
+    finish: ENGINE_DONE_REASONS.LENGTH,
+    text: TEXT,
+    calls: [{ id: 'c1', name: 'write', arguments: '{' }],
+    tools: [{ name: 'write', parameters: '{"type":"object"}' }],
+    usage: { inputTokens: 40, outputTokens: 5 },
+    maxTokens: 5,
+  });
+  assert.equal(usage.outputTokens, 5);
+});

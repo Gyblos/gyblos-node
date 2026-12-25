@@ -57,7 +57,8 @@ longer, because one of those tokenizers composes the text first.
 - `ceiling` is 2 to 3 times the highest count in most code and prose. The search
   for text above it ended 3 percent over, with repeated capitalized words.
 - `likely` can fall below the real count, by up to half in capitalized Cyrillic
-  and Bengali, and it is about twice the real count in Russian and Arabic.
+  and Bengali. It can also pass it: usually by about half in Russian, up to
+  three times in Hebrew and in text in capitals, and more in Burmese.
 - A tokenizer released later may split text into more parts. Measure it before
   relying on these rates for its model.
 - Both sides of a payment may depend on these values.

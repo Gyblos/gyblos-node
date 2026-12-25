@@ -14,7 +14,7 @@ import {
   type ToolDefinition,
 } from '@gyblos/protocol/tools';
 
-import { TEXT_TOKENS } from './constants';
+import { DECLARED_ESTIMATE, TEXT_TOKENS } from './constants';
 import { FrameFailure } from './engine-failures';
 import { textTokenBounds } from './text-tokens';
 
@@ -67,13 +67,19 @@ function deliveredTokens({
   calls,
   usage,
 }: EndedAnswer<{ outputTokens: number }>) {
-  const delivered = weigh(reasoning + text);
+  const received = reasoning + text;
+  const delivered = weigh(received);
   const withheld = weigh(
     calls.map((call) => call.name + call.arguments).join(''),
   ).credible;
   const share = delivered.credible / Math.max(1, delivered.credible + withheld);
   const counted = Math.round(usage.outputTokens * share);
-  return Math.max(1, Math.min(counted, delivered.likely));
+  const fewest = Math.ceil(
+    new TextEncoder().encode(received).length /
+      DECLARED_ESTIMATE.mostBytesPerToken,
+  );
+  const charged = Math.max(fewest, Math.min(counted, delivered.likely));
+  return Math.max(1, Math.min(usage.outputTokens, charged));
 }
 
 const oversized = (call: PartialToolCall) =>

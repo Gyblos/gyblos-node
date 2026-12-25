@@ -49,19 +49,22 @@ The founder approved the design for 0.1.0-beta.20.
 - **Cut calls.** A tool call cut at the answer limit ends as an answer cut by
   length. The buyer pays the input and the text it received: recounted with the
   model's tokenizer, or, on a declared offer, the share of the provider's count
-  that is text, at least one token and at most the likely count of that text
-  ([0061](0061-count-tokens-by-kind-of-text.md)). The share weighs the text and
-  the arguments with the count the buyer uses to check a declared bill, because
-  numbers or base64 can take more tokens per letter than prose. It does not
-  charge the arguments, which never arrive, but the split is an estimate. In the
-  texts measured with six tokenizers, the middle case costs about 1.0 times its
-  real count, and more than nine of every ten cost between 0.6 and 1.4 times. A
-  short text before a long run of digits can cost about half. Text with many
-  capitals or signs, and text in Russian, Arabic, Chinese or a rare script,
-  often costs more, and in the worst cases three or four times. A free answer
-  cut by length returns nothing to the daily limits, and welcome credit still
-  pays the provider's final count when some text arrived, or the share that is
-  text without one, and nothing when no text arrived.
+  that is text, at least one token for every 32 bytes and at most the likely
+  count of that text ([0061](0061-count-tokens-by-kind-of-text.md)). The share
+  weighs the text and the arguments with the count the buyer uses to check a
+  declared bill, because numbers or base64 can take more tokens per letter than
+  prose. It does not charge the arguments, which never arrive, but the split is
+  an estimate. In the texts measured with six tokenizers, the middle case costs
+  about 1.0 times its real count, and more than nine of every ten cost between
+  0.6 and 1.4 times. A short text before a long run of digits can cost about
+  half. In unusual calls it can fall further, but never under one token for
+  every 32 bytes. Text in Russian, Greek, Hebrew, Arabic, Hindi, Thai,
+  Vietnamese or a rare script passes 1.4 times more often than the rest, and
+  text made mostly of capitals or signs can too. The highest case measured, a
+  short text in Burmese, cost five times its real count. A free answer cut by
+  length returns nothing to the daily limits, and welcome credit still pays the
+  provider's final count when some text arrived, or the share that is text
+  without one, and nothing when no text arrived.
 - **Time.** An engine that gives no first sign keeps the limit of 170 seconds.
   Once it has begun, a paid request with tools allows a silence of 25 ms per
   requested token, and the seller keeps sending the progress frame that earlier
