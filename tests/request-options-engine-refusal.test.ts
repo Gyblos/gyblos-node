@@ -122,10 +122,7 @@ void test('a free offer answers the same way, and its engine receives the option
   const refusal = await ask(3);
   assert.equal(refusal.error?.code, FREE_EXECUTION_CODES.UNSUPPORTED);
   const plain = await ask(4, false);
-  assert.equal(
-    plain.error?.code,
-    FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE,
-  );
+  assert.equal(plain.error?.code, FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE);
 });
 
 void test('an option that the engine refuses does not put the seller offer in doubt', async () => {

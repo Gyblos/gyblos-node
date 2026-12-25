@@ -161,6 +161,15 @@ function checkReadiness(
   if (state.observedAt > now || state.validUntil <= now)
     return controlFail(CONTROL_CODES.EXPIRED);
 }
+function agreedOptions(
+  { params }: OfferQuery,
+  { options: served }: QuoteModel,
+) {
+  const options = params.options?.filter((asked) =>
+    served?.some((option) => option === asked),
+  );
+  return options?.length ? { options } : {};
+}
 async function buildQuote(
   query: OfferQuery,
   context: QuoteContext,
@@ -204,12 +213,9 @@ async function buildQuote(
   // Paid payout may be the owner but must differ from transaction signing keys.
   if (!free && [context.feePayer, context.authorizer].includes(context.payTo))
     return controlFail(CONTROL_CODES.POLICY);
-  const options = query.params.options?.filter((asked) =>
-    mapped.options?.some((option) => option === asked),
-  );
   return parseOfferV2({
     ...(context.buyerAccessExpiry !== undefined ? { buyerAccess: true } : {}),
-    ...(options?.length ? { options } : {}),
+    ...agreedOptions(query, mapped),
     schemaVersion: CONTROL_RECORD_VERSION,
     protocol: CONTROL_PAID_ALPN,
     owner: context.owner,

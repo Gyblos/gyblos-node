@@ -192,12 +192,8 @@ class SellerReadiness {
         this.evidence.worked();
       return result;
     } catch (error) {
-      if (
-        !signal?.aborted &&
-        !isTransportReset(error) &&
-        !refusesOptions(input, error)
-      )
-        this.doubt();
+      const kept = isTransportReset(error) || refusesOptions(input, error);
+      if (!signal?.aborted && !kept) this.doubt();
       throw error;
     } finally {
       listener?.[Symbol.dispose]();

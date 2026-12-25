@@ -35,14 +35,12 @@ import {
   freeExecutionFail as fail,
   freeExecutionDigest,
   FreeExecutionError,
-  freeExecutionStop,
   parseFreeExecutionRequest,
   parseFreeExecutionResponse,
   verifyFreeExecutionRequest,
   type FreeExecutionRequest,
   type FreeExecutionResponse,
 } from '@gyblos/protocol/free-execution';
-import { INFERENCE_CODES, InferenceError } from '@gyblos/protocol/inference';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { ToolChatMessage } from '@gyblos/protocol/tools';
 import type { RouteProbe } from '@gyblos/transport-iroh';
@@ -51,6 +49,7 @@ import type { FreeExecutionService } from '@gyblos/transport-iroh/free-server';
 import type { GenerationHold } from './control-readiness';
 import type { DeclaredEstimate } from './declared-estimate';
 import { runFreeAdmitted } from './free-admitted';
+import { executionFailure } from './free-execution-failure';
 import { freeInputTokens, supportedInput } from './free-execution-input';
 import { createFreeStreamOutput } from './free-execution-stream';
 import type { FreeMeter } from './free-meter';
@@ -134,19 +133,6 @@ function observedOutput(
         if (!signal.aborted && text) observer?.firstToken();
       }
     : undefined;
-}
-function executionFailure(error: unknown, signal: AbortSignal) {
-  if (signal.aborted) return { code: FREE_EXECUTION_CODES.CANCELLED };
-  if (error instanceof FreeExecutionError)
-    return { code: error.code, ...freeExecutionStop(error) };
-  if (error instanceof InferenceError)
-    return {
-      code:
-        error.code === INFERENCE_CODES.LIMIT
-          ? FREE_EXECUTION_CODES.LIMIT
-          : FREE_EXECUTION_CODES.INTERNAL,
-    };
-  return { code: FREE_EXECUTION_CODES.ENGINE };
 }
 function observeReceipt(
   options: SellerFreeExecutionOptions,

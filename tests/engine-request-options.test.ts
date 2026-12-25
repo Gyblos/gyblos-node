@@ -80,11 +80,14 @@ void test('an OpenAI-compatible engine receives each option by its API name, as 
 
 void test('an Anthropic engine receives temperature and top_p', async () => {
   const plain = await anthropic();
-  assert.deepEqual(await anthropic({ temperature: 1_000_000, top_p: 990_000 }), {
-    ...plain,
-    temperature: 1,
-    top_p: 0.99,
-  });
+  assert.deepEqual(
+    await anthropic({ temperature: 1_000_000, top_p: 990_000 }),
+    {
+      ...plain,
+      temperature: 1,
+      top_p: 0.99,
+    },
+  );
   assert.equal(Object.hasOwn(plain, 'temperature'), false);
 });
 

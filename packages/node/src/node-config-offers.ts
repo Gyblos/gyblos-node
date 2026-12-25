@@ -13,13 +13,11 @@ import {
   OFFER_PRICING_KINDS,
   REASONING_LEVELS,
   type CatalogModelId,
-  type EngineKind,
   type ReasoningLevel,
   type RequestOption,
 } from '@gyblos/protocol/constants';
 
 import {
-  ENGINE_REQUEST_OPTIONS,
   NODE_CONFIG_ISSUE_CODES,
   NODE_CONFIG_LIMITS,
   NODE_CONFIG_WARNING_CODES,
@@ -40,6 +38,7 @@ import {
   type ConfigTable,
   type IssueList,
 } from './node-config-fields';
+import { distinctItems, offerOptions } from './node-config-options';
 import { readPriceDecimal } from './node-config-price';
 
 export type OfferModel =
@@ -193,43 +192,7 @@ function listedReasoning(
     return issues.add(NODE_CONFIG_ISSUE_CODES.WRONG_TYPE, path);
   if (!value.length)
     return issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_VALUE, path);
-  return distinct(value, Object.values(REASONING_LEVELS), path, issues);
-}
-
-function distinct<T extends string>(
-  value: readonly unknown[],
-  accepted: readonly T[],
-  path: ConfigPath,
-  issues: IssueList,
-): T[] | undefined {
-  const mark = issues.mark();
-  const items: T[] = [];
-  value.forEach((entry, index) => {
-    const item = oneOf(entry, accepted, [...path, index], issues);
-    if (item === undefined) return;
-    if (items.includes(item))
-      issues.add(NODE_CONFIG_ISSUE_CODES.DUPLICATE_VALUE, [...path, index]);
-    else items.push(item);
-  });
-  return issues.cleanSince(mark) ? items : undefined;
-}
-
-function offerOptions(
-  entry: ConfigTable,
-  kind: EngineKind | undefined,
-  path: ConfigPath,
-  issues: IssueList,
-) {
-  return optional(entry, 'options', path, (value, at) =>
-    Array.isArray(value)
-      ? distinct<RequestOption>(
-          value,
-          ENGINE_REQUEST_OPTIONS[kind ?? ENGINE_KINDS.OPENAI].accepted,
-          at,
-          issues,
-        )
-      : issues.add(NODE_CONFIG_ISSUE_CODES.WRONG_TYPE, at),
-  );
+  return distinctItems(value, Object.values(REASONING_LEVELS), path, issues);
 }
 
 function decimal(value: unknown, path: ConfigPath, issues: IssueList) {

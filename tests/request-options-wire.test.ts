@@ -148,7 +148,10 @@ void test('a value out of its range, of another type or of an unknown option is 
     const label = JSON.stringify(options);
     assert.throws(
       () =>
-        parseFreeExecutionRequest({ ...free, input: { ...free.input, options } }),
+        parseFreeExecutionRequest({
+          ...free,
+          input: { ...free.input, options },
+        }),
       { code: FREE_EXECUTION_CODES.INVALID },
       label,
     );
