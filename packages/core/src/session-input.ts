@@ -17,7 +17,10 @@ import type {
 } from '@gyblos/protocol/control-types';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
-import { inferenceNeedsTools } from '@gyblos/protocol/inference';
+import {
+  inferenceAllowsToolCalls,
+  inferenceNeedsTools,
+} from '@gyblos/protocol/inference';
 import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { conversationBytes } from '@gyblos/protocol/request-options';
@@ -116,7 +119,10 @@ export async function recountSessionInput(
       )
         return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
       if (
-        conversationBytes({ messages: input.messages, tools: input.tools }) >
+        conversationBytes({
+          messages: input.messages,
+          ...(inferenceAllowsToolCalls(input) && { tools: input.tools }),
+        }) >
         quote.offer.model.contextTokens * RECOUNT_BYTES_PER_TOKEN
       )
         throw new SessionContextOverflow();

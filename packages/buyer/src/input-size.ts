@@ -3,6 +3,7 @@
 // bytes per token over the conversation and the tools offered. Every seller asked receives it, so it is
 // rounded up to whole steps: an exact size next to a stable node id would link a conversation's turns.
 import { DECLARED_METER } from '@gyblos/node/free-meter';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import {
   CONTROL_METERING_MODES,
   FREE_EXECUTION,
@@ -36,6 +37,17 @@ export const tooLongForFree = (
     JSON.stringify([input.messages, countedTools(input) ?? []]),
   ) >
     FREE_EXECUTION.requestBytes - FREE_ENVELOPE_BYTES;
+
+const CARRIED_BYTES_PER_TOKEN = 5;
+type CarriedLimits = { contextTokens: number; paidOnly: boolean };
+export const carriedContext = ({ contextTokens, paidOnly }: CarriedLimits) =>
+  Math.min(
+    contextTokens,
+    Math.floor(
+      (paidOnly ? BATCH_CHANNEL.inputBytes : FREE_EXECUTION.inputBytes) /
+        CARRIED_BYTES_PER_TOKEN,
+    ),
+  );
 
 export const MIN_FITTED_ANSWER = 256;
 export function fittedAnswer(

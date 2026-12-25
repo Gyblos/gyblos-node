@@ -91,8 +91,10 @@ export function fundedQuestion(
   };
 }
 
-export const refusedByOlder = ({ longInput }: QuestionBound) =>
-  Boolean(longInput?.refusedBy.size);
+export const refusedByOlder = (
+  { longInput }: QuestionBound,
+  { wait }: { wait: { busyNow(): ReadonlySet<string> } },
+) => Boolean(longInput?.refusedBy.size) && !wait.busyNow().size;
 
 export type AnswerFit = (
   offer: InferenceOfferV2,

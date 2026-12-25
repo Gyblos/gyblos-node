@@ -12,7 +12,6 @@ import {
   type KnownSeller,
   type SellerRequest,
 } from '@gyblos/core/seller-selection';
-import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import {
   FREE_EXECUTION,
   REASONING_LEVELS,
@@ -44,15 +43,6 @@ export interface RouteLimits {
   reasoning?: ReasoningLevel[];
 }
 
-const CARRIED_BYTES_PER_TOKEN = 5;
-export const carriedContext = ({ contextTokens, paidOnly }: RouteLimits) =>
-  Math.min(
-    contextTokens,
-    Math.floor(
-      (paidOnly ? BATCH_CHANNEL.inputBytes : FREE_EXECUTION.inputBytes) /
-        CARRIED_BYTES_PER_TOKEN,
-    ),
-  );
 // What reports a route's context; undefined when no seller's is known.
 export type RouteContext<Route extends RoutedModel = RoutedModel> = (
   model: Route,

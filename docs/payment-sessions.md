@@ -301,6 +301,7 @@ earlier release refuses that request before anything is paid. The buyer goes to
 another seller, does not count a failure of the first one, and does not ask it
 again for a long conversation for ten minutes. If no seller can carry it, the
 client gets the full-context error, so a coding agent compacts the conversation.
+A seller that can carry it but is busy gives the busy error instead.
 
 Free sellers and welcome credit keep the 256 KiB limit.
 

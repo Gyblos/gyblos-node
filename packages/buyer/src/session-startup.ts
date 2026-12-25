@@ -141,7 +141,7 @@ function sessionExecutor(
     const relist = long.relisting(renewal.turn);
     Object.assign(ports, waiting.ports, { relist });
     const failed = (error: unknown) =>
-      retries.selectionError(error, unfit || refusedByOlder(question));
+      retries.selectionError(error, unfit || refusedByOlder(question, renewal));
     const routed = await router
       .execute(ports, signal, chosenScope(request, prices, model?.sellerChoice))
       .catch(long.fail(failed));

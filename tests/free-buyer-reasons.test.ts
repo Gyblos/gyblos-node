@@ -82,7 +82,7 @@ void test('a refused free chat names the field and why, never the prompt', async
         ],
       },
       'messages',
-      /at most \d+ bytes/,
+      new RegExp(`at most ${BATCH_CHANNEL.inputBytes} bytes`),
     ],
     [[], null, /JSON object/],
   ];

@@ -33,25 +33,29 @@ function* countedTokens(input: Conversation, bound: Bound) {
 const typicalTokens = (input: Conversation) =>
   Math.ceil(conversationBytes(input) / DECLARED_ESTIMATE.bytesPerToken);
 
+const mostTokens = (input: Conversation) =>
+  conversationBytes(input) +
+  DECLARED_ESTIMATE.templateTokens * input.messages.length;
+
 export async function reservedInputTokens(input: Conversation) {
   return Math.min(
-    conversationBytes(input) +
-      DECLARED_ESTIMATE.templateTokens * input.messages.length,
-    Math.max(
-      typicalTokens(input),
-      await inTurns(countedTokens(input, 'ceiling')),
-    ),
+    mostTokens(input),
+    INPUT_RESERVE.conversationTokens +
+      Math.max(
+        typicalTokens(input),
+        await inTurns(countedTokens(input, 'ceiling')),
+      ),
   );
 }
 
 export async function leastPaidInputTokens(input: Conversation) {
-  return requiresLongInput(input)
-    ? reservedInputTokens(input)
-    : Math.max(
-        typicalTokens(input),
-        Math.ceil(
-          (await inTurns(countedTokens(input, 'credible'))) *
-            INPUT_RESERVE.shortQuestionShare,
-        ),
-      );
+  if (requiresLongInput(input)) return reservedInputTokens(input);
+  const credible = await inTurns(countedTokens(input, 'credible'));
+  return Math.min(
+    mostTokens(input),
+    Math.max(
+      typicalTokens(input),
+      Math.ceil(credible * INPUT_RESERVE.shortQuestionShare),
+    ),
+  );
 }

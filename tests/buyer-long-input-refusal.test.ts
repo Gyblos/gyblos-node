@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
-import { tooLongForFree } from '@gyblos/buyer/input-size';
+import { carriedContext, tooLongForFree } from '@gyblos/buyer/input-size';
 import type { RoutedModel } from '@gyblos/buyer/model-routes';
 import { fundedQuestion, refusedByOlder } from '@gyblos/buyer/paid-answer';
 import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
@@ -20,10 +20,7 @@ import {
 import type { InferenceBuildInput } from '@gyblos/protocol/inference';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
-import {
-  carriedContext,
-  withinCredit,
-} from '../packages/buyer/src/free-context';
+import { withinCredit } from '../packages/buyer/src/free-context';
 import { batchStreamFixture } from './support/batch-stream-fixture';
 
 const batchExecution = (await batchStreamFixture()).request.params;
@@ -67,10 +64,14 @@ void test('a long conversation that only older sellers could answer ends as full
     ok: false,
     code: SELLER_SELECTION_CODES.NO_CANDIDATES,
   });
-  const answered = () =>
-    delegatedFreeResends(false).selectionError(error, refusedByOlder(question));
+  const answered = (...busy: string[]) =>
+    delegatedFreeResends(false).selectionError(
+      error,
+      refusedByOlder(question, { wait: { busyNow: () => new Set(busy) } }),
+    );
   assert.equal(answered(), error);
   question.longInput!.refusedBy.add('34'.repeat(32));
+  assert.equal(answered('56'.repeat(32)), error);
   assert.throws(() => {
     throw answered();
   }, FULL);

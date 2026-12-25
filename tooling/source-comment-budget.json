@@ -651,7 +651,7 @@
   "packages/engine-anthropic/src/engine.ts": 26,
   "packages/engine-anthropic/src/tools.ts": 12,
   "packages/engine-ollama/src/artifacts.ts": 2,
-  "packages/engine-ollama/src/constants.ts": 10,
+  "packages/engine-ollama/src/constants.ts": 9,
   "packages/engine-ollama/src/engine.ts": 2,
   "packages/engine-ollama/src/index.ts": 13,
   "packages/engine-ollama/src/model.ts": 7,

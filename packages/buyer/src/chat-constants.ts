@@ -1,3 +1,4 @@
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   FREE_CHAT_ROLES,
@@ -241,7 +242,7 @@ export const CHAT_MESSAGE_DETAILS = {
   toolCalls:
     'tool calls need an id, the name of a tool and a JSON object for arguments, and each result the id of its call',
   count: `the conversation may hold at most ${FREE_EXECUTION.maxMessages} messages`,
-  content: `the conversation text must be at most ${FREE_EXECUTION.inputBytes} bytes`,
+  content: `the conversation text must be at most ${BATCH_CHANNEL.inputBytes} bytes`,
 } as const;
 
 // Anthropic's error kinds by HTTP status, so its SDKs classify a refusal as they would Anthropic's own.

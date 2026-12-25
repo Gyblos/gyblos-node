@@ -2,7 +2,7 @@
 // network or process actions.
 import type { NODE_ENVIRONMENT } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { DECLARED_ESTIMATE } from '@gyblos/core/constants';
+import { DECLARED_ESTIMATE, INPUT_RESERVE } from '@gyblos/core/constants';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   ENGINE_KINDS,
@@ -253,8 +253,8 @@ export const FREE_METERING = {
 } as const;
 
 export const DECLARED_INPUT_TEMPLATE = {
-  conversationTokens: 1536,
-  messageTokens: 16,
+  conversationTokens: INPUT_RESERVE.conversationTokens,
+  messageTokens: INPUT_RESERVE.messageTokens,
   callTokens: 32,
   argumentTokens: 6,
   toolTokens: 64,

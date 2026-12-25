@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { questionBoundFor } from '@gyblos/buyer/session-requirements';
 import { DECLARED_ESTIMATE } from '@gyblos/core/constants';
+import { leastPaidInputTokens } from '@gyblos/core/input-reserve';
 import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import { recountSessionInput } from '@gyblos/core/session-input';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
@@ -154,4 +155,25 @@ void test('tools and calls count in what a question sets aside', async () => {
       conversationBytes({ messages: [user('hi')], tools }) /
         DECLARED_ESTIMATE.bytesPerToken,
   );
+});
+
+void test('a short question sets aside what its provider may add around it', async () => {
+  const messages = [user('Hi')];
+  assert.equal(await reserved(messages), bytes(messages));
+  const typical = [user(atLeast(TOKEN_SAMPLES.english, SHORT))];
+  const counted = await reserved(typical);
+  assert.ok(counted > bytes(typical) / 4 + 1000 && counted < bytes(typical));
+});
+
+void test('a seller never asks more for many small tools than a buyer sets aside', async () => {
+  const input = {
+    messages: [user('Hi')],
+    tools: Array.from({ length: 128 }, (_, index) => ({
+      name: `t${index}`,
+      parameters: '{}',
+    })),
+    maxTokens: 1,
+  };
+  const inputTokens = await bound(input, MODEL).inputTokens();
+  assert.ok((await leastPaidInputTokens(input)) <= inputTokens);
 });

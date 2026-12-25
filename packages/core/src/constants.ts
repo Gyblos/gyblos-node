@@ -21,6 +21,7 @@ export const DECLARED_ESTIMATE = {
 export const RECOUNT_BYTES_PER_TOKEN = 8;
 
 export const INPUT_RESERVE = {
+  conversationTokens: 1536,
   messageTokens: 16,
   shortQuestionShare: 0.5,
 } as const;

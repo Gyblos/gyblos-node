@@ -28,8 +28,9 @@ request so that sellers of earlier releases keep working.
   `longInput: true`. A seller of an earlier release refuses the unknown field
   before any payment. A conversation cannot be shortened like an answer, so the
   buyer goes to another seller. It does not count a failure and does not ask
-  again for ten minutes. If no seller is left, the client gets the full-context
-  error that makes an agent compact.
+  again for ten minutes. A seller that can read the conversation but is busy is
+  reported as busy, never as a full context. If no seller is left, the client
+  gets the full-context error that makes an agent compact.
 - **Pieces.** A request is written and read in pieces of 64 KiB, and the time to
   receive it grows with what has arrived: 5 seconds for the first piece, then
   one second for every 60,000 bytes, 40 seconds at most. The bytes of a request
@@ -40,9 +41,10 @@ request so that sellers of earlier releases keep working.
 - **Amount set aside.** When the provider reports the usage, the buyer sets
   aside the `ceiling` of the text
   ([ADR 0061](0061-count-tokens-by-kind-of-text.md)) instead of one token for
-  every byte. It is never below one token for every four bytes, nor above one
-  for every byte and 64 for every message. The amount set aside is still the
-  most the question can be charged.
+  every byte, plus 1,536 tokens for what the provider may add around the
+  conversation. It is never above one token for every byte and 64 for every
+  message, so a short question sets aside the same as before. The amount set
+  aside is still the most the question can be charged.
 - **Same count on both sides.** The seller counts the text it received and
   refuses the question before calling its engine when the signed maximum does
   not cover it. Above 256 KiB it asks for the same `ceiling`. Up to 256 KiB it
@@ -51,9 +53,14 @@ request so that sellers of earlier releases keep working.
   code and prose. A buyer of this version makes the same check before opening a
   channel.
 - **Counting in turns.** Counting 1 MiB takes between 0.2 and 0.8 seconds on a
-  laptop and longer on a small server. Both sides count in short steps and let
-  other work run every 10 milliseconds, also inside one very long word, so a
-  long question does not hold up the others. The totals do not change.
+  laptop and longer on a small server. Before a question is sent, both sides
+  count in short steps and let other work run every 10 milliseconds, also inside
+  one very long word. Two parts still run without a pause: the search for
+  repeated text, about 0.3 seconds for 1 MiB, and the count that checks the bill
+  after the answer. The totals do not change.
+- **Text far past the context.** When a question is counted with the model's own
+  tokenizer, more than eight bytes for every token of the context is refused as
+  too long without counting it.
 
 ## Alternatives
 
@@ -78,6 +85,10 @@ request so that sellers of earlier releases keep working.
   charged about 0.04; 768 KiB needs about 0.16 and is charged about 0.06. This
   is the price of a seller that is not left with an input it cannot charge, and
   it is accepted for now.
+- A buyer of an earlier release sets aside one token for every four bytes when
+  its limit for each answer is low. An updated seller can refuse such a question
+  when it is dense, such as a table of numbers, after it was sent. Nothing is
+  charged, and the amount returns when the buyer checks the channel.
 - A table of numbers holds about one token per byte. A question of up to 256 KiB
   with a low limit can be answered for half of what its input costs.
 - The count is a rule between versions. Raising it makes updated sellers refuse

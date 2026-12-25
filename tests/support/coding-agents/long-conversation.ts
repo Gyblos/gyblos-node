@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 
-import { FREE_EXECUTION } from '@gyblos/protocol/constants';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 
 import type { GatewayRequest } from './gateway';
 import { callOfEach, questions } from './measure';
 import { assertStepLog, codingAgentScenario, logStep } from './scenarios';
 import type { CodingAgent } from './tools';
 
-const STEPS = 16;
+const STEPS = 40;
 const STEP_BYTES = 28_000;
 const LINE = 'const value = readFile(path, options); // one more line';
 
@@ -17,13 +17,13 @@ export const conversationFull = ({
   failure = '',
 }: GatewayRequest) =>
   status === 400 &&
-  Buffer.byteLength(body) > FREE_EXECUTION.inputBytes &&
-  failure.includes(`at most ${FREE_EXECUTION.inputBytes} bytes`) &&
+  Buffer.byteLength(body) > BATCH_CHANNEL.inputBytes &&
+  failure.includes(`at most ${BATCH_CHANNEL.inputBytes} bytes`) &&
   failure.includes('"gyblos_never_sent":true');
 
 export function longConversationScenario(agent: CodingAgent) {
   assert.ok(
-    STEPS * STEP_BYTES > FREE_EXECUTION.inputBytes,
+    STEPS * STEP_BYTES > BATCH_CHANNEL.inputBytes,
     'The steps no longer fill a conversation',
   );
   codingAgentScenario(

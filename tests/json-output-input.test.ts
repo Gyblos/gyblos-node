@@ -40,6 +40,7 @@ import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { countedTools } from '@gyblos/protocol/request-options';
+import { TOOL_CHOICES } from '@gyblos/protocol/tools';
 
 type Input = FreeExecutionBuildInput;
 const vector: {
@@ -208,6 +209,20 @@ void test('a schema counts in what a declared question sets aside and in whether
     await leastPaidInputTokens(filled(withSchema, long)),
     await reservedInputTokens(filled(withSchema, long)),
   );
+});
+
+void test('tools that the question turns off never make it too long for its model', async () => {
+  const { offer } = offered(CONTROL_METERING_MODES.RECOUNTED);
+  const small = {
+    ...quote,
+    offer: { ...offer, model: { ...offer.model, contextTokens: 4096 } },
+  };
+  const { inputTokens } = await recountSessionInput(
+    small,
+    { ...asTool, toolChoice: TOOL_CHOICES.NONE },
+    { ...tokenizer, chat: (messages) => messages.length },
+  );
+  assert.equal(inputTokens, 1);
 });
 
 void test('a schema never makes a recounted question too long for its model', async () => {

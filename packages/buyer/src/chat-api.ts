@@ -23,7 +23,7 @@ import {
 } from './constants';
 import { contextFull } from './context-full';
 import { parseFreeChat, type FreeChatInput } from './free-chat';
-import { carriedContext, type RouteLimits } from './free-context';
+import type { RouteLimits } from './free-context';
 import {
   executionFields,
   openAiStream,
@@ -34,7 +34,7 @@ import {
   type ChatResult,
   type ChatStreamFormat,
 } from './free-sse';
-import { BYTES_PER_TOKEN } from './input-size';
+import { BYTES_PER_TOKEN, carriedContext } from './input-size';
 import type { ModelRoute } from './model-routes';
 import { announcedPaidAnswer } from './paid-answer-limit';
 import { parseResponsesChat } from './responses-chat';
