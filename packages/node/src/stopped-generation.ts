@@ -134,13 +134,13 @@ export function runningUsage(delivered: () => Delivered) {
           outputTokens: receivedTokens(firstCallTokens, now),
         };
       const inParts =
-        receivedTokens(
+        Math.min(
           before.tokens +
             receivedTokens(
               counted.tokens - before.tokens,
               between(before, counted),
             ),
-          between(start, counted),
+          boundsOf(between(start, counted)).credible,
         ) +
         Math.min(
           estimate.output(outputUnits(uncounted)),

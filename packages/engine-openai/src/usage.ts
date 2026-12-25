@@ -33,6 +33,7 @@ export function providerUsage(usage: JsonFields) {
 }
 
 interface CountedCalls {
+  reasoning?: string;
   hidden: boolean;
   calls: readonly { arguments: string }[];
   firstCall?: { tokens: number; length: number };
@@ -45,14 +46,18 @@ export function runningCount(
 ): RunningUsage {
   const { hidden, calls } = completion;
   const [first, second] = calls;
+  const { inputTokens, reasoningTokens = 0 } = reported;
+  const undelivered =
+    completion.reasoning || fragments.reasoning ? 0 : reasoningTokens;
+  const outputTokens = reported.outputTokens - undelivered;
   if (first && !second && !hidden)
     completion.firstCall = {
-      tokens: reported.outputTokens,
+      tokens: outputTokens,
       length: first.arguments.length,
     };
   return hidden || first || !(fragments.text || fragments.reasoning)
-    ? { inputTokens: reported.inputTokens }
-    : reported;
+    ? { inputTokens }
+    : { inputTokens, outputTokens };
 }
 
 export function endAtFirstCall(
