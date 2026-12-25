@@ -58,7 +58,9 @@ correctly.
   the ones that are refused or fail. That bounds the fees, the size of the
   journal and the transactions that the seller adds to the channel's history.
 - While a sent recharge can still land, the seller refuses a different one. Two
-  recharges for the same total would leave a deposit that it cannot record.
+  recharges for the same total would leave a deposit that it cannot record. A
+  seller whose RPC wrongly reports the first as expired can still accept both;
+  the excess then returns with the close.
 - A seller journal that recorded a recharge, also a failed one, is refused by
   releases that do not know the field, so a seller must not go back to one of
   them.
@@ -67,9 +69,8 @@ correctly.
   the pool already holds a refund larger than the initial deposit, it refuses
   the whole pool file, so paid use stops with every seller. The part that sends
   recharges must handle this.
-- Until recharges are recorded in the journal, a channel recharged by other
-  means keeps the initial deposit as its spending limit, and the excess returns
-  when the channel closes.
+- A channel recharged by other means keeps its last recorded deposit as its
+  spending limit, and the excess returns when the channel closes.
 - The part that sends recharges must refuse to recharge a channel whose journal
   is closed. It must also stop the review of a single charge from trusting a
   payout that a later recharge followed.

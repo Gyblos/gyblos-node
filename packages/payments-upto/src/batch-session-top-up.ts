@@ -72,22 +72,6 @@ function sendTopUp(
 const isTopUpOf = (key: string, transaction: string) =>
   key.startsWith(BATCH_TOP_UP_PENDING) && key.split(':').includes(transaction);
 
-async function forgetFailedWire(
-  { store }: BatchSellerContext,
-  transaction: string,
-) {
-  const orphans = ({ pending }: BatchRecord) =>
-    Object.keys(pending).some((key) => isTopUpOf(key, transaction))
-      ? []
-      : depositAttempts(pending, transaction);
-  if (orphans(store.read()).length > 0)
-    await store
-      .update((state) => {
-        for (const key of orphans(state)) delete state.pending[key];
-      })
-      .catch(() => undefined);
-}
-
 function forgetTopUps({ pending }: BatchRecord) {
   for (const [key, signature] of Object.entries(pending)) {
     if (!key.startsWith(BATCH_TOP_UP_PENDING)) continue;
@@ -95,6 +79,26 @@ function forgetTopUps({ pending }: BatchRecord) {
     for (const wire of Object.keys(pending))
       if (wire.includes(signature)) delete pending[wire];
   }
+}
+
+async function forgetFinished(
+  { store }: BatchSellerContext,
+  transaction: string,
+  total: string,
+) {
+  const forget = (state: BatchRecord) => {
+    if (confirmedDeposit(state) === total) forgetTopUps(state);
+    const live = Object.values(state.pending);
+    for (const key of depositAttempts(state.pending, transaction))
+      if (!live.some((signature) => key.split(':').includes(signature)))
+        delete state.pending[key];
+    return Object.keys(state.pending).length;
+  };
+  const state = store.read();
+  if (Object.keys(state.pending).length !== forget(state))
+    await store
+      .update((current) => void forget(current))
+      .catch(() => undefined);
 }
 
 function admitTopUp(
@@ -212,7 +216,7 @@ async function topUpSeller(
   const topUp = work
     .catch(() => undefined)
     .then(() => sent)
-    .then(() => forgetFailedWire(context, request.transaction))
+    .then(() => forgetFinished(context, request.transaction, String(total)))
     .finally(() => {
       context.topUp = undefined;
     });

@@ -218,3 +218,59 @@ void test('a recharge whose bytes sit inside the one in doubt still waits', asyn
   await rig.restart();
   await assert.rejects(send(rig, request), { code: SESSION_CODES.BUSY });
 });
+
+void test('a recharge confirmed before its sender finished does not hold back the next one', async (t) => {
+  const { rig } = await chargedRig(t);
+  const { signer } = rig.vm;
+  const confirmed = batchDeferred<void>();
+  const confirm = signer.confirmTransaction.bind(signer);
+  t.mock.method(
+    signer,
+    'confirmTransaction',
+    async (...args: Parameters<typeof confirm>) => {
+      await confirmed.promise;
+      return confirm(...args);
+    },
+  );
+  rig.sellerOptions.operationMs = 300;
+  await rig.restart();
+  assert.equal(await send(rig, await topUpRequest(rig)), TOTAL);
+  confirmed.resolve();
+  await rig.restart();
+  const next = {
+    ...(await topUpRequest(rig)),
+    depositAtomic: TOTAL,
+    transaction: await topUpTransaction(rig, '10000'),
+    amountAtomic: '10000',
+  };
+  assert.equal(await send(rig, next), '60000');
+});
+
+void test('a refused copy with another signature keeps the transaction of the one in doubt', async (t) => {
+  const { rig } = await chargedRig(t);
+  rig.sellerOptions.chainDeposit = async () => DEPOSIT;
+  rig.sellerOptions.openingConfirmMs = 50;
+  await rig.restart();
+  const { signer } = rig.vm;
+  t.mock.method(signer, 'confirmTransaction', async () => {
+    throw new Error('Synthetic confirmation unavailable');
+  });
+  const request = await topUpRequest(rig);
+  await assert.rejects(send(rig, request), { code: SESSION_CODES.UNAVAILABLE });
+  const wires = async () => {
+    const { pending } = JSON.parse(
+      await readFile(rig.sellerOptions.paths.state, 'utf8'),
+    );
+    return Object.keys(pending).filter((key) => key.endsWith(':wire'));
+  };
+  const kept = await wires();
+  assert.equal(kept.length, 1);
+  const copy = Buffer.from(request.transaction, 'base64');
+  const signed = copy.findIndex((byte, index) => index > 0 && byte !== 0);
+  copy[signed] = copy[signed]! ^ 1;
+  await assert.rejects(
+    send(rig, { ...request, transaction: copy.toString('base64') }),
+    { code: SESSION_CODES.BUSY },
+  );
+  assert.deepEqual(await wires(), kept);
+});

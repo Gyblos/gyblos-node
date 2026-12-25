@@ -1516,7 +1516,7 @@ downgrade.
   single-use. Binaries without that field refuse the journal: don't downgrade
   after such a release.
 - A seller journal of a topped-up channel keeps the confirmed total and how many
-  top-ups it sent in `topUps`. Binaries without that field refuse the journal:
+  attempts it made in `topUps`. Binaries without that field refuse the journal:
   don't downgrade a seller after a top-up attempt.
 
 ## Wire and code
