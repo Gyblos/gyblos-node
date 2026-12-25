@@ -266,6 +266,27 @@ void test('a recharge confirmed before its sender finished does not hold back th
   assert.equal(await send(rig, next), '60000');
 });
 
+void test('a seller stopped before it forgot a recorded recharge takes the next one at once', async (t) => {
+  const { rig } = await chargedRig(t);
+  const first = await topUpRequest(rig);
+  assert.equal(await send(rig, first), TOTAL);
+  await rig.seller().dispose();
+  const { state } = rig.sellerOptions.paths;
+  const journal = JSON.parse(await readFile(state, 'utf8'));
+  journal.pending[
+    `batch:topup:${rig.terms.network}:${first.transaction}:completed`
+  ] = '1'.repeat(64);
+  await writeFile(state, JSON.stringify(journal));
+  await rig.restart();
+  const next = {
+    ...(await topUpRequest(rig)),
+    depositAtomic: TOTAL,
+    transaction: await topUpTransaction(rig, '10000'),
+    amountAtomic: '10000',
+  };
+  assert.equal(await send(rig, next), '60000');
+});
+
 void test('a refused copy with another signature keeps the transaction of the one in doubt', async (t) => {
   const { rig } = await chargedRig(t);
   rig.sellerOptions.chainDeposit = async () => DEPOSIT;
@@ -294,3 +315,28 @@ void test('a refused copy with another signature keeps the transaction of the on
   );
   assert.deepEqual(await wires(), kept);
 });
+
+void test(
+  'a settled channel is released without waiting for its unfinished recharge',
+  { timeout: 60_000 },
+  async (t) => {
+    const { rig } = await chargedRig(t);
+    const simulating = batchDeferred<void>();
+    const simulated = batchDeferred<void>();
+    const held = t.mock.method(rig.vm.signer, 'simulateTransaction', () => {
+      simulating.resolve();
+      return simulated.promise;
+    });
+    await rig.restart();
+    const request = await topUpRequest(rig);
+    const recharge = send(rig, request).catch(() => undefined);
+    await simulating.promise;
+    held.mock.restore();
+    await rig.seller().close();
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    await rig.seller().dispose();
+    t.mock.timers.reset();
+    simulated.resolve();
+    await recharge;
+  },
+);

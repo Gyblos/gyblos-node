@@ -8,6 +8,7 @@ export {
   batchSessionTerminal,
   entryCommitted,
   entryDeposit,
+  entryHeld,
   type BatchStoredSession,
 } from './batch-session-state';
 export {

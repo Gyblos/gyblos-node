@@ -53,6 +53,7 @@ export async function rechargingPool(
     blocks = false,
     topUpIdleMs,
     openingAtomic = DEPOSIT_ATOMIC,
+    onWaited,
   }: {
     topUp?: (request: SessionTopUp, send: TopUp) => Promise<string>;
     policy?: Partial<Policy>;
@@ -63,6 +64,7 @@ export async function rechargingPool(
     blocks?: boolean;
     topUpIdleMs?: number;
     openingAtomic?: string;
+    onWaited?: (requestId: string) => void;
   } = {},
 ) {
   const clock = { now: 1_800_000_000_000 };
@@ -131,6 +133,7 @@ export async function rechargingPool(
       policy,
       recharger: channelRecharger,
       retired,
+      onWaited,
       diagnostics: (event) => void events.push(event),
       inspect: () => inspectBatchPool(paths),
       pool: () =>

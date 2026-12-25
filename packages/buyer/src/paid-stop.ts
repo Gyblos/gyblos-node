@@ -10,7 +10,7 @@ import type { SessionApproval } from '@gyblos/node/session-accounting';
 import { channelRecharger } from './channel-recharge';
 import type { ChatPayment } from './free-sse';
 import type { ChatRequestDispatch } from './model-routes';
-import type { SessionState } from './session-manager';
+import type { SelectionEntry, SessionState } from './session-manager';
 
 export interface TurnPorts {
   dispatch?: ChatRequestDispatch;
@@ -74,9 +74,15 @@ export const selectionPorts = ({
 
 export const waitingPorts = ({
   selections,
-}: Pick<SessionState, 'selections'>) => ({
+}: {
+  selections: ReadonlyMap<
+    string,
+    Pick<SelectionEntry, 'dispatch' | 'progress'>
+  >;
+}) => ({
   askedAt: (id: string) => selections.get(id)?.dispatch?.askedAt,
   recharger: channelRecharger,
+  onWaited: (id: string) => selections.get(id)?.progress?.(),
 });
 
 export const approvedPayment = (

@@ -1050,6 +1050,8 @@
   "tests/lab/cli-e2e-slow-chain-seller-closed-buyer.test.ts": 94000000000,
   "tests/lab/cli-e2e-slow-chain-seller-closed-key.test.ts": 103000000000,
   "tests/lab/cli-e2e-slow-chain-recharge.test.ts": 60000000000,
+  "tests/lab/cli-e2e-recharge-seller-gone.test.ts": 100000000000,
+  "tests/lab/cli-e2e-recharge-unfinished.test.ts": 115000000000,
   "tests/lab/cli-e2e-uncertain-seller.test.ts": 46000000000,
   "tests/lab/cli-e2e-uncertain-seller-off.test.ts": 84000000000,
   "tests/lab/cli-e2e-uncertain-several-sellers.test.ts": 28000000000,

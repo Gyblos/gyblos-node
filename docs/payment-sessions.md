@@ -497,8 +497,10 @@ the open channel instead of closing it and opening another one
   `continue_budget_usdc` can lower it.
 - A question that does not fit waits up to 60 seconds for that recharge, or
   starts one of at least what it is missing. The wait does not start over when
-  the question needs a new quote. If it still does not fit, the channel is
-  replaced as described above. A question that fits never waits.
+  the question needs a new quote. When the wait ends, the time limit of the
+  question starts again, so there is time to close the channel and open another
+  one. If it still does not fit, the channel is replaced as described above. A
+  question that fits never waits.
 - A question that does not fit is refused before any recharge when a full
   replacement deposit would not fit in `continue_budget_usdc`, even if a smaller
   recharge would.
@@ -510,8 +512,10 @@ the open channel instead of closing it and opening another one
   spends only its earlier balance until the buyer's own finalized read of the
   public RPC shows the new total and the seller acknowledged it. Until then the
   pending amount counts as committed, and the buyer sends the same signed
-  recharge again, also after a restart. If the seller never acknowledges a
-  recharge that landed, the whole unspent amount returns when the channel
+  recharge again, also after a restart. Once the buyer's read shows the
+  recharge, the lists of channels, the money that returns and the money that
+  replaces the channel count it, although the seller has not acknowledged it. If
+  the seller never does, the whole unspent amount returns when the channel
   closes.
 - A recharge that expired without landing is dropped. After a failure the buyer
   waits 60 seconds before it tries again on that channel.
@@ -1574,7 +1578,11 @@ the buyer running or stopped. The state is derived, never stored: an uncertain
 row is `uncertain` with an unknown return; a closing channel, or an open one
 more than `expiredWithdrawAfterMs` past its expiry, is `returning`; an open one
 past expiry is `expired`; one within `BUYER_CHANNEL_LISTING.expiringMs` (10
-minutes) of expiry is `expiring`. Rows that never funded a channel (proved not
+minutes) of expiry is `expiring`; an open one whose recharge was sent and is not
+seen final yet is `recharging`, until the buyer sees on the chain that it is
+final or that it was lost, also after a restart. The buyer checks when it starts
+and while it runs, less often after each check without a result, so the state
+stays while the buyer is stopped. Rows that never funded a channel (proved not
 created, released or empty) are left out unless uncertain. `refundSettled` is
 true while a channel is closing and the seller already settled it, so its refund
 is in the wallet but not final yet; the desktop does not count it as held.
