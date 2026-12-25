@@ -18,6 +18,7 @@ import {
 import {
   InsufficientWalletBalanceError,
   UnsentBalanceFreeingError,
+  UnsentSellerBusyError,
 } from '@gyblos/node/buyer-paid-error';
 import {
   createBuyerRouter,
@@ -32,6 +33,7 @@ import { BatchChannelError } from '@gyblos/protocol/batch-channel';
 import {
   CONTROL_CODES,
   FREE_CHAT_ROLES,
+  FREE_EXECUTION_CODES,
   REASONING_LEVELS,
   type ReasoningLevel,
 } from '@gyblos/protocol/constants';
@@ -42,6 +44,7 @@ import {
   UnsentChannelCountError,
   UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
+import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { batchQuote } from './batch-quote';
 import { none, POOL, prices } from './session-retirement';
@@ -114,7 +117,9 @@ export async function askWithFree(
     cooling?: number | undefined;
     reject?: boolean;
     softPin?: boolean;
-    stopped?: 'closes' | 'stays';
+    stopped?: 'closes' | 'stays' | 'small';
+    kept?: 'dropped' | 'busy';
+    wait?: boolean;
     holder?: 'idle' | 'busy' | 'soon';
     requoted?: { maxAtomic?: string; prices?: typeof FREE } | 'gone';
   } = {},
@@ -137,6 +142,7 @@ export async function askWithFree(
     ...parseBuyerRoutingPolicy(undefined),
     allowPinnedFallback: waiting.softPin === true,
     ...(waiting.reject && { onBusy: BUYER_BUSY_POLICIES.REJECT }),
+    ...(waiting.wait && { onBusy: BUYER_BUSY_POLICIES.WAIT }),
   };
   const router = createBuyerRouter({
     policy: routing,
@@ -172,9 +178,21 @@ export async function askWithFree(
     ],
     none,
   );
+  const retries = delegatedFreeResends(waiting.kept === 'dropped');
   const ports: BuyerRoutePorts<string> = {
     async free({ nodeId }) {
       if (waiting.received) throw waiting.received;
+      if (waiting.kept) {
+        const { BUSY, TIMEOUT } = FREE_EXECUTION_CODES;
+        if (waiting.kept === 'busy')
+          retries.lost.add(
+            Object.assign(new UnsentSellerBusyError(nodeId, true), {
+              answer: new FreeClientError(BUSY, true, true),
+            }),
+          );
+        else retries.onResend?.(new FreeClientError(TIMEOUT, true));
+        return undefined;
+      }
       return waiting.passes ? undefined : nodeId;
     },
     async select(excluded, _signal, policy) {
@@ -244,7 +262,8 @@ export async function askWithFree(
       refusals.paid(nodeId, async () => {
         seen.paid++;
         const idle = pool.idleSellers(offer.requestId);
-        if (waiting.stopped && nodeId === 'A' && (!idle || idle.has('C'))) {
+        const frees = nodeId === 'A' && (!idle || idle.has('C'));
+        if (frees && waiting.stopped && waiting.stopped !== 'small') {
           if (waiting.stopped === 'closes') return nodeId;
           throw new UnsentBalanceFreeingError(nodeId);
         }
@@ -253,7 +272,6 @@ export async function askWithFree(
       }),
   };
   let unfit = false;
-  const retries = delegatedFreeResends(false);
   const input = {
     messages: waiting.tooLong ? [tooLong(quote.offer.model)] : [],
     maxTokens: quote.offer.maxTokens,

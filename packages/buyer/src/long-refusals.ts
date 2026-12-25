@@ -50,7 +50,11 @@ export function longRefusals(missedFree?: () => MissedSeller | undefined) {
     },
     fail(map: (error: unknown) => unknown) {
       return (error: unknown): never => {
-        if (unpaid?.freeing && error instanceof FreeSelectionFailure)
+        if (
+          unpaid?.freeing &&
+          error instanceof FreeSelectionFailure &&
+          map(unpaid.error) === unpaid.error
+        )
           throw unpaid.error;
         const exhausted = selectionExhausted(error);
         const ended = refused && (exhausted || closedAgain(refused, error));

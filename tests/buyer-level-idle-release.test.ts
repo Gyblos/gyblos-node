@@ -6,8 +6,12 @@ import {
   UnsentBalanceFreeingError,
 } from '@gyblos/node/buyer-paid-error';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
-import { REASONING_LEVELS } from '@gyblos/protocol/constants';
+import {
+  FREE_EXECUTION_CODES,
+  REASONING_LEVELS,
+} from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { askWithFree, FREE, REFUSALS } from './support/free-fallback';
 
@@ -83,6 +87,29 @@ void test('a free seller answers while the other seller with an open channel is 
     'F',
   );
   assert.equal(seen.pauses, 0);
+});
+
+void test('a question that a free seller received is not reported as never sent while a deposit is being freed', async () => {
+  const { BUSY, TIMEOUT } = FREE_EXECUTION_CODES;
+  for (const [kept, code] of [
+    ['busy', BUSY],
+    ['dropped', TIMEOUT],
+  ] as const)
+    await assert.rejects(
+      askWithFree(shortWallet, HIGH, { stopped: 'stays', kept }),
+      (error: unknown) =>
+        error instanceof FreeClientError && error.sent && error.code === code,
+    );
+});
+
+void test('a free seller answers when no deposit can help or the freed one is not enough', async () => {
+  for (const asked of [
+    { holder: 'idle' },
+    { holder: 'idle', stopped: 'small' },
+    { stopped: 'small' },
+    { holder: 'idle', stopped: 'closes', requoted: 'gone', wait: true },
+  ] as const)
+    assert.equal(await askWithFree(shortWallet, HIGH, asked), 'F');
 });
 
 void test('a busy free seller does not hold a question that another seller with an open channel can take first', async () => {

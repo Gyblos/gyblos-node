@@ -86,22 +86,26 @@ today, and Claude Code sends a level with every request.
   ([ADR 0016](0016-free-idle-deposit-for-new-seller.md)), the buyer frees it
   before it tries the free seller, so the question gets its level and does not
   wait for a busy free seller. If a deposit is still being freed for an unpinned
-  question, the free seller is asked once, without waiting; if it does not take
-  the question, the error stays, because the next try can be paid. Rejected: the
-  free seller first, because its wait uses the time the close needs.
+  question, the buyer asks once for a quote of a free seller, without waiting;
+  if there is none, the error stays, because the next try can be paid. A free
+  seller that gave its quote and then refuses the question gives the final
+  error, because it may have received the question. Rejected: the free seller
+  first, because its wait uses the time the close needs.
 - When the free seller does not answer either, the buyer reports the first
-  refusal with its details, such as the address to fund. If a seller that may be
-  free was silent, busy, at its limit, or failed in any other way, or is left
-  out for a while, that error is a 503 that agents retry, not a 402, because the
-  next try can be answered for free. Only a seller that says it has no tools, or
-  that it is too slow for the question, does not count. The buyer cannot know
-  the price of a seller it did not reach, so a paid seller that is away has the
-  same effect: an agent with an empty wallet can retry a few times before it
-  shows the error. If the question is too long for the free seller, the buyer
-  says that instead, so that an agent can compact it.
+  refusal with its details, such as the address to fund, or a changed price when
+  the new quote for a freed deposit is dearer. If a seller that may be free was
+  silent, busy, at its limit, or failed in any other way, or is left out for a
+  while, that error is a 503 that agents retry, not a 402, because the next try
+  can be answered for free. Only a seller that says it has no tools, or that it
+  is too slow for the question, does not count. The buyer cannot know the price
+  of a seller it did not reach, so a paid seller that is away has the same
+  effect: an agent with an empty wallet can retry a few times before it shows
+  the error. If the question is too long for the free seller, the buyer says
+  that instead, so that an agent can compact it.
 - When another seller with an open channel is busy too, the buyer waits for both
-  and takes the first that can answer. If neither does in time, the wallet's
-  refusal is a 402, as for a question without a level.
+  and takes the first that can answer, and does not free the deposit of a
+  stopped seller. If neither does in time, the wallet's refusal is a 402, as for
+  a question without a level.
 - `on_busy = "wait"` and `"reject"` also apply when the paid seller of a level
   is busy after it gave its quote: the buyer waits or stops, even with a free
   seller available. A seller that is busy when asked for the quote does not stop

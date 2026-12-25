@@ -64,8 +64,9 @@ balance.
   another seller holds one too, the request moves to that seller first; if it
   finds none that can answer, the buyer asks the chosen seller for a new quote
   and frees the idle channels of stopped sellers only. A free seller that could
-  answer at a lower reasoning level is tried only after that
-  ([ADR 0059](0059-reasoning-levels-from-agents.md)).
+  answer at a lower reasoning level is tried only after that. If the other
+  seller is only busy, the buyer waits for it, or for the free seller, and frees
+  nothing ([ADR 0059](0059-reasoning-levels-from-agents.md)).
 - Stop mode, ask mode and automatic opening off never close a channel for an
   opening.
 

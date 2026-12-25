@@ -502,25 +502,25 @@ channel is running, the question waits for it, up to `operationMs`, and then
 looks again before it is refused for its balance. A refund can come in below its
 estimate; then the buyer may close further idle channels, and the question is
 refused if the floor is still not reached. If a close fails, the question is
-refused after earlier closes ran. An idle channel has no request, reservation,
-uncertain payment or pending state and is not opening or closing; the seller
-being opened is never closed. The `max_channels` and continue-limit checks run
-before any close. If an observation or a close fails or does not return in time,
-the question is not sent to that seller. A free seller can still answer an
-unpinned request with a reasoning level above `off`; otherwise the question is
-refused with HTTP 429 `PAID_BUYER_BALANCE_FREEING` and
-`gyblos_never_sent: true`. The idle channel may still be closing, and its refund
-returns to the wallet when the seller settles it. Send the question again later.
-Once the freed balance is in the wallet, the buyer asks the seller for a new
-quote before it opens the channel, because a quote lasts at most 30 seconds and
-can expire while the refund returns. Questions to other sellers do not wait for
-that refund. A second question that also needs an idle deposit releases another
-idle channel. If there is none, or if both choose the same one, it waits until
-the first release ends and then looks again. A question that was already waiting
-when a close failed does not repeat that close: if the channel is still open, it
-is refused with the same code. An unpinned request that may not free idle
-channels does not wait for that release, and neither does a channel opened ahead
-of a question.
+refused after earlier closes ran, unless a free seller answers it. An idle
+channel has no request, reservation, uncertain payment or pending state and is
+not opening or closing; the seller being opened is never closed. The
+`max_channels` and continue-limit checks run before any close. If an observation
+or a close fails or does not return in time, the question is not sent to that
+seller. A free seller can still answer an unpinned request with a reasoning
+level above `off`; otherwise the question is refused with HTTP 429
+`PAID_BUYER_BALANCE_FREEING` and `gyblos_never_sent: true`. The idle channel may
+still be closing, and its refund returns to the wallet when the seller settles
+it. Send the question again later. Once the freed balance is in the wallet, the
+buyer asks the seller for a new quote before it opens the channel, because a
+quote lasts at most 30 seconds and can expire while the refund returns.
+Questions to other sellers do not wait for that refund. A second question that
+also needs an idle deposit releases another idle channel. If there is none, or
+if both choose the same one, it waits until the first release ends and then
+looks again. A question that was already waiting when a close failed does not
+repeat that close: if the channel is still open, it is refused with the same
+code. An unpinned request that may not free idle channels does not wait for that
+release, and neither does a channel opened ahead of a question.
 
 A question asks for a new quote whenever its quote ends before its channel is
 opened: a channel had to be closed, an idle deposit was freed, or the quote
@@ -739,21 +739,22 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
   tried. The buyer waits for the free seller while it is busy, at its request
   limit or still closing its last connection, under the same limits as any other
   wait. If another seller with an open channel is busy too, the first of the two
-  that can answer takes the question. The free seller is also tried when a
-  channel step fails before anything is sent (the wallet or the channel cannot
-  be read, or a close does not finish), except a failed channel opening. While a
-  deposit is still being freed for an unpinned request, it is asked once,
-  without waiting; if it does not take the question,
-  `PAID_BUYER_BALANCE_FREEING` stands. When a seller that may be free is only
-  away for a moment, the refusal is returned as a retryable 503 with its
-  details, including the wallet amounts, and `Retry-After` when it is known. A
-  question too long for the free seller is refused as too long. In `continue`
-  mode with automatic channels on, a short wallet frees idle channels for the
-  chosen seller (see Multiple sellers) only when no other seller holds a usable
-  open channel, or only those of stopped sellers when the move finds no seller;
-  a request pinned to a seller or to a seller the user chose always may. If the
-  move finds no seller and no stopped seller holds a channel, the refusal stands
-  and the chosen seller is not tried again.
+  that can answer takes the question and no deposit is freed; if neither does in
+  time, the refusal stays a 402. The free seller is also tried when a channel
+  step fails before anything is sent (the wallet or the channel cannot be read,
+  or a close does not finish), except a failed channel opening. While a deposit
+  is still being freed for an unpinned request, it is asked for a quote once,
+  without waiting; if it gives none, `PAID_BUYER_BALANCE_FREEING` stands. When a
+  seller that may be free is only away for a moment, the refusal is returned as
+  a retryable 503 with its details, including the wallet amounts, and
+  `Retry-After` when it is known. A question too long for the free seller is
+  refused as too long. In `continue` mode with automatic channels on, a short
+  wallet frees idle channels for the chosen seller (see Multiple sellers) only
+  when no other seller holds a usable open channel, or only those of stopped
+  sellers when the move finds no seller; a request pinned to a seller or to a
+  seller the user chose always may. If the move finds no seller and no stopped
+  seller holds a channel, the refusal stands and the chosen seller is not tried
+  again.
 - The committed amount is the full deposit of every live channel (open, idle,
   expired, opening or uncertain) plus the full deposit of every retired channel
   whose final settlement isn't recorded yet. A channel closed with its refund
