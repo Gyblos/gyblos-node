@@ -11,7 +11,7 @@ import {
   receiptOfObservation,
   versionFields,
 } from './aggregate-sql';
-import { AGGREGATES, COLLECTOR_RECEIPTS_BY_RECEIVED_INDEX } from './constants';
+import { AGGREGATES } from './constants';
 import type { CollectorDatabase } from './d1-client';
 import type { DayBounds } from './days';
 import {
@@ -20,6 +20,7 @@ import {
   observations,
   receipts,
 } from './schema';
+import { COLLECTOR_RECEIPTS_BY_RECEIVED_INDEX } from './schema-indexes';
 import { histogram, inRange, ordered } from './sql-primitives';
 
 // Per model and paid flag, on the day of the receipt each event belongs to: first one sample of each

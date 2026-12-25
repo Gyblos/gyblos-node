@@ -18,10 +18,8 @@ import type {
 import { PUBLIC_RECORD_LIMITS, type P2PRole } from '@gyblos/protocol/constants';
 import type { TelemetryEvent } from '@gyblos/protocol/telemetry';
 
-import {
-  COLLECTOR_RECEIPTS_BY_RECEIVED_INDEX,
-  type EnvelopeKind,
-} from './constants';
+import type { EnvelopeKind } from './constants';
+import { COLLECTOR_RECEIPTS_BY_RECEIVED_INDEX } from './schema-indexes';
 
 const nodeIdCharacters =
   PUBLIC_RECORD_LIMITS.publicKeyBytes *
