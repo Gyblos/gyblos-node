@@ -13,7 +13,9 @@ import { EngineError } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
 import { blockProduct } from './support/batch-block-product';
+import { BUDGET, remaining } from './support/free-credits-usage-helpers';
 import { freeSellerFixture, freeSellerSignal } from './support/free-seller';
+import { welcomeFixture } from './support/welcome-spending';
 
 const SEED = [REQUEST_OPTIONS.SEED];
 const options = { seed: 7 };
@@ -123,6 +125,22 @@ void test('a free offer answers the same way, and its engine receives the option
   assert.equal(refusal.error?.code, FREE_EXECUTION_CODES.UNSUPPORTED);
   const plain = await ask(4, false);
   assert.equal(plain.error?.code, FREE_EXECUTION_CODES.SELLER_CANNOT_CONTINUE);
+});
+
+void test('signup credit pays nothing for a refused option, and its engine receives the options', async () => {
+  const f = await welcomeFixture(false, false, false, SEED);
+  const body = { ...f.request, input: { ...f.request.input, options } };
+  let received: unknown;
+  f.live.engine.generate = async (input) => {
+    received = input.options;
+    return refused();
+  };
+  const response = await f
+    .serve()
+    .stream(body, f.peer, freeSellerSignal(), async () => {});
+  assert.deepEqual(received, options);
+  assert.equal(response.error?.code, FREE_EXECUTION_CODES.UNSUPPORTED);
+  assert.equal(remaining(f.credit), BUDGET);
 });
 
 void test('an option that the engine refuses does not put the seller offer in doubt', async () => {

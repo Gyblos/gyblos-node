@@ -1,0 +1,71 @@
+# ADR 0068: Carry request options signed to the seller's engine
+
+- Status: Accepted
+- Date: 2026-12-25
+- Owners: Gyblos maintainers
+
+## Context
+
+The buyer's local APIs accept `temperature`, `top_p`, penalties, `seed`, JSON
+output and "one tool call at a time", as OpenAI and Anthropic do, but nothing
+carried them to the seller. Some were ignored and others refused.
+
+Sellers of earlier releases refuse a field they do not know. Engines and hosted
+providers differ: some reject an option, some accept it and ignore it, and the
+same provider can do one thing for one model and another for the next. The buyer
+cannot see which happened.
+
+## Decision
+
+- **One signed field.** An execution input may carry `options`, an object with
+  only what was asked. It is part of the request the buyer signs. A request that
+  asks for nothing has no field and keeps its exact bytes, so there is no new
+  protocol version. Decimals travel as whole millionths.
+- **Announced in the quote.** The buyer puts the names it needs in the offer
+  query. The seller signs in the offer the ones that offer serves. A request
+  with an option its offer does not list is refused by both sides. An earlier
+  seller refuses the query before any payment.
+- **Declared by the owner.** `options` in each `[[offers]]` entry says what the
+  engine applies. Only the native Ollama engine, whose requests the seller
+  builds itself, serves options without being told. An API engine serves none
+  until its owner lists them, because an accepted option may still be ignored.
+- **A refused option costs nothing.** When the engine rejects a request that
+  carries options, the seller answers `UNSUPPORTED`, releases the reservation
+  and keeps its offer up. The buyer treats it as "this seller does not serve
+  this", never as a seller that is down.
+- **Without a seller that serves them.** Sampling, penalties and `seed` in Chat
+  Completions and Messages are preferred: the buyer looks first for a seller
+  that serves them, and otherwise sends the request without them, as before.
+  JSON output, one tool call at a time, and sampling in Responses are required:
+  the request fails with a clear error and no charge.
+- **One tool call at a time.** The seller's program enforces it for every
+  engine: it stops the engine when a second call starts, delivers the first and
+  charges for what it delivered. The engine receives the field only when the
+  owner lists it. The buyer checks the same before it signs.
+- **JSON output.** It streams and is paid like any answer, also when it is cut
+  by length. The buyer does not check the schema. When an answer that ended on
+  its own is not JSON, the buyer delivers and pays it, and does not choose that
+  seller for JSON for one hour.
+- **Same rules without money.** Free offers and signup credit follow them too.
+
+## Alternatives
+
+- **A field in the catalog.** Earlier buyers refuse a catalog with a field they
+  do not know, so updated sellers would disappear for them.
+- **Refusing sampling that no seller serves.** Many programs send a temperature
+  by habit. Refusing it would stop programs that work today.
+- **Holding JSON until it is complete, and refunding it when it is broken.** It
+  would remove streaming, and a buyer could ask for text that cannot be JSON to
+  read answers without paying.
+- **A schema validator in the buyer.** It adds a large trusted parser for a
+  promise only the engine can keep.
+
+## Consequences
+
+- A buyer cannot prove that a temperature, a penalty or a seed was applied. The
+  owner's list is a statement, and the guide says so.
+- The first request with an option to an earlier seller asks for its price once
+  more, at most every ten minutes for each seller.
+- No signed offer is written to disk, so going back to an earlier release leaves
+  nothing it cannot read. An earlier release does refuse a `config.toml` with
+  `options`: the owner removes the key first.

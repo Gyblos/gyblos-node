@@ -165,6 +165,31 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   `seller.env`, nunca en `config.toml`.
 </Callout>
 
+## Opciones de la solicitud [#opciones-de-la-solicitud]
+
+Un programa puede enviar opciones con su pregunta: `temperature`, `top_p`, `presence_penalty`,
+`frequency_penalty` y `seed`. Tu vendedor les dice a los compradores cuáles cumple cada oferta y se las envía a
+su motor.
+
+Con `engine.kind = "ollama"` tu vendedor las cumple todas y no tienes que hacer nada. Con `openai` o
+`anthropic`, escribe las que tu proveedor aplica con ese modelo:
+
+```toml
+[[offers]]
+model = "gemma3:4b"
+custom = true
+options = ["temperature", "top_p", "seed"]
+engine = { kind = "openai", url = "http://127.0.0.1:11434/v1", context_tokens = 4096 }
+free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
+```
+
+- Lee antes la documentación de tu proveedor. Algunos modelos rechazan una opción y otros la aceptan y la
+  ignoran. `anthropic` solo acepta aquí `temperature` y `top_p`, y los modelos Claude recientes rechazan casi
+  todos los valores de ambas.
+- Si el motor rechaza una solicitud por una opción, al comprador no se le cobra y tu oferta sigue publicada.
+- Los compradores no pueden comprobar que aplicaste una opción, así que escribe solo las que sabes que funcionan.
+- Quita `options` antes de volver a la 0.1.0-beta.19 o a una anterior: esas versiones rechazan el archivo.
+
 Para cobrar por la oferta de Qwen3 en lugar de regalarla, consulta [Cobra](/es/sellers/get-paid).
 
 ## Siguientes pasos

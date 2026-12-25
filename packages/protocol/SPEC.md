@@ -1463,6 +1463,32 @@ without the field. Requests without it keep their exact bytes.
 `vectors/control-v2-long-answer.json` fixes the bytes and digest of a query with
 the field.
 
+A free or paid execution may ask the engine for request options. Three optional
+fields carry them, and a request that asks for nothing has none of the three and
+keeps its exact bytes:
+
+- The offer query may carry `options`: 1 to 16 distinct names of at most 32
+  characters that match `[a-z][a-z0-9_]*`. A seller ignores a name it does not
+  know. A seller that does not know the field refuses the query as invalid.
+- The signed offer may carry `options`: the asked names that this offer serves,
+  in the order they were asked. The field is absent when it serves none. A buyer
+  refuses an offer that lists a name it did not ask for.
+- `input` may carry `options`: a non-empty object whose keys are names in the
+  offer. Each value is an integer: `temperature` from 0 to 2000000, `top_p` from
+  0 to 1000000, and `presence_penalty` and `frequency_penalty` from -2000000 to
+  2000000, all in millionths, and `seed`, a safe integer. An unknown key, or a
+  key the offer does not list, is refused by the buyer before it signs and by the
+  seller before generation.
+
+A seller whose offer stopped serving a listed option refuses the request with
+`PAID_EXECUTION_UNSUPPORTED` or `FREE_EXECUTION_UNSUPPORTED` before generation.
+An engine that rejects a request with options ends with the same code, unbilled,
+and the reservation is released. The catalog does not list options. A buyer has
+no proof that the engine applied one.
+`vectors/request-options-v1.json`, computed independently with Python, fixes the
+bytes and digests of a query, an offer, a free request and a paid request with
+options. The decision is [ADR 0068](../../docs/adr/0068-signed-request-options.md).
+
 Session v4 accepts tool definitions, choice and tool-result history, and tool
 calls on its complete result or stream terminal. The entire input is bounded at
 262144 bytes, 1024 messages and 32768 output tokens; definitions and tool JSON

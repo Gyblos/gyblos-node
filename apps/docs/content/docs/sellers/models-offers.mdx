@@ -163,6 +163,30 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   `config.toml`.
 </Callout>
 
+## Request options [#request-options]
+
+A program can send options with its question: `temperature`, `top_p`, `presence_penalty`,
+`frequency_penalty` and `seed`. Your seller tells buyers which ones an offer serves, and sends them to its
+engine.
+
+With `engine.kind = "ollama"` your seller serves all of them and you don't have to do anything. With `openai` or
+`anthropic`, list the ones your provider applies for that model:
+
+```toml
+[[offers]]
+model = "gemma3:4b"
+custom = true
+options = ["temperature", "top_p", "seed"]
+engine = { kind = "openai", url = "http://127.0.0.1:11434/v1", context_tokens = 4096 }
+free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
+```
+
+- Read your provider's documentation first. Some models reject an option, and others accept it and ignore it.
+  `anthropic` accepts only `temperature` and `top_p` here, and recent Claude models reject most values of both.
+- If the engine rejects a request because of an option, the buyer isn't charged and your offer stays up.
+- Buyers can't check that you applied an option, so list only what you know works.
+- Remove `options` before you go back to 0.1.0-beta.19 or earlier: those releases refuse the file.
+
 To charge for the Qwen3 offer instead of giving it away, see [Get paid](/en/sellers/get-paid).
 
 ## Next steps

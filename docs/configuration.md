@@ -255,11 +255,38 @@ At most 32 entries. Each model may appear once; aliases count as the same model.
 | `custom`    | no       | `true` for a model outside the catalog. A catalog model with `custom = true` loads as the catalog model with the warning `CUSTOM_MODEL_NOW_IN_CATALOG`; an unknown model without it is `UNKNOWN_MODEL` |
 | `engine`    | yes      | Engine table, below                                                                                                                                                                                    |
 | `reasoning` | no       | Non-empty list of distinct levels from `off`, `low`, `medium`, `high`; see [Reasoning levels](#reasoning-levels-per-model)                                                                             |
+| `options`   | no       | Request options this offer applies; see [Request options](#request-options)                                                                                                                            |
 | `price`     | one of   | Paid offer, below                                                                                                                                                                                      |
 | `free`      | one of   | Free offer, below                                                                                                                                                                                      |
 
 An offer needs exactly one of `price` and `free` (`PRICING_MISSING`,
 `PRICING_CONFLICT`).
+
+#### Request options
+
+`options` lists the request options the engine applies for this offer. The
+seller tells a buyer that asks for one of them that the offer serves it, and
+sends the value to the engine.
+
+| `engine.kind` | Names it accepts                                                        | When `options` is omitted |
+| ------------- | ----------------------------------------------------------------------- | ------------------------- |
+| `ollama`      | `temperature`, `top_p`, `presence_penalty`, `frequency_penalty`, `seed` | All of them               |
+| `openai`      | `temperature`, `top_p`, `presence_penalty`, `frequency_penalty`, `seed` | None                      |
+| `anthropic`   | `temperature`, `top_p`                                                  | None                      |
+
+- List only what your provider applies for that model. A provider can reject an
+  option, or accept it and ignore it, and this can change from one model to the
+  next. Read its documentation; the validator cannot check it.
+- An empty list turns every option off. A repeated name is `DUPLICATE_VALUE`,
+  and a name that the engine does not accept is `INVALID_VALUE`.
+- When the engine rejects a request that carries options, the buyer is not
+  charged and the offer stays up.
+- The native Ollama engine answers with temperature 0 and a fixed seed. A
+  request that asks for `temperature` or `top_p` drops both.
+- Releases up to 0.1.0-beta.19 refuse a file with `options`
+  (`UNKNOWN_KEY offers[0].options`). Remove the key before you go back to one.
+
+The decision is in [ADR 0068](adr/0068-signed-request-options.md).
 
 #### `engine`
 
