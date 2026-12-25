@@ -51,6 +51,7 @@ function send(rig: Rig, request: SessionTopUp) {
 function failOnChain(t: TestContext, rig: Rig) {
   const { signer } = rig.vm;
   const wires = new Set<string>();
+  const failing = batchDeferred<void>();
   const send = t.mock.method(
     signer,
     'sendTransaction',
@@ -63,10 +64,12 @@ function failOnChain(t: TestContext, rig: Rig) {
     signer,
     'confirmTransaction',
     async (signature: string) => {
+      failing.resolve();
       throw new TransactionOnchainFailureError(signature);
     },
   );
   return {
+    failing: failing.promise,
     sends: () => wires.size,
     restore() {
       send.mock.restore();
@@ -185,15 +188,25 @@ void test('a chain that cannot be read answers unavailable', async (t) => {
 
 void test('a recharge that fails after the wait ended leaves no transaction', async (t) => {
   const { rig } = await chargedRig(t);
-  failOnChain(t, rig);
+  const { failing } = failOnChain(t, rig);
+  const simulating = batchDeferred<void>();
   const simulated = batchDeferred<void>();
-  t.mock.method(rig.vm.signer, 'simulateTransaction', () => simulated.promise);
-  rig.sellerOptions.operationMs = 200;
+  t.mock.method(rig.vm.signer, 'simulateTransaction', () => {
+    simulating.resolve();
+    return simulated.promise;
+  });
   await rig.restart();
-  await assert.rejects(send(rig, await topUpRequest(rig)), {
+  const request = await topUpRequest(rig);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const ended = assert.rejects(send(rig, request), {
     code: SESSION_CODES.UNAVAILABLE,
   });
+  await simulating.promise;
+  t.mock.timers.tick(BATCH_SESSION_DEFAULTS.operationMs);
+  await ended;
+  t.mock.timers.reset();
   simulated.resolve();
+  await failing;
   await rig.seller().dispose();
   const { pending } = JSON.parse(
     await readFile(rig.sellerOptions.paths.state, 'utf8'),
