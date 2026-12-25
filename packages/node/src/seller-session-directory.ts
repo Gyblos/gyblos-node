@@ -266,6 +266,7 @@ export async function startSellerSessionHost(
   }
   return {
     service: {
+      channelOpen: (peer) => state.hosts.get(peer)?.channelOpen?.() ?? false,
       stop: state.stops.stop,
       topUp: async (request, peer) => {
         const own = state.closed ? undefined : state.hosts.get(peer);

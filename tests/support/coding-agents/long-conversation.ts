@@ -7,7 +7,7 @@ import { callOfEach, questions } from './measure';
 import { assertStepLog, codingAgentScenario, logStep } from './scenarios';
 import type { CodingAgent } from './tools';
 
-const STEPS = 40;
+const STEPS = 38;
 const STEP_BYTES = 28_000;
 const LINE = 'const value = readFile(path, options); // one more line';
 

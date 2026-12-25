@@ -10,6 +10,7 @@ import {
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
 import {
+  EXECUTION_ROUTES,
   FREE_CHAT_ROLES,
   FREE_EXECUTION,
   REASONING_LEVELS,
@@ -20,6 +21,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { createBatchChannelClient } from '@gyblos/transport-iroh/batch-client';
 import { ingressTime } from '@gyblos/transport-iroh/batch-ingress';
 import {
+  routedBatchService,
   serveBatchChannelStream,
   type BatchStreamLimits,
 } from '@gyblos/transport-iroh/batch-server';
@@ -147,6 +149,7 @@ async function received(
   f: Fixture,
   waitMs: (piece: number) => number,
   limits: BatchStreamLimits = {},
+  channelOpen = true,
 ) {
   const seen: BatchChannelRequest[] = [];
   const bytes = encodeControlFrame(
@@ -155,12 +158,17 @@ async function received(
   );
   await serveBatchChannelStream(
     arriving(bytes, waitMs),
-    {
-      exchange: async (request) => {
-        seen.push(request);
-        return { value: f.value, bill: f.bill };
+    routedBatchService(
+      {
+        channelOpen: (peer) =>
+          channelOpen && peer === f.request.params.quote.offer.buyerNodeId,
+        exchange: async (request) => {
+          seen.push(request);
+          return { value: f.value, bill: f.bill };
+        },
       },
-    },
+      () => EXECUTION_ROUTES.RELAY,
+    ),
     f.request.params.quote.offer.buyerNodeId,
     () => {},
     new AbortController().signal,
@@ -174,6 +182,14 @@ async function received(
 void test('a long request may take longer than one receive limit while its pieces keep arriving', async () => {
   const { seen } = await received(await fixture(), () => PIECE_MS);
   assert.equal(seen.length, 1);
+});
+
+void test('only a buyer with an open channel gets more time for a long request', async () => {
+  const f = await fixture();
+  const steady = await received(f, () => PIECE_MS, {}, false);
+  assert.equal(steady.seen.length, 0);
+  const quick = await received(f, () => 0, {}, false);
+  assert.equal(quick.seen.length, 1);
 });
 
 void test('a long request that stops arriving is dropped after one receive limit', async () => {

@@ -33,8 +33,9 @@ request so that sellers of earlier releases keep working.
   gets the full-context error that makes an agent compact.
 - **Pieces.** A request is written and read in pieces of 64 KiB, and the time to
   receive it grows with what has arrived: 5 seconds for the first piece, then
-  one second for every 60,000 bytes, 40 seconds at most. The bytes of a request
-  do not change.
+  one second for every 60,000 bytes, 40 seconds at most. Only a buyer with an
+  open channel gets the longer time; any other request keeps 5 seconds in all.
+  The bytes of a request do not change.
 - **Announced context.** The endpoint announces the smaller of the model's
   context and what a request can carry at five bytes per token: 209,715 tokens
   when only paid sellers offer the model, 52,428 when a free seller does too.
@@ -55,9 +56,9 @@ request so that sellers of earlier releases keep working.
 - **Counting in turns.** Counting 1 MiB takes between 0.2 and 0.8 seconds on a
   laptop and longer on a small server. Before a question is sent, both sides
   count in short steps and let other work run every 10 milliseconds, also inside
-  one very long word. Two parts still run without a pause: the search for
-  repeated text, about 0.3 seconds for 1 MiB, and the count that checks the bill
-  after the answer. The totals do not change.
+  one very long word and while they search for repeated text. The count that
+  checks the bill after the answer still runs without a pause. The totals do not
+  change.
 - **Text far past the context.** When a question is counted with the model's own
   tokenizer, more than eight bytes for every token of the context is refused as
   too long without counting it.

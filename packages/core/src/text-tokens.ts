@@ -1,4 +1,4 @@
-import { DECLARED_ESTIMATE, TEXT_TOKENS } from './constants';
+import { DECLARED_ESTIMATE, LOOP_SEARCH, TEXT_TOKENS } from './constants';
 import { WORD_PIECES } from './word-pieces';
 
 const PART =
@@ -144,10 +144,43 @@ function* countText(text: string) {
   return counted;
 }
 
+const insidePair = (text: string, at: number) =>
+  /^[\uD800-\uDBFF][\uDC00-\uDFFF]$/.test(text.slice(at - 1, at + 1));
+
+export function* loopsOf(text: string) {
+  const { windowLetters, longestStart, leastRepeats } = LOOP_SEARCH;
+  const search = new RegExp(LOOP);
+  for (let from = 0; from < text.length;) {
+    const end = from + windowLetters;
+    const next = insidePair(text, end) ? end + 1 : end;
+    const window = text.slice(from, next + longestStart);
+    let read = 0;
+    while (from + read < next) {
+      search.lastIndex = read;
+      const found = search.exec(window);
+      if (!found || from + found.index >= next) break;
+      const start = from + found.index;
+      const period = found[1]!;
+      let stop = start + period.length * leastRepeats;
+      for (let steps = 1; text.startsWith(period, stop); steps++) {
+        stop += period.length;
+        if (steps % windowLetters === 0) yield '';
+      }
+      read = stop - from;
+      yield text.slice(start, stop);
+    }
+    from = Math.max(next, from + read);
+    yield '';
+  }
+}
+
 function* loopedTokens(text: string) {
   let extra = 0;
-  for (const [loop] of text.matchAll(LOOP)) {
-    if (loop.length < TEXT_TOKENS.loopLetters) continue;
+  for (const loop of loopsOf(text)) {
+    if (loop.length < TEXT_TOKENS.loopLetters) {
+      yield;
+      continue;
+    }
     const { credible, ceiling } = yield* countText(loop);
     extra += ceiling * (1 + TEXT_TOKENS.ceilingShare) - credible;
   }

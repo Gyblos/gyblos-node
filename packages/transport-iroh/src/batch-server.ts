@@ -26,7 +26,7 @@ import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 import { respondBlockApproval } from './batch-block-resume';
 import { streamBatchBlocks } from './batch-block-server';
 import type { BatchBlockExchange } from './batch-block-types';
-import { ingressTime, type IngressLimits } from './batch-ingress';
+import { ingressFor, ingressTime, type IngressLimits } from './batch-ingress';
 import { batchDeadline, batchMessage, writeBatchFrame } from './batch-io';
 import {
   meteredExecution,
@@ -44,6 +44,7 @@ export { BatchReadResetError, BatchWriteResetError } from './batch-io';
 
 export type { BatchBlockExchange } from './batch-block-types';
 export interface BatchChannelService {
+  channelOpen?(peer: string): boolean;
   resumeBlock?(
     approval: import('@gyblos/protocol/session-blocks').SessionBlockApproval,
     peer: string,
@@ -296,6 +297,7 @@ export async function serveBatchChannelStream(
     limits.requestMs ?? TRANSPORT_TIMEOUTS.requestMs,
   );
   const progress = () => timer.refresh();
+  const open = service.channelOpen?.(peer);
   const operation = Promise.resolve().then(async () => {
     check();
     const ingressStarted = performance.now();
@@ -321,7 +323,7 @@ export async function serveBatchChannelStream(
       controller.signal,
       check,
       cancel,
-      { ...limits, ingressMs, pieceMs: ingressLimit, progress },
+      { ...limits, ...ingressFor(open, ingressMs, ingressLimit), progress },
       quota,
     );
   });
@@ -344,6 +346,7 @@ export function routedBatchService(
     ...(service.resumeBlock
       ? { resumeBlock: service.resumeBlock.bind(service) }
       : {}),
+    channelOpen: (peer) => service.channelOpen?.(peer) ?? false,
     exchange: (request, peer, signal, onDelta, blocks, blockMode, _, ...rest) =>
       service.exchange(
         request,

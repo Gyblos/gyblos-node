@@ -1476,7 +1476,8 @@ pieces of at most 65536 bytes, and the receiver reads it the same way. Pieces
 are not framed: the bytes on the stream are those of a single frame. The time to
 receive a request grows with what has arrived: 5 seconds for the first piece,
 then one more second for every 60000 bytes, and never more than 40 seconds in
-all.
+all. A seller gives that longer time only to a buyer with an open channel; any
+other request has 5 seconds in all.
 
 A free or paid execution may ask the engine for request options. Three optional
 fields carry them, and a request that asks for nothing has none of the three and

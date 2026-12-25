@@ -6,6 +6,14 @@ export interface IngressLimits {
   ingressBytesPerMs?: number;
   ingressTotalMs?: number;
 }
+export const ingressFor = (
+  channelOpen: boolean | undefined,
+  ingressMs: number,
+  pieceMs: number,
+): IngressLimits =>
+  channelOpen
+    ? { ingressMs, pieceMs }
+    : { ingressMs, ingressTotalMs: ingressMs };
 export function ingressTime(
   {
     ingressMs = IROH_DEADLINES.ingressMs,

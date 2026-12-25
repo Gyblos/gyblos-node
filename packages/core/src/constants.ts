@@ -26,6 +26,12 @@ export const INPUT_RESERVE = {
   shortQuestionShare: 0.5,
 } as const;
 
+export const LOOP_SEARCH = {
+  windowLetters: 16_384,
+  longestStart: 256,
+  leastRepeats: 3,
+} as const;
+
 export const TEXT_TOKENS = {
   ceilingShare: 0.12,
   pieceLetters: 13,
