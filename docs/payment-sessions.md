@@ -789,7 +789,7 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
   the same price limit. When the wallet is what is short, it can also move to a
   dearer seller with an open channel, the cheapest of them, within the
   configured price ceilings and the key's limit
-  ([ADR 0068](adr/0068-dearer-open-channel-when-the-wallet-is-short.md)). If
+  ([ADR 0069](adr/0069-dearer-open-channel-when-the-wallet-is-short.md)). If
   none takes it and the refused seller was chosen for a reasoning level above
   `off`, it goes to a free seller at `off`. A short wallet that the deposit of a
   stopped seller can help frees that deposit before the free seller is tried.
@@ -1259,7 +1259,7 @@ Rerouting rules:
   original verified quote, unless `allowHigherPriceFallback` is true or the
   wallet cannot fund the deposit and a dearer seller already holds an open
   channel
-  ([ADR 0068](adr/0068-dearer-open-channel-when-the-wallet-is-short.md)). Even
+  ([ADR 0069](adr/0069-dearer-open-channel-when-the-wallet-is-short.md)). Even
   then, it can't exceed the configured price ceilings or the per-request and
   total budgets. If a promo code lowered that quote, the limit is the price the
   seller lists: a code lowers what is charged, never what the buyer accepts.

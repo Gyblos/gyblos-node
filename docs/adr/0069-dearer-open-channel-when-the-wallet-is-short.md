@@ -1,4 +1,4 @@
-# ADR 0068: Use a dearer open channel when the wallet cannot open a cheaper one
+# ADR 0069: Use a dearer open channel when the wallet cannot open a cheaper one
 
 - Status: Accepted
 - Date: 2026-12-25
