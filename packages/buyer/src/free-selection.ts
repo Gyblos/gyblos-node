@@ -44,6 +44,7 @@ import { listingRenewal, type ListingRenewal } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { markUnlisted, withListedPrices } from './offer-race';
 import { promoAnswers } from './promo-notice';
+import { noteFailures, wakeAwaited } from './resting-sellers';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
 import * as memory from './selection-cache';
@@ -320,10 +321,8 @@ export async function selectWinner(
   const before = new Map([...prepared.stats.rows, ...unsaved]);
   const stats = new Map(before);
   const backoff = options.backoff?.fork();
-  if (route?.waitingFor && route.waitingFor === route.pinnedNodeId) {
-    const prior = stats.get(route.waitingFor);
-    if (prior) stats.set(route.waitingFor, { ...prior, cooldownUntil: null });
-  }
+  wakeAwaited(stats, route);
+  options.renewal?.rest.selecting(unsaved, config, stats, now());
   const watch = options.renewal?.wait.watching(options.onSellerFailure);
   const limits = limitedSellers(watch ?? options, now);
   const result = await selectBusyAwareBuyerQuote(
@@ -352,6 +351,7 @@ export async function selectWinner(
   backoff?.commit();
   const retryAt = coolingUntil(config.sellers, stats, now());
   if (!result.ok) watch?.unserved(stats, before);
+  noteFailures(unsaved, before, stats);
   // Only the rows this selection changed: an execution or another selection may have recorded others
   // meanwhile, and a whole rewrite would erase them.
   const configured = new Set(policy.sellers.map((seller) => seller.nodeId));

@@ -1264,7 +1264,9 @@ pinned seller with `on_busy = "wait"`, it starts the bounded wait for that same
 seller before any prompt is sent. A downgrade cannot win while an exact
 candidate is pending. Quotes reserve no capacity. A seller that has not answered
 when the window closes is cooled down like one that refused for a reason other
-than being busy.
+than being busy: it is not asked for 30 seconds while another seller can answer.
+When no other seller can, each new question asks it once more before it fails,
+so a seller that restarted answers the next question.
 
 `selection-stats.json` beside it stores only local quote successes and failures,
 latency, cooldown and nullable wait metadata, written by staged replacement with

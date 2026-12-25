@@ -1035,6 +1035,7 @@
   "tests/lab/cli-e2e-earlier-opening-without-request.test.ts": 77000000000,
   "tests/lab/cli-e2e-price-ends-while-sending.test.ts": 35000000000,
   "tests/lab/cli-e2e-only-seller-off.test.ts": 35000000000,
+  "tests/lab/cli-e2e-seller-back.test.ts": 90000000000,
   "tests/lab/cli-e2e-questions-in-line.test.ts": 68000000000,
   "tests/lab/cli-e2e-slow-chain-release.test.ts": 166000000000,
   "tests/lab/cli-e2e-slow-chain-release-costly.test.ts": 89000000000,
