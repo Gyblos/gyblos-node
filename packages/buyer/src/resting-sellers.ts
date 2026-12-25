@@ -23,23 +23,22 @@ function wake(stats: Rows, nodeId: string) {
 }
 
 export function questionRests(askedAt: number) {
-  let resting = false;
+  const resting = new Set<string>();
   let asking = false;
-  const found = () => resting && !asking;
+  const found = () => resting.size > 0 && !asking;
   return {
     askedAt,
     found,
     asking: () => asking,
-    rests: () => {
-      resting = true;
-    },
+    rests: (nodeId: string) => void resting.add(nodeId),
+    failed: (nodeId: string) => void resting.delete(nodeId),
     again() {
       if (!found()) return false;
       asking = true;
       return true;
     },
     served() {
-      resting = false;
+      resting.clear();
     },
   };
 }
@@ -67,11 +66,11 @@ export function restingSellers(
         const cooling = (row?.cooldownUntil ?? now) > now;
         if (
           (pinnedNodeId !== undefined && nodeId !== pinnedNodeId) ||
-          (!cooling && !snapshots.retiring(nodeId)) ||
+          (!cooling && (!!pinnedNodeId || !snapshots.retiring(nodeId))) ||
           (times.get(nodeId) ?? -Infinity) >= question.askedAt
         )
           continue;
-        question.rests();
+        question.rests(nodeId);
         if (!row || !cooling || !question.asking()) continue;
         woken.set(nodeId, row);
         wake(stats, nodeId);
@@ -85,6 +84,7 @@ export function restingSellers(
     }) => ({
       onSellerFailure(failure: SellerFailure) {
         times.set(failure.nodeId, performance.now());
+        question?.failed(failure.nodeId);
         reportSellerFailure(report, failure);
       },
     }),

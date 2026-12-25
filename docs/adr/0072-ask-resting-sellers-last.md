@@ -29,8 +29,9 @@ buyer from noticing that this one is back.
 - It happens once per question, and only after the waits for busy sellers and
   for the list are over.
 - A seller that failed after the question was asked is not asked again by that
-  question. Questions that were waiting behind it take the same answer, so
-  several at once do not wait one after another for a seller that is off.
+  question, and a chosen seller is waited for only once. Questions that were
+  waiting behind it take the same answer, so several at once do not wait one
+  after another for a seller that is off.
 - A seller that does not answer rests again, and the question ends with the same
   error and the same `Retry-After` as before.
 
@@ -38,13 +39,12 @@ buyer from noticing that this one is back.
 
 - A seller that is back answers the next question.
 - While the only seller is off, each new question takes up to 10 seconds to say
-  so, instead of failing at once during the rest. For a chosen seller whose
-  earlier connection never finishes closing it is up to 20 seconds.
+  so, instead of failing at once during the rest.
 - After a crash, a question asked while the old connection is still closing may
   end by time and not reach the seller. The next one does.
 - Nothing changes while another seller can answer: a resting one is not asked.
-- The question has not been sent when this happens, so it cannot be charged
-  twice.
+- When this happens the question has not been sent, or it was cut and the seller
+  proved that it charged nothing, so it cannot be charged twice.
 
 ## Alternatives considered
 

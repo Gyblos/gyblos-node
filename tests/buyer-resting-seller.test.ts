@@ -54,6 +54,10 @@ async function buyerWithOneSeller(
   return { rig, seller, ask };
 }
 
+const chosen = (config: Config): Config => ({
+  ...config,
+  pinnedNodeId: config.sellers[0]!.nodeId,
+});
 const noSeller = (error: unknown) =>
   error instanceof FreeSelectionFailure &&
   error.decision.code === SELLER_SELECTION_CODES.NO_CANDIDATES &&
@@ -68,10 +72,7 @@ void test('the only seller is asked again by the next question when it comes bac
 });
 
 void test('a chosen seller is asked again by the next question when it comes back before its rest ends', async (t) => {
-  const { seller, ask } = await buyerWithOneSeller(t, (config) => ({
-    ...config,
-    pinnedNodeId: config.sellers[0]!.nodeId,
-  }));
+  const { seller, ask } = await buyerWithOneSeller(t, chosen);
   seller.off = true;
   await assert.rejects(ask(), FreeSelectionFailure);
   seller.off = false;
@@ -133,6 +134,30 @@ void test('a seller that is still off is asked once by each question, and the qu
   }
   const [row] = [...rig.stats().values()];
   assert.ok((row?.cooldownUntil ?? 0) > rig.run.context.now());
+});
+
+void test('a chosen seller that is still off is asked once by each question', async (t) => {
+  const { seller, ask } = await buyerWithOneSeller(t, chosen);
+  seller.off = true;
+  for (const asked of [1, 2, 3]) {
+    await assert.rejects(ask(), FreeSelectionFailure);
+    assert.equal(seller.dials, asked * DIALS_PER_ASK);
+  }
+});
+
+void test('a chosen seller whose earlier connection does not finish closing is waited for once', async (t) => {
+  const { rig, seller } = await buyerWithOneSeller(t, chosen);
+  const snapshots = createSnapshotCache();
+  snapshots.retire(rig.run.catalog.nodeId, new Promise<void>(() => {}));
+  const renewal = listingRenewal(1);
+  const { signal } = new AbortController();
+  const started = performance.now();
+  await assert.rejects(
+    renewal.serve(signal, () => rig.select(renewal, { snapshots })),
+    FreeSelectionFailure,
+  );
+  assert.ok(performance.now() - started < 15_000);
+  assert.equal(seller.dials, 0);
 });
 
 void test('questions that were already waiting when the only seller failed do not ask it again', async (t) => {
