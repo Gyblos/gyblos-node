@@ -28,6 +28,7 @@ export type Options<Remote extends BatchDestination> = Omit<
 > & {
   inspect(): Promise<BatchPoolEntry[]>;
   pool(): Promise<BatchBuyerPool>;
+  askedAt?(requestId: string): number | undefined;
   withdrawExpired?: ExpiryOptions['withdrawExpired'];
   probeOpening?: ExpiryOptions['probeOpening'];
   keysBlocked?: ExpiryOptions['keysBlocked'];
