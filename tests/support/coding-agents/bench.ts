@@ -38,8 +38,14 @@ import {
 
 export const AGENT_BENCH = {
   contextTokens: 262_144,
-  seller: { input: '0.36', output: '1.45' },
-  buyerPerMillion: { input: 374_400n, output: 1_508_000n },
+  price: {
+    seller: { input: '0.36', output: '1.45' },
+    buyerPerMillion: { input: 374_400n, output: 1_508_000n },
+  },
+  lowPrice: {
+    seller: { input: '0.036', output: '0.145' },
+    buyerPerMillion: { input: 37_440n, output: 150_800n },
+  },
   funded: 50_000_000n,
   keyLimit: '20000000',
   hostMs: 600_000,
@@ -71,6 +77,7 @@ export interface AgentBenchOptions<Engine extends AgentEngine> {
   readonly depositAtomic?: bigint;
   readonly prompt?: (task: string) => string;
   readonly offer?: readonly string[];
+  readonly price?: typeof AGENT_BENCH.price | typeof AGENT_BENCH.lowPrice;
   readonly args?: (args: readonly string[], cwd: string) => readonly string[];
   readonly prepareTask?: (cwd: string) => Promise<void>;
   readonly profile?: (folder: string, ports: readonly number[]) => string;
@@ -84,6 +91,7 @@ export async function agentBench<Engine extends AgentEngine>(
     model = { id: CLI_E2E_MODEL, custom: false },
     engineToken,
     depositAtomic,
+    price = AGENT_BENCH.price,
   } = options;
   const host = await cliE2eHost(
     engineToken === undefined ? {} : { [ENGINE_TOKEN_ENV]: engineToken },
@@ -126,7 +134,7 @@ export async function agentBench<Engine extends AgentEngine>(
             ...(model.custom ? ['custom = true'] : []),
             'reasoning = ["off"]',
             `engine = { kind = "openai", url = "${engineUrl}", upstream_model = "${FAKE_OPENAI_MODEL}", context_tokens = ${AGENT_BENCH.contextTokens}${engineToken === undefined ? '' : `, api_key_env = "${ENGINE_TOKEN_ENV}"`} }`,
-            `price = { input_per_mtok = "${AGENT_BENCH.seller.input}", output_per_mtok = "${AGENT_BENCH.seller.output}", currency = "USDC" }`,
+            `price = { input_per_mtok = "${price.seller.input}", output_per_mtok = "${price.seller.output}", currency = "USDC" }`,
             '',
           ].join('\n'),
       },
@@ -267,14 +275,14 @@ export async function agentBench<Engine extends AgentEngine>(
     });
 
     const money = async () => {
-      const { buyerPerMillion: price } = AGENT_BENCH;
+      const { buyerPerMillion } = price;
       const due = (bound: 'least' | 'most') =>
         engine.calls.reduce((total, { paid }) => {
           const [input, output] = paid[bound];
           return (
             total +
-            (BigInt(input) * price.input +
-              BigInt(output) * price.output +
+            (BigInt(input) * buyerPerMillion.input +
+              BigInt(output) * buyerPerMillion.output +
               MILLION -
               1n) /
               MILLION

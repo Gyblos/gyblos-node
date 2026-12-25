@@ -188,7 +188,7 @@ void test('only a buyer with an open channel gets more time for a long request',
   const f = await fixture();
   const steady = await received(f, () => PIECE_MS, {}, false);
   assert.equal(steady.seen.length, 0);
-  const quick = await received(f, () => 0, {}, false);
+  const quick = await received(f, () => 0, { ingressMs: 5000 }, false);
   assert.equal(quick.seen.length, 1);
 });
 
