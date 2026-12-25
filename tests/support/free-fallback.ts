@@ -115,10 +115,10 @@ export async function askWithFree(
     reject?: boolean;
     softPin?: boolean;
     stopped?: 'closes' | 'stays';
-    holder?: 'idle' | 'busy';
+    holder?: 'idle' | 'busy' | 'soon';
     requoted?: { maxAtomic?: string; prices?: typeof FREE } | 'gone';
   } = {},
-  seen = { paid: 0, pauses: 0, quotes: 0 },
+  seen = { paid: 0, pauses: 0, quotes: 0, held: 0 },
 ) {
   const { quote } = await batchQuote();
   const sellers = [
@@ -180,7 +180,15 @@ export async function askWithFree(
     async select(excluded, _signal, policy) {
       const heard = wait.watching(undefined);
       const pin = 'pinnedNodeId' in policy ? policy.pinnedNodeId : pinnedNodeId;
-      if (pin === 'D' && waiting.holder === 'busy')
+      if (
+        waiting.holder === 'soon' &&
+        seen.held > 0 &&
+        (pin ?? 'D') === 'D' &&
+        policy.priceCeilings.outputAtomicPerMtok !== '0'
+      )
+        return { nodeId: 'D', quote };
+      if (pin === 'D') seen.held++;
+      if (pin === 'D' && waiting.holder !== 'idle')
         heard.onSellerFailure({
           nodeId: 'D',
           phase: SELLER_FAILURE_PHASES.QUOTE,
@@ -240,6 +248,7 @@ export async function askWithFree(
           if (waiting.stopped === 'closes') return nodeId;
           throw new UnsentBalanceFreeingError(nodeId);
         }
+        if (nodeId === 'D') return nodeId;
         throw nodeId === 'B' && waiting.other ? waiting.other() : refusal();
       }),
   };

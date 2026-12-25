@@ -157,10 +157,9 @@ export function otherSeller<T>(
           winner,
           signal,
           ...refusal,
-          depositFirst: async () =>
-            refusal.short &&
-            depositLeft(state, winner.quote.offer.requestId) &&
-            !(await holds(winner.nodeId)),
+          busyHolder: () => holds(winner.nodeId),
+          depositFirst:
+            refusal.short && depositLeft(state, winner.quote.offer.requestId),
         });
   };
 }

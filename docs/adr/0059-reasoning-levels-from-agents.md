@@ -99,6 +99,9 @@ today, and Claude Code sends a level with every request.
   same effect: an agent with an empty wallet can retry a few times before it
   shows the error. If the question is too long for the free seller, the buyer
   says that instead, so that an agent can compact it.
+- When another seller with an open channel is busy too, the buyer waits for both
+  and takes the first that can answer. If neither does in time, the wallet's
+  refusal is a 402, as for a question without a level.
 - `on_busy = "wait"` and `"reject"` also apply when the paid seller of a level
   is busy after it gave its quote: the buyer waits or stops, even with a free
   seller available. A seller that is busy when asked for the quote does not stop

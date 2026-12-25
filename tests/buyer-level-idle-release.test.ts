@@ -15,7 +15,7 @@ const [, [, shortWallet]] = REFUSALS;
 const { HIGH } = REASONING_LEVELS;
 const HOLDERS = [undefined, 'idle'] as const;
 const freeing = (error: unknown) => error instanceof UnsentBalanceFreeingError;
-const seenBy = () => ({ paid: 0, pauses: 0, quotes: 0 });
+const seenBy = () => ({ paid: 0, pauses: 0, quotes: 0, held: 0 });
 
 for (const holder of HOLDERS) {
   const beside = holder ? 'next to another open channel' : 'the only channel';
@@ -83,6 +83,15 @@ void test('a free seller answers while the other seller with an open channel is 
     'F',
   );
   assert.equal(seen.pauses, 0);
+});
+
+void test('a busy free seller does not hold a question that another seller with an open channel can take first', async () => {
+  for (const stopped of [undefined, 'stays'] as const) {
+    const seen = seenBy();
+    const asked = { stopped, holder: 'soon', busy: 'F', busyFor: 5 } as const;
+    assert.equal(await askWithFree(shortWallet, HIGH, asked, seen), 'D');
+    assert.equal(seen.pauses, 0);
+  }
 });
 
 void test('a free seller answers when a channel or a limit refuses, because the deposit of a stopped seller cannot help', async () => {

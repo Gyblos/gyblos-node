@@ -56,7 +56,7 @@ export function longRefusals(missedFree?: () => MissedSeller | undefined) {
         const ended = refused && (exhausted || closedAgain(refused, error));
         const outcome = ended ? refused : error;
         const told = map(outcome);
-        if (!unpaid || unpaid.freeing || told !== outcome) throw told;
+        if (!unpaid || told !== outcome) throw told;
         const missed =
           error === unpaid.error
             ? missedFree?.()

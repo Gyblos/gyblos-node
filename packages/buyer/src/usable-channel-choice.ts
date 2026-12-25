@@ -212,7 +212,8 @@ export async function alternative<T>(
     avoid: ReadonlySet<string>;
     winner: Parameters<BuyerRoutePorts<T>['paid']>[0];
     signal: AbortSignal;
-    depositFirst: () => Promise<boolean>;
+    depositFirst: boolean;
+    busyHolder: () => Promise<boolean>;
   } & ReturnType<typeof refusalOf>,
 ) {
   const { policy, winner, open, freeing } = choice;
@@ -226,13 +227,12 @@ export async function alternative<T>(
   if (!priceCeilings) return undefined;
   const { avoid, signal } = choice;
   const route = { ...policy, priceCeilings };
-  if (choice.unread) {
-    const { busyTurn, ...once } = config;
-    const asked = freeing ? once : config;
-    return freeInstead(select, asked, winner, avoid, signal, route);
-  }
+  const { busyTurn, ...once } = config;
+  const free = (asked: FallbackConfig) =>
+    freeInstead(select, asked, winner, avoid, signal, route);
+  if (choice.unread) return free(freeing ? once : config);
   if (!open) return preferred(select, usable, avoid, signal, route);
   const held = await withUsableChannel(select, usable, avoid, signal, route);
-  if (held || (await choice.depositFirst())) return held;
-  return freeInstead(select, config, winner, avoid, signal, route);
+  if (held || choice.depositFirst) return held;
+  return free((await choice.busyHolder()) ? once : config);
 }
