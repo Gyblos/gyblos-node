@@ -140,7 +140,9 @@ for (const reason of ['closed its channel', 'was stopped'] as const)
       .refusals(state, POOL, async () => [], none)
       .route(ports);
     if (reason === 'was stopped')
-      retiring.overbilledPort(state).onOverbilled('A', OVERBILLED_KINDS.INPUT);
+      retiring
+        .overbilledPort(state)
+        .onOverbilled('A', OVERBILLED_KINDS.IMPOSSIBLE);
     const signal = new AbortController().signal;
     const winner = await routed.select(new Set(), signal, {
       priceCeilings: LIMITS,

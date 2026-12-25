@@ -360,7 +360,7 @@ void test('executePaidSession does not send to a seller stopped while its channe
     checkChannel: async () => {
       overbilledPort(state).onOverbilled(
         quote.offer.nodeId,
-        OVERBILLED_KINDS.INPUT,
+        OVERBILLED_KINDS.IMPOSSIBLE,
       );
     },
     execute: async () => {
