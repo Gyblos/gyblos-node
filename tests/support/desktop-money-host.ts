@@ -7,6 +7,7 @@ import { MONEY_CASE, MONEY_PAGE, wallet } from './desktop-money-case';
 export const LONG_TIMER_MS = 1000;
 export const SHORT_TIMER_MS = 40;
 export const SETTLE_MS = 600;
+const WAIT_LIMIT_MS = 10_000;
 export const seen = {
   lists: 0,
   reads: 0,
@@ -51,6 +52,11 @@ const nativeTimeout = window.setTimeout.bind(window);
 const nativeInterval = window.setInterval.bind(window);
 export const sleep = (ms: number) =>
   new Promise<void>((resolve) => void nativeTimeout(resolve, ms));
+
+export async function until(done: () => boolean) {
+  const limit = performance.now() + WAIT_LIMIT_MS;
+  while (!done() && performance.now() < limit) await sleep(SHORT_TIMER_MS);
+}
 
 export function installHost() {
   Date.now = () => nativeNow() + seen.sleptMs;
