@@ -5,8 +5,10 @@ import {
   acceptControlQuote,
   createControlQuote,
 } from '@gyblos/core/control-quotes';
+import { quoteModel } from '@gyblos/node/control-offers';
 import {
   CONTROL_CODES,
+  OFFER_PRICING_KINDS,
   REQUEST_OPTIONS,
   type RequestOption,
 } from '@gyblos/protocol/constants';
@@ -34,6 +36,26 @@ void test('a quote signs the asked options that the offer serves, in the order t
   assert.deepEqual(quote.offer.options, ['seed', 'temperature']);
   const accepted = await acceptControlQuote(quote, request, trust());
   assert.deepEqual(accepted.options, ['seed', 'temperature']);
+});
+
+void test("the owner's list reaches the signed quote", async () => {
+  const { request, context, ownerSigner } = await controlFixture();
+  request.params.options = ['seed', 'temperature'];
+  context.models = context.models.map((model) =>
+    quoteModel({
+      ...model,
+      offer: {
+        kind: OFFER_PRICING_KINDS.PAID,
+        modelId: model.selection.modelId,
+        reasoning: model.reasoning,
+        prices: { inputAtomicPerMtok: '1', outputAtomicPerMtok: '2' },
+        options: [REQUEST_OPTIONS.TEMPERATURE],
+      },
+      readiness: context.readiness,
+    }),
+  );
+  const { offer } = await createControlQuote(request, context, ownerSigner);
+  assert.deepEqual(offer.options, [REQUEST_OPTIONS.TEMPERATURE]);
 });
 
 void test('a quote stays without options when none was asked or none is served', async () => {

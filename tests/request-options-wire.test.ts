@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import {
+  BATCH_CHANNEL,
   batchExecutionDigest,
   buildBatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
@@ -49,6 +50,7 @@ const vector: {
   free: Execution;
   freeDigest: string;
   freeSigningHex: string;
+  executionSigningHex: string;
   execution: Execution & { channelId: string };
   executionDigest: string;
 } = JSON.parse(
@@ -93,6 +95,10 @@ void test('both channels sign the value of every option', async () => {
   );
   assert.deepEqual(built, execution);
   assert.equal(await batchExecutionDigest(built), vector.executionDigest);
+  assert.equal(
+    hex(BATCH_CHANNEL.requestDomain, built),
+    vector.executionSigningHex,
+  );
 });
 
 void test('an option list that is empty, repeated, too long or not made of names is refused', () => {

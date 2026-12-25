@@ -1483,7 +1483,8 @@ keeps its exact bytes:
 A seller whose offer stopped serving a listed option refuses the request with
 `PAID_EXECUTION_UNSUPPORTED` or `FREE_EXECUTION_UNSUPPORTED` before generation.
 An engine that rejects a request with options ends with the same code, unbilled,
-and the reservation is released. The catalog does not list options. A buyer has
+and a paid reservation or signup credit is released. A free admission keeps its
+full debit, as after any engine failure. The catalog does not list options. A buyer has
 no proof that the engine applied one.
 `vectors/request-options-v1.json`, computed independently with Python, fixes the
 bytes and digests of a query, an offer, a free request and a paid request with
