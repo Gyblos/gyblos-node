@@ -118,9 +118,11 @@ function buyer(
       ),
   };
 }
-const winnerOf = (
-  result: Awaited<ReturnType<ReturnType<typeof buyer>['ask']>>,
-) => (result.ok ? result.winner.candidate.nodeId : undefined);
+type Decision = Awaited<ReturnType<ReturnType<typeof buyer>['ask']>>;
+const winnerOf = (result: Decision) =>
+  result.ok ? result.winner.candidate.nodeId : undefined;
+const detailOf = (result: Decision) =>
+  'detail' in result ? result.detail : undefined;
 
 void test('the seller that applies the option wins over a faster one that does not', async (t) => {
   const plain = await seller(t, undefined);
@@ -207,12 +209,8 @@ void test('without a seller that offers one tool call at a time the reason names
   const { PARALLEL_TOOL_CALLS } = REQUEST_OPTIONS;
   const old = await seller(t, undefined);
   const both = [TEMPERATURE, PARALLEL_TOOL_CALLS];
-  const reason = async (pinned?: string) => {
-    const decision = await buyer([old], pinned).ask(both, [
-      PARALLEL_TOOL_CALLS,
-    ]);
-    return 'detail' in decision ? decision.detail : undefined;
-  };
+  const reason = async (pinned?: string) =>
+    detailOf(await buyer([old], pinned).ask(both, [PARALLEL_TOOL_CALLS]));
   assert.equal(
     await reason(),
     'no seller you can use right now offers one tool call at a time for this model',
@@ -230,15 +228,12 @@ void test('without a seller that offers JSON output the reason says so, alone or
     from: Seller,
     names: readonly RequestOption[],
     pinned?: string,
-  ) => {
-    const decision = await buyer([from], pinned).ask(names, names);
-    return 'detail' in decision ? decision.detail : undefined;
-  };
+  ) => detailOf(await buyer([from], pinned).ask(names, names));
   for (const name of [JSON_OBJECT, JSON_SCHEMA]) {
     const plain = await seller(t, undefined);
     assert.equal(
       await reason(plain, [name]),
-      'no seller offers JSON output for this model right now',
+      'no seller you can use right now offers JSON output for this model',
     );
     assert.equal(
       await reason(plain, [name], plain.nodeId),
@@ -248,7 +243,7 @@ void test('without a seller that offers JSON output the reason says so, alone or
   const both = [JSON_SCHEMA, JSON_WITH_TOOLS];
   assert.equal(
     await reason(alone, both),
-    'no seller offers JSON output together with tools for this model right now',
+    'no seller you can use right now offers JSON output together with tools for this model',
   );
   assert.equal(
     await reason(alone, both, alone.nodeId),
@@ -273,6 +268,11 @@ void test('a seller whose JSON answer was not JSON is passed over for JSON only'
   );
   assert.equal(winnerOf(await ask(json, json)), other.nodeId);
   assert.equal(winnerOf(await ask([JSON_SCHEMA], [JSON_SCHEMA])), other.nodeId);
+  const only = buyer([broken], undefined, [], optionRefusals);
+  assert.equal(
+    detailOf(await only.ask(json, json)),
+    'no seller you can use right now offers JSON output for this model',
+  );
   assert.equal(winnerOf(await ask([TEMPERATURE])), broken.nodeId);
   assert.equal(winnerOf(await ask([])), broken.nodeId);
 });

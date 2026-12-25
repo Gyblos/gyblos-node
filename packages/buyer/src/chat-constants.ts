@@ -180,10 +180,11 @@ export const FREE_CHAT_DETAILS = {
     'no seller you can use right now offers one tool call at a time for this model',
   oneCallRefused:
     'this seller does not offer one tool call at a time for this model',
-  noJsonSeller: 'no seller offers JSON output for this model right now',
+  noJsonSeller:
+    'no seller you can use right now offers JSON output for this model',
   jsonRefused: "this seller can't give JSON output for this model right now",
   noJsonToolsSeller:
-    'no seller offers JSON output together with tools for this model right now',
+    'no seller you can use right now offers JSON output together with tools for this model',
   jsonToolsRefused:
     "this seller can't give JSON output together with tools for this model right now",
   wholeOption: (name: string, minimum: number, maximum: number) =>
