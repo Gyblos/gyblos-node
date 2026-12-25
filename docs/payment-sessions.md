@@ -353,20 +353,33 @@ pool.
 
 Changing away from continuation never silently pins an open channel. `"ask"`
 contains no hidden channel restriction, and `"stop"` is written only by an
-explicit owner command. The journal keeps at most 32 closed generations within
-its 512 KiB bound. A renewal is refused when the journal already holds 32
-generations, or when the bound leaves less than 160 KiB for one worst-case
-generation, after 4 KiB for each unsettled retired generation. Before the buyer
-closes an open channel to renew it, that channel's own settlement counts 4 KiB
-more, so the buyer refuses the renewal before it closes the channel. The buyer
-therefore refuses a renewal that the closed journal would still admit, but only
-inside that 4 KiB band. That refusal comes before any replacement channel is
-opened or paid. The buyer's usual reconciliation, which runs first, can still
-record what the chain and the seller already confirmed. A seller on beta.18 or
-earlier refuses a renewal past 16 generations before it takes a deposit. Those
-releases also refuse a journal with more than 16 closed generations, so going
-back to beta.18 or earlier is not supported once a journal holds more than 16.
-Releases before beta.11 cannot read any renewed journal.
+explicit owner command.
+
+A channel ends because its deposit is spent or its time ends. Its number of
+questions is not a limit in practice: it takes 65,536 (`maxChannelRequests`),
+and the journal of each side stays within its 512 KiB bound because it folds old
+questions ([ADR 0066](adr/0066-keep-a-journal-small.md)). It keeps the newest
+questions whole, one row of 9 bytes with the charge of each older paid question,
+up to 4,096 rows, and the two newest closed channels when it needs room. From
+the channels before those it keeps only what they charged. A question that is
+not finished and a channel without its settlement are always kept whole. When a
+journal has already forgotten the question that somebody asks about, the answer
+is "not known", never zero. An older seller still ends a channel after 128
+questions, and the next question then opens a new one.
+
+A renewal is refused only when folding cannot make room: the journal holds 32
+closed generations that must stay, or the bound leaves less than 192 KiB for one
+worst-case generation, after 4 KiB for each unsettled retired generation. Before
+the buyer closes an open channel to renew it, that channel's own settlement
+counts 4 KiB more, so the buyer refuses the renewal before it closes the
+channel. The buyer therefore refuses a renewal that the closed journal would
+still admit, but only inside that 4 KiB band. That refusal comes before any
+replacement channel is opened or paid. The buyer's usual reconciliation, which
+runs first, can still record what the chain and the seller already confirmed. A
+seller on beta.18 or earlier refuses a renewal past 16 generations before it
+takes a deposit. Those releases also refuse a journal with more than 16 closed
+generations, so going back to beta.18 or earlier is not supported once a journal
+holds more than 16. Releases before beta.11 cannot read any renewed journal.
 
 A channel closed with its refund credited, for example after `/settle` or after
 an expired channel was returned, doesn't end the seller. Under `"continue"` the
@@ -377,19 +390,19 @@ refused with `PAYMENT_SESSION_CLOSED` before any deposit. A closed single-slot
 channel adopted from before the pool is not reopened.
 
 The question does not have to come after the close is final. When the channel of
-the chosen seller has expired, is closing or already holds the 128 requests that
-a channel takes, and it holds no open request, no uncertain payment and no
-pending opening, the buyer finishes that close first. It reads the settlement;
-if there is none, it asks the seller to close and waits up to 20 seconds
-(`operationMs`) for its answer. With or without that answer, it then looks for
-the final settlement on chain for up to `closedConfirmMs`. After that it asks
-the seller for a new quote and opens the new channel, so the first question
-after an expiry is answered. The new channel never opens before that final
-settlement: a seller accepts one channel per buyer, and the journal archives a
-channel only with its settlement. If the close cannot be proved, the question is
-refused with `PAYMENT_SESSION_CLOSED` and `gyblos_never_sent: true`, and an
-unpinned request can move to another seller. A channel that was closed below the
-total the buyer signed is not replaced this way.
+the chosen seller has expired, is closing or is full, and it holds no open
+request, no uncertain payment and no pending opening, the buyer finishes that
+close first. It reads the settlement; if there is none, it asks the seller to
+close and waits up to 20 seconds (`operationMs`) for its answer. With or without
+that answer, it then looks for the final settlement on chain for up to
+`closedConfirmMs`. After that it asks the seller for a new quote and opens the
+new channel, so the first question after an expiry is answered. The new channel
+never opens before that final settlement: a seller accepts one channel per
+buyer, and the journal archives a channel only with its settlement. If the close
+cannot be proved, the question is refused with `PAYMENT_SESSION_CLOSED` and
+`gyblos_never_sent: true`, and an unpinned request can move to another seller. A
+channel that was closed below the total the buyer signed is not replaced this
+way.
 
 A seller can end the channel before the buyer does, because it counts fewer
 requests per channel or is already closing it. When it refuses a question with
@@ -1539,6 +1552,10 @@ downgrade.
   that request's identifier and digest in `releasedRequests`, so the identifier
   stays single-use and both sides count the same requests. Binaries without that
   field refuse the journal: don't downgrade after such a release.
+- A journal that folded its questions, on either side, has `folded` or `archive`
+  fields since beta.20. Beta.19 and earlier refuse that journal: don't downgrade
+  a buyer or a seller after that. Journals of earlier releases stay readable. A
+  channel folds after its first 128 questions.
 - A channel that its owner closed by hand has a mark in the buyer journal since
   beta.20, until a later question is answered on it. A channel closed with an
   earlier release has none, so an API key without a continue limit can open a

@@ -61,7 +61,8 @@ that was stopped before anything was signed, and the buyer forgot it.
 - No wire value changes. An older seller works with this buyer.
 - A buyer journal that holds `releasedRequests` cannot be read by beta.18 or
   earlier.
-- The new channel goes in the same journal, so the bounds of
-  [payment sessions](../payment-sessions.md) on the channels it keeps still
-  apply (#1345).
+- The new channel goes in the same journal.
+  [ADR 0066](0066-keep-a-journal-small.md) keeps that journal small and raises
+  the number of requests that a channel takes, so this change of channel is rare
+  between updated sides.
 - The limit itself stays. A later change can raise it.
