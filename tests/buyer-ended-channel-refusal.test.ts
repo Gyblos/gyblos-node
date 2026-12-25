@@ -19,9 +19,12 @@ import {
   SESSION_STATES,
   type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
+import { sessionBlockRequestDigest } from '@gyblos/protocol/session-blocks';
 
+import { blockProduct } from './support/batch-block-product';
 import { batchPrepareFixture } from './support/batch-prepare';
 import { failure } from './support/ending-price';
+import { blockIntent } from './support/session-block-intent';
 
 type EndedCode = typeof SESSION_CODES.LIMIT | typeof SESSION_CODES.CLOSED;
 
@@ -110,6 +113,40 @@ for (const settled of [false, true])
     assert.equal(error instanceof DeclinedEndedChannel, false);
     assert.equal(classifyPaidError(error)?.neverSent, false);
   });
+
+void test('a question that already paid for a part is not asked again when its channel ends', async (t) => {
+  const f = await blockProduct();
+  t.after(f.close);
+  await f.buyer.execute(await f.offers.quote(1), f.offers.input);
+  const paidBefore = f.f.buyer.snapshot().cumulativeAtomic;
+  const { exchange } = f.service;
+  t.mock.method(
+    f.service,
+    'exchange',
+    async (...args: Parameters<typeof exchange>) => {
+      const [request, peer] = args;
+      if (request.method !== BATCH_METHODS.EXECUTE) return exchange(...args);
+      const { params } = request;
+      const pending = {
+        requestId: params.requestId,
+        requestDigest: await sessionBlockRequestDigest(params),
+        maxAtomic: params.quote.offer.maxAtomic,
+      };
+      const part = blockIntent(pending, 0, '10', false, paidBefore);
+      await f.f.seller().reserveBlocks(pending, peer);
+      await f.f.seller().checkpoint(part);
+      const voucher = await f.f.buyer.approveBlock(part, '10');
+      await f.f.seller().acceptBlock(part, voucher, peer);
+      await f.f.seller().releaseBlocks(pending.requestId);
+      throw new BatchChannelError(SESSION_CODES.LIMIT);
+    },
+  );
+  const error = await failure(
+    f.buyer.execute(await f.offers.quote(2), f.offers.input),
+  );
+  assert.equal(error instanceof DeclinedEndedChannel, false);
+  assert.equal(classifyPaidError(error)?.neverSent, false);
+});
 
 void test('a question refused by an ended channel is quoted again and may open a new channel', async () => {
   const refusal = new DeclinedEndedChannel('seller');

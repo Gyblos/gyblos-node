@@ -349,7 +349,14 @@ async function runBuyerSession<Remote extends BatchDestination>(
             await onDelta?.(text);
           },
         ).catch((error: unknown) =>
-          verifyDecline(context, pending, signal, error, first !== null),
+          verifyDecline(
+            context,
+            pending,
+            signal,
+            error,
+            first !== null,
+            baseAtomic,
+          ),
         );
         if (!('bill' in result)) return batchFail();
         billed = result.bill;

@@ -103,7 +103,7 @@ function failedBlocks<Remote extends BatchDestination>(
       await context.closeInterrupted();
       throw error;
     }
-    return verifyDecline(context, pending, signal, error, shown());
+    return verifyDecline(context, pending, signal, error, shown(), baseAtomic);
   };
 }
 function blockCallbacks<Remote extends BatchDestination>(
