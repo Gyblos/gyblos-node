@@ -17,12 +17,17 @@ export function reasoningTokensOf(details: unknown, completionTokens: number) {
 }
 
 export function providerUsage(usage: JsonFields) {
+  const inputTokens = providerCount(usage.prompt_tokens);
   const outputTokens = providerCount(usage.completion_tokens);
-  return {
-    inputTokens: providerCount(usage.prompt_tokens),
+  const reported = reasoningTokensOf(
+    usage.completion_tokens_details,
     outputTokens,
-    ...reasoningTokensOf(usage.completion_tokens_details, outputTokens),
-  };
+  );
+  const { reasoningTokens = 0 } = reported;
+  const outside =
+    reasoningTokens > 0 &&
+    usage.total_tokens === inputTokens + outputTokens + reasoningTokens;
+  return { inputTokens, outputTokens, ...(outside ? {} : reported) };
 }
 
 export function usageOf(

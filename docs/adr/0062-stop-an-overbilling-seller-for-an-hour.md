@@ -41,13 +41,12 @@ seller was available.
   keep thinking with reasoning off, and the seller drops that text, but the
   provider counts it. The seller subtracts the reasoning tokens the provider
   reports when it delivered no reasoning, and never bills more output than the
-  limit the buyer uses, at any level. The subtraction stops at the `likely`
-  tokens of the delivered output, because some providers report reasoning
-  outside their output count, and because the count of an answer with a cut tool
-  call was already reduced to its text. Without this, three answers of such a
-  model stopped an honest seller for an hour. Reasoning that is delivered is
-  still billed. A model that does not think is billed the count its provider
-  reports, as before.
+  limit the buyer uses, at any level. When a tool call was cut, it subtracts
+  them before it works out the share of the text. It does not subtract them when
+  the provider's total shows that they are outside its output count. Without
+  this, three answers of such a model stopped an honest seller for an hour.
+  Reasoning that is delivered is still billed. A model that does not think is
+  billed the count its provider reports, as before.
 - When an answer stops before the provider reports a count, the seller bills an
   estimate learned from its earlier answers. It never bills more than the
   `credible` tokens of that text, so the buyer does not count it as inflated.
@@ -106,6 +105,8 @@ seller was available.
 - When a provider does not report which tokens were reasoning, the hidden ones
   that fit below the limit are still billed. The same happens when an answer
   stops before its final count.
+- A provider that reports reasoning outside its output count, with a total that
+  does not show it, makes the seller bill less than it delivered.
 - A buyer from an earlier release keeps its own rule. A seller on an earlier
   release bills up to the byte ceiling. If its provider adds a lot of hidden
   text to each prompt, or its model thinks with reasoning off, its answers can

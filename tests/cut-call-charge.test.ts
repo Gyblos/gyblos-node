@@ -51,6 +51,7 @@ const LETTERS_PER_TOKEN = {
 const cut = (
   { text = TEXT, reasoning = '' }: { text?: string; reasoning?: string },
   lettersPerToken: number,
+  reported: { reasoningTokens?: number } = {},
 ) =>
   endedToolAnswer({
     finish: ENGINE_DONE_REASONS.LENGTH,
@@ -64,7 +65,12 @@ const cut = (
       },
     ],
     tools: [{ name: 'write', parameters: '{"type":"object"}' }],
-    usage: { inputTokens: 40, outputTokens: MAX_TOKENS },
+    usage: {
+      ...EMPTY_USAGE,
+      ...reported,
+      inputTokens: 40,
+      outputTokens: MAX_TOKENS,
+    },
     maxTokens: MAX_TOKENS,
   });
 
@@ -262,17 +268,14 @@ void test('hidden reasoning does not change what the text before a cut call cost
     });
     return boundDeclaredUsage(QUESTION, { text: TEXT, usage })?.outputTokens;
   };
-  const { likely } = textTokenBounds(TEXT);
   const plain = billed(0) ?? 0;
   assert.ok(plain > 150);
-  for (const hidden of [1, 50, 150, 200, 5000]) {
-    const output = billed(hidden) ?? 0;
-    assert.ok(output >= plain && output <= likely, `${hidden}: ${output}`);
-  }
+  for (const hidden of [1, 50, 150, 200, 5000])
+    assert.equal(billed(hidden), plain);
 });
 
 void test('a cut call with no text and hidden reasoning still bills the question', () => {
-  const usage = { inputTokens: 40, outputTokens: 1, reasoningTokens: 1 };
+  const { usage } = cut({ text: '' }, 1, { reasoningTokens: MAX_TOKENS });
   assert.deepEqual(boundDeclaredUsage(QUESTION, { text: '', usage }), {
     inputTokens: 40,
     outputTokens: 1,

@@ -52,6 +52,8 @@ export function installCliE2eHooks() {
     .href;
   const noClipboard = new URL('./cli-e2e-no-clipboard.ts', import.meta.url)
     .href;
+  const inflatedBill = new URL('./cli-e2e-inflated-bill.ts', import.meta.url)
+    .href;
   registerHooks({
     resolve(specifier, context, next) {
       if (
@@ -67,6 +69,12 @@ export function installCliE2eHooks() {
         context.parentURL !== refusals
       )
         return { url: refusals, shortCircuit: true };
+      if (
+        process.env[CLI_E2E_ENV.inflatedBill] &&
+        specifier === './declared-usage' &&
+        context.parentURL !== inflatedBill
+      )
+        return { url: inflatedBill, shortCircuit: true };
       return next(specifier, context);
     },
   });

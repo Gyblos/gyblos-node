@@ -345,24 +345,23 @@ reasoning as output tokens. Under `off`, the `openai` and `anthropic` engines
 ignore reasoning the provider sends anyway in its own field: it is never
 delivered and the visible answer is served. The `ollama` engine fails the answer
 instead. On a declared offer the seller leaves the ignored reasoning out of the
-bill: it subtracts the reasoning tokens the provider reports, though never below
-its estimate of the delivered output, and bills no more output than the buyer
-believes the delivered text and tool calls hold. When that lowers the bill of a
-complete answer, `gyblos logs` shows `SELLER_UNDELIVERED_OUTPUT_UNBILLED` once
-per payment channel. An answer with only hidden reasoning fails. Buyers that
-cannot show streamed reasoning refuse it, so keep `off` until a release both
-bills streamed reasoning and gives buyers support for it. The bill is at most
-the tokens the buyer believes the delivered text, streamed reasoning and tool
-calls hold, plus 64 tokens for the answer and for each tool call, and at most
-the request's `maxTokens`. The charge never exceeds `maxAtomic`. An output count
-above what the buyer believes the answer holds, or an input count above what it
-believes the text it sent holds, is still paid, but the buyer then prefers
-another seller, and three in 24 hours, without counting a small excess in the
-input, stop that seller for paid requests for one hour (see
-[limitations](limitations.md)). A recounted offer, the catalog's Qwen3 hybrids,
-bills the tokenizer's count of the delivered output, so hidden thinking it emits
-is never counted. Offer defaults keep thinking off where a model allows it,
-although the Qwen3 cards default to thinking on. gpt-oss always reasons; its
+bill: it subtracts the reasoning tokens the provider reports, and bills no more
+output than the buyer believes the delivered text and tool calls hold. When that
+lowers the bill of a complete answer, `gyblos logs` shows
+`SELLER_UNDELIVERED_OUTPUT_UNBILLED` once per payment channel. An answer with
+only hidden reasoning fails. Buyers that cannot show streamed reasoning refuse
+it, so keep `off` until a release both bills streamed reasoning and gives buyers
+support for it. The bill is at most the tokens the buyer believes the delivered
+text, streamed reasoning and tool calls hold, plus 64 tokens for the answer and
+for each tool call, and at most the request's `maxTokens`. The charge never
+exceeds `maxAtomic`. An output count above what the buyer believes the answer
+holds, or an input count above what it believes the text it sent holds, is still
+paid, but the buyer then prefers another seller, and three in 24 hours, without
+counting a small excess in the input, stop that seller for paid requests for one
+hour (see [limitations](limitations.md)). A recounted offer, the catalog's Qwen3
+hybrids, bills the tokenizer's count of the delivered output, so hidden thinking
+it emits is never counted. Offer defaults keep thinking off where a model allows
+it, although the Qwen3 cards default to thinking on. gpt-oss always reasons; its
 vendor default is `medium`, and the offer default is `low`, though Gyblos buyers
 refuse it today, because it cannot turn reasoning off. "Not verified" means the
 vendor's levels do not map one-to-one onto the closed set, so the catalog holds

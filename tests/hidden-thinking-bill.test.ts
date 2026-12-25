@@ -3,7 +3,6 @@ import { test, type TestContext } from 'node:test';
 
 import * as retiring from '@gyblos/buyer/session-retirement';
 import { chargeV2 } from '@gyblos/core/pricing-v2';
-import { textTokenBounds } from '@gyblos/core/text-tokens';
 import { createOpenAiEngine } from '@gyblos/engine-openai/engine';
 import { SELLER_CHANNEL_DIAGNOSTICS } from '@gyblos/node/constants';
 import { startSellerSessions } from '@gyblos/node/seller-sessions';
@@ -34,10 +33,12 @@ const INPUT_TOKENS = 9;
 interface Reported {
   completion_tokens: number;
   completion_tokens_details?: { reasoning_tokens: number };
+  total_tokens?: number;
 }
 
 interface SaleOptions {
   thought?: string;
+  text?: string;
   diagnostics?: DiagnosticSink;
 }
 
@@ -56,7 +57,7 @@ const usage = (reported: Reported) =>
 async function sale(
   t: TestContext,
   reported: Reported,
-  { thought = THOUGHT, diagnostics }: SaleOptions = {},
+  { thought = THOUGHT, text = ANSWER, diagnostics }: SaleOptions = {},
 ) {
   const server = await openai.startFakeOpenAi((response) => {
     response.writeHead(200, {
@@ -68,7 +69,7 @@ async function sale(
         openai.chunk('', { content: null, reasoning_content: thought }),
       );
     response.end(
-      openai.chunk(ANSWER) + openai.finish() + usage(reported) + openai.DONE,
+      openai.chunk(text) + openai.finish() + usage(reported) + openai.DONE,
     );
   });
   t.after(() => server.close());
@@ -167,8 +168,40 @@ void test('reasoning the provider reports but the seller drops is not billed', a
   });
   const { answer, charged } = await seller.ask(1);
   assert.equal(answer.usage.reasoningTokens, undefined);
-  assert.equal(charged, bill(textTokenBounds(ANSWER).likely));
+  assert.equal(charged, bill(4));
   assert.deepEqual(seller.marks, []);
+});
+
+const NUMBERS = '4821,907,33.18,60412\n'.repeat(20);
+
+void test('a dense answer costs the same with and without hidden reasoning', async (t) => {
+  const visible = 260;
+  for (const hidden of [0, 700]) {
+    const seller = await sale(
+      t,
+      {
+        completion_tokens: visible + hidden,
+        completion_tokens_details: { reasoning_tokens: hidden },
+      },
+      { text: NUMBERS },
+    );
+    assert.equal((await seller.ask(1)).charged, bill(visible));
+  }
+});
+
+void test('reasoning a provider adds outside its output count is not taken off the bill', async (t) => {
+  const records: DiagnosticRecord[] = [];
+  const seller = await sale(
+    t,
+    {
+      completion_tokens: 5,
+      completion_tokens_details: { reasoning_tokens: 3 },
+      total_tokens: INPUT_TOKENS + 5 + 3,
+    },
+    { diagnostics: (record) => records.push(record) },
+  );
+  assert.equal((await seller.ask(1)).charged, bill(5));
+  assert.deepEqual(records, []);
 });
 
 for (const [what, reported] of [
@@ -236,5 +269,5 @@ void test('a diagnostic sink that throws does not change the answer or the bill'
   );
   const { answer, charged } = await seller.ask(1);
   assert.equal(answer.text, ANSWER);
-  assert.equal(charged, bill(textTokenBounds(ANSWER).likely));
+  assert.equal(charged, bill(4));
 });
