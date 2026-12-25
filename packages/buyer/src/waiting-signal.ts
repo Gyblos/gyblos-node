@@ -1,25 +1,27 @@
 import type { ServerResponse } from 'node:http';
 
-const WAITING_SIGNAL = { comment: ':\n\n', quietMs: 240_000 } as const;
+export const WAITING_SIGNAL = { comment: ':\n\n', quietMs: 240_000 } as const;
 
 export function waitingSignal(
   response: ServerResponse,
   signal: AbortSignal,
-  head: (() => void) | undefined,
+  head: () => void,
+  next: () => string,
 ) {
   let timer: NodeJS.Timeout | undefined;
   const close = () => clearTimeout(timer);
   const send = () => {
     if (signal.aborted || response.destroyed || response.writableEnded) return;
-    if (!response.writableNeedDrain) {
-      head?.();
-      response.write(WAITING_SIGNAL.comment);
+    const text = response.writableNeedDrain ? '' : next();
+    if (text) {
+      head();
+      response.write(text);
     }
     rest();
   };
   const rest = () => {
     close();
-    if (head) timer = setTimeout(send, WAITING_SIGNAL.quietMs);
+    timer = setTimeout(send, WAITING_SIGNAL.quietMs);
   };
   rest();
   return { rest, close };

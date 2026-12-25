@@ -4,7 +4,8 @@
 - Date: 2026-12-19
 - Owners: Gyblos maintainers
 - Amended by: [ADR 0050](0050-payment-in-doubt-blocks-one-seller.md), for what
-  an uncertain payment blocks
+  an uncertain payment blocks, and [ADR 0066](0066-long-channel-history.md), for
+  a history longer than one bounded read
 
 ## Context
 

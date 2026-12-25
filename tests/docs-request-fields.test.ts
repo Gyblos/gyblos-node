@@ -19,6 +19,8 @@ const LOCALES = [
     file: `${PAGE}.mdx`,
     section: '[#request-fields]',
     except: 'Refused except',
+    options: '[#options-and-errors]',
+    here: 'Honored on your computer',
     uses: {
       [FIELD_USES.HONORED]: 'Honored',
       [FIELD_USES.NO_EFFECT]: 'No effect',
@@ -30,6 +32,8 @@ const LOCALES = [
     file: `${PAGE}.es.mdx`,
     section: '[#campos-de-la-solicitud]',
     except: 'Se rechaza salvo',
+    options: '[#opciones-y-errores]',
+    here: 'en tu equipo',
     uses: {
       [FIELD_USES.HONORED]: 'Se respeta',
       [FIELD_USES.NO_EFFECT]: 'Sin efecto',
@@ -66,4 +70,28 @@ for (const { file, section, except, uses } of LOCALES)
         ...Object.values(CHAT_FORMATS).map((format) => cell(formats[format])),
       ]),
     );
+  });
+
+for (const { file, options, here } of LOCALES)
+  void test(`the docs name as honored on the computer only fields the code honors: ${options}`, async () => {
+    const text = (await readFile(file, 'utf8')).split(options)[1] ?? '';
+    const rows = text
+      .split('\n')
+      .filter((line) => line.startsWith('|') && line.includes(here));
+    assert.ok(rows.length > 0);
+    for (const row of rows) {
+      const names = [...row.matchAll(/`([^`]+)`/g)].map(([, name]) => name);
+      assert.ok(names.length > 0, row);
+      for (const name of names) {
+        const field = Object.entries(REQUEST_FIELDS).find(
+          ([known]) => known === name,
+        );
+        assert.ok(
+          Object.values(field?.[1] ?? {}).some(
+            (rule) => rule.use === FIELD_USES.HONORED,
+          ),
+          row,
+        );
+      }
+    }
   });

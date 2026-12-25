@@ -83,11 +83,13 @@ void test('each tool call gets its own allowance in the output bound', () => {
   refused(() => verifyDeclaredUsage(tooled, tooledResult(ceiling + 1)));
 });
 
-void test('the seller holds a provider count to the same bounds, and the charge to maxAtomic', () => {
+void test('the seller holds a provider count to what the buyer believes, and the charge to maxAtomic', () => {
   const bounded = boundDeclaredUsage(input, result(10_000, 10_000));
   assert.deepEqual(bounded, {
     inputTokens: 'hola'.length + FREE_METERING.declaredTemplateTokens,
-    outputTokens: 'respuesta'.length + FREE_METERING.declaredTemplateTokens,
+    outputTokens:
+      textTokenBounds('respuesta').credible +
+      FREE_METERING.declaredTemplateTokens,
   });
   assert.deepEqual(
     verifyDeclaredUsage(input, {
@@ -259,6 +261,19 @@ void test('the seller keeps a declared count that includes streamed reasoning, w
     } as never),
     { inputTokens: 3, outputTokens: 110 },
   );
+});
+
+void test('the seller bills delivered reasoning, and leaves out the reasoning it did not deliver', () => {
+  const usage = { inputTokens: 3, outputTokens: 110, reasoningTokens: 107 };
+  const reasoning = 'z'.repeat(400);
+  assert.deepEqual(
+    boundDeclaredUsage(input, { text: 'respuesta', reasoning, usage }),
+    usage,
+  );
+  assert.deepEqual(boundDeclaredUsage(input, { text: 'respuesta', usage }), {
+    inputTokens: 3,
+    outputTokens: 3,
+  });
 });
 
 void test('a reported reasoning token count within the output count is kept in the verified usage', () => {

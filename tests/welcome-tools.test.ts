@@ -9,7 +9,7 @@ import { BUDGET, remaining } from './support/free-credits-usage-helpers';
 import { welcomeFixture } from './support/welcome-spending';
 
 for (const [valid, text, spent] of [
-  [true, 'answer', 26],
+  [true, 'answer', 8],
   [false, 'answer', 8],
   [true, '', 0],
 ] as const) {

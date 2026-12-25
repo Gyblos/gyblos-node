@@ -7,7 +7,7 @@ import {
   writePrivateFile,
 } from '@gyblos/runtime/private-file';
 
-import type { BatchPaths } from './batch-session-types';
+import type { BatchPaths, BatchRecord } from './batch-session-types';
 import { BATCH_SCAN_STATE } from './constants';
 
 const FIELDS = [
@@ -98,4 +98,23 @@ export async function writeBatchScanCheckpoint(
   } catch {
     return undefined;
   }
+}
+
+export async function saveBatchScan(
+  paths: BatchPaths,
+  current: {
+    record: Pick<BatchRecord, 'terms' | 'channelId'>;
+    signal: AbortSignal;
+    proof: { fresh(): string | undefined };
+  },
+  scannedThrough: string | undefined,
+): Promise<void> {
+  const openingTransaction = current.proof.fresh();
+  if (!scannedThrough || !openingTransaction || current.signal.aborted) return;
+  await writeBatchScanCheckpoint(
+    paths,
+    current.record.terms,
+    current.record.channelId,
+    { scannedThrough, openingTransaction },
+  );
 }

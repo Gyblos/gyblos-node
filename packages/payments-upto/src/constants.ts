@@ -13,6 +13,8 @@ import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
 export const BUYER_OBSERVATION = {
   maxResponseBytes: 1024 * 1024,
   maxEvidenceReads: 32,
+  maxSentReads: 8,
+  maxScanMs: 10_000,
 } as const;
 export const BATCH_BUYER_CHECKPOINTS = {
   DECLINED_REQUEST: 'gyblos:request:declined',
