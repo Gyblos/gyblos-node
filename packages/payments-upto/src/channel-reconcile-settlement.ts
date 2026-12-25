@@ -91,7 +91,7 @@ export async function acceptClosedSettlement(
     proof.channelId !== current.channelId ||
     (exactCharge && proof.chargedAtomic !== current.cumulativeAtomic) ||
     BigInt(atomic(proof.chargedAtomic)) > BigInt(current.cumulativeAtomic) ||
-    BigInt(atomic(proof.refundedAtomic)) + BigInt(proof.chargedAtomic) !==
+    BigInt(atomic(proof.refundedAtomic)) + BigInt(proof.chargedAtomic) <
       BigInt(current.terms.depositAtomic) ||
     !proof.transaction
   )

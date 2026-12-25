@@ -178,7 +178,7 @@ export async function channel(
     state.authorizedSigner !== terms.buyer ||
     state.mint !== terms.mint ||
     state.rentPayer !== terms.feePayer ||
-    String(state.deposit) !== terms.depositAtomic ||
+    state.deposit < BigInt(terms.depositAtomic) ||
     String(state.salt) !== opening.channelConfig.salt ||
     state.openSlot !== BigInt(opening.channelConfig.openSlot) ||
     state.gracePeriod !== terms.withdrawDelaySeconds ||
@@ -216,7 +216,7 @@ export async function settlement(
       terms.protocolFeeBps,
     );
     if (
-      BigInt(settled.chargedAtomic) + BigInt(settled.refundedAtomic) !==
+      BigInt(settled.chargedAtomic) + BigInt(settled.refundedAtomic) <
         BigInt(terms.depositAtomic) ||
       settled.sellerAtomic !== shares.sellerAtomic ||
       settled.feeAtomic !== shares.feeAtomic

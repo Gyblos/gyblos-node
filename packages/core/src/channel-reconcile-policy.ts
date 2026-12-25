@@ -152,9 +152,11 @@ export function channelAction(
       opening.archivedProof &&
       !opening.pending &&
       opening.snapshot.reservedAtomic === '0' &&
-      opening.settlementRefundAtomic === row.terms.depositAtomic &&
+      opening.settlementRefundAtomic !== undefined &&
+      BigInt(opening.settlementRefundAtomic) >=
+        BigInt(row.terms.depositAtomic) &&
       (row.refundedAtomic === '0' ||
-        row.refundedAtomic === row.terms.depositAtomic)
+        row.refundedAtomic === opening.settlementRefundAtomic)
     )
       return CHANNEL_ACTIONS.CREDIT;
   }

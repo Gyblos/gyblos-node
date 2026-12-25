@@ -31,6 +31,7 @@ export interface BatchStoredSession {
   archivedProof?: true;
   settled?: true;
   settlementRefundAtomic?: string;
+  settlementChargeAtomic?: string;
   settling?: true;
   interruptedQuestions?: string[];
   partialQuestion?: string;
@@ -184,6 +185,17 @@ function unfinishedOnChain(record: BatchRecord, unanswered: boolean) {
     }),
   };
 }
+function settledAmounts({ state, settlement }: BatchRecord) {
+  return (
+    state === SESSION_STATES.CLOSED &&
+    settlement !== null && {
+      settled: true as const,
+      settlementRefundAtomic: settlement.refundedAtomic,
+      settlementChargeAtomic: settlement.chargedAtomic,
+    }
+  );
+}
+
 export function storedBatchSession(record: BatchRecord): BatchStoredSession {
   const partial = settledQuestion(record);
   const interruptedQuestions = [...(record.history ?? []), record].flatMap(
@@ -239,11 +251,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
     ...(retiredSellerNodeIds.length && { retiredSellerNodeIds }),
     ...unfinishedOnChain(record, pending.length > 0),
     ...(archivedProof ? { archivedProof: true as const } : {}),
-    ...(record.state === SESSION_STATES.CLOSED &&
-      record.settlement !== null && {
-        settled: true as const,
-        settlementRefundAtomic: record.settlement.refundedAtomic,
-      }),
+    ...settledAmounts(record),
     ...(notCreated ? { notCreated: true as const } : {}),
     ...(record.released ? { released: true as const } : {}),
     ...(emptyPreparation(record) ? { empty: true as const } : {}),
@@ -268,13 +276,10 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
 }
 
 export function batchSessionSpent({
-  terms,
   snapshot,
-  settlementRefundAtomic,
+  settlementChargeAtomic,
 }: BatchStoredSession) {
-  return settlementRefundAtomic === undefined
-    ? snapshot.cumulativeAtomic
-    : String(BigInt(terms.depositAtomic) - BigInt(settlementRefundAtomic));
+  return settlementChargeAtomic ?? snapshot.cumulativeAtomic;
 }
 
 export function priorBatchSpent(record: BatchRecord): bigint {

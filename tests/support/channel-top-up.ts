@@ -1,4 +1,3 @@
-// Raises the escrow of an open channel on the local chain, as the payer's signed top-up does.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 

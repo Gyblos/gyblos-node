@@ -1,7 +1,5 @@
-// A channel whose payer raised its escrow after opening is read, closed and withdrawn at its real total.
-// Synthetic keys and local chain only.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { test, type TestContext } from 'node:test';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
@@ -33,6 +31,7 @@ import {
   OFFLINE_RPC_URL,
   reconciler,
   unsentRig,
+  withRpc,
   type Rig,
 } from './support/unsent-opening';
 
@@ -68,9 +67,9 @@ async function ask(rig: Rig, chargedAtomic: string) {
   await rig.seller().accept(bill, voucher, rig.terms.buyerNodeId);
 }
 
-function observer(rig: Rig, terms = rig.terms) {
+function observer(rig: Rig) {
   return batchSessionObserver({
-    terms,
+    terms: rig.terms,
     paths: rig.sellerOptions.paths,
     rpcUrl: OFFLINE_RPC_URL,
     rpc: sessionNativeRpc(rig.vm).rpc,
@@ -84,6 +83,57 @@ void test('a recharged open channel is still verified as open', async (t) => {
     new AbortController().signal,
   );
   assert.ok(read);
+});
+
+void test('an open channel that holds less than its initial deposit is refused', async (t) => {
+  const { rig, channelId } = await rechargedRig(t);
+  const { rpc } = sessionNativeRpc(rig.vm);
+  const account = await rig.vm.accountInfo(channelId, rig.vm.network);
+  assert.ok(Array.isArray(account?.data));
+  const bytes = Buffer.from(String(account.data[0]), 'base64');
+  const total = Buffer.alloc(8);
+  total.writeBigUInt64LE(BigInt(TOTAL));
+  const at = bytes.indexOf(total);
+  assert.ok(at > 0);
+  bytes.writeBigUInt64LE(BigInt(rig.terms.depositAtomic) - 1n, at);
+  const short = withRpc(rpc, {
+    getAccountInfo: (...args: Parameters<typeof rpc.getAccountInfo>) => ({
+      send: async () => {
+        const found = await rpc.getAccountInfo(...args).send();
+        assert.ok(found.value);
+        return {
+          ...found,
+          value: { ...found.value, data: [bytes.toString('base64'), 'base64'] },
+        };
+      },
+    }),
+  });
+  await assert.rejects(
+    batchSessionObserver({
+      terms: rig.terms,
+      paths: rig.sellerOptions.paths,
+      rpcUrl: OFFLINE_RPC_URL,
+      rpc: short,
+    }).status(channelId, new AbortController().signal),
+    { code: SESSION_CODES.UNVERIFIED },
+  );
+});
+
+void test('a journal whose charge and refund do not cover the initial deposit is refused', async (t) => {
+  const { rig } = await rechargedRig(t);
+  await ask(rig, '700');
+  await rig.seller().close();
+  const { paths } = rig.sellerOptions;
+  const journal = JSON.parse(await readFile(paths.state, 'utf8'));
+  journal.settlement.refundedAtomic = '299';
+  await writeFile(paths.state, JSON.stringify(journal));
+  await assert.rejects(inspectBatchSession(paths));
+  journal.settlement.refundedAtomic = '300';
+  await writeFile(paths.state, JSON.stringify(journal));
+  assert.equal(
+    (await inspectBatchSession(paths))?.settlementRefundAtomic,
+    '300',
+  );
 });
 
 void test('a seller closes a recharged channel and both journals keep the whole refund', async (t) => {
