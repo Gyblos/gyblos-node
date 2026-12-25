@@ -302,3 +302,12 @@ void test('a channel that ends before a recharge could finish is not recharged',
   clock.now--;
   assert.equal((await sign(rig)).amountAtomic, AMOUNT);
 });
+
+void test('nothing is signed once a close was asked for', async (t) => {
+  const { rig } = await chargedRig(t);
+  const signRecharge = await port(rig).prepare(signal());
+  await port(rig).halt();
+  assert.equal(port(rig).halted(), true);
+  await assert.rejects(signRecharge(AMOUNT), { code: SESSION_CODES.CLOSED });
+  assert.equal((await journal(rig)).topUps, undefined);
+});

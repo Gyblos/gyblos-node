@@ -431,7 +431,7 @@ void test('a retired channel is not recharged', async (t) => {
     generating: async () => void (retired = true),
   });
   await f.ask(1798, BIG);
-  await f.host().close();
+  await new Promise((resolve) => setTimeout(resolve, 300));
   assert.deepEqual(f.sent, []);
 });
 
