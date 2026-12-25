@@ -44,6 +44,11 @@ cannot replace it. All of these hold:
   does not take the question, the rest of the search goes back to the first
   price, so a dearer seller never receives a new deposit.
 
+A recharge comes first: when the wallet can recharge the open channel of the
+chosen seller, the question stays there at its price. The dearer channel is used
+only when the wallet cannot recharge that channel, or the recharge fails, and it
+cannot fund a replacement either.
+
 No deposit is made and no channel is closed. The dearer channel is tried before
 the deposit of a stopped seller is freed and before a free seller at `off`.
 
