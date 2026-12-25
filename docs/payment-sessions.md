@@ -417,7 +417,10 @@ withdrawal. Without a continue limit the key is then refused with
 channel was never charged. The buyer writes the owner's request in the channel
 journal before it asks the seller to close, so the rule also holds after a
 restart; a later question answered on the same channel removes it
-([ADR 0064](adr/0064-keys-replace-a-channel-the-owner-did-not-close.md)).
+([ADR 0064](adr/0064-keys-replace-a-channel-the-owner-did-not-close.md)). The
+rule holds while that seller has a row in the catalog. When the 16 rows are
+taken and the buyer frees that one for another seller, a key can open a new
+channel with the first seller without waiting for the owner.
 
 In Desktop, **Settings → Payment channels → When a channel runs out** stores one
 of the three modes, and **Continue limit** sets the continuation total; a change

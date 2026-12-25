@@ -202,8 +202,9 @@ remaining allowance. It can also open a new channel with a seller whose channel
 is full (128 requests), expired or was closed by the seller, with or without a
 continue limit. After the owner closes a channel by hand, a key without a
 continue limit waits for a question from the owner, unless that channel was
-never charged. Other replacements require owner review. `pnpm buyer:auto off`
-returns Auto to free offers only; restart the buyer afterwards.
+never charged or the buyer already freed its row in a full list of 16 sellers.
+Other replacements require owner review. `pnpm buyer:auto off` returns Auto to
+free offers only; restart the buyer afterwards.
 
 ## Errors a client sees
 
