@@ -8,6 +8,8 @@ import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { FREE_BUYER } from './constants';
+import { conversationTooLong } from './free-chat-error';
+import { tooLongForFree } from './input-size';
 
 export class TakenPlace extends UnsentSellerBusyError {
   constructor(
@@ -18,6 +20,9 @@ export class TakenPlace extends UnsentSellerBusyError {
   }
 }
 
+export function refuseTooLong(input: Parameters<typeof tooLongForFree>[0]) {
+  if (tooLongForFree(input)) throw conversationTooLong();
+}
 export const withReasoning = ({ offer }: SignedOfferV2) =>
   offer.reasoning !== REASONING_LEVELS.OFF;
 export const unreachedSeller = (nodeId: string): never => {

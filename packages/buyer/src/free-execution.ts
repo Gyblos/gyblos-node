@@ -31,7 +31,7 @@ import type { DispatchPath } from '@gyblos/transport-iroh/types';
 
 import type { IndexListing } from './confirmed-listing';
 import { FREE_BUYER, FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
-import { FreeBuyerError } from './free-chat';
+import { conversationTooLong, FreeBuyerError } from './free-chat-error';
 import type { RouteContext } from './free-context';
 import { buyerReceiptObservation } from './free-receipts';
 import {
@@ -42,11 +42,7 @@ import {
 } from './free-telemetry';
 import * as turns from './free-turn';
 import { answerClock, heldQuestion } from './held-question';
-import {
-  estimatedInputTokens,
-  fittedAnswer,
-  tooLongForFree,
-} from './input-size';
+import { estimatedInputTokens, fittedAnswer } from './input-size';
 import type { ListingRenewal } from './listing-renewal';
 import { questionSent, told, type RoutedModel } from './model-routes';
 import type { SelectionDecision } from './selection';
@@ -139,7 +135,7 @@ export async function executeBuyerFree(
   onDelta?: (text: string) => Promise<void>,
   model?: RoutedModel,
 ) {
-  if (tooLongForFree(input)) throw conversationTooLong();
+  turns.refuseTooLong(input);
   const release = dependencies.enter?.();
   const clock = answerClock(FREE_BUYER.requestMs, external);
   try {
@@ -261,8 +257,6 @@ class Resent {
 }
 class Unfit {}
 const noSeller = () => new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
-export const conversationTooLong = () =>
-  new FreeClientError(FREE_EXECUTION_CODES.LIMIT, false);
 // Failures after sending that another seller can fix: the seller dropped (the connection broke) or
 // stalled (this buyer's own timeout). Both count against that seller (free-memory.ts `sellerFault`).
 // An error the seller itself answered is not resent: a refusal (busy, caps) would let a seller read

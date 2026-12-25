@@ -39,7 +39,7 @@ import {
   UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
 
-import { conversationTooLong } from './free-execution';
+import { conversationTooLong } from './free-chat-error';
 import type { BuyerSelectionConfig } from './selection-config';
 
 export function openFunds(

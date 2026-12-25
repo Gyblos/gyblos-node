@@ -115,17 +115,14 @@ export {
   refuse,
 } from './startup-refusal';
 function freeChat(
-  request: Awaited<ReturnType<typeof buyerSelection>>['config']['request'],
+  {
+    selection,
+    maxTokens,
+  }: Awaited<ReturnType<typeof buyerSelection>>['config']['request'],
   url: string,
   token: string,
 ) {
-  return ownedChat(
-    request.selection.modelId,
-    request.maxTokens,
-    '0',
-    url,
-    token,
-  );
+  return ownedChat(selection.modelId, maxTokens, '0', url, token);
 }
 
 // Stop admission and bound draining before the endpoint closes; only then release payment journals.

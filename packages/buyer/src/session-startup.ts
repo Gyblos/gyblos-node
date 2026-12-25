@@ -137,13 +137,11 @@ function sessionExecutor(
     });
     const relist = long.relisting(renewal.turn);
     Object.assign(ports, waiting.ports, { relist });
+    const failed = (error: unknown) =>
+      retries.selectionError(error, unfit || refusedByOlder(question));
     const routed = await router
       .execute(ports, signal, chosenScope(request, prices, model?.sellerChoice))
-      .catch(
-        long.fail((error) =>
-          retries.selectionError(error, unfit || refusedByOlder(question)),
-        ),
-      );
+      .catch(long.fail(failed));
     return { ...routed.result, execution: routed.kind };
   };
 }
