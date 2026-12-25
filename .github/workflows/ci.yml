@@ -194,7 +194,7 @@ jobs:
             *) echo 'cli_e2e=false' >> "$GITHUB_OUTPUT" ;;
           esac
           case "$selected" in
-            *tests/lab/cli-e2e-coding-agents-*) echo 'coding_agents=true' >> "$GITHUB_OUTPUT" ;;
+            *tests/lab/cli-e2e-coding-agents-*|*tests/lab/cli-e2e-real-agents*) echo 'coding_agents=true' >> "$GITHUB_OUTPUT" ;;
             *) echo 'coding_agents=false' >> "$GITHUB_OUTPUT" ;;
           esac
       - name: Restore the pinned coding agents
