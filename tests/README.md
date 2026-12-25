@@ -316,8 +316,17 @@ The CSV and SVG cases write a file of 40 KB, dense with numbers, in one tool
 call. In the second case of each file the answer reaches the output limit: a
 tool may stop there, but only what arrived is charged.
 
-The case of 80 quick steps has one file per agent, because the cases of a file
-run one after another and the four together set the time of the whole `lab` job.
+The long conversation case prints 28 KB in each of 16 steps, in total more than
+one question can hold. The tool must compact at least once and still end the
+task: every step is asked once, no answer is lost on the way, and no question is
+refused or left without an answer. The one exception is a question refused
+because its request is over the limit, which must be followed by a compaction.
+Claude Code, OpenCode and Pi compact after that refusal. Codex is never refused:
+it keeps part of each output and compacts at the size its settings give.
+
+The cases of 80 quick steps and of the long conversation have one file per
+agent, because the cases of a file run one after another and the four together
+set the time of the whole `lab` job.
 
 The tools are pinned in `lab/tools/coding-agents`, outside the workspace,
 because they take about 1 GB:
