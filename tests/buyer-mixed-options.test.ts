@@ -62,7 +62,7 @@ void test('a free seller that refuses an optional and a needed option is asked a
   assert.deepEqual(sent, [
     [FIRST, mixed.options],
     [FIRST, { parallel_tool_calls: false }],
-    [SECOND, mixed.options],
+    [SECOND, { parallel_tool_calls: false }],
   ]);
   assert.deepEqual(memory.doubted(FIRST, selection, names, Date.now()), [
     PARALLEL_TOOL_CALLS,

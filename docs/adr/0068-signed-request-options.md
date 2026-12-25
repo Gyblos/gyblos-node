@@ -76,9 +76,11 @@ cannot see which happened.
   count above what the delivered part can hold gives way to a measure of that
   part. The same rule bills an answer that the buyer stops.
 - **Two kinds of option in one request.** When an engine refuses a request that
-  carries preferred and required options, the buyer drops the preferred ones and
-  asks the same seller once more. Only a refusal of the required ones moves the
-  question to another seller.
+  carries preferred and required options, the buyer drops the preferred ones for
+  that question, and asks that seller last for the required ones. A paid
+  question then asks the same seller once more before it moves to another one. A
+  free question has three tries, so it first asks sellers that did not refuse it
+  and comes back to the first one only when there is no other.
 - **JSON output.** It streams and is paid like any answer, also when it is cut
   by length. The buyer does not check the schema. When an answer that ended on
   its own is not JSON, the buyer delivers and pays it, and does not choose that

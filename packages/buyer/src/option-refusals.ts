@@ -72,14 +72,16 @@ interface Asked {
   nodeId: string;
   quote: SignedOfferV2;
 }
+interface Blamed {
+  names: readonly RequestOption[];
+  needed: readonly RequestOption[];
+  droppable: boolean;
+}
 export interface OptionRefusals extends ReturnType<
   typeof createOptionRefusals
 > {
-  blame?(
-    asked: Asked,
-    names: readonly RequestOption[],
-    droppable: boolean,
-  ): void;
+  dropped?: ReadonlySet<RequestOption>;
+  blame?(asked: Asked, refused: Blamed): void;
   confirm?(): void;
 }
 
@@ -93,6 +95,7 @@ function questionRefusals(
   const dropped = new Set<RequestOption>();
   return {
     ...shared,
+    dropped,
     refused: (...asked) => {
       const known = [
         ...shared.refused(...asked),
@@ -101,14 +104,15 @@ function questionRefusals(
       ];
       return asked[2].filter((name) => known.includes(name));
     },
-    blame({ nodeId, quote }, names, droppable) {
+    blame({ nodeId, quote }, { names, needed, droppable }) {
       const { selection } = quote.offer;
       const refusal = [nodeId, selection, names, now()] as const;
       own.add(...refusal);
-      if (!droppable) shared.defer(...refusal);
-      else
+      shared.defer(nodeId, selection, needed, now());
+      if (droppable)
         for (const name of names) {
-          if ((optional.get(name) ?? nodeId) !== nodeId) dropped.add(name);
+          if (needed.length || (optional.get(name) ?? nodeId) !== nodeId)
+            dropped.add(name);
           optional.set(name, nodeId);
         }
       blamed.set(nodeId, () => shared.doubt(...refusal));
@@ -148,7 +152,10 @@ export const appliesEvery = (
 ) =>
   optionNeeds &&
   (({ nodeId }: { nodeId: string }) => {
-    const asked = [nodeId, selection, optionNeeds.wanted, now()] as const;
+    const names = optionNeeds.wanted.filter(
+      (name) => !refusals?.dropped?.has(name),
+    );
+    const asked = [nodeId, selection, names, now()] as const;
     return ![refusals?.refused, refusals?.doubted, refusals?.deferred].some(
       (known) => known?.(...asked).length,
     );
@@ -157,11 +164,12 @@ export const appliesEvery = (
 function refusedFirst(
   { preferred = [] }: OptionInput,
   sent: FreeExecutionBuildInput,
-) {
-  const names = requestedOptions(sent);
-  const optional = names.filter((name) => preferred.includes(name));
+): Blamed {
+  const all = requestedOptions(sent);
+  const optional = all.filter((name) => preferred.includes(name));
+  const needed = all.filter((name) => !preferred.includes(name));
   const droppable = optional.length > 0;
-  return { names: droppable ? optional : names, droppable };
+  return { names: droppable ? optional : needed, needed, droppable };
 }
 
 const freeOptionsRefused = (
@@ -188,7 +196,7 @@ export function freeRefusal(
 ) {
   const refused = freeOptionsRefused(error, input, sent);
   if (!refused) return undefined;
-  optionRefusals?.blame?.(asked, refused.names, refused.droppable);
+  optionRefusals?.blame?.(asked, refused);
   if (!refused.droppable) return {};
   if (!resendAfterSend) optionRefusals?.confirm?.();
   return { askAgain: asked.nodeId };
@@ -235,8 +243,10 @@ export async function paidOptions<T>(
       error.code !== PAID_EXECUTION_CODES.UNSUPPORTED
     )
       throw error;
-    const { names, droppable } = refusedFirst(input, sent);
-    refusals?.blame?.(asked, names, droppable);
-    throw shown ? error : new RefusedOptionsError(asked.nodeId, droppable);
+    const refused = refusedFirst(input, sent);
+    refusals?.blame?.(asked, refused);
+    throw shown
+      ? error
+      : new RefusedOptionsError(asked.nodeId, refused.droppable);
   }
 }

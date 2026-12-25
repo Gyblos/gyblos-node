@@ -21,7 +21,10 @@ void test('only a second seller that refuses the same optional option takes it f
     execute: async () => answer,
   });
   const blame = (nodeId: string, name: RequestOption, droppable: boolean) =>
-    optionRefusals.blame?.({ nodeId, quote }, [name], droppable);
+    optionRefusals.blame?.(
+      { nodeId, quote },
+      { names: [name], needed: droppable ? [] : [name], droppable },
+    );
   const refusedElsewhere = () =>
     optionRefusals.refused(
       THIRD,
