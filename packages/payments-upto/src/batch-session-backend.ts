@@ -120,8 +120,14 @@ export function openBatchBuyerBackend(
         now: options.now ?? Date.now,
         awaited: options.awaited,
         observe: (id) => renewal(existing.terms, id, hints),
-        channelExists: (id) =>
-          channelAccountExists(absenceRpc, id, terms.network),
+        channelExists: (id, minSlot) =>
+          channelAccountExists(
+            absenceRpc,
+            id,
+            terms.network,
+            undefined,
+            minSlot,
+          ),
       });
     },
     async create(terms: PaymentSessionTerms): Promise<SessionBuyer> {

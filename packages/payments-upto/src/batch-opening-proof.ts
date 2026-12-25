@@ -146,6 +146,12 @@ export function batchOpeningAbsent(
   return proof;
 }
 
+export function absentSinceSlot(record: BatchRecord) {
+  const proof = batchOpeningAbsent(record);
+  if (!proof) return sessionFail(SESSION_CODES.UNVERIFIED);
+  return BigInt(isOpeningFailure(proof) ? proof.slot : proof.checkedSlot);
+}
+
 export const unsentOpenings = new Set<string>();
 export const refusedOpeningMark = (channelId: string) =>
   OPENING_REFUSED_PREFIX + channelId;

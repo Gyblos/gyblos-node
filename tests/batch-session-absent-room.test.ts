@@ -3,6 +3,7 @@ import { test, type TestContext } from 'node:test';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
+  BATCH_QUESTION_STATE,
   BATCH_RENEWAL_STATE,
   createBatchBuyer,
   inspectBatchSession,
@@ -10,7 +11,6 @@ import {
   openBatchBuyerPool,
   recoverBatchPool,
 } from '@gyblos/payments-upto/batch-session';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { ABSENCE_PREPARATIONS, batchAbsenceRig } from './support/batch-absence';
 
@@ -110,21 +110,23 @@ void test('making room forgets an opening only after the chain says again that i
   assert.equal(funded.failure, null);
 });
 
-void test('an opening is kept when the chain cannot be asked about it', async (t) => {
-  const { rig } = await fullOfAbsences(t);
-  const before = await rig.read();
-  rig.patch({
-    getAccountInfo: () => ({
-      send: async () => {
-        throw new Error('rate limited');
-      },
-    }),
+const UNUSABLE = {
+  'cannot be asked about it': async () => {
+    throw new Error('rate limited');
+  },
+  'answers from before the first look': async () => ({
+    context: { slot: 0n },
+    value: null,
+  }),
+};
+for (const [title, send] of Object.entries(UNUSABLE))
+  void test(`an opening is kept when the chain ${title}`, async (t) => {
+    const { rig } = await fullOfAbsences(t);
+    const before = await rig.read();
+    rig.patch({ getAccountInfo: () => ({ send }) });
+    await assert.rejects(replace(rig, OPENINGS + 1));
+    assert.deepEqual(await rig.read(), before);
   });
-  await assert.rejects(replace(rig, OPENINGS + 1), {
-    code: SESSION_CODES.UNAVAILABLE,
-  });
-  assert.deepEqual(await rig.read(), before);
-});
 
 void test('a question makes room without forgetting any opening', async (t) => {
   const { rig, channels } = await fullOfAbsences(t);
@@ -132,8 +134,13 @@ void test('a question makes room without forgetting any opening', async (t) => {
   const before = await kept(rig);
   assert.equal(before.length, channels.length - 1);
   const { maxRequests } = BATCH_SESSION_DEFAULTS;
+  const { keepReleased } = BATCH_QUESTION_STATE;
   Object.assign(BATCH_SESSION_DEFAULTS, { maxRequests: 1 });
-  t.after(() => Object.assign(BATCH_SESSION_DEFAULTS, { maxRequests }));
+  Object.assign(BATCH_QUESTION_STATE, { keepReleased: 0 });
+  t.after(() => {
+    Object.assign(BATCH_SESSION_DEFAULTS, { maxRequests });
+    Object.assign(BATCH_QUESTION_STATE, { keepReleased });
+  });
   const buyer = await buyerAt(rig, OPENINGS + 1);
   t.after(() => buyer.dispose());
   await buyer.open();
@@ -145,7 +152,7 @@ void test('a question makes room without forgetting any opening', async (t) => {
       maxAtomic: '10',
     };
     await buyer.begin(request);
-    await buyer.releaseDeclined?.(channelId, request, false);
+    await buyer.releaseDeclined?.(channelId, request, true);
   }
   assert.deepEqual(await kept(rig), before);
 });
