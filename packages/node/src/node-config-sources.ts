@@ -91,7 +91,7 @@ export interface ResolveNodeConfigInput {
   flags?: NodeConfigFlags;
 }
 
-export interface Candidate<T> {
+interface Candidate<T> {
   source: NodeConfigSource;
   name: string;
   value: T | undefined;

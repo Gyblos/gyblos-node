@@ -52,7 +52,7 @@ const LOCAL_HTTP_HOSTS: ReadonlySet<string> = new Set([
 ]);
 
 // Long names with a digit-bearing alphanumeric run read as pasted credentials, not identifiers.
-export function looksLikeToken(name: string) {
+function looksLikeToken(name: string) {
   if (name.length < NODE_CONFIG_LIMITS.tokenLikeCharacters) return false;
   return (name.match(ALPHANUMERIC_RUN) ?? []).some(
     (run) =>
@@ -135,14 +135,14 @@ export function optional<T>(
 }
 
 // TOML tables are plain objects (the parser builds them without a prototype); dates and arrays are not.
-export function isTable(value: unknown): value is ConfigTable {
+function isTable(value: unknown): value is ConfigTable {
   if (value === null || typeof value !== 'object' || Array.isArray(value))
     return false;
   const prototype: unknown = Object.getPrototypeOf(value);
   return prototype === null || prototype === Object.prototype;
 }
 
-export function isSecretKeyName(key: string) {
+function isSecretKeyName(key: string) {
   const lower = key.toLowerCase();
   return !lower.endsWith(ENV_REFERENCE_SUFFIX) && SECRET_KEY.test(lower);
 }
@@ -186,7 +186,7 @@ export function unknownKeys(
   }
 }
 
-export function requiredValue(
+function requiredValue(
   owner: ConfigTable,
   key: string,
   path: ConfigPath,
@@ -269,7 +269,7 @@ function hasSecretQuery(url: URL) {
   );
 }
 
-export interface UrlPolicy {
+interface UrlPolicy {
   // Plain http is accepted only for loopback hosts and, when set, Docker's host alias.
   localHttpHosts?: ReadonlySet<string>;
   // Any query string is treated as a credential (RPC providers put keys there).

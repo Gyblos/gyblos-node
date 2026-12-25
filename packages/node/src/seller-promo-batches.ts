@@ -40,7 +40,7 @@ export type PromoMintOptions = {
   discountBps: number;
   days: number;
 };
-export type PromoBatchSummary = {
+type PromoBatchSummary = {
   batch: PromoBatch;
   redeemed: number;
 };

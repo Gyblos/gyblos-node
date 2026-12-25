@@ -9,7 +9,7 @@ import {
 
 import { AGENT_SETUP_DIAGNOSTICS } from './agent-setup-constants';
 
-export type AgentSetupCleanupPhase =
+type AgentSetupCleanupPhase =
   (typeof AGENT_SETUP_DIAGNOSTICS.phases)[keyof typeof AGENT_SETUP_DIAGNOSTICS.phases];
 export type CleanupReport = (phase: AgentSetupCleanupPhase) => void;
 

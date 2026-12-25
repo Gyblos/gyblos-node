@@ -84,6 +84,22 @@ unreadable file falls back to the defaults and never stops a withdraw.
   phase `proxy`. After a proxy failure the buyer skips the proxy for five
   minutes; those reads record nothing. The records omit the token, the request,
   the status and the URL.
+- **Buyer chain reads.** Component `buyer-rpc-read`, operation `read`, level
+  `warn`, for the Solana reads of the buyer's channel pool: opening a channel,
+  replacing one, their proofs and the balance check before a deposit. A read
+  that loses its connection, or gets an HTTP 5xx, a JSON-RPC internal error, an
+  unhealthy node or a node behind the requested slot, is asked again up to
+  twice, after 250 and 500 ms, inside one 20 s limit. A read that still fails
+  records one `failure` whose phase is the RPC method, such as
+  `getSignaturesForAddress`, and whose code is the reason:
+  `BUYER_RPC_READ_UNREACHABLE` (no connection, or an answer cut halfway),
+  `BUYER_RPC_READ_REFUSED` (an HTTP error status), `BUYER_RPC_READ_ERROR` (a
+  JSON-RPC error), `BUYER_RPC_READ_INVALID` (an unusable answer) or
+  `BUYER_RPC_READ_TIMEOUT` (the limit passed, also when slow failed attempts
+  used it up). A read that succeeds on a retry and a cancelled read record
+  nothing. The record holds no URL, address, signature, status or error text.
+  Other reads that share this transport, such as channel checks and the balance
+  the app shows, are asked again in the same way but record nothing here.
 - **Buyer listing record.** Component `buyer-listing`, operation `record`. When
   the confirmed-listing store cannot be read, it records
   `BUYER_LISTING_READ_FAILED` in phase `read`. When a chosen listing cannot be
