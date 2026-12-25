@@ -89,10 +89,15 @@ function questionRefusals(
 ): OptionRefusals {
   const own = createOptionRefusals();
   const blamed = new Map<string, () => void>();
+  let dropped: readonly RequestOption[] = [];
   return {
     ...shared,
     refused: (...asked) => {
-      const known = [...shared.refused(...asked), ...own.refused(...asked)];
+      const known = [
+        ...shared.refused(...asked),
+        ...own.refused(...asked),
+        ...dropped,
+      ];
       return asked[2].filter((name) => known.includes(name));
     },
     blame({ nodeId, quote }, names, droppable) {
@@ -100,6 +105,7 @@ function questionRefusals(
       const refusal = [nodeId, selection, names, now()] as const;
       own.add(...refusal);
       if (!droppable) shared.defer(...refusal);
+      else if (blamed.size && !blamed.has(nodeId)) dropped = names;
       blamed.set(nodeId, () => shared.doubt(...refusal));
     },
     confirm() {

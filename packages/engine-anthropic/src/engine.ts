@@ -250,7 +250,12 @@ async function readCompletion(
         attempt,
       );
     if (
-      firstCallEnded(input, orderedCalls(completion.calls), completion.finish)
+      firstCallEnded(
+        input,
+        orderedCalls(completion.calls),
+        completion.finish,
+        true,
+      )
     ) {
       completion.finish = TOOL_CALLS_DONE;
       completion.output = 0;

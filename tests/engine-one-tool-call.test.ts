@@ -232,11 +232,33 @@ void test('calls opened together are read until the first one is whole', async (
   assert.equal(stream.read, opened.length + first.length);
 });
 
-void test('a first call without arguments ends when the second one writes its own, or with the answer', async () => {
-  for (const [second, read] of [
-    [LIMA, 3],
-    ['', 4],
-  ] as const) {
+void test('a second call that writes first does not empty the first one', async () => {
+  const { fetchImpl } = provider([
+    openAiCall(0, 'a'),
+    openAiCall(1, 'b'),
+    openAiArguments(1, LIMA),
+    openAiArguments(0, UTC),
+    ...OPENAI_END,
+  ]);
+  const { toolCalls } = await OPENAI.create(fetchImpl).generate(
+    asking({ options: ONE }),
+  );
+  assert.deepEqual(toolCalls, [{ id: 'a', name: 'get_time', arguments: UTC }]);
+});
+
+void test('an Anthropic first call without arguments ends when the second one writes its own', async () => {
+  const { create, whole, rest } = ENGINES['an Anthropic engine']!;
+  const events = [whole[0]!, block(0, 'a'), block(1, 'b'), inputJson(1, LIMA)];
+  const { fetchImpl, stream } = provider([...events, ...rest]);
+  const { toolCalls } = await create(fetchImpl).generate(
+    asking({ options: ONE }),
+  );
+  assert.deepEqual(toolCalls, [{ id: 'a', name: 'get_time', arguments: '{}' }]);
+  assert.equal(stream.read, events.length);
+});
+
+void test('a first call without arguments ends with the answer', async () => {
+  for (const second of [LIMA, '']) {
     const { fetchImpl, stream } = provider([
       openAiCall(0, 'a'),
       openAiCall(1, 'b'),
@@ -251,7 +273,7 @@ void test('a first call without arguments ends when the second one writes its ow
       { id: 'a', name: 'get_time', arguments: '{}' },
     ]);
     assert.equal(result.uncounted, true);
-    assert.equal(stream.read, read);
+    assert.equal(stream.read, 4);
     assert.deepEqual(finals, []);
   }
 });

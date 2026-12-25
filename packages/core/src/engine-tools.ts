@@ -62,10 +62,13 @@ export function firstCallEnded(
   input: { options?: RequestOptions },
   [first, second]: readonly PartialToolCall[],
   finish?: string,
+  inOrder = false,
 ) {
   if (!first || !second || !asksOneToolCall(input)) return false;
   if (finish === TOOL_CALLS_DONE) return true;
-  return first.arguments ? isWhole(first.arguments) : !!second.arguments;
+  return first.arguments
+    ? isWhole(first.arguments)
+    : inOrder && !!second.arguments;
 }
 
 interface CountedOutput {

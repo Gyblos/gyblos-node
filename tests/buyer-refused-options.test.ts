@@ -84,7 +84,11 @@ void test('a free seller that refuses an option and then does not fit is asked o
 });
 
 async function askThrough(
-  able: Awaited<ReturnType<typeof selectionFixture>>,
+  able: Pick<Awaited<ReturnType<typeof selectionFixture>>, 'config'> & {
+    dependencies: Parameters<typeof selectVerifiedBuyerQuote>[1] & {
+      now: () => number;
+    };
+  },
   snapshots: SnapshotCache,
   optionRefusals: OptionRefusals,
   content: string,
@@ -213,6 +217,46 @@ void test('a value that the engine refuses does not keep a later question from t
   assert.deepEqual(
     [await ask('unapplied', false), await ask('good', true)],
     ['undefined', '200000'],
+  );
+});
+
+void test('a free question goes on without its optional option after two sellers refuse it', async (t) => {
+  const sellers = await Promise.all(
+    [1, 2, 3].map(() =>
+      selectionFixture(true, (context) => ({
+        ...context,
+        models: context.models.map((model) => ({
+          ...model,
+          options: [TEMPERATURE],
+        })),
+      })),
+    ),
+  );
+  t.after(() => Promise.all(sellers.map(({ wire }) => wire.close())));
+  const [first] = sellers;
+  assert.ok(first);
+  const every = {
+    ...first,
+    config: {
+      ...first.config,
+      sellers: sellers.flatMap(({ config }) => config.sellers),
+    },
+    dependencies: {
+      ...first.dependencies,
+      connect: async ({ nodeId }: { nodeId: string }) => {
+        const found = sellers.find(
+          ({ config }) => config.sellers[0]?.nodeId === nodeId,
+        );
+        assert.ok(found);
+        return found.client;
+      },
+    },
+  };
+  const memory = createOptionRefusals();
+  const snapshots = createSnapshotCache();
+  assert.equal(
+    await askThrough(every, snapshots, memory, 'unapplied', false),
+    'undefined',
   );
 });
 

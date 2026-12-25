@@ -42,7 +42,8 @@ cannot see which happened.
   that seller's quote; with `failover = "never"` it does so at once, because it
   can't ask again. Only a seller whose offer comes back without the option is
   excluded for it, also for ten minutes. A paid question ends when a second
-  seller rejects it.
+  seller rejects it. A free one goes on without an optional option that two
+  sellers rejected.
 - **A free question stays free.** After a free seller refuses an option, only
   another free seller may take the question, as after a lost connection. The
   next question follows the usual rules, so a paid seller that serves the option
@@ -62,11 +63,13 @@ cannot see which happened.
 - **One tool call at a time.** The seller's program always enforces it, so every
   offer announces it, whatever its engine. It stops the engine when a second
   call starts, delivers the first when it is whole and charges for the text and
-  that call. Stopping leaves no final provider count, so a declared bill is the
-  stopped-answer estimate, within the declared bounds, and the seller never
-  learns from it. The buyer refuses to sign for more than one call. The owner
-  may list the name so that the engine also receives it. Without tools, or with
-  a tool choice of `none`, it asks for nothing.
+  that call. An OpenAI-type engine may write two calls at once, so there a first
+  call without arguments is whole only when the answer ends. Stopping leaves no
+  final provider count, so a declared bill is the stopped-answer estimate,
+  within the declared bounds, and the seller never learns from it. The buyer
+  refuses to sign for more than one call. The owner may list the name so that
+  the engine also receives it. Without tools, or with a tool choice of `none`,
+  it asks for nothing.
 - **Two kinds of option in one request.** When an engine refuses a request that
   carries preferred and required options, the buyer drops the preferred ones and
   asks the same seller once more. Only a refusal of the required ones moves the
