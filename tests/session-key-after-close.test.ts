@@ -11,6 +11,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { closedChannelRig } from './support/closed-channel';
+import { latch } from './support/desktop-stream';
 
 const { ASK, CONTINUE, STOP } = CHANNEL_WHEN_EXHAUSTED;
 type Rig = Awaited<ReturnType<typeof closedChannelRig>>;
@@ -100,8 +101,8 @@ for (const [name, close] of Object.entries(OWNER_CLOSES))
     await assert.rejects(rig.ask(2));
     accept.mock.restore();
     const closeNow = seller.close.bind(seller);
-    const asked = Promise.withResolvers<void>();
-    const owned = Promise.withResolvers<void>();
+    const asked = latch();
+    const owned = latch();
     t.mock.method(seller, 'close', async () => {
       asked.resolve();
       await owned.promise;

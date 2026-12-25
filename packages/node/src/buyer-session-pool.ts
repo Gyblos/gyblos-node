@@ -169,6 +169,15 @@ async function closeChannel<Remote extends BatchDestination>(
     closeSeller(ports, nodeId, signal),
   );
 }
+function settleChannels<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  signal: AbortSignal,
+) {
+  return maintained(state, signal, async (ports) => {
+    await recordOwnerClose(state, signal).catch(() => signal.throwIfAborted());
+    return summarizePool(ports, signal, true);
+  });
+}
 async function run<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   quote: SignedOfferV2,
@@ -361,13 +370,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
         (ports) => summarizePool(ports, signal, false, sellerNodeId),
         sellerNodeId,
       ),
-    settle: (signal: AbortSignal) =>
-      maintained(state, signal, async (ports) => {
-        await recordOwnerClose(state, signal).catch(() =>
-          signal.throwIfAborted(),
-        );
-        return summarizePool(ports, signal, true);
-      }),
+    settle: (signal: AbortSignal) => settleChannels(state, signal),
     closeChannel: (nodeId: string, signal: AbortSignal) =>
       closeChannel(state, nodeId, signal),
     close: () => (state.closing ??= closePool(state)),
