@@ -141,22 +141,30 @@ async function doubt<Remote extends BatchDestination>(
     })
     .catch(() => undefined);
 }
+async function recordOwnerClose<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  signal: AbortSignal,
+  nodeId?: string,
+) {
+  const signed = (await state.options.inspect()).filter(
+    ({ terms: { sellerNodeId }, stored, requestId }) =>
+      (nodeId ?? sellerNodeId) === sellerNodeId &&
+      stored?.pending &&
+      stored.recoverable &&
+      !state.admission.ownsRequest(requestId, sellerNodeId),
+  );
+  await Promise.all(
+    signed.map((entry) => manager(state, entry).closedByOwner(signal)),
+  );
+  return signed.length > 0;
+}
 async function closeChannel<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   nodeId: string,
   signal: AbortSignal,
 ) {
-  const signed = (await state.options.inspect()).find(
-    ({ terms, stored, requestId }) =>
-      terms.sellerNodeId === nodeId &&
-      stored?.pending &&
-      stored.recoverable &&
-      !state.admission.ownsRequest(requestId, nodeId),
-  );
-  if (signed) {
-    await manager(state, signed).closedByOwner(signal);
+  if (await recordOwnerClose(state, signal, nodeId))
     await bounded(settleDoubt(state, nodeId), signal);
-  }
   return maintained(state, signal, (ports) =>
     closeSeller(ports, nodeId, signal),
   );
@@ -354,7 +362,12 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
         sellerNodeId,
       ),
     settle: (signal: AbortSignal) =>
-      maintained(state, signal, (ports) => summarizePool(ports, signal, true)),
+      maintained(state, signal, async (ports) => {
+        await recordOwnerClose(state, signal).catch(() =>
+          signal.throwIfAborted(),
+        );
+        return summarizePool(ports, signal, true);
+      }),
     closeChannel: (nodeId: string, signal: AbortSignal) =>
       closeChannel(state, nodeId, signal),
     close: () => (state.closing ??= closePool(state)),
