@@ -81,12 +81,12 @@ length, and the report uses that same final count, or the share of the output
 that is text when there is none ([ADR 0057](adr/0057-long-paid-answers.md)). A
 declared count is then held as in a paid bill: the reasoning tokens the provider
 reports but the seller did not deliver come off, and the rest is at most what
-the buyer believes the delivered text and tool calls hold. The answer's `usage`
-leaves out the same tokens, but no diagnostic records it. If no final count is
-available when an answer is interrupted, by a disconnect or by an engine
-failure, the seller recounts the generated prefix with its local tokenizer,
-including the fragment whose write failed. Without a local tokenizer it reports
-the same
+the buyer believes the delivered text and tool calls hold. The input is at most
+what the buyer believes the text it sent holds. The answer's `usage` leaves out
+the same tokens, but no diagnostic records it. If no final count is available
+when an answer is interrupted, by a disconnect or by an engine failure, the
+seller recounts the generated prefix with its local tokenizer, including the
+fragment whose write failed. Without a local tokenizer it reports the same
 [estimate as a stopped paid answer](adr/0047-stopped-answer-pays-delivered.md),
 never above the reservation. A cut before any text refunds the reservation.
 After streaming text a report failure preserves the answer and emits a
