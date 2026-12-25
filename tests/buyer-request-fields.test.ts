@@ -18,6 +18,7 @@ import {
   TEXT,
   user,
 } from './support/buyer-responses';
+import { sendOversized } from './support/oversized-request';
 
 const PATHS = {
   chat: '/v1/chat/completions',
@@ -57,16 +58,16 @@ async function endpoint(t: TestContext, result: ChatResult = TEXT) {
   const seen: FreeExecutionBuildInput[] = [];
   const server = await host(result, seen);
   t.after(server.close);
-  const sendText = (path: Path, body: string | ReadableStream) =>
-    operatorFetch(server.url.replace(PATHS.chat, PATHS[path]), {
+  const url = (path: Path) => server.url.replace(PATHS.chat, PATHS[path]);
+  const sendText = (path: Path, body: string) =>
+    operatorFetch(url(path), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body,
-      ...{ duplex: 'half' },
     });
   const send = (path: Path, fields: Fields) =>
     sendText(path, JSON.stringify({ ...BASE[path], ...fields }));
-  return { seen, send, sendText };
+  return { seen, send, sendText, url };
 }
 
 void test('Codex 0.180.0 compacts: no tools, automatic choice and one call at a time', async (t) => {
@@ -252,13 +253,11 @@ void test('a conversation that only passes the limit with its tools is too long,
 });
 
 void test('a request body over the limit is a full conversation too, so the tool compacts', async (t) => {
-  const { seen, sendText } = await endpoint(t);
-  const body = ' '.repeat(FREE_EXECUTION.requestBytes + 1);
+  const { seen, url } = await endpoint(t);
   for (const path of EVERY_PATH)
-    for (const sent of [body, new Blob([body]).stream()]) {
-      const response = await sendText(path, sent);
-      const { error } = await response.json();
-      assert.equal(response.status, 400, path);
+    for (const declared of [true, false]) {
+      const { status, error } = await sendOversized(url(path), declared);
+      assert.equal(status, 400, path);
       if (path === 'messages') {
         assert.match(error.message, /^prompt is too long/);
         assert.equal(error.code, 'FREE_BUYER_REQUEST_TOO_LARGE');
@@ -297,6 +296,7 @@ void test('Codex compacts a history whose oldest messages it had to drop', async
         ? ['system', 'user', 'assistant', 'tool', 'user']
         : ['system', 'user', 'assistant', 'user'],
     );
+    assert.equal(seen.at(-1)!.messages[1]!.content, '[conversation continues]');
   }
   const orphan = await send('responses', { input: [output, user('hi')] });
   assert.equal(orphan.status, 400);

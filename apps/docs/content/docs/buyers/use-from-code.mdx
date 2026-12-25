@@ -403,7 +403,7 @@ finishes, and `usage` counts everything it generated.
 
 | Answer                                                                               | Meaning                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400                                                                                  | The request uses something Gyblos doesn't support; the message and `param` name it                                                                                                                                                                                                                                                                                                       |
+| 400                                                                                  | The request uses something Gyblos doesn't support; the message says what, and `param` names the field when it can                                                                                                                                                                                                                                                                        |
 | 400 `BUYER_KEY_LIMIT_REACHED`                                                        | The key's remaining limit can't cover this request; nothing was sent. Create a new key                                                                                                                                                                                                                                                                                                   |
 | 402 `INSUFFICIENT_WALLET_BALANCE`                                                    | The wallet can't fund the channel deposit; nothing was sent or signed. It can also come as a 503 you can retry, explained below. The error carries `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (the wallet's public address), `gyblos_never_sent: true`, and `x-should-retry: false`                                                                       |
 | 429 `PAID_BUYER_BALANCE_FREEING`                                                     | An idle channel could not be checked or closed in time to free its deposit, so the request was not sent; the channel may still be closing. Send the request again later. The error carries `gyblos_never_sent: true`                                                                                                                                                                     |
@@ -446,8 +446,11 @@ Each field has one of these results:
 - **Honored:** the answer follows it.
 - **No effect:** accepted. It doesn't change the answer.
 - **Not applied:** accepted, but the seller doesn't receive it, so the answer doesn't follow it.
-- **Refused:** a 400 error names the field, and no seller receives the request. Some fields are accepted with the
-  one value shown, which changes nothing.
+- **Refused:** a 400 error, and no seller receives the request. Some fields are accepted with the one value
+  shown, which changes nothing.
+
+The error names the refused field when the name uses only unaccented letters, digits and underscores, up to 64
+characters. For any other name, it says only that the request has a field that isn't supported.
 
 A dash means that the format doesn't accept the field. It is refused, and so are the fields that are not in the
 table. A reasoning level or `thinking` type that Gyblos doesn't know is ignored in Chat Completions and Messages.

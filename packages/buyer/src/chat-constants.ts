@@ -117,7 +117,7 @@ export const RESPONSES_CHAT = {
   ] as readonly string[],
   textParts: ['input_text', 'output_text'] as readonly string[],
   imagePlaceholder: '[image omitted: this model reads text only]',
-  trimmedPlaceholder: '[earlier messages omitted]',
+  trimmedPlaceholder: '[conversation continues]',
   // History items that record work no seller does: the model's reasoning and a provider's own search.
   skippedItems: ['reasoning', 'web_search_call'] as readonly string[],
   // Provider-run search Codex offers on every request, and the tool groups (namespaces) Codex CLI 0.162+

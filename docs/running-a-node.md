@@ -1351,12 +1351,14 @@ details matter when you change or debug the endpoint:
   input if that is less.
 - **Request fields.** `REQUEST_FIELDS` in `packages/buyer/src/chat-fields.ts` is
   the one list of fields for the three formats. Each is honored, has no effect,
-  is accepted without being applied, or is refused with a 400 that names it; a
-  field that is not listed is refused. `tests/docs-request-fields.test.ts`
-  compares the table on the site with it. One tool call at a time
-  (`parallel_tool_calls: false`, or `disable_parallel_tool_use` in Messages) is
-  applied by the buyer, which keeps only the first call of the answer. The buyer
-  pays for everything the model wrote, including the calls left out.
+  is accepted without being applied, or is refused with a 400; a field that is
+  not listed is refused. The error names the field only when the name, or each
+  part of a nested name, is 1 to 64 ASCII letters, digits or underscores.
+  `tests/docs-request-fields.test.ts` compares the table on the site with it.
+  One tool call at a time (`parallel_tool_calls: false`, or
+  `disable_parallel_tool_use` in Messages) is applied by the buyer, which keeps
+  only the first call of the answer. The buyer pays for everything the model
+  wrote, including the calls left out.
 - **Tool limits.** At most 128 tools; a name is 1 to 64 letters, digits, `_` or
   `-` and unique; an input schema is at most 64 KiB. More than 128 tools is
   refused for the whole list; the other limits name the tool by its index
@@ -1375,8 +1377,8 @@ details matter when you change or debug the endpoint:
   stream starts is `response.failed` with code `invalid_prompt` and the Gyblos
   code in `gyblos_code`. A conversation larger than the network carries, or one
   a seller refuses as too long, gets `context_length_exceeded`. Codex then drops
-  its oldest items until its compaction request fits; a history that no longer
-  starts with a user message gets `[earlier messages omitted]` as its first one.
+  its oldest items until its compaction request fits; a history that does not
+  start with a user message gets `[conversation continues]` as its first one.
 - **Context fit.** Before sending, the buyer lowers `max_tokens` to what fits in
   the chosen seller's advertised context, estimating four bytes per token of the
   conversation and tools; the answer then ends with finish reason `length` if it
