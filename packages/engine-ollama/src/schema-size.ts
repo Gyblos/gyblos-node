@@ -8,6 +8,7 @@ const PATTERN = 'pattern';
 const DEFINITIONS = ['$defs', 'definitions'];
 const ESCAPED = /[~%]/;
 const CHOICES = ['anyOf', 'oneOf'];
+const LENGTHS = ['minLength', 'maxLength', 'minItems', 'maxItems'];
 const NAMES_PER_CHOICE: Readonly<Record<string, number | undefined>> = {
   enum: MODEL_LIMITS.schemaNamesPerChoice,
   type: 1,
@@ -33,6 +34,7 @@ const refuse = (): never => {
 export function servedSchema(text: string): unknown {
   const root: unknown = JSON.parse(text);
   let left: number = MODEL_LIMITS.maxSchemaValues;
+  let length = 0;
   const around = new Set<unknown>();
   const choicesUnder = (value: unknown): number => {
     left -= 1;
@@ -41,6 +43,9 @@ export function servedSchema(text: string): unknown {
     around.add(value);
     const open = Object.entries(value).map(([key, inner]) => {
       if (value === root && DEFINITIONS.includes(key)) return 1;
+      if (LENGTHS.includes(key) && typeof inner === 'number')
+        length += Math.abs(inner);
+      if (length > MODEL_LIMITS.maxSchemaLength) return refuse();
       const list = Array.isArray(inner);
       if (key === PATTERN && (list || !isRow(inner))) return refuse();
       if (key === REFERENCE && (list || !isRow(inner)))

@@ -1,5 +1,10 @@
-import { REQUEST_OPTIONS } from '@gyblos/protocol/constants';
-import type { EngineInput } from '@gyblos/protocol/engine';
+import { HTTP_STATUS } from '@gyblos/config';
+import { statusFailure } from '@gyblos/core/engine-failures';
+import {
+  ENGINE_ERROR_CODES,
+  REQUEST_OPTIONS,
+} from '@gyblos/protocol/constants';
+import { EngineError, type EngineInput } from '@gyblos/protocol/engine';
 import { optionValues } from '@gyblos/protocol/request-options';
 
 import { GENERATION } from './constants';
@@ -24,6 +29,12 @@ function formatFields(options: EngineInput['options']) {
         : OLLAMA_JSON,
   };
 }
+
+export const generationFailure = (status: number, { options }: EngineInput) =>
+  status === HTTP_STATUS.internalServerError &&
+  options?.response_format?.type === REQUEST_OPTIONS.JSON_SCHEMA
+    ? new EngineError(ENGINE_ERROR_CODES.REJECTED)
+    : statusFailure(status);
 
 export const generateBody = (
   prompt: string,

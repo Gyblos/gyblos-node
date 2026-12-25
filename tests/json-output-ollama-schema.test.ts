@@ -17,7 +17,7 @@ const object = (properties: object, rest: object = {}) => ({
   ...rest,
 });
 
-async function outcome(schema: unknown) {
+async function outcome(schema: unknown, status = 503) {
   const formats: unknown[] = [];
   const engine = createOllamaEngine('http://127.0.0.1:9', async (url, init) => {
     if (String(url).endsWith(ROUTES.ollamaTags))
@@ -25,18 +25,20 @@ async function outcome(schema: unknown) {
         models: [{ name: MODEL.name, digest: MODEL.digest }],
       });
     formats.push(JSON.parse(String(init?.body)).format);
-    return new Response(null, { status: 500 });
+    return new Response(null, { status });
   });
   const code = await engine
     .generate({
       prompt: 'synthetic',
       maxTokens: 8,
       options: {
-        response_format: {
-          type: 'json_schema',
-          name: 'answer',
-          schema: JSON.stringify(schema),
-        },
+        response_format: schema
+          ? {
+              type: 'json_schema',
+              name: 'answer',
+              schema: JSON.stringify(schema),
+            }
+          : { type: 'json_object' },
       },
     })
     .then(
@@ -61,6 +63,14 @@ for (const [shape, schema] of Object.entries({
     },
   ),
   'a field that is called pattern': object({ pattern: TEXT }),
+  'fields that are called like the length limits': object({
+    maxLength: { type: 'integer', maximum: 1_000_000 },
+    minItems: { type: 'integer', minimum: 1_000_000 },
+  }),
+  'texts and lists of up to 100,000 characters and items in total': object({
+    ...fields(49, { ...TEXT, minLength: 1, maxLength: 1_999 }),
+    names: { type: 'array', items: TEXT, minItems: 1, maxItems: 1_999 },
+  }),
   'two hundred and fifty names': object({
     country: { enum: Object.keys(fields(250)) },
   }),
@@ -105,6 +115,24 @@ for (const [shape, schema] of Object.entries({
   'a pattern': object({ day: { ...TEXT, pattern: '^[0-9]{4}$' } }),
   'a pattern that is a list': object({ day: { ...TEXT, pattern: ['a'] } }),
   'a reference that is a list': { $ref: ['#/$defs/day'] },
+  ...Object.fromEntries(
+    ['minLength', 'maxLength', 'minItems', 'maxItems'].map((limit) => [
+      `a ${limit} over 100,000`,
+      object({ word: { [limit]: 100_001 } }),
+    ]),
+  ),
+  'texts and lists of more than 100,000 characters and items in total': object({
+    ...fields(50, { ...TEXT, maxLength: 1_999 }),
+    names: { type: 'array', items: TEXT, maxItems: 51 },
+  }),
+  'a long text next to a negative limit': object({
+    ...fields(1, { ...TEXT, maxLength: 100_001 }),
+    names: { type: 'array', items: TEXT, maxItems: -100_000 },
+  }),
+  'a long text that is used many times': object(
+    fields(20, { $ref: '#/$defs/story' }),
+    { $defs: { story: { ...TEXT, maxLength: 5_001 } } },
+  ),
   'a pattern behind a reference': {
     $ref: '#/$defs/day',
     $defs: { day: { ...TEXT, pattern: '^[0-9]{4}$' } },
@@ -115,6 +143,15 @@ for (const [shape, schema] of Object.entries({
       code: ENGINE_ERROR_CODES.REJECTED,
       formats: [],
     });
+  });
+
+for (const [asked, schema, status, code] of [
+  ['a schema it answers 500 to', TEXT, 500, ENGINE_ERROR_CODES.REJECTED],
+  ['a schema while it is down', TEXT, 503, ENGINE_ERROR_CODES.UNAVAILABLE],
+  ['any JSON', undefined, 500, ENGINE_ERROR_CODES.UNAVAILABLE],
+] as const)
+  void test(`Ollama asked for ${asked} fails with ${code}`, async () => {
+    assert.equal((await outcome(schema, status)).code, code);
   });
 
 const BYTES = 64_000;

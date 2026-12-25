@@ -11,7 +11,6 @@ import {
   callerCallback,
   engineFailure,
   FrameFailure,
-  statusFailure,
   type EngineAttempt,
 } from '@gyblos/core/engine-failures';
 import {
@@ -35,7 +34,7 @@ import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 import { GENERATION, MODEL_LIMITS } from './constants';
 import { cutAtSecondCall } from './first-call';
 import { MODEL } from './model';
-import { generateBody } from './request';
+import { generateBody, generationFailure } from './request';
 import {
   createToolStreamSplitter,
   parseToolOutput,
@@ -347,7 +346,7 @@ export function createOllama(
         );
         if (!response.ok || !response.body) {
           await response.body?.cancel().catch(() => {});
-          throw statusFailure(response.status);
+          throw generationFailure(response.status, input);
         }
         return await readGeneration(
           response.body,

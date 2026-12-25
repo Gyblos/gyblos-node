@@ -50,6 +50,7 @@ export const MODEL_LIMITS = {
   maxSchemaValues: 1000,
   maxSchemaChoices: 50,
   schemaNamesPerChoice: 5,
+  maxSchemaLength: 100_000,
   // The free channel's input bytes, rendered: the context bounds it again in tokens.
   maxConversationCharacters: FREE_EXECUTION.requestBytes,
   maxFrameCharacters: 1_000_000,
