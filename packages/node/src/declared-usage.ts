@@ -17,9 +17,16 @@ import {
 } from '@gyblos/protocol/inference';
 import { checkToolCalls } from '@gyblos/protocol/tools';
 
-import { FREE_METERING } from './constants';
+import {
+  DECLARED_INPUT_SLIGHT_EXCESS,
+  DECLARED_INPUT_TEMPLATE,
+  FREE_METERING,
+  OVERBILLED_KINDS,
+  type OverbilledKind,
+} from './constants';
 import { DECLARED_METER } from './free-meter';
 
+const JSON_ESCAPED = /[<>&'\u0080-\uffff]/g;
 const bytes = (text: string) => new TextEncoder().encode(text).length;
 const count = (value: number) => Number.isSafeInteger(value) && value >= 0;
 
@@ -37,6 +44,39 @@ const deliveredParts = ({
 
 function inputCeiling(input: InferenceBuildInput) {
   return DECLARED_METER.chat(input.messages, input.tools);
+}
+
+function credibleInput({ messages, tools = [] }: InferenceBuildInput) {
+  const template = DECLARED_INPUT_TEMPLATE;
+  const calls = messages.flatMap((message) =>
+    'toolCalls' in message ? message.toolCalls : [],
+  );
+  const results = messages.filter((message) => 'toolCallId' in message);
+  const json = [
+    ...calls.map((call) => call.arguments),
+    ...results.map((result) => result.content),
+    ...tools.map((tool) => (tool.description ?? '') + tool.parameters),
+  ].join('');
+  const sentArguments = calls.reduce(
+    (sum, call) => sum + Object.keys(JSON.parse(call.arguments)).length,
+    0,
+  );
+  const plain = [
+    ...messages.map((message) =>
+      'toolCallId' in message ? message.toolCallId : message.content,
+    ),
+    ...calls.map(({ id, name }) => id + name + name),
+    ...tools.map((tool) => tool.name),
+  ].join('');
+  return (
+    textTokenBounds(plain + json).credible +
+    template.escapedLetterTokens * (json.match(JSON_ESCAPED)?.length ?? 0) +
+    template.conversationTokens +
+    template.messageTokens * messages.length +
+    template.callTokens * calls.length +
+    template.argumentTokens * sentArguments +
+    template.toolTokens * tools.length
+  );
 }
 
 // The most and fewest tokens an honest count of this request and delivery can reach.
@@ -69,7 +109,10 @@ export function boundDeclaredUsage(
     bounds.output,
   );
   return {
-    inputTokens: Math.max(1, Math.min(result.usage.inputTokens, bounds.input)),
+    inputTokens: Math.max(
+      1,
+      Math.min(result.usage.inputTokens, bounds.input, credibleInput(input)),
+    ),
     outputTokens,
     ...reasoningOf(result.usage, outputTokens),
   };
@@ -134,8 +177,21 @@ function credibleOutput(result: Delivered) {
   );
 }
 
-export const declaredInflated = (usage: InferenceUsage, result: Delivered) =>
-  usage.outputTokens > credibleOutput(result);
+export function overbilledKind(
+  input: InferenceBuildInput,
+  usage: InferenceUsage,
+  result: Delivered,
+): OverbilledKind | undefined {
+  if (usage.outputTokens > credibleOutput(result))
+    return OVERBILLED_KINDS.INFLATED;
+  const limit = credibleInput(input);
+  const excess = usage.inputTokens - limit;
+  if (excess <= 0) return undefined;
+  const { tokens, limitDivisor } = DECLARED_INPUT_SLIGHT_EXCESS;
+  return excess <= Math.max(tokens, limit / limitDivisor)
+    ? OVERBILLED_KINDS.SLIGHT
+    : OVERBILLED_KINDS.INFLATED;
+}
 
 export function declaredInputAboveCeiling(
   input: InferenceBuildInput,
