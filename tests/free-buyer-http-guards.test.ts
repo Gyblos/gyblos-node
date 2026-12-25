@@ -111,7 +111,7 @@ void test('free HTTP refuses a declared oversize body at once without holding an
           }),
       ),
     );
-    for (const status of statuses) assert.equal(status, 413);
+    for (const status of statuses) assert.equal(status, 400);
     const accepted = await operatorFetch(server.url, {
       method: 'POST',
       headers: JSON_HEADERS,

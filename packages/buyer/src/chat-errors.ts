@@ -23,7 +23,7 @@ import { chatErrorReason } from './chat-error-reason';
 import { FREE_BUYER, FREE_BUYER_CODES, FREE_CHAT_DETAILS } from './constants';
 import { sellerContextFull } from './context-full';
 import { FreeBuyerError } from './free-chat';
-import { UnsentAdmissionTimeout } from './free-chat-error';
+import { OversizedRequest, UnsentAdmissionTimeout } from './free-chat-error';
 import { FreeSelectionFailure } from './free-execution';
 import {
   replyFreeSseError,
@@ -69,6 +69,7 @@ function neverSent(error: unknown) {
 function errorStatus(error: unknown, code: string) {
   if (code === FREE_BUYER_CODES.CANCELLED) return HTTP_STATUS.badRequest;
   if (code === FREE_BUYER_CODES.INVALID) return HTTP_STATUS.badRequest;
+  if (error instanceof OversizedRequest) return HTTP_STATUS.badRequest;
   if (code === FREE_BUYER_CODES.TOO_LARGE) return HTTP_STATUS.payloadTooLarge;
   if (code === FREE_EXECUTION_CODES.LIMIT) return HTTP_STATUS.badRequest;
   if (
@@ -235,7 +236,9 @@ export function replyError(
             : {}),
         },
         payment: view.payment,
-        ...(sellerContextFull(view) ? { contextFull: true } : {}),
+        ...(sellerContextFull(view) || error instanceof OversizedRequest
+          ? { contextFull: true }
+          : {}),
       }),
     ),
   );

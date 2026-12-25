@@ -1332,15 +1332,34 @@ details matter when you change or debug the endpoint:
   the answer. Masking applies to both streams; stop sequences cut only the
   answer. Only the answer enters CLI history.
 - **Request bounds.** A conversation holds at most 1024 messages and 256 KiB of
-  text. A body declared larger than 384 KiB gets 413 before it is read; a larger
-  streamed body gets the same 413 once it passes the limit. Both close the
-  connection. Requests must send `Content-Type: application/json`.
+  text. A body declared larger than 384 KiB gets a 400 before it is read; a
+  larger streamed body gets the same 400 once it passes the limit. Both are
+  answered as a full context and close the connection. Requests must send
+  `Content-Type: application/json`.
 - **History tolerance.** In the Chat Completions format, prompt-cache marks
   (`cache_control`) on messages and text parts, and another provider's reasoning
   (`reasoning`, `reasoning_content`, `reasoning_details`) on a message are
   ignored, never sent to a seller. A `system` message later in the conversation
   is added to the leading instructions, as the Anthropic format does, instead of
   being refused; the Responses route keeps it in place as user text.
+- **Input limit.** Messages and tools together may hold 256 KiB. More is
+  answered as a full context before any seller is asked, so Claude Code,
+  OpenCode and Pi compact. Codex does not compact on that error during a task,
+  so its profile sets `model_auto_compact_token_limit` to 40,960 tokens, which
+  stays under the limit up to 6.4 bytes per token
+  (`AGENT_SETUP.codexCompactTokens`), or to what the model's context leaves for
+  input if that is less.
+- **Request fields.** `REQUEST_FIELDS` in `packages/buyer/src/chat-fields.ts` is
+  the one list of fields for the three formats. Each is honored, has no effect,
+  is accepted without being applied, or is refused with a 400; a field that is
+  not listed is refused. The error names the field only when the name, or each
+  part of a nested name, is 1 to 64 ASCII letters, digits or underscores.
+  `tests/docs-request-fields.test.ts` compares the table on the site with it.
+  One tool call at a time does not reach the seller: Chat Completions and
+  Messages accept the option without applying it, so every call arrives and is
+  paid, and Responses refuses `parallel_tool_calls: false` when the request has
+  tools. Without tools, as in Codex's compaction, it asks for nothing and is
+  accepted.
 - **Tool limits.** At most 128 tools; a name is 1 to 64 letters, digits, `_` or
   `-` and unique; an input schema is at most 64 KiB. More than 128 tools is
   refused for the whole list; the other limits name the tool by its index
@@ -1354,12 +1373,14 @@ details matter when you change or debug the endpoint:
   tools, and audio or file parts are refused with a 400 that names them. For
   Codex sessions, the `web_search` tool, `namespace` tool groups, `reasoning`
   and `web_search_call` records from another provider are left out, and images
-  become a short `[image omitted ...]` text. Non-default sampling settings and
-  `parallel_tool_calls: false` are refused, because the signed protocol cannot
-  express those constraints. A failure after the stream starts is
-  `response.failed` with code `invalid_prompt` and the Gyblos code in
-  `gyblos_code`. A conversation larger than the network carries, or one a seller
-  refuses as too long, gets `context_length_exceeded`, so Codex compacts it.
+  become a short `[image omitted ...]` text. Non-default sampling settings, and
+  one call at a time with tools, are refused, because the signed protocol cannot
+  express them. A failure after the stream starts is `response.failed` with code
+  `invalid_prompt` and the Gyblos code in `gyblos_code`. A conversation larger
+  than the network carries, or one a seller refuses as too long, gets
+  `context_length_exceeded`. Codex then drops its oldest items until its
+  compaction request fits; a history that does not start with a user message
+  gets `[conversation continues]` as its first one.
 - **Context fit.** Before sending, the buyer lowers `max_tokens` to what fits in
   the chosen seller's advertised context, estimating four bytes per token of the
   conversation and tools; the answer then ends with finish reason `length` if it
@@ -1377,19 +1398,20 @@ details matter when you change or debug the endpoint:
   compact the conversation instead of stopping. A network where every fitting
   seller is cooling down still answers 503 with `Retry-After`.
 - **Status codes.** 400 for an invalid request or one beyond the quote's limits,
-  413 for an oversized body, 429 when the local admission queue is full (safe to
-  retry), 503 when no seller could take the request, 504 when the deadline
-  expires. Expiry in the local queue sets `gyblos_never_sent: true` and is safe
-  to retry. On a paid request, once the paid route has started (after preflight
-  and channel checks) a deadline expiry answers 504 `PAID_EXECUTION_TIMEOUT`; a
-  deadline before the paid route starts still answers `FREE_BUYER_TIMEOUT`.
-  `gyblos_never_sent` is true only when it is proven that no seller got the
-  question. The buyer may already have prepared or opened the channel: those
-  messages do not carry the question. A question that was sent, or whose state
-  is unknown, gets `gyblos_never_sent: false`. An unexpected failure
-  returns 500. Whenever the prompt may already have reached a seller, or the
-  request is the caller's fault, the error carries `x-should-retry: false`. The
-  exception is a busy seller whose refusal the buyer proved uncharged: see
+  413 when an answer is over the size limit before any of it was returned, 429
+  when the local admission queue is full (safe to retry), 503 when no seller
+  could take the request, 504 when the deadline expires. Expiry in the local
+  queue sets `gyblos_never_sent: true` and is safe to retry. On a paid request,
+  once the paid route has started (after preflight and channel checks) a
+  deadline expiry answers 504 `PAID_EXECUTION_TIMEOUT`; a deadline before the
+  paid route starts still answers `FREE_BUYER_TIMEOUT`. `gyblos_never_sent` is
+  true only when it is proven that no seller got the question. The buyer may
+  already have prepared or opened the channel: those messages do not carry the
+  question. A question that was sent, or whose state is unknown, gets
+  `gyblos_never_sent: false`. An unexpected failure returns 500. Whenever the
+  prompt may already have reached a seller, or the request is the caller's
+  fault, the error carries `x-should-retry: false`. The exception is a busy
+  seller whose refusal the buyer proved uncharged: see
   [payment sessions](payment-sessions.md#buyer-routing). Clients that retry 5xx
   on their own must check it: a retry would resend the prompt, possibly to
   another seller.
