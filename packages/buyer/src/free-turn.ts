@@ -1,6 +1,10 @@
 import { BUYER_ROUTING_DEFAULTS } from '@gyblos/config/buyer-routing';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
-import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
+import {
+  FREE_EXECUTION_CODES,
+  REASONING_LEVELS,
+} from '@gyblos/protocol/constants';
+import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { FREE_BUYER } from './constants';
@@ -14,6 +18,8 @@ export class TakenPlace extends UnsentSellerBusyError {
   }
 }
 
+export const withReasoning = ({ offer }: SignedOfferV2) =>
+  offer.reasoning !== REASONING_LEVELS.OFF;
 export const unreachedSeller = (nodeId: string): never => {
   throw new UnsentSellerBusyError(nodeId, true, true);
 };

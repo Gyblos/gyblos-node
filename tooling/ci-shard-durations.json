@@ -589,6 +589,7 @@
   "tests/lab/cli-e2e-opening-balance.test.ts": 180000000000,
   "tests/lab/cli-e2e-paid-at-once.test.ts": 90000000000,
   "tests/lab/cli-e2e-paid-journey.test.ts": 37000000000,
+  "tests/lab/cli-e2e-paid-reasoning.test.ts": 30000000000,
   "tests/lab/cli-e2e-paid.test.ts": 50000000000,
   "tests/lab/cli-e2e-pool-exhausted.test.ts": 272000000000,
   "tests/lab/cli-e2e-pool-migration.test.ts": 182000000000,
@@ -1062,5 +1063,6 @@
   "tests/lab/cli-e2e-slow-chain-channel-requests-late.test.ts": 96000000000,
   "tests/lab/cli-e2e-slow-chain-last-answer-asleep.test.ts": 138000000000,
   "tests/lab/cli-e2e-slow-chain-last-answer-dead.test.ts": 207000000000,
-  "tests/lab/cli-e2e-slow-chain-lost-part.test.ts": 213000000000
+  "tests/lab/cli-e2e-slow-chain-lost-part.test.ts": 213000000000,
+  "tests/lab/cli-e2e-slow-chain-key-one-step-behind.test.ts": 37000000000
 }

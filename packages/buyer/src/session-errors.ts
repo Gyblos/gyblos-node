@@ -41,6 +41,8 @@ import { BatchClientError } from '@gyblos/transport-iroh/batch-client';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { buyerApiKeyErrorView } from './api-key-http';
+import { FREE_CHAT_DETAILS } from './chat-constants';
+import { chatErrorReason } from './chat-error-reason';
 import { freeErrorView } from './chat-errors';
 import { FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
 import {
@@ -51,6 +53,7 @@ import {
 import type { ChatErrorView } from './free-http';
 import { UnpricedSellerError } from './listing-record';
 import { provenRefusal, type ChatRequestDispatch } from './model-routes';
+import { FreeSellerAwayError } from './usable-channel-choice';
 
 const unavailable = (
   code: ChatErrorView['code'],
@@ -158,12 +161,28 @@ export function classifyPaidError(
   error: unknown,
   dispatch?: ChatRequestDispatch,
 ): ChatErrorView | undefined {
+  if (error instanceof FreeSellerAwayError)
+    return freeAwayView(error, dispatch);
   const view = paidErrorView(error, dispatch);
   if (view?.neverSent && dispatch?.asked)
     return provenRefusal(dispatch)
       ? refusedView(error, view)
       : { ...view, neverSent: false };
   return view && provenUncharged(error) ? { ...view, uncharged: true } : view;
+}
+function freeAwayView(
+  { refusal, until }: FreeSellerAwayError,
+  dispatch: ChatRequestDispatch | undefined,
+): ChatErrorView | undefined {
+  const view = classifyPaidError(refusal, dispatch);
+  return (
+    view && {
+      ...view,
+      status: HTTP_STATUS.serviceUnavailable,
+      detail: `${view.detail ?? chatErrorReason(view.code) ?? view.code} ${FREE_CHAT_DETAILS.sellerAway}`,
+      cooldownUntil: until,
+    }
+  );
 }
 const waitEnded = (error: unknown) =>
   error instanceof BuyerRoutingError ||

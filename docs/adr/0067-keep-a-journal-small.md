@@ -1,4 +1,4 @@
-# ADR 0066: Keep a channel's journal small so its number of questions is not a limit
+# ADR 0067: Keep a channel's journal small so its number of questions is not a limit
 
 - Status: Proposed
 - Date: 2026-12-25

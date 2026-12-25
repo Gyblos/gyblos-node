@@ -216,6 +216,7 @@ const request = (quantization: string) =>
   ({
     selection: { modelId: 'qwen3-0.6b', variant: null, quantization },
     reasoning: 'off',
+    lowestReasoning: null,
     network: 'devnet',
     asset: 'mint',
   }) as unknown as SellerRequest;
