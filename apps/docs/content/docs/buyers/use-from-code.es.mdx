@@ -378,8 +378,10 @@ Completions o Messages con streaming lleva 240 segundos en silencio, el comprado
 stream vacío (`:`), y otro tras cada 240 segundos más. No tiene contenido y no cambia lo que pagas ni
 cuánto puede durar la solicitud. Después del primer comentario el estado HTTP ya es 200, así que un error
 posterior llega dentro del stream con menos detalle: por ejemplo, sin los campos `gyblos_never_sent` y
-`gyblos_uncharged`. La Responses API no lo envía, porque Codex espera más tiempo sin él. Si eliges un nivel en Codex,
-una llamada a herramienta que tarde más de 300 segundos en escribirse después del razonamiento todavía puede cortarse.
+`gyblos_uncharged`.
+La Responses API funciona distinto: antes de que empiece la respuesta no envía nada, porque Codex sigue
+esperando. Cuando la respuesta ya empezó, repite el evento `response.in_progress` tras cada 240 segundos de
+silencio, así Codex no corta una llamada a herramienta larga.
 
 Algunos vendedores usan hardware lento. Cada vendedor mide qué tan rápido lee los prompts, y tu comprador
 le dice a cada vendedor que consulta el tamaño aproximado de la solicitud antes de elegir: solo el tamaño,

@@ -368,8 +368,9 @@ Messages request has been silent for 240 seconds, the buyer sends an empty strea
 again after each further 240 seconds. It has no content and doesn't change what you pay or how long the
 request can last. After the first comment the HTTP status is already 200, so a later error arrives inside
 the stream with less detail: for example, without the `gyblos_never_sent` and `gyblos_uncharged` fields.
-The Responses API doesn't send it, because Codex waits longer without it. If you pick a level in Codex,
-a tool call that takes more than 300 seconds to write after the reasoning can still be cut.
+The Responses API works differently: before the answer begins it sends nothing, because Codex keeps waiting.
+Once the answer has begun, it repeats the `response.in_progress` event after every 240 seconds of silence, so
+Codex doesn't cut a long tool call.
 
 Some sellers run on slow hardware. Each seller measures how fast it reads prompts, and your buyer tells
 every seller it asks roughly how big a request is before choosing one: only the size, rounded up to a
