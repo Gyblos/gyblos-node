@@ -271,9 +271,9 @@ const REFUSED: [string, Record<string, unknown>, RegExp][] = [
   [
     'structured output',
     { text: { format: { type: 'json_schema', name: 'x', schema: {} } } },
-    /text/,
+    /text\.format/,
   ],
-  ['an unknown option', { frobnicate: 1 }, /field/],
+  ['an unknown option', { frobnicate: 1 }, /frobnicate/],
   [
     'a custom tool',
     { tools: [{ type: 'custom', name: 'apply_patch', format: {} }] },

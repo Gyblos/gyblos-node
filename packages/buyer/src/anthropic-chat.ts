@@ -12,6 +12,7 @@ import type { ModelSelection } from '@gyblos/protocol/control-types';
 import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
 import { chatErrorReason } from './chat-error-reason';
+import { CHAT_FORMATS } from './chat-fields';
 import { chatConversation, textOf, type ChatTurn } from './chat-messages';
 import {
   anthropicBlockTurns,
@@ -92,7 +93,7 @@ export function parseAnthropicChat(
   allowTools = true,
 ): FreeChatInput {
   const row = chatObject(value);
-  checkFields(row, ANTHROPIC_CHAT.fields);
+  checkFields(row, CHAT_FORMATS.MESSAGES);
   checkModel(row, selection);
   const stream = checkStream(row, allowStreaming);
   if (row.max_tokens === undefined || row.max_tokens === null)
