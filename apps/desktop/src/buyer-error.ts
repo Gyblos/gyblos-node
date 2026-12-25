@@ -83,6 +83,8 @@ export class CreditTurnFailure extends Error {
     super('Answer covered by the welcome credit did not complete');
   }
 }
+const CUT_UNCHARGED_TEXT =
+  'The connection was cut before the seller answered. You were not charged. Send your message again.';
 const BLOCKERS_WITHOUT_CLAIM: readonly ChannelBlocker[] = [
   CHAT_FAILURE.KEY_REVIEW,
   SESSION_CODES.STATUS_UNKNOWN,
@@ -249,7 +251,9 @@ export function desktopBuyerFailure(
   if (uncharged && row[BUYER_API.NEVER_SENT_FIELD] === false)
     return new DesktopBuyerFailure(
       SESSION_CODES.REQUEST_DECLINED,
-      explanation(SESSION_CODES.REQUEST_DECLINED, undefined, false),
+      row.code === PAID_EXECUTION_CODES.INTERNAL
+        ? CUT_UNCHARGED_TEXT
+        : explanation(SESSION_CODES.REQUEST_DECLINED, undefined, false),
     );
   if (
     row.code === PAID_EXECUTION_CODES.PEER &&
