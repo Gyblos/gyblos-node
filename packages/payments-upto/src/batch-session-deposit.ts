@@ -74,7 +74,7 @@ function parseInFlight(value: unknown, depositedAtomic: string) {
   };
 }
 
-const inFlightAtomic = ({ topUps }: Pick<BatchRecord, 'topUps'>) =>
+export const inFlightAtomic = ({ topUps }: Pick<BatchRecord, 'topUps'>) =>
   BigInt(topUps?.inFlight?.amountAtomic ?? '0');
 
 export function committedDeposit(

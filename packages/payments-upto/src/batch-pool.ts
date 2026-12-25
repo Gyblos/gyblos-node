@@ -48,6 +48,7 @@ import {
   readPool,
   retiredLegacy as retired,
 } from './batch-pool-store';
+import { topUpPoolEntry } from './batch-pool-top-up';
 import type {
   BatchBuyerPool,
   BatchPoolOptions,
@@ -364,16 +365,26 @@ function balanceReaders(
   options: BatchPoolOptions,
   context: PoolContext,
   exclusive: ReturnType<typeof serial>,
-): Pick<BatchBuyerPool, 'availableBalance' | 'spendableBalance'> {
+): Pick<BatchBuyerPool, 'availableBalance' | 'spendableBalance' | 'topUp'> {
+  const spendable = (terms: PaymentSessionTerms, signal: AbortSignal) =>
+    spendableAtomic(context, terms.sellerNodeId, (unconfirmed) =>
+      poolAvailableBalance(options, terms, signal, unconfirmed),
+    );
   return {
+    topUp: (terms, request, sign, signal) =>
+      exclusive(() =>
+        topUpPoolEntry(
+          context,
+          terms.sellerNodeId,
+          request,
+          () => spendable(terms, signal),
+          sign,
+        ),
+      ),
     availableBalance: (terms, signal) =>
       exclusive(() => poolAvailableBalance(options, terms, signal)),
     spendableBalance: (terms, signal) =>
-      exclusive(() =>
-        spendableAtomic(context, terms.sellerNodeId, (unconfirmed) =>
-          poolAvailableBalance(options, terms, signal, unconfirmed),
-        ),
-      ),
+      exclusive(() => spendable(terms, signal)),
   };
 }
 async function poolAvailableBalance(

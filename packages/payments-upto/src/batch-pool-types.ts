@@ -1,6 +1,7 @@
 // Private buyer portfolio ports; each slot retains one original session and independently observed refund.
 import type { BatchPoolPaths } from '@gyblos/config/home-payments';
 import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
+import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
 
 import type { openBatchBuyerBackend } from './batch-session-backend';
 import type { BatchStoredSession } from './batch-session-state';
@@ -27,6 +28,12 @@ export interface BatchPoolOptions {
   ): Promise<void>;
   backend(paths: BatchPaths): Promise<ReturnType<typeof openBatchBuyerBackend>>;
 }
+export interface PoolTopUp {
+  channelId: string;
+  targetAtomic: string;
+  minimumAtomic: bigint;
+  reservedAtomic: bigint;
+}
 export interface BatchBuyerPool {
   list(): Promise<BatchPoolEntry[]>;
   allocate(terms: PaymentSessionTerms): Promise<BatchPoolEntry>;
@@ -41,6 +48,12 @@ export interface BatchBuyerPool {
     terms: PaymentSessionTerms,
     retire: boolean,
   ): Promise<void>;
+  topUp?(
+    terms: PaymentSessionTerms,
+    request: PoolTopUp,
+    sign: (amountAtomic: string) => Promise<SessionTopUp>,
+    signal: AbortSignal,
+  ): Promise<SessionTopUp | undefined>;
   begin(nodeId: string, requestId: string): Promise<void>;
   resolve(
     nodeId: string,
