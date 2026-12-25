@@ -850,6 +850,17 @@ the same key. The same holds when the last part was signed but never shown nor
 paid; if nothing of that answer was charged, the question can be asked again. A
 buyer that is still running does not choose that seller again until it restarts.
 
+An answer that is paid whole ends the same way when its seller closes the
+channel before the buyer knows whether that payment arrived, for example because
+the computer slept. The final settlement on chain decides: a total that includes
+the answer counts it as paid, and a total that ends just before it counts
+nothing for it. Then the next question opens a new channel with that seller.
+While the chain cannot be read, or if the total matches neither, that seller
+stays blocked. A journal that an earlier release left blocked this way works
+again without any step. A reservation of an API key that was not finished gets
+the amount that the settlement shows. A key that already counted the answer as
+approved keeps that amount.
+
 The seller keeps an unaccepted request until the same buyer sends its next one
 on that channel. A buyer can't start another request while it holds a signature
 the seller has not acknowledged, so that next request proves nothing signed is
@@ -1569,6 +1580,9 @@ downgrade.
   nothing in a folded journal: its buyer answers `PAYMENT_SESSION_UNAVAILABLE`
   and cannot list or withdraw the channel, and its seller does not start. Update
   that side again to use the channel or to recover its deposit.
+- A seller drops a closed channel from its index also when it ends with an
+  answer that was never paid. Beta.19 and earlier do not start with such a
+  journal outside the index: don't downgrade a seller after that.
 - A channel that its owner closed by hand has a mark in the buyer journal since
   beta.20, until a later question is answered on it. A channel closed with an
   earlier release has none, so an API key without a continue limit can open a

@@ -161,8 +161,10 @@ function attributable(record: BatchRecord, ref: KeyReservation) {
       return undefined;
     total += questionCharge(record, item);
   }
-  if (total !== BigInt(record.cumulativeAtomic)) return undefined;
-  const { charged } = chargedTotals(record, found);
+  const billed = chargedTotals(record, found).charged;
+  const signed = BigInt(record.cumulativeAtomic);
+  if (total !== signed && total !== signed + billed) return undefined;
+  const charged = total === signed ? billed : 0n;
   if (found.kind === QUESTION.FOLDED)
     return ref.executionDigest && charged <= BigInt(ref.maxAtomic)
       ? { found, charged }

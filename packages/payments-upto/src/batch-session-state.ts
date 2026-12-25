@@ -131,6 +131,17 @@ function owesNoPart(record: Generation) {
       (parts.accepted?.bill.cumulativeAtomic ?? parts.baseAtomic)
   );
 }
+function endedLastAnswer(
+  { settlement }: BatchRecord,
+  last: BatchRecord['requests'][string] | undefined,
+) {
+  if (!settlement || !last?.bill) return false;
+  const charged = BigInt(settlement.chargedAtomic);
+  const total = BigInt(last.bill.cumulativeAtomic);
+  return (
+    charged === total || charged === total - BigInt(last.bill.chargedAtomic)
+  );
+}
 function settledQuestion(record: Generation) {
   return record.settlement?.chargedAtomic === record.cumulativeAtomic &&
     record.voucher?.maxClaimableAmount === record.cumulativeAtomic
@@ -206,7 +217,8 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
       ? interrupted.requestId
       : undefined;
   const notCreated = batchOpeningAbsent(record) !== undefined;
-  const nothingOwed = owesNoPart(record);
+  const nothingOwed =
+    owesNoPart(record) || endedLastAnswer(record, interrupted);
   const recoverable =
     !notCreated &&
     !partial &&
