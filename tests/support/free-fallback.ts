@@ -15,7 +15,10 @@ import {
   BUYER_BUSY_POLICIES,
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
-import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
+import {
+  InsufficientWalletBalanceError,
+  UnsentBalanceFreeingError,
+} from '@gyblos/node/buyer-paid-error';
 import {
   createBuyerRouter,
   type BuyerRoutePorts,
@@ -24,6 +27,7 @@ import {
   UnsentChannelRequestError,
   UnsentSellerChoiceError,
 } from '@gyblos/node/buyer-session';
+import { OVERBILLED_KINDS } from '@gyblos/node/constants';
 import { BatchChannelError } from '@gyblos/protocol/batch-channel';
 import {
   CONTROL_CODES,
@@ -110,8 +114,11 @@ export async function askWithFree(
     cooling?: number | undefined;
     reject?: boolean;
     softPin?: boolean;
+    stopped?: 'closes' | 'stays';
+    holder?: 'idle' | 'busy';
+    requoted?: { maxAtomic?: string; prices?: typeof FREE } | 'gone';
   } = {},
-  seen = { paid: 0, pauses: 0 },
+  seen = { paid: 0, pauses: 0, quotes: 0 },
 ) {
   const { quote } = await batchQuote();
   const sellers = [
@@ -144,15 +151,25 @@ export async function askWithFree(
     pause: async () => void seen.pauses++,
   });
   if (waiting.busy) wait.mark(waiting.busy);
+  const state: retiring.RetirementState = {};
+  if (waiting.stopped)
+    retiring
+      .overbilledPort(state)
+      .onOverbilled('C', OVERBILLED_KINDS.IMPOSSIBLE);
+  const pool = retiring.channels(state, async () => undefined);
   const refusals = retiring.refusals(
-    {},
+    state,
     {
       ...POOL,
       routing,
       pinnedNodeId,
       ...busyRefusals(listingRenewal(undefined, wait)),
     },
-    async () => (waiting.other ? ['B'] : []),
+    async () => [
+      ...(waiting.other ? ['B'] : []),
+      ...(waiting.stopped ? ['C'] : []),
+      ...(waiting.holder ? ['D'] : []),
+    ],
     none,
   );
   const ports: BuyerRoutePorts<string> = {
@@ -163,6 +180,12 @@ export async function askWithFree(
     async select(excluded, _signal, policy) {
       const heard = wait.watching(undefined);
       const pin = 'pinnedNodeId' in policy ? policy.pinnedNodeId : pinnedNodeId;
+      if (pin === 'D' && waiting.holder === 'busy')
+        heard.onSellerFailure({
+          nodeId: 'D',
+          phase: SELLER_FAILURE_PHASES.QUOTE,
+          code: CONTROL_CODES.BUSY,
+        });
       const seller = sellers.find(
         ({ nodeId, prices: { outputAtomicPerMtok } }) =>
           !excluded.has(nodeId) &&
@@ -177,7 +200,10 @@ export async function askWithFree(
           { ok: false, code: SELLER_SELECTION_CODES.NO_CANDIDATES },
           waiting.cooling,
         );
-      const { nodeId, ...terms } = seller;
+      const { nodeId, ...listed } = seller;
+      const again = nodeId === 'A' && seen.quotes++ > 0 && waiting.requoted;
+      if (again === 'gone') throw new Error('No quote');
+      const terms = { ...listed, ...again };
       if (nodeId === 'F' && limitedFor-- > 0) {
         wait.limited(1);
         throw new FreeSelectionFailure(
@@ -206,9 +232,14 @@ export async function askWithFree(
         quote: { ...quote, offer: { ...quote.offer, ...terms } },
       };
     },
-    paid: ({ nodeId }) =>
+    paid: ({ nodeId, quote: { offer } }) =>
       refusals.paid(nodeId, async () => {
         seen.paid++;
+        const idle = pool.idleSellers(offer.requestId);
+        if (waiting.stopped && nodeId === 'A' && (!idle || idle.has('C'))) {
+          if (waiting.stopped === 'closes') return nodeId;
+          throw new UnsentBalanceFreeingError(nodeId);
+        }
         throw nodeId === 'B' && waiting.other ? waiting.other() : refusal();
       }),
   };

@@ -127,12 +127,12 @@ void test('a free seller that is busy, at its limit or still closing a connectio
   assert.equal(await askWithFree(short, HIGH, { closing: true }), 'F');
   const quiet = { busyFor: 2, missedAs: SELLER_FAILURES.UNKNOWN };
   assert.equal(await askWithFree(short, HIGH, quiet), 'F');
-  const seen = { paid: 0, pauses: 0 };
+  const seen = { paid: 0, pauses: 0, quotes: 0 };
   await assert.rejects(
     askWithFree(short, HIGH, { busy: 'B', free: false }, seen),
     InsufficientWalletBalanceError,
   );
-  assert.deepEqual(seen, { paid: 1, pauses: 0 });
+  assert.deepEqual(seen, { paid: 1, pauses: 0, quotes: 1 });
 });
 
 void test('a preferred seller that cannot be paid gives way to a free seller', async () => {
@@ -151,7 +151,7 @@ for (const [reason, refusal] of UNREAD)
       [HIGH, { pinnedNodeId: 'A' }],
       [HIGH, { free: false }],
     ] as const) {
-      const seen = { paid: 0, pauses: 0 };
+      const seen = { paid: 0, pauses: 0, quotes: 0 };
       await assert.rejects(askWithFree(refusal, level, options, seen), code);
       assert.equal(seen.paid, 1);
     }

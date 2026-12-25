@@ -26,7 +26,7 @@ export interface MissedSeller {
 export function longRefusals(missedFree?: () => MissedSeller | undefined) {
   let refused: PassedOver | undefined;
   let skipped = false;
-  let unpaid: { error: unknown } | undefined;
+  let unpaid: { error: unknown; freeing: boolean } | undefined;
   return {
     async paid<T>(nodeId: string, run: () => Promise<T>) {
       try {
@@ -34,8 +34,8 @@ export function longRefusals(missedFree?: () => MissedSeller | undefined) {
       } catch (error) {
         unpaid = undefined;
         if (!passedOver(error) || error.nodeId !== nodeId) {
-          const { open, unread } = refusalOf(error, nodeId);
-          if (open || unread) unpaid = { error };
+          const { open, unread, freeing } = refusalOf(error, nodeId);
+          if (open || unread) unpaid = { error, freeing };
           throw error;
         }
         refused = error;
@@ -50,11 +50,13 @@ export function longRefusals(missedFree?: () => MissedSeller | undefined) {
     },
     fail(map: (error: unknown) => unknown) {
       return (error: unknown): never => {
+        if (unpaid?.freeing && error instanceof FreeSelectionFailure)
+          throw unpaid.error;
         const exhausted = selectionExhausted(error);
         const ended = refused && (exhausted || closedAgain(refused, error));
         const outcome = ended ? refused : error;
         const told = map(outcome);
-        if (!unpaid || told !== outcome) throw told;
+        if (!unpaid || unpaid.freeing || told !== outcome) throw told;
         const missed =
           error === unpaid.error
             ? missedFree?.()

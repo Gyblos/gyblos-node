@@ -1,57 +1,107 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import * as retiring from '@gyblos/buyer/session-retirement';
-import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
-import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
-import { OVERBILLED_KINDS } from '@gyblos/node/constants';
+import {
+  InsufficientWalletBalanceError,
+  UnsentBalanceFreeingError,
+} from '@gyblos/node/buyer-paid-error';
+import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { REASONING_LEVELS } from '@gyblos/protocol/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { batchQuote } from './support/batch-quote';
-import { FREE, REFUSALS } from './support/free-fallback';
-import { none, prices } from './support/session-retirement';
+import { askWithFree, FREE, REFUSALS } from './support/free-fallback';
 
-async function ask(free: boolean) {
-  const { quote } = await batchQuote();
-  const state: retiring.RetirementState = {};
-  retiring.overbilledPort(state).onOverbilled('C', OVERBILLED_KINDS.IMPOSSIBLE);
-  const pool = retiring.channels(state, async () => undefined);
-  const [, [, shortWallet]] = REFUSALS;
-  const ports: BuyerRoutePorts<string> = {
-    free: async ({ nodeId }) => nodeId,
-    async select(excluded, _signal, { pinnedNodeId, priceCeilings }) {
-      const unpaid = priceCeilings.outputAtomicPerMtok === '0';
-      const nodeId = unpaid ? 'F' : 'A';
-      if (excluded.has(nodeId) || (unpaid && !free))
-        throw new Error('No seller');
-      if (pinnedNodeId && pinnedNodeId !== nodeId) throw new Error('No seller');
-      const terms = unpaid
-        ? { prices: FREE, maxAtomic: '0', reasoning: REASONING_LEVELS.OFF }
-        : { reasoning: REASONING_LEVELS.HIGH };
-      return {
-        nodeId,
-        quote: { ...quote, offer: { ...quote.offer, ...terms } },
-      };
-    },
-    async paid({ nodeId, quote: { offer } }) {
-      const only = pool.idleSellers(offer.requestId);
-      if (only && !only.has('C')) throw shortWallet();
-      return nodeId;
-    },
-  };
-  const routing = parseBuyerRoutingPolicy(undefined);
-  const routed = retiring
-    .refusals(state, { session: {}, routing }, async () => ['C', 'D'], none)
-    .route(ports);
-  const { signal } = new AbortController();
-  const route = { priceCeilings: prices };
-  const first = await routed.select(new Set(), signal, route);
-  const paid = await routed.paid(first, signal);
-  if (paid) return paid;
-  return (await routed.select(new Set(['A']), signal, route)).nodeId;
+const [, [, shortWallet]] = REFUSALS;
+const { HIGH } = REASONING_LEVELS;
+const HOLDERS = [undefined, 'idle'] as const;
+const freeing = (error: unknown) => error instanceof UnsentBalanceFreeingError;
+const seenBy = () => ({ paid: 0, pauses: 0, quotes: 0 });
+
+for (const holder of HOLDERS) {
+  const beside = holder ? 'next to another open channel' : 'the only channel';
+
+  void test(`the deposit of a stopped seller (${beside}) pays a question with a level without waiting for a free seller`, async () => {
+    const seen = seenBy();
+    const asked = { stopped: 'closes', holder, busy: 'F', busyFor: 5 } as const;
+    assert.equal(await askWithFree(shortWallet, HIGH, asked, seen), 'A');
+    assert.equal(seen.pauses, 0);
+  });
+
+  void test(`a free seller answers a question with a level when a stopped seller (${beside}) keeps the deposit`, async () => {
+    assert.equal(
+      await askWithFree(shortWallet, HIGH, { stopped: 'stays', holder }),
+      'F',
+    );
+  });
+
+  void test(`a deposit still being freed (${beside}) stays the answer when no free seller takes the question at once`, async () => {
+    const stays = { stopped: 'stays', holder } as const;
+    for (const free of [
+      { free: false },
+      { busy: 'F', busyFor: 5 },
+      { limitedFor: 5 },
+      { passes: true },
+    ]) {
+      const seen = seenBy();
+      await assert.rejects(
+        askWithFree(shortWallet, HIGH, { ...stays, ...free }, seen),
+        freeing,
+      );
+      assert.equal(seen.pauses, 0);
+    }
+  });
 }
 
-void test('a free seller answers a question with a level before the deposit of a stopped seller is freed', async () => {
-  assert.equal(await ask(true), 'F');
-  assert.equal(await ask(false), 'A');
+void test('a free seller answers when the chosen seller gives no new quote, or a dearer one, for the deposit of a stopped seller', async () => {
+  const dearer = { ...FREE, outputAtomicPerMtok: '900000000' };
+  for (const [requoted, refused] of [
+    ['gone', InsufficientWalletBalanceError],
+    [{ maxAtomic: '900000000' }, InsufficientWalletBalanceError],
+    [{ prices: dearer }, UnsentSellerChoiceError],
+  ] as const) {
+    const asked = { stopped: 'closes', holder: 'idle', requoted } as const;
+    assert.equal(await askWithFree(shortWallet, HIGH, asked), 'F');
+    await assert.rejects(
+      askWithFree(shortWallet, HIGH, { ...asked, free: false }),
+      (error: unknown) =>
+        error instanceof refused &&
+        (!(error instanceof UnsentSellerChoiceError) ||
+          error.code === SESSION_CODES.PRICE_CHANGED),
+    );
+  }
+});
+
+void test('a free seller answers while the other seller with an open channel is busy', async () => {
+  const seen = seenBy();
+  assert.equal(
+    await askWithFree(
+      shortWallet,
+      HIGH,
+      { stopped: 'stays', holder: 'busy' },
+      seen,
+    ),
+    'F',
+  );
+  assert.equal(seen.pauses, 0);
+});
+
+void test('a free seller answers when a channel or a limit refuses, because the deposit of a stopped seller cannot help', async () => {
+  for (const [reason, refusal] of REFUSALS)
+    assert.equal(
+      await askWithFree(refusal, HIGH, { stopped: 'stays', holder: 'idle' }),
+      'F',
+      reason,
+    );
+});
+
+void test('a deposit still being freed for a fixed seller is not answered by a free one', async () => {
+  for (const softPin of [false, true])
+    await assert.rejects(
+      askWithFree(shortWallet, HIGH, {
+        stopped: 'stays',
+        pinnedNodeId: 'A',
+        softPin,
+      }),
+      freeing,
+    );
 });

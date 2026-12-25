@@ -4,7 +4,10 @@ import {
   type BuyerRoutingPolicy,
 } from '@gyblos/core/buyer-routing';
 import { UnsentOpeningError } from '@gyblos/node/batch-buyer';
-import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
+import {
+  InsufficientWalletBalanceError,
+  UnsentBalanceFreeingError,
+} from '@gyblos/node/buyer-paid-error';
 import {
   fallbackReference,
   type BuyerQuoteWinner,
@@ -48,10 +51,24 @@ const channelUnread = (error: unknown, nodeId: string) =>
     (error instanceof UnsentSellerChoiceError &&
       error.code === SESSION_CODES.STATUS_UNKNOWN)) &&
   error.nodeId === nodeId;
-export const refusalOf = (error: unknown, nodeId: string) => ({
-  open: sellerRefusal(error, nodeId),
-  unread: channelUnread(error, nodeId),
-});
+const balanceFreeing = (error: unknown, nodeId: string) =>
+  error instanceof UnsentBalanceFreeingError && error.nodeId === nodeId;
+export const refusalOf = (error: unknown, nodeId: string) => {
+  const freeing = balanceFreeing(error, nodeId);
+  const open = sellerRefusal(error, nodeId);
+  return {
+    open,
+    short: open && error instanceof InsufficientWalletBalanceError,
+    unread: freeing || channelUnread(error, nodeId),
+    freeing,
+  };
+};
+export const FREE_ONLY: ReturnType<typeof refusalOf> = {
+  open: false,
+  short: false,
+  unread: true,
+  freeing: false,
+};
 export function picker<T>(
   select: BuyerRoutePorts<T>['select'],
   excluded: ReadonlySet<string>,
@@ -195,14 +212,13 @@ export async function alternative<T>(
     avoid: ReadonlySet<string>;
     winner: Parameters<BuyerRoutePorts<T>['paid']>[0];
     signal: AbortSignal;
-    open: boolean;
-    unread: boolean;
-  },
+    depositFirst: () => Promise<boolean>;
+  } & ReturnType<typeof refusalOf>,
 ) {
-  const { policy, winner, open } = choice;
+  const { policy, winner, open, freeing } = choice;
   if (
     policy.pinnedNodeId === winner.nodeId &&
-    !pinnedFallback(config) &&
+    (freeing || !pinnedFallback(config)) &&
     !(open && policy.waitingFor === winner.nodeId)
   )
     return undefined;
@@ -210,11 +226,13 @@ export async function alternative<T>(
   if (!priceCeilings) return undefined;
   const { avoid, signal } = choice;
   const route = { ...policy, priceCeilings };
-  if (choice.unread)
-    return freeInstead(select, config, winner, avoid, signal, route);
+  if (choice.unread) {
+    const { busyTurn, ...once } = config;
+    const asked = freeing ? once : config;
+    return freeInstead(select, asked, winner, avoid, signal, route);
+  }
   if (!open) return preferred(select, usable, avoid, signal, route);
-  return (
-    (await withUsableChannel(select, usable, avoid, signal, route)) ??
-    freeInstead(select, config, winner, avoid, signal, route)
-  );
+  const held = await withUsableChannel(select, usable, avoid, signal, route);
+  if (held || (await choice.depositFirst())) return held;
+  return freeInstead(select, config, winner, avoid, signal, route);
 }

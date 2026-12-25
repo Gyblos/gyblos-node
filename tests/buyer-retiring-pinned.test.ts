@@ -6,10 +6,12 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { ERROR_DIAGNOSTICS } from '@gyblos/buyer/constants';
+import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
 import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
 
 import { selectionFixture } from './support/buyer-selection';
+import { listing, renewalRig } from './support/renewal-rig';
 
 async function isolatedHome(context: test.TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'buyer-retiring-'));
@@ -104,4 +106,25 @@ void test('a free seller whose earlier connection outlasts the deadline is repor
   ]);
   await seller.closing;
   assert.equal((await seller.unpinned()).ok, true);
+});
+
+void test('the route of a question reaches the seller choice that waits for a closing connection', async (context) => {
+  const rig = await renewalRig(
+    context,
+    (run) => [listing(run)],
+    undefined,
+    true,
+  );
+  const { nodeId } = rig.run.catalog;
+  const snapshots = createSnapshotCache();
+  assert.equal((await rig.select(undefined, { snapshots })).nodeId, nodeId);
+  snapshots.retire(nodeId, delay(50));
+  await assert.rejects(
+    rig.select(undefined, { snapshots }),
+    FreeSelectionFailure,
+  );
+  snapshots.retire(nodeId, delay(50));
+  const route = { awaitClosed: true } as const;
+  const found = await rig.select(undefined, { snapshots, route });
+  assert.equal(found.nodeId, nodeId);
 });

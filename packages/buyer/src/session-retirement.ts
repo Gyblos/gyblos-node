@@ -19,7 +19,12 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import * as observer from './channel-reconcile-observer';
-import { idleSellersFor, spareIdle, type Sparing } from './idle-sparing';
+import {
+  depositLeft,
+  idleSellersFor,
+  spareIdle,
+  type Sparing,
+} from './idle-sparing';
 import { longRefusals, type MissedSeller } from './long-refusals';
 import {
   noteOverbilled,
@@ -31,6 +36,7 @@ import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
 import { busySellers } from './turn-waiting';
 import {
   alternative,
+  FREE_ONLY,
   refusalOf,
   unlisted,
   withoutDeposit,
@@ -322,8 +328,20 @@ export function refusals(
               winner,
               signal,
               ...refusal,
+              depositFirst: async () =>
+                refusal.short &&
+                depositLeft(state, winner.quote.offer.requestId) &&
+                !(await busy.holds(winner.nodeId)),
             });
-      const holders = { usable, stopped: () => stoppedSellers(state) };
+      const holders = {
+        usable,
+        stopped: () => stoppedSellers(state),
+        requote: choose,
+        async instead(winner: Winner, signal: AbortSignal) {
+          next = await another(winner, signal, FREE_ONLY);
+          return (refused = next !== undefined);
+        },
+      };
       return spareIdle(state, config.chosen, holders, () => policy, {
         ...ports,
         waitsForDeposit: busy.short,
