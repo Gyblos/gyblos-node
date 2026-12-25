@@ -7,12 +7,16 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 
 import { cliE2eUntil } from '../support/cli-e2e-wait';
-import type { GatewayRequest } from '../support/coding-agents/gateway';
+import {
+  agentGateway,
+  type GatewayRequest,
+} from '../support/coding-agents/gateway';
 import { measureRun } from '../support/coding-agents/measure';
 import { REAL_MODELS, REAL_RUN } from '../support/coding-agents/real/constants';
 import {
@@ -289,6 +293,45 @@ void test('a refusal or a pause of Gyblos is never blamed on the provider or the
     /first answer/,
   );
   assert.match(judged([asked(0, 900, 0, true)], []).join(), /No question/);
+});
+
+void test('an error or a missing end inside an answer with status 200 is seen', async (t) => {
+  const line = (value: object) => `data: ${JSON.stringify(value)}\n\n`;
+  const text = line({ choices: [{ delta: { content: '"error": {' } }] });
+  const answers: readonly (readonly [string, boolean])[] = [
+    [text + DONE, true],
+    [line({ type: 'response.completed' }), true],
+    [line({ type: 'response.incomplete' }), true],
+    [line({ type: 'message_stop' }), true],
+    [text, false],
+    [text + line({ error: { code: 'X' } }) + DONE, false],
+    [line({ type: 'response.failed', response: {} }), false],
+    [`event: error\n${line({ type: 'error', error: {} })}`, false],
+  ];
+  const buyer = createServer((request, response) => {
+    const [body] = answers[Number(request.headers['x-case'])]!;
+    response.writeHead(200, { 'content-type': 'text/event-stream' });
+    response.write(body.slice(0, 9));
+    setImmediate(() => response.end(body.slice(9)));
+  });
+  await new Promise<void>((resolve) => buyer.listen(0, '127.0.0.1', resolve));
+  t.after(() => buyer.close());
+  const address = buyer.address();
+  assert.ok(address && typeof address === 'object');
+  const gateway = await agentGateway(
+    `http://127.0.0.1:${address.port}`,
+    join(await folder(t), 's'),
+  );
+  t.after(gateway.close);
+  for (const [index, [body, whole]] of answers.entries()) {
+    const reply = await fetch(`${gateway.origin}/v1/responses`, {
+      method: 'POST',
+      headers: { 'x-case': String(index), connection: 'close' },
+      body: 'Task-1',
+    });
+    assert.equal(await reply.text(), body);
+    assert.equal(gateway.requests[index]?.failure === undefined, whole, body);
+  }
 });
 
 void test('an error of the test itself is saved without the key', async (t) => {

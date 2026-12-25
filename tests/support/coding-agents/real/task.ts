@@ -137,13 +137,13 @@ const sandboxed = (
   });
 
 async function workOf(cwd: string, folder: string): Promise<Work> {
-  const read = await sandboxed(
-    ['-e', READ_WORK],
-    cwd,
-    folder,
-    REAL_RUN.readWorkMs,
-  );
   try {
+    const read = await sandboxed(
+      ['-e', READ_WORK],
+      cwd,
+      folder,
+      REAL_RUN.readWorkMs,
+    );
     const work: Work = JSON.parse(read.stdout);
     return {
       ...work,

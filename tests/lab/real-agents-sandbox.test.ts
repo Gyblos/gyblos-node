@@ -57,6 +57,8 @@ void test(
     assert.equal((await checkRealTask(cwd, run)).correct, false);
     await symlink(outside, join(cwd, 'src'));
     assert.deepEqual((await checkRealTask(cwd, run)).source, []);
+    await rm(cwd, { recursive: true });
+    assert.equal((await checkRealTask(cwd, run)).correct, false);
   },
 );
 
