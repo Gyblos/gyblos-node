@@ -11,6 +11,7 @@ import type {
 
 import { blockCharge } from './batch-block-state';
 import { inspectBatchPool } from './batch-pool';
+import { confirmedDeposit } from './batch-session-deposit';
 import { readBatchRecord } from './batch-session-state';
 import type { BatchPaths, BatchRecord } from './batch-session-types';
 import { historicalSettlementReader } from './channel-reconcile-settlement-readers';
@@ -60,7 +61,7 @@ export async function acceptedRequestCharge(
   return {
     chargedAtomic,
     cumulativeAtomic,
-    depositAtomic: record.terms.depositAtomic,
+    depositAtomic: confirmedDeposit(record),
   };
 }
 export async function finalizedRequestCharge(
@@ -80,6 +81,7 @@ export async function finalizedRequestCharge(
       (pool && (await unrecordedKeyCharge(pool, ref)) !== undefined))
   )
     return { chargeAtomic: '0', transaction: null };
+  if (!record.settlement && record.topUps) return undefined;
   const confirmed =
     record.settlement ??
     (await (historicalSettlement ??= historicalSettlementReader())(
@@ -212,7 +214,7 @@ export async function finalizedKeyCharge(
     return record;
   };
   const initial = await read();
-  if (!initial) return undefined;
+  if (!initial || (!initial.settlement && initial.topUps)) return undefined;
   const settlement =
     initial.settlement ?? (await observe(initial.terms, initial.channelId));
   if (!settlement?.transaction || settlement.channelId !== initial.channelId)

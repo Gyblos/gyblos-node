@@ -121,7 +121,8 @@ export function manager<Remote extends BatchDestination>(
           (entry) => entry.terms.sellerNodeId === id,
         )?.stored;
       },
-      backend: async () => poolChannelBackend(await catalog(state), id),
+      backend: async () =>
+        poolChannelBackend(await catalog(state), id, state.admission.reserved),
     });
     state.managers.set(id, found);
   }

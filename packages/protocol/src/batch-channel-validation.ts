@@ -70,6 +70,15 @@ export function batchBoundary<T>(run: () => T): T {
     return batchFail();
   }
 }
+export function batchRefusal(value: unknown): never {
+  const failure = batchBoundary(() => controlObject(value, ['code']));
+  const code = [
+    ...Object.values(SESSION_CODES),
+    ...Object.values(PAID_EXECUTION_CODES),
+  ].find((known) => known === failure.code);
+  if (!code) return batchFail();
+  throw new BatchChannelError(code, true);
+}
 export function batchBill(value: unknown): SessionBill {
   const row = controlObject(value, [
     'requestId',

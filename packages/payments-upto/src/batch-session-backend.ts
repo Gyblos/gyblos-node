@@ -29,6 +29,7 @@ import { inspectBatchSession } from './batch-session-state';
 import type { BatchStore } from './batch-session-store';
 import type {
   BatchBuyerBackend,
+  BatchBuyerOptions,
   BatchPaths,
   BatchSellerBackend,
   BatchSellerOptions,
@@ -88,6 +89,22 @@ async function openingStatusOf(
     : OPENING_STATUS.ABSENT;
 }
 
+function provenDeposit(
+  options: BatchObserverOptions,
+): NonNullable<BatchBuyerOptions['chainDeposit']> {
+  const proof = batchSessionObserver(options);
+  return async (channelId, signal) => {
+    const found = await proof.chainStatus(channelId, signal);
+    return (
+      found && {
+        open: found.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN,
+        depositAtomic: String(found.deposit),
+        blockHeight: found.height,
+      }
+    );
+  };
+}
+
 export function openBatchBuyerBackend(
   options: Options & {
     payer: KeyPairSigner;
@@ -133,6 +150,7 @@ export function openBatchBuyerBackend(
         now: options.now ?? Date.now,
         openingStatus: (store, signal) =>
           openingStatusOf(store, current, absenceRpc, signal),
+        chainDeposit: provenDeposit({ ...options, terms, rpc: absenceRpc }),
         hints: async () => {
           const abortSignal = AbortSignal.timeout(TIMEOUTS.rpc);
           const block = await absenceRpc

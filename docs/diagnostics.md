@@ -182,6 +182,11 @@ unreadable file falls back to the defaults and never stops a withdraw.
   recorded. A diagnostics failure never changes the outcome. A new quote refused
   after it is received (another seller or kind, a higher maximum or price) is
   not recorded.
+- **Recharges of an open buyer channel.** Component `buyer-channel`, operation
+  `recharge`: phase `send` with `CHANNEL_RECHARGE_FAILED` when a recharge could
+  not be prepared, sent or accepted, and phase `settle` with
+  `CHANNEL_RECHARGE_UNSETTLED` when the chain does not show in time whether it
+  landed. The question that waits for it continues with a new channel.
 - **Idle buyer deposits freed for a new seller.** Component `buyer-channel`,
   operation `free-idle-deposit`, phase `close`: `IDLE_DEPOSIT_CLOSE_FAILED` when
   observing or closing an idle channel throws, and

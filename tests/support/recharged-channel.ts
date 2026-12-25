@@ -11,7 +11,11 @@ import { OFFLINE_RPC_URL, type Rig } from './unsent-opening';
 
 export const TOP_UP = '800';
 
-export async function openRig(t: TestContext, depositAtomic?: string) {
+export async function openRig(
+  t: TestContext,
+  depositAtomic?: string,
+  funds?: bigint,
+) {
   const clock = { now: 1_800_000_000_000 };
   t.mock.method(Date, 'now', () => clock.now);
   t.mock.method(globalThis, 'fetch', async () =>
@@ -20,7 +24,7 @@ export async function openRig(t: TestContext, depositAtomic?: string) {
   const rig = await batchNativeFinancial(
     () => clock.now,
     { buyerNodeId: '12'.repeat(32), sellerNodeId: '34'.repeat(32) },
-    { depositAtomic },
+    { depositAtomic, signers: { funds } },
   );
   t.after(() => rig.dispose());
   await rig.seller().open(await rig.buyer.open());

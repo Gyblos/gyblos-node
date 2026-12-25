@@ -40,7 +40,7 @@ import { verifyDecline } from './buyer-declined-request';
 import { PaidUndeliveredError } from './buyer-paid-error';
 import { bounded } from './operation';
 import { firstByteAt, markRequestLastByte } from './request-timing';
-import { sessionApproval } from './session-accounting';
+import { channelDeposit, sessionApproval } from './session-accounting';
 
 function priced(
   request: BatchExecutionRequest,
@@ -94,7 +94,7 @@ function failedBlocks<Remote extends BatchDestination>(
         sessionApproval({
           approvedAtomic: String(BigInt(cumulativeAtomic) - BigInt(baseAtomic)),
           cumulativeAtomic,
-          depositAtomic: terms.depositAtomic,
+          depositAtomic: channelDeposit(terms, buyer),
         }),
         revealed,
       );
@@ -134,7 +134,7 @@ function blockCallbacks<Remote extends BatchDestination>(
       },
       request: pending,
       baseAtomic,
-      depositAtomic: options.terms.depositAtomic,
+      depositAtomic: channelDeposit(options.terms, buyer),
       maxTokens: request.input.maxTokens,
       blockTargetTokens: BATCH_SESSION_DEFAULTS.blockTargetTokens,
       async verify(text, terminal) {

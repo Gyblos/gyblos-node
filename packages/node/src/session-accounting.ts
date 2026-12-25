@@ -3,7 +3,11 @@ import {
   controlAtomic,
   controlObject,
 } from '@gyblos/protocol/control-validation';
-import { sessionFail } from '@gyblos/protocol/payment-session';
+import {
+  sessionFail,
+  type PaymentSessionTerms,
+  type SessionBuyer,
+} from '@gyblos/protocol/payment-session';
 
 interface SessionContinuation {
   depositAtomic: string;
@@ -62,3 +66,8 @@ export function sessionApproval(value: unknown): SessionApproval {
     return sessionFail();
   }
 }
+
+export const channelDeposit = (
+  terms: Pick<PaymentSessionTerms, 'depositAtomic'>,
+  buyer: Pick<SessionBuyer, 'depositAtomic'>,
+) => buyer.depositAtomic?.() ?? terms.depositAtomic;
