@@ -96,6 +96,21 @@ export interface BatchHint {
   lastValidBlockHeight: string;
   slot: string;
 }
+export interface BatchTopUps {
+  depositedAtomic: string;
+  sent: number;
+  sentAt: number;
+  inFlight?: {
+    amountAtomic: string;
+    transaction: string;
+    lastValidBlockHeight: string;
+  };
+}
+export interface ChannelDeposit {
+  open: boolean;
+  depositAtomic: string;
+  blockHeight: bigint;
+}
 interface BatchFinancialRecord {
   terms: PaymentSessionTerms;
   channelId: string;
@@ -110,7 +125,7 @@ interface BatchFinancialRecord {
     SessionRequest & { bill: SessionBill | null; accepted: boolean }
   >;
   releasedRequests?: Record<string, string>;
-  topUps?: { depositedAtomic: string; sent: number; sentAt: number };
+  topUps?: BatchTopUps;
   lastActivity: number;
   closing: BatchFacilitatorPayload | null;
   settlement: SessionSettlement | null;
@@ -139,6 +154,10 @@ export interface BatchBuyerOptions extends BatchCommonOptions {
     signal: AbortSignal,
   ) => ReturnType<NonNullable<SessionBuyer['openingRecovery']>['status']>;
   hints: () => Promise<BatchHint>;
+  chainDeposit?: (
+    channelId: string,
+    signal: AbortSignal,
+  ) => Promise<ChannelDeposit | undefined>;
 }
 export interface BatchFacilitator {
   verify(

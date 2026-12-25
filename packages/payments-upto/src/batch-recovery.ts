@@ -35,6 +35,7 @@ import {
   landedRecovery,
 } from './batch-recovery-settled';
 import { openBuyer } from './batch-session-buyer';
+import { confirmedDeposit } from './batch-session-deposit';
 import { readBatchRecord } from './batch-session-state';
 import { openBatchStore, type BatchStore } from './batch-session-store';
 import type { BatchBuyerOptions, BatchPaths } from './batch-session-types';
@@ -309,7 +310,7 @@ async function withdrawBatch(
           channelId,
           mint: terms.mint,
           rentPayer: terms.feePayer,
-          maxAtomic: terms.depositAtomic,
+          maxAtomic: confirmedDeposit(store.read()),
           splits: paymentSplits(terms),
         },
         checkpoint.recovery,

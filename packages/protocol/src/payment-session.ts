@@ -113,7 +113,18 @@ export interface SellerProof {
   requestId: string;
   cumulativeAtomic: string;
 }
+export interface SessionBuyerTopUp {
+  pending(): boolean;
+  prepare(
+    signal: AbortSignal,
+  ): Promise<
+    (amountAtomic: string) => Promise<import('./session-top-up').SessionTopUp>
+  >;
+  settle(signal: AbortSignal): Promise<boolean>;
+}
 export interface SessionBuyer {
+  depositAtomic?(): string;
+  topUp?: SessionBuyerTopUp;
   releaseDeclined?(channelId: string, request: SessionRequest): Promise<void>;
   releaseAbandoned?(
     confirm: (proof: SellerProof) => Promise<boolean>,

@@ -91,6 +91,7 @@ export async function nativeVm(
     mint?: Awaited<ReturnType<typeof generateKeyPairSigner>>;
     treasury?: string;
     usdc?: boolean;
+    funds?: bigint;
   } = {},
 ) {
   const bytes = await readFile(
@@ -303,7 +304,7 @@ export async function nativeVm(
         TOKEN_PROGRAM_ADDRESS,
       ),
       mintAuthority: feePayer,
-      amount: NATIVE_FUNDS,
+      amount: supplied.funds ?? NATIVE_FUNDS,
     }),
   ]);
   const tokenAccount = async (owner: string) => {

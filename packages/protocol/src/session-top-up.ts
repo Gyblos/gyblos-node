@@ -1,5 +1,5 @@
 import type { BatchChannelCode } from './batch-channel-types';
-import { batchBoundary, batchFail } from './batch-channel-validation';
+import { batchBoundary, batchFail, batchRefusal } from './batch-channel-validation';
 import { SESSION_TOP_UP } from './batch/constants';
 import {
   controlAddress,
@@ -22,7 +22,7 @@ export type SessionTopUpReply = { version: typeof SESSION_TOP_UP.version } & (
   { depositAtomic: string } | { error: { code: BatchChannelCode } }
 );
 
-function transactionOf(value: unknown) {
+export function topUpTransaction(value: unknown) {
   if (typeof value !== 'string') return batchFail();
   const bytes = Buffer.from(value, 'base64');
   if (
@@ -32,6 +32,19 @@ function transactionOf(value: unknown) {
   )
     return batchFail();
   return value;
+}
+
+export function parseSessionTopUpReply(value: unknown): string {
+  return batchBoundary(() => {
+    const failed = !!value && typeof value === 'object' && 'error' in value;
+    const row = controlObject(value, [
+      'version',
+      failed ? 'error' : 'depositAtomic',
+    ]);
+    if (row.version !== SESSION_TOP_UP.version) return batchFail();
+    if (!failed) return controlAtomic(row.depositAtomic);
+    return batchRefusal(row.error);
+  });
 }
 
 export function parseSessionTopUpRequest(value: unknown): SessionTopUpRequest {
@@ -49,7 +62,7 @@ export function parseSessionTopUpRequest(value: unknown): SessionTopUpRequest {
       channelId: controlAddress(row.channelId),
       depositAtomic: controlAtomic(row.depositAtomic),
       amountAtomic: controlAtomic(row.amountAtomic),
-      transaction: transactionOf(row.transaction),
+      transaction: topUpTransaction(row.transaction),
     };
   });
 }

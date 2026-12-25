@@ -5,6 +5,7 @@ import {
   controlObject,
 } from '@gyblos/protocol/control-validation';
 import { sessionFail } from '@gyblos/protocol/payment-session';
+import { topUpTransaction } from '@gyblos/protocol/session-top-up';
 
 import type { BatchRecord } from './batch-session-types';
 
@@ -28,7 +29,14 @@ function parseTopUps(
   value: unknown,
   { depositAtomic }: BatchRecord['terms'],
 ): NonNullable<BatchRecord['topUps']> {
-  const row = controlObject(value, ['depositedAtomic', 'sent', 'sentAt']);
+  const pending =
+    !!value && typeof value === 'object' && Object.hasOwn(value, 'inFlight');
+  const row = controlObject(value, [
+    'depositedAtomic',
+    'sent',
+    'sentAt',
+    ...(pending ? ['inFlight'] : []),
+  ]);
   const depositedAtomic = controlAtomic(row.depositedAtomic);
   const sent = controlInteger(row.sent, 0);
   if (
@@ -38,7 +46,46 @@ function parseTopUps(
       BigInt(BATCH_SESSION_DEFAULTS.maxChannelDepositAtomic)
   )
     return sessionFail();
-  return { depositedAtomic, sent, sentAt: controlInteger(row.sentAt, 0) };
+  return {
+    depositedAtomic,
+    sent,
+    sentAt: controlInteger(row.sentAt, 0),
+    ...(pending && { inFlight: parseInFlight(row.inFlight, depositedAtomic) }),
+  };
+}
+
+function parseInFlight(value: unknown, depositedAtomic: string) {
+  const row = controlObject(value, [
+    'amountAtomic',
+    'transaction',
+    'lastValidBlockHeight',
+  ]);
+  const amountAtomic = controlAtomic(row.amountAtomic);
+  if (
+    amountAtomic === '0' ||
+    BigInt(depositedAtomic) + BigInt(amountAtomic) >
+      BigInt(BATCH_SESSION_DEFAULTS.maxChannelDepositAtomic)
+  )
+    return sessionFail();
+  return {
+    amountAtomic,
+    transaction: topUpTransaction(row.transaction),
+    lastValidBlockHeight: controlAtomic(row.lastValidBlockHeight),
+  };
+}
+
+const inFlightAtomic = ({ topUps }: Pick<BatchRecord, 'topUps'>) =>
+  BigInt(topUps?.inFlight?.amountAtomic ?? '0');
+
+export function committedDeposit(
+  record: Pick<BatchRecord, 'terms' | 'topUps' | 'cumulativeAtomic'>,
+) {
+  const initial = BigInt(record.terms.depositAtomic);
+  const unspent =
+    BigInt(confirmedDeposit(record)) +
+    inFlightAtomic(record) -
+    BigInt(record.cumulativeAtomic);
+  return unspent > initial ? unspent : initial;
 }
 
 export function topUpsField(

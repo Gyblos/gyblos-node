@@ -133,6 +133,16 @@ export function openBatchBuyerBackend(
         now: options.now ?? Date.now,
         openingStatus: (store, signal) =>
           openingStatusOf(store, current, absenceRpc, signal),
+        chainDeposit: async (channelId, signal) => {
+          const found = await current.chainStatus(channelId, signal);
+          return (
+            found && {
+              open: found.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN,
+              depositAtomic: String(found.deposit),
+              blockHeight: found.height,
+            }
+          );
+        },
         hints: async () => {
           const abortSignal = AbortSignal.timeout(TIMEOUTS.rpc);
           const block = await absenceRpc
