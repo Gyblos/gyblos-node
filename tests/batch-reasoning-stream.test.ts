@@ -9,6 +9,7 @@ import {
 } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
+import { blockProduct } from './support/batch-block-product';
 import {
   batchConversation,
   CONVERSATION_INPUT,
@@ -87,4 +88,54 @@ void test('an off quote never streams reasoning, even when its engine emits it',
     ),
     { code: PAID_EXECUTION_CODES.ENGINE },
   );
+});
+
+void test('a buyer that can stop the answer still receives reasoning marked as reasoning', async (t) => {
+  const f = await blockProduct({
+    blocks: false,
+    declared: true,
+    stopping: () => ({ halt: new AbortController().signal }),
+    offer(offers) {
+      offers.live.meter = DECLARED_METER;
+      offers.live.meteringMode = CONTROL_METERING_MODES.DECLARED;
+      offers.live.offer.reasoning = [
+        REASONING_LEVELS.OFF,
+        REASONING_LEVELS.HIGH,
+      ];
+    },
+  });
+  t.after(f.close);
+  f.offers.generate(async (input) => {
+    await input.onReasoning?.('think');
+    await input.onText?.('ok');
+    return {
+      text: 'ok',
+      reasoning: 'think',
+      finishReason: ENGINE_DONE_REASONS.STOP,
+      usage: {
+        inputTokens: 2,
+        outputTokens: 7,
+        totalDurationNs: 0,
+        loadDurationNs: 0,
+        inputDurationNs: 0,
+        outputDurationNs: 0,
+      },
+    };
+  });
+  const chunks: string[] = [];
+  const result = await f.buyer.execute(
+    await f.offers.quote(1, {
+      reasoning: REASONING_LEVELS.HIGH,
+      meteringMode: CONTROL_METERING_MODES.DECLARED,
+    }),
+    f.offers.input,
+    undefined,
+    async (text, reasoning) => {
+      chunks.push(reasoning ? 'reasoning:' + text : text);
+    },
+  );
+  assert.deepEqual(chunks, ['reasoning:think', 'ok']);
+  assert.equal(result.text, 'ok');
+  for (const side of [f.f.buyer, f.f.seller()])
+    assert.equal(side.snapshot().reservedAtomic, '0');
 });
