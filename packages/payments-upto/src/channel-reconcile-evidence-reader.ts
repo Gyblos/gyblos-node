@@ -18,15 +18,24 @@ import { BUYER_OBSERVATION } from './constants';
 type Rpc = ReturnType<typeof createSolanaRpc>;
 export type EvidenceReader = ReturnType<typeof evidenceReader>;
 
-export function evidenceReader(rpc: Rpc, external?: AbortSignal) {
+export function evidenceReader(
+  rpc: Rpc,
+  external?: AbortSignal,
+  maxScanMs = Infinity,
+) {
   const signal = AbortSignal.any([
     AbortSignal.timeout(TIMEOUTS.rpc),
     ...(external ? [external] : []),
   ]);
   let remaining: number = BUYER_OBSERVATION.maxEvidenceReads;
+  const startedAt = performance.now();
+  let exhausted = false;
   function read<T>(call: () => Promise<T>) {
     return beforeAbort(signal, () => {
-      if (remaining === 0) return sessionFail(SESSION_CODES.UNVERIFIED);
+      if (remaining === 0 || performance.now() - startedAt > maxScanMs) {
+        exhausted = true;
+        return sessionFail(SESSION_CODES.UNVERIFIED);
+      }
       remaining--;
       return call();
     });
@@ -35,6 +44,7 @@ export function evidenceReader(rpc: Rpc, external?: AbortSignal) {
   return {
     read,
     signal,
+    exhausted: () => exhausted,
     sdk,
     history: createUptoChannelHistory(sdk),
     receipts: createUptoReceiptReader(sdk, UPTO_FINAL_COMMITMENT),
