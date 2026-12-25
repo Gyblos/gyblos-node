@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
 import { waitingPorts } from '@gyblos/buyer/paid-stop';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
+import { usableChannels } from '@gyblos/buyer/session-retirement';
 import { openChannelsAtomic } from '@gyblos/desktop/channel-rows';
 import { parseDesktopChannels } from '@gyblos/desktop/channels-model';
 import { buyerChannelRows } from '@gyblos/node/buyer-channels';
@@ -80,6 +82,24 @@ void test('the money of a recharge seen final pays for the channel that replaces
   const after = await f.stored();
   assert.notEqual(after?.snapshot.channelId, before?.snapshot.channelId);
   assert.equal(await f.left(), BigInt(LEFT));
+});
+
+void test('a channel recharged and confirmed is measured by what it holds when its seller is passed over', async (t) => {
+  const f = await rechargingPool(t);
+  await f.ask(1798, BIG);
+  await t.waitFor(
+    async () =>
+      assert.equal((await f.stored())?.recharged?.depositAtomic, HELD),
+    { timeout: 30_000 },
+  );
+  t.mock.property(process, 'env', { GYBLOS_HOME: join(f.rig.root, 'multi') });
+  const left: bigint[] = [];
+  const usable = await usableChannels({}, ({ leftAtomic }) => {
+    left.push(leftAtomic);
+    return true;
+  });
+  assert.equal(usable.length, 1);
+  assert.deepEqual(left, [BigInt(LEFT)]);
 });
 
 void test('a question gets back the time it waited for a recharge', async (t) => {
