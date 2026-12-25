@@ -31,7 +31,7 @@ export function clockOffsetMs(
 }
 
 // One GET to the origin of `url`; any status carries a Date header. The path is never requested.
-export async function measureClockOffset(
+async function measureClockOffset(
   url: string,
   fetch: typeof globalThis.fetch,
   now: () => number,

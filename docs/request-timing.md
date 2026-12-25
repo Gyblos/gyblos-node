@@ -74,7 +74,7 @@ answer's time to first text, read with `RequestTimer.elapsedTo`, is the
   the last.
 - `rpc-read` with a high `count` means the buyer read the chain many times for
   one request, in the channel checks, the channel open, the settlement reconcile
-  or the opening wait.
+  or the opening wait. Each attempt of a read that is asked again counts.
 
 ## Limits
 

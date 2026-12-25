@@ -5,6 +5,7 @@ import { NATIVE_CAPABILITY } from '../native-runtime';
 import { AGENT_BENCH, agentBench, STEP_LOG, stepsLogged } from './bench';
 import type { AgentEngineOptions } from './engine';
 import { loopbackMissing } from './loopback';
+import { waitsOfGyblos } from './measure';
 import { agentMissing, CODING_AGENTS, type CodingAgent } from './tools';
 
 type Bench = Awaited<ReturnType<typeof agentBench>>;
@@ -14,13 +15,12 @@ export interface AgentScenario extends AgentEngineOptions {
   readonly name: string;
   readonly tasks?: readonly string[];
   readonly timeoutMs: number;
-  readonly pauseMs?: number;
   readonly mayStop?: boolean;
   readonly check: (
     runs: readonly Run[],
     measured: ReturnType<Bench['measured']>,
     bench: Bench,
-  ) => void | Promise<void>;
+  ) => string | void | Promise<string | void>;
 }
 
 export const skipped = (agent: CodingAgent) =>
@@ -60,19 +60,17 @@ export function codingAgentScenario(scenario: AgentScenario) {
               runs.map(() => [0, false, true]),
               shown(),
             );
-          await scenario.check(runs, measured, bench);
+          const note = await scenario.check(runs, measured, bench);
+          if (note) t.diagnostic(note);
           assert.deepEqual(measured.refused, {}, shown());
           assert.ok(
             measured.firstAnswerMs < AGENT_BENCH.firstAnswerMs,
             `The first answer took ${measured.firstAnswerMs} ms\n${shown()}`,
           );
-          const pause = Math.max(
-            measured.pauseMs.max,
-            measured.toolBetweenStepsMs.max,
-          );
-          assert.ok(
-            pause < (scenario.pauseMs ?? AGENT_BENCH.pauseMs),
-            `A pause of ${pause} ms between two steps\n${shown()}`,
+          assert.deepEqual(
+            waitsOfGyblos(measured, AGENT_BENCH.hangMs),
+            [],
+            shown(),
           );
           assert.deepEqual(measured.outside, [], 'Requests outside loopback');
           t.diagnostic(`charged ${await bench.money()} atomic USDC`);

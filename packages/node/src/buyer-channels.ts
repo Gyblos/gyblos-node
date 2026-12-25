@@ -37,7 +37,7 @@ export interface BuyerChannelRow {
   legacy: boolean;
 }
 
-export interface BuyerChannelListing extends BuyerChannelRow {
+interface BuyerChannelListing extends BuyerChannelRow {
   models: string[];
   closedAt: number | null;
 }

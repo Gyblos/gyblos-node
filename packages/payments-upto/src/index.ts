@@ -1,5 +1,6 @@
 export {
   BUYER_OBSERVATION,
+  BUYER_RPC_READ_DIAGNOSTICS,
   BUYER_TRANSACTION_READ,
   WITHDRAW_STEPS,
   type UptoBuyerWithdrawStep,
@@ -10,4 +11,8 @@ export {
   uptoRecipientTokenAccounts,
   type UptoRecipientAccountsRpc,
 } from 'x402-upto-metered';
-export { createBuyerObservationRpc } from './buyer-observation-transport';
+export {
+  createBuyerObservationRpc,
+  createBuyerRecoveryRpc,
+  type ObservationFailure,
+} from './buyer-observation-transport';

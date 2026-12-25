@@ -9,7 +9,6 @@ import {
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import {
-  PaymentSessionError,
   SESSION_CODES,
   sessionFail,
   UnsentChannelCountError,

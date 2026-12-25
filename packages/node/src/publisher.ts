@@ -41,7 +41,7 @@ export async function publishSellerRecord(
   return publishRecord({ ...input, versionProof });
 }
 
-export interface SellerPublisherOptions {
+interface SellerPublisherOptions {
   records: SellerPublicRecords;
   publish: (record: SignedPublicV2, signal: AbortSignal) => Promise<void>;
   canPublish: () => boolean;
@@ -51,7 +51,7 @@ export interface SellerPublisherOptions {
   // Called when the last publication error changes: its static code, or null once publishing works again.
   onError?: (code: SellerPublicationError | null) => void;
 }
-export type SellerPublicationError =
+type SellerPublicationError =
   DiscoveryErrorCode | typeof NODE_ERROR_CODES.DISCOVERY_PUBLISH_FAILED;
 const PUBLICATIONS = { LISTING: 3, REPEAT: 8 } as const;
 function wait(milliseconds: number, signal: AbortSignal) {
