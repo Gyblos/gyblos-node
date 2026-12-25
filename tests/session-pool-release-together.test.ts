@@ -218,7 +218,7 @@ void test('questions that were waiting when a close failed do not repeat it, and
   });
   const freeing = (error: unknown) =>
     error instanceof UnsentBalanceFreeingError;
-  askedAt = f.options.now();
+  askedAt = performance.now();
   await Promise.all([
     assert.rejects(ask(other, 10), freeing),
     assert.rejects(ask(third, 20), freeing),
@@ -227,7 +227,7 @@ void test('questions that were waiting when a close failed do not repeat it, and
   assert.equal(closes, 1);
   assert.deepEqual([sent('deposit'), sent('refund')], [1, 0]);
   close.mock.restore();
-  askedAt = f.options.now() + 1;
+  askedAt = performance.now();
   assert.equal((await ask(fourth, 50)).value.text, 'ok!');
   assert.deepEqual([sent('deposit'), sent('refund')], [2, 1]);
 });

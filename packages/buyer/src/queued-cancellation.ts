@@ -89,7 +89,7 @@ export function scheduledExecutors(
   const dispatch: ChatRequestDispatch = {
     paid: false,
     dispatched: false,
-    askedAt: Date.now(),
+    askedAt: performance.now(),
   };
   const enter = async <T>(
     signal: AbortSignal,

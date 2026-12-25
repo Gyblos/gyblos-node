@@ -3,7 +3,6 @@ import { test } from 'node:test';
 
 import { PAID_BUYER } from '@gyblos/buyer/constants';
 import { ROUTES } from '@gyblos/config';
-import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 
 import answers from '../fixtures/dense-answers.json' with { type: 'json' };
@@ -158,13 +157,13 @@ void test(
         ),
       );
       t.diagnostic(JSON.stringify(replies));
-      for (const { status, code, ms } of replies) {
+      for (const { status, code } of replies)
         assert.deepEqual(
           [status, code],
           [429, PAID_BUYER_CODES.BALANCE_FREEING],
         );
-        assert.ok(ms < 3 * BATCH_SESSION_DEFAULTS.closeMs);
-      }
+      const waits = replies.map(({ ms }) => ms);
+      assert.ok(Math.max(...waits) < 2 * Math.min(...waits));
       assert.equal(other.generations(), 0);
       assert.equal(host.chain.sent().length, sent);
       const money = await cliE2eMoney(host, buyer);

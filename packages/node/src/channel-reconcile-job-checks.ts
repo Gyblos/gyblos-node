@@ -48,11 +48,11 @@ export function createReleases() {
   const pending = new Set<Promise<unknown>>();
   const unsettled = new Map<string, number>();
   return {
-    unsettledSince: (id: string, askedAt: number) =>
-      askedAt <= (unsettled.get(id) ?? -Infinity),
-    closed(id: string, settled: boolean, now: number) {
-      if (settled) unsettled.delete(id);
-      else unsettled.set(id, now);
+    unsettledSince: (channelId: string, askedAt: number) =>
+      askedAt <= (unsettled.get(channelId) ?? -Infinity),
+    closed(channelId: string, settled: boolean) {
+      if (settled) unsettled.delete(channelId);
+      else unsettled.set(channelId, performance.now());
     },
     overlap() {
       const running = pending.size > 0;

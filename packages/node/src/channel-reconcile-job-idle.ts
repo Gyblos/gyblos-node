@@ -17,6 +17,7 @@ import { UnopenedQuoteError } from './buyer-opening-retry';
 import { UnsentBalanceFreeingError } from './buyer-paid-error';
 import { checkChannelCount } from './buyer-pool-admission';
 import { closeSeller, type summarizePool } from './buyer-pool-summary';
+import type { createReleases } from './channel-reconcile-job-checks';
 import { BUYER_IDLE_DEPOSIT_DIAGNOSTICS } from './constants';
 import {
   mayFreeIdleDeposits,
@@ -71,6 +72,19 @@ export async function checkFreeingLimits(
       BigInt(committedAtomic) - freed + deposit > BigInt(limit))
   )
     throw new UnsentChannelLimitError(nodeId);
+}
+
+async function closeOnce(
+  releases: ReturnType<typeof createReleases>,
+  channelId: string,
+  askedAt: number | undefined,
+  close: () => ReturnType<typeof closeSeller>,
+) {
+  if (askedAt !== undefined && releases.unsettledSince(channelId, askedAt))
+    return undefined;
+  const { settlement } = await close();
+  releases.closed(channelId, settlement !== undefined);
+  return settlement;
 }
 
 export function idleRelease<Remote extends BatchDestination>(
@@ -160,16 +174,13 @@ function releaser<Remote extends BatchDestination>(
         ),
       check: (plan) =>
         checkFreeingLimits(state.options.policy, pool, plan, sellerNodeId),
-      close: async (candidate) => {
-        const id = candidate.terms.sellerNodeId;
-        const { releases } = state.admission;
-        const askedAt = state.options.askedAt?.(quote.offer.requestId);
-        if (askedAt !== undefined && releases.unsettledSince(id, askedAt))
-          return undefined;
-        const { settlement } = await closeSeller(ports, id, signal);
-        releases.closed(id, settlement !== undefined, state.options.now());
-        return settlement;
-      },
+      close: (candidate) =>
+        closeOnce(
+          state.admission.releases,
+          candidate.stored?.snapshot.channelId ?? '',
+          state.options.askedAt?.(quote.offer.requestId),
+          () => closeSeller(ports, candidate.terms.sellerNodeId, signal),
+        ),
       report: (code) => reportIdle(state.options.diagnostics, code),
     });
     if (freed > available && freed >= target)
