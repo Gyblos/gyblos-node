@@ -14,8 +14,9 @@ import {
   type ToolDefinition,
 } from '@gyblos/protocol/tools';
 
+import { DECLARED_ESTIMATE, TEXT_TOKENS } from './constants';
 import { FrameFailure } from './engine-failures';
-import { estimatedTextTokens } from './text-estimate';
+import { textTokenBounds } from './text-tokens';
 
 export interface PartialToolCall {
   id: string;
@@ -53,20 +54,32 @@ interface EndedAnswer<Usage extends { outputTokens: number }> {
   maxTokens: number;
 }
 
+function weigh(text: string) {
+  const sample = text.slice(0, TEXT_TOKENS.weighedLetters);
+  const { credible, likely } = textTokenBounds(sample);
+  const times = text.length / Math.max(1, sample.length);
+  return { credible: credible * times, likely: Math.ceil(likely * times) };
+}
+
 function deliveredTokens({
   text,
   reasoning = '',
   calls,
   usage,
 }: EndedAnswer<{ outputTokens: number }>) {
-  const delivered = text.length + reasoning.length;
-  const withheld = calls.reduce(
-    (sum, call) => sum + call.name.length + call.arguments.length,
-    0,
-  );
-  const share = delivered / Math.max(1, delivered + withheld);
+  const received = reasoning + text;
+  const delivered = weigh(received);
+  const withheld = weigh(
+    calls.map((call) => call.name + call.arguments).join(''),
+  ).credible;
+  const share = delivered.credible / Math.max(1, delivered.credible + withheld);
   const counted = Math.round(usage.outputTokens * share);
-  return Math.max(1, Math.min(counted, estimatedTextTokens(reasoning, text)));
+  const fewest = Math.ceil(
+    new TextEncoder().encode(received).length /
+      DECLARED_ESTIMATE.mostBytesPerToken,
+  );
+  const charged = Math.max(fewest, Math.min(counted, delivered.likely));
+  return Math.max(1, Math.min(usage.outputTokens, charged));
 }
 
 const oversized = (call: PartialToolCall) =>
