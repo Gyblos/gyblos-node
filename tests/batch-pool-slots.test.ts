@@ -76,6 +76,32 @@ void test('a closed row whose refund is credited frees its slot for a seventeent
   });
 });
 
+void test('a row whose seller charged part of a cut question frees its slot only when no other row can', async (t) => {
+  const { f, fill, journal } = await closedSlots(t, TOTAL);
+  const a = f.a.terms.sellerNodeId;
+  const ids = await fill(15);
+  const archive = { spentAtomic: '0', questions: ['ab'.repeat(32)] };
+  const charged = async (id: string) => {
+    const record = JSON.parse(journal.replaceAll(a, id));
+    await writeJournal(f.paths, id, JSON.stringify({ ...record, archive }));
+  };
+  const listed = async () =>
+    (await readCatalog(f.paths)).entries.map((row) => row.terms.sellerNodeId);
+  await charged(a);
+  let pool = await f.options.pool();
+  await pool.allocate(f.b.terms);
+  assert.equal((await listed()).includes(a), true);
+  assert.equal((await listed()).includes(ids[0]!), false);
+  await pool.dispose();
+  for (const id of ids.slice(1)) await charged(id);
+  await markRow(f.paths, f.b.terms.sellerNodeId, { uncertain: true });
+  pool = await f.options.pool();
+  t.after(() => pool.dispose());
+  await pool.allocate({ ...f.b.terms, sellerNodeId: fresh(1) });
+  assert.equal((await listed()).length, 16);
+  assert.equal((await listed()).includes(a), false);
+});
+
 void test('uncertain and legacy rows never free their slot', async (t) => {
   const { f, fill, journal } = await closedSlots(t, TOTAL);
   await fill(15, { uncertain: true });

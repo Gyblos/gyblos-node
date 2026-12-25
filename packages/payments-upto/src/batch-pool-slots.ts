@@ -31,6 +31,7 @@ import {
   hasRetiredGeneration,
   legacyWithdrawable,
   readBatchRecord,
+  storedBatchSession,
 } from './batch-session-state';
 import type { BatchRecord } from './batch-session-types';
 
@@ -60,7 +61,7 @@ export async function rowlessDepositRefused(
     (!emptyPreparation(record) && renewalLimitReached(record))
   );
 }
-async function freeable(context: PoolContext, row: PoolRow) {
+async function freeableRecord(context: PoolContext, row: PoolRow) {
   if (
     row.legacy ||
     !row.ready ||
@@ -68,24 +69,28 @@ async function freeable(context: PoolContext, row: PoolRow) {
     row.requestId !== null ||
     row.uncertain
   )
-    return false;
+    return undefined;
   const record = await poolChild(context.options.paths, row);
-  if (!batchRecordSettled(record)) return false;
-  return (
+  if (!batchRecordSettled(record)) return undefined;
+  const returned =
     returnedRow(row, context.live) ||
     (context.live.unfunded.has(row.terms.sellerNodeId) &&
-      unfundedReplaceable(record))
-  );
+      unfundedReplaceable(record));
+  return returned ? record : undefined;
 }
 async function freeableRow(context: PoolContext) {
-  let chosen: PoolRow | undefined;
-  for (const row of context.store.read().entries)
-    if (
-      (!chosen || row.terms.expiresAt < chosen.terms.expiresAt) &&
-      (await freeable(context, row))
-    )
-      chosen = row;
-  return chosen?.terms.sellerNodeId;
+  const rows = [...context.store.read().entries].sort(
+    (row, next) => row.terms.expiresAt - next.terms.expiresAt,
+  );
+  let refusing: string | undefined;
+  for (const row of rows) {
+    const record = await freeableRecord(context, row);
+    if (!record) continue;
+    if (!storedBatchSession(record).interruptedQuestions)
+      return row.terms.sellerNodeId;
+    refusing ??= row.terms.sellerNodeId;
+  }
+  return refusing;
 }
 export async function slotFor(context: PoolContext, nodeId: string) {
   if (context.store.read().entries.length < BATCH_SESSION_DEFAULTS.maxSessions)

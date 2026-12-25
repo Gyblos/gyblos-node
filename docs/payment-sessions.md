@@ -742,13 +742,16 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
   at once can't exceed it.
 - The catalog holds at most 16 rows. When all 16 are taken and a new or
   returning seller needs one, the buyer frees one row in the same catalog write
-  that adds the new row, choosing the earliest expiry. Only a row whose channel
-  is closed with its refund credited, or whose opening never funded a deposit
-  and is not being opened by this process, can be freed, and only when it has no
-  request in flight, no uncertain or pending payment, no recoverable request and
-  no retired channel. The adopted single-slot row is never freed. With no such
-  row the seller is refused with `PAYMENT_SESSION_LIMIT` before any deposit. A
-  freed seller's journal stays unchanged under `batch-channels/<nodeId>`.
+  that adds the new row, choosing the earliest expiry. A row whose seller
+  charged part of a cut question is freed only when no other row can be, because
+  the buyer refuses to send that question again while the row is listed. Only a
+  row whose channel is closed with its refund credited, or whose opening never
+  funded a deposit and is not being opened by this process, can be freed, and
+  only when it has no request in flight, no uncertain or pending payment, no
+  recoverable request and no retired channel. The adopted single-slot row is
+  never freed. With no such row the seller is refused with
+  `PAYMENT_SESSION_LIMIT` before any deposit. A freed seller's journal stays
+  unchanged under `batch-channels/<nodeId>`.
 - A freed seller that comes back is added to the catalog again exactly as it
   closed, then renewed in place: its closed channel stays in the journal history
   and a new channel opens. A refusal from its 32-generation history limit or
@@ -846,11 +849,12 @@ An answer that was cut after part of it was signed ends with the seller's close.
 Once that charge and refund are verified, the channel is a closed channel like
 any other: automatic selection can use any seller, paid or free, and the same
 seller can open a new channel. The interrupted question itself stays refused for
-the same key. The same holds when the buyer signed a part, in the middle or at
-the end, and the settlement does not include it because the seller closed before
-that part arrived; if nothing of that answer was charged, the question can be
-asked again. When the missing part was the last one, a buyer that is still
-running does not choose that seller again until it restarts.
+the same key while that seller is in the catalog. The same holds when the buyer
+signed a part, in the middle or at the end, and the settlement does not include
+it because the seller closed before that part arrived; if nothing of that answer
+was charged, the question can be asked again. When the missing part was the last
+one, a buyer that is still running does not choose that seller again until it
+restarts.
 
 An answer that is paid whole ends the same way when its seller closes the
 channel before the buyer knows whether that payment arrived, for example because

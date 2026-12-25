@@ -67,8 +67,16 @@ async function lostPart(t: TestContext, index: number, collected: boolean) {
   });
   t.after(buyer.close);
   const cut = offers[0]!.input;
+  const rewritten = async (change: (journal: typeof record) => void) => {
+    const journal = JSON.parse(await readFile(state, 'utf8'));
+    change(journal);
+    await writeFile(state, JSON.stringify(journal), { mode: 0o600 });
+    return inspectBatchSession(channel);
+  };
   return {
     ...rig,
+    rewritten,
+    requestId: asked.requestId,
     base,
     buyer,
     signed: BigInt((await rig.row())!.stored!.snapshot.cumulativeAtomic),
@@ -93,15 +101,13 @@ async function lostPart(t: TestContext, index: number, collected: boolean) {
         },
         t.signal,
       ),
-    settledAt: async (chargedAtomic: bigint) => {
-      const closed = JSON.parse(await readFile(state, 'utf8'));
-      closed.settlement.chargedAtomic = String(chargedAtomic);
-      closed.settlement.refundedAtomic = String(
-        BigInt(a.terms.depositAtomic) - chargedAtomic,
-      );
-      await writeFile(state, JSON.stringify(closed), { mode: 0o600 });
-      return inspectBatchSession(channel);
-    },
+    settledAt: async (chargedAtomic: bigint) =>
+      rewritten((closed) => {
+        closed.settlement.chargedAtomic = String(chargedAtomic);
+        closed.settlement.refundedAtomic = String(
+          BigInt(a.terms.depositAtomic) - chargedAtomic,
+        );
+      }),
   };
 }
 
@@ -170,4 +176,22 @@ void test('a closed channel whose total matches no signed part stays under revie
     assert.equal(stored.archivedProof, undefined);
     assert.equal(batchSessionSpent(stored), String(total));
   }
+});
+
+void test('a lost part stays under review without its question or while the channel is closing', async (t) => {
+  const f = await lostPart(t, 1, false);
+  await f.f.a.seller().close();
+  await f.buyer.unresolved(f.f.a.terms.sellerNodeId);
+  assert.equal((await f.rewritten(() => {}))?.recoverable, false);
+  const closing = await f.rewritten((record) => {
+    record.state = SESSION_STATES.CLOSING;
+  });
+  assert.equal(closing?.recoverable, true);
+  assert.equal(closing.pending, true);
+  const unknown = await f.rewritten((record) => {
+    record.state = SESSION_STATES.CLOSED;
+    delete record.blocks[f.requestId].questionDigest;
+  });
+  assert.equal(unknown?.recoverable, true);
+  assert.equal(unknown.archivedProof, undefined);
 });
