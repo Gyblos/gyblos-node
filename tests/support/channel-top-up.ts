@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 import { blockhash } from '@solana/kit';
-import { isBatchPayload, TOKEN_PROGRAM_ADDRESS } from '@x402/svm';
+import { isBatchPayload } from '@x402/svm';
 import { buildBatchTopUpPayload } from '@x402/svm/batch-settlement/client';
+import { BatchSvmScheme } from '@x402/svm/batch-settlement/facilitator';
 
+import { requirementsFor } from '../../packages/payments-upto/src/batch-session-checks';
 import type { Rig } from './unsent-opening';
 
 export async function topUpChannel(rig: Rig, amount: string) {
@@ -26,15 +28,7 @@ export async function topUpChannel(rig: Rig, amount: string) {
       blockhash: blockhash(hints.recentBlockhash),
       lastValidBlockHeight: BigInt(hints.lastValidBlockHeight),
     },
-    requirements: {
-      scheme: 'batch-settlement',
-      network: vm.network,
-      asset: terms.mint,
-      amount: '1',
-      payTo: terms.payTo,
-      maxTimeoutSeconds: 60,
-      extra: { feePayer: terms.feePayer, tokenProgram: TOKEN_PROGRAM_ADDRESS },
-    },
+    requirements: { ...(await requirementsFor(terms)), amount: '1' },
   });
   assert.equal(payload.type, 'deposit');
   assert.ok('deposit' in payload);
@@ -46,4 +40,25 @@ export async function topUpChannel(rig: Rig, amount: string) {
     ),
     vm.network,
   );
+}
+
+export async function payOutWhileOpen(rig: Rig) {
+  const { opening, voucher } = JSON.parse(
+    await readFile(rig.sellerOptions.paths.state, 'utf8'),
+  );
+  assert.ok(isBatchPayload(opening));
+  const requirements = await requirementsFor(rig.terms);
+  const scheme = new BatchSvmScheme(rig.vm.signer);
+  const { channelConfig } = opening;
+  const { channelId } = voucher;
+  for (const payload of [
+    { type: 'claim', claims: [{ channelId, channelConfig, voucher }] },
+    { type: 'settle', channels: [{ channelId, channelConfig }] },
+  ]) {
+    const paid = await scheme.settle(
+      { x402Version: 2, accepted: requirements, payload },
+      requirements,
+    );
+    assert.ok(paid.success, paid.errorReason);
+  }
 }

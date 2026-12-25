@@ -17,6 +17,7 @@ import {
   proveUnsentBatchOpening,
   recoverBatchBuyer,
 } from '@gyblos/payments-upto/batch-session';
+import { settlementShares } from '@gyblos/protocol/payment-binding';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -24,7 +25,7 @@ import {
 
 import { markedLandedRig } from './support/batch-absence';
 import { batchNativeFinancial } from './support/batch-native';
-import { topUpChannel } from './support/channel-top-up';
+import { payOutWhileOpen, topUpChannel } from './support/channel-top-up';
 import { sessionNativeRpc } from './support/session-native-rpc';
 import {
   channelPaths,
@@ -191,6 +192,42 @@ void test('a buyer withdraws the initial deposit and the recharge while the sell
   assert.equal(settled?.settlement?.chargedAtomic, '0');
   assert.equal(settled.settlement.refundedAtomic, TOTAL);
   assert.equal(await rig.vm.balance(rig.terms.buyer), rig.before.buyer);
+});
+
+void test('a payout the seller took before the close is not left out of the recorded charge', async (t) => {
+  const { rig, clock } = await rechargedRig(t);
+  await ask(rig, '700');
+  await payOutWhileOpen(rig);
+  const paid =
+    rig.before.seller +
+    BigInt(settlementShares('700', rig.terms.protocolFeeBps).sellerAtomic);
+  assert.equal(await rig.vm.balance(rig.terms.payTo), paid);
+  await rig.dispose();
+  const options = {
+    paths: batchSessionPathsIn({ GYBLOS_HOME: rig.root }, 'buyer'),
+    payer: rig.vm.payer,
+    rpcUrl: OFFLINE_RPC_URL,
+    rpc: sessionNativeRpc(rig.vm).rpc,
+    now: () => clock.now,
+  };
+  const recover = () =>
+    recoverBatchBuyer(options).catch((error: { code?: string }) => {
+      assert.equal(error.code, SESSION_CODES.UNVERIFIED);
+      return undefined;
+    });
+  await recover();
+  clock.now += (rig.terms.withdrawDelaySeconds + 10) * 1000;
+  rig.vm.time(Math.floor(clock.now / 1000));
+  await recover();
+  assert.equal((await recover())?.settlement ?? null, null);
+  assert.equal(
+    await rig.vm.balance(rig.terms.buyer),
+    rig.before.buyer - 700n,
+    'the withdrawal still returns the unspent money',
+  );
+  const stored = await inspectBatchSession(options.paths);
+  assert.notEqual(stored?.snapshot.state, SESSION_STATES.CLOSED);
+  assert.equal(stored?.settled, undefined);
 });
 
 void test('a recharged opening that the seller returned whole is proven returned', async (t) => {
