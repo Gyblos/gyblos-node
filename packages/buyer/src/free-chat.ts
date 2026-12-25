@@ -31,7 +31,6 @@ export interface FreeChatInput extends FreeExecutionBuildInput {
   stream?: true;
   // Honored by the buyer and never sent to a seller (see chat-stop.ts).
   stop?: string[];
-  oneCall?: true;
 }
 // The stop field when the request has sequences.
 export const stopInput = (value: unknown, field: string) => {
@@ -212,7 +211,6 @@ export function parseFreeChat(
       allowTools,
     ),
     ...stopInput(row.stop, 'stop'),
-    ...(row.parallel_tool_calls === false && { oneCall: true }),
     ...stream,
   };
 }

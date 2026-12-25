@@ -177,13 +177,7 @@ void test('a field that would change the answer is refused by its name, before a
     ['chat', { frobnicate: 1 }, 'frobnicate'],
     ['messages', { frobnicate: 1 }, 'frobnicate'],
     ['responses', { frobnicate: 1 }, 'frobnicate'],
-    ['chat', { parallel_tool_calls: 'false' }, 'parallel_tool_calls'],
     ['responses', { parallel_tool_calls: 'false' }, 'parallel_tool_calls'],
-    [
-      'messages',
-      { tool_choice: { type: 'auto', disable_parallel_tool_use: 'yes' } },
-      'tool_choice.disable_parallel_tool_use',
-    ],
   ] as const) {
     const response = await send(path, { ...TOOLS[path], ...fields });
     const { error } = await response.json();
@@ -200,12 +194,15 @@ void test('a field that would change the answer is refused by its name, before a
 void test('every field of the table is answered as the table says, in the three formats', async (t) => {
   const { seen, send } = await endpoint(t);
   const nested = (name: string, value: unknown) =>
-    name
-      .split('.')
-      .reduceRight<unknown>(
-        (inner, key) => ({ [key]: inner }),
-        value,
-      ) as Fields;
+    name.split('.').reduceRight<unknown>(
+      (inner, key) => ({
+        [key]:
+          key === 'tool_choice' && typeof inner === 'object'
+            ? { type: 'auto', ...inner }
+            : inner,
+      }),
+      value,
+    ) as Fields;
   const refuses = async (path: Path, name: string, value: unknown) => {
     const count = seen.length;
     const response = await send(path, nested(name, value));
@@ -370,24 +367,34 @@ void test('a deeply nested value is refused by name, not answered as an internal
 
 const [FIRST, SECOND] = CALLS.toolCalls!.map(({ id }) => id);
 
-for (const path of EVERY_PATH)
-  void test(`${path}: one call at a time returns only the first call`, async (t) => {
+for (const path of ['chat', 'messages'] as const)
+  void test(`${path}: asking for one call at a time is not applied, and every call arrives`, async (t) => {
     const { seen, send } = await endpoint(t, CALLS);
     for (const stream of [false, true]) {
-      const both = await (await send(path, { ...TOOLS[path], stream })).text();
-      assert.ok(both.includes(FIRST!) && both.includes(SECOND!), both);
       const response = await send(path, {
         ...TOOLS[path],
         ...ONE_CALL[path],
         stream,
       });
-      const one = await response.text();
-      assert.equal(response.status, 200, one);
-      assert.ok(one.includes(FIRST!), one);
-      assert.equal(one.includes(SECOND!), false, one);
-      assert.deepEqual(
-        Object.keys(seen.at(-1)!).filter((key) => key !== 'toolChoice'),
-        Object.keys(seen.at(-2)!),
-      );
+      const text = await response.text();
+      assert.equal(response.status, 200, text);
+      assert.ok(text.includes(FIRST!) && text.includes(SECOND!), text);
+      assert.equal(JSON.stringify(seen.at(-1)).includes('parallel'), false);
     }
   });
+
+void test('responses: one call at a time is refused with tools, and asks for nothing without them', async (t) => {
+  const { seen, send } = await endpoint(t, CALLS);
+  const refused = await send('responses', {
+    ...TOOLS.responses,
+    ...ONE_CALL.responses,
+  });
+  assert.equal(refused.status, 400);
+  assert.equal((await refused.json()).error.param, 'parallel_tool_calls');
+  assert.equal(seen.length, 0);
+  for (const fields of [{}, { tools: [] }, { tools: [{ type: 'web_search' }] }])
+    assert.equal(
+      (await send('responses', { ...fields, ...ONE_CALL.responses })).status,
+      200,
+    );
+});
