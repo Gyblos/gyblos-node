@@ -192,8 +192,8 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
 - Con `ollama`, tu vendedor rechaza un esquema JSON que tenga `pattern`, uno que se refiera a sí mismo, uno con más
   de 1000 valores, 50 alternativas o 250 nombres en un `enum`, y uno cuyos límites de textos y listas (como
   `maxLength` y `maxItems`) sumen más de 100 000. Al comprador no se le cobra y pregunta a otro vendedor.
-- Si usas la dirección `/v1` de Ollama con `openai`, deja `json_schema` fuera de la lista. Tu vendedor no puede saber
-  que detrás de esa dirección está Ollama, así que no aplica esos límites. Ofrece los esquemas JSON con `ollama`.
+- Si sirves otro modelo con la dirección `/v1` de Ollama y `openai`, deja `json_schema` fuera de la lista. Tu vendedor
+  no comprueba si detrás de esa dirección está Ollama, así que no aplica esos límites.
 - Si usas vLLM, instala la versión 0.35.0 o posterior antes de escribir `json_object` o `json_schema`.
 - Un programa también puede pedir una sola llamada a herramienta por vez. Todas las ofertas lo cumplen: tu vendedor
   detiene el motor cuando empieza una segunda llamada y cobra la primera. Si tu proveedor también puede

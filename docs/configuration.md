@@ -302,9 +302,9 @@ sends the value to the engine.
   100,000. When Ollama answers 500 to a request with a schema, that is a refusal
   too. The buyer is not charged and asks another seller. The other engines
   receive the schema unchanged.
-- Ollama's `/v1` behind an `openai` engine cannot be told apart from other
-  servers, so those limits do not apply to it. Leave `json_schema` out of that
-  offer and use the `ollama` engine for JSON schemas.
+- Those limits do not apply to Ollama's `/v1` behind an `openai` engine, because
+  the seller does not check which server is there. Leave `json_schema` out of
+  that offer.
 - With vLLM, run version 0.35.0 or later before you list `json_object` or
   `json_schema`.
 - Releases up to 0.1.0-beta.19 refuse a file with `options`
