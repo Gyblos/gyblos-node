@@ -34,6 +34,7 @@ export async function batchNativeFinancial(
     network?: Parameters<typeof nativeVm>[1];
     signers?: Parameters<typeof nativeVm>[2];
     home?: string;
+    depositAtomic?: string;
   } = {},
 ) {
   const vm = await nativeVm(
@@ -54,7 +55,7 @@ export async function batchNativeFinancial(
     authorizer: vm.authorizer.address,
     treasury: vm.fee.address,
     protocolFeeBps: PROTOCOL_FEE.bps,
-    depositAtomic: '1000',
+    depositAtomic: supplied.depositAtomic ?? '1000',
     withdrawDelaySeconds: 900,
     expiresAt: now() + 3600000,
   };

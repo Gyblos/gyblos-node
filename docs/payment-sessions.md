@@ -298,10 +298,12 @@ memory ends by time.
 A tool call that the engine cuts at the answer limit, or whose arguments pass 64
 KiB, reaches the client as an answer cut by length. The buyer pays the input and
 the text it received, never the arguments it did not. On a declared offer that
-text costs at most one token for every 4 bytes, the estimate the buyer checks a
-declared bill with. An answer still being written when the time of its request
-ends is delivered as cut by length too, and pays what arrived. If nothing
-arrived, nothing is charged.
+text costs its share of the provider's count. That share is an estimate: the
+text and the call that did not arrive are weighed by kind of text, with the
+count the buyer uses to check a declared bill, and the text never costs more
+than the likely count for a text of its kind. An answer still being written when
+the time of its request ends is delivered as cut by length too, and pays what
+arrived. If nothing arrived, nothing is charged.
 
 `request.max_tokens = 4096`, the value earlier releases wrote in the buyer
 settings, counts as the default: on the paid path the endpoint then takes

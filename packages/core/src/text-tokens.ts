@@ -148,8 +148,10 @@ export function textTokenBounds(received: string) {
       size,
       Math.ceil(Math.max(tokens, size / DECLARED_ESTIMATE.bytesPerToken)),
     );
+  const believed = within(Math.min(most, credible + loopedTokens(text)));
   return {
-    credible: within(Math.min(most, credible + loopedTokens(text))),
+    likely: within(believed - TEXT_TOKENS.looseShare * (size - believed)),
+    credible: believed,
     ceiling: within(most),
   };
 }

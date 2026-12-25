@@ -68,7 +68,7 @@ export function coherentRecord(record: BatchRecord) {
       BigInt(record.settlement.chargedAtomic) >
         BigInt(record.cumulativeAtomic) ||
       BigInt(record.settlement.refundedAtomic) +
-        BigInt(record.settlement.chargedAtomic) !==
+        BigInt(record.settlement.chargedAtomic) <
         BigInt(record.terms.depositAtomic))
   )
     sessionFail();

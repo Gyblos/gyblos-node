@@ -83,7 +83,7 @@ void test('pilot funding shows what is missing below the cap and how many channe
   });
 });
 
-void test('recovery rows are validated and their returned amount must equal deposit minus spent', () => {
+void test('recovery rows are validated and only a finished one returns more than deposit minus spent', () => {
   assert.deepEqual(parseRecoveryChannels([gone]), [gone]);
   const graced = { ...gone, graceSeconds: 900 };
   assert.deepEqual(parseRecoveryChannels([graced]), [graced]);
@@ -94,8 +94,12 @@ void test('recovery rows are validated and their returned amount must equal depo
       '5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW',
   };
   assert.deepEqual(parseRecoveryChannels([done]), [done]);
+  const recharged = { ...done, returnAtomic: '1100000' };
+  assert.deepEqual(parseRecoveryChannels([recharged]), [recharged]);
   for (const row of [
     { ...gone, returnAtomic: '700000' },
+    { ...gone, returnAtomic: '1100000' },
+    { ...done, returnAtomic: '1' },
     { ...gone, spentAtomic: '1000001', returnAtomic: '0' },
     { ...gone, state: 'closing' },
     { ...gone, seller: 'not an address' },

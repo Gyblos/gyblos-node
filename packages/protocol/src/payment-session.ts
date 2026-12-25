@@ -72,6 +72,15 @@ export interface SessionSnapshot {
   cumulativeAtomic: string;
   reservedAtomic: string;
 }
+export function returnsDeposit(
+  settled: Pick<SessionSettlement, 'chargedAtomic' | 'refundedAtomic'>,
+  depositAtomic: string,
+) {
+  return (
+    settled.chargedAtomic === '0' &&
+    BigInt(settled.refundedAtomic) >= BigInt(depositAtomic)
+  );
+}
 export interface SessionSettlement {
   channelId: string;
   chargedAtomic: string;
