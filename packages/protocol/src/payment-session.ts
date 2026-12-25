@@ -98,6 +98,11 @@ export interface SessionSeller {
     voucher: SessionVoucher,
     peer: string,
   ): Promise<void>;
+  depositAtomic?(): string;
+  topUp?(
+    request: import('./session-top-up').SessionTopUp,
+    peer: string,
+  ): Promise<string>;
   close(): Promise<SessionSettlement>;
   tick(): Promise<SessionSettlement | undefined>;
   snapshot(): SessionSnapshot;

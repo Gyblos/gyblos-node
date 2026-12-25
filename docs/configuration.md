@@ -705,13 +705,14 @@ Fixed values, not configurable:
 
 - Each buyer has one request in flight. A seller that answers one request at a
   time also gives all paid calls one turn; with more, each buyer has its own.
-- Each buyer keeps one control and one data connection. Questions asked at the
-  same time share the control connection and take turns on it. A buyer that
-  switches a channel between checkpointed and whole-response requests closes one
-  data connection before it opens the other. A new paid connection replaces the
-  same buyer's previous one when no request is being served on it, so a buyer
-  that ended without closing its connection can pay again at once. A connection
-  with a request in progress is never replaced.
+- Each buyer keeps one control and one data connection. The stop notice, a
+  top-up and receipts use their own. Questions asked at the same time share the
+  control connection and take turns on it. A buyer that switches a channel
+  between checkpointed and whole-response requests closes one data connection
+  before it opens the other. A new paid connection replaces the same buyer's
+  previous one when no request is being served on it, so a buyer that ended
+  without closing its connection can pay again at once. A connection with a
+  request in progress is never replaced.
 - Wire sizes and deadlines protect the protocol, not capacity.
 
 `[limits]` is file-only: no `GYBLOS_*` variable sets it, and the buyer ignores

@@ -9,7 +9,11 @@ import { BatchSvmScheme } from '@x402/svm/batch-settlement/facilitator';
 import { requirementsFor } from '../../packages/payments-upto/src/batch-session-checks';
 import type { Rig } from './unsent-opening';
 
-export async function topUpChannel(rig: Rig, amount: string) {
+type Recharged = Pick<Rig, 'vm' | 'terms'> & {
+  sellerOptions: Pick<Rig['sellerOptions'], 'paths'>;
+};
+
+export async function topUpTransaction(rig: Recharged, amount: string) {
   const { vm, terms } = rig;
   const { opening } = JSON.parse(
     await readFile(rig.sellerOptions.paths.state, 'utf8'),
@@ -32,9 +36,14 @@ export async function topUpChannel(rig: Rig, amount: string) {
   });
   assert.equal(payload.type, 'deposit');
   assert.ok('deposit' in payload);
+  return payload.deposit.transaction;
+}
+
+export async function topUpChannel(rig: Rig, amount: string) {
+  const { vm } = rig;
   const sent = await vm.signer.sendTransaction(
     await vm.signer.signTransaction(
-      payload.deposit.transaction,
+      await topUpTransaction(rig, amount),
       vm.feePayer.address,
       vm.network,
     ),

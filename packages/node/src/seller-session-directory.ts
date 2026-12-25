@@ -267,6 +267,11 @@ export async function startSellerSessionHost(
   return {
     service: {
       stop: state.stops.stop,
+      topUp: async (request, peer) => {
+        const own = state.closed ? undefined : state.hosts.get(peer);
+        if (!own?.service.topUp) return batchFail(SESSION_CODES.UNAVAILABLE);
+        return own.service.topUp(request, peer);
+      },
       exchange: (request, peer, signal, ...tail) =>
         exchange(state, request, peer, signal, ...tail),
       resumeBlock: (approval, peer, signal) => {

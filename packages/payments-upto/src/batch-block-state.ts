@@ -15,6 +15,7 @@ import {
   type SessionBlockIntent,
 } from '@gyblos/protocol/session-blocks';
 
+import { confirmedDeposit } from './batch-session-deposit';
 import type { BatchRecord, BatchRequestBlocks } from './batch-session-types';
 
 function effectiveBlock(
@@ -85,7 +86,7 @@ function bound(
     bill.maxAtomic !== request.maxAtomic ||
     BigInt(bill.cumulativeAtomic) !==
       BigInt(progress.baseAtomic) + BigInt(bill.chargedAtomic) ||
-    BigInt(bill.cumulativeAtomic) > BigInt(record.terms.depositAtomic)
+    BigInt(bill.cumulativeAtomic) > BigInt(confirmedDeposit(record))
   )
     return sessionFail();
 }
@@ -98,7 +99,7 @@ export function coherentBlocks(record: BatchRecord): bigint {
     const request = record.requests[key];
     if (
       !request ||
-      BigInt(progress.baseAtomic) > BigInt(record.terms.depositAtomic)
+      BigInt(progress.baseAtomic) > BigInt(confirmedDeposit(record))
     )
       return sessionFail();
     if (progress.accepted) bound(record, request, progress, progress.accepted);
