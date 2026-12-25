@@ -45,7 +45,13 @@ async function quoteOptions(
 ): Promise<SignedOfferV2> {
   if (!asked) return quote();
   const known = refusals?.refused(nodeId, selection, asked.wanted, now()) ?? [];
-  const names = asked.wanted.filter((name) => !known.includes(name));
+  const optional = asked.wanted.filter(
+    (name) => !asked.required.includes(name),
+  );
+  const left = refusals?.doubted(nodeId, selection, optional, now()) ?? [];
+  const names = asked.wanted.filter(
+    (name) => !known.includes(name) && !left.includes(name),
+  );
   const check = (missing: readonly RequestOption[]) => {
     if (missing.some((name) => asked.required.includes(name)))
       throw new BuyerSelectionError(BUYER_SELECTION_CODES.OPTIONS);

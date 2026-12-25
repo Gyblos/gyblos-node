@@ -67,11 +67,11 @@ function buyer(
   sellers: readonly Seller[],
   pinnedNodeId?: string,
   connectMs: number[] = [],
+  optionRefusals = createOptionRefusals(),
 ) {
   const [first] = sellers;
   assert.ok(first);
   const failures: Failure[] = [];
-  const optionRefusals = createOptionRefusals();
   const snapshots = createSnapshotCache();
   const dependencies = {
     ...first.dependencies,
@@ -225,6 +225,24 @@ void test('a refusal is remembered for ten minutes, for that seller, model and o
   assert.deepEqual(refused(LONG_ANSWER.refusalMs), []);
   assert.deepEqual(refused(0, 'another'), []);
   assert.deepEqual(refused(0, 'seller', 'another'), []);
+});
+
+void test('a seller that refused an option goes last for it, and is still asked when it is the only one', async (t) => {
+  const doubted = await seller(t, [TEMPERATURE]);
+  const other = await seller(t, [TEMPERATURE], { delayMs: 200 });
+  const memory = createOptionRefusals();
+  const now = doubted.dependencies.now();
+  const { selection } = doubted.config.request;
+  memory.doubt(doubted.nodeId, selection, [TEMPERATURE], now);
+  const needed = [[TEMPERATURE], [TEMPERATURE]] as const;
+  const both = buyer([doubted, other], undefined, [], memory);
+  assert.equal(winnerOf(await both.ask(...needed)), other.nodeId);
+  assert.equal(winnerOf(await both.ask([])), doubted.nodeId);
+  const alone = buyer([doubted], undefined, [], memory);
+  assert.equal(winnerOf(await alone.ask(...needed)), doubted.nodeId);
+  assert.deepEqual(doubted.asked.at(-1)?.options, [TEMPERATURE]);
+  assert.equal(winnerOf(await alone.ask([TEMPERATURE])), doubted.nodeId);
+  assert.equal(doubted.asked.at(-1)?.options, undefined);
 });
 
 void test('when the seller that applies an optional option is gone, another one answers', async (t) => {

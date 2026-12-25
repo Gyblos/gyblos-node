@@ -36,8 +36,14 @@ cannot see which happened.
 - **An option is blamed only when the question is then answered.** An engine
   also rejects a malformed question, and that says nothing about the option. The
   buyer keeps a refusal to itself until the question gets an answer, without the
-  option or from another seller, and only then remembers it for ten minutes. A
-  paid question ends when a second seller rejects it.
+  option or from another seller, and only then stops asking that seller for the
+  option, for ten minutes. Without that answer, a seller that refused a needed
+  option only goes last for it, so one that lists an option it does not serve
+  cannot hold every question. A paid question ends when a second seller rejects
+  it.
+- **A free question stays free.** After a free seller refuses an option, only
+  another free seller may take the question, as after a lost connection. The
+  next question chooses again among all sellers.
 - **Without a seller that serves them.** Sampling, penalties and `seed` in Chat
   Completions and Messages are preferred: the buyer looks first for a seller
   that serves them, and otherwise sends the request without them, as before.

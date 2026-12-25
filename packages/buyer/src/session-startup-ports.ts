@@ -258,7 +258,7 @@ export function routePorts(
   );
   return long.route({
     takeFreeResend: retries.takeFreeResend,
-    takeRefusal: () => long.takeRefusal() || retries.takeRefusal(),
+    takeRefusal: long.takeRefusal,
     select: routeSelect,
     relist: dependencies.renewal?.relist,
     free: returningFree(

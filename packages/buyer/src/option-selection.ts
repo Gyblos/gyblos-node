@@ -56,6 +56,8 @@ export function optionRounds(
   let relaxed = false;
   const applies = (nodeId: string, names: readonly RequestOption[] = []) =>
     !refusals?.refused(nodeId, selection, names, now()).length;
+  const doubted = (nodeId: string) =>
+    asked && refusals?.doubted(nodeId, selection, asked.wanted, now()).length;
   const applying = (
     sellers: readonly KnownSeller[],
     names: readonly RequestOption[],
@@ -75,7 +77,9 @@ export function optionRounds(
             ? FREE_CHAT_DETAILS.samplingRefused
             : FREE_CHAT_DETAILS.noSamplingSeller,
         };
-      const best = applying(able, asked.wanted);
+      const best = applying(able, asked.wanted).filter(
+        ({ catalog }) => !doubted(catalog.nodeId),
+      );
       const wanted =
         relaxed || best.length === able.length ? needed : select(best);
       narrowed =

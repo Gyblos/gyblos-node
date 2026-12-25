@@ -1458,8 +1458,9 @@ details matter when you change or debug the endpoint:
   a request that carries options. The same seller is then asked once more
   without the options that are only preferred, or another seller is asked when
   one is needed, inside the same two resends. With `"never"` nothing is sent
-  again. Otherwise no seller runs twice in one request, and visible text is
-  never restarted.
+  again, and for ten minutes questions to that seller leave out the preferred
+  options that it refused. Otherwise no seller runs twice in one request, and
+  visible text is never restarted.
 - **Concurrency.** `buyer:free` runs up to two requests at once, each on a
   different seller, because a seller serves one request per buyer at a time.
   When every candidate is busy with this buyer's other request, the new request

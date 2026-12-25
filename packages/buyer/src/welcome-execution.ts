@@ -190,7 +190,7 @@ async function spendOnce(
         if (placeTaken(error)) throw new TakenPlace(nodeId, error);
         if (!freeOptionsRefused(error, body.input) || !canDropOptions(input))
           throw error;
-        options.optionRefusals?.blame?.(winner, body.input);
+        options.optionRefusals?.blame?.(winner, body.input, false);
         return undefined;
       });
     if (result) options.optionRefusals?.confirm?.();
