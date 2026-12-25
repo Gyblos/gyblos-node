@@ -23,7 +23,7 @@ import {
 } from './batch-pool-store';
 import type { BatchPoolOptions, PoolRow } from './batch-pool-types';
 import { termsFor } from './batch-session-checks';
-import { inFlightAtomic } from './batch-session-deposit';
+import { unlandedAtomic } from './batch-session-deposit';
 import { sameBatchParties } from './batch-session-history';
 import { emptyPreparation } from './batch-session-opening-release';
 import type {
@@ -113,11 +113,14 @@ function mayStillLand(row: PoolRow, record: BatchRecord) {
 function rechargesInFlight(record: BatchRecord) {
   return [record, ...(record.history ?? [])].reduce(
     (total, entry) =>
-      entry.settlement === null ? total + inFlightAtomic(entry) : total,
+      entry.settlement === null ? total + unlandedAtomic(entry) : total,
     0n,
   );
 }
-async function depositsInFlight(context: PoolContext, sellerNodeId: string) {
+export async function depositsInFlight(
+  context: PoolContext,
+  sellerNodeId: string,
+) {
   let unsigned = 0n;
   const unconfirmed: UnconfirmedDeposit[] = [];
   for (const row of context.store.read().entries) {

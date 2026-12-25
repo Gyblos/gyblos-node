@@ -116,6 +116,7 @@ export interface BatchTopUps {
     amountAtomic: string;
     transaction: string;
     lastValidBlockHeight: string;
+    landed?: true;
   };
 }
 export interface ChannelDeposit {

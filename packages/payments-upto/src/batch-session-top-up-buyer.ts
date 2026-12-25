@@ -5,8 +5,10 @@ import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { PAYMENT_TRANSACTION_PRICING } from '@gyblos/config/payment-fees';
 import {
   SESSION_CODES,
+  SESSION_TOP_UP_STATUS,
   sessionFail,
   type SessionBuyerTopUp,
+  type SessionTopUpStatus,
 } from '@gyblos/protocol/payment-session';
 import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
 
@@ -32,6 +34,12 @@ const {
 
 const REPEATED_CHARGE = '1';
 
+const signedInDoubt = ({ requests, blocks }: BatchRecord) =>
+  Object.values(requests).some(
+    ({ requestId, accepted, bill }) =>
+      !accepted && (bill !== null || !!blocks?.[requestId]?.pending?.voucher),
+  );
+
 function requireRechargeable(record: BatchRecord, now: number) {
   active(record, now + topUpMs);
   const { WITHDRAWAL, WITHDRAWAL_INTENT, CLOSE_SETTLED } =
@@ -44,6 +52,7 @@ function requireRechargeable(record: BatchRecord, now: number) {
     )
   )
     return sessionFail(SESSION_CODES.CLOSED);
+  if (signedInDoubt(record)) return sessionFail(SESSION_CODES.UNVERIFIED);
   const { sent, inFlight } = topUpsOf(record);
   if (inFlight) return sessionFail(SESSION_CODES.BUSY);
   if (
@@ -134,31 +143,52 @@ function pendingTopUp(record: BatchRecord): SessionTopUp | undefined {
   };
 }
 
+async function landing(
+  record: Pick<BatchRecord, 'channelId' | 'terms' | 'topUps'>,
+  read: NonNullable<BatchBuyerOptions['chainDeposit']>,
+  signal: AbortSignal,
+) {
+  const { inFlight, depositedAtomic } = topUpsOf(record);
+  if (!inFlight || inFlight.landed) return !!inFlight;
+  const found = await read(record.channelId, signal);
+  if (!found?.open) return undefined;
+  const total = BigInt(depositedAtomic) + BigInt(inFlight.amountAtomic);
+  if (found.depositAtomic === String(total)) return true;
+  const expired =
+    found.depositAtomic === depositedAtomic &&
+    found.blockHeight > BigInt(inFlight.lastValidBlockHeight);
+  return expired ? false : undefined;
+}
+
 async function settleTopUp(
   store: BatchStore,
   read: NonNullable<BatchBuyerOptions['chainDeposit']>,
   exclusive: ReturnType<typeof serial>,
+  acknowledged: boolean,
   signal: AbortSignal,
-) {
-  const { channelId, ...record } = store.read();
-  const { inFlight, depositedAtomic } = topUpsOf(record);
-  if (!inFlight) return true;
-  const found = await read(channelId, signal);
-  if (!found?.open) return false;
-  const total = String(BigInt(depositedAtomic) + BigInt(inFlight.amountAtomic));
-  const landed = found.depositAtomic === total;
-  const expired =
-    found.depositAtomic === depositedAtomic &&
-    found.blockHeight > BigInt(inFlight.lastValidBlockHeight);
-  if (!landed && !expired) return false;
+): Promise<SessionTopUpStatus> {
+  const record = store.read();
+  const { inFlight } = topUpsOf(record);
+  if (!inFlight) return SESSION_TOP_UP_STATUS.SETTLED;
+  const landed = await landing(record, read, signal);
+  if (landed === undefined) return SESSION_TOP_UP_STATUS.UNKNOWN;
+  const waiting = landed && !acknowledged;
   await exclusive(() =>
     store.update((state) => {
       const { inFlight: current, ...topUps } = topUpsOf(state);
       if (current?.transaction !== inFlight.transaction) return;
-      state.topUps = landed ? { ...topUps, depositedAtomic: total } : topUps;
+      if (waiting) {
+        state.topUps = { ...topUps, inFlight: { ...current, landed } };
+        return;
+      }
+      const total =
+        BigInt(topUps.depositedAtomic) + BigInt(current.amountAtomic);
+      state.topUps = landed
+        ? { ...topUps, depositedAtomic: String(total) }
+        : topUps;
     }),
   );
-  return true;
+  return waiting ? SESSION_TOP_UP_STATUS.LANDED : SESSION_TOP_UP_STATUS.SETTLED;
 }
 
 export function buyerTopUp(
@@ -170,13 +200,20 @@ export function buyerTopUp(
   if (!read) return undefined;
   return {
     pending: () => pendingTopUp(store.read()),
-    settle: (signal) => settleTopUp(store, read, exclusive, signal),
+    landed: () => topUpsOf(store.read()).inFlight?.landed === true,
+    doubtful: () => signedInDoubt(store.read()),
+    settle: (acknowledged, signal) =>
+      settleTopUp(store, read, exclusive, acknowledged, signal),
     async prepare(signal) {
       const record = store.read();
       requireRechargeable(record, options.now());
       const hints = await options.hints();
       const found = await read(record.channelId, signal);
-      if (!found?.open || found.depositAtomic !== confirmedDeposit(record))
+      if (
+        !found?.open ||
+        found.depositAtomic !== confirmedDeposit(record) ||
+        found.blockHeight >= BigInt(hints.lastValidBlockHeight)
+      )
         return sessionFail(SESSION_CODES.UNVERIFIED);
       return (amountAtomic) =>
         exclusive(async () => {

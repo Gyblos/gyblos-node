@@ -126,6 +126,11 @@ export function openBatchBuyerBackend(
       await compatible(options, terms);
       await verifyPaymentNetwork(rpc, terms.network);
       const current = batchSessionObserver({ ...options, terms });
+      const proof = batchSessionObserver({
+        ...options,
+        terms,
+        rpc: absenceRpc,
+      });
       const buyer = await createBatchBuyer({
         terms,
         paths: options.paths,
@@ -134,7 +139,7 @@ export function openBatchBuyerBackend(
         openingStatus: (store, signal) =>
           openingStatusOf(store, current, absenceRpc, signal),
         chainDeposit: async (channelId, signal) => {
-          const found = await current.chainStatus(channelId, signal);
+          const found = await proof.chainStatus(channelId, signal);
           return (
             found && {
               open: found.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN,

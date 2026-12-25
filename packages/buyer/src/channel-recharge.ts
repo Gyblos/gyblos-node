@@ -8,15 +8,19 @@ import type { Current, State } from '@gyblos/node/buyer-session';
 import { BUYER_RECHARGE_DIAGNOSTICS } from '@gyblos/node/constants';
 import { bounded } from '@gyblos/node/operation';
 import { channelDeposit } from '@gyblos/node/session-accounting';
-import type { ChannelRecharger } from '@gyblos/node/session-backend';
+import type {
+  ChannelRecharger,
+  RechargeState,
+} from '@gyblos/node/session-backend';
 import {
-  mayFreeIdleDeposits as mayMoveDeposits,
+  mayFreeIdleDeposits,
   replacementConfigured,
 } from '@gyblos/node/session-policy';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import {
   SESSION_CODES,
   SESSION_STATES,
+  SESSION_TOP_UP_STATUS,
   sessionFail,
   type SessionBuyerTopUp,
 } from '@gyblos/protocol/payment-session';
@@ -34,19 +38,29 @@ function unspent<Remote extends BatchDestination>(opened: Current<Remote>) {
   );
 }
 
-function rechargeable<Remote extends BatchDestination>(
+function live<Remote extends BatchDestination>(
   { options }: State<Remote>,
-  { financial, terms }: Current<Remote>,
+  { financial }: Current<Remote>,
 ) {
-  const { policy, now } = options;
-  const { state, channelId, cumulativeAtomic } = financial.snapshot();
+  const { state, channelId } = financial.snapshot();
   return (
-    replacementConfigured(policy) &&
-    mayMoveDeposits(policy) &&
     state === SESSION_STATES.OPEN &&
     !!channelId &&
-    options.retired?.(channelId) !== true &&
-    cumulativeAtomic !== '0' &&
+    options.retired?.(channelId) !== true
+  );
+}
+
+function rechargeable<Remote extends BatchDestination>(
+  state: State<Remote>,
+  opened: Current<Remote>,
+) {
+  const { policy, now } = state.options;
+  const { financial, terms } = opened;
+  return (
+    replacementConfigured(policy) &&
+    mayFreeIdleDeposits(policy) &&
+    live(state, opened) &&
+    financial.snapshot().cumulativeAtomic !== '0' &&
     now() + BATCH_SESSION_DEFAULTS.topUpMs < terms.expiresAt
   );
 }
@@ -75,7 +89,10 @@ async function withSeller<Remote extends BatchDestination, T>(
     transport,
   );
   const checkDoubt = () => {
-    if (!state.active && financial.snapshot().reservedAtomic !== '0')
+    if (
+      financial.topUp?.doubtful() ||
+      (!state.active && financial.snapshot().reservedAtomic !== '0')
+    )
       sessionFail(SESSION_CODES.UNVERIFIED);
   };
   try {
@@ -91,6 +108,11 @@ async function withSeller<Remote extends BatchDestination, T>(
   }
 }
 
+function acknowledges(reply: string, request: SessionTopUp) {
+  const total = BigInt(request.depositAtomic) + BigInt(request.amountAtomic);
+  return reply === String(total) || sessionFail(SESSION_CODES.UNVERIFIED);
+}
+
 async function send<Remote extends BatchDestination>(
   state: State<Remote>,
   opened: Current<Remote>,
@@ -102,8 +124,8 @@ async function send<Remote extends BatchDestination>(
   const target = BigInt(state.options.policy.depositAtomic) - unspent(opened);
   const backend = await state.backend;
   const fund = backend?.topUp;
-  if (target < minimumAtomic || !fund) return;
-  await withSeller(state, opened, signal, async (tell, checkDoubt) => {
+  if (target < minimumAtomic || !fund) return false;
+  return withSeller(state, opened, signal, async (tell, checkDoubt) => {
     const limit = AbortSignal.any([
       signal,
       AbortSignal.timeout(BATCH_SESSION_DEFAULTS.operationMs),
@@ -122,25 +144,41 @@ async function send<Remote extends BatchDestination>(
       },
       limit,
     );
-    if (request) await tell(request);
+    return !!request && acknowledges(await tell(request), request);
   });
 }
 
-async function settle(topUp: SessionBuyerTopUp, signal: AbortSignal) {
+async function settle(
+  topUp: SessionBuyerTopUp,
+  acknowledged: boolean,
+  signal: AbortSignal,
+) {
+  const { UNKNOWN } = SESSION_TOP_UP_STATUS;
   const limit = AbortSignal.any([
     signal,
     AbortSignal.timeout(CHANNEL_RECHARGE.settleMs),
   ]);
-  while (topUp.pending()) {
-    const settled = await bounded(topUp.settle(limit), limit).catch(
-      () => false,
-    );
+  for (;;) {
+    const status = await bounded(
+      topUp.settle(acknowledged, limit),
+      limit,
+    ).catch(() => UNKNOWN);
     signal.throwIfAborted();
-    if (settled || limit.aborted) return;
+    if (status !== UNKNOWN || limit.aborted) return status;
     await sleep(BATCH_SESSION_DEFAULTS.openingConfirmPollMs, undefined, {
       signal,
     });
   }
+}
+
+function paused<Remote extends BatchDestination>(
+  { recharge: current, options }: State<Remote>,
+  { financial }: Current<Remote>,
+) {
+  return (
+    current?.paused?.channelId === financial.snapshot().channelId &&
+    options.now() < current.paused.until
+  );
 }
 
 function mayRecharge<Remote extends BatchDestination>(
@@ -150,10 +188,17 @@ function mayRecharge<Remote extends BatchDestination>(
   const { topUp } = opened.financial;
   return (
     topUp !== undefined &&
-    (topUp.pending() !== undefined ||
-      (rechargeable(state, opened) &&
-        state.options.now() >= (state.recharge?.pausedUntil ?? 0)))
+    !paused(state, opened) &&
+    (topUp.pending() ? live(state, opened) : rechargeable(state, opened))
   );
+}
+
+async function pause<Remote extends BatchDestination>(state: State<Remote>) {
+  const opened = await state.current?.catch(() => undefined);
+  if (!opened) return;
+  const { channelId } = opened.financial.snapshot();
+  const until = state.options.now() + CHANNEL_RECHARGE.pauseMs;
+  state.recharge = { ...state.recharge, paused: { channelId, until } };
 }
 
 function report<Remote extends BatchDestination>(
@@ -173,6 +218,22 @@ function report<Remote extends BatchDestination>(
     .report({ phase: phases[phase], code: codes[code] });
 }
 
+async function resend<Remote extends BatchDestination>(
+  state: State<Remote>,
+  opened: Current<Remote>,
+  topUp: SessionBuyerTopUp,
+  signal: AbortSignal,
+) {
+  const request = topUp.pending();
+  const allowed = topUp.landed()
+    ? live(state, opened)
+    : rechargeable(state, opened);
+  if (!request || !allowed) return false;
+  return withSeller(state, opened, signal, async (tell) =>
+    acknowledges(await tell(request), request),
+  );
+}
+
 async function runRecharge<Remote extends BatchDestination>(
   state: State<Remote>,
   opened: Current<Remote>,
@@ -181,30 +242,27 @@ async function runRecharge<Remote extends BatchDestination>(
   signal: AbortSignal,
   refused: () => void,
 ) {
-  const tell = async (request: SessionTopUp) => {
-    if (rechargeable(state, opened))
-      await withSeller(state, opened, signal, (ask) => ask(request));
-  };
-  const before = topUp.pending();
-  let told = true;
-  try {
-    if (before) await tell(before);
-    else await send(state, opened, topUp, minimumAtomic, signal);
-  } catch {
-    told = false;
-    state.recharge = {
-      ...state.recharge,
-      pausedUntil: state.options.now() + CHANNEL_RECHARGE.pauseMs,
-    };
-    refused();
-    if (!signal.aborted) report(state, 'SEND', 'FAILED');
-  }
-  const request = topUp.pending();
-  await settle(topUp, signal);
-  if (topUp.pending()) return report(state, 'SETTLE', 'UNSETTLED');
-  const deposit = channelDeposit(opened.terms, opened.financial);
-  if (told || !request || deposit === request.depositAtomic) return;
-  const telling = tell(request);
+  const attempt = (work: Promise<boolean>) =>
+    work.catch(async () => {
+      await pause(state);
+      if (!signal.aborted) report(state, 'SEND', 'FAILED');
+      return undefined;
+    });
+  const first = await attempt(
+    topUp.pending()
+      ? resend(state, opened, topUp, signal)
+      : send(state, opened, topUp, minimumAtomic, signal),
+  );
+  if (first === undefined) refused();
+  const status = await settle(topUp, first === true, signal);
+  if (status === SESSION_TOP_UP_STATUS.UNKNOWN)
+    return report(state, 'SETTLE', 'UNSETTLED');
+  if (status !== SESSION_TOP_UP_STATUS.LANDED) return;
+  const telling = attempt(resend(state, opened, topUp, signal)).then(
+    async (told) => {
+      if (told) await topUp.settle(true, signal);
+    },
+  );
   if (state.recharge?.running) state.recharge.running.telling = telling;
   await telling;
 }
@@ -232,10 +290,14 @@ function recharge<Remote extends BatchDestination>(
   )
     .catch(() => undefined)
     .finally(() => {
-      state.recharge = { ...state.recharge, running: undefined };
+      state.recharge = { paused: state.recharge?.paused };
       answer();
     });
-  const running = { answered, ended, stop: () => stopped.abort() };
+  const running: RechargeState['running'] = {
+    answered,
+    ended,
+    stop: () => stopped.abort(),
+  };
   state.recharge = { ...state.recharge, running };
   return running;
 }
@@ -262,32 +324,41 @@ async function rechargeForQuestion<Remote extends BatchDestination>(
   signal: AbortSignal,
   start: <T>(work: () => Promise<T>) => Promise<T>,
 ) {
-  const limit = AbortSignal.any([
-    signal,
-    AbortSignal.timeout(CHANNEL_RECHARGE.questionWaitMs),
-  ]);
-  const settled = (work: Promise<void>) =>
-    bounded(work, limit).catch(() => signal.throwIfAborted());
-  const telling = state.recharge?.running?.telling;
-  if (telling) await settled(telling);
+  const missing = () => BigInt(offer.maxAtomic) - unspent(opened);
   const least = BigInt(BATCH_SESSION_DEFAULTS.minDepositAtomic);
+  const { now } = state.options;
+  let waitUntil: number | undefined;
+  const settled = (
+    running: NonNullable<RechargeState['running']>,
+    work: Promise<void>,
+  ) => {
+    waitUntil = running.waitUntil ??=
+      waitUntil ?? now() + CHANNEL_RECHARGE.questionWaitMs;
+    return limited(work, signal, Math.max(0, waitUntil - now())).catch(() =>
+      signal.throwIfAborted(),
+    );
+  };
+  const before = state.recharge?.running;
+  if (missing() > 0n && before?.telling) await settled(before, before.telling);
   for (let attempt = 0; attempt < CHANNEL_RECHARGE.attempts; attempt++) {
-    const missing = BigInt(offer.maxAtomic) - unspent(opened);
-    if (missing <= 0n) return;
+    const short = missing();
+    if (short <= 0n) return;
     if (!state.recharge?.running && !mayRecharge(state, opened)) return;
     const running = await start(async () =>
-      recharge(state, opened, missing > least ? missing : least),
+      recharge(state, opened, short > least ? short : least),
     );
     if (!running) return;
-    await settled(running.answered);
+    await settled(running, running.answered);
   }
 }
 
 async function stopRecharge<Remote extends BatchDestination>(
   state: State<Remote>,
 ) {
-  state.recharge?.running?.stop();
-  await state.recharge?.running?.ended;
+  const running = state.recharge?.running;
+  await pause(state);
+  running?.stop();
+  await running?.ended;
 }
 
 export const channelRecharger: ChannelRecharger = {

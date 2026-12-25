@@ -16,9 +16,10 @@ export interface RechargeState {
     answered: Promise<void>;
     telling?: Promise<void>;
     ended: Promise<void>;
+    waitUntil?: number;
     stop(): void;
   };
-  pausedUntil?: number;
+  paused?: { channelId: string | null; until: number };
 }
 export interface ChannelRecharger {
   afterAnswer<Remote extends BatchDestination>(

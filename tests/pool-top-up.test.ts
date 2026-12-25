@@ -5,12 +5,16 @@ import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import {
   inspectBatchSession,
   openBatchBuyerPool,
+  renewBatchSession,
 } from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_CODES,
+  SESSION_TOP_UP_STATUS,
+  UnsentChannelLimitError,
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
+import { submitTopUp } from './support/channel-top-up';
 import { ask, openRig } from './support/recharged-channel';
 
 const SELLER_B = '56'.repeat(32);
@@ -31,6 +35,16 @@ async function pooled(
       create: async () => rig.buyer,
       observe: async () => undefined,
       availableBalance: async () => wallet,
+      renew: async (expectedChannelId, terms, _switch, retire, inPool) =>
+        renewBatchSession({
+          paths,
+          expectedChannelId,
+          terms,
+          retire,
+          pooled: inPool,
+          now: () => clock.now,
+          observe: rig.observe,
+        }),
     }),
   });
   t.after(() => pool.dispose());
@@ -67,7 +81,7 @@ async function pooled(
     depositAtomic: '10000',
   };
   const committed = async () => (await pool.budget()).committedAtomic;
-  return { rig, pool, topUp, recharge, other, committed, signal };
+  return { rig, clock, pool, topUp, recharge, other, committed, signal };
 }
 
 void test('the pool signs the wanted amount and counts only what stays committed', async (t) => {
@@ -131,4 +145,43 @@ void test('the pool refuses a recharge for a channel it no longer holds', async 
     code: SESSION_CODES.BINDING,
   });
   assert.equal(f.topUp.pending(), undefined);
+});
+
+void test('a landed recharge that waits for the seller is not taken from the wallet twice', async (t) => {
+  const f = await pooled(t, '70000');
+  const request = await f.recharge();
+  assert.ok(request && f.pool.spendableBalance);
+  await submitTopUp(f.rig, request.transaction);
+  assert.equal(
+    await f.topUp.settle(false, f.signal),
+    SESSION_TOP_UP_STATUS.LANDED,
+  );
+  assert.equal(await f.pool.spendableBalance(f.other, f.signal), '70000');
+});
+
+void test('replacing a recharged channel counts all it still holds until its close is recorded', async (t) => {
+  for (const [total, fits] of [
+    ['74999', false],
+    ['75000', true],
+  ] as const) {
+    const f = await pooled(t, '70000', total);
+    await f.recharge({ targetAtomic: '40000' });
+    assert.equal(await f.committed(), '45000');
+    const { channelId } = f.rig.buyer.snapshot();
+    const next = { ...f.rig.terms, expiresAt: f.rig.terms.expiresAt + 1 };
+    const id = f.rig.terms.sellerNodeId;
+    assert.ok(channelId);
+    if (!fits) {
+      await assert.rejects(
+        f.pool.admitRenewal(id, next, true),
+        UnsentChannelLimitError,
+      );
+      continue;
+    }
+    await f.pool.admitRenewal(id, next, true);
+    await f.rig.buyer.dispose();
+    f.clock.now++;
+    await f.pool.renew(id, channelId, next, true);
+    assert.equal(await f.committed(), '75000');
+  }
 });

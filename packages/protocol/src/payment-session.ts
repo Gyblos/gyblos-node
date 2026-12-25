@@ -113,14 +113,26 @@ export interface SellerProof {
   requestId: string;
   cumulativeAtomic: string;
 }
+export const SESSION_TOP_UP_STATUS = {
+  UNKNOWN: 'unknown',
+  LANDED: 'landed',
+  SETTLED: 'settled',
+} as const;
+export type SessionTopUpStatus =
+  (typeof SESSION_TOP_UP_STATUS)[keyof typeof SESSION_TOP_UP_STATUS];
 export interface SessionBuyerTopUp {
   pending(): import('./session-top-up').SessionTopUp | undefined;
+  landed(): boolean;
+  doubtful(): boolean;
   prepare(
     signal: AbortSignal,
   ): Promise<
     (amountAtomic: string) => Promise<import('./session-top-up').SessionTopUp>
   >;
-  settle(signal: AbortSignal): Promise<boolean>;
+  settle(
+    acknowledged: boolean,
+    signal: AbortSignal,
+  ): Promise<SessionTopUpStatus>;
 }
 export interface SessionBuyer {
   depositAtomic?(): string;

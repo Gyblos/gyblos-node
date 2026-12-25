@@ -384,15 +384,13 @@ export function createBuyerSessionManager<Remote extends BatchDestination>(
     async settle(signal: AbortSignal, closeMs?: number) {
       const stored = await bounded(options.inspect(signal), signal);
       if (!stored || stored.notCreated) return undefined;
-      const opened = await current(state, undefined, signal);
-      return (
-        (await opened.host.reconcile(signal)) ??
-        opened.host.close(signal, closeMs)
-      );
+      const { host } = await current(state, undefined, signal);
+      await options.recharger?.stop(state);
+      return (await host.reconcile(signal)) ?? host.close(signal, closeMs);
     },
     async close() {
       state.lifetime.abort();
-      await state.recharge?.running?.ended;
+      await options.recharger?.stop(state);
       const opened = await state.current?.catch(() => undefined);
       if (opened) await disconnectChannel(opened);
     },

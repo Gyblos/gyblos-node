@@ -9,6 +9,7 @@ import { encodeControlFrame } from '@gyblos/protocol/control-framing';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import {
+  parseSessionTopUpReply,
   parseSessionTopUpRequest,
   SESSION_TOP_UP,
   type SessionTopUp,
@@ -92,6 +93,41 @@ void test('the largest recharge message fits its frame', () => {
       SESSION_TOP_UP.requestBytes,
     ),
   );
+});
+
+void test('the buyer reads the confirmed total and the refusal of the seller', () => {
+  const reply = (frameHex: string) =>
+    parseSessionTopUpReply(
+      JSON.parse(Buffer.from(frameHex, 'hex').subarray(4).toString()),
+    );
+  assert.equal(reply(vector.confirmedFrameHex), '1250000');
+  assert.throws(() => reply(vector.refusedFrameHex), {
+    code: SESSION_CODES.LIMIT,
+    remote: true,
+  });
+});
+
+void test('the buyer refuses a reply with other fields, versions or codes', () => {
+  const { version } = SESSION_TOP_UP;
+  const error = { code: SESSION_CODES.LIMIT };
+  for (const reply of [
+    null,
+    [],
+    { version },
+    { version: 2, depositAtomic: '1' },
+    { version, depositAtomic: 1 },
+    { version, depositAtomic: '01' },
+    { version, depositAtomic: '1', extra: 1 },
+    { version, depositAtomic: '1', error },
+    { version: 2, error },
+    { version, error: { code: 'OTHER' } },
+    { version, error: { ...error, message: 'x' } },
+  ])
+    assert.throws(
+      () => parseSessionTopUpReply(reply),
+      { code: SESSION_CODES.INVALID, remote: false },
+      JSON.stringify(reply),
+    );
 });
 
 async function native(

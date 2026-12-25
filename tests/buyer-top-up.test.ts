@@ -9,7 +9,10 @@ import {
   inspectBatchSession,
 } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  SESSION_TOP_UP_STATUS,
+} from '@gyblos/protocol/payment-session';
 import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
 
 import { ask, openRig } from './support/recharged-channel';
@@ -19,6 +22,7 @@ const DEPOSIT = '30000';
 const AMOUNT = '20000';
 const TOTAL = '50000';
 const CHARGED = '25000';
+const { LANDED, SETTLED, UNKNOWN } = SESSION_TOP_UP_STATUS;
 const signal = () => AbortSignal.timeout(10_000);
 
 async function chargedRig(t: TestContext) {
@@ -51,7 +55,7 @@ void test('the buyer recharges its channel and spends the new total', async (t) 
   assert.equal(request.depositAtomic, DEPOSIT);
   assert.equal(rig.buyer.depositAtomic?.(), DEPOSIT);
   assert.equal(await send(rig, request), TOTAL);
-  assert.equal(await port(rig).settle(signal()), true);
+  assert.equal(await port(rig).settle(true, signal()), SETTLED);
   assert.equal(rig.buyer.depositAtomic?.(), TOTAL);
   await ask(rig, '20000', '20000', '2');
   const closed = await rig.seller().close();
@@ -74,14 +78,14 @@ void test('the signed recharge is on disk before it can leave, and a restart kee
   await assert.rejects(port(rig).prepare(signal()), {
     code: SESSION_CODES.BUSY,
   });
-  assert.equal(await port(rig).settle(signal()), true);
+  assert.equal(await port(rig).settle(true, signal()), SETTLED);
   assert.equal(rig.buyer.depositAtomic?.(), TOTAL);
 });
 
 void test('the channel keeps its confirmed balance while a recharge is unknown', async (t) => {
   const { rig } = await chargedRig(t);
   await sign(rig);
-  assert.equal(await port(rig).settle(signal()), false);
+  assert.equal(await port(rig).settle(true, signal()), UNKNOWN);
   await assert.rejects(
     rig.buyer.begin({
       requestId: '3'.repeat(32),
@@ -106,11 +110,15 @@ void test('an expired recharge is dropped only after its deadline and allows ano
     return found && { ...found, blockHeight };
   };
   await rig.restartBuyer();
-  assert.equal(await port(rig).settle(signal()), false);
+  assert.equal(await port(rig).settle(true, signal()), UNKNOWN);
   blockHeight += 1n;
-  assert.equal(await port(rig).settle(signal()), true);
+  assert.equal(await port(rig).settle(true, signal()), SETTLED);
   assert.equal(port(rig).pending(), undefined);
   assert.equal(rig.buyer.depositAtomic?.(), DEPOSIT);
+  await assert.rejects(port(rig).prepare(signal()), {
+    code: SESSION_CODES.UNVERIFIED,
+  });
+  blockHeight = 0n;
   assert.equal(await send(rig, await sign(rig)), TOTAL);
 });
 
@@ -120,25 +128,24 @@ void test('a deposit that is neither total stops further recharges', async (t) =
   assert.ok(read);
   let depositAtomic = DEPOSIT;
   let open = true;
-  const lastBlock = rig.vm.hints().lastValidBlockHeight;
+  let blockHeight = 0n;
   rig.buyerOptions.chainDeposit = async (...args) => {
     const found = await read(...args);
-    return (
-      found && { open, depositAtomic, blockHeight: BigInt(lastBlock) + 1n }
-    );
+    return found && { open, depositAtomic, blockHeight };
   };
   await rig.restartBuyer();
   await sign(rig);
+  blockHeight = BigInt(rig.vm.hints().lastValidBlockHeight) + 1n;
   depositAtomic = '40000';
-  assert.equal(await port(rig).settle(signal()), false);
+  assert.equal(await port(rig).settle(true, signal()), UNKNOWN);
   await assert.rejects(port(rig).prepare(signal()), {
     code: SESSION_CODES.BUSY,
   });
   depositAtomic = DEPOSIT;
   open = false;
-  assert.equal(await port(rig).settle(signal()), false);
+  assert.equal(await port(rig).settle(true, signal()), UNKNOWN);
   open = true;
-  assert.equal(await port(rig).settle(signal()), true);
+  assert.equal(await port(rig).settle(true, signal()), SETTLED);
   depositAtomic = '40000';
   await assert.rejects(port(rig).prepare(signal()), {
     code: SESSION_CODES.UNVERIFIED,
@@ -170,7 +177,7 @@ void test('a channel never receives more than 5 USDC in total', async (t) => {
     rig.vm.expireBlockhash();
     await ask(rig, spent, spent, id);
     await send(rig, await sign(rig, spent));
-    assert.equal(await port(rig).settle(signal()), true);
+    assert.equal(await port(rig).settle(true, signal()), SETTLED);
   }
   await ask(rig, spent, spent, '5');
   assert.equal(rig.buyer.depositAtomic?.(), '4960000');
@@ -195,7 +202,7 @@ void test('a recharge that lands before the close returns with it', async (t) =>
   const closed = await rig.seller().close();
   assert.equal(closed.refundedAtomic, '25000');
   await rig.buyer.reconcile(rig.observe);
-  assert.equal(await port(rig).settle(signal()), false);
+  assert.equal(await port(rig).settle(true, signal()), UNKNOWN);
   const stored = await inspectBatchSession(rig.buyerOptions.paths);
   assert.equal(stored?.settlementRefundAtomic, '25000');
 });
@@ -203,7 +210,7 @@ void test('a recharge that lands before the close returns with it', async (t) =>
 void test('a charge on a recharged channel is reviewed only against its recorded close', async (t) => {
   const { rig } = await chargedRig(t);
   await send(rig, await sign(rig));
-  assert.equal(await port(rig).settle(signal()), true);
+  assert.equal(await port(rig).settle(true, signal()), SETTLED);
   const { paths } = rig.buyerOptions;
   const { terms } = rig;
   const reference = {
@@ -241,4 +248,52 @@ void test('a charge on a recharged channel is reviewed only against its recorded
   await rig.buyer.reconcile(rig.observe);
   assert.equal((await review())?.chargeAtomic, CHARGED);
   assert.equal(await reviewKey(), CHARGED);
+});
+
+void test('a landed recharge is spendable only after the seller acknowledges it, also after a restart', async (t) => {
+  const { rig } = await chargedRig(t);
+  const request = await sign(rig);
+  await send(rig, request);
+  assert.equal(await port(rig).settle(false, signal()), LANDED);
+  await rig.restartBuyer();
+  assert.equal(port(rig).landed(), true);
+  assert.equal(port(rig).pending()?.transaction, request.transaction);
+  assert.equal(rig.buyer.depositAtomic?.(), DEPOSIT);
+  assert.equal(await port(rig).settle(true, signal()), SETTLED);
+  assert.equal(port(rig).landed(), false);
+  assert.equal(rig.buyer.depositAtomic?.(), TOTAL);
+});
+
+void test('no recharge is signed while a signed approval has no acknowledgement', async (t) => {
+  const { rig } = await openRig(t, DEPOSIT);
+  await ask(rig, '5000', '5000');
+  const request = {
+    requestId: '2'.padStart(32, '0'),
+    requestDigest: '2'.padStart(64, '0'),
+    maxAtomic: '5000',
+  };
+  const signRecharge = await port(rig).prepare(signal());
+  await rig.buyer.begin(request);
+  await rig.seller().reserve(request, rig.terms.buyerNodeId);
+  const bill = await rig.seller().finish(request.requestId, '5000');
+  const voucher = await rig.buyer.approve(bill, '5000');
+  assert.equal(rig.buyer.snapshot().reservedAtomic, '0');
+  assert.equal(port(rig).doubtful(), true);
+  const refused = { code: SESSION_CODES.UNVERIFIED };
+  await assert.rejects(signRecharge(AMOUNT), refused);
+  await assert.rejects(port(rig).prepare(signal()), refused);
+  assert.equal((await journal(rig)).topUps, undefined);
+  await rig.seller().accept(bill, voucher, rig.terms.buyerNodeId);
+  await rig.buyer.acknowledge(request.requestId);
+  assert.equal((await signRecharge('10000')).amountAtomic, '10000');
+});
+
+void test('a channel that ends before a recharge could finish is not recharged', async (t) => {
+  const { rig, clock } = await chargedRig(t);
+  clock.now = rig.terms.expiresAt - 100_000;
+  await assert.rejects(port(rig).prepare(signal()), {
+    code: SESSION_CODES.CLOSED,
+  });
+  clock.now--;
+  assert.equal((await sign(rig)).amountAtomic, AMOUNT);
 });

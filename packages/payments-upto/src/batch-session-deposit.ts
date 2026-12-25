@@ -55,14 +55,18 @@ function parseTopUps(
 }
 
 function parseInFlight(value: unknown, depositedAtomic: string) {
+  const landed =
+    !!value && typeof value === 'object' && Object.hasOwn(value, 'landed');
   const row = controlObject(value, [
     'amountAtomic',
     'transaction',
     'lastValidBlockHeight',
+    ...(landed ? ['landed'] : []),
   ]);
   const amountAtomic = controlAtomic(row.amountAtomic);
   if (
     amountAtomic === '0' ||
+    (landed && row.landed !== true) ||
     BigInt(depositedAtomic) + BigInt(amountAtomic) >
       BigInt(BATCH_SESSION_DEFAULTS.maxChannelDepositAtomic)
   )
@@ -71,11 +75,15 @@ function parseInFlight(value: unknown, depositedAtomic: string) {
     amountAtomic,
     transaction: topUpTransaction(row.transaction),
     lastValidBlockHeight: controlAtomic(row.lastValidBlockHeight),
+    ...(landed && { landed: true as const }),
   };
 }
 
 export const inFlightAtomic = ({ topUps }: Pick<BatchRecord, 'topUps'>) =>
   BigInt(topUps?.inFlight?.amountAtomic ?? '0');
+
+export const unlandedAtomic = (record: Pick<BatchRecord, 'topUps'>) =>
+  record.topUps?.inFlight?.landed ? 0n : inFlightAtomic(record);
 
 export function committedDeposit(
   record: Pick<BatchRecord, 'terms' | 'topUps' | 'cumulativeAtomic'>,

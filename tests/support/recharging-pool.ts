@@ -10,6 +10,7 @@ import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import { createSellerBatchSession } from '@gyblos/node/batch-seller';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { recountedMeter } from '@gyblos/node/free-meter';
 import {
   createBatchBuyer,
   inspectBatchPool,
@@ -18,9 +19,11 @@ import {
   renewBatchSession,
 } from '@gyblos/payments-upto/batch-session';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 
+import { blockTestMeter } from './batch-block-product';
 import { batchOfferFixture } from './batch-iroh-offer';
 import { batchLoopback } from './batch-loopback';
 import { batchNativeFinancial } from './batch-native';
@@ -39,12 +42,14 @@ export async function rechargingPool(
     supported = true,
     wallet,
     generating,
+    blocks = false,
   }: {
     topUp?: (request: SessionTopUp, send: TopUp) => Promise<string>;
     policy?: Partial<Policy>;
     supported?: boolean;
     wallet?: () => Promise<string | null>;
     generating?: () => Promise<void>;
+    blocks?: boolean;
   } = {},
 ) {
   const clock = { now: 1_800_000_000_000 };
@@ -63,7 +68,13 @@ export async function rechargingPool(
     },
   );
   t.after(() => rig.dispose());
+  rig.sellerOptions.idleMs = 24 * 60 * 60_000;
+  await rig.restart();
   const offer = await batchOfferFixture(rig.terms, rig.owner, () => clock.now);
+  const meter = blocks
+    ? { ...offer.meter, stablePrefix: blockTestMeter.stablePrefix }
+    : offer.meter;
+  offer.live.meter = recountedMeter(meter);
   const sent: SessionTopUp[] = [];
   const events: Parameters<DiagnosticSink>[0][] = [];
   const service = createSellerBatchSession({
@@ -87,6 +98,7 @@ export async function rechargingPool(
       }),
     },
     rig.terms,
+    blocks,
   );
   t.after(wire.close);
   const paths = batchPoolPathsIn({ GYBLOS_HOME: join(rig.root, 'multi') });
@@ -131,7 +143,7 @@ export async function rechargingPool(
           }),
         }),
       now: () => clock.now,
-      meter: offer.meter,
+      meter,
       unresolved: async () => false,
       verify: async () => {},
       endpoint: wire.endpoint,
@@ -140,12 +152,18 @@ export async function rechargingPool(
   let host = open();
   t.after(() => host.close());
   let asked = 0;
-  const ask = async (tokens: number, maxTokens = tokens) => {
+  const ask = async (
+    tokens: number,
+    maxTokens = tokens,
+    signal = AbortSignal.timeout(20_000),
+  ) => {
     if (asked > 0) clock.now++;
-    offer.generate(async () => {
+    offer.generate(async (input) => {
       await generating?.();
+      const text = 'x '.repeat(tokens / 2);
+      if (blocks) await input.onText?.(text);
       return {
-        text: 'x'.repeat(tokens),
+        text,
         finishReason: ENGINE_DONE_REASONS.STOP,
         usage: {
           inputTokens: INPUT_TOKENS,
@@ -163,7 +181,7 @@ export async function rechargingPool(
         maxAtomic: String((maxTokens + INPUT_TOKENS) * TOKEN_ATOMIC),
       }),
       { ...offer.input, maxTokens },
-      AbortSignal.timeout(20_000),
+      signal,
     );
   };
   const stored = async () => (await inspectBatchPool(paths))[0]?.stored;
@@ -190,6 +208,13 @@ export async function rechargingPool(
     until,
     wire,
     host: () => host,
+    loseAcceptance() {
+      const seller = rig.seller();
+      seller.accept = async () => {
+        wire.reset();
+        return sessionFail(SESSION_CODES.UNAVAILABLE);
+      };
+    },
     async restart() {
       await host.close();
       host = open();

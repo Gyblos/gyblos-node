@@ -372,14 +372,14 @@ function balanceReaders(
     );
   return {
     topUp: (terms, request, sign, signal) =>
-      exclusive(() =>
-        topUpPoolEntry(
-          context,
-          terms.sellerNodeId,
-          request,
-          () => spendable(terms, signal),
-          sign,
-        ),
+      topUpPoolEntry(
+        context,
+        exclusive,
+        terms.sellerNodeId,
+        request,
+        (unconfirmed) =>
+          poolAvailableBalance(options, terms, signal, unconfirmed),
+        sign,
       ),
     availableBalance: (terms, signal) =>
       exclusive(() => poolAvailableBalance(options, terms, signal)),
