@@ -22,6 +22,7 @@ import { committedDeposit, confirmedDeposit } from './batch-session-deposit';
 import { retiredBatchGeneration } from './batch-session-history';
 import { withBatchState } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
+import { requestLimitReached } from './batch-session-released-requests';
 import type { BatchPaths, BatchRecord } from './batch-session-types';
 import { BATCH_BUYER_CHECKPOINTS, BATCH_RENEWAL_STATE } from './constants';
 
@@ -37,6 +38,7 @@ export interface BatchStoredSession {
   interruptedQuestions?: string[];
   partialQuestion?: string;
   renewalLimitReached?: true;
+  requestLimitReached?: true;
   pendingRequestId?: string;
   approvedRequestId?: string;
   pending: boolean;
@@ -191,6 +193,12 @@ function unfinishedOnChain(record: BatchRecord, unanswered: boolean) {
     }),
   };
 }
+function reachedLimits(record: BatchRecord) {
+  return {
+    ...(renewalLimitReached(record) && { renewalLimitReached: true as const }),
+    ...(requestLimitReached(record) && { requestLimitReached: true as const }),
+  };
+}
 
 function settledAmounts({ state, settlement }: BatchRecord) {
   return (
@@ -276,9 +284,7 @@ export function storedBatchSession(record: BatchRecord): BatchStoredSession {
       record.settlement.chargedAtomic === record.cumulativeAtomic) &&
     !recoverable;
   return {
-    ...(renewalLimitReached(record) && {
-      renewalLimitReached: true as const,
-    }),
+    ...reachedLimits(record),
     ...(interrupted && { pendingRequestId: interrupted.requestId }),
     ...(approvedRequestId && { approvedRequestId }),
     ...(interruptedQuestions.length && { interruptedQuestions }),

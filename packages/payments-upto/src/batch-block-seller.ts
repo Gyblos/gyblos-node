@@ -21,7 +21,8 @@ import {
 } from './batch-block-operations';
 import { voucherFor } from './batch-session-checks';
 import { active, reserve } from './batch-session-common';
-import type { BatchRecord, BatchSellerContext } from './batch-session-types';
+import { releaseRequest } from './batch-session-released-requests';
+import type { BatchSellerContext } from './batch-session-types';
 import { waitBatch } from './batch-session-wait';
 
 export async function resumeSellerBlock(
@@ -112,16 +113,6 @@ export async function acceptSellerBlock(
     acknowledgeBlock(record, intent, options.now());
   });
   if (intent.terminal) context.blockExecutions.delete(intent.bill.requestId);
-}
-
-function releaseRequest(
-  state: BatchRecord,
-  request: BatchRecord['requests'][string],
-) {
-  state.releasedRequests ??= {};
-  state.releasedRequests[request.requestId] = request.requestDigest;
-  delete state.requests[request.requestId];
-  if (state.blocks) delete state.blocks[request.requestId];
 }
 
 export async function reserveSuperseding(

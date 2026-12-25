@@ -37,6 +37,7 @@ import {
   snapshot,
 } from './batch-session-common';
 import { confirmedDeposit } from './batch-session-deposit';
+import { releaseRequest } from './batch-session-released-requests';
 import { openBatchStore, serial, type BatchStore } from './batch-session-store';
 import { buyerTopUp } from './batch-session-top-up-buyer';
 import type { BatchBuyerOptions } from './batch-session-types';
@@ -59,8 +60,8 @@ export async function createBatchBuyer(
   );
   const exclusive = serial();
   return {
-    releaseDeclined: (channel, request) =>
-      exclusive(() => releaseDeclined(store, channel, request)),
+    releaseDeclined: (channel, request, counted) =>
+      exclusive(() => releaseDeclined(store, channel, request, counted)),
     releaseAbandoned: (confirm) =>
       exclusive(() => releaseAbandoned(store, confirm)),
     openingRecovery: openingRecovery(options, store, exclusive),
@@ -302,6 +303,7 @@ function releaseDeclined(
   store: BatchStore,
   channelId: string,
   request: Parameters<SessionBuyer['begin']>[0],
+  counted: boolean,
 ) {
   return store.update((state) => {
     const entry = state.requests[request.requestId];
@@ -321,6 +323,7 @@ function releaseDeclined(
     )
       return sessionFail(SESSION_CODES.UNVERIFIED);
     state.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] = request.requestId;
+    if (counted) return releaseRequest(state, entry);
     delete state.requests[request.requestId];
     if (state.blocks) delete state.blocks[request.requestId];
   });
@@ -348,11 +351,12 @@ async function releaseAbandoned(
   )
     return false;
   const { requestId, requestDigest, maxAtomic } = abandoned;
-  return releaseDeclined(store, state.channelId, {
-    requestId,
-    requestDigest,
-    maxAtomic,
-  }).then(
+  return releaseDeclined(
+    store,
+    state.channelId,
+    { requestId, requestDigest, maxAtomic },
+    true,
+  ).then(
     () => true,
     () => false,
   );

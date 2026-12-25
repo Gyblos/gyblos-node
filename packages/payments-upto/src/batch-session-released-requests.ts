@@ -22,6 +22,26 @@ export function requestsField(
     : {};
 }
 
+export function releaseRequest(
+  state: BatchRecord,
+  request: BatchRecord['requests'][string],
+) {
+  state.releasedRequests ??= {};
+  state.releasedRequests[request.requestId] = request.requestDigest;
+  delete state.requests[request.requestId];
+  if (state.blocks) delete state.blocks[request.requestId];
+}
+
+export function requestLimitReached({
+  requests,
+  releasedRequests = {},
+}: Pick<BatchRecord, 'requests' | 'releasedRequests'>) {
+  return (
+    Object.keys(requests).length + Object.keys(releasedRequests).length >=
+    BATCH_SESSION_DEFAULTS.maxRequests
+  );
+}
+
 function parseReleasedRequests(
   value: unknown,
   requests: BatchRecord['requests'],

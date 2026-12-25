@@ -52,6 +52,7 @@ export function openFunds(
         terms.sellerNodeId === nodeId &&
         stored !== undefined &&
         !batchSessionTerminal(stored) &&
+        !stored.requestLimitReached &&
         now() < terms.expiresAt,
     );
     if (!row?.stored) return depositAtomic;

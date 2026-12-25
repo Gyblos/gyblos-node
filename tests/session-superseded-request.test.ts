@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { sessionRig } from './support/batch-session';
@@ -125,6 +126,27 @@ void test('requests that gave way still count toward the channel request limit',
     { code: SESSION_CODES.LIMIT },
   );
 });
+
+for (const blocks of [false, true])
+  void test(`the buyer counts a stopped request toward the limit as its seller does (blocks: ${blocks})`, async (t) => {
+    const { maxRequests } = BATCH_SESSION_DEFAULTS;
+    Object.assign(BATCH_SESSION_DEFAULTS, { maxRequests: 2 });
+    t.after(() => Object.assign(BATCH_SESSION_DEFAULTS, { maxRequests }));
+    const rig = await sessionRig();
+    t.after(rig.dispose);
+    await rig.open();
+    const stopped = rig.request(1);
+    await begin(rig, stopped, blocks);
+    await reserve(rig, stopped, blocks);
+    if (blocks) await rig.seller().releaseBlocks(stopped.requestId);
+    else await rig.seller().finish(stopped.requestId, '0');
+    assert.equal(await rig.buyer.releaseAbandoned?.(async () => true), true);
+    await answered(rig, rig.request(2), '30');
+    for (const { paths } of [rig.buyerOptions, rig.sellerOptions]) {
+      const stored = await inspectBatchSession(paths);
+      assert.equal(stored?.requestLimitReached, true);
+    }
+  });
 
 for (const blocks of [false, true])
   void test(`a request whose answer is still being generated keeps its place (blocks: ${blocks})`, async (t) => {

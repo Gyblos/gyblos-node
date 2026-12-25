@@ -10,11 +10,11 @@ import {
 } from '@gyblos/runtime/diagnostics';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
-import { openingSink } from './batch-buyer-execution';
 import { UnsentChannelRequestError } from './buyer-channel-prepare';
 import {
   ClosedChannelQuoteError,
   openingProgress,
+  openingSink,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
 import { endedChannel } from './buyer-pool-return';
