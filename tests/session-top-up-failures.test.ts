@@ -235,19 +235,26 @@ void test('a recharge whose bytes sit inside the one in doubt still waits', asyn
 void test('a recharge confirmed before its sender finished does not hold back the next one', async (t) => {
   const { rig } = await chargedRig(t);
   const { signer } = rig.vm;
+  const confirming = batchDeferred<void>();
   const confirmed = batchDeferred<void>();
   const confirm = signer.confirmTransaction.bind(signer);
   t.mock.method(
     signer,
     'confirmTransaction',
     async (...args: Parameters<typeof confirm>) => {
+      confirming.resolve();
       await confirmed.promise;
       return confirm(...args);
     },
   );
-  rig.sellerOptions.operationMs = 300;
   await rig.restart();
-  assert.equal(await send(rig, await topUpRequest(rig)), TOTAL);
+  const request = await topUpRequest(rig);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const recorded = send(rig, request);
+  await confirming.promise;
+  t.mock.timers.tick(BATCH_SESSION_DEFAULTS.operationMs);
+  assert.equal(await recorded, TOTAL);
+  t.mock.timers.reset();
   confirmed.resolve();
   await rig.restart();
   const next = {
