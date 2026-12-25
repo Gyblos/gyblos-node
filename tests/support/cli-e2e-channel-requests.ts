@@ -8,6 +8,7 @@ import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
 import { cliE2eMoney } from './cli-e2e-money';
 import { paidReply } from './cli-e2e-seller-failures';
 import { CLI_E2E_SLOW, cliE2eSlowHost } from './cli-e2e-slow';
+import { cliE2eUntil } from './cli-e2e-wait';
 import { NATIVE_CAPABILITY } from './native-runtime';
 
 const REQUESTS = 3;
@@ -55,8 +56,15 @@ export async function answersPastTheRequestLimit(
       used?.spentAtomic,
       caller === 'the buyer' ? '0' : String(charged),
     );
-    const { wallet, held } = await cliE2eMoney(host, buyer);
-    assert.equal(wallet + held + BigInt(REQUESTS) * charge, funded);
+    await cliE2eUntil(
+      async () => {
+        const { wallet, held } = await cliE2eMoney(host, buyer);
+        assert.equal(wallet + held + charged, funded);
+        return true;
+      },
+      () => undefined,
+      'the two full channels pay their seller exactly what was charged',
+    );
     assert.deepEqual(host.chain.errors(), []);
     assert.deepEqual(host.chain.failures(), []);
   } finally {

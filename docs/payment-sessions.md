@@ -333,13 +333,15 @@ pool.
   carries the metadata instead, even if another client that shares the channel
   asked for it. Restarting the buyer drops it. A replacement that doesn't fit is
   refused with `PAYMENT_SESSION_LIMIT` before any close, deposit or journal
-  change; the deposit is never reduced to fit. With `automatic = false`, a
-  continuation needs the same explicit authorization as `"ask"`. Before it
-  replaces a channel that is still open, the buyer
-  [recharges it](#recharging-an-open-channel) when it can. An owner-approved
-  switch to another seller is not a continuation: it skips the same-seller
-  checks and needs no replacement confirmation, but its deposit counts against
-  this limit.
+  change; the deposit is never reduced to fit. A channel that already ended,
+  because it expired or reached its number of requests, is closed first in any
+  case; the limit is checked after that, and the new channel can open with what
+  the wallet has, like a first one. With `automatic = false`, a continuation
+  needs the same explicit authorization as `"ask"`. Before it replaces a channel
+  that is still open, the buyer [recharges it](#recharging-an-open-channel) when
+  it can. An owner-approved switch to another seller is not a continuation: it
+  skips the same-seller checks and needs no replacement confirmation, but its
+  deposit counts against this limit.
 - `"ask"` stores no budget or channel identifier. A replacement stops before a
   deposit with `PAYMENT_SESSION_REPLACEMENT_REQUIRED`, a typed content-free
   refusal suitable for an owner confirmation. One explicit owner confirmation

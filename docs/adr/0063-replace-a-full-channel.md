@@ -25,7 +25,9 @@ that was stopped before anything was signed, and the buyer forgot it.
   `continue`, `ask` and `stop` rules apply as they do when the deposit is spent,
   except that no new recharge is signed for it
   ([ADR 0065](0065-recharge-an-open-channel.md)): a recharge adds money, not
-  requests.
+  requests. As with an expired channel, the close comes first: the continue
+  limit is checked for the new channel only after it, and that channel can open
+  with less than the configured deposit when the wallet holds less.
 - The buyer keeps the identifier and digest of a request that its seller
   counted, in `releasedRequests` of its own journal, so it never counts fewer
   than its seller. It can count a few more, when the seller refused a request
