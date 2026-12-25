@@ -2,6 +2,8 @@ import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
+  PaymentSessionError,
+  SESSION_CODES,
   SESSION_STATES,
   type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
@@ -69,7 +71,14 @@ export async function closeToAccept(
   if (!settled || provesClose(settled, store)) return settled;
   const status = await observer
     .bound(channelId, signal)
-    .catch(() => DISTRIBUTED);
+    .catch((error: unknown) => {
+      if (
+        error instanceof PaymentSessionError &&
+        error.code === SESSION_CODES.UNVERIFIED
+      )
+        return DISTRIBUTED;
+      throw error;
+    });
   return status === DISTRIBUTED ? settled : undefined;
 }
 

@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
-import {
-  batchPoolPathsIn,
-  batchSessionPathsIn,
-} from '@gyblos/config/home-payments';
+import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import { buyerChannelRows } from '@gyblos/node/buyer-channels';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { buyerRecoveryChannels } from '@gyblos/node/buyer-recovery-channels';
@@ -16,18 +13,15 @@ import {
   inspectBatchPool,
   inspectBatchSession,
   proveUnsentBatchOpening,
-  recoverBatchBuyer,
 } from '@gyblos/payments-upto/batch-session';
-import { canonicalJson } from '@gyblos/protocol';
-import { settlementShares } from '@gyblos/protocol/payment-binding';
 import {
   SESSION_CODES,
   SESSION_STATES,
 } from '@gyblos/protocol/payment-session';
 
 import { markedLandedRig } from './support/batch-absence';
-import { batchNativeFinancial } from './support/batch-native';
-import { payOutWhileOpen, topUpChannel } from './support/channel-top-up';
+import { topUpChannel } from './support/channel-top-up';
+import { ask, rechargedRig, TOP_UP } from './support/recharged-channel';
 import { sessionNativeRpc } from './support/session-native-rpc';
 import {
   channelPaths,
@@ -38,53 +32,7 @@ import {
   type Rig,
 } from './support/unsent-opening';
 
-const TOP_UP = '800';
 const TOTAL = '1800';
-
-async function openRig(t: TestContext, depositAtomic?: string) {
-  const clock = { now: 1_800_000_000_000 };
-  t.mock.method(Date, 'now', () => clock.now);
-  t.mock.method(globalThis, 'fetch', async () =>
-    assert.fail('External RPC forbidden'),
-  );
-  const rig = await batchNativeFinancial(
-    () => clock.now,
-    { buyerNodeId: '12'.repeat(32), sellerNodeId: '34'.repeat(32) },
-    { depositAtomic },
-  );
-  t.after(() => rig.dispose());
-  await rig.seller().open(await rig.buyer.open());
-  return { rig, clock, channelId: rig.buyer.snapshot().channelId };
-}
-
-async function rechargedRig(t: TestContext) {
-  const opened = await openRig(t);
-  await topUpChannel(opened.rig, TOP_UP);
-  return opened;
-}
-
-async function ask(rig: Rig, chargedAtomic: string, maxAtomic = '900') {
-  const request = {
-    requestId: '1'.padStart(32, '0'),
-    requestDigest: '1'.padStart(64, '0'),
-    maxAtomic,
-  };
-  await rig.buyer.begin(request);
-  await rig.seller().reserve(request, rig.terms.buyerNodeId);
-  const bill = await rig.seller().finish(request.requestId, chargedAtomic);
-  const voucher = await rig.buyer.approve(bill, chargedAtomic);
-  await rig.seller().accept(bill, voucher, rig.terms.buyerNodeId);
-}
-
-function recoveryOptions(rig: Rig, clock: { now: number }) {
-  return {
-    paths: batchSessionPathsIn({ GYBLOS_HOME: rig.root }, 'buyer'),
-    payer: rig.vm.payer,
-    rpcUrl: OFFLINE_RPC_URL,
-    rpc: sessionNativeRpc(rig.vm).rpc,
-    now: () => clock.now,
-  };
-}
 
 function observer(rig: Rig) {
   return batchSessionObserver({
@@ -190,103 +138,6 @@ void test('a seller closes a recharged channel and both journals keep the whole 
   );
   assert.equal(row?.usedAtomic, '700');
   assert.equal(row?.returnsAtomic, '1100');
-});
-
-void test('a buyer withdraws the initial deposit and the recharge while the seller is offline', async (t) => {
-  const { rig, clock } = await rechargedRig(t);
-  await rig.dispose();
-  const options = recoveryOptions(rig, clock);
-  assert.equal((await recoverBatchBuyer(options))?.settlement, null);
-  clock.now += (rig.terms.withdrawDelaySeconds + 10) * 1000;
-  rig.vm.time(Math.floor(clock.now / 1000));
-  let settled = await recoverBatchBuyer(options);
-  if (!settled?.settlement) settled = await recoverBatchBuyer(options);
-  assert.equal(settled?.settlement?.chargedAtomic, '0');
-  assert.equal(settled.settlement.refundedAtomic, TOTAL);
-  assert.equal(await rig.vm.balance(rig.terms.buyer), rig.before.buyer);
-});
-
-void test('a payout the seller took before the close is not left out of the recorded charge', async (t) => {
-  const { rig, clock } = await rechargedRig(t);
-  await ask(rig, '700');
-  await payOutWhileOpen(rig);
-  const paid =
-    rig.before.seller +
-    BigInt(settlementShares('700', rig.terms.protocolFeeBps).sellerAtomic);
-  assert.equal(await rig.vm.balance(rig.terms.payTo), paid);
-  await rig.dispose();
-  const options = recoveryOptions(rig, clock);
-  assert.equal((await recoverBatchBuyer(options))?.settlement, null);
-  clock.now += (rig.terms.withdrawDelaySeconds + 10) * 1000;
-  rig.vm.time(Math.floor(clock.now / 1000));
-  assert.equal((await recoverBatchBuyer(options))?.settlement, null);
-  await assert.rejects(
-    recoverBatchBuyer({ ...options, signal: AbortSignal.timeout(3000) }),
-  );
-  assert.equal(
-    await rig.vm.balance(rig.terms.buyer),
-    rig.before.buyer - 700n,
-    'the withdrawal still returns the unspent money',
-  );
-  const stored = await inspectBatchSession(options.paths);
-  assert.notEqual(stored?.snapshot.state, SESSION_STATES.CLOSED);
-  assert.equal(stored?.settled, undefined);
-});
-
-void test('a scan saved by an earlier release past a payout does not hide it', async (t) => {
-  const { rig, clock, channelId } = await rechargedRig(t);
-  await ask(rig, '700');
-  await payOutWhileOpen(rig);
-  await rig.dispose();
-  const options = recoveryOptions(rig, clock);
-  const [payout] = rig.vm.history.signatures(channelId);
-  const openingTransaction = rig.vm.history
-    .signatures(channelId, undefined, 100)
-    .filter((entry) => entry.err === null)
-    .at(-1)?.signature;
-  assert.ok(payout && openingTransaction && options.paths.scan);
-  await writeFile(
-    options.paths.scan,
-    JSON.stringify({
-      version: 1,
-      channelId,
-      terms: canonicalJson(rig.terms),
-      scannedThrough: payout.signature,
-      openingTransaction,
-    }),
-    { mode: 0o600 },
-  );
-  assert.equal((await recoverBatchBuyer(options))?.settlement, null);
-  clock.now += (rig.terms.withdrawDelaySeconds + 10) * 1000;
-  rig.vm.time(Math.floor(clock.now / 1000));
-  assert.equal((await recoverBatchBuyer(options))?.settlement, null);
-  await assert.rejects(
-    recoverBatchBuyer({ ...options, signal: AbortSignal.timeout(3000) }),
-  );
-  assert.equal((await inspectBatchSession(options.paths))?.settled, undefined);
-});
-
-void test('a buyer withdraws a recharge made after the seller took the whole first deposit', async (t) => {
-  const { rig, clock } = await openRig(t, '10000');
-  delete rig.sellerOptions.pollMs;
-  await rig.restart();
-  await ask(rig, '10000', '10000');
-  await rig.dispose();
-  await payOutWhileOpen(rig);
-  await topUpChannel(rig, TOP_UP);
-  const spent = rig.before.buyer - 10_000n;
-  assert.equal(await rig.vm.balance(rig.terms.buyer), spent - BigInt(TOP_UP));
-  const options = recoveryOptions(rig, clock);
-  assert.equal((await recoverBatchBuyer(options))?.settlement, null);
-  clock.now += (rig.terms.withdrawDelaySeconds + 10) * 1000;
-  rig.vm.time(Math.floor(clock.now / 1000));
-  assert.equal((await recoverBatchBuyer(options))?.settlement, null);
-  await recoverBatchBuyer({
-    ...options,
-    signal: AbortSignal.timeout(3000),
-  }).catch(() => undefined);
-  assert.equal(await rig.vm.balance(rig.terms.buyer), spent);
-  assert.equal((await inspectBatchSession(options.paths))?.settled, undefined);
 });
 
 void test('a recharged opening that the seller returned whole is proven returned', async (t) => {
