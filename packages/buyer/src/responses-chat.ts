@@ -215,6 +215,12 @@ export function parseResponsesChat(
       : [itemText(row.instructions)];
   const turns = conversation(row.input, instructions);
   const messages = chatConversation(instructions, turns);
+  const tools = responsesTools(row.tools);
+  if (tools && row.parallel_tool_calls === false)
+    throw invalidChat(
+      'parallel_tool_calls',
+      FREE_CHAT_DETAILS.unsupported('parallel_tool_calls'),
+    );
   return {
     messages,
     maxTokens: outputTokens(
@@ -223,12 +229,11 @@ export function parseResponsesChat(
       maximum,
     ),
     ...toolInput(
-      responsesTools(row.tools),
+      tools,
       responsesToolChoice(row.tool_choice),
       messages,
       allowTools,
     ),
-    ...(row.parallel_tool_calls === false && { oneCall: true }),
     ...stream,
   };
 }

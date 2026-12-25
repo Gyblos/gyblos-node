@@ -48,7 +48,7 @@ import { readBody } from './chat-body';
 import { replyError, replyJson, type ChatErrorClassifier } from './chat-errors';
 import { expireChat, streamFormat } from './chat-expiry';
 import { routedInput, type ChatSettings } from './chat-route-input';
-import { buyerApplied } from './chat-stop';
+import { stoppedResult, stoppingStream } from './chat-stop';
 import { CHAT_ROUTES, FREE_BUYER, FREE_BUYER_CODES } from './constants';
 import {
   createDesktopApi,
@@ -128,6 +128,16 @@ async function countTokens(
     replyError(response, error, undefined, chatApi(CHAT_ROUTES.messages));
   }
 }
+// The executors with the request's stop sequences honored on what the client sees (see chat-stop.ts).
+function stopping(scoped: ChatExecutors, stops: string[] | undefined) {
+  if (!stops) return scoped;
+  const { execute, stream } = scoped;
+  return {
+    execute: async (...args: Parameters<FreeChatExecutor>) =>
+      stoppedResult(await execute(...args), stops),
+    stream: stream && stoppingStream(stream, stops),
+  };
+}
 async function chatInput(
   request: IncomingMessage,
   settings: EndpointSettings,
@@ -196,7 +206,7 @@ async function serveChat(
       !(await desktopOpening(process.env).armed(route.openingIntent))
     )
       throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
-    const run = buyerApplied(maskedExecutors(scoped, mask), input);
+    const run = stopping(maskedExecutors(scoped, mask), input.stop);
     const routed = {
       ...route,
       progress: lifecycle.progress,

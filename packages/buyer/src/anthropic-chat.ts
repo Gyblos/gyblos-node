@@ -16,7 +16,6 @@ import { CHAT_FORMATS } from './chat-fields';
 import { chatConversation, textOf, type ChatTurn } from './chat-messages';
 import {
   anthropicBlockTurns,
-  anthropicOneCall,
   anthropicToolChoice,
   anthropicTools,
   anthropicToolUse,
@@ -119,7 +118,6 @@ export function parseAnthropicChat(
       allowTools,
     ),
     ...stopInput(row.stop_sequences, 'stop_sequences'),
-    ...(anthropicOneCall(row.tool_choice) && { oneCall: true }),
     ...stream,
   };
 }

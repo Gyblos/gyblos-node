@@ -258,8 +258,8 @@ Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minu
 por ellas. Una respuesta tiene como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768, y
 una respuesta por canal de pago también. Una respuesta más larga se corta en el límite con finish reason `length`.
 
-La API Responses rechaza el muestreo distinto del predeterminado antes de contactar a un vendedor, porque la
-solicitud firmada no puede llevarlo. En todos los clientes, desactiva los reintentos HTTP y de stream.
+La API Responses rechaza el muestreo distinto del predeterminado, y `parallel_tool_calls: false` en una solicitud con herramientas, antes de contactar a un vendedor, porque la
+solicitud firmada no puede llevar esas condiciones. En todos los clientes, desactiva los reintentos HTTP y de stream.
 
 ## Razonamiento [#razonamiento]
 
@@ -402,11 +402,6 @@ cada vez menos a medida que los vendedores se miden.
 | Imágenes                                                 | Chat Completions y Anthropic las rechazan; Responses las reemplaza por un marcador de texto |
 | Los demás campos                                         | Consulta [Todos los campos de la solicitud](#campos-de-la-solicitud)                        |
 
-Para recibir una llamada a herramienta por vez, envía `parallel_tool_calls: false` (Anthropic:
-`disable_parallel_tool_use: true` dentro de `tool_choice`). Si el modelo pide varias llamadas en una respuesta,
-recibes solo la primera. Pagas todo lo que escribió el modelo, incluidas las llamadas que quedan fuera, y
-`usage` las cuenta: el vendedor no recibe esta opción.
-
 Gyblos aplica las secuencias de parada en tu equipo: la respuesta termina justo antes de la primera
 secuencia, con finish reason `stop` (Anthropic: `stop_reason: "stop_sequence"`). Una respuesta cortada no
 trae llamadas a herramientas. El vendedor no recibe las secuencias y sigue generando, así que un stream
@@ -484,8 +479,8 @@ Un nivel de razonamiento o un tipo de `thinking` que Gyblos no conoce se ignora 
 | `stop_sequences`                        | -                                  | Se respeta            | -                                  |
 | `tools`                                 | Se respeta                         | Se respeta            | Se respeta                         |
 | `tool_choice`                           | Se respeta                         | Se respeta            | Se respeta                         |
-| `parallel_tool_calls`                   | Se respeta                         | -                     | Se respeta                         |
-| `tool_choice.disable_parallel_tool_use` | -                                  | Se respeta            | -                                  |
+| `parallel_tool_calls`                   | No se aplica                       | -                     | Se rechaza salvo `true`            |
+| `tool_choice.disable_parallel_tool_use` | -                                  | No se aplica          | -                                  |
 | `reasoning_effort`                      | Se respeta                         | -                     | -                                  |
 | `reasoning`                             | Se respeta                         | -                     | Se respeta                         |
 | `reasoning.effort`                      | Se respeta                         | -                     | Se respeta                         |

@@ -6,7 +6,7 @@ import type { ModelSelection } from '@gyblos/protocol/control-types';
 import type { CatalogRoutes } from './catalog-routes';
 import type { ChatApi } from './chat-api';
 import { requestedReasoning } from './chat-reasoning';
-import { sellerRequest } from './chat-stop';
+import { withoutStop } from './chat-stop';
 import { FREE_BUYER_CODES, OPENROUTER } from './constants';
 import { FreeBuyerError } from './free-chat';
 import type { RouteContext } from './free-context';
@@ -143,7 +143,7 @@ function sellerChoiceInput(
     settings.tools ?? false,
   );
   const { stream: _stream, ...payload } = input;
-  return { input, payload: sellerRequest(payload), route, model: modelId };
+  return { input, payload: withoutStop(payload), route, model: modelId };
 }
 // The model a request names (or the first of its OpenRouter fallbacks that this endpoint serves), and its
 // input parsed against that model's route. The answer echoes the name that matched. The fallback list and
@@ -195,7 +195,7 @@ export function routedInput(
   const { stream: _stream, ...rest } = input; // all but the stream flag
   return {
     input,
-    payload: sellerRequest(rest),
+    payload: withoutStop(rest),
     route: {
       ...route,
       ...requestedReasoning(request),
