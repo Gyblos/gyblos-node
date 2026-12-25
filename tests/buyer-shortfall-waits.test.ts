@@ -269,5 +269,11 @@ void test('a question that the seller of the opening channel cannot take hears t
   const { first, second, paid } = await besideAnother(t, true, ['B']);
   await assert.rejects(second, InsufficientWalletBalanceError);
   assert.equal(await first, 'first');
-  assert.deepEqual(paid, ['first:A', 'second:B']);
+  assert.deepEqual(paid, ['first:A', 'second:B', 'second:B']);
+});
+
+void test('a question that first chose another seller waits for the channel that is opening', async (t) => {
+  const { first, second, paid } = await besideAnother(t, true, ['B', 'A']);
+  assert.deepEqual(await Promise.all([first, second]), ['first', 'second']);
+  assert.deepEqual(paid, ['first:A', 'second:B', 'second:A']);
 });

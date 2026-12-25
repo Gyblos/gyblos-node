@@ -42,14 +42,17 @@ export function busySellers(
   const busy = new Set<string>();
   const payingNow = () =>
     [...(selections?.values() ?? [])].map(({ nodeId }) => nodeId);
+  const held = async () => {
+    const now = payingNow();
+    return [...new Set([...(await usable().catch(() => [])), ...now])];
+  };
   let paying: string[] = [];
   let passed: ReadonlySet<string> = new Set();
   let short: { error: unknown } | undefined;
   return {
-    async held() {
-      const now = payingNow();
-      return [...new Set([...(await usable()), ...now])];
-    },
+    usable,
+    paying: payingNow,
+    held,
     note(
       error: unknown,
       route?: { sellerBusy?: boolean },
@@ -60,14 +63,10 @@ export function busySellers(
       if (error instanceof UnsentSellerBusyError) busy.add(error.nodeId);
     },
     async cannotPay(refusing: string, error: unknown) {
-      const held = await usable().catch(() => []);
+      const holders = [...(await held()), ...paying];
       const waits = (id: string) =>
         busy.has(id) || passed.has(id) || sawBusy?.(id);
-      if (
-        !paying.some((id) => id !== refusing) &&
-        !held.some((id) => id !== refusing && waits(id))
-      )
-        throw error;
+      if (!holders.some((id) => id !== refusing && waits(id))) throw error;
       short = { error };
     },
     short: () => short !== undefined,

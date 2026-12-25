@@ -34,7 +34,7 @@ void test('withholding idle-deposit freeing applies to the unpinned request only
   const spared = spareIdle(
     state,
     false,
-    { usable: async () => ['B'], stopped: () => [] },
+    { usable: async () => ['B'], paying: () => [], stopped: () => [] },
     () => undefined,
     ports,
   );

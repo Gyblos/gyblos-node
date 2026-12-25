@@ -29,11 +29,16 @@ export function spareRequoted<
     return next;
   };
 }
+interface Holders {
+  usable: () => Promise<string[]>;
+  paying: () => string[];
+  stopped: () => string[];
+}
 async function heldElsewhere(
-  usable: () => Promise<string[]>,
-  stopped: () => string[],
+  { usable, paying, stopped }: Holders,
   sellerNodeId: string,
 ) {
+  const busy = paying().some((id) => id !== sellerNodeId);
   const held = (await usable().catch(() => [])).filter(
     (id) => id !== sellerNodeId,
   );
@@ -41,15 +46,13 @@ async function heldElsewhere(
   return {
     byStopped: held.some((id) => stops.has(id)),
     byOthers: held.some((id) => !stops.has(id)),
+    busy,
   };
 }
 export function spareIdle<T>(
   state: Sparing,
   chosen: boolean | undefined,
-  {
-    usable,
-    stopped,
-  }: { usable: () => Promise<string[]>; stopped: () => string[] },
+  holders: Holders,
   policy: () => Parameters<BuyerRoutePorts<T>['select']>[2] | undefined,
   ports: BuyerRoutePorts<T>,
 ): BuyerRoutePorts<T> {
@@ -59,8 +62,9 @@ export function spareIdle<T>(
       const { nodeId } = winner;
       if (chosen === true || policy()?.pinnedNodeId === nodeId)
         return ports.paid(winner, signal, ...rest);
-      const held = await heldElsewhere(usable, stopped, nodeId);
-      if (!held.byOthers) return ports.paid(winner, signal, ...rest);
+      const held = await heldElsewhere(holders, nodeId);
+      if (!held.byOthers && !held.busy)
+        return ports.paid(winner, signal, ...rest);
       const quotes = new Set([winner.quote.offer.requestId]);
       const spared = { quotes, freesStopped: false };
       const sparing = (state.sparing ??= new Set());
@@ -70,7 +74,7 @@ export function spareIdle<T>(
       } catch (error) {
         const route = policy();
         if (
-          !held.byStopped ||
+          (held.byOthers && !held.byStopped) ||
           !route ||
           !(error instanceof InsufficientWalletBalanceError) ||
           !sellerRefusal(error, nodeId)
@@ -86,6 +90,7 @@ export function spareIdle<T>(
         if (maximumRises(winner, again)) throw error;
         quotes.add(again.quote.offer.requestId);
         spared.freesStopped = true;
+        if (!held.byOthers) sparing.delete(spared);
         return await ports.paid(again, signal, ...rest);
       } finally {
         sparing.delete(spared);

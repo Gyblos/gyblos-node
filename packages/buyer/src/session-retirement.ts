@@ -278,7 +278,7 @@ function chooser<T>(
 }
 async function alternative<T>(
   select: BuyerRoutePorts<T>['select'],
-  usable: () => Promise<string[]>,
+  { usable, held }: Record<'usable' | 'held', () => Promise<string[]>>,
   config: RetirementConfig,
   softPin: boolean,
   choice: {
@@ -300,7 +300,7 @@ async function alternative<T>(
   if (!priceCeilings) return undefined;
   return (open ? withUsableChannel : preferred)(
     select,
-    usable,
+    open ? held : usable,
     choice.avoid,
     choice.signal,
     { ...policy, priceCeilings },
@@ -342,14 +342,14 @@ export function refusals(
               policy,
             )
           : policy &&
-            alternative(pick, usable, config, pinnedFallback(config), {
+            alternative(pick, busy, config, pinnedFallback(config), {
               policy,
               avoid: new Set([...tried, ...(await omitted())]),
               winner,
               signal,
               open,
             });
-      const held = { usable: busy.held, stopped: () => stoppedSellers(state) };
+      const held = { ...busy, stopped: () => stoppedSellers(state) };
       return spareIdle(state, config.chosen, held, () => policy, {
         ...ports,
         waitsForDeposit: busy.short,

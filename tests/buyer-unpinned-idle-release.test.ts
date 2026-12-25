@@ -211,3 +211,38 @@ void test('the new quote that frees the deposit of a stopped seller is refused w
     assert.deepEqual(freed, []);
   }
 });
+
+void test('an unpinned request frees the deposit of a stopped seller while another seller that cannot answer it is paid', async () => {
+  for (const usable of [['C'], ['C', 'D']]) {
+    const state = stoppedHolder('C');
+    state.selections = new Map([['another question', { nodeId: 'D' }]]);
+    const { ports, paid } = await market(['A'], {
+      refused: [],
+      failures: new Set(['D']),
+    });
+    const freed: string[] = [];
+    const routed = retiring
+      .refusals(state, POOL, async () => usable, none)
+      .route(freeingSeller(state, ports, freed));
+    assert.equal((await run(routed))?.result, 'A');
+    assert.deepEqual(paid, ['A', 'A']);
+    assert.deepEqual(freed, ['A']);
+  }
+});
+
+void test('an unpinned request frees a deposit no question can use while another seller that cannot answer it opens a channel', async () => {
+  const state: retiring.RetirementState = {
+    selections: new Map([['another question', { nodeId: 'D' }]]),
+  };
+  const { ports, paid } = await market(['A'], {
+    refused: [],
+    failures: new Set(['D']),
+  });
+  const freed: string[] = [];
+  const routed = retiring
+    .refusals(state, POOL, async () => [], none)
+    .route(freeingSeller(state, ports, freed));
+  assert.equal((await run(routed))?.result, 'A');
+  assert.deepEqual(paid, ['A', 'A']);
+  assert.deepEqual(freed, ['A']);
+});
