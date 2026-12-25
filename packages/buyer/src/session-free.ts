@@ -62,6 +62,7 @@ export function freeSessionExecution(
           onUnfit,
           retries.onResend,
           unreachedSeller,
+          retries.onRefused,
         ),
       ),
     );

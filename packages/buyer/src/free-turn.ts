@@ -52,7 +52,7 @@ export function placeTaken(error: unknown): error is FreeClientError {
 export class Resent {
   constructor(
     readonly error: FreeClientError,
-    readonly askAgain?: string,
+    readonly refusal?: { askAgain?: string },
   ) {}
 }
 

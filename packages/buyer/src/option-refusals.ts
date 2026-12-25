@@ -125,6 +125,20 @@ export const freeOptionsRefused = (
   error.remote &&
   error.code === FREE_EXECUTION_CODES.UNSUPPORTED;
 
+export function freeRefusal(
+  { optionRefusals, resendAfterSend }: FreeBuyerDependencies,
+  input: OptionInput,
+  asked: Asked,
+  { input: sent }: { input: FreeExecutionBuildInput },
+  error: unknown,
+) {
+  if (!freeOptionsRefused(error, sent)) return undefined;
+  optionRefusals?.blame?.(asked, sent);
+  if (!canDropOptions(input)) return {};
+  if (!resendAfterSend) optionRefusals?.confirm?.();
+  return { askAgain: asked.nodeId };
+}
+
 export class RefusedOptionsError extends DeclinedChannelRequest {
   constructor(
     nodeId: string,

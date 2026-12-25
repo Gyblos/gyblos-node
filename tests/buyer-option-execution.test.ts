@@ -216,6 +216,7 @@ void test('an API key question goes back to the free seller without the optional
   const free = serving(quoted, FIRST, true);
   const plain = serving(quoted, FIRST, false);
   const sent: unknown[] = [];
+  setup.dependencies.resendAfterSend = true;
   setup.dependencies.execute = async (_winner, request) => {
     sent.push(request.input.options);
     if (request.input.options) throw refusal();

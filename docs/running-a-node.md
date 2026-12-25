@@ -1454,8 +1454,12 @@ details matter when you change or debug the endpoint:
   after the prompt was sent, before any visible text, also triggers a resend: at
   most two resends per request, each counted against the failed seller. An error
   the seller answered itself (busy, caps, engine failure), a refused request or
-  a client that left is never resent. No seller runs twice in one request, and
-  visible text is never restarted.
+  a client that left is never resent, with one exception: an engine that refuses
+  a request that carries options. The same seller is then asked once more
+  without the options that are only preferred, or another seller is asked when
+  one is needed, inside the same two resends. With `"never"` nothing is sent
+  again. Otherwise no seller runs twice in one request, and visible text is
+  never restarted.
 - **Concurrency.** `buyer:free` runs up to two requests at once, each on a
   different seller, because a seller serves one request per buyer at a time.
   When every candidate is busy with this buyer's other request, the new request

@@ -87,7 +87,11 @@ async function selectQuoted(
     (policy, route) =>
       selectAtLevel(selectWinner)(
         context.prepared,
-        { ...selection, promoCode: context.prepared.config.promoCode },
+        {
+          ...selection,
+          optionRefusals: context.dependencies.optionRefusals,
+          promoCode: context.prepared.config.promoCode,
+        },
         excluded,
         signal,
         policy,
@@ -135,7 +139,6 @@ function quoteExecutor(
                   relayOnly: context.relayOnly,
                   onSellerFailure: options.onSellerFailure,
                   renewal,
-                  optionRefusals: context.dependencies.optionRefusals,
                 },
                 retries.lost.excluding(excluded),
                 selectionSignal,
@@ -168,6 +171,7 @@ function quoteExecutor(
                 () => void (unfit = true),
                 retries.onResend,
                 unreachedSeller,
+                retries.onRefused,
               ),
             ),
           ).catch(backInTurn(renewal)),
