@@ -18,6 +18,7 @@ import {
   recordedQuestion,
   uncharged,
   type FoldedQuestion,
+  type ForgottenQuestion,
   type FoundQuestion,
   type HeldQuestion,
   type NoQuestion,
@@ -51,7 +52,10 @@ async function requestRecord(
     record.terms.network === policy.network &&
     record.terms.mint === policy.mint &&
     record.terms.sellerNodeId === ref.sellerNodeId
-    ? { record, found: findQuestion(current, ref.requestId, [record]) }
+    ? {
+        record,
+        found: findQuestion(current, ref.requestId, [record], ref.baseAtomic),
+      }
     : undefined;
 }
 function chargedTotals(
@@ -112,7 +116,7 @@ export async function finalizedRequestCharge(
     read.found.kind === QUESTION.NONE &&
     (read.record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===
       ref.requestId ||
-      (pool && (await unrecordedKeyCharge(pool, ref)) !== undefined))
+      (pool && (await unrecordedKeyCharge(pool, ref)) === '0'))
   )
     return { chargeAtomic: uncharged(read.found), transaction: null };
   const confirmed =
@@ -275,15 +279,16 @@ export async function unrecordedKeyCharge(
 ) {
   const rows = await inspectBatchPool(pool);
   if (rows.some((row) => row.requestId === requestId)) return undefined;
-  let none: NoQuestion = { kind: QUESTION.NONE };
+  let unrecorded: NoQuestion | ForgottenQuestion = { kind: QUESTION.NONE };
   for (const paths of [
     batchPoolChannelPaths(pool, sellerNodeId),
     pool.legacy,
   ]) {
     const record = await readBatchRecord(paths);
-    const found = record ? findQuestion(record, requestId) : none;
-    if (found.kind !== QUESTION.NONE) return undefined;
-    none = found;
+    if (!record) continue;
+    const found = findQuestion(record, requestId);
+    if (recorded(found)) return undefined;
+    if (found.kind === QUESTION.UNKNOWN) unrecorded = found;
   }
-  return uncharged(none);
+  return unrecorded.kind === QUESTION.NONE ? uncharged(unrecorded) : unrecorded;
 }

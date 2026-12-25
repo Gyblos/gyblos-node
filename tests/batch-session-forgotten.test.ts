@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test, type TestContext } from 'node:test';
 
+import { keyCharges } from '@gyblos/buyer/session-key-proof';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import { openBuyerApiKeys } from '@gyblos/node/buyer-api-key-storage';
 import {
   acceptedRequestCharge,
   BATCH_QUESTION_STATE,
@@ -13,6 +15,7 @@ import {
   unrecordedKeyCharge,
 } from '@gyblos/payments-upto/batch-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import { BUYER_KEY_CHARGE } from '@gyblos/protocol/buyer-api-keys';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { sessionRig } from './support/batch-session';
@@ -36,7 +39,7 @@ function smallJournal(t: TestContext) {
 
 async function longChannel(
   t: TestContext,
-  awaited: string[] | undefined,
+  awaited: () => string[] | undefined,
   asked = ASKED,
 ) {
   smallJournal(t);
@@ -45,7 +48,7 @@ async function longChannel(
   await rig.buyer.dispose();
   const buyer = await createBatchBuyer({
     ...rig.buyerOptions,
-    awaited: () => awaited,
+    awaited,
   });
   t.after(async () => {
     await buyer.dispose();
@@ -112,7 +115,7 @@ async function longChannel(
 
 void test('a question that the journal folded still has its exact charge', async (t) => {
   const { rig, reference, policy, keyCharge, journal, paths } =
-    await longChannel(t, []);
+    await longChannel(t, () => []);
   const { requests, folded } = await journal();
   const oldest = ASKED - Object.keys(requests).length - KEPT.maxRows + 1;
   assert.equal(folded.count, ASKED - Object.keys(requests).length);
@@ -141,7 +144,7 @@ void test('a question that the journal folded still has its exact charge', async
 });
 
 void test('a question that no key waits for is forgotten without leaving a doubt', async (t) => {
-  const { neverRecorded, journal } = await longChannel(t, []);
+  const { neverRecorded, journal } = await longChannel(t, () => []);
   assert.equal((await journal()).archive, undefined);
   assert.equal(await neverRecorded(ASKED + 1), '0');
 });
@@ -155,9 +158,9 @@ for (const [title, awaited] of [
       index.toString(16).padStart(32, '0'),
     );
     const { rig, reference, policy, neverRecorded, keyCharge, journal, paths } =
-      await longChannel(t, waiting);
+      await longChannel(t, () => waiting);
     assert.equal((await journal()).archive.unsure, true);
-    assert.equal(await neverRecorded(FORGOTTEN), undefined);
+    assert.deepEqual(await neverRecorded(FORGOTTEN), { kind: 'unknown' });
     assert.equal(
       await acceptedRequestCharge(paths, reference(FORGOTTEN), policy),
       undefined,
@@ -178,9 +181,103 @@ for (const [title, awaited] of [
     );
   });
 
+function keysOf(t: TestContext, rig: Awaited<ReturnType<typeof sessionRig>>) {
+  const { GYBLOS_HOME } = process.env;
+  process.env.GYBLOS_HOME = rig.root;
+  t.after(() => {
+    if (GYBLOS_HOME === undefined) delete process.env.GYBLOS_HOME;
+    else process.env.GYBLOS_HOME = GYBLOS_HOME;
+  });
+  const { network, mint, buyer, buyerNodeId } = rig.terms;
+  const { confirmKeyCharge } = keyCharges(
+    {
+      endpoint: { id: () => ({ toString: () => buyerNodeId }) },
+      role: { rpcUrl: 'http://127.0.0.1:9' },
+    } as unknown as Parameters<typeof keyCharges>[0],
+    { observeSettlement: async () => undefined },
+    false,
+    async () => undefined,
+  );
+  return () =>
+    openBuyerApiKeys(
+      process.env,
+      { network, mint, payer: buyer },
+      confirmKeyCharge,
+    );
+}
+
+void test('a question that may have been forgotten counts its maximum and frees its seller', async (t) => {
+  let awaited: string[] | undefined;
+  const { rig, ask, journal } = await longChannel(t, () => awaited);
+  assert.equal((await journal()).archive.unsure, true);
+  const quote = (index: number) => ({
+    ...rig.request(index),
+    sellerNodeId: rig.terms.sellerNodeId,
+  });
+  const open = keysOf(t, rig);
+  const { maxAtomic } = rig.request(1);
+  const first = await open();
+  const key = await first.create('Synthetic', String(BigInt(maxAtomic) * 9n));
+  await first.operation(key.id).reserve(quote(ASKED + 1));
+  await first.close();
+
+  const second = await open();
+  assert.equal(await second.blocked(rig.terms.sellerNodeId), true);
+  await second.reconcileAbandoned();
+  assert.equal(await second.blocked(rig.terms.sellerNodeId), false);
+  const [counted] = (await second.snapshot()).keys;
+  assert.equal(counted?.spentAtomic, maxAtomic);
+  assert.equal(counted.settledAtomic, '0');
+  assert.equal(counted.reservedAtomic, '0');
+
+  const operation = second.operation(key.id);
+  await operation.reserve(quote(ASKED + 2));
+  awaited = second.awaited();
+  await ask(ASKED + 2);
+  await operation.complete(String(CHARGE), BUYER_KEY_CHARGE.APPROVED);
+  assert.equal((await journal()).archive?.unsure, undefined);
+  await second.operation(key.id).reserve(quote(ASKED + 3));
+  await second.close();
+
+  const third = await open();
+  await third.reconcileAbandoned();
+  const [released] = (await third.snapshot()).keys;
+  assert.equal(
+    released?.spentAtomic,
+    String(BigInt(maxAtomic) + BigInt(CHARGE)),
+  );
+  assert.equal(released.reservedAtomic, '0');
+  await third.close();
+});
+
+void test('a chat question that the journal forgot is never reviewed as free', async (t) => {
+  const { rig, reference, policy, journal, paths } = await longChannel(
+    t,
+    () => [],
+  );
+  assert.equal((await journal()).archive, undefined);
+  const review = (index: number) =>
+    finalizedRequestCharge(
+      paths,
+      'http://127.0.0.1:9',
+      reference(index),
+      policy,
+      AbortSignal.timeout(500),
+      batchPoolPathsIn({ GYBLOS_HOME: rig.root }),
+    ).catch(() => undefined);
+  assert.equal(await review(FORGOTTEN), undefined);
+  assert.deepEqual(await review(ASKED + 1), {
+    chargeAtomic: '0',
+    transaction: null,
+  });
+});
+
 void test('the doubt ends when no key waits for an earlier question', async (t) => {
   const waiting = [FORGOTTEN.toString(16).padStart(32, '0')];
-  const { ask, rig, neverRecorded, journal } = await longChannel(t, waiting);
+  const { ask, rig, neverRecorded, journal } = await longChannel(
+    t,
+    () => waiting,
+  );
   waiting.length = 0;
   waiting.push(rig.request(ASKED + 1).requestId);
   await ask(ASKED + 1);
@@ -189,7 +286,7 @@ void test('the doubt ends when no key waits for an earlier question', async (t) 
 });
 
 void test('a repeated question is refused while the journal holds it in any form', async (t) => {
-  const { rig, ask } = await longChannel(t, [], HELD + 1);
+  const { rig, ask } = await longChannel(t, () => [], HELD + 1);
   for (
     let index = HELD + 1 - KEPT.keepWhole - KEPT.maxRows;
     index <= HELD + 1;

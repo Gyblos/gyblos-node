@@ -34,18 +34,18 @@ export interface FoldedQuestion {
 export interface NoQuestion {
   kind: typeof QUESTION.NONE;
 }
+export interface ForgottenQuestion {
+  kind: typeof QUESTION.UNKNOWN;
+}
 export type FoundQuestion =
-  | HeldQuestion
-  | FoldedQuestion
-  | NoQuestion
-  | { kind: typeof QUESTION.UNKNOWN };
+  HeldQuestion | FoldedQuestion | NoQuestion | ForgottenQuestion;
 
 const { idBytes, chargeBytes } = BATCH_QUESTION_STATE;
 const ROW_BYTES = idBytes + chargeBytes;
 const MAX_CHARGE = 2 ** (8 * chargeBytes) - 1;
 const rowId = (requestId: string) => requestId.slice(-2 * idBytes);
 
-export const uncharged = (_found: NoQuestion) => '0';
+export const uncharged = (_found: NoQuestion): '0' => '0';
 export const hasQuestions = (record: Generation) =>
   record.folded !== undefined || Object.keys(record.requests).length > 0;
 
@@ -124,10 +124,21 @@ export function recordedQuestion(
     }
   );
 }
+function forgottenAt({ folded }: Generation, baseAtomic: string) {
+  const rows = [...foldedQuestions(folded)];
+  const oldest = rows.at(-1);
+  return (
+    !!folded &&
+    !!oldest &&
+    folded.count > rows.length &&
+    BigInt(baseAtomic) < oldest.cumulative - oldest.charged
+  );
+}
 export function findQuestion(
   root: BatchRecord,
   requestId: string,
   generations: readonly Generation[] = [root, ...(root.history ?? [])],
+  baseAtomic?: string,
 ): FoundQuestion {
   for (const record of generations) {
     const found = recordedQuestion(record, requestId);
@@ -138,7 +149,11 @@ export function findQuestion(
     )
       return { kind: QUESTION.NONE };
   }
-  return { kind: root.archive?.unsure ? QUESTION.UNKNOWN : QUESTION.NONE };
+  const forgotten =
+    root.archive?.unsure ||
+    (baseAtomic !== undefined &&
+      generations.some((record) => forgottenAt(record, baseAtomic)));
+  return { kind: forgotten ? QUESTION.UNKNOWN : QUESTION.NONE };
 }
 
 export function repeatedQuestion(

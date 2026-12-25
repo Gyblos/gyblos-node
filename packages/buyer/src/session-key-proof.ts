@@ -43,8 +43,10 @@ function keyProof(
       await release?.(signal, ref.sellerNodeId).catch(() => undefined);
       const declined = await declinedKeyCharge(paths, ref, scope, buyerNodeId);
       if (declined !== undefined) return declined;
-      if (earlierRun && (await unrecordedKeyCharge(pool, ref)) !== undefined)
-        return '0';
+      const unrecorded = earlierRun
+        ? await unrecordedKeyCharge(pool, ref)
+        : undefined;
+      if (unrecorded) return unrecorded;
       const charge = await finalizedKeyCharge(
         paths,
         ref,

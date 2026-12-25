@@ -19,6 +19,7 @@ export {
   finalizedKeyCharge,
   unrecordedKeyCharge,
 } from './batch-request-review';
+export type { ForgottenQuestion } from './batch-session-questions';
 export {
   batchSessionObserver,
   historicalSettlementReader,
