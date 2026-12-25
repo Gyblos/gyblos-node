@@ -461,7 +461,8 @@ Cada campo tiene uno de estos resultados:
   valor que se muestra, que no cambia nada.
 
 El error nombra el campo rechazado cuando el nombre solo tiene letras sin acento, números y guiones bajos, hasta
-64 caracteres. Con cualquier otro nombre, solo dice que la solicitud tiene un campo que no se admite.
+64 caracteres. Un campo dentro de otro, como `output_config.format`, se nombra cuando cada parte cumple esa regla.
+Con cualquier otro nombre, el error solo dice que la solicitud tiene un campo que no se admite.
 
 Un guion significa que el formato no acepta ese campo. Se rechaza, igual que los campos que no están en la tabla.
 Un nivel de razonamiento o un tipo de `thinking` que Gyblos no conoce se ignora en Chat Completions y Messages.

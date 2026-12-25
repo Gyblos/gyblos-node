@@ -450,7 +450,8 @@ Each field has one of these results:
   shown, which changes nothing.
 
 The error names the refused field when the name uses only unaccented letters, digits and underscores, up to 64
-characters. For any other name, it says only that the request has a field that isn't supported.
+characters. A field inside another one, such as `output_config.format`, is named when each part follows that
+rule. For any other name, the error says only that the request has a field that isn't supported.
 
 A dash means that the format doesn't accept the field. It is refused, and so are the fields that are not in the
 table. A reasoning level or `thinking` type that Gyblos doesn't know is ignored in Chat Completions and Messages.
