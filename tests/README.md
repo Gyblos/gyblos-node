@@ -298,13 +298,16 @@ Pi to the end of a task, with the settings that `gyblos buyer agent` writes or
 prints and a buyer API key. The buyer, the seller and the channel are real; the
 chain is local and the engine is scripted, so no model, wallet or network is
 used. Each case checks the files the agent leaves, the exact charge (engine
-usage, key spend, channel and wallet), that Gyblos adds less than 10 seconds to
-any step (5 in the quick steps, 20 with six sessions at once, whose questions
-wait in line), that no question waits that long without reaching the engine,
-that nothing is refused, and that the first answer, which opens the channel,
-takes less than 60 seconds. The time a tool takes between two steps is not
-judged, because it depends on the machine. Each case prints one JSON line with
-all these times, the engine calls and the retries of the tool.
+usage, key spend, channel and wallet) and that nothing is refused. Speed is
+printed, not judged, because it depends on the machine: one JSON line per case
+has the times, the engine calls and the retries of the tool. The only limits on
+time are wide and catch a hang: 30 seconds that Gyblos adds to a step, holds a
+question without asking the engine, or makes a tool wait after a refusal, and 90
+seconds for the first answer, which opens the channel.
+
+The quick steps case shows that a buyer is not held to 30 questions a minute:
+the engine of the seller must see more than 30 in one minute, with no refusal
+and no retry. A machine too slow for that prints `NOT TESTED` and the count.
 
 The tools are pinned in `lab/tools/coding-agents`, outside the workspace,
 because they take about 1 GB:

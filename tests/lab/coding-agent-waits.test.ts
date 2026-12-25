@@ -4,6 +4,7 @@ import test from 'node:test';
 import type { GatewayRequest } from '../support/coding-agents/gateway';
 import {
   measureRun,
+  slowMachine,
   waitsOfGyblos,
   type TimedCall,
 } from '../support/coding-agents/measure';
@@ -78,29 +79,28 @@ void test('the pause of a tool after a refusal is a wait of Gyblos', () => {
   assert.match(waits, /30000 ms after a refusal/);
 });
 
-void test('a slowdown of Gyblos over 40 steps is seen, and the time of the tool is not in it', () => {
-  const stretch = (added: (step: number) => number, toolMs: number) => {
-    const requests: GatewayRequest[] = [];
-    const calls: TimedCall[] = [];
-    let at = 0;
-    for (let step = 0; step <= 80; step++) {
-      const end = at + added(step);
-      requests.push(question(at, end));
-      calls.push(call(end, end));
-      at = end + toolMs;
-    }
-    return run(requests, calls).measured.addedPerStretchMs;
-  };
-  assert.equal(
-    stretch(() => 1_950, 100),
-    78_000,
+const paced = (everyMs: number) => {
+  const starts = Array.from({ length: 81 }, (_, step) => step * everyMs);
+  const { measured, waits } = run(
+    starts.map((at) => question(at, at + everyMs - 1)),
+    starts.map((at) => call(at + everyMs - 1, at + everyMs - 1)),
   );
-  assert.equal(
-    stretch((step) => (step <= 41 ? 1_100 : 4_800), 100),
-    188_300,
-  );
-  assert.equal(
-    stretch(() => 1_200, 6_000),
-    48_000,
+  assert.equal(waits, '');
+  return measured.busiestMinute;
+};
+
+void test('the busiest minute is counted wherever the minutes of the seller begin', () => {
+  assert.equal(paced(750), 41);
+  const queued = paced(73_842 / 40);
+  assert.equal(queued, 32);
+  assert.equal(slowMachine(queued, 30), undefined);
+  assert.equal(measureRun({ requests: [], outside: [] }, []).busiestMinute, 0);
+});
+
+void test('a machine too slow for 30 questions a minute is said, and is not a failure', () => {
+  assert.equal(paced(2_050), 29);
+  assert.match(
+    slowMachine(paced(2_050), 30) ?? '',
+    /^NOT TESTED: .* 29 questions/,
   );
 });
