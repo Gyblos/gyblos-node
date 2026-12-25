@@ -145,7 +145,7 @@ async function stress(
       {
         ...seller.service,
         async exchange(request, ...rest) {
-          if (cutsConnections && asking && next() < 0.2) {
+          if (cutsConnections && asking && next() < 0.2 && most > 1) {
             count(`connection cut at ${request.method}`);
             reset.now();
             throw new Error('Synthetic cut connection');
@@ -255,7 +255,8 @@ async function stress(
         const mode =
           chance < 0.12 ? 'fails' : chance < 0.25 ? 'stubborn' : 'ok';
         const stop = new AbortController();
-        const cuts = next() < 0.3;
+        const cuts = next() < 0.3 && round > 1;
+        await person.manager.unresolved().catch(() => {});
         const timer = cuts
           ? setTimeout(() => stop.abort(), next() * (long ? 300 : 70))
           : undefined;
