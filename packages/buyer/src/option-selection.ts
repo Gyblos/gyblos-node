@@ -93,16 +93,16 @@ export function optionRounds(
           ),
         };
       const serving = able.filter(({ catalog }) => whole?.(catalog));
-      const best = able.filter(
-        (known) =>
-          serving.includes(known) ||
-          (serving.length && known.catalog.nodeId === previousSeller),
-      );
       const wanted =
-        relaxed || best.length === able.length ? needed : select(best);
+        relaxed || serving.length === able.length ? needed : select(serving);
       narrowed =
         wanted !== needed && wanted.ok && levelOf(wanted) >= levelOf(needed);
-      const selected = narrowed && wanted.ok ? wanted : needed;
+      const kept = able.filter(
+        (known) =>
+          serving.includes(known) || known.catalog.nodeId === previousSeller,
+      );
+      const withPrevious = narrowed ? select(kept) : needed;
+      const selected = withPrevious.ok ? withPrevious : needed;
       chosen = selected.candidates;
       return selected;
     },
