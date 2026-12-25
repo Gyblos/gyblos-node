@@ -81,11 +81,20 @@ void test('of two questions at once during a recharge one waits for it and the o
   t.after(() => release.resolve());
   await f.ask(1798, BIG);
   const { snapshot } = await f.until((row) => !!row.recharged?.pendingAtomic);
-  const waiting = f.ask(BIG);
-  await assert.rejects(f.ask(BIG), { code: SESSION_CODES.BUSY });
+  const both = [f.ask(BIG), f.ask(BIG)];
+  const refused = await Promise.race(
+    both.map((each, index) =>
+      each.then(
+        () => assert.fail('answered before the recharge'),
+        ({ code }: { code: string }) => ({ code, index }),
+      ),
+    ),
+  );
+  assert.equal(refused.code, SESSION_CODES.BUSY);
   assert.equal((await f.stored())?.snapshot.cumulativeAtomic, '14400');
   release.resolve();
-  assert.equal((await waiting).approval.cumulativeAtomic, '30400');
+  const answered = await both[1 - refused.index];
+  assert.equal(answered?.approval.cumulativeAtomic, '30400');
   const { approval } = await f.ask(BIG);
   assert.equal(approval.cumulativeAtomic, '46400');
   assert.equal(approval.depositAtomic, '60400');

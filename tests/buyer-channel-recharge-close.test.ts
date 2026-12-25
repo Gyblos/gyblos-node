@@ -30,7 +30,7 @@ void test('a payment in doubt stops a recharge that was not signed yet', async (
   let answers = 0;
   const f = await rechargingPool(t, {
     async generating() {
-      if (++answers > 1) f.wire.reset();
+      if (++answers > 1) void f.wire.close();
     },
   });
   const { reading, release } = holdChainRead(f);
