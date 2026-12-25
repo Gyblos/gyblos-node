@@ -14,6 +14,7 @@ import {
   FREE_EXECUTION_CODES,
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
+import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { askWithFree, REFUSALS, UNREAD } from './support/free-fallback';
 import { POOL } from './support/session-retirement';
@@ -51,6 +52,7 @@ void test('a wallet refusal can be retried only while a seller that may be free 
     [{ ...busy, cooling }, cooling],
     [busy, undefined],
     [{ ...busy, missedAs: UNKNOWN }, undefined],
+    [{ ...busy, missedAs: SELLER_FAILURES.IDENTITY }, undefined],
     [{ reject: true, limitedFor: 1 }, 1],
   ] as const) {
     const away = await refusedView(SHORT, options);
@@ -61,9 +63,8 @@ void test('a wallet refusal can be retried only while a seller that may be free 
   }
   for (const options of [
     { free: false },
-    { ...busy, missedAs: CONTROL_CODES.SIGNATURE },
-    { ...busy, missedAs: SELLER_FAILURES.IDENTITY },
-    { ...busy, missedAs: SELLER_FAILURES.DISCOVERY },
+    { ...busy, missedAs: CONTROL_CODES.TOOLS },
+    { ...busy, missedAs: CONTROL_CODES.TOO_SLOW },
   ]) {
     const view = await refusedView(SHORT, options);
     assert.equal(view?.status, HTTP_STATUS.paymentRequired);
@@ -105,6 +106,14 @@ void test('a question that a seller already received is never reported as open t
   const fail = long.fail((error) => (error === refusal ? received : error));
   assert.throws(
     () => fail(refusal),
+    (error) => error === received,
+  );
+});
+
+void test('a free seller that received the question keeps its own error', async () => {
+  const received = new FreeClientError(FREE_EXECUTION_CODES.ENGINE, true);
+  await assert.rejects(
+    askWithFree(SHORT, REASONING_LEVELS.HIGH, { received }),
     (error) => error === received,
   );
 });

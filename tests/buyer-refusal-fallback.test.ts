@@ -119,11 +119,12 @@ for (const [reason, refusal] of REFUSALS)
     );
   });
 
-void test('a free seller that is busy or at its limit is waited for, and no other busy seller is', async () => {
+void test('a free seller that is busy, at its limit or still closing a connection is waited for, and no other busy seller is', async () => {
   const [, [, short]] = REFUSALS;
   const { HIGH } = REASONING_LEVELS;
   assert.equal(await askWithFree(short, HIGH, { busyFor: 2 }), 'F');
   assert.equal(await askWithFree(short, HIGH, { limitedFor: 1 }), 'F');
+  assert.equal(await askWithFree(short, HIGH, { closing: true }), 'F');
   const quiet = { busyFor: 2, missedAs: SELLER_FAILURES.UNKNOWN };
   assert.equal(await askWithFree(short, HIGH, quiet), 'F');
   const seen = { paid: 0, pauses: 0 };

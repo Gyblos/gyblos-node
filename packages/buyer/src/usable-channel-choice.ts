@@ -148,6 +148,7 @@ async function freeInstead<T>(
   if (pinnedNodeId === winner.nodeId) return undefined;
   const free = {
     ...route,
+    awaitClosed: true as const,
     pinnedNodeId:
       pinnedNodeId && excluded.has(pinnedNodeId) ? undefined : pinnedNodeId,
     priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },

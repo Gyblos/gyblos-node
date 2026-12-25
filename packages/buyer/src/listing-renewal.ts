@@ -121,7 +121,7 @@ export function busyRefusals({
         (await turn(error, signal))
       )
         return true;
-      const away = limited || failure?.retryAt !== undefined || wait.awayNow();
+      const away = failure?.retryAt !== undefined || wait.awayNow();
       missed = { error, away };
       return false;
     },

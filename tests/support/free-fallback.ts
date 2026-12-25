@@ -105,6 +105,8 @@ export async function askWithFree(
     missedAs?: SellerFailure['code'];
     other?: () => Error;
     tooLong?: boolean;
+    received?: Error;
+    closing?: boolean;
     cooling?: number | undefined;
     reject?: boolean;
     softPin?: boolean;
@@ -154,7 +156,10 @@ export async function askWithFree(
     none,
   );
   const ports: BuyerRoutePorts<string> = {
-    free: async ({ nodeId }) => (waiting.passes ? undefined : nodeId),
+    async free({ nodeId }) {
+      if (waiting.received) throw waiting.received;
+      return waiting.passes ? undefined : nodeId;
+    },
     async select(excluded, _signal, policy) {
       const heard = wait.watching(undefined);
       const pin = 'pinnedNodeId' in policy ? policy.pinnedNodeId : pinnedNodeId;
@@ -162,6 +167,7 @@ export async function askWithFree(
         ({ nodeId, prices: { outputAtomicPerMtok } }) =>
           !excluded.has(nodeId) &&
           (nodeId !== 'F' || waiting.free !== false) &&
+          (nodeId !== 'F' || !waiting.closing || policy.awaitClosed) &&
           (pin ?? nodeId) === nodeId &&
           BigInt(outputAtomicPerMtok) <=
             BigInt(policy.priceCeilings.outputAtomicPerMtok),

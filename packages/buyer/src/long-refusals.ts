@@ -60,7 +60,7 @@ export function longRefusals(missedFree?: () => MissedSeller | undefined) {
             ? missedFree?.()
             : {
                 error,
-                away: exhausted || error instanceof FreeSelectionFailure,
+                away: error instanceof FreeSelectionFailure,
               };
         if (!missed) throw told;
         const missedAs = map(missed.error);

@@ -51,6 +51,7 @@ export function routedPolicy(
       : {}),
     ...(route?.previousSeller ? { previousSeller: route.previousSeller } : {}),
     ...(route?.warmSeller ? { warmSeller: route.warmSeller } : {}),
+    ...(route?.awaitClosed ? { awaitClosed: route.awaitClosed } : {}),
     ...(route?.question ? { question: route.question } : {}),
     request,
     sellers: policy.sellers.filter((seller) => !excluded.has(seller.nodeId)),
@@ -63,6 +64,7 @@ export interface SelectionRoute {
   warmSeller?: string;
   // Admit identity-verified sellers from the index.
   open?: true;
+  awaitClosed?: true;
   question?: QuestionBound | undefined;
 }
 

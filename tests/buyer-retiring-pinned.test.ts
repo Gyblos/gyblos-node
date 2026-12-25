@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { ERROR_DIAGNOSTICS } from '@gyblos/buyer/constants';
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
 import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
 
@@ -57,6 +58,11 @@ async function retiringSeller(context: test.TestContext, closingMs: number) {
         { ...run.config, pinnedNodeId: nodeId },
         dependencies,
       ),
+    awaited: () =>
+      selectVerifiedBuyerQuote(
+        { ...run.config, awaitClosed: true },
+        dependencies,
+      ),
   };
 }
 
@@ -82,4 +88,20 @@ void test('a pinned seller waits for a second close that starts while it waits f
   const seller = await retiringSeller(context, 50);
   setTimeout(() => seller.closeAgain(150), 20);
   assert.equal((await seller.pinned()).ok, true);
+});
+
+void test('a free seller asked in place of a refused one is selected once its earlier connection closes', async (context) => {
+  const seller = await retiringSeller(context, 50);
+  assert.equal((await seller.unpinned()).ok, false);
+  assert.equal((await seller.awaited()).ok, true);
+});
+
+void test('a free seller whose earlier connection outlasts the deadline is reported, without a cooldown', async (context) => {
+  const seller = await retiringSeller(context, 600);
+  assert.equal((await seller.awaited()).ok, false);
+  assert.partialDeepStrictEqual(seller.failures, [
+    { code: ERROR_DIAGNOSTICS.TIMEOUT },
+  ]);
+  await seller.closing;
+  assert.equal((await seller.unpinned()).ok, true);
 });
