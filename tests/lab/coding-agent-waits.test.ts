@@ -3,8 +3,8 @@ import test from 'node:test';
 
 import type { GatewayRequest } from '../support/coding-agents/gateway';
 import {
+  limitNotTested,
   measureRun,
-  slowMachine,
   waitsOfGyblos,
   type TimedCall,
 } from '../support/coding-agents/measure';
@@ -86,21 +86,21 @@ const paced = (everyMs: number) => {
     starts.map((at) => call(at + everyMs - 1, at + everyMs - 1)),
   );
   assert.equal(waits, '');
-  return measured.busiestMinute;
+  return measured;
 };
 
 void test('the busiest minute is counted wherever the minutes of the seller begin', () => {
-  assert.equal(paced(750), 41);
+  assert.equal(paced(750).busiestMinute, 41);
   const queued = paced(73_842 / 40);
-  assert.equal(queued, 32);
-  assert.equal(slowMachine(queued, 30), undefined);
+  assert.equal(queued.busiestMinute, 32);
+  assert.equal(limitNotTested(queued, 30), undefined);
   assert.equal(measureRun({ requests: [], outside: [] }, []).busiestMinute, 0);
 });
 
-void test('a machine too slow for 30 questions a minute is said, and is not a failure', () => {
-  assert.equal(paced(2_050), 29);
+void test('fewer than 30 questions a minute is said with the longest wait, and is not a failure', () => {
+  assert.equal(paced(2_050).busiestMinute, 29);
   assert.match(
-    slowMachine(paced(2_050), 30) ?? '',
-    /^NOT TESTED: .* 29 questions/,
+    limitNotTested(paced(2_050), 30) ?? '',
+    /^NOT TESTED: .* 29 questions .* up to 2049 ms/,
   );
 });

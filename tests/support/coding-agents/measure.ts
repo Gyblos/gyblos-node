@@ -30,19 +30,17 @@ export type TimedCall = Pick<
 >;
 
 const MINUTE_MS = 60_000;
-const WINDOW_STARTS = Array.from({ length: 60 }, (_, second) => second * 1_000);
 
 function busiestMinute(times: readonly number[]) {
-  const first = Math.min(...times);
-  const busiest = WINDOW_STARTS.map((start) => {
+  const busiest = times.map((start) => {
     const minutes = new Map<number, number>();
     for (const time of times) {
-      const minute = Math.floor((time - first + start) / MINUTE_MS);
+      const minute = Math.floor((time - start) / MINUTE_MS);
       minutes.set(minute, (minutes.get(minute) ?? 0) + 1);
     }
-    return Math.max(0, ...minutes.values());
+    return Math.max(...minutes.values());
   });
-  return Math.min(...busiest);
+  return busiest.length === 0 ? 0 : Math.min(...busiest);
 }
 
 export function measureRun(
@@ -152,7 +150,13 @@ export function waitsOfGyblos(
   ];
 }
 
-export const slowMachine = (busiest: number, perMinute: number) =>
+export const limitNotTested = (
+  {
+    busiestMinute: busiest,
+    addedPerStepMs,
+  }: Pick<ReturnType<typeof measureRun>, 'busiestMinute' | 'addedPerStepMs'>,
+  perMinute: number,
+) =>
   busiest > perMinute
     ? undefined
-    : `NOT TESTED: the machine was too slow, ${busiest} questions in the busiest minute, so this run does not show that a limit of ${perMinute} a minute is gone`;
+    : `NOT TESTED: a slow machine or a limit, ${busiest} questions in the busiest minute and up to ${addedPerStepMs.max} ms added to a step, so this run does not show that a limit of ${perMinute} a minute is gone`;

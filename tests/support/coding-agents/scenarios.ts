@@ -21,7 +21,7 @@ export interface AgentScenario {
     runs: readonly Run[],
     measured: ReturnType<Bench['measured']>,
     bench: Bench,
-  ) => string | void;
+  ) => string | void | Promise<string | void>;
 }
 
 const skipped = (agent: CodingAgent) =>
@@ -57,7 +57,7 @@ export function codingAgentScenario(scenario: AgentScenario) {
             runs.map(() => [0, false, true]),
             shown(),
           );
-          const note = scenario.check(runs, measured, bench);
+          const note = await scenario.check(runs, measured, bench);
           if (note) t.diagnostic(note);
           assert.deepEqual(measured.refused, {}, shown());
           assert.ok(
