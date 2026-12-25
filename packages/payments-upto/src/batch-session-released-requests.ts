@@ -57,13 +57,6 @@ export function requestLimitReached(record: BatchRecord) {
   );
 }
 
-export function earlierLimitReached(record: BatchRecord) {
-  return (
-    !record.folded &&
-    heldRequests(record) === BATCH_SESSION_DEFAULTS.maxRequests
-  );
-}
-
 export function makeRoom(
   state: BatchRecord,
   requestId: string,

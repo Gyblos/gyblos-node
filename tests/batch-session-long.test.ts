@@ -75,41 +75,52 @@ void test('a channel with as many questions as before keeps a journal that an ea
   }
 });
 
-void test('a seller closes a channel that rests on the last question an earlier buyer can ask, and only that one', async (t) => {
-  const rig = await sessionRig({
-    depositAtomic: '1000000',
-    productionIdleWindows: true,
+for (const stopped of [0, 1])
+  void test(`a channel stays open when its buyer pauses after ${maxRequests} questions (stopped before: ${stopped})`, async (t) => {
+    const rig = await sessionRig({
+      depositAtomic: '1000000',
+      productionIdleWindows: true,
+    });
+    t.after(rig.dispose);
+    await rig.open();
+    if (stopped) {
+      const request = question(0);
+      await rig.buyer.begin(request);
+      await rig.seller().reserve(request, rig.terms.buyerNodeId);
+      assert.equal(
+        await rig.seller().releaseUnbilled?.(request.requestId),
+        true,
+      );
+      const { channelId } = rig.buyer.snapshot();
+      await rig.buyer.releaseDeclined?.(channelId, request, false);
+    }
+    for (let index = 1; index <= maxRequests; index++) await answer(rig, index);
+    for (const pause of [0, HALF_MINUTE, 4 * HALF_MINUTE]) {
+      rig.time(rig.now() + pause);
+      await rig.seller().tick();
+      assert.equal(rig.seller().snapshot().state, SESSION_STATES.OPEN);
+    }
+    await answer(rig, maxRequests + 1);
+    assert.equal(
+      rig.seller().snapshot().cumulativeAtomic,
+      String(3 * (maxRequests + 1)),
+    );
   });
-  t.after(rig.dispose);
-  await rig.open();
-  for (let index = 1; index < maxRequests; index++) await answer(rig, index);
-  rig.time(rig.now() + HALF_MINUTE);
-  await rig.seller().tick();
-  assert.equal(rig.seller().snapshot().state, SESSION_STATES.OPEN);
-  await answer(rig, maxRequests);
-  rig.time(rig.now() + HALF_MINUTE - 1);
-  await rig.seller().tick();
-  assert.equal(rig.seller().snapshot().state, SESSION_STATES.OPEN);
-  rig.time(rig.now() - 10 * HALF_MINUTE);
-  await rig.seller().tick();
-  assert.equal(rig.seller().snapshot().state, SESSION_STATES.OPEN);
-  await answer(rig, maxRequests + 1);
-  rig.time(rig.now() + HALF_MINUTE);
-  await rig.seller().tick();
-  assert.equal(rig.seller().snapshot().state, SESSION_STATES.OPEN);
-});
 
-void test('a buyer that stays on the last question of an earlier release finds its channel closed', async (t) => {
-  const rig = await sessionRig({
-    depositAtomic: '1000000',
-    productionIdleWindows: true,
-  });
+void test('released request tombstones count toward the retained record limit', async (t) => {
+  const { maxChannelRequests } = BATCH_SESSION_DEFAULTS;
+  Object.assign(BATCH_SESSION_DEFAULTS, { maxChannelRequests: maxRequests });
+  t.after(() => Object.assign(BATCH_SESSION_DEFAULTS, { maxChannelRequests }));
+  const rig = await sessionRig();
   t.after(rig.dispose);
   await rig.open();
-  for (let index = 1; index <= maxRequests; index++) await answer(rig, index);
-  await rig.seller().tick();
-  assert.equal(rig.seller().snapshot().state, SESSION_STATES.OPEN);
-  rig.time(rig.now() + HALF_MINUTE);
-  await rig.seller().tick();
-  assert.equal(rig.seller().snapshot().state, SESSION_STATES.CLOSED);
+  for (let index = 1; index < maxRequests; index++) await rig.serve(index, '0');
+  const request = rig.request(maxRequests);
+  await rig.buyer.begin(request);
+  await rig.seller().reserve(request, rig.terms.buyerNodeId);
+  await rig.seller().finish(request.requestId, '0');
+  assert.equal(await rig.seller().releaseUnbilled?.(request.requestId), true);
+  const closed = await rig.seller().tick();
+  assert.equal(closed?.chargedAtomic, '0');
+  assert.equal(closed?.refundedAtomic, rig.terms.depositAtomic);
 });
