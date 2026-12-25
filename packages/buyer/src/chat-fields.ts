@@ -115,7 +115,7 @@ export const REQUEST_FIELDS: Readonly<Record<string, FieldRow>> = {
   client_metadata: { responses: noEffect },
   service_tier: every(noEffect),
   stream_options: openAi(noEffect),
-  include: { responses: noEffect },
+  include: { responses: notApplied },
   prediction: { chat: noEffect },
   provider: { chat: notApplied },
   route: { chat: notApplied },
