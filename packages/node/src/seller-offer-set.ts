@@ -25,6 +25,7 @@ export interface LiveSellerOffer extends ControlOffer {
   estimate?: DeclaredEstimate;
   observation: SellerOfferObservation;
   reserve: () => GenerationHold | undefined;
+  onUndeliveredUnbilled?: () => void;
 }
 
 const valid = (state: QuoteReadiness, now: number) =>
