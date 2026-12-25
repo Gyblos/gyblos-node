@@ -183,7 +183,10 @@ export const observations = sqliteTable(
       table.eventIndex,
     ),
     index('collector_observations_by_type_time').on(table.type, table.at),
-    index('collector_observations_by_request').on(table.requestId),
+    index('collector_observations_by_request').on(
+      table.requestId,
+      table.sellerNodeId,
+    ),
     index('collector_observations_by_inserted').on(table.insertedAt),
     index('collector_observations_by_at').on(table.at),
   ],

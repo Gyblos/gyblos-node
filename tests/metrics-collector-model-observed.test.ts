@@ -237,7 +237,7 @@ void test('the per-model observation rollup reads the receipt day before probing
   assert.deepEqual(plan.slice(0, 4), [
     'CO-ROUTINE sample',
     'SEARCH collector_receipts USING INDEX collector_receipts_by_received (seller_received_at>? AND seller_received_at<?)',
-    'SEARCH collector_observations USING INDEX collector_observations_by_request (request_id=?)',
+    'SEARCH collector_observations USING INDEX collector_observations_by_request (request_id=? AND seller_node_id=?)',
     'SEARCH collector_envelopes USING PRIMARY KEY (id=?)',
   ]);
 });
