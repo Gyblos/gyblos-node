@@ -244,7 +244,9 @@ printed when the chat closes are text in both modes.
 
 - `/settle` asks the seller to close and prints the charge and refund only from
   finalized chain evidence. If the channel is already closed, it reads that
-  evidence without the seller. Missing proof stays pending.
+  evidence without the seller. Missing proof stays pending. When a request is
+  still in doubt and no channel is closing, it says that the settlement could not
+  be verified, and an API key without a continue limit then waits for the owner.
 - `/exit` closes the local connection. The seller's worker keeps the channel and
   settles it later.
 - `/new` clears the conversation only. It sends nothing, closes no channel and

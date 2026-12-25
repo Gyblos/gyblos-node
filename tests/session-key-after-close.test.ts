@@ -201,6 +201,37 @@ for (const refused of [false, true])
     assert.equal(await rig.eligible(CONTINUE, true), null);
   });
 
+for (const [name, close] of Object.entries(OWNER_CLOSES))
+  void test(`an API key waits for the owner who closes ${name} after an answer was cut before any payment`, async (t) => {
+    const rig = await closedChannelRig(t, 1, true);
+    const { sellerNodeId } = rig.f.a.terms;
+    const seller = rig.f.a.seller();
+    const stopped = async () => {
+      throw new Error('synthetic seller that stops');
+    };
+    const release = seller.releaseUnbilled;
+    seller.releaseUnbilled = stopped;
+    const down = [
+      t.mock.method(seller, 'checkpoint', stopped),
+      t.mock.method(seller, 'close', stopped),
+      t.mock.method(seller, 'snapshot', () => {
+        throw new Error('synthetic seller that stops');
+      }),
+    ];
+    await assert.rejects(rig.ask(2));
+    const cut = await rig.row();
+    assert.equal(cut?.stored?.pending, true);
+    assert.equal(cut?.stored?.recoverable, false);
+    await assert.rejects(close(rig, t), { code: SESSION_CODES.UNVERIFIED });
+    assert.equal((await rig.row())?.stored?.closedByOwner, true);
+    for (const method of down) method.mock.restore();
+    seller.releaseUnbilled = release;
+    assert.equal(await rig.buyer.unresolved(sellerNodeId), false);
+    await sellerCloses(rig, t);
+    assert.equal(await rig.eligible(CONTINUE), SESSION_CODES.CLOSED);
+    assert.equal(await rig.eligible(CONTINUE, true), null);
+  });
+
 void test('a channel that its seller closed before the owner did does not make the API key wait', async (t) => {
   const rig = await closedChannelRig(t, 1);
   await sellerCloses(rig, t);

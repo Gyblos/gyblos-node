@@ -298,7 +298,9 @@ void test('settling every channel does not spend the whole time waiting for one 
   const recovering = buyer.unresolved(fixture.a.terms.sellerNodeId);
   try {
     await asked.promise;
-    await buyer.settle(t.signal);
+    await assert.rejects(buyer.settle(t.signal), {
+      code: SESSION_CODES.UNVERIFIED,
+    });
     assert.equal(
       (await inspectBatchPool(fixture.paths)).some(
         (entry) =>
