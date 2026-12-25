@@ -21,7 +21,7 @@ const SELLER_B = '56'.repeat(32);
 
 async function pooled(
   t: TestContext,
-  wallet: string | null,
+  wallet: string | null | (() => Promise<string>),
   totalDepositAtomic?: string,
 ) {
   const { rig, clock } = await openRig(t, '30000');
@@ -34,7 +34,8 @@ async function pooled(
       inspect: () => inspectBatchSession(paths),
       create: async () => rig.buyer,
       observe: async () => undefined,
-      availableBalance: async () => wallet,
+      availableBalance: async () =>
+        typeof wallet === 'function' ? wallet() : wallet,
       renew: async (expectedChannelId, terms, _switch, retire, inPool) =>
         renewBatchSession({
           paths,
@@ -145,6 +146,17 @@ void test('the pool refuses a recharge for a channel it no longer holds', async 
     code: SESSION_CODES.BINDING,
   });
   assert.equal(f.topUp.pending(), undefined);
+});
+
+void test('a deposit made while the wallet was read makes the pool read it again', async (t) => {
+  let reads = 0;
+  const f = await pooled(t, async () => {
+    if (++reads > 1) return '20000';
+    await f.pool.allocate(f.other);
+    return '70000';
+  });
+  assert.equal((await f.recharge())?.amountAtomic, '10000');
+  assert.equal(reads, 2);
 });
 
 void test('a landed recharge that waits for the seller is not taken from the wallet twice', async (t) => {

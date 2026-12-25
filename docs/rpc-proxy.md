@@ -108,9 +108,10 @@ When the proxy is unreachable, every routed call falls back to the public URL.
 
 Evidence that a payment settled or a deposit was lost always comes from the
 public RPC, never from the proxy (ADR 0032). An evidence read is a transaction
-read (`getTransaction`), a read of the opening absence proof, or one of the two
-hints that bound that proof (`getLatestBlockhash`, `getSlot`). Each one made
-before the answer costs one public RPC round trip that the proxy cannot shorten.
+read (`getTransaction`), a read of the opening absence proof, one of the two
+hints that bound that proof (`getLatestBlockhash`, `getSlot`), or a read of the
+channel that decides whether a recharge landed or expired. Each one made before
+the answer costs one public RPC round trip that the proxy cannot shorten.
 
 `tests/lab/paid-evidence-reads.test.ts` runs the real CLI and pins these counts.
 The second column counts the reads the question waits for; a background read
@@ -153,6 +154,10 @@ that test:
   check that finds a settled amount or a closing channel reads its settlement. A
   question that follows a paid request still unresolved first looks for that
   channel's settlement.
+- **While a channel is recharged:** the buyer reads the channel once before it
+  signs and then every few seconds until the recharge lands or expires. This
+  runs in the background; only a question that does not fit in the channel
+  waits.
 - **Outside any question:** withdrawal, recovery, expired channels and API key
   charge reviews.
 

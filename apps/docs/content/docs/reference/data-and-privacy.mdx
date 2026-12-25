@@ -404,7 +404,7 @@ reads in the background; an action you started still finishes its own checks.
 When the proxy refuses a request or cannot be reached, the buyer sends the same request to the public RPC. If the
 proxy fails, answers too slowly or limits the buyer, the buyer skips it for five minutes: the public RPC gets those
 reads and sees your IP address. Transaction
-reads, the reads that prove a deposit was lost, withdrawals and channel recovery always use the public RPC, so the
+reads, the reads that prove a deposit was lost or a channel recharge arrived, withdrawals and channel recovery always use the public RPC, so the
 proxy never supplies the proof of a payment. For up to 8 minutes after a paid answer, the buyer also checks its open
 channel about every 40 seconds, so your next question does not wait for that check. These checks go straight to your
 configured RPC (the public RPC by default), whose provider sees your IP address and the channel's address. Buyers that

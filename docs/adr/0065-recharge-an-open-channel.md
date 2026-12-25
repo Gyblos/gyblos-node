@@ -56,10 +56,12 @@ correctly.
   less than 0.01 USDC, so small ones do not add fees.
 - The buyer connects first, so nothing is signed for a seller without the
   protocol. It writes the signed recharge to its journal before it sends it. The
-  seller's reply is only a hint: the new total counts after the buyer's own
-  finalized read of the channel. The recharge is dropped only when a finalized
-  read shows the old deposit after the transaction expired. Any other deposit
-  stops further recharges of that channel.
+  new total counts after the buyer's own finalized read of the channel, always
+  from the public RPC ([ADR 0032](0032-gyblos-rpc-proxy.md)), and after the
+  seller acknowledged it. A buyer that counted it without the seller would send
+  questions that the seller refuses. The recharge is dropped only when a
+  finalized read shows the old deposit after the transaction expired. Any other
+  deposit stops further recharges of that channel.
 - After a restart, or a lost reply, the buyer sends the same signed transaction
   again and never a second one, so the seller also records a recharge that
   landed.

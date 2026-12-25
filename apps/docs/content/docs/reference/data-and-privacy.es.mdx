@@ -419,7 +419,7 @@ comprobaciones.
 Cuando el proxy rechaza una consulta o no responde, el comprador envía la misma consulta al RPC público. Si el
 proxy falla, tarda demasiado o limita al comprador, este deja de usarlo durante cinco minutos: el RPC público recibe
 esas lecturas y ve tu dirección IP. Las lecturas
-de transacciones, las lecturas que prueban que un depósito se perdió, los retiros y la recuperación de canales siempre
+de transacciones, las lecturas que prueban que un depósito se perdió o que la recarga de un canal llegó, los retiros y la recuperación de canales siempre
 usan el RPC público, así que el proxy nunca aporta la prueba de un pago. Durante un máximo de 8 minutos después de
 una respuesta pagada, el comprador también revisa su canal abierto cada 40 segundos aproximadamente, para que tu
 próxima pregunta no espere esa revisión. Estas revisiones van directo al RPC que tengas configurado (el público por
