@@ -242,6 +242,7 @@ export async function usableChannels(
     row.stored?.snapshot.state === SESSION_STATES.OPEN &&
     row.stored.snapshot.channelId &&
     !row.stored.openingPending &&
+    !row.stored.requestLimitReached &&
     !poolFundingPending(row) &&
     !channels.has(row.stored.snapshot.channelId) &&
     Date.now() < row.terms.expiresAt &&

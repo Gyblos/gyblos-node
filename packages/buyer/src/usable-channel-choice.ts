@@ -88,14 +88,20 @@ export function picker<T>(
       return undefined;
     });
 }
-type KeptWinner = { nodeId: string; unlisted?: true | undefined };
+type KeptWinner = Pick<BuyerQuoteWinner, 'nodeId' | 'raisedFrom'> & {
+  unlisted?: true | undefined;
+};
 export const unlisted = (winner: KeptWinner) => winner.unlisted === true;
 export function paysFromOpenChannel(
   winner: KeptWinner,
   requoted: boolean,
   model?: { replacementConfirmed?: boolean },
 ) {
-  return requoted || (unlisted(winner) && !model?.replacementConfirmed);
+  return (
+    requoted ||
+    winner.raisedFrom !== undefined ||
+    (unlisted(winner) && !model?.replacementConfirmed)
+  );
 }
 export type BusyTurn = (
   error: unknown,
