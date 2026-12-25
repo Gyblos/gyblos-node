@@ -1,6 +1,7 @@
 import {
   batchPoolChannelPaths,
   batchPoolPathsIn,
+  type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
 import type { ConfirmKeyCharge } from '@gyblos/node/buyer-api-keys';
 import { reviewPayment } from '@gyblos/node/buyer-payment-review';
@@ -9,6 +10,7 @@ import {
   finalizedKeyCharge,
   historicalSettlementReader,
   inspectBatchPool,
+  inspectBatchSession,
   unrecordedKeyCharge,
 } from '@gyblos/payments-upto/batch-session';
 
@@ -20,6 +22,10 @@ import {
 import type { BuyerExecutionFactory } from './free-startup';
 import type { BuyerStartupOptions } from './session-requirements';
 
+async function hasChannel(pool: BatchPoolPaths, sellerNodeId: string) {
+  const paths = batchPoolChannelPaths(pool, sellerNodeId);
+  return (await inspectBatchSession(paths)) !== undefined;
+}
 function keyProof(
   context: Parameters<BuyerExecutionFactory>[0],
   options: BuyerStartupOptions,
@@ -34,10 +40,12 @@ function keyProof(
     const slot = entries.find(
       (entry) => entry.terms.sellerNodeId === ref.sellerNodeId,
     );
-    const paths =
-      slot && !slot.legacy
-        ? batchPoolChannelPaths(pool, ref.sellerNodeId)
-        : pool.legacy;
+    const inChannel = slot
+      ? !slot.legacy
+      : await hasChannel(pool, ref.sellerNodeId);
+    const paths = inChannel
+      ? batchPoolChannelPaths(pool, ref.sellerNodeId)
+      : pool.legacy;
     const buyerNodeId = context.endpoint.id().toString();
     return reviewPayment(async (signal) => {
       await release?.(signal, ref.sellerNodeId).catch(() => undefined);
