@@ -515,6 +515,13 @@ repeat that close: if the channel is still open, it is refused with the same
 code. An unpinned request that may not free idle channels does not wait for that
 release, and neither does a channel opened ahead of a question.
 
+An unpinned question that cannot fund a second channel while another question of
+the same buyer opens one, or uses the one that is open, waits its turn at that
+seller and pays from that channel. It is refused with
+`INSUFFICIENT_WALLET_BALANCE` only when that seller cannot take it either, for
+example because it serves another model. A question pinned to a seller, or for a
+seller the user chose, does not wait for the channel of another seller.
+
 A question asks for a new quote whenever its quote ends before its channel is
 opened: a channel had to be closed, an idle deposit was freed, or the quote
 expired while the question waited, while the seller prepared the channel or as

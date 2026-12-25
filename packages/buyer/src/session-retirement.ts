@@ -28,7 +28,7 @@ import {
 } from './overbilled-sellers';
 import { pinnedFallback } from './pinned-policy';
 import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
-import { busySellers } from './turn-waiting';
+import { busySellers, type PayingSellers } from './turn-waiting';
 import {
   fallbackCeilings,
   preferred,
@@ -47,7 +47,7 @@ export class RetiredSellerChannel extends Error {
 }
 const retiredBy = (error: unknown, { nodeId }: { nodeId: string }) =>
   error instanceof RetiredSellerChannel && error.nodeId === nodeId;
-export interface RetirementState extends Sparing {
+export interface RetirementState extends Sparing, PayingSellers {
   retirement?: { channels: Map<string, string>; discovered: Set<string> };
   undelivered?: Set<string>;
   overbilled?: OverbilledSellers;
@@ -320,7 +320,7 @@ export function refusals(
 ) {
   const omitted = async () =>
     new Set([...(await excluded()), ...undeliveredOf(state)]);
-  const busy = busySellers(usable, config);
+  const busy = busySellers(usable, config, state);
   return {
     ...longRefusals(),
     relisting: busy.relisting,
@@ -349,8 +349,8 @@ export function refusals(
               signal,
               open,
             });
-      const holders = { usable, stopped: () => stoppedSellers(state) };
-      return spareIdle(state, config.chosen, holders, () => policy, {
+      const held = { usable: busy.held, stopped: () => stoppedSellers(state) };
+      return spareIdle(state, config.chosen, held, () => policy, {
         ...ports,
         waitsForDeposit: busy.short,
         takeRefusal() {
@@ -372,7 +372,7 @@ export function refusals(
           try {
             return await ports.paid(winner, signal, ...rest);
           } catch (error) {
-            busy.note(error);
+            busy.note(error, policy, tried);
             if (recordUndelivered(state, winner.nodeId, error)) throw error;
             const open = sellerRefusal(error, winner.nodeId);
             if (!open && !retiredBy(error, winner)) throw error;

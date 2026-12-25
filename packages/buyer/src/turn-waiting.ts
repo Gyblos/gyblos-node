@@ -30,20 +30,42 @@ export function turnWaiting(
 
 type Relist = NonNullable<BuyerRoutePorts<unknown>['relist']>;
 
+export interface PayingSellers {
+  selections?: ReadonlyMap<string, { nodeId: string }>;
+}
+
 export function busySellers(
   usable: () => Promise<string[]>,
   { sawBusy }: { sawBusy?: (nodeId: string) => boolean },
+  { selections }: PayingSellers = {},
 ) {
   const busy = new Set<string>();
+  const payingNow = () =>
+    [...(selections?.values() ?? [])].map(({ nodeId }) => nodeId);
+  let paying: string[] = [];
+  let passed: ReadonlySet<string> = new Set();
   let short: { error: unknown } | undefined;
   return {
-    note(error: unknown) {
+    async held() {
+      const now = payingNow();
+      return [...new Set([...(await usable()), ...now])];
+    },
+    note(
+      error: unknown,
+      route?: { sellerBusy?: boolean },
+      tried: ReadonlySet<string> = new Set(),
+    ) {
+      paying = payingNow();
+      passed = route?.sellerBusy ? tried : new Set();
       if (error instanceof UnsentSellerBusyError) busy.add(error.nodeId);
     },
     async cannotPay(refusing: string, error: unknown) {
       const held = await usable().catch(() => []);
+      const waits = (id: string) =>
+        busy.has(id) || passed.has(id) || sawBusy?.(id);
       if (
-        !held.some((id) => id !== refusing && (busy.has(id) || sawBusy?.(id)))
+        !paying.some((id) => id !== refusing) &&
+        !held.some((id) => id !== refusing && waits(id))
       )
         throw error;
       short = { error };
