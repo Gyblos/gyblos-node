@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import test from 'node:test';
 
 import { isRecord } from './boundaries/graph';
@@ -239,13 +239,16 @@ void test('ci workflow: a lab shard installs the coding agents for every test fi
     .slice(0, line.indexOf(')'))
     .split('|')
     .map((pattern) => pattern.trim().replaceAll('*', ''));
-  const missed = globSync('tests/lab/*.test.ts', { cwd: ROOT })
-    .map((file) => file.replaceAll('\\', '/'))
-    .filter((file) =>
-      /coding-agents\/scenarios'|\bagentMissing\b/.test(
-        readFileSync(join(ROOT, file), 'utf8'),
-      ),
-    )
-    .filter((file) => !patterns.some((pattern) => file.includes(pattern)));
-  assert.deepEqual(missed, []);
+  const read = (file: string) => readFileSync(join(ROOT, file), 'utf8');
+  const runners = globSync('tests/support/coding-agents/*.ts', { cwd: ROOT })
+    .filter((file) => /codingAgentScenario|agentMissing/.test(read(file)))
+    .map((file) => `coding-agents/${basename(file, '.ts')}'`);
+  const files = globSync('tests/lab/**/*.test.ts', { cwd: ROOT })
+    .filter((file) => runners.some((runner) => read(file).includes(runner)))
+    .map((file) => file.replaceAll('\\', '/'));
+  assert.ok(files.length > 0, 'no lab test runs a coding agent');
+  assert.deepEqual(
+    files.filter((file) => !patterns.some((pattern) => file.includes(pattern))),
+    [],
+  );
 });
