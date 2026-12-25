@@ -44,7 +44,12 @@ export function finishedToolCalls(
   }
 }
 
-interface EndedAnswer<Usage extends { outputTokens: number }> {
+interface CountedOutput {
+  outputTokens: number;
+  reasoningTokens?: number;
+}
+
+interface EndedAnswer<Usage extends CountedOutput> {
   finish: EngineDoneReason | typeof TOOL_CALLS_DONE;
   text: string;
   reasoning?: string;
@@ -66,14 +71,15 @@ function deliveredTokens({
   reasoning = '',
   calls,
   usage,
-}: EndedAnswer<{ outputTokens: number }>) {
+}: EndedAnswer<CountedOutput>) {
   const received = reasoning + text;
   const delivered = weigh(received);
   const withheld = weigh(
     calls.map((call) => call.name + call.arguments).join(''),
   ).credible;
   const share = delivered.credible / Math.max(1, delivered.credible + withheld);
-  const counted = Math.round(usage.outputTokens * share);
+  const hidden = reasoning ? 0 : (usage.reasoningTokens ?? 0);
+  const counted = Math.round((usage.outputTokens - hidden) * share);
   const fewest = Math.ceil(
     new TextEncoder().encode(received).length /
       DECLARED_ESTIMATE.mostBytesPerToken,
@@ -85,7 +91,7 @@ function deliveredTokens({
 const oversized = (call: PartialToolCall) =>
   new TextEncoder().encode(call.arguments).length > TOOL_LIMITS.jsonBytes;
 
-export function endedToolAnswer<Usage extends { outputTokens: number }>(
+export function endedToolAnswer<Usage extends CountedOutput>(
   answer: EndedAnswer<Usage>,
 ) {
   const { finish, calls, tools, usage, maxTokens } = answer;
@@ -95,7 +101,11 @@ export function endedToolAnswer<Usage extends { outputTokens: number }>(
   }
   const cut = () => ({
     finishReason: ENGINE_DONE_REASONS.LENGTH,
-    usage: { ...usage, outputTokens: deliveredTokens(answer) },
+    usage: {
+      ...usage,
+      reasoningTokens: answer.reasoning ? usage.reasoningTokens : undefined,
+      outputTokens: deliveredTokens(answer),
+    },
   });
   if (finish === ENGINE_DONE_REASONS.LENGTH) return cut();
   if (finish !== TOOL_CALLS_DONE) throw new FrameFailure();

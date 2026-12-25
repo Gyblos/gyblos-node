@@ -29,6 +29,7 @@ import { createSellerBatchSession } from './batch-seller';
 import { SELLER_CHANNEL_DIAGNOSTICS } from './constants';
 import {
   sellerChannelDiagnostics,
+  undeliveredUnbilledReport,
   type SellerChannelOperation,
 } from './seller-channel-diagnostics';
 import { requireBlocksForLongRequest } from './seller-long-requests';
@@ -115,6 +116,7 @@ function binding(
       receipts: options.receipts,
       now: options.now,
       offers: options.offers,
+      onUndeliveredUnbilled: undeliveredUnbilledReport(options.diagnostics),
     }),
   };
 }

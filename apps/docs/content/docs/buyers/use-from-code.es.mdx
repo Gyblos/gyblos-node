@@ -134,7 +134,8 @@ Cuando la app no puede saber el tamaño de contexto de un modelo, la configuraci
 contexto y limita la salida a 4.096 tokens o al límite de respuesta del comprador, el que sea menor.
 Este valor de reserva no es una capacidad verificada del vendedor. El comprador acorta el límite de
 respuesta para que quepa en el vendedor que elige. Si la conversación no cabe, tu herramienta recibe un
-error estándar de "contexto demasiado largo" y compacta la conversación en vez de detenerse. Cuando cambien los modelos, elige **Connect again**.
+error estándar de "contexto demasiado largo" y compacta la conversación en vez de detenerse. Codex no puede hacerlo en medio de una tarea, así que su
+configuración lo hace compactar antes, a los 40.960 tokens o menos. Si conectaste Codex con una versión anterior de Gyblos, elige **Connect again**. Hazlo también cuando cambien los modelos.
 
 En Claude Code, `/model` cambia entre los modelos de Gyblos. Los agentes que envían muchas herramientas e instrucciones largas, como Claude
 Code, necesitan un vendedor que sirva un modelo más grande.
@@ -257,9 +258,8 @@ Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minu
 por ellas. Una respuesta tiene como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768, y
 una respuesta por canal de pago también. Una respuesta más larga se corta en el límite con finish reason `length`.
 
-La API Responses rechaza `parallel_tool_calls: false` y el muestreo distinto del predeterminado antes de contactar a un vendedor, porque la solicitud firmada no puede llevar esas
-restricciones. Las versiones de Codex que las exigen no funcionan. En todos los clientes, desactiva los
-reintentos HTTP y de stream.
+La API Responses rechaza el muestreo distinto del predeterminado, y `parallel_tool_calls: false` en una solicitud con herramientas, antes de contactar a un vendedor, porque la
+solicitud firmada no puede llevar esas condiciones. En todos los clientes, desactiva los reintentos HTTP y de stream.
 
 ## Razonamiento [#razonamiento]
 
@@ -378,8 +378,10 @@ Completions o Messages con streaming lleva 240 segundos en silencio, el comprado
 stream vacío (`:`), y otro tras cada 240 segundos más. No tiene contenido y no cambia lo que pagas ni
 cuánto puede durar la solicitud. Después del primer comentario el estado HTTP ya es 200, así que un error
 posterior llega dentro del stream con menos detalle: por ejemplo, sin los campos `gyblos_never_sent` y
-`gyblos_uncharged`. La Responses API no lo envía, porque Codex espera más tiempo sin él. Si eliges un nivel en Codex,
-una llamada a herramienta que tarde más de 300 segundos en escribirse después del razonamiento todavía puede cortarse.
+`gyblos_uncharged`.
+La Responses API funciona distinto: antes de que empiece la respuesta no envía nada, porque Codex sigue
+esperando. Cuando la respuesta ya empezó, repite el evento `response.in_progress` tras cada 240 segundos de
+silencio, así Codex no corta una llamada a herramienta larga.
 
 Algunos vendedores usan hardware lento. Cada vendedor mide qué tan rápido lee los prompts, y tu comprador
 le dice a cada vendedor que consulta el tamaño aproximado de la solicitud antes de elegir: solo el tamaño,
@@ -395,12 +397,11 @@ cada vez menos a medida que los vendedores se miden.
 
 ## Opciones y errores [#opciones-y-errores]
 
-| Opción                                                       | Comportamiento                                                                              |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `temperature`, `top_p`, `user`, `metadata`, `stream_options` | Se aceptan y se ignoran                                                                     |
-| `response_format`, `n`, `logprobs`                           | Se rechazan salvo que sean neutros: `text`, `1`, `false`                                    |
-| `stop` (hasta 4 cadenas) y `stop_sequences` de Anthropic     | Se respetan en tu equipo                                                                    |
-| Imágenes                                                     | Chat Completions y Anthropic las rechazan; Responses las reemplaza por un marcador de texto |
+| Opción                                                   | Comportamiento                                                                              |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `stop` (hasta 4 cadenas) y `stop_sequences` de Anthropic | Se respetan en tu equipo                                                                    |
+| Imágenes                                                 | Chat Completions y Anthropic las rechazan; Responses las reemplaza por un marcador de texto |
+| Los demás campos                                         | Consulta [Todos los campos de la solicitud](#campos-de-la-solicitud)                        |
 
 Gyblos aplica las secuencias de parada en tu equipo: la respuesta termina justo antes de la primera
 secuencia, con finish reason `stop` (Anthropic: `stop_reason: "stop_sequence"`). Una respuesta cortada no
@@ -409,7 +410,7 @@ se cierra solo cuando el vendedor termina, y `usage` cuenta todo lo que generó.
 
 | Respuesta                                                                            | Significado                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400                                                                                  | La solicitud usa algo que Gyblos no admite; el mensaje y `param` lo nombran                                                                                                                                                                                                                                                                                                                                                 |
+| 400                                                                                  | La solicitud usa algo que Gyblos no admite; el mensaje dice qué, y `param` nombra el campo cuando puede                                                                                                                                                                                                                                                                                                                     |
 | 400 `BUYER_KEY_LIMIT_REACHED`                                                        | Lo que queda del límite de la key no cubre esta solicitud; no se envió nada. Crea una key nueva                                                                                                                                                                                                                                                                                                                             |
 | 402 `INSUFFICIENT_WALLET_BALANCE`                                                    | La wallet no alcanza para el depósito del canal; no se envió ni firmó nada. También puede llegar como un 503 que puedes reintentar, explicado más abajo. El error trae `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (la dirección pública de la wallet), `gyblos_never_sent: true` y `x-should-retry: false`                                                                                   |
 | 429 `PAID_BUYER_BALANCE_FREEING`                                                     | Un canal inactivo no se pudo revisar ni cerrar a tiempo para liberar su depósito, así que la solicitud no se envió; el canal puede seguir cerrándose. El error trae `gyblos_never_sent: true`; vuelve a enviar la solicitud más tarde                                                                                                                                                                                       |
@@ -444,6 +445,103 @@ problemas, consulta [Solución de problemas](/es/help/troubleshooting#escritorio
 Si el comprador confirma la cancelación antes de preparar el pago y enviar la solicitud, el importe reservado vuelve a estar disponible.
 
 Cuando tu herramienta cierra la conexión durante una respuesta de pago, la respuesta termina ahí. Pagas tu pregunta y el texto que tu comprador ya había recibido, y a la clave se le cobra ese importe en vez del máximo. Si no había llegado texto, no se cobra nada. Esto necesita un vendedor con una versión actual.
+
+## Todos los campos de la solicitud [#campos-de-la-solicitud]
+
+Cada campo tiene uno de estos resultados:
+
+- **Se respeta:** la respuesta lo sigue.
+- **Sin efecto:** se acepta. No cambia la respuesta.
+- **No se aplica:** se acepta, pero el vendedor no lo recibe, así que la respuesta no lo sigue.
+- **Se rechaza:** un error 400, y ningún vendedor recibe la solicitud. Algunos campos se aceptan con el único
+  valor que se muestra, que no cambia nada.
+
+El error nombra el campo rechazado cuando el nombre solo tiene letras sin acento, números y guiones bajos, hasta
+64 caracteres. Un campo dentro de otro, como `output_config.format`, se nombra cuando cada parte cumple esa regla.
+Con cualquier otro nombre, el error solo dice que la solicitud tiene un campo que no se admite.
+
+Un guion significa que el formato no acepta ese campo. Se rechaza, igual que los campos que no están en la tabla.
+Un nivel de razonamiento o un tipo de `thinking` que Gyblos no conoce se ignora en Chat Completions y Messages.
+`strict` en una herramienta se acepta, pero el vendedor no lo recibe.
+
+| Campo                                   | Chat Completions                   | Messages              | Responses                          |
+| --------------------------------------- | ---------------------------------- | --------------------- | ---------------------------------- |
+| `model`                                 | Se respeta                         | Se respeta            | Se respeta                         |
+| `models`                                | Se respeta                         | Se respeta            | Se respeta                         |
+| `messages`                              | Se respeta                         | Se respeta            | -                                  |
+| `system`                                | -                                  | Se respeta            | -                                  |
+| `input`                                 | -                                  | -                     | Se respeta                         |
+| `instructions`                          | -                                  | -                     | Se respeta                         |
+| `max_tokens`                            | Se respeta                         | Se respeta            | -                                  |
+| `max_completion_tokens`                 | Se respeta                         | -                     | -                                  |
+| `max_output_tokens`                     | -                                  | -                     | Se respeta                         |
+| `stream`                                | Se respeta                         | Se respeta            | Se respeta                         |
+| `stop`                                  | Se respeta                         | -                     | -                                  |
+| `stop_sequences`                        | -                                  | Se respeta            | -                                  |
+| `tools`                                 | Se respeta                         | Se respeta            | Se respeta                         |
+| `tool_choice`                           | Se respeta                         | Se respeta            | Se respeta                         |
+| `parallel_tool_calls`                   | No se aplica                       | -                     | Se rechaza salvo `true`            |
+| `tool_choice.disable_parallel_tool_use` | -                                  | No se aplica          | -                                  |
+| `reasoning_effort`                      | Se respeta                         | -                     | -                                  |
+| `reasoning`                             | Se respeta                         | -                     | Se respeta                         |
+| `reasoning.effort`                      | Se respeta                         | -                     | Se respeta                         |
+| `reasoning.summary`                     | No se aplica                       | -                     | Se rechaza salvo `"auto"`          |
+| `thinking`                              | -                                  | Se respeta            | -                                  |
+| `output_config`                         | -                                  | Se respeta            | -                                  |
+| `output_config.effort`                  | -                                  | Se respeta            | -                                  |
+| `output_config.format`                  | -                                  | Se rechaza            | -                                  |
+| `output_format`                         | -                                  | Se rechaza            | -                                  |
+| `response_format`                       | Se rechaza salvo `{"type":"text"}` | -                     | -                                  |
+| `text`                                  | -                                  | -                     | Se respeta                         |
+| `text.format`                           | -                                  | -                     | Se rechaza salvo `{"type":"text"}` |
+| `text.verbosity`                        | -                                  | -                     | No se aplica                       |
+| `verbosity`                             | No se aplica                       | -                     | -                                  |
+| `temperature`                           | No se aplica                       | No se aplica          | Se rechaza salvo `1`               |
+| `top_p`                                 | No se aplica                       | No se aplica          | Se rechaza salvo `1`               |
+| `top_k`                                 | No se aplica                       | No se aplica          | -                                  |
+| `min_p`                                 | No se aplica                       | -                     | -                                  |
+| `top_a`                                 | No se aplica                       | -                     | -                                  |
+| `presence_penalty`                      | No se aplica                       | -                     | -                                  |
+| `frequency_penalty`                     | No se aplica                       | -                     | -                                  |
+| `repetition_penalty`                    | No se aplica                       | -                     | -                                  |
+| `seed`                                  | No se aplica                       | -                     | -                                  |
+| `logit_bias`                            | Se rechaza salvo `{}`              | -                     | -                                  |
+| `logprobs`                              | Se rechaza salvo `false`           | -                     | -                                  |
+| `top_logprobs`                          | Se rechaza                         | -                     | Se rechaza                         |
+| `n`                                     | Se rechaza salvo `1`               | -                     | -                                  |
+| `modalities`                            | Se rechaza salvo `["text"]`        | -                     | -                                  |
+| `audio`                                 | Se rechaza                         | -                     | -                                  |
+| `functions`                             | Se rechaza salvo `[]`              | -                     | -                                  |
+| `function_call`                         | Se rechaza salvo `"none"`          | -                     | -                                  |
+| `max_tool_calls`                        | -                                  | -                     | Se rechaza                         |
+| `plugins`                               | Se rechaza salvo `[]`              | -                     | -                                  |
+| `web_search_options`                    | Se rechaza                         | -                     | -                                  |
+| `mcp_servers`                           | -                                  | Se rechaza salvo `[]` | -                                  |
+| `container`                             | -                                  | Se rechaza            | -                                  |
+| `store`                                 | Sin efecto                         | -                     | Se rechaza salvo `false`           |
+| `background`                            | -                                  | -                     | Se rechaza salvo `false`           |
+| `previous_response_id`                  | -                                  | -                     | Se rechaza                         |
+| `conversation`                          | -                                  | -                     | Se rechaza                         |
+| `prompt`                                | -                                  | -                     | Se rechaza                         |
+| `truncation`                            | -                                  | -                     | Se rechaza salvo `"disabled"`      |
+| `context_management`                    | -                                  | No se aplica          | Se rechaza                         |
+| `cache_control`                         | Sin efecto                         | Sin efecto            | -                                  |
+| `prompt_cache_key`                      | Sin efecto                         | -                     | Sin efecto                         |
+| `prompt_cache_options`                  | Sin efecto                         | -                     | Sin efecto                         |
+| `prompt_cache_retention`                | Sin efecto                         | -                     | Sin efecto                         |
+| `safety_identifier`                     | Sin efecto                         | -                     | Sin efecto                         |
+| `user`                                  | Sin efecto                         | -                     | Sin efecto                         |
+| `metadata`                              | Sin efecto                         | Sin efecto            | Sin efecto                         |
+| `client_metadata`                       | -                                  | -                     | Sin efecto                         |
+| `service_tier`                          | Sin efecto                         | Sin efecto            | Sin efecto                         |
+| `stream_options`                        | Sin efecto                         | -                     | Sin efecto                         |
+| `include`                               | -                                  | -                     | No se aplica                       |
+| `prediction`                            | Sin efecto                         | -                     | -                                  |
+| `provider`                              | No se aplica                       | -                     | -                                  |
+| `route`                                 | No se aplica                       | -                     | -                                  |
+| `transforms`                            | No se aplica                       | -                     | -                                  |
+| `usage`                                 | Sin efecto                         | -                     | -                                  |
+| `debug`                                 | Sin efecto                         | -                     | -                                  |
 
 ## Clientes hechos para OpenRouter [#clientes-hechos-para-openrouter]
 

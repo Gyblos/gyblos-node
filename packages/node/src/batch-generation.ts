@@ -40,7 +40,11 @@ import type {
 import { runBatchSellerExecution } from './batch-session';
 import { createBatchStreamOutput } from './batch-stream-output';
 import { SELLER_ENGINE_FAILURE } from './constants';
-import { boundDeclaredUsage, declaredCharge } from './declared-usage';
+import {
+  boundDeclaredUsage,
+  declaredCharge,
+  leavesOutUndelivered,
+} from './declared-usage';
 import { answerMs, answerPulse, outOfTime } from './paid-answer-time';
 import type { LiveSellerOffer } from './seller-offer-set';
 import {
@@ -186,15 +190,17 @@ function boundedMeter(
         usage: (...args: Parameters<typeof live.meter.usage>) => {
           const [text, , , toolCalls, reasoning] = args;
           const usage = live.meter.usage(...args);
-          return (
-            usage &&
-            boundDeclaredUsage(input, {
-              text,
-              ...(reasoning ? { reasoning } : {}),
-              ...(toolCalls ? { toolCalls: [...toolCalls] } : {}),
-              usage,
-            })
-          );
+          if (!usage) return undefined;
+          const counted = {
+            text,
+            ...(reasoning ? { reasoning } : {}),
+            ...(toolCalls ? { toolCalls: [...toolCalls] } : {}),
+            usage,
+          };
+          const billed = boundDeclaredUsage(input, counted);
+          if (billed && leavesOutUndelivered(counted, billed))
+            live.onUndeliveredUnbilled?.();
+          return billed;
         },
       }
     : live.meter;
