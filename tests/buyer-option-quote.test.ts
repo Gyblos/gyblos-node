@@ -38,7 +38,11 @@ function beforeOptions(service: ControlService): ControlService {
 async function seller(
   t: TestContext,
   served: readonly RequestOption[] | undefined,
-  { older = false, delayMs = 0 } = {},
+  {
+    older = false,
+    delayMs = 0,
+    listed,
+  }: { older?: boolean; delayMs?: number; listed?: { modelId: string } } = {},
 ) {
   const run = await selectionFixture(
     true,
@@ -50,6 +54,7 @@ async function seller(
       })),
     }),
     older ? beforeOptions : undefined,
+    listed,
   );
   t.after(() => run.wire.close());
   const asked: Asked[] = [];
@@ -268,6 +273,30 @@ void test('without a seller that applies an optional option the conversation sta
   for (let asked = 0; asked < 3; asked++)
     winners.push(winnerOf(await ask([TEMPERATURE], [], previous.nodeId)));
   assert.deepEqual(winners, Array(3).fill(previous.nodeId));
+});
+
+void test('a silent previous seller is not asked alone when no other one can apply the option', async (t) => {
+  const previous = await seller(t, undefined);
+  const plain = await seller(t, undefined);
+  const unrelated = await seller(t, undefined, {
+    listed: { modelId: 'another-model' },
+  });
+  const memory = createOptionRefusals();
+  const { selection } = previous.config.request;
+  for (const { nodeId } of [previous, plain])
+    memory.add(nodeId, selection, [TEMPERATURE], previous.dependencies.now());
+  const askedMeanwhile: number[] = [];
+  previous.client.requestOffer = (_params, signal) =>
+    new Promise((_resolve, reject) => {
+      signal?.addEventListener('abort', () => {
+        askedMeanwhile.push(plain.asked.length);
+        reject(new Error('silent'));
+      });
+    });
+  const { ask } = buyer([previous, plain, unrelated], undefined, [], memory);
+  const result = await ask([TEMPERATURE], [], previous.nodeId);
+  assert.equal(winnerOf(result), plain.nodeId);
+  assert.deepEqual(askedMeanwhile, [1]);
 });
 
 void test('a conversation moves once to the seller that applies its optional option', async (t) => {
