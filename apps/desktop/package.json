@@ -47,6 +47,8 @@
     "./renderer-protocol": "./src/renderer-protocol.ts",
     "./code-highlight": "./src/ui/code-highlight.ts",
     "./message-text": "./src/ui/MessageText.tsx",
+    "./markdown-cache": "./src/ui/markdown-cache.ts",
+    "./chat-transcript": "./src/ui/ChatTranscript.tsx",
     "./failed-turn": "./src/ui/FailedTurn.tsx",
     "./developer-mode": "./src/ui/developer-mode.ts",
     "./quick-actions": "./src/ui/quick-actions.ts",
