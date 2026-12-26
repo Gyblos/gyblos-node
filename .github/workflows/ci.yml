@@ -205,8 +205,8 @@ jobs:
         run: |
           selected=$(node --import tsx tooling/ci-shards-cli.ts --files ${{ matrix.shard }}/${{ strategy.job-total }} "tests/lab/**/*.test.ts")
           case "$selected" in
-            *tests/lab/cli-e2e-*) echo 'cli_e2e=true' >> "$GITHUB_OUTPUT" ;;
-            *) echo 'cli_e2e=false' >> "$GITHUB_OUTPUT" ;;
+            *tests/lab/cli-e2e-pool-migration.test.ts*|*tests/lab/cli-e2e-slow-chain-single-slot.test.ts*|*tests/lab/cli-e2e-stopped-answer.test.ts*) echo 'legacy_buyer=true' >> "$GITHUB_OUTPUT" ;;
+            *) echo 'legacy_buyer=false' >> "$GITHUB_OUTPUT" ;;
           esac
           case "$selected" in
             *tests/lab/cli-e2e-coding-agents-*|*tests/lab/cli-e2e-real-agents*) echo 'coding_agents=true' >> "$GITHUB_OUTPUT" ;;
@@ -223,12 +223,12 @@ jobs:
         if: steps.selection.outputs.coding_agents == 'true' && steps.agents.outputs.cache-hit != 'true'
         run: pnpm --dir lab/tools/coding-agents install --frozen-lockfile
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: steps.selection.outputs.cli_e2e == 'true'
+        if: steps.selection.outputs.legacy_buyer == 'true'
         with:
           persist-credentials: false
           ref: a936f8403199fc1e317010b9b3bf75ca5d324aaf
           path: legacy-buyer
-      - if: steps.selection.outputs.cli_e2e == 'true'
+      - if: steps.selection.outputs.legacy_buyer == 'true'
         run: |
           mv legacy-buyer "$RUNNER_TEMP/legacy-buyer"
           pnpm --dir "$RUNNER_TEMP/legacy-buyer" install --frozen-lockfile

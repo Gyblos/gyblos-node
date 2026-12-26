@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
-import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  copyFile,
+  cp,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { after, before } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
 import {
@@ -21,6 +28,24 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { buildPreview } from './build';
 import { PREVIEW_FAILURE } from './constants';
 import { render } from './preview-render';
+import { testPages } from './test-pages';
+
+const minimumPage = testPages(DESKTOP.MIN_WIDTH);
+
+let built = '';
+before(async () => {
+  built = await mkdtemp(join(tmpdir(), 'gyblos-layout-build-'));
+  await buildPreview(built);
+});
+after(async () => {
+  if (built) await rm(built, { recursive: true, force: true });
+});
+
+async function previewCopy(root: string) {
+  const output = join(root, 'dist');
+  await cp(built, output, { recursive: true });
+  return output;
+}
 
 const PARTIAL_NOTICE = {
   title: PICK_NOTICE_COPY[PICK_NOTICE.AUTO_PARTIAL].title,
@@ -34,7 +59,7 @@ async function minimumLayout(
 ) {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-minimum-layout-'));
   try {
-    const output = await buildPreview(join(root, 'dist'));
+    const output = await previewCopy(root);
     const baseline = join(output, 'desktop');
     await copyFile(join(output, 'preview.js'), join(baseline, 'preview.js'));
     const probe = await readFile(new URL(probeName, import.meta.url), 'utf8');
@@ -58,7 +83,9 @@ async function minimumLayout(
     const url = pathToFileURL(entry);
     url.search =
       'screen=chat&connection-state=ready&funding=ready&seller-budget=ready';
-    const stdout = await render(root, url, DESKTOP.MIN_WIDTH, reduceMotion);
+    const stdout = reduceMotion
+      ? await render(root, url, DESKTOP.MIN_WIDTH, true)
+      : await minimumPage(url);
     return {
       passed: /data-layout-passed="([^"]+)"/.exec(stdout)?.[1],
       skipped: /data-inert-payment-rows="([^"]+)"/.exec(stdout)?.[1],
@@ -113,7 +140,7 @@ void test('a sidebar route change with motion on runs inside one native view tra
 void test('the design-system dialog hides the action tooltip while its label is visible', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-dialog-action-'));
   try {
-    const output = await buildPreview(join(root, 'dist'));
+    const output = await previewCopy(root);
     const probe = await readFile(
       new URL('./check-minimum-layout.ts', import.meta.url),
       'utf8',
@@ -147,7 +174,7 @@ void test('the design-system dialog hides the action tooltip while its label is 
 void test('a restored USDC failure renders one recovery explanation and preserves the next draft at minimum width', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-failed-turn-'));
   try {
-    const output = await buildPreview(join(root, 'dist'));
+    const output = await previewCopy(root);
     const url = pathToFileURL(join(output, 'index.html'));
     for (const theme of ['light', 'dark']) {
       url.search = new URLSearchParams({
@@ -155,7 +182,7 @@ void test('a restored USDC failure renders one recovery explanation and preserve
         review: PREVIEW_FAILURE.SHARED,
         theme,
       }).toString();
-      const html = await render(root, url, DESKTOP.MIN_WIDTH);
+      const html = await minimumPage(url);
       const turn = html.match(
         /<article class="chat-answer".*?<\/article>/s,
       )?.[0];
@@ -195,7 +222,7 @@ for (const example of [
   void test(`shipped chat preserves independent recovery actions for ${example}`, async () => {
     const root = await mkdtemp(join(tmpdir(), 'gyblos-failed-turn-'));
     try {
-      const preview = await buildPreview(join(root, 'dist'));
+      const preview = await previewCopy(root);
       const output = join(preview, 'desktop');
       await copyFile(join(preview, 'preview.js'), join(output, 'preview.js'));
       const probe = await readFile(
@@ -222,7 +249,7 @@ for (const example of [
         review,
         ...(proof && { 'status-proof': proof }),
       }).toString();
-      const result = await render(root, url, DESKTOP.MIN_WIDTH);
+      const result = await minimumPage(url);
       assert.equal(/data-recovery-passed="([^"]+)"/.exec(result)?.[1], 'yes');
     } finally {
       await rm(root, { recursive: true, force: true });

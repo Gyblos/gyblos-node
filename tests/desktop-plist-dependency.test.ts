@@ -45,8 +45,6 @@ void test('desktop packaging resolves patched plist with the compatibility defau
   );
 
   const plist = (await import(pathToFileURL(plistEntry).href)) as PlistModule;
-  assert.equal(typeof plist.parse, 'function');
-  assert.equal(typeof plist.build, 'function');
   assert.equal(plist.default?.parse, plist.parse);
   assert.equal(plist.default?.build, plist.build);
 

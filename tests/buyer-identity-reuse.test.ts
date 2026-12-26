@@ -81,14 +81,9 @@ void test('public identity verifier accepts zero and the canonical maximum reuse
   const f = await fixture();
   try {
     for (const freshLookupMs of [0, BUYER_IDENTITY.maxFreshLookupMs])
-      assert.equal(
-        typeof (
-          await openBuyerIdentityVerifier(f.environment, f.rpc.rpc, undefined, {
-            freshLookupMs,
-          })
-        ).verify,
-        'function',
-      );
+      await openBuyerIdentityVerifier(f.environment, f.rpc.rpc, undefined, {
+        freshLookupMs,
+      });
     assert.equal(f.rpc.state.calls.length, 0);
   } finally {
     await f.close();

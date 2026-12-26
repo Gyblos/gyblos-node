@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import * as config from '@gyblos/config';
 import {
   BUYER_LIMITS,
   FILE_MODES,
@@ -70,7 +69,6 @@ void test('offer, payment-evidence, lock and key values keep their owners and va
   assert.equal(OFFER_LIFETIME_MS, 240000);
   assert.equal(NODE_KEY_BYTES, 32);
   assert.equal(FILE_MODES.permissionMask, 0o777);
-  assert.equal('P2P' in config, false);
 });
 
 void test('the shared limits module remains a public package subpath', () => {

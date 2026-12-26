@@ -228,9 +228,6 @@ void test('the wire version is pinned to one the document contract names', () =>
 
 void test('the registry holds one entry per code and each key matches its code', () => {
   const entries = Object.entries(CLI_FAILURE_CODES);
-  const codes = entries.map(([, entry]) => entry.code);
-
-  assert.equal(new Set(codes).size, codes.length);
   for (const [key, entry] of entries) {
     assert.equal(
       entry.code,

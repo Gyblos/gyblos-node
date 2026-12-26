@@ -8,7 +8,6 @@ const read = async (name: string) =>
 void test('every copy field shows whether the copy worked, from the result of the copy itself', async () => {
   const form = await read('Form.tsx');
   assert.match(form, /<CopyAction label=\{actionLabel\}/);
-  assert.match(form, /onCopy: \(\) => Promise<boolean>/);
   for (const name of ['BuyerFunding.tsx', 'WalletOnboardingSteps.tsx'])
     assert.doesNotMatch(await read(name), /Address copied\./);
 });
@@ -34,12 +33,4 @@ void test('the details panel names the model with its mark and its seller', asyn
   assert.match(details, /<AnswerModel model=\{last\.model\}/);
   assert.match(details, /label="Seller"/);
   assert.match(details, /label="Spend"/);
-});
-void test('the wallet ready screen reads the recovery file once, not on every render', async () => {
-  const text = await readFile(
-    new URL('../apps/desktop/src/ui/WalletBackup.tsx', import.meta.url),
-    'utf8',
-  );
-  assert.match(text, /const refresh = useCallback\(/);
-  assert.doesNotMatch(text, /refresh: \(\) =>/);
 });

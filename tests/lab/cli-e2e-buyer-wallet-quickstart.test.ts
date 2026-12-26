@@ -239,8 +239,6 @@ void test(
       assert.equal(fundedDocument.data?.balance?.solLamports, '2000000000');
 
       for (const argv of [
-        ['buyer', 'quickstart', '--dry-run'],
-        ['buyer', 'quickstart', '--free-only'],
         ['buyer', 'quickstart', '--bogus'],
         ['buyer', 'quickstart', 'extra'],
       ]) {

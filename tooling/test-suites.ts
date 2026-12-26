@@ -6,8 +6,11 @@ export const TEST_SUITES = {
 
 export type TestSuite = keyof typeof TEST_SUITES;
 
+const MIN_WORKERS = 4;
+const MAX_WORKERS = 8;
+
 export function testConcurrency(parallelism: number): number {
-  return Math.min(16, Math.max(4, parallelism * 2));
+  return Math.min(MAX_WORKERS, Math.max(MIN_WORKERS, parallelism * 2));
 }
 
 export function isTestSuite(value: string | undefined): value is TestSuite {

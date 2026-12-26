@@ -279,9 +279,8 @@ void test('a recovered checkpoint approval reconciles its failed unpaid cut', as
       rig.terms.buyerNodeId,
       new AbortController().signal,
       undefined,
-      async (checkpoint, accept) => {
+      async (checkpoint) => {
         checkpoints++;
-        assert.equal(typeof accept, 'function');
         const intent = {
           index: checkpoint.index,
           digest: await sessionBlockDigest(checkpoint),

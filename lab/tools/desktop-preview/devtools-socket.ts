@@ -133,6 +133,38 @@ export class DevToolsSocket {
     });
   }
 
+  async command(
+    method: string,
+    params: Record<string, unknown>,
+    sessionId?: string,
+  ) {
+    return requiredRecord(await this.send(method, params, sessionId));
+  }
+
+  async isolated<T>(run: (context: string) => Promise<T>): Promise<T> {
+    const context = await this.command('Target.createBrowserContext', {
+      disposeOnDetach: true,
+    });
+    const browserContextId = requiredString(context, 'browserContextId');
+    try {
+      return await run(browserContextId);
+    } finally {
+      await this.command('Target.disposeBrowserContext', { browserContextId });
+    }
+  }
+
+  async attachPage(browserContextId?: string) {
+    const created = await this.command('Target.createTarget', {
+      url: 'about:blank',
+      browserContextId,
+    });
+    const attached = await this.command('Target.attachToTarget', {
+      flatten: true,
+      targetId: requiredString(created, 'targetId'),
+    });
+    return requiredString(attached, 'sessionId');
+  }
+
   send(
     method: string,
     params: Record<string, unknown>,

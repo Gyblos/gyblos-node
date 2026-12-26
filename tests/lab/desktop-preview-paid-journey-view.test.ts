@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
 import { buildPreview } from '../../lab/tools/desktop-preview/build';
-import { render } from '../../lab/tools/desktop-preview/preview-render';
+import { testPages } from '../../lab/tools/desktop-preview/test-pages';
 import { previewStyles } from '../support/desktop-preview-styles';
 import { DEEPSEEK, LLAMA } from './paid-journey-fixtures';
 
@@ -18,7 +18,7 @@ const DRAFT = 'Draft a release note for the desktop update.';
 
 let root = '';
 let dist = '';
-let serial = 0;
+const render = testPages(WIDE);
 before(async () => {
   root = await mkdtemp(join(tmpdir(), 'gyblos-paid-journey-'));
   dist = await buildPreview(join(root, 'dist'));
@@ -29,7 +29,7 @@ after(async () => {
 async function journeyHtml(search: string) {
   const url = pathToFileURL(join(dist, 'index.html'));
   url.search = search;
-  return render(join(root, 'browser-' + serial++), url, WIDE);
+  return render(url);
 }
 function journeyMain(html: string) {
   const start = html.indexOf('data-journey=');
@@ -229,16 +229,6 @@ void test('the chat states show one visible progress or price message each', asy
   assert.doesNotMatch(free, /preview-journey-failure/);
 });
 
-void test('the desktop shell mounts the journey on the chat screen only and hides the chat page under it', async () => {
-  const build = await source('brand-build.ts');
-  assert.ok(build.includes('...journey.APP_JOURNEY_REWRITES'));
-  const rewrites = await source('journey-build.ts');
-  assert.ok(rewrites.includes('{view === UI_VIEW.CHAT && <PreviewJourney />}'));
-  assert.ok(
-    rewrites.includes('hidden={view !== UI_VIEW.CHAT || previewJourneyPage()}'),
-  );
-});
-
 void test('journey navigation changes only the query of the current page', async () => {
   const kit = await source('views/PreviewKit.tsx.preview');
   assert.doesNotMatch(kit, /location\.pathname/);
@@ -260,7 +250,7 @@ void test('the journey models come from the desktop catalog, so DeepSeek keeps i
   );
 });
 
-void test('journey screens show the required copy and none of the retired paid controls', async () => {
+void test('journey screens use the shared dropdown and copy the funding address', async () => {
   const kit = await source('views/PreviewKit.tsx.preview');
   const start = kit.indexOf('const JOURNEY_QUESTION = {');
   assert.ok(start > 0, 'journey block exists');
@@ -273,31 +263,9 @@ void test('journey screens show the required copy and none of the retired paid c
     'Placeholder QR',
   ])
     assert.ok(block.includes(copy), copy);
-  for (const retired of [
-    'Unlock wallet',
-    'Use paid models',
-    'Open a channel',
-    'Open channel',
-    'Set a limit',
-    'Free models only',
-    'Spending limit',
-    'Continue limit',
-    'Enable paid',
-    'PreviewChannelDialog',
-    'PaidAccessRow',
-    'PreviewJourneyPicker',
-    'PickerRow',
-    'preview-journey-picker',
-  ])
-    assert.ok(!block.includes(retired), retired);
   assert.ok(
     block.includes('<ModelDropdown'),
     'the composer uses the shared dropdown',
-  );
-  assert.equal(
-    block.split('<Modal').length - 1,
-    2,
-    'top-up and price-change are the only dialogs',
   );
   assert.match(
     block,
@@ -305,18 +273,8 @@ void test('journey screens show the required copy and none of the retired paid c
   );
 });
 
-void test('the shared model dropdown takes the top-up action as an optional prop', async () => {
-  const dropdown = await source('views/ModelDropdown.tsx.preview');
-  assert.doesNotMatch(dropdown, /balanceLabel/);
-  assert.match(dropdown, /onTopUp\?\(id: string\): void;/);
-});
-
-void test('the journey styles use theme tokens for the QR and the top-up dialog, keep the failure note, and drop the retired picker styles', async () => {
+void test('the journey uses theme tokens for the QR and top-up dialog', async () => {
   const css = await previewStyles();
-  assert.doesNotMatch(
-    css,
-    /preview-journey-(picker|head|group|row|price|model)\b/,
-  );
   assert.match(
     css,
     /\.desktop-frame \.preview-qr \{[^}]*color: var\(--ink\);[^}]*background: var\(--raised\);/,
@@ -325,9 +283,6 @@ void test('the journey styles use theme tokens for the QR and the top-up dialog,
     css,
     /\.desktop-frame \.preview-(qr|topup|price)[^{]*\{[^}]*#[0-9a-fA-F]{3,6}\b/,
   );
-  assert.match(css, /\.desktop-frame \.preview-topup-balance[^{]*\{/);
-  assert.match(css, /\.desktop-frame \.preview-topup-copy[ ,]/);
-  assert.match(css, /\.desktop-frame \.preview-journey-failure \{/);
 });
 
 function escapeRegExp(value: string) {

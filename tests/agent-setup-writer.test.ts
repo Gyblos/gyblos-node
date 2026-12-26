@@ -100,13 +100,12 @@ void test('a Windows replacement refuses an editor save made during a retry, and
   asWindows(t);
   const originalRename = promises.rename;
   let calls = 0;
-  const target = await promises.realpath(path);
   t.mock.method(
     promises,
     'rename',
     async (...args: Parameters<typeof originalRename>) => {
       const [, to] = args;
-      if (to === target) {
+      if (to === path) {
         calls += 1;
         if (calls === 1) {
           await promises.appendFile(path, '// saved during a retry\n');

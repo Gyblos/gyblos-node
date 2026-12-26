@@ -240,19 +240,14 @@ void test('quickstart prints the steps that sign in, create a key and connect th
   }
 });
 
-void test('quickstart rejects the removed flags and extra words', async () => {
+void test('quickstart reports usage for unexpected flags and extra words', async () => {
   const home = await mkdtemp(join(tmpdir(), 'gyblos-quickstart-flags-'));
   try {
     await setupBuyer(home, DEVNET_USDC);
     await inHome(home, async (errors) => {
       const { quickstartCommand } =
         await import('@gyblos/node-app/buyer-quickstart');
-      for (const argv of [
-        ['--dry-run'],
-        ['--free-only'],
-        ['--port', '4031'],
-        ['extra'],
-      ]) {
+      for (const argv of [['--bogus'], ['extra']]) {
         process.exitCode = 0;
         errors.length = 0;
         await quickstartCommand(argv, NO_CLIPBOARD);

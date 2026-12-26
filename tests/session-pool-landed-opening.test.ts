@@ -412,6 +412,14 @@ for (const recharged of [0n, 500n])
       const stopped = new AbortController();
       const preparing = buyer.prepare(await offer.quote(1), stopped.signal);
       await sent();
+      await t.waitFor(
+        () =>
+          assert.equal(
+            fixture.a.seller().snapshot().state,
+            SESSION_STATES.OPEN,
+          ),
+        { timeout: 5_000 },
+      );
       stopped.abort();
       await assert.rejects(preparing);
       fixture.a.recharge(recharged);

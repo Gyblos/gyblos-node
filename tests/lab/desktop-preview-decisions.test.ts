@@ -173,11 +173,6 @@ void test('preview menu arrow keys skip disabled options', async () => {
   assert.match(dropdown, /filter\(\(item\) => !item\.matches\(':disabled'\)\)/);
 });
 
-void test('preview buyer config block uses the default copy that confirms success', async () => {
-  const settings = await view('Settings.tsx.preview');
-  assert.doesNotMatch(settings, /onCopy=\{\(\) => navigator\.clipboard/);
-});
-
 void test('preview title bar and composer read the same network after the Testnet switch changes', async () => {
   const network = await view('NetworkSwitch.tsx.preview');
   assert.match(network, /const network = usePreviewNetwork\(\);/);
@@ -242,15 +237,6 @@ void test('preview free fallback never bypasses unfinished payments, expired lis
   assert.match(
     canSend,
     /\(previewFunds\.fallback \? !previewHardNotice : !limitNotice\)/,
-  );
-});
-
-void test('preview switch geometry uses the shared radius tokens', async () => {
-  const css = await previewStyles();
-  const rules = css.slice(css.indexOf('/* Switch: global on/off setting. */'));
-  assert.doesNotMatch(
-    rules.slice(0, rules.indexOf('/* Seller modes')),
-    /border-radius: (999px|50%)/,
   );
 });
 

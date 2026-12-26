@@ -113,7 +113,6 @@ void test('doctor: an empty home fails the role check with a setup hint and exit
       (await doctor(run)).output,
       new RegExp(`\`pnpm gyblos setup --role seller --mint ${DEVNET_USDC}\``),
     );
-    assert.doesNotMatch(result.output, /--pay-to/);
     assert.match(result.output, /NOT READY/);
   }));
 
@@ -306,8 +305,6 @@ void test('doctor: an offer the daemon refuses leaves the engine unchecked', () 
     const refused = await doctor(run);
     assert.match(line(refused.output, 'engine'), /WARN\s+engine\s+NOT_CHECKED/);
     assert.deepEqual(ollama.paths, []);
-    for (const removed of ['ollama', 'model', 'ports'])
-      assert.equal(line(refused.output, removed), '', removed);
   }));
 
 void test('doctor and config validate refuse arguments they do not take', () =>

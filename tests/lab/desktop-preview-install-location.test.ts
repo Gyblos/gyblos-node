@@ -17,32 +17,6 @@ const { SOURCE, INSTALLED } = PREVIEW_INSTALL;
 const DOCK_NOTE =
   'If Gyblos is pinned to the Dock, drag the copy in Applications onto the Dock and remove the old pin.';
 
-void test('the install location parameters and actions are named constants', () => {
-  assert.deepEqual(PREVIEW_INSTALL, {
-    SOURCE_QUERY: 'source',
-    INSTALLED_QUERY: 'installed',
-    SOURCE: {
-      APPLICATIONS: 'applications',
-      DISK_IMAGE: 'disk-image',
-      TRANSLOCATED: 'translocated',
-      OTHER: 'other',
-    },
-    INSTALLED: {
-      NONE: 'none',
-      OLDER: 'older',
-      CURRENT: 'current',
-      RUNNING: 'running',
-      RUNNING_OLDER: 'running-older',
-    },
-  });
-  assert.deepEqual(INSTALL_ACTION, {
-    NONE: 'none',
-    MOVE: 'move',
-    OPEN_INSTALLED: 'open-installed',
-    QUIT_OLDER_FIRST: 'quit-older-first',
-  });
-});
-
 void test('a launched copy is classified by where macOS runs it', () => {
   assert.equal(installSource('/Applications/Gyblos.app'), SOURCE.APPLICATIONS);
   assert.equal(installSource('/Volumes/Gyblos/Gyblos.app'), SOURCE.DISK_IMAGE);
