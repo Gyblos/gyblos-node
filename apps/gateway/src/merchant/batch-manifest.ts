@@ -114,6 +114,15 @@ export function batchRequest(manifest: BatchManifest): SessionRequest {
   };
 }
 
+export function unsentLines({ lines }: BatchManifest) {
+  return lines.map(({ requestId }) => ({
+    requestId,
+    input: 0,
+    output: 0,
+    chargedAtomic: '0',
+    unsent: true,
+  }));
+}
 function chargeFor(value: unknown): BatchCharge {
   const row = controlObject(value, ['requestId', 'chargedAtomic']);
   if (!uuid(row.requestId)) return sessionFail();

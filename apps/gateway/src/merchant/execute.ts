@@ -5,7 +5,14 @@ import type { Delivery } from './delivery';
 import { measure, type Measurement } from './measure';
 import { refusal, type Purchase } from './purchase';
 import { receipt } from './receipt';
-import { establish, pending, reserve, settle, type Operator } from './settle';
+import {
+  establish,
+  pending,
+  recoverUntouched,
+  reserve,
+  settle,
+  type Operator,
+} from './settle';
 import { MERCHANT_PATHS as PATH } from './transport';
 
 export interface Job {
@@ -73,6 +80,7 @@ export function executor(service: Operator) {
   return async (group: Job[]) => {
     let sent = false;
     try {
+      if (pending(service)) await recoverUntouched(service);
       if (pending(service)) throw Error(ERRORS.REVIEW);
       const candidates = group.filter(ready);
       if (!candidates.length) return;

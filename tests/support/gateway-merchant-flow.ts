@@ -90,7 +90,13 @@ export async function merchantFlow(
   };
   const calls: string[] = [];
   const paths: string[] = [];
-  const behavior = { lostAck: false, loseAnswer: false };
+  const behavior = {
+    lostReserve: false,
+    dropReserve: false,
+    lostInvoice: false,
+    lostAck: false,
+    loseAnswer: false,
+  };
   const engine = createMerchantEngine(
     {
       endpoint: 'http://127.0.0.1:15930/v1/chat/completions',
@@ -136,6 +142,8 @@ export async function merchantFlow(
         const request = new Request(resource, init);
         const path = new URL(request.url).pathname;
         paths.push(path);
+        if (path === MERCHANT_PATHS.RESERVE && behavior.dropReserve)
+          throw Error('test disconnect');
         const res = server
           ? await fetch('http://127.0.0.1:' + server.port + path, {
               method: 'POST',
@@ -145,6 +153,8 @@ export async function merchantFlow(
             })
           : await handler(request);
         if (
+          (path === MERCHANT_PATHS.RESERVE && behavior.lostReserve) ||
+          (path === MERCHANT_PATHS.FINISH && behavior.lostInvoice) ||
           (path === MERCHANT_PATHS.APPROVE && behavior.lostAck) ||
           (path === MERCHANT_PATHS.EXECUTE && behavior.loseAnswer)
         ) {
@@ -169,6 +179,7 @@ export async function merchantFlow(
       async stop() {
         await operator.drain();
         await server?.close();
+        await handler.drain();
         buyer.close();
         seller.close();
         await runtime.dispose();

@@ -6,7 +6,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import { DIAGNOSTICS, ERRORS, JSON_TYPE, STATUS } from '../constants';
-import { limitedText, parseJson } from '../contract';
+import { limitedText, parseJson, record } from '../contract';
 import { fault } from '../native-log';
 import {
   acceptBatch,
@@ -16,7 +16,7 @@ import {
   reserveBatch,
   type BatchManifest,
 } from './batch';
-import { verifiedInvoice } from './batch-manifest';
+import { unsentLines, verifiedInvoice } from './batch-manifest';
 import { Delivery } from './delivery';
 import type { createMerchantEngine } from './engine';
 import {
@@ -61,20 +61,52 @@ async function reserve(service: Seller, manifest: BatchManifest) {
     snapshot.state !== SESSION_STATES.OPEN ||
     snapshot.channelId !== manifest.channelId ||
     snapshot.cumulativeAtomic !== manifest.baseAtomic ||
-    snapshot.reservedAtomic !== '0' ||
     manifest.lines.length > offer.capacity ||
     BigInt(request.maxAtomic) > BigInt(offer.maxBatchAtomic) ||
     BigInt(manifest.baseAtomic) + BigInt(request.maxAtomic) >
       BigInt(runtime.terms.depositAtomic)
   )
     throw Error(ERRORS.BAD);
-  if (!journal.begin(manifest)) throw Error(ERRORS.REVIEW);
-  await reserveBatch(session, manifest, runtime.terms.buyerNodeId);
+  const existing = journal.get(request.requestId);
+  if (!existing) {
+    if (snapshot.reservedAtomic !== '0' || !journal.begin(manifest))
+      throw Error(ERRORS.REVIEW);
+  } else if (
+    existing.phase !== PHASE.INTENT ||
+    canonicalJson(journalManifest(existing)) !== canonicalJson(manifest)
+  )
+    throw Error(ERRORS.REVIEW);
+  if (snapshot.reservedAtomic === '0')
+    await reserveBatch(session, manifest, runtime.terms.buyerNodeId);
+  else if (snapshot.reservedAtomic !== request.maxAtomic)
+    throw Error(ERRORS.REVIEW);
   journal.reserve(request.requestId);
   return { batchId: request.requestId, snapshot: session.snapshot() };
 }
 async function finish(service: Seller, value: unknown) {
-  const { batchId } = controlObject(value, ['batchId']);
+  const untouched = record(value) && Object.hasOwn(value, 'untouched');
+  const row = controlObject(
+    value,
+    untouched ? ['batchId', 'untouched'] : ['batchId'],
+  );
+  const batchId = controlHex(row.batchId, PAYMENT_SESSION.requestIdBytes);
+  if (untouched) {
+    const manifest = parseBatch(row.untouched);
+    if (batchRequest(manifest).requestId !== batchId)
+      throw Error(ERRORS.REVIEW);
+    const local = service.journal.get(batchId);
+    if (!local || local.phase === PHASE.INTENT)
+      await reserve(service, manifest);
+    const entry = boundBatch(service, batchId);
+    if (
+      entry.started.length ||
+      entry.results.some((result) => !result.unsent) ||
+      canonicalJson(manifest) !== canonicalJson(journalManifest(entry))
+    )
+      throw Error(ERRORS.REVIEW);
+    if (entry.phase === PHASE.RESERVED)
+      service.journal.recordMany(batchId, unsentLines(manifest));
+  }
   const entry = boundBatch(service, batchId);
   const manifest = journalManifest(entry);
   const charges = journalCharges(entry);

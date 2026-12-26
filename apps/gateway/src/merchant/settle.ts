@@ -11,7 +11,7 @@ import {
   beginBatch,
   type BatchManifest,
 } from './batch';
-import { verifiedInvoice } from './batch-manifest';
+import { unsentLines, verifiedInvoice } from './batch-manifest';
 import {
   journalCharges,
   journalManifest,
@@ -117,15 +117,47 @@ export async function settle(service: Operator, entry: JournalEntry) {
     journal.acknowledge(batchId);
     return;
   }
+  const untouched =
+    entry.started.length === 0 && entry.results.every((row) => row.unsent);
   const invoice =
     phase === PHASE.APPROVED
       ? verifiedInvoice(manifest, charges)
-      : await send(service, PATH.FINISH, { batchId });
+      : await send(
+          service,
+          PATH.FINISH,
+          untouched ? { batchId, untouched: manifest } : { batchId },
+        );
   const approval = await approveBatch(buyer, manifest, charges, invoice);
   journal.approve(batchId, approval.bill.cumulativeAtomic);
   const ack = await send(service, PATH.APPROVE, { batchId, approval });
   await acknowledgeBatch(buyer, manifest, approval, ack);
   journal.acknowledge(batchId);
+}
+export async function recoverUntouched(service: Operator) {
+  const entry = pending(service);
+  if (
+    !entry ||
+    entry.started.length ||
+    entry.results.some((row) => !row.unsent)
+  )
+    return;
+  const { journal, runtime } = service;
+  const { batchId } = entry;
+  if (entry.phase === PHASE.INTENT || entry.phase === PHASE.RESERVED) {
+    const { reservedAtomic, cumulativeAtomic } = runtime.buyer.snapshot();
+    if (cumulativeAtomic !== entry.baseAtomic) throw Error(ERRORS.REVIEW);
+    if (entry.phase === PHASE.INTENT && reservedAtomic === '0') {
+      journal.decline(batchId);
+      return;
+    }
+    if (reservedAtomic !== batchRequest(journalManifest(entry)).maxAtomic)
+      throw Error(ERRORS.REVIEW);
+    journal.reserve(batchId);
+    journal.recordMany(batchId, unsentLines(entry));
+  }
+  const current = journal.get(batchId);
+  if (!current) throw Error(ERRORS.REVIEW);
+  await settle(service, current);
 }
 export async function closeChannel(service: Operator) {
   const { runtime } = service;

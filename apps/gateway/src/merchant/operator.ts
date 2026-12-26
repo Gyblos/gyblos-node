@@ -8,7 +8,13 @@ import { executor, type Job } from './execute';
 import { JOURNAL_PHASE as PHASE } from './journal';
 import { merchantOffer, merchantPurchase, refusal } from './purchase';
 import { readReceipt } from './receipt';
-import { closeChannel, pending, settle, type Operator } from './settle';
+import {
+  closeChannel,
+  pending,
+  recoverUntouched,
+  settle,
+  type Operator,
+} from './settle';
 
 function take(queue: Job[], maximum: string) {
   const jobs: Job[] = [];
@@ -73,6 +79,10 @@ export function createMerchantOperator(options: Operator) {
   async function resume() {
     try {
       const entry = pending(service);
+      if (entry && !entry.started.length) {
+        await recoverUntouched(service);
+        return;
+      }
       if (
         entry &&
         (entry.phase === PHASE.APPROVED || entry.phase === PHASE.READY)
