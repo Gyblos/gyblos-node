@@ -6,6 +6,7 @@ const PARTIAL_ISSUE = /\bPart of\s+(?:[\w.-]+\/[\w.-]+)?#\d+\b/i;
 const NO_ISSUE =
   /(?:^|[.!?]\s+)no (?:matching |open |github |tracking )*issue (?:exists|was found|tracks this work)\b/i;
 const LIST_MARKER = /^\s*(?:[-*]|\d+[.)])\s*(?:\[[ xX]\]\s*)?/;
+const HTML_COMMENT = new RegExp('<!--.*?-->', 'gs');
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
 const FORMATTING = /[*`]/g;
 const ESCAPE = /[.*+?^${}()|[\]\\]/g;
@@ -69,10 +70,7 @@ function withoutExamples(body: string): string[] {
     if (fence !== undefined) continue;
     lines.push(line);
   }
-  return lines
-    .join('\n')
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .split('\n');
+  return lines.join('\n').replace(HTML_COMMENT, ' ').split('\n');
 }
 
 function focusOf(label: string): ReviewFocus {

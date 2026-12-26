@@ -39,6 +39,10 @@ void test('pr body: fenced examples and HTML comments do not link an issue', () 
   assert.deepEqual(prBodyIssues('Example:\n\n```\nCloses #5\n```\n'), [
     PR_BODY_ISSUE_HINT,
   ]);
+  assert.deepEqual(prBodyIssues('<!--\nCloses #5\n-->\n<!-- Part of #7 -->'), [
+    PR_BODY_ISSUE_HINT,
+  ]);
+  assert.deepEqual(prBodyIssues('<!-- a -->\nCloses #5\n<!-- b -->'), []);
   assert.deepEqual(
     prBodyIssues('<!-- Closes #5 -->\nBody without linkage.\n'),
     [PR_BODY_ISSUE_HINT],
