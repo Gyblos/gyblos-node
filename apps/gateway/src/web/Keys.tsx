@@ -29,7 +29,6 @@ import {
   CardHeader,
   CardTitle,
 } from './components/ui/card';
-import { Checkbox } from './components/ui/checkbox';
 import { DialogFooter } from './components/ui/dialog';
 import {
   Empty,
@@ -40,7 +39,6 @@ import {
 } from './components/ui/empty';
 import {
   Field,
-  FieldContent,
   FieldDescription,
   FieldGroup,
   FieldLabel,
@@ -55,6 +53,8 @@ import {
   TableRow,
 } from './components/ui/table';
 import { errorText, newKey, ok, type Key } from './data';
+import { KeyPermissions, type Permissions } from './KeyPermissions';
+import { keyAccess } from './view';
 import type { Props } from './Workspace';
 
 function Created({ secret, close }: { secret: string; close: () => void }) {
@@ -83,17 +83,19 @@ function Created({ secret, close }: { secret: string; close: () => void }) {
 function KeyInputs({
   name,
   daily,
-  external,
+  access,
+  credits,
   setName,
   setDaily,
   allow,
 }: {
   name: string;
   daily: string;
-  external: boolean;
+  access: Permissions;
+  credits: boolean;
   setName: (name: string) => void;
   setDaily: (value: string) => void;
-  allow: (value: boolean) => void;
+  allow: (value: Permissions) => void;
 }) {
   return (
     <FieldGroup className="gap-5">
@@ -128,31 +130,26 @@ function KeyInputs({
           midnight UTC.
         </FieldDescription>
       </Field>
-      <Field orientation="horizontal">
-        <Checkbox
-          id="external-access"
-          checked={external}
-          onCheckedChange={allow}
-          aria-describedby="external-info"
-        />
-        <FieldContent>
-          <FieldLabel htmlFor="external-access">
-            Allow my external providers
-          </FieldLabel>
-          <FieldDescription id="external-info">
-            Anyone with this key can use connected providers, including those
-            added later. Your providers may charge you.
-          </FieldDescription>
-        </FieldContent>
-      </Field>
+      <KeyPermissions credits={credits} values={access} set={allow} />
     </FieldGroup>
   );
 }
-function CreateKey({ done, close }: { done: () => void; close: () => void }) {
+function CreateKey({
+  done,
+  close,
+  credits,
+}: {
+  done: () => void;
+  close: () => void;
+  credits: boolean;
+}) {
   const { call } = useClient();
   const [name, setName] = useState('');
   const [daily, setDaily] = useState(String(LIMITS.keyDaily));
-  const [external, allow] = useState(false);
+  const [access, allow] = useState<Permissions>({
+    external: false,
+    managed: false,
+  });
   const [secret, setSecret] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -164,7 +161,8 @@ function CreateKey({ done, close }: { done: () => void; close: () => void }) {
       const result = await call(PATHS.keys, newKey, {
         name,
         limit: Number(daily),
-        external,
+        external: access.external,
+        ...(credits && { managed: access.managed }),
       });
       setSecret(result.secret);
       done();
@@ -189,7 +187,8 @@ function CreateKey({ done, close }: { done: () => void; close: () => void }) {
           setName={setName}
           daily={daily}
           setDaily={setDaily}
-          external={external}
+          access={access}
+          credits={credits}
           allow={allow}
         />
         <Notice text={error} />
@@ -277,11 +276,7 @@ function KeyTable({
       </TableHeader>
       <TableBody>
         {items.map((item) => {
-          const access = item.revoked
-            ? 'Revoked'
-            : item.external
-              ? 'Gyblos + BYOK'
-              : 'Gyblos only';
+          const access = keyAccess(item);
           return (
             <TableRow key={item.id}>
               <TableCell>
@@ -296,7 +291,7 @@ function KeyTable({
                   variant={
                     item.revoked
                       ? 'secondary'
-                      : item.external
+                      : item.external || item.managed
                         ? 'warning'
                         : 'accent'
                   }
@@ -384,6 +379,7 @@ export function Keys({ account, refresh }: Props) {
       </Alert>
       {create && (
         <CreateKey
+          credits={account.creditsEnabled === true}
           done={refresh}
           close={() => {
             show(false);

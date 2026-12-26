@@ -1,8 +1,36 @@
-import { ERRORS, FUNDING, LIMITS, PROVIDERS, SSE, STATUS } from '../constants';
-import { limitedText, parseJson, record, selectModel } from '../contract';
+import { isAddress } from '@solana/kit';
+
+import { MAINNET_USDC } from '@gyblos/config/network';
+
+import {
+  CREDITS,
+  ERRORS,
+  FUNDING,
+  LIMITS,
+  METHODS,
+  PATHS,
+  PROVIDERS,
+  SSE,
+  STATUS,
+  type Method,
+} from '../constants';
+import {
+  isExternal,
+  limitedText,
+  parseJson,
+  record,
+  selectModel,
+} from '../contract';
 import { usage, type Counts } from '../usage';
-import { LANGUAGES, type Language } from './constants';
-import { ServiceError, type Catalog, type Day } from './data';
+import { LANGUAGES, PAGES, UI, type Language, type Page } from './constants';
+import {
+  consoleClient,
+  ServiceError,
+  type Catalog,
+  type Day,
+  type Key,
+  type Topup,
+} from './data';
 
 export function chatControls({
   available,
@@ -181,4 +209,189 @@ export async function readChat(
   } finally {
     reader.releaseLock();
   }
+}
+
+export function workspacePage(hash: string, creditsEnabled: boolean): Page {
+  const value = hash.slice(1).split('/')[0];
+  if (value === 'credits' && !creditsEnabled) return 'overview';
+  return (
+    Object.keys(PAGES).find((page): page is Page => page === value) ??
+    'overview'
+  );
+}
+export function keyAccess(key: Pick<Key, 'managed' | 'external' | 'revoked'>) {
+  if (key.revoked !== null) return 'Revoked';
+  if (key.managed) return key.external ? 'Credits + BYOK' : 'Credits';
+  return key.external ? 'Gyblos + BYOK' : 'Gyblos only';
+}
+export function topupMethod(methods: Method[], selected?: Method) {
+  return methods.find((method) => method === selected) ?? methods[0];
+}
+export function topupCents(text: string) {
+  const parsed = /^(\d{1,3})(?:[.,](\d{1,2}))?$/.exec(text.trim());
+  if (!parsed) return null;
+  const cents =
+    Number(parsed[1]) * CREDITS.centsPerDollar +
+    Number((parsed[2] ?? '').padEnd(UI.decimals, '0'));
+  return cents >= CREDITS.minCents && cents <= CREDITS.maxCents ? cents : null;
+}
+export function creditAmount(micros: number) {
+  const units = BigInt(micros);
+  const dollars = units / BigInt(UI.micros);
+  const fractional = (units % BigInt(UI.micros))
+    .toString()
+    .padStart(CREDITS.digits, '0')
+    .replace(/0+$/, '')
+    .padEnd(UI.decimals, '0');
+  return '$' + dollars.toLocaleString('en-US') + '.' + fractional;
+}
+export type PaymentOrder = Pick<Topup, 'id' | 'method' | 'cents'>;
+function nativeLink(url: URL, cents: number) {
+  const query = url.searchParams;
+  const reference = query.get('reference');
+  const fields = ['amount', 'reference', 'spl-token', 'label'];
+  return (
+    url.protocol === 'solana:' &&
+    !url.host &&
+    !url.hash &&
+    isAddress(url.pathname) &&
+    query.size === fields.length &&
+    fields.every((key) => query.has(key)) &&
+    query.get('label') === 'Gyblos' &&
+    query.get('amount') ===
+      (cents / CREDITS.centsPerDollar).toFixed(UI.decimals) &&
+    query.get('spl-token') === MAINNET_USDC &&
+    !!reference &&
+    isAddress(reference)
+  );
+}
+export function paymentLink(order: PaymentOrder, value: unknown) {
+  if (!record(value) || value.id !== order.id) throw Error(ERRORS.BAD);
+  if (value.credited === true) return null;
+  if (value.method !== order.method || value.cents !== order.cents)
+    throw Error(ERRORS.BAD);
+  const card = order.method === METHODS.CARD;
+  const href = card ? value.checkoutUrl : value.solanaUrl;
+  if (typeof href !== 'string') throw Error(ERRORS.BAD);
+  const url = new URL(href);
+  if (
+    url.username ||
+    url.password ||
+    (card
+      ? url.protocol !== 'https:' || url.origin !== CREDITS.cardOrigin
+      : !nativeLink(url, order.cents))
+  )
+    throw Error(ERRORS.BAD);
+  return url.href;
+}
+export function paymentQr(order: PaymentOrder, href: string) {
+  if (
+    order.method !== METHODS.USDC ||
+    !URL.canParse(href) ||
+    !nativeLink(new URL(href), order.cents)
+  )
+    return null;
+  return {
+    value: href,
+    size: UI.paymentQrSize,
+    marginSize: UI.paymentQrMargin,
+    title:
+      'Scan to pay ' +
+      (order.cents / CREDITS.centsPerDollar).toFixed(UI.decimals) +
+      ' USDC on Solana',
+  };
+}
+type OfferedModel = Catalog['data'][number];
+type PricedModel = OfferedModel & {
+  inputMicrosPerMillion: number;
+  outputMicrosPerMillion: number;
+  maxChargeMicros: number;
+};
+export function outputLimit(model: OfferedModel) {
+  return priced(model)
+    ? Math.min(
+        LIMITS.defaultTokens,
+        model.maxOutputTokens ?? LIMITS.defaultTokens,
+      )
+    : UI.responseLimit;
+}
+export function priced(model: OfferedModel): model is PricedModel {
+  const {
+    inputMicrosPerMillion: input,
+    outputMicrosPerMillion: output,
+    maxChargeMicros: limit,
+  } = model;
+  return (
+    model.owned_by === PROVIDERS.MANAGED &&
+    model.funding === FUNDING.CREDITS &&
+    typeof input === 'number' &&
+    Number.isSafeInteger(input) &&
+    input >= 0 &&
+    typeof output === 'number' &&
+    Number.isSafeInteger(output) &&
+    output >= 0 &&
+    (input > 0 || output > 0) &&
+    typeof limit === 'number' &&
+    Number.isSafeInteger(limit) &&
+    limit > 0
+  );
+}
+export function spendAllowed(model: OfferedModel, approved?: OfferedModel) {
+  if (
+    approved &&
+    (model.id !== approved.id ||
+      model.owned_by !== approved.owned_by ||
+      model.funding !== approved.funding)
+  )
+    return false;
+  if (model.owned_by === PROVIDERS.GYBLOS)
+    return model.funding === FUNDING.FREE || model.funding === FUNDING.WELCOME;
+  if (!approved) return false;
+  if (isExternal(model.owned_by)) return model.funding === FUNDING.EXTERNAL;
+  return (
+    priced(model) &&
+    model.maxInputTokens === approved.maxInputTokens &&
+    model.maxOutputTokens === approved.maxOutputTokens &&
+    model.maxChargeMicros === approved.maxChargeMicros &&
+    model.inputMicrosPerMillion === approved.inputMicrosPerMillion &&
+    model.outputMicrosPerMillion === approved.outputMicrosPerMillion
+  );
+}
+
+function validModel(model: OfferedModel) {
+  try {
+    return selectModel(model.id).provider === model.owned_by;
+  } catch {
+    return false;
+  }
+}
+export function visibleCatalog(catalog: Catalog, enabled: boolean): Catalog {
+  const data = catalog.data.filter(
+    (model) =>
+      (enabled || model.owned_by !== PROVIDERS.MANAGED) &&
+      validModel(model) &&
+      spendAllowed(model, model),
+  );
+  return { ...catalog, data };
+}
+export async function playgroundRequest(
+  workspace: string,
+  messages: readonly { role: string; content: string }[],
+  model: OfferedModel,
+  signal: AbortSignal,
+  approved?: OfferedModel,
+) {
+  if (!workspace || !validModel(model) || !spendAllowed(model, approved))
+    throw new ServiceError(STATUS.FORBIDDEN, ERRORS.DENIED);
+  return consoleClient(workspace).send(
+    PATHS.play,
+    {
+      messages,
+      model: model.id,
+      stream: true,
+      max_tokens: outputLimit(model),
+    },
+    signal,
+    priced(model) ? model.maxChargeMicros : undefined,
+  );
 }

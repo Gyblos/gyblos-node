@@ -7,6 +7,7 @@ import {
   Layers01Icon,
   Plug01Icon,
   PlusSignIcon,
+  Wallet01Icon,
 } from '@hugeicons/core-free-icons';
 import { useState } from 'react';
 
@@ -151,6 +152,18 @@ function Allowance({
           aria-label="Daily requests used"
         />
         <Separator className="my-2" />
+        {account.creditsEnabled && (
+          <a
+            className="flex items-center gap-2.5 hover:text-primary"
+            href="#credits"
+          >
+            <Icon icon={Wallet01Icon} />
+            Inference credits
+            <span className="ml-auto">
+              <Icon icon={ArrowRight02Icon} size={UI.small} />
+            </span>
+          </a>
+        )}
         <a
           className="flex items-center gap-2.5 hover:text-primary"
           href="#keys"

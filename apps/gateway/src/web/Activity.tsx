@@ -62,6 +62,7 @@ import {
 } from './components/ui/table';
 import { BRAND_NAMES, UI } from './constants';
 import type { Hit, Summary } from './data';
+import { creditAmount } from './view';
 
 const labels = {
   [RESULT.OK]: 'Success',
@@ -126,6 +127,18 @@ function Details({ hit, close }: { hit: Hit; close: () => void }) {
           </dd>
           <dt>Source</dt>
           <dd>{hit.name ?? 'Playground'}</dd>
+          {hit.costMicros != null && (
+            <>
+              <dt>Credit charge</dt>
+              <dd>{creditAmount(hit.costMicros)}</dd>
+            </>
+          )}
+          {hit.heldMicros != null && hit.heldMicros > 0 && (
+            <>
+              <dt>On hold</dt>
+              <dd>{creditAmount(hit.heldMicros)}</dd>
+            </>
+          )}
           <dt>Input tokens</dt>
           <dd>{amount(hit.input)}</dd>
           <dt>Output tokens</dt>
@@ -176,7 +189,14 @@ function Requests({ rows, show }: { rows: Hit[]; show: (hit: Hit) => void }) {
               >
                 {hit.model}
               </strong>
-              <span className="data-sub">{BRAND_NAMES[hit.provider]}</span>
+              <span className="data-sub whitespace-normal">
+                {BRAND_NAMES[hit.provider]}
+                {hit.heldMicros != null && hit.heldMicros > 0
+                  ? ' · ' + creditAmount(hit.heldMicros) + ' on hold'
+                  : hit.costMicros != null
+                    ? ' · ' + creditAmount(hit.costMicros)
+                    : ''}
+              </span>
             </TableCell>
             <TableCell className="hidden @2xl/table:table-cell">
               <span className="data-name">{hit.name ?? 'Playground'}</span>
@@ -263,7 +283,12 @@ export function History({
           </Empty>
         )}
       </CardContent>
-      {selected && <Details hit={selected} close={() => show(undefined)} />}
+      {selected && (
+        <Details
+          hit={rows.find((row) => row.id === selected.id) ?? selected}
+          close={() => show(undefined)}
+        />
+      )}
     </Card>
   );
 }

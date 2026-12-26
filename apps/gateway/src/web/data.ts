@@ -4,12 +4,16 @@ import { WELCOME_STATUS } from '@gyblos/config/desktop-login';
 
 import {
   CONSOLE_HEADER,
+  CREDIT_EVENT,
+  CREDITS,
   DEVICE_URL,
   ERRORS,
   FUNDING,
   HOST,
   JSON_TYPE,
   LIMITS,
+  MANAGED_LIMIT_HEADER,
+  METHODS,
   PROVIDERS,
   RESULT,
   STATUS,
@@ -21,6 +25,35 @@ const string = z.string();
 const number = z.number();
 const maybe = z.nullable(number);
 const provider = z.enum(PROVIDERS);
+const micros = z.int().check(z.nonnegative());
+const method = z.enum(METHODS);
+const topup = z.object({
+  id: z.uuidv4(),
+  method,
+  created: number,
+  cents: z.int().check(z.gte(CREDITS.minCents), z.lte(CREDITS.maxCents)),
+  credited: z.boolean(),
+});
+const movement = z.object({
+  kind: z.enum(CREDIT_EVENT),
+  ref: string,
+  amountMicros: micros,
+  availableMicros: micros,
+  heldMicros: micros,
+  created: number,
+});
+export const creditBalance = z.object({
+  methods: z.array(method),
+  availableMicros: micros,
+  heldMicros: micros,
+  frozen: z.boolean(),
+  orders: z.array(topup),
+  entries: z.array(movement),
+});
+export const paymentStatus = z.object({ credited: z.boolean() });
+export const paymentInstructions = z.unknown();
+export type Balance = z.infer<typeof creditBalance>;
+export type Topup = z.infer<typeof topup>;
 const totals = z.object({
   total: number,
   success: number,
@@ -43,6 +76,7 @@ const credential = z.object({
   created: number,
   daily: number,
   external: number,
+  managed: z.optional(z.union([z.literal(0), z.literal(1)])),
   tail: string,
   revoked: maybe,
   used: number,
@@ -58,6 +92,8 @@ const entry = z.object({
   id: string,
   keyId: string,
   name: z.nullable(string),
+  costMicros: z.optional(z.nullable(micros)),
+  heldMicros: z.optional(z.nullable(micros)),
   provider,
   model: string,
   status: z.enum(RESULT),
@@ -71,6 +107,7 @@ const entry = z.object({
 export const overview = z.object({
   login: string,
   workspace: string,
+  creditsEnabled: z.optional(z.boolean()),
   apiOrigin: string,
   now: number,
   limit: number,
@@ -83,7 +120,16 @@ export const overview = z.object({
 });
 export const catalog = z.object({
   data: z.array(
-    z.object({ id: string, owned_by: provider, funding: z.enum(FUNDING) }),
+    z.object({
+      id: string,
+      owned_by: provider,
+      funding: z.enum(FUNDING),
+      inputMicrosPerMillion: z.optional(micros),
+      outputMicrosPerMillion: z.optional(micros),
+      maxChargeMicros: z.optional(micros),
+      maxInputTokens: z.optional(z.int().check(z.positive())),
+      maxOutputTokens: z.optional(z.int().check(z.positive())),
+    }),
   ),
   connected: z.boolean(),
   loginRequired: z.boolean(),
@@ -114,6 +160,14 @@ export type Day = z.infer<typeof daily>;
 
 const messages: Partial<Record<(typeof ERRORS)[keyof typeof ERRORS], string>> =
   {
+    [ERRORS.CREDIT]:
+      'There are not enough available credits for this request. Check your balance in Credits.',
+    [ERRORS.REVIEW]:
+      'Payment is under review. Check Activity before sending another request.',
+    [ERRORS.LIMIT]:
+      'The quoted price exceeds your spending limit. Refresh and review the price.',
+    [ERRORS.DUPLICATE]:
+      'This request already exists. Check Activity for the result.',
     [ERRORS.BAD]: 'Check the request, model name and token limit.',
     [ERRORS.RATE]:
       'A request limit was reached. Check your daily allowance or try again shortly.',
@@ -150,9 +204,16 @@ export function errorText(error: unknown) {
     : 'Could not reach the gateway. Check your connection and try again.';
 }
 export function consoleClient(workspace?: string) {
-  async function send(path: string, body?: unknown, signal?: AbortSignal) {
+  async function send(
+    path: string,
+    body?: unknown,
+    signal?: AbortSignal,
+    maxChargeMicros?: number,
+  ) {
     const headers = new Headers({ [CONSOLE_HEADER]: '1' });
     if (workspace) headers.set(WORKSPACE_HEADER, workspace);
+    if (maxChargeMicros !== undefined)
+      headers.set(MANAGED_LIMIT_HEADER, String(maxChargeMicros));
     if (body !== undefined) headers.set('content-type', JSON_TYPE);
     const response = await fetch(path, {
       method: body === undefined ? 'GET' : 'POST',

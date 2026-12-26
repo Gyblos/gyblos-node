@@ -1,4 +1,4 @@
-import { PROVIDERS } from '../constants';
+import { CREDIT_EVENT, METHODS, PROVIDERS } from '../constants';
 
 export const PAGES = {
   overview: 'Overview',
@@ -6,6 +6,7 @@ export const PAGES = {
   keys: 'API keys',
   providers: 'Providers',
   activity: 'Activity',
+  credits: 'Credits',
 } as const;
 export type Page = keyof typeof PAGES;
 export const BRAND = {
@@ -15,6 +16,7 @@ export const BRAND = {
 } as const;
 export const BRAND_NAMES = {
   [PROVIDERS.GYBLOS]: 'Gyblos',
+  [PROVIDERS.MANAGED]: 'Gyblos credits',
   [PROVIDERS.OPENAI]: 'OpenAI',
   [PROVIDERS.OPENROUTER]: 'OpenRouter',
   [PROVIDERS.ANTHROPIC]: 'Anthropic',
@@ -23,6 +25,16 @@ export const EXAMPLE_NAMES = {
   [PROVIDERS.OPENAI]: 'gpt-4o-mini',
   [PROVIDERS.OPENROUTER]: 'openai/gpt-4o-mini',
   [PROVIDERS.ANTHROPIC]: 'claude-sonnet-4-5',
+} as const;
+export const PAYMENT_NAMES = {
+  [METHODS.CARD]: 'Card',
+  [METHODS.USDC]: 'USDC on Solana',
+} as const;
+export const MOVEMENTS = {
+  [CREDIT_EVENT.TOPUP]: 'Top-up',
+  [CREDIT_EVENT.HOLD]: 'Reservation',
+  [CREDIT_EVENT.CAPTURE]: 'Inference charge',
+  [CREDIT_EVENT.RELEASE]: 'Reservation released',
 } as const;
 export const LANGUAGES = {
   SHELL: 'cURL',
@@ -39,6 +51,8 @@ export const UI = {
   micros: 1000000,
   chatText: 24000,
   responseLimit: 1024,
+  paymentQrSize: 224,
+  paymentQrMargin: 4,
   small: 14,
   normal: 18,
   large: 24,

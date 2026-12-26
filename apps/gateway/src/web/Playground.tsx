@@ -6,17 +6,9 @@ import {
 } from '@hugeicons/core-free-icons';
 import { useEffect, useRef, useState } from 'react';
 
-import { FUNDING, PROVIDERS } from '../constants';
+import { PROVIDERS } from '../constants';
 import { CodeExample } from './CodeExample';
-import {
-  Confirmation,
-  Copy,
-  Icon,
-  Loading,
-  Notice,
-  PageHeader,
-} from './common';
-import { Badge } from './components/ui/badge';
+import { Copy, Icon, Loading, Notice, PageHeader } from './common';
 import { Button } from './components/ui/button';
 import {
   Card,
@@ -48,7 +40,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from './components/ui/select';
-import { BRAND_NAMES, UI } from './constants';
+import { UI } from './constants';
+import { FundingBadge, Rates, Review } from './ModelPrice';
 import { useChat, type Exchange, type Model } from './useChat';
 import type { Props } from './Workspace';
 
@@ -205,21 +198,6 @@ function Composer({ chat }: { chat: ChatState }) {
     </form>
   );
 }
-function Review({ model, chat }: { model?: Model; chat: ChatState }) {
-  if (!chat.review || !model) return null;
-  return (
-    <Confirmation
-      title={'Send to ' + BRAND_NAMES[model.owned_by] + '?'}
-      dismiss={() => chat.confirm(false)}
-      action="Send request"
-      confirm={() => void chat.submit()}
-    >
-      The full conversation will be sent to <strong>{model.id}</strong> using
-      your connected provider key. Your provider may charge you for this
-      request.
-    </Confirmation>
-  );
-}
 function ModelState({ list }: { list?: Model[] }) {
   if (!list)
     return (
@@ -266,15 +244,6 @@ function Choose({
   chat: ChatState;
   selectModel: (id: string) => void;
 }) {
-  const external = model && model.owned_by !== PROVIDERS.GYBLOS;
-  const hint = !model
-    ? 'Choose a model'
-    : external
-      ? 'Billed by ' + BRAND_NAMES[model.owned_by]
-      : model.funding === FUNDING.WELCOME
-        ? 'Uses your welcome credit'
-        : 'Free model';
-
   const items = list.map((row) => ({ label: row.id, value: row.id }));
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-3">
@@ -302,17 +271,10 @@ function Choose({
         </SelectContent>
       </Select>
       {model && (
-        <Badge
-          variant={
-            external
-              ? 'warning'
-              : model.funding === FUNDING.WELCOME
-                ? 'accent'
-                : 'success'
-          }
-        >
-          {hint}
-        </Badge>
+        <>
+          <FundingBadge model={model} />
+          <Rates model={model} />
+        </>
       )}
       <a
         href="#providers"

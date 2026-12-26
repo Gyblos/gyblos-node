@@ -10,6 +10,7 @@ import {
   Plug01Icon,
   RefreshIcon,
   ServerIcon,
+  Wallet01Icon,
 } from '@hugeicons/core-free-icons';
 import { useEffect, useState } from 'react';
 
@@ -53,11 +54,13 @@ import {
   useSidebar,
 } from './components/ui/sidebar';
 import { BRAND, PAGES, type Page } from './constants';
+import { Credits } from './Credits';
 import type { Catalog, Summary, Trial } from './data';
 import { Keys } from './Keys';
 import { Overview } from './Overview';
 import { Playground } from './Playground';
 import { Providers } from './Providers';
+import { visibleCatalog, workspacePage } from './view';
 
 const nav = {
   overview: DashboardSquare02Icon,
@@ -65,14 +68,8 @@ const nav = {
   keys: Key01Icon,
   providers: Plug01Icon,
   activity: Activity01Icon,
+  credits: Wallet01Icon,
 };
-function current() {
-  const value = window.location.hash.slice(1).split('/')[0];
-  return (
-    Object.keys(PAGES).find((page): page is Page => page === value) ??
-    'overview'
-  );
-}
 export interface Props {
   account: Summary;
   models?: Catalog;
@@ -218,7 +215,11 @@ function Navigation({
           />
           <Pages
             title="Configuration"
-            items={['keys', 'providers']}
+            items={
+              account.creditsEnabled
+                ? ['keys', 'providers', 'credits']
+                : ['keys', 'providers']
+            }
             page={page}
           />
         </nav>
@@ -262,6 +263,8 @@ function Navigation({
 
 function Panel({ page, ...props }: Props & { page: Page }) {
   switch (page) {
+    case 'credits':
+      return <Credits account={props.account} refresh={props.refresh} />;
     case 'keys':
       return <Keys {...props} />;
     case 'providers':
@@ -275,10 +278,11 @@ function Panel({ page, ...props }: Props & { page: Page }) {
   }
 }
 export function Workspace(props: Shell) {
-  const [page, setPage] = useState<Page>(current);
+  const [hash, setHash] = useState(window.location.hash);
+  const page = workspacePage(hash, props.account.creditsEnabled === true);
   useEffect(() => {
     const update = () => {
-      setPage(current());
+      setHash(window.location.hash);
       window.scrollTo(0, 0);
     };
     window.addEventListener('hashchange', update);
@@ -288,6 +292,8 @@ export function Workspace(props: Shell) {
     document.title = PAGES[page] + ' · Gyblos Gateway';
   }, [page]);
   const { models, account, loading, refresh, error, signout } = props;
+  const available =
+    models && visibleCatalog(models, account.creditsEnabled === true);
   const connected = models?.connected;
   const status = !models
     ? 'Checking buyer'
@@ -342,7 +348,7 @@ export function Workspace(props: Shell) {
                 : '')
             }
           />
-          <Panel page={page} {...props} />
+          <Panel page={page} {...props} models={available} />
         </div>
       </SidebarInset>
     </SidebarProvider>

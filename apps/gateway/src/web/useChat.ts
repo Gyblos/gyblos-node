@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 
-import { PATHS, PROVIDERS } from '../constants';
 import type { Counts } from '../usage';
-import { useClient } from './common';
-import { UI } from './constants';
+import { WorkspaceContext } from './common';
 import { errorText, type Catalog } from './data';
-import { chatControls, readChat } from './view';
+import {
+  chatControls,
+  playgroundRequest,
+  readChat,
+  spendAllowed,
+} from './view';
 
 interface Message {
   role: 'assistant' | 'user';
@@ -18,23 +21,6 @@ export interface Exchange {
   error: string;
 }
 const empty: Exchange = { messages: [], usage: '', error: '' };
-function promptStream(
-  send: ReturnType<typeof useClient>['send'],
-  messages: Message[],
-  model: Model,
-  signal: AbortSignal,
-) {
-  return send(
-    PATHS.play,
-    {
-      messages,
-      model: model.id,
-      stream: true,
-      max_tokens: UI.responseLimit,
-    },
-    signal,
-  );
-}
 function summary(counts: Counts | null) {
   return counts
     ? counts.input + ' input · ' + counts.output + ' output tokens'
@@ -54,12 +40,26 @@ function exchange(
     usage,
   };
 }
+function controls(
+  model: Model | undefined,
+  busy: boolean,
+  draft: string,
+  state: Exchange,
+) {
+  return chatControls({
+    available: !!model,
+    busy,
+    draft,
+    error: state.error,
+    messageCount: state.messages.length,
+  });
+}
 export function useChat(model: Model | undefined, refresh: () => void) {
-  const { send } = useClient();
+  const workspace = useContext(WorkspaceContext);
   const [state, set] = useState<Exchange>(empty);
   const [question, write] = useState('');
   const [busy, setBusy] = useState(false);
-  const [review, confirm] = useState(false);
+  const [review, confirm] = useState<Model>();
   const request = useRef<AbortController>(undefined);
   useEffect(() => () => request.current?.abort(), []);
   function reset() {
@@ -68,16 +68,16 @@ export function useChat(model: Model | undefined, refresh: () => void) {
     set(empty);
     write('');
     setBusy(false);
-    confirm(false);
+    confirm(undefined);
   }
-  async function submit() {
+  async function submit(approved?: Model) {
     const text = question.trim();
-    if (!text || busy || !model) return;
-    if (model.owned_by !== PROVIDERS.GYBLOS && !review) {
-      confirm(true);
+    if (!text || busy || request.current || !model) return;
+    if (!spendAllowed(model, approved)) {
+      confirm(model);
       return;
     }
-    confirm(false);
+    confirm(undefined);
     const session = new AbortController();
     request.current = session;
     const messages: Message[] = [
@@ -93,7 +93,13 @@ export function useChat(model: Model | undefined, refresh: () => void) {
     write('');
     update();
     try {
-      const stream = await promptStream(send, messages, model, session.signal);
+      const stream = await playgroundRequest(
+        workspace,
+        messages,
+        model,
+        session.signal,
+        approved,
+      );
       const counts = await readChat(stream, (delta) => {
         response += delta;
         update();
@@ -116,13 +122,7 @@ export function useChat(model: Model | undefined, refresh: () => void) {
     }
   }
   return {
-    ...chatControls({
-      available: !!model,
-      busy,
-      draft: question,
-      error: state.error,
-      messageCount: state.messages.length,
-    }),
+    ...controls(model, busy, question, state),
     question,
     write,
     busy,

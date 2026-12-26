@@ -12,7 +12,6 @@ import { FUNDING, PROVIDER_URLS, PROVIDERS, type External } from '../constants';
 import { isExternal } from '../contract';
 import { Copy, Icon, PageHeader } from './common';
 import { Alert, AlertDescription } from './components/ui/alert';
-import { Badge } from './components/ui/badge';
 import { Button } from './components/ui/button';
 import {
   Card,
@@ -25,6 +24,7 @@ import {
 import { Skeleton } from './components/ui/skeleton';
 import { BRAND_NAMES, UI } from './constants';
 import type { Connection } from './data';
+import { FundingBadge, Rates } from './ModelPrice';
 import { ProviderDialog } from './ProviderDialog';
 import { Welcome } from './Welcome';
 import type { Props } from './Workspace';
@@ -36,7 +36,7 @@ const symbols = {
 };
 function Network(props: Props) {
   const models = props.models?.data.filter(
-    (model) => model.owned_by === PROVIDERS.GYBLOS,
+    (model) => model.funding !== FUNDING.EXTERNAL,
   );
   return (
     <Card className="gap-0 pb-0">
@@ -77,12 +77,11 @@ function Network(props: Props) {
             className="flex min-w-0 items-center gap-3 border-t px-5 py-3"
             key={item.id}
           >
-            <code className="min-w-0 flex-1 select-all">{item.id}</code>
-            <Badge
-              variant={item.funding === FUNDING.WELCOME ? 'accent' : 'success'}
-            >
-              {item.funding === FUNDING.WELCOME ? 'Welcome credit' : 'Free'}
-            </Badge>
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <code className="select-all">{item.id}</code>
+              <Rates model={item} />
+            </div>
+            <FundingBadge model={item} />
             <Copy text={item.id} compact label={'Copy ' + item.id} />
           </div>
         ))}

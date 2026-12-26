@@ -1,13 +1,14 @@
 import { CodeSquareIcon } from '@hugeicons/core-free-icons';
 import { useState } from 'react';
 
-import { FUNDING, PROVIDERS } from '../constants';
+import { FUNDING } from '../constants';
 import { Icon, Modal, Snippet } from './common';
 import { Alert, AlertDescription } from './components/ui/alert';
 import { Button } from './components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs';
 import { BRAND_NAMES, LANGUAGES } from './constants';
 import type { Catalog } from './data';
+import { Rates } from './ModelPrice';
 import { example } from './view';
 
 const installation = {
@@ -15,6 +16,30 @@ const installation = {
   [LANGUAGES.TYPESCRIPT]: 'npm install openai',
   [LANGUAGES.PYTHON]: 'python -m pip install openai',
 };
+function FundingNote({ model }: { model: Catalog['data'][number] }) {
+  if (model.funding === FUNDING.FREE) return null;
+  return (
+    <Alert role="note">
+      <AlertDescription>
+        {model.funding === FUNDING.WELCOME &&
+          'This example uses your welcome credit.'}
+        {model.funding === FUNDING.CREDITS && (
+          <>
+            This example spends Gyblos credits. Use an API key with permission
+            to spend credits.
+            <Rates model={model} />
+          </>
+        )}
+        {model.funding === FUNDING.EXTERNAL && (
+          <>
+            Use a key with external access. {BRAND_NAMES[model.owned_by]} may
+            charge you for this request.
+          </>
+        )}
+      </AlertDescription>
+    </Alert>
+  );
+}
 export function CodeExample({
   model,
   origin,
@@ -42,21 +67,7 @@ export function CodeExample({
             </>
           }
         >
-          {model.funding === FUNDING.WELCOME && (
-            <Alert role="note">
-              <AlertDescription>
-                This example uses your welcome credit.
-              </AlertDescription>
-            </Alert>
-          )}
-          {model.owned_by !== PROVIDERS.GYBLOS && (
-            <Alert role="note">
-              <AlertDescription>
-                Use a key with external access. {BRAND_NAMES[model.owned_by]}{' '}
-                may charge you for this request.
-              </AlertDescription>
-            </Alert>
-          )}
+          <FundingNote model={model} />
           <Tabs className="min-w-0 gap-3" defaultValue={LANGUAGES.SHELL}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <TabsList aria-label="Example language">
