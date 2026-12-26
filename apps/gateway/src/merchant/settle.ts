@@ -1,0 +1,143 @@
+import { canonicalJson } from '@gyblos/protocol';
+import { controlObject } from '@gyblos/protocol/control-validation';
+import { SESSION_STATES } from '@gyblos/protocol/payment-session';
+
+import { ERRORS, LIMITS, STATUS } from '../constants';
+import { limitedText, parseJson } from '../contract';
+import {
+  acknowledgeBatch,
+  approveBatch,
+  batchRequest,
+  beginBatch,
+  type BatchManifest,
+} from './batch';
+import { verifiedInvoice } from './batch-manifest';
+import {
+  journalCharges,
+  journalManifest,
+  JOURNAL_PHASE as PHASE,
+  type JournalEntry,
+} from './journal';
+import type { Service } from './purchase';
+import type { createMerchantBuyer } from './runtime-session';
+import {
+  MERCHANT_PATHS as PATH,
+  type merchantClient,
+  type MerchantPath,
+} from './transport';
+
+export interface Operator extends Service {
+  runtime: Awaited<ReturnType<typeof createMerchantBuyer>>;
+  client: ReturnType<typeof merchantClient>;
+}
+async function send(
+  { client }: Operator,
+  path: MerchantPath,
+  data: unknown,
+  signal = AbortSignal.timeout(LIMITS.controlTimeout),
+) {
+  const reply = await client(path, data, signal);
+  const result = parseJson(await limitedText(reply, LIMITS.body));
+  if (reply.status !== STATUS.OK) throw Error(ERRORS.REVIEW);
+  return result;
+}
+function matches(actual: unknown, expected: unknown) {
+  if (canonicalJson(actual) !== canonicalJson(expected))
+    throw Error(ERRORS.REVIEW);
+}
+export function pending({ runtime, journal }: Operator) {
+  const { channelId } = runtime.buyer.snapshot();
+  return channelId ? journal.active(channelId) : undefined;
+}
+export async function establish(service: Operator) {
+  const { runtime, offer } = service;
+  if (pending(service)) throw Error(ERRORS.REVIEW);
+  const preflight = await send(service, PATH.SNAPSHOT, {
+    terms: runtime.terms,
+    offer,
+  });
+  const { snapshot } = controlObject(preflight, ['snapshot']);
+  const local = runtime.buyer.snapshot();
+  if (snapshot !== null) matches(snapshot, local);
+  if (
+    snapshot === null &&
+    local.state === SESSION_STATES.OPEN &&
+    local.cumulativeAtomic !== '0'
+  )
+    throw Error(ERRORS.REVIEW);
+  return runtime.open(async (payload, signal) => {
+    const remote = await send(service, PATH.OPEN, { payload }, signal);
+    const opened = runtime.buyer.snapshot();
+    matches(remote, opened);
+    return opened;
+  });
+}
+export async function reserve(service: Operator, manifest: BatchManifest) {
+  const { journal, runtime } = service;
+  const { buyer, terms } = runtime;
+  const { maxAtomic, requestId: batchId } = batchRequest(manifest);
+  if (
+    BigInt(maxAtomic) > BigInt(service.offer.maxBatchAtomic) ||
+    BigInt(maxAtomic) + BigInt(manifest.baseAtomic) >
+      BigInt(terms.depositAtomic)
+  )
+    throw Error(ERRORS.CREDIT);
+  if (!journal.begin(manifest)) throw Error(ERRORS.REVIEW);
+  await beginBatch(buyer, manifest);
+  journal.reserve(batchId);
+  const remote = await send(service, PATH.RESERVE, { manifest });
+  matches(remote, { batchId, snapshot: buyer.snapshot() });
+  return batchId;
+}
+export async function settle(service: Operator, entry: JournalEntry) {
+  const {
+    journal,
+    runtime: { buyer },
+  } = service;
+  const { batchId, phase } = entry;
+  const manifest = journalManifest(entry);
+  const charges = journalCharges(entry);
+  if (phase !== PHASE.READY && phase !== PHASE.APPROVED)
+    throw Error(ERRORS.REVIEW);
+  if (phase === PHASE.APPROVED && !(await buyer.recoverApproval())) {
+    const { snapshot } = controlObject(
+      await send(service, PATH.SNAPSHOT, {
+        terms: service.runtime.terms,
+        offer: service.offer,
+      }),
+      ['snapshot'],
+    );
+    const current = buyer.snapshot();
+    if (
+      current.cumulativeAtomic !== entry.cumulativeAtomic ||
+      current.reservedAtomic !== '0'
+    )
+      throw Error(ERRORS.REVIEW);
+    matches(snapshot, current);
+    journal.acknowledge(batchId);
+    return;
+  }
+  const invoice =
+    phase === PHASE.APPROVED
+      ? verifiedInvoice(manifest, charges)
+      : await send(service, PATH.FINISH, { batchId });
+  const approval = await approveBatch(buyer, manifest, charges, invoice);
+  journal.approve(batchId, approval.bill.cumulativeAtomic);
+  const ack = await send(service, PATH.APPROVE, { batchId, approval });
+  await acknowledgeBatch(buyer, manifest, approval, ack);
+  journal.acknowledge(batchId);
+}
+export async function closeChannel(service: Operator) {
+  const { runtime } = service;
+  const { channelId } = runtime.buyer.snapshot();
+  if (!channelId || pending(service) || (await runtime.buyer.recoverApproval()))
+    throw Error(ERRORS.REVIEW);
+  const deadline = AbortSignal.timeout(LIMITS.cliTimeout);
+  const previous = await runtime.reconcile(deadline);
+  if (previous) return previous;
+  const remote = await send(service, PATH.CLOSE, { channelId }, deadline);
+  const observed = await runtime.reconcile(deadline);
+  if (!observed) throw Error(ERRORS.REVIEW);
+  matches(remote, observed);
+  return observed;
+}

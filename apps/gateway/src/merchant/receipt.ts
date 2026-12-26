@@ -1,0 +1,79 @@
+import { SESSION_VERDICTS } from '@gyblos/node/constants';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import {
+  ENGINE_DONE_REASONS,
+  OFFER_PRICING_KINDS,
+} from '@gyblos/protocol/constants';
+import { controlObject } from '@gyblos/protocol/control-validation';
+
+import { ERRORS, STATUS } from '../constants';
+import { uuid } from '../wire';
+import { JOURNAL_PHASE as PHASE, type JournalEntry } from './journal';
+import type { Terminal } from './measure';
+import { refusal, type Service } from './purchase';
+
+export function receipt(
+  service: Service,
+  entry: JournalEntry,
+  requestId: string,
+  terminal?: Terminal,
+) {
+  const { terms } = service.runtime;
+  const { batchId, cumulativeAtomic, phase } = entry;
+  const line = entry.lines.find((row) => row.requestId === requestId);
+  const result = entry.results.find((row) => row.requestId === requestId);
+  if (
+    !line ||
+    !result ||
+    result.unsent ||
+    phase !== PHASE.ACKNOWLEDGED ||
+    !cumulativeAtomic
+  )
+    throw Error(ERRORS.REVIEW);
+  const { chargedAtomic: approvedAtomic, input, output } = result;
+  return {
+    ...terminal,
+    seller: terms.sellerNodeId,
+    batchId,
+    lineId: requestId,
+    choices: terminal?.choices ?? [
+      { index: 0, finish_reason: ENGINE_DONE_REASONS.STOP },
+    ],
+    usage: {
+      prompt_tokens: input,
+      completion_tokens: output,
+      total_tokens: input + output,
+    },
+    [BUYER_API.EXECUTION_FIELD]: OFFER_PRICING_KINDS.PAID,
+    [BUYER_API.PAYMENT_FIELD]: {
+      verdict: SESSION_VERDICTS.APPROVED,
+      maxAtomic: line.maxAtomic,
+      expectedAtomic: approvedAtomic,
+      recorded: true,
+      chargedAtomic: null,
+      sellerAtomic: null,
+      feeAtomic: null,
+      refundedAtomic: null,
+      session: {
+        approvedAtomic,
+        cumulativeAtomic,
+        depositAtomic: terms.depositAtomic,
+      },
+    },
+  };
+}
+export function readReceipt(service: Service, body: unknown) {
+  const { requestId, seller } = controlObject(body, ['requestId', 'seller']);
+  if (!uuid(requestId) || seller !== service.runtime.terms.sellerNodeId)
+    return refusal(STATUS.BAD);
+  const entry = service.journal.findRequest(requestId);
+  if (!entry) return refusal(STATUS.MISSING);
+  if (
+    entry.phase === PHASE.DECLINED ||
+    (entry.phase === PHASE.ACKNOWLEDGED &&
+      entry.results.find((row) => row.requestId === requestId)?.unsent)
+  )
+    return refusal(STATUS.UNPROCESSABLE, true, requestId);
+  if (entry.phase !== PHASE.ACKNOWLEDGED) return refusal(STATUS.CONFLICT);
+  return Response.json(receipt(service, entry, requestId));
+}

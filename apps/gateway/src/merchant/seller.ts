@@ -1,0 +1,227 @@
+import { canonicalJson } from '@gyblos/protocol';
+import { controlHex, controlObject } from '@gyblos/protocol/control-validation';
+import {
+  PAYMENT_SESSION,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
+
+import { DIAGNOSTICS, ERRORS, JSON_TYPE, STATUS } from '../constants';
+import { limitedText, parseJson } from '../contract';
+import { fault } from '../native-log';
+import {
+  acceptBatch,
+  batchRequest,
+  finishBatch,
+  parseBatch,
+  reserveBatch,
+  type BatchManifest,
+} from './batch';
+import { verifiedInvoice } from './batch-manifest';
+import { Delivery } from './delivery';
+import type { createMerchantEngine } from './engine';
+import {
+  journalCharges,
+  journalManifest,
+  JOURNAL_PHASE as PHASE,
+} from './journal';
+import { measure } from './measure';
+import {
+  merchantOffer,
+  merchantPurchase,
+  refusal,
+  type Service,
+} from './purchase';
+import type { createMerchantSeller } from './runtime-session';
+import {
+  contentType,
+  MERCHANT_PATHS as PATH,
+  REQUEST_BYTES,
+} from './transport-constants';
+
+interface Seller extends Service {
+  runtime: Awaited<ReturnType<typeof createMerchantSeller>>;
+  engine: ReturnType<typeof createMerchantEngine>;
+}
+function boundBatch(service: Seller, value: unknown) {
+  const batchId = controlHex(value, PAYMENT_SESSION.requestIdBytes);
+  const entry = service.journal.get(batchId);
+  if (
+    !entry ||
+    entry.channelId !== service.runtime.active().snapshot().channelId
+  )
+    throw Error(ERRORS.REVIEW);
+  return entry;
+}
+async function reserve(service: Seller, manifest: BatchManifest) {
+  const { runtime, offer, journal } = service;
+  const session = runtime.active();
+  const snapshot = session.snapshot();
+  const request = batchRequest(manifest);
+  if (
+    snapshot.state !== SESSION_STATES.OPEN ||
+    snapshot.channelId !== manifest.channelId ||
+    snapshot.cumulativeAtomic !== manifest.baseAtomic ||
+    snapshot.reservedAtomic !== '0' ||
+    manifest.lines.length > offer.capacity ||
+    BigInt(request.maxAtomic) > BigInt(offer.maxBatchAtomic) ||
+    BigInt(manifest.baseAtomic) + BigInt(request.maxAtomic) >
+      BigInt(runtime.terms.depositAtomic)
+  )
+    throw Error(ERRORS.BAD);
+  if (!journal.begin(manifest)) throw Error(ERRORS.REVIEW);
+  await reserveBatch(session, manifest, runtime.terms.buyerNodeId);
+  journal.reserve(request.requestId);
+  return { batchId: request.requestId, snapshot: session.snapshot() };
+}
+async function finish(service: Seller, value: unknown) {
+  const { batchId } = controlObject(value, ['batchId']);
+  const entry = boundBatch(service, batchId);
+  const manifest = journalManifest(entry);
+  const charges = journalCharges(entry);
+  if (entry.phase === PHASE.APPROVED || entry.phase === PHASE.ACKNOWLEDGED)
+    return verifiedInvoice(manifest, charges);
+  if (entry.phase !== PHASE.READY) throw Error(ERRORS.REVIEW);
+  return finishBatch(service.runtime.active(), manifest, charges);
+}
+async function approve(service: Seller, value: unknown) {
+  const { batchId, approval } = controlObject(value, ['batchId', 'approval']);
+  const entry = boundBatch(service, batchId);
+  const manifest = journalManifest(entry);
+  const invoice = verifiedInvoice(manifest, journalCharges(entry));
+  const { runtime, journal } = service;
+  const ack = await acceptBatch(
+    runtime.active(),
+    manifest,
+    invoice,
+    approval,
+    runtime.terms.buyerNodeId,
+  );
+  journal.approve(entry.batchId, ack.cumulativeAtomic);
+  journal.acknowledge(entry.batchId);
+  return ack;
+}
+async function control(service: Seller, path: string, value: unknown) {
+  const { runtime, journal, offer } = service;
+  switch (path) {
+    case PATH.SNAPSHOT: {
+      const row = controlObject(value, ['terms', 'offer']);
+      if (
+        canonicalJson(runtime.terms) !== canonicalJson(row.terms) ||
+        canonicalJson(offer) !== canonicalJson(row.offer)
+      )
+        throw Error(ERRORS.CONFIG);
+      return { snapshot: runtime.snapshot() ?? null };
+    }
+    case PATH.OPEN: {
+      const { payload } = controlObject(value, ['payload']);
+      if (typeof payload !== 'string' || !payload) throw Error(ERRORS.BAD);
+      return runtime.open(payload);
+    }
+    case PATH.RESERVE: {
+      const { manifest } = controlObject(value, ['manifest']);
+      return reserve(service, parseBatch(manifest));
+    }
+    case PATH.FINISH:
+      return finish(service, value);
+    case PATH.APPROVE:
+      return approve(service, value);
+    case PATH.CLOSE: {
+      const { channelId } = controlObject(value, ['channelId']);
+      if (
+        typeof channelId !== 'string' ||
+        !channelId ||
+        channelId !== runtime.active().snapshot().channelId ||
+        journal.active(channelId)
+      )
+        throw Error(ERRORS.REVIEW);
+      return runtime.close();
+    }
+    default:
+      throw Error(ERRORS.BAD);
+  }
+}
+
+async function execute(
+  service: Seller,
+  body: unknown,
+  signal: AbortSignal,
+  delivery: Delivery,
+) {
+  const { batchId, purchase: raw } = controlObject(body, [
+    'batchId',
+    'purchase',
+  ]);
+  const { purchase, line } = merchantPurchase(service, raw);
+  const entry = boundBatch(service, batchId);
+  const { requestId, chat } = purchase;
+  const member = entry.lines.find((item) => item.requestId === requestId);
+  const { engine, journal, offer } = service;
+  if (
+    entry.phase !== PHASE.RESERVED ||
+    !member ||
+    member.requestDigest !== line.requestDigest ||
+    member.maxAtomic !== line.maxAtomic ||
+    service.runtime.active().snapshot().reservedAtomic !==
+      batchRequest(journalManifest(entry)).maxAtomic ||
+    !(await journal.startAsync(entry.batchId, requestId))
+  )
+    throw Error(ERRORS.REVIEW);
+  const response = await engine.execute(requestId, chat, signal);
+  const { result, terminal } = await measure(
+    response,
+    purchase,
+    offer,
+    delivery,
+    false,
+  );
+  if (!terminal) {
+    await journal.unsentAsync(entry.batchId, requestId);
+    return delivery.fail(refusal(STATUS.UNPROCESSABLE, true, requestId));
+  }
+  await journal.recordAsync(entry.batchId, result);
+  delivery.answer(terminal);
+}
+export function merchantHandler(options: Seller) {
+  const service = { ...options, offer: merchantOffer(options.offer) };
+  const active = new Set<Promise<void>>();
+  let serialized = Promise.resolve();
+  async function handle(request: Request): Promise<Response> {
+    try {
+      if (
+        request.method !== 'POST' ||
+        contentType(request.headers.get('content-type')) !== JSON_TYPE
+      )
+        throw Error(ERRORS.BAD);
+      const path = new URL(request.url).pathname;
+      const body = parseJson(await limitedText(request, REQUEST_BYTES));
+      if (path === PATH.EXECUTE) {
+        const row = controlObject(body, ['batchId', 'purchase']);
+        const { purchase } = merchantPurchase(service, row.purchase);
+        const delivery = new Delivery(purchase.chat.stream === true);
+        const pending = execute(service, body, request.signal, delivery)
+          .catch(() => {
+            fault(DIAGNOSTICS.phase.REQUEST);
+            delivery.fail();
+          })
+          .finally(() => active.delete(pending));
+        active.add(pending);
+        return delivery.reply;
+      }
+      const reply = serialized.then(() => control(service, path, body));
+      serialized = reply.then(
+        () => {},
+        () => {},
+      );
+      return Response.json(await reply);
+    } catch {
+      fault(DIAGNOSTICS.phase.REQUEST);
+      return refusal();
+    }
+  }
+  return Object.assign(handle, {
+    async drain() {
+      await serialized;
+      await Promise.all(active);
+    },
+  });
+}
