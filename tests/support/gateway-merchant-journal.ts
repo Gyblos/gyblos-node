@@ -7,7 +7,7 @@ import type { TestContext } from 'node:test';
 import { getBase58Decoder } from '@solana/kit';
 
 import { openMerchantJournal } from '@gyblos/gateway/merchant-journal';
-import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { ENGINE_DONE_REASONS, P2P_ROLES } from '@gyblos/protocol/constants';
 
 export const hex = () => randomBytes(32).toString('hex');
 export function line() {
@@ -23,7 +23,14 @@ export function manifest(size = 2, baseAtomic = '8') {
   };
 }
 export function result(requestId: string, chargedAtomic = '15') {
-  return { requestId, input: 2, output: 7, chargedAtomic };
+  return {
+    requestId,
+    input: 2,
+    output: 7,
+    chargedAtomic,
+    model: 'fake-model',
+    finishReason: ENGINE_DONE_REASONS.STOP,
+  };
 }
 export function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'gyblos-merchant-journal-'));

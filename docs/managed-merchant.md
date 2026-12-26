@@ -135,7 +135,11 @@ The adapter requires a single completion, assistant content or valid tool calls,
 a supported finish reason and trustworthy final token counts. Streams must
 report usage and end with `[DONE]`. Missing or incompatible evidence can freeze
 the current batch. The adapter cannot verify the identity of a remote model or
-independently prove how many tokens its operator processed.
+independently prove how many tokens its operator processed. Set conservative
+input limits and test the seller's tokenizer. The gateway validates chat
+options before reserving credit, but it cannot know the exact prompt token
+count before execution. If reported usage exceeds the agreed limit, the
+payment requires review.
 
 Serve the merchant process behind a TLS reverse proxy restricted to the
 operator. Forward only authenticated POST requests on the exact routes below.
@@ -219,7 +223,10 @@ merchant bearer token. They are separate from the public Worker API.
 - If the reservation handshake was interrupted before any line started, the
   peers can reconcile an untouched batch at zero. If an invoice or
   acknowledgement was lost, the buyer can recover it from the recorded totals.
-  These paths never resend the inference.
+  Each completed line retains the model ID and finish reason in its private
+  journal. A recovered receipt must match the original model, request ID,
+  seller, token limits, rates and reservation. These paths never resend the
+  inference.
 - An incomplete line after possible execution blocks that seller and delays
   every line in the batch. The Worker checks up to 12 pending HTTPS receipts
   every two minutes. It keeps the original price and hold until proof arrives.

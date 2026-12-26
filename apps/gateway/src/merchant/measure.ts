@@ -98,11 +98,21 @@ export async function measure(
   }
   const terminal = await measured(response, purchase, delivery);
   const { prompt_tokens: input, completion_tokens: output } = terminal.usage;
+  const finishReason = terminal.choices[0]?.finish_reason;
+  if (!finishReason) throw Error(ERRORS.REVIEW);
   const chargedAtomic = String(channelCost(offer, { input, output }));
   if (BigInt(chargedAtomic) > BigInt(purchase.maxAtomic))
     throw Error(ERRORS.REVIEW);
   return {
     terminal,
-    result: { requestId, input, output, chargedAtomic, unsent: false },
+    result: {
+      requestId,
+      input,
+      output,
+      chargedAtomic,
+      model: terminal.model,
+      finishReason,
+      unsent: false,
+    },
   };
 }

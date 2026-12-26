@@ -93,6 +93,8 @@ void test('a lost approval acknowledgement reconciles after both peers restart w
         new AbortController().signal,
       ),
   );
+  assert.equal(receipt.model, input.chat.model);
+  assert.equal(receipt.id, 'chatcmpl-' + input.requestId);
   assert.equal(approvalFor(receipt, f.terms, 1024).approvedAtomic, '82');
   assert.ok(!JSON.stringify(receipt).includes('token-'));
   assert.equal(f.calls.length, 1);
@@ -189,3 +191,35 @@ void test(
     );
   },
 );
+void test('the original model and finish reason belong to the durable receipt even after reconfiguration', async (t) => {
+  const f = await merchantFlow(t, {
+    send: async () =>
+      Response.json({
+        choices: [
+          {
+            message: { role: 'assistant', content: 'private' },
+            finish_reason: 'length',
+          },
+        ],
+        usage: { prompt_tokens: 5, completion_tokens: 7, total_tokens: 12 },
+      }),
+  });
+  const input = f.input();
+  assert.equal((await f.run(input)).status, 200);
+  f.terms.model = 'unrelated-model';
+  await f.restart();
+  const recovered = await asMap(
+    await f
+      .service()
+      .operator.run(
+        'receipt',
+        { requestId: input.requestId, seller: input.seller },
+        new AbortController().signal,
+      ),
+  );
+  assert.equal(recovered.model, input.chat.model);
+  assert.equal(recovered.id, 'chatcmpl-' + input.requestId);
+  assert.deepEqual(recovered.choices, [{ index: 0, finish_reason: 'length' }]);
+  assert.ok(!JSON.stringify(recovered).includes('private'));
+  assert.equal(f.calls.length, 1);
+});

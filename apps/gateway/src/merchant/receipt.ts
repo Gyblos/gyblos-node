@@ -1,9 +1,6 @@
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
-import {
-  ENGINE_DONE_REASONS,
-  OFFER_PRICING_KINDS,
-} from '@gyblos/protocol/constants';
+import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 import { controlObject } from '@gyblos/protocol/control-validation';
 
 import { ERRORS, STATUS } from '../constants';
@@ -26,6 +23,8 @@ export function receipt(
     !line ||
     !result ||
     result.unsent ||
+    !result.model ||
+    !result.finishReason ||
     phase !== PHASE.ACKNOWLEDGED ||
     !cumulativeAtomic
   )
@@ -33,11 +32,13 @@ export function receipt(
   const { chargedAtomic: approvedAtomic, input, output } = result;
   return {
     ...terminal,
+    id: 'chatcmpl-' + requestId,
+    model: result.model,
     seller: terms.sellerNodeId,
     batchId,
     lineId: requestId,
     choices: terminal?.choices ?? [
-      { index: 0, finish_reason: ENGINE_DONE_REASONS.STOP },
+      { index: 0, finish_reason: result.finishReason },
     ],
     usage: {
       prompt_tokens: input,

@@ -195,15 +195,25 @@ function record(db: DatabaseSync, batchId: string, value: JournalResult) {
       row.unsent !== Number(unsent) ||
       row.input !== input ||
       row.output !== output ||
-      row.charge !== chargedAtomic
+      row.charge !== chargedAtomic ||
+      row.model !== (value.model ?? null) ||
+      row.reason !== (value.finishReason ?? null)
     )
       invalid();
     return false;
   }
   if (row.phase !== PHASE.RESERVED || (!unsent && row.started !== 1)) invalid();
   db.prepare(
-    'UPDATE lines SET unsent=?,input=?,output=?,charge=? WHERE request=?',
-  ).run(Number(unsent), input, output, chargedAtomic, requestId);
+    'UPDATE lines SET unsent=?,input=?,output=?,charge=?,model=?,reason=? WHERE request=?',
+  ).run(
+    Number(unsent),
+    input,
+    output,
+    chargedAtomic,
+    value.model ?? null,
+    value.finishReason ?? null,
+    requestId,
+  );
   db.prepare(
     'UPDATE batches SET phase=? WHERE batch=? AND NOT EXISTS (SELECT 1 FROM lines WHERE batch=? AND unsent IS NULL)',
   ).run(PHASE.READY, batchId, batchId);
@@ -217,8 +227,18 @@ function measured({
   input,
   output,
   chargedAtomic,
+  model,
+  finishReason,
 }: InvoiceLine): JournalResult {
-  return { requestId, input, output, chargedAtomic, unsent: false };
+  return {
+    requestId,
+    input,
+    output,
+    chargedAtomic,
+    model,
+    finishReason,
+    unsent: false,
+  };
 }
 export function openMerchantJournal(settings: JournalSettings) {
   const db = openStore(settings);

@@ -46,7 +46,9 @@ export function evidenceFor(
   if (
     typeof batchId !== 'string' ||
     !/^[a-f0-9]{32}$/.test(batchId) ||
-    lineId !== requestId
+    lineId !== requestId ||
+    frame.id !== 'chatcmpl-' + requestId ||
+    frame.model !== route.price.model
   )
     throw Error(ERRORS.REVIEW);
   return { ...evidence, batchId };

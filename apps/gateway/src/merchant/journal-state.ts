@@ -1,11 +1,18 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 
-import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  PUBLIC_RECORD_LIMITS,
+  type EngineDoneReason,
+} from '@gyblos/protocol/constants';
 import {
   controlAtomic,
   controlInteger,
 } from '@gyblos/protocol/control-validation';
+import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
+import { LIMITS, PROVIDERS } from '../constants';
+import { selectModel } from '../contract';
 import {
   batchRequest,
   parseBatch,
@@ -16,7 +23,10 @@ import {
 import { JOURNAL_PHASE as PHASE, type JournalPhase } from './journal-constants';
 import { invalid } from './journal-store';
 
+type Reason = EngineDoneReason | typeof TOOL_CALLS_DONE;
 export interface InvoiceLine extends BatchCharge {
+  model?: string;
+  finishReason?: Reason;
   input: number;
   output: number;
 }
@@ -31,8 +41,29 @@ export interface JournalEntry extends BatchManifest {
   cumulativeAtomic: string | null;
 }
 type Row = Record<string, SQLOutputValue>;
+function validReason(value: unknown): value is Reason {
+  return (
+    value === ENGINE_DONE_REASONS.STOP ||
+    value === ENGINE_DONE_REASONS.LENGTH ||
+    value === TOOL_CALLS_DONE
+  );
+}
+function metadata(model: unknown, reason: unknown) {
+  if (
+    typeof model !== 'string' ||
+    model.length > LIMITS.modelLen ||
+    selectModel(model).provider !== PROVIDERS.GYBLOS ||
+    !validReason(reason)
+  )
+    return invalid();
+  return { model, finishReason: reason };
+}
 export function validateResult(value: JournalResult, maximum: unknown) {
   if (typeof value.unsent !== 'boolean') invalid();
+  if (value.unsent) {
+    if (value.model !== undefined || value.finishReason !== undefined)
+      invalid();
+  } else metadata(value.model, value.finishReason);
   controlInteger(value.input, 0, PUBLIC_RECORD_LIMITS.maxContextTokens);
   controlInteger(value.output, 0, PUBLIC_RECORD_LIMITS.maxContextTokens);
   if (
@@ -71,6 +102,7 @@ function result(row: Row) {
     charge: chargedAtomic,
     unsent,
   } = row;
+  if (unsent !== 0 && (row.model !== null || row.reason !== null)) invalid();
   if (unsent === null) {
     if (input !== null || output !== null || chargedAtomic !== null) invalid();
     return;
@@ -90,6 +122,7 @@ function result(row: Row) {
     output,
     chargedAtomic,
     unsent: unsent === 1,
+    ...(unsent === 0 && metadata(row.model, row.reason)),
   };
   validateResult(value, row.maximum);
   return value;

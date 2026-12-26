@@ -90,7 +90,8 @@ function initialize(db: DatabaseSync, settings: JournalSettings) {
    request TEXT PRIMARY KEY, batch TEXT NOT NULL REFERENCES batches(batch),
    digest TEXT NOT NULL, maximum TEXT NOT NULL,
    started INTEGER NOT NULL DEFAULT 0 CHECK(started IN (0,1)),
-   unsent INTEGER CHECK(unsent IN (0,1)), input INTEGER,output INTEGER,charge TEXT
+   unsent INTEGER CHECK(unsent IN (0,1)), input INTEGER,output INTEGER,charge TEXT,
+   model TEXT, reason TEXT
  ) STRICT;
  CREATE INDEX batch_lines ON lines(batch, request);
  `);

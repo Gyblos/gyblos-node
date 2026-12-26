@@ -21,6 +21,8 @@ const hourly = '17 * * * *';
 function receipt(lineId: string, seller: string) {
   const { usage, gyblos_execution, gyblos_payment } = paidReply();
   return {
+    id: 'chatcmpl-' + lineId,
+    model: merchantModel.model,
     choices: [{ finish_reason: 'stop' }],
     usage,
     gyblos_execution,
@@ -135,6 +137,7 @@ void test('a receipt sweep uses original prices, attributes a single charge and 
         {
           ...merchantModel,
           alias: 'updated',
+          model: 'an-unrelated-model',
           outputAtomicPerMtok: '99000000',
           maxOutputTokens: 2,
         },
@@ -209,6 +212,10 @@ void test('only a matching explicit never-sent receipt releases a hold, independ
     { status: 200, data: { ...valid, lineId: crypto.randomUUID() } },
     { status: 200, data: { ...valid, seller: 'c'.repeat(64) } },
     { status: 200, data: { ...valid, batchId: 'unverified' } },
+    { status: 200, data: { ...valid, model: 'other-model' } },
+    { status: 200, data: { ...valid, model: undefined } },
+    { status: 200, data: { ...valid, id: 'chatcmpl-' + crypto.randomUUID() } },
+    { status: 200, data: { ...valid, id: undefined } },
     {
       status: 200,
       data: {
@@ -388,4 +395,33 @@ void test('the two-minute receipt trigger leaves hourly top-ups and cleanup on t
   );
   assert.ok(template.includes('"' + sweep + '"'));
   assert.ok(template.includes('"' + hourly + '"'));
+});
+void test('billed tokens survive a lost metrics write without turning a failed delivery into success', async (t) => {
+  const { f, id } = await pending(t);
+  due(f, id);
+  const bridge = connect(f, (lineId, seller) => ({
+    status: 200,
+    data: receipt(lineId, seller),
+  }));
+  await bridge.run();
+  assert.equal((await f.balance()).heldMicros, 0);
+  f.db.raw
+    .prepare('UPDATE requests SET input=NULL,output=NULL WHERE id=?')
+    .run(id);
+  const { recent, days, byModel, byKey } = await f.summary();
+  for (const group of [recent, days, byModel, byKey]) {
+    assert.ok(Array.isArray(group));
+    const row = group.filter(record)[0];
+    assert.equal(row?.input, 10);
+    assert.equal(row?.output, 5);
+    if (group === recent) assert.equal(row?.status, 'error');
+    else {
+      assert.equal(row?.metered, 1);
+      assert.equal(row?.success, 0);
+    }
+  }
+  assert.equal(
+    (await f.entries()).filter((row) => row.kind === 'capture').length,
+    1,
+  );
 });

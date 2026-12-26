@@ -3,6 +3,7 @@ import {
   ENGINE_DONE_REASONS,
   FREE_CHAT_ROLES,
   PUBLIC_RECORD_LIMITS,
+  type EngineDoneReason,
 } from '@gyblos/protocol/constants';
 import {
   parseToolCalls,
@@ -107,7 +108,9 @@ function countsFor(
     return invalid();
   return next;
 }
-function finishReason(value: unknown) {
+function finishReason(
+  value: unknown,
+): EngineDoneReason | typeof TOOL_CALLS_DONE | null {
   if (value === undefined || value === null) return null;
   if (
     value === ENGINE_DONE_REASONS.STOP ||
