@@ -59,11 +59,8 @@ export async function reserveBatch(
   await seller.reserve(reservation(seller.snapshot(), manifest), peer);
 }
 
-interface RecoverableSeller extends SessionSeller {
-  recoverBill?(requestId: string): Promise<SessionBill | undefined>;
-}
 export async function finishBatch(
-  seller: RecoverableSeller,
+  seller: SessionSeller,
   manifest: BatchManifest,
   charges: readonly BatchCharge[],
 ): Promise<BatchInvoice> {
