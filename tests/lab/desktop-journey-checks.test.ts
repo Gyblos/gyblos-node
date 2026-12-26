@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { MONEY_COPY } from '@gyblos/desktop/money-copy';
+
 import {
   chargeLedger,
   closeLedger,
@@ -48,15 +50,17 @@ void test('the channel list matches only the channels, charges and returned mone
 
 void test('a refusal counts only when the text says that nothing was charged', () => {
   const { refused } = JOURNEY_TEXT;
-  assert.match(
+  for (const text of [
     'The seller declined this question before charging you.',
-    refused,
-  );
+    MONEY_COPY.unserved,
+  ])
+    assert.match(text, refused);
   for (const text of [
     'Hello world.',
     'Connecting…',
     "We couldn't confirm your channel with this seller.",
     "No answer arrived. We don't know yet if it was charged.",
+    MONEY_COPY.cutUncharged,
   ])
     assert.doesNotMatch(text, refused);
 });
