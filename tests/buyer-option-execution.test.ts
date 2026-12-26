@@ -262,7 +262,7 @@ void test('an API key question goes back to the free seller without the optional
   assert.deepEqual(sent, [{ temperature: 200_000 }, undefined]);
 });
 
-void test('once paid text was shown, or for another failure, the seller is not asked again', async (t) => {
+void test('once paid text was shown, or for another failure, the seller is not asked again without the option', async (t) => {
   const shown = await paidRun(t, false, { shown: true });
   await assert.rejects(shown.result, {
     code: PAID_EXECUTION_CODES.UNSUPPORTED,

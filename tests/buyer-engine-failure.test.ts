@@ -70,12 +70,12 @@ async function failingSeller(
     busyWait(undefined, {
       now: () => clock,
       allowance: { left: () => leftMs, spend: () => {} },
-      pause: async (ms) => {
+      pause: async (ms, current) => {
         pauses.push(ms);
         clock += ms;
         events.push('pause');
         onPause(caller);
-        signal.throwIfAborted();
+        current.throwIfAborted();
       },
     }),
     { rest: (nodeIds) => void events.push(`left ${[...nodeIds].join()}`) },

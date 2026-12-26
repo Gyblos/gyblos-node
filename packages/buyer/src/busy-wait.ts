@@ -147,6 +147,8 @@ class WaitedSellers {
   }
 }
 
+type SellerPauses = Pick<WaitedSellers, 'now' | 'leaves' | 'rest'>;
+
 function keptPages(now: () => number) {
   const pages = new Map<string, { at: number; page: Promise<unknown> }>();
   return <T>(key: string, read: () => Promise<T>): Promise<T> => {
@@ -176,13 +178,14 @@ export function busyWait(
   }: BusyWaitClock = {},
 ) {
   const sellers = new WaitedSellers(policy, now, allowance, pause);
+  const pauses: SellerPauses = sellers;
   const kept = keptPages(now);
   const seen = new Map<string, number>();
   let latest: Codes = new Map();
   let last: { error: unknown } | undefined;
   return {
     open: () => sellers.open,
-    pauses: sellers,
+    pauses,
     mark: (nodeId: string, unreached = false) =>
       sellers.heard(nodeId, unreached),
     extend: (ms: number) => sellers.extend(ms),

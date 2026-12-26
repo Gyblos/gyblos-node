@@ -17,6 +17,7 @@ import { noUnresolved } from './support/requote-fixtures';
 
 const NODE_ID = 'seller-a';
 const PRICE_MS = 5;
+const DEADLINE_MS = 5_000;
 
 function rests(priceMs?: number) {
   const pauses: number[] = [];
@@ -36,8 +37,18 @@ void test('a try has a limited time to get a price, which ends without ending th
   const { rest } = rests(PRICE_MS);
   const limit = await rest(NODE_ID, caller.signal, false);
   assert.ok(limit);
-  if (!limit.aborted) await once(limit, 'abort');
+  if (!limit.aborted)
+    await once(limit, 'abort', { signal: AbortSignal.timeout(DEADLINE_MS) });
   assert.equal(caller.signal.aborted, false);
+});
+
+void test('a try waits at most 10 seconds for a price', async (t) => {
+  const timeout = t.mock.method(AbortSignal, 'timeout');
+  await rests().rest(NODE_ID, new AbortController().signal, false);
+  assert.deepEqual(
+    timeout.mock.calls.map((call) => call.arguments),
+    [[10_000]],
+  );
 });
 
 void test('cancelling the question ends the wait for a price', async () => {

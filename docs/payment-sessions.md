@@ -720,14 +720,15 @@ question while the buyer checks a refusal ends it, and it is not sent again.
 
 With `gyblos_uncharged: true`, that code says "The seller declined this question
 and charged nothing. Ask again.", and the terminal chat does not add that the
-request may have been sent. Without that proof, for example when only the seller
-says that it declined, or when part of the answer was already shown, the
-cautious text stays.
+request may have been sent. With that proof, an engine failure and
+`PAID_EXECUTION_UNSUPPORTED` say "The seller can't serve this request. You were
+not charged." Without it, for example when only the seller says that it
+declined, or when part of the answer was already shown, the cautious text stays.
 
 The desktop app permits one send for each message. A refusal that charged
 nothing gives that permission back when the same question will be sent again,
-after an expired quote or a busy seller, unless the app has already taken the
-permission back.
+after an expired quote, an engine failure or a busy seller, unless the app has
+already taken the permission back.
 
 When the open channel cannot cover a question, the buyer closes it before it
 opens the next one with the same seller. If the seller does not finish that
@@ -931,9 +932,11 @@ The buyer does the same when the seller's engine fails before any part of the
 answer arrived, for example because its provider answers 429 or 503. With the
 proof, it asks the same seller again after 2, 5 and 15 seconds, each time with a
 new quote. Cut questions and engine failures share the limit of 3. During the
-pause the question reserves nothing and keeps no connection to the seller. A
-pause that does not fit in the time of the question is not started, and the
-request then ends with `PAID_EXECUTION_ENGINE_UNAVAILABLE`
+pause the question reserves nothing and keeps no connection to the seller. The
+seller gives no price while its engine is not ready: a try waits at most 10
+seconds for one, and that time counts as part of the next pause. A pause that
+does not fit in the time of the question is not started, and the request then
+ends with `PAID_EXECUTION_ENGINE_UNAVAILABLE`
 ([ADR 0074](adr/0074-ask-again-when-the-sellers-provider-fails.md)).
 
 A single-seller journal from before the pool existed is adopted in place and

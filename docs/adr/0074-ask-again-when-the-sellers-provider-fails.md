@@ -29,7 +29,7 @@ charged.
 - A seller withdraws its price while its engine is not ready. A try waits at
   most 10 seconds for that price. A try that gets none counts as one of the 3,
   and the time that it took counts as part of the next pause. Without that limit
-  the waits for a price added up to more than a minute.
+  each try could wait for a price more than once, and those waits added up.
 - A seller that answers that it is busy with other questions is waited for under
   the rules of any busy seller, not under that limit.
 - During the pause the question is released at zero, the amount reserved by an
@@ -39,7 +39,7 @@ charged.
   Cancelling ends the pause at once.
 - After the last try the request ends with the error that it had before. A
   question without the proof is never repeated, nor is one that already showed
-  text, and nor is `PAID_EXECUTION_UNSUPPORTED`.
+  text. `PAID_EXECUTION_UNSUPPORTED` keeps its own rules.
 
 ## Consequences
 
