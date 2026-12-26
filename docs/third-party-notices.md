@@ -27,6 +27,12 @@ site's bundled font hashes are in
 (`apps/explorer`) loads Instrument Sans and JetBrains Mono through
 `next/font/google` at build time and bundles no font file in the repository.
 
+The [gateway console](../apps/gateway/README.md) bundles
+[Inter](../apps/gateway/public/Inter-LICENSE.txt) and
+[JetBrains Mono](../apps/gateway/public/JetBrainsMono-OFL.txt). Its outlined
+[brand artwork](../apps/gateway/public/gyblos-brand-attribution.txt) uses
+[Instrument Sans](../apps/gateway/public/InstrumentSans-OFL.txt).
+
 ## Icons and marks
 
 | Material                                    | Terms                                                      | Notice and provenance                                                                                                                                                                                                                                                                                                                                                |

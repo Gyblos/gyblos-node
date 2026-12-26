@@ -1,0 +1,53 @@
+# Gyblos Gateway
+
+Run a private, OpenAI-compatible Chat Completions API in front of your selected
+Gyblos sellers and your own provider keys. The console includes GitHub sign-in,
+revocable API keys, a streaming Playground and per-model and per-key metrics.
+
+[Installation and operations](../../docs/gateway.md) ·
+[Architecture](../../docs/adr/0075-hosted-gateway.md) ·
+[Client guide](../docs/content/docs/buyers/gateway.mdx) ·
+[Guía en español](../docs/content/docs/buyers/gateway.es.mdx) ·
+[Apache 2.0](../../LICENSE)
+
+| Directory    | Responsibility                                                              |
+| ------------ | --------------------------------------------------------------------------- |
+| `src/edge`   | Cloudflare Worker, Better Auth, D1, provider requests and the buyer bridge  |
+| `src/host`   | One wallet-free Node buyer per invited GitHub ID with an outbound WebSocket |
+| `src/web`    | Browser console, built as Worker static assets                              |
+| `scripts`    | First-time configuration, client build and connector image build            |
+| `migrations` | Generated D1 schema history                                                 |
+
+## Try the contracts locally
+
+From the repository root with the pinned Node and pnpm versions, run the
+following commands. They require no provider credentials or remote deployment.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm gateway:build
+node --import tsx --test tests/gateway*.test.ts
+```
+
+The native test uses a local Iroh seller and a synthetic engine. Check whether
+your platform skipped it. A successful UI build alone does not exercise a buyer.
+
+## Deploy your own instance
+
+Use a Cloudflare account with D1, Durable Objects, Workers and custom domains.
+Run the native connector on a Linux Docker host with persistent volumes.
+Authentication depends on the Gyblos GitHub buyer issuer. A provider-only
+installation can leave the seller list empty. It still needs a connector for
+sign-in.
+
+Copy [the example](gateway.example.json) to `gateway.private.json` inside this
+directory and supply your new database ID, hosts and invited GitHub IDs. From
+the repository root, `pnpm gateway:init` generates private settings and a Docker
+Compose file locally. It never deploys. Follow the
+[operator guide](../../docs/gateway.md) to apply the schema and start the two
+components. Back up the settings securely before deployment.
+
+The pilot handles free Gyblos offers, optional welcome credit and connected
+OpenAI, OpenRouter and Anthropic keys. Provider calls may cost money. The
+operator can read requests in transit and decrypt provider keys. No wallet,
+deposit, top-up, provider fallback or payment channel is part of this app.

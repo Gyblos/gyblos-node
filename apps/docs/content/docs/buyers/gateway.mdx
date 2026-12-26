@@ -1,0 +1,61 @@
+---
+title: Hosted gateway
+description: Try a model, issue API keys and inspect usage in the private Gyblos pilot.
+---
+
+An invitation lets you use the [Gyblos console](https://app.gyblos.com) with a browser and your GitHub account. Gyblos runs a separate buyer for each invited account. You can try a free model without installing the app, setting up a wallet or buying USDC.
+
+**The hosted gateway processes your messages.** Read [what the gateway can see](/en/reference/data-and-privacy#gateway) before sending data or connecting a provider. If you prefer to keep the buyer on your computer, use the [desktop app](/en/buyers/desktop-app).
+
+## Make a first request [#first-request]
+
+1. Select **Continue with GitHub**. If the console asks for a username, enter the invited GitHub handle.
+2. Copy the one-time code. Select **Open GitHub**, confirm the code and approve access. Only enter a code you just requested yourself. Return to the original tab.
+3. Open **Playground**, choose a model marked **Free model**, and send a short message. Choose **New chat** to clear the conversation. Changing models also clears it.
+4. Open **Activity** to check the request ID, result, input and output tokens, time to first token and total duration. A dash means the measurement was unavailable.
+
+Only available listings appear. A seller can go offline or reach its capacity between listing and execution. Refresh the console to check again.
+
+## Connect your app [#connect]
+
+Go to **API keys** and choose **Create API key**. Use a different name for each app. Choose a daily request limit and leave **Allow my external providers** off for Gyblos-only use. Copy the key when it appears. Store it on your server as `GYBLOS_API_KEY`. Keep it out of client code, screenshots and source control.
+
+In **Playground**, select **Code** to copy a cURL, Python or TypeScript example for the selected model. Each example sends a sample message and reads your key from the environment. The SDK examples disable automatic retries.
+
+Set the OpenAI-compatible base URL to `https://api.gyblos.com/v1`. List the models this key can use.
+
+```sh
+curl https://api.gyblos.com/v1/models \
+  -H "Authorization: Bearer $GYBLOS_API_KEY"
+```
+
+When `qwen3-0.6b` is listed, try a small Chat Completions request.
+
+```sh
+curl https://api.gyblos.com/v1/chat/completions \
+  -H "Authorization: Bearer $GYBLOS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"qwen3-0.6b","messages":[{"role":"user","content":"What is a rainbow?"}],"max_tokens":128}'
+```
+
+For streaming, add `"stream": true` and use `curl -N`. The endpoint streams server-sent events. Use the response header `x-request-id` to look up an admitted request in **Activity**. This pilot supports model listing and Chat Completions. Clients that require Responses or Anthropic Messages need a different endpoint.
+
+## Use a provider key [#byok]
+
+Under **Providers**, connect OpenAI, OpenRouter or Anthropic. Enter one model ID exactly as your provider lists it and paste a dedicated provider API key. Saving a connection stores the credential encrypted without making an inference request. Check your provider's spending limits first.
+
+Copy the full model ID shown by Gyblos. For example, a model listed as `vendor/model` on OpenRouter becomes `openrouter/vendor/model`. For direct access use `openai/model` or `anthropic/model`. The final part is the provider's model ID. Anthropic uses its OpenAI compatibility endpoint.
+
+**The external provider can charge your account.** Playground asks before sending the conversation. An API key created with external access can use all connected providers, including ones you add later. The gateway never switches a failed Gyblos request to an external provider. Disconnecting removes the stored connection. Revoke the original provider key at its issuer if it might have been exposed.
+
+## Welcome credit [#credit]
+
+If **Providers → Review credit** appears, the campaign may cover additional models. Each eligible GitHub account can claim once. Choosing **Claim on this buyer** binds that credit to this hosted buyer. You cannot move it to a desktop or CLI buyer. Existing Gyblos keys can use the credit on eligible models after activation, up to $0.10 per request. A claim is optional. Free models remain usable without it. There are no wallet deposits or paid Gyblos channels in the pilot.
+
+## Manage usage [#usage]
+
+**Overview** shows 7 or 30 UTC days. **Activity** groups 30 days of usage by model or key and lets you search the last 80 requests. Only reported token counts contribute to totals. Counts describe requests and tokens, not an invoice.
+
+The account allows 250 admitted chat requests per UTC day, including Playground and failed attempts. A new key defaults to 100. You can have up to 16 active keys. **Revoke** blocks new calls. Signing out of the console leaves API keys active.
+
+If you see `401`, check the key or sign in again. For `403`, check external access. For `429`, check daily limits and wait for active calls to finish. If a stream stops early, check its status and any provider charges before sending it again.

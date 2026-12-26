@@ -1,0 +1,61 @@
+---
+title: Gateway alojado
+description: Prueba un modelo, crea claves de API y revisa el consumo en el piloto privado de Gyblos.
+---
+
+Si recibiste una invitación, puedes entrar en la [consola de Gyblos](https://app.gyblos.com) con tu navegador y tu cuenta de GitHub. Gyblos mantiene un comprador independiente por cuenta invitada. Para probar un modelo gratuito puedes prescindir de la app, la billetera y los USDC.
+
+**El gateway alojado procesa tus mensajes.** Revisa [qué puede ver el gateway](/es/reference/data-and-privacy#gateway) antes de enviar datos o conectar un proveedor. Si prefieres tener el comprador en tu equipo, usa la [app de escritorio](/es/buyers/desktop-app).
+
+## Haz tu primera solicitud [#first-request]
+
+1. Elige **Continue with GitHub**. Si la consola pide tu nombre de usuario, escribe el de la cuenta de GitHub invitada.
+2. Copia el código de un solo uso. Elige **Open GitHub**, confirma el código y autoriza el acceso. Ingresa únicamente un código que acabes de solicitar tú. Vuelve a la pestaña original.
+3. Abre **Playground**, elige un modelo marcado como **Free model** y envía un mensaje corto. **New chat** borra la conversación. Cambiar de modelo también la borra.
+4. En **Activity** puedes ver el identificador de la solicitud, el resultado, los tokens de entrada y salida, el tiempo hasta el primer token y la duración total. Un guion indica que la medición no está disponible.
+
+Solo aparecen ofertas disponibles. Un vendedor puede desconectarse o quedarse sin capacidad entre la consulta y la ejecución. Actualiza la consola para volver a comprobarlo.
+
+## Conecta tu aplicación [#connect]
+
+Ve a **API keys** y elige **Create API key**. Usa un nombre distinto por aplicación. Selecciona un límite diario de solicitudes y deja desactivada la opción **Allow my external providers** si solo quieres usar Gyblos. Copia la clave cuando aparezca. Guárdala en tu servidor como `GYBLOS_API_KEY`. Mantenla fuera del código del navegador, las capturas y el repositorio.
+
+En **Playground**, elige **Code** para copiar un ejemplo en cURL, Python o TypeScript con el modelo seleccionado. Cada ejemplo envía un mensaje de prueba y lee tu clave desde el entorno. Los ejemplos de SDK desactivan los reintentos automáticos.
+
+Configura la URL base compatible con OpenAI como `https://api.gyblos.com/v1`. Consulta qué modelos admite tu clave.
+
+```sh
+curl https://api.gyblos.com/v1/models \
+  -H "Authorization: Bearer $GYBLOS_API_KEY"
+```
+
+Cuando aparezca `qwen3-0.6b`, prueba una solicitud corta de Chat Completions.
+
+```sh
+curl https://api.gyblos.com/v1/chat/completions \
+  -H "Authorization: Bearer $GYBLOS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"qwen3-0.6b","messages":[{"role":"user","content":"¿Qué es un arcoíris?"}],"max_tokens":128}'
+```
+
+Para recibir el texto a medida que se genera, agrega `"stream": true` y usa `curl -N`. El endpoint transmite eventos SSE. Con la cabecera de respuesta `x-request-id` puedes buscar una solicitud admitida en **Activity**. El piloto admite el listado de modelos y Chat Completions. Los clientes que exigen Responses o Anthropic Messages requieren otro endpoint.
+
+## Usa la clave de un proveedor [#byok]
+
+En **Providers**, conecta OpenAI, OpenRouter o Anthropic. Escribe el identificador de un modelo tal como lo publica el proveedor y pega una clave de API dedicada. Al guardar la conexión, el gateway cifra la clave y la almacena sin hacer inferencia. Revisa primero los límites de gasto del proveedor.
+
+Copia el identificador completo que muestra Gyblos. Por ejemplo, un modelo que OpenRouter publica como `vendor/model` queda como `openrouter/vendor/model`. Para acceso directo usa `openai/model` o `anthropic/model`. La última parte es el modelo del proveedor. Anthropic usa su endpoint compatible con OpenAI.
+
+**El proveedor externo puede cobrarte.** Playground pide confirmación antes de enviarle la conversación. Una clave creada con acceso externo permite usar todos los proveedores conectados, incluso los que agregues después. Si falla una solicitud a Gyblos, el gateway nunca la desvía a un proveedor externo. Desconectar elimina la conexión guardada. Si la clave original pudo quedar expuesta, revócala también en el proveedor.
+
+## Crédito de bienvenida [#credit]
+
+Si aparece **Providers → Review credit**, la campaña puede cubrir otros modelos. Cada cuenta de GitHub que cumpla las condiciones puede reclamar el crédito una sola vez. Al elegir **Claim on this buyer**, el crédito queda ligado al comprador alojado. No se puede transferir al comprador de escritorio ni al de la CLI. Al activarlo, las claves de Gyblos existentes pueden consumirlo con los modelos habilitados, hasta USD 0,10 por solicitud. El crédito es opcional. Los modelos gratuitos se pueden usar sin reclamarlo. El piloto no admite depósitos ni canales de pago de Gyblos.
+
+## Administra el consumo [#usage]
+
+**Overview** muestra 7 o 30 días en UTC. **Activity** agrupa 30 días de uso por modelo o por clave y permite buscar entre las últimas 80 solicitudes. Solo se suman los tokens informados. Los totales muestran actividad y no representan una factura.
+
+La cuenta admite 250 solicitudes de chat por día UTC, incluidos Playground y los intentos admitidos que fallen. Una clave nueva tiene un límite inicial de 100. Puedes tener hasta 16 claves activas. **Revoke** bloquea llamadas nuevas. Cerrar la sesión de la consola mantiene activas las claves de API.
+
+Si recibes `401`, revisa la clave o vuelve a iniciar sesión. Con `403`, revisa el acceso externo. Con `429`, comprueba el límite diario y espera a que terminen las llamadas activas. Si se corta una respuesta, revisa el estado y los posibles cargos del proveedor antes de volver a enviarla.

@@ -18,6 +18,8 @@ is [apps/docs](../apps/docs/README.md).
 
 ## Run a node
 
+- [Run a private gateway](gateway.md) with a Worker and a dedicated buyer per
+  account.
 - [Running a node from a checkout](running-a-node.md): a seller or buyer from a
   checkout, the Docker seller, the install script and the packaged seller.
 - [Configuration](configuration.md): the `config.toml` file, its validation and

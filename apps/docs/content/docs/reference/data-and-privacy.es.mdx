@@ -3,9 +3,7 @@ title: Datos y privacidad
 description: Qué guardan en tu equipo el nodo vendedor, el comprador local y la app de escritorio, qué envían y a quién, y qué nunca sale de tu equipo.
 ---
 
-Los servicios de Gyblos nunca reciben tus prompts, respuestas ni llaves. En cambio, el vendedor que
-responde una solicitud sí la lee. Esta página explica qué envía cada parte de Gyblos, adónde va y cómo
-desactivar lo que es opcional.
+Con la app de escritorio o la CLI, tu comprador envía la solicitud al vendedor. El índice de descubrimiento y el recolector de métricas nunca reciben el texto de los mensajes. Si eliges el [gateway alojado](#gateway), este también procesa tus mensajes.
 
 ## Resumen [#resumen]
 
@@ -26,7 +24,17 @@ desactivar lo que es opcional.
 Una versión de desarrollo, ejecutada desde el código fuente, no sube recibos ni observaciones salvo que
 definas `GYBLOS_COLLECTOR_URL`.
 
-## Qué nunca sale de tu equipo [#lo-que-nunca-sale]
+## Gateway alojado [#gateway]
+
+El [piloto alojado](/es/buyers/gateway) ejecuta un comprador en un servidor. El operador y Cloudflare procesan las solicitudes y respuestas en tránsito. Para un modelo de Gyblos, el comprador alojado, el vendedor seleccionado y su proveedor de motor pueden leer la conversación, incluidos los argumentos y resultados de herramientas. Para un proveedor conectado, el gateway envía la conversación directamente a ese proveedor. Se aplican sus reglas de privacidad y cobro.
+
+El gateway guarda tu identificador de GitHub, una sesión de consola de siete días y registros de las claves con su resumen criptográfico, nombre, fragmentos visibles, permisos y límites. Usa una cookie temporal durante el acceso y una cookie de sesión HTTP-only. El comprador alojado conserva su propia identidad de nodo y una sesión renovable en un volumen privado. Carece de llave de billetera. Si reclamas crédito de bienvenida, queda ligado a ese comprador. Cerrar la sesión de la consola permite que las claves de API y el comprador sigan funcionando.
+
+El gateway cifra la clave del proveedor conectado en la base de datos. El operador controla el secreto de descifrado. El gateway la descifra para comunicarse con ese proveedor y nunca la envía al vendedor. Desconectar elimina la conexión activa. Para invalidar otras copias, revoca la clave en el proveedor.
+
+El gateway registra identificadores de solicitud, referencias a claves, proveedor, modelo, tiempos, resultado, estado HTTP y tokens informados. El panel cubre 30 días en UTC. Una limpieza cada hora elimina registros antiguos y sesiones caducadas. La base de uso excluye prompts, respuestas y contenido de herramientas. El vendedor puede publicar los [metadatos habituales del recibo](#recibos). Las copias de seguridad y la retención del proveedor se gestionan por separado.
+
+## Qué conserva un comprador o vendedor local [#lo-que-nunca-sale]
 
 - **Llaves privadas.** Las llaves de dueño, de nodo y de pago de un vendedor, la llave del comprador y la
   billetera de escritorio se quedan en tu equipo. En la app de escritorio, la llave que paga también está
@@ -63,7 +71,7 @@ sesión. La cotización firmada puede indicar que se verificó el acceso.
   camino, no frente al vendedor.
 - **El proveedor del motor del vendedor.** Un vendedor que sirve un modelo mediante una API compatible con
   OpenAI o Anthropic reenvía tu prompt a ese proveedor.
-- **Ni los relays ni los servicios de Gyblos.** Los relays solo transportan tráfico cifrado, y el índice y
+- **Relays, descubrimiento y métricas.** Los relays solo transportan tráfico cifrado, y el índice y
   el recolector nunca reciben texto de mensajes.
 
 No envíes contraseñas, llaves ni otros secretos a ningún modelo.

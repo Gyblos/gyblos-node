@@ -3,9 +3,7 @@ title: Data and privacy
 description: What the seller node, the local buyer and the desktop app keep on your machine, what they send and to whom, and what never leaves your machine.
 ---
 
-Gyblos services never receive your prompts, answers or keys. The seller that answers a request does
-read it, though. This page lists what each part of Gyblos sends, where it goes, and how to turn off
-what is optional.
+With the desktop app or CLI, your buyer sends the request to the seller. The discovery index and metrics collector never receive the message text. The [hosted gateway](#gateway) also processes your messages when you choose to use it.
 
 ## At a glance [#at-a-glance]
 
@@ -26,7 +24,17 @@ what is optional.
 A development build from a source checkout uploads no receipts or observations unless you set
 `GYBLOS_COLLECTOR_URL`.
 
-## What never leaves your machine [#never-sent]
+## Hosted gateway [#gateway]
+
+The [hosted pilot](/en/buyers/gateway) runs a buyer on a server. The operator and Cloudflare process requests and responses in transit. For a Gyblos model, the hosted buyer, the selected seller and its engine provider can read the conversation, including tool arguments and results. For a connected provider, the gateway sends it directly to that provider. Its privacy and billing rules apply.
+
+The gateway stores your GitHub identifier, a seven-day console session and key records including a digest, label, visible fragments, permissions and limits. It sets a short-lived login challenge cookie and an HTTP-only session cookie. The hosted buyer keeps its own node identity and renewable sign-in on a private volume. It has no wallet key. A claimed welcome credit stays with that buyer. Browser sign-out ends the console session. API keys and the buyer sign-in can continue working.
+
+A connected provider key is encrypted in the gateway database. The operator controls the decryption secret. The gateway decrypts it to contact that provider and never sends it to a seller. Disconnecting deletes the active connection. Revoke the provider key at its source to invalidate other copies.
+
+The gateway stores request identifiers, key references, provider, model, times, result, HTTP status and reported token counts. The dashboard covers 30 UTC days. Hourly cleanup removes older rows and expired sessions. The usage database excludes prompts, responses and tool contents. A seller can still publish the usual [receipt metadata](#receipts). Infrastructure backups and provider retention are separate.
+
+## What stays on a local buyer or seller [#never-sent]
 
 - **Private keys.** The owner, node and payment keys of a seller, the buyer key and the desktop wallet
   stay on your machine. In the desktop app, the wallet's paying key is also held in the memory of its
@@ -62,7 +70,7 @@ access token or session refresh credential. The signed quote can record that acc
   seller.
 - **The seller's engine provider.** A seller that serves a model through an OpenAI- or
   Anthropic-compatible API forwards your prompt to that provider.
-- **Not the relays or Gyblos services.** Relays carry only encrypted traffic, and the index and the
+- **Relays, discovery and metrics.** Relays carry only encrypted traffic, and the index and the
   collector never receive message text.
 
 Do not send passwords, keys or other secrets to any model.
