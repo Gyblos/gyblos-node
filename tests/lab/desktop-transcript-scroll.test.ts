@@ -1,262 +1,197 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { build } from 'esbuild';
+import type { ScrollTraceEntry } from '../support/desktop-transcript-scroll-case';
+import { normal, reduced } from '../support/desktop-transcript-scroll-runner';
 
-import { render } from '../../lab/tools/desktop-preview/preview-render';
-import { TRANSCRIPT_SCROLL_RESULT_ID } from '../support/desktop-transcript-scroll-case';
-
-const PAGE_WIDTH = 900;
-const CLEANUP_RETRIES = 10;
-const CLEANUP_RETRY_MS = 100;
-const page = fileURLToPath(
-  new URL('../support/desktop-transcript-scroll-page.ts', import.meta.url),
-);
-const desktop = fileURLToPath(new URL('../../apps/desktop/', import.meta.url));
-
-const cssFiles = [
-  'apps/desktop/src/mockup-base.css',
-  'apps/desktop/src/ui/motion.css',
-  'apps/desktop/src/ui/ui.css',
-  'apps/desktop/src/ui/geometry.css',
-  'apps/desktop/src/ui/chat.css',
-  'apps/desktop/src/ui/buyer-design.css',
-  'apps/desktop/src/ui/desktop-design.css',
-];
-
-const harnessCss = `
-:root {
-  --bg: #ffffff;
-  --ink: #111111;
-  --muted: #555555;
-  --dim: #777777;
-  --line: #dddddd;
-  --subtle-line: #e7e7e7;
-  --raised: #f3f3f3;
-  --panel: #fafafa;
-  --soft: #eef4ff;
-  --editor: #f7f7f7;
-  --accent: #4577ff;
-  --accent-hover: #3165ee;
-  --blue: #2855cc;
-  --focus: #111111;
-  --primary-ink: #ffffff;
-}
-html,
-body,
-#root {
-  height: 100%;
-}
-body {
-  margin: 0;
-}
-html .app.desktop-frame.probe-shell {
-  display: flex;
-  min-height: 0;
-  flex-direction: column;
-  width: 720px;
-  height: 520px;
-  margin: 0 auto;
-}
-html .app.desktop-frame.probe-shell .chat-page {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-}
-`;
-
-type FocusMetrics = {
-  allowance: number;
-  bottomSlack: number;
-  focusVisible: boolean;
-  leftSlack: number;
-  rightSlack: number;
-  userRightDelta: number;
-};
-type Sample = { bottom: number; height: number; label: string; top: number };
-type SpacingMetrics = {
-  answerLeftDelta: number;
-  firstUserTopDelta: number;
-  interTurnGap: number;
-  lastAnswerBottomDelta: number;
-};
-type ProbeResult = {
-  error?: string;
-  answer: FocusMetrics;
-  final: Sample;
-  initialLastAnimations: number;
-  preGrowthBottom: number;
-  reduced: boolean;
-  samples: Sample[];
-  spacing: SpacingMetrics;
-  turn20AfterReveal: number;
-  user: FocusMetrics;
-};
-
-async function run(root: string, reduceMotion = false): Promise<ProbeResult> {
-  const bundle = await build({
-    stdin: {
-      contents: [
-        "import { createElement } from 'react';",
-        "import { createRoot } from 'react-dom/client';",
-        "import { flushSync } from 'react-dom';",
-        'import { startTranscriptScrollPage } from ' +
-          JSON.stringify(page) +
-          ';',
-        'startTranscriptScrollPage({ createElement, createRoot, flushSync });',
-      ].join('\n'),
-      resolveDir: desktop,
-    },
-    bundle: true,
-    write: false,
-    format: 'iife',
-    jsx: 'automatic',
-    platform: 'browser',
-    define: { 'process.env.NODE_ENV': '"production"' },
-    logLevel: 'error',
-  });
-  await writeFile(join(root, 'probe.js'), bundle.outputFiles[0]!.contents);
-  const css = await Promise.all(cssFiles.map((file) => readFile(file, 'utf8')));
-  const file = join(root, 'probe.html');
-  await writeFile(
-    file,
-    `<!doctype html><meta charset="utf-8"><style>${css.join('\n')}\n${harnessCss}</style><body><div id="root"></div><script src="./probe.js"></script></body>`,
-  );
-  const html = await render(
-    join(root, 'browser'),
-    pathToFileURL(file),
-    PAGE_WIDTH,
-    reduceMotion,
-  );
-  const match = new RegExp(
-    'id="' + TRANSCRIPT_SCROLL_RESULT_ID + '">(.*?)</script>',
-    's',
-  ).exec(html);
-  assert.ok(match?.[1], 'the page finished');
-  return JSON.parse(match[1]);
-}
-
-const shared = new Map<boolean, Promise<ProbeResult>>();
-
-function probe(reduceMotion = false) {
-  let current = shared.get(reduceMotion);
-  current ??= (async () => {
-    const root = await mkdtemp(join(tmpdir(), 'gyblos-transcript-scroll-'));
-    try {
-      return await run(root, reduceMotion);
-    } finally {
-      await rm(root, {
-        recursive: true,
-        force: true,
-        maxRetries: CLEANUP_RETRIES,
-        retryDelay: CLEANUP_RETRY_MS,
-      });
+function maxLateIncrease(
+  trace: ScrollTraceEntry[],
+  startedAt: number,
+  boundary: number,
+) {
+  let largest = 0;
+  const active = trace.filter((item) => item.at >= startedAt);
+  for (let index = 1; index < active.length; index += 1) {
+    const previous = active[index - 1]!;
+    const current = active[index]!;
+    if (previous.top >= boundary) {
+      largest = Math.max(largest, current.top - previous.top);
     }
-  })();
-  shared.set(reduceMotion, current);
-  return current;
-}
-
-function sample(result: ProbeResult, label: string) {
-  const found = result.samples.find((item) => item.label === label);
-  assert.ok(found, `missing ${label} sample`);
-  return found;
+  }
+  return largest;
 }
 
 void test('content-visible transcript turns keep focus rings inside paint containment without moving content', async () => {
-  const result = await probe();
-  assert.equal(result.error, undefined);
-  assert.equal(result.user.focusVisible, true);
-  assert.equal(result.answer.focusVisible, true);
+  const { baseline } = await normal();
+  assert.equal(baseline.user.focusVisible, true);
+  assert.equal(baseline.answer.focusVisible, true);
   assert.ok(
-    result.user.rightSlack >= -0.01,
-    `user action right ring slack ${result.user.rightSlack}`,
+    baseline.user.rightSlack >= 1.5,
+    `user action right ring slack ${baseline.user.rightSlack}`,
   );
   assert.ok(
-    result.answer.leftSlack >= -0.01,
-    `answer action left ring slack ${result.answer.leftSlack}`,
+    baseline.answer.leftSlack >= 1.5,
+    `answer action left ring slack ${baseline.answer.leftSlack}`,
   );
   assert.ok(
-    result.answer.bottomSlack >= -0.01,
-    `answer action bottom ring slack ${result.answer.bottomSlack}`,
+    baseline.answer.bottomSlack >= 1.5,
+    `answer action bottom ring slack ${baseline.answer.bottomSlack}`,
   );
   assert.ok(
-    Math.abs(result.user.userRightDelta) <= 0.5,
-    `user right edge moved ${result.user.userRightDelta}`,
+    baseline.answer.scrollerBottomSlack >= 1.5,
+    `answer action scroller bottom slack ${baseline.answer.scrollerBottomSlack}`,
   );
   assert.ok(
-    Math.abs(result.spacing.answerLeftDelta) <= 0.5,
-    `answer left edge moved ${result.spacing.answerLeftDelta}`,
+    baseline.answer.scrollerLeftSlack >= 1.5,
+    `answer action scroller left slack ${baseline.answer.scrollerLeftSlack}`,
   );
   assert.ok(
-    Math.abs(result.spacing.firstUserTopDelta) <= 0.5,
-    `first user top edge moved ${result.spacing.firstUserTopDelta}`,
+    baseline.user.scrollerRightSlack >= 1.5,
+    `user action scroller right slack ${baseline.user.scrollerRightSlack}`,
   );
   assert.ok(
-    Math.abs(result.spacing.interTurnGap - 32) <= 0.5,
-    `inter-turn gap ${result.spacing.interTurnGap}`,
+    Math.abs(baseline.user.userRightDelta) <= 0.5,
+    `user right edge moved ${baseline.user.userRightDelta}`,
   );
   assert.ok(
-    Math.abs(result.spacing.lastAnswerBottomDelta) <= 0.5,
-    `last answer bottom edge moved ${result.spacing.lastAnswerBottomDelta}`,
+    Math.abs(baseline.spacing.answerLeftDelta) <= 0.5,
+    `answer left edge moved ${baseline.spacing.answerLeftDelta}`,
+  );
+  assert.ok(
+    Math.abs(baseline.spacing.firstUserTopDelta) <= 0.5,
+    `first user top edge moved ${baseline.spacing.firstUserTopDelta}`,
+  );
+  assert.ok(
+    Math.abs(baseline.spacing.interTurnGap - 32) <= 0.5,
+    `inter-turn gap ${baseline.spacing.interTurnGap}`,
+  );
+  assert.ok(
+    Math.abs(baseline.spacing.lastAnswerBottomDelta) <= 0.5,
+    `last answer bottom edge moved ${baseline.spacing.lastAnswerBottomDelta}`,
   );
 });
 
-void test('a smooth Latest jump is not completed instantly by transcript resize corrections', async (t) => {
-  const result = await probe();
-  t.diagnostic(
-    `smooth samples 60 ms=${sample(result, '60ms').top}, 150 ms=${sample(result, '150ms').top}, final ${result.final.top}/${result.final.bottom}`,
+void test('a smooth Latest jump continues smoothly through growing content without a terminal snap', async (t) => {
+  const { smooth } = await normal();
+  const first = smooth.samples.find((sample) => sample.elapsed === 60)!;
+  const later = smooth.samples.find((sample) => sample.elapsed === 150)!;
+  const lateIncrease = maxLateIncrease(
+    smooth.trace,
+    smooth.start.startedAt,
+    smooth.preparation.preGrowthBottom - 1000,
   );
-  assert.equal(result.error, undefined);
-  assert.equal(result.reduced, false);
-  const first = sample(result, '60ms');
-  const later = sample(result, '150ms');
+  t.diagnostic(
+    `smooth pre=${smooth.preparation.preGrowthBottom}, samples=${smooth.samples.map((sample) => `${sample.elapsed}:${sample.top}/${sample.bottom}`).join(' ')}, final ${smooth.final.top}/${smooth.final.bottom}, late increase ${lateIncrease}, trace ${smooth.trace.length}`,
+  );
   assert.ok(
     first.top > 0 || later.top > 0,
-    `smooth jump did not start: ${JSON.stringify(result.samples)}`,
+    `smooth jump did not start: ${JSON.stringify(smooth.trace)}`,
   );
   assert.ok(
-    first.top < result.final.bottom - 100,
-    `60 ms sample reached bottom ${first.top} of ${result.final.bottom}`,
+    first.top < smooth.final.bottom - 100,
+    `60 ms sample reached bottom ${first.top} of ${smooth.final.bottom}`,
   );
   assert.ok(
-    later.top < result.final.bottom - 100,
-    `150 ms sample reached bottom ${later.top} of ${result.final.bottom}`,
+    later.top < smooth.final.bottom - 100,
+    `150 ms sample reached bottom ${later.top} of ${smooth.final.bottom}`,
   );
   assert.ok(
-    Math.abs(result.final.top - result.final.bottom) <= 1,
-    `final top ${result.final.top}, bottom ${result.final.bottom}: ${JSON.stringify(result.samples)}`,
+    lateIncrease <= 1000,
+    `terminal instant correction ${lateIncrease}px`,
+  );
+  assert.ok(
+    Math.abs(smooth.final.top - smooth.final.bottom) <= 1,
+    `final top ${smooth.final.top}, bottom ${smooth.final.bottom}`,
   );
 });
 
-void test('old offscreen turns do not entrance-animate when first revealed', async () => {
-  const result = await probe();
-  assert.equal(result.error, undefined);
+void test('repeated upward wheel input interrupts a smooth Latest jump and is not overrun', async () => {
+  const { wheel } = await normal();
   assert.ok(
-    result.initialLastAnimations > 0,
+    wheel.initial.bottom - wheel.initial.top > 1000,
+    `wheel input did not start during the jump ${wheel.initial.top}/${wheel.initial.bottom}`,
+  );
+  const upward = wheel.moves.filter((move) => move.after < move.before - 100);
+  assert.ok(
+    upward.length >= 3,
+    `only ${upward.length} upward wheel movements: ${JSON.stringify(wheel.moves)}`,
+  );
+  assert.ok(
+    wheel.final.bottom - wheel.final.top > 1000,
+    `wheel interruption returned near bottom ${wheel.final.top}/${wheel.final.bottom}`,
+  );
+});
+
+void test('keyboard PageUp interrupts a smooth Latest jump without a later yank to bottom', async () => {
+  const { keyboard } = await normal();
+  assert.ok(
+    keyboard.initial.bottom - keyboard.initial.top > 1000,
+    `PageUp did not start during the jump ${keyboard.initial.top}/${keyboard.initial.bottom}`,
+  );
+  assert.ok(
+    keyboard.after.top < keyboard.before.top - 100,
+    `PageUp did not move upward: before ${keyboard.before.top}, after ${keyboard.after.top}`,
+  );
+  assert.ok(
+    keyboard.final.bottom - keyboard.final.top > 500,
+    `PageUp was yanked back to bottom ${keyboard.final.top}/${keyboard.final.bottom}`,
+  );
+});
+
+void test('direct upward scrollbar-like scrolling interrupts a smooth Latest jump without a later yank', async () => {
+  const { direct } = await normal();
+  assert.ok(
+    direct.initial.bottom - direct.initial.top > 1000,
+    `direct scrolling did not start during the jump ${direct.initial.top}/${direct.initial.bottom}`,
+  );
+  assert.ok(
+    direct.after.top < direct.before.top - 100,
+    `direct scrolling did not move upward: before ${direct.before.top}, after ${direct.after.top}`,
+  );
+  assert.ok(
+    direct.final.bottom - direct.final.top > 500,
+    `direct scrolling was yanked back to bottom ${direct.final.top}/${direct.final.bottom}`,
+  );
+});
+
+void test('hiding and returning during a smooth Latest jump cannot strand resize correction', async () => {
+  const { hide } = await normal();
+  assert.ok(
+    hide.initial.bottom - hide.initial.top > 1000,
+    `hiding did not start during the jump ${hide.initial.top}/${hide.initial.bottom}`,
+  );
+  assert.equal(hide.hidden.hidden, true);
+  assert.equal(hide.shown.hidden, false);
+  assert.ok(
+    Math.abs(hide.final.top - hide.final.bottom) <= 1,
+    `after returning and growing, top ${hide.final.top}, bottom ${hide.final.bottom}`,
+  );
+});
+
+void test('old offscreen turns do not entrance-animate when first revealed in normal motion', async () => {
+  const { baseline } = await normal();
+  assert.equal(baseline.animation.answerName, 'message-arrive');
+  assert.equal(baseline.animation.answerDelay, '0.06s');
+  assert.ok(
+    baseline.initialLastAnimations > 0,
     'the initially visible latest turn did not animate',
   );
-  assert.equal(result.turn20AfterReveal, 0);
+  assert.equal(baseline.turn20AfterReveal, 0);
 });
 
-void test('a reduced-motion Latest jump stays instant while resize corrections keep the bottom', async () => {
-  const result = await probe(true);
-  assert.equal(result.error, undefined);
-  assert.equal(result.reduced, true);
-  const first = sample(result, '0ms');
+void test('a reduced-motion Latest jump stays instant and entrance animation is disabled', async () => {
+  const result = await reduced();
+  assert.equal(result.animation.answerName, 'none');
+  assert.equal(result.animation.userName, 'none');
+  assert.equal(result.cascadeAnimation.answerName, 'none');
+  assert.equal(result.cascadeAnimation.userName, 'none');
   assert.ok(
-    Math.abs(first.top - result.preGrowthBottom) <= 1,
-    `0ms reduced-motion top ${first.top}, pre-growth bottom ${result.preGrowthBottom}`,
+    Math.abs(result.zero.top - result.preparation.preGrowthBottom) <= 1,
+    `0ms reduced-motion top ${result.zero.top}, pre-growth bottom ${result.preparation.preGrowthBottom}`,
   );
-  const corrected = sample(result, '60ms');
   assert.ok(
-    Math.abs(corrected.top - corrected.bottom) <= 1,
-    `60ms reduced-motion top ${corrected.top}, bottom ${corrected.bottom}`,
+    Math.abs(result.corrected.top - result.corrected.bottom) <= 1,
+    `corrected reduced-motion top ${result.corrected.top}, bottom ${result.corrected.bottom}`,
   );
   assert.ok(
     Math.abs(result.final.top - result.final.bottom) <= 1,

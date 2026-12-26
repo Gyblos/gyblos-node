@@ -13,49 +13,190 @@ type Props = {
 
 type Ref<T> = { current: T };
 
-function createSmoothJump(
-  scroller: Ref<HTMLDivElement | null>,
-  follow: Ref<boolean>,
-  setNearBottom: (value: boolean) => void,
-) {
-  let active = false;
-  function stop() {
-    active = false;
+const SMOOTH_JUMP_STALL_MS = 1000;
+const SMOOTH_JUMP_MIN_MS = 240;
+const SMOOTH_JUMP_MAX_MS = 1200;
+const SMOOTH_JUMP_SQRT_MS = 6;
+const SCROLL_POSITION_TOLERANCE_PX = 1;
+const UPWARD_SCROLL_INTERRUPTION_PX = 8;
+
+function smoothJumpDuration(distance: number) {
+  return Math.min(
+    SMOOTH_JUMP_MAX_MS,
+    Math.max(SMOOTH_JUMP_MIN_MS, Math.sqrt(distance) * SMOOTH_JUMP_SQRT_MS),
+  );
+}
+
+function easeInOutCubic(progress: number) {
+  if (progress < 1 / 2) {
+    const scaled = progress * 2;
+    return (scaled * scaled * scaled) / 2;
   }
-  function finish() {
-    if (!active) return;
-    stop();
-    const element = scroller.current;
-    if (!element) return;
-    follow.current = true;
-    setNearBottom(true);
-    element.scrollTop = element.scrollHeight;
+  const reversed = (1 - progress) * 2;
+  return 1 - (reversed * reversed * reversed) / 2;
+}
+
+function bottom(element: HTMLDivElement) {
+  return element.scrollHeight - element.clientHeight;
+}
+
+class SmoothJump {
+  private active = false;
+  private frame: number | undefined;
+  private stall: number | undefined;
+  private segmentStart = 0;
+  private segmentTarget = 0;
+  private segmentStartedAt = 0;
+  private segmentDuration = 0;
+  private lastWritten: number | null = null;
+
+  constructor(
+    private readonly scroller: Ref<HTMLDivElement | null>,
+    private readonly follow: Ref<boolean>,
+    private readonly setNearBottom: (value: boolean) => void,
+  ) {}
+
+  isActive() {
+    return this.active;
   }
-  function jump(element: HTMLDivElement, reduced: boolean) {
-    stop();
-    const target = element.scrollHeight - element.clientHeight;
-    if (!reduced && target - element.scrollTop > 1) active = true;
+
+  clear() {
+    if (!this.active) return;
+    this.stopAnimation();
+  }
+
+  jump(element: HTMLDivElement, reduced: boolean) {
+    this.stopAnimation();
+    const target = bottom(element);
+    if (!reduced && target - element.scrollTop > SCROLL_POSITION_TOLERANCE_PX) {
+      this.active = true;
+      this.startSegment(element, performance.now());
+      this.schedule();
+      return;
+    }
     element.scrollTo({
       top: element.scrollHeight,
-      behavior: reduced ? 'instant' : 'smooth',
+      behavior: 'instant',
     });
   }
-  function attach(element: HTMLDivElement) {
-    element.addEventListener('scrollend', finish);
-    element.addEventListener('wheel', stop, { passive: true });
-    element.addEventListener('touchstart', stop, { passive: true });
+
+  attach(element: HTMLDivElement) {
+    const interrupted = () => this.cancel();
+    const scrolled = () => {
+      if (this.active && this.externallyInterrupted(element)) this.cancel();
+    };
+    element.addEventListener('scroll', scrolled, { passive: true });
+    element.addEventListener('wheel', interrupted, { passive: true });
+    element.addEventListener('touchstart', interrupted, { passive: true });
+    element.addEventListener('keydown', interrupted);
+    element.addEventListener('pointerdown', interrupted);
     return () => {
-      element.removeEventListener('scrollend', finish);
-      element.removeEventListener('wheel', stop);
-      element.removeEventListener('touchstart', stop);
-      stop();
+      element.removeEventListener('scroll', scrolled);
+      element.removeEventListener('wheel', interrupted);
+      element.removeEventListener('touchstart', interrupted);
+      element.removeEventListener('keydown', interrupted);
+      element.removeEventListener('pointerdown', interrupted);
+      this.clear();
     };
   }
-  return {
-    active: () => active,
-    attach,
-    jump,
-  };
+
+  private cancel() {
+    if (!this.active) return;
+    this.clear();
+    const element = this.scroller.current;
+    if (!element) return;
+    const near = nearScrollerBottom(element);
+    this.follow.current = near;
+    this.setNearBottom(near);
+  }
+
+  private stopAnimation() {
+    this.active = false;
+    if (this.frame !== undefined) cancelAnimationFrame(this.frame);
+    this.frame = undefined;
+    if (this.stall !== undefined) window.clearTimeout(this.stall);
+    this.stall = undefined;
+    this.lastWritten = null;
+  }
+
+  private armStall() {
+    if (this.stall !== undefined) window.clearTimeout(this.stall);
+    this.stall = window.setTimeout(
+      () => this.cancel(),
+      this.segmentDuration + SMOOTH_JUMP_STALL_MS,
+    );
+  }
+
+  private write(element: HTMLDivElement, top: number) {
+    this.lastWritten = top;
+    element.scrollTop = top;
+  }
+
+  private startSegment(element: HTMLDivElement, now: number) {
+    this.segmentStart = element.scrollTop;
+    this.segmentTarget = bottom(element);
+    this.segmentStartedAt = now;
+    this.segmentDuration = smoothJumpDuration(
+      this.segmentTarget - this.segmentStart,
+    );
+    this.lastWritten = this.segmentStart;
+    this.armStall();
+  }
+
+  private externallyInterrupted(element: HTMLDivElement) {
+    return (
+      this.lastWritten !== null &&
+      element.scrollTop < this.lastWritten - UPWARD_SCROLL_INTERRUPTION_PX
+    );
+  }
+
+  private schedule() {
+    this.frame = requestAnimationFrame((now) => this.step(now));
+  }
+
+  private finish(element: HTMLDivElement) {
+    this.stopAnimation();
+    this.follow.current = true;
+    this.setNearBottom(true);
+    element.scrollTo({
+      top: element.scrollHeight,
+      behavior: 'instant',
+    });
+  }
+
+  private step(now: number) {
+    this.frame = undefined;
+    if (!this.active) return;
+    const element = this.scroller.current;
+    if (!element) {
+      this.clear();
+      return;
+    }
+    if (this.externallyInterrupted(element)) {
+      this.cancel();
+      return;
+    }
+    const progress = Math.min(
+      1,
+      (now - this.segmentStartedAt) / this.segmentDuration,
+    );
+    this.write(
+      element,
+      this.segmentStart +
+        (this.segmentTarget - this.segmentStart) * easeInOutCubic(progress),
+    );
+    if (progress < 1) {
+      this.schedule();
+      return;
+    }
+    const target = bottom(element);
+    if (target - element.scrollTop > SCROLL_POSITION_TOLERANCE_PX) {
+      this.startSegment(element, now);
+      this.schedule();
+      return;
+    }
+    this.finish(element);
+  }
 }
 
 function reducedMotion() {
@@ -75,8 +216,8 @@ function useSmoothJump(
   follow: Ref<boolean>,
   setNearBottom: (value: boolean) => void,
 ) {
-  const [jump] = useState(() =>
-    createSmoothJump(scroller, follow, setNearBottom),
+  const [jump] = useState(
+    () => new SmoothJump(scroller, follow, setNearBottom),
   );
   useLayoutEffect(() => {
     const element = scroller.current;
@@ -92,6 +233,9 @@ export function useChatScroller({ active, activeId, draft, messages }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const smoothJump = useSmoothJump(activeId, scroller, follow, setNearBottom);
+  useLayoutEffect(() => {
+    if (!active) smoothJump.clear();
+  }, [active, smoothJump]);
   const { composer, captureComposer, discardTransition } = useComposerMotion({
     activeId,
     hasMessages: messages.length > 0,
@@ -109,7 +253,7 @@ export function useChatScroller({ active, activeId, draft, messages }: Props) {
     input.current?.focus();
   }, []);
   function onScroll() {
-    if (smoothJump.active()) return;
+    if (smoothJump.isActive()) return;
     const el = scroller.current;
     if (el) {
       const near = nearScrollerBottom(el);
@@ -131,7 +275,7 @@ export function useChatScroller({ active, activeId, draft, messages }: Props) {
     input.current.style.height = `${Math.min(CHAT_PREVIEW.INPUT_MAX_HEIGHT, Math.max(CHAT_PREVIEW.INPUT_MIN_HEIGHT, input.current.scrollHeight))}px`;
   }, [draft, active]);
   useLayoutEffect(() => {
-    if (follow.current && scroller.current && !smoothJump.active())
+    if (follow.current && scroller.current && !smoothJump.isActive())
       scroller.current.scrollTop = scroller.current.scrollHeight;
   }, [messages, active]);
   useLayoutEffect(() => {
@@ -139,7 +283,7 @@ export function useChatScroller({ active, activeId, draft, messages }: Props) {
     const transcript = element?.querySelector('.chat-transcript');
     if (!element || !transcript) return;
     const observer = new ResizeObserver(() => {
-      if (follow.current && !smoothJump.active())
+      if (follow.current && !smoothJump.isActive())
         element.scrollTop = element.scrollHeight;
     });
     observer.observe(transcript);
