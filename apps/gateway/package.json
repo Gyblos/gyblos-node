@@ -22,6 +22,8 @@
     "./usage": "./src/usage.ts",
     "./managed-pricing": "./src/managed-pricing.ts",
     "./merchant-batch": "./src/merchant/batch.ts",
+    "./merchant-journal": "./src/merchant/journal.ts",
+    "./merchant-engine": "./src/merchant/engine.ts",
     "./providers": "./src/edge/providers.ts"
   },
   "scripts": {
