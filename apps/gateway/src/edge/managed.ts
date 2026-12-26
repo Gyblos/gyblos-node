@@ -70,10 +70,17 @@ export async function managedPlan(
   ports: GatewayPorts,
   input: Chat,
   signal: AbortSignal,
+  implicitLimit: boolean,
 ) {
   const body = context.req.raw;
   const db = context.env.DB;
-  const quote = await managedQuote(context.env, actor, input, body);
+  const quote = await managedQuote(
+    context.env,
+    actor,
+    input,
+    body,
+    implicitLimit,
+  );
   const operation = await operationId(body, actor);
   let active: { route: ManagedRoute; entry: Entry } | undefined;
   let result: Evidence | undefined;
@@ -95,7 +102,11 @@ export async function managedPlan(
         seller: route.seller,
         prices,
         maxAtomic,
-        chat: { ...input, model: route.price.model },
+        chat: {
+          ...input,
+          model: route.price.model,
+          ...(implicitLimit ? { max_tokens: quote.output } : {}),
+        },
       },
       signal,
     );

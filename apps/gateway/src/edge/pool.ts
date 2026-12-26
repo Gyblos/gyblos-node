@@ -131,7 +131,9 @@ export function managedCatalog(bindings: GatewayEnv, actor: Principal) {
   return Array.from(unique.values(), (price) => ({
     id: PROVIDERS.MANAGED + '/' + price.alias,
     object: 'model',
-    owned_by: PROVIDERS.GYBLOS,
+    owned_by: PROVIDERS.MANAGED,
+    maxInputTokens: price.maxInputTokens,
+    maxOutputTokens: price.maxOutputTokens,
     funding: FUNDING.CREDITS,
     created: 0,
     ...ratesFor(price),
@@ -154,6 +156,7 @@ export async function managedQuote(
   actor: Principal,
   chat: Chat,
   request: Request,
+  implicitLimit: boolean,
 ) {
   if (!actor.managed || bindings.CREDITS_ENABLED !== CREDITS.enabled)
     return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
@@ -163,7 +166,9 @@ export async function managedQuote(
   );
   const price = choices[0]?.price;
   if (!price) return reject(ERRORS.MODEL, STATUS.MISSING);
-  const output = chat.max_completion_tokens ?? chat.max_tokens;
+  const output = implicitLimit
+    ? Math.min(LIMITS.defaultTokens, price.maxOutputTokens)
+    : (chat.max_completion_tokens ?? chat.max_tokens);
   if (
     typeof output !== 'number' ||
     !Number.isSafeInteger(output) ||

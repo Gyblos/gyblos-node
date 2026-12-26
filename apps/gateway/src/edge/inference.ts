@@ -73,6 +73,7 @@ async function route(
   ports: GatewayPorts,
   chat: Chat,
   signal: AbortSignal,
+  implicitLimit: boolean,
 ) {
   const { provider, model } = selectModel(chat.model);
   if (provider === PROVIDERS.GYBLOS) {
@@ -83,7 +84,7 @@ async function route(
     };
   }
   if (provider === PROVIDERS.MANAGED)
-    return managedPlan(context, actor, ports, chat, signal);
+    return managedPlan(context, actor, ports, chat, signal, implicitLimit);
   if (!actor.external) return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
   const { results } = await context.env.DB.prepare(
     'SELECT secret FROM connections WHERE owner=? AND provider=? AND model=?',
@@ -199,12 +200,22 @@ export async function chat(
   actor: Principal,
   ports: GatewayPorts,
 ) {
-  const input = safeChat(await payload(context.req.raw, LIMITS.body));
+  const raw = await payload(context.req.raw, LIMITS.body);
+  const input = safeChat(raw);
+  const implicitLimit =
+    raw.max_tokens === undefined && raw.max_completion_tokens === undefined;
   const signal = AbortSignal.any([
     context.req.raw.signal,
     AbortSignal.timeout(LIMITS.cliTimeout),
   ]);
-  const destination = await route(context, actor, ports, input, signal);
+  const destination = await route(
+    context,
+    actor,
+    ports,
+    input,
+    signal,
+    implicitLimit,
+  );
   const db = context.env.DB;
   const entry = await reserve(
     db,

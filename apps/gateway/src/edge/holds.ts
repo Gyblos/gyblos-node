@@ -16,6 +16,7 @@ import type { Entry } from './store';
 import type { Principal } from './types';
 
 export type Evidence = ReturnType<typeof approvalFor> & { batchId?: string };
+const hexRadix = 16;
 const last =
   'EXISTS (SELECT 1 FROM credit_reviews WHERE owner=?) AS frozen, (SELECT id FROM managed_calls WHERE operation=?) AS previous, EXISTS (SELECT 1 FROM managed_calls WHERE seller=? AND resolved IS NULL AND review<=?) AS blocked';
 const qualified =
@@ -41,8 +42,38 @@ export async function operationId(request: Request, actor: Principal) {
   );
   const digest = await crypto.subtle.digest('SHA-256', input);
   return Array.from(new Uint8Array(digest), (value) =>
-    value.toString(16).padStart(2, '0'),
+    value.toString(hexRadix).padStart(2, '0'),
   ).join('');
+}
+function reservation(
+  db: D1Database,
+  entry: Entry,
+  operation: string,
+  ceiling: number,
+) {
+  const { id, owner, started } = entry;
+  return db
+    .prepare(
+      recordBalance +
+        'SELECT ?,?,?,?,NULL,?,available-?,held+?,? FROM (' +
+        latestBalance +
+        ') WHERE EXISTS (SELECT 1 FROM managed_calls WHERE id=? AND resolved IS NULL AND owner=? AND operation=?)',
+    )
+    .bind(
+      CREDIT_EVENT.HOLD + '/' + id,
+      owner,
+      CREDIT_EVENT.HOLD,
+      id,
+      ceiling,
+      ceiling,
+      ceiling,
+      started,
+      owner,
+      owner,
+      id,
+      owner,
+      operation,
+    );
 }
 function reserveCost(
   db: D1Database,
@@ -89,28 +120,7 @@ function reserveCost(
         keyId,
         owner,
       ),
-    db
-      .prepare(
-        recordBalance +
-          'SELECT ?,?,?,?,NULL,?,available-?,held+?,? FROM (' +
-          latestBalance +
-          ') WHERE EXISTS (SELECT 1 FROM managed_calls WHERE id=? AND resolved IS NULL AND owner=? AND operation=?)',
-      )
-      .bind(
-        CREDIT_EVENT.HOLD + '/' + id,
-        owner,
-        CREDIT_EVENT.HOLD,
-        id,
-        ceiling,
-        ceiling,
-        ceiling,
-        started,
-        owner,
-        owner,
-        id,
-        owner,
-        operation,
-      ),
+    reservation(db, entry, operation, ceiling),
     db
       .prepare(
         'SELECT available,' +

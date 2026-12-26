@@ -35,6 +35,9 @@ void test('managed credit spending requires explicit account, key and model scop
     .find((item) => item.id === 'managed/first');
   assert.ok(route);
   assert.equal(route.funding, 'credits');
+  assert.equal(route.owned_by, 'managed');
+  assert.equal(route.maxInputTokens, 50000);
+  assert.equal(route.maxOutputTokens, 4096);
   assert.equal(route.inputMicrosPerMillion, 10_000_000);
   assert.equal(route.outputMicrosPerMillion, 20_000_000);
   assert.equal(route.maxChargeMicros, 581_920);
@@ -198,4 +201,22 @@ void test('only proven unsent work releases funds while ambiguous work blocks ju
   );
   assert.equal((await f.balance()).heldMicros, 502000);
   assert.equal((await f.balance()).availableMicros, 4_497_800);
+});
+
+void test('a managed call defaults to the offer limit while an explicit oversized output is rejected', async (t) => {
+  const f = await managedGateway(t, async () =>
+    Response.json({ error: { gyblos_never_sent: true } }, { status: 429 }),
+  );
+  const item = f.seller.models[0];
+  assert.ok(item);
+  item.maxOutputTokens = 64;
+  f.configure([f.seller]);
+  await f.fund();
+  const key = await f.spend();
+  assert.equal((await f.post(key)).status, 400);
+  const smaller = await f.post(key, { ...sampleChat, model: 'managed/first' });
+  assert.equal(smaller.status, 429);
+  const body = f.calls[0]?.body;
+  assert.ok(record(body) && record(body.chat));
+  assert.equal(body.chat.max_tokens, 64);
 });
