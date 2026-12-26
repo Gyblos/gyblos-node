@@ -1,3 +1,5 @@
+import { BUYER_ACCOUNT_ID } from '@gyblos/protocol/buyer-auth';
+
 import {
   BUS,
   COMMANDS,
@@ -67,7 +69,7 @@ export function bridgePolicy(account: string, capacity?: number) {
     ? account.slice(MANAGED_ACCOUNT_PREFIX.length)
     : undefined;
   if (seller === undefined) {
-    if (capacity !== undefined || !/^[1-9][0-9]{0,19}$/.test(account)) return;
+    if (capacity !== undefined || !BUYER_ACCOUNT_ID.test(account)) return;
   } else if (!/^[a-f0-9]{64}$/.test(seller)) return;
   if (
     capacity !== undefined &&

@@ -11,6 +11,7 @@ import {
 import type { SolanaNetwork } from '@gyblos/config/network';
 import { buyerInitDefaults, initializeBuyer } from '@gyblos/node/buyer-init';
 import { loadRole, setupRole } from '@gyblos/node/roles';
+import { BUYER_ACCOUNT_ID } from '@gyblos/protocol/buyer-auth';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   ensurePrivateDirectory,
@@ -43,7 +44,7 @@ export async function buyerIdentity(account: string, network: SolanaNetwork) {
     root === sep ||
     root.split(sep).includes('.local') ||
     normalize(root) !== root ||
-    !/^[1-9][0-9]{0,19}$/.test(account)
+    !BUYER_ACCOUNT_ID.test(account)
   )
     return refuse();
   const role = P2P_ROLES.BUYER;

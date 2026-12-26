@@ -6,6 +6,8 @@ import {
 } from '@hugeicons/core-free-icons';
 import { useEffect, useRef, useState } from 'react';
 
+import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+
 import { PROVIDERS } from '../constants';
 import { CodeExample } from './CodeExample';
 import { Copy, Icon, Loading, Notice, PageHeader } from './common';
@@ -91,9 +93,9 @@ function Transcript({
           <article key={index} className="min-w-0">
             <div className="mb-1.5 flex min-h-7 items-center gap-2">
               <strong className="min-w-0">
-                {message.role === 'user' ? 'You' : model}
+                {message.role === FREE_CHAT_ROLES.USER ? 'You' : model}
               </strong>
-              {message.role === 'assistant' && (
+              {message.role === FREE_CHAT_ROLES.ASSISTANT && (
                 <Copy compact label="Copy response" text={message.content} />
               )}
             </div>
@@ -102,7 +104,7 @@ function Transcript({
             </div>
           </article>
         ))}
-        {busy && state.messages.at(-1)?.role === 'user' && (
+        {busy && state.messages.at(-1)?.role === FREE_CHAT_ROLES.USER && (
           <Loading label="Waiting for the first token" />
         )}
         {state.usage && (

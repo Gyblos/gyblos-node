@@ -2,6 +2,7 @@ import { solanaChain } from '@gyblos/config/chain';
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { fetchSellers } from '@gyblos/discovery-http';
+import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 
 import { HOST, LIMITS } from '../constants';
 import { allowedModels, type FreeNode, type Listing } from '../contract';
@@ -34,7 +35,7 @@ export function offersFrom(free: FreeNode[], rows: Listing[], trial: boolean) {
         entry.modelId === id &&
         entry.variant === null &&
         entry.quantization === null &&
-        entry.reasoning.includes('off'),
+        entry.reasoning.includes(REASONING_LEVELS.OFF),
     );
     if (!model) continue;
     const { inputAtomicPerMtok, outputAtomicPerMtok } = model.pricing;

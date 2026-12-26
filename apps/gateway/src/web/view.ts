@@ -1,6 +1,7 @@
 import { isAddress } from '@solana/kit';
 
 import { MAINNET_USDC } from '@gyblos/config/network';
+import { AGENT_CHAT } from '@gyblos/protocol/constants';
 
 import {
   CREDITS,
@@ -201,7 +202,7 @@ export async function readChat(
       for (const line of lines) {
         if (!line.startsWith('data:')) continue;
         const data = line.slice('data:'.length).trim();
-        if (data === '[DONE]') {
+        if (data === AGENT_CHAT.STREAM_DONE) {
           ended = true;
           continue;
         }

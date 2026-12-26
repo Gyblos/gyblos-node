@@ -1,3 +1,9 @@
+import { BUYER_ACCOUNT_ID } from '@gyblos/protocol/buyer-auth';
+import {
+  REASONING_LEVELS,
+  type ReasoningLevel,
+} from '@gyblos/protocol/constants';
+
 import {
   ERRORS,
   LIMITS,
@@ -38,7 +44,7 @@ export function parseInvitations(json: string): Invitation[] {
       typeof row.login !== 'string' ||
       !/^[a-z0-9][a-z0-9-]{0,38}$/i.test(row.login) ||
       typeof row.id !== 'string' ||
-      !/^[1-9][0-9]{0,19}$/.test(row.id)
+      !BUYER_ACCOUNT_ID.test(row.id)
     )
       return invalid();
     const login = row.login.toLowerCase();
@@ -104,7 +110,7 @@ export interface Listing {
     variant: string | null;
     quantization: string | null;
     pricing: { inputAtomicPerMtok: string; outputAtomicPerMtok: string };
-    reasoning: readonly string[];
+    reasoning: readonly ReasoningLevel[];
   }[];
 }
 export function allowedModels(nodes: FreeNode[], rows: Listing[]) {
@@ -120,7 +126,7 @@ export function allowedModels(nodes: FreeNode[], rows: Listing[]) {
               entry.variant === target.variant &&
               entry.pricing.inputAtomicPerMtok === '0' &&
               entry.pricing.outputAtomicPerMtok === '0' &&
-              entry.reasoning.includes('off'),
+              entry.reasoning.includes(REASONING_LEVELS.OFF),
           ),
       ),
     )
@@ -195,8 +201,10 @@ export function safeChat(value: unknown): Chat {
   )
     return invalid();
   if (
-    value.max_tokens !== undefined &&
-    value.max_completion_tokens !== undefined
+    value.max_tokens === null ||
+    value.max_completion_tokens === null ||
+    (value.max_tokens !== undefined &&
+      value.max_completion_tokens !== undefined)
   )
     return invalid();
   const n =

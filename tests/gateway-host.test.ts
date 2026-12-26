@@ -14,6 +14,7 @@ import {
   freePolicy,
   offersFrom,
 } from '@gyblos/gateway/host';
+import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 
 import { asMap } from './support/gateway';
 
@@ -158,7 +159,7 @@ void test('only free zero-priced offers or exact Gyblos grant sellers appear, wi
         modelId,
         variant: null,
         quantization: null,
-        reasoning: ['off'],
+        reasoning: [REASONING_LEVELS.OFF],
         pricing: { inputAtomicPerMtok: price, outputAtomicPerMtok: price },
       },
     ],

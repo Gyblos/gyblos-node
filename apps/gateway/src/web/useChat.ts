@@ -1,5 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 
+import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+
 import type { Counts } from '../usage';
 import { WorkspaceContext } from './common';
 import { errorText, type Catalog } from './data';
@@ -11,7 +13,7 @@ import {
 } from './view';
 
 interface Message {
-  role: 'assistant' | 'user';
+  role: typeof FREE_CHAT_ROLES.ASSISTANT | typeof FREE_CHAT_ROLES.USER;
   content: string;
 }
 export type Model = Catalog['data'][number];
@@ -34,7 +36,7 @@ function exchange(
 ): Exchange {
   return {
     messages: response
-      ? [...messages, { role: 'assistant', content: response }]
+      ? [...messages, { role: FREE_CHAT_ROLES.ASSISTANT, content: response }]
       : messages,
     error,
     usage,
@@ -82,7 +84,7 @@ export function useChat(model: Model | undefined, refresh: () => void) {
     request.current = session;
     const messages: Message[] = [
       ...state.messages,
-      { role: 'user', content: text },
+      { role: FREE_CHAT_ROLES.USER, content: text },
     ];
     let response = '';
     const update = (error = '', usage = '') => {

@@ -14,6 +14,7 @@ import {
   sealSecret,
 } from '@gyblos/gateway/providers';
 import { StreamMeter } from '@gyblos/gateway/usage';
+import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 
 const nodeId = 'a'.repeat(64);
 const free = {
@@ -30,7 +31,7 @@ const published = {
       quantization: 'Q4_K_M',
       variant: null,
       pricing: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
-      reasoning: ['off'],
+      reasoning: [REASONING_LEVELS.OFF],
     },
   ],
 };
@@ -45,7 +46,7 @@ void test('hosted discovery requires the designated node, exact model, compatibl
       { quantization: null },
       { modelId: 'another' },
       { variant: 'v2' },
-      { reasoning: ['high'] },
+      { reasoning: [REASONING_LEVELS.HIGH] },
       { pricing: { ...entry.pricing, inputAtomicPerMtok: '1' } },
       { pricing: { ...entry.pricing, outputAtomicPerMtok: '1' } },
     ].map((change) => ({ ...published, models: [{ ...entry, ...change }] })),

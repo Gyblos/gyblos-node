@@ -1,4 +1,6 @@
-import { LIMITS } from './constants';
+import { AGENT_CHAT } from '@gyblos/protocol/constants';
+
+import { ERRORS, LIMITS } from './constants';
 import { parseJson, record } from './contract';
 
 export interface Counts {
@@ -34,15 +36,16 @@ export class StreamMeter {
     this.pending += text;
     const limit = LIMITS.fragment + (filter ? LIMITS.console : 0);
     const lines = this.pending.split('\n');
-    if (lines.some((line) => line.length > limit)) throw Error('stream_limit');
+    if (lines.some((line) => line.length > limit))
+      throw Error(ERRORS.TOO_LARGE);
     this.pending = lines.pop() ?? '';
     for (const line of lines) {
       if (!line.startsWith('data:')) continue;
       const data = line.slice('data:'.length).trim();
       if (!data) continue;
-      if (data === '[DONE]') {
+      if (data === AGENT_CHAT.STREAM_DONE) {
         this.done = true;
-        frames.push('data: [DONE]\n\n');
+        frames.push('data: ' + AGENT_CHAT.STREAM_DONE + '\n\n');
         break;
       }
       const frame = parseJson(data);
@@ -66,6 +69,7 @@ export class StreamMeter {
         record(first.delta) &&
         (first.delta.content ||
           first.delta.tool_calls ||
+          first.delta.reasoning ||
           first.delta.reasoning_content)
       )
         this.visible = true;
