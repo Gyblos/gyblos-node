@@ -45,7 +45,6 @@ void test('a model drilldown keeps the same window on seller profiles', () => {
   assert.equal(query.days, 7);
   const sellerUrl = new URL(sellerHref('a'.repeat(64), query), url);
   const seller = readQuery(sellerUrl.searchParams, sellerUrl.pathname);
-  assert.equal(sellerUrl.searchParams.has('closed'), false);
   assert.equal(seller.days, 7);
 });
 
@@ -60,7 +59,7 @@ void test('address lookup accepts canonical Solana keys even outside the latest 
 void test('entity directory links retain the viewed activity window and discard detail pagination', () => {
   for (const path of ['/models', '/sellers'] as const) {
     const detail = readQuery(
-      { closed: '1', modelsRange: '7', modelsPage: '2' },
+      { modelsRange: '7', modelsPage: '2' },
       '/models/example',
     );
     const target = new URL(
@@ -70,7 +69,6 @@ void test('entity directory links retain the viewed activity window and discard 
     assert.equal(target.pathname, path);
     assert.equal(target.searchParams.has('modelsPage'), false);
     const list = readQuery(target.searchParams, path);
-    assert.equal(target.searchParams.has('closed'), false);
     assert.equal(list.days, 7);
   }
 });
