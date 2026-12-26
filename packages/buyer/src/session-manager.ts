@@ -137,6 +137,7 @@ function activeMeter(state: SessionState): ChatTokenizer {
       const meter = state.meter;
       return meter?.stablePrefix?.bind(meter);
     },
+    stablePrefixTracker: () => state.meter?.stablePrefixTracker?.(),
   };
 }
 function sessionReceipts(

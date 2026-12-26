@@ -186,9 +186,14 @@ export async function createSellerBlockPlan(
   halt?: AbortSignal,
 ) {
   const session = options.session;
-  const stablePrefix = live.meter.stablePrefix;
-  if (!isBlockSeller(session) || !stablePrefix)
+  const statelessPrefix = live.meter.stablePrefix;
+  if (!isBlockSeller(session) || !statelessPrefix)
     return batchFail(SESSION_CODES.UNAVAILABLE);
+  const tracker = live.meter.stablePrefixTracker?.();
+  const stablePrefix: NonNullable<LiveSellerOffer['meter']['stablePrefix']> =
+    tracker
+      ? (text, targetTokens) => tracker.stablePrefix(text, targetTokens)
+      : statelessPrefix;
   const target =
     options.blockTargetTokens ?? BATCH_SESSION_DEFAULTS.blockTargetTokens;
   if (
@@ -206,12 +211,13 @@ export async function createSellerBlockPlan(
     requestDigest: await sessionBlockRequestDigest(request),
     maxAtomic: request.quote.offer.maxAtomic,
   };
-  const { inputTokens } = await recountSessionInput(
+  const recounted = await recountSessionInput(
     request.quote,
     request.input,
     live.meter,
     peer,
   );
+  const { inputTokens } = recounted;
   const state: BlockOutput = {
     request,
     pending,
@@ -241,6 +247,7 @@ export async function createSellerBlockPlan(
   };
   return {
     pending,
+    recounted,
     session: adapted,
     delta: (text: string, guard: () => void) =>
       deliverBlockDelta(state, text, guard),

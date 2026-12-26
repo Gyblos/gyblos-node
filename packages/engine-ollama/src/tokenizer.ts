@@ -11,6 +11,7 @@ import {
   type ToolDefinition,
 } from '@gyblos/protocol/tools';
 
+import { qwenStablePrefixTracker } from './checkpoint-prefix';
 import { MODEL, renderChat } from './model';
 import { qwenStablePrefix } from './stable-prefix';
 import { qwenStreamCounter } from './stream-counter';
@@ -43,6 +44,7 @@ export function createModelTokenizer(artifacts: {
     count,
     stablePrefix: (text: string, targetTokens?: number) =>
       qwenStablePrefix(count, text, targetTokens),
+    stablePrefixTracker: () => qwenStablePrefixTracker(count),
     streamCounter: () => qwenStreamCounter(count),
     input: (prompt: string) => count(renderChat(prompt)),
     // Tools count as the template renders them; without tools or tool turns, as the text template.
