@@ -49,11 +49,11 @@ export interface BatchAck extends SessionSnapshot {
 }
 
 function ordered(
-  a: Pick<BatchLine, 'requestId'>,
-  b: Pick<BatchLine, 'requestId'>,
+  left: Pick<BatchLine, 'requestId'>,
+  right: Pick<BatchLine, 'requestId'>,
 ) {
-  if (a.requestId === b.requestId) return 0;
-  return a.requestId < b.requestId ? -1 : 1;
+  if (left.requestId === right.requestId) return 0;
+  return left.requestId < right.requestId ? -1 : 1;
 }
 function lineFor(value: unknown): BatchLine {
   const row = controlObject(value, ['requestId', 'requestDigest', 'maxAtomic']);
