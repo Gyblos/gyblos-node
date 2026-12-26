@@ -242,48 +242,44 @@ void test('ci workflow: the build job runs every desktop preview test', () => {
   );
 });
 
-void test('ci workflow: a lab shard installs the coding agents for every test file that runs one', () => {
+function labFixtureFiles(output: string) {
   const line = jobBlock('lab')
     .split('\n')
-    .find((row) => row.includes("echo 'coding_agents=true'"));
-  assert.ok(line, 'the lab job never selects the coding agents');
+    .find((row) => row.includes(`echo '${output}=true'`));
+  assert.ok(line, `the lab job never selects ${output}`);
   const patterns = line
     .slice(0, line.indexOf(')'))
     .split('|')
     .map((pattern) => pattern.trim().replaceAll('*', ''));
+  return labFiles.filter((file) =>
+    patterns.some((pattern) => file.includes(pattern)),
+  );
+}
+
+const labFiles = globSync('tests/lab/**/*.test.ts', { cwd: ROOT }).map((file) =>
+  file.replaceAll('\\', '/'),
+);
+
+void test('ci workflow: a lab shard installs the coding agents for every test file that runs one', () => {
   const read = (file: string) => readFileSync(join(ROOT, file), 'utf8');
   const runners = globSync('tests/support/coding-agents/*.ts', { cwd: ROOT })
     .filter((file) => /codingAgentScenario|agentMissing/.test(read(file)))
     .map((file) => `coding-agents/${basename(file, '.ts')}'`);
-  const files = globSync('tests/lab/**/*.test.ts', { cwd: ROOT })
-    .filter((file) => runners.some((runner) => read(file).includes(runner)))
-    .map((file) => file.replaceAll('\\', '/'));
+  const selected = labFixtureFiles('coding_agents');
+  const files = labFiles.filter((file) =>
+    runners.some((runner) => read(file).includes(runner)),
+  );
   assert.ok(files.length > 0, 'no lab test runs a coding agent');
   assert.deepEqual(
-    files.filter((file) => !patterns.some((pattern) => file.includes(pattern))),
+    files.filter((file) => !selected.includes(file)),
     [],
   );
 });
 
 void test('ci workflow: only shards with a legacy fixture consumer install the older buyer', () => {
-  const lab = jobBlock('lab');
-  const selection = lab
-    .split('\n')
-    .find((line) => line.includes("echo 'legacy_buyer=true'"));
-  assert.ok(selection);
-  const patterns = selection
-    .slice(0, selection.indexOf(')'))
-    .split('|')
-    .map((pattern) => pattern.trim().replaceAll('*', ''));
-  const files = globSync('tests/lab/**/*.test.ts', { cwd: ROOT }).map((file) =>
-    file.replaceAll('\\', '/'),
-  );
-  const consumers = files.filter((file) =>
+  const consumers = labFiles.filter((file) =>
     readFileSync(join(ROOT, file), 'utf8').includes('CLI_E2E_ENV.legacyRoot'),
   );
   assert.ok(consumers.length);
-  assert.deepEqual(
-    files.filter((file) => patterns.some((pattern) => file.includes(pattern))),
-    consumers,
-  );
+  assert.deepEqual(labFixtureFiles('legacy_buyer'), consumers);
 });
