@@ -1,7 +1,9 @@
+import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { CHANNEL_RECHARGE } from '@gyblos/config/batch-session';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 
 import type { AgentBenchOptions } from '../bench';
 import type { GatewayRequest } from '../gateway';
@@ -50,7 +52,7 @@ const SCHEMA = {
 };
 
 const DAYS = 16;
-const DAY_LINES = 440;
+const DAY_LINES = 1300;
 const ODD_EVENTS = [
   'a heron slept on the rail of crane 2 until noon',
   'the harbour master lost a red umbrella',
@@ -71,6 +73,11 @@ const dayText = (day: number) =>
     const mixed = (line * 7919 + day * 104_729) % 9973;
     return `${clock} crane ${1 + (mixed % 9)} moved ${2 + (mixed % 37)} containers to berth ${100 + (mixed % 560)}`;
   }).join('\n');
+const ANNOUNCED_BYTES = Math.floor(BATCH_CHANNEL.inputBytes / 5) * 4;
+assert.ok(
+  DAYS * Buffer.byteLength(dayText(0), 'utf8') > ANNOUNCED_BYTES,
+  'The long files no longer fill the announced context',
+);
 
 const { codex, opencode, claude } = CODING_AGENTS;
 export const REAL_SITUATIONS: readonly RealSituation[] = [
