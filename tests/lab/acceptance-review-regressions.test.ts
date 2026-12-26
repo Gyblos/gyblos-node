@@ -237,3 +237,51 @@ void test(
     }
   },
 );
+
+void test('the public acceptance runner propagates each failed recovery without reporting success', () => {
+  const result = child(
+    `
+      import assert from 'node:assert/strict';
+      import {runNodeDiscoveryAcceptance} from '@gyblos/lab-harness/acceptance';
+      import {ACCEPTANCE_CASES as cases} from '@gyblos/lab-harness/acceptance/constants';
+      import {refuse} from '@gyblos/lab-harness/acceptance/phases';
+      for (const name of [cases.BUSY_RECOVERY, cases.CHECK_FAILURE_RECOVERY, cases.EXPIRY_RECOVERY]) {
+        const failure = new Error(name);
+        const completed = [];
+        refuse(name, failure);
+        await assert.rejects(
+          runNodeDiscoveryAcceptance({onCase: entry => completed.push(entry)}),
+          error => error === failure,
+        );
+        assert.ok(!completed.includes(name));
+      }
+    `,
+    [
+      {
+        name: '@gyblos/lab-harness/acceptance/session',
+        module: `export function createAcceptanceSession() {
+          return {clock: {now: () => 0}, host: () => ({publisher: {tick: () => true}}), close() {}};
+        }`,
+      },
+      {
+        name: '@gyblos/lab-harness/acceptance/buyer',
+        module: 'export function acceptQuote() {}',
+      },
+      {
+        name: '@gyblos/lab-harness/acceptance/phases',
+        module: `
+          import {ACCEPTANCE_CASES as cases} from '@gyblos/lab-harness/acceptance/constants';
+          let target, failure;
+          export function refuse(name, error) { target = name; failure = error; }
+          const recover = name => async () => { if (name === target) throw failure; };
+          export const busyRecovery = recover(cases.BUSY_RECOVERY);
+          export const failureRecovery = recover(cases.CHECK_FAILURE_RECOVERY);
+          export const expiryRecovery = recover(cases.EXPIRY_RECOVERY);
+          export function renewalCycles() {}
+          export function withdrawAndRestart() {}
+        `,
+      },
+    ],
+  );
+  assert.equal(result.status, 0, result.stderr);
+});
