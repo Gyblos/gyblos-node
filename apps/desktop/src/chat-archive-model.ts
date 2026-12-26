@@ -6,6 +6,7 @@ import {
   continuationFields,
   invalidContinuation,
 } from './chat-archive-continuation';
+import type { ChatArchiveSave } from './chat-archive-save';
 import {
   CHAT_FAILURE,
   CHAT_STORAGE,
@@ -50,11 +51,13 @@ export type ChatArchiveStatus = {
 export type ChatArchiveLoad = ChatArchiveStatus & {
   archive: ChatArchive | null;
 };
-export type ChatArchiveSave = {
-  generation: number;
-  sequence: number;
-  archive: ChatArchive;
-};
+export type {
+  ChatArchiveCacheReference,
+  ChatArchiveSave,
+  ChatArchiveSaveConversation,
+  ChatArchiveSaveMessage,
+  ChatArchiveSaveValue,
+} from './chat-archive-save';
 export function unavailableChatArchive(): ChatArchiveStatus {
   return { available: false, generation: 0, savedSequence: 0 };
 }
@@ -95,7 +98,7 @@ function parseModel(value: unknown): ChatModel | null {
     ? { id: item.id, name: item.name, free: item.free }
     : null;
 }
-function unsupportedPaymentMethodMessage(value: unknown): boolean {
+export function unsupportedPaymentMethodMessage(value: unknown): boolean {
   return (
     typeof value === 'object' &&
     value !== null &&
@@ -198,7 +201,18 @@ function parseMessage(value: unknown): ArchivedMessage | null {
       : {}),
   };
 }
-function parseConversation(value: unknown): ArchivedConversation | null {
+export function parseChatArchiveMessage(
+  value: unknown,
+): ArchivedMessage | null {
+  return parseMessage(value);
+}
+export type ChatArchiveConversationFields = Pick<
+  ArchivedConversation,
+  'id' | 'title' | 'draft' | 'pinned'
+> & { messages: unknown[] };
+export function parseChatArchiveConversationFields(
+  value: unknown,
+): ChatArchiveConversationFields | null {
   const item =
     object(value, 'draft,id,messages,title') ??
     object(value, 'draft,id,messages,pinned,title');
@@ -212,8 +226,19 @@ function parseConversation(value: unknown): ArchivedConversation | null {
     item.messages.length > CHAT_STORAGE.MAX_MESSAGES
   )
     return null;
+  return {
+    id: item.id,
+    title: item.title,
+    draft: item.draft,
+    messages: item.messages,
+    ...(item.pinned === true && { pinned: true }),
+  };
+}
+function parseConversation(value: unknown): ArchivedConversation | null {
+  const fields = parseChatArchiveConversationFields(value);
+  if (!fields) return null;
   const messages: ArchivedMessage[] = [];
-  for (const value of item.messages) {
+  for (const value of fields.messages) {
     if (unsupportedPaymentMethodMessage(value)) continue;
     const message = parseMessage(value);
     if (!message || messages.some((entry) => entry.id === message.id))
@@ -221,11 +246,11 @@ function parseConversation(value: unknown): ArchivedConversation | null {
     messages.push(message);
   }
   return {
-    id: item.id,
-    title: item.title,
-    draft: item.draft,
+    id: fields.id,
+    title: fields.title,
+    draft: fields.draft,
     messages,
-    ...(item.pinned === true && { pinned: true }),
+    ...(fields.pinned === true && { pinned: true }),
   };
 }
 export function parseChatArchive(value: unknown): ChatArchive | null {
@@ -326,21 +351,6 @@ export function restoreChatArchive(archive: ChatArchive): ChatSnapshot {
       })),
     })),
   };
-}
-export function parseChatArchiveSave(value: unknown): ChatArchiveSave | null {
-  const item = object(value, 'archive,generation,sequence');
-  if (
-    !item ||
-    !integer(item.generation) ||
-    item.generation === 0 ||
-    !integer(item.sequence) ||
-    item.sequence === 0
-  )
-    return null;
-  const archive = parseChatArchive(item.archive);
-  return archive
-    ? { generation: item.generation, sequence: item.sequence, archive }
-    : null;
 }
 export function parseChatArchiveStatus(value: unknown): ChatArchiveStatus {
   const item =

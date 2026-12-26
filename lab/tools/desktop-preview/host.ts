@@ -6,6 +6,7 @@ import {
   projectChatArchive,
   type ChatArchiveSave,
 } from '@gyblos/desktop/chat-archive-model';
+import { ChatArchiveSaveDecoder } from '@gyblos/desktop/chat-archive-store';
 import { ChatController } from '@gyblos/desktop/chat-controller';
 import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
 import { LOCAL_NODE_STATE } from '@gyblos/desktop/node-status';
@@ -184,6 +185,7 @@ export function createPreviewHost(search: string) {
       0,
     );
   let archive = projectChatArchive(conversations.getSnapshot());
+  const archiveSaves = new ChatArchiveSaveDecoder();
 
   const desktopWindow = { platform: windowPlatform(PREVIEW.platform) };
   const desktopConversations = {
@@ -199,7 +201,11 @@ export function createPreviewHost(search: string) {
       savedSequence: generation,
     }),
     save: async (request: ChatArchiveSave) => {
-      archive = clone(request.archive);
+      const decoded = archiveSaves.decode(request);
+      if (!decoded)
+        return { available: false, generation: 0, savedSequence: generation };
+      archiveSaves.accept(decoded);
+      archive = clone(decoded.archive);
       generation = request.sequence;
       return { available: true, generation: 1, savedSequence: generation };
     },

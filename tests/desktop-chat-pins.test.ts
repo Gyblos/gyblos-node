@@ -9,7 +9,11 @@ import { projectChatArchive } from '@gyblos/desktop/chat-archive-model';
 import { createChatArchiveStorage } from '@gyblos/desktop/chat-archive-storage';
 import { ChatArchiveStore } from '@gyblos/desktop/chat-archive-store';
 
-import { conversation, files } from './support/chat-archive-fixture';
+import {
+  archiveSave,
+  conversation,
+  files,
+} from './support/chat-archive-fixture';
 
 void test('an unwritable pin file allows later transcript saves and deletions', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'gyblos-pin-failure-'));
@@ -22,11 +26,13 @@ void test('an unwritable pin file allows later transcript saves and deletions', 
     const previous = chat.getSnapshot().activeId;
     chat.pinChat(previous, true);
     const save = (sequence: number) =>
-      storage.store.save({
-        generation: loaded.generation,
-        sequence,
-        archive: projectChatArchive(chat.getSnapshot()),
-      });
+      storage.store.save(
+        archiveSave(
+          loaded.generation,
+          sequence,
+          projectChatArchive(chat.getSnapshot())!,
+        ),
+      );
     save(1);
     await storage.store.settled();
     assert.equal(storage.store.status().available, true);
@@ -61,11 +67,9 @@ void test('editing a draft preserves existing pins when their initial read faile
   });
   const loaded = await store.load();
   chat.setDraft('Changed draft');
-  store.save({
-    generation: loaded.generation,
-    sequence: 1,
-    archive: projectChatArchive(chat.getSnapshot()),
-  });
+  store.save(
+    archiveSave(loaded.generation, 1, projectChatArchive(chat.getSnapshot())!),
+  );
   await store.settled();
   assert.deepEqual(storedPins, [chat.getSnapshot().activeId]);
   assert.equal(store.status().pinsUnavailable, true);
@@ -88,12 +92,10 @@ void test('a saved draft retains legacy embedded pins across a failed migration 
   const store = new ChatArchiveStore(storage);
   const loaded = await store.load();
   chat.setDraft('Edited during migration');
-  store.save({
-    generation: loaded.generation,
-    sequence: 1,
-    archive: projectChatArchive(chat.getSnapshot()),
-  });
+  const expected = projectChatArchive(chat.getSnapshot());
+  store.save(archiveSave(loaded.generation, 1, expected!));
   await store.close();
+  assert.equal(await io.read(), JSON.stringify(expected));
   const reopened = new ChatArchiveStore(storage);
   const session = (await reopened.load()).archive?.sessions[0];
   assert.equal(session?.draft, 'Edited during migration');
