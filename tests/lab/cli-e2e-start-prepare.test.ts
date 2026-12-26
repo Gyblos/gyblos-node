@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { access } from 'node:fs/promises';
 import { test } from 'node:test';
 
@@ -67,5 +68,28 @@ void test(
     });
     assert.ok(clock);
     await assert.rejects(access(clock), { code: 'ENOENT' });
+  },
+);
+
+void test(
+  'using a host in a standalone command leaves stdout to the command',
+  { skip: NATIVE_CAPABILITY.transportSkip },
+  () => {
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const command = spawnSync(
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        '--input-type=module',
+        '--eval',
+        "import { cliE2eHost } from './tests/support/cli-e2e-host.ts'; await (await cliE2eHost()).close()",
+      ],
+      { env, encoding: 'utf8', timeout: CLI_E2E.stepMs },
+    );
+    assert.ifError(command.error);
+    assert.equal(command.status, 0, command.stderr);
+    assert.equal(command.stdout, '');
   },
 );
