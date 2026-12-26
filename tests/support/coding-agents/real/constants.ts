@@ -54,3 +54,9 @@ export const REAL_STOPS = {
   PROVIDER: 'provider',
 } as const;
 export type RealStop = (typeof REAL_STOPS)[keyof typeof REAL_STOPS];
+export const REAL_STOP_REASONS: Readonly<Record<RealStop, string>> = {
+  [REAL_STOPS.MONEY]: 'The money limit of this test was reached',
+  [REAL_STOPS.CALLS]: `Stopped at ${REAL_RUN.calls} steps`,
+  [REAL_STOPS.PROVIDER]:
+    'OpenRouter refused the request, so check the key and its money',
+};

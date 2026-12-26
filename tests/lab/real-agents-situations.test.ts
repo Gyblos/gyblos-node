@@ -22,6 +22,7 @@ import {
 import {
   chargeProblem,
   savedResult,
+  situationResult,
   type RealResult,
   type RealRunOptions,
 } from '../support/coding-agents/real/run';
@@ -105,13 +106,21 @@ const result = (more: Partial<RealResult> = {}): RealResult => ({
   ...more,
 });
 
-void test('an answer cut at its first tool call is not blamed on Gyblos when the tool asked for one', () => {
-  const left = called(100, 800, { hungUp: true });
+void test('an answer cut at its second tool call is not blamed on Gyblos when the tool asked for one', () => {
+  const left = called(100, 800, { hungUp: true, tools: 2 });
   assert.deepEqual(
     judged([asked(0, 900, 200, { body: ONE_TOOL })], [left]),
     [],
   );
   assert.match(judged([asked(0, 900, 200)], [left]).join(), /cut 1 answers/);
+  for (const tools of [0, 1])
+    assert.match(
+      judged(
+        [asked(0, 900, 200, { body: ONE_TOOL })],
+        [called(100, 800, { hungUp: true, tools })],
+      ).join(),
+      /cut 1 answers/,
+    );
   assert.match(
     judged(
       [asked(0, 900, 200, { body: ONE_TOOL, failure: 'no end' })],
@@ -202,7 +211,8 @@ void test('the charge is read once the last question and the last recharge are s
       looks++;
       return Promise.resolve({ reservedAtomic: reserved[looks] ?? '0' });
     },
-    rows: () => Promise.resolve([{ state: states[looks] ?? OPEN }]),
+    rows: () =>
+      Promise.resolve([{ state: states[looks] ?? OPEN, depositAtomic: '1' }]),
     money: () => {
       assert.ok(looks >= 2, 'The charge was read too early');
       return Promise.resolve(1n);
@@ -216,6 +226,38 @@ void test('the charge is read once the last question and the last recharge are s
     })) ?? '',
     /The key spent 1, not 2 to 2/,
   );
+});
+
+void test('a channel replaced instead of recharged, or that cannot be read, is blamed on Gyblos', async () => {
+  const books = (
+    deposits: () => Promise<readonly { depositAtomic: string }[]>,
+  ) => ({
+    listed: () => Promise.resolve({ reservedAtomic: '0' }),
+    rows: async () =>
+      (await deposits()).map((row) => ({
+        ...row,
+        state: BUYER_CHANNEL_STATES.OPEN,
+      })),
+    money: () => Promise.resolve(1n),
+  });
+  const long = REAL_SITUATIONS.find(({ name }) => name === 'long')!;
+  const seen = (rows: Parameters<typeof books>[0]) =>
+    situationResult(long, books(rows), { questions: [], compactions: 1 });
+  const deposit = (depositAtomic: string) => ({ depositAtomic });
+  assert.deepEqual(await seen(() => Promise.resolve([deposit('400000')])), {
+    untested: null,
+    blocking: [],
+  });
+  assert.deepEqual(await seen(() => Promise.resolve([deposit('200000')])), {
+    untested: 'The channel was never recharged',
+    blocking: [],
+  });
+  const replaced = await seen(() =>
+    Promise.resolve([deposit('200000'), deposit('200000')]),
+  );
+  assert.match(replaced.blocking.join(), /opened 2 channels/);
+  const unread = await seen(() => Promise.reject(new Error('synthetic')));
+  assert.match(unread.blocking.join(), /could not be read/);
 });
 
 void test('a full conversation that the tool compacts is not a refusal of Gyblos', () => {
@@ -250,7 +292,14 @@ void test('each result is one line that says why it did not pass', () => {
       { blocking: ['Gyblos cut 1 answers'], notes: ['The hidden tests fail'] },
       /^FAIL .*correct\. Gyblos cut 1 answers\. The hidden tests fail\.$/,
     ],
-    [{ stopped: REAL_STOPS.MONEY }, /^STOPPED /],
+    [
+      { stopped: REAL_STOPS.MONEY },
+      /^STOPPED .*correct\. The money limit of this test was reached\.$/,
+    ],
+    [
+      { stopped: REAL_STOPS.PROVIDER },
+      /^STOPPED .*correct\. OpenRouter refused the request, so check the key and its money\.$/,
+    ],
     [
       { situation: 'long', untested: 'The channel was never recharged' },
       /^NOT TESTED deepseek-v4\.1-flash-1214 long codex: .*\. The channel was never recharged\.$/,
@@ -279,6 +328,13 @@ void test('a run that OpenRouter spoiled, or that did not test its situation, is
   assert.equal(await kept({ passed: false }), true);
   assert.equal(await kept({ passed: false, providerFailures: 1 }), false);
   assert.equal(await kept({ passed: false, untested: 'no' }), false);
+  const blocking = ['The charge is not exact: The key spent 9, not 1 to 1'];
+  for (const also of [
+    { providerFailures: 1 },
+    { untested: 'no' },
+    { stopped: REAL_STOPS.MONEY },
+  ])
+    assert.equal(await kept({ passed: false, blocking, ...also }), true);
   assert.equal(await kept({ passed: false, stopped: 'money' }), false);
 });
 

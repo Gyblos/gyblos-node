@@ -43,8 +43,8 @@ export function realBlocking({
       (request.failure !== undefined ||
         calls.some(
           (call) =>
-            !asksOneTool(request) &&
             call.hungUp &&
+            !(asksOneTool(request) && (call.tools ?? 0) > 1) &&
             call.startedAt >= request.startedAt &&
             call.startedAt <= (request.endedAt ?? Infinity),
         )),

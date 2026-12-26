@@ -4,7 +4,13 @@ import { join } from 'node:path';
 import { tryAcquireProcessLock } from '@gyblos/runtime/private-file';
 
 import { CODING_AGENTS, type CodingAgent } from '../tools';
-import { REAL_MODELS, REAL_RUN, REAL_STOPS, type RealModel } from './constants';
+import {
+  REAL_MODELS,
+  REAL_RUN,
+  REAL_STOP_REASONS,
+  REAL_STOPS,
+  type RealModel,
+} from './constants';
 import { checkProviderKey, readProviderKey, RealRunRefusal } from './key';
 import { moneyLedger } from './ledger';
 import {
@@ -47,7 +53,8 @@ export const realLine = (result: RealResult) =>
   [
     `${verdict(result)} ${result.model} ${part(result)} ${result.tool}: ${result.steps} steps in ${result.seconds} s, ${money(result.usd)}, Gyblos added ${seconds(result.firstAnswerMs)} to the first answer and up to ${seconds(result.longestAddedMs)} to a later one, the work is ${result.correct ? '' : 'not '}correct`,
     ...result.blocking,
-    ...(result.untested === null ? [] : [result.untested]),
+    ...(result.stopped === null ? [] : [REAL_STOP_REASONS[result.stopped]]),
+    ...(result.untested ? [result.untested] : []),
     ...result.notes,
   ]
     .join('. ')

@@ -50,6 +50,7 @@ export interface RealCall extends EngineCall {
   status?: number;
   failed?: true;
   hungUp?: true;
+  tools?: number;
 }
 export interface RealProviderOptions {
   readonly model: RealModel;
@@ -142,7 +143,6 @@ export async function realProvider({
       if (!response.writableEnded) leaving.abort();
     });
     let usage: Usage | undefined;
-    let tools = 0;
     let paid = held;
     try {
       const upstream = await request(`${REAL_RUN.upstream}/chat/completions`, {
@@ -186,7 +186,7 @@ export async function realProvider({
         if (chunk.error) row.failed = true;
         const [choice] = chunk.choices ?? [];
         for (const { index = 0 } of choice?.delta?.tool_calls ?? [])
-          tools = Math.max(tools, index + 1);
+          row.tools = Math.max(row.tools ?? 0, index + 1);
         if (choice?.finish_reason === 'length') row.cut = true;
       });
       for await (const part of upstream.body) {
@@ -202,6 +202,7 @@ export async function realProvider({
       row.endedAt ??= performance.now();
       if (usage) {
         const { prompt_tokens: input, completion_tokens: output } = usage;
+        const { tools = 0 } = row;
         const least = (row.cut && tools) || (oneTool && tools > 1) ? 1 : output;
         row.input = input;
         row.output = output;

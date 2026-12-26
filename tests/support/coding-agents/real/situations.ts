@@ -24,6 +24,7 @@ export interface RealSituation {
   readonly waitMs?: number;
   readonly prepare?: (cwd: string, model: string) => Promise<void>;
   readonly untested: (seen: SituationSeen) => string | undefined;
+  readonly blocking?: (seen: SituationSeen) => string | undefined;
 }
 
 const SMALL_DEPOSIT = 200_000n;
@@ -127,5 +128,9 @@ export const REAL_SITUATIONS: readonly RealSituation[] = [
         ? undefined
         : 'The channel was never recharged';
     },
+    blocking: ({ deposits }) =>
+      deposits.length > 1
+        ? `Gyblos opened ${deposits.length} channels instead of recharging one`
+        : undefined,
   },
 ];

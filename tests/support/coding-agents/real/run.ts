@@ -19,7 +19,7 @@ import {
 import type { MoneyLedger } from './ledger';
 import { realProvider, type RealCall } from './provider';
 import { realSandbox } from './sandbox';
-import type { RealSituation } from './situations';
+import type { RealSituation, SituationSeen } from './situations';
 import { checkRealTask, realPrompt, writeRealTask } from './task';
 import { realBlocking } from './verdict';
 
@@ -71,7 +71,9 @@ export interface RealBooks {
   readonly listed: () => Promise<
     { readonly reservedAtomic: string } | undefined
   >;
-  readonly rows: () => Promise<readonly { readonly state: string }[]>;
+  readonly rows: () => Promise<
+    readonly { readonly state: string; readonly depositAtomic: string }[]
+  >;
   readonly money: () => Promise<bigint>;
 }
 const booksOf = ({ host, buyer, listed, money }: Bench): RealBooks => ({
@@ -105,16 +107,25 @@ export async function chargeProblem(
   }
 }
 
-const situationSeen = async (
-  bench: Bench,
-  { compactions }: ReturnType<Bench['measured']>,
-) => ({
-  questions: questions(bench.gateway),
-  compactions,
-  deposits: (await cliE2eMoney(bench.host, bench.buyer)).rows.map((row) =>
-    BigInt(row.depositAtomic),
-  ),
-});
+export async function situationResult(
+  situation: RealSituation | undefined,
+  books: Pick<RealBooks, 'rows'>,
+  happened: Omit<SituationSeen, 'deposits'>,
+) {
+  if (!situation) return { untested: null, blocking: [] };
+  const rows = await books.rows().catch(() => undefined);
+  if (!rows)
+    return { untested: null, blocking: ['The channels could not be read'] };
+  const seen = {
+    ...happened,
+    deposits: rows.map((row) => BigInt(row.depositAtomic)),
+  };
+  const problem = situation.blocking?.(seen);
+  return {
+    untested: situation.untested(seen) ?? null,
+    blocking: problem === undefined ? [] : [problem],
+  };
+}
 
 const oneLine = (message: string) => message.split(/\s*[\n{]/)[0]!;
 
@@ -155,7 +166,16 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
     const totalMs = performance.now() - began;
     const measured = bench.measured(`${model.id} round ${round}`, totalMs);
     const checked = await checkRealTask(run.cwd, bench.folder);
-    const charge = await chargeProblem(booksOf(bench));
+    const books = booksOf(bench);
+    const charge = await chargeProblem(books);
+    const { untested, blocking: replaced } = await situationResult(
+      situation,
+      books,
+      {
+        questions: questions(bench.gateway),
+        compactions: measured.compactions,
+      },
+    );
     const stopped = provider.stopped() ?? null;
     const failed = provider.calls.filter((call) => call.failed);
     const blocking = [
@@ -169,17 +189,13 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
         stopped,
         waitMs: situation?.waitMs,
       }),
+      ...replaced,
     ];
-    const untested =
-      situation?.untested(await situationSeen(bench, measured)) ?? null;
     const unmeasured = provider.calls.filter(
       ({ paid }) => paid.most[0] > 0 && paid.least[0] === 0,
     );
     const ended = run.code === 0 && !run.timedOut;
     const notes = [
-      ...(stopped === REAL_STOPS.CALLS
-        ? [`Stopped at ${REAL_RUN.calls} steps`]
-        : []),
       ...(ended || stopped !== null
         ? []
         : [
@@ -270,7 +286,8 @@ export async function savedResult(
     );
     const whole = saved.stopped === null || saved.stopped === REAL_STOPS.CALLS;
     const elsewhere = saved.untested !== null || saved.providerFailures > 0;
-    return whole && (saved.passed || !elsewhere) ? saved : undefined;
+    const known = saved.passed || saved.blocking.length > 0;
+    return known || (whole && !elsewhere) ? saved : undefined;
   } catch {
     return undefined;
   }
