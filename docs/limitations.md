@@ -59,12 +59,16 @@ For seller fees and channel closure, see
 - A lost reply to a closure or refund send keeps the signed transaction's
   signature and reports it unconfirmed. Finalized reconciliation is still
   required, and a missing account is not proof of a refund.
-- When a seller is gone, a running buyer closes its current channel by itself,
-  from ten minutes after the channel ends. It signs with the buyer wallet, which
-  pays the fees in SOL, and the deposit returns after the grace period. A
-  channel with an uncertain payment, or one that a newer channel replaced, can
-  still need `gyblos buyer withdraw` (on devnet or mainnet), which also recovers
-  a channel before it ends; see [recovery.md](recovery.md).
+- When a seller is gone, its channel stays open until the buyer closes it or it
+  ends. From ten minutes after it ends, a running paid buyer (the desktop app or
+  `gyblos buyer start`) closes its current channel by itself. It signs with the
+  buyer wallet, which pays the fees in SOL, and after the grace period, or when
+  it next starts, it returns what the seller did not claim. A channel with an
+  uncertain payment, or an earlier channel that was replaced or that its seller
+  settled early, can still need `gyblos buyer withdraw` (on devnet or mainnet).
+  That command needs the buyer stopped and closes every open channel, even
+  before it ends; `gyblos buyer channels close` closes only one. See
+  [recovery.md](recovery.md).
 
 **Local state**
 
