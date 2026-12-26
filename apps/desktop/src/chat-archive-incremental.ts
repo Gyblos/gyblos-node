@@ -1,9 +1,7 @@
-import type { KeyedConversation } from './chat-archive-cache';
 import {
   canonicalArchive,
   canonicalConversation,
   measureCanonicalMessage,
-  type CanonicalMessageData,
 } from './chat-archive-canonical';
 import {
   parseChatArchiveConversationFields,
@@ -13,6 +11,14 @@ import {
   type ArchivedMessage,
   type ChatArchive,
 } from './chat-archive-model';
+import {
+  encodedMessagesById,
+  encodePositionalConversation,
+  type EncodedMessage,
+  type EncoderConversation,
+  type PositionalConversationHooks,
+  type PositionalPositions,
+} from './chat-archive-positional';
 import type {
   ChatArchiveSave,
   ChatArchiveSaveMessage,
@@ -20,13 +26,6 @@ import type {
 import { CHAT_STORAGE } from './constants';
 import type { ChatMessage, ChatSession, ChatSnapshot } from './ui/chat-state';
 
-type EncodedMessage = {
-  key: string;
-  canonical: CanonicalMessageData;
-};
-type EncoderConversation = KeyedConversation<CanonicalMessageData> & {
-  messagesById: ReadonlyMap<string, EncodedMessage>;
-};
 export type EncodedChatArchive = {
   request: ChatArchiveSave;
   changed: boolean;
@@ -50,6 +49,33 @@ function freezeSession(value: ChatSession, seen: WeakSet<object>) {
   Object.freeze(value.messages);
   for (const message of value.messages) freezeMessage(message, seen);
 }
+function freezePositionalSession(
+  value: ChatSession,
+  previous: EncoderConversation,
+  seen: WeakSet<object>,
+): PositionalPositions | undefined {
+  const sources = previous.positionalSources;
+  if (
+    !sources ||
+    !Array.isArray(value.messages) ||
+    sources.length !== value.messages.length
+  ) {
+    freezeSession(value, seen);
+    return undefined;
+  }
+  if (seen.has(value)) return { sources, changed: [] };
+  seen.add(value);
+  Object.freeze(value);
+  Object.freeze(value.messages);
+  if (value.messages === sources) return { sources, changed: [] };
+  const changed: number[] = [];
+  for (let index = 0; index < value.messages.length; index++) {
+    if (value.messages[index] === sources[index]) continue;
+    freezeMessage(value.messages[index]!, seen);
+    changed.push(index);
+  }
+  return { sources, changed };
+}
 function projectMessage(message: ChatMessage) {
   const { activity: _activity, ...archived } = message;
   return {
@@ -60,15 +86,6 @@ function projectMessage(message: ChatMessage) {
       free: message.model.free,
     },
   };
-}
-function sameMessages(
-  left: readonly CanonicalMessageData[],
-  right: readonly CanonicalMessageData[],
-) {
-  return (
-    left.length === right.length &&
-    left.every((message, index) => message === right[index])
-  );
 }
 function sameArchivedValue(left: unknown, right: unknown): boolean {
   if (left === right) return true;
@@ -100,14 +117,14 @@ function keyedConversation(
   key: string,
   canonical: EncoderConversation['canonical'],
   messages: readonly EncodedMessage[],
+  positionalSources: readonly ChatMessage[] | undefined,
 ): EncoderConversation {
   return {
     key,
     canonical,
     messageKeys: messages.map((message) => message.key),
-    messagesById: new Map(
-      messages.map((message) => [message.canonical.value.id, message]),
-    ),
+    orderedMessages: messages,
+    positionalSources,
   };
 }
 
@@ -123,6 +140,16 @@ export class ChatArchiveEncoder {
   private readonly latest = new Map<string, EncoderConversation>();
   private readonly submittedMessages = new Map<string, number>();
   private readonly submittedConversations = new Set<string>();
+  private readonly positionalHooks: PositionalConversationHooks = {
+    cachedMessage: (value) => this.messages.get(value),
+    projectMessage,
+    rememberMessage: (value, encoded) => {
+      this.messages.set(value, encoded);
+    },
+    sameArchivedValue,
+    nextMessageKey: () => `m${this.nextMessage++}`,
+    nextConversationKey: () => `s${this.nextConversation++}`,
+  };
   private last = '';
 
   encode(
@@ -174,8 +201,8 @@ export class ChatArchiveEncoder {
       const id = conversation.canonical.value.id;
       const previous = this.latest.get(id);
       if (previous?.key !== conversation.key) {
-        if (previous) this.removeSubmitted(previous);
-        this.addSubmitted(conversation);
+        if (previous) this.replaceSubmitted(previous, conversation);
+        else this.addSubmitted(conversation);
         this.latest.set(id, conversation);
       }
       removed.delete(id);
@@ -198,31 +225,55 @@ export class ChatArchiveEncoder {
       },
     };
   }
+  private addMessageKey(key: string) {
+    this.submittedMessages.set(key, (this.submittedMessages.get(key) ?? 0) + 1);
+  }
+  private removeMessageKey(key: string) {
+    const count = (this.submittedMessages.get(key) ?? 1) - 1;
+    if (count) this.submittedMessages.set(key, count);
+    else this.submittedMessages.delete(key);
+  }
   private addSubmitted(conversation: EncoderConversation) {
     this.submittedConversations.add(conversation.key);
-    for (const key of conversation.messageKeys)
-      this.submittedMessages.set(
-        key,
-        (this.submittedMessages.get(key) ?? 0) + 1,
-      );
+    for (const key of conversation.messageKeys) this.addMessageKey(key);
   }
   private removeSubmitted(conversation: EncoderConversation) {
     this.submittedConversations.delete(conversation.key);
-    for (const key of conversation.messageKeys) {
-      const count = (this.submittedMessages.get(key) ?? 1) - 1;
-      if (count) this.submittedMessages.set(key, count);
-      else this.submittedMessages.delete(key);
+    for (const key of conversation.messageKeys) this.removeMessageKey(key);
+  }
+  private replaceSubmitted(
+    previous: EncoderConversation,
+    conversation: EncoderConversation,
+  ) {
+    if (
+      conversation.positionalFrom === previous &&
+      conversation.positionalChanged &&
+      conversation.messageKeys.length === previous.messageKeys.length
+    ) {
+      this.submittedConversations.delete(previous.key);
+      this.submittedConversations.add(conversation.key);
+      for (const index of conversation.positionalChanged) {
+        const before = previous.messageKeys[index]!;
+        const after = conversation.messageKeys[index]!;
+        if (before === after) continue;
+        this.removeMessageKey(before);
+        this.addMessageKey(after);
+      }
+      delete conversation.positionalFrom;
+      return;
     }
+    this.removeSubmitted(previous);
+    this.addSubmitted(conversation);
   }
   private message(
     value: ChatMessage,
-    previous?: EncoderConversation,
+    previousById?: ReadonlyMap<string, EncodedMessage>,
   ): EncodedMessage | null {
     const cached = this.messages.get(value);
     if (cached) return cached;
     const archived = parseChatArchiveMessage(projectMessage(value));
     if (!archived) return null;
-    const reused = previous?.messagesById.get(archived.id);
+    const reused = previousById?.get(archived.id);
     if (reused && sameArchivedValue(reused.canonical.value, archived)) {
       this.messages.set(value, reused);
       return reused;
@@ -235,9 +286,14 @@ export class ChatArchiveEncoder {
     return encoded;
   }
   private conversation(session: ChatSession): EncoderConversation | null {
-    freezeSession(session, this.frozen);
     const cached = this.conversations.get(session);
     if (cached) return cached;
+    const positionalPrevious =
+      typeof session.id === 'string' ? this.latest.get(session.id) : undefined;
+    const positions = positionalPrevious
+      ? freezePositionalSession(session, positionalPrevious, this.frozen)
+      : undefined;
+    if (!positionalPrevious) freezeSession(session, this.frozen);
     const fields = parseChatArchiveConversationFields({
       id: session.id,
       title: session.title,
@@ -247,11 +303,27 @@ export class ChatArchiveEncoder {
     });
     if (!fields) return null;
     const previous = this.latest.get(fields.id);
+    if (previous) {
+      const positional = encodePositionalConversation(
+        session,
+        fields,
+        previous,
+        positions,
+        this.positionalHooks,
+      );
+      if (positional) {
+        this.conversations.set(session, positional);
+        return positional;
+      }
+    }
     const messages: EncodedMessage[] = [];
     const messageIds = new Set<string>();
+    const previousById = previous
+      ? encodedMessagesById(previous.orderedMessages)
+      : undefined;
     for (const value of session.messages) {
       if (unsupportedPaymentMethodMessage(value)) continue;
-      const message = this.message(value, previous);
+      const message = this.message(value, previousById);
       if (!message || messageIds.has(message.canonical.value.id)) return null;
       messageIds.add(message.canonical.value.id);
       messages.push(message);
@@ -273,7 +345,10 @@ export class ChatArchiveEncoder {
       previous.canonical.value.title === value.title &&
       previous.canonical.value.draft === value.draft &&
       previous.canonical.pinned === (value.pinned === true) &&
-      sameMessages(previous.canonical.messages, canonicalMessages)
+      previous.canonical.messages.length === canonicalMessages.length &&
+      previous.canonical.messages.every(
+        (message, index) => message === canonicalMessages[index],
+      )
     ) {
       encoded = previous;
     } else {
@@ -281,6 +356,9 @@ export class ChatArchiveEncoder {
         `s${this.nextConversation++}`,
         canonicalConversation(value, canonicalMessages),
         messages,
+        messages.length === session.messages.length
+          ? session.messages
+          : undefined,
       );
     }
     this.conversations.set(session, encoded);
@@ -292,17 +370,21 @@ export class ChatArchiveEncoder {
   ) {
     if (this.submittedConversations.has(conversation.key))
       return { cacheKey: conversation.key };
-    const messages: ChatArchiveSaveMessage[] = conversation.messageKeys.map(
-      (key, index) => {
-        if (this.submittedMessages.has(key) || emittedMessages.has(key))
-          return { cacheKey: key };
-        emittedMessages.add(key);
-        return {
-          cacheKey: key,
-          value: conversation.canonical.messages[index]!.value,
-        };
-      },
+    const messages: ChatArchiveSaveMessage[] = new Array(
+      conversation.messageKeys.length,
     );
+    for (let index = 0; index < conversation.messageKeys.length; index++) {
+      const key = conversation.messageKeys[index]!;
+      if (this.submittedMessages.has(key) || emittedMessages.has(key)) {
+        messages[index] = { cacheKey: key };
+        continue;
+      }
+      emittedMessages.add(key);
+      messages[index] = {
+        cacheKey: key,
+        value: conversation.canonical.messages[index]!.value,
+      };
+    }
     return {
       cacheKey: conversation.key,
       value: {
