@@ -11,7 +11,7 @@ The API is version `2` (`BUYER_API.VERSION` in `@gyblos/protocol`); the key snap
 
 ## Operator routes [#operator-routes]
 
-An owner token reaches every route. A delegated API key reaches `GET /v1/models` and `POST /v1/messages/count_tokens`; it reaches `POST /v1/chat/completions`, `POST /v1/messages` and `POST /v1/responses` under its own limit, and `POST /v1/gyblos/chat` only with the current `If-Match`. The owner-only routes refuse it.
+An owner token reaches the routes in this table. A delegated API key reaches `GET /v1/models` and `POST /v1/messages/count_tokens`; it reaches `POST /v1/chat/completions`, `POST /v1/messages` and `POST /v1/responses` under its own limit, and `POST /v1/gyblos/chat` only with the current `If-Match`. The owner-only routes refuse it.
 
 | Method and path                       | Purpose                                                                                                              | Success                                      |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
@@ -29,6 +29,15 @@ An owner token reaches every route. A delegated API key reaches `GET /v1/models`
 On `POST /v1/gyblos/channel-eligibility`, Desktop sends `gyblos-channel-picker: 1` to ask whether you can select the same seller after a verified settlement with uncapped Continue. Without the header, the used channel still appears closed. The header cannot authorize a deposit or a payment.
 
 The status document also advertises the routes this buyer serves in the `gyblos-queued-cancellation`, `gyblos-pool-reconciliation` and `gyblos-paid-preparation` headers.
+
+## Managed inference [#managed]
+
+The [hosted gateway](/en/buyers/gateway#credits) uses a separate loopback route on the operator’s buyer. Only a delegated key with a spending limit above zero can use this route. The buyer must use USDC payment channels on mainnet and be pinned to the requested seller. A gateway API key authenticates to the public gateway only.
+
+- `GET /v1/gyblos/managed-chat` checks the buyer before the connector sends a prompt. On success it returns `204` with the request ID, seller and a policy `ETag`.
+- `POST /v1/gyblos/managed-chat` accepts a Chat Completions request with `If-Match` set to the returned `ETag`. A stale policy prevents dispatch. A success returns a completion or a stream.
+
+Both requests carry the same `x-request-id` (UUID v4), `gyblos-managed-seller` (node ID), `gyblos-managed-model` (model ID), `gyblos-managed-max-atomic` (request ceiling in micro-USDC), `gyblos-managed-input-per-mtok` and `gyblos-managed-output-per-mtok` (gross rates in micro-USDC per million tokens). These limits protect the operator's channel. The user's USD credit balance is tracked separately.
 
 ## Policy document [#policy]
 

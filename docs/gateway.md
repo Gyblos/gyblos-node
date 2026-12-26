@@ -2,9 +2,10 @@
 
 One Cloudflare Worker serves the console, a small OpenAI-compatible API and a
 Better Auth session for each invited user. A Durable Object routes requests to a
-dedicated outbound buyer connection for each numeric GitHub ID. Keep the buyer
-on a Linux machine with persistent storage. The buyer uses native Iroh and the
-existing GitHub buyer issuer. See [ADR 0076](adr/0076-hosted-gateway.md) and the
+dedicated outbound buyer connection for each numeric GitHub ID. Sign-in, free
+models and welcome credit use this buyer. Keep it on a Linux machine with
+persistent storage. It uses native Iroh and the existing GitHub buyer issuer.
+See [ADR 0076](adr/0076-hosted-gateway.md) and the
 [app layout](../apps/gateway/README.md).
 
 This is an invitation-only pilot. The operator handles requests in transit and
@@ -12,6 +13,11 @@ can decrypt connected provider credentials. Review the
 [privacy disclosure](../apps/docs/content/docs/reference/data-and-privacy.mdx#gateway)
 and run a small trusted installation first. The existing desktop and CLI buyers
 continue to run locally and have separate identities, keys and histories.
+
+The [optional managed setup](#managed-inference) adds a shared paid buyer.
+Existing invitations, provider connections and API keys never opt in to spending
+credits automatically. You can run the entire installation below with credits
+disabled.
 
 ## First installation
 
@@ -43,7 +49,8 @@ need their own account owner's approval.
    cp apps/gateway/gateway.example.json apps/gateway/gateway.private.json
    ```
 
-3. Edit `apps/gateway/gateway.private.json` locally. Keep the file private.
+3. Edit the local copy `gateway.private.json` created in step 2. Keep it
+   private.
 
    | Field                    | Meaning                                                                                                                           |
    | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -70,7 +77,7 @@ need their own account owner's approval.
    policy and quote at execution. A listing alone does not prove availability. A
    zero-price rule requires zero input price, output price and maximum charge.
    The host checks the pin again on the winning quote. Model IDs with a slash
-   are reserved for explicit external routes.
+   identify explicit managed or external routes.
 
 4. Generate settings once from the repository root.
 
@@ -89,7 +96,8 @@ need their own account owner's approval.
    name and database ID before deployment.
 
 5. Apply the checked-in Drizzle migrations only to the new D1 database. Deploy
-   the Worker with its three secret bindings from the application directory.
+   the default Worker with its three secret bindings from the application
+   directory.
 
    ```sh
    cd apps/gateway
@@ -162,23 +170,24 @@ need their own account owner's approval.
 ## Limits and behavior
 
 - `GET /v1/models` and `POST /v1/chat/completions` accept a Gyblos bearer key.
-  Each catalog entry identifies its `funding` as `free`, `welcome` or `byok`.
-  The list also reports whether the buyer is `connected` and whether a fresh
-  GitHub sign-in is needed through `loginRequired`. External providers can
-  remain available while the buyer reconnects. The browser scopes its actions to
-  the numeric account ID it loaded and discards local workspace state when that
-  identity changes in another tab. The small Chat Completions subset accepts
-  text conversations and forwards supported tool fields to the chosen model.
-  Streaming uses SSE. The connector has one native execution slot. Two admitted
-  chats may be active per account. Each request has a 225-second deadline. Input
-  is bounded at 512 KiB and responses at 4 MiB. Request at most 4,096 output
-  tokens. The default is 512. Model, seller and credit constraints may lower the
-  limit.
+  Each catalog entry identifies its `funding` as `free`, `welcome`, `credits` or
+  `byok`. The list reports whether the dedicated buyer is `connected`. The
+  `loginRequired` flag indicates whether to sign in again with GitHub. External
+  providers can remain available while the buyer reconnects. The browser scopes
+  its actions to the numeric account ID it loaded and discards local workspace
+  state when that identity changes in another tab. The small Chat Completions
+  subset accepts text conversations and forwards supported tool fields to the
+  chosen model. Streaming uses SSE. The dedicated connector has one native
+  execution slot. Two admitted chats may be active per account. Each request has
+  a 225-second deadline. Input is bounded at 512 KiB and responses at 4 MiB.
+  Request at most 4,096 output tokens. The default is 512. Model, seller and
+  credit constraints may lower the limit.
 - There are 16 active keys per account, 100 daily requests by default per key
   and 250 per account including Playground. An atomic D1 reservation checks
   ownership, revocation and limits before dispatch. An admitted failed or
   cancelled request still consumes one slot for the UTC day. Key limits count
-  requests and cannot cap a provider invoice.
+  requests. They do not impose a dollar limit on spending or on a provider
+  invoice.
 - A gateway error response carries `x-should-retry: false` to discourage
   duplicate submissions. This is a nonstandard SDK hint. It cannot prevent
   retries when a response never arrives. Disable automatic retries in clients
@@ -190,22 +199,192 @@ need their own account owner's approval.
 - The optional [welcome credit](free-credits.md) is an explicit one-time claim
   on an eligible account. A disabled campaign or a credit tied to another buyer
   cannot authorize a request here. The gateway caps a welcome quote at USD 0.10
-  and the remaining balance. Gyblos payment channels and wallet deposits are
-  outside this application. Direct provider requests use `openai/<model>`,
-  `openrouter/<model>` or `anthropic/<model>` and the configured model must
-  match exactly. One model is configured per provider. A request never falls
-  back across providers.
+  and the remaining campaign balance. Direct provider requests use
+  `openai/<model>`, `openrouter/<model>` or `anthropic/<model>` and the
+  configured model must match exactly. One model is configured per provider. A
+  request never falls back across providers or funding methods.
 - The Worker stores no conversation content in D1. It stores Better Auth session
   data, key records, encrypted connections, key and model usage, request IDs,
   HTTP outcomes, duration and time to first token. Unknown counts stay null. The
   dashboard shows 30 UTC days, the most recent 80 requests and up to 80 groups
   in each breakdown. Hourly cleanup prunes old request metadata, revoked keys
-  after the history window and expired sessions, and marks overdue reservations
-  interrupted. Infrastructure backups have a separate lifecycle. Connector
-  diagnostics use bounded codes. Do not enable request logging or trace payload
-  capture.
+  after the history window and expired sessions, and marks overdue requests
+  interrupted. The financial ledger survives this cleanup. A timeout alone
+  cannot release a hold. Infrastructure backups have a separate lifecycle.
+  Connector diagnostics use bounded codes. Do not enable request logging or
+  trace payload capture.
+
+## Managed inference
+
+The default installation needs no payment keys or balances. The managed option
+lets several invited accounts use the same operator buyer and seller channel.
+Each account retains its own USD balance, API keys and request history. A top-up
+pays for inference credits. The operator separately funds its own wallet and
+chooses the amount to commit to each seller. A customer top-up neither opens nor
+replenishes a channel. Credits cannot be transferred or withdrawn.
+
+Keep this option disabled until the operator has approved the payment methods,
+customer terms, seller terms, liquidity, spending limits and recovery plan. Use
+synthetic tests for installation checks. A real top-up sends funds and a real
+managed request can spend funds. Never fund or open a channel as a test.
+
+### Configure a shared buyer
+
+The native connector uses sequential [payment sessions](payment-sessions.md). A
+seller can use Ollama, vLLM or another [supported engine](running-a-node.md).
+The gateway speaks to a Gyblos buyer. A bare OpenAI-compatible inference URL
+does not implement seller approvals or settlement. Parallel HTTPS merchants
+require a separate, mutually supported integration. A batch shares one approval,
+so a slow or uncertain request can delay the entire batch.
+
+1. On an isolated operator host, prepare a dedicated
+   [buyer profile](buyer-init.md) for mainnet USDC with a configured seller,
+   confirmed prices, a nonzero limit per answer and explicit channel and renewal
+   limits. After approval, start `gyblos buyer start --seller <nodeId>`. Leave
+   `allow_pinned_fallback = false`. Keep the paid buyer's private home, wallet,
+   operator token and journals inaccessible to invited accounts and the Worker.
+2. With the buyer running, create a dedicated [delegated key](buyer-api-keys.md)
+   using `gyblos buyer keys create <name> --limit <usdc>`. Choose a positive
+   lifetime cap. Store the key immediately in the connector's secret manager.
+   The cap applies to traffic from every account using that key.
+3. Set the Worker secret `MANAGED_BUYERS` to a JSON array of up to 64 sellers.
+   Each entry needs a distinct `seller` (64 lowercase hexadecimal characters),
+   `secret` (a unique random bridge credential, e.g. 32 random bytes encoded as
+   hex) and a `models` list of 1 to 128 entries. The default `transport` is
+   `native` and its `capacity` must be one. Use `https` only with a compatible
+   merchant connector and a negotiated `capacity` of 1 to 200. This number caps
+   admission. It does not guarantee throughput. An illustrative model entry
+   follows.
+
+   ```json
+   {
+     "alias": "small-chat",
+     "model": "qwen3-0.6b",
+     "inputAtomicPerMtok": "60000",
+     "outputAtomicPerMtok": "600000",
+     "maxInputTokens": 4096,
+     "maxOutputTokens": 1024
+   }
+   ```
+
+   Use the seller's actual model ID, **net** prices in whole micro-USDC per
+   million tokens and supported limits. The public ID for this example is
+   `managed/small-chat`. To pool sellers behind an alias, give them identical
+   model IDs, net rates and token limits. Set a positive price on at least one
+   side. Respect the seller's context bound, the gateway's 4,096-token output
+   limit and the buyer's per-request cost limit. Recheck these values whenever
+   an offer changes.
+
+4. Launch a separate connector with `pnpm --filter @gyblos/gateway host` from
+   the repository root, in the same loopback network namespace as the paid
+   buyer. A container with its own network namespace cannot reach a buyer on the
+   host's loopback address. Keep the buyer private. Inject these values through
+   the service manager and omit `GATEWAY_FREE_NODES` and `GATEWAY_WELCOME`.
+
+   | Connector setting            | Value                                                                   |
+   | ---------------------------- | ----------------------------------------------------------------------- |
+   | `GATEWAY_ACCOUNT`            | `managed-` followed by the seller's full node ID                        |
+   | `GATEWAY_ORIGIN`             | The console's HTTPS origin                                              |
+   | `GATEWAY_TOKEN`              | The matching managed bridge secret, distinct from each invitation       |
+   | `GATEWAY_MANAGED_BUYER_PORT` | Local buyer port on `127.0.0.1`                                         |
+   | `GATEWAY_MANAGED_BUYER_KEY`  | Capped delegated key from step 2                                        |
+   | `GATEWAY_MANAGED_MODELS`     | JSON array of canonical model IDs, without aliases or provider prefixes |
+
+The connector checks the
+[local buyer API](../apps/docs/content/docs/reference/local-buyer-api.mdx#managed)
+before forwarding a prompt. A bodyless `GET /v1/gyblos/managed-chat` includes
+the seller, model, request ID, exact gross rates and per-request maximum. The
+`POST` uses the returned `ETag` as `If-Match`. A successful preflight reserves
+no seller slot and spends no funds. Keep this route on loopback. Clients of the
+public chat API must use their own gateway keys. Keep the connector's delegated
+key on the buyer host.
+
+### Enable credits and accept native USDC
+
+Apply the generated migrations before enabling this feature. The initial
+settings generator leaves credits off. With approval, configure these Worker
+bindings separately from the connector.
+
+| Binding           | Role                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------ |
+| `CREDITS_ENABLED` | The string `1` enables the credit interface. Leave unset by default.                             |
+| `USDC_RECIPIENT`  | Public Solana wallet address for payments, never a private key or token account address          |
+| `SOLANA_RPC_URL`  | Operator-controlled HTTPS endpoint for independent mainnet reads. Keep any access token private. |
+
+Stripe is optional and stays unconfigured for this setup. Without a configured
+payment method, a user cannot create a top-up. The browser session and current
+workspace are required for the following console calls.
+
+- `GET /api/console/credits` returns the owner's available and held micro-USD,
+  supported methods, review state, recent orders and ledger entries.
+- `POST /api/console/topups` creates an order for a client-generated UUID v4,
+  method, integer number of USD cents and explicit confirmation. For USDC, the
+  response contains a Solana Pay link with a unique reference. One USDC buys one
+  USD in credits after finalization.
+- `POST /api/console/topups/check` takes the original order ID. The Worker
+  checks the mainnet genesis hash, finalized transaction, reference, token
+  transfer, mint, destination and exact balance change. Repeated checks of the
+  same payment cannot create a second credit. The scheduled Worker also checks a
+  bounded set of pending orders.
+
+If a top-up stays pending, investigate the original order. Keep access to the
+receiving account and payment records. Reconcile outstanding orders before
+changing the recipient. Never ask a customer to pay again to clear a pending
+order. If a payment enters review, investigate the affected account before
+authorizing additional spending.
+
+### Charge a request and reconcile the seller
+
+Set `managed: true` at key creation to allow spending. Existing keys keep their
+original permissions. The Playground requests a separate confirmation with a
+ceiling in `x-gyblos-max-charge-micros`. API clients may supply the same
+ceiling, a session hint and an idempotency key. See the
+[client guide](../apps/docs/content/docs/buyers/gateway.mdx#spending). The
+native free route, welcome credit and BYOK remain independent. On the managed
+route the operator buyer can serve different accounts in sequence through the
+same reusable x402 channel.
+
+The gateway computes a hold from `maxInputTokens` and the caller's output limit.
+If the caller omits both `max_tokens` and `max_completion_tokens`, a managed
+request defaults to the smaller of 512 or `maxOutputTokens`. The buyer
+separately checks the seller's maximum against the channel. The operator's
+credit ledger uses integer micro-USD. The channel uses integer micro-USDC. These
+amounts differ even when the same token counts determine both.
+
+- For the customer, divide the weighted net cost by `0.945` for the initial 5.5%
+  gateway share. Round the charge up once to whole micro-USD. A verified
+  zero-output approval costs zero.
+- For the operator's channel, use the [protocol fee](payments.md#protocol-fee)
+  of 4% on the seller's net rates. Never apply that fee again to the customer.
+- At the example rates above, 25 input tokens and 128 output tokens cost the
+  customer 83 micro-USD. The buyer approves 82 micro-USDC on the channel. The
+  seller receives its share when the channel settles. The channel returns its
+  unused deposit to the operator.
+
+The gateway charges actual usage and releases the rest of the hold after a
+verified approval. The approval records the cumulative amount the seller can
+claim. Only final settlement proves the on-chain transfer. If a request is
+proved unsent, release its hold without charging. When the outcome is unknown,
+retain the reservation, identify the affected request by ID and follow
+[payment recovery](recovery.md). Avoid automatic replay and preserve the
+seller's journals and committed funds. Reconciliation of one seller must leave
+unrelated sellers available.
+
+A pending native reservation stores the gateway request ID privately as
+`managedRequestId`. The ID disappears from the buyer reservation when the
+operation completes. The public key summary does not expose it. Retain the D1
+record even after completion. If a connector loses the response, the absence of
+a native reservation cannot establish whether a charge occurred. Investigate
+before releasing a hold or sending another request.
 
 ## Maintenance and recovery
+
+For managed accounts, reconcile pending top-ups, outstanding holds and seller
+approvals before retiring any account, connector or channel. Disable new
+spending by revoking the affected keys, retain the same database and keep the
+buyer state available for recovery. A balance shown in the dashboard is separate
+from the amount committed to a seller. Neither can be reconstructed from the
+30-day activity view.
 
 Keep the same project name, dedicated volume, account ID, bridge credential and
 Worker secrets on upgrade. Review changes to `wrangler.jsonc` against your
@@ -215,12 +394,12 @@ until health, sign-in and a free request are verified. Generate schema changes
 only with `pnpm gateway:db:generate` from the root and review the generated
 history before applying it. Never edit an applied migration.
 
-If the buyer is unavailable, check the container state, the configured origin
-and the phase of any sanitized diagnostic. Reconnect with the same volume. A
-failed native request does not reroute to a paid service. External-enabled keys
-can continue to work during a buyer outage. If the buyer session has expired,
-the owner can sign in again. Signing out of the console does not revoke
-application keys or delete the node's renewable login.
+If the dedicated buyer is unavailable, check the container state, the configured
+origin and the phase of any sanitized diagnostic. Reconnect with the same
+volume. A failed native request does not reroute to a paid service.
+External-enabled keys can continue to work during a buyer outage. If the buyer
+session has expired, the owner can sign in again. Signing out of the console
+does not revoke application keys or delete the node's renewable login.
 
 To remove access, remove the numeric ID from the Worker invitation list and stop
 that user's dedicated connector. Revoke API keys and upstream credentials before

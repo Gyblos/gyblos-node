@@ -28,6 +28,7 @@ const JOURNEY = [
   'sellers/model-verification',
   'buyers/desktop-app',
   'buyers/use-from-code',
+  'buyers/gateway',
   'buyers/command-line',
   'buyers/payment-channel-settings',
   'reference/cli',

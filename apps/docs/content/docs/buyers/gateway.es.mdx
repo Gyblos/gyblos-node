@@ -3,7 +3,7 @@ title: Gateway alojado
 description: Prueba un modelo, crea claves de API y revisa el consumo en el piloto privado de Gyblos.
 ---
 
-Si recibiste una invitación, puedes entrar en la [consola de Gyblos](https://app.gyblos.com) con tu navegador y tu cuenta de GitHub. Gyblos mantiene un comprador independiente por cuenta invitada. Para probar un modelo gratuito puedes prescindir de la app, la billetera y los USDC.
+Si recibiste una invitación, puedes entrar en la [consola de Gyblos](https://app.gyblos.com) con tu navegador y tu cuenta de GitHub. Puedes probar un modelo gratuito sin instalar la app, configurar una billetera ni comprar USDC. Los modelos gratuitos y el crédito de bienvenida usan un comprador exclusivo de tu cuenta. Cuando están habilitados, los [modelos gestionados](#credits) usan un comprador compartido y consumen tus créditos de inferencia de prepago.
 
 **El gateway alojado procesa tus mensajes.** Revisa [qué puede ver el gateway](/es/reference/data-and-privacy#gateway) antes de enviar datos o conectar un proveedor. Si prefieres tener el comprador en tu equipo, usa la [app de escritorio](/es/buyers/desktop-app).
 
@@ -20,7 +20,7 @@ Un vendedor puede desconectarse o quedarse sin capacidad después de que elijas 
 
 ## Conecta tu aplicación [#connect]
 
-Ve a **API keys** y elige **Create API key**. Usa un nombre distinto por aplicación. Selecciona un límite diario de solicitudes y deja desactivada la opción **Allow my external providers** si solo quieres usar Gyblos. Copia la clave cuando aparezca. Guárdala en tu servidor como `GYBLOS_API_KEY`. Mantenla fuera del código del navegador, las capturas y el repositorio.
+Ve a **API keys** y elige **Create API key**. Usa un nombre distinto por aplicación. Elige un límite diario de solicitudes. Para usar modelos gratuitos y el crédito de bienvenida, deja desactivadas **Allow my external providers** y **Allow spending Gyblos credits** si aparecen. Copia la clave cuando aparezca. Guárdala en tu servidor como `GYBLOS_API_KEY`. Mantenla fuera del código del navegador, las capturas y el repositorio.
 
 En **Playground**, elige **Code** para copiar un ejemplo en cURL, Python o TypeScript con el modelo seleccionado. Cada ejemplo envía un mensaje de prueba y lee tu clave desde el entorno. Los ejemplos de SDK desactivan los reintentos automáticos.
 
@@ -33,9 +33,18 @@ curl https://api.gyblos.com/v1/models \
   -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
-Revisa el campo `funding` de cada modelo. Con `free` la solicitud es gratuita, con `welcome` consumes tu crédito de bienvenida y con `byok` usas un proveedor conectado que puede cobrarte. El ejemplo de **Overview** usa un modelo gratuito de Gyblos. Si no hay ninguno, solo consulta el catálogo.
+Antes de enviar un mensaje, revisa el campo `funding` del modelo que aparece en el catálogo.
 
-Si `connected` es falso, el comprador alojado no está disponible. Los proveedores conectados pueden seguir funcionando. Si `loginRequired` es verdadero, cierra la sesión y vuelve a entrar con tu cuenta invitada de GitHub para recuperar el acceso al comprador.
+| `funding` | Cómo se paga la solicitud                                                     |
+| --------- | ----------------------------------------------------------------------------- |
+| `free`    | El vendedor ofrece el modelo gratis y aplica sus propios límites de uso.      |
+| `welcome` | La solicitud usa tu [crédito de bienvenida](#credit) en este comprador.       |
+| `credits` | Un modelo `managed/` consume [créditos de inferencia](#credits) de tu cuenta. |
+| `byok`    | Tu [proveedor conectado](#byok) te cobra según sus condiciones.               |
+
+El ejemplo de **Overview** usa un modelo gratuito de Gyblos. Si no hay ninguno, solo consulta el catálogo.
+
+Si `connected` es falso, tu comprador exclusivo no está disponible. Los proveedores conectados pueden seguir funcionando. Si `loginRequired` es verdadero, cierra la sesión y vuelve a entrar con tu cuenta invitada de GitHub para recuperar el acceso al comprador.
 
 Cuando aparezca `qwen3-0.6b`, prueba una solicitud corta de Chat Completions.
 
@@ -43,7 +52,7 @@ Cuando aparezca `qwen3-0.6b`, prueba una solicitud corta de Chat Completions.
 curl https://api.gyblos.com/v1/chat/completions \
   -H "Authorization: Bearer $GYBLOS_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"qwen3-0.6b","messages":[{"role":"user","content":"¿Qué es un arcoíris?"}],"max_tokens":128}'
+  -d '{"model":"qwen3-0.6b","messages":[{"role":"user","content":"2 + 2 = ?"}],"max_tokens":128}'
 ```
 
 Para recibir el texto a medida que se genera, agrega `"stream": true` y usa `curl -N`. El endpoint transmite eventos SSE. Con la cabecera de respuesta `x-request-id` puedes buscar una solicitud admitida en **Activity**. El piloto admite el listado de modelos y Chat Completions. Los clientes que exigen Responses o Anthropic Messages requieren otro endpoint.
@@ -58,7 +67,52 @@ Copia el identificador completo que muestra Gyblos. Por ejemplo, un modelo que O
 
 ## Crédito de bienvenida [#credit]
 
-Si aparece **Providers → Review credit**, la campaña puede cubrir otros modelos. Cada cuenta de GitHub que cumpla las condiciones puede reclamar el crédito una sola vez. Al elegir **Claim on this buyer**, el crédito queda ligado al comprador alojado. No se puede transferir al comprador de escritorio ni al de la CLI. Al activarlo, las claves de Gyblos existentes pueden consumirlo con los modelos habilitados, hasta USD 0,10 por solicitud. El crédito es opcional. Los modelos gratuitos se pueden usar sin reclamarlo. El piloto no admite depósitos ni canales de pago de Gyblos.
+Si aparece **Providers → Review credit**, la campaña puede cubrir otros modelos. Cada cuenta de GitHub que cumpla las condiciones puede reclamar el crédito una sola vez. Al elegir **Claim on this buyer**, el crédito queda ligado al comprador alojado. No se puede transferir al comprador de escritorio ni al de la CLI. Al activarlo, las claves de Gyblos existentes pueden consumirlo con los modelos habilitados, hasta USD 0,10 por solicitud. El crédito es opcional. Los modelos gratuitos se pueden usar sin reclamarlo. Reclamar el crédito de bienvenida no autoriza el consumo de tu saldo de prepago.
+
+## Usa créditos de inferencia [#credits]
+
+Sigue estos pasos solo si aparece **Credits** en tu consola. Los créditos sirven para pagar inferencia gestionada en USD. Pertenecen a tu cuenta y no se pueden retirar ni transferir. Todas las claves con permiso de gasto comparten el mismo saldo.
+
+### Recarga con USDC en Solana [#add-credits]
+
+1. En **Credits**, elige **Add credits**. Si aparece **USDC on Solana**, selecciónalo, ingresa un importe de 1 a 100 USD y elige **Continue**.
+2. Escanea el código QR, elige **Open wallet** o usa **Copy payment link** con una billetera compatible con Solana Pay. Comprueba el destinatario, el importe y la red antes de aprobar. Usa el enlace una sola vez y envía el importe exacto en USDC nativo de la red principal de Solana. Una transferencia manual a la dirección puede omitir la referencia de la orden.
+3. Vuelve a **Credits** y elige **Check payment**. Cada USDC confirmado suma 1 USD en créditos. El saldo se actualiza cuando el gateway verifica que la transferencia es definitiva. Volver de la billetera por sí solo no confirma el pago.
+
+Si el pago sigue pendiente, vuelve a consultar la misma orden en **Recent top-ups**. **No envíes una segunda transferencia.** Si la transacción ya es definitiva y los créditos siguen sin aparecer, comunícale al operador el identificador de la orden en privado. Nunca compartas una clave privada ni una frase de recuperación.
+
+Si la consola también ofrece **Card**, **Continue to Stripe** abre la página de pago de Stripe. Vuelve a **Credits** para revisar la orden. Los pagos con tarjeta están desactivados de forma predeterminada.
+
+### Autoriza una solicitud [#spending]
+
+- **Playground** muestra los precios por millón de tokens y el importe máximo que puede reservar. Revisa **Spend Gyblos credits?** y elige **Send request** para autorizar esa solicitud.
+- En **API keys**, el gasto requiere un permiso aparte. Crea una clave con **Allow spending Gyblos credits** y consulta el catálogo con ella. Usa el identificador `managed/` exacto que devuelve `GET /v1/models`. Las claves existentes conservan sus permisos originales. El límite diario cuenta solicitudes, así que no puedes usarlo para fijar un presupuesto en dólares.
+
+Para cada modelo gestionado, `GET /v1/models` indica `maxInputTokens` y `maxOutputTokens`. Los precios `inputMicrosPerMillion` y `outputMicrosPerMillion` se expresan en millonésimas de USD por millón de tokens. `maxChargeMicros` es el coste máximo en millonésimas de USD cuando se alcanzan ambos límites de tokens.
+
+En las solicitudes gestionadas de Chat Completions puedes usar estas cabeceras HTTP opcionales. Usa hasta 128 caracteres ASCII imprimibles sin espacios para cada identificador.
+
+| Cabecera                     | Uso                                                                                                                                                                                                                                 |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Idempotency-Key`            | Genera un valor único por cada solicitud que quieras hacer. Si lo reutilizas con la misma cuenta y clave tras la admisión, recibes `409` y el `x-request-id` original. Sin esta cabecera, un segundo POST puede generar otro cargo. |
+| `x-gyblos-max-charge-micros` | Indica un tope en millonésimas de USD. Por ejemplo, `10000` limita la solicitud a 0,01 USD. La reserva máxima debe caber dentro del tope.                                                                                           |
+| `x-gyblos-session`           | Reutiliza un identificador opaco dentro de tu cuenta para dar preferencia al mismo vendedor en una conversación. Es una preferencia de enrutamiento. Sigue enviando el historial de la conversación.                                |
+
+El gateway reserva el coste máximo antes de enviar la solicitud. Usa el límite de entrada del modelo y el límite de salida que solicites. Si omites tanto `max_tokens` como `max_completion_tokens`, el límite de salida es el menor entre 512 y `maxOutputTokens`. Puedes reducir la reserva si pides menos tokens de salida.
+
+En **Credits**, **Available** indica cuánto puedes gastar y **On hold** muestra las reservas pendientes. Una vez que el gateway verifica el consumo, cobra el coste real y libera el resto. Por ejemplo, si tienes 10 USD y se reservan 0,50 USD, quedan 9,50 USD disponibles durante la generación. Con un cargo final de 0,10 USD, el saldo disponible queda en 9,90 USD.
+
+Si se corta la respuesta, puede haber un cargo por los tokens que ya recibiste. Cuando el resultado es incierto, la reserva puede mantenerse mientras el gateway comprueba lo ocurrido. Revisa **Activity** y **Credits** antes de volver a intentarlo. Conserva el identificador de la solicitud por si necesitas ayuda.
+
+| Respuesta del modelo gestionado | Qué hacer                                                                                                             |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `402 insufficient_credits`      | Revisa el saldo disponible y las reservas pendientes antes de recargar.                                               |
+| `403 access_denied`             | Revisa el permiso de gasto de la clave y comprueba si tu cuenta está en revisión.                                     |
+| `403 spend_limit_exceeded`      | Comprueba el tope por solicitud y el coste máximo del modelo.                                                         |
+| `409 duplicate_request`         | Busca el identificador de la solicitud original en Activity.                                                          |
+| `429 limit_reached`             | Revisa tu cuota diaria. Si aún te quedan solicitudes, es posible que los vendedores estén ocupados.                   |
+| `502 payment_pending_review`    | El resultado es incierto. Conserva el identificador de la solicitud y revisa la reserva antes de volver a intentarlo. |
+| `503 payment_pending_review`    | El vendedor tiene un pago pendiente de revisión. Comprueba la solicitud anterior antes de enviar otra.                |
 
 ## Administra el consumo [#usage]
 
@@ -78,4 +132,4 @@ Con `429`, consulta `error.code`.
 | `seller_token_limit`    | Los tokens solicitados superan el cupo gratuito disponible del vendedor. Acorta la conversación, reduce `max_tokens` o espera al siguiente día UTC. |
 | `provider_rate_limited` | Revisa los límites de la cuenta externa que conectaste.                                                                                             |
 
-El gateway envía `x-should-retry: false` con las respuestas de error. Algunos clientes ignoran esta indicación. Desactiva los reintentos automáticos en tu cliente, sobre todo si usas un proveedor externo. Si se agota el tiempo de espera, se pierde la conexión o se corta la respuesta, puede quedar una solicitud sin confirmar. Revisa **Activity** y los posibles cargos del proveedor antes de volver a enviarla.
+El gateway envía `x-should-retry: false` con las respuestas de error. Algunos clientes ignoran esta indicación. Desactiva los reintentos automáticos en tu cliente, sobre todo si usas modelos gestionados o proveedores conectados. Si se agota el tiempo de espera, se pierde la conexión o se corta la respuesta, puede quedar una solicitud sin confirmar. Revisa **Activity** y los posibles cargos del proveedor antes de volver a enviarla.

@@ -2,7 +2,9 @@
 
 Run a private, OpenAI-compatible Chat Completions API in front of your selected
 Gyblos sellers and your own provider keys. The console includes GitHub sign-in,
-revocable API keys, a streaming Playground and per-model and per-key metrics.
+revocable API keys, a streaming Playground and per-model and per-key metrics. An
+optional [managed setup](../../docs/gateway.md#managed-inference) lets accounts
+buy inference credits and share an operator-funded buyer.
 
 [Installation and operations](../../docs/gateway.md) ·
 [Architecture](../../docs/adr/0076-hosted-gateway.md) ·
@@ -10,13 +12,13 @@ revocable API keys, a streaming Playground and per-model and per-key metrics.
 [Guía en español](../docs/content/docs/buyers/gateway.es.mdx) ·
 [Apache 2.0](../../LICENSE)
 
-| Directory    | Responsibility                                                              |
-| ------------ | --------------------------------------------------------------------------- |
-| `src/edge`   | Cloudflare Worker, Better Auth, D1, provider requests and the buyer bridge  |
-| `src/host`   | One wallet-free Node buyer per invited GitHub ID with an outbound WebSocket |
-| `src/web`    | Browser console, built as Worker static assets                              |
-| `scripts`    | First-time configuration, client build and connector image build            |
-| `migrations` | Generated D1 schema history                                                 |
+| Directory    | Responsibility                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------ |
+| `src/edge`   | Cloudflare Worker, Better Auth, D1 usage and balances, provider requests and buyer bridges |
+| `src/host`   | Outbound connectors for dedicated free buyers or shared operator buyers                    |
+| `src/web`    | Browser console, built as Worker static assets                                             |
+| `scripts`    | First-time configuration, client build and connector image build                           |
+| `migrations` | Generated D1 schema history                                                                |
 
 ## Try the contracts locally
 
@@ -65,7 +67,11 @@ Compose file locally. It never deploys. Follow the
 [operator guide](../../docs/gateway.md) to apply the schema and start the two
 components. Back up the settings securely before deployment.
 
-The pilot handles free Gyblos offers, optional welcome credit and connected
-OpenAI, OpenRouter and Anthropic keys. Provider calls may cost money. The
-operator can read requests in transit and decrypt provider keys. No wallet,
-deposit, top-up, provider fallback or payment channel is part of this app.
+The generated pilot handles free Gyblos offers, optional welcome credit and
+connected OpenAI, OpenRouter and Anthropic keys. Provider calls may cost money.
+The operator can read requests in transit and decrypt provider keys.
+
+Credits are off by default. Enabling them requires a separate, reviewed setup. A
+`managed/` route uses prepaid USD credits and an operator’s reusable payment
+channel. The account that funded a top-up never supplies a wallet key to the
+gateway. There is no automatic switch between payment methods.

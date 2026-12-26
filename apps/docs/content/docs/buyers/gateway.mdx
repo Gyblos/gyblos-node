@@ -3,7 +3,7 @@ title: Hosted gateway
 description: Try a model, issue API keys and inspect usage in the private Gyblos pilot.
 ---
 
-An invitation lets you use the [Gyblos console](https://app.gyblos.com) with a browser and your GitHub account. Gyblos runs a separate buyer for each invited account. You can try a free model without installing the app, setting up a wallet or buying USDC.
+An invitation lets you use the [Gyblos console](https://app.gyblos.com) with a browser and your GitHub account. You can try a free model without installing the app, setting up a wallet or buying USDC. Free models and welcome credit use a dedicated buyer for your account. Where enabled, [managed models](#credits) use a shared buyer and your prepaid inference credits.
 
 **The hosted gateway processes your messages.** Read [what the gateway can see](/en/reference/data-and-privacy#gateway) before sending data or connecting a provider. If you prefer to keep the buyer on your computer, use the [desktop app](/en/buyers/desktop-app).
 
@@ -20,7 +20,7 @@ A seller can go offline or reach its capacity after you select a model. If it di
 
 ## Connect your app [#connect]
 
-Go to **API keys** and choose **Create API key**. Use a different name for each app. Choose a daily request limit and leave **Allow my external providers** off for Gyblos-only use. Copy the key when it appears. Store it on your server as `GYBLOS_API_KEY`. Keep it out of client code, screenshots and source control.
+Go to **API keys** and choose **Create API key**. Use a different name for each app. Choose a daily request limit. For free models and welcome credit, leave **Allow my external providers** and **Allow spending Gyblos credits** off if shown. Copy the key when it appears. Store it on your server as `GYBLOS_API_KEY`. Keep it out of client code, screenshots and source control.
 
 In **Playground**, select **Code** to copy a cURL, Python or TypeScript example for the selected model. Each example sends a sample message and reads your key from the environment. The SDK examples disable automatic retries.
 
@@ -33,9 +33,18 @@ curl https://api.gyblos.com/v1/models \
   -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
-Check the `funding` field for each model. `free` means no charge, `welcome` uses your welcome credit and `byok` uses a connected provider that may charge you. The example on **Overview** uses a free Gyblos model. If none is available, it only lists models.
+Before sending a message, check `funding` for the listed model ID.
 
-If `connected` is false, the hosted buyer is unavailable. Your connected providers can still work. When `loginRequired` is true, sign out and back in with your invited GitHub account to restore the buyer.
+| `funding` | How the request is paid                                                    |
+| --------- | -------------------------------------------------------------------------- |
+| `free`    | The seller offers the model for free, subject to its usage limits.         |
+| `welcome` | The request uses your [welcome credit](#credit) on this buyer.             |
+| `credits` | A `managed/` model spends [inference credits](#credits) from your account. |
+| `byok`    | Your [connected provider](#byok) bills you under its own terms.            |
+
+The example on **Overview** uses a free Gyblos model. If none is available, it only lists models.
+
+If `connected` is false, your dedicated buyer is unavailable. Your connected providers can still work. When `loginRequired` is true, sign out and back in with your invited GitHub account to restore the buyer.
 
 When `qwen3-0.6b` is listed, try a small Chat Completions request.
 
@@ -43,7 +52,7 @@ When `qwen3-0.6b` is listed, try a small Chat Completions request.
 curl https://api.gyblos.com/v1/chat/completions \
   -H "Authorization: Bearer $GYBLOS_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"qwen3-0.6b","messages":[{"role":"user","content":"What is a rainbow?"}],"max_tokens":128}'
+  -d '{"model":"qwen3-0.6b","messages":[{"role":"user","content":"2 + 2 = ?"}],"max_tokens":128}'
 ```
 
 For streaming, add `"stream": true` and use `curl -N`. The endpoint streams server-sent events. Use the response header `x-request-id` to look up an admitted request in **Activity**. This pilot supports model listing and Chat Completions. Clients that require Responses or Anthropic Messages need a different endpoint.
@@ -58,7 +67,52 @@ Copy the full model ID shown by Gyblos. For example, a model listed as `vendor/m
 
 ## Welcome credit [#credit]
 
-If **Providers → Review credit** appears, the campaign may cover additional models. Each eligible GitHub account can claim once. Choosing **Claim on this buyer** binds that credit to this hosted buyer. You cannot move it to a desktop or CLI buyer. Existing Gyblos keys can use the credit on eligible models after activation, up to $0.10 per request. A claim is optional. Free models remain usable without it. There are no wallet deposits or paid Gyblos channels in the pilot.
+If **Providers → Review credit** appears, the campaign may cover additional models. Each eligible GitHub account can claim once. Choosing **Claim on this buyer** binds that credit to this hosted buyer. You cannot move it to a desktop or CLI buyer. Existing Gyblos keys can use the credit on eligible models after activation, up to $0.10 per request. A claim is optional. Free models remain usable without it. Claiming the welcome credit does not authorize spending your prepaid balance.
+
+## Use inference credits [#credits]
+
+Only use these steps if **Credits** appears in your console. Credits pay for managed inference in USD. They belong to your account and cannot be withdrawn or transferred. All keys with spending permission share the same balance.
+
+### Add USDC on Solana [#add-credits]
+
+1. In **Credits**, select **Add credits**. If **USDC on Solana** is available, choose it, enter an amount from 1 to 100 USD and select **Continue**.
+2. Scan the QR code, choose **Open wallet** or use **Copy payment link** with a wallet that supports Solana Pay. Check the recipient, amount and network before approving. Use the link once, with the exact amount of native USDC on Solana mainnet. A manual transfer to the address can omit the order reference.
+3. Return to **Credits** and select **Check payment**. Each confirmed USDC adds 1 USD of credits. Credits appear after the gateway verifies the finalized transfer. Returning from the wallet alone does not confirm the payment.
+
+If a payment stays pending, check the same order again under **Recent top-ups**. **Do not send a second transfer.** If the payment has finalized and the credits are still missing, give the operator the order ID privately. Never share a private key or recovery phrase.
+
+If the console also offers **Card**, **Continue to Stripe** opens a separate checkout. Return to **Credits** to check the order. Card payments are disabled by default.
+
+### Authorize a request [#spending]
+
+- **Playground** shows the prices per million tokens and the maximum amount it can hold. Review **Spend Gyblos credits?** and choose **Send request** to authorize that request.
+- **API keys** require a separate opt-in. Create a key with **Allow spending Gyblos credits**, then list models with that key. Use the exact `managed/` ID returned by `GET /v1/models`. Existing keys retain their original permissions. A daily request limit counts calls, so it cannot enforce a dollar budget.
+
+For each managed model, `GET /v1/models` lists `maxInputTokens` and `maxOutputTokens`. The prices `inputMicrosPerMillion` and `outputMicrosPerMillion` are in millionths of a USD per million tokens. `maxChargeMicros` is the maximum cost in millionths of a USD when both token limits are reached.
+
+For managed Chat Completions requests, you can set these optional HTTP headers. Use up to 128 printable ASCII characters without spaces for each identifier.
+
+| Header                       | Use                                                                                                                                                                                                               |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Idempotency-Key`            | Generate a unique value for each intended request. Reusing it with the same account and key after admission returns `409` and the original `x-request-id`. Without this header, a second POST may cost you again. |
+| `x-gyblos-max-charge-micros` | Set a ceiling in millionths of a USD. For example, `10000` caps the request at 0.01 USD. The maximum hold must fit under this ceiling.                                                                            |
+| `x-gyblos-session`           | Reuse an opaque identifier within your account to prefer the same seller for a conversation. This is a routing preference. Keep sending the conversation history.                                                 |
+
+The gateway sets aside the maximum cost before sending a request. It uses the model's input limit and your requested output limit. If you omit both `max_tokens` and `max_completion_tokens`, the output limit defaults to the smaller of 512 and `maxOutputTokens`. A lower output limit can reduce the hold.
+
+Under **Credits**, **Available** shows what you can spend and **On hold** shows pending reservations. Once the gateway verifies usage, it charges the actual cost and releases the rest. For example, with 10 USD available, a 0.50 USD hold leaves 9.50 USD available during generation. A final charge of 0.10 USD brings the available balance to 9.90 USD.
+
+If a response stops early, the gateway can still charge for delivered tokens. When the outcome is uncertain, the hold can remain while the gateway checks what happened. Check **Activity** and **Credits** before trying again. Keep the request ID for support.
+
+| Managed response             | What to do                                                                               |
+| ---------------------------- | ---------------------------------------------------------------------------------------- |
+| `402 insufficient_credits`   | Check your available balance and outstanding holds before adding credits.                |
+| `403 access_denied`          | Check the key's spending permission and whether the account is under review.             |
+| `403 spend_limit_exceeded`   | Check your per-request ceiling and the model's maximum cost.                             |
+| `409 duplicate_request`      | Look up the original request ID in Activity.                                             |
+| `429 limit_reached`          | Check your daily allowance. If you have calls left, seller capacity may be full.         |
+| `502 payment_pending_review` | The outcome is uncertain. Keep the request ID and check the hold before retrying.        |
+| `503 payment_pending_review` | The seller has an unresolved payment. Check the existing request before sending another. |
 
 ## Manage usage [#usage]
 
@@ -78,4 +132,4 @@ For `429`, read `error.code`.
 | `seller_token_limit`    | The requested tokens exceed the seller’s remaining free allowance. Shorten the conversation, lower `max_tokens` or wait for the next UTC day. |
 | `provider_rate_limited` | Check the limits of the external account you connected.                                                                                       |
 
-The gateway sends `x-should-retry: false` with error responses. Some clients ignore this hint. Disable automatic retries in your client, especially when using an external provider. A timeout, lost connection or incomplete stream can leave the outcome uncertain. Check **Activity** and any provider charges before sending the request again.
+The gateway sends `x-should-retry: false` with error responses. Some clients ignore this hint. Disable automatic retries in your client, especially for managed models and connected providers. A timeout, lost connection or incomplete stream can leave the outcome uncertain. Check **Activity** and any provider charges before sending the request again.
