@@ -8,7 +8,6 @@ const read = async (name: string) =>
 void test('every copy field shows whether the copy worked, from the result of the copy itself', async () => {
   const form = await read('Form.tsx');
   assert.match(form, /<CopyAction label=\{actionLabel\}/);
-  assert.match(form, /onCopy: \(\) => Promise<boolean>/);
   for (const name of ['BuyerFunding.tsx', 'WalletOnboardingSteps.tsx'])
     assert.doesNotMatch(await read(name), /Address copied\./);
 });

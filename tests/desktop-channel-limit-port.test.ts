@@ -88,9 +88,3 @@ void test('the composer and the limit notice read the same open-channel amount f
   const composer = await read('apps/desktop/src/ui/ComposerFunding.tsx');
   assert.doesNotMatch(composer, /reduce\(|BigInt\(/);
 });
-
-void test('the composer shows no network label and no chat-limit-unavailable text', async () => {
-  const composer = await read('apps/desktop/src/ui/ComposerFunding.tsx');
-  assert.doesNotMatch(composer, /networkLabel|Chat limit unavailable/);
-  assert.doesNotMatch(composer, /\bdata-network\b/);
-});

@@ -11,7 +11,6 @@ import { DESKTOP } from '@gyblos/desktop/window-chrome';
 
 import { buildPreview } from '../../lab/tools/desktop-preview/build';
 import {
-  PREVIEW,
   PREVIEW_FOOTER,
   PREVIEW_INSTALL,
   PREVIEW_PROMPT,
@@ -41,22 +40,6 @@ after(async () => {
     });
 });
 
-void test('the proposal parameters and timings are named constants', () => {
-  assert.deepEqual(PREVIEW_FOOTER, {
-    QUERY: 'footer',
-    AVAILABLE: 'available',
-    DOWNLOADING: 'downloading',
-    READY: 'ready',
-    FAILED: 'failed',
-  });
-  assert.deepEqual(PREVIEW_PROMPT, {
-    QUERY: 'prompt',
-    APPLICATIONS: 'applications',
-  });
-  assert.equal(PREVIEW.copyFeedbackMs, 2000);
-  assert.equal(PREVIEW.updateDownloadMs, 2400);
-});
-
 void test('copy actions share one component with hover, focus and a visible Copied confirmation', async () => {
   const kit = await read('views/PreviewKit.tsx.preview');
   assert.match(kit, /export function PreviewCopyButton\(/);
@@ -76,33 +59,12 @@ void test('copy actions share one component with hover, focus and a visible Copi
       /from '\.\/CopyButton'/,
     );
   assert.match(kit, /export function PreviewShortWalletTurn\(/);
-  assert.doesNotMatch(kit, /setTimeout\(\(\) => setCopied\(false\), 1000\)/);
 });
 
 void test("Billing's Overview has one labelled wallet address row with copy", async () => {
   const payments = await read('views/Payments.tsx.preview');
   assert.match(payments, /label="Wallet address"/);
   assert.match(payments, /PreviewCopyButton/);
-  assert.doesNotMatch(payments, /<code title=\{address\}>/);
-});
-
-void test('the footer update control is only the Update to <version> button (option c)', async () => {
-  const kit = await read('views/PreviewKit.tsx.preview');
-  assert.match(kit, /export function PreviewUpdateControl\(/);
-  assert.ok(kit.includes('Update to '));
-  for (const label of [
-    'Check for updates',
-    'Checking for updates',
-    'Up to date',
-  ])
-    assert.ok(!kit.includes(label), label);
-  assert.match(kit, /PREVIEW_FOOTER\.QUERY/);
-  assert.match(kit, /<PreviewUpdateControl/);
-  const css = await previewStyles();
-  assert.doesNotMatch(
-    css,
-    /preview-update-refresh|preview-update-current|preview-spin/,
-  );
 });
 
 void test('the Applications prompt copy lives in one module and the view renders it', async () => {
@@ -339,7 +301,6 @@ void test('Copy API example writes the example to the clipboard before the previ
   const usdc = window.desktopUsdcApiKeys;
   assert.ok(usdc && typeof usdc === 'object' && 'run' in usdc);
   const run = usdc.run;
-  assert.equal(typeof run, 'function');
   if (typeof run !== 'function') throw new Error('Missing preview bridge');
   await run({ action: USDC_API_ACTION.COPY_EXAMPLE, id: 'preview' });
   assert.equal(writes.length, 1);

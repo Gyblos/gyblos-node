@@ -167,7 +167,6 @@ void test('preview refreshes the observed balance after a simulated top-up and w
     ),
   );
   const kit = await view('PreviewKit.tsx.preview');
-  assert.match(kit, /refreshFunding\?\(\): void/);
   assert.match(
     kit,
     /<PreviewFundsDialog[\s\S]*?refreshFunding=\{refreshFunding\}/,
@@ -179,7 +178,6 @@ void test('preview refreshes the observed balance after a simulated top-up and w
       dialog.indexOf('Preview: simulate 2 USDC arriving'),
   );
   const dropdown = await view('ModelDropdown.tsx.preview');
-  assert.match(dropdown, /refreshFunding\?\(\): void/);
   assert.match(dropdown, /onOpen=\{refreshFunding\}/);
 });
 

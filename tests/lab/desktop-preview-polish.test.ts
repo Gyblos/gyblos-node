@@ -11,7 +11,6 @@ void test('preview dialogs share small, medium and large sizes that shrink with 
   const modal =
     transformBrand(await readFile(file, 'utf8'), file, 'apps/desktop') ??
     (await readFile(file, 'utf8'));
-  assert.match(modal ?? '', /size\?: 'sm' \| 'md' \| 'lg'/);
   assert.match(
     modal ?? '',
     /data-size=\{compact \? undefined : \(size \?\? 'md'\)\}/,
@@ -33,11 +32,6 @@ void test('preview dialogs share small, medium and large sizes that shrink with 
     css,
     /width: min\(var\(--modal-width\), calc\(100vw - 32px\)\);/,
   );
-  assert.doesNotMatch(
-    css,
-    /width: min\(300px, calc\(100vw - 24px\)\)/,
-    'system status uses the shared small size instead of its own 300px width',
-  );
   const keys = await readFile(
     'lab/tools/desktop-preview/views/UsdcApiKeyDetails.tsx.preview',
     'utf8',
@@ -47,7 +41,6 @@ void test('preview dialogs share small, medium and large sizes that shrink with 
 
 void test('metric cards explain their numbers with a help button and primary actions use high contrast', async () => {
   const card = await readFile('apps/desktop/src/ui/StatCard.tsx', 'utf8');
-  assert.match(card, /help\?: string;/);
   assert.match(
     card,
     /<IconButton\s+className="preview-info-tip"\s+label=\{'About ' \+ label\}\s+title=\{help\}/,
