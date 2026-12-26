@@ -13,6 +13,7 @@
   "exports": {
     "./view": "./src/web/view.ts",
     "./edge": "./src/edge/app.ts",
+    "./worker": "./src/edge/worker.ts",
     "./broker": "./src/edge/broker.ts",
     "./host": "./src/host/buyer.ts",
     "./schema": "./src/edge/schema.ts",

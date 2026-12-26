@@ -24,7 +24,8 @@ async function assets(incoming: Request, bindings: Bindings) {
   headers.set('x-content-type-options', 'nosniff');
   headers.set('referrer-policy', 'no-referrer');
   headers.set('permissions-policy', 'geolocation=(),camera=(),microphone=()');
-  headers.set('cache-control', 'no-cache');
+  const html = headers.get('content-type')?.startsWith('text/html');
+  headers.set('cache-control', html ? 'no-cache, no-transform' : 'no-cache');
   return new Response(response.body, { status: response.status, headers });
 }
 async function serve(request: Request, bindings: Bindings) {

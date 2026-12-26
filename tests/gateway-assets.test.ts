@@ -16,6 +16,34 @@ import { fileURLToPath } from 'node:url';
 
 import ts from 'typescript';
 
+import worker from '@gyblos/gateway/worker';
+
+import { setupConsole } from './support/gateway';
+
+void test('the console keeps its own HTML scripts and allows compression for bundled assets', async (t) => {
+  const { db, env } = await setupConsole();
+  t.after(() => db.raw.close());
+  const load = (path: string, contentType: string) =>
+    worker.fetch(new Request(env.ORIGIN + path), {
+      ...env,
+      ASSETS: {
+        fetch: async () =>
+          new Response('asset', { headers: { 'content-type': contentType } }),
+      },
+      HOSTS: { getByName: () => assert.fail('unexpected buyer call') },
+      LOGIN_LIMITER: { limit: () => assert.fail('unexpected sign-in') },
+    });
+  const page = await load('/', 'text/html; charset=utf-8');
+  assert.equal(page.status, 200);
+  assert.match(
+    page.headers.get('content-security-policy') ?? '',
+    /script-src 'self';/,
+  );
+  assert.equal(page.headers.get('cache-control'), 'no-cache, no-transform');
+  const script = await load('/app.js', 'application/javascript');
+  assert.equal(script.headers.get('cache-control'), 'no-cache');
+});
+
 void test('gateway builds scoped styles and loads the dashboard separately from sign-in', (t) => {
   const app = fileURLToPath(new URL('../apps/gateway/', import.meta.url));
   const cwd = mkdtempSync(join(tmpdir(), 'gyblos-gateway-assets-'));
