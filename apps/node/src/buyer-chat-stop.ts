@@ -1,6 +1,5 @@
 import type { ChatTurnResult } from '@gyblos/buyer/chat-cli-turn';
 import { CHAT_TURN_STATUSES } from '@gyblos/buyer/constants';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { EXIT } from './constants';
 
@@ -25,16 +24,10 @@ export function interruptibleTurn(
   };
 }
 
-export const provenDecline = ({
-  code,
-  uncharged,
-}: Pick<ChatTurnResult, 'code' | 'uncharged'>) =>
-  uncharged === true && code === SESSION_CODES.REQUEST_DECLINED;
-
 export function stoppedText(result: ChatTurnResult) {
   if (result.status === CHAT_TURN_STATUSES.COMPLETE)
     return 'Stopped. You pay for the text you received.';
-  return provenDecline(result) ? 'Stopped. Nothing was charged.' : undefined;
+  return result.uncharged ? 'Stopped. Nothing was charged.' : undefined;
 }
 
 export function interruptedTwice(interrupt: () => void) {

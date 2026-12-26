@@ -1,6 +1,7 @@
 import {
   DeclinedChannelRequest,
   DeclinedExpiredQuote,
+  ExpiredFundedQuoteError,
   type BuyerStopping,
 } from '@gyblos/node/batch-buyer';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
@@ -8,9 +9,11 @@ import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import type { SessionApproval } from '@gyblos/node/session-accounting';
 import type { ChannelRecharger } from '@gyblos/node/session-backend';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
 import { channelRecharger } from './channel-recharge';
 import type { ChatPayment } from './free-sse';
+import type { ListingRenewal } from './listing-renewal';
 import type { ChatRequestDispatch } from './model-routes';
 import type { SelectionEntry, SessionState } from './session-manager';
 
@@ -63,9 +66,58 @@ export function stoppableTurn(current: AbortSignal) {
 }
 
 export const stopAnswers =
-  ({ selections }: Pick<SessionState, 'selections'>) =>
-  () =>
-    [...selections.values()].map((turn) => turn.stop?.()).includes(true);
+  (state: Pick<SessionState, 'selections' | 'resting'>) => () => {
+    const rests = [...(state.resting ?? [])];
+    for (const stop of rests) stop();
+    const answers = [...state.selections.values()].map((turn) => turn.stop?.());
+    return rests.length > 0 || answers.includes(true);
+  };
+
+export function stoppableRests(
+  state: Pick<SessionState, 'resting'>,
+  current: AbortSignal,
+  engineRest: ListingRenewal['engineRest'],
+  dispatch?: ChatRequestDispatch,
+) {
+  const halt = new AbortController();
+  const signal = AbortSignal.any([current, halt.signal]);
+  const resting = (state.resting ??= new Set());
+  const stop = () => halt.abort();
+  const enter = () => {
+    resting.add(stop);
+    if (dispatch) dispatch.endRest = stop;
+  };
+  const leave = () => {
+    resting.delete(stop);
+    delete dispatch?.endRest;
+  };
+  return {
+    async rest(nodeId: string, unpriced: boolean) {
+      if (halt.signal.aborted) return undefined;
+      enter();
+      let limit: AbortSignal | undefined;
+      try {
+        limit = await engineRest(nodeId, signal, unpriced);
+      } catch (cause) {
+        current.throwIfAborted();
+        if (!halt.signal.aborted) throw cause;
+      } finally {
+        if (!limit) leave();
+      }
+      return limit;
+    },
+    async priced<T>(quote: Promise<T>) {
+      try {
+        const next = await quote;
+        if (halt.signal.aborted)
+          throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+        return next;
+      } finally {
+        leave();
+      }
+    },
+  };
+}
 
 export const selectionPorts = ({
   selections,

@@ -50,6 +50,11 @@ export class DeclinedChannelRequest extends BatchChannelError {
 }
 export class DeclinedExpiredQuote extends DeclinedChannelRequest {}
 export class DeclinedEndedChannel extends DeclinedExpiredQuote {}
+export class DeclinedEngineFailure extends DeclinedExpiredQuote {
+  constructor(nodeId: string) {
+    super(nodeId, PAID_EXECUTION_CODES.ENGINE);
+  }
+}
 export class UnchargedCutError extends BatchClientError {}
 export class CutQuestionError extends DeclinedExpiredQuote {
   readonly failure: UnchargedCutError;
@@ -241,12 +246,18 @@ export async function verifyDecline<Remote extends BatchDestination>(
     throw failure;
   }
   const { sellerNodeId } = context.terms;
-  if (expired && !halt?.aborted)
+  const unanswered =
+    failure.code === PAID_EXECUTION_CODES.ENGINE &&
+    !shown &&
+    buyer.snapshot().cumulativeAtomic === baseAtomic;
+  if ((expired || unanswered) && !halt?.aborted)
     return askAgain(
       context,
       request.requestId,
       signal,
-      new DeclinedExpiredQuote(sellerNodeId),
+      unanswered
+        ? new DeclinedEngineFailure(sellerNodeId)
+        : new DeclinedExpiredQuote(sellerNodeId),
     );
   const waits = busy && !halt?.aborted;
   await context.options.onDeclined?.(waits);

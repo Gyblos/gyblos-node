@@ -95,6 +95,7 @@ export interface SessionState extends retiring.RetirementState, KeyReviewState {
   openingIntent?: AsyncLocalStorage<string | undefined>;
   selections: Map<string, SelectionEntry>;
   sending: Map<string, () => void>;
+  resting?: Set<() => void>;
   meter?: ChatTokenizer;
   brokenJson?: BrokenJsonSellers;
 }
@@ -134,8 +135,7 @@ function activeMeter(state: SessionState): ChatTokenizer {
     },
     count: (text) => current().count(text),
     get stablePrefix() {
-      const meter = state.meter;
-      return meter?.stablePrefix?.bind(meter);
+      return state.meter?.stablePrefix?.bind(state.meter);
     },
     stablePrefixTracker: () => state.meter?.stablePrefixTracker?.(),
   };

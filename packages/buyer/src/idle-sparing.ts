@@ -34,9 +34,12 @@ export function idleSellersFor(state: Sparing, stopped: () => string[]) {
 }
 export function spareRequoted<
   Winner extends { quote: { offer: { requestId: string } } },
->(state: Sparing, requote: (first: Winner) => Promise<Winner>) {
-  return async (first: Winner) => {
-    const next = await requote(first);
+>(
+  state: Sparing,
+  requote: (first: Winner, limit?: AbortSignal) => Promise<Winner>,
+) {
+  return async (first: Winner, limit?: AbortSignal) => {
+    const next = await requote(first, limit);
     sparedQuotes(state, first.quote.offer.requestId)?.quotes.add(
       next.quote.offer.requestId,
     );

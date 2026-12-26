@@ -16,7 +16,7 @@ import type { QuestionPlace } from './question-line';
 import { aborted } from './selection-dials';
 import { sellerBusyNotice } from './seller-busy-notice';
 
-export type QueuedChats = Map<string, () => boolean>;
+export type QueuedChats = Map<string, () => number>;
 
 function queueId(request: IncomingMessage) {
   const id = request.headers[BUYER_API.QUEUE_ID_HEADER];
@@ -39,9 +39,14 @@ export function queuedRequest(
     register: (dispatch: ChatRequestDispatch, controller: AbortController) => {
       if (notice) dispatch.notice = notice;
       pending.set(id, () => {
-        if (dispatch.questionSent || controller.signal.aborted) return false;
+        if (controller.signal.aborted) return HTTP_STATUS.forbidden;
+        if (dispatch.endRest) {
+          dispatch.endRest();
+          return HTTP_STATUS.accepted;
+        }
+        if (dispatch.questionSent) return HTTP_STATUS.forbidden;
         controller.abort(new FreeBuyerError(FREE_BUYER_CODES.CANCELLED));
-        return true;
+        return HTTP_STATUS.noContent;
       });
     },
     close: () => {
@@ -60,17 +65,17 @@ export function cancelQueuedRequest(
 ) {
   if (request.url !== BUYER_API.CANCEL_QUEUED_PATH) return false;
   const queue = queuedRequest(request, pending);
-  const stopped =
+  const allowed =
     owner &&
     policy &&
     queue &&
     request.method === 'POST' &&
     request.headers.origin === undefined &&
     matchesPolicy(request, policy) &&
-    hasEmptyBody(request) &&
-    pending.get(queue.id)?.();
+    hasEmptyBody(request);
+  const status = allowed ? pending.get(queue.id)?.() : undefined;
   response
-    .writeHead(stopped ? HTTP_STATUS.noContent : HTTP_STATUS.forbidden, {
+    .writeHead(status ?? HTTP_STATUS.forbidden, {
       'cache-control': 'no-store',
     })
     .end();

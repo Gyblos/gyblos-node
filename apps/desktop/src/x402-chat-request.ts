@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { HTTP_STATUS } from '@gyblos/config';
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import { BUYER_API, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
@@ -8,7 +9,7 @@ import {
 } from '@gyblos/protocol/constants';
 
 import { CreditTurnFailure, DesktopBuyerFailure } from './buyer-error';
-import { CHAT_FAILURE } from './constants';
+import { CHAT_FAILURE, isUnchargedFailure } from './constants';
 import {
   cancelQueuedChat,
   chatHeaders,
@@ -17,6 +18,7 @@ import {
   type DesktopSellerChoice,
 } from './x402-http';
 import { followSellerWait, type ListenBuyer } from './x402-seller-wait';
+import { DESKTOP_X402 } from './x402/constants';
 
 export const stoppedBeforeSending = () =>
   new DesktopBuyerFailure(
@@ -28,7 +30,7 @@ export const stoppedBeforeSending = () =>
 export class DesktopChatRequest extends AbortController {
   welcomeOnly = false;
   creditGranted = false;
-  private cancelQueued?: () => Promise<boolean>;
+  private cancelQueued?: () => Promise<number>;
   confirmed?: Promise<boolean>;
   private posted = false;
   private unfollow?: () => void;
@@ -42,8 +44,16 @@ export class DesktopChatRequest extends AbortController {
   stop() {
     if (this.signal.aborted || this.confirmed) return false;
     if (this.cancelQueued) {
-      this.confirmed = this.cancelQueued().catch(() => false);
-      void this.confirmed.then(() => this.abort());
+      const status = this.cancelQueued().catch(() => HTTP_STATUS.forbidden);
+      this.confirmed = status.then((value) => value === HTTP_STATUS.noContent);
+      void status.then((value) => {
+        if (value !== HTTP_STATUS.accepted) this.abort();
+        else
+          AbortSignal.timeout(DESKTOP_X402.STOPPED_MS).addEventListener(
+            'abort',
+            () => this.abort(),
+          );
+      });
     } else this.abort();
     return true;
   }
@@ -77,8 +87,7 @@ export class DesktopChatRequest extends AbortController {
     const known =
       error instanceof DesktopBuyerFailure &&
       (error.neverSent ||
-        error.code === CHAT_FAILURE.DECLINED ||
-        error.code === CHAT_FAILURE.CUT_UNCHARGED ||
+        isUnchargedFailure(error.code) ||
         error.code === CHAT_FAILURE.KEY_REVIEW);
     return known ? error : new CreditTurnFailure(error);
   }

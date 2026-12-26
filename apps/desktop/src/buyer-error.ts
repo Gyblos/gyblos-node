@@ -25,7 +25,7 @@ import {
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { CHAT_FAILURE } from './constants';
+import { CHAT_FAILURE, type UnchargedFailure } from './constants';
 import { MONEY_COPY } from './money-copy';
 import {
   isNeverSentReason,
@@ -60,8 +60,7 @@ type BuyerCode =
   | typeof PAID_EXECUTION_CODES.PEER
   | FreeExecutionCode
   | SellerSelectionCode
-  | typeof SESSION_CODES.REQUEST_DECLINED
-  | typeof CHAT_FAILURE.CUT_UNCHARGED
+  | UnchargedFailure
   | typeof SESSION_CODES.OPENING_ABSENT
   | typeof SESSION_CODES.OPENING_RETURNED
   | typeof SESSION_CODES.BINDING
@@ -208,16 +207,22 @@ function stoppedFailure({
       )
     : undefined;
 }
-const unchargedFailure = (code: unknown) =>
-  code === PAID_EXECUTION_CODES.INTERNAL
-    ? new DesktopBuyerFailure(
-        CHAT_FAILURE.CUT_UNCHARGED,
-        MONEY_COPY.cutUncharged,
-      )
-    : new DesktopBuyerFailure(
-        SESSION_CODES.REQUEST_DECLINED,
-        explanation(SESSION_CODES.REQUEST_DECLINED, undefined, false),
-      );
+function unchargedFailure(code: unknown) {
+  if (code === PAID_EXECUTION_CODES.INTERNAL)
+    return new DesktopBuyerFailure(
+      CHAT_FAILURE.CUT_UNCHARGED,
+      MONEY_COPY.cutUncharged,
+    );
+  if (
+    code === PAID_EXECUTION_CODES.ENGINE ||
+    code === PAID_EXECUTION_CODES.UNSUPPORTED
+  )
+    return new DesktopBuyerFailure(CHAT_FAILURE.UNSERVED, MONEY_COPY.unserved);
+  return new DesktopBuyerFailure(
+    SESSION_CODES.REQUEST_DECLINED,
+    explanation(SESSION_CODES.REQUEST_DECLINED, undefined, false),
+  );
+}
 export function desktopBuyerFailure(
   value: unknown,
   policy: BuyerApiPolicy,

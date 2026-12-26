@@ -21,6 +21,7 @@ export const CHAT_FAILURE = {
   KEY_REVIEW_NOT_SENT: 'key-review-not-sent',
   DECLINED: SESSION_CODES.REQUEST_DECLINED,
   CUT_UNCHARGED: 'cut-uncharged',
+  UNSERVED: 'unserved-uncharged',
   INTERRUPTED: 'interrupted-response',
   NOT_SENT: NEVER_SENT_REASON.NOT_SENT,
   STALE_OFFER: 'stale-seller-offer',
@@ -38,6 +39,14 @@ export type ChatFailureReason =
   | (typeof CHAT_FAILURE)[keyof typeof CHAT_FAILURE]
   | ChannelBlocker
   | NeverSentReason;
+const UNCHARGED_FAILURES = [
+  CHAT_FAILURE.DECLINED,
+  CHAT_FAILURE.CUT_UNCHARGED,
+  CHAT_FAILURE.UNSERVED,
+] as const;
+export type UnchargedFailure = (typeof UNCHARGED_FAILURES)[number];
+export const isUnchargedFailure = (value: unknown): value is UnchargedFailure =>
+  UNCHARGED_FAILURES.some((failure) => failure === value);
 export function chatFailureReason(value: unknown) {
   if (isChannelBlocker(value)) return value;
   if (isNeverSentReason(value)) return value;

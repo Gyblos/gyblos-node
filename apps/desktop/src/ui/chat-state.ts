@@ -6,6 +6,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { ChannelContinued } from '../channel-settings';
 import {
   CHAT_FAILURE,
+  isUnchargedFailure,
   PAYMENT_METHOD,
   type ChatFailureReason,
   type PaymentMethod,
@@ -330,7 +331,12 @@ export function failPaidRun(
 ): ChatSession {
   if (session.paymentRun?.id !== id) {
     const credit = failureReason === CHAT_FAILURE.WELCOME_CREDIT;
-    if (!credit && !isNotSentReason(failureReason)) return session;
+    if (
+      !credit &&
+      !isNotSentReason(failureReason) &&
+      !isUnchargedFailure(failureReason)
+    )
+      return session;
     const stopped = session.messages.find(
       (message) =>
         message.id === id + '-assistant' &&

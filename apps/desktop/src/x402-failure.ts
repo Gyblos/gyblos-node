@@ -10,6 +10,7 @@ import type { ChannelSettings } from './channel-settings';
 import {
   CHAT_FAILURE,
   chatFailureReason,
+  isUnchargedFailure,
   type ChatFailureReason,
 } from './constants';
 import { NEVER_SENT_REASON } from './never-sent';
@@ -58,10 +59,13 @@ function actionError(action: unknown, blocked: boolean, error: unknown) {
     return 'Unable to start the local buyer. Check its configuration or try again.';
   if (action === X402_ACTION.AUTHORIZE)
     return 'Budget not authorized. It must cover the maximum cost of one response.';
-  if (action === X402_ACTION.SEND)
-    return error instanceof DesktopBuyerFailure
-      ? `${error.message} The request was not retried.`
-      : 'Response unavailable. The request was not retried.';
+  if (action === X402_ACTION.SEND) {
+    if (!(error instanceof DesktopBuyerFailure))
+      return 'Response unavailable. The request was not retried.';
+    return isUnchargedFailure(error.code)
+      ? error.message
+      : `${error.message} The request was not retried.`;
+  }
   return 'The action could not complete.';
 }
 function unsentReason({ reason, code }: DesktopBuyerFailure) {
@@ -105,8 +109,7 @@ export function actionFailure(
   const exhausted = exhaustedChannel(error, channels, automatic);
   if (exhausted) return { ...failure, failureReason: exhausted };
   if (
-    error.code === CHAT_FAILURE.DECLINED ||
-    error.code === CHAT_FAILURE.CUT_UNCHARGED ||
+    isUnchargedFailure(error.code) ||
     (error.code === CHAT_FAILURE.FREE_LIMIT && !error.neverSent)
   )
     return { ...failure, failureReason: error.code };

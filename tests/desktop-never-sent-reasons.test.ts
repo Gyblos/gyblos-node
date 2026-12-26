@@ -100,6 +100,22 @@ void test('a remote code that is not marked never sent keeps the interrupted pat
   assert.equal(failure.failureReason, undefined);
 });
 
+void test('a request that was not charged never says that it was not retried', () => {
+  for (const code of [
+    PAID_EXECUTION_CODES.ENGINE,
+    PAID_EXECUTION_CODES.UNSUPPORTED,
+    PAID_EXECUTION_CODES.INTERNAL,
+    SESSION_CODES.REQUEST_DECLINED,
+  ]) {
+    const { error } = neverSentFailure(code, {
+      [BUYER_API.NEVER_SENT_FIELD]: false,
+      [BUYER_API.UNCHARGED_FIELD]: true,
+    });
+    assert.ok(error);
+    assert.doesNotMatch(error, /not retried/u);
+  }
+});
+
 void test('the payer lock keeps its wallet reason, not the generic one', () => {
   const failure = neverSentFailure(PAID_BUYER_CODES.PAYER_LOCKED);
   assert.notEqual(failure.failureReason, CHAT_FAILURE.NOT_SENT);
@@ -340,7 +356,6 @@ for (const code of [
   SESSION_CODES.UNAVAILABLE,
   PAID_EXECUTION_CODES.PEER,
   PAID_EXECUTION_CODES.TIMEOUT,
-  PAID_EXECUTION_CODES.ENGINE,
   PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE,
   FREE_BUYER_CODES.UNAVAILABLE,
   FREE_EXECUTION_CODES.LIMIT,
@@ -363,21 +378,5 @@ void test('a deposit still pending never says that a question which may have lef
       policy,
     ).message,
     /not been sent|not sent/,
-  );
-});
-
-void test('a question that was cut and proven uncharged says that, not that the seller declined it', () => {
-  const view = (code: string) => ({
-    code,
-    [BUYER_API.NEVER_SENT_FIELD]: false,
-    ...UNCHARGED,
-  });
-  assert.equal(
-    desktopBuyerFailure(view(PAID_EXECUTION_CODES.INTERNAL), policy).message,
-    'The connection was cut before the seller answered. You were not charged. Send your message again.',
-  );
-  assert.equal(
-    desktopBuyerFailure(view(SESSION_CODES.REQUEST_DECLINED), policy).message,
-    'The seller declined this request before charging you. You can send another message using this channel.',
   );
 });

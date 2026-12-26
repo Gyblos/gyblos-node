@@ -6,6 +6,7 @@ import type { QuestionBound } from '@gyblos/node/buyer-routing';
 
 import { busyWait, type WaitNotices } from './busy-wait';
 import { BUYER_DISCOVERY, FREE_BUYER_CODES } from './constants';
+import { engineRests } from './engine-rests';
 import { FreeBuyerError } from './free-chat-error';
 import { FreeSelectionFailure } from './free-execution';
 import { UnpricedSellerError } from './listing-record';
@@ -67,6 +68,7 @@ export function listingRenewal(
       awaits(error) || (unchosen(error) && (wait.open() || rest.found())),
     relist,
     turn,
+    engineRest: engineRests(wait, told.rest),
     wait,
     rest,
     reading: () => {
@@ -74,9 +76,7 @@ export function listingRenewal(
       return {
         askedAt,
         page: wait.page,
-        unlisted: () => {
-          unlisted = true;
-        },
+        unlisted: () => void (unlisted = true),
         lookAgain: () => {
           const first = !looked;
           looked = true;
