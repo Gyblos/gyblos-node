@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -16,7 +16,10 @@ import {
 import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { buildBuyerInit, initializeBuyer } from '@gyblos/node/buyer-init';
-import { loadPromoRedemptions } from '@gyblos/node/promo-redemptions';
+import {
+  loadPromoRedemptions,
+  readPromoRedemptions,
+} from '@gyblos/node/promo-redemptions';
 import { P2P_ROLES, PROMO_CODE } from '@gyblos/protocol/constants';
 
 import { readBuyerConfig } from './support/buyer-config';
@@ -127,13 +130,19 @@ void test('the seller redemption file binds one buyer per nonce across reloads',
     P2P_ROLES.SELLER,
     ROLE_FILES.sellerPromoRedemptions,
   );
-  let stored: Record<string, string> | undefined;
-  for (let attempt = 0; attempt < 40 && stored === undefined; attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    stored = JSON.parse(await readFile(file, 'utf8').catch(() => 'null'));
-    if (stored === null) stored = undefined;
-  }
-  assert.equal(stored?.[nonce], buyerA);
+  const lock = rolePathIn(
+    environment,
+    P2P_ROLES.SELLER,
+    ROLE_FILES.sellerPromoRedemptionsLock,
+  );
+  await t.waitFor(
+    async () => {
+      await access(file);
+      await assert.rejects(access(lock), { code: 'ENOENT' });
+    },
+    { timeout: 2_000 },
+  );
+  assert.equal((await readPromoRedemptions(environment))[nonce], buyerA);
   const reloaded = await loadPromoRedemptions(environment);
   assert.equal(reloaded.bound(nonce), buyerA);
   assert.equal(reloaded.redeem(nonce, 'b'.repeat(64)), false);
