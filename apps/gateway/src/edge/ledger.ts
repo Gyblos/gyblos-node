@@ -216,29 +216,27 @@ export async function unpaidOrders(
   method: Method,
   now: number,
 ) {
+  const day = now - LIMITS.day;
+  const cutoff =
+    method === METHODS.USDC ? now - LIMITS.month * LIMITS.day : day;
   const { results } = await db
     .prepare(
-      'SELECT o.*,0 AS credited FROM credit_orders o WHERE o.method=? AND (o.checked IS NULL OR o.checked<?) AND o.created>? AND (o.checkout IS NOT NULL OR o.reference IS NOT NULL) AND NOT ' +
+      'UPDATE credit_orders SET checked=? WHERE id IN (' +
+        'SELECT o.id FROM credit_orders o WHERE o.method=? AND o.created>? AND (o.checked IS NULL OR o.checked < CASE WHEN o.created>? THEN ? ELSE ? END) ' +
+        'AND (o.checkout IS NOT NULL OR o.reference IS NOT NULL) AND NOT ' +
         credited +
-        ' ORDER BY o.checked, o.created LIMIT ?',
+        ' ORDER BY o.checked, o.created LIMIT ?) RETURNING *, 0 AS credited',
     )
     .bind(
+      now,
       method,
+      cutoff,
+      day,
       now - CREDITS.checkDelay,
-      now - LIMITS.day,
+      day,
       topupPrefix,
       CREDITS.checkBatch,
     )
     .all();
-  const orders = results.map(decodeOrder);
-  if (orders.length) {
-    await db.batch(
-      orders.map((order) =>
-        db
-          .prepare('UPDATE credit_orders SET checked=? WHERE id=?')
-          .bind(now, order.id),
-      ),
-    );
-  }
-  return orders;
+  return results.map(decodeOrder);
 }

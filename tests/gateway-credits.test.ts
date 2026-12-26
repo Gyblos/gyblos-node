@@ -191,7 +191,7 @@ void test('the Worker limits payment checks separately from sign-in and never ro
   const bindings = {
     ...f.env,
     HOSTS: { getByName: () => assert.fail('buyer') },
-    ASSETS: { fetch: () => Response.json({ asset: true }) },
+    ASSETS: { fetch: async () => Response.json({ asset: true }) },
     LOGIN_LIMITER: {
       limit: async ({ key }: { key: string }) => {
         keys.push(key);

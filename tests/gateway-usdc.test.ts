@@ -10,6 +10,7 @@ import { address, getBase58Decoder, isAddress } from '@solana/kit';
 
 import { MAINNET_GENESIS, MAINNET_USDC } from '@gyblos/config/network';
 import { record } from '@gyblos/gateway/contract';
+import worker from '@gyblos/gateway/worker';
 
 import { asMap, setupConsole } from './support/gateway';
 import {
@@ -17,6 +18,7 @@ import {
   creditsPath,
   order,
   topupPath,
+  walletTransfer,
 } from './support/gateway-credits';
 
 const randomKey = (size = 32) => getBase58Decoder().decode(randomBytes(size));
@@ -78,43 +80,45 @@ async function nativeFixture(t: TestContext) {
     status: 'finalized',
     signature,
     tx,
+    limited: false,
   };
   const called: string[] = [];
   const url = 'https://rpc.example.test/opaque';
-  const f = await setupConsole({
-    upstream: async (req) => {
-      assert.equal(req.url, url);
-      assert.equal(req.method, 'POST');
-      const data: unknown = await req.json();
-      assert.ok(
-        record(data) &&
-          Array.isArray(data.params) &&
-          typeof data.method === 'string',
-      );
-      called.push(data.method);
-      const [target, options]: unknown[] = data.params;
-      const result = (value: unknown) =>
-        Response.json({ jsonrpc: '2.0', id: data.id, result: value });
-      if (data.method === 'getGenesisHash') return result(state.genesis);
-      assert.ok(record(options));
-      assert.equal(options.commitment, 'finalized');
-      if (data.method === 'getSignaturesForAddress') {
-        assert.equal(target, keys[5]);
-        return result([
-          {
-            signature: state.signature,
-            slot: tx.slot,
-            err: null,
-            confirmationStatus: state.status,
-          },
-        ]);
-      }
-      assert.equal(data.method, 'getTransaction');
-      assert.equal(target, signature);
-      assert.equal(options.encoding, 'json');
-      return result(state.tx);
-    },
-  });
+  const upstream = async (req: Request) => {
+    assert.equal(req.url, url);
+    assert.equal(req.method, 'POST');
+    const data: unknown = await req.json();
+    assert.ok(
+      record(data) &&
+        Array.isArray(data.params) &&
+        typeof data.method === 'string',
+    );
+    called.push(data.method);
+    if (state.limited)
+      return new Response('private-error-canary', { status: 429 });
+    const [target, options]: unknown[] = data.params;
+    const result = (value: unknown) =>
+      Response.json({ jsonrpc: '2.0', id: data.id, result: value });
+    if (data.method === 'getGenesisHash') return result(state.genesis);
+    assert.ok(record(options));
+    assert.equal(options.commitment, 'finalized');
+    if (data.method === 'getSignaturesForAddress') {
+      assert.equal(target, keys[5]);
+      return result([
+        {
+          signature: state.signature,
+          slot: tx.slot,
+          err: null,
+          confirmationStatus: state.status,
+        },
+      ]);
+    }
+    assert.equal(data.method, 'getTransaction');
+    assert.equal(target, signature);
+    assert.equal(options.encoding, 'json');
+    return result(state.tx);
+  };
+  const f = await setupConsole({ upstream });
   t.after(() => f.db.raw.close());
   Object.assign(f.env, {
     CREDITS_ENABLED: '1',
@@ -142,14 +146,27 @@ async function nativeFixture(t: TestContext) {
     asMap(await f.request(checkPath, { id }, cookie));
   const credits = async () =>
     asMap(await f.request(creditsPath, undefined, cookie));
-  return { f, state, keys, header, transfer, tx, make, check, credits, called };
+  return {
+    f,
+    state,
+    keys,
+    header,
+    transfer,
+    tx,
+    make,
+    check,
+    credits,
+    called,
+    cookie,
+    upstream,
+  };
 }
 
 void test('native USDC is credited only from an independently finalized, referenced mainnet transfer', async (t) => {
   const { make, check, credits, called, keys } = await nativeFixture(t);
   const id = await make();
   const reference = keys[5];
-  assert.deepEqual(called, []);
+  assert.equal(called.length, 0);
   assert.equal((await credits()).availableMicros, 0);
   const checks = await Promise.all([check(id), check(id)]);
   assert.ok(checks.every((value) => value.credited === true));
@@ -195,4 +212,140 @@ void test('USDC ignores incorrect networks, pending or failed transfers and unre
   assert.equal((await credits()).availableMicros, 0);
   keys[2] = destination;
   assert.equal((await check(id)).credited, true);
+});
+
+void test('USDC receipts require a plausible timestamp, valid indices, signatures and a writable destination', async (t) => {
+  const checks = [];
+  for (const variant of ['index', 'signer', 'readonly', 'timestamp']) {
+    const { make, check, tx, transfer, header } = await nativeFixture(t);
+    const id = await make();
+    if (variant === 'index') transfer.accounts = [1, 3, 2, 30, 5];
+    if (variant === 'signer') header.numRequiredSignatures = 0;
+    if (variant === 'readonly') header.numReadonlyUnsignedAccounts = 4;
+    if (variant === 'timestamp') tx.blockTime += 3600;
+    checks.push((await check(id)).credited);
+  }
+  assert.deepEqual(checks, [false, false, false, false]);
+});
+
+void test('a native payment can be recovered after the first day even when no session is open', async (t) => {
+  const { f, make, credits, called, upstream } = await nativeFixture(t);
+  const id = await make();
+  const old = Date.now() - 2 * 86_400_000;
+  f.db.raw
+    .prepare('UPDATE credit_orders SET created=?, checked=? WHERE id=?')
+    .run(old, old, id);
+  t.mock.method(globalThis, 'fetch', upstream);
+  const bindings = {
+    ...f.env,
+    HOSTS: { getByName: () => assert.fail('unexpected buyer') },
+    ASSETS: { fetch: () => assert.fail('unexpected asset') },
+    LOGIN_LIMITER: { limit: () => assert.fail('unexpected login') },
+  };
+  await Promise.all([
+    worker.scheduled({}, bindings),
+    worker.scheduled({}, bindings),
+  ]);
+  assert.equal((await credits()).availableMicros, 5_010_000);
+  await worker.scheduled({}, bindings);
+  assert.equal(called.filter((x) => x === 'getTransaction').length, 1);
+});
+
+void test('rate-limited RPC checks allow a later retry without retaining or echoing failed request data', async (t) => {
+  const { f, state, make, credits, cookie, check } = await nativeFixture(t);
+  const id = await make();
+  state.limited = true;
+  const reply = await f.request(checkPath, { id }, cookie);
+  assert.equal(reply.status, 429);
+  assert.doesNotMatch(await reply.text(), /private-error-canary/);
+  assert.equal((await credits()).availableMicros, 0);
+  state.limited = false;
+  assert.equal((await check(id)).credited, true);
+  assert.equal((await credits()).availableMicros, 5_010_000);
+});
+
+void test('a payment reference survives a return visit but cannot cross accounts or reopen after credit', async (t) => {
+  const { f, make, called, cookie, keys, check } = await nativeFixture(t);
+  const id = await make();
+  const guest = await f.session('guest');
+  const body = { id, method: 'usdc', cents: 501, confirm: true };
+  assert.equal((await f.request(checkPath, { id }, guest)).status, 404);
+  assert.equal((await f.request(topupPath, body, guest)).status, 400);
+  const same = await asMap(await f.request(topupPath, body, cookie));
+  assert.equal(
+    new URL(String(same.solanaUrl)).searchParams.get('reference'),
+    keys[5],
+  );
+  assert.equal(called.length, 0);
+  assert.equal((await check(id)).credited, true);
+  assert.deepEqual(await asMap(await f.request(topupPath, body, cookie)), {
+    id,
+    credited: true,
+  });
+  const other = await asMap(await f.request(creditsPath, undefined, guest));
+  assert.equal(other.availableMicros, 0);
+  assert.deepEqual(other.orders, []);
+});
+
+void test('a pending native transfer is reconciled under a review hold without re-enabling new deposits', async (t) => {
+  const { f, make, cookie, check, credits } = await nativeFixture(t);
+  const id = await make();
+  f.db.raw
+    .prepare(
+      'INSERT INTO credit_reviews (proof,owner,created) SELECT ?,owner,? FROM credit_orders WHERE id=?',
+    )
+    .run('simulated-review', Date.now(), id);
+  const body = { ...order(501), method: 'usdc' };
+  assert.equal((await f.request(topupPath, body, cookie)).status, 403);
+  assert.equal(
+    (await f.request(topupPath, { ...body, id }, cookie)).status,
+    403,
+  );
+  assert.equal((await check(id)).credited, true);
+  const account = await credits();
+  assert.equal(account.frozen, true);
+  assert.equal(account.availableMicros, 5_010_000);
+  assert.equal((await f.request(topupPath, body, cookie)).status, 403);
+});
+
+void test('Solana Pay accepts standard SPL transfer and TransferChecked compiled by the actual SDK', async (t) => {
+  for (const checked of [false, true]) {
+    const { make, keys, tx, check, credits } = await nativeFixture(t);
+    const id = await make();
+    const to = keys[2];
+    const reference = keys[5];
+    assert.ok(to && reference);
+    const message = walletTransfer(to, reference, checked);
+    tx.transaction.message = message;
+    for (const balance of [
+      ...tx.meta.preTokenBalances,
+      ...tx.meta.postTokenBalances,
+    ]) {
+      balance.accountIndex = message.accountKeys.indexOf(to);
+    }
+    if (checked) {
+      tx.meta.preTokenBalances = [];
+      const created = tx.meta.postTokenBalances[0];
+      assert.ok(created);
+      created.uiTokenAmount.amount = '5010000';
+      const index = message.accountKeys.indexOf(reference);
+      const transfer = message.instructions[0];
+      assert.ok(transfer);
+      message.accountKeys.splice(index, 1);
+      message.header.numReadonlyUnsignedAccounts -= 1;
+      const shift = (key: number) =>
+        key === index
+          ? message.accountKeys.length
+          : key > index
+            ? key - 1
+            : key;
+      transfer.accounts = transfer.accounts.map(shift);
+      transfer.programIdIndex = shift(transfer.programIdIndex);
+      Object.assign(tx.meta, {
+        loadedAddresses: { readonly: [reference], writable: [] },
+      });
+    }
+    assert.equal((await check(id)).credited, true);
+    assert.equal((await credits()).availableMicros, 5_010_000);
+  }
 });

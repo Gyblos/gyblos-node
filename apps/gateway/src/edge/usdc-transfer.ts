@@ -39,6 +39,7 @@ const transaction = z.object({
       instructions: z.array(instruction),
       header: z.object({
         numRequiredSignatures: index,
+        numReadonlySignedAccounts: index,
         numReadonlyUnsignedAccounts: index,
       }),
     }),
@@ -53,6 +54,7 @@ const transaction = z.object({
   }),
 });
 type Balance = z.infer<typeof balance>;
+type Transaction = z.infer<typeof transaction>;
 function tokens(row: Balance | undefined, recipient: string | null) {
   if (
     !row ||
@@ -65,7 +67,7 @@ function tokens(row: Balance | undefined, recipient: string | null) {
   return BigInt(row.uiTokenAmount.amount);
 }
 function received(
-  tx: z.infer<typeof transaction>,
+  tx: Transaction,
   recipient: string | null,
   to: number,
   amount: bigint,
@@ -80,19 +82,56 @@ function received(
   const post = tokens(after, recipient);
   return pre !== null && post !== null && post - pre === amount;
 }
+function transferAccounts(tx: Transaction, referenceKey: string, ata: string) {
+  const { accountKeys, header } = tx.transaction.message;
+  const {
+    numRequiredSignatures: signers,
+    numReadonlySignedAccounts: readOnlySigners,
+    numReadonlyUnsignedAccounts: readOnlyOthers,
+  } = header;
+  if (
+    signers !== tx.transaction.signatures.length ||
+    readOnlySigners >= signers ||
+    signers + readOnlyOthers > accountKeys.length
+  )
+    return;
+  const loaded = tx.meta.loadedAddresses;
+  const keys = [
+    ...accountKeys,
+    ...(loaded?.writable ?? []),
+    ...(loaded?.readonly ?? []),
+  ];
+  const writable = (key: number) => {
+    if (key < signers) return key < signers - readOnlySigners;
+    if (key < accountKeys.length)
+      return key < accountKeys.length - readOnlyOthers;
+    return key < accountKeys.length + (loaded?.writable.length ?? 0);
+  };
+  const reference = keys.indexOf(referenceKey);
+  const to = keys.indexOf(ata);
+  if (reference < signers || writable(reference) || to < 0 || !writable(to))
+    return;
+  return { keys, reference, to, signers, writable };
+}
 function matchesInstruction(
   transfer: z.infer<typeof instruction>,
-  keys: string[],
-  reference: number,
-  to: number,
+  target: NonNullable<ReturnType<typeof transferAccounts>>,
   amount: bigint,
 ) {
+  const { keys, reference, to, signers, writable } = target;
   const { accounts, data } = transfer;
+  const authority = accounts[accounts.length - 2];
+  const source = accounts[0];
   if (
     keys[transfer.programIdIndex] !== TOKEN_PROGRAM_ADDRESS ||
     accounts.at(-1) !== reference ||
-    accounts[0] === to ||
-    data.length > CREDITS.maxEncodedInstruction
+    authority === undefined ||
+    authority >= signers ||
+    source === undefined ||
+    source === to ||
+    !writable(source) ||
+    data.length > CREDITS.maxEncodedInstruction ||
+    !/^[1-9A-HJ-NP-Za-km-z]+$/.test(data)
   )
     return false;
   const bytes = getBase58Encoder().encode(data);
@@ -132,29 +171,17 @@ export function matchesTransfer(
   if (
     tx.slot !== slot ||
     tx.transaction.signatures[0] !== signature ||
-    tx.blockTime + CREDITS.clockTolerance < order.created / LIMITS.second
+    tx.blockTime + CREDITS.clockTolerance < order.created / LIMITS.second ||
+    tx.blockTime > Date.now() / LIMITS.second + CREDITS.clockTolerance
   )
     return false;
-  const { accountKeys, instructions, header } = tx.transaction.message;
-  const loaded = tx.meta.loadedAddresses;
-  const keys = [
-    ...accountKeys,
-    ...(loaded?.writable ?? []),
-    ...(loaded?.readonly ?? []),
-  ];
-  const reference = keys.indexOf(order.reference);
-  const to = keys.indexOf(ata);
-  const readOnly =
-    reference < accountKeys.length
-      ? reference >= accountKeys.length - header.numReadonlyUnsignedAccounts &&
-        reference >= header.numRequiredSignatures
-      : reference >= accountKeys.length + (loaded?.writable.length ?? 0);
-  if (!readOnly || reference < 0 || to < 0 || reference === to) return false;
+  const target = transferAccounts(tx, order.reference, ata);
+  if (!target) return false;
   const amount = BigInt(order.cents * CREDITS.microsPerCent);
   return (
-    received(tx, order.recipient, to, amount) &&
-    instructions.some((transfer) =>
-      matchesInstruction(transfer, keys, reference, to, amount),
+    received(tx, order.recipient, target.to, amount) &&
+    tx.transaction.message.instructions.some((transfer) =>
+      matchesInstruction(transfer, target, amount),
     )
   );
 }

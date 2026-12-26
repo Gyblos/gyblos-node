@@ -70,6 +70,10 @@ function rpcCall(url: string, ports: GatewayPorts) {
         }),
       }),
     );
+    if (response.status === STATUS.BUSY) {
+      await response.body?.cancel().catch(() => {});
+      return reject(ERRORS.PROVIDER_RATE, STATUS.BUSY);
+    }
     const value = parseJson(await limitedText(response, LIMITS.fragment));
     if (
       !response.ok ||

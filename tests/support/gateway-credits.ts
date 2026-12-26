@@ -2,6 +2,23 @@ import assert from 'node:assert/strict';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type { TestContext } from 'node:test';
 
+import {
+  getTransferCheckedInstruction,
+  getTransferInstruction,
+} from '@solana-program/token';
+import {
+  AccountRole,
+  address,
+  appendTransactionMessageInstruction,
+  compileTransactionMessage,
+  createNoopSigner,
+  createTransactionMessage,
+  getBase58Decoder,
+  pipe,
+  setTransactionMessageFeePayerSigner,
+} from '@solana/kit';
+
+import { MAINNET_USDC } from '@gyblos/config/network';
 import type { GatewayPorts } from '@gyblos/gateway/edge';
 
 import { asMap, setupConsole } from './gateway';
@@ -11,6 +28,61 @@ export const topupPath = '/api/console/topups';
 export const checkPath = topupPath + '/check';
 export function order(cents = 500) {
   return { id: randomUUID(), method: 'card', cents, confirm: true };
+}
+
+export function walletTransfer(
+  ata: string,
+  reference: string,
+  checked: boolean,
+) {
+  const key = () => address(getBase58Decoder().decode(randomBytes(32)));
+  const authority = createNoopSigner(key());
+  const input = {
+    source: key(),
+    destination: address(ata),
+    authority,
+    amount: 5_010_000n,
+  };
+  const token = checked
+    ? getTransferCheckedInstruction({
+        ...input,
+        mint: address(MAINNET_USDC),
+        decimals: 6,
+      })
+    : getTransferInstruction(input);
+  const compiled = pipe(
+    createTransactionMessage({ version: 0 }),
+    (message) => setTransactionMessageFeePayerSigner(authority, message),
+    (message) =>
+      appendTransactionMessageInstruction(
+        {
+          ...token,
+          accounts: [
+            ...token.accounts,
+            { address: address(reference), role: AccountRole.READONLY },
+          ],
+        },
+        message,
+      ),
+    (message) => compileTransactionMessage(message),
+  );
+  const { header, instructions, staticAccounts } = compiled;
+  return {
+    header: {
+      numRequiredSignatures: header.numSignerAccounts,
+      numReadonlySignedAccounts: header.numReadonlySignerAccounts,
+      numReadonlyUnsignedAccounts: header.numReadonlyNonSignerAccounts,
+    },
+    accountKeys: staticAccounts.map(String),
+    instructions: instructions.map((value) => {
+      assert.ok(value.data && value.accountIndices);
+      return {
+        programIdIndex: value.programAddressIndex,
+        accounts: value.accountIndices,
+        data: getBase58Decoder().decode(value.data),
+      };
+    }),
+  };
 }
 
 export async function withCard(
