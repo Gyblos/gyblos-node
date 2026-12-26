@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { HTTP_STATUS } from '@gyblos/config';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -9,6 +10,7 @@ import { chatAnswerCount, chatQuestions } from '../support/cli-e2e-chat';
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import { cliE2eHost } from '../support/cli-e2e-host';
 import { assertCliE2eMoney, cliE2eMoney } from '../support/cli-e2e-money';
+import { cliE2eStart } from '../support/cli-e2e-process';
 import { CLI_E2E_SLOW, cliE2eSlow } from '../support/cli-e2e-slow';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { contractCompletion, startFakeOpenAi } from '../support/fake-openai';
@@ -20,6 +22,8 @@ const LONGEST_MS = 50_000;
 const ANSWER_MS = 90_000;
 const ANSWERS = 3n;
 const UNSERVED = "The seller can't serve this request. You were not charged.";
+const STOPPED = 'Stopped. Nothing was charged.';
+const INTO_PAUSE_MS = 2_000;
 const DOUBT = /may have been sent|reconcile/iu;
 
 async function limitedProvider() {
@@ -115,7 +119,7 @@ void test(
 );
 
 void test(
-  'gyblos buyer chat asks again by itself when the provider refuses once, and says that nothing was charged when it always refuses',
+  'gyblos buyer chat asks again by itself when the provider refuses once, and says that nothing was charged when it always refuses or the person stops',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: 2 * CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
@@ -144,6 +148,25 @@ void test(
       assert.equal(chatAnswerCount(refused.stdout), 0);
       assert.ok(refused.stdout.includes(UNSERVED), refused.stdout);
       assert.doesNotMatch(refused.stdout + refused.stderr, DOUBT);
+
+      const before = provider.questions();
+      const [question] = chatQuestions(`${TOPIC}: stopped`);
+      assert.ok(question);
+      const waiting = cliE2eStart(['buyer', 'chat'], {
+        cwd: buyer.home.root,
+        env: buyer.env,
+        answers: [question],
+      });
+      await cliE2eUntil(
+        async () => provider.questions() - before === 3 || undefined,
+        () => waiting.finished()?.stderr,
+        'the pause of 15 seconds',
+      );
+      await delay(INTO_PAUSE_MS);
+      const stopped = await waiting.stop('SIGINT');
+      assert.ok(stopped.stdout.includes(STOPPED), stopped.stdout);
+      assert.doesNotMatch(stopped.stdout + stopped.stderr, DOUBT);
+      assert.equal(provider.questions() - before, 3);
       assertCliE2eMoney(await cliE2eMoney(host, buyer), {
         funded,
         charged: CLI_E2E_SLOW.charge,

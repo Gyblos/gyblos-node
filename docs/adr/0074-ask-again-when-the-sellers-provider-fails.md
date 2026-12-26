@@ -52,6 +52,7 @@ charged.
 - The seller does not tell the buyer how long its provider asked to wait. The
   buyer can't respect a longer wait than its own pauses; it stops after the
   third.
-- During its pauses a question keeps its place in the buyer's own line, as when
-  it waits for a busy seller. The buyer's other questions can wait for it.
+- During its pauses a question keeps its turn in the buyer, as any question in
+  progress does. The buyer's other questions to that seller wait for it, and
+  several questions that fail in a row take about half a minute each.
 - Free questions keep their own rules.
