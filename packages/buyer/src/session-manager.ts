@@ -135,8 +135,7 @@ function activeMeter(state: SessionState): ChatTokenizer {
     },
     count: (text) => current().count(text),
     get stablePrefix() {
-      const meter = state.meter;
-      return meter?.stablePrefix?.bind(meter);
+      return state.meter?.stablePrefix?.bind(state.meter);
     },
     stablePrefixTracker: () => state.meter?.stablePrefixTracker?.(),
   };
