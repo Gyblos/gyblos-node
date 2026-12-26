@@ -4,14 +4,13 @@ import {
   Component,
   createContext,
   isValidElement,
+  memo,
   useContext,
   type ComponentProps,
   type ReactNode,
 } from 'react';
 import Markdown, { type Components, type ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import remarkParse from 'remark-parse';
-import { unified } from 'unified';
 
 import { desktopLinkUrl, isLocalWebHost } from '../links/handlers';
 import { DESKTOP_LINK } from '../links/model';
@@ -19,6 +18,7 @@ import { codeLanguageFromName, type CodeLanguage } from './code-highlight';
 import { CodeBlock } from './CodeBlock';
 import { DataCell, TableRow } from './DataTable';
 import { CheckSquare, Square } from './Icons';
+import { cachedMarkdownRender } from './markdown-cache';
 import { stabilizeStreamingMarkdown } from './markdown-stream';
 import { ScrollTable } from './ScrollTable';
 
@@ -182,22 +182,10 @@ const ANSWER_COMPONENTS: Components = {
   tr: AnswerRow,
 };
 
-const PARSER = unified().use(remarkParse).use(remarkGfm);
-
-function parses(source: string) {
-  try {
-    PARSER.parse(source);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function rendersAsMarkdown(source: string, streaming: boolean) {
   if (source.length > (streaming ? MAX_STREAMING_LENGTH : MAX_MARKDOWN_LENGTH))
     return false;
-  if (MARKER_CHAIN.test(source) || MARKER_RUN.test(source)) return false;
-  return parses(source);
+  return !(MARKER_CHAIN.test(source) || MARKER_RUN.test(source));
 }
 
 function deepestNode(root: MdastNode) {
@@ -243,12 +231,36 @@ class MarkdownBoundary extends Component<
   }
 }
 
+function renderMarkdown(source: string) {
+  return Markdown({
+    children: source,
+    remarkPlugins: REMARK_PLUGINS,
+    components: ANSWER_COMPONENTS,
+  });
+}
+
+const MarkdownContent = memo(function MarkdownContent({
+  cacheKey,
+  source,
+  streaming,
+}: {
+  cacheKey?: object;
+  source: string;
+  streaming: boolean;
+}) {
+  return cacheKey
+    ? cachedMarkdownRender(cacheKey, source, streaming, renderMarkdown)
+    : renderMarkdown(source);
+});
+
 export function MessageText({
   text,
   streaming = false,
+  cacheKey,
 }: {
   text: string;
   streaming?: boolean;
+  cacheKey?: object;
 }) {
   const source = streaming ? stabilizeStreamingMarkdown(text) : text;
   if (!rendersAsMarkdown(source, streaming))
@@ -260,9 +272,11 @@ export function MessageText({
   return (
     <div className="reply-text">
       <MarkdownBoundary text={source}>
-        <Markdown remarkPlugins={REMARK_PLUGINS} components={ANSWER_COMPONENTS}>
-          {source}
-        </Markdown>
+        <MarkdownContent
+          cacheKey={cacheKey}
+          source={source}
+          streaming={streaming}
+        />
       </MarkdownBoundary>
     </div>
   );

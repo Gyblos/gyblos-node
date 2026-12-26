@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 import type { ChatMessage } from './chat-state';
 import { CHAT_PREVIEW } from './constants';
@@ -29,9 +29,9 @@ export function useChatScroller({ active, activeId, draft, messages }: Props) {
     follow.current = true;
     setNearBottom(true);
   }
-  function focusComposer() {
+  const focusComposer = useCallback(() => {
     input.current?.focus();
-  }
+  }, []);
   function onScroll() {
     const el = scroller.current;
     if (el) {
@@ -62,6 +62,16 @@ export function useChatScroller({ active, activeId, draft, messages }: Props) {
     if (follow.current && scroller.current)
       scroller.current.scrollTop = scroller.current.scrollHeight;
   }, [messages, active]);
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    const transcript = element?.querySelector('.chat-transcript');
+    if (!element || !transcript) return;
+    const observer = new ResizeObserver(() => {
+      if (follow.current) element.scrollTop = element.scrollHeight;
+    });
+    observer.observe(transcript);
+    return () => observer.disconnect();
+  }, [activeId, messages.length > 0]);
 
   return {
     scroller,

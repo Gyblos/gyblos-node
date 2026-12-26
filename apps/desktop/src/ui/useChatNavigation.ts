@@ -1,9 +1,34 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 
 import type { ChatController } from './chat-controller';
 import type { PendingSend } from './chat-send';
 import { CHAT_PREVIEW } from './constants';
 import type { ToolId } from './tools';
+
+async function copyMessageText(
+  chat: ChatController,
+  activeId: string,
+  text: string,
+  id: string,
+  copied: (id: string) => void,
+) {
+  const originSession = activeId;
+  try {
+    await navigator.clipboard.writeText(text);
+    copied(id);
+  } catch {
+    chat.setNotice(
+      'Copy is unavailable. You can select the response text instead.',
+      originSession,
+    );
+  }
+}
 
 type Props = {
   chat: ChatController;
@@ -81,18 +106,12 @@ export function useChatNavigation({
     setAllowedTools([]);
     scroll.stayFollowing();
   }
-  async function copy(text: string, id: string) {
-    const originSession = activeId;
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(id);
-    } catch {
-      chat.setNotice(
-        'Copy is unavailable. You can select the response text instead.',
-        originSession,
-      );
-    }
-  }
+  const copy = useCallback(
+    (text: string, id: string) => {
+      void copyMessageText(chat, activeId, text, id, setCopied);
+    },
+    [activeId, chat],
+  );
   return {
     historyOpen,
     setHistoryOpen,

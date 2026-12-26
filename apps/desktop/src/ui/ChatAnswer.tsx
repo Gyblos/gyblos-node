@@ -130,7 +130,11 @@ export function ChatAnswer(props: Props) {
         </AssistantProgress>
       )}
       {message.text ? (
-        <MessageText text={message.text} streaming={streaming} />
+        <MessageText
+          text={message.text}
+          streaming={streaming}
+          cacheKey={message}
+        />
       ) : !props.recovery && message.state === MESSAGE_STATE.STOPPED ? (
         <p className="stopped-note">Stopped before a response arrived.</p>
       ) : null}
