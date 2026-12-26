@@ -14,8 +14,8 @@ import * as z from 'zod/mini';
 import { LIMITS } from '../src/constants';
 import {
   invalid,
-  parseAccounts,
   parseFreeNodes,
+  parseInvitations,
   parseJson,
   record,
   type Account,
@@ -39,9 +39,15 @@ const deployment = z.strictObject({
   databaseId: z.uuid(),
   consoleHost: hostname,
   apiHost: hostname,
-  accounts: z.array(z.strictObject({ login: z.string(), id: z.string() })),
-  sellers: z.array(z.unknown()),
-  welcome: z.boolean(),
+  accounts: z.array(
+    z.strictObject({
+      login: z.string(),
+      id: z.string(),
+      managedOnly: z.optional(z.literal(true)),
+    }),
+  ),
+  sellers: z.optional(z.array(z.unknown())),
+  welcome: z.optional(z.boolean()),
 });
 type Plan = z.infer<typeof deployment>;
 function secret() {
@@ -134,15 +140,25 @@ function init() {
     return;
   }
   const plan = deployment.parse(parseJson(readFileSync(input, 'utf8')));
-  const sellers = parseFreeNodes(JSON.stringify(plan.sellers));
-  const accounts = parseAccounts(
-    JSON.stringify(plan.accounts.map((row) => ({ ...row, secret: secret() }))),
+  const invitations = parseInvitations(
+    JSON.stringify(
+      plan.accounts.map((row) =>
+        row.managedOnly ? row : { ...row, secret: secret() },
+      ),
+    ),
   );
+  const accounts = invitations.filter((row) => 'secret' in row);
+  if (
+    accounts.length &&
+    (plan.sellers === undefined || plan.welcome === undefined)
+  )
+    return invalid();
+  const sellers = parseFreeNodes(JSON.stringify(plan.sellers ?? []));
   const configuration = worker(plan);
   const settings = {
     AUTH_SECRET: secret(),
     BYOK_MASTER: randomBytes(LIMITS.secret).toString('base64'),
-    ACCOUNTS: JSON.stringify(accounts),
+    ACCOUNTS: JSON.stringify(invitations),
   };
   if (Buffer.byteLength(settings.ACCOUNTS) > LIMITS.console) return invalid();
   if (!existsSync(root)) mkdirSync(root, { mode: 0o700 });
@@ -161,10 +177,11 @@ function init() {
       ].join('\n'),
     );
   }
-  save(
-    join(folder, 'compose.json'),
-    JSON.stringify(compose(plan.name, accounts), null, 2),
-  );
+  if (accounts.length)
+    save(
+      join(folder, 'compose.json'),
+      JSON.stringify(compose(plan.name, accounts), null, 2),
+    );
   save(target, JSON.stringify(configuration, null, 2));
   process.stdout.write(
     'Created local settings. Store an encrypted backup of .wrangler/pilot and wrangler.private.jsonc. Nothing was deployed.\n',

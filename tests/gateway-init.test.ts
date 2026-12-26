@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   statSync,
   writeFileSync,
@@ -109,6 +110,85 @@ void test('self-host setup rejects malformed destinations and duplicate accounts
     const { run, file } = fixture(config);
     assert.notEqual(run().status, 0);
     assert.equal(existsSync(file('.wrangler/pilot')), false);
+    assert.equal(existsSync(file('wrangler.private.jsonc')), false);
+  }
+});
+
+const invited = { login: 'pooled', id: '471', managedOnly: true };
+const outputFolder = '.wrangler/pilot/';
+void test('managed-only invitations create Worker settings without any local buyer, Compose file or connector credential', () => {
+  const config = {
+    ...setup,
+    accounts: [invited],
+    sellers: undefined,
+    welcome: undefined,
+  };
+  const { file, read, run } = fixture(config);
+  const result = run();
+  assert.equal(result.status, 0);
+  assert.deepEqual(readdirSync(file(outputFolder)), ['secrets.json']);
+  const { ACCOUNTS, AUTH_SECRET, BYOK_MASTER } = JSON.parse(
+    read(outputFolder + 'secrets.json'),
+  );
+  assert.deepEqual(JSON.parse(ACCOUNTS), [invited]);
+  assert.deepEqual(parseAccounts(ACCOUNTS), []);
+  assert.equal(existsSync(file('wrangler.private.jsonc')), true);
+  assert.ok(AUTH_SECRET.length >= 32);
+  assert.equal(Buffer.from(BYOK_MASTER, 'base64').length, 32);
+  const log = result.stdout + result.stderr;
+  for (const value of [AUTH_SECRET, BYOK_MASTER, invited.login, ACCOUNTS])
+    assert.ok(!log.includes(value));
+});
+void test('a mixed pilot generates connector credentials, volumes and services only for dedicated buyers', () => {
+  const { file, read, run } = fixture({
+    ...setup,
+    accounts: [invited, ...setup.accounts],
+    welcome: true,
+  });
+  assert.equal(run().status, 0);
+  const { ACCOUNTS } = JSON.parse(read(outputFolder + 'secrets.json'));
+  const buyers = parseAccounts(ACCOUNTS);
+  assert.equal(buyers.length, 2);
+  assert.deepEqual(JSON.parse(ACCOUNTS), [invited, ...buyers]);
+  const compose = JSON.parse(read(outputFolder + 'compose.json'));
+  const names = setup.accounts.map((row) => 'buyer-' + row.id);
+  assert.deepEqual(Object.keys(compose.services), names);
+  assert.deepEqual(Object.keys(compose.volumes), names);
+  assert.equal(
+    existsSync(file(outputFolder + 'buyer-' + invited.id + '.env')),
+    false,
+  );
+  for (const row of buyers) {
+    const env = read(outputFolder + 'buyer-' + row.id + '.env');
+    assert.ok(env.includes('GATEWAY_TOKEN=' + row.secret));
+    assert.ok(env.includes('GATEWAY_WELCOME=1'));
+    const nodes = env
+      .split('\n')
+      .find((line) => line.startsWith('GATEWAY_FREE_NODES='));
+    assert.ok(nodes);
+    assert.deepEqual(
+      JSON.parse(nodes.slice('GATEWAY_FREE_NODES='.length)),
+      setup.sellers,
+    );
+  }
+});
+void test('setup rejects ambiguous and duplicate managed invitations before storing any files', () => {
+  const mixed = [...setup.accounts, invited];
+  for (const config of [
+    {
+      ...setup,
+      accounts: [invited, { ...invited, id: '201', login: 'POOLED' }],
+    },
+    { ...setup, accounts: [invited, { id: invited.id, login: 'other' }] },
+    { ...setup, accounts: [{ ...invited, secret: 'not-accepted' }] },
+    { ...setup, accounts: [{ ...invited, managedOnly: 'true' }] },
+    { ...setup, accounts: mixed, sellers: undefined },
+    { ...setup, accounts: mixed, welcome: undefined },
+    { ...setup, accounts: [] },
+  ]) {
+    const { file, run } = fixture(config);
+    assert.notEqual(run().status, 0);
+    assert.equal(existsSync(file(outputFolder)), false);
     assert.equal(existsSync(file('wrangler.private.jsonc')), false);
   }
 });
