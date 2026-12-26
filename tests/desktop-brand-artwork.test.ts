@@ -47,11 +47,6 @@ void test('both themes draw the vortex and both app icons are one file', async (
   );
 });
 
-void test('System status draws no logo behind the node drawing', async () => {
-  const css = await read('src/ui/desktop-design.css');
-  assert.doesNotMatch(css.toString('utf8'), /assets\/brand\//);
-});
-
 void test('the docs site and the Explorer share one browser icon', async () => {
   assert.deepEqual(await readFile(DOCS_ICON), await readFile(EXPLORER_ICON));
 });

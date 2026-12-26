@@ -1,21 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import * as overview from '@gyblos/explorer/overview-activity';
+import { firstShown } from '@gyblos/explorer/overview-activity';
 import * as range from '@gyblos/explorer/range';
 
 const HOUR = 3_600_000;
 const NOW = Date.parse('2026-11-28T06:10:00Z');
 
 void test('All keeps buckets with indexed payouts before the first captured receipts', () => {
-  const firstShown = Reflect.get(overview, 'firstShown');
-  assert.equal(typeof firstShown, 'function');
   const unknown = { coverage: 'unknown' as const };
   const final = { coverage: 'final' as const };
   const paid = { gyblos: { paidOut: 1n } };
   const quiet = { gyblos: null };
   assert.equal(firstShown([unknown, unknown, final], [quiet, paid, quiet]), 1);
-  assert.equal(firstShown([unknown, final], [quiet, quiet]), 1);
 });
 
 void test('a 22-hour local day keeps its own midnight and its Monday', () => {

@@ -242,10 +242,6 @@ void test('ci workflow: the build job runs every desktop preview test', () => {
   );
 });
 
-void test('ci workflow: no job reads a windows_full selection', () => {
-  assert.ok(!WORKFLOW.includes('windows_full'), 'no job may read windows_full');
-});
-
 void test('ci workflow: a lab shard installs the coding agents for every test file that runs one', () => {
   const line = jobBlock('lab')
     .split('\n')

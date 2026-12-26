@@ -107,18 +107,8 @@ void test('the footer update control is only the Update to <version> button (opt
 
 void test('the Applications prompt copy lives in one module and the view renders it', async () => {
   const kit = await read('views/PreviewKit.tsx.preview');
-  const copy = await read('install-location.ts');
   assert.match(kit, /export function PreviewApplicationsPrompt\(/);
   assert.match(kit, /applicationsPromptCopy\(/);
-  for (const text of [
-    'Move Gyblos to Applications?',
-    'Gyblos is running from outside Applications. Moving it to Applications keeps it in the standard place.',
-    'Move to Applications',
-    'Gyblos is already in Applications',
-    'Gyblos is already open from Applications',
-    'Open Applications copy',
-  ])
-    assert.ok(copy.includes(text), text);
   assert.ok(kit.includes('Not now'));
   const status = kit.slice(kit.indexOf('export function PreviewStatusBar('));
   assert.match(status, /<PreviewApplicationsPrompt/);

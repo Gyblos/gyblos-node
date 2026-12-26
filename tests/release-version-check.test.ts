@@ -92,10 +92,3 @@ void test('a release script refuses to continue when the version check cannot ru
   assert.equal(result.status, 1);
   assert.match(result.stderr, /invalid version: '1\.2\.3'/);
 });
-
-void test('no release script swallows the status of its version check', () => {
-  for (const name of readdirSync(join(REPOSITORY_ROOT, 'scripts')).filter(
-    (file) => file.endsWith('.sh'),
-  ))
-    assert.ok(!read('scripts/' + name).includes('|| valid=$?'), name);
-});

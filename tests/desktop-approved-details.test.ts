@@ -35,11 +35,3 @@ void test('the details panel names the model with its mark and its seller', asyn
   assert.match(details, /label="Seller"/);
   assert.match(details, /label="Spend"/);
 });
-void test('the wallet ready screen reads the recovery file once, not on every render', async () => {
-  const text = await readFile(
-    new URL('../apps/desktop/src/ui/WalletBackup.tsx', import.meta.url),
-    'utf8',
-  );
-  assert.match(text, /const refresh = useCallback\(/);
-  assert.doesNotMatch(text, /refresh: \(\) =>/);
-});

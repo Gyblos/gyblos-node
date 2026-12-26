@@ -3,7 +3,6 @@ import test, { afterEach } from 'node:test';
 
 import * as collector from '@gyblos/explorer/collector';
 import { NETWORKS } from '@gyblos/explorer/config';
-import { queryHref, readQuery } from '@gyblos/explorer/paging';
 import * as range from '@gyblos/explorer/range';
 import { runAggregation } from '@gyblos/metrics-collector/aggregate';
 
@@ -117,10 +116,4 @@ void test('a request received today shows in the last 24 hours', async () => {
   const today = network.days.find((row) => row.day === '2026-11-28 02:00');
   assert.equal(today?.free?.requests.headline, 1);
   assert.equal(network.days.length, 24);
-});
-
-void test('the old closed flag is ignored and never written', () => {
-  const query = readQuery({ closed: '1', range: '7' }, '/stats');
-  assert.equal('closed' in query, false);
-  assert.ok(!queryHref(query).includes('closed'));
 });

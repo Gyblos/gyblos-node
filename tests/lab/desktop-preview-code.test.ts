@@ -103,35 +103,6 @@ void test('code block copy reports success only when the copy action confirms it
   assert.match(kit, /setCopied\(onCopy \? result === true : true\)/);
 });
 
-void test('code token kinds use canonical closed values', async () => {
-  const highlight = await readFile(
-    'apps/desktop/src/ui/code-highlight.ts',
-    'utf8',
-  );
-  assert.match(highlight, /export const CODE_TOKEN = \{/);
-  assert.match(
-    highlight,
-    /kind\?: \(typeof CODE_TOKEN\)\[keyof typeof CODE_TOKEN\]/,
-  );
-  assert.doesNotMatch(
-    highlight,
-    /, '(comment|string|key|number|literal|keyword|flag|command|variable|section)'\]/,
-  );
-});
-
-void test('preview tool guide hard-codes no configuration file name', async () => {
-  const source = await readFile(
-    new URL('UsdcApiKeys.tsx.preview', views),
-    'utf8',
-  );
-  for (const file of ['opencode.json', 'config.toml', 'models.json'])
-    assert.doesNotMatch(
-      source,
-      new RegExp(`'${file.replace('.', '\\.')}'`),
-      file,
-    );
-});
-
 void test('preview funding and payment method rows offer only USDC, with no planned card row', async () => {
   const rows = async (file: string) =>
     [

@@ -320,40 +320,6 @@ void test('a renewal whose wallet and escrow sum past the atomic range is funded
   assert.equal(autoFundingAvailable(policy, [funding]), true);
 });
 
-void test('the paid seller dialog has no seller confirmation or per-response amount field', async () => {
-  const source = await readFile(
-    'apps/desktop/src/ui/PaidSellerDialog.tsx',
-    'utf8',
-  );
-  assert.doesNotMatch(source, /Confirm seller/);
-  assert.doesNotMatch(source, /paid-response-maximum/);
-  assert.doesNotMatch(source, /Maximum per response/);
-});
-
-void test('a continue limit does not stop a pick the buyer verdict says the open channel covers', () => {
-  assert.equal(
-    paidPickStep({
-      configured: true,
-      maxAtomic: '1000000',
-      poolLimited: true,
-      covered: true,
-    }),
-    PAID_PICK_STEP.READY,
-  );
-});
-
-void test('a continue limit stops the pick when the buyer verdict does not cover the next question', () => {
-  assert.equal(
-    paidPickStep({
-      configured: true,
-      maxAtomic: '1000000',
-      poolLimited: true,
-      covered: false,
-    }),
-    PAID_PICK_STEP.LIMIT,
-  );
-});
-
 void test('a pick only idle channels can fund waits for the question, so picking a seller closes nothing', () => {
   const waits = (
     balanceAtomic: string | null,

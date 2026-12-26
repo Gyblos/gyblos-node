@@ -1,5 +1,4 @@
 // Importing routing policy must not allocate a process-wide buyer secret.
-import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 
@@ -22,5 +21,4 @@ void test('free execution import does not initialize a buyer secret', () => {
     ],
     { stdio: 'pipe' },
   );
-  assert.ok(true);
 });
