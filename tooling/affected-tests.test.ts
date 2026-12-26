@@ -138,15 +138,19 @@ void test('shards follow the weight of the selected suite', () => {
     build: false,
     windows: false,
   });
-  const durations = {
-    'tests/lab/a.test.ts': 700e9,
-    'tests/lab/b.test.ts': 9e12,
-  };
-  assert.deepEqual(
-    shardIndexes(pick('all'), true, durations),
-    [1, 2, 3, 4, 5, 6, 7, 8],
-  );
-  assert.deepEqual(shardIndexes(pick('all'), false, durations), [1, 2, 3]);
+  const product = Array.from({ length: 10 }, (_, i) => `tests/${i}.test.ts`);
+  const lab = Array.from({ length: 18 }, (_, i) => `tests/lab/${i}.test.ts`);
+  const durations = Object.fromEntries([
+    ...product.map((path) => [path, 120e9]),
+    ...lab.map((path) => [path, 600e9]),
+    ['tests/lab/slow.test.ts', 9e12],
+  ]);
+  const productIndexes = [1, 2, 3, 4, 5, 6, 7, 8];
+  const labIndexes = [...productIndexes, 9, 10, 11, 12, 13, 14, 15, 16];
+  for (const selection of [pick('all'), pick([...product, ...lab])]) {
+    assert.deepEqual(shardIndexes(selection, true, durations), labIndexes);
+    assert.deepEqual(shardIndexes(selection, false, durations), productIndexes);
+  }
   assert.deepEqual(shardIndexes(pick([]), true, durations), []);
   assert.deepEqual(
     shardIndexes(pick(['tests/a.test.ts']), true, durations),
@@ -157,11 +161,15 @@ void test('shards follow the weight of the selected suite', () => {
     [1],
   );
   assert.deepEqual(
-    shardIndexes(pick(['tests/lab/a.test.ts']), true, durations),
+    shardIndexes(pick(product.slice(0, 2)), false, durations),
     [1, 2],
   );
   assert.deepEqual(
-    shardIndexes(pick(['tests/lab/b.test.ts']), true, durations),
-    [1, 2, 3, 4, 5, 6, 7, 8],
+    shardIndexes(pick(lab.slice(0, 2)), true, durations),
+    [1, 2],
+  );
+  assert.deepEqual(
+    shardIndexes(pick(['tests/lab/slow.test.ts']), true, durations),
+    [1],
   );
 });
