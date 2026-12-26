@@ -22,15 +22,23 @@ import {
   selectModel,
 } from '../contract';
 import { usage, type Counts } from '../usage';
-import { LANGUAGES, PAGES, UI, type Language, type Page } from './constants';
+import { LANGUAGES, UI, type Language } from './constants';
 import {
   consoleClient,
   ServiceError,
   type Catalog,
   type Day,
-  type Key,
   type Topup,
 } from './data';
+
+export {
+  firstScope,
+  githubStart,
+  loginOptions,
+  loadSessionModels,
+  keyAccess,
+  workspacePage,
+} from './access';
 
 export function chatControls({
   available,
@@ -211,19 +219,6 @@ export async function readChat(
   }
 }
 
-export function workspacePage(hash: string, creditsEnabled: boolean): Page {
-  const value = hash.slice(1).split('/')[0];
-  if (value === 'credits' && !creditsEnabled) return 'overview';
-  return (
-    Object.keys(PAGES).find((page): page is Page => page === value) ??
-    'overview'
-  );
-}
-export function keyAccess(key: Pick<Key, 'managed' | 'external' | 'revoked'>) {
-  if (key.revoked !== null) return 'Revoked';
-  if (key.managed) return key.external ? 'Credits + BYOK' : 'Credits';
-  return key.external ? 'Gyblos + BYOK' : 'Gyblos only';
-}
 export function topupMethod(methods: Method[], selected?: Method) {
   return methods.find((method) => method === selected) ?? methods[0];
 }
@@ -365,10 +360,16 @@ function validModel(model: OfferedModel) {
     return false;
   }
 }
-export function visibleCatalog(catalog: Catalog, enabled: boolean): Catalog {
+export function visibleCatalog(
+  catalog: Catalog,
+  enabled: boolean,
+  buyer?: boolean,
+): Catalog {
+  const hosted = catalog.buyer !== false && buyer !== false;
   const data = catalog.data.filter(
     (model) =>
       (enabled || model.owned_by !== PROVIDERS.MANAGED) &&
+      (hosted || model.owned_by !== PROVIDERS.GYBLOS) &&
       validModel(model) &&
       spendAllowed(model, model),
   );

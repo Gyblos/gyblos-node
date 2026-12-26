@@ -277,6 +277,28 @@ function Panel({ page, ...props }: Props & { page: Page }) {
       return <Overview {...props} />;
   }
 }
+function GatewayStatus({
+  models,
+  gatewayOnly,
+}: {
+  models?: Catalog;
+  gatewayOnly: boolean;
+}) {
+  const connected = gatewayOnly || models?.connected;
+  const status = gatewayOnly
+    ? 'Gateway online'
+    : !models
+      ? 'Checking buyer'
+      : connected
+        ? 'Buyer connected'
+        : 'Buyer unavailable';
+  return (
+    <Badge variant={connected ? 'success' : models ? 'warning' : 'secondary'}>
+      <span className="size-1.5 rounded-full bg-current" />
+      {status}
+    </Badge>
+  );
+}
 export function Workspace(props: Shell) {
   const [hash, setHash] = useState(window.location.hash);
   const page = workspacePage(hash, props.account.creditsEnabled === true);
@@ -292,15 +314,10 @@ export function Workspace(props: Shell) {
     document.title = PAGES[page] + ' · Gyblos Gateway';
   }, [page]);
   const { models, account, loading, refresh, error, signout } = props;
+  const gatewayOnly = account.buyer === false || models?.buyer === false;
   const available =
-    models && visibleCatalog(models, account.creditsEnabled === true);
-  const connected = models?.connected;
-  const status = !models
-    ? 'Checking buyer'
-    : connected
-      ? 'Buyer connected'
-      : 'Buyer unavailable';
-
+    models &&
+    visibleCatalog(models, account.creditsEnabled === true, account.buyer);
   return (
     <SidebarProvider>
       <Navigation account={account} page={page} signout={signout} />
@@ -325,12 +342,7 @@ export function Workspace(props: Shell) {
             </Breadcrumb>
           </div>
           <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-            <Badge
-              variant={connected ? 'success' : models ? 'warning' : 'secondary'}
-            >
-              <span className="size-1.5 rounded-full bg-current" />
-              {status}
-            </Badge>
+            <GatewayStatus models={models} gatewayOnly={gatewayOnly} />
             <IconAction
               icon={RefreshIcon}
               label="Refresh data"
@@ -343,12 +355,17 @@ export function Workspace(props: Shell) {
           <Notice
             text={
               error ||
-              (models?.loginRequired
+              (!gatewayOnly && models?.loginRequired
                 ? 'Your hosted buyer session expired. Sign out and sign in again to use Gyblos models.'
                 : '')
             }
           />
-          <Panel page={page} {...props} models={available} />
+          <Panel
+            page={page}
+            {...props}
+            models={available}
+            credit={gatewayOnly ? undefined : props.credit}
+          />
         </div>
       </SidebarInset>
     </SidebarProvider>

@@ -108,6 +108,7 @@ export const overview = z.object({
   login: string,
   workspace: string,
   creditsEnabled: z.optional(z.boolean()),
+  buyer: z.optional(z.boolean()),
   apiOrigin: string,
   now: number,
   limit: number,
@@ -131,6 +132,7 @@ export const catalog = z.object({
       maxOutputTokens: z.optional(z.int().check(z.positive())),
     }),
   ),
+  buyer: z.optional(z.boolean()),
   connected: z.boolean(),
   loginRequired: z.boolean(),
 });
@@ -146,7 +148,12 @@ export const device = z.object({
   url: z.literal(DEVICE_URL),
   expiresIn: number,
 });
-export const setup = z.object({ multiple: z.boolean() });
+export const setup = z.object({
+  multiple: z.boolean(),
+  github: z.optional(z.literal(true)),
+  device: z.optional(z.boolean()),
+});
+export const github = z.object({ url: string });
 export const ok = z.object({ ok: z.literal(true) });
 export const completed = z.union([ok, z.object({ pending: z.literal(true) })]);
 export type Summary = z.infer<typeof overview>;

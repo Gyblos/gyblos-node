@@ -6,7 +6,8 @@ import {
 import { cn } from '#lib/utils';
 import { useEffect, useRef, useState } from 'react';
 
-import { LIMITS, PATHS, STATUS } from '../constants';
+import { GITHUB_WEB, LIMITS, PATHS, STATUS } from '../constants';
+import { githubStart, loginOptions } from './access';
 import { Art } from './Art';
 import { Copy, ExternalLink, Icon, Loading, Logo, Notice } from './common';
 import { Badge } from './components/ui/badge';
@@ -21,7 +22,6 @@ import {
   errorText,
   ok,
   ServiceError,
-  setup,
   type Device,
 } from './data';
 
@@ -103,44 +103,91 @@ function Pending({ ticket, cancel }: { ticket: Device; cancel: () => void }) {
     </>
   );
 }
+function useOptions() {
+  const [options, set] = useState<ReturnType<typeof loginOptions> | null>();
+  const [attempt, change] = useState(0);
+  useEffect(() => {
+    const stop = new AbortController();
+    void call(
+      PATHS.device,
+      { parse: loginOptions },
+      undefined,
+      AbortSignal.any([stop.signal, AbortSignal.timeout(UI.signInTimeout)]),
+    )
+      .then((result) => {
+        if (!stop.signal.aborted) set(result);
+      })
+      .catch(() => {
+        if (!stop.signal.aborted) set(null);
+      });
+    return () => stop.abort();
+  }, [attempt]);
+  function retry() {
+    set(undefined);
+    change((number) => number + 1);
+  }
+  return { options, retry };
+}
+function Username({
+  login,
+  change,
+}: {
+  login: string;
+  change: (name: string) => void;
+}) {
+  return (
+    <FieldGroup className="mt-6">
+      <Field>
+        <FieldLabel htmlFor="github-login">GitHub username</FieldLabel>
+        <Input
+          id="github-login"
+          required
+          value={login}
+          autoComplete="username"
+          placeholder="Username"
+          onChange={(event) => change(event.target.value)}
+        />
+      </Field>
+    </FieldGroup>
+  );
+}
 function Form({
   start,
   busy,
 }: {
-  start: (login?: string) => void;
+  start: (web: boolean, login?: string) => void;
   busy: boolean;
 }) {
   const [login, setLogin] = useState('');
-  const [multiple, setMultiple] = useState(false);
-  useEffect(() => {
-    void call(PATHS.device, setup)
-      .then((config) => setMultiple(config.multiple))
-      .catch(() => setMultiple(true));
-  }, []);
+  const [code, setCode] = useState(false);
+  const { options, retry } = useOptions();
+  if (options === undefined)
+    return <Loading label="Checking sign-in options" />;
+  if (!options)
+    return (
+      <div className="grid gap-4">
+        <Notice text="Could not load sign-in options." />
+        <Button type="button" variant="outline" onClick={retry}>
+          Try again
+        </Button>
+      </div>
+    );
+  const web = options.github && !code;
+  const username = !web && options.multiple;
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        start(multiple ? login : undefined);
+        start(web, username ? login : undefined);
       }}
     >
       <h1>Sign in to Gyblos</h1>
-      <p>Try models, manage API keys and track your usage in one place.</p>
-      {multiple && (
-        <FieldGroup className="mt-6">
-          <Field>
-            <FieldLabel htmlFor="github-login">GitHub username</FieldLabel>
-            <Input
-              id="github-login"
-              required
-              value={login}
-              autoComplete="username"
-              placeholder="Username"
-              onChange={(event) => setLogin(event.target.value)}
-            />
-          </Field>
-        </FieldGroup>
-      )}
+      <p>
+        {code
+          ? 'Use a one-time GitHub code to connect your buyer for free models.'
+          : 'Try models, manage API keys and track your usage in one place.'}
+      </p>
+      {username && <Username login={login} change={setLogin} />}
       <Button
         variant="github"
         size="signIn"
@@ -149,18 +196,46 @@ function Form({
         disabled={busy}
       >
         {busy ? (
-          <Loading label="Requesting a code" />
+          <Loading label={web ? 'Opening GitHub' : 'Requesting a code'} />
         ) : (
           <>
             <Icon icon={GithubIcon} data-icon="inline-start" />
-            Continue with GitHub
+            {code ? 'Request a code' : 'Continue with GitHub'}
             <Icon icon={ArrowRight02Icon} data-icon="inline-end" />
           </>
         )}
       </Button>
+      {options.github && options.device && (
+        <Button
+          type="button"
+          variant="link"
+          className="mt-3 w-full"
+          disabled={busy}
+          onClick={() => setCode(!code)}
+        >
+          {code
+            ? 'Back to GitHub sign-in'
+            : 'Use a device code for free models'}
+        </Button>
+      )}
       <p className="help">Only invited GitHub accounts can sign in.</p>
     </form>
   );
+}
+function useGitHubFailure(setError: (message: string) => void) {
+  useEffect(() => {
+    if (
+      window.location.pathname + window.location.search !==
+      GITHUB_WEB.failure
+    )
+      return;
+    setError('GitHub sign-in could not be completed. Please try again.');
+    window.history.replaceState(
+      null,
+      '',
+      window.location.pathname + window.location.hash,
+    );
+  }, [setError]);
 }
 export function SignIn({ onSuccess }: { onSuccess: () => void }) {
   const [ticket, setTicket] = useState<Device>();
@@ -171,6 +246,7 @@ export function SignIn({ onSuccess }: { onSuccess: () => void }) {
     setError(message);
   });
   useApproval(ticket, onSuccess, fail.current);
+  useGitHubFailure(setError);
   async function cancel() {
     setTicket(undefined);
     setBusy(true);
@@ -187,18 +263,17 @@ export function SignIn({ onSuccess }: { onSuccess: () => void }) {
       setBusy(false);
     }
   }
-  async function start(login?: string) {
+  async function start(web: boolean, login?: string) {
     if (busy) return;
     setError('');
     setBusy(true);
     try {
-      const data = await call(
-        PATHS.device,
-        device,
-        { login },
-        AbortSignal.timeout(UI.signInTimeout),
-      );
-      setTicket(data);
+      const signal = AbortSignal.timeout(UI.signInTimeout);
+      if (web) {
+        window.location.assign(await githubStart(signal));
+        return;
+      }
+      setTicket(await call(PATHS.device, device, { login }, signal));
     } catch (problem) {
       setError(errorText(problem));
     } finally {
@@ -216,7 +291,7 @@ export function SignIn({ onSuccess }: { onSuccess: () => void }) {
           {ticket ? (
             <Pending ticket={ticket} cancel={() => void cancel()} />
           ) : (
-            <Form busy={busy} start={(login) => void start(login)} />
+            <Form busy={busy} start={(web, login) => void start(web, login)} />
           )}
           <Notice text={error} />
         </div>

@@ -7,6 +7,7 @@ import {
 import { useState } from 'react';
 
 import { LIMITS, PATHS } from '../constants';
+import { keyAccess, keyDescription } from './access';
 import {
   Confirmation,
   Copy,
@@ -54,7 +55,6 @@ import {
 } from './components/ui/table';
 import { errorText, newKey, ok, type Key } from './data';
 import { KeyPermissions, type Permissions } from './KeyPermissions';
-import { keyAccess } from './view';
 import type { Props } from './Workspace';
 
 function Created({ secret, close }: { secret: string; close: () => void }) {
@@ -251,9 +251,11 @@ function Revoke({
 }
 function KeyTable({
   items,
+  buyer,
   revoke,
 }: {
   items: Key[];
+  buyer: boolean;
   revoke: (item: Key) => void;
 }) {
   return (
@@ -276,7 +278,7 @@ function KeyTable({
       </TableHeader>
       <TableBody>
         {items.map((item) => {
-          const access = keyAccess(item);
+          const access = keyAccess(item, buyer);
           return (
             <TableRow key={item.id}>
               <TableCell>
@@ -325,7 +327,8 @@ function KeyTable({
     </Table>
   );
 }
-export function Keys({ account, refresh }: Props) {
+export function Keys({ account, models, refresh }: Props) {
+  const buyer = account.buyer !== false && models?.buyer !== false;
   const [create, show] = useState(() => window.location.hash === '#keys/new');
   const [target, revoke] = useState<Key>();
   const active = account.keys.filter((key) => !key.revoked).length;
@@ -333,7 +336,7 @@ export function Keys({ account, refresh }: Props) {
     <>
       <PageHeader
         title="API keys"
-        description="Create a separate key for each app or environment."
+        description={keyDescription(buyer, account.creditsEnabled)}
       >
         <Button disabled={active >= LIMITS.keys} onClick={() => show(true)}>
           <Icon icon={PlusSignIcon} data-icon="inline-start" />
@@ -354,7 +357,7 @@ export function Keys({ account, refresh }: Props) {
       <Card className="gap-0 py-0">
         <CardContent className="px-0">
           {account.keys.length ? (
-            <KeyTable items={account.keys} revoke={revoke} />
+            <KeyTable items={account.keys} buyer={buyer} revoke={revoke} />
           ) : (
             <Empty>
               <EmptyHeader>

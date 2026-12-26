@@ -40,40 +40,63 @@ import { ToggleGroup, ToggleGroupItem } from './components/ui/toggle-group';
 import { UI } from './constants';
 import type { Day } from './data';
 import { UsageChart } from './UsageChart';
-import { calendar, firstRequest, measures } from './view';
+import { calendar, firstRequest, firstScope, measures } from './view';
 import type { Props } from './Workspace';
 
 function GettingStarted({ account, models }: Props) {
   const first = account.keys.every((key) => key.revoked);
-  const snippet = firstRequest(account.apiOrigin, models?.data);
+  const gatewayOnly = account.buyer === false || models?.buyer === false;
+  const scope =
+    gatewayOnly && models ? firstScope(account.keys, models.data) : undefined;
+  const list = !gatewayOnly || scope?.ready;
+  const needsKey = first || (scope && !scope.ready);
+  const empty = gatewayOnly && models?.data.length === 0;
   return (
-    <Card className="grid items-center gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <Card
+      className={
+        list
+          ? 'grid items-center gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]'
+          : undefined
+      }
+    >
       <CardHeader className="gap-3 lg:pr-0">
         <CardTitle>
           {first ? 'Make your first request' : 'Connect your app'}
         </CardTitle>
         <CardDescription>
-          {first
-            ? 'Try a model in the browser, or create an API key to call the gateway from your app.'
-            : 'Set GYBLOS_API_KEY in your environment, then run the example in your terminal.'}
+          {scope?.description ??
+            (first
+              ? 'Try a model in the browser, or create an API key to call the gateway from your app.'
+              : 'Set GYBLOS_API_KEY in your environment, then run the example in your terminal.')}
         </CardDescription>
         <div className="flex flex-wrap items-center gap-4 pt-1">
-          <a href="#playground" className={buttonVariants()}>
-            <Icon icon={AiChat02Icon} data-icon="inline-start" />
-            Open Playground
+          <a
+            href={empty ? '#providers' : '#playground'}
+            className={buttonVariants()}
+          >
+            <Icon
+              icon={empty ? Plug01Icon : AiChat02Icon}
+              data-icon="inline-start"
+            />
+            {empty ? 'Connect a provider' : 'Open Playground'}
           </a>
           <a
             className="inline-flex items-center gap-1.5 text-[13px] font-medium text-primary hover:underline"
-            href={first ? '#keys/new' : '#keys'}
+            href={needsKey ? '#keys/new' : '#keys'}
           >
             <Icon icon={Key01Icon} size={UI.small} />
-            {first ? 'Create API key' : 'Manage keys'}
+            {needsKey ? 'Create API key' : 'Manage keys'}
           </a>
         </div>
       </CardHeader>
-      <CardContent className="min-w-0 lg:pl-0">
-        <Snippet label="cURL" text={snippet} />
-      </CardContent>
+      {list && (
+        <CardContent className="min-w-0 lg:pl-0">
+          <Snippet
+            label="cURL"
+            text={firstRequest(account.apiOrigin, models?.data)}
+          />
+        </CardContent>
+      )}
     </Card>
   );
 }

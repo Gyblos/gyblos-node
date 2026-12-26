@@ -10,17 +10,16 @@ import {
 import { createRoot } from 'react-dom/client';
 
 import { PATHS } from '../constants';
+import { loadSessionModels } from './access';
 import { Loading, Logo, Notice, WorkspaceContext } from './common';
 import { Button } from './components/ui/button';
 import { TooltipProvider } from './components/ui/tooltip';
 import { UI } from './constants';
 import {
   call,
-  catalog,
   consoleClient,
   errorText,
   overview,
-  trial,
   unauthorized,
   type Catalog,
   type Summary,
@@ -66,31 +65,6 @@ function useTabRefresh(signedIn: boolean, refresh: () => void) {
     };
   }, [signedIn, refresh]);
 }
-async function buyerData(
-  client: ReturnType<typeof consoleClient>,
-  signal: AbortSignal,
-  setModels: (data: Catalog) => void,
-  setCredit: (value: Trial | undefined) => void,
-) {
-  const list = client
-    .call(PATHS.availability, catalog, undefined, signal)
-    .then((data) => {
-      if (!signal.aborted) setModels(data);
-    })
-    .catch(() => {
-      if (!signal.aborted)
-        setModels({ data: [], connected: false, loginRequired: false });
-    });
-  const grants = client
-    .call(PATHS.trial, trial, undefined, signal)
-    .then((data) => {
-      if (!signal.aborted) setCredit(data);
-    })
-    .catch(() => {
-      if (!signal.aborted) setCredit(undefined);
-    });
-  await Promise.all([list, grants]);
-}
 function useSession() {
   const [account, set] = useState<Summary | null>();
   const [models, setModels] = useState<Catalog>();
@@ -123,10 +97,9 @@ function useSession() {
           setCredit(undefined);
           workspace.current = info.workspace;
         }
-        const client = consoleClient(info.workspace);
         set(info);
         setError('');
-        await buyerData(client, signal, setModels, setCredit);
+        await loadSessionModels(info, signal, setModels, setCredit);
       } catch (problem) {
         if (signal.aborted) return;
         if (unauthorized(problem)) {
