@@ -275,21 +275,42 @@ close that the seller answered, the wait is at most `maxOpeningConfirmMs`.
 
 The next quote reserves the most that question can cost: its input plus up to
 32,768 output tokens, at the seller's listing prices, never above the configured
-maximum. An answer longer than 4,096 tokens is shortened, down to 4,096, before
-it needs a new deposit or passes the maximum, and before the input plus the
-answer pass the model's context. A channel answers one question at a time, so a
-question that waited its turn gets a new quote for what the channel still holds
-when the first one no longer fits; the channel is replaced, a new one is asked
-about, or the question is refused only when 4,096 tokens do not fit either. On
-an API key with a limit, a long answer also leaves 4,096 tokens for each of the
-other questions that run at once. Reasoning counts within those output tokens. A
-request whose input cannot be counted in time reserves the configured maximum.
-While a pinned tokenizer loads for the first time, the answer waits for it, up
-to a fixed limit. A channel whose remaining deposit covers the reserve serves
-the question without a new deposit; otherwise the `when_exhausted` rules below
-apply. The desktop picker checks the smallest such amount (one input token and
-the configured output, capped at 4096) at the chosen seller's listing prices, or
-at the saved ceilings when no listing is known.
+maximum. When the provider reports the usage, the input is estimated from the
+text, with a margin, instead of counting every byte as a token. An answer longer
+than 4,096 tokens is shortened, down to 4,096, before it needs a new deposit or
+passes the maximum, and before the input plus the answer pass the model's
+context. A channel answers one question at a time, so a question that waited its
+turn gets a new quote for what the channel still holds when the first one no
+longer fits; the channel is replaced, a new one is asked about, or the question
+is refused only when 4,096 tokens do not fit either. On an API key with a limit,
+a long answer also leaves 4,096 tokens for each of the other questions that run
+at once. Reasoning counts within those output tokens. A request whose input
+cannot be counted in time reserves the configured maximum. While a pinned
+tokenizer loads for the first time, the answer waits for it, up to a fixed
+limit. A channel whose remaining deposit covers the reserve serves the question
+without a new deposit; otherwise the `when_exhausted` rules below apply. The
+desktop picker checks the smallest such amount (one input token and the
+configured output, capped at 4096) at the chosen seller's listing prices, or at
+the saved ceilings when no listing is known.
+
+### Long conversations
+
+A paid question may carry up to 1 MiB of conversation and tools. Above 256 KiB,
+the buyer says so in its quote request with `longInput: true`. A seller of an
+earlier release refuses that request before anything is paid. The buyer goes to
+another seller, does not count a failure of the first one, and does not ask it
+again for a long conversation for ten minutes. If no seller can carry it, the
+client gets the full-context error, so a coding agent compacts the conversation.
+A seller that can carry it but is busy gives the busy error instead.
+
+Free sellers and welcome credit keep the 256 KiB limit.
+
+`context_length` in `GET /v1/models` is never more than a request can carry,
+counting five bytes per token: at most 209,715 tokens for a model that only paid
+sellers offer, and 52,428 for one that a free seller also offers.
+
+Every step of an agent sends the whole conversation again and pays its input
+again. A long conversation therefore spends a deposit in fewer steps.
 
 ### Long answers
 
@@ -1003,8 +1024,8 @@ Every earlier turn is input again, so you pay its input tokens again. The
 session avoids a new deposit, not that cost. The conversation must fit:
 
 - the terminal's 64,000-byte limit for the whole history plus the new question;
-- the session's 256 KiB content bound (including tools), 1024 messages and up to
-  32,768 output tokens;
+- the session's content bound (including tools), 1 MiB, or 256 KiB with a seller
+  of an earlier release, 1024 messages and up to 32,768 output tokens;
 - the model's context and the signed quote's budget.
 
 Input that doesn't fit is rejected before sending, never trimmed. The chat then

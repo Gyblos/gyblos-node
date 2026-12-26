@@ -17,7 +17,7 @@ import { routedRequest, type RoutedModel } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
 import { openingChannels } from './opening-channels';
 import { questionContext } from './option-refusals';
-import { fundedQuestion } from './paid-answer';
+import { fundedQuestion, refusedByOlder } from './paid-answer';
 import { stopAnswers } from './paid-stop';
 import { delegatedFreeResends } from './quote-selection';
 import { rememberedFor } from './selection-cache';
@@ -58,6 +58,17 @@ function guardFor(
   );
 }
 
+async function prepareChosen(
+  manager: ReturnType<typeof makeManager>,
+  options: BuyerStartupOptions,
+  chosen: Parameters<typeof recordChosenListing>[1] | undefined,
+  signal: AbortSignal,
+) {
+  if (!chosen) return;
+  await manager.prepareChoice(signal);
+  recordChosenListing(options.recordListing, chosen);
+}
+
 function sessionExecutor(
   context: Context,
   options: BuyerStartupOptions,
@@ -76,13 +87,10 @@ function sessionExecutor(
     const only = model?.welcomeOnly;
     const { credit, request } = await welcomeBudget(base, access, only);
     if (credit) return welcome(input, signal, onDelta, model, permission);
-    if (model?.sellerChoice && !permission && request.maxAtomic !== '0') {
-      await manager.prepareChoice(signal);
-      recordChosenListing(options.recordListing, model.sellerChoice);
-    }
-    const retries = delegatedFreeResends(
-      Boolean(permission && context.dependencies.resendAfterSend),
-    );
+    if (!permission && request.maxAtomic !== '0')
+      await prepareChosen(manager, options, model?.sellerChoice, signal);
+    const resends = Boolean(permission && context.dependencies.resendAfterSend);
+    const retries = delegatedFreeResends(resends);
     const listingGuard = guardFor(options, config, request, model);
     const waiting = turnWaiting(config, options, model?.dispatch, manager);
     const { renewal } = waiting;
@@ -132,9 +140,11 @@ function sessionExecutor(
     });
     const relist = long.relisting(renewal.turn);
     Object.assign(ports, waiting.ports, { relist });
+    const failed = (error: unknown) =>
+      retries.selectionError(error, unfit || refusedByOlder(question, renewal));
     const routed = await router
       .execute(ports, signal, chosenScope(request, prices, model?.sellerChoice))
-      .catch(long.fail((error) => retries.selectionError(error, unfit)));
+      .catch(long.fail(failed));
     return { ...routed.result, execution: routed.kind };
   };
 }

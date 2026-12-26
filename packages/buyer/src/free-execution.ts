@@ -29,7 +29,7 @@ import type { DispatchPath } from '@gyblos/transport-iroh/types';
 
 import type { IndexListing } from './confirmed-listing';
 import { FREE_BUYER, FREE_BUYER_CODES } from './constants';
-import { FreeBuyerError } from './free-chat';
+import { conversationTooLong, FreeBuyerError } from './free-chat-error';
 import type { RouteContext } from './free-context';
 import { buyerReceiptObservation } from './free-receipts';
 import {
@@ -143,6 +143,7 @@ export async function executeBuyerFree(
   onDelta?: (text: string) => Promise<void>,
   model?: RoutedModel,
 ) {
+  turns.refuseTooLong(input);
   const dependencies = questionDependencies(shared);
   const release = dependencies.enter?.();
   const clock = answerClock(FREE_BUYER.requestMs, external);
@@ -152,8 +153,7 @@ export async function executeBuyerFree(
     // The failure of a seller that already had the prompt: when no other seller can take it, or time
     // runs out, the client sees that failure, not a later selection's.
     let resent: FreeClientError | undefined;
-    let unfit = false;
-    let fitted = false;
+    let unfit: boolean | undefined;
     const lost = turns.lostPlaces();
     const renewal = dependencies.renewal?.(model);
     const hold = heldQuestion(model?.dispatch, renewal?.wait, clock);
@@ -175,7 +175,7 @@ export async function executeBuyerFree(
           throw selectionEnd(
             error,
             resent ?? lost.answer(),
-            unfit && !fitted,
+            unfit === true,
             () => {
               if (signal.aborted) return;
               buyerUnserved(dependencies, Boolean(onDelta), model?.selection);
@@ -198,10 +198,10 @@ export async function executeBuyerFree(
           dependencies.resendAfterSend === true && lost.mayResend(),
         );
         if (result instanceof Unfit) {
-          unfit = true;
+          unfit ??= true;
           continue;
         }
-        fitted = true;
+        unfit = false;
         if (turns.notTaken(result)) {
           lost.lose(result, winner.nodeId, renewal?.wait);
         } else if (result instanceof turns.Resent) {
@@ -232,7 +232,7 @@ function selectionEnd(
   if (sent && (!busy || turns.placeTaken(sent))) return sent;
   const cooling =
     error instanceof FreeSelectionFailure && error.retryAt !== undefined;
-  if (unfit && !busy && !cooling) return turns.contextFull();
+  if (unfit && !busy && !cooling) return conversationTooLong();
   if (!busy) unserved();
   return freeSelectionError(error);
 }

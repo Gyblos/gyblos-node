@@ -133,7 +133,7 @@ When the models change, choose **Connect again** too.
 In Claude Code, `/model` switches between the Gyblos models. Agents that send many tools and long
 instructions, such as Claude Code, need a seller that serves a larger model.
 
-With a payment channel, a request can carry up to 256 KiB of conversation and tools and ask for up to 32,768 output tokens. The input and reserved answer must fit the seller’s model context and the signed spending limit; a longer answer is shortened to fit before the request is refused. Sellers that run an earlier version answer with up to 4,096 tokens.
+With a payment channel, a request can carry up to 1 MiB of conversation and tools and ask for up to 32,768 output tokens. Free sellers, and sellers that run an earlier version, carry up to 256 KiB. The input and reserved answer must fit the seller’s model context and the signed spending limit; a longer answer is shortened to fit before the request is refused. Sellers that run an earlier version answer with up to 4,096 tokens.
 
 `GET /v1/models` reports each model's `max_output_tokens` for the path that serves it. When only paid
 sellers offer the model and the buyer's answer limit is the default, 4,096, that is a quarter of the model's
@@ -147,7 +147,16 @@ A tool call too long for the answer limit ends as an answer cut by length (`leng
 the part of the tool call that never arrived.
 
 `context_length` appears only when the buyer knows its sellers' catalogs; without it, the app uses the
-8,192-token fallback above.
+8,192-token fallback above. It is never more than a request can carry: at most 209,715 tokens when only paid
+sellers offer the model, and 52,428 when a free seller offers it too.
+
+Your tool sends the whole conversation again at each step, and you pay for all of it each time. Compacting a
+long conversation makes the next steps cheaper.
+
+Above 256 KiB, the limit you set for each answer must be higher than what you will be charged, because Gyblos sets
+aside an amount that covers any kind of text. For source code it is about 2.4 times the cost of the conversation.
+For example, with a model at 0.29 USDC per million input tokens and 1.45 per million output tokens, 512 KiB of code
+needs a limit of about 0.11 USDC and is charged about 0.04 USDC. With 768 KiB it needs about 0.16 USDC and is charged about 0.06 USDC. With a lower limit the request is refused before any payment.
 
 A long request (more than 128 output tokens or 64 KiB of input) can take up to 20 minutes, and nothing arrives
 before the first words of the answer. If your tool or code sets its own time limit, allow that long. Sellers

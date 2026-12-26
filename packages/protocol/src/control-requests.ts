@@ -81,12 +81,14 @@ function parseOfferParams(value: unknown): ControlOfferParams {
   const sized = present('inputTokens');
   const promo = present('promoCode');
   const long = present('longAnswer');
+  const longInput = present('longInput');
   const optional = present('options');
   const params = controlObject(value, [
     ...(tools ? ['tools'] : []),
     ...(sized ? ['inputTokens'] : []),
     ...(promo ? ['promoCode'] : []),
     ...(long ? ['longAnswer'] : []),
+    ...(longInput ? ['longInput'] : []),
     ...(optional ? ['options'] : []),
     'buyer',
     'buyerNodeId',
@@ -126,6 +128,9 @@ function parseOfferParams(value: unknown): ControlOfferParams {
       : {}),
     ...(long
       ? { longAnswer: params.longAnswer === true ? true : controlFail() }
+      : {}),
+    ...(longInput
+      ? { longInput: params.longInput === true ? true : controlFail() }
       : {}),
     ...(optional ? { options: parseOptionNames(params.options) } : {}),
     ...(promo

@@ -34,7 +34,7 @@ import {
   type ChatResult,
   type ChatStreamFormat,
 } from './free-sse';
-import { BYTES_PER_TOKEN } from './input-size';
+import { BYTES_PER_TOKEN, carriedContext } from './input-size';
 import type { ModelRoute } from './model-routes';
 import { announcedPaidAnswer } from './paid-answer-limit';
 import { parseResponsesChat } from './responses-chat';
@@ -198,6 +198,7 @@ export function modelList(
 }
 
 function routeEntry(route: ModelRoute, limits: RouteLimits | undefined) {
+  const context = limits && carriedContext(limits);
   return {
     id: route.id,
     object: 'model',
@@ -208,12 +209,13 @@ function routeEntry(route: ModelRoute, limits: RouteLimits | undefined) {
     type: 'model',
     display_name: route.id,
     // The longest answer this endpoint asks a seller for on this model.
-    max_output_tokens: limits?.paidOnly
-      ? announcedPaidAnswer(route.maxTokens, limits.contextTokens)
-      : route.maxTokens,
+    max_output_tokens:
+      limits?.paidOnly && context
+        ? announcedPaidAnswer(route.maxTokens, context)
+        : route.maxTokens,
     // The longest prompt plus answer every eligible seller accepts (OpenRouter's field name); agents
     // size their prompts and compaction to it. Absent when no seller's catalog is known yet.
-    ...(limits ? { context_length: limits.contextTokens } : {}),
+    ...(context ? { context_length: context } : {}),
   };
 }
 

@@ -33,6 +33,7 @@ export async function batchOfferFixture(
   };
   const base: InferenceOfferV2 = {
     ...source.quote.offer,
+    model: { ...source.quote.offer.model, contextTokens: 16_384 },
     owner: terms.owner,
     nodeId: terms.sellerNodeId,
     buyer: terms.buyer,

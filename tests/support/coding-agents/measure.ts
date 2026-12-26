@@ -1,5 +1,5 @@
 import { ROUTES } from '@gyblos/config';
-import { FREE_EXECUTION } from '@gyblos/protocol/constants';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 
 import { taskOf, type EngineCall } from './engine';
 import type { AgentGateway, GatewayRequest } from './gateway';
@@ -20,8 +20,8 @@ export const conversationFull = ({
   failure = '',
 }: GatewayRequest) =>
   status === 400 &&
-  Buffer.byteLength(body) > FREE_EXECUTION.inputBytes &&
-  failure.includes(`at most ${FREE_EXECUTION.inputBytes} bytes`) &&
+  Buffer.byteLength(body) > BATCH_CHANNEL.inputBytes &&
+  failure.includes(`at most ${BATCH_CHANNEL.inputBytes} bytes`) &&
   failure.includes('"gyblos_never_sent":true');
 const counted = (names: readonly string[]) =>
   Object.fromEntries(

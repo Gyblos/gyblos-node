@@ -11,7 +11,7 @@ import {
 import { CODING_AGENTS } from '../support/coding-agents/tools';
 
 const { pi } = CODING_AGENTS;
-const STEPS = 3;
+const STEPS = 8;
 
 void test(
   'the money of a task that changes channel adds up, also after the last channel is settled',

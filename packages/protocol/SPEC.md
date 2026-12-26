@@ -1463,6 +1463,22 @@ without the field. Requests without it keep their exact bytes.
 `vectors/control-v2-long-answer.json` fixes the bytes and digest of a query with
 the field.
 
+A control offer query may also carry `longInput: true`, and only that value. A
+buyer sends it only when the conversation and tools of a paid request pass
+262144 bytes, or their JSON passes 983040 bytes (1 MiB less 64 KiB for the rest
+of the request). A seller that does not know the field refuses the query as
+invalid, and the buyer goes to another seller. Requests without it keep their
+exact bytes. `vectors/control-v2-long-input.json` fixes the bytes and digest of a
+query with the field.
+
+An execution request is one frame of at most 2 MiB. Its sender writes it in
+pieces of at most 65536 bytes, and the receiver reads it the same way. Pieces
+are not framed: the bytes on the stream are those of a single frame. The time to
+receive a request grows with what has arrived: 5 seconds for the first piece,
+then one more second for every 60000 bytes, and never more than 40 seconds in
+all. A seller gives that longer time only to a buyer with an open channel; any
+other request has 5 seconds in all.
+
 A free or paid execution may ask the engine for request options. Three optional
 fields carry them, and a request that asks for nothing has none of the three and
 keeps its exact bytes:
@@ -1492,7 +1508,7 @@ options. The decision is [ADR 0068](../../docs/adr/0068-signed-request-options.m
 
 Session v4 accepts tool definitions, choice and tool-result history, and tool
 calls on its complete result or stream terminal. The entire input is bounded at
-262144 bytes, 1024 messages and 32768 output tokens; definitions and tool JSON
+1048576 bytes, 1024 messages and 32768 output tokens; definitions and tool JSON
 consume the input bound. A stream carries at most 65536 events, and its encoded
 frames stay within 1 MiB for every 4096 output tokens, or part of them, that the
 request asks for; one frame never exceeds 1 MiB. A quote for more than 4096

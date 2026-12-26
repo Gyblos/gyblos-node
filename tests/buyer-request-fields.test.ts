@@ -4,7 +4,8 @@ import test, { type TestContext } from 'node:test';
 import { FIELD_USES, REQUEST_FIELDS } from '@gyblos/buyer/chat-fields';
 import type { ChatResult } from '@gyblos/buyer/free-sse';
 import type { OptionInput } from '@gyblos/buyer/option-needs';
-import { FREE_EXECUTION, REQUEST_OPTIONS } from '@gyblos/protocol/constants';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
+import { REQUEST_OPTIONS } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 
 import { operatorFetch } from './support/buyer-http-auth';
@@ -245,7 +246,7 @@ void test('every field of the table is answered as the table says, in the three 
 
 void test('a conversation that only passes the limit with its tools is too long, so the tool compacts', async (t) => {
   const { seen, send } = await endpoint(t);
-  const content = 'x'.repeat(FREE_EXECUTION.inputBytes - 64);
+  const content = 'x'.repeat(BATCH_CHANNEL.inputBytes - 64);
   const long: Readonly<Record<Path, Fields>> = {
     chat: { messages: [{ role: 'user', content }] },
     messages: { messages: [{ role: 'user', content }] },

@@ -1,24 +1,27 @@
 import assert from 'node:assert/strict';
 
-import { FREE_EXECUTION } from '@gyblos/protocol/constants';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 
+import { AGENT_BENCH } from './bench';
 import { callOfEach, conversationFull, questions } from './measure';
 import { assertStepLog, codingAgentScenario, logStep } from './scenarios';
 import type { CodingAgent } from './tools';
 
-const STEPS = 16;
+const STEPS = 30;
+const ANNOUNCED_BYTES = Math.floor(BATCH_CHANNEL.inputBytes / 5) * 4;
 const STEP_BYTES = 28_000;
 const LINE = 'const value = readFile(path, options); // one more line';
 
 export function longConversationScenario(agent: CodingAgent) {
   assert.ok(
-    STEPS * STEP_BYTES > FREE_EXECUTION.inputBytes,
-    'The steps no longer fill a conversation',
+    STEPS * STEP_BYTES > ANNOUNCED_BYTES,
+    'The steps no longer fill the announced context',
   );
   codingAgentScenario(
     {
       name: 'a long conversation is compacted and the task ends',
-      timeoutMs: 240_000,
+      timeoutMs: 480_000,
+      price: AGENT_BENCH.lowPrice,
       script: (step) =>
         step <= STEPS
           ? `${logStep(step)}; yes '${LINE}' | head -c ${STEP_BYTES}`
@@ -58,14 +61,15 @@ export function longConversationScenario(agent: CodingAgent) {
           'Every step is asked once',
         );
         for (const [index, call] of engine.calls.entries()) {
-          const next = engine.calls[index + 1];
-          if (!call.compaction || next?.compaction) continue;
-          const before = engine.calls
-            .slice(0, index)
-            .filter((other) => !other.compaction)
-            .at(-1);
-          assert.ok(next && before, 'A compaction ends the task');
-          assert.ok(next.input < before.input, 'The compaction freed no room');
+          if (!call.compaction) continue;
+          const asks = (other: typeof call) => !other.compaction;
+          const before = engine.calls.slice(0, index).filter(asks).at(-1);
+          const later = engine.calls.slice(index + 1).filter(asks);
+          assert.ok(later.length && before, 'A compaction ends the task');
+          assert.ok(
+            later.some(({ input }) => input < before.input),
+            'The compaction freed no room',
+          );
         }
         return `${measured.compactions} questions to compact, ${asked.filter(conversationFull).length} refused as full`;
       },

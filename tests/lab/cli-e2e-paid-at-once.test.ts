@@ -19,11 +19,13 @@ import { cliE2eRun } from '../support/cli-e2e-process';
 import { cliE2eSellerConfig } from '../support/cli-e2e-setup';
 import { contractCompletion } from '../support/fake-openai';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
+import { TOKEN_SAMPLES } from '../support/token-samples';
 
 const ANSWER_MS = 1000;
 const ROUNDS = 2;
 const LONGEST = 32_000;
-const CONTEXT_TOKENS = 131_072;
+const CONTEXT_TOKENS = 262_144;
+const LONG_BYTES = 900_000;
 const DEAR = { input: '10', output: '40' };
 
 interface Case {
@@ -34,6 +36,7 @@ interface Case {
   apartMs?: number;
   asks?: true;
   keyLimit?: string;
+  long?: true;
 }
 
 const CASES: Case[] = [
@@ -77,9 +80,19 @@ const CASES: Case[] = [
     apartMs: 500,
     keyLimit: '0.4',
   },
+  {
+    title: 'two at once with 900 KB of conversation each',
+    wallet: 1_000_000n,
+    price: { input: '1', output: '20' },
+    atOnce: 2,
+    long: true,
+  },
 ];
 
-async function prepared({ price, wallet, asks, keyLimit }: Case) {
+const conversation = (bytes: number) =>
+  TOKEN_SAMPLES.code.repeat(Math.ceil(bytes / TOKEN_SAMPLES.code.length));
+
+async function prepared({ price, wallet, asks, keyLimit, long }: Case) {
   const host = await cliE2eHost();
   const seller = await host.seller(
     CLI_E2E_OFFERS.PAID,
@@ -123,7 +136,9 @@ async function prepared({ price, wallet, asks, keyLimit }: Case) {
       .secret;
   };
   const authorization = `${PAID_BUYER.authScheme} ${await secret()}`;
-  const ask = async (content: string) => {
+  const history = long ? conversation(LONG_BYTES) : '';
+  const ask = async (question: string) => {
+    const content = `${question}\n${history}`;
     const response = await fetch(buyer.url + ROUTES.inference, {
       method: 'POST',
       headers: { authorization, 'content-type': 'application/json' },

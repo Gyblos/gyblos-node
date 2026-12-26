@@ -7,6 +7,7 @@ import {
   BatchChannelError,
   batchChannelResponse,
   batchFail,
+  requestBudgetBytes,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
@@ -232,7 +233,7 @@ export async function readBatchBlocks(
     stage,
     onDelta,
     outgoing: blockBudget(
-      answerBudgetBytes(BATCH_CHANNEL.requestBytes, maxTokens),
+      requestBudgetBytes(request.params.input),
       initialBytes,
     ),
     incoming: blockBudget(

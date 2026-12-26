@@ -1,6 +1,7 @@
 // Prerequisites for the buyer's authenticated channel host and verified session quotes.
 import { INFERENCE_REQUEST_LIMITS } from '@gyblos/config';
 import { chainForMint } from '@gyblos/config/chain';
+import { reservedInputTokens } from '@gyblos/core/input-reserve';
 import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import {
   acceptsLevel,
@@ -21,7 +22,6 @@ import {
   buyerSessionPoolChain,
 } from '@gyblos/node/buyer-session-chain';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
-import { DECLARED_METER } from '@gyblos/node/free-meter';
 import { bounded } from '@gyblos/node/operation';
 import type { RpcFetch } from '@gyblos/node/request-timing';
 import type { RoleConfig } from '@gyblos/node/roles';
@@ -37,6 +37,7 @@ import type {
 import {
   BATCH_CHANNEL,
   batchFail,
+  requiresLongInput,
   verifyBatchQuote,
   withBatchOutputLimit,
 } from '@gyblos/protocol/batch-channel';
@@ -266,7 +267,7 @@ export function createSessionPreflight(
       quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED
         ? undefined
         : await load();
-    recountSessionInput(quote, input, meter ?? NO_METER);
+    await recountSessionInput(quote, input, meter ?? NO_METER);
     const now = Date.now();
     await verifyBatchQuote(
       quote,
@@ -302,9 +303,11 @@ export async function checkDesktopPool(
 export function questionBoundFor(load: ReturnType<typeof sessionMeter>) {
   return (input: FreeExecutionBuildInput, modelId: string): QuestionBound => ({
     maxTokens: withBatchOutputLimit(input).maxTokens,
+    ...(requiresLongInput(input) && {
+      longInput: { refusedBy: new Set<string>() },
+    }),
     inputTokens: async () => {
-      if (!usesPinnedTokenizer(modelId))
-        return DECLARED_METER.chat(input.messages, countedTools(input));
+      if (!usesPinnedTokenizer(modelId)) return reservedInputTokens(input);
       const meter = await bounded(
         load(),
         AbortSignal.timeout(PAID_BUYER_HTTP_MS),

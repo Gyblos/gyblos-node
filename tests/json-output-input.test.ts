@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
+import { tooLongForFree } from '@gyblos/buyer/input-size';
+import {
+  leastPaidInputTokens,
+  reservedInputTokens,
+} from '@gyblos/core/input-reserve';
 import {
   fittedSessionAnswer,
   recountSessionInput,
@@ -19,18 +24,23 @@ import {
 } from '@gyblos/node/declared-usage';
 import { DECLARED_METER, recountedMeter } from '@gyblos/node/free-meter';
 import {
+  BATCH_CHANNEL,
   batchRequestMs,
+  exceedsLongInput,
   requiresAgentLimits,
+  requiresLongInput,
 } from '@gyblos/protocol/batch-channel';
 import {
   CONTROL_METERING_MODES,
   ENGINE_DONE_REASONS,
   FREE_CHAT_ROLES,
+  FREE_EXECUTION,
 } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { countedTools } from '@gyblos/protocol/request-options';
+import { TOOL_CHOICES } from '@gyblos/protocol/tools';
 
 type Input = FreeExecutionBuildInput;
 const vector: {
@@ -95,16 +105,18 @@ const offered = (meteringMode: SignedOfferV2['offer']['meteringMode']) => ({
   },
 });
 
-void test('on a declared offer the schema counts as one more tool, for the quote, the limits and the bill', () => {
-  const same = (measure: (input: Input) => unknown) => {
-    assert.deepEqual(measure(withSchema), measure(asTool));
-    assert.notDeepEqual(measure(withSchema), measure(asked));
+void test('on a declared offer the schema counts as one more tool, for the quote, the limits and the bill', async () => {
+  const same = async (measure: (input: Input) => unknown) => {
+    const counted = await measure(withSchema);
+    assert.deepEqual(counted, await measure(asTool));
+    assert.notDeepEqual(counted, await measure(asked));
   };
   const declared = offered(CONTROL_METERING_MODES.DECLARED);
-  same(
-    (input) => recountSessionInput(declared, input, DECLARED_METER).inputTokens,
+  await same(
+    async (input) =>
+      (await recountSessionInput(declared, input, DECLARED_METER)).inputTokens,
   );
-  same((input) =>
+  await same((input) =>
     fittedSessionAnswer(
       {
         ...declared.offer,
@@ -115,16 +127,18 @@ void test('on a declared offer the schema counts as one more tool, for the quote
       { ...input, maxTokens: 32_768 },
     ),
   );
-  same((input) =>
+  await same((input) =>
     prepareInference(input, {
       engine,
       meter: DECLARED_METER,
       contextTokens: 200_000,
     }),
   );
-  same((input) => createDeclaredEstimate().input(input));
-  same((input) => boundDeclaredUsage(input, answered(1_000_000))?.inputTokens);
-  same((input) => declaredInputAboveCeiling(input, answered(50_000)));
+  await same((input) => createDeclaredEstimate().input(input));
+  await same(
+    (input) => boundDeclaredUsage(input, answered(1_000_000))?.inputTokens,
+  );
+  await same((input) => declaredInputAboveCeiling(input, answered(50_000)));
 });
 
 void test('an honest count that includes the schema is accepted and is not called inflated', () => {
@@ -138,7 +152,7 @@ void test('an honest count that includes the schema is accepted and is not calle
   assert.throws(() => verifyDeclaredUsage(asked, honest));
 });
 
-void test('a recounted offer never charges the schema, which its prompt does not hold', () => {
+void test('a recounted offer never charges the schema, which its prompt does not hold', async () => {
   const meter = recountedMeter(tokenizer);
   const options = { engine, meter, contextTokens: 200_000 };
   const plain = prepareInference(asked, options);
@@ -146,7 +160,7 @@ void test('a recounted offer never charges the schema, which its prompt does not
   assert.equal(prepareInference(asTool, options), plain + 1000);
   const recounted = offered(CONTROL_METERING_MODES.RECOUNTED);
   assert.equal(
-    recountSessionInput(recounted, withSchema, tokenizer).inputTokens,
+    (await recountSessionInput(recounted, withSchema, tokenizer)).inputTokens,
     plain,
   );
   assert.deepEqual(
@@ -169,4 +183,58 @@ void test('a request whose schema makes it long keeps the limits and the time of
   assert.equal(limits(withSchema)[0], true);
   assert.equal(limits(asked)[0], false);
   assert.equal(countedTools(withSchema)?.length, 1);
+});
+
+void test('a schema counts in what a declared question sets aside and in whether it is long', async () => {
+  const filled = (input: Input, bytes: number): Input => ({
+    ...input,
+    messages: [{ role: FREE_CHAT_ROLES.USER, content: 'a '.repeat(bytes / 2) }],
+  });
+  const near = (limit: number) => limit - LONG_SCHEMA.length;
+  const { standardInputBytes, inputBytes } = BATCH_CHANNEL;
+  for (const input of [withSchema, asTool]) {
+    assert.ok(requiresLongInput(filled(input, near(standardInputBytes))));
+    assert.ok(exceedsLongInput(filled(input, near(inputBytes))));
+    assert.ok(tooLongForFree(filled(input, near(FREE_EXECUTION.inputBytes))));
+  }
+  assert.ok(!requiresLongInput(filled(asked, near(standardInputBytes))));
+  assert.ok(!exceedsLongInput(filled(asked, near(inputBytes))));
+  assert.ok(!tooLongForFree(filled(asked, near(FREE_EXECUTION.inputBytes))));
+  const long = near(standardInputBytes);
+  assert.equal(
+    await reservedInputTokens(filled(withSchema, long)),
+    await reservedInputTokens(filled(asTool, long)),
+  );
+  assert.equal(
+    await leastPaidInputTokens(filled(withSchema, long)),
+    await reservedInputTokens(filled(withSchema, long)),
+  );
+});
+
+void test('tools that the question turns off never make it too long for its model', async () => {
+  const { offer } = offered(CONTROL_METERING_MODES.RECOUNTED);
+  const small = {
+    ...quote,
+    offer: { ...offer, model: { ...offer.model, contextTokens: 4096 } },
+  };
+  const { inputTokens } = await recountSessionInput(
+    small,
+    { ...asTool, toolChoice: TOOL_CHOICES.NONE },
+    { ...tokenizer, chat: (messages) => messages.length },
+  );
+  assert.equal(inputTokens, 1);
+});
+
+void test('a schema never makes a recounted question too long for its model', async () => {
+  const { offer } = offered(CONTROL_METERING_MODES.RECOUNTED);
+  const small = {
+    ...quote,
+    offer: { ...offer, model: { ...offer.model, contextTokens: 4096 } },
+  };
+  const { inputTokens } = await recountSessionInput(
+    small,
+    withSchema,
+    tokenizer,
+  );
+  assert.equal(inputTokens, words('Synthetic question'));
 });

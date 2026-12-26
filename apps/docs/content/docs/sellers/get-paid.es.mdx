@@ -25,7 +25,7 @@ Los canales reutilizables admiten conversaciones con herramientas.
   conversación y las herramientas más 64 tokens por mensaje, y la salida es como mucho los bytes UTF-8 de la
   respuesta más 64 tokens por respuesta y por llamada a herramienta, y también como mucho el máximo de la
   solicitud. El código del vendedor de Gyblos mantiene sus conteos dentro de esos límites, así que un conteo mayor
-  de tu proveedor se cobra en el límite. El comprador compara la entrada que
+  de tu proveedor se cobra en el límite. El cobro nunca supera el máximo cotizado para la pregunta. El comprador compara la entrada que
   declaras con el texto que envió, y la salida que declaras con el texto que entregaste. Las dos se cuentan por tipo
   de texto, así que los conteos honestos con números, código o base64 quedan dentro. La entrada también deja espacio
   para la plantilla de chat de tu modelo, y el código del vendedor de Gyblos nunca cobra más entrada que esa. Si ve un
@@ -112,7 +112,7 @@ max_sessions = 16
 ## Solicitudes largas [#solicitudes-largas]
 
 Los agentes de programación envían conversaciones largas y piden respuestas largas. Un canal reutilizable acepta
-hasta 256 KiB de conversación y herramientas, y hasta 32.768 tokens de salida por respuesta. Una solicitud de más
+hasta 1 MiB de conversación y herramientas, y hasta 32.768 tokens de salida por respuesta. Una solicitud de más
 de 128 tokens de salida o 64 KiB de entrada es una solicitud larga, y solo un vendedor actualizado la acepta:
 actualiza tu vendedor antes de que los compradores las envíen, o se irán a otro vendedor.
 

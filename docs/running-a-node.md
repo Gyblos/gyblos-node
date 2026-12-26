@@ -1147,51 +1147,51 @@ several models by name on the endpoint: `GET /v1/models` lists them with
 only paid and the answer limit is the default 4,096: a quarter of the model's
 context, at least 4,096 and at most 32,768) and `context_length`: the smallest
 context its sellers list in their verified catalogs (configured sellers at the
-buyer's own prices; with open discovery, also the index's free sellers), so a
-prompt sized to it fits whichever seller is chosen. One read that finds it
-serves 30 seconds; the field is left out when no seller's catalog can be read
-within 4 seconds. An unknown name gets 404 `FREE_BUYER_MODEL_NOT_FOUND`. Paid
-modes refuse to start unless every listed model meets the paid limits. With open
-`[discovery]` and no `pinned_node_id` or `[[sellers]]`, the endpoint also serves
-up to 64 models the discovery index lists with an available seller, without any
-flag; `catalog_models = true` (a root key that needs `[discovery]`) serves that
-list with any discovery. A `[[models]]` name keeps its own selection, aliases
-and `max_tokens` and stays listed even when the index does not list it; the
-other catalog models are added. Configured names come first, in file order, so
-the first visible one stays the default that Claude Code setup uses; with no
-configured names, the first served name by name is. With a pinned seller
-(`pinned_node_id` or `[[sellers]]`) and no `catalog_models`, the endpoint serves
-only its configured routes, or the single request model when it has none. A key
-whose spending limit is `0` (Free only) sees only the free ones, plus the
-`[[models]]` names the index does not list, which only a free offer can answer.
-When `paid_auto` is on and `max_usdc` is above `0`, the owner and a key with a
-limit above `0` also see the paid-only models. A catalog name the caller cannot
-see gets the same 404 as an unknown one, unless a route the caller can see
-answers to one of its OpenRouter spellings. A bare model id such as `qwen3-0.6b`
-also names the variant that carries it, when the index announces no other name
-with that id, served or not. `buyer agent` lists the owner's view: the free
-models and, when `paid_auto` is on and `max_usdc` is above `0`, the paid-only
-models. A paid-only model it lists works only in a tool whose key has a limit
-above `0`; a free key gets the same 404 as an unknown name. It stops with an
-error when the catalog cannot be read, or when no model is visible to the owner.
-Each model is named by its id, with `:variant` and `@quantization` added when
-the seller sets them; a name that two different selections produce is left out.
-The list is read from the index every 30 seconds at most, when a request needs
-it. A seller can leave the index while it answers, so before a request for a
-model the list lacks gets the 404, the buyer reads the list once more. It does
-so only 10 seconds or more after the last reading, because the index repeats an
-answer for that long, and once between two usual readings. The next usual
-reading keeps its time, or waits until 10 seconds after the extra one. If the
-model is still missing, the buyer waits until 1 second after the last reading
-and asks the index for the sellers of that model only, because a seller that
-renews its listing leaves the index for a moment
-([discovery.md](discovery.md#buyer-runtime-integration)). It does this once for
-each name between two readings, with at most 8 index reads; past that a name
-gets the 404 at once. A name nobody offers therefore gets its 404 about one
-second later than the reading, once. No seller is asked and nothing is reserved
-before that. The model of a seller that answered a paid question in the last 90
-seconds, has a usable channel with this buyer and was on the list in the last 10
-minutes, stays in the list while the index does not show it
+buyer's own prices; with open discovery, also the index's free sellers), never
+more than a request can carry, so a prompt sized to it fits whichever seller is
+chosen. One read that finds it serves 30 seconds; the field is left out when no
+seller's catalog can be read within 4 seconds. An unknown name gets 404
+`FREE_BUYER_MODEL_NOT_FOUND`. Paid modes refuse to start unless every listed
+model meets the paid limits. With open `[discovery]` and no `pinned_node_id` or
+`[[sellers]]`, the endpoint also serves up to 64 models the discovery index
+lists with an available seller, without any flag; `catalog_models = true` (a
+root key that needs `[discovery]`) serves that list with any discovery. A
+`[[models]]` name keeps its own selection, aliases and `max_tokens` and stays
+listed even when the index does not list it; the other catalog models are added.
+Configured names come first, in file order, so the first visible one stays the
+default that Claude Code setup uses; with no configured names, the first served
+name by name is. With a pinned seller (`pinned_node_id` or `[[sellers]]`) and no
+`catalog_models`, the endpoint serves only its configured routes, or the single
+request model when it has none. A key whose spending limit is `0` (Free only)
+sees only the free ones, plus the `[[models]]` names the index does not list,
+which only a free offer can answer. When `paid_auto` is on and `max_usdc` is
+above `0`, the owner and a key with a limit above `0` also see the paid-only
+models. A catalog name the caller cannot see gets the same 404 as an unknown
+one, unless a route the caller can see answers to one of its OpenRouter
+spellings. A bare model id such as `qwen3-0.6b` also names the variant that
+carries it, when the index announces no other name with that id, served or not.
+`buyer agent` lists the owner's view: the free models and, when `paid_auto` is
+on and `max_usdc` is above `0`, the paid-only models. A paid-only model it lists
+works only in a tool whose key has a limit above `0`; a free key gets the same
+404 as an unknown name. It stops with an error when the catalog cannot be read,
+or when no model is visible to the owner. Each model is named by its id, with
+`:variant` and `@quantization` added when the seller sets them; a name that two
+different selections produce is left out. The list is read from the index every
+30 seconds at most, when a request needs it. A seller can leave the index while
+it answers, so before a request for a model the list lacks gets the 404, the
+buyer reads the list once more. It does so only 10 seconds or more after the
+last reading, because the index repeats an answer for that long, and once
+between two usual readings. The next usual reading keeps its time, or waits
+until 10 seconds after the extra one. If the model is still missing, the buyer
+waits until 1 second after the last reading and asks the index for the sellers
+of that model only, because a seller that renews its listing leaves the index
+for a moment ([discovery.md](discovery.md#buyer-runtime-integration)). It does
+this once for each name between two readings, with at most 8 index reads; past
+that a name gets the 404 at once. A name nobody offers therefore gets its 404
+about one second later than the reading, once. No seller is asked and nothing is
+reserved before that. The model of a seller that answered a paid question in the
+last 90 seconds, has a usable channel with this buyer and was on the list in the
+last 10 minutes, stays in the list while the index does not show it
 ([discovery.md](discovery.md#buyer-runtime-integration)). A reading has at most
 4 model reads at a time, and a read that does not finish within 30 seconds is
 abandoned. A failed read keeps the last list, and a model whose own read failed
@@ -1333,10 +1333,12 @@ details matter when you change or debug the endpoint:
   `reasoning.exclude` and Messages `thinking.display: "omitted"` keep it out of
   the answer. Masking applies to both streams; stop sequences cut only the
   answer. Only the answer enters CLI history.
-- **Request bounds.** A conversation holds at most 1024 messages and 256 KiB of
-  text. A body declared larger than 384 KiB gets a 400 before it is read; a
-  larger streamed body gets the same 400 once it passes the limit. Both are
-  answered as a full context and close the connection. Requests must send
+- **Request bounds.** A conversation holds at most 1024 messages and 1 MiB of
+  text; above 256 KiB only a paid seller can answer it
+  ([long conversations](payment-sessions.md#long-conversations)). A body
+  declared larger than 2 MiB gets a 400 before it is read; a larger streamed
+  body gets the same 400 once it passes the limit. Both are answered as a full
+  context and close the connection. Requests must send
   `Content-Type: application/json`.
 - **History tolerance.** In the Chat Completions format, prompt-cache marks
   (`cache_control`) on messages and text parts, and another provider's reasoning

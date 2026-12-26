@@ -6,6 +6,7 @@ import {
   BATCH_METHODS,
   batchError,
   batchFail,
+  requestBudgetBytes,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
 import { BATCH_STREAM } from '@gyblos/protocol/batch-stream';
@@ -177,7 +178,7 @@ export async function streamBatchBlocks(
     failed: false,
     broken: false,
     received: blockBudget(
-      answerBudgetBytes(BATCH_CHANNEL.requestBytes, maxTokens),
+      requestBudgetBytes(request.params.input),
       encodeControlFrame(request, BATCH_CHANNEL.requestBytes).length,
     ),
     written: blockBudget(

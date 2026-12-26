@@ -26,6 +26,7 @@
     "./receipt-client": "./src/receipt-client.ts",
     "./receipt-server": "./src/receipt-server.ts",
     "./receipt-service": "./src/receipt-service.ts",
+    "./batch-ingress": "./src/batch-ingress.ts",
     "./batch-server": "./src/batch-server.ts",
     "./batch-client": "./src/batch-client.ts",
     "./batch-stop-client": "./src/batch-stop-client.ts",
