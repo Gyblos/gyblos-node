@@ -13,12 +13,14 @@ import {
   type SellerRequest,
 } from '@gyblos/core/seller-selection';
 import {
+  FREE_EXECUTION,
   REASONING_LEVELS,
   type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 
 import { FREE_BUYER } from './constants';
 import { connectFreeControl } from './control';
+import type { BuyerSessionAccess } from './free-http';
 import { routedPolicy, withDiscovered } from './free-route';
 import {
   type FreeSelectionOptions,
@@ -40,6 +42,7 @@ export interface RouteLimits {
   paidOnly: boolean;
   reasoning?: ReasoningLevel[];
 }
+
 // What reports a route's context; undefined when no seller's is known.
 export type RouteContext<Route extends RoutedModel = RoutedModel> = (
   model: Route,
@@ -238,6 +241,22 @@ export function cachedRouteContext(
   };
 }
 
+export function withinCredit<Route extends RoutedModel>(
+  read: RouteContext<Route> | undefined,
+  access:
+    | { welcome?: Pick<NonNullable<BuyerSessionAccess['welcome']>, 'required'> }
+    | undefined,
+): RouteContext<Route> | undefined {
+  const welcome = access?.welcome;
+  if (!read || !welcome) return read;
+  return async (model, signal) => {
+    const [limits, credit] = await Promise.all([
+      read(model, signal),
+      welcome.required().catch(() => false),
+    ]);
+    return limits && { ...limits, paidOnly: limits.paidOnly && !credit };
+  };
+}
 // The buyer's /v1/models context reader: one cached read per route.
 export function routeContextReader(
   prepared: PreparedSelection,

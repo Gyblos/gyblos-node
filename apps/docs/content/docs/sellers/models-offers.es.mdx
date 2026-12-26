@@ -165,6 +165,44 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   `seller.env`, nunca en `config.toml`.
 </Callout>
 
+## Opciones de la solicitud [#opciones-de-la-solicitud]
+
+Un programa puede enviar opciones con su pregunta: `temperature`, `top_p`, `presence_penalty`,
+`frequency_penalty` y `seed`. Tu vendedor les dice a los compradores cuáles cumple cada oferta y se las envía a
+su motor.
+
+Con `engine.kind = "ollama"` tu vendedor las cumple todas y no tienes que hacer nada. Con `openai` o
+`anthropic`, escribe las que tu proveedor aplica con ese modelo:
+
+```toml
+[[offers]]
+model = "gemma3:4b"
+custom = true
+options = ["temperature", "top_p", "seed"]
+engine = { kind = "openai", url = "http://127.0.0.1:11434/v1", context_tokens = 4096 }
+free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
+```
+
+- Lee antes la documentación de tu proveedor. Algunos modelos rechazan una opción y otros la aceptan y la
+  ignoran. De estas, `anthropic` solo acepta `temperature` y `top_p`, y los modelos Claude recientes rechazan casi
+  todos los valores de ambas.
+- Un programa también puede pedir JSON. Con `ollama` tu vendedor cumple `json_object` y `json_schema`. Con los otros
+  motores, escribe `json_schema` solo si tu motor aplica de verdad el esquema, y `json_with_tools` solo si también lo
+  hace con herramientas. `anthropic` no tiene `json_object`.
+- Con `ollama`, tu vendedor rechaza un esquema JSON que tenga `pattern`, uno que se refiera a sí mismo, uno con más
+  de 1000 valores, 50 alternativas o 250 nombres en un `enum`, y uno cuyos límites de textos y listas (como
+  `maxLength` y `maxItems`) sumen más de 100 000. Al comprador no se le cobra y pregunta a otro vendedor.
+- Si sirves otro modelo con la dirección `/v1` de Ollama y `openai`, deja `json_schema` fuera de la lista. Tu vendedor
+  no comprueba si detrás de esa dirección está Ollama, así que no aplica esos límites.
+- Si usas vLLM, instala la versión 0.35.0 o posterior antes de escribir `json_object` o `json_schema`.
+- Un programa también puede pedir una sola llamada a herramienta por vez. Todas las ofertas lo cumplen: tu vendedor
+  detiene el motor cuando empieza una segunda llamada y cobra la primera. Si tu proveedor también puede
+  limitarlo (`parallel_tool_calls: false`, o `disable_parallel_tool_use` en Anthropic), agrega `parallel_tool_calls`
+  a la lista para que no te cobre llamadas que se cortan.
+- Si el motor rechaza una solicitud por una opción, al comprador no se le cobra y tu oferta sigue publicada.
+- Los compradores no pueden comprobar que aplicaste una opción, así que escribe solo las que sabes que funcionan.
+- Quita `options` antes de volver a la 0.1.0-beta.19 o a una anterior: esas versiones rechazan el archivo.
+
 Para cobrar por la oferta de Qwen3 en lugar de regalarla, consulta [Cobra](/es/sellers/get-paid).
 
 ## Siguientes pasos

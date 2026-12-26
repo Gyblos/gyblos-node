@@ -2,8 +2,14 @@
 // network or process actions.
 import type { NODE_ENVIRONMENT } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { DECLARED_ESTIMATE } from '@gyblos/core/constants';
+import { DECLARED_ESTIMATE, INPUT_RESERVE } from '@gyblos/core/constants';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import {
+  ENGINE_KINDS,
+  REQUEST_OPTIONS,
+  type EngineKind,
+  type RequestOption,
+} from '@gyblos/protocol/constants';
 import {
   DIAGNOSTIC_LEVELS,
   DIAGNOSTIC_OUTCOMES,
@@ -197,6 +203,38 @@ export const SELLER_DAEMON_STATES = {
   FAILED: 'failed',
 } as const;
 
+const EVERY_OPTION = Object.values(REQUEST_OPTIONS);
+const NOT_APPLIED_BY_OLLAMA: readonly RequestOption[] = [
+  REQUEST_OPTIONS.JSON_WITH_TOOLS,
+  REQUEST_OPTIONS.PARALLEL_TOOL_CALLS,
+];
+const APPLIED_BY_OLLAMA = EVERY_OPTION.filter(
+  (name) => !NOT_APPLIED_BY_OLLAMA.includes(name),
+);
+export const ENGINE_REQUEST_OPTIONS = {
+  [ENGINE_KINDS.OLLAMA]: {
+    accepted: APPLIED_BY_OLLAMA,
+    byDefault: APPLIED_BY_OLLAMA,
+  },
+  [ENGINE_KINDS.OPENAI]: { accepted: EVERY_OPTION, byDefault: [] },
+  [ENGINE_KINDS.ANTHROPIC]: {
+    accepted: [
+      REQUEST_OPTIONS.TEMPERATURE,
+      REQUEST_OPTIONS.TOP_P,
+      REQUEST_OPTIONS.PARALLEL_TOOL_CALLS,
+      REQUEST_OPTIONS.JSON_SCHEMA,
+      REQUEST_OPTIONS.JSON_WITH_TOOLS,
+    ],
+    byDefault: [],
+  },
+} as const satisfies Record<
+  EngineKind,
+  {
+    accepted: readonly RequestOption[];
+    byDefault: readonly RequestOption[];
+  }
+>;
+
 export const OFFER_CURRENCIES = { USDC: 'USDC' } as const;
 export type OfferCurrency =
   (typeof OFFER_CURRENCIES)[keyof typeof OFFER_CURRENCIES];
@@ -210,13 +248,13 @@ export const DOCKER_HOST_ALIAS = 'host.docker.internal';
 // some vocabularies hold longer whitespace or rule tokens), so text of that many bytes per token is a
 // floor the provider's output count must reach and a bound a stream must stay within.
 export const FREE_METERING = {
-  declaredTemplateTokens: 64,
+  declaredTemplateTokens: DECLARED_ESTIMATE.templateTokens,
   declaredMaxTokenBytes: DECLARED_ESTIMATE.mostBytesPerToken,
 } as const;
 
 export const DECLARED_INPUT_TEMPLATE = {
-  conversationTokens: 1536,
-  messageTokens: 16,
+  conversationTokens: INPUT_RESERVE.conversationTokens,
+  messageTokens: INPUT_RESERVE.messageTokens,
   callTokens: 32,
   argumentTokens: 6,
   toolTokens: 64,
@@ -599,6 +637,7 @@ export const BUYER_PREVIOUS_CLOSE_DIAGNOSTICS = {
 export const BUYER_CHANNEL_STATES = {
   OPENING: 'opening',
   OPEN: 'open',
+  RECHARGING: 'recharging',
   EXPIRING: 'expiring',
   EXPIRED: 'expired',
   RETURNING: 'returning',
@@ -622,6 +661,7 @@ export const BUYER_CHANNEL_CAUSES = {
   WITHDRAW_WINDOW: 'withdraw-window-elapsed',
   CHANNEL_EXPIRED: 'channel-expired',
   EXPIRING_WINDOW: 'expiring-window',
+  CHANNEL_RECHARGING: 'channel-recharging',
   CHANNEL_LIVE: 'channel-live',
 } as const;
 export type BuyerChannelCause =
@@ -671,7 +711,16 @@ export const BUYER_CHANNEL_VIEW_TRANSITIONS: readonly {
     to: BUYER_CHANNEL_STATES.EXPIRING,
   },
   {
-    from: [BUYER_CHANNEL_STATES.OPENING, BUYER_CHANNEL_STATES.OPEN],
+    from: [BUYER_CHANNEL_STATES.OPEN],
+    cause: BUYER_CHANNEL_CAUSES.CHANNEL_RECHARGING,
+    to: BUYER_CHANNEL_STATES.RECHARGING,
+  },
+  {
+    from: [
+      BUYER_CHANNEL_STATES.OPENING,
+      BUYER_CHANNEL_STATES.RECHARGING,
+      BUYER_CHANNEL_STATES.OPEN,
+    ],
     cause: BUYER_CHANNEL_CAUSES.CHANNEL_LIVE,
     to: BUYER_CHANNEL_STATES.OPEN,
   },

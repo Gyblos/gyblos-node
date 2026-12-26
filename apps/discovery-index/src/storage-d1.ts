@@ -140,7 +140,7 @@ export function createD1Storage(client: D1Database): DiscoveryStorage {
     },
     async catalogStatus(now, limit, maxModels) {
       // One row past each cap tells whether the cap cut the answer.
-      const [rows, listed] = await Promise.all([
+      const [rows, listed] = await database.batch([
         catalogStatusQuery(database, now, limit + 1),
         onlineModelsQuery(database, now, maxModels + 1),
       ]);

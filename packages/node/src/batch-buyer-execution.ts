@@ -76,6 +76,7 @@ import {
 } from './declared-usage';
 import { bounded } from './operation';
 import { firstByteAt, markRequestLastByte, timedOpen } from './request-timing';
+import { channelDeposit } from './session-accounting';
 
 export function batchBuyerSnapshot(
   result: BatchChannelResult,
@@ -200,6 +201,7 @@ export async function verifyBuyerQuote<Remote extends BatchDestination>(
     terms,
     options.endpoint.id().toString(),
     options.now(),
+    channelDeposit(terms, options.buyer),
   );
   verifyOpeningTime(quote, terms.expiresAt, options.now());
   signal.throwIfAborted();
@@ -214,11 +216,16 @@ function rejectExpiredFunded(error: unknown): never {
   throw error;
 }
 
-function routedBuyerContext<Remote extends BatchDestination>(
+async function routedBuyerContext<Remote extends BatchDestination>(
   channel: BuyerBatchContext<Remote>,
   quote: SignedOfferV2,
-  input: ReturnType<typeof recountSessionInput>['input'],
+  data: FreeExecutionBuildInput,
 ) {
+  const { input } = await recountSessionInput(
+    quote,
+    data,
+    channel.options.meter,
+  );
   const callable = inferenceAllowsToolCalls(input);
   const whole =
     quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED || callable;
@@ -237,7 +244,7 @@ function routedBuyerContext<Remote extends BatchDestination>(
       terms.sellerNodeId,
       new BatchChannelError(PAID_EXECUTION_CODES.UNSUPPORTED),
     );
-  return context;
+  return { context, input };
 }
 export async function runBuyerBatch<Remote extends BatchDestination>(
   channel: BuyerBatchContext<Remote>,
@@ -250,8 +257,7 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     offer: parseOfferV2(value.offer),
     signature: parseOfferSignatureV2(value.signature),
   };
-  const { input } = recountSessionInput(quote, data, channel.options.meter);
-  const context = routedBuyerContext(channel, quote, input);
+  const { context, input } = await routedBuyerContext(channel, quote, data);
   const { options, terms, blockMode } = context;
   const verify = (current: AbortSignal) =>
     verifyBuyerQuote(context, quote, current);

@@ -23,8 +23,13 @@ import { FailedTurn } from '@gyblos/desktop/failed-turn';
 import { chatSpentAtomic } from '@gyblos/desktop/spent-detail';
 import { CHAT_ROLE, MESSAGE_STATE } from '@gyblos/desktop/ui-constants';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
-import { emptyX402, type X402Record } from '@gyblos/desktop/x402-model';
+import {
+  emptyX402,
+  parseX402Summary,
+  type X402Record,
+} from '@gyblos/desktop/x402-model';
 import { chargeFollowUp } from '@gyblos/desktop/x402-review';
+import { knownCharges } from '@gyblos/desktop/x402-uncharged';
 import { reviewDesktopCharge } from '@gyblos/node/buyer-funding';
 import { desktopOpening } from '@gyblos/node/desktop-opening';
 
@@ -57,21 +62,24 @@ async function stoppedChat(t: TestContext, transaction?: string) {
   });
   let saved: string | undefined;
   const opening = desktopOpening(home);
-  const budget = new X402Budget(
-    {
-      read: async () => saved,
-      write: async (text) => {
-        saved = text;
-      },
+  const files = {
+    read: async () => saved,
+    write: async (text: string) => {
+      saved = text;
     },
-    opening,
-  );
+  };
+  const budget = new X402Budget(files, opening);
   const paid = { ...policy, payer: rig.terms.buyer };
   return {
     rig,
     budget,
     fetch,
     paid,
+    reopened: () => new X402Budget(files, opening),
+    async neverSent(id: string) {
+      await budget.reserve(id, paid, randomUUID());
+      await budget.recoverOpening();
+    },
     async stop(id: string, index: number, baseAtomic: string) {
       const intent = randomUUID();
       await budget.reserve(id, paid, intent);
@@ -287,4 +295,56 @@ void test('a recorded charge leaves completed answers and the saved chat valid',
     metrics: undefined,
   };
   assert.equal(recordCharge(complete, [record]), complete);
+});
+
+const ZERO = { amount: '0', unit: 'USDC', kind: 'settled' };
+
+void test('an answer cut halfway says that nothing was charged once the seller proved it, also after a restart', async (t) => {
+  const paid = await stoppedChat(t);
+  const pending = paid.rig.request(1);
+  await paid.rig.buyer.begin(pending);
+  await paid.stop('cut', 1, '0');
+  const { chat, answer } = stoppedTurn('Half an answer');
+  const read = async (budget = paid.budget) => {
+    chat.recordCharges(knownCharges(await budget.summary()));
+    return shown(answer());
+  };
+  assert.match(await read(), /The final charge is unknown\./);
+  const { channelId } = paid.rig.buyer.snapshot();
+  assert.ok(channelId);
+  await paid.rig.buyer.releaseDeclined?.(channelId, pending, true);
+  assert.equal(await paid.review(), true);
+  assert.deepEqual((await paid.budget.summary()).records, []);
+  const known = await read(paid.reopened());
+  assert.deepEqual(answer().metrics?.cost, ZERO);
+  assert.doesNotMatch(known, /unknown/);
+  assert.match(
+    known,
+    /The USDC response was interrupted\. No charge was made for this turn\./,
+  );
+  assert.match(known, /Edit question/);
+  const saved = parseChatArchive(projectChatArchive(chat.getSnapshot()));
+  assert.deepEqual(saved?.sessions[0]?.messages.at(-1)?.metrics?.cost, ZERO);
+});
+
+void test('a turn the buyer never sent does not wait for a charge that cannot come', async (t) => {
+  const paid = await stoppedChat(t);
+  const { chat, answer } = stoppedTurn('');
+  assert.match(
+    shown(answer()),
+    /We don(?:'|&#x27;)t know yet if it was charged/,
+  );
+  await paid.neverSent('cut');
+  chat.recordCharges(knownCharges(await paid.budget.summary()));
+  assert.deepEqual(answer().metrics?.cost, ZERO);
+  assert.match(shown(answer()), /No charge was made for this turn\./);
+});
+
+void test('a saved list of questions without a charge is checked before it is used', async (t) => {
+  const paid = await stoppedChat(t);
+  await paid.neverSent('cut');
+  const summary = await paid.budget.summary();
+  assert.deepEqual(summary.uncharged, [{ id: 'cut', mint: DEVNET_USDC }]);
+  for (const uncharged of ['cut', [{ id: 'cut' }], [{ mint: DEVNET_USDC }]])
+    assert.throws(() => parseX402Summary({ ...summary, uncharged }));
 });

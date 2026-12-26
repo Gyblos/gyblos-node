@@ -12,7 +12,9 @@ export const olderSeller =
       };
       if (query.method !== CONTROL_METHODS.OFFER)
         return service.respond(value, peer, signal);
-      const long = Object.hasOwn(query.params ?? {}, 'longAnswer');
+      const long = ['longAnswer', 'longInput'].some((field) =>
+        Object.hasOwn(query.params ?? {}, field),
+      );
       askedLong.push(long);
       return service.respond(
         long

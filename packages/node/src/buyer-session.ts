@@ -49,6 +49,7 @@ import {
   disconnectChannel,
   disposeAbsent,
   heldOpeningPorts,
+  reconcileOpened,
   waitBeforeQuestion,
 } from './channel-reconcile-opening-state';
 import { bounded } from './operation';
@@ -95,6 +96,7 @@ export interface BuyerSessionOptions<Remote extends BatchDestination> {
   openingSupportsBlocks?: boolean;
   preparation?: PreparedChannel;
   recharger?: import('./session-backend').ChannelRecharger;
+  onWaited?(requestId: string): void;
   receipt?: BuyerBatchSessionOptions<Remote>['receipt'];
   policy: BuyerSessionPolicy;
   inspect(signal?: AbortSignal): Promise<BatchStoredSession | undefined>;
@@ -378,7 +380,7 @@ export function createBuyerSessionManager<Remote extends BatchDestination>(
     async reconcile(signal: AbortSignal) {
       const stored = await bounded(options.inspect(signal), signal);
       if (!stored || stored.notCreated) return undefined;
-      return (await current(state, undefined, signal)).host.reconcile(signal);
+      return reconcileOpened(await current(state, undefined, signal), signal);
     },
     async settle(signal: AbortSignal, closeMs?: number, byOwner = true) {
       const stored = await bounded(options.inspect(signal), signal);

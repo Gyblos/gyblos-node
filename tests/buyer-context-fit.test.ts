@@ -7,9 +7,13 @@ import {
   executeBuyerFree,
   executeSelectedBuyerFree,
   FreeSelectionFailure,
-  unfitOutcome,
 } from '@gyblos/buyer/free-execution';
-import { BYTES_PER_TOKEN, MIN_FITTED_ANSWER } from '@gyblos/buyer/input-size';
+import {
+  BYTES_PER_TOKEN,
+  fittedAnswer,
+  MIN_FITTED_ANSWER,
+} from '@gyblos/buyer/input-size';
+import { unfitOutcome } from '@gyblos/buyer/quote-selection';
 import { fittingSelect } from '@gyblos/buyer/session-free';
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
@@ -22,6 +26,7 @@ import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import {
   CONTROL_METERING_MODES,
   ENGINE_DONE_REASONS,
+  FREE_EXECUTION,
   FREE_EXECUTION_CODES,
 } from '@gyblos/protocol/constants';
 import type { FreeExecutionRequest } from '@gyblos/protocol/free-execution';
@@ -192,6 +197,29 @@ void test('a declared-usage offer is fitted with the count its seller admits by'
     },
   });
   assert.deepEqual(asked, [8192 - DECLARED_METER.chat(request.messages)]);
+});
+
+void test('a conversation over the free size is a full context, before any seller is asked', async () => {
+  const quote = {
+    ...withContext(262_144),
+    offer: { ...withContext(262_144).offer, maxTokens: 4096 },
+  };
+  const fits = input(FREE_EXECUTION.inputBytes, 1);
+  const over = input(FREE_EXECUTION.inputBytes + 1, 1);
+  assert.notEqual(fittedAnswer(fits, quote.offer), undefined);
+  assert.equal(fittedAnswer(over, quote.offer), undefined);
+  let asked = 0;
+  await assert.rejects(
+    executeBuyerFree(over, {
+      select: async () => {
+        asked++;
+        return { nodeId: 'd', quote };
+      },
+      execute: async () => ANSWER,
+    }),
+    { code: FREE_EXECUTION_CODES.LIMIT, sent: false },
+  );
+  assert.equal(asked, 0);
 });
 
 const sellerRefusal = new FreeClientError(

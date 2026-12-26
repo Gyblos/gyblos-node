@@ -29,6 +29,7 @@ export function declaredSeller(
   text = 'hola mundo',
   reasoningTokens?: number,
   finishReason: EngineDoneReason = ENGINE_DONE_REASONS.STOP,
+  inputTokens = 7,
 ) {
   return (offers: Awaited<ReturnType<typeof batchOfferFixture>>) => {
     offers.live.meter = DECLARED_METER;
@@ -43,7 +44,7 @@ export function declaredSeller(
         text,
         finishReason,
         usage: {
-          inputTokens: 7,
+          inputTokens,
           outputTokens,
           ...(reasoningTokens === undefined ? {} : { reasoningTokens }),
           totalDurationNs: 0,

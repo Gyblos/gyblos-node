@@ -62,9 +62,28 @@ export function freeSessionExecution(
           onUnfit,
           retries.onResend,
           unreachedSeller,
+          retries.onRefused,
         ),
       ),
     );
+  };
+}
+
+export function returningFree(
+  free: BuyerRoutePorts<ChatResult>['free'],
+  select: BuyerRoutePorts<ChatResult>['select'],
+  retries: ReturnType<typeof delegatedFreeResends>,
+): BuyerRoutePorts<ChatResult>['free'] {
+  return async (winner, current, sending) => {
+    const result = await free(winner, current, sending);
+    if (result || !retries.takeReturn()) return result;
+    const next = await select(new Set(), current, {
+      pinnedNodeId: winner.nodeId,
+      priceCeilings: limitPrices(winner),
+    }).catch(() => undefined);
+    return next?.nodeId === winner.nodeId
+      ? free(next, current, sending)
+      : undefined;
   };
 }
 

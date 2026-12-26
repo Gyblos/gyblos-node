@@ -17,25 +17,26 @@ import type {
 } from '@gyblos/protocol/control-types';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
-import { inferenceNeedsTools } from '@gyblos/protocol/inference';
+import {
+  inferenceAllowsToolCalls,
+  inferenceNeedsTools,
+} from '@gyblos/protocol/inference';
 import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import { toolMessageBytes, toolsBytes } from '@gyblos/protocol/tools';
+import { conversationBytes } from '@gyblos/protocol/request-options';
 
-import { DECLARED_ESTIMATE } from './constants';
+import { DECLARED_ESTIMATE, RECOUNT_BYTES_PER_TOKEN } from './constants';
+import { leastPaidInputTokens, reservedInputTokens } from './input-reserve';
 import { chargeV2 } from './pricing-v2';
 
 export const metersAsItsModel = (offer: InferenceOfferV2) =>
   (offer.meteringMode === CONTROL_METERING_MODES.RECOUNTED) ===
   usesPinnedTokenizer(offer.selection.modelId);
 
-type Conversation = Pick<FreeExecutionBuildInput, 'messages' | 'tools'>;
-
-const conversationBytes = (input: Conversation) =>
-  input.messages.reduce<number>(
-    (sum, message) => sum + toolMessageBytes(message),
-    toolsBytes(input.tools),
-  );
+type Conversation = Pick<
+  FreeExecutionBuildInput,
+  'messages' | 'tools' | 'options'
+>;
 
 // A declared offer's prompt, before execution: its bytes at a typical bytes-per-token ratio.
 function declaredEstimate(input: Conversation) {
@@ -56,7 +57,7 @@ function affordableTokens(offer: AnswerOffer, inputTokens: number) {
   return budget > 0n ? Number(budget / output) : 0;
 }
 
-export function fittedSessionAnswer(
+export async function fittedSessionAnswer(
   offer: AnswerOffer,
   input: Conversation & { maxTokens: number },
   recounted?: number,
@@ -71,7 +72,7 @@ export function fittedSessionAnswer(
   const long = Math.min(
     asked,
     context - dense,
-    affordableTokens(offer, inputTokens),
+    affordableTokens(offer, recounted ?? (await reservedInputTokens(input))),
   );
   if (long >= standard) return long;
   const room = Math.min(standard, context - inputTokens);
@@ -88,12 +89,13 @@ export class SessionContextOverflow extends BatchChannelError {
 
 export class ShortenedAnswer extends SessionContextOverflow {}
 
-export function recountSessionInput(
+export async function recountSessionInput(
   quote: SignedOfferV2,
   data: FreeExecutionBuildInput,
   meter: Pick<ChatTokenizer, 'chat' | 'output'> & {
     supportsToolCalls?: boolean;
   },
+  reader?: string,
 ) {
   const input = batchExecutionInput(quote, data);
   const mode = quote.offer.meteringMode;
@@ -105,19 +107,30 @@ export function recountSessionInput(
   )
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
   let inputTokens: number;
+  let paidTokens: number | undefined;
   try {
-    if (mode === CONTROL_METERING_MODES.DECLARED)
+    if (mode === CONTROL_METERING_MODES.DECLARED) {
       inputTokens = declaredEstimate(input);
-    else {
+      paidTokens = await leastPaidInputTokens(input, reader);
+    } else {
       if (
         inferenceNeedsTools(input) &&
         !meter.output &&
         !meter.supportsToolCalls
       )
         return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
+      if (
+        conversationBytes({
+          messages: input.messages,
+          ...(inferenceAllowsToolCalls(input) && { tools: input.tools }),
+        }) >
+        quote.offer.model.contextTokens * RECOUNT_BYTES_PER_TOKEN
+      )
+        throw new SessionContextOverflow();
       inputTokens = meter.chat(input.messages, input.tools, input.toolChoice);
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof SessionContextOverflow) throw error;
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
   }
   if (!Number.isSafeInteger(inputTokens) || inputTokens < 0)
@@ -126,7 +139,7 @@ export function recountSessionInput(
     throw new SessionContextOverflow();
   if (
     chargeV2(
-      { input: inputTokens, output: input.maxTokens },
+      { input: paidTokens ?? inputTokens, output: input.maxTokens },
       quote.offer.prices,
     ) > BigInt(quote.offer.maxAtomic)
   )

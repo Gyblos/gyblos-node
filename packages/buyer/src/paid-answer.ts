@@ -19,7 +19,10 @@ import {
   inspectBatchPool,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
-import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
+import {
+  BATCH_CHANNEL,
+  exceedsLongInput,
+} from '@gyblos/protocol/batch-channel';
 import {
   BUYER_KEY_CODES,
   BuyerApiKeyError,
@@ -36,6 +39,8 @@ import {
   UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
 
+import { conversationTooLong } from './free-chat-error';
+import { servedOptions } from './option-needs';
 import type { BuyerSelectionConfig } from './selection-config';
 
 export function openFunds(
@@ -75,6 +80,7 @@ export function fundedQuestion(
   input: FreeExecutionBuildInput,
   { selection }: Pick<SellerRequest, 'selection'>,
 ): QuestionBound {
+  if (exceedsLongInput(input)) throw conversationTooLong();
   const question = manager.questionFor(input, selection.modelId);
   return {
     ...question,
@@ -85,6 +91,11 @@ export function fundedQuestion(
   };
 }
 
+export const refusedByOlder = (
+  { longInput }: QuestionBound,
+  { wait }: { wait: { busyNow(): ReadonlySet<string> } },
+) => Boolean(longInput?.refusedBy.size) && !wait.busyNow().size;
+
 export type AnswerFit = (
   offer: InferenceOfferV2,
 ) => Promise<FreeExecutionBuildInput>;
@@ -94,15 +105,15 @@ export function answerFit(
   question?: QuestionBound,
 ): AnswerFit {
   return async (offer) => {
-    const fitted = (count?: number) => ({
-      ...input,
-      maxTokens: fittedSessionAnswer(offer, input, count),
+    const fitted = async (count?: number) => ({
+      ...servedOptions(input, offer),
+      maxTokens: await fittedSessionAnswer(offer, input, count),
     });
     if (offer.meteringMode !== CONTROL_METERING_MODES.RECOUNTED)
       return fitted();
     const bytes = DECLARED_METER.chat(input.messages, input.tools);
     const whole = Math.min(input.maxTokens, offer.maxTokens);
-    const most = fitted(bytes);
+    const most = await fitted(bytes);
     return most.maxTokens === whole &&
       bytes + whole <= offer.model.contextTokens
       ? most

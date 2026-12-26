@@ -11,6 +11,7 @@ import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
 import { controlInteger } from '@gyblos/protocol/control-validation';
 import {
   EngineError,
+  refusesOptions,
   type Engine,
   type EngineDescription,
   type EngineInput,
@@ -18,6 +19,7 @@ import {
 
 import {
   EngineEvidence,
+  engineTraits,
   isDeadline,
   isTransportReset,
   sameModel,
@@ -128,11 +130,7 @@ class SellerReadiness {
   private observed(generate: Engine['generate']): Engine {
     const { source } = this;
     return {
-      describe: () => source.describe(),
-      capabilities: () => source.capabilities(),
-      ...(source.supportsTools
-        ? { supportsTools: () => source.supportsTools!() }
-        : {}),
+      ...engineTraits(source),
       generate,
     };
   }
@@ -191,7 +189,9 @@ class SellerReadiness {
         this.evidence.worked();
       return result;
     } catch (error) {
-      if (!signal?.aborted && !isTransportReset(error)) this.doubt();
+      const kept =
+        isTransportReset(error) || refusesOptions(input, error, this.source);
+      if (!signal?.aborted && !kept) this.doubt();
       throw error;
     } finally {
       listener?.[Symbol.dispose]();

@@ -53,9 +53,11 @@ import { BUYER_CHANNEL_DIAGNOSTICS } from './constants';
 import { bounded } from './operation';
 
 export {
+  CutQuestionError,
   DeclinedChannelRequest,
   DeclinedEndedChannel,
   DeclinedExpiredQuote,
+  UnchargedCutError,
 } from './buyer-declined-request';
 export {
   ClosedChannelQuoteError,

@@ -1080,7 +1080,7 @@ operation           statements  round trips  batches  max params  full scans
 ------------------  ----------  -----------  -------  ----------  ----------
 publish.catalog1    11          3            1        18          3
 publish.catalog64   11          3            1        68          3
-read.network        7           7            0        5           7
+read.network        7           5            2        5           7
 read.models         1           1            0        5           1
 read.offerHistory   2           2            0        4           1
 read.networkWindow  3           3            0        14          0

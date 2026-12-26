@@ -1,12 +1,10 @@
 // Selects a seller from verified snapshots and signed quotes.
-import { randomInt } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
-import {
-  selectSellers,
-  type KnownSeller,
-  type SellerSelectionResult,
+import type {
+  KnownSeller,
+  SellerSelectionResult,
 } from '@gyblos/core/seller-selection';
 import { CONTROL_CODES, PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
 import type {
@@ -24,7 +22,10 @@ import {
   type SellerFailurePhase,
 } from './constants';
 import type { createBuyerControlClient } from './control';
+import { pastOlderSellers, readingSellers } from './long-answer';
 import type { WinningQuote } from './offer-race';
+import type { OptionRefusals } from './option-refusals';
+import { optionRounds, type OptionRounds } from './option-selection';
 import { selectionBackoff, type SellerBackoff } from './selection-backoff';
 import type { LongAnswerRefusals, SnapshotCache } from './selection-cache';
 import { channelWait } from './selection-channel-wait';
@@ -51,7 +52,11 @@ export type BuyerControlClient = Pick<
   Partial<Pick<ReturnType<typeof createBuyerControlClient>, 'useCatalog'>>;
 export type SelectionDecision =
   | { ok: true; winner: WinningQuote }
-  | { ok: false; code: typeof BUYER_SELECTION_CODES.NO_OFFER }
+  | {
+      ok: false;
+      code: typeof BUYER_SELECTION_CODES.NO_OFFER;
+      detail?: string;
+    }
   | (Exclude<SellerSelectionResult, { ok: true }> & { pinned?: KnownSeller });
 type SelectedSellers =
   | Extract<SellerSelectionResult, { ok: true }>
@@ -78,6 +83,7 @@ export interface VerifiedSelectionDependencies {
   // Snapshots kept from earlier requests (selection-cache.ts); absent, every request asks every seller.
   snapshots?: SnapshotCache;
   longRefusals?: LongAnswerRefusals;
+  optionRefusals?: OptionRefusals;
   // Longer cooldowns for sellers failing again and again (selection-backoff.ts); absent, always 30 s.
   backoff?: SellerBackoff;
   // Told why each seller dropped out; it never affects which seller wins.
@@ -112,19 +118,19 @@ export async function selectVerifiedBuyerQuote(
   try {
     const renewing = new Set<string>();
     const renewed = new Set<string>();
-    const once = (own = config, limit = {}) =>
-      selectOnce(
-        own,
-        { ...active, ...limit, renewing, renewed },
-        stale,
-        settling,
-        signal,
-      );
+    const once = async (own = config, limit = {}) => {
+      const rounds = optionRounds(own, dependencies);
+      const attempt = { ...active, ...limit, renewing, renewed, rounds };
+      for (;;) {
+        const result = await selectOnce(own, attempt, stale, settling, signal);
+        if (result.ok || signal?.aborted || !rounds.again()) return result;
+      }
+    };
     const pause =
       dependencies.pause ??
       ((ms: number, cancel?: AbortSignal) =>
         delay(ms, undefined, { signal: cancel }));
-    let result = await once();
+    let result = await pastOlderSellers(config, await once(), once, signal);
     if (!result.ok && stale.size && !renewing.size && !signal?.aborted)
       result = await once();
     for (const waitMs of BUYER_SELECTION.renewalWaitsMs) {
@@ -165,6 +171,7 @@ function keepWarm(
 type RenewalDependencies = VerifiedSelectionDependencies & {
   renewing?: Set<string>;
   renewed?: ReadonlySet<string>;
+  rounds: OptionRounds;
 };
 async function selectOnce(
   config: BuyerSelectionConfig,
@@ -183,12 +190,8 @@ async function selectOnce(
   const clients = new Map<string, BuyerControlClient>();
   try {
     const recalled = new Map<string, SignedPublicV2>();
-    const sellers =
-      config.pinnedNodeId === undefined
-        ? config.sellers
-        : config.sellers.filter(
-            (seller) => seller.nodeId === config.pinnedNodeId,
-          );
+    const sellers = readingSellers(config, dependencies.longRefusals, now());
+    if (!sellers) return { ok: false, code: BUYER_SELECTION_CODES.NO_OFFER };
     const snapshots = await refreshSnapshots(
       { ...config, sellers },
       dependencies,
@@ -251,23 +254,14 @@ async function selectOnce(
 function chooseSellers(
   config: BuyerSelectionConfig,
   snapshots: readonly (KnownSeller | undefined)[],
-  dependencies: VerifiedSelectionDependencies,
+  dependencies: RenewalDependencies,
   recalled: Map<string, SignedPublicV2>,
   stale: Set<string>,
 ): SelectedSellers {
-  const selected = selectSellers({
-    request: config.request,
-    sellers: snapshots.filter((item) => item !== undefined),
-    stats: dependencies.stats,
-    pinnedNodeId: config.pinnedNodeId,
-    previousSeller: config.previousSeller,
-    now: (dependencies.now ?? Date.now)(),
-    random:
-      dependencies.random ??
-      (() =>
-        randomInt(BUYER_SELECTION.randomRange) / BUYER_SELECTION.randomRange),
-  });
-  if (!selected.ok)
+  const selected = dependencies.rounds.choose(
+    snapshots.filter((item) => item !== undefined),
+  );
+  if (!selected.ok && selected.code !== BUYER_SELECTION_CODES.NO_OFFER)
     return unselected(
       selected,
       recalled,

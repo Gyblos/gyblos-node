@@ -10,6 +10,7 @@ import {
 } from '@gyblos/buyer/constants';
 import { FreeBuyerError, parseFreeChat } from '@gyblos/buyer/free-chat';
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import {
   CONTROL_CODES,
   FREE_CHAT_ROLES,
@@ -77,11 +78,11 @@ void test('a refused free chat names the field and why, never the prompt', async
       {
         ...CHAT,
         messages: [
-          { role: 'user', content: 'x'.repeat(FREE_EXECUTION.inputBytes + 1) },
+          { role: 'user', content: 'x'.repeat(BATCH_CHANNEL.inputBytes + 1) },
         ],
       },
       'messages',
-      /at most \d+ bytes/,
+      new RegExp(`at most ${BATCH_CHANNEL.inputBytes} bytes`),
     ],
     [[], null, /JSON object/],
   ];

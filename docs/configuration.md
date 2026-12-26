@@ -255,11 +255,62 @@ At most 32 entries. Each model may appear once; aliases count as the same model.
 | `custom`    | no       | `true` for a model outside the catalog. A catalog model with `custom = true` loads as the catalog model with the warning `CUSTOM_MODEL_NOW_IN_CATALOG`; an unknown model without it is `UNKNOWN_MODEL` |
 | `engine`    | yes      | Engine table, below                                                                                                                                                                                    |
 | `reasoning` | no       | Non-empty list of distinct levels from `off`, `low`, `medium`, `high`; see [Reasoning levels](#reasoning-levels-per-model)                                                                             |
+| `options`   | no       | Request options this offer applies; see [Request options](#request-options)                                                                                                                            |
 | `price`     | one of   | Paid offer, below                                                                                                                                                                                      |
 | `free`      | one of   | Free offer, below                                                                                                                                                                                      |
 
 An offer needs exactly one of `price` and `free` (`PRICING_MISSING`,
 `PRICING_CONFLICT`).
+
+#### Request options
+
+`options` lists the request options the engine applies for this offer. The
+seller tells a buyer that asks for one of them that the offer serves it, and
+sends the value to the engine.
+
+| `engine.kind` | Names it accepts                                                                                      | When `options` is omitted |
+| ------------- | ----------------------------------------------------------------------------------------------------- | ------------------------- |
+| `ollama`      | `temperature`, `top_p`, `presence_penalty`, `frequency_penalty`, `seed`, `json_object`, `json_schema` | All of them               |
+| `openai`      | The same, `json_with_tools` and `parallel_tool_calls`                                                 | None                      |
+| `anthropic`   | `temperature`, `top_p`, `json_schema`, `json_with_tools`, `parallel_tool_calls`                       | None                      |
+
+- List only what your provider applies for that model. A provider can reject an
+  option, or accept it and ignore it, and this can change from one model to the
+  next. Read its documentation; the validator cannot check it.
+- List `json_schema` only if your engine really applies the schema, and
+  `json_with_tools` only if it does so together with tools. When an answer that
+  should be JSON is not, that buyer stops choosing you for JSON for one hour.
+- Every offer keeps an answer to one tool call when a buyer asks for that,
+  whatever this list says: the seller stops the engine when a second call
+  starts, and charges for the first. `parallel_tool_calls` in the list also
+  sends the request to the engine (`disable_parallel_tool_use` for Anthropic),
+  so your provider does not bill you for calls that are cut. List it only if the
+  provider accepts it with tools: some reject the request.
+- An empty list turns every other option off. A repeated name is
+  `DUPLICATE_VALUE`, and a name that the engine does not accept is
+  `INVALID_VALUE`.
+- When the engine rejects a request that carries options, the buyer is not
+  charged and the offer stays up.
+- The native Ollama engine answers with temperature 0 and a fixed seed. A
+  request that asks for `temperature` or `top_p` drops both.
+- The native Ollama engine does not serve every JSON schema. It refuses one with
+  a `pattern` (also inside a default or example value), with a `$ref` that leads
+  back to itself or out of the schema, with more than 1,000 values once its
+  references are followed, with more than 50 choices open at once (the entries
+  of `anyOf` and `oneOf` add up, and five `enum` values count as one), or with
+  `minLength`, `maxLength`, `minItems` and `maxItems` that add up to more than
+  100,000. When Ollama answers 500 to a request with a schema, that is a refusal
+  too. The buyer is not charged and asks another seller. The other engines
+  receive the schema unchanged.
+- Those limits do not apply to Ollama's `/v1` behind an `openai` engine, because
+  the seller does not check which server is there. Leave `json_schema` out of
+  that offer.
+- With vLLM, run version 0.35.0 or later before you list `json_object` or
+  `json_schema`.
+- Releases up to 0.1.0-beta.19 refuse a file with `options`
+  (`UNKNOWN_KEY offers[0].options`). Remove the key before you go back to one.
+
+The decision is in [ADR 0068](adr/0068-signed-request-options.md).
 
 #### `engine`
 

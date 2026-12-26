@@ -2,12 +2,12 @@ import { once } from 'node:events';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { text } from 'node:stream/consumers';
 
-import { FREE_EXECUTION } from '@gyblos/protocol/constants';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 
 import { OPERATOR_TOKEN } from './buyer-http-auth';
 
 export async function sendOversized(url: string, declared: boolean) {
-  const bytes = FREE_EXECUTION.requestBytes + 1;
+  const bytes = BATCH_CHANNEL.requestBytes + 1;
   const call = httpRequest(url, {
     method: 'POST',
     headers: {

@@ -53,6 +53,7 @@ export interface AgentEngineOptions {
   readonly script: AgentScript;
   readonly answerMs?: number;
   readonly charactersPerToken?: number;
+  readonly closing?: (task: string) => string;
 }
 
 export const taskPrompt = (task: string) =>
@@ -128,6 +129,7 @@ export async function scriptedEngine(
     script,
     answerMs = 0,
     charactersPerToken = CHARACTERS_PER_TOKEN,
+    closing = taskFinished,
   }: AgentEngineOptions,
   stepsDone: (task: string) => number,
 ) {
@@ -156,7 +158,7 @@ export async function scriptedEngine(
     const command = compaction ? undefined : script(step, cuts);
     const call =
       command === undefined ? undefined : shellCall(chat.tools ?? [], command);
-    const text = compaction ? summaryOf(task, step) : taskFinished(task);
+    const text = compaction ? summaryOf(task, step) : closing(task);
     const payload = call?.arguments ?? text;
     const wanted = Math.ceil(payload.length / charactersPerToken);
     const output = Math.min(wanted, chat.max_tokens);

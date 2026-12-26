@@ -30,6 +30,12 @@ export const IROH_DEADLINES = {
   routePollMs: 100,
 } as const;
 
+export const BATCH_IO = {
+  pieceBytes: 64 * 1024,
+  ingressBytesPerMs: 60,
+  ingressTotalMs: 40_000,
+} as const;
+
 // `net.isIP` results.
 export const IP_FAMILIES = { V4: 4, V6: 6 } as const;
 // The loopback forms relay-only accepts for a same-machine direct path.

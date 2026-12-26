@@ -12,12 +12,15 @@ export type ChatFormat = (typeof CHAT_FORMATS)[keyof typeof CHAT_FORMATS];
 export const FIELD_USES = {
   HONORED: 'honored',
   NO_EFFECT: 'no-effect',
+  PREFERRED: 'preferred',
+  REQUIRED: 'required',
   NOT_APPLIED: 'not-applied',
   REFUSED: 'refused',
 } as const;
 export interface FieldRule {
   readonly use: (typeof FIELD_USES)[keyof typeof FIELD_USES];
   readonly accepts?: readonly unknown[];
+  readonly neutral?: number | boolean;
   readonly closed?: true;
 }
 type FieldRow = Partial<Readonly<Record<ChatFormat, FieldRule>>>;
@@ -26,6 +29,14 @@ const honored: FieldRule = { use: FIELD_USES.HONORED };
 const closed: FieldRule = { ...honored, closed: true };
 const noEffect: FieldRule = { use: FIELD_USES.NO_EFFECT };
 const notApplied: FieldRule = { use: FIELD_USES.NOT_APPLIED };
+const preferred: FieldRule = { use: FIELD_USES.PREFERRED };
+const penalty: FieldRule = { ...preferred, neutral: 0 };
+const required: FieldRule = { use: FIELD_USES.REQUIRED, neutral: 1 };
+const oneCall = (neutral: boolean): FieldRule => ({
+  use: FIELD_USES.REQUIRED,
+  neutral,
+  accepts: [true, false],
+});
 const refused = (...accepts: unknown[]): FieldRule => ({
   use: FIELD_USES.REFUSED,
   accepts,
@@ -35,6 +46,7 @@ const every = (rule: FieldRule): FieldRow => ({
   messages: rule,
   responses: rule,
 });
+const json: FieldRule = { use: FIELD_USES.REQUIRED };
 const openAi = (rule: FieldRule): FieldRow => ({ chat: rule, responses: rule });
 
 export const REQUEST_FIELDS: Readonly<Record<string, FieldRow>> = {
@@ -52,8 +64,8 @@ export const REQUEST_FIELDS: Readonly<Record<string, FieldRow>> = {
   stop_sequences: { messages: honored },
   tools: every(honored),
   tool_choice: every(honored),
-  parallel_tool_calls: { chat: notApplied, responses: refused(true, false) },
-  'tool_choice.disable_parallel_tool_use': { messages: notApplied },
+  parallel_tool_calls: openAi(oneCall(true)),
+  'tool_choice.disable_parallel_tool_use': { messages: oneCall(false) },
   reasoning_effort: { chat: honored },
   reasoning: { chat: honored, responses: closed },
   'reasoning.effort': {
@@ -64,26 +76,22 @@ export const REQUEST_FIELDS: Readonly<Record<string, FieldRow>> = {
   thinking: { messages: honored },
   output_config: { messages: closed },
   'output_config.effort': { messages: honored },
-  'output_config.format': { messages: refused() },
-  output_format: { messages: refused() },
-  response_format: { chat: refused({ type: 'text' }) },
+  'output_config.format': { messages: json },
+  output_format: { messages: json },
+  response_format: { chat: json },
   text: { responses: closed },
-  'text.format': { responses: refused({ type: 'text' }) },
+  'text.format': { responses: json },
   'text.verbosity': { responses: notApplied },
   verbosity: { chat: notApplied },
-  temperature: {
-    chat: notApplied,
-    messages: notApplied,
-    responses: refused(1),
-  },
-  top_p: { chat: notApplied, messages: notApplied, responses: refused(1) },
+  temperature: { chat: preferred, messages: preferred, responses: required },
+  top_p: { chat: preferred, messages: preferred, responses: required },
   top_k: { chat: notApplied, messages: notApplied },
   min_p: { chat: notApplied },
   top_a: { chat: notApplied },
-  presence_penalty: { chat: notApplied },
-  frequency_penalty: { chat: notApplied },
+  presence_penalty: { chat: penalty },
+  frequency_penalty: { chat: penalty },
   repetition_penalty: { chat: notApplied },
-  seed: { chat: notApplied },
+  seed: { chat: preferred },
   logit_bias: { chat: refused({}) },
   logprobs: { chat: refused(false) },
   top_logprobs: openAi(refused()),

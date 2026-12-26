@@ -42,6 +42,21 @@ export function checkFundedChannel(
     );
   return sessionFail(SESSION_CODES.REPLACEMENT_REQUIRED);
 }
+export async function reconcileOpened<Remote extends BatchDestination>(
+  { host, financial: { topUp } }: Current<Remote>,
+  signal: AbortSignal,
+) {
+  const recharge =
+    topUp?.pending() && !topUp.landed()
+      ? bounded(topUp.settle(false, signal), signal).catch(() => undefined)
+      : undefined;
+  try {
+    return await host.reconcile(signal);
+  } finally {
+    await recharge;
+  }
+}
+
 export async function disconnectChannel<Remote extends BatchDestination>(
   opened: Current<Remote>,
 ) {

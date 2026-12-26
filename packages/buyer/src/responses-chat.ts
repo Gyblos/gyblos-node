@@ -15,6 +15,7 @@ import {
 } from '@gyblos/protocol/tools';
 
 import { CHAT_FORMATS } from './chat-fields';
+import { withJson } from './chat-json';
 import { chatConversation, type ChatTurn } from './chat-messages';
 import { openAiTools } from './chat-tools';
 import {
@@ -34,6 +35,7 @@ import {
   toolInput,
   type FreeChatInput,
 } from './free-chat';
+import { optionInput } from './option-needs';
 
 type Row = Record<string, unknown>;
 const INPUT = 'input';
@@ -215,13 +217,7 @@ export function parseResponsesChat(
       : [itemText(row.instructions)];
   const turns = conversation(row.input, instructions);
   const messages = chatConversation(instructions, turns);
-  const tools = responsesTools(row.tools);
-  if (tools && row.parallel_tool_calls === false)
-    throw invalidChat(
-      'parallel_tool_calls',
-      FREE_CHAT_DETAILS.unsupported('parallel_tool_calls'),
-    );
-  return {
+  const input = {
     messages,
     maxTokens: outputTokens(
       row.max_output_tokens,
@@ -229,11 +225,19 @@ export function parseResponsesChat(
       maximum,
     ),
     ...toolInput(
-      tools,
+      responsesTools(row.tools),
       responsesToolChoice(row.tool_choice),
       messages,
       allowTools,
     ),
-    ...stream,
   };
+  return withJson(
+    {
+      ...input,
+      ...optionInput(row, CHAT_FORMATS.RESPONSES, input),
+      ...stream,
+    },
+    row,
+    CHAT_FORMATS.RESPONSES,
+  );
 }

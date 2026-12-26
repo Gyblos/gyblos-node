@@ -1,8 +1,14 @@
 import {
   REASONING_LEVELS,
+  REQUEST_OPTIONS,
   type ReasoningLevel,
 } from '@gyblos/protocol/constants';
 import type { EngineInput } from '@gyblos/protocol/engine';
+import {
+  asksOneToolCall,
+  optionValues,
+  type RequestOptions,
+} from '@gyblos/protocol/request-options';
 
 import {
   OPENAI_HOST,
@@ -44,6 +50,19 @@ function thinkingFields(
   return {};
 }
 
+function formatFields(format: RequestOptions['response_format']) {
+  if (!format) return {};
+  if (format.type === REQUEST_OPTIONS.JSON_OBJECT)
+    return { response_format: format };
+  const { type, schema, ...named } = format;
+  return {
+    response_format: {
+      type,
+      json_schema: { ...named, schema: JSON.parse(schema) as unknown },
+    },
+  };
+}
+
 export const completionRequest = (
   settings: OpenAiEngineSettings,
   input: EngineInput,
@@ -53,6 +72,11 @@ export const completionRequest = (
   model: settings.model,
   messages: openAiMessages(messages),
   ...openAiTools(input.tools, input.toolChoice),
+  ...(settings.sendsOneToolCall && input.tools?.length && asksOneToolCall(input)
+    ? { [REQUEST_OPTIONS.PARALLEL_TOOL_CALLS]: false }
+    : {}),
+  ...optionValues(input.options),
+  ...formatFields(input.options?.response_format),
   [isOpenAi(settings.base) ? 'max_completion_tokens' : 'max_tokens']:
     input.maxTokens,
   stream: true,

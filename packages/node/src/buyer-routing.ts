@@ -28,8 +28,9 @@ import {
   createQuoteQueue,
 } from './buyer-routing-queue';
 import {
+  ceilingsFor,
   createRoutingReferences,
-  exceedsCeilings,
+  keepRaised,
   nextQuoteCeilings,
   type BuyerRouteScope,
   type BuyerRouteSelection,
@@ -38,6 +39,7 @@ import {
 import {
   busy,
   deferLocal,
+  exceedsRoute,
   fallback,
   idle,
   leaveGranted,
@@ -147,11 +149,11 @@ async function select<T>(
       return request.ports.select(
         selectionExclusions(excluded, request),
         checking,
-        selectionPolicy(request),
+        selectionPolicy(state, request),
       );
     });
     try {
-      return await bounded(running, checking);
+      return keepRaised(request, await bounded(running, checking));
     } catch (error) {
       if (await waitAgain(state, request, error, signal, checking)) continue;
       if (request.doubted && state.options.noCandidates?.(error))
@@ -203,7 +205,7 @@ async function retrySeller<T>(
 ): Promise<T | undefined> {
   const fresh = await select(state, request, new Set(), signal);
   if (request.doubted?.has(winner.nodeId)) return undefined;
-  if (fresh.nodeId !== winner.nodeId)
+  if (fresh.nodeId !== winner.nodeId && !fresh.fundedInstead)
     throw new BuyerRoutingError(BUYER_ROUTING_CODES.INVALID);
   const kind = buyerQuoteKind(fresh.quote);
   return attempt(
@@ -251,7 +253,7 @@ async function attempt<T>(
 ) {
   const prices = fallbackReference(winner);
   request.resumed = undefined;
-  if (exceedsCeilings(winner, request.priceCeilings)) return busy();
+  if (exceedsRoute(state, request, winner)) return busy();
   if (occupied(state, request, winner.nodeId))
     return busyWinner(state, request, winner, signal);
   if (
@@ -281,7 +283,7 @@ async function attempt<T>(
       current,
       sending,
       request.progress,
-      request.priceCeilings,
+      ceilingsFor(request, winner.nodeId),
     );
     if (result === undefined && !request.ports.takeRefusal?.())
       passOver(state, request, winner);
@@ -363,10 +365,8 @@ function run<T>(
         }
     });
   state.pending.add(pending);
-  void pending.then(
-    () => state.pending.delete(pending),
-    () => state.pending.delete(pending),
-  );
+  const ended = () => state.pending.delete(pending);
+  void pending.then(ended, ended);
   return pending;
 }
 export function createBuyerRouter<S extends BuyerRouteScope = BuyerRouteScope>(

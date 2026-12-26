@@ -1147,51 +1147,51 @@ several models by name on the endpoint: `GET /v1/models` lists them with
 only paid and the answer limit is the default 4,096: a quarter of the model's
 context, at least 4,096 and at most 32,768) and `context_length`: the smallest
 context its sellers list in their verified catalogs (configured sellers at the
-buyer's own prices; with open discovery, also the index's free sellers), so a
-prompt sized to it fits whichever seller is chosen. One read that finds it
-serves 30 seconds; the field is left out when no seller's catalog can be read
-within 4 seconds. An unknown name gets 404 `FREE_BUYER_MODEL_NOT_FOUND`. Paid
-modes refuse to start unless every listed model meets the paid limits. With open
-`[discovery]` and no `pinned_node_id` or `[[sellers]]`, the endpoint also serves
-up to 64 models the discovery index lists with an available seller, without any
-flag; `catalog_models = true` (a root key that needs `[discovery]`) serves that
-list with any discovery. A `[[models]]` name keeps its own selection, aliases
-and `max_tokens` and stays listed even when the index does not list it; the
-other catalog models are added. Configured names come first, in file order, so
-the first visible one stays the default that Claude Code setup uses; with no
-configured names, the first served name by name is. With a pinned seller
-(`pinned_node_id` or `[[sellers]]`) and no `catalog_models`, the endpoint serves
-only its configured routes, or the single request model when it has none. A key
-whose spending limit is `0` (Free only) sees only the free ones, plus the
-`[[models]]` names the index does not list, which only a free offer can answer.
-When `paid_auto` is on and `max_usdc` is above `0`, the owner and a key with a
-limit above `0` also see the paid-only models. A catalog name the caller cannot
-see gets the same 404 as an unknown one, unless a route the caller can see
-answers to one of its OpenRouter spellings. A bare model id such as `qwen3-0.6b`
-also names the variant that carries it, when the index announces no other name
-with that id, served or not. `buyer agent` lists the owner's view: the free
-models and, when `paid_auto` is on and `max_usdc` is above `0`, the paid-only
-models. A paid-only model it lists works only in a tool whose key has a limit
-above `0`; a free key gets the same 404 as an unknown name. It stops with an
-error when the catalog cannot be read, or when no model is visible to the owner.
-Each model is named by its id, with `:variant` and `@quantization` added when
-the seller sets them; a name that two different selections produce is left out.
-The list is read from the index every 30 seconds at most, when a request needs
-it. A seller can leave the index while it answers, so before a request for a
-model the list lacks gets the 404, the buyer reads the list once more. It does
-so only 10 seconds or more after the last reading, because the index repeats an
-answer for that long, and once between two usual readings. The next usual
-reading keeps its time, or waits until 10 seconds after the extra one. If the
-model is still missing, the buyer waits until 1 second after the last reading
-and asks the index for the sellers of that model only, because a seller that
-renews its listing leaves the index for a moment
-([discovery.md](discovery.md#buyer-runtime-integration)). It does this once for
-each name between two readings, with at most 8 index reads; past that a name
-gets the 404 at once. A name nobody offers therefore gets its 404 about one
-second later than the reading, once. No seller is asked and nothing is reserved
-before that. The model of a seller that answered a paid question in the last 90
-seconds, has a usable channel with this buyer and was on the list in the last 10
-minutes, stays in the list while the index does not show it
+buyer's own prices; with open discovery, also the index's free sellers), never
+more than a request can carry, so a prompt sized to it fits whichever seller is
+chosen. One read that finds it serves 30 seconds; the field is left out when no
+seller's catalog can be read within 4 seconds. An unknown name gets 404
+`FREE_BUYER_MODEL_NOT_FOUND`. Paid modes refuse to start unless every listed
+model meets the paid limits. With open `[discovery]` and no `pinned_node_id` or
+`[[sellers]]`, the endpoint also serves up to 64 models the discovery index
+lists with an available seller, without any flag; `catalog_models = true` (a
+root key that needs `[discovery]`) serves that list with any discovery. A
+`[[models]]` name keeps its own selection, aliases and `max_tokens` and stays
+listed even when the index does not list it; the other catalog models are added.
+Configured names come first, in file order, so the first visible one stays the
+default that Claude Code setup uses; with no configured names, the first served
+name by name is. With a pinned seller (`pinned_node_id` or `[[sellers]]`) and no
+`catalog_models`, the endpoint serves only its configured routes, or the single
+request model when it has none. A key whose spending limit is `0` (Free only)
+sees only the free ones, plus the `[[models]]` names the index does not list,
+which only a free offer can answer. When `paid_auto` is on and `max_usdc` is
+above `0`, the owner and a key with a limit above `0` also see the paid-only
+models. A catalog name the caller cannot see gets the same 404 as an unknown
+one, unless a route the caller can see answers to one of its OpenRouter
+spellings. A bare model id such as `qwen3-0.6b` also names the variant that
+carries it, when the index announces no other name with that id, served or not.
+`buyer agent` lists the owner's view: the free models and, when `paid_auto` is
+on and `max_usdc` is above `0`, the paid-only models. A paid-only model it lists
+works only in a tool whose key has a limit above `0`; a free key gets the same
+404 as an unknown name. It stops with an error when the catalog cannot be read,
+or when no model is visible to the owner. Each model is named by its id, with
+`:variant` and `@quantization` added when the seller sets them; a name that two
+different selections produce is left out. The list is read from the index every
+30 seconds at most, when a request needs it. A seller can leave the index while
+it answers, so before a request for a model the list lacks gets the 404, the
+buyer reads the list once more. It does so only 10 seconds or more after the
+last reading, because the index repeats an answer for that long, and once
+between two usual readings. The next usual reading keeps its time, or waits
+until 10 seconds after the extra one. If the model is still missing, the buyer
+waits until 1 second after the last reading and asks the index for the sellers
+of that model only, because a seller that renews its listing leaves the index
+for a moment ([discovery.md](discovery.md#buyer-runtime-integration)). It does
+this once for each name between two readings, with at most 8 index reads; past
+that a name gets the 404 at once. A name nobody offers therefore gets its 404
+about one second later than the reading, once. No seller is asked and nothing is
+reserved before that. The model of a seller that answered a paid question in the
+last 90 seconds, has a usable channel with this buyer and was on the list in the
+last 10 minutes, stays in the list while the index does not show it
 ([discovery.md](discovery.md#buyer-runtime-integration)). A reading has at most
 4 model reads at a time, and a read that does not finish within 30 seconds is
 abandoned. A failed read keeps the last list, and a model whose own read failed
@@ -1264,7 +1264,9 @@ pinned seller with `on_busy = "wait"`, it starts the bounded wait for that same
 seller before any prompt is sent. A downgrade cannot win while an exact
 candidate is pending. Quotes reserve no capacity. A seller that has not answered
 when the window closes is cooled down like one that refused for a reason other
-than being busy.
+than being busy: it is not asked for 30 seconds while another seller can answer.
+When no other seller can, each new question asks it once more before it fails,
+so a seller that restarted answers the next question.
 
 `selection-stats.json` beside it stores only local quote successes and failures,
 latency, cooldown and nullable wait metadata, written by staged replacement with
@@ -1331,10 +1333,12 @@ details matter when you change or debug the endpoint:
   `reasoning.exclude` and Messages `thinking.display: "omitted"` keep it out of
   the answer. Masking applies to both streams; stop sequences cut only the
   answer. Only the answer enters CLI history.
-- **Request bounds.** A conversation holds at most 1024 messages and 256 KiB of
-  text. A body declared larger than 384 KiB gets a 400 before it is read; a
-  larger streamed body gets the same 400 once it passes the limit. Both are
-  answered as a full context and close the connection. Requests must send
+- **Request bounds.** A conversation holds at most 1024 messages and 1 MiB of
+  text; above 256 KiB only a paid seller can answer it
+  ([long conversations](payment-sessions.md#long-conversations)). A body
+  declared larger than 2 MiB gets a 400 before it is read; a larger streamed
+  body gets the same 400 once it passes the limit. Both are answered as a full
+  context and close the connection. Requests must send
   `Content-Type: application/json`.
 - **History tolerance.** In the Chat Completions format, prompt-cache marks
   (`cache_control`) on messages and text parts, and another provider's reasoning
@@ -1342,24 +1346,33 @@ details matter when you change or debug the endpoint:
   ignored, never sent to a seller. A `system` message later in the conversation
   is added to the leading instructions, as the Anthropic format does, instead of
   being refused; the Responses route keeps it in place as user text.
-- **Input limit.** Messages and tools together may hold 256 KiB. More is
-  answered as a full context before any seller is asked, so Claude Code,
-  OpenCode and Pi compact. Codex does not compact on that error during a task,
-  so its profile sets `model_auto_compact_token_limit` to 40,960 tokens, which
-  stays under the limit up to 6.4 bytes per token
+- **Input limit.** Messages, tools and the JSON schema of the answer together
+  may hold 256 KiB. More is answered as a full context before any seller is
+  asked, so Claude Code, OpenCode and Pi compact. Codex does not compact on that
+  error during a task, so its profile sets `model_auto_compact_token_limit` to
+  40,960 tokens, which stays under the limit up to 6.4 bytes per token
   (`AGENT_SETUP.codexCompactTokens`), or to what the model's context leaves for
   input if that is less.
 - **Request fields.** `REQUEST_FIELDS` in `packages/buyer/src/chat-fields.ts` is
-  the one list of fields for the three formats. Each is honored, has no effect,
-  is accepted without being applied, or is refused with a 400; a field that is
-  not listed is refused. The error names the field only when the name, or each
-  part of a nested name, is 1 to 64 ASCII letters, digits or underscores.
+  the one list of fields for the three formats. Each is honored, is sent to a
+  seller whose offer lists it (preferred or required), has no effect, is
+  accepted without being applied, or is refused with a 400; a field that is not
+  listed is refused. The error names the field only when the name, or each part
+  of a nested name, is 1 to 64 ASCII letters, digits or underscores.
   `tests/docs-request-fields.test.ts` compares the table on the site with it.
-  One tool call at a time does not reach the seller: Chat Completions and
-  Messages accept the option without applying it, so every call arrives and is
-  paid, and Responses refuses `parallel_tool_calls: false` when the request has
-  tools. Without tools, as in Codex's compaction, it asks for nothing and is
-  accepted.
+  One tool call at a time travels in the signed request as
+  `options.parallel_tool_calls: false`, from `parallel_tool_calls: false` or
+  from `disable_parallel_tool_use: true` inside `tool_choice`. The seller stops
+  its engine at a second call, and the buyer refuses to sign for more than one.
+  Without tools, as in Codex's compaction, or with a tool choice of `none`, it
+  asks for nothing.
+- **JSON output.** `packages/buyer/src/chat-json.ts` reads `response_format`,
+  `text.format`, `output_config.format` and `output_format` into the signed
+  `options.response_format`. A schema is at most 64 KiB and needs a name like a
+  tool's, except in Messages, which has none. When an answer that asked for JSON
+  ends with `stop` and does not parse, `broken-json-sellers.ts` remembers its
+  seller for one hour, in memory only. The answer is delivered and paid. The
+  buyer does not check the schema.
 - **Tool limits.** At most 128 tools; a name is 1 to 64 letters, digits, `_` or
   `-` and unique; an input schema is at most 64 KiB. More than 128 tools is
   refused for the whole list; the other limits name the tool by its index
@@ -1369,13 +1382,13 @@ details matter when you change or debug the endpoint:
   other content types get 400, and a foreign `Host` gets 421, so a web page
   cannot reach the endpoint. There is no CORS.
 - **Responses API.** It is stateless: `store` must be false, and
-  `previous_response_id`, structured `text.format`, custom or other provider
-  tools, and audio or file parts are refused with a 400 that names them. For
-  Codex sessions, the `web_search` tool, `namespace` tool groups, `reasoning`
-  and `web_search_call` records from another provider are left out, and images
-  become a short `[image omitted ...]` text. Non-default sampling settings, and
-  one call at a time with tools, are refused, because the signed protocol cannot
-  express them. A failure after the stream starts is `response.failed` with code
+  `previous_response_id`, custom or other provider tools, and audio or file
+  parts are refused with a 400 that names them. For Codex sessions, the
+  `web_search` tool, `namespace` tool groups, `reasoning` and `web_search_call`
+  records from another provider are left out, and images become a short
+  `[image omitted ...]` text. A `temperature` or `top_p` other than 1, one tool
+  call at a time and a JSON `text.format` need a seller whose offer lists them.
+  A failure after the stream starts is `response.failed` with code
   `invalid_prompt` and the Gyblos code in `gyblos_code`. A conversation larger
   than the network carries, or one a seller refuses as too long, gets
   `context_length_exceeded`. Codex then drops its oldest items until its
@@ -1453,7 +1466,12 @@ details matter when you change or debug the endpoint:
   after the prompt was sent, before any visible text, also triggers a resend: at
   most two resends per request, each counted against the failed seller. An error
   the seller answered itself (busy, caps, engine failure), a refused request or
-  a client that left is never resent. No seller runs twice in one request, and
+  a client that left is never resent, with one exception: an engine that refuses
+  a request that carries options. The same seller is then asked once more
+  without the options that are only preferred, or another seller is asked when
+  one is needed, inside the same two resends. With `"never"` nothing is sent
+  again, and for ten minutes questions to that seller leave out the preferred
+  options that it refused. Otherwise no seller runs twice in one request, and
   visible text is never restarted.
 - **Concurrency.** `buyer:free` runs up to two requests at once, each on a
   different seller, because a seller serves one request per buyer at a time.
@@ -1783,9 +1801,10 @@ Buyer cancellation or a failed response write during generation leaves cached
 engine readiness intact. A seller that leaves discovery while it answers signs
 its catalog and publishes it again as soon as the answer ends, unless that would
 exceed the index quota or an earlier publication failed; then a later check
-publishes it. An engine failure or a seller deadline invalidates readiness. The
-seller rechecks as soon as the engine is idle, and quotes stay closed until a
-check succeeds.
+publishes it. An engine failure or a seller deadline invalidates readiness,
+except when the engine refuses a request that carried options. The seller
+rechecks as soon as the engine is idle, and quotes stay closed until a check
+succeeds.
 
 Free quotes keep the shared quote shape: `authorizer` and `feePayer` hold the
 owner's address as placeholders, and both prices and `maxAtomic` are zero. These

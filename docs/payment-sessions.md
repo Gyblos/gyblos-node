@@ -275,21 +275,42 @@ close that the seller answered, the wait is at most `maxOpeningConfirmMs`.
 
 The next quote reserves the most that question can cost: its input plus up to
 32,768 output tokens, at the seller's listing prices, never above the configured
-maximum. An answer longer than 4,096 tokens is shortened, down to 4,096, before
-it needs a new deposit or passes the maximum, and before the input plus the
-answer pass the model's context. A channel answers one question at a time, so a
-question that waited its turn gets a new quote for what the channel still holds
-when the first one no longer fits; the channel is replaced, a new one is asked
-about, or the question is refused only when 4,096 tokens do not fit either. On
-an API key with a limit, a long answer also leaves 4,096 tokens for each of the
-other questions that run at once. Reasoning counts within those output tokens. A
-request whose input cannot be counted in time reserves the configured maximum.
-While a pinned tokenizer loads for the first time, the answer waits for it, up
-to a fixed limit. A channel whose remaining deposit covers the reserve serves
-the question without a new deposit; otherwise the `when_exhausted` rules below
-apply. The desktop picker checks the smallest such amount (one input token and
-the configured output, capped at 4096) at the chosen seller's listing prices, or
-at the saved ceilings when no listing is known.
+maximum. When the provider reports the usage, the input is estimated from the
+text, with a margin, instead of counting every byte as a token. An answer longer
+than 4,096 tokens is shortened, down to 4,096, before it needs a new deposit or
+passes the maximum, and before the input plus the answer pass the model's
+context. A channel answers one question at a time, so a question that waited its
+turn gets a new quote for what the channel still holds when the first one no
+longer fits; the channel is replaced, a new one is asked about, or the question
+is refused only when 4,096 tokens do not fit either. On an API key with a limit,
+a long answer also leaves 4,096 tokens for each of the other questions that run
+at once. Reasoning counts within those output tokens. A request whose input
+cannot be counted in time reserves the configured maximum. While a pinned
+tokenizer loads for the first time, the answer waits for it, up to a fixed
+limit. A channel whose remaining deposit covers the reserve serves the question
+without a new deposit; otherwise the `when_exhausted` rules below apply. The
+desktop picker checks the smallest such amount (one input token and the
+configured output, capped at 4096) at the chosen seller's listing prices, or at
+the saved ceilings when no listing is known.
+
+### Long conversations
+
+A paid question may carry up to 1 MiB of conversation and tools. Above 256 KiB,
+the buyer says so in its quote request with `longInput: true`. A seller of an
+earlier release refuses that request before anything is paid. The buyer goes to
+another seller, does not count a failure of the first one, and does not ask it
+again for a long conversation for ten minutes. If no seller can carry it, the
+client gets the full-context error, so a coding agent compacts the conversation.
+A seller that can carry it but is busy gives the busy error instead.
+
+Free sellers and welcome credit keep the 256 KiB limit.
+
+`context_length` in `GET /v1/models` is never more than a request can carry,
+counting five bytes per token: at most 209,715 tokens for a model that only paid
+sellers offer, and 52,428 for one that a free seller also offers.
+
+Every step of an agent sends the whole conversation again and pays its input
+again. A long conversation therefore spends a deposit in fewer steps.
 
 ### Long answers
 
@@ -497,8 +518,10 @@ the open channel instead of closing it and opening another one
   `continue_budget_usdc` can lower it.
 - A question that does not fit waits up to 60 seconds for that recharge, or
   starts one of at least what it is missing. The wait does not start over when
-  the question needs a new quote. If it still does not fit, the channel is
-  replaced as described above. A question that fits never waits.
+  the question needs a new quote. When the wait ends, the time limit of the
+  question starts again, so there is time to close the channel and open another
+  one. If it still does not fit, the channel is replaced as described above. A
+  question that fits never waits.
 - A question that does not fit is refused before any recharge when a full
   replacement deposit would not fit in `continue_budget_usdc`, even if a smaller
   recharge would.
@@ -510,8 +533,10 @@ the open channel instead of closing it and opening another one
   spends only its earlier balance until the buyer's own finalized read of the
   public RPC shows the new total and the seller acknowledged it. Until then the
   pending amount counts as committed, and the buyer sends the same signed
-  recharge again, also after a restart. If the seller never acknowledges a
-  recharge that landed, the whole unspent amount returns when the channel
+  recharge again, also after a restart. Once the buyer's read shows the
+  recharge, the lists of channels, the money that returns and the money that
+  replaces the channel count it, although the seller has not acknowledged it. If
+  the seller never does, the whole unspent amount returns when the channel
   closes.
 - A recharge that expired without landing is dropped. After a failure the buyer
   waits 60 seconds before it tries again on that channel.
@@ -618,6 +643,15 @@ looks again. A question that was already waiting when a close failed does not
 repeat that close: if the channel is still open, it is refused with the same
 code. An unpinned request that may not free idle channels does not wait for that
 release, and neither does a channel opened ahead of a question.
+
+An unpinned question that cannot fund a second channel while another question of
+the same buyer opens one, or uses the one that is open, waits its turn at that
+seller and pays from that channel. The same holds for a channel that is still
+opening for a question that was cancelled. It is refused with
+`INSUFFICIENT_WALLET_BALANCE` only when that seller cannot take it either, for
+example because it serves another model, and no idle deposit that the question
+may free covers the opening. A question pinned to a seller, or for a seller the
+user chose, does not wait for the channel of another seller.
 
 A question asks for a new quote whenever its quote ends before its channel is
 opened: a channel had to be closed, an idle deposit was freed, or the quote
@@ -836,17 +870,21 @@ with `gyblos buyer when-exhausted continue <total USDC>`.
   wallet can't fund a deposit (`INSUFFICIENT_WALLET_BALANCE`), or the continue
   limit or `max_channels` is reached (`PAYMENT_SESSION_LIMIT`), an unpinned
   request moves to another seller that already holds a usable open channel under
-  the same price limit, or, when the refused seller was chosen for a reasoning
-  level above `off`, to a free seller at `off`. A short wallet that the deposit
-  of a stopped seller can help frees that deposit before the free seller is
-  tried. The buyer waits for the free seller while it is busy, at its request
-  limit or still closing its last connection, under the same limits as any other
-  wait. If another seller with an open channel is busy too, the first of the two
-  that can answer takes the question and no deposit is freed; if neither does in
-  time, the refusal stays a 402. The free seller is also tried when a channel
-  step fails before anything is sent (the wallet or the channel cannot be read,
-  or a close does not finish), except a failed channel opening. While a deposit
-  is still being freed for an unpinned request, it is asked for a quote once,
+  the same price limit. When the wallet is what is short, it can also move to a
+  dearer seller with an open channel, the cheapest of them, within the
+  configured price ceilings and the key's limit
+  ([ADR 0069](adr/0069-dearer-open-channel-when-the-wallet-is-short.md)). If
+  none takes it and the refused seller was chosen for a reasoning level above
+  `off`, it goes to a free seller at `off`. A short wallet that the deposit of a
+  stopped seller can help frees that deposit before the free seller is tried.
+  The buyer waits for the free seller while it is busy, at its request limit or
+  still closing its last connection, under the same limits as any other wait. If
+  another seller with an open channel is busy too, the first of the two that can
+  answer takes the question and no deposit is freed; if neither does in time,
+  the refusal stays a 402. The free seller is also tried when a channel step
+  fails before anything is sent (the wallet or the channel cannot be read, or a
+  close does not finish), except a failed channel opening. While a deposit is
+  still being freed for an unpinned request, it is asked for a quote once,
   without waiting; if it gives none, `PAID_BUYER_BALANCE_FREEING` stands. When a
   seller that may be free is only away for a moment, the refusal is returned as
   a retryable 503 with its details, including the wallet amounts, and
@@ -881,6 +919,13 @@ still shows a deposit that is on its way. The reasons are in
 [ADR 0050](adr/0050-payment-in-doubt-blocks-one-seller.md). A payment record
 that can't be read or written, or that contradicts the catalog, still stops
 every request.
+
+When the connection is cut after a question was sent and before any part of the
+answer arrived, the buyer asks the seller for that proof within the same
+request, for at most 4 seconds. If the seller proves that nothing was charged,
+the buyer releases the question at zero and asks again, up to 3 times. Without
+the proof, the request ends with the error and the question stays in doubt
+([ADR 0070](adr/0070-ask-again-when-a-question-is-cut-unread.md)).
 
 A single-seller journal from before the pool existed is adopted in place and
 counted first. The file never moves, and its closed channels stay in it as
@@ -979,8 +1024,8 @@ Every earlier turn is input again, so you pay its input tokens again. The
 session avoids a new deposit, not that cost. The conversation must fit:
 
 - the terminal's 64,000-byte limit for the whole history plus the new question;
-- the session's 256 KiB content bound (including tools), 1024 messages and up to
-  32,768 output tokens;
+- the session's content bound (including tools), 1 MiB, or 256 KiB with a seller
+  of an earlier release, 1024 messages and up to 32,768 output tokens;
 - the model's context and the signed quote's budget.
 
 Input that doesn't fit is rejected before sending, never trimmed. The chat then
@@ -1218,7 +1263,8 @@ Selection errors:
   records, or this buyer process observed, that channel closed or retired, the
   refusal is `PAYMENT_SESSION_CLOSED` instead.
 - `NO_SELLER_CANDIDATES`: no eligible seller offers the model, whatever the
-  budget; or, for the free buyer, no free seller is available now.
+  budget; or, for the free buyer, no free seller is available now; or the seller
+  an unpinned request was waiting for stopped answering.
 - `SELLER_RATE_LIMITED` (429, with `Retry-After`): this buyer reached the
   seller's requests per minute, no other seller can answer, and the time left
   does not fit in this request or `on_busy` is `reject`. The text is
@@ -1290,7 +1336,11 @@ paid dispatch, visible output, remote refusal or uncertain authorization stops
 rerouting. The exception for a possibly sent free prompt is
 [safe failover](#when-the-selected-seller-is-busy): a delegated request may move
 to another verified free seller after a lost connection or a local read timeout
-before visible output. Routing never stores prompts or answers.
+before visible output. An engine that refuses a request that carries options is
+the other one: nothing is charged, and the question goes to the same seller
+without them or to another seller, which is free if the first one was
+([ADR 0068](adr/0068-signed-request-options.md)). Routing never stores prompts
+or answers.
 
 ### When the selected seller is busy
 
@@ -1316,11 +1366,14 @@ queue_wait_ms = 30000
 Rerouting rules:
 
 - A replacement's input and output prices must each be no higher than the
-  original verified quote, unless `allowHigherPriceFallback` is true. Even then,
-  it can't exceed the configured price ceilings or the per-request and total
-  budgets. If a promo code lowered that quote, the limit is the price the seller
-  lists: a code lowers what is charged, never what the buyer accepts. With the
-  default rule, a free request can't become a paid one.
+  original verified quote, unless `allowHigherPriceFallback` is true or the
+  wallet cannot fund the deposit and a dearer seller already holds an open
+  channel
+  ([ADR 0069](adr/0069-dearer-open-channel-when-the-wallet-is-short.md)). Even
+  then, it can't exceed the configured price ceilings or the per-request and
+  total budgets. If a promo code lowered that quote, the limit is the price the
+  seller lists: a code lowers what is charged, never what the buyer accepts.
+  With the default rule, a free request can't become a paid one.
 - A seller used while the index does not list it, whose channel cannot cover the
   question, is replaced under the same price limit first. If nobody fits it, a
   dearer seller within the configured limits is used, never instead of a pinned
@@ -1365,16 +1418,20 @@ Rerouting rules:
   busy one.
 - Every alternative passes fresh identity, replay, model, reasoning, network,
   asset and quote checks.
-- A possible paid dispatch ends rerouting. A remote refusal or any visible
-  output also ends the request, except a seller that answers busy before it
-  starts a free answer: its last place was taken after the price. Under safe
-  failover, that question goes to another seller or waits its turn again, with a
-  new price each time. It reaches three sellers at most and ends as busy after
-  losing its place nine times. A question paid with the welcome credit waits the
-  same way, always for the seller of that credit. Under safe failover, a
-  delegated request to a verified free offer can move to another verified free
-  seller after a lost connection or local read timeout before output, up to two
-  resends within its deadline.
+- A possible paid dispatch that is not proven at zero ends rerouting. A question
+  cut and proven at zero is asked again to the same seller
+  ([ADR 0070](adr/0070-ask-again-when-a-question-is-cut-unread.md)), and one
+  refused for an option, also proven at zero, can be asked again without it or
+  go to another seller ([ADR 0068](adr/0068-signed-request-options.md)). A
+  remote refusal for another reason or any visible output also ends the request,
+  except a seller that answers busy before it starts a free answer: its last
+  place was taken after the price. Under safe failover, that question goes to
+  another seller or waits its turn again, with a new price each time. It reaches
+  three sellers at most and ends as busy after losing its place nine times. A
+  question paid with the welcome credit waits the same way, always for the
+  seller of that credit. Under safe failover, a delegated request to a verified
+  free offer can move to another verified free seller after a lost connection or
+  local read timeout before output, up to two resends within its deadline.
 - A free question that the seller didn't take goes back to waiting for its turn,
   on that seller or another: the connection failed before the question was sent,
   or the seller had every place taken and closed it saying that it is busy. It
@@ -1438,10 +1495,10 @@ busy:
   prices still bound it unless higher prices are allowed. No deposit or request
   authorization starts while the request is queued.
 - If the seller stays busy, control-only polls share the original wait deadline.
-  A possible paid send ends the call. For a delegated request sent to a verified
-  free offer, safe failover can retry a lost connection or a local read timeout
-  before any visible output. A seller explicitly pinned by the operator remains
-  pinned.
+  A possible paid send ends the call, except for a question proven at zero. For
+  a delegated request sent to a verified free offer, safe failover can retry a
+  lost connection or a local read timeout before any visible output. A seller
+  explicitly pinned by the operator remains pinned.
 
 ## Lifecycle
 
@@ -1557,7 +1614,11 @@ the buyer running or stopped. The state is derived, never stored: an uncertain
 row is `uncertain` with an unknown return; a closing channel, or an open one
 more than `expiredWithdrawAfterMs` past its expiry, is `returning`; an open one
 past expiry is `expired`; one within `BUYER_CHANNEL_LISTING.expiringMs` (10
-minutes) of expiry is `expiring`. Rows that never funded a channel (proved not
+minutes) of expiry is `expiring`; an open one whose recharge was sent and is not
+seen final yet is `recharging`, until the buyer sees on the chain that it is
+final or that it was lost, also after a restart. The buyer checks when it starts
+and while it runs, less often after each check without a result, so the state
+stays while the buyer is stopped. Rows that never funded a channel (proved not
 created, released or empty) are left out unless uncertain. `refundSettled` is
 true while a channel is closing and the seller already settled it, so its refund
 is in the wallet but not final yet; the desktop does not count it as held.

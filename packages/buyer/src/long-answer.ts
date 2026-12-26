@@ -13,7 +13,21 @@ export interface AnswerTerms {
   maxTokens: number;
   maxAtomic: string;
   longAnswer?: true;
+  longInput?: true;
 }
+
+export class LongInputRefusal extends Error {}
+
+export const cannotRead = (
+  error: unknown,
+  { free }: Pick<SellerCandidate, 'free'>,
+  question: QuestionBound | undefined,
+) =>
+  error instanceof LongInputRefusal ||
+  (free &&
+    question?.longInput !== undefined &&
+    error instanceof SellerRefusal &&
+    error.code === CONTROL_CODES.BUSY);
 
 export function createLongAnswerRefusals() {
   const refused = new Map<string, number>();
@@ -45,6 +59,19 @@ function sharedKeyFunds(question: QuestionBound, standard: AnswerTerms) {
 }
 
 export async function answerTerms(
+  config: Pick<BuyerSelectionConfig, 'question' | 'request'>,
+  candidate: Parameters<typeof lengthTerms>[1],
+): Promise<Awaited<ReturnType<typeof lengthTerms>>> {
+  const terms = await lengthTerms(config, candidate);
+  if (candidate.free || !config.question?.longInput) return terms;
+  const longInput = true;
+  return {
+    standard: { ...terms.standard, longInput },
+    ...(terms.long && { long: { ...terms.long, longInput } }),
+  };
+}
+
+async function lengthTerms(
   { question, request }: Pick<BuyerSelectionConfig, 'question' | 'request'>,
   candidate: Pick<SellerCandidate, 'free' | 'listing' | 'nodeId'>,
 ): Promise<{ standard: AnswerTerms; long?: AnswerTerms }> {
@@ -98,9 +125,12 @@ export async function quoteAnswer<Quote>(
   signal: AbortSignal,
   refusals?: LongAnswerRefusals,
 ): Promise<Quote> {
-  if (!terms.long || refusals?.has(nodeId, now())) return ask(terms.standard);
+  const { longInput } = terms.standard;
+  const older = refusals?.has(nodeId, now());
+  if (older && longInput) throw new LongInputRefusal();
+  if (older || !(terms.long ?? longInput)) return ask(terms.standard);
   try {
-    return await ask(terms.long);
+    return await ask(terms.long ?? terms.standard);
   } catch (error) {
     if (
       signal.aborted ||
@@ -108,8 +138,49 @@ export async function quoteAnswer<Quote>(
       error.code !== CONTROL_CODES.INVALID
     )
       throw error;
+    if (longInput) {
+      refusals?.add(nodeId, now());
+      throw new LongInputRefusal();
+    }
     const quote = await ask(terms.standard);
     refusals?.add(nodeId, now());
     return quote;
   }
+}
+
+export function readingSellers(
+  {
+    sellers,
+    question,
+    pinnedNodeId,
+  }: Pick<BuyerSelectionConfig, 'sellers' | 'question' | 'pinnedNodeId'>,
+  refusals: LongAnswerRefusals | undefined,
+  now: number,
+) {
+  const asked =
+    pinnedNodeId === undefined
+      ? sellers
+      : sellers.filter(({ nodeId }) => nodeId === pinnedNodeId);
+  const older = question?.longInput?.refusedBy;
+  if (!older) return asked;
+  for (const { nodeId } of asked)
+    if (refusals?.has(nodeId, now)) older.add(nodeId);
+  const reading = asked.filter(({ nodeId }) => !older.has(nodeId));
+  return reading.length || !older.size ? reading : undefined;
+}
+
+export async function pastOlderSellers<Result extends { ok: boolean }>(
+  { question }: Pick<BuyerSelectionConfig, 'question'>,
+  first: Result,
+  again: () => Promise<Result>,
+  signal?: AbortSignal,
+) {
+  const older = question?.longInput?.refusedBy;
+  let result = first;
+  for (let skipped = 0; !result.ok && older && older.size > skipped;) {
+    if (signal?.aborted) break;
+    skipped = older.size;
+    result = await again();
+  }
+  return result;
 }

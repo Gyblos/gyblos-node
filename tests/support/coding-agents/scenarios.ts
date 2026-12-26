@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { NATIVE_CAPABILITY } from '../native-runtime';
-import { AGENT_BENCH, agentBench, STEP_LOG, stepsLogged } from './bench';
+import {
+  AGENT_BENCH,
+  agentBench,
+  STEP_LOG,
+  stepsLogged,
+  type AgentBenchOptions,
+} from './bench';
 import { scriptedEngine, type AgentEngineOptions } from './engine';
 import type { GatewayRequest } from './gateway';
 import { loopbackMissing } from './loopback';
@@ -12,7 +18,10 @@ import { agentMissing, CODING_AGENTS, type CodingAgent } from './tools';
 type Bench = Awaited<ReturnType<typeof agentBench>>;
 type Run = Awaited<ReturnType<Bench['run']>>;
 
-export interface AgentScenario extends AgentEngineOptions {
+export interface AgentScenario
+  extends
+    AgentEngineOptions,
+    Pick<AgentBenchOptions<never>, 'offer' | 'price' | 'args' | 'prepareTask'> {
   readonly name: string;
   readonly tasks?: readonly string[];
   readonly timeoutMs: number;
@@ -39,6 +48,10 @@ export function codingAgentScenario(
       async (t) => {
         const bench = await agentBench(agent, {
           engine: (stepsDone) => scriptedEngine(scenario, stepsDone),
+          offer: scenario.offer,
+          price: scenario.price,
+          args: scenario.args,
+          prepareTask: scenario.prepareTask,
         });
         try {
           const began = performance.now();

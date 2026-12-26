@@ -257,9 +257,10 @@ unsent request or `error.gyblos_code` after possible dispatch.
 A seller engine failure before any output does not put the key under review.
 When the seller confirms that its channel holds no reservation, the buyer
 releases the request and the key reservation and returns 503
-`PAID_EXECUTION_ENGINE_UNAVAILABLE`. When that confirmation is not possible, the
-buyer's bounded automatic check releases a request it never signed a voucher
-for. Nothing that could have been charged is released.
+`PAID_EXECUTION_ENGINE_UNAVAILABLE`, or `PAID_EXECUTION_UNSUPPORTED` when the
+seller stopped serving what the request asks for. When that confirmation is not
+possible, the buyer's bounded automatic check releases a request it never signed
+a voucher for. Nothing that could have been charged is released.
 
 Once streaming starts, the HTTP status stays 200. Chat Completions sends a final
 data event with `error.code`. Anthropic Messages sends an `error` event with
@@ -435,11 +436,11 @@ requests use `redirect: "error"` to prevent redirect-based attacks.
 
 `gyblos buyer quickstart` shows the wallet address, its Solana network, the
 wallet's USDC balance and the USDC held in payment channels in any state that
-still holds money (opening, in use, open, expiring, returning; an amount in
-doubt shows as `unknown`). With no USDC anywhere it prints funding instructions
-and names missing setup (`gyblos buyer max`, `gyblos buyer auto`). It always
-lists the steps that sign in, start the buyer, create a key, save it and connect
-a tool, and exits 0 — free answers need no money. In `--json` a channel amount
-that is not known is `null`, not `"0"`. `gyblos buyer wallet address` prints the
-wallet's public address and Solana network after verifying it matches the buyer
-role.
+still holds money (opening, in use, open, recharging, expiring, returning; an
+amount in doubt shows as `unknown`). With no USDC anywhere it prints funding
+instructions and names missing setup (`gyblos buyer max`, `gyblos buyer auto`).
+It always lists the steps that sign in, start the buyer, create a key, save it
+and connect a tool, and exits 0 — free answers need no money. In `--json` a
+channel amount that is not known is `null`, not `"0"`.
+`gyblos buyer wallet address` prints the wallet's public address and Solana
+network after verifying it matches the buyer role.

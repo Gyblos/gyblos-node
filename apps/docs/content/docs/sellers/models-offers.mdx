@@ -163,6 +163,43 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   `config.toml`.
 </Callout>
 
+## Request options [#request-options]
+
+A program can send options with its question: `temperature`, `top_p`, `presence_penalty`,
+`frequency_penalty` and `seed`. Your seller tells buyers which ones an offer serves, and sends them to its
+engine.
+
+With `engine.kind = "ollama"` your seller serves all of them and you don't have to do anything. With `openai` or
+`anthropic`, list the ones your provider applies for that model:
+
+```toml
+[[offers]]
+model = "gemma3:4b"
+custom = true
+options = ["temperature", "top_p", "seed"]
+engine = { kind = "openai", url = "http://127.0.0.1:11434/v1", context_tokens = 4096 }
+free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
+```
+
+- Read your provider's documentation first. Some models reject an option, and others accept it and ignore it.
+  Of these, `anthropic` accepts only `temperature` and `top_p`, and recent Claude models reject most values of both.
+- A program can also ask for JSON. With `ollama` your seller serves `json_object` and `json_schema`. With the other
+  engines, list `json_schema` only if your engine really applies the schema, and `json_with_tools` only if it does
+  so together with tools. `anthropic` has no `json_object`.
+- With `ollama`, your seller refuses a JSON schema with a `pattern`, one that refers to itself, one with more
+  than 1,000 values, 50 alternatives or 250 names in one `enum`, and one whose text and list limits (such as
+  `maxLength` and `maxItems`) add up to more than 100,000. The buyer isn't charged and asks another seller.
+- If you serve another model through Ollama's `/v1` address with `openai`, leave `json_schema` out of the list. Your
+  seller doesn't check whether Ollama is behind that address, so it doesn't apply those limits.
+- If you use vLLM, run version 0.35.0 or later before you list `json_object` or `json_schema`.
+- A program can also ask for one tool call at a time. Every offer does it: your seller stops the engine when a
+  second call starts, and charges for the first. If your provider can also limit it (`parallel_tool_calls: false`,
+  or `disable_parallel_tool_use` at Anthropic), add `parallel_tool_calls` to the list so that it doesn't bill you
+  for calls that are cut.
+- If the engine rejects a request because of an option, the buyer isn't charged and your offer stays up.
+- Buyers can't check that you applied an option, so list only what you know works.
+- Remove `options` before you go back to 0.1.0-beta.19 or earlier: those releases refuse the file.
+
 To charge for the Qwen3 offer instead of giving it away, see [Get paid](/en/sellers/get-paid).
 
 ## Next steps

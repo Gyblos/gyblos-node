@@ -79,16 +79,16 @@ export function fallbackPriceCeilings(
   const previous = parseTokenPricesV2(reference);
   const limits = parseTokenPricesV2(ceiling);
   if (policy.allowHigherPriceFallback) return limits;
+  return lowestPrices(previous, limits);
+}
+export function lowestPrices(
+  one: TokenPricesV2,
+  other: TokenPricesV2,
+): TokenPricesV2 {
+  const lowest = (key: keyof TokenPricesV2) =>
+    BigInt(one[key]) < BigInt(other[key]) ? one[key] : other[key];
   return {
-    inputAtomicPerMtok: String(
-      BigInt(previous.inputAtomicPerMtok) < BigInt(limits.inputAtomicPerMtok)
-        ? BigInt(previous.inputAtomicPerMtok)
-        : BigInt(limits.inputAtomicPerMtok),
-    ),
-    outputAtomicPerMtok: String(
-      BigInt(previous.outputAtomicPerMtok) < BigInt(limits.outputAtomicPerMtok)
-        ? BigInt(previous.outputAtomicPerMtok)
-        : BigInt(limits.outputAtomicPerMtok),
-    ),
+    inputAtomicPerMtok: lowest('inputAtomicPerMtok'),
+    outputAtomicPerMtok: lowest('outputAtomicPerMtok'),
   };
 }

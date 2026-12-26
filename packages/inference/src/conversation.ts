@@ -24,6 +24,7 @@ import {
   type InferenceMeter,
   type InferenceResult,
 } from '@gyblos/protocol/inference';
+import { countedTools } from '@gyblos/protocol/request-options';
 import {
   checkToolCalls,
   checkToolInput,
@@ -57,7 +58,13 @@ export function prepareInference(
   let tokens: number;
   try {
     checkToolInput(input);
-    tokens = options.meter.chat(input.messages, input.tools, input.toolChoice);
+    tokens = options.meter.chat(
+      input.messages,
+      options.meter.mode === CONTROL_METERING_MODES.DECLARED
+        ? countedTools(input)
+        : input.tools,
+      input.toolChoice,
+    );
   } catch {
     throw new InferenceError(INFERENCE_CODES.UNSUPPORTED);
   }
@@ -86,6 +93,9 @@ interface GenerationOptions {
   answerMs?: number;
   onBegan?: () => void;
   onRunningUsage?: EngineInput['onRunningUsage'];
+  uncountedUsage?: (
+    result: Omit<InferenceResult, 'usage'>,
+  ) => InferenceResult['usage'] | undefined;
 }
 export async function generateInference(
   options: GenerationOptions,
@@ -102,6 +112,7 @@ export async function generateInference(
     ...(options.input.toolChoice
       ? { toolChoice: options.input.toolChoice }
       : {}),
+    ...(options.input.options ? { options: options.input.options } : {}),
     signal: options.signal,
     ...(options.onFragment && { onFragment: options.onFragment }),
     ...(options.answerMs && { answerMs: options.answerMs }),
@@ -154,16 +165,19 @@ function checkedResult(
   } catch {
     throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
   }
-  const usage = options.meter.usage(
-    result.text,
-    output.usage,
-    options.inputTokens,
-    result.toolCalls,
-    result.reasoning,
-  );
+  const declared = options.meter.mode === CONTROL_METERING_MODES.DECLARED;
+  const usage =
+    declared && output.uncounted && options.uncountedUsage
+      ? options.uncountedUsage(result)
+      : options.meter.usage(
+          result.text,
+          output.usage,
+          options.inputTokens,
+          result.toolCalls,
+          result.reasoning,
+        );
   if (!validUsage(options, usage)) {
-    if (options.meter.mode === CONTROL_METERING_MODES.RECOUNTED)
-      throw new InferenceError(INFERENCE_CODES.LIMIT);
+    if (!declared) throw new InferenceError(INFERENCE_CODES.LIMIT);
     throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
   }
   return { ...result, usage };

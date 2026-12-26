@@ -85,6 +85,14 @@ const inFlightAtomic = ({ topUps }: Pick<BatchRecord, 'topUps'>) =>
 export const unlandedAtomic = (record: Pick<BatchRecord, 'topUps'>) =>
   record.topUps?.inFlight?.landed ? 0n : inFlightAtomic(record);
 
+const landedAtomic = ({
+  topUps,
+  settlement,
+}: Pick<BatchRecord, 'topUps' | 'settlement'>) =>
+  settlement || !topUps?.inFlight?.landed
+    ? undefined
+    : topUps.inFlight.amountAtomic;
+
 export function committedDeposit(
   record: Pick<BatchRecord, 'terms' | 'topUps' | 'cumulativeAtomic'>,
 ) {
@@ -94,6 +102,26 @@ export function committedDeposit(
     inFlightAtomic(record) -
     BigInt(record.cumulativeAtomic);
   return unspent > initial ? unspent : initial;
+}
+
+export function rechargedAmounts(record: BatchRecord) {
+  if (!record.topUps) return undefined;
+  const { settlement, topUps } = record;
+  const landed = landedAtomic(record);
+  const pendingAtomic = settlement ? undefined : topUps.inFlight?.amountAtomic;
+  return {
+    recharged: {
+      depositAtomic: settlement
+        ? String(
+            BigInt(settlement.chargedAtomic) +
+              BigInt(settlement.refundedAtomic),
+          )
+        : confirmedDeposit(record),
+      committedAtomic: String(committedDeposit(record)),
+      ...(pendingAtomic && { pendingAtomic }),
+      ...(landed && { landedAtomic: landed }),
+    },
+  };
 }
 
 export function topUpsField(

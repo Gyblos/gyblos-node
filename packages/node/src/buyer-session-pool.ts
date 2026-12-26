@@ -71,7 +71,7 @@ async function execute<Remote extends BatchDestination>(
   onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
 ) {
   const extended = requiresAgentLimits(
-    recountSessionInput(quote, input, state.options.meter).input,
+    (await recountSessionInput(quote, input, state.options.meter)).input,
   );
   await state.options.verify(quote, signal);
   await checkPoolInterrupted(

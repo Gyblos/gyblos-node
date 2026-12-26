@@ -1,6 +1,6 @@
 // Presents a response on the shared reading surface with the Gyblos generation signal.
 // Execution, clipboard state and session transitions remain with the caller.
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 
 import { AnswerModel } from './AnswerModel';
 import {
@@ -14,12 +14,14 @@ import {
 import { AssistantProgress } from './ChatMessageParts';
 import { ContinuedNote } from './ExhaustedTurn';
 import { Check, Copy, Info, PencilSimple } from './Icons';
-import { MessageText } from './MessageText';
+import { MessageText as MarkdownText } from './MessageText';
 import { ResponseSummary } from './ResponseSummary';
 import { SIGNAL_STATE } from './Signal';
 import { SignalFace } from './SignalFace';
 import { TurnActivity } from './TurnActivity';
 import { IconButton } from './UI';
+
+const MessageText = memo(MarkdownText);
 
 type Props = {
   recovery?: ReactNode;

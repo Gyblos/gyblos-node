@@ -106,6 +106,7 @@ export function actionFailure(
   if (exhausted) return { ...failure, failureReason: exhausted };
   if (
     error.code === CHAT_FAILURE.DECLINED ||
+    error.code === CHAT_FAILURE.CUT_UNCHARGED ||
     (error.code === CHAT_FAILURE.FREE_LIMIT && !error.neverSent)
   )
     return { ...failure, failureReason: error.code };
