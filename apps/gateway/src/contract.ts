@@ -21,27 +21,42 @@ export interface Account {
   id: string;
   secret: string;
 }
+export type Invitation =
+  Account | { login: string; id: string; managedOnly: true };
 export function parseAccounts(json: string): Account[] {
+  return parseInvitations(json).filter(
+    (value): value is Account => 'secret' in value,
+  );
+}
+export function parseInvitations(json: string): Invitation[] {
   const list: unknown = JSON.parse(json);
   if (!Array.isArray(list) || !list.length) return invalid();
   const seen = new Set<string>();
-  return list.map((row: unknown) => {
+  return list.map((row: unknown): Invitation => {
     if (
       !record(row) ||
       typeof row.login !== 'string' ||
       !/^[a-z0-9][a-z0-9-]{0,38}$/i.test(row.login) ||
       typeof row.id !== 'string' ||
-      !/^[1-9][0-9]{0,19}$/.test(row.id) ||
-      typeof row.secret !== 'string' ||
-      row.secret.length < LIMITS.secret
+      !/^[1-9][0-9]{0,19}$/.test(row.id)
     )
       return invalid();
     const login = row.login.toLowerCase();
     const { id, secret } = row;
-    for (const field of ['login/' + login, 'id/' + id, 'secret/' + secret]) {
+    for (const field of ['login/' + login, 'id/' + id]) {
       if (seen.has(field)) return invalid();
       seen.add(field);
     }
+    if (row.managedOnly === true && secret === undefined)
+      return { login, id, managedOnly: true };
+    if (
+      row.managedOnly !== undefined ||
+      typeof secret !== 'string' ||
+      secret.length < LIMITS.secret ||
+      seen.has('secret/' + secret)
+    )
+      return invalid();
+    seen.add('secret/' + secret);
     return { login, id, secret };
   });
 }
