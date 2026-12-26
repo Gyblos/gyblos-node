@@ -639,6 +639,10 @@ content is not encrypted.
   response and conversation details show the amount. **Spend** in conversation
   details adds only the payments recorded on the selected network. Without that
   acceptance, the review still waits for the channel's settlement.
+- When the review proves that a question cost nothing, no payment is recorded,
+  so the payment history does not change. The spending record keeps the
+  question's id instead (`uncharged` in `x402-uncharged.ts`), the chat saves a
+  cost of 0 with the turn, and the turn says that no charge was made.
 - A question the app itself stops before sending, or that the buyer proves it
   never sent, is never shown as an unknown charge, also while another payment is
   under review.
