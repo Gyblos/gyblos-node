@@ -70,6 +70,7 @@ void test('self-host setup writes independent, private buyer and Worker settings
   const compose = read(path + 'compose.json');
   const worker = JSON.parse(read('wrangler.private.jsonc'));
   assert.equal(worker.name, setup.name);
+  assert.ok(worker.compatibility_flags.includes('fetch_redirect_error'));
   assert.equal(worker.d1_databases[0].database_id, setup.databaseId);
   assert.equal(worker.vars.ORIGIN, 'https://' + setup.consoleHost);
   assert.equal(worker.vars.CREDITS_ENABLED, '0');

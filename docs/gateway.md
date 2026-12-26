@@ -489,6 +489,12 @@ image until health, sign-in and the model catalog are verified. Generate schema
 changes only with `pnpm gateway:db:generate` from the root and review the
 generated history before applying it. Never edit an applied migration.
 
+For an existing private Worker, keep `nodejs_compat` and include
+`fetch_redirect_error` in `compatibility_flags`. With the pinned compatibility
+date, Workers otherwise rejects the GitHub web login, Stripe and Solana RPC
+requests before sending them. The flag lets these requests reject redirects
+without following them. It leaves billing and Stripe activation unchanged.
+
 If the dedicated buyer is unavailable, check the container state, the configured
 origin and the phase of any sanitized diagnostic. Reconnect with the same
 volume. A failed native request does not reroute to a paid service.
