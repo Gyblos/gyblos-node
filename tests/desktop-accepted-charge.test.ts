@@ -312,7 +312,7 @@ void test('an answer cut halfway says that nothing was charged once the seller p
   assert.match(await read(), /The final charge is unknown\./);
   const { channelId } = paid.rig.buyer.snapshot();
   assert.ok(channelId);
-  await paid.rig.buyer.releaseDeclined(channelId, pending, true);
+  await paid.rig.buyer.releaseDeclined?.(channelId, pending, true);
   assert.equal(await paid.review(), true);
   assert.deepEqual((await paid.budget.summary()).records, []);
   const known = await read(paid.reopened());
