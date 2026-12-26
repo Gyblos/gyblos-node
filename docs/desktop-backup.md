@@ -128,9 +128,9 @@ channel there and leaves its deposit out of **USDC in open channels** and
   deposit returns after the grace period (15 minutes by default).
 - Otherwise keep the old machine with its `gyblos-desktop` and `gyblos-wallet`
   folders. Open the app on it with the same wallet active and some SOL, and
-  leave it open until no channel is left. **Close** is offered until the channel
-  ends; from ten minutes after that, the app starts the same on-chain close by
-  itself.
+  leave it open until no channel is left open. **Close** is offered until the
+  channel ends; from ten minutes after that, the app starts the same on-chain
+  close by itself.
 - When the seller closes the channel, the unspent deposit returns to the wallet
   address, so any machine with that wallet sees it. An online seller closes it
   when it ends.
