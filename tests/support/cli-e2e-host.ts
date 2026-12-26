@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { after } from 'node:test';
 
 import { address } from '@solana/kit';
 
@@ -22,10 +23,7 @@ import { MAINNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
 import { acceptanceIssuer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { IDENTITY_ACCEPTANCE } from '@gyblos/lab-harness/acceptance/identity-constants';
 import { createAcceptanceRegistry } from '@gyblos/lab-harness/acceptance/identity-registry';
-import {
-  createAcceptanceWorkspace,
-  type AcceptanceWorkspace,
-} from '@gyblos/lab-harness/acceptance/workspace';
+import { createAcceptanceWorkspace } from '@gyblos/lab-harness/acceptance/workspace';
 import { serializeBuyerConfigDocument } from '@gyblos/node/buyer-config-serialize';
 import { parseBuyerConfigToml } from '@gyblos/node/buyer-config-toml';
 import { nodeKeySigner } from '@gyblos/node/roles';
@@ -87,10 +85,9 @@ export async function cliE2eHost(
   const issuer = acceptanceIssuer();
   const buyers: CliE2eProcess[] = [];
   const renewals: ((now: number) => Promise<void>)[] = [];
-  const workspaces: AcceptanceWorkspace[] = [];
   const processes: CliE2eProcess[] = [];
   const clockHome = await createAcceptanceWorkspace();
-  workspaces.push(clockHome);
+  const workspaces = [clockHome];
   const clock = await cliE2eClock(clockHome.root);
   const relay = cliE2eRelay(join(clockHome.root, 'relay-peers.json'));
   const chain = await cliE2ePacedChain(clock.now);
@@ -350,7 +347,7 @@ export async function cliE2eHost(
     };
   }
 
-  const close = async () => {
+  const dispose = async () => {
     const failures: unknown[] = [];
     for (const started of processes.reverse())
       await started.stop().catch((error: unknown) => failures.push(error));
@@ -365,6 +362,9 @@ export async function cliE2eHost(
       await closing().catch((error: unknown) => failures.push(error));
     assert.equal(failures.length, 0, 'Every CLI E2E resource must close');
   };
+  let closing: Promise<void> | undefined;
+  const close = () => (closing ??= dispose());
+  after(close);
   return {
     chain,
     index,
