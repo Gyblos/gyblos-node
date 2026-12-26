@@ -130,8 +130,8 @@ channel there and leaves its deposit out of **Total**.
 - When the seller closes the channel, the unspent deposit returns to the wallet
   address, so any machine with that wallet sees it.
 - When the seller is gone for good, only the home that opened the channel can
-  recover the deposit, with **Close** or **Recover deposit**. The on-chain close
-  needs facts that only the channel record holds.
+  recover the deposit, with **Close** or **Recover deposit**. The app takes the
+  facts the on-chain close needs from the channel record, not from the chain.
 
 ## File format (version 1)
 
