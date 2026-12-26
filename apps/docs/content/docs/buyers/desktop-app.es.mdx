@@ -122,7 +122,8 @@ inicial activa la billetera restaurada y conserva las anteriores. En un equipo v
 la billetera restaurada. El archivo con el que restauraste cuenta como comprobado, así que **Billing**
 no muestra el aviso para esa billetera; conserva el archivo y su contraseña. Una billetera que
 restauraste con una versión anterior mantiene el aviso hasta que compruebes su archivo o guardes uno
-nuevo.
+nuevo. El archivo no trae los canales de pago abiertos: consulta
+[Cambiar de computador con canales abiertos](#respaldo-y-canales).
 
 En Linux sin GNOME Keyring ni KWallet, la configuración muestra que el almacenamiento de la billetera no
 está disponible. Cuando actives uno, elige **Try again**.
@@ -441,6 +442,31 @@ recuperación de cada billetera con fondos mientras está activa.
   billetera y los fondos que tengan. No se puede deshacer. Antes, guarda un
   archivo de recuperación desde **Billing → Overview**, o conserva la carpeta.
 </Callout>
+
+### Cambiar de computador con canales abiertos [#respaldo-y-canales]
+
+El archivo de recuperación guarda tu billetera, no tus canales de pago abiertos. Los registros de esos
+canales se quedan en la carpeta `gyblos-desktop` del computador que los abrió. Si restauras la billetera en
+otro computador, **Billing → Channels** no los muestra ahí, y **USDC in open channels** y **Total USDC** no
+cuentan sus depósitos.
+
+Antes de cambiar de computador, guarda un archivo de recuperación y saca el dinero de tus canales:
+
+1. En el computador que los abrió, ve a **Billing → Channels**, elige **Close** en cada canal abierto y luego
+   **Close channel**.
+2. Deja Gyblos abierto hasta que cada canal muestre **Returned …** o **Closed, all used**. Si un vendedor no
+   responde, tarda unos 15 minutos y tu billetera necesita un poco de SOL para la comisión de red.
+
+Si no puedes cerrarlos ahora, conserva el computador viejo con sus carpetas `gyblos-desktop` y
+`gyblos-wallet`. Más adelante, abre Gyblos en él con la misma billetera activa y un poco de SOL en ella, y
+déjalo abierto hasta que no quede ningún canal abierto. **Close** sirve hasta que el canal termina, como máximo
+24 horas después de abrirse. Después, la app devuelve el depósito sola, normalmente en menos de media hora.
+
+- Si el vendedor cierra el canal, lo que no gastaste vuelve a tu billetera, uses el computador que uses. Un
+  vendedor en línea lo cierra cuando el canal termina.
+- Si el vendedor desaparece para siempre, solo el computador que abrió el canal puede recuperar ese depósito:
+  con **Close**, con [**Recover deposit**](#recuperar-deposito), o la app lo hace sola cuando el canal ya
+  terminó.
 
 ## Ayuda [#ayuda]
 
