@@ -142,6 +142,18 @@ harness (`git archive <commit> | tar -x -C <dir>`), run
 job supplies the pinned single-slot revision
 `a936f8403199fc1e317010b9b3bf75ca5d324aaf` and fails on any CLI E2E skip.
 
+## CLI end-to-end cases on a slow chain
+
+`CLI_E2E_SLOW_CHAIN=1` runs any `tests/lab/cli-e2e-*.test.ts` file on a
+synthetic chain where a transaction lands after 2 seconds, is final 13 seconds
+later and every read takes 150 ms. Time limits grow with it, and the latency
+budget of a first paid answer uses its slow-chain values. CI runs the files
+without it.
+
+```sh
+CLI_E2E_SLOW_CHAIN=1 node --import tsx --test tests/lab/cli-e2e-renewal.test.ts
+```
+
 ## Fixtures policy
 
 - `tests/fixtures/finalized-payment-pair.json`: selected public metadata of one

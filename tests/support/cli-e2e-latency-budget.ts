@@ -1,6 +1,10 @@
+import { CLI_E2E } from './cli-e2e-constants';
+
 export const LATENCY_BUDGET = {
   free: { firstTextMs: 8_000, timedReads: 0, chainReads: 0 },
-  cold: { overFreeMs: 10_000, timedReads: 14, chainReads: 36 },
+  cold: CLI_E2E.slowChain
+    ? { overFreeMs: 40_000, timedReads: 60, chainReads: 90 }
+    : { overFreeMs: 10_000, timedReads: 14, chainReads: 36 },
   warm: { overFreeMs: 4_000, timedReads: 7, chainReads: 8 },
 } as const;
 

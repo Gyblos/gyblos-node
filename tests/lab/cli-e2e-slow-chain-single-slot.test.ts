@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 
+import { fastChain } from '../support/cli-e2e-chain-pace';
 import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
 import { cliE2eHost } from '../support/cli-e2e-host';
 import { killAtWrite } from '../support/cli-e2e-kill-write';
@@ -45,6 +46,7 @@ for (const [moment, [write, left]] of Object.entries(CUTS))
       const directory = await mkdtemp(join(tmpdir(), 'gyblos-cli-e2e-slot-'));
       const plan = join(directory, 'write');
       const host = await cliE2eHost({ [CLI_E2E_ENV.killWrite]: plan }, LEGACY);
+      fastChain(host.chain);
       try {
         const seller = await host.seller();
         const buyer = await host.buyer([seller]);

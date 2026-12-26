@@ -141,11 +141,20 @@ void test(
       assert.equal(await readFile(paths.state, 'utf8'), '{damaged');
       await seller.current().stop();
       const recovered: string[] = [];
-      for (const wait of [0, CLOSE_WINDOW_MS, CLOSE_WINDOW_MS]) {
-        if (wait) await host.advance(wait);
+      const withdraw = async () => {
         const { stdout } = await buyer.run(['buyer', 'withdraw', '--yes']);
-        recovered.push((JSON.parse(stdout.split('\n')[0]!) as Step).step);
+        return (JSON.parse(stdout.split('\n')[0]!) as Step).step;
+      };
+      for (const wait of [0, CLOSE_WINDOW_MS]) {
+        if (wait) await host.advance(wait);
+        recovered.push(await withdraw());
       }
+      await host.advance(CLOSE_WINDOW_MS);
+      let last = await withdraw();
+      const deadline = Date.now() + CLI_E2E.finalMs;
+      while (last === 'close-requested' && Date.now() < deadline)
+        last = await withdraw();
+      recovered.push(last);
       assert.deepEqual(recovered, [
         'close-requested',
         'close-requested',
