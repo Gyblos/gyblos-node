@@ -14,14 +14,14 @@ import {
 import { AssistantProgress } from './ChatMessageParts';
 import { ContinuedNote } from './ExhaustedTurn';
 import { Check, Copy, Info, PencilSimple } from './Icons';
-import { MessageText } from './MessageText';
+import { MessageText as MarkdownText } from './MessageText';
 import { ResponseSummary } from './ResponseSummary';
 import { SIGNAL_STATE } from './Signal';
 import { SignalFace } from './SignalFace';
 import { TurnActivity } from './TurnActivity';
 import { IconButton } from './UI';
 
-const AnswerText = memo(MessageText);
+const MessageText = memo(MarkdownText);
 
 type Props = {
   recovery?: ReactNode;
@@ -132,7 +132,7 @@ export function ChatAnswer(props: Props) {
         </AssistantProgress>
       )}
       {message.text ? (
-        <AnswerText text={message.text} streaming={streaming} />
+        <MessageText text={message.text} streaming={streaming} />
       ) : !props.recovery && message.state === MESSAGE_STATE.STOPPED ? (
         <p className="stopped-note">Stopped before a response arrived.</p>
       ) : null}
