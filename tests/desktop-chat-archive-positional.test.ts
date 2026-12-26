@@ -250,7 +250,7 @@ void test('positional canonical accounting rejects exact byte-cap overflows', ()
     sessions: [{ ...session, draft: 'x' }],
   };
   assert.equal(encoder.encode(oversizedDraft, 1, 3), null);
-  const oversizedPin = {
+  const oversizedPin: ChatSnapshot = {
     ...snapshot,
     sessions: [{ ...session, pinned: true }],
   };
