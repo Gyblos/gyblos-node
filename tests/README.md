@@ -144,10 +144,12 @@ job supplies the pinned single-slot revision
 
 ## CLI end-to-end cases on a slow chain
 
-`CLI_E2E_SLOW_CHAIN=1` runs any `tests/lab/cli-e2e-*.test.ts` file on a
+`CLI_E2E_SLOW_CHAIN=1` makes `tests/lab/cli-e2e-*.test.ts` cases start on a
 synthetic chain where a transaction lands after 2 seconds, is final 13 seconds
-later and every read takes 150 ms. Time limits grow with it, and the latency
-budget of a first paid answer uses its slow-chain values. CI runs the files
+later and every read takes 150 ms. A case that sets its own pace keeps it, and
+the migration cases let the old buyer prepare its channel on the fast chain. The
+step, host and case time limits grow, and the first paid answer uses the
+slow-chain latency budget; other fixed limits stay the same. CI runs the files
 without it.
 
 ```sh

@@ -9,6 +9,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
 import {
   CLI_E2E_SLOW_PACE,
+  cliE2eAllLanded,
   fastChain,
   slowChain,
 } from '../support/cli-e2e-chain-pace';
@@ -98,6 +99,7 @@ void test(
         pool[0]!.stored?.snapshot.channelId,
         journal.snapshot.channelId,
       );
+      await cliE2eAllLanded();
       assert.equal(host.chain.sent().length, sent);
       assert.equal(await buyer.balance(), funded - DEPOSIT);
       assert.equal(host.externalBlocked(), false);
@@ -155,6 +157,7 @@ void test(
         pool[0]!.stored?.snapshot.channelId,
         renewed?.snapshot.channelId,
       );
+      await cliE2eAllLanded();
       assert.equal(host.chain.sent().length, sent);
       assert.equal(await buyer.balance(), funded - 2n * CHARGE - SMALL_DEPOSIT);
       assert.equal(host.externalBlocked(), false);

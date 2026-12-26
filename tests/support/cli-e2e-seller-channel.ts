@@ -28,9 +28,6 @@ import type {
   SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
-import { CLI_E2E } from './cli-e2e-constants';
-import { cliE2eUntil } from './cli-e2e-wait';
-
 interface SellerJournal {
   terms: PaymentSessionTerms;
   channelId: string;
@@ -125,12 +122,7 @@ export async function cliE2eSellerClose(
     authorizer: await roleSigner(P2P_ROLES.SELLER, 'authorizer', environment),
   }).create(journal.terms);
   try {
-    if (!CLI_E2E.slowChain) return await session.close();
-    return await cliE2eUntil(
-      () => session.close(),
-      () => undefined,
-      'the seller closes its channel',
-    );
+    return await session.close();
   } finally {
     await session.dispose();
   }

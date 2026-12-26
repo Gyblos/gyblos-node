@@ -11,7 +11,9 @@ import {
 } from '../support/cli-e2e-constants';
 import { CLI_E2E_OFFERS, cliE2eHost } from '../support/cli-e2e-host';
 import {
+  LATENCY_BUDGET,
   latencyFailures,
+  SLOW_CHAIN_LATENCY_BUDGET,
   type LatencySample,
   type LatencyScenario,
 } from '../support/cli-e2e-latency-budget';
@@ -113,7 +115,13 @@ void test(
         warm: await measure(paid, 'latency warm question'),
       };
       t.diagnostic(JSON.stringify({ latency: LATENCY, samples }));
-      assert.deepEqual(latencyFailures(samples), []);
+      assert.deepEqual(
+        latencyFailures(
+          samples,
+          CLI_E2E.slowChain ? SLOW_CHAIN_LATENCY_BUDGET : LATENCY_BUDGET,
+        ),
+        [],
+      );
       assert.equal(host.externalBlocked(), false);
     } finally {
       await host.close();

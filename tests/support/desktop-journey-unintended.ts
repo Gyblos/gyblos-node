@@ -10,7 +10,7 @@ const DRAFT = 'a draft I have not sent';
 const { FIRST, SECOND, WAITED } = JOURNEY_MODELS;
 const SEARCH = 'Search quick actions';
 const CHEAPEST = '[data-strategy]';
-const GONE_MS = 240_000;
+const GONE_MS = 120_000;
 
 async function heldEnter({ screen, report, network }: Journey) {
   const chat = journeyChat(screen, report, network);
