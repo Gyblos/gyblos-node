@@ -5,6 +5,7 @@ import { HTTP_STATUS } from '@gyblos/config';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
 import { cliE2eQuestions } from '../support/cli-e2e-ask';
+import { chatAnswerCount, chatQuestions } from '../support/cli-e2e-chat';
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import { cliE2eHost } from '../support/cli-e2e-host';
 import { assertCliE2eMoney, cliE2eMoney } from '../support/cli-e2e-money';
@@ -17,6 +18,8 @@ const TOPIC = 'synthetic topic';
 const PAUSES_MS = 2_000 + 5_000 + 15_000;
 const ANSWER_MS = 90_000;
 const ANSWERS = 3n;
+const UNSERVED = "The seller can't serve this request. You were not charged.";
+const DOUBT = /may have been sent|reconcile/iu;
 
 async function limitedProvider() {
   let limited = 0;
@@ -98,6 +101,48 @@ void test(
       assertCliE2eMoney(await cliE2eMoney(host, buyer), {
         funded,
         charged: CLI_E2E_SLOW.charge * ANSWERS,
+      });
+      assert.deepEqual(host.chain.errors(), []);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);
+
+void test(
+  'gyblos buyer chat asks again by itself when the provider refuses once, and says that nothing was charged when it always refuses',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: 2 * CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const provider = await limitedProvider();
+      const seller = await host.seller(
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { engine: provider.engine },
+      );
+      const buyer = await host.buyer([seller]);
+      const funded = await buyer.balance();
+      cliE2eSlow(host);
+      const chat = () =>
+        buyer.run(['buyer', 'chat'], chatQuestions(`${TOPIC}: chat`));
+
+      provider.limit(1);
+      const answered = await chat();
+      assert.equal(chatAnswerCount(answered.stdout), 1, answered.stdout);
+      assert.equal(provider.questions(), 2);
+
+      provider.limit(Infinity);
+      const refused = await chat();
+      assert.equal(chatAnswerCount(refused.stdout), 0);
+      assert.ok(refused.stdout.includes(UNSERVED), refused.stdout);
+      assert.doesNotMatch(refused.stdout + refused.stderr, DOUBT);
+      assertCliE2eMoney(await cliE2eMoney(host, buyer), {
+        funded,
+        charged: CLI_E2E_SLOW.charge,
       });
       assert.deepEqual(host.chain.errors(), []);
       assert.equal(host.externalBlocked(), false);
