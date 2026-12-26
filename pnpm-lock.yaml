@@ -529,6 +529,12 @@ importers:
       '@hugeicons/react':
         specifier: 1.1.11
         version: 1.1.11(react@19.3.1)
+      '@solana-program/token':
+        specifier: 0.18.0
+        version: 0.18.0(@solana/kit@8.7.0(typescript@6.0.3))
+      '@solana/kit':
+        specifier: 8.7.0
+        version: 8.7.0(typescript@6.0.3)
       better-auth:
         specifier: 1.7.32
         version: 1.7.32(@opentelemetry/api@1.10.0)(@types/react@19.3.4)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261216.1)(@opentelemetry/api@1.10.0)(kysely@0.29.10))(next@16.5.3(@babel/core@7.29.21)(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -553,6 +559,9 @@ importers:
       recharts:
         specifier: 3.11.3
         version: 3.11.3(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)(redux@5.0.1)
+      stripe:
+        specifier: 23.4.0
+        version: 23.4.0(@types/node@26.6.12)
       ws:
         specifier: 8.23.0
         version: 8.23.0
@@ -7017,6 +7026,15 @@ packages:
   strip-final-newline@4.0.0:
     resolution: {integrity: sha512-aulFJcD6YK8V1G7iRB5tigAP4TsHBZZrOV8pjV++zdUwmeV8uzbY7yn6h9MswN62adStNZFuCIx4haBnRuMDaw==}
     engines: {node: '>=18'}
+
+  stripe@23.4.0:
+    resolution: {integrity: sha512-9TCSxe0M1pQheiq1CwF0at7AOLZn3FWQma5KOk3k239jNZRMbknTsMeNPQO2xCxXEzDAoYn9LNznScfroZq91A==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@types/node': '>=20'
+    peerDependenciesMeta:
+      '@types/node':
+        optional: true
 
   style-to-js@1.1.21:
     resolution: {integrity: sha512-RjQetxJrrUJLQPHbLku6U/ocGtzyjbJMP9lCNK7Ag0CNh690nSH8woqWH9u16nMjYBAok+i7JO1NP2pOy8IsPQ==}
@@ -13930,6 +13948,10 @@ snapshots:
   strip-final-newline@2.0.0: {}
 
   strip-final-newline@4.0.0: {}
+
+  stripe@23.4.0(@types/node@26.6.12):
+    optionalDependencies:
+      '@types/node': 26.6.12
 
   style-to-js@1.1.21:
     dependencies:
