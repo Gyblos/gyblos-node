@@ -1,6 +1,6 @@
 // Presents a response on the shared reading surface with the Gyblos generation signal.
 // Execution, clipboard state and session transitions remain with the caller.
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 
 import { AnswerModel } from './AnswerModel';
 import {
@@ -20,6 +20,8 @@ import { SIGNAL_STATE } from './Signal';
 import { SignalFace } from './SignalFace';
 import { TurnActivity } from './TurnActivity';
 import { IconButton } from './UI';
+
+const AnswerText = memo(MessageText);
 
 type Props = {
   recovery?: ReactNode;
@@ -130,7 +132,7 @@ export function ChatAnswer(props: Props) {
         </AssistantProgress>
       )}
       {message.text ? (
-        <MessageText text={message.text} streaming={streaming} />
+        <AnswerText text={message.text} streaming={streaming} />
       ) : !props.recovery && message.state === MESSAGE_STATE.STOPPED ? (
         <p className="stopped-note">Stopped before a response arrived.</p>
       ) : null}
