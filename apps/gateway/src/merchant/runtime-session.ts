@@ -4,12 +4,14 @@ import {
   channelDepositInRange,
 } from '@gyblos/config/batch-session';
 import { MAINNET, MAINNET_USDC } from '@gyblos/config/network';
-import { bounded } from '@gyblos/node/operation';
 import {
   recordOpened,
   recoverBuyerOpening,
-  type BuyerSessionBackend,
-  type SellerSessionBackend,
+} from '@gyblos/node/merchant-backend';
+import { bounded } from '@gyblos/node/operation';
+import type {
+  BuyerSessionBackend,
+  SellerSessionBackend,
 } from '@gyblos/node/session-backend';
 import { checkChannelAuthority } from '@gyblos/node/session-policy';
 import { canonicalJson } from '@gyblos/protocol';

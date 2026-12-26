@@ -3,7 +3,7 @@ import { merchantSessionPathsIn } from '@gyblos/config/home-payments';
 import {
   merchantBuyerBackend,
   merchantSellerBackend,
-} from '@gyblos/node/session-backend';
+} from '@gyblos/node/merchant-backend';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
   PaymentSessionError,
