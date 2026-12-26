@@ -5,7 +5,10 @@ import { test } from 'node:test';
 import { record } from '@gyblos/gateway/contract';
 import { runMerchantHost } from '@gyblos/gateway/merchant-host';
 import { createMerchantBuyer } from '@gyblos/gateway/merchant-runtime';
-import { MERCHANT_PATHS } from '@gyblos/gateway/merchant-transport';
+import {
+  MERCHANT_PATHS,
+  merchantServer,
+} from '@gyblos/gateway/merchant-transport';
 
 import { batchDeferred } from './support/batch-deferred';
 import { asMap } from './support/gateway';
@@ -15,6 +18,42 @@ import {
   offer,
 } from './support/gateway-merchant-flow';
 import { backends, managedRig, pair } from './support/gateway-merchant-runtime';
+
+void test(
+  'closing the merchant listener lets an admitted execution finish',
+  { timeout: 10000 },
+  async (t) => {
+    const started = batchDeferred<void>();
+    const release = batchDeferred<void>();
+    const token = 'merchant-canary-'.repeat(3);
+    const server = await merchantServer({ port: 0, token }, async (request) => {
+      started.resolve();
+      await release.promise;
+      request.signal.throwIfAborted();
+      return Response.json({ result: 'accepted' });
+    });
+    t.after(() => server.close());
+    const pending = fetch(
+      'http://127.0.0.1:' + server.port + MERCHANT_PATHS.EXECUTE,
+      {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + token,
+          'content-type': 'application/json',
+        },
+        body: '{}',
+      },
+    );
+    await started.promise;
+    const closing = server.close();
+    assert.equal(server.close(), closing);
+    release.resolve();
+    const response = await pending;
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { result: 'accepted' });
+    await closing;
+  },
+);
 
 void test('isolated merchant hosts route bound calls only, separate secrets and reconcile on explicit close after restart', async (t) => {
   const rig = await managedRig();

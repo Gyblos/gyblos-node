@@ -205,8 +205,14 @@ export async function merchantServer(
     port: address.port,
     close: () =>
       (closing ??= new Promise<void>((done) => {
-        server.close(() => done());
-        server.closeAllConnections();
+        const timeout = setTimeout(
+          () => server.closeAllConnections(),
+          LIMITS.cliTimeout,
+        );
+        server.close(() => {
+          clearTimeout(timeout);
+          done();
+        });
       })),
   };
 }

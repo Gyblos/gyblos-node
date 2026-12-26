@@ -5,8 +5,11 @@ import { dirname, join } from 'node:path';
 import { build } from 'esbuild';
 
 const out = 'dist/connector';
-const platform = '@number0/iroh-linux-' + process.arch + '-gnu';
 const native = '@number0/iroh';
+const platform =
+  process.platform === 'darwin'
+    ? native + '-darwin-' + process.arch
+    : native + '-linux-' + process.arch + '-gnu';
 const buyer = createRequire(import.meta.resolve('@gyblos/buyer/free-startup'));
 const load = createRequire(buyer.resolve(native));
 const root = dirname(buyer.resolve(native));
@@ -22,6 +25,8 @@ await build({
   outfile: join(out, 'main.cjs'),
   bundle: true,
   format: 'cjs',
+  banner: { js: 'const connectorMain = require.main === module;' },
+  define: { 'import.meta.main': 'connectorMain' },
   platform: 'node',
   target: 'node24',
   external: [native],

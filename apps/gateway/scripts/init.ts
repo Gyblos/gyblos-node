@@ -189,11 +189,13 @@ function init() {
     'Created local settings. Store an encrypted backup of .wrangler/pilot and wrangler.private.jsonc. Nothing was deployed.\n',
   );
 }
-try {
-  init();
-} catch {
-  process.stderr.write(
-    'Setup failed. Check gateway.private.json, output permissions and the installation guide.\n',
-  );
-  process.exitCode = 1;
+if (import.meta.main) {
+  try {
+    init();
+  } catch {
+    process.stderr.write(
+      'Setup failed. Check gateway.private.json, output permissions and the installation guide.\n',
+    );
+    process.exitCode = 1;
+  }
 }

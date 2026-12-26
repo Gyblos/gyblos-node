@@ -49,7 +49,8 @@ async function main() {
     await service.close().catch(() => fault(DIAG.phase.CLOSE));
   }
 }
-void main().catch(() => {
-  fault(DIAG.phase.STARTUP);
-  process.exitCode = 1;
-});
+if (import.meta.main)
+  void main().catch(() => {
+    fault(DIAG.phase.STARTUP);
+    process.exitCode = 1;
+  });
