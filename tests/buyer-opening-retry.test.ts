@@ -4,6 +4,7 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import type { OpeningProgress } from '@gyblos/node/batch-buyer';
 import { OPENING_PROGRESS_PHASES } from '@gyblos/node/constants';
 import {
@@ -21,8 +22,18 @@ import { FEE_PAYER_REFUSAL } from './support/cli-e2e-refusals';
 for (const status of Object.values(OPENING_STATUS)) {
   void test(`uncertain OPEN checks the original deposit: ${status}`, async (t) => {
     let observations = 0;
+    const confirmation = new AbortController();
+    if (status === OPENING_STATUS.UNKNOWN) {
+      const timeout = AbortSignal.timeout.bind(AbortSignal);
+      t.mock.method(AbortSignal, 'timeout', (ms: number) =>
+        ms === BATCH_SESSION_DEFAULTS.maxOpeningConfirmMs
+          ? confirmation.signal
+          : timeout(ms),
+      );
+    }
     const f = await batchPrepareFixture(async () => {
       observations++;
+      if (observations === 2) confirmation.abort();
       return status;
     });
     t.after(f.close);

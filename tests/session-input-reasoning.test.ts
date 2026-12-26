@@ -39,10 +39,7 @@ void test('recounted metering accepts an off quote', async () => {
     REASONING_LEVELS.OFF,
     CONTROL_METERING_MODES.RECOUNTED,
   );
-  assert.equal(
-    typeof (await recountSessionInput(quote, input, METER)).inputTokens,
-    'number',
-  );
+  assert.equal((await recountSessionInput(quote, input, METER)).inputTokens, 4);
 });
 
 void test('declared metering may carry a non-off quote', async () => {
@@ -50,8 +47,8 @@ void test('declared metering may carry a non-off quote', async () => {
     REASONING_LEVELS.HIGH,
     CONTROL_METERING_MODES.DECLARED,
   );
-  assert.equal(
-    typeof (await recountSessionInput(quote, input, METER)).inputTokens,
-    'number',
-  );
+  await recountSessionInput(quote, input, {
+    ...METER,
+    chat: () => assert.fail('declared metering must not recount the prompt'),
+  });
 });
