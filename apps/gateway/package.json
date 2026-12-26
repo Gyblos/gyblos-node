@@ -19,6 +19,7 @@
     "./schema": "./src/edge/schema.ts",
     "./contract": "./src/contract.ts",
     "./usage": "./src/usage.ts",
+    "./merchant-batch": "./src/merchant/batch.ts",
     "./providers": "./src/edge/providers.ts"
   },
   "scripts": {
