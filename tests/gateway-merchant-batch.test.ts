@@ -276,17 +276,24 @@ void test('merchant batch recovers an already durable seller bill without finish
   const { rig, manifest } = await pending(t);
   const original = await finishBatch(rig.seller(), manifest, charges);
   await rig.restart();
-  const seller = {
-    ...rig.seller(),
-    recoverBill: async (id: string) => {
-      assert.equal(id, original.bill.requestId);
-      return original.bill;
-    },
-  };
+  const seller = rig.seller();
+  const finish = t.mock.method(seller, 'finish');
   await assert.rejects(
     finishBatch(seller, manifest, [charge(1, '29'), charge(2, '90')]),
+    { code: SESSION_CODES.UNVERIFIED },
   );
   assert.deepEqual(await finishBatch(seller, manifest, charges), original);
+  assert.equal(finish.mock.callCount(), 0);
+  const approval = await approveBatch(rig.buyer, manifest, charges, original);
+  const ack = await acceptBatch(
+    seller,
+    manifest,
+    original,
+    approval,
+    rig.terms.buyerNodeId,
+  );
+  await acknowledgeBatch(rig.buyer, manifest, approval, ack);
+  assert.equal((await seller.close()).chargedAtomic, '120');
 });
 
 void test('an all-zero merchant batch binds its acknowledgement even when the previous voucher has the same total', async (t) => {
