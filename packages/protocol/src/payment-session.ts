@@ -92,6 +92,7 @@ export interface SessionSeller {
   open(payload: string): Promise<SessionSnapshot>;
   reserve(request: SessionRequest, peer: string): Promise<void>;
   finish(requestId: string, chargedAtomic: string): Promise<SessionBill>;
+  recoverBill?(requestId: string): Promise<SessionBill | undefined>;
   releaseUnbilled?(requestId: string): Promise<boolean>;
   accept(
     bill: SessionBill,
