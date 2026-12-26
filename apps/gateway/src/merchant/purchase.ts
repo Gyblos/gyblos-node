@@ -8,7 +8,10 @@ import {
   controlInteger,
   controlObject,
 } from '@gyblos/protocol/control-validation';
-import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
+import {
+  merchantLineBytes,
+  type PaymentSessionTerms,
+} from '@gyblos/protocol/payment-session';
 
 import { ERRORS, LIMITS, PROVIDERS, STATUS } from '../constants';
 import { selectModel } from '../contract';
@@ -89,14 +92,10 @@ export function merchantPurchase({ offer, runtime }: Service, value: unknown) {
   )
     throw Error(ERRORS.BAD);
   const purchase = { requestId, seller, prices, chat, maxAtomic };
-  const encoded = JSON.stringify(purchase);
   if (Buffer.byteLength(JSON.stringify(chat)) > LIMITS.body)
     throw Error(ERRORS.TOO_LARGE);
   const requestDigest = createHash('sha256')
-    .update(MERCHANT_BATCH.lineDomain)
-    .update(canonicalJson(offer))
-    .update('\n')
-    .update(encoded)
+    .update(merchantLineBytes(offer, purchase))
     .digest('hex');
   return { purchase, line: { requestId, requestDigest, maxAtomic } };
 }

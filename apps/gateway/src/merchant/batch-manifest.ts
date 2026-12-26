@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 
-import { signingBytes } from '@gyblos/protocol';
 import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
 import {
   controlAddress,
@@ -10,6 +9,7 @@ import {
   controlObject,
 } from '@gyblos/protocol/control-validation';
 import {
+  merchantBatchBytes,
   PAYMENT_SESSION,
   SESSION_CODES,
   SESSION_STATES,
@@ -103,7 +103,7 @@ export function makeBatch(
 export function batchRequest(manifest: BatchManifest): SessionRequest {
   const parsed = parseBatch(manifest);
   const requestDigest = createHash('sha256')
-    .update(signingBytes(MERCHANT_BATCH.domain, parsed))
+    .update(merchantBatchBytes(parsed))
     .digest('hex');
   const characters =
     PAYMENT_SESSION.requestIdBytes * PUBLIC_RECORD_LIMITS.hexCharactersPerByte;

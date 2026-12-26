@@ -6,6 +6,7 @@ import {
   type SessionState,
 } from './sessions/constants';
 
+export { merchantBatchBytes, merchantLineBytes } from './sessions/merchant';
 export type { SessionState, SessionCode } from './sessions/constants';
 export {
   PAYMENT_SESSION,
