@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { cachedMarkdownRender } from '@gyblos/desktop/markdown-cache';
+import { MessageText } from '@gyblos/desktop/message-text';
+
+import { renderMarkup } from './support/desktop-markup';
 
 void test('completed markdown is rendered once for a stable message identity and source', () => {
   const key = {};
@@ -47,6 +50,16 @@ void test('a changed message identity or source renders again', () => {
     'rendered:unchanged-cache-regression',
   );
   assert.equal(renders, 3);
+});
+
+void test('cached markdown markup matches a fresh render', () => {
+  const key = {};
+  const source = 'Cached **markup** regression';
+  const fresh = renderMarkup(MessageText({ text: source }));
+  const first = renderMarkup(MessageText({ text: source, cacheKey: key }));
+  const second = renderMarkup(MessageText({ text: source, cacheKey: key }));
+  assert.equal(first, fresh);
+  assert.equal(second, fresh);
 });
 
 void test('streaming markdown is not retained across transient chunks', () => {
