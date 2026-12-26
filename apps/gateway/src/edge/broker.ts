@@ -101,40 +101,48 @@ function channel(socket: Peer): BridgeSocket {
     },
   };
 }
+function unavailable(unsent: boolean) {
+  return unsent
+    ? Response.json(
+        { error: { [BUYER_API.NEVER_SENT_FIELD]: true } },
+        { status: STATUS.DOWN },
+      )
+    : problem(ERRORS.UNAVAILABLE, STATUS.DOWN);
+}
 export function bridgePort(
   channels: Channels,
   bindings: GatewayEnv,
 ): GatewayPorts['bridge'] {
   return async (account, command, body, signal) => {
     const managed = account.id.startsWith(MANAGED_ACCOUNT_PREFIX);
-    const route = managed
-      ? managedRoutes(bindings).find((row) => row.account.id === account.id)
-      : undefined;
-    const capacity = offerCapacity(route);
-    if (
-      (managed && !route) ||
-      (command === COMMANDS.RECEIPT && capacity === null)
-    )
-      return problem(ERRORS.UNAVAILABLE, STATUS.DOWN);
-    const binding = await bridgeBinding(
-      account.id,
-      capacity,
-      TOKEN_PREFIX + (route?.account.secret ?? account.secret),
-    );
+    const inference = managed && command === COMMANDS.CHAT;
     const id = crypto.randomUUID();
-    const stub = channels.getByName(account.id);
-    const response = await stub.fetch(internal + BUS.CALL + id, {
-      headers: { ...upgrade.headers, [BUS.BINDING]: binding },
-    });
-    if (!response.webSocket) {
-      if (managed && command === COMMANDS.CHAT)
-        return Response.json(
-          { error: { [BUYER_API.NEVER_SENT_FIELD]: true } },
-          { status: STATUS.DOWN },
-        );
-      return problem(ERRORS.UNAVAILABLE, STATUS.DOWN);
+    let socket: Peer | undefined | null;
+    try {
+      const route = managed
+        ? managedRoutes(bindings).find((row) => row.account.id === account.id)
+        : undefined;
+      const capacity = offerCapacity(route);
+      if (
+        (managed && !route) ||
+        (command === COMMANDS.RECEIPT && capacity === null)
+      )
+        return unavailable(inference);
+      const binding = await bridgeBinding(
+        account.id,
+        capacity,
+        TOKEN_PREFIX + (route?.account.secret ?? account.secret),
+      );
+      const stub = channels.getByName(account.id);
+      const response = await stub.fetch(internal + BUS.CALL + id, {
+        headers: { ...upgrade.headers, [BUS.BINDING]: binding },
+      });
+      socket = response.webSocket;
+    } catch {
+      return unavailable(inference);
     }
-    return tunnel(channel(response.webSocket), id, command, body, signal);
+    if (!socket) return unavailable(inference);
+    return tunnel(channel(socket), id, command, body, signal, inference);
   };
 }
 export async function pairBuyer(
@@ -153,15 +161,25 @@ export async function pairBuyer(
     },
   });
 }
+function disconnect(peer: BridgeSocket, id: string, cancel: boolean) {
+  try {
+    if (cancel) peer.send(JSON.stringify({ id, type: WIRE.CANCEL }));
+  } catch {}
+  try {
+    peer.close();
+  } catch {}
+}
 export function tunnel(
   peer: BridgeSocket,
   id: string,
   command: Command,
   body: unknown,
   abort: AbortSignal,
+  managedInference = false,
 ): Promise<Response> {
   return new Promise((resolve) => {
     let closed = false;
+    let attempted = false;
     let output: ReadableStreamDefaultController<Uint8Array> | undefined;
     let remaining: number =
       command === COMMANDS.RECEIPT ? LIMITS.console : LIMITS.answer;
@@ -173,18 +191,13 @@ export function tunnel(
       if (closed) return;
       closed = true;
       signal.removeEventListener('abort', fail);
-      try {
-        if (cancel) peer.send(JSON.stringify({ id, type: WIRE.CANCEL }));
-      } catch {}
-      try {
-        peer.close();
-      } catch {}
+      disconnect(peer, id, cancel);
     }
     function fail() {
       if (closed) return;
-      close(true);
+      close(attempted);
       if (output) output.error(Error(ERRORS.UPSTREAM));
-      else resolve(problem(ERRORS.UNAVAILABLE, STATUS.DOWN));
+      else resolve(unavailable(managedInference && !attempted));
     }
     function dispatch(event: { data: unknown }) {
       if (closed) return;
@@ -220,14 +233,17 @@ export function tunnel(
         close();
       } else fail();
     }
-    if (signal.aborted) return fail();
-    signal.addEventListener('abort', fail, { once: true });
     try {
       peer.on('message', dispatch);
       peer.on('close', fail);
       peer.on('error', fail);
       peer.accept();
-      peer.send(JSON.stringify({ id, type: WIRE.REQUEST, command, body }));
+      if (closed || signal.aborted) return fail();
+      signal.addEventListener('abort', fail, { once: true });
+      const request = JSON.stringify({ id, type: WIRE.REQUEST, command, body });
+      if (closed || signal.aborted) return fail();
+      attempted = true;
+      peer.send(request);
     } catch {
       fail();
     }
