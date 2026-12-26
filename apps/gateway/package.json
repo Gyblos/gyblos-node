@@ -12,6 +12,7 @@
   },
   "exports": {
     "./merchant": "./src/merchant/service.ts",
+    "./merchant-host": "./src/host/merchant-host.ts",
     "./merchant-runtime": "./src/merchant/runtime.ts",
     "./view": "./src/web/view.ts",
     "./edge": "./src/edge/app.ts",
@@ -33,6 +34,7 @@
     "db:generate": "node --import tsx ../../tooling/d1-migrations.ts generate .",
     "db:check": "drizzle-kit check",
     "build": "node --import tsx scripts/build.ts",
+    "merchant": "node --import tsx src/host/merchant.ts",
     "host": "node --import tsx src/host/main.ts",
     "dev": "wrangler dev"
   },
