@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { lstat } from 'node:fs/promises';
 import test from 'node:test';
 
+import { assertNativeUnavailable } from '../support/acceptance-unavailable';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 void test('acceptance defaults to synthetic and refuses configuration, index and home overrides', async () => {
@@ -177,37 +178,8 @@ void test(
   },
 );
 
-void test('acceptance reports unavailable native Iroh without synthetic transport fallback or raw errors', async () => {
-  const { spawnSync } = await import('node:child_process');
-  const sdkSource =
-    'throw new Error("Cannot find native binding PRIVATE_VALUE");';
-  const resolver = `export function resolve(specifier,context,next){
-    if(specifier==='@number0/iroh')return {url:${JSON.stringify('data:text/javascript,' + encodeURIComponent(sdkSource))},shortCircuit:true};
-    return next(specifier,context);
-  }`;
-  const bootstrap = `import { register } from 'node:module';register(${JSON.stringify('data:text/javascript,' + encodeURIComponent(resolver))});`;
-  const result = spawnSync(
-    process.execPath,
-    [
-      '--import',
-      'data:text/javascript,' + encodeURIComponent(bootstrap),
-      '--import',
-      'tsx',
-      '--input-type=module',
-      '--eval',
-      "const {main}=await import('@gyblos/lab-harness/cli/node-discovery-acceptance');process.exitCode=await main([]);",
-    ],
-    {
-      encoding: 'utf8',
-      timeout: 10000,
-      maxBuffer: 65536,
-      env: { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR },
-    },
+void test('acceptance reports unavailable native Iroh without synthetic transport fallback or raw errors', () => {
+  assertNativeUnavailable(
+    import.meta.resolve('@gyblos/lab-harness/cli/node-discovery-acceptance'),
   );
-  assert.equal(result.status, 1, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), {
-    ok: false,
-    code: 'ACCEPTANCE_NATIVE_UNAVAILABLE',
-  });
-  assert.equal(result.stderr, '');
 });
