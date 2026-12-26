@@ -124,6 +124,11 @@ export function selectModel(id: string): { provider: Provider; model: string } {
     return invalid();
   if (!id.includes('/')) return { provider: PROVIDERS.GYBLOS, model: id };
   const provider = id.split('/')[0];
+  if (
+    provider === PROVIDERS.MANAGED &&
+    id.indexOf('/', provider.length + 1) < 0
+  )
+    return { provider, model: id.slice(provider.length + 1) };
   if (!isExternal(provider)) return invalid();
   return { provider, model: id.slice(provider.length + 1) };
 }

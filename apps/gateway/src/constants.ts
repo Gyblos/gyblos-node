@@ -1,5 +1,6 @@
 export const PROVIDERS = {
   GYBLOS: 'gyblos',
+  MANAGED: 'managed',
   OPENROUTER: 'openrouter',
   OPENAI: 'openai',
   ANTHROPIC: 'anthropic',
@@ -7,6 +8,7 @@ export const PROVIDERS = {
 export const FUNDING = {
   FREE: 'free',
   WELCOME: 'welcome',
+  CREDITS: 'credits',
   EXTERNAL: 'byok',
 } as const;
 export type Funding = (typeof FUNDING)[keyof typeof FUNDING];
@@ -140,6 +142,7 @@ export const STATUS = {
   FUNDS: 402,
   FORBIDDEN: 403,
   MISSING: 404,
+  CONFLICT: 409,
   SIZE: 413,
   UNSUPPORTED: 415,
   UNPROCESSABLE: 422,
@@ -162,6 +165,10 @@ export const ERRORS = {
   PROVIDER_RATE: 'provider_rate_limited',
   UNAVAILABLE: 'buyer_unavailable',
   MODEL: 'model_unavailable',
+  CREDIT: 'insufficient_credits',
+  REVIEW: 'payment_pending_review',
+  DUPLICATE: 'duplicate_request',
+  LIMIT: 'spend_limit_exceeded',
   PROVIDER: 'provider_refused',
   KEY: 'invalid_api_key',
   FAILED: 'request_failed',
@@ -181,7 +188,14 @@ export const CONSOLE_HEADER = 'x-gyblos-console';
 export const UPGRADE = 'websocket';
 export const METHODS = { CARD: 'card', USDC: 'usdc' } as const;
 export type Method = (typeof METHODS)[keyof typeof METHODS];
-export const CREDIT_EVENT = { TOPUP: 'topup' } as const;
+export const CREDIT_EVENT = {
+  TOPUP: 'topup',
+  HOLD: 'hold',
+  CAPTURE: 'capture',
+  RELEASE: 'release',
+} as const;
+export const MANAGED_LIMIT_HEADER = 'x-gyblos-max-charge-micros';
+export const MANAGED_ACCOUNT_PREFIX = 'managed-';
 export const CREDITS = {
   enabled: '1',
   minCents: 100,
