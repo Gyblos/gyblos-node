@@ -332,3 +332,30 @@ void test('local collector has one storage cleanup owner when the port is occupi
   );
   await reopened.close();
 });
+
+void test('admission no longer re-parses a receipt the store layer validates', async (context) => {
+  const f = await managedReceiptFixture(context);
+  const server = f.manage(
+    await startLocalCollector(
+      options(f.path, f.entry.receipt.seller.record.buyerNodeId),
+    ),
+  );
+  const body = receiptBytes(f.entry.receipt);
+  const marker = f.entry.receipt.seller.record.requestDigest;
+  const original = JSON.parse;
+  let parses = 0;
+  JSON.parse = ((value: unknown, ...rest: unknown[]) => {
+    if (typeof value === 'string' && value.includes(marker)) parses += 1;
+    return (original as (...args: unknown[]) => unknown).call(
+      JSON,
+      value,
+      ...rest,
+    );
+  }) as typeof JSON.parse;
+  try {
+    assert.equal((await raw(server.url, body, {})).status, 200);
+  } finally {
+    JSON.parse = original;
+  }
+  assert.equal(parses, 2);
+});

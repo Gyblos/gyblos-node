@@ -74,21 +74,37 @@ void test('a version check accepts one valid version and nothing else', () => {
   assert.equal(check(), 2);
 });
 
-void test('a release script refuses to continue when the version check cannot run', (t) => {
+void test('each release script stops when the version check cannot run', (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'gyblos-release-node-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   writeFileSync(join(directory, 'node'), '#!/bin/sh\nexit 1\n', {
     mode: 0o755,
   });
-  const result = spawnSync(
-    'sh',
-    [join(REPOSITORY_ROOT, 'scripts/release-image.sh'), '1.2.3'],
-    {
-      cwd: directory,
-      env: { PATH: `${directory}:/usr/bin:/bin` },
-      encoding: 'utf8',
-    },
-  );
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /invalid version: '1\.2\.3'/);
+  for (const script of [
+    'release-image.sh',
+    'release-native.sh',
+    'publish-npm.sh',
+    'publish-installer.sh',
+  ]) {
+    const version = '1.2.3';
+    const input =
+      script === 'publish-installer.sh'
+        ? `ghcr.io/gyblos/seller:${version}@sha256:${'a'.repeat(64)}`
+        : version;
+    const result = spawnSync(
+      'sh',
+      [join(REPOSITORY_ROOT, 'scripts', script), input],
+      {
+        cwd: directory,
+        env: { PATH: `${directory}:/usr/bin:/bin` },
+        encoding: 'utf8',
+      },
+    );
+    assert.equal(result.status, 1, script);
+    assert.match(
+      result.stderr,
+      /(?:invalid version|not a semantic version): '1\.2\.3'/,
+      script,
+    );
+  }
 });
