@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 
-import { CLI_E2E } from '../support/cli-e2e-constants';
+import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
 import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
@@ -17,6 +17,7 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const DEPOSIT = 10_000n;
 const CHARGE = 728n;
+const EXPIRED_CHECK_MS = '500';
 
 const renewals = [
   {
@@ -41,7 +42,9 @@ for (const { title, closeFinalMs } of renewals)
     title,
     { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
     async () => {
-      const host = await cliE2eHost();
+      const host = await cliE2eHost({
+        [CLI_E2E_ENV.expiredCheckMs]: EXPIRED_CHECK_MS,
+      });
       try {
         const seller = await host.seller(
           CLI_E2E_OFFERS.PAID,
