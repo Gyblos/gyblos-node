@@ -34,7 +34,7 @@ import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { cliE2eQuestions } from './cli-e2e-ask';
-import { cliE2eChain } from './cli-e2e-chain';
+import { cliE2ePacedChain } from './cli-e2e-chain-pace';
 import { cliE2eClock } from './cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from './cli-e2e-constants';
 import { engineQuestions } from './cli-e2e-engine';
@@ -93,7 +93,7 @@ export async function cliE2eHost(
   workspaces.push(clockHome);
   const clock = await cliE2eClock(clockHome.root);
   const relay = cliE2eRelay(join(clockHome.root, 'relay-peers.json'));
-  const chain = await cliE2eChain(clock.now);
+  const chain = await cliE2ePacedChain(clock.now);
   const index = await httpMultiIndex(
     SOLANA_NETWORKS.MAINNET,
     clock.now,

@@ -10,6 +10,7 @@ const DRAFT = 'a draft I have not sent';
 const { FIRST, SECOND, WAITED } = JOURNEY_MODELS;
 const SEARCH = 'Search quick actions';
 const CHEAPEST = '[data-strategy]';
+const GONE_MS = 120_000;
 
 async function heldEnter({ screen, report, network }: Journey) {
   const chat = journeyChat(screen, report, network);
@@ -89,7 +90,7 @@ async function sellersWindow(journey: Journey) {
   await network.stopFree(FIRST);
   const alone = await screen.until(
     async () => /^1 offer[^]*\$/m.test(await screen.dialog()),
-    JOURNEY_TIMES.answerMs,
+    GONE_MS,
   );
   await report.capture(screen, 'sellers-without-it');
   if (!alone) throw new Error('The free offer never left the window.');
@@ -126,7 +127,7 @@ async function modelMenu(journey: Journey) {
     async () =>
       (await screen.exists(CHEAPEST)) &&
       !(await screen.can(CHEAPEST, 'Free offer')),
-    JOURNEY_TIMES.answerMs,
+    GONE_MS,
   );
   await report.capture(screen, 'menu-without-it');
   if (!alone)

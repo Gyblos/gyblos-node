@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { BUYER_CHANNEL_OBSERVATION } from '@gyblos/buyer/constants';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { settlementShares } from '@gyblos/protocol/payment-binding';
 
@@ -10,10 +11,14 @@ import {
   cliE2eSellerClose,
   cliE2eSellerJournal,
 } from '../support/cli-e2e-seller-channel';
+import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const DEPOSIT = 1_000_000n;
 const CHARGE = 8n;
+const ANSWER_MS = CLI_E2E.slowChain
+  ? 60_000
+  : BATCH_SESSION_DEFAULTS.operationMs;
 const QUESTION = 'synthetic question on the closed channel';
 
 void test(
@@ -35,16 +40,18 @@ void test(
         const reply = await buyer.ask(`synthetic question ${content}`);
         assert.equal(reply.execution, 'paid', JSON.stringify(reply));
       }
+      const answered = performance.now();
       const [opened] = await buyer.pool();
       const channelId = opened?.stored?.snapshot.channelId;
       assert.ok(channelId);
       const sent = host.chain.sent().length;
 
       assert.equal((await seller.current().stop()).code, 0);
-      const settled = await cliE2eSellerClose(
-        seller.home.environment,
-        host.chain.url,
-      );
+      const close = () =>
+        cliE2eSellerClose(seller.home.environment, host.chain.url);
+      const settled = CLI_E2E.slowChain
+        ? await cliE2eUntil(close, () => undefined, 'the seller closes')
+        : await close();
       assert.equal(settled.channelId, channelId);
       assert.equal(settled.chargedAtomic, String(2n * CHARGE));
       assert.equal(settled.refundedAtomic, String(DEPOSIT - 2n * CHARGE));
@@ -56,6 +63,7 @@ void test(
       await seller.start();
 
       const started = performance.now();
+      assert.ok(started - answered < BUYER_CHANNEL_OBSERVATION.refreshMs);
       const reopened = await buyer.ask(QUESTION);
       const elapsedMs = performance.now() - started;
       assert.equal(reopened.execution, 'paid', JSON.stringify(reopened));
@@ -79,7 +87,7 @@ void test(
       assert.equal(host.externalBlocked(), false);
 
       assert.ok(
-        elapsedMs < BATCH_SESSION_DEFAULTS.operationMs,
+        elapsedMs < ANSWER_MS,
         `the answer took ${Math.round(elapsedMs)} ms: ${JSON.stringify(reopened)}`,
       );
     } finally {

@@ -17,6 +17,7 @@ export const CLI_E2E_ENV = {
   publishTickMs: 'CLI_E2E_PUBLISH_TICK_MS',
   selectionRefreshMs: 'CLI_E2E_SELECTION_REFRESH_MS',
   legacyRoot: 'CLI_E2E_LEGACY_ROOT',
+  slowChain: 'CLI_E2E_SLOW_CHAIN',
   desktopChosenPrices: 'CLI_E2E_DESKTOP_CHOSEN_PRICES',
   chainReadMs: 'CLI_E2E_CHAIN_READ_MS',
   sellerMessageMs: 'CLI_E2E_SELLER_MESSAGE_MS',
@@ -36,11 +37,15 @@ export const CLI_E2E_PART_LOST = 'part lost';
 
 export const CLI_E2E_WRITE_METHODS: readonly string[] = ['sendTransaction'];
 
+const SLOW_CHAIN = process.env[CLI_E2E_ENV.slowChain] === '1';
+
 export const CLI_E2E = {
+  slowChain: SLOW_CHAIN,
   externalBlocked: 'cli-e2e: external fetch blocked',
-  stepMs: 60_000,
-  hostMs: 300_000,
-  caseMs: 180_000,
+  stepMs: SLOW_CHAIN ? 180_000 : 60_000,
+  hostMs: SLOW_CHAIN ? 900_000 : 300_000,
+  caseMs: SLOW_CHAIN ? 600_000 : 180_000,
+  finalMs: SLOW_CHAIN ? 60_000 : 0,
   readyMs: 60_000,
   pollMs: 50,
   killMs: 10_000,
