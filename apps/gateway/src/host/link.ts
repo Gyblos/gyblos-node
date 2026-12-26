@@ -4,6 +4,7 @@ import WebSocket from 'ws';
 
 import {
   BUS,
+  COMMANDS,
   DIAGNOSTICS as DIAG,
   ERRORS,
   LIMITS,
@@ -85,6 +86,7 @@ export function receiver(
         }
       },
       send,
+      policy.merchant && item.command === COMMANDS.CHAT,
     )
       .catch(() => fault(DIAG.phase.LINK))
       .finally(() => active.delete(id));

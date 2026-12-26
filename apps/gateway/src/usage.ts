@@ -32,8 +32,9 @@ export class StreamMeter {
     if (this.done || this.failed) return '';
     const frames: string[] = [];
     this.pending += text;
-    if (this.pending.length > LIMITS.fragment) throw Error('stream_limit');
+    const limit = LIMITS.fragment + (filter ? LIMITS.console : 0);
     const lines = this.pending.split('\n');
+    if (lines.some((line) => line.length > limit)) throw Error('stream_limit');
     this.pending = lines.pop() ?? '';
     for (const line of lines) {
       if (!line.startsWith('data:')) continue;

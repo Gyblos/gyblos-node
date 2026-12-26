@@ -63,11 +63,16 @@ async function runGroup(service: Operator, jobs: Job[], batchId: string) {
   if (!approved) throw Error(ERRORS.REVIEW);
   for (const { job, measured } of results) {
     const { requestId } = job.purchase;
-    if (measured.terminal)
-      job.delivery.answer(
-        receipt(service, approved, requestId, measured.terminal),
-      );
-    else job.delivery.fail(refusal(STATUS.UNPROCESSABLE, true, requestId));
+    try {
+      if (measured.terminal)
+        job.delivery.answer(
+          receipt(service, approved, requestId, measured.terminal),
+        );
+      else job.delivery.fail(refusal(STATUS.UNPROCESSABLE, true, requestId));
+    } catch {
+      fault(DIAGNOSTICS.phase.REQUEST);
+      job.delivery.fail(refusal(STATUS.PROVIDER));
+    }
   }
 }
 function ready(job: Job) {

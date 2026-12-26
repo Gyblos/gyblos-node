@@ -94,3 +94,20 @@ void test('connector passes a bounded stream and strips transport headers', asyn
     { id, type: 'end' },
   ]);
 });
+void test('large escaped answers stay within the serialized bridge frame limit without splitting unicode', async () => {
+  const value = '\\"🛠'.repeat(415000);
+  const frames: string[] = [];
+  const pieces: string[] = [];
+  const id = crypto.randomUUID();
+  await dispatchFrame(
+    id,
+    async () => Response.json({ value }),
+    (item) => {
+      frames.push(JSON.stringify(item));
+      if (item.type === 'chunk') pieces.push(item.data);
+    },
+  );
+  assert.equal(pieces.join(''), JSON.stringify({ value }));
+  assert.ok(frames.every((item) => Buffer.byteLength(item) <= 4 * 1024 * 1024));
+  assert.ok(pieces.every((piece) => !/[\uD800-\uDFFF]/u.test(piece)));
+});

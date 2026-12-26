@@ -120,6 +120,8 @@ export const BUS = {
   heartbeat: 24000,
   reconnect: 4000,
   highWater: 8 * 1024 * 1024,
+  chunkBytes: 64 * 1024,
+  approvedBytes: LIMITS.answer + LIMITS.console,
   maxActive: 16,
 } as const;
 export const WIRE = {

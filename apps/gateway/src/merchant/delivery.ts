@@ -11,7 +11,10 @@ export class Delivery {
   private output?: ReadableStreamDefaultController<Uint8Array>;
   private remaining: number = LIMITS.answer;
   private closed = false;
-  constructor(private readonly stream: boolean) {}
+  constructor(
+    private readonly stream: boolean,
+    private readonly withReceipt = false,
+  ) {}
   private start() {
     if (!this.output) {
       const body = new ReadableStream<Uint8Array>({
@@ -37,7 +40,11 @@ export class Delivery {
       'data: ' + JSON.stringify(value) + '\n\n' + suffix,
     );
     this.remaining -= bytes.length;
-    if (this.remaining < 0 || bytes.length > LIMITS.fragment)
+    const allowance = last && this.withReceipt ? LIMITS.console : 0;
+    if (
+      this.remaining < -allowance ||
+      bytes.length > LIMITS.fragment + allowance
+    )
       throw Error(ERRORS.TOO_LARGE);
     this.start()?.enqueue(bytes);
   }

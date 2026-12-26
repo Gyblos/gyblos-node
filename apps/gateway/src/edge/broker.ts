@@ -161,6 +161,10 @@ export async function pairBuyer(
     },
   });
 }
+function replyBudget(command: Command, managed: boolean) {
+  if (command === COMMANDS.RECEIPT) return LIMITS.console;
+  return managed ? BUS.approvedBytes : LIMITS.answer;
+}
 function disconnect(peer: BridgeSocket, id: string, cancel: boolean) {
   try {
     if (cancel) peer.send(JSON.stringify({ id, type: WIRE.CANCEL }));
@@ -181,8 +185,7 @@ export function tunnel(
     let closed = false;
     let attempted = false;
     let output: ReadableStreamDefaultController<Uint8Array> | undefined;
-    let remaining: number =
-      command === COMMANDS.RECEIPT ? LIMITS.console : LIMITS.answer;
+    let remaining: number = replyBudget(command, managedInference);
     const timeout = AbortSignal.timeout(
       command === COMMANDS.CHAT ? LIMITS.cliTimeout : LIMITS.controlTimeout,
     );

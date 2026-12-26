@@ -57,7 +57,7 @@ function admission(service: Operator) {
       return refusal(STATUS.CONFLICT);
     if (stopped || signal.aborted || occupied.size >= service.offer.capacity)
       return refusal(STATUS.BUSY, true);
-    const delivery = new Delivery(purchase.chat.stream === true);
+    const delivery = new Delivery(purchase.chat.stream === true, true);
     occupied.add(line.requestId);
     queued.push({ purchase, line, delivery, signal });
     if (!running) schedule();

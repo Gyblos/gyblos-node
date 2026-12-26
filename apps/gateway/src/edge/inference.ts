@@ -2,6 +2,7 @@ import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import type { D1Database } from '@gyblos/worker/d1';
 
 import {
+  BUS,
   COMMANDS,
   ERRORS,
   JSON_TYPE,
@@ -127,7 +128,8 @@ function relay(
   const meter = new StreamMeter();
   const decoder = new TextDecoder('utf-8', { fatal: true });
   const encoder = new TextEncoder();
-  let remaining: number = LIMITS.answer;
+  let remaining: number = payment ? BUS.approvedBytes : LIMITS.answer;
+  let visibleBytes: number = LIMITS.answer;
   let firstToken: number | null = null;
   let ended = false;
   async function settle(status: Outcome) {
@@ -152,13 +154,16 @@ function relay(
               : decoder.decode(value, { stream: true }),
             payment?.filter,
           );
+          const bytes = safe ? encoder.encode(safe) : undefined;
+          visibleBytes -= bytes?.byteLength ?? 0;
+          if (payment && visibleBytes < 0) throw Error(ERRORS.TOO_LARGE);
           if (meter.visible)
             firstToken ??= Math.max(0, Date.now() - entry.started);
           if (meter.done) {
             await payment?.capture();
             await settle(RESULT.OK);
           }
-          if (safe) out.enqueue(encoder.encode(safe));
+          if (bytes) out.enqueue(bytes);
           if (meter.done) {
             out.close();
             await reader.cancel().catch(() => {});
@@ -196,6 +201,12 @@ function streamError() {
       }) +
       '\n\n',
   );
+}
+function filtered(value: Record<string, unknown>, payment: ManagedPayment) {
+  const outgoing = JSON.stringify(payment.filter(value));
+  if (new TextEncoder().encode(outgoing).byteLength > LIMITS.answer)
+    throw Error(ERRORS.TOO_LARGE);
+  return outgoing;
 }
 export async function chat(
   context: Scope,
@@ -252,13 +263,16 @@ export async function chat(
       input.stream
     )
       return relay(db, entry, response.body, payment);
-    const text = await limitedText(response, LIMITS.answer);
+    const text = await limitedText(
+      response,
+      payment ? BUS.approvedBytes : LIMITS.answer,
+    );
     const value = parseJson(text);
     if (!record(value) || value.error || !Array.isArray(value.choices)) {
       if (payment) throw Error(ERRORS.REVIEW);
       return await fail(failure(STATUS.PROVIDER, internal));
     }
-    const outgoing = payment ? JSON.stringify(payment.filter(value)) : text;
+    const outgoing = payment ? filtered(value, payment) : text;
     await payment?.capture();
     await finish(db, entry, RESULT.OK, STATUS.OK, usage(value)).catch(() => {});
     return new Response(outgoing, { headers: metadata(entry) });

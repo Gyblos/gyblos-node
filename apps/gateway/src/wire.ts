@@ -104,6 +104,7 @@ export async function dispatchFrame(
   id: string,
   run: () => Promise<Response>,
   send: (reply: Reply) => void,
+  managed = false,
 ) {
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
@@ -112,14 +113,21 @@ export async function dispatchFrame(
     send({ id, type: WIRE.HEAD, status: response.status, sse });
     reader = response.body?.getReader();
     const decoder = new TextDecoder('utf8', { fatal: true });
-    let remaining: number = LIMITS.answer;
+    let remaining: number = managed ? BUS.approvedBytes : LIMITS.answer;
     while (reader) {
       const chunk = await reader.read();
       if (chunk.done) break;
       remaining -= chunk.value.byteLength;
       if (remaining < 0) throw Error(ERRORS.TOO_LARGE);
-      const data = decoder.decode(chunk.value, { stream: true });
-      if (data) send({ id, type: WIRE.CHUNK, data });
+      for (
+        let start = 0;
+        start < chunk.value.byteLength;
+        start += BUS.chunkBytes
+      ) {
+        const piece = chunk.value.subarray(start, start + BUS.chunkBytes);
+        const data = decoder.decode(piece, { stream: true });
+        if (data) send({ id, type: WIRE.CHUNK, data });
+      }
     }
     const last = decoder.decode();
     if (last) send({ id, type: WIRE.CHUNK, data: last });
