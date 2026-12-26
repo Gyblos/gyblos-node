@@ -28,6 +28,7 @@ export const PRODUCT_ENTRYPOINTS = [
   'apps/gateway/src/edge/worker.ts',
   'apps/gateway/src/web/main.tsx',
   'apps/gateway/src/host/main.ts',
+  'apps/gateway/src/host/merchant.ts',
   'apps/rpc-proxy/src/worker.ts',
   'apps/metrics-collector/src/worker.ts',
   'apps/model-verifier/src/main.ts',

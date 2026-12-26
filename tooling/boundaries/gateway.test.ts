@@ -35,6 +35,30 @@ void test('only the buyer host can import the buyer, only the edge can import Wo
   );
 });
 
+void test('only the native gateway host may compose the merchant runtimes', async () => {
+  const file = (area: string) => 'apps/gateway/src/' + area + '/a.ts';
+  const link = "import '../merchant/a.js';";
+  await fixture(
+    {
+      [file('merchant')]: 'export const value = 1;',
+      [file('host')]: link,
+      [file('web')]: link,
+      [file('edge')]: link,
+      'apps/gateway/src/common.ts': "import './merchant/a.js';",
+    },
+    async (files, root) => {
+      const result = await analyze(files, root);
+      assert.deepEqual(
+        result.entries
+          .filter((row) => row.rule === 'gateway-isolate-merchant')
+          .map((row) => row.source)
+          .sort(),
+        ['apps/gateway/src/common.ts', file('edge'), file('web')],
+      );
+    },
+  );
+});
+
 void test('the console, connector and Worker share contracts without importing each other', async () => {
   const file = (area: string) => 'apps/gateway/src/' + area + '/a.ts';
   await fixture(

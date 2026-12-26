@@ -104,6 +104,11 @@ function standaloneRules(name: string): IRegularForbiddenRuleType[] {
 
 function workerRules(): IRegularForbiddenRuleType[] {
   return [
+    rule(
+      'gateway-isolate-merchant',
+      { path: '^apps/gateway/src/(?!(?:merchant|host)/)' },
+      { path: '^apps/gateway/src/merchant/' },
+    ),
     ...['edge', 'host', 'web'].map((area) =>
       rule(
         'gateway-isolate-' + area,
