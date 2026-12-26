@@ -7,17 +7,22 @@ import { openPreviewSession } from './preview-render';
 
 export function testPages(width: number) {
   let root = '';
-  let session: Awaited<ReturnType<typeof openPreviewSession>>;
+  let session: ReturnType<typeof openPreviewSession> | undefined;
   before(async () => {
     root = await mkdtemp(join(tmpdir(), 'gyblos-browser-'));
-    session = await openPreviewSession(root, width);
   });
   after(async () => {
     try {
-      await session?.close();
+      await (await session)?.close();
     } finally {
       if (root) await rm(root, { recursive: true, force: true, maxRetries: 5 });
     }
   });
-  return (url: URL) => session.render(url);
+  return async (url: URL) => {
+    session ??= openPreviewSession(root, width).catch((error: unknown) => {
+      session = undefined;
+      throw error;
+    });
+    return (await session).render(url);
+  };
 }

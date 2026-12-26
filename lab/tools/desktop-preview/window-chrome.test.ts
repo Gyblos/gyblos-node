@@ -13,7 +13,8 @@ let probeBuild: Promise<{ root: string; output: string }> | undefined;
 let probeCount = 0;
 test.after(async () => {
   const build = await probeBuild;
-  if (build) await rm(build.root, { recursive: true, force: true });
+  if (build)
+    await rm(build.root, { recursive: true, force: true, maxRetries: 5 });
 });
 async function previewProbe(
   probeName: string,

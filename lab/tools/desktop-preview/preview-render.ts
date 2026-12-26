@@ -47,6 +47,8 @@ function devtoolsEndpoint(value: string) {
   throw new Error('Chrome DevTools endpoint invalid');
 }
 
+class EarlyBrowserExit extends Error {}
+
 async function chromeProcess(chrome: string, args: string[]) {
   const child = spawn(chrome, args, {
     stdio: ['ignore', 'ignore', 'pipe'],
@@ -72,10 +74,10 @@ async function chromeProcess(chrome: string, args: string[]) {
         reject(new Error('Chrome failed to start'));
       });
     }
-    function failExit(code: number | null) {
-      settle(() => {
-        reject(new Error('Chrome exited before DevTools: ' + String(code)));
-      });
+    function failExit(code: number | null, signal: NodeJS.Signals | null) {
+      const message =
+        'Chrome exited before DevTools: ' + String(signal ?? code);
+      settle(() => reject(new EarlyBrowserExit(message)));
     }
     function read(chunk: string) {
       const text = output + chunk;
@@ -289,15 +291,19 @@ export async function captureScreenshot(
 
 async function connectedChrome(root: string, args: string[]) {
   for (let attempt = 1; ; attempt++) {
-    const { child, websocket } = await chromeProcess(chromeExecutable(), [
-      ...args,
-      '--user-data-dir=' + join(root, 'browser-' + attempt),
-      'about:blank',
-    ]);
+    let child: ChildProcess | undefined;
     try {
-      return { child, devtools: await DevToolsSocket.connect(websocket) };
+      const browser = await chromeProcess(chromeExecutable(), [
+        ...args,
+        '--user-data-dir=' + join(root, 'browser-' + attempt),
+        'about:blank',
+      ]);
+      child = browser.child;
+      const devtools = await DevToolsSocket.connect(browser.websocket);
+      return { child, devtools };
     } catch (error) {
-      await stopChrome(undefined, child);
+      if (child) await stopChrome(undefined, child);
+      else if (!(error instanceof EarlyBrowserExit)) throw error;
       if (attempt === CHROME_CONNECT_ATTEMPTS) throw error;
     }
   }
