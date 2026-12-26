@@ -357,7 +357,7 @@ above, and no real USDC moves. It needs macOS.
 
 ```sh
 pnpm lab:real-agents check   # one run, about 0.02 USD
-pnpm lab:real-agents full    # 30 runs, about 0.55 USD
+pnpm lab:real-agents full    # 30 runs, about 0.60 USD
 ```
 
 The key is one line, `OPENROUTER_API_KEY=...`, in
