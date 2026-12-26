@@ -90,14 +90,18 @@ void test('the random seller draw discards the incomplete bucket and session aff
   const key = await f.spend();
   const random = crypto.getRandomValues.bind(crypto);
   const draws = [0xffffffff, 0x80000000];
-  t.mock.method(crypto, 'getRandomValues', (values: ArrayBufferView) => {
-    if (!(values instanceof Uint32Array) || values.length !== 1)
-      return random(values);
-    const next = draws.shift();
-    assert.ok(next !== undefined);
-    values[0] = next;
-    return values;
-  });
+  t.mock.method(
+    crypto,
+    'getRandomValues',
+    (values: ArrayBufferView<ArrayBuffer>) => {
+      if (!(values instanceof Uint32Array) || values.length !== 1)
+        return random(values);
+      const next = draws.shift();
+      assert.ok(next !== undefined);
+      values[0] = next;
+      return values;
+    },
+  );
   assert.equal((await f.post(key)).status, 200);
   assert.equal(f.calls[0]?.id, 'managed-' + f.other.seller);
   assert.equal(draws.length, 0);
