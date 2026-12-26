@@ -141,6 +141,18 @@ export class DevToolsSocket {
     return requiredRecord(await this.send(method, params, sessionId));
   }
 
+  async isolated<T>(run: (context: string) => Promise<T>): Promise<T> {
+    const context = await this.command('Target.createBrowserContext', {
+      disposeOnDetach: true,
+    });
+    const browserContextId = requiredString(context, 'browserContextId');
+    try {
+      return await run(browserContextId);
+    } finally {
+      await this.command('Target.disposeBrowserContext', { browserContextId });
+    }
+  }
+
   async attachPage(browserContextId?: string) {
     const created = await this.command('Target.createTarget', {
       url: 'about:blank',

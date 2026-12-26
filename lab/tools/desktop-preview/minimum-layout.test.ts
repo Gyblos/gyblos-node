@@ -28,6 +28,9 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { buildPreview } from './build';
 import { PREVIEW_FAILURE } from './constants';
 import { render } from './preview-render';
+import { testPages } from './test-pages';
+
+const minimumPage = testPages(DESKTOP.MIN_WIDTH);
 
 let built = '';
 before(async () => {
@@ -80,7 +83,9 @@ async function minimumLayout(
     const url = pathToFileURL(entry);
     url.search =
       'screen=chat&connection-state=ready&funding=ready&seller-budget=ready';
-    const stdout = await render(root, url, DESKTOP.MIN_WIDTH, reduceMotion);
+    const stdout = reduceMotion
+      ? await render(root, url, DESKTOP.MIN_WIDTH, true)
+      : await minimumPage(url);
     return {
       passed: /data-layout-passed="([^"]+)"/.exec(stdout)?.[1],
       skipped: /data-inert-payment-rows="([^"]+)"/.exec(stdout)?.[1],
@@ -177,7 +182,7 @@ void test('a restored USDC failure renders one recovery explanation and preserve
         review: PREVIEW_FAILURE.SHARED,
         theme,
       }).toString();
-      const html = await render(root, url, DESKTOP.MIN_WIDTH);
+      const html = await minimumPage(url);
       const turn = html.match(
         /<article class="chat-answer".*?<\/article>/s,
       )?.[0];
@@ -244,7 +249,7 @@ for (const example of [
         review,
         ...(proof && { 'status-proof': proof }),
       }).toString();
-      const result = await render(root, url, DESKTOP.MIN_WIDTH);
+      const result = await minimumPage(url);
       assert.equal(/data-recovery-passed="([^"]+)"/.exec(result)?.[1], 'yes');
     } finally {
       await rm(root, { recursive: true, force: true });

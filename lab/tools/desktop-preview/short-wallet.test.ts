@@ -17,6 +17,7 @@ import {
 } from './constants';
 import { render } from './preview-render';
 import { probePreview } from './probe-preview';
+import { testPages } from './test-pages';
 
 let root = '';
 let dist = '';
@@ -28,6 +29,7 @@ after(async () => {
   if (root) await rm(root, { recursive: true, force: true });
 });
 
+const minimumPage = testPages(DESKTOP.MIN_WIDTH);
 let serial = 0;
 async function rawPage(
   params: Record<string, string>,
@@ -36,6 +38,7 @@ async function rawPage(
 ) {
   const url = pathToFileURL(join(dist, file));
   url.search = new URLSearchParams(params).toString();
+  if (width === DESKTOP.MIN_WIDTH) return minimumPage(url);
   return render(join(root, 'browser-' + serial++), url, width);
 }
 function page(

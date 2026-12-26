@@ -322,7 +322,10 @@ export async function openPreviewSession(root: string, width: number) {
   const browser = await openBrowser(root, width, false);
   return {
     close: browser.close,
-    render: (url: URL) => visit(browser.devtools, url, width, readPage),
+    render: (url: URL) =>
+      browser.devtools.isolated((context) =>
+        visit(browser.devtools, url, width, readPage, context),
+      ),
   };
 }
 

@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
 import { buildPreview } from '../../lab/tools/desktop-preview/build';
-import { render } from '../../lab/tools/desktop-preview/preview-render';
+import { testPages } from '../../lab/tools/desktop-preview/test-pages';
 import { previewStyles } from '../support/desktop-preview-styles';
 import { DEEPSEEK, LLAMA } from './paid-journey-fixtures';
 
@@ -18,7 +18,7 @@ const DRAFT = 'Draft a release note for the desktop update.';
 
 let root = '';
 let dist = '';
-let serial = 0;
+const render = testPages(WIDE);
 before(async () => {
   root = await mkdtemp(join(tmpdir(), 'gyblos-paid-journey-'));
   dist = await buildPreview(join(root, 'dist'));
@@ -29,7 +29,7 @@ after(async () => {
 async function journeyHtml(search: string) {
   const url = pathToFileURL(join(dist, 'index.html'));
   url.search = search;
-  return render(join(root, 'browser-' + serial++), url, WIDE);
+  return render(url);
 }
 function journeyMain(html: string) {
   const start = html.indexOf('data-journey=');
