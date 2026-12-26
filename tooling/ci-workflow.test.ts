@@ -7,7 +7,7 @@ import { isRecord } from './boundaries/graph';
 
 const ROOT = join(import.meta.dirname, '..');
 const WORKFLOW = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
-const STATIC_JOBS = ['static', 'static-tools'];
+const STATIC_JOBS = ['static', 'static-tools', 'static-tests'];
 const CODE_PATH = "needs.changes.outputs.code == 'true'";
 const DOCS_ONLY = "needs.changes.outputs.code != 'true'";
 const OUTSIDE_LINT = ['typecheck', 'workers:check', 'docs:build', 'docs:test'];
@@ -165,6 +165,22 @@ void test('ci workflow: the docs-only subset still covers the same four checks',
       `${member} must run for a docs-only change`,
     );
   }
+});
+
+void test('ci workflow: tooling and docs run alongside the other static jobs', () => {
+  for (const name of STATIC_JOBS)
+    assert.match(jobSteps(name).header, /^    needs: changes$/m);
+  assert.ok(commands('static-tests', codePath).includes('pnpm tooling:test'));
+  assert.deepEqual(
+    commands('static-tests', (condition) => condition === null).filter(
+      (command) => command.includes('docs'),
+    ),
+    [
+      'pnpm docs:build',
+      'pnpm docs:test',
+      'node --import tsx --test "tests/docs-*.test.ts"',
+    ],
+  );
 });
 
 void test('ci workflow: the static jobs carry no job-level condition, so every tier runs them', () => {

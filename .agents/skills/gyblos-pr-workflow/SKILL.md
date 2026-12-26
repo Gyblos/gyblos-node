@@ -75,7 +75,7 @@ Validation checks on <head SHA>:
 - product (pnpm test): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
 - lab (pnpm test:lab): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped (<reason for skips>)
 - tooling (pnpm tooling:test): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
-- docs export tests (CI static-tools job): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
+- docs export tests (pnpm docs:test): <total> total / <p> passed / <f> failed / <c> cancelled / <s> skipped
 - automated reviews on <head SHA>: Devin <n findings and n threads, each fixed or dismissed in the PR body and every thread answered and resolved | none | not posted>; AI security review <clean | needs-validation, REPORT.md read | not run: state>
 - red -> green: <test name> failed on <SHA>, passes on <SHA>   (behavior changes only)
 Not verified: <anything not run, and why>

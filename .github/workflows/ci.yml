@@ -110,8 +110,6 @@ jobs:
         env:
           COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
       - if: needs.changes.outputs.code == 'true'
-        run: pnpm tooling:test
-      - if: needs.changes.outputs.code == 'true'
         run: pnpm statechart:check
       - if: needs.changes.outputs.code == 'true'
         run: pnpm adr:check
@@ -131,6 +129,23 @@ jobs:
           pnpm cli-e2e:check
         env:
           COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+
+  static-tests:
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.22.1
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm tooling:test
       - run: pnpm docs:build
       - run: pnpm docs:test
       - run: node --import tsx --test "tests/docs-*.test.ts"
@@ -290,7 +305,8 @@ jobs:
   # docs-only change count as passed.
   check:
     if: always()
-    needs: [changes, static, static-tools, test, lab, build, windows]
+    needs:
+      [changes, static, static-tools, static-tests, test, lab, build, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
