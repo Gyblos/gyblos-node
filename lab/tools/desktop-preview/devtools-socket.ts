@@ -133,6 +133,26 @@ export class DevToolsSocket {
     });
   }
 
+  async command(
+    method: string,
+    params: Record<string, unknown>,
+    sessionId?: string,
+  ) {
+    return requiredRecord(await this.send(method, params, sessionId));
+  }
+
+  async attachPage(browserContextId?: string) {
+    const created = await this.command('Target.createTarget', {
+      url: 'about:blank',
+      browserContextId,
+    });
+    const attached = await this.command('Target.attachToTarget', {
+      flatten: true,
+      targetId: requiredString(created, 'targetId'),
+    });
+    return requiredString(attached, 'sessionId');
+  }
+
   send(
     method: string,
     params: Record<string, unknown>,

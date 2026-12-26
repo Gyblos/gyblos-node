@@ -149,22 +149,12 @@ async function stopChrome(
   }
 }
 
-async function commandRecord(
-  devtools: DevToolsSocket,
-  method: string,
-  params: Record<string, unknown>,
-  sessionId?: string,
-) {
-  return requiredRecord(await devtools.send(method, params, sessionId));
-}
-
 async function evaluate(
   devtools: DevToolsSocket,
   sessionId: string,
   expression: string,
 ): Promise<unknown> {
-  const response = await commandRecord(
-    devtools,
+  const response = await devtools.command(
     'Runtime.evaluate',
     {
       awaitPromise: true,
@@ -267,13 +257,7 @@ export async function render(
   width: number,
   reduceMotion = false,
 ): Promise<string> {
-  return withPreviewPage(
-    root,
-    url,
-    width,
-    reduceMotion,
-    (devtools, sessionId) => readPage(devtools, sessionId),
-  );
+  return withPreviewPage(root, url, width, reduceMotion, readPage);
 }
 
 export async function captureScreenshot(
@@ -290,8 +274,7 @@ export async function captureScreenshot(
     options.reduceMotion ?? false,
     async (devtools, sessionId) => {
       await readPage(devtools, sessionId);
-      const shot = await commandRecord(
-        devtools,
+      const shot = await devtools.command(
         'Page.captureScreenshot',
         { format: 'png', fromSurface: true },
         sessionId,
@@ -327,6 +310,23 @@ async function withPreviewPage<T>(
   reduceMotion: boolean,
   run: (devtools: DevToolsSocket, sessionId: string) => Promise<T>,
 ): Promise<T> {
+  const browser = await openBrowser(root, width, reduceMotion);
+  try {
+    return await visit(browser.devtools, url, width, run);
+  } finally {
+    await browser.close();
+  }
+}
+
+export async function openPreviewSession(root: string, width: number) {
+  const browser = await openBrowser(root, width, false);
+  return {
+    close: browser.close,
+    render: (url: URL) => visit(browser.devtools, url, width, readPage),
+  };
+}
+
+async function openBrowser(root: string, width: number, reduceMotion: boolean) {
   const { child, devtools } = await connectedChrome(root, [
     '--headless',
     ...(reduceMotion ? ['--force-prefers-reduced-motion'] : []),
@@ -340,53 +340,50 @@ async function withPreviewPage<T>(
     '--remote-debugging-port=0',
     '--window-size=' + width + ',' + WINDOW_HEIGHT,
   ]);
-  try {
-    devtools.listen();
-    const created = await commandRecord(devtools, 'Target.createTarget', {
-      url: 'about:blank',
-    });
-    const attached = await commandRecord(devtools, 'Target.attachToTarget', {
-      flatten: true,
-      targetId: requiredString(created, 'targetId'),
-    });
-    const sessionId = requiredString(attached, 'sessionId');
-    await commandRecord(devtools, 'Page.enable', {}, sessionId);
-    await commandRecord(devtools, 'Runtime.enable', {}, sessionId);
-    await commandRecord(
-      devtools,
-      'Page.addScriptToEvaluateOnNewDocument',
-      {
-        source:
-          'window.__gyblosPreviewMutations=0;' +
-          'new MutationObserver(()=>{window.__gyblosPreviewMutations++}).observe(document,{attributes:true,characterData:true,childList:true,subtree:true});',
-      },
-      sessionId,
-    );
-    await commandRecord(
-      devtools,
-      'Emulation.setDeviceMetricsOverride',
-      {
-        deviceScaleFactor: 1,
-        height: WINDOW_HEIGHT,
-        mobile: false,
-        width,
-      },
-      sessionId,
-    );
-    await commandRecord(
-      devtools,
-      'Page.navigate',
-      { url: url.href },
-      sessionId,
-    );
-    return await run(devtools, sessionId);
-  } finally {
-    try {
-      await stopChrome(devtools, child);
-    } finally {
-      devtools.close();
-    }
-  }
+  devtools.listen();
+  return {
+    devtools,
+    async close() {
+      try {
+        await stopChrome(devtools, child);
+      } finally {
+        devtools.close();
+      }
+    },
+  };
+}
+
+async function visit<T>(
+  devtools: DevToolsSocket,
+  url: URL,
+  width: number,
+  run: (devtools: DevToolsSocket, sessionId: string) => Promise<T>,
+  browserContextId?: string,
+) {
+  const sessionId = await devtools.attachPage(browserContextId);
+  await devtools.command('Page.enable', {}, sessionId);
+  await devtools.command('Runtime.enable', {}, sessionId);
+  await devtools.command(
+    'Page.addScriptToEvaluateOnNewDocument',
+    {
+      source:
+        'window.__gyblosPreviewMutations=0;' +
+        'new MutationObserver(()=>{window.__gyblosPreviewMutations++}).observe(document,{attributes:true,characterData:true,childList:true,subtree:true});',
+    },
+    sessionId,
+  );
+  await devtools.command(
+    'Emulation.setDeviceMetricsOverride',
+    {
+      deviceScaleFactor: 1,
+      height: WINDOW_HEIGHT,
+      mobile: false,
+      width,
+    },
+    sessionId,
+  );
+  await devtools.command('Page.navigate', { url: url.href }, sessionId);
+  return run(devtools, sessionId);
 }
 
 function chromeExecutable() {
