@@ -32,7 +32,7 @@ import type { EngineWireUsage } from '@gyblos/protocol/wire-usage';
 import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 import { GENERATION, MODEL_LIMITS } from './constants';
-import { cutAtSecondCall } from './first-call';
+import { createSecondCallCut } from './first-call';
 import { MODEL } from './model';
 import { generateBody, generationFailure } from './request';
 import {
@@ -100,6 +100,20 @@ function frameEvent(line: string): Record<string, unknown> {
   if (fields.error) throw new FrameFailure(true);
   return fields;
 }
+function responseFragment(
+  event: Record<string, unknown>,
+  finished: boolean,
+): string {
+  if (
+    finished ||
+    event.model !== MODEL.name ||
+    (event.thinking !== undefined && event.thinking !== '') ||
+    typeof event.response !== 'string' ||
+    /[\uD800-\uDFFF]/u.test(event.response)
+  )
+    throw new FrameFailure();
+  return event.response;
+}
 function terminalUsage(terminal: Record<string, unknown>): EngineWireUsage {
   const usageValue = (key: keyof EngineWireUsage): number => {
     const value = terminal[key];
@@ -142,6 +156,7 @@ async function readGeneration(
     await callerCallback(attempt, () => onText(fragment));
     signal.throwIfAborted();
   };
+  const cutAtSecondCall = createSecondCallCut(input, tools);
   let buffer = '';
   let text = '';
   let terminal: Record<string, unknown> | undefined;
@@ -170,18 +185,10 @@ async function readGeneration(
         buffer = buffer.slice(newline + 1);
         if (!line.trim()) continue;
         const event = frameEvent(line);
-        if (
-          terminal ||
-          event.model !== MODEL.name ||
-          (event.thinking !== undefined && event.thinking !== '') ||
-          typeof event.response !== 'string' ||
-          /[\uD800-\uDFFF]/u.test(event.response)
-        )
-          throw new FrameFailure();
-        text += event.response;
+        const fragment = responseFragment(event, terminal !== undefined);
+        text += fragment;
         if (text.length > MODEL_LIMITS.maxOutputCharacters)
           throw new BoundFailure();
-        const fragment = event.response;
         if (fragment) {
           progress();
           attempt.fragments++;
@@ -189,7 +196,7 @@ async function readGeneration(
           await callerCallback(attempt, input.onFragment);
           signal.throwIfAborted();
           await deliver(splitter ? splitter.push(fragment) : fragment);
-          const cut = cutAtSecondCall(text, input, tools);
+          const cut = cutAtSecondCall(fragment, text);
           if (cut) return cut;
         }
         if (event.done === true) terminal = event;

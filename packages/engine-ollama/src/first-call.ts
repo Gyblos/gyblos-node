@@ -2,7 +2,7 @@ import type { EngineInput } from '@gyblos/protocol/engine';
 import { asksOneToolCall } from '@gyblos/protocol/request-options';
 import { TOOL_CALLS_DONE, type ToolDefinition } from '@gyblos/protocol/tools';
 
-import { firstCallBeforeAnother } from './tool-template';
+import { createSecondCallScanner, parseToolOutput } from './tool-template';
 
 const FIRST_CALL_ENDED = {
   usage: {
@@ -18,12 +18,16 @@ const FIRST_CALL_ENDED = {
   doneReason: TOOL_CALLS_DONE,
 } as const;
 
-export function cutAtSecondCall(
-  raw: string,
+export function createSecondCallCut(
   input: Pick<EngineInput, 'options'>,
   tools: readonly ToolDefinition[] | undefined,
 ) {
-  if (!tools || !asksOneToolCall(input)) return undefined;
-  const first = firstCallBeforeAnother(raw, tools);
-  return first && { ...first, ...FIRST_CALL_ENDED };
+  const scan =
+    tools && asksOneToolCall(input) ? createSecondCallScanner() : undefined;
+  return (fragment: string, text: string) => {
+    const next = scan?.(fragment);
+    if (next === undefined || !tools) return undefined;
+    const first = parseToolOutput(text.slice(0, next), tools);
+    return first && { ...first, ...FIRST_CALL_ENDED };
+  };
 }

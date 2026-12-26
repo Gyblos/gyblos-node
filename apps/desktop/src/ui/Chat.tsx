@@ -179,7 +179,7 @@ export function Chat({
     modelId: model.id,
     sessions,
     loadingHistory,
-    records: x402?.state.summary.records,
+    summary: x402?.state.summary,
     onBusyChange,
   });
   const navigation = useChatNavigation({

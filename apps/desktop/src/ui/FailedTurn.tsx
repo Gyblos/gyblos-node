@@ -24,6 +24,8 @@ import { keyReviewStatus } from './useUsdcApiKeys';
 import type { X402View } from './useX402';
 import { exhaustedView } from './when-exhausted';
 
+const NOT_CHARGED = ' No charge was made for this turn.';
+
 function beforeSending(reason: ChatMessage['failureReason']) {
   switch (reason) {
     case CHAT_FAILURE.QUOTE_EXPIRED:
@@ -48,22 +50,27 @@ function failureExplanation(
   free: boolean,
   stopped: string | undefined,
 ) {
-  const unknown = message.metrics?.cost ? '' : ' The final charge is unknown.';
-  if (stopped) return stopped + ' No charge was made for this turn.';
+  const cost = message.metrics?.cost;
+  const charge = !cost
+    ? ' The final charge is unknown.'
+    : cost.amount === '0'
+      ? NOT_CHARGED
+      : '';
+  if (stopped) return stopped + NOT_CHARGED;
   switch (message.failureReason) {
     case CHAT_FAILURE.FREE_LIMIT:
       return (
         (message.text
           ? 'This response is incomplete because the stream reached an output limit. Ask for a shorter answer or choose a model with a higher limit.'
           : 'Shorten the question or choose a model with a higher limit.') +
-        (free ? '' : unknown)
+        (free ? '' : charge)
       );
     case CHAT_FAILURE.KEY_REVIEW_NOT_SENT:
       return 'An API key spending review paused Desktop and connected tools before this question was sent. No charge was made for this turn.';
     case CHAT_FAILURE.KEY_REVIEW:
       return (
         'An API key spending review paused Desktop and connected tools for this request.' +
-        unknown
+        charge
       );
     case CHAT_FAILURE.CUT_UNCHARGED:
       return MONEY_COPY.cutUncharged;
@@ -74,7 +81,7 @@ function failureExplanation(
     default:
       return free
         ? 'The free response was interrupted. Any text shown is incomplete.'
-        : 'The USDC response was interrupted.' + unknown;
+        : 'The USDC response was interrupted.' + charge;
   }
 }
 

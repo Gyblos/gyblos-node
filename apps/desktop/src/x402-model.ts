@@ -25,12 +25,15 @@ import { parseChannelSettings, type ChannelSettings } from './channel-settings';
 import { chatFailureReason, type ChatFailureReason } from './constants';
 import { recordNetwork, usdcMint } from './network/model';
 import { isNotSentReason, type NeverSentReason } from './never-sent';
+import { x402Id } from './x402-id';
 import {
   parseX402ResultReply,
   type X402ResultReply,
 } from './x402-result-reply';
+import { parseUncharged, type UnchargedAnswer } from './x402-uncharged';
 import { DESKTOP_X402 } from './x402/constants';
 
+export { x402Id };
 export {
   DESKTOP_X402,
   PAYER_REBIND,
@@ -64,6 +67,7 @@ export interface X402Summary {
   spentAtomic: string;
   records: X402Record[];
   uncertain?: UncertainSpending[];
+  uncharged?: UnchargedAnswer[];
 }
 export function committedAtomic({
   sessionId,
@@ -148,14 +152,6 @@ export function channelTermsRefusal(code: number | null) {
   if (code !== BUYER_SIDECAR_EXIT.OPEN_CHANNEL_DEPOSIT) return undefined;
   return new PaidSellerLimitError(
     'Wait for the open channel to close before lowering the deposit below it.',
-  );
-}
-export function x402Id(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.length > 0 &&
-    value.length <= DESKTOP_X402.MAX_ID &&
-    /^[a-zA-Z0-9-]+$/.test(value)
   );
 }
 export function x402Policy(input: unknown) {
@@ -296,6 +292,7 @@ export function parseX402Summary(input: unknown): X402Summary {
     spentAtomic: value.spentAtomic,
     records,
     ...(value.uncertain && { uncertain: value.uncertain.map(parseUncertain) }),
+    ...parseUncharged(value.uncharged),
   };
 }
 export function effectiveX402Policy(
