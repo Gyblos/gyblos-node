@@ -46,6 +46,7 @@
     "./package-signing": "./scripts/package-signing.ts",
     "./renderer-protocol": "./src/renderer-protocol.ts",
     "./code-highlight": "./src/ui/code-highlight.ts",
+    "./chat-transcript": "./src/ui/ChatTranscript.tsx",
     "./message-text": "./src/ui/MessageText.tsx",
     "./failed-turn": "./src/ui/FailedTurn.tsx",
     "./developer-mode": "./src/ui/developer-mode.ts",
