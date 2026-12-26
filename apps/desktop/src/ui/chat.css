@@ -95,6 +95,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  margin: -4px;
+  padding: 4px;
 }
 .chat-user-message {
   align-self: flex-end;
@@ -377,10 +379,10 @@
 .ui-composer-action[data-busy='true'] .composer-stop-glyph {
   opacity: 1;
 }
-.chat-turn > article {
+.chat-turn:last-child > article {
   animation: message-arrive var(--motion-enter) var(--motion-ease) both;
 }
-.chat-turn > .chat-answer {
+.chat-turn:last-child > .chat-answer {
   animation-delay: 60ms;
 }
 @keyframes message-arrive {

@@ -678,6 +678,7 @@
   "tests/lab/desktop-preview.test.ts": 2166659000,
   "tests/lab/desktop-screenshots.test.ts": 6200000000,
   "tests/lab/desktop-signal-face.test.ts": 299597000,
+  "tests/lab/desktop-transcript-scroll.test.ts": 9000000000,
   "tests/lab/entrypoint-inertness.test.ts": 2005358000,
   "tests/lab/explorer-page-titles.test.ts": 109000000000,
   "tests/lab/explorer-site-search.test.ts": 3351394270,

@@ -71,6 +71,7 @@
     "./opening-money": "./src/ui/opening-money.ts",
     "./composer-funding-view": "./src/ui/ComposerFunding.tsx",
     "./use-chat-funding": "./src/ui/useChatFunding.ts",
+    "./use-chat-scroller": "./src/ui/useChatScroller.ts",
     "./use-channels": "./src/ui/useChannels.ts",
     "./status-balance-view": "./src/ui/StatusBalance.tsx",
     "./billing-balance-view": "./src/ui/BillingBalance.tsx",
