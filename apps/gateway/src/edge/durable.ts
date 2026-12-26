@@ -3,7 +3,16 @@ import type {
   WebSocket as Peer,
 } from '@cloudflare/workers-types';
 
-import { BUS, ERRORS, STATUS, UPGRADE, WIRE } from '../constants';
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
+
+import {
+  BUS,
+  ERRORS,
+  MANAGED_ACCOUNT_PREFIX,
+  STATUS,
+  UPGRADE,
+  WIRE,
+} from '../constants';
 import { frame, uuid } from '../wire';
 import { tunnel, type BridgeSocket } from './broker';
 import { problem } from './http';
@@ -39,7 +48,14 @@ export function bridgePort(channels: Channels): GatewayPorts['bridge'] {
     const id = crypto.randomUUID();
     const stub = channels.getByName(account.id);
     const response = await stub.fetch(internal + BUS.CALL + id, upgrade);
-    if (!response.webSocket) return problem(ERRORS.UNAVAILABLE, STATUS.DOWN);
+    if (!response.webSocket) {
+      if (account.id.startsWith(MANAGED_ACCOUNT_PREFIX))
+        return Response.json(
+          { error: { [BUYER_API.NEVER_SENT_FIELD]: true } },
+          { status: STATUS.DOWN },
+        );
+      return problem(ERRORS.UNAVAILABLE, STATUS.DOWN);
+    }
     return tunnel(channel(response.webSocket), id, command, body, signal);
   };
 }

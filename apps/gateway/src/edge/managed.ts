@@ -1,0 +1,147 @@
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
+
+import {
+  COMMANDS,
+  ERRORS,
+  LIMITS,
+  MANAGED_TRANSPORT,
+  PROVIDERS,
+  STATUS,
+} from '../constants';
+import {
+  limitedText,
+  parseJson,
+  record,
+  selectModel,
+  type Chat,
+} from '../contract';
+import { approvalFor } from '../managed-pricing';
+import type { Scope } from './auth';
+import {
+  hold,
+  markReview,
+  operationId,
+  resolveHold,
+  type Evidence,
+} from './holds';
+import { problem } from './http';
+import { managedQuote, type ManagedRoute } from './pool';
+import type { Entry } from './store';
+import type { GatewayPorts, Principal } from './types';
+
+function safeFrame(frame: Record<string, unknown>, model: string) {
+  const { id, object, created, choices, usage, system_fingerprint } = frame;
+  return { id, object, created, model, choices, usage, system_fingerprint };
+}
+export function evidenceFor(
+  frame: Record<string, unknown>,
+  route: ManagedRoute,
+  output: number,
+  requestId: string,
+) {
+  const evidence = approvalFor(frame, route.price, output);
+  if (route.transport === MANAGED_TRANSPORT.NATIVE) return evidence;
+  const { batchId, lineId } = frame;
+  if (
+    typeof batchId !== 'string' ||
+    !/^[a-f0-9]{32}$/.test(batchId) ||
+    lineId !== requestId
+  )
+    throw Error(ERRORS.REVIEW);
+  return { ...evidence, batchId };
+}
+function unsent(value: unknown) {
+  return (
+    record(value) &&
+    record(value.error) &&
+    (value.error[BUYER_API.NEVER_SENT_FIELD] === true ||
+      value.error[BUYER_API.UNCHARGED_FIELD] === true)
+  );
+}
+function rejected(status: number) {
+  if (status === STATUS.BAD || status === STATUS.UNPROCESSABLE)
+    return problem(ERRORS.BAD, status);
+  if (status === STATUS.BUSY) return problem(ERRORS.RATE, status);
+  return problem(ERRORS.UNAVAILABLE, STATUS.DOWN);
+}
+export async function managedPlan(
+  context: Scope,
+  actor: Principal,
+  ports: GatewayPorts,
+  input: Chat,
+  signal: AbortSignal,
+) {
+  const body = context.req.raw;
+  const db = context.env.DB;
+  const quote = await managedQuote(context.env, actor, input, body);
+  const operation = await operationId(body, actor);
+  let active: { route: ManagedRoute; entry: Entry } | undefined;
+  let result: Evidence | undefined;
+  async function dispatch(entry: Entry) {
+    const route = await hold(db, actor, entry, operation, quote);
+    if (route instanceof Response) return route;
+    active = { entry, route };
+    if (signal.aborted) {
+      await resolveHold(db, entry, null);
+      active = undefined;
+      return problem(ERRORS.UNAVAILABLE, STATUS.TIMEOUT);
+    }
+    const { prices, maxAtomic } = quote;
+    const reply = await ports.bridge(
+      route.account,
+      COMMANDS.CHAT,
+      {
+        requestId: entry.id,
+        seller: route.seller,
+        prices,
+        maxAtomic,
+        chat: { ...input, model: route.price.model },
+      },
+      signal,
+    );
+    if (reply.status === STATUS.OK) return reply;
+    const detail = parseJson(await limitedText(reply, LIMITS.console));
+    if (unsent(detail)) {
+      await resolveHold(db, entry, null);
+      active = undefined;
+      return rejected(reply.status);
+    }
+    await uncertain();
+    return problem(ERRORS.REVIEW, STATUS.PROVIDER);
+  }
+  function filter(frame: Record<string, unknown>) {
+    if (!active || result) throw Error(ERRORS.UPSTREAM);
+    const row = frame[BUYER_API.PAYMENT_FIELD];
+    if (
+      row !== undefined ||
+      (frame.usage !== undefined && frame.usage !== null)
+    ) {
+      result = evidenceFor(frame, active.route, quote.output, active.entry.id);
+      if (
+        !record(row) ||
+        typeof row.maxAtomic !== 'string' ||
+        BigInt(row.maxAtomic) > BigInt(quote.maxAtomic)
+      ) {
+        result = undefined;
+        throw Error(ERRORS.REVIEW);
+      }
+    }
+    return safeFrame(frame, input.model);
+  }
+  async function capture() {
+    if (!active || !result) throw Error(ERRORS.REVIEW);
+    await resolveHold(db, active.entry, result);
+    active = undefined;
+  }
+  async function uncertain() {
+    if (active) await markReview(db, active.entry);
+    active = undefined;
+  }
+  return {
+    provider: PROVIDERS.MANAGED,
+    model: selectModel(input.model).model,
+    send: dispatch,
+    payment: { filter, capture, uncertain },
+  };
+}
+export type ManagedPayment = Awaited<ReturnType<typeof managedPlan>>['payment'];

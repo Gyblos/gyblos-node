@@ -23,6 +23,7 @@ import { checkOrder, createOrder, credits, webhook } from './credits';
 import { payload, problem, reject, responseError } from './http';
 import { chat } from './inference';
 import { connect, disconnect, issue, revoke } from './manage';
+import { managedCatalog } from './pool';
 import { summary } from './store';
 import type { GatewayEnv, GatewayPorts, Principal } from './types';
 
@@ -68,6 +69,7 @@ async function catalog(context: Scope, actor: Principal, ports: GatewayPorts) {
   } catch {
     connected = false;
   }
+  data.push(...managedCatalog(context.env, actor));
   if (actor.external) {
     const result = await context.env.DB.prepare(
       'SELECT provider,model FROM connections WHERE owner=?',

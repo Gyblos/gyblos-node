@@ -25,7 +25,10 @@ export class StreamMeter {
   tokens: Counts | null = null;
   visible = false;
   private pending = '';
-  add(text: string) {
+  add(
+    text: string,
+    filter?: (frame: Record<string, unknown>) => Record<string, unknown>,
+  ) {
     if (this.done || this.failed) return '';
     const frames: string[] = [];
     this.pending += text;
@@ -50,7 +53,9 @@ export class StreamMeter {
         this.failed = true;
         break;
       }
-      frames.push('data: ' + JSON.stringify(frame) + '\n\n');
+      frames.push(
+        'data: ' + JSON.stringify(filter ? filter(frame) : frame) + '\n\n',
+      );
       this.tokens = usage(frame) ?? this.tokens;
       const first: unknown = Array.isArray(frame.choices)
         ? frame.choices[0]

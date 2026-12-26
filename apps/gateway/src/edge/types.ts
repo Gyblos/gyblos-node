@@ -11,6 +11,7 @@ export interface GatewayEnv {
   AUTH_SECRET: string;
   BYOK_MASTER: string;
   CREDITS_ENABLED?: string;
+  MANAGED_BUYERS?: string;
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   SOLANA_RPC_URL?: string;
@@ -30,5 +31,6 @@ export interface Principal {
   account: Account;
   keyId: string;
   external: boolean;
+  managed: boolean;
   daily: number;
 }

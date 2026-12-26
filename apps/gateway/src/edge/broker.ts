@@ -3,6 +3,7 @@ import {
   ERRORS,
   JSON_TYPE,
   LIMITS,
+  MANAGED_ACCOUNT_PREFIX,
   SSE,
   STATUS,
   TOKEN_PREFIX,
@@ -12,6 +13,8 @@ import {
 import { parseAccounts } from '../contract';
 import { frame, responseCode } from '../wire';
 import { problem } from './http';
+import { managedRoutes } from './pool';
+import type { GatewayEnv } from './types';
 
 export { dispatchFrame } from '../wire';
 
@@ -28,12 +31,14 @@ export async function buyerAccess(
   accounts: string,
   id: string | null,
   line: string | undefined,
+  bindings?: GatewayEnv,
 ) {
   if (!line?.startsWith(TOKEN_PREFIX) || line.length > LIMITS.connectionKeyMax)
     return;
-  const account = parseAccounts(accounts).find(
-    (expected) => expected.id === id,
-  );
+  const account =
+    id?.startsWith(MANAGED_ACCOUNT_PREFIX) && bindings
+      ? managedRoutes(bindings).find((row) => row.account.id === id)?.account
+      : parseAccounts(accounts).find((expected) => expected.id === id);
   if (!account) return;
   const digest = (value: string) =>
     crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));

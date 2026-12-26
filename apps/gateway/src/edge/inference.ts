@@ -23,6 +23,7 @@ import {
 import { StreamMeter, usage } from '../usage';
 import type { Scope } from './auth';
 import { payload, problem, reject } from './http';
+import { managedPlan, type ManagedPayment } from './managed';
 import { openSecret, providerRequest } from './providers';
 import { finish, reserve, type Entry } from './store';
 import type { GatewayPorts, Principal } from './types';
@@ -82,7 +83,7 @@ async function route(
     };
   }
   if (provider === PROVIDERS.MANAGED)
-    return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
+    return managedPlan(context, actor, ports, chat, signal);
   if (!actor.external) return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
   const { results } = await context.env.DB.prepare(
     'SELECT secret FROM connections WHERE owner=? AND provider=? AND model=?',
@@ -113,7 +114,12 @@ function metadata(entry: Entry, stream = false) {
     'cache-control': 'no-store',
   };
 }
-function relay(db: D1Database, entry: Entry, body: ReadableStream<Uint8Array>) {
+function relay(
+  db: D1Database,
+  entry: Entry,
+  body: ReadableStream<Uint8Array>,
+  payment?: ManagedPayment,
+) {
   const reader = body.getReader();
   const meter = new StreamMeter();
   const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -124,6 +130,7 @@ function relay(db: D1Database, entry: Entry, body: ReadableStream<Uint8Array>) {
   async function settle(status: Outcome) {
     if (ended) return;
     ended = true;
+    if (status !== RESULT.OK) await payment?.uncertain().catch(() => {});
     await finish(db, entry, status, STATUS.OK, meter.tokens, firstToken).catch(
       () => {},
     );
@@ -140,10 +147,14 @@ function relay(db: D1Database, entry: Entry, body: ReadableStream<Uint8Array>) {
             done
               ? decoder.decode() + '\n'
               : decoder.decode(value, { stream: true }),
+            payment?.filter,
           );
           if (meter.visible)
             firstToken ??= Math.max(0, Date.now() - entry.started);
-          if (meter.done) await settle(RESULT.OK);
+          if (meter.done) {
+            await payment?.capture();
+            await settle(RESULT.OK);
+          }
           if (safe) out.enqueue(encoder.encode(safe));
           if (meter.done) {
             out.close();
@@ -202,6 +213,10 @@ export async function chat(
     destination.model,
   );
   const internal = destination.provider === PROVIDERS.GYBLOS;
+  const payment =
+    destination.provider === PROVIDERS.MANAGED
+      ? destination.payment
+      : undefined;
   async function fail(response: Response) {
     await finish(
       db,
@@ -210,25 +225,35 @@ export async function chat(
       response.status,
       null,
     ).catch(() => {});
-    response.headers.set('x-request-id', entry.id);
+    if (!response.headers.has('x-request-id'))
+      response.headers.set('x-request-id', entry.id);
     return response;
   }
   try {
-    const response = await destination.send();
-    if (!response.ok) return await fail(await refusal(response, internal));
+    const response = await destination.send(entry);
+    if (!response.ok)
+      return await fail(payment ? response : await refusal(response, internal));
     if (
       response.headers.get('content-type')?.startsWith(SSE) &&
       response.body &&
       input.stream
     )
-      return relay(db, entry, response.body);
+      return relay(db, entry, response.body, payment);
     const text = await limitedText(response, LIMITS.answer);
     const value = parseJson(text);
-    if (!record(value) || value.error || !Array.isArray(value.choices))
+    if (!record(value) || value.error || !Array.isArray(value.choices)) {
+      if (payment) throw Error(ERRORS.REVIEW);
       return await fail(failure(STATUS.PROVIDER, internal));
+    }
+    const outgoing = payment ? JSON.stringify(payment.filter(value)) : text;
+    await payment?.capture();
     await finish(db, entry, RESULT.OK, STATUS.OK, usage(value)).catch(() => {});
-    return new Response(text, { headers: metadata(entry) });
+    return new Response(outgoing, { headers: metadata(entry) });
   } catch {
+    if (payment) {
+      await payment.uncertain().catch(() => {});
+      return fail(problem(ERRORS.REVIEW, STATUS.PROVIDER));
+    }
     return fail(
       failure(signal.aborted ? STATUS.TIMEOUT : STATUS.PROVIDER, internal),
     );

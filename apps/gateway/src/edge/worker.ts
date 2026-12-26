@@ -36,6 +36,7 @@ async function serve(request: Request, bindings: Bindings) {
       bindings.ACCOUNTS,
       request.headers.get(BUS.ACCOUNT),
       request.headers.get('authorization') ?? undefined,
+      bindings,
     );
     if (
       !id ||

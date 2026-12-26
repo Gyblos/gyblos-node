@@ -229,3 +229,17 @@ export const SOLANA_CHECK = {
   TX: 'getTransaction',
   VERSION: '2.0',
 } as const;
+export const MANAGED_TRANSPORT = { NATIVE: 'native', HTTPS: 'https' } as const;
+export type ManagedTransport =
+  (typeof MANAGED_TRANSPORT)[keyof typeof MANAGED_TRANSPORT];
+export const MANAGED_POLICY = {
+  maxSellers: 64,
+  maxModels: 128,
+  maxParallel: 200,
+  maxKey: 128,
+  affinityHeader: 'x-gyblos-session',
+  idempotency: 'idempotency-key',
+  batchDigits: 32,
+  nextCheck: 60000,
+  recoverPerSweep: 12,
+} as const;

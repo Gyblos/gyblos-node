@@ -191,6 +191,7 @@ export async function browser(context: Scope): Promise<Principal> {
     keyId: PLAYGROUND,
     daily: LIMITS.accountDaily,
     external: true,
+    managed: true,
     account,
   };
 }
@@ -206,7 +207,7 @@ export async function identify(context: Scope): Promise<Principal> {
   });
   if (!valid || !key) return reject(ERRORS.KEY, STATUS.AUTH);
   const { results } = await context.env.DB.prepare(
-    'SELECT u.name, p.daily, p.external FROM key_policy p JOIN apikey k ON k.id=p.id JOIN user u ON k.reference_id=u.id WHERE p.id=? AND u.id=? AND k.enabled=1 AND p.revoked IS NULL',
+    'SELECT u.name, p.daily,p.external,p.managed FROM key_policy p JOIN apikey k ON k.id=p.id JOIN user u ON k.reference_id=u.id WHERE p.id=? AND u.id=? AND k.enabled=1 AND p.revoked IS NULL',
   )
     .bind(key.id, key.referenceId)
     .all();
@@ -220,6 +221,7 @@ export async function identify(context: Scope): Promise<Principal> {
     owner: key.referenceId,
     keyId: key.id,
     external: policy.external === 1,
+    managed: policy.managed === 1,
     daily: policy.daily,
     account,
   };

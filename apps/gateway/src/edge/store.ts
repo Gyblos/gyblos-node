@@ -1,6 +1,7 @@
 import type { D1Database } from '@gyblos/worker/d1';
 
 import {
+  CREDITS,
   ERRORS,
   LIMITS,
   PLAYGROUND,
@@ -26,13 +27,13 @@ export async function summary(bindings: GatewayEnv, actor: Principal) {
     'COUNT(*) AS total, SUM(status=?) AS success, SUM(input) AS input, SUM(output) AS output, COUNT(input) AS metered, ROUND(AVG(latency)) AS latency, ROUND(AVG(first_token)) AS ttft';
   const [keys, connections, recent, days, byModel, byKey] = await DB.batch([
     DB.prepare(
-      'SELECT k.id,k.name,k.created_at AS created,p.daily,p.external,p.tail,p.revoked, (SELECT count(*) FROM requests r WHERE r.owner=k.reference_id AND r.key_id=k.id AND r.started>=?) AS used, (SELECT max(started) FROM requests r WHERE r.owner=k.reference_id AND r.key_id=k.id) AS lastUsed FROM apikey k JOIN key_policy p ON p.id=k.id WHERE k.reference_id=? AND (p.revoked IS NULL OR p.revoked>=?) ORDER BY p.revoked IS NULL DESC,k.created_at DESC LIMIT ?',
+      'SELECT k.id,k.name,k.created_at AS created,p.daily,p.external,p.managed,p.tail,p.revoked, (SELECT count(*) FROM requests r WHERE r.owner=k.reference_id AND r.key_id=k.id AND r.started>=?) AS used, (SELECT max(started) FROM requests r WHERE r.owner=k.reference_id AND r.key_id=k.id) AS lastUsed FROM apikey k JOIN key_policy p ON p.id=k.id WHERE k.reference_id=? AND (p.revoked IS NULL OR p.revoked>=?) ORDER BY p.revoked IS NULL DESC,k.created_at DESC LIMIT ?',
     ).bind(today, owner, month, LIMITS.history),
     DB.prepare(
       'SELECT provider,model,tail,updated FROM connections WHERE owner=? ORDER BY provider',
     ).bind(owner),
     DB.prepare(
-      'SELECT r.id,r.key_id AS keyId,k.name,r.provider,r.model,r.status,r.code,r.started,r.latency,r.first_token AS ttft,r.input,r.output FROM requests r LEFT JOIN apikey k ON k.id=r.key_id AND k.reference_id=r.owner WHERE r.owner=? AND r.started>=? ORDER BY r.started DESC LIMIT ?',
+      'SELECT r.id,r.key_id AS keyId,k.name,r.provider,r.model,r.status,r.code,r.started,r.latency,r.first_token AS ttft,r.input,r.output, m.cost AS costMicros, CASE WHEN m.resolved IS NULL THEN COALESCE(m.ceiling,0) ELSE 0 END AS heldMicros FROM requests r LEFT JOIN managed_calls m ON m.id=r.id AND m.owner=r.owner LEFT JOIN apikey k ON k.id=r.key_id AND k.reference_id=r.owner WHERE r.owner=? AND r.started>=? ORDER BY r.started DESC LIMIT ?',
     ).bind(owner, month, LIMITS.history),
     DB.prepare(
       'SELECT CAST(started / ? AS INTEGER) * ? AS day, ' +
@@ -54,6 +55,7 @@ export async function summary(bindings: GatewayEnv, actor: Principal) {
     login: account.login,
     workspace: account.id,
     apiOrigin: bindings.API_ORIGIN,
+    creditsEnabled: bindings.CREDITS_ENABLED === CREDITS.enabled,
     now,
     limit: LIMITS.accountDaily,
     keys: keys?.results ?? [],

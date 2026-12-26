@@ -1,4 +1,4 @@
-import { ERRORS, LIMITS, STATUS } from '../constants';
+import { CREDITS, ERRORS, LIMITS, STATUS } from '../constants';
 import { isExternal, selectModel } from '../contract';
 import { auth, type Scope } from './auth';
 import { payload, reject } from './http';
@@ -8,7 +8,7 @@ import type { Principal } from './types';
 export async function issue(context: Scope, user: Principal) {
   const data = await payload(context.req.raw);
   const name = typeof data.name === 'string' ? data.name.trim() : '';
-  const { limit, external } = data;
+  const { limit, external, managed = false } = data;
   if (
     !name ||
     name.length > LIMITS.name ||
@@ -17,7 +17,9 @@ export async function issue(context: Scope, user: Principal) {
     !Number.isSafeInteger(limit) ||
     limit < 1 ||
     limit > LIMITS.accountDaily ||
-    typeof external !== 'boolean'
+    typeof external !== 'boolean' ||
+    typeof managed !== 'boolean' ||
+    (managed && context.env.CREDITS_ENABLED !== CREDITS.enabled)
   )
     return reject();
   const db = context.env.DB;
@@ -26,12 +28,13 @@ export async function issue(context: Scope, user: Principal) {
   });
   const saved = await db
     .prepare(
-      'INSERT INTO key_policy (id,daily,external,tail) SELECT ?,?,?,? WHERE (SELECT count(*) FROM key_policy p JOIN apikey k ON k.id=p.id WHERE k.reference_id=? AND p.revoked IS NULL)<?',
+      'INSERT INTO key_policy (id,daily,external,managed,tail) SELECT ?,?,?,?,? WHERE (SELECT count(*) FROM key_policy p JOIN apikey k ON k.id=p.id WHERE k.reference_id=? AND p.revoked IS NULL)<?',
     )
     .bind(
       key.id,
       limit,
       Number(external),
+      Number(managed),
       key.key.slice(-LIMITS.preview),
       user.owner,
       LIMITS.keys,
