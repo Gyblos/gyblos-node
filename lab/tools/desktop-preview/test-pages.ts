@@ -5,7 +5,7 @@ import { after, before } from 'node:test';
 
 import { openPreviewSession } from './preview-render';
 
-export function testPages(width: number) {
+export function testPages(width: number, reduceMotion = false) {
   let root = '';
   let session: ReturnType<typeof openPreviewSession> | undefined;
   before(async () => {
@@ -19,10 +19,12 @@ export function testPages(width: number) {
     }
   });
   return async (url: URL) => {
-    session ??= openPreviewSession(root, width).catch((error: unknown) => {
-      session = undefined;
-      throw error;
-    });
+    session ??= openPreviewSession(root, width, reduceMotion).catch(
+      (error: unknown) => {
+        session = undefined;
+        throw error;
+      },
+    );
     return (await session).render(url);
   };
 }

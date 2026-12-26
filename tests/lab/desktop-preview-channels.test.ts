@@ -15,8 +15,8 @@ import {
   PREVIEW_POOL,
   PREVIEW_REPORT_BUG,
 } from '../../lab/tools/desktop-preview/constants';
-import { render } from '../../lab/tools/desktop-preview/preview-render';
 import { probePreview } from '../../lab/tools/desktop-preview/probe-preview';
+import { testPages } from '../../lab/tools/desktop-preview/test-pages';
 
 const CLEANUP_RETRIES = 10;
 const CLEANUP_RETRY_MS = 100;
@@ -37,7 +37,7 @@ after(async () => {
     });
 });
 
-let serial = 0;
+const render = testPages(DESKTOP.MIN_WIDTH);
 async function channels(params: Record<string, string>) {
   const url = pathToFileURL(join(dist, 'index.html'));
   url.search = new URLSearchParams({
@@ -45,7 +45,7 @@ async function channels(params: Record<string, string>) {
     tab: 'channels',
     ...params,
   }).toString();
-  return render(join(root, 'browser-' + serial++), url, DESKTOP.MIN_WIDTH);
+  return render(url);
 }
 
 void test('the Channels tab lists every pool channel with its state and offers Close only on open channels', async () => {
@@ -186,11 +186,7 @@ void test('Settings limits how many channels are open at once', async () => {
     screen: 'settings',
     [PREVIEW_POOL.MAX_QUERY]: '8',
   }).toString();
-  const html = await render(
-    join(root, 'browser-' + serial++),
-    url,
-    DESKTOP.MIN_WIDTH,
-  );
+  const html = await render(url);
   assert.match(html, /Most channels open at once/);
   assert.match(html, /id="max-channels"[^>]*value="8"/);
 });
