@@ -90,28 +90,35 @@ export function startChatStreamPage(react: ReactPorts) {
   const render = mount(react);
   const question = message('live-user', CHAT_ROLE.USER, 'Keep going');
   const past = [...history(), question];
-  const live = (text: string, state: ChatMessage['state']) => [
-    ...past,
-    message('live-answer', CHAT_ROLE.ASSISTANT, text, state),
-  ];
   let text: string = CHAT_STREAM.DELTA;
-  const mounted = render(live(text, MESSAGE_STATE.PENDING));
+  let liveKey = '';
+  let liveAnswer: ChatMessage | undefined;
+  const stableLive = (value: string, state: ChatMessage['state']) => {
+    const key = state + '\0' + value;
+    if (key !== liveKey) {
+      liveKey = key;
+      liveAnswer = message('live-answer', CHAT_ROLE.ASSISTANT, value, state);
+    }
+    if (!liveAnswer) throw new Error('The live answer was not created');
+    return [...past, liveAnswer];
+  };
+  const mounted = render(stableLive(text, MESSAGE_STATE.PENDING));
   const finishedBefore = bodies().slice(0, -1);
   const deltas = Array.from({ length: CHAT_STREAM.DELTAS }, () => {
     text += CHAT_STREAM.DELTA;
-    return render(live(text, MESSAGE_STATE.PENDING));
+    return render(stableLive(text, MESSAGE_STATE.PENDING));
   });
   const after = bodies();
   const finishedKept =
     JSON.stringify(after.slice(0, -1)) === JSON.stringify(finishedBefore);
   const streamed = after.at(-1);
-  const unchanged = render(live(text, MESSAGE_STATE.PENDING));
-  const completed = render(live(text, MESSAGE_STATE.COMPLETE));
-  const copied = render(live(text, MESSAGE_STATE.COMPLETE), '0-answer');
+  const unchanged = render(stableLive(text, MESSAGE_STATE.PENDING));
+  const completed = render(stableLive(text, MESSAGE_STATE.COMPLETE));
+  const copied = render(stableLive(text, MESSAGE_STATE.COMPLETE), '0-answer');
   const copiedLabels = document.querySelectorAll(
     '[aria-label="Response copied"]',
   ).length;
-  const edited = live(text, MESSAGE_STATE.COMPLETE).map((item) =>
+  const edited = stableLive(text, MESSAGE_STATE.COMPLETE).map((item) =>
     item.id === '0-answer' ? { ...item, text: 'Replaced answer' } : item,
   );
   const replaced = render(edited, '0-answer');

@@ -16,7 +16,7 @@ const CLEANUP_RETRY_MS = 100;
 const P95 = 0.95;
 const MEDIAN = 0.5;
 const DECIMALS = 2;
-const PARSES_PER_BODY = 2;
+const PARSES_PER_BODY = 1;
 const COUNTED = 'counted';
 const page = fileURLToPath(
   new URL('../support/desktop-chat-stream-page.ts', import.meta.url),
