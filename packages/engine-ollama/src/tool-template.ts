@@ -140,13 +140,27 @@ export function parseToolOutput(
   if (rest.trim() || CONTROL.test(text)) return undefined;
   return { text, toolCalls: calls };
 }
-export function firstCallBeforeAnother(
-  raw: string,
-  tools: readonly ToolDefinition[],
-) {
-  const end = raw.indexOf(TOOL_CALL_CLOSE);
-  const next = end === -1 ? -1 : raw.indexOf(TOOL_CALL_OPEN, end);
-  return next === -1 ? undefined : parseToolOutput(raw.slice(0, next), tools);
+export function createSecondCallScanner() {
+  let length = 0;
+  let tail = '';
+  let closed: number | undefined;
+  let found = false;
+  return (fragment: string): number | undefined => {
+    if (found) return undefined;
+    const window = tail + fragment;
+    const offset = length - tail.length;
+    length += fragment.length;
+    tail = window.slice(1 - TOOL_CALL_CLOSE.length);
+    if (closed === undefined) {
+      const end = window.indexOf(TOOL_CALL_CLOSE);
+      if (end === -1) return undefined;
+      closed = offset + end;
+    }
+    const next = window.indexOf(TOOL_CALL_OPEN, Math.max(0, closed - offset));
+    if (next === -1) return undefined;
+    found = true;
+    return offset + next;
+  };
 }
 function toolCall(
   body: string,
@@ -184,45 +198,44 @@ function toolCall(
 // Streams the text before any call and holds back from a possible <tool_call> onward, so a call's markup
 // never reaches the buyer as text; finish() says what was held back.
 export function createToolStreamSplitter() {
-  let released = 0;
   let raw = '';
+  let pending = '';
   let holding = false;
+  const release = (end: number) => {
+    const out = pending.slice(0, end);
+    pending = pending.slice(end);
+    return out;
+  };
   return {
     // The text that is now safe to release.
     push(fragment: string): string {
       raw += fragment;
+      pending += fragment;
       if (holding) return '';
-      const open = raw.indexOf(TOOL_CALL_OPEN, released);
+      const open = pending.indexOf(TOOL_CALL_OPEN);
       if (open !== -1) {
         holding = true;
         // The newline the template writes before a call is not part of the text.
-        const end =
-          raw[open - 1] === '\n' && open - 1 >= released ? open - 1 : open;
-        const out = raw.slice(released, end);
-        released = end;
-        return out;
+        return release(pending[open - 1] === '\n' ? open - 1 : open);
       }
       // Keep back a tail that could still become "\n<tool_call>".
       let keep = 0;
       for (
-        let length = Math.min(TOOL_CALL_OPEN.length, raw.length - released);
+        let length = Math.min(TOOL_CALL_OPEN.length, pending.length);
         length > 0;
         length--
       )
-        if (TOOL_CALL_OPEN.startsWith(raw.slice(raw.length - length))) {
+        if (TOOL_CALL_OPEN.startsWith(pending.slice(-length))) {
           keep = length;
           break;
         }
-      if (keep && raw[raw.length - keep - 1] === '\n') keep++;
-      else if (!keep && raw.endsWith('\n')) keep = 1;
-      const end = raw.length - keep;
-      const out = end > released ? raw.slice(released, end) : '';
-      if (end > released) released = end;
-      return out;
+      if (keep && pending[pending.length - keep - 1] === '\n') keep++;
+      else if (!keep && pending.endsWith('\n')) keep = 1;
+      return release(pending.length - keep);
     },
     raw: () => raw,
     // Whatever was held back and not yet released.
-    held: () => raw.slice(released),
+    held: () => pending,
   };
 }
 
