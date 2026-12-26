@@ -9,6 +9,7 @@ import { FreeSelectionFailure } from '@gyblos/buyer/free-execution';
 import { paidRequote } from '@gyblos/buyer/paid-attempt';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
+import type { BuyerQuoteWinner } from '@gyblos/node/buyer-quote-execution';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
 
 import { batchConversation } from './support/batch-conversation';
@@ -76,7 +77,7 @@ for (const phase of ['price', 'price after a refusal'] as const)
       throw signal.reason;
     };
     const requote = paidRequote(
-      async (_excluded, signal) => {
+      async (_excluded, signal): Promise<BuyerQuoteWinner> => {
         if (phase === 'price') return until(signal);
         throw new FreeSelectionFailure({
           ok: false,
