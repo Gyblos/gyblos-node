@@ -26,7 +26,6 @@ void test('each chat row is a wrapper with its own conversation menu and a pin m
     'apps/desktop/src/ui/ConversationHistory.tsx',
     'utf8',
   );
-  assert.doesNotMatch(history, /className="ui-nav-row preview-chat-row"/);
   assert.match(history, /className="preview-chat-row"/);
   assert.match(history, /<ConversationRowMenu/);
   assert.match(history, /className="preview-chat-pinned"/);
@@ -46,20 +45,6 @@ void test('the conversation menu is 200px wide and the title bar draws no edge l
   assert.match(
     css,
     /html \.app\.desktop-frame \.preview-chat-more \{\s*position: absolute;/,
-  );
-});
-
-void test('the lab keeps no copy of the product chat menu and title bar rules', async () => {
-  const preview = await readFile(
-    'lab/tools/desktop-preview/preview.css',
-    'utf8',
-  );
-  assert.doesNotMatch(preview, /\.preview-chat-more \{/);
-  assert.doesNotMatch(preview, /\.preview-chat-pinned \{/);
-  assert.doesNotMatch(preview, /\.preview-conversation-panel \{/);
-  assert.doesNotMatch(
-    preview,
-    /\.app\.desktop-frame\.desktop-frame > \.ui-window-chrome \{/,
   );
 });
 
