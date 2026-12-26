@@ -25,7 +25,7 @@ import {
   type Evidence,
 } from './holds';
 import { problem } from './http';
-import { managedQuote, type ManagedRoute } from './pool';
+import { managedQuote, type ManagedQuote, type ManagedRoute } from './pool';
 import type { Entry } from './store';
 import type { GatewayPorts, Principal } from './types';
 
@@ -64,6 +64,34 @@ function rejected(status: number) {
   if (status === STATUS.BUSY) return problem(ERRORS.RATE, status);
   return problem(ERRORS.UNAVAILABLE, STATUS.DOWN);
 }
+interface ActiveCall {
+  route: ManagedRoute;
+  entry: Entry;
+}
+function approval(
+  frame: Record<string, unknown>,
+  { route, entry }: ActiveCall,
+  quote: ManagedQuote,
+) {
+  const merchant = route.transport === MANAGED_TRANSPORT.HTTPS;
+  if (
+    merchant &&
+    (frame.id !== 'chatcmpl-' + entry.id || frame.model !== route.price.model)
+  )
+    throw Error(ERRORS.REVIEW);
+  const row = frame[BUYER_API.PAYMENT_FIELD];
+  if (row === undefined && frame.usage == null) return undefined;
+  if (!record(row) || typeof row.maxAtomic !== 'string')
+    throw Error(ERRORS.REVIEW);
+  const evidence = evidenceFor(frame, route, quote.output, entry.id);
+  if (
+    merchant
+      ? frame.seller !== route.seller || row.maxAtomic !== quote.maxAtomic
+      : BigInt(row.maxAtomic) > BigInt(quote.maxAtomic)
+  )
+    throw Error(ERRORS.REVIEW);
+  return evidence;
+}
 export async function managedPlan(
   context: Scope,
   actor: Principal,
@@ -82,7 +110,7 @@ export async function managedPlan(
     implicitLimit,
   );
   const operation = await operationId(body, actor);
-  let active: { route: ManagedRoute; entry: Entry } | undefined;
+  let active: ActiveCall | undefined;
   let result: Evidence | undefined;
   async function dispatch(entry: Entry) {
     const route = await hold(db, actor, entry, operation, quote);
@@ -122,21 +150,7 @@ export async function managedPlan(
   }
   function filter(frame: Record<string, unknown>) {
     if (!active || result) throw Error(ERRORS.UPSTREAM);
-    const row = frame[BUYER_API.PAYMENT_FIELD];
-    if (
-      row !== undefined ||
-      (frame.usage !== undefined && frame.usage !== null)
-    ) {
-      result = evidenceFor(frame, active.route, quote.output, active.entry.id);
-      if (
-        !record(row) ||
-        typeof row.maxAtomic !== 'string' ||
-        BigInt(row.maxAtomic) > BigInt(quote.maxAtomic)
-      ) {
-        result = undefined;
-        throw Error(ERRORS.REVIEW);
-      }
-    }
+    result = approval(frame, active, quote);
     return safeFrame(frame, input.model);
   }
   async function capture() {
