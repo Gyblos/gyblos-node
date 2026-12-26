@@ -14,6 +14,9 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const DEPOSIT = 1_000_000n;
 const CHARGE = 8n;
+const ANSWER_MS = CLI_E2E.slowChain
+  ? 60_000
+  : BATCH_SESSION_DEFAULTS.operationMs;
 const QUESTION = 'synthetic question on the closed channel';
 
 void test(
@@ -79,7 +82,7 @@ void test(
       assert.equal(host.externalBlocked(), false);
 
       assert.ok(
-        elapsedMs < BATCH_SESSION_DEFAULTS.operationMs,
+        elapsedMs < ANSWER_MS,
         `the answer took ${Math.round(elapsedMs)} ms: ${JSON.stringify(reopened)}`,
       );
     } finally {

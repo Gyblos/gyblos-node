@@ -7,7 +7,11 @@ import { batchSessionPathsIn } from '@gyblos/config/home-payments';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
-import { fastChain, slowChain } from '../support/cli-e2e-chain-pace';
+import {
+  CLI_E2E_SLOW_PACE,
+  fastChain,
+  slowChain,
+} from '../support/cli-e2e-chain-pace';
 import { cliE2eSendGate } from '../support/cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
 import {
@@ -258,6 +262,7 @@ void test(
           ++steps < 4,
           'withdraw must finish in a bounded number of steps',
         );
+        if (CLI_E2E.slowChain) await delay(CLI_E2E_SLOW_PACE.finalMs);
         await host.advance(
           (BATCH_SESSION_DEFAULTS.withdrawDelaySeconds + 10) * 1000,
         );
