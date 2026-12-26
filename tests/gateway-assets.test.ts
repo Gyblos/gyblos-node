@@ -116,3 +116,14 @@ void test('dashboard pages compose shadcn controls and Hugeicons', () => {
   }
   assert.deepEqual([...violations], []);
 });
+
+void test('the Playground log can shrink above the composer without a second scrolling pane', () => {
+  const source = readFileSync(
+    new URL('../apps/gateway/src/web/Playground.tsx', import.meta.url),
+    'utf8',
+  );
+  const log = source.match(/<CardContent\b[^>]*\brole="log"[^>]*>/)?.[0];
+  assert.ok(log, 'the transcript must scroll on the content pane itself');
+  assert.match(log, /\bmin-h-0\b/);
+  assert.match(log, /\boverflow-y-auto\b/);
+});

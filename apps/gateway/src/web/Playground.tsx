@@ -45,6 +45,24 @@ import { FundingBadge, Rates, Review } from './ModelPrice';
 import { useChat, type Exchange, type Model } from './useChat';
 import type { Props } from './Workspace';
 
+function EmptyChat({ model }: { model: string }) {
+  return (
+    <Empty className="min-h-fit">
+      <EmptyHeader className="min-w-0">
+        <EmptyMedia>
+          <img src="/vortex.png" alt="" className="size-12" />
+        </EmptyMedia>
+        <EmptyTitle className="max-w-full wrap-anywhere">
+          Try {model}
+        </EmptyTitle>
+        <EmptyDescription>
+          Messages go to the selected provider. This chat stays in memory until
+          you leave the page.
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+}
 function Transcript({
   state,
   model,
@@ -59,31 +77,14 @@ function Transcript({
     if (pane.current) pane.current.scrollTop = pane.current.scrollHeight;
   }, [state, busy]);
 
-  if (!state.messages.length)
-    return (
-      <Empty className="min-h-52">
-        <EmptyHeader className="min-w-0">
-          <EmptyMedia>
-            <img src="/vortex.png" alt="" className="size-12" />
-          </EmptyMedia>
-          <EmptyTitle className="max-w-full wrap-anywhere">
-            Try {model}
-          </EmptyTitle>
-          <EmptyDescription>
-            Messages go to the selected provider. This chat stays in memory
-            until you leave the page.
-          </EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    );
   return (
-    <div
+    <CardContent
       ref={pane}
       aria-label="Conversation"
       role="log"
       aria-live="off"
       tabIndex={0}
-      className="min-h-52 flex-1 overflow-y-auto overscroll-contain px-5 py-2"
+      className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2"
     >
       <div className="mx-auto grid max-w-3xl gap-7 py-4">
         {state.messages.map((message, index) => (
@@ -110,7 +111,7 @@ function Transcript({
           </span>
         )}
       </div>
-    </div>
+    </CardContent>
   );
 }
 type ChatState = ReturnType<typeof useChat>;
@@ -333,17 +334,21 @@ export function Playground({ models, refresh, account }: Props) {
             />
           </CardHeader>
         )}
-        <CardContent className="flex min-h-0 flex-1 flex-col overflow-y-auto px-0">
-          {conversationModel ? (
-            <Transcript
-              model={conversationModel}
-              state={chat.state}
-              busy={chat.busy}
-            />
-          ) : (
-            <ModelState list={list} />
-          )}
-        </CardContent>
+        {conversationModel && chat.state.messages.length ? (
+          <Transcript
+            model={conversationModel}
+            state={chat.state}
+            busy={chat.busy}
+          />
+        ) : (
+          <CardContent className="flex min-h-0 flex-1 flex-col overflow-y-auto px-0">
+            {conversationModel ? (
+              <EmptyChat model={conversationModel} />
+            ) : (
+              <ModelState list={list} />
+            )}
+          </CardContent>
+        )}
         {chat.showComposer && (
           <CardFooter className="border-0 bg-transparent px-3 sm:px-5">
             <Composer chat={chat} />
