@@ -122,7 +122,8 @@ the same four contexts on its `merge_group` run.
   into `main` normally diffs those packages and so carries the three verdicts.
   It reports the review depth as not run rather than passing when it cannot read
   the changed files or the head. It is advisory until the founder promotes it to
-  a required check context.
+  a required check context. The workflow runs `node tooling/pr-body.ts` on the
+  pinned Node runtime with full Git history and no dependency install.
 - **Static analysis** checks the tracked JS/TS/TSX snapshot against reviewed
   local Semgrep CE rules ([static-analysis.md](static-analysis.md)). Its stated
   coverage limits do not replace trust-boundary review or synthetic regressions.

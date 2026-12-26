@@ -1,9 +1,12 @@
+import { execFileSync } from 'node:child_process';
+
 const CLOSING_ISSUE =
   /\b(?:Closes|Fixes|Resolves)\s+(?:<?https?:\/\/[^\s>]+>?|(?:[\w.-]+\/[\w.-]+)?#\d+)\b/i;
 const PARTIAL_ISSUE = /\bPart of\s+(?:[\w.-]+\/[\w.-]+)?#\d+\b/i;
 const NO_ISSUE =
   /(?:^|[.!?]\s+)no (?:matching |open |github |tracking )*issue (?:exists|was found|tracks this work)\b/i;
 const LIST_MARKER = /^\s*(?:[-*]|\d+[.)])\s*(?:\[[ xX]\]\s*)?/;
+const HTML_COMMENT = new RegExp('<!--.*?-->', 'gs');
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
 const FORMATTING = /[*`]/g;
 const ESCAPE = /[.*+?^${}()|[\]\\]/g;
@@ -67,10 +70,7 @@ function withoutExamples(body: string): string[] {
     if (fence !== undefined) continue;
     lines.push(line);
   }
-  return lines
-    .join('\n')
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .split('\n');
+  return lines.join('\n').replace(HTML_COMMENT, ' ').split('\n');
 }
 
 function focusOf(label: string): ReviewFocus {
@@ -146,4 +146,79 @@ export function prBodyIssues(body: string, base?: string): string[] {
   if (CLOSING_ISSUE.test(text) || PARTIAL_ISSUE.test(text)) return [];
   if (entries.some((line) => NO_ISSUE.test(line))) return [];
   return [PR_BODY_ISSUE_HINT];
+}
+
+const DEFAULT_BASE = 'develop';
+const HEAD_SHA = /^[0-9a-f]{7,40}$/i;
+
+function listed(text: string, separator: string): string[] {
+  return text
+    .split(separator)
+    .map((path) => path.trim())
+    .filter((path) => path.length > 0);
+}
+
+function changedFiles(base: string): string[] | undefined {
+  const fromEnvironment = process.env.PR_FILES;
+  if (fromEnvironment !== undefined) return listed(fromEnvironment, '\n');
+  try {
+    return listed(
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'core.quotePath=false',
+          'diff',
+          '--name-only',
+          '--no-renames',
+          '-z',
+          `origin/${base}...HEAD`,
+        ],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+      ),
+      '\0',
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+function report(problems: string[]): void {
+  for (const problem of problems) console.error(problem);
+  process.exitCode = 1;
+}
+
+if (import.meta.main) {
+  const body = process.env.PR_BODY;
+  const base = process.env.PR_BASE ?? DEFAULT_BASE;
+  const head = process.env.PR_HEAD ?? '';
+
+  if (body === undefined) {
+    console.error(
+      'PR_BODY is not set; the workflow passes the pull request body.',
+    );
+    process.exitCode = 1;
+  } else {
+    const problems = prBodyIssues(body, process.env.PR_BASE);
+    const files = changedFiles(base);
+    if (files === undefined || files.length === 0) {
+      report([
+        `review depth: not run, so the review verdicts are unverified (no changed-file list: set PR_FILES or fetch origin/${base} to diff against).`,
+        ...problems,
+      ]);
+    } else if (!HEAD_SHA.test(head)) {
+      report([
+        'review depth: not run, so the review verdicts are unverified (PR_HEAD is not set; the workflow passes the pull request head sha).',
+        ...problems,
+      ]);
+    } else {
+      const three = requiresThreeReviews(files);
+      problems.push(...reviewIssues(body, three, head));
+      if (problems.length > 0) report(problems);
+      else
+        console.log(
+          `PR body carries issue linkage and the ${three ? 'three' : 'one'} independent review verdict(s) these paths require on head ${head.slice(0, REVIEW_VERDICT_SHA)}.`,
+        );
+    }
+  }
 }

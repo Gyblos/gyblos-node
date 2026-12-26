@@ -32,7 +32,7 @@
     "adr:check": "node --import tsx tooling/adr-index.ts check",
     "adr:write": "node --import tsx tooling/adr-index.ts write",
     "merge-queue:enqueue": "node --import tsx tooling/merge-queue-enqueue-cli.ts",
-    "pr-body:check": "node --import tsx tooling/pr-body-cli.ts",
+    "pr-body:check": "node tooling/pr-body.ts",
     "comments:check": "node --import tsx tooling/comments-cli.ts check",
     "typescript:check": "node --import tsx tooling/typescript-only-cli.ts",
     "workers:check": "node --import tsx tooling/workers-check-cli.ts",
