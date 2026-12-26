@@ -319,9 +319,9 @@ request can delay the entire batch.
    `secret` (a unique random bridge credential, e.g. 32 random bytes encoded as
    hex) and a `models` list of 1 to 128 entries. The default `transport` is
    `native` and its `capacity` must be one. Use `https` only with a compatible
-   merchant connector, exactly one model per channel generation and a
-   negotiated `capacity` of 1 to 200. This number caps admission. It does not
-   guarantee throughput. An illustrative model entry follows.
+   merchant connector, exactly one model per channel generation and a negotiated
+   `capacity` of 1 to 200. This number caps admission. It does not guarantee
+   throughput. An illustrative model entry follows.
 
    ```json
    {
@@ -407,9 +407,10 @@ original permissions. The Playground requests a separate confirmation with a
 ceiling in `x-gyblos-max-charge-micros`. API clients may supply the same
 ceiling, a session hint and an idempotency key. See the
 [client guide](../apps/docs/content/docs/buyers/gateway.mdx#spending). The
-native free route, welcome credit and BYOK remain independent. On the managed
-route the operator buyer can serve different accounts in sequence through the
-same reusable x402 channel.
+native free route, welcome credit and BYOK remain independent. One operator
+buyer serves different accounts through the same reusable x402 channel. Native
+calls run sequentially. The HTTPS connector can execute multiple calls in one
+batch.
 
 The gateway computes a hold from `maxInputTokens` and the caller's output limit.
 If the caller omits both `max_tokens` and `max_completion_tokens`, a managed

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import { TOOL_CHOICES, TOOL_LIMITS, TOOL_ROLE } from '@gyblos/protocol/tools';
 
+import { MANAGED_POLICY } from './constants';
 import { invalid, safeChat, type Chat } from './contract';
 
 const name = z.string().min(1).max(TOOL_LIMITS.nameCharacters);
@@ -56,7 +57,11 @@ const format = z.union([
     }),
   }),
 ]);
-const penalty = z.number().min(-2).max(2).nullish();
+const penalty = z
+  .number()
+  .min(-MANAGED_POLICY.maxPenalty)
+  .max(MANAGED_POLICY.maxPenalty)
+  .nullish();
 const options = z.object({
   messages: z.array(message).min(1),
   temperature: z.number().min(0).max(2).nullish(),

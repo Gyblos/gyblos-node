@@ -248,6 +248,7 @@ export const MANAGED_TRANSPORT = { NATIVE: 'native', HTTPS: 'https' } as const;
 export type ManagedTransport =
   (typeof MANAGED_TRANSPORT)[keyof typeof MANAGED_TRANSPORT];
 export const MANAGED_POLICY = {
+  maxPenalty: 2,
   maxSellers: 64,
   maxModels: 128,
   maxParallel: 200,

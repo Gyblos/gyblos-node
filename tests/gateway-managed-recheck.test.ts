@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test, type TestContext } from 'node:test';
-import { setImmediate } from 'node:timers/promises';
 
-import { parseJson, record } from '@gyblos/gateway/contract';
-import worker from '@gyblos/gateway/worker';
+import { record } from '@gyblos/gateway/contract';
 
 import { order, topupPath } from './support/gateway-credits';
 import {
@@ -14,9 +12,13 @@ import {
   paidInput,
   paidReply,
 } from './support/gateway-managed';
+import {
+  connect,
+  sweep,
+  type Gateway,
+  type Reply,
+} from './support/gateway-recheck';
 
-type Gateway = Awaited<ReturnType<typeof managedGateway>>;
-const sweep = '*/2 * * * *';
 const hourly = '17 * * * *';
 function receipt(lineId: string, seller: string) {
   const { usage, gyblos_execution, gyblos_payment } = paidReply();
@@ -36,65 +38,6 @@ const unsent = (lineId: string) => ({
   lineId,
   error: { gyblos_never_sent: true },
 });
-type Reply = { status: number; data: unknown };
-function connect(
-  f: Gateway,
-  reply: (lineId: string, seller: string) => Reply | null,
-) {
-  const calls: { account: string; command: unknown; body: unknown }[] = [];
-  let active = 0;
-  let peak = 0;
-  const getByName = (account: string) => ({
-    fetch: async () => {
-      const socket = new EventTarget();
-      const message = (body: unknown) =>
-        socket.dispatchEvent(
-          new MessageEvent('message', { data: JSON.stringify(body) }),
-        );
-      const send = (raw: string) => {
-        const item = parseJson(raw);
-        assert.ok(record(item) && record(item.body));
-        const { requestId, seller } = item.body;
-        assert.ok(typeof requestId === 'string' && typeof seller === 'string');
-        calls.push({ account, command: item.command, body: item.body });
-        const response = reply(requestId, seller);
-        if (response === null) throw Error('offline');
-        active++;
-        peak = Math.max(peak, active);
-        void setImmediate().then(() => {
-          active--;
-          message({
-            type: 'head',
-            id: item.id,
-            status: response.status,
-            sse: false,
-          });
-          message({
-            type: 'chunk',
-            id: item.id,
-            data: JSON.stringify(response.data),
-          });
-          message({ type: 'end', id: item.id });
-        });
-      };
-      Object.assign(socket, { send, close: () => {}, accept: () => {} });
-      return Object.defineProperty(new Response(null), 'webSocket', {
-        value: socket,
-      });
-    },
-  });
-  const run = (cron = sweep) =>
-    worker.scheduled(
-      { cron },
-      {
-        ...f.env,
-        HOSTS: { getByName },
-        ASSETS: { fetch: async () => assert.fail('asset') },
-        LOGIN_LIMITER: { limit: async () => assert.fail('rate limit') },
-      },
-    );
-  return { calls, run, peak: () => peak };
-}
 function due(f: Gateway, id: string) {
   f.db.raw
     .prepare('UPDATE managed_calls SET review=0,checked=NULL WHERE id=?')

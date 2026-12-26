@@ -136,10 +136,10 @@ a supported finish reason and trustworthy final token counts. Streams must
 report usage and end with `[DONE]`. Missing or incompatible evidence can freeze
 the current batch. The adapter cannot verify the identity of a remote model or
 independently prove how many tokens its operator processed. Set conservative
-input limits and test the seller's tokenizer. The gateway validates chat
-options before reserving credit, but it cannot know the exact prompt token
-count before execution. If reported usage exceeds the agreed limit, the
-payment requires review.
+input limits and test the seller's tokenizer. The gateway validates chat options
+before reserving credit, but it cannot know the exact prompt token count before
+execution. If reported usage exceeds the agreed limit, the payment requires
+review.
 
 Serve the merchant process behind a TLS reverse proxy restricted to the
 operator. Forward only authenticated POST requests on the exact routes below.
@@ -238,19 +238,19 @@ merchant bearer token. They are separate from the public Worker API.
   original settings. The buyer checks the resulting settlement through its own
   RPC. If confirmation is pending, preserve the state and reconcile before
   funding a replacement.
-- A seller can close independently after draining and stopping its daemon.
-  With explicit authorization, run the same command on the seller host with
-  `GATEWAY_MERCHANT_ROLE=seller`, the original `GATEWAY_MERCHANT_HOME`
-  and `GATEWAY_MERCHANT_TERMS`. This requires the seller's native credentials
-  and RPC access. The engine, bridge and buyer can be offline. The channel
-  must be open, with an existing journal, zero reserved and no pending work.
-  Never repeat a close in progress. The buyer must reconcile on-chain before
-  reusing any funds. If the seller closed after an acknowledgement was lost,
-  the buyer can confirm the original approved batch from a matching final
-  settlement. Both the channel ID and cumulative charge must agree with the
-  local evidence. A reservation with no execution started can be declined at
-  its unchanged starting total. A settlement alone cannot resolve partial work
-  or an unknown line.
+- A seller can close independently after draining and stopping its daemon. With
+  explicit authorization, run the same command on the seller host with
+  `GATEWAY_MERCHANT_ROLE=seller`, the original `GATEWAY_MERCHANT_HOME` and
+  `GATEWAY_MERCHANT_TERMS`. This requires the seller's native credentials and
+  RPC access. The engine, bridge and buyer can be offline. The channel must be
+  open, with an existing journal, zero reserved and no pending work. Never
+  repeat a close in progress. The buyer must reconcile on-chain before reusing
+  any funds. If the seller closed after an acknowledgement was lost, the buyer
+  can confirm the original approved batch from a matching final settlement. Both
+  the channel ID and cumulative charge must agree with the local evidence. A
+  reservation with no execution started can be declined at its unchanged
+  starting total. A settlement alone cannot resolve partial work or an unknown
+  line.
 - This pilot uses one fixed agreement per private home. It never rotates,
   increases the deposit or refills an exhausted channel automatically. Account
   for each outstanding voucher and refund before provisioning a new generation.
