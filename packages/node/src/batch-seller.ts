@@ -208,6 +208,7 @@ async function executeObserved(
       (duration) => observer?.generated(duration),
       transport.onFragment,
       { halt, delivered: plan?.delivered },
+      plan?.recounted,
     );
     const wire = { ...result, value: wireExecutionResult(result.value) };
     const completed = plan ? await plan.complete(wire.value) : wire;

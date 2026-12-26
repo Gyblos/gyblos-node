@@ -99,3 +99,126 @@ void test(
     }
   },
 );
+void test(
+  'checkpoint trackers exactly match stateless frontiers across fragmented edge cases',
+  options,
+  async () => {
+    const meter = await tokenizer();
+    const factory = meter.stablePrefixTracker;
+    assert.ok(factory);
+    for (const pieces of [
+      ['a ', 'b ', 'c '],
+      ['internationa', 'lization ', 'next '],
+      ['a', '\u0301 ', 'x ', 'y '],
+      ['\u0061', '\u0301 ', 'x ', 'y '],
+      ['<|im_start', '|> alpha ', 'beta '],
+      ['</think', '> alpha ', 'beta '],
+      ['🙂', ' alpha ', 'beta '],
+      ['x', '\u0301', ' ', 'alpha '],
+      ["we'", 're safe ', 'done '],
+    ]) {
+      const tracker = factory();
+      let text = '';
+      for (const piece of pieces) {
+        text += piece;
+        for (const target of [undefined, 0, 1, 2, 3, 7, 31, 64, 1000])
+          assert.deepEqual(
+            tracker.stablePrefix(text, target),
+            meter.stablePrefix(text, target),
+          );
+      }
+    }
+  },
+);
+
+void test(
+  'target-only checkpoint trackers exactly match real stateless frontier searches',
+  options,
+  async () => {
+    const meter = await tokenizer();
+    const factory = meter.stablePrefixTracker;
+    assert.ok(factory);
+    const tracker = factory();
+    let text = '';
+    for (const piece of [
+      'internationa',
+      'lization ',
+      'alpha ',
+      'á ',
+      '<|im_start',
+      '|> ',
+      'x1',
+      '999 ',
+      'omega ',
+    ]) {
+      text += piece;
+      for (const target of [0, 1, 2, 3, 7, 31, 64, 1000])
+        assert.deepEqual(
+          tracker.stablePrefix(text, target),
+          meter.stablePrefix(text, target),
+        );
+    }
+  },
+);
+
+void test(
+  'checkpoint trackers stay exact through coherent truncation and divergent restart',
+  options,
+  async () => {
+    const meter = await tokenizer();
+    const factory = meter.stablePrefixTracker;
+    assert.ok(factory);
+    const tracker = factory();
+    for (const text of [
+      'alpha beta gamma delta ',
+      'alpha ',
+      'alpha beta ',
+      'alpha beta gamma delta ',
+      'alpha x ',
+      'alpha x gamma ',
+      'abcdef',
+      'abcdef alpha ',
+    ])
+      for (const target of [undefined, 1, 2, 3, 1000])
+        assert.deepEqual(
+          tracker.stablePrefix(text, target),
+          meter.stablePrefix(text, target),
+        );
+  },
+);
+void test(
+  'checkpoint trackers exactly match a large fragmented checkpoint stream',
+  options,
+  async () => {
+    const meter = await tokenizer();
+    const factory = meter.stablePrefixTracker;
+    assert.ok(factory);
+    const tracker = factory();
+    const vocabulary = [
+      'the',
+      'quick',
+      'brown',
+      'fox',
+      'jumps',
+      'over',
+      'a',
+      'careful',
+      'system',
+      'and',
+      'answers',
+      'questions',
+      'clearly',
+    ];
+    let text = '';
+    for (let block = 0; block < 128; block++) {
+      for (let index = 0; index < 64; index++)
+        text += `${vocabulary[(block * 64 + index) % vocabulary.length]} `;
+      for (const target of [undefined, block * 64 + 1, block * 64 + 64])
+        assert.deepEqual(
+          tracker.stablePrefix(text, target),
+          meter.stablePrefix(text, target),
+        );
+    }
+    assert.equal(text.length > 49000, true);
+  },
+);

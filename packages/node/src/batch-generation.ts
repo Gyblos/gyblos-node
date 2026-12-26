@@ -107,13 +107,11 @@ export async function generateBatch(
   generated?: (duration: number) => void,
   onFragment?: () => Promise<void>,
   stop: BatchStop = {},
+  recounted?: Awaited<ReturnType<typeof recountSessionInput>>,
 ) {
-  const { input, inputTokens } = await recountSessionInput(
-    request.quote,
-    request.input,
-    live.meter,
-    peer,
-  );
+  const { input, inputTokens } =
+    recounted ??
+    (await recountSessionInput(request.quote, request.input, live.meter, peer));
   try {
     validateInferenceInput(input, live.engine, live.meter);
   } catch (error) {
