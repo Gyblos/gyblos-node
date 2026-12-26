@@ -77,15 +77,24 @@ export function stoppableRests(
   state: Pick<SessionState, 'resting'>,
   current: AbortSignal,
   engineRest: ListingRenewal['engineRest'],
+  dispatch?: ChatRequestDispatch,
 ) {
   const halt = new AbortController();
   const signal = AbortSignal.any([current, halt.signal]);
   const resting = (state.resting ??= new Set());
   const stop = () => halt.abort();
+  const enter = () => {
+    resting.add(stop);
+    if (dispatch) dispatch.endRest = stop;
+  };
+  const leave = () => {
+    resting.delete(stop);
+    delete dispatch?.endRest;
+  };
   return {
     async rest(nodeId: string, unpriced: boolean) {
       if (halt.signal.aborted) return undefined;
-      resting.add(stop);
+      enter();
       let limit: AbortSignal | undefined;
       try {
         limit = await engineRest(nodeId, signal, unpriced);
@@ -93,7 +102,7 @@ export function stoppableRests(
         current.throwIfAborted();
         if (!halt.signal.aborted) throw cause;
       } finally {
-        if (!limit) resting.delete(stop);
+        if (!limit) leave();
       }
       return limit;
     },
@@ -104,7 +113,7 @@ export function stoppableRests(
           throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
         return next;
       } finally {
-        resting.delete(stop);
+        leave();
       }
     },
   };

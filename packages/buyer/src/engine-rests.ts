@@ -1,3 +1,5 @@
+import { bounded } from '@gyblos/node/operation';
+
 import type { busyWait, WaitNotices } from './busy-wait';
 import { ENGINE_FAILURE } from './requote-constants';
 
@@ -24,3 +26,17 @@ export function engineRests(
     return AbortSignal.any([signal, AbortSignal.timeout(priceMs)]);
   };
 }
+
+export const limitedSelect =
+  <Excluded, Route, Winner>(
+    select: (
+      excluded: Excluded,
+      limit: AbortSignal,
+      route: Route,
+    ) => Promise<Winner>,
+    signal: AbortSignal,
+  ) =>
+  (excluded: Excluded, limit: AbortSignal, route: Route) => {
+    const winner = select(excluded, limit, route);
+    return limit === signal ? winner : bounded(winner, limit);
+  };

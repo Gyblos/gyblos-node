@@ -64,6 +64,7 @@ export interface ChatRequestDispatch {
   questionSent?: true;
   asked?: true;
   refused?: true;
+  endRest?: () => void;
   notice?: SellerBusyNotice;
   hold?: () => () => void;
   allowance?: WaitAllowance;

@@ -58,6 +58,7 @@ import {
   type ErrorDiagnosticCode,
 } from './constants';
 import { errorDiagnostic } from './diagnostics';
+import { limitedSelect } from './engine-rests';
 import { FreeSelectionFailure } from './free-execution';
 import { RefusedOptionsError } from './option-refusals';
 import { UNOPENED_QUOTE_RETRIES } from './requote-constants';
@@ -349,10 +350,11 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
   reread: RouteSelect<Winner> = select,
   authorizedCeilings?: TokenPricesV2,
 ): (previous: Winner, limit?: AbortSignal) => Promise<Winner> {
+  const ask = limitedSelect(select, signal);
   return async (previous, limit = signal) => {
     if (await bounded(unresolved(previous.nodeId), signal))
       throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
-    const next = await select(new Set(), limit, {
+    const next = await ask(new Set(), limit, {
       pinnedNodeId: previous.nodeId,
       waitingFor: previous.nodeId,
       priceCeilings: authorizedCeilings ?? UNBOUNDED_PRICE_CEILINGS,
@@ -366,7 +368,7 @@ export function paidRequote<Winner extends BuyerQuoteWinner>(
       );
       if (!sellerChoice)
         await refuseRepricedRise(
-          reread,
+          limitedSelect(reread, signal),
           signal,
           previous,
           error,

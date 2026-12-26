@@ -10,6 +10,7 @@ import { paidRequote } from '@gyblos/buyer/paid-attempt';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { ExpiredFundedQuoteError } from '@gyblos/node/batch-buyer';
 import type { BuyerQuoteWinner } from '@gyblos/node/buyer-quote-execution';
+import { bounded } from '@gyblos/node/operation';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
 
 import { batchConversation } from './support/batch-conversation';
@@ -110,3 +111,23 @@ for (const phase of ['price', 'price after a refusal'] as const)
     );
     assert.equal(rereads, phase === 'price' ? 0 : 1);
   });
+
+void test('a seller out of reach does not hold a try longer than its limit', async (t) => {
+  const f = await batchConversation();
+  t.after(f.close);
+  const first = await f.quote(1);
+  const requote = paidRequote(
+    () => new Promise<BuyerQuoteWinner>(() => {}),
+    new AbortController().signal,
+    false,
+    noUnresolved,
+  );
+  const outcome = requote(
+    { nodeId: first.offer.nodeId, quote: first },
+    AbortSignal.timeout(PRICE_MS),
+  );
+  await assert.rejects(
+    bounded(outcome, AbortSignal.timeout(DEADLINE_MS)),
+    ExpiredFundedQuoteError,
+  );
+});

@@ -400,10 +400,14 @@ The buyer answers `204` only when it can prove that the question never left:
 while its request is still arriving, while it waits for an execution slot or for
 a seller that refused the connection, or while its channel opens. Once the
 question was written to a seller, even one that declined it, the buyer refuses
-and Desktop keeps the existing payment review. After a `204` Desktop releases
-the reservation, even if the original response is lost. A Stop that arrives
-before Desktop hands the question to the buyer also ends it as not sent. Once an
-answer has started streaming, Stop aborts it immediately.
+and Desktop keeps the existing payment review. There is one exception: while the
+buyer pauses before it asks a seller again after an engine failure
+([ADR 0074](adr/0074-ask-again-when-the-sellers-provider-fails.md)), it has the
+proof that nothing was charged. It then answers `202` and ends the question with
+that proof, and Desktop waits up to 5 seconds for it. After a `204` Desktop
+releases the reservation, even if the original response is lost. A Stop that
+arrives before Desktop hands the question to the buyer also ends it as not sent.
+Once an answer has started streaming, Stop aborts it immediately.
 
 When the hint says **Enter to send**, Enter takes the question at once. If the
 chosen seller's channel is still being checked, or another request of the app is

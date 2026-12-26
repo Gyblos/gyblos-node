@@ -155,3 +155,26 @@ void test('cancelling the question during a pause ends it as cancelled', async (
   await assert.rejects(rest('seller-a', false), left);
   assert.equal(stopAnswers(state)(), false);
 });
+
+void test('the question knows how to end its own pause only while it lasts', async () => {
+  const state: SessionState = { selections: new Map(), sending: new Map() };
+  const dispatch: ChatRequestDispatch = { paid: true, dispatched: true };
+  const { signal } = new AbortController();
+  const { rest, priced } = stoppableRests(
+    state,
+    signal,
+    async (_id, halted) => {
+      dispatch.endRest?.();
+      halted.throwIfAborted();
+      return halted;
+    },
+    dispatch,
+  );
+  assert.equal(await rest('seller-a', false), undefined);
+  assert.equal(dispatch.endRest, undefined);
+  const going = stoppableRests(state, signal, async () => signal, dispatch);
+  await going.rest('seller-a', false);
+  assert.ok(dispatch.endRest);
+  await going.priced(Promise.resolve('quote'));
+  assert.equal(dispatch.endRest, undefined);
+});

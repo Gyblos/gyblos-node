@@ -18,6 +18,7 @@ export const DESKTOP_X402 = {
   MAX_RESPONSE: 262144,
   REQUEST_MS: 180000,
   STATUS_MS: 10000,
+  STOPPED_MS: 5000,
   EXPLORER: 'https://explorer.solana.com/tx/',
   ATOMIC_DECIMALS: 6,
   AMOUNT_SCALE: 1000000,

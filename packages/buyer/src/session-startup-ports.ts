@@ -366,7 +366,8 @@ function paidRoute(
         );
       const quoted = requote(winner.quote.offer.maxTokens);
       const rests =
-        renewal && stoppableRests(state, current, renewal.engineRest);
+        renewal &&
+        stoppableRests(state, current, renewal.engineRest, model?.dispatch);
       return requotedPaidAttempt(
         withinFunds(run, requote),
         winner,
