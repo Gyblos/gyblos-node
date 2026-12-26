@@ -213,6 +213,13 @@ void test('only a matching explicit never-sent receipt releases a hold, independ
       status: 200,
       data: {
         ...valid,
+        gyblos_payment: { ...valid.gyblos_payment, maxAtomic: '200' },
+      },
+    },
+    {
+      status: 200,
+      data: {
+        ...valid,
         gyblos_payment: { ...valid.gyblos_payment, maxAtomic: '493367' },
       },
     },

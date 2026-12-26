@@ -20,6 +20,7 @@ import {
   topupPath,
   walletTransfer,
 } from './support/gateway-credits';
+import { proveCheckout } from './support/gateway-merchant-checkout';
 
 const randomKey = (size = 32) => getBase58Decoder().decode(randomBytes(size));
 function instruction(amount: bigint, decimals = 6) {
@@ -177,6 +178,16 @@ void test('native USDC is credited only from an independently finalized, referen
   assert.notEqual(keys[5], reference);
   assert.notEqual((await check(other)).credited, true);
   assert.equal((await credits()).availableMicros, 5_010_000);
+});
+
+void test('native top-up, HTTPS inference, lost acknowledgement, scheduled receipt recovery and seller close share a single accounting trail', async (t) => {
+  const { f, cookie, make, check, credits } = await nativeFixture(t);
+  const id = await make();
+  assert.equal((await check(id)).credited, true);
+  assert.equal((await credits()).availableMicros, 5_010_000);
+  await proveCheckout(t, f, cookie, credits);
+  assert.equal((await check(id)).credited, true);
+  assert.equal((await credits()).availableMicros, 5_009_917);
 });
 
 void test('USDC ignores incorrect networks, pending or failed transfers and unrelated token movements', async (t) => {

@@ -121,7 +121,7 @@ async function recover(
   if (
     !record(payment) ||
     typeof payment.maxAtomic !== 'string' ||
-    BigInt(payment.maxAtomic) > channelCost(price, counts) ||
+    payment.maxAtomic !== String(channelCost(price, counts)) ||
     evidence.costMicros > call.ceiling
   )
     return;
