@@ -17,7 +17,7 @@ tiers is [ci-changes.sh](../.github/scripts/ci-changes.sh).
 
 | Tier                          | Trigger                                         | Runs                                                                                                                                                                                                                                     |
 | ----------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pull request (the merge gate) | A PR into `develop` or `main`                   | `changes`, `static` and `static-tools`, `test` (3 shards), `lab` (8 shards), `build`, `windows` (the `gyblos` CLI smoke and Windows tests); a PR into `develop` runs only the affected ones ([below](#tests-follow-the-change)), `check` |
+| Pull request (the merge gate) | A PR into `develop` or `main`                   | `changes`, static checks, product and lab test shards balanced by file time, `build`, `windows` (the `gyblos` CLI smoke and Windows tests); a PR into `develop` runs only the affected ones ([below](#tests-follow-the-change)), `check` |
 | Merge queue                   | A `merge_group` check request for `develop`     | The same jobs as a pull request with a code change, on the combined tree the queue builds. Only the affected tests, `build` and `windows` ([below](#tests-follow-the-change)); the docs-only static subset never applies                 |
 | Post-merge                    | A push to `develop`                             | `changes`, the same `static` and `static-tools` checks, `check`                                                                                                                                                                          |
 | Nightly                       | `schedule` (`17 3 * * *`) on the default branch | The full pull-request matrix, including the Windows CLI smoke                                                                                                                                                                            |
@@ -40,9 +40,9 @@ runs on the merged tree once a day.
 | Check                                                                         | Pull request                   | Merge queue                    | Post-merge | Nightly | Push to `main`                           |
 | ----------------------------------------------------------------------------- | ------------------------------ | ------------------------------ | ---------- | ------- | ---------------------------------------- |
 | `check` (the required context)                                                | yes                            | yes                            | yes        | yes     | yes                                      |
-| `static`, `static-tools`: typecheck, lint, ratchets, tooling tests, docs site | yes, or the docs-only subset   | yes                            | yes        | yes     | yes                                      |
-| Product suites, `tests/*` and `packages/*/test`                               | affected files, up to 3 shards | affected files, up to 3 shards | no         | yes     | yes                                      |
-| Lab suites                                                                    | affected files, up to 8 shards | affected files, up to 8 shards | no         | yes     | yes                                      |
+| Static checks (typecheck, lint, ratchets, tooling tests and docs site export) | yes, or the docs-only subset   | yes                            | yes        | yes     | yes                                      |
+| Product suites, `tests/*` and `packages/*/test`                               | shards for affected test files | shards for affected test files | no         | yes     | yes                                      |
+| Lab suites                                                                    | shards for affected test files | shards for affected test files | no         | yes     | yes                                      |
 | Desktop and packaged-seller build, `lab/tools/desktop-preview` tests          | when affected                  | when affected                  | no         | yes     | yes                                      |
 | Windows job (`npm install -g` smoke and five Windows test files)              | when affected                  | when affected                  | no         | yes     | yes                                      |
 | Security scans (`security.yml`, `semgrep.yml`)                                | yes                            | yes                            | yes        | no      | yes                                      |
@@ -67,6 +67,13 @@ selects the test files it reaches. Naming a directory or a glob counts as using
 every file under it. The same walk decides whether `build` and `windows` run and
 how many `test` and `lab` shards start; a suite with no selected file starts
 none. `static` and `static-tools` always run.
+
+Full runs use eight product shards and sixteen lab shards. For affected files,
+each 120 seconds of recorded product test time or 600 seconds of lab time starts
+another shard, rounding up. These weights are per-file durations, so they do not
+predict elapsed time on a runner that executes multiple files at once. The
+selector caps each suite at its full matrix size and at the number of selected
+files.
 
 Everything runs when the change touches a lockfile, a patch, a `tsconfig`, a
 `package.json`, the CI workflow, its scripts or the selector, or a data file
