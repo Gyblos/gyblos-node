@@ -19,6 +19,7 @@ import { PUBLIC_RECORD_LIMITS, type P2PRole } from '@gyblos/protocol/constants';
 import type { TelemetryEvent } from '@gyblos/protocol/telemetry';
 
 import type { EnvelopeKind } from './constants';
+import { COLLECTOR_RECEIPTS_BY_RECEIVED_INDEX } from './schema-indexes';
 
 const nodeIdCharacters =
   PUBLIC_RECORD_LIMITS.publicKeyBytes *
@@ -124,7 +125,7 @@ export const receipts = sqliteTable(
       table.sellerReceivedAt,
     ),
     index('collector_receipts_by_updated').on(table.updatedAt),
-    index('collector_receipts_by_received').on(table.sellerReceivedAt),
+    index(COLLECTOR_RECEIPTS_BY_RECEIVED_INDEX).on(table.sellerReceivedAt),
     index('collector_receipts_by_request').on(
       table.requestId,
       table.sellerNodeId,
@@ -182,7 +183,10 @@ export const observations = sqliteTable(
       table.eventIndex,
     ),
     index('collector_observations_by_type_time').on(table.type, table.at),
-    index('collector_observations_by_request').on(table.requestId),
+    index('collector_observations_by_request').on(
+      table.requestId,
+      table.sellerNodeId,
+    ),
     index('collector_observations_by_inserted').on(table.insertedAt),
     index('collector_observations_by_at').on(table.at),
   ],

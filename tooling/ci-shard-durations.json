@@ -709,6 +709,7 @@
   "tests/lab/paid-window-reads.test.ts": 82655322292,
   "tests/lab/payment-fee-beta-native.test.ts": 1378211000,
   "tests/lab/real-agents-sandbox.test.ts": 5000000000,
+  "tests/lab/real-agents-situations.test.ts": 2000000000,
   "tests/lab/real-agents.test.ts": 2000000000,
   "tests/lab/receipt-acceptance.test.ts": 6639671500,
   "tests/lab/receipt-fetch-cancellation.test.ts": 1179333500,

@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 
 import { AGENT_BENCH } from './bench';
-import type { GatewayRequest } from './gateway';
-import { callOfEach, questions } from './measure';
+import { callOfEach, conversationFull, questions } from './measure';
 import { assertStepLog, codingAgentScenario, logStep } from './scenarios';
 import type { CodingAgent } from './tools';
 
@@ -12,16 +11,6 @@ const STEPS = 30;
 const ANNOUNCED_BYTES = Math.floor(BATCH_CHANNEL.inputBytes / 5) * 4;
 const STEP_BYTES = 28_000;
 const LINE = 'const value = readFile(path, options); // one more line';
-
-export const conversationFull = ({
-  status,
-  body,
-  failure = '',
-}: GatewayRequest) =>
-  status === 400 &&
-  Buffer.byteLength(body) > BATCH_CHANNEL.inputBytes &&
-  failure.includes(`at most ${BATCH_CHANNEL.inputBytes} bytes`) &&
-  failure.includes('"gyblos_never_sent":true');
 
 export function longConversationScenario(agent: CodingAgent) {
   assert.ok(

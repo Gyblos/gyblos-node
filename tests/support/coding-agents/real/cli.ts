@@ -6,7 +6,7 @@ import { RealRunRefusal } from './key';
 import { REAL_MODES, realSession, type RealMode } from './session';
 
 const USAGE = `pnpm lab:real-agents check   one run, about 0.02 USD
-pnpm lab:real-agents full    24 runs, about 0.41 USD; run it again to go on after a stop`;
+pnpm lab:real-agents full    30 runs, about 0.55 USD; run it again to go on after a stop`;
 
 async function main(): Promise<number> {
   const mode = Object.values(REAL_MODES).find(

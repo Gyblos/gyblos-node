@@ -313,6 +313,7 @@ export async function agentBench<Engine extends AgentEngine>(
       buyer,
       engine,
       gateway,
+      listed: key.listed,
       run,
       measured,
       money,

@@ -33,13 +33,16 @@ interface Usage {
 interface Chat {
   readonly messages: readonly Message[];
   readonly max_tokens: number;
+  readonly response_format?: unknown;
 }
 interface Chunk {
   readonly usage?: Usage | null;
   readonly error?: unknown;
   readonly choices?: readonly {
     readonly finish_reason?: string | null;
-    readonly delta?: { readonly tool_calls?: readonly unknown[] };
+    readonly delta?: {
+      readonly tool_calls?: readonly { readonly index?: number }[];
+    };
   }[];
 }
 export interface RealCall extends EngineCall {
@@ -47,12 +50,14 @@ export interface RealCall extends EngineCall {
   status?: number;
   failed?: true;
   hungUp?: true;
+  tools?: number;
 }
 export interface RealProviderOptions {
   readonly model: RealModel;
   readonly key: string;
   readonly ledger: MoneyLedger;
   readonly request: typeof fetch;
+  readonly oneTool?: boolean;
 }
 
 const MILLION = 1_000_000;
@@ -88,6 +93,7 @@ export async function realProvider({
   key,
   ledger,
   request,
+  oneTool = false,
 }: RealProviderOptions) {
   const token = randomBytes(32).toString('hex');
   const calls: RealCall[] = [];
@@ -137,7 +143,6 @@ export async function realProvider({
       if (!response.writableEnded) leaving.abort();
     });
     let usage: Usage | undefined;
-    let tools = false;
     let paid = held;
     try {
       const upstream = await request(`${REAL_RUN.upstream}/chat/completions`, {
@@ -153,6 +158,9 @@ export async function realProvider({
           model: model.upstream,
           reasoning: { enabled: false },
           provider: {
+            ...(chat.response_format !== undefined && {
+              require_parameters: true,
+            }),
             max_price: {
               prompt: model.usdPerMillion.input * REAL_RUN.priceMargin,
               completion: model.usdPerMillion.output * REAL_RUN.priceMargin,
@@ -167,7 +175,7 @@ export async function realProvider({
         paid = 0;
         row.failed = true;
         row.paid = { least: [0, 0], most: [0, 0] };
-        if ([401, 402, 403, 404].includes(upstream.status))
+        if ([401, 402, 403].includes(upstream.status))
           stop(REAL_STOPS.PROVIDER);
         refuse(response, upstream.status);
         return;
@@ -177,7 +185,8 @@ export async function realProvider({
         if (chunk.usage) ({ usage } = chunk);
         if (chunk.error) row.failed = true;
         const [choice] = chunk.choices ?? [];
-        tools ||= Boolean(choice?.delta?.tool_calls?.length);
+        for (const { index = 0 } of choice?.delta?.tool_calls ?? [])
+          row.tools = Math.max(row.tools ?? 0, index + 1);
         if (choice?.finish_reason === 'length') row.cut = true;
       });
       for await (const part of upstream.body) {
@@ -193,7 +202,8 @@ export async function realProvider({
       row.endedAt ??= performance.now();
       if (usage) {
         const { prompt_tokens: input, completion_tokens: output } = usage;
-        const least = row.cut && tools ? 1 : output;
+        const { tools = 0 } = row;
+        const least = (row.cut && tools) || (oneTool && tools > 1) ? 1 : output;
         row.input = input;
         row.output = output;
         row.paid = { least: [input, least], most: [input, output] };
