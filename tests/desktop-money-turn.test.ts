@@ -224,7 +224,7 @@ void test('an error that proves nothing stays uncertain', () => {
   );
 });
 
-void test('the turn of a question that was cut and proven uncharged says that, not that the seller declined it', () => {
+void test('the turn of a question that was cut or could not be served, proven uncharged, says that, not that the seller declined it', () => {
   const failed = (code: string) =>
     rendered(
       reported(
@@ -245,6 +245,13 @@ void test('the turn of a question that was cut and proven uncharged says that, n
   );
   assert.match(cut, /Edit question/);
   assert.doesNotMatch(cut, /declined|unknown|Check status|Billing/);
+  const unserved = failed(PAID_EXECUTION_CODES.ENGINE);
+  assert.match(
+    unserved,
+    /The seller can(?:&#x27;|')t serve this request\. You were not charged\./,
+  );
+  assert.match(unserved, /Edit question/);
+  assert.doesNotMatch(unserved, /declined|unknown|Check status|Billing/);
   const declined = failed(SESSION_CODES.REQUEST_DECLINED);
   assert.match(
     declined,

@@ -6,9 +6,13 @@ import type { ChatRequestDispatch } from '@gyblos/buyer/model-routes';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { HTTP_STATUS } from '@gyblos/config';
 import { chatSession } from '@gyblos/node-app/buyer-chat-cli';
-import { DeclinedChannelRequest } from '@gyblos/node/batch-buyer';
+import {
+  DeclinedChannelRequest,
+  UnchargedCutError,
+} from '@gyblos/node/batch-buyer';
 import { UnsentPausedSellerError } from '@gyblos/node/buyer-session';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { BatchClientError } from '@gyblos/transport-iroh/batch-client';
 
@@ -19,6 +23,7 @@ const PROVEN =
 const CAUTIOUS = 'The seller declined this request on the payment channel.';
 const MAY_HAVE_BEEN_SENT =
   'The request may have been sent. No retry was made. Check the buyer and reconcile any uncertain payment before continuing.';
+const UNSERVED = "The seller can't serve this request. You were not charged.";
 const CODE = SESSION_CODES.REQUEST_DECLINED;
 const NODE_ID = 'synthetic-seller';
 const selection = { modelId: 'synthetic', variant: null, quantization: null };
@@ -148,4 +153,42 @@ void test('a proven refusal followed by a failure whose own text is not proven u
     [CODE, PROVEN],
   );
   assert.equal(await terminal(), `\nError: ${CODE}\n${PROVEN}\n`);
+});
+
+for (const code of [
+  PAID_EXECUTION_CODES.ENGINE,
+  PAID_EXECUTION_CODES.UNSUPPORTED,
+] as const)
+  void test(`a question that ends as ${code} with proof that nothing was charged says so in the API and in the terminal`, async (t) => {
+    const { chat, terminal } = await failingBuyer(
+      t,
+      () => new DeclinedChannelRequest(NODE_ID, code),
+    );
+    const said = await chat();
+    assert.deepEqual(
+      [said.status, said.code, said.message],
+      [HTTP_STATUS.serviceUnavailable, code, UNSERVED],
+    );
+    assert.equal(said[BUYER_API.UNCHARGED_FIELD], true);
+    assert.equal(await terminal(), `\nError: ${code}\n${UNSERVED}\n`);
+  });
+
+void test('an engine failure without that proof keeps both cautious lines', async (t) => {
+  const code = PAID_EXECUTION_CODES.ENGINE;
+  const { terminal } = await failingBuyer(
+    t,
+    () => new BatchClientError(code, true, true),
+  );
+  assert.equal(
+    await terminal(),
+    `\nError: ${code}\nThe seller's engine is unavailable.\n${MAY_HAVE_BEEN_SENT}\n`,
+  );
+});
+
+void test('a cut question that is proven uncharged never tells the person to reconcile a payment', async (t) => {
+  const { terminal } = await failingBuyer(
+    t,
+    () => new UnchargedCutError(PAID_EXECUTION_CODES.INTERNAL, true, false),
+  );
+  assert.doesNotMatch(await terminal(), /may have been sent|reconcile/);
 });

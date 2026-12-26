@@ -15,7 +15,8 @@ import { loopbackMissing } from './loopback';
 import { refusal, refusedQuestions, waitsOfGyblos } from './measure';
 import { agentMissing, CODING_AGENTS, type CodingAgent } from './tools';
 
-type Bench = Awaited<ReturnType<typeof agentBench>>;
+type ScriptedEngine = Awaited<ReturnType<typeof scriptedEngine>>;
+type Bench = Awaited<ReturnType<typeof agentBench<ScriptedEngine>>>;
 type Run = Awaited<ReturnType<Bench['run']>>;
 
 export interface AgentScenario

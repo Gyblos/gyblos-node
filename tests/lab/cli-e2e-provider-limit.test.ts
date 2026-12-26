@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { HTTP_STATUS } from '@gyblos/config';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+
+import { cliE2eQuestions } from '../support/cli-e2e-ask';
+import { CLI_E2E } from '../support/cli-e2e-constants';
+import { cliE2eHost } from '../support/cli-e2e-host';
+import { assertCliE2eMoney, cliE2eMoney } from '../support/cli-e2e-money';
+import { CLI_E2E_SLOW, cliE2eSlow } from '../support/cli-e2e-slow';
+import { cliE2eUntil } from '../support/cli-e2e-wait';
+import { contractCompletion, startFakeOpenAi } from '../support/fake-openai';
+import { NATIVE_CAPABILITY } from '../support/native-runtime';
+
+const TOPIC = 'synthetic topic';
+const PAUSES_MS = 2_000 + 5_000 + 15_000;
+const ANSWER_MS = 90_000;
+const ANSWERS = 3n;
+
+async function limitedProvider() {
+  let limited = 0;
+  let down = false;
+  let questions = 0;
+  const engine = await startFakeOpenAi((response) => {
+    const asked = engine.seen.at(-1)!.body.includes(TOPIC);
+    if (asked) questions++;
+    const refused = down || (asked && limited > 0);
+    if (asked && limited > 0) limited--;
+    contractCompletion(refused ? 'status-429' : 'ok')(response);
+  });
+  return {
+    engine,
+    limit: (refusals: number) => void (limited = refusals),
+    fail: (value: boolean) => void (down = value),
+    questions: () => questions,
+  };
+}
+
+async function timed<T>(work: Promise<T>) {
+  const started = performance.now();
+  const value = await work;
+  return { value, ms: performance.now() - started };
+}
+
+void test(
+  'a question that the provider of the seller refuses three times is answered and paid once, and one that it always refuses ends uncharged and leaves the channel in use',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: 2 * CLI_E2E.caseMs },
+  async (t) => {
+    const host = await cliE2eHost();
+    try {
+      const provider = await limitedProvider();
+      const seller = await host.seller(
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { engine: provider.engine },
+      );
+      const buyer = await host.buyer([seller]);
+      const funded = await buyer.balance();
+      cliE2eSlow(host);
+      await buyer.start();
+      const { ask } = cliE2eQuestions(buyer, ANSWER_MS);
+      assert.equal((await ask(`${TOPIC}: first`)).status, HTTP_STATUS.ok);
+      const deposits = host.chain.sent().length;
+
+      provider.limit(3);
+      const before = provider.questions();
+      const limited = await timed(ask(`${TOPIC}: limited`));
+      assert.equal(limited.value.status, HTTP_STATUS.ok);
+      assert.equal(provider.questions() - before, 4);
+      assert.ok(limited.ms >= PAUSES_MS, `${limited.ms} ms`);
+
+      provider.fail(true);
+      const refused = await timed(ask(`${TOPIC}: refused`));
+      assert.deepEqual(refused.value, {
+        status: HTTP_STATUS.serviceUnavailable,
+        error: PAID_EXECUTION_CODES.ENGINE,
+        neverSent: false,
+      });
+      assert.ok(refused.ms >= PAUSES_MS, `${refused.ms} ms`);
+      t.diagnostic(
+        `answered after ${Math.round(limited.ms)} ms; ended after ${Math.round(refused.ms)} ms`,
+      );
+
+      provider.fail(false);
+      const reply = await cliE2eUntil(
+        async () => {
+          const next = await ask(`${TOPIC}: next`);
+          return next.error === undefined ? next : undefined;
+        },
+        () => buyer.current().finished()?.stderr,
+        'an answer once the provider is back',
+      );
+      assert.equal(reply.status, HTTP_STATUS.ok);
+      assert.equal(host.chain.sent().length, deposits);
+      assertCliE2eMoney(await cliE2eMoney(host, buyer), {
+        funded,
+        charged: CLI_E2E_SLOW.charge * ANSWERS,
+      });
+      assert.deepEqual(host.chain.errors(), []);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);

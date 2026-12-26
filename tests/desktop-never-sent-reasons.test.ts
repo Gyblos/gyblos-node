@@ -340,7 +340,6 @@ for (const code of [
   SESSION_CODES.UNAVAILABLE,
   PAID_EXECUTION_CODES.PEER,
   PAID_EXECUTION_CODES.TIMEOUT,
-  PAID_EXECUTION_CODES.ENGINE,
   PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE,
   FREE_BUYER_CODES.UNAVAILABLE,
   FREE_EXECUTION_CODES.LIMIT,
@@ -366,7 +365,7 @@ void test('a deposit still pending never says that a question which may have lef
   );
 });
 
-void test('a question that was cut and proven uncharged says that, not that the seller declined it', () => {
+void test('a question that was cut or that the seller could not serve, proven uncharged, says that, not that the seller declined it', () => {
   const view = (code: string) => ({
     code,
     [BUYER_API.NEVER_SENT_FIELD]: false,
@@ -376,6 +375,14 @@ void test('a question that was cut and proven uncharged says that, not that the 
     desktopBuyerFailure(view(PAID_EXECUTION_CODES.INTERNAL), policy).message,
     'The connection was cut before the seller answered. You were not charged. Send your message again.',
   );
+  for (const code of [
+    PAID_EXECUTION_CODES.ENGINE,
+    PAID_EXECUTION_CODES.UNSUPPORTED,
+  ])
+    assert.equal(
+      desktopBuyerFailure(view(code), policy).message,
+      "The seller can't serve this request. You were not charged.",
+    );
   assert.equal(
     desktopBuyerFailure(view(SESSION_CODES.REQUEST_DECLINED), policy).message,
     'The seller declined this request before charging you. You can send another message using this channel.',

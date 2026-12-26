@@ -54,6 +54,7 @@ export interface AgentEngineOptions {
   readonly answerMs?: number;
   readonly charactersPerToken?: number;
   readonly closing?: (task: string) => string;
+  readonly limited?: (step: number, refused: number) => boolean;
 }
 
 export const taskPrompt = (task: string) =>
@@ -130,10 +131,12 @@ export async function scriptedEngine(
     answerMs = 0,
     charactersPerToken = CHARACTERS_PER_TOKEN,
     closing = taskFinished,
+    limited = () => false,
   }: AgentEngineOptions,
   stepsDone: (task: string) => number,
 ) {
   const calls: EngineCall[] = [];
+  const refusals: { task: string; step: number }[] = [];
   const tasks = new Set<string>();
   const engine = await startFakeOpenAi((response) => {
     const { body } = engine.seen.at(-1)!;
@@ -154,6 +157,11 @@ export async function scriptedEngine(
     const compaction = isCompaction(chat.messages);
     tasks.add(task);
     const step = stepsDone(task) + 1;
+    const refused = refusals.filter((past) => past.task === task).length;
+    if (limited(step, refused)) {
+      refusals.push({ task, step });
+      return contractCompletion('status-429')(response);
+    }
     const cuts = calls.filter((past) => past.task === task && past.cut).length;
     const command = compaction ? undefined : script(step, cuts);
     const call =
@@ -217,5 +225,5 @@ export async function scriptedEngine(
     response.write(finish(cut ? 'length' : call ? 'tool_calls' : 'stop'));
     response.end(usage(input, output) + DONE);
   }
-  return { ...engine, calls };
+  return { ...engine, calls, refusals };
 }
