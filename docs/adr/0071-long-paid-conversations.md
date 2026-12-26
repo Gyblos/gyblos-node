@@ -66,8 +66,8 @@ request so that sellers of earlier releases keep working.
   the resulting numbers, in memory only, and never the text. The count depends
   on the text alone, not on the model or its tokenizer, and is the same with and
   without this memory. A seller keeps a separate memory for each buyer, with
-  2,048 texts at most, so one buyer never uses or replaces the counts of
-  another, and remembers the last 64 buyers.
+  2,048 texts at most, so one buyer never uses the counts of another and, alone,
+  never replaces them. It remembers the last 64 buyers.
 - **Text far past the context.** When a question is counted with the model's own
   tokenizer, more than eight bytes for every token of the context is refused as
   too long without counting it.

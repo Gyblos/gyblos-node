@@ -27,13 +27,14 @@ const asking = (contents: string[]) => ({
   })),
   maxTokens: 1,
 });
-const questions = Object.entries({
-  'one long word': asking([ONE_WORD]),
-  numbers: asking([NUMBERS]),
-  'many short messages': asking(
-    Array.from({ length: MESSAGES }, () => '1234567890'.repeat(90)),
-  ),
-});
+const uncounted = (first: number) =>
+  Object.entries({
+    'one long word': asking([`${first}${ONE_WORD}`]),
+    numbers: asking([`${first}${NUMBERS}`]),
+    'many short messages': asking(
+      Array.from({ length: MESSAGES }, () => '1234567890'.repeat(90)),
+    ),
+  });
 
 async function turnsDuring(work: () => Promise<unknown>) {
   let turns = 0;
@@ -65,7 +66,7 @@ async function declaredQuote() {
 
 void test('other work runs while a buyer counts a long question', async () => {
   const bound = questionBoundFor(() => Promise.reject(new Error()));
-  for (const [name, question] of questions) {
+  for (const [name, question] of uncounted(1)) {
     const turns = await turnsDuring(() =>
       bound(question, 'some-provider-model').inputTokens(),
     );
@@ -75,7 +76,7 @@ void test('other work runs while a buyer counts a long question', async () => {
 
 void test('other work runs while a buyer fits the answer of a long question', async () => {
   const { offer } = await declaredQuote();
-  for (const [name, question] of questions) {
+  for (const [name, question] of uncounted(2)) {
     const turns = await turnsDuring(async () =>
       fittedSessionAnswer(offer, question),
     );
@@ -85,7 +86,7 @@ void test('other work runs while a buyer fits the answer of a long question', as
 
 void test('other work runs while either side checks a long question', async () => {
   const quote = await declaredQuote();
-  for (const [name, question] of questions) {
+  for (const [name, question] of uncounted(3)) {
     const turns = await turnsDuring(async () =>
       recountSessionInput(quote, question, { chat: () => 0 }),
     );

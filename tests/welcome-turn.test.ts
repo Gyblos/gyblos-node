@@ -204,14 +204,12 @@ async function creditQuestion(
 void test('a welcome credit question waits for a seller with no place when it asks the price', async (t) => {
   const question = await creditQuestion(t);
   question.run.setReadiness({ busy: true });
-  const freed = setTimeout(
-    () => question.run.setReadiness({ busy: false }),
-    600,
-  );
-  t.after(() => clearTimeout(freed));
   const told: boolean[] = [];
   const { text } = await question.ask(
-    sellerBusyNotice((busy) => told.push(busy)),
+    sellerBusyNotice((busy) => {
+      told.push(busy);
+      question.run.setReadiness({ busy: false });
+    }),
   );
   assert.equal(text, ANSWER.text);
   assert.equal(question.sent.length, 1);
