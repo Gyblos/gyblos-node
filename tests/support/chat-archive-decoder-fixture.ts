@@ -255,8 +255,9 @@ export function archiveDecoderDifferential(initial: ChatSnapshot) {
   let snapshot = initial;
   let generation = 1;
   let sequence = 1;
-  let lastEncoded: NonNullable<ReturnType<ChatArchiveEncoder['encode']>> | null =
-    null;
+  let lastEncoded: NonNullable<
+    ReturnType<ChatArchiveEncoder['encode']>
+  > | null = null;
   const encoder = new ChatArchiveEncoder();
   const decoder = new ChatArchiveSaveDecoder();
   const expected = emptyDecoderCacheState();

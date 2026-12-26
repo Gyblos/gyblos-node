@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import { projectChatArchive } from '@gyblos/desktop/chat-archive-model';
 import type { ChatSnapshot } from '@gyblos/desktop/chat-state';
 
-import { archiveSave } from './support/chat-archive-fixture';
 import {
   acceptFullCacheState,
   archiveDecoderDifferential,
@@ -14,6 +13,7 @@ import {
   replaceArchiveMessage,
   updateArchiveSession,
 } from './support/chat-archive-decoder-fixture';
+import { archiveSave } from './support/chat-archive-fixture';
 
 function messageList(prefix: string, count: number) {
   return Array.from({ length: count }, (_value, index) =>
@@ -31,10 +31,7 @@ function sharedFixture() {
     'assistant',
   );
   const first = archiveDecoderSession('c0', [...messageList('c0', 10), shared]);
-  const second = archiveDecoderSession('c1', [
-    ...messageList('c1', 5),
-    shared,
-  ]);
+  const second = archiveDecoderSession('c1', [...messageList('c1', 5), shared]);
   const snapshot: ChatSnapshot = {
     activeId: 'c0',
     sessions: [first, second],
@@ -94,6 +91,26 @@ void test('decoder cache accounting matches full accounting across positional an
     'pin metadata edit',
     updateArchiveSession(harness.snapshot(), 0, { pinned: true }),
   );
+  let bothMetadata = updateArchiveSession(harness.snapshot(), 0, {
+    draft: 'both zero',
+  });
+  bothMetadata = updateArchiveSession(bothMetadata, 1, {
+    draft: 'both one',
+  });
+  harness.apply('two positional conversations in one save', bothMetadata);
+  const replacementShared = {
+    ...shared,
+    text: 'shared replacement',
+  };
+  harness.apply('shared positional replacement in two conversations', {
+    ...harness.snapshot(),
+    sessions: harness.snapshot().sessions.map((session) => ({
+      ...session,
+      messages: session.messages.map((message) =>
+        message.id === shared.id ? replacementShared : message,
+      ),
+    })),
+  });
   let next = replaceArchiveMessage(harness.snapshot(), 0, 0, {
     text: 'multi zero',
   });
@@ -119,16 +136,15 @@ void test('decoder cache accounting matches full accounting across positional an
     'inserted question',
   );
   const inserted = updateArchiveSession(harness.snapshot(), 0, {
-    messages: [
-      ...harness.snapshot().sessions[0]!.messages,
-      insertedMessage,
-    ],
+    messages: [...harness.snapshot().sessions[0]!.messages, insertedMessage],
   });
   harness.apply('insertion fallback', inserted);
   const deleted = updateArchiveSession(harness.snapshot(), 0, {
     messages: harness
       .snapshot()
-      .sessions[0]!.messages.filter((message) => message.id !== insertedMessage.id),
+      .sessions[0]!.messages.filter(
+        (message) => message.id !== insertedMessage.id,
+      ),
   });
   harness.apply('deletion fallback', deleted);
   const withoutBothShared = withoutShared(harness.snapshot());
@@ -190,6 +206,84 @@ void test('decoder cache accounting matches full accounting across positional an
       );
     }
   }
+  for (let iteration = 0; iteration < 100; iteration++) {
+    const current = harness.snapshot();
+    const session = current.sessions[0]!;
+    const choice = Math.floor(random() * 20);
+    const editable = session.messages
+      .map((message, index) => ({ id: message.id, index }))
+      .filter((message) => message.id !== 'shared-assistant');
+    if (choice < 10 && editable.length) {
+      const index = editable[Math.floor(random() * editable.length)]!.index;
+      harness.apply(
+        `structural random positional ${iteration}`,
+        replaceArchiveMessage(current, 0, index, {
+          text: `structural random ${iteration}`,
+        }),
+      );
+    } else if (choice === 10) {
+      harness.apply(
+        `structural random draft ${iteration}`,
+        updateArchiveSession(current, 0, { draft: `structural ${iteration}` }),
+      );
+    } else if (choice === 11) {
+      harness.apply(
+        `structural random title ${iteration}`,
+        updateArchiveSession(current, 0, { title: `structural ${iteration}` }),
+      );
+    } else if (choice === 12) {
+      harness.apply(
+        `structural random pin ${iteration}`,
+        updateArchiveSession(current, 0, {
+          pinned: iteration % 4 === 0 ? true : undefined,
+        }),
+      );
+    } else if (choice < 15 && session.messages.length > 1) {
+      const messages = [...session.messages];
+      const left = Math.floor(random() * messages.length);
+      const right = Math.floor(random() * messages.length);
+      const value = messages[left]!;
+      messages[left] = messages[right]!;
+      messages[right] = value;
+      harness.apply(
+        `structural random swap ${iteration}`,
+        updateArchiveSession(current, 0, { messages }),
+      );
+    } else if (choice < 18) {
+      const at = Math.floor(random() * (session.messages.length + 1));
+      const inserted = archiveDecoderMessage(
+        `structural-insert-${iteration}`,
+        `structural insert ${iteration}`,
+      );
+      harness.apply(
+        `structural random insertion ${iteration}`,
+        updateArchiveSession(current, 0, {
+          messages: [
+            ...session.messages.slice(0, at),
+            inserted,
+            ...session.messages.slice(at),
+          ],
+        }),
+      );
+    } else if (choice === 18 && session.messages.length > 1) {
+      const index = Math.floor(random() * session.messages.length);
+      harness.apply(
+        `structural random deletion ${iteration}`,
+        updateArchiveSession(current, 0, {
+          messages: session.messages.filter(
+            (_message, messageIndex) => messageIndex !== index,
+          ),
+        }),
+      );
+    } else {
+      harness.apply(
+        `structural random reverse ${iteration}`,
+        updateArchiveSession(current, 0, {
+          messages: [...session.messages].reverse(),
+        }),
+      );
+    }
+  }
 });
 
 void test('unsupported payment messages are skipped with exact cache accounting', () => {
@@ -214,8 +308,15 @@ void test('reset rejects stale compressed references and accepts a full replacem
   const compressed = harness.lastEncoded();
   assert.ok(compressed);
   harness.reset();
-  assert.equal(harness.decoder.decode(structuredClone(compressed.request)), null);
-  assertSameDecoderCache(harness.decoder, harness.expected, 'reset cache empty');
+  assert.equal(
+    harness.decoder.decode(structuredClone(compressed.request)),
+    null,
+  );
+  assertSameDecoderCache(
+    harness.decoder,
+    harness.expected,
+    'reset cache empty',
+  );
   const archive = projectChatArchive(harness.snapshot());
   assert.ok(archive);
   const request = archiveSave(harness.generation(), 1, archive);
@@ -235,14 +336,22 @@ void test('malformed compressed saves leave cache unchanged and recovery stays e
   const unknown = structuredClone(initial.request);
   unknown.archive.sessions[0] = { cacheKey: 'missing-reference' };
   assert.equal(harness.decoder.decode(unknown), null);
-  assertSameDecoderCache(harness.decoder, harness.expected, 'unknown reference');
+  assertSameDecoderCache(
+    harness.decoder,
+    harness.expected,
+    'unknown reference',
+  );
   const duplicate = structuredClone(initial.request);
   const duplicateSession = duplicate.archive.sessions[0];
   assert.ok(duplicateSession && 'value' in duplicateSession);
   const duplicateMessages = compressedMessages(duplicateSession.value);
   duplicateMessages[1] = { cacheKey: compressedCacheKey(duplicateMessages[0]) };
   assert.equal(harness.decoder.decode(duplicate), null);
-  assertSameDecoderCache(harness.decoder, harness.expected, 'duplicate reference');
+  assertSameDecoderCache(
+    harness.decoder,
+    harness.expected,
+    'duplicate reference',
+  );
   const redefined = structuredClone(initial.request);
   const redefinedSession = redefined.archive.sessions[0];
   assert.ok(redefinedSession && 'value' in redefinedSession);
