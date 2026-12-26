@@ -7,6 +7,7 @@ import { openPreviewSession } from './preview-render';
 
 export function testPages(width: number, reduceMotion = false) {
   let root = '';
+  let generation = 0;
   let session: ReturnType<typeof openPreviewSession> | undefined;
   before(async () => {
     root = await mkdtemp(join(tmpdir(), 'gyblos-browser-'));
@@ -19,12 +20,29 @@ export function testPages(width: number, reduceMotion = false) {
     }
   });
   return async (url: URL) => {
-    session ??= openPreviewSession(root, width, reduceMotion).catch(
-      (error: unknown) => {
-        session = undefined;
-        throw error;
-      },
+    session ??= openPreviewSession(
+      join(root, String(++generation)),
+      width,
+      reduceMotion,
     );
-    return (await session).render(url);
+    const active = session;
+    let browser: Awaited<typeof active> | undefined;
+    try {
+      browser = await active;
+      return await browser.render(url);
+    } catch (cause) {
+      if (session !== active) throw cause;
+      session = undefined;
+      try {
+        await browser?.close();
+      } catch {
+        throw new AggregateError(
+          [cause, new Error('Preview browser cleanup failed')],
+          'Preview visit failed',
+          { cause },
+        );
+      }
+      throw cause;
+    }
   };
 }
