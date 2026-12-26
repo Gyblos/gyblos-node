@@ -273,6 +273,15 @@ void test('the chat stops calling a charge unknown once it is recorded', () => {
   assert.equal(chat.getSnapshot(), before);
 });
 
+void test('the first duplicate charge record wins and a free record adds no metrics', () => {
+  const { chat, answer } = stoppedTurn('Half an answer');
+  chat.recordCharges([
+    { ...record, free: true },
+    { ...record, chargeAtomic: '20' },
+  ]);
+  assert.equal(answer().metrics, undefined);
+});
+
 void test('a charged turn with no text says that no answer arrived and what it cost', () => {
   const { chat, answer } = stoppedTurn('');
   chat.recordCharges([record]);
