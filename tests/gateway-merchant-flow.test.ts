@@ -148,6 +148,7 @@ void test(
         return part.promise;
       },
     });
+    const reads = t.mock.method(f.service().seller, 'get');
     const inputs = Array.from({ length: 200 }, () => f.input(true));
     const results = await Promise.all(
       inputs.map(async (input) => {
@@ -182,5 +183,9 @@ void test(
     const settled = await f.service().operator.closeChannel();
     assert.equal(settled.chargedAtomic, '16400');
     assert.equal(settled.refundedAtomic, '983600');
+    assert.ok(
+      reads.mock.callCount() <= 6,
+      'read the complete manifest only at batch boundaries',
+    );
   },
 );

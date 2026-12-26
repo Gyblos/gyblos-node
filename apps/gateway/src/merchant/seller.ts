@@ -29,6 +29,7 @@ import {
   merchantOffer,
   merchantPurchase,
   refusal,
+  type Purchase,
   type Service,
 } from './purchase';
 import type { createMerchantSeller } from './runtime-session';
@@ -173,30 +174,50 @@ async function control(service: Seller, path: string, value: unknown) {
   }
 }
 
+function indexLines(service: Seller, batchId: string) {
+  const entry = boundBatch(service, batchId);
+  if (entry.phase !== PHASE.RESERVED) throw Error(ERRORS.REVIEW);
+  const { maxAtomic } = batchRequest(journalManifest(entry));
+  const lines = new Map(entry.lines.map((line) => [line.requestId, line]));
+  return {
+    batchId,
+    channelId: entry.channelId,
+    base: entry.baseAtomic,
+    lines,
+    maxAtomic,
+  };
+}
+function admissions(service: Seller) {
+  let current: ReturnType<typeof indexLines> | undefined;
+  return (body: unknown) => {
+    const row = controlObject(body, ['batchId', 'purchase']);
+    const batchId = controlHex(row.batchId, PAYMENT_SESSION.requestIdBytes);
+    const { purchase, line } = merchantPurchase(service, row.purchase);
+    if (current?.batchId !== batchId) current = indexLines(service, batchId);
+    const member = current.lines.get(line.requestId);
+    const snapshot = service.runtime.active().snapshot();
+    if (
+      snapshot.state !== SESSION_STATES.OPEN ||
+      current.channelId !== snapshot.channelId ||
+      current.maxAtomic !== snapshot.reservedAtomic ||
+      current.base !== snapshot.cumulativeAtomic ||
+      !member ||
+      member.requestDigest !== line.requestDigest ||
+      member.maxAtomic !== line.maxAtomic
+    )
+      throw Error(ERRORS.REVIEW);
+    return { batchId, purchase };
+  };
+}
 async function execute(
   service: Seller,
-  body: unknown,
+  { batchId, purchase }: { batchId: string; purchase: Purchase },
   signal: AbortSignal,
   delivery: Delivery,
 ) {
-  const { batchId, purchase: raw } = controlObject(body, [
-    'batchId',
-    'purchase',
-  ]);
-  const { purchase, line } = merchantPurchase(service, raw);
-  const entry = boundBatch(service, batchId);
   const { requestId, chat } = purchase;
-  const member = entry.lines.find((item) => item.requestId === requestId);
   const { engine, journal, offer } = service;
-  if (
-    entry.phase !== PHASE.RESERVED ||
-    !member ||
-    member.requestDigest !== line.requestDigest ||
-    member.maxAtomic !== line.maxAtomic ||
-    service.runtime.active().snapshot().reservedAtomic !==
-      batchRequest(journalManifest(entry)).maxAtomic ||
-    !(await journal.startAsync(entry.batchId, requestId))
-  )
+  if (!(await journal.startAsync(batchId, requestId)))
     throw Error(ERRORS.REVIEW);
   const response = await engine.execute(requestId, chat, signal);
   const { result, terminal } = await measure(
@@ -207,14 +228,15 @@ async function execute(
     false,
   );
   if (!terminal) {
-    await journal.unsentAsync(entry.batchId, requestId);
+    await journal.unsentAsync(batchId, requestId);
     return delivery.fail(refusal(STATUS.UNPROCESSABLE, true, requestId));
   }
-  await journal.recordAsync(entry.batchId, result);
+  await journal.recordAsync(batchId, result);
   delivery.answer(terminal);
 }
 export function merchantHandler(options: Seller) {
   const service = { ...options, offer: merchantOffer(options.offer) };
+  const admit = admissions(service);
   const active = new Set<Promise<void>>();
   let serialized = Promise.resolve();
   async function handle(request: Request): Promise<Response> {
@@ -227,10 +249,9 @@ export function merchantHandler(options: Seller) {
       const path = new URL(request.url).pathname;
       const body = parseJson(await limitedText(request, REQUEST_BYTES));
       if (path === PATH.EXECUTE) {
-        const row = controlObject(body, ['batchId', 'purchase']);
-        const { purchase } = merchantPurchase(service, row.purchase);
-        const delivery = new Delivery(purchase.chat.stream === true);
-        const pending = execute(service, body, request.signal, delivery)
+        const order = admit(body);
+        const delivery = new Delivery(order.purchase.chat.stream === true);
+        const pending = execute(service, order, request.signal, delivery)
           .catch(() => {
             fault(DIAGNOSTICS.phase.REQUEST);
             delivery.fail();
