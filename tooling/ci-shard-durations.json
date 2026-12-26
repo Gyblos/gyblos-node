@@ -678,6 +678,7 @@
   "tests/lab/desktop-signal-face.test.ts": 299597000,
   "tests/lab/entrypoint-inertness.test.ts": 2005358000,
   "tests/lab/explorer-page-titles.test.ts": 109000000000,
+  "tests/lab/explorer-site-search.test.ts": 3351394270,
   "tests/lab/explorer-table-states.test.ts": 98000000000,
   "tests/lab/free-acceptance-review.test.ts": 1984797500,
   "tests/lab/free-acceptance.test.ts": 25000000000,
