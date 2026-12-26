@@ -3,24 +3,39 @@ title: Hosted gateway
 description: Try a model, issue API keys and inspect usage in the private Gyblos pilot.
 ---
 
-An invitation lets you use the [Gyblos console](https://app.gyblos.com) with a browser and your GitHub account. You can try a free model without installing the app, setting up a wallet or buying USDC. Free models and welcome credit use a dedicated buyer for your account. Where enabled, [managed models](#credits) use a shared buyer and your prepaid inference credits.
+Sign in to the [Gyblos console](https://app.gyblos.com) with your invited GitHub account. You can create a key and list models without installing the desktop app or funding a wallet.
 
 **The hosted gateway processes your messages.** Read [what the gateway can see](/en/reference/data-and-privacy#gateway) before sending data or connecting a provider. If you prefer to keep the buyer on your computer, use the [desktop app](/en/buyers/desktop-app).
 
+## Sign in with GitHub [#sign-in]
+
+Use the sign-in option that matches your invitation.
+
+- **Web access.** Select **Continue with GitHub**. Authorize the app on GitHub and return to the console. You can [connect a provider](#byok) or use [managed models](#credits) if available. This invitation has no dedicated buyer, free models or welcome credit.
+- **Access with a device code.** If both options appear, choose **Use a device code for free models**, then **Request a code**. If only device sign-in is available, choose **Continue with GitHub**. In either case, enter the invited GitHub username if prompted. Copy the one-time code, select **Open GitHub**, confirm the code and return to the original tab. Only enter a code you just requested yourself. This invitation includes a dedicated buyer for free models and eligible [welcome credit](#credit).
+
+If GitHub accepts your sign-in but the console denies access, check the GitHub account and the sign-in method on your invitation.
+
 ## Make a first request [#first-request]
 
-1. Select **Continue with GitHub**. If the console asks for a username, enter the invited GitHub handle.
-2. Copy the one-time code. Select **Open GitHub**, confirm the code and approve access. Only enter a code you just requested yourself. Return to the original tab.
-3. Open **Playground**, choose a model marked **Free model**, and send a short message. Choose **New chat** to clear the conversation. Changing models also clears it.
+In **Overview**, choose **Create API key** to [connect your app](#connect) and list models for free. You can also try a chat in the browser without creating a key.
+
+1. Choose **Open Playground**. If you see **Connect a provider** instead, [add your provider key](#byok) first.
+2. Select an available model. **Free model** needs no top-up. For a connected provider or managed model, check who will charge you before confirming.
+3. Send a short message. **New chat** clears the conversation. Changing models also clears it.
 4. In **Activity**, use the arrow at the end of the row to open **Request details**. Check the request ID, result, input and output tokens, time to first token and total duration. A dash means the measurement was unavailable.
 
-On a small screen, use **Toggle navigation** at the top left to open the sidebar. **API health** checks the gateway even when your buyer is offline.
+On a small screen, use **Toggle navigation** at the top left to open the sidebar. **API health** checks whether the gateway responds. **Gateway online** does not guarantee seller availability.
 
 A seller can go offline or reach its capacity after you select a model. If it disappears, Playground keeps your draft readable in the current tab and pauses sending. Choose **Refresh data** to check again. Copy the draft before switching models, leaving Playground or reloading the page. Gyblos never resends it automatically.
 
 ## Connect your app [#connect]
 
-Go to **API keys** and choose **Create API key**. Use a different name for each app. Choose a daily request limit. For free models and welcome credit, leave **Allow my external providers** and **Allow spending Gyblos credits** off if shown. Copy the key when it appears. Store it on your server as `GYBLOS_API_KEY`. Keep it out of client code, screenshots and source control.
+Go to **API keys** and choose **Create API key**. Use a different name for each app. Choose a daily request limit. Select **Allow my external providers** for connected providers or **Allow spending Gyblos credits** for managed models. You can grant either permission, both or neither.
+
+With both permissions off, you can test a web-only key by listing models. A valid key returns `200` with an empty catalog. It appears as **No chat access** in **API keys**. On a dedicated buyer, the same permissions allow free models and eligible welcome credit.
+
+Copy the key when it appears. Store it on your server as `GYBLOS_API_KEY`. Keep it out of client code, screenshots and source control.
 
 In **Playground**, select **Code** to copy a cURL, Python or TypeScript example for the selected model. Each example sends a sample message and reads your key from the environment. The SDK examples disable automatic retries.
 
@@ -42,9 +57,9 @@ Before sending a message, check `funding` for the listed model ID.
 | `credits` | A `managed/` model spends [inference credits](#credits) from your account. |
 | `byok`    | Your [connected provider](#byok) bills you under its own terms.            |
 
-The example on **Overview** uses a free Gyblos model. If none is available, it only lists models.
+The cURL example on **Overview** uses a free Gyblos model when available. For web access, the example only lists models.
 
-If `connected` is false, your dedicated buyer is unavailable. Your connected providers can still work. When `loginRequired` is true, sign out and back in with your invited GitHub account to restore the buyer.
+For web access, `"buyer": false` means the account has no dedicated buyer. The fields `connected` and `loginRequired` refer to that buyer. You can use provider keys and managed models without one. If your invitation includes a buyer and `loginRequired` is true, sign out and repeat the device sign-in.
 
 When `qwen3-0.6b` is listed, try a small Chat Completions request.
 
@@ -59,7 +74,7 @@ For streaming, add `"stream": true` and use `curl -N`. The endpoint streams serv
 
 ## Use a provider key [#byok]
 
-Under **Providers**, connect OpenAI, OpenRouter or Anthropic. Enter one model ID exactly as your provider lists it and paste a dedicated provider API key. Saving a connection stores the credential encrypted without making an inference request. Check your provider's spending limits first.
+In **Providers → Bring your own key**, connect OpenAI, OpenRouter or Anthropic. Enter one model ID exactly as your provider lists it and paste a dedicated provider API key. Saving a connection stores the credential encrypted without making an inference request. Check your provider's spending limits first.
 
 Copy the full model ID shown by Gyblos. For example, a model listed as `vendor/model` on OpenRouter becomes `openrouter/vendor/model`. For direct access use `openai/model` or `anthropic/model`. The final part is the provider's model ID. Anthropic uses its OpenAI compatibility endpoint.
 

@@ -3,24 +3,39 @@ title: Gateway alojado
 description: Prueba un modelo, crea claves de API y revisa el consumo en el piloto privado de Gyblos.
 ---
 
-Si recibiste una invitación, puedes entrar en la [consola de Gyblos](https://app.gyblos.com) con tu navegador y tu cuenta de GitHub. Puedes probar un modelo gratuito sin instalar la app, configurar una billetera ni comprar USDC. Los modelos gratuitos y el crédito de bienvenida usan un comprador exclusivo de tu cuenta. Cuando están habilitados, los [modelos gestionados](#credits) usan un comprador compartido y consumen tus créditos de inferencia de prepago.
+Entra en la [consola de Gyblos](https://app.gyblos.com) con la cuenta de GitHub invitada. Puedes crear una clave y consultar el catálogo sin instalar la app de escritorio ni cargar una billetera.
 
 **El gateway alojado procesa tus mensajes.** Revisa [qué puede ver el gateway](/es/reference/data-and-privacy#gateway) antes de enviar datos o conectar un proveedor. Si prefieres tener el comprador en tu equipo, usa la [app de escritorio](/es/buyers/desktop-app).
 
+## Entra con GitHub [#sign-in]
+
+Elige el método de acceso de tu invitación.
+
+- **Acceso web.** Elige **Continue with GitHub**. Autoriza la aplicación en GitHub y vuelve a la consola. Puedes [conectar un proveedor](#byok) o usar [modelos gestionados](#credits) si están disponibles. Esta invitación no incluye comprador exclusivo, modelos gratuitos ni crédito de bienvenida.
+- **Acceso con código de dispositivo.** Si aparecen ambos métodos, elige **Use a device code for free models** y luego **Request a code**. Si solo se ofrece acceso por código, elige **Continue with GitHub**. Escribe el nombre de usuario de GitHub invitado si te lo pide la consola. Copia el código de un solo uso, elige **Open GitHub**, confirma el código y vuelve a la pestaña original. Ingresa únicamente un código que acabes de solicitar tú. Esta invitación incluye un comprador exclusivo para modelos gratuitos y, si cumples los requisitos, para el [crédito de bienvenida](#credit).
+
+Si GitHub acepta el inicio de sesión pero la consola te deniega el acceso, comprueba la cuenta de GitHub y el método de acceso de la invitación.
+
 ## Haz tu primera solicitud [#first-request]
 
-1. Elige **Continue with GitHub**. Si la consola pide tu nombre de usuario, escribe el de la cuenta de GitHub invitada.
-2. Copia el código de un solo uso. Elige **Open GitHub**, confirma el código y autoriza el acceso. Ingresa únicamente un código que acabes de solicitar tú. Vuelve a la pestaña original.
-3. Abre **Playground**, elige un modelo marcado como **Free model** y envía un mensaje corto. **New chat** borra la conversación. Cambiar de modelo también la borra.
+En **Overview**, elige **Create API key** para [conectar tu aplicación](#connect) y consultar el catálogo gratis. También puedes probar un chat en el navegador sin crear una clave.
+
+1. Elige **Open Playground**. Si en su lugar aparece **Connect a provider**, [agrega primero la clave de tu proveedor](#byok).
+2. Elige un modelo disponible. La etiqueta **Free model** indica que puedes usarlo sin recargar saldo. Si eliges un proveedor conectado o un modelo gestionado, comprueba quién te cobrará antes de confirmar.
+3. Envía un mensaje corto. **New chat** borra la conversación. Cambiar de modelo también la borra.
 4. En **Activity**, elige la flecha al final de la fila para abrir **Request details**. Revisa el identificador de la solicitud, el resultado, los tokens de entrada y salida, el tiempo hasta el primer token y la duración total. Un guion indica que la medición no está disponible.
 
-En pantallas pequeñas, abre el menú lateral con **Toggle navigation**, arriba a la izquierda. **API health** comprueba si el gateway responde incluso cuando tu comprador está desconectado.
+En pantallas pequeñas, abre el menú lateral con **Toggle navigation**, arriba a la izquierda. **API health** comprueba si el gateway responde. El estado **Gateway online** no garantiza que haya vendedores disponibles.
 
 Un vendedor puede desconectarse o quedarse sin capacidad después de que elijas un modelo. Si el modelo desaparece, Playground mantiene visible tu borrador en la pestaña actual y bloquea el envío. Elige **Refresh data** para volver a comprobarlo. Copia el borrador antes de cambiar de modelo, salir de Playground o recargar la página. Gyblos nunca lo reenvía automáticamente.
 
 ## Conecta tu aplicación [#connect]
 
-Ve a **API keys** y elige **Create API key**. Usa un nombre distinto por aplicación. Elige un límite diario de solicitudes. Para usar modelos gratuitos y el crédito de bienvenida, deja desactivadas **Allow my external providers** y **Allow spending Gyblos credits** si aparecen. Copia la clave cuando aparezca. Guárdala en tu servidor como `GYBLOS_API_KEY`. Mantenla fuera del código del navegador, las capturas y el repositorio.
+Ve a **API keys** y elige **Create API key**. Usa un nombre distinto por aplicación. Elige un límite diario de solicitudes. Activa **Allow my external providers** para usar tus proveedores conectados o **Allow spending Gyblos credits** para los modelos gestionados. Puedes elegir uno, ambos o ninguno.
+
+Si tienes acceso web y desactivas ambos permisos, puedes comprobar que la clave sea válida al listar los modelos. Si es válida, recibes `200` con un catálogo vacío. La clave aparece como **No chat access** en **API keys** y no permite enviar chats. En una cuenta con comprador exclusivo, la misma configuración permite usar modelos gratuitos y el crédito de bienvenida si corresponde.
+
+Copia la clave cuando aparezca. Guárdala en tu servidor como `GYBLOS_API_KEY`. Mantenla fuera del código del navegador, las capturas y el repositorio.
 
 En **Playground**, elige **Code** para copiar un ejemplo en cURL, Python o TypeScript con el modelo seleccionado. Cada ejemplo envía un mensaje de prueba y lee tu clave desde el entorno. Los ejemplos de SDK desactivan los reintentos automáticos.
 
@@ -42,9 +57,9 @@ Antes de enviar un mensaje, revisa el campo `funding` del modelo que aparece en 
 | `credits` | Un modelo `managed/` consume [créditos de inferencia](#credits) de tu cuenta. |
 | `byok`    | Tu [proveedor conectado](#byok) te cobra según sus condiciones.               |
 
-El ejemplo de **Overview** usa un modelo gratuito de Gyblos. Si no hay ninguno, solo consulta el catálogo.
+El ejemplo de cURL de **Overview** usa un modelo gratuito de Gyblos cuando hay uno disponible. Con acceso web, el ejemplo solo consulta el catálogo.
 
-Si `connected` es falso, tu comprador exclusivo no está disponible. Los proveedores conectados pueden seguir funcionando. Si `loginRequired` es verdadero, cierra la sesión y vuelve a entrar con tu cuenta invitada de GitHub para recuperar el acceso al comprador.
+En el acceso web, `"buyer": false` indica que la cuenta no tiene comprador exclusivo. Los campos `connected` y `loginRequired` se refieren a ese comprador. Puedes usar proveedores conectados y modelos gestionados sin tener uno. Si tu invitación incluye comprador y `loginRequired` es verdadero, cierra la sesión y repite el acceso con código de dispositivo.
 
 Cuando aparezca `qwen3-0.6b`, prueba una solicitud corta de Chat Completions.
 
@@ -59,7 +74,7 @@ Para recibir el texto a medida que se genera, agrega `"stream": true` y usa `cur
 
 ## Usa la clave de un proveedor [#byok]
 
-En **Providers**, conecta OpenAI, OpenRouter o Anthropic. Escribe el identificador de un modelo tal como lo publica el proveedor y pega una clave de API dedicada. Al guardar la conexión, el gateway cifra la clave y la almacena sin hacer inferencia. Revisa primero los límites de gasto del proveedor.
+En **Providers → Bring your own key**, conecta OpenAI, OpenRouter o Anthropic. Escribe el identificador de un modelo tal como lo publica el proveedor y pega una clave de API dedicada. Al guardar la conexión, el gateway cifra la clave y la almacena sin hacer inferencia. Revisa primero los límites de gasto del proveedor.
 
 Copia el identificador completo que muestra Gyblos. Por ejemplo, un modelo que OpenRouter publica como `vendor/model` queda como `openrouter/vendor/model`. Para acceso directo usa `openai/model` o `anthropic/model`. La última parte es el modelo del proveedor. Anthropic usa su endpoint compatible con OpenAI.
 

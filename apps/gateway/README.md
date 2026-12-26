@@ -1,10 +1,11 @@
 # Gyblos Gateway
 
 Run a private, OpenAI-compatible Chat Completions API in front of your selected
-Gyblos sellers and your own provider keys. The console includes GitHub sign-in,
-revocable API keys, a streaming Playground and per-model and per-key metrics. An
-optional [managed setup](../../docs/gateway.md#managed-inference) lets accounts
-buy inference credits and share an operator-funded buyer.
+Gyblos sellers and your own provider keys. Start with GitHub web sign-in and
+bring your own key (BYOK) on a Worker without running a buyer. The console
+includes revocable API keys, a streaming Playground and per-model and per-key
+metrics. An optional [managed setup](../../docs/gateway.md#managed-inference)
+lets accounts buy inference credits and share an operator-funded buyer.
 
 [Installation and operations](../../docs/gateway.md) ·
 [Architecture](../../docs/adr/0076-hosted-gateway.md) ·
@@ -55,21 +56,24 @@ desktop widths.
 ## Deploy your own instance
 
 Use a Cloudflare account with D1, Durable Objects, Workers and custom domains.
-Run the native connector on a Linux Docker host with persistent volumes.
-Authentication depends on the Gyblos GitHub buyer issuer. A provider-only
-installation can leave the seller list empty. It still needs a connector for
-sign-in.
+Choose
+[how invited accounts sign in](../../docs/gateway.md#choose-how-people-sign-in).
+Web invitations use a GitHub OAuth App with separate Worker secrets. They
+support BYOK and configured managed models. Device invitations use a dedicated
+buyer on a Linux Docker host with persistent storage and the Gyblos GitHub buyer
+issuer. They also support free models and eligible welcome credit. Both
+invitation types can share a single deployment.
 
 Copy [the example](gateway.example.json) to `gateway.private.json` inside this
-directory and supply your new database ID, hosts and invited GitHub IDs. From
-the repository root, `pnpm gateway:init` generates private settings and a Docker
-Compose file locally. It never deploys. Follow the
-[operator guide](../../docs/gateway.md) to apply the schema and start the two
-components. Back up the settings securely before deployment.
+directory and supply your new database ID, hosts and invited GitHub IDs. Set
+`managedOnly: true` on each web invitation. From the repository root,
+`pnpm gateway:init` generates private settings locally. It generates a Docker
+Compose file only when device invitations exist. It never deploys. Follow the
+[operator guide](../../docs/gateway.md) to configure sign-in, apply the schema
+and start the services. Back up the settings securely before deployment.
 
-The generated pilot handles free Gyblos offers, optional welcome credit and
-connected OpenAI, OpenRouter and Anthropic keys. Provider calls may cost money.
-The operator can read requests in transit and decrypt provider keys.
+Connected OpenAI, OpenRouter and Anthropic keys can incur provider charges. The
+operator can read requests in transit and decrypt provider keys.
 
 Credits are off by default. Enabling them requires a separate, reviewed setup. A
 `managed/` route uses prepaid USD credits and an operator’s reusable payment

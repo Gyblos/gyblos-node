@@ -1,11 +1,11 @@
 # Run a private Gyblos gateway
 
-One Cloudflare Worker serves the console, a small OpenAI-compatible API and a
-Better Auth session for each invited user. A Durable Object routes requests to a
-dedicated outbound buyer connection for each numeric GitHub ID. Sign-in, free
-models and welcome credit use this buyer. Keep it on a Linux machine with
-persistent storage. It uses native Iroh and the existing GitHub buyer issuer.
-See [ADR 0076](adr/0076-hosted-gateway.md) and the
+One Cloudflare Worker serves the console, an OpenAI-compatible Chat Completions
+API and Better Auth sessions. The smallest installation uses GitHub web sign-in
+and the customer's own provider key (BYOK). It needs no buyer process. Managed
+models add a shared operator buyer. Free models and welcome credit require a
+dedicated buyer per participating account. See
+[ADR 0076](adr/0076-hosted-gateway.md) for the original dedicated setup and the
 [app layout](../apps/gateway/README.md).
 
 This is an invitation-only pilot. The operator handles requests in transit and
@@ -19,15 +19,58 @@ Existing invitations, provider connections and API keys never opt in to spending
 credits automatically. You can run the entire installation below with credits
 disabled.
 
+## Choose how people sign in
+
+There are two invitation types. You can mix them in one deployment. Give each
+GitHub ID exactly one invitation.
+
+| Invitation          | Sign-in            | Available routes                                                        | Buyer infrastructure                            |
+| ------------------- | ------------------ | ----------------------------------------------------------------------- | ----------------------------------------------- |
+| `managedOnly: true` | GitHub web OAuth   | BYOK and configured `managed/` models                                   | No per-user buyer or bridge secret              |
+| Default             | GitHub device code | The same routes, plus available free offers and eligible welcome credit | Dedicated buyer and bridge secret per GitHub ID |
+
+A web invitation leaves credit spending off. The operator must separately enable
+[managed inference](#managed-inference) and the customer must authorize
+spending. All account types use the same API key permissions. Adding managed
+capacity does not add free models to web invitations.
+
+The invitation list is a Worker secret. The installer checks the serialized
+`ACCOUNTS` value against an 8,192-byte limit. Keep the pilot small. Thousands of
+accounts would require an invitation store outside the Worker bindings.
+
+### GitHub web sign-in
+
+For any web invitations, use a dedicated GitHub OAuth App for the console. Set
+its callback to `https://<console-host>/api/auth/github/callback` on the console
+origin, even when the API uses a different host. Supply `GITHUB_CLIENT_ID` and
+`GITHUB_CLIENT_SECRET` separately as Worker secrets. The installer does not
+create these credentials. Keep them off the buyer host, out of browser assets
+and out of the installation plan.
+
+The console reads the available methods from `GET /api/console/device`. Web
+sign-in requires both OAuth bindings and at least one web invitation. To start
+it, the console sends an empty JSON object (`{}`) to `POST /api/console/github`
+and navigates to the returned authorization URL. Better Auth handles OAuth state
+and PKCE. Keep these calls on the console origin.
+
+The callback checks the numeric ID from GitHub's `/user` response against web
+invitations. A matching handle alone cannot grant access. The Worker requests no
+email or private repository access, rejects tokens with additional scopes and
+discards the token after checking identity. Device invitations continue to use
+their node-bound sign-in and cannot sign in through this callback.
+
 ## First installation
 
 Use the repository's Node and pnpm versions, a Cloudflare account with D1,
 Workers, SQLite-backed Durable Objects, rate limiting and a zone for custom
-domains, and a Linux Docker host with Compose v2. Agree on who can administer
-the database, Worker and Docker daemon. Permit outbound HTTPS, WSS and buyer
-network traffic. The connector publishes no port. All remote actions in a Gyblos
-environment require the founder's approval. Independently hosted deployments
-need their own account owner's approval.
+domains. Agree on who can administer the database and Worker. All remote actions
+in a Gyblos environment require the founder's approval. Independently hosted
+deployments need their own account owner's approval.
+
+For device invitations, add a Linux Docker host with Compose v2 and persistent
+storage. Permit outbound HTTPS, WSS and native Iroh traffic. The connector
+publishes no port. A Durable Object routes each account's requests to its
+dedicated outbound connection. A web-only BYOK installation skips this host.
 
 1. Install the workspace, build the console, check the Worker and exercise
    synthetic contracts from the repository root.
@@ -52,13 +95,26 @@ need their own account owner's approval.
 3. Edit the local copy `gateway.private.json` created in step 2. Keep it
    private.
 
-   | Field                    | Meaning                                                                                                                           |
-   | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-   | `name`, `databaseId`     | The new Worker and D1 name and the UUID from the create command                                                                   |
-   | `consoleHost`, `apiHost` | Bare HTTPS hostnames in your zone, without a path or scheme. They may match.                                                      |
-   | `accounts`               | A nonempty list of unique GitHub handles and verified numeric IDs as decimal strings. Each account needs one dedicated connector. |
-   | `sellers`                | Exact free offers you control or trust. Use one model ID per entry. Leave empty for connected providers only.                     |
-   | `welcome`                | Leave false unless you are operating a deployment approved for the existing Gyblos campaign.                                      |
+   | Field                    | Meaning                                                                                                                        |
+   | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+   | `name`, `databaseId`     | The new Worker and D1 name and the UUID from the create command                                                                |
+   | `consoleHost`, `apiHost` | Bare HTTPS hostnames in your zone, without a path or scheme. They may match.                                                   |
+   | `accounts`               | A nonempty list of unique GitHub handles and verified numeric IDs as decimal strings. Set `managedOnly: true` for web sign-in. |
+   | `sellers`                | Exact free offers you control or trust. Use one model ID per entry. Leave empty for connected providers only.                  |
+   | `welcome`                | Leave false unless you are operating a deployment approved for the existing Gyblos campaign.                                   |
+
+   When every invitation uses web sign-in, you can omit `sellers` and `welcome`.
+   For example, the following `accounts` array generates the same JSON array in
+   the `ACCOUNTS` Worker secret, without a `secret` field. Replace the sample
+   identity with the verified public ID and login of your invitee.
+
+   ```json
+   [{ "id": "123", "login": "octocat", "managedOnly": true }]
+   ```
+
+   For a device invitation, omit `managedOnly`. If at least one account uses the
+   device flow, supply both `sellers` and `welcome`. Use `[]` and `false` when
+   no free listings or welcome campaign are enabled.
 
    An entry in `sellers` has this shape. Replace the example with your signed
    listing. Use the full lowercase 64-hex node ID. Match the variant and
@@ -88,16 +144,19 @@ need their own account owner's approval.
    This reads the private plan and the checked-in Worker template and creates
    `apps/gateway/wrangler.private.jsonc` and a private
    `apps/gateway/.wrangler/pilot/` directory. The directory contains
-   `secrets.json`, `compose.json` and one `buyer-<id>.env` per account. The
-   command refuses to overwrite existing settings. Back up the generated files
-   encrypted and restrict the private directory to the operator. Wrangler's
-   cache is disposable only after these files are secured. Keep all these files
-   out of version control, build contexts, logs and chat. Review the routes, D1
-   name and database ID before deployment.
+   `secrets.json`. Only device invitations generate a bridge secret and a
+   `buyer-<id>.env` file. Their services appear in `compose.json`. A web-only
+   installation generates no Compose file or buyer environments. The command
+   refuses to overwrite existing settings. Back up the generated files encrypted
+   and restrict the private directory to the operator. Wrangler's cache is
+   disposable only after these files are secured. Keep all these files out of
+   version control, build contexts, logs and chat. Review the routes, D1 name
+   and database ID before deployment.
 
 5. Apply the checked-in Drizzle migrations only to the new D1 database. Deploy
-   the default Worker with its three secret bindings from the application
-   directory.
+   the Worker from the application directory. For web sign-in, include the
+   [two additional OAuth secrets](#github-web-sign-in) in your private Worker
+   secret provisioning process before inviting users.
 
    ```sh
    cd apps/gateway
@@ -107,12 +166,12 @@ need their own account owner's approval.
 
    `AUTH_SECRET` signs Better Auth cookies. `BYOK_MASTER` is an independent
    base64-encoded 32-byte AES key. `ACCOUNTS` is a JSON string with one login,
-   ID and random bridge credential per invite. The separate Worker secret
-   bindings keep those values out of public assets. The dashboard exposes
-   exactly the device and sign-out operations it needs. Better Auth's generic
-   management endpoints are not mounted.
+   numeric ID and either `managedOnly: true` or a random bridge credential
+   (`secret`) per invitation. The Worker keeps those values out of public
+   assets. Better Auth's generic management endpoints are not mounted.
 
-6. On the buyer host build the dedicated image from the repository root. Only
+6. Skip this step if every invitation uses web sign-in. For device sign-in,
+   build the dedicated image on the buyer host from the repository root. Only
    transfer the Compose file and the required per-buyer environment files to a
    private directory on the host via your secure provisioning process. Keep
    `secrets.json` and Cloudflare credentials off the host. Run the last two
@@ -147,16 +206,20 @@ need their own account owner's approval.
 - Listing models is free and does not use a chat request. `GET /v1/models`
   requires a Gyblos API key to select the account and its allowed models. Verify
   that a request without a key returns HTTP 401.
-- With an invited GitHub account, use the device flow in the console and return
-  to the same tab. The connector uses the existing node-bound buyer session. The
-  numeric account match is required before Better Auth can sign the browser in.
-  A single invitation skips the handle field.
-- Try a free model in Playground and an application key via the
-  [client guide](../apps/docs/content/docs/buyers/gateway.mdx). Substitute your
-  API host. In Activity, filter by status and open the request with the arrow at
-  the end of its row. Match the request ID to the `x-request-id` header. Check
-  the daily allowance on Overview and switch between 7 and 30 UTC days. Revoke
-  the test key and verify it returns 401. Never log the key or the request body.
+- For web access, use **Continue with GitHub** with an invited account. Verify
+  the callback returns to the console and **Gateway online** appears. Create a
+  key with both optional permissions off and list models with it. Expect HTTP
+  200, `"buyer": false` and an empty catalog. Web access never includes free or
+  welcome models. A provider-only installation needs no test chat.
+- For device access, choose **Use a device code for free models** when both
+  options appear. Otherwise **Continue with GitHub** starts the device flow.
+  Return to the same tab after confirming the code. The connector checks the
+  numeric account against the node-bound buyer session. Try a free model if
+  available and match the response's `x-request-id` to the entry in Activity.
+- Use the [client guide](../apps/docs/content/docs/buyers/gateway.mdx) with your
+  API host. Check the daily allowance on Overview and switch between 7 and 30
+  UTC days. Revoke the test key and verify it returns 401. Never log the key or
+  request body.
 - When a model leaves the catalog, verify that Playground keeps the draft
   readable and blocks sending. Refresh data to check availability without
   reloading the page. Switching models or accounts clears local chat state.
@@ -171,17 +234,17 @@ need their own account owner's approval.
 
 - `GET /v1/models` and `POST /v1/chat/completions` accept a Gyblos bearer key.
   Each catalog entry identifies its `funding` as `free`, `welcome`, `credits` or
-  `byok`. The list reports whether the dedicated buyer is `connected`. The
-  `loginRequired` flag indicates whether to sign in again with GitHub. External
-  providers can remain available while the buyer reconnects. The browser scopes
-  its actions to the numeric account ID it loaded and discards local workspace
-  state when that identity changes in another tab. The small Chat Completions
-  subset accepts text conversations and forwards supported tool fields to the
-  chosen model. Streaming uses SSE. The dedicated connector has one native
-  execution slot. Two admitted chats may be active per account. Each request has
-  a 225-second deadline. Input is bounded at 512 KiB and responses at 4 MiB.
-  Request at most 4,096 output tokens. The default is 512. Model, seller and
-  credit constraints may lower the limit.
+  `byok`. For web accounts the response includes `"buyer": false`. The list
+  reports whether a dedicated buyer is `connected`. The `loginRequired` flag
+  refers to the device sign-in for that buyer. Neither field measures managed or
+  BYOK availability. The browser scopes its actions to the numeric account ID it
+  loaded and discards local workspace state when that identity changes in
+  another tab. The small Chat Completions subset accepts text conversations and
+  forwards supported tool fields to the chosen model. Streaming uses SSE. The
+  dedicated connector has one native execution slot. Two admitted chats may be
+  active per account. Each request has a 225-second deadline. Input is bounded
+  at 512 KiB and responses at 4 MiB. Request at most 4,096 output tokens. The
+  default is 512. Model, seller and credit constraints may lower the limit.
 - There are 16 active keys per account, 100 daily requests by default per key
   and 250 per account including Playground. An atomic D1 reservation checks
   ownership, revocation and limits before dispatch. An admitted failed or
@@ -370,6 +433,10 @@ retain the reservation, identify the affected request by ID and follow
 seller's journals and committed funds. Reconciliation of one seller must leave
 unrelated sellers available.
 
+Keep the Worker cron trigger `*/2 * * * *` alongside the hourly cleanup. Every
+two minutes it checks up to 12 pending HTTPS receipts, without resending
+inference requests. A missing receipt leaves the hold in place.
+
 A pending native reservation stores the gateway request ID privately as
 `managedRequestId`. The ID disappears from the buyer reservation when the
 operation completes. The public key summary does not expose it. Retain the D1
@@ -386,13 +453,13 @@ buyer state available for recovery. A balance shown in the dashboard is separate
 from the amount committed to a seller. Neither can be reconstructed from the
 30-day activity view.
 
-Keep the same project name, dedicated volume, account ID, bridge credential and
-Worker secrets on upgrade. Review changes to `wrangler.jsonc` against your
-private config, apply any new migrations to the correct D1 database, deploy the
-Worker and rebuild the connector from the same revision. Keep the prior image
-until health, sign-in and a free request are verified. Generate schema changes
-only with `pnpm gateway:db:generate` from the root and review the generated
-history before applying it. Never edit an applied migration.
+Keep the project name, account IDs and Worker secrets on upgrade. Preserve any
+buyer volumes and bridge credentials. Review changes to `wrangler.jsonc` against
+your private config, apply any new migrations to the correct D1 database, deploy
+the Worker and rebuild any connectors from the same revision. Keep the prior
+image until health, sign-in and the model catalog are verified. Generate schema
+changes only with `pnpm gateway:db:generate` from the root and review the
+generated history before applying it. Never edit an applied migration.
 
 If the dedicated buyer is unavailable, check the container state, the configured
 origin and the phase of any sanitized diagnostic. Reconnect with the same
@@ -402,10 +469,10 @@ session has expired, the owner can sign in again. Signing out of the console
 does not revoke application keys or delete the node's renewable login.
 
 To remove access, remove the numeric ID from the Worker invitation list and stop
-that user's dedicated connector. Revoke API keys and upstream credentials before
-retiring an account. Protect old volumes and backups. Loss of the volume may
-prevent recovery of a node-bound welcome credit. Rotate a bridge secret in the
-Worker and its one connector together, then restart the connector. Rotating the
-session secret requires fresh logins. To rotate the provider encryption key,
-remove active connections first, rotate the key and have each owner reconnect.
-Revoke compromised provider keys at their issuer.
+that user's dedicated connector if present. Revoke API keys and upstream
+credentials before retiring an account. Protect old volumes and backups. Loss of
+the volume may prevent recovery of a node-bound welcome credit. Rotate a bridge
+secret in the Worker and its one connector together, then restart the connector.
+Rotating the session secret requires fresh logins. To rotate the provider
+encryption key, remove active connections first, rotate the key and have each
+owner reconnect. Revoke compromised provider keys at their issuer.

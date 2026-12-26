@@ -26,9 +26,14 @@ A development build from a source checkout uploads no receipts or observations u
 
 ## Hosted gateway [#gateway]
 
-The [hosted pilot](/en/buyers/gateway) runs buyers on servers. The operator and Cloudflare process requests and responses in transit. For a Gyblos model, the hosted buyer, the selected seller and its engine provider can read the conversation, including tool arguments and results. For a connected provider, the gateway sends it directly to that provider. Its privacy and billing rules apply.
+The [hosted pilot](/en/buyers/gateway) processes requests on servers. The operator and Cloudflare can read requests and responses in transit. For a Gyblos model, the hosted buyer, the selected seller and its engine provider can read the conversation, including tool arguments and results. For a connected provider, the gateway sends it directly to that provider. Its privacy and billing rules apply.
 
-The gateway stores your GitHub identifier, a seven-day console session and key records including a digest, label, visible fragments, permissions and limits. It sets a short-lived login challenge cookie and an HTTP-only session cookie. For free models and welcome credit, your dedicated buyer keeps its node identity and renewable sign-in on a private volume. This buyer has no wallet key. A claimed welcome credit stays with that buyer. Browser sign-out ends the console session. API keys and the buyer sign-in can continue working.
+The gateway stores your numeric GitHub ID, a seven-day console session and key records including a digest, label, visible fragments, permissions and limits. It uses a short-lived login cookie and an HTTP-only session cookie. Signing out of the console leaves API keys active.
+
+The [sign-in method](/en/buyers/gateway#sign-in) determines what else the gateway needs.
+
+- **Web access.** The gateway reads your numeric ID from your GitHub public profile to check your invitation. It requests no email or private repository permissions. It discards the GitHub access token after checking your identity. You have no dedicated buyer or persistent buyer login.
+- **Device code.** Your dedicated buyer keeps its node identity and renewable sign-in on a private volume. This buyer has no wallet key. A claimed welcome credit stays with it. The buyer's sign-in can remain active after you leave the console.
 
 When you use [inference credits](/en/buyers/gateway#credits), the operator's shared buyer pays the seller from its own wallet. A published [paid receipt](#receipts) identifies the operator's channel and payer. The gateway keeps a separate record of which account and key paid for each request. For a managed HTTPS seller, the gateway and seller use private channel records. That path does not publish a receipt to the metrics collector. The seller does not need your GitHub sign-in, gateway key or payment details. Keep names, email addresses and other personal information out of routing and idempotency headers.
 
