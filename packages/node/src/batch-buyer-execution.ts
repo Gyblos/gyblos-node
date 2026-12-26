@@ -221,11 +221,12 @@ async function routedBuyerContext<Remote extends BatchDestination>(
   quote: SignedOfferV2,
   data: FreeExecutionBuildInput,
 ) {
-  const { input } = await recountSessionInput(
+  const recounted = await recountSessionInput(
     quote,
     data,
     channel.options.meter,
   );
+  const { input } = recounted;
   const callable = inferenceAllowsToolCalls(input);
   const whole =
     quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED || callable;
@@ -244,7 +245,7 @@ async function routedBuyerContext<Remote extends BatchDestination>(
       terms.sellerNodeId,
       new BatchChannelError(PAID_EXECUTION_CODES.UNSUPPORTED),
     );
-  return { context, input };
+  return { context, input, recounted };
 }
 export async function runBuyerBatch<Remote extends BatchDestination>(
   channel: BuyerBatchContext<Remote>,
@@ -257,7 +258,8 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     offer: parseOfferV2(value.offer),
     signature: parseOfferSignatureV2(value.signature),
   };
-  const { context, input } = await routedBuyerContext(channel, quote, data);
+  const routed = await routedBuyerContext(channel, quote, data);
+  const { context, input, recounted } = routed;
   const { options, terms, blockMode } = context;
   const verify = (current: AbortSignal) =>
     verifyBuyerQuote(context, quote, current);
@@ -314,7 +316,8 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     await (blockMode ? blockDigest : batchExecutionDigest)(request),
   );
   signal.throwIfAborted();
-  if (blockMode) return runBuyerBlocks(context, request, signal, onDelta);
+  if (blockMode)
+    return runBuyerBlocks(context, request, signal, recounted, onDelta);
   return runBuyerSession(context, request, {
     started,
     verifyUsage: async (result) =>

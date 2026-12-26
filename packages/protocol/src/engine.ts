@@ -162,11 +162,15 @@ export interface StableTokenPrefix {
 export interface StreamTokenCounter {
   count(text: string): number;
 }
+export interface StablePrefixTracker {
+  stablePrefix(text: string, targetTokens?: number): StableTokenPrefix;
+}
 export interface RecountTokenizer {
   count(text: string): number;
   input(prompt: string): number;
   // A certified prefix whose token IDs cannot change under any appended continuation.
   stablePrefix?(text: string, targetTokens?: number): StableTokenPrefix;
+  stablePrefixTracker?(): StablePrefixTracker | undefined;
   streamCounter?(): StreamTokenCounter;
 }
 

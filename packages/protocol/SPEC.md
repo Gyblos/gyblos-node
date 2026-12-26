@@ -1817,6 +1817,16 @@ when an earlier safe boundary exists. Text without such a frontier requires one
 terminal exact block within existing limits. Free/declared metering and legacy
 whole-result verification remain unchanged by the optional port.
 
+`RecountTokenizer.stablePrefixTracker` is optional and certified only by the
+tokenizer implementation that owns it. Returning no tracker is equivalent to
+omitting the port. A tracker serves one logical output stream and every result
+must be identical to `stablePrefix` for the same text and target. Callers use
+one tracker for append-only checkpoint generation or verification; a shorter
+prefix-coherent text after an interruption keeps the same exact meaning, and an
+implementation must rebuild or fall back internally rather than return a
+divergent cached frontier. The port does not change the terminal recount,
+sealed claim, settlement or recovery rules.
+
 `RecountTokenizer.streamCounter` is optional and certified only by the
 tokenizer implementation that owns it. A counter serves one logical stream:
 every counted text must be prefix-coherent with all prior inputs (each a
