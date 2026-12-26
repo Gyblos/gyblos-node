@@ -354,3 +354,38 @@ void test('merchant failures expose no thrown payload and diagnostics cannot cha
   assert.equal((await post('{}')).status, 500);
   assert.equal(called, 2);
 });
+
+void test(
+  'independent merchant streams preserve request identity across out-of-order completion',
+  { timeout: 30000 },
+  async (t) => {
+    const finish: (() => void)[] = [];
+    const { client } = await fixture(t, async (request) => {
+      const data = await request.text();
+      return new Response(
+        new ReadableStream({
+          start(out) {
+            out.enqueue(encode('data: '));
+            finish.push(() => {
+              out.enqueue(encode(data + '\n\n'));
+              out.close();
+            });
+          },
+        }),
+        { headers: { 'content-type': stream } },
+      );
+    });
+    const calls = Array.from({ length: 16 }, (_, id) => ({ id }));
+    const pending = await Promise.all(
+      calls.map((body) =>
+        client(MERCHANT_PATHS.EXECUTE, body, AbortSignal.timeout(20000)),
+      ),
+    );
+    assert.equal(finish.length, calls.length);
+    for (const end of finish.reverse()) end();
+    assert.deepEqual(
+      await Promise.all(pending.map((reply) => reply.text())),
+      calls.map((item) => 'data: ' + JSON.stringify(item) + '\n\n'),
+    );
+  },
+);
