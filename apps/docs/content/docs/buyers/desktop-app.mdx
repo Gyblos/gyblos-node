@@ -115,7 +115,8 @@ select **Restore wallet**. Use **Change file** to choose a different file. Durin
 Gyblos selects the restored wallet and keeps any existing wallets. On an empty computer it installs
 only the restored wallet. The file you restored from counts as checked, so **Billing** shows no
 reminder for that wallet; keep the file and its password. A wallet you restored with an earlier
-version keeps the reminder until you check its file or save a new one.
+version keeps the reminder until you check its file or save a new one. The file doesn't bring back open
+payment channels: see [Changing computers with open channels](#backup-channels).
 
 On Linux without GNOME Keyring or KWallet, setup shows that wallet storage is unavailable. Once you enable one, choose **Try again**.
 
@@ -416,6 +417,27 @@ wallet that holds funds while it is active.
   any funds they hold. It cannot be undone. Save a recovery file from **Billing
   → Overview** first, or keep the folder.
 </Callout>
+
+### Changing computers with open channels [#backup-channels]
+
+The recovery file saves your wallet, not your open payment channels. The records of those channels stay in
+the `gyblos-desktop` folder of the computer that opened them. After you restore the wallet on another
+computer, **Billing → Channels** doesn't list them there, and **In open channels** and **Total** leave
+their deposits out.
+
+Before you change computers, take the money out of your channels:
+
+1. On the computer that opened them, go to **Billing → Channels**, choose **Close** on each open channel, then
+   **Close channel**.
+2. Keep Gyblos open until every channel shows **Returned …** or **Closed, all used**. If a seller doesn't
+   answer, this takes about 15 minutes, and your wallet needs a little SOL for the network fee.
+
+If you can't close them now, keep the old computer and its `gyblos-desktop` folder, and open Gyblos on it
+until no channel is left open.
+
+- If the seller closes the channel, what you didn't spend returns to your wallet, whichever computer you use.
+- If the seller is gone for good, only the computer that opened the channel can recover that deposit, with
+  **Close** or [**Recover deposit**](#recover-deposit).
 
 ## Get help [#help]
 

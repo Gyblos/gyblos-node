@@ -29,6 +29,8 @@ In short:
 - **Restore backup** adds the backed-up wallet next to the current one; it never
   replaces it. **Use wallet** switches the active address. A restore that opened
   the wallet from its file counts as a checked recovery file.
+- The recovery file does not carry open payment channels; see
+  [Open payment channels](#open-payment-channels).
 - The recovery file covers the key that pays sellers: the active wallet. **Add
   funds** shows its address with or without a checked recovery file; until a
   save, check or restore passes for it, **Billing** shows a reminder. Backup
@@ -109,6 +111,27 @@ how such a wallet arrived: its record has the same form as an adopted key, and
 the `restored` setup marker names no address. **Check a saved file** with the
 original file clears it. Backup requests carry the displayed address, and a
 stale address is refused before any file dialog opens.
+
+## Open payment channels
+
+The recovery file holds only the wallet key. The channel records stay in the
+buyer home that opened the channels (`gyblos-desktop`), and nothing rebuilds
+them from the wallet: channel discovery from the wallet alone is not part of
+[recovery](recovery.md). A wallet restored on another machine therefore lists no
+channel there and leaves its deposit out of **Total**.
+
+- Before changing machines, choose **Close** and then **Close channel** on each
+  open channel in **Billing → Channels**, and keep the app open until each one
+  shows **Returned …** or **Closed, all used**. When the seller does not answer,
+  the wallet closes the channel on chain after the grace period (15 minutes by
+  default) and pays the network fees in SOL.
+- Otherwise keep the old machine and its `gyblos-desktop` folder, and open the
+  app on it until no channel is left open.
+- When the seller closes the channel, the unspent deposit returns to the wallet
+  address, so any machine with that wallet sees it.
+- When the seller is gone for good, only the home that opened the channel can
+  recover the deposit, with **Close** or **Recover deposit**. The on-chain close
+  needs facts that only the channel record holds.
 
 ## File format (version 1)
 
