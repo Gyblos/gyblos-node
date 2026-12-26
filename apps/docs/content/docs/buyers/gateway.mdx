@@ -72,6 +72,8 @@ curl https://api.gyblos.com/v1/chat/completions \
 
 For streaming, add `"stream": true` and use `curl -N`. The endpoint streams server-sent events. Use the response header `x-request-id` to look up an admitted request in **Activity**. This pilot supports model listing and Chat Completions. Clients that require Responses or Anthropic Messages need a different endpoint.
 
+To cap output, set either `max_tokens` or `max_completion_tokens` to a positive integer up to 4,096. Omit both for the default of 512 tokens. The model may have a lower limit. Sending `null` returns `400`.
+
 ## Use a provider key [#byok]
 
 In **Providers → Bring your own key**, connect OpenAI, OpenRouter or Anthropic. Enter one model ID exactly as your provider lists it and paste a dedicated provider API key. Saving a connection stores the credential encrypted without making an inference request. Check your provider's spending limits first.
@@ -114,6 +116,8 @@ For managed Chat Completions requests, you can set these optional HTTP headers. 
 | `Idempotency-Key`            | Generate a unique value for each intended request. Reusing it with the same account and key after admission returns `409` and the original `x-request-id`. Without this header, a second POST may cost you again. |
 | `x-gyblos-max-charge-micros` | Set a ceiling in millionths of a USD. For example, `10000` caps the request at 0.01 USD. The maximum hold must fit under this ceiling.                                                                            |
 | `x-gyblos-session`           | Reuse an opaque identifier within your account to prefer the same seller for a conversation. This is a routing preference. Keep sending the conversation history.                                                 |
+
+An admitted request counts once. Repeating it with the same idempotency key still returns the original ID when you reach the daily or parallel limit. It adds no charge or second entry in **Activity**.
 
 The gateway sets aside the maximum cost before sending a request. It uses the model's input limit and your requested output limit. If you omit both `max_tokens` and `max_completion_tokens`, the output limit defaults to the smaller of 512 and `maxOutputTokens`. A lower output limit can reduce the hold.
 

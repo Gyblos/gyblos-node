@@ -72,6 +72,8 @@ curl https://api.gyblos.com/v1/chat/completions \
 
 Para recibir el texto a medida que se genera, agrega `"stream": true` y usa `curl -N`. El endpoint transmite eventos SSE. Con la cabecera de respuesta `x-request-id` puedes buscar una solicitud admitida en **Activity**. El piloto admite el listado de modelos y Chat Completions. Los clientes que exigen Responses o Anthropic Messages requieren otro endpoint.
 
+Para limitar la salida, envía un entero positivo de hasta 4096 en `max_tokens` o `max_completion_tokens`. Si omites ambos, se aplican 512 tokens por defecto. El modelo puede tener un límite menor. Si envías `null`, recibes `400`.
+
 ## Usa la clave de un proveedor [#byok]
 
 En **Providers → Bring your own key**, conecta OpenAI, OpenRouter o Anthropic. Escribe el identificador de un modelo tal como lo publica el proveedor y pega una clave de API dedicada. Al guardar la conexión, el gateway cifra la clave y la almacena sin hacer inferencia. Revisa primero los límites de gasto del proveedor.
@@ -114,6 +116,8 @@ En las solicitudes gestionadas de Chat Completions puedes usar estas cabeceras H
 | `Idempotency-Key`            | Genera un valor único por cada solicitud que quieras hacer. Si lo reutilizas con la misma cuenta y clave tras la admisión, recibes `409` y el `x-request-id` original. Sin esta cabecera, un segundo POST puede generar otro cargo. |
 | `x-gyblos-max-charge-micros` | Indica un tope en millonésimas de USD. Por ejemplo, `10000` limita la solicitud a 0,01 USD. La reserva máxima debe caber dentro del tope.                                                                                           |
 | `x-gyblos-session`           | Reutiliza un identificador opaco dentro de tu cuenta para dar preferencia al mismo vendedor en una conversación. Es una preferencia de enrutamiento. Sigue enviando el historial de la conversación.                                |
+
+Una solicitud admitida cuenta una sola vez. Si la repites con la misma clave de idempotencia, recibes el identificador original incluso cuando alcanzas el límite diario o de solicitudes simultáneas. No se genera otro cargo ni otra fila en **Activity**.
 
 El gateway reserva el coste máximo antes de enviar la solicitud. Usa el límite de entrada del modelo y el límite de salida que solicites. Si omites tanto `max_tokens` como `max_completion_tokens`, el límite de salida es el menor entre 512 y `maxOutputTokens`. Puedes reducir la reserva si pides menos tokens de salida.
 

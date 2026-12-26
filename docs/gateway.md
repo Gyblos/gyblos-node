@@ -244,7 +244,9 @@ dedicated outbound connection. A web-only BYOK installation skips this host.
   dedicated connector has one native execution slot. Two admitted chats may be
   active per account. Each request has a 225-second deadline. Input is bounded
   at 512 KiB and responses at 4 MiB. Request at most 4,096 output tokens. The
-  default is 512. Model, seller and credit constraints may lower the limit.
+  default is 512. Send a positive integer for at most one of `max_tokens` and
+  `max_completion_tokens`. Explicit `null` values are invalid. Model, seller and
+  credit constraints may lower the limit.
 - There are 16 active keys per account, 100 daily requests by default per key
   and 250 per account including Playground. An atomic D1 reservation checks
   ownership, revocation and limits before dispatch. An admitted failed or
@@ -436,6 +438,12 @@ native free route, welcome credit and BYOK remain independent. One operator
 buyer serves different accounts through the same reusable x402 channel. Native
 calls run sequentially. The HTTPS connector can execute multiple calls in one
 batch.
+
+The gateway reserves the request slot, selects the first eligible seller and
+records the credit hold in one D1 transaction. After admission a valid retry
+with the same account, API key and `Idempotency-Key` returns `409` and the
+original `x-request-id` even at the daily or parallel limit. It consumes no
+additional quota or credit and creates no second activity row.
 
 The gateway computes a hold from `maxInputTokens` and the caller's output limit.
 If the caller omits both `max_tokens` and `max_completion_tokens`, a managed

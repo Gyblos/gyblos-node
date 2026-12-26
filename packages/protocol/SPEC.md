@@ -1160,6 +1160,27 @@ or disconnected HTTP stream does not itself execute settlement or a refund.
 No existing offer, free/paid execution or golden vector is modified by this port.
 [Session composition and limitations](../../docs/payment-sessions.md).
 
+### Merchant batch v1
+
+The optional HTTPS merchant adapter binds concurrent purchases to one session
+request. Both digests below are SHA-256, encoded as lowercase hex. All inputs
+are UTF-8 and each `\n` denotes a single LF byte.
+
+- For each line, concatenate `gyblos/merchant-line/v1\n`, the canonical JSON of
+  the complete validated offer, one LF and the output of
+  `JSON.stringify({ requestId, seller, prices, chat, maxAtomic })` in that
+  property order. Preserve the nested order and ECMAScript number formatting of
+  the validated purchase, including fractional sampling parameters in `chat`.
+- For the batch, concatenate `gyblos/merchant-batch/v1\n` and the canonical JSON
+  of `{ channelId, baseAtomic, lines }`. Each line binds its UUIDv4 `requestId`,
+  line `requestDigest` and `maxAtomic`. Reject duplicate IDs and sort lines by
+  ascending request ID before encoding. The session request takes the first
+  32 hex characters of the batch digest as its ID, the full digest as its
+  request digest and the sum of the line ceilings as its maximum.
+
+The [merchant vector](vectors/merchant-batch-v1.json) covers both encodings.
+The cumulative voucher and the settlement wire stay unchanged.
+
 Exact fee collection is not part of this active port.
 [ADR 0009](../../docs/adr/0009-exact-protocol-fee.md) proposes migration
 semantics; implementing them requires approval plus a new explicitly versioned
