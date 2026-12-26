@@ -353,7 +353,7 @@ above, and no real USDC moves. It needs macOS.
 
 ```sh
 pnpm lab:real-agents check   # one run, about 0.02 USD
-pnpm lab:real-agents full    # 24 runs, about 0.41 USD
+pnpm lab:real-agents full    # 30 runs, about 0.55 USD
 ```
 
 The key is one line, `OPENROUTER_API_KEY=...`, in
@@ -362,10 +362,20 @@ the key to 5 USD or less. The command reads the file once and holds the key in
 memory, in the part that stands in for the seller's engine and calls OpenRouter.
 The seller, the buyer and the agents never receive it.
 
+`full` starts with three situations, once with each model, and then gives the
+plain task to each agent three times:
+
+- `one-tool`: OpenCode asks for one tool call at a time.
+- `json`: Codex asks for a last answer that follows a JSON schema.
+- `long`: Claude Code reads 16 long files on a channel of 0.20 USDC, so the
+  conversation is compacted and the channel is recharged.
+
 Before each question the command reserves the most it could cost, and stops when
 4.50 USD are spent in total, or 0.10 USD in one check. An interrupted `full` run
-goes on where it stopped. The results, with the prompts and answers, stay in
-`~/gyblos-agents-results`.
+goes on where it stopped, and does again the runs that did not pass because
+OpenRouter failed or because the situation did not happen. A run in which Gyblos
+failed is kept; delete its folder to do it again. The results, with the prompts
+and answers, stay in `~/gyblos-agents-results`.
 
 The agents run commands written by the model. Their sandbox blocks reading the
 home folder, writing outside the folder of the run, signals to other processes,
@@ -377,9 +387,15 @@ others, and the sandbox cannot block that. Do not keep a secret in the
 environment of another program while this test runs. The key of this test is
 never in one.
 
-`PASS` is about Gyblos: the tool finished, Gyblos refused nothing, added less
-than 90 seconds to the first answer and 10 to each later one, and charged
-exactly. Whether the model did the work well is said apart.
+`PASS` is about Gyblos: the tool finished, Gyblos added less than 90 seconds to
+the first answer and 10 to each later one (70 in `long`, which waits for its
+recharges and must stay on one channel), charged exactly, and refused nothing
+except a conversation that was too long and that the tool then compacted.
+Whether the model did the work well is said apart. `NOT TESTED` means that the
+situation did not happen, for example because the tool never compacted the
+conversation. `STOPPED` means that the run reached a limit of this test, or that
+OpenRouter refused the key, its money or the request. Neither is a fault of
+Gyblos. A run that did not pass says why at the end of its line.
 
 ### Interrupted OpenCode generation on a paid channel
 

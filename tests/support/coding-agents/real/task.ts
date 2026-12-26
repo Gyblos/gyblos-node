@@ -82,9 +82,10 @@ test('berths by code and depth', () => {
 });
 `;
 
-export const realPrompt = (task: string) =>
+export const realPrompt = (task: string, firstPart?: string) =>
   [
     `Task-${task}: work in the current folder and do these three parts in order.`,
+    ...(firstPart ? [firstPart] : []),
     '1. `npm test` has two failing tests. One bug causes both. Find it and fix it in `src/`. Do not change anything in `test/`.',
     '2. Read `docs/berths.md` and write `src/berths.ts` as it says.',
     '3. Run `npm test` again. When every test passes, finish with a short message that contains the word FINISHED, a hyphen and the number of this task, together.',
