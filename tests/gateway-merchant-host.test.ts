@@ -163,7 +163,7 @@ void test('merchant preflight rejects mixed roles, secrets, invalid terms and tr
   ])
     await assert.rejects(runMerchantHost(bad, [], signal, ports), configError);
   await assert.rejects(
-    runMerchantHost(seller, ['close'], signal, ports),
+    runMerchantHost(seller, ['close', 'other'], signal, ports),
     configError,
   );
   await assert.rejects(

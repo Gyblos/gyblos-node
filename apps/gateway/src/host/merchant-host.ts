@@ -1,4 +1,5 @@
 import { once } from 'node:events';
+import { lstatSync } from 'node:fs';
 
 import {
   HOME_ENVIRONMENT,
@@ -7,7 +8,11 @@ import {
 } from '@gyblos/config/home';
 import { merchantSessionPathsIn } from '@gyblos/config/home-payments';
 import { trackOperation } from '@gyblos/node/operation';
-import { P2P_ROLES } from '@gyblos/protocol/constants';
+import { P2P_ROLES, type P2PRole } from '@gyblos/protocol/constants';
+import {
+  SESSION_STATES,
+  type PaymentSessionTerms,
+} from '@gyblos/protocol/payment-session';
 
 import {
   DIAGNOSTICS as DIAG,
@@ -83,28 +88,14 @@ function connector(
   return { account: MANAGED_ACCOUNT_PREFIX + seller, token, origin, capacity };
 }
 function configured(environment: HomeEnvironment, args: readonly string[]) {
-  const {
-    GATEWAY_MERCHANT_ROLE: role,
-    GATEWAY_MERCHANT_TOKEN: token,
-    GATEWAY_MERCHANT_PORT: port,
-    GATEWAY_MERCHANT_ENGINE: upstream,
-    GATEWAY_MERCHANT_ORIGIN: origin,
-  } = environment;
+  const role = environment.GATEWAY_MERCHANT_ROLE;
+  const close = args[0] === MERCHANT_CLOSE;
   if (
     (role !== P2P_ROLES.BUYER && role !== P2P_ROLES.SELLER) ||
-    !token ||
     args.length > 1 ||
-    (args.length !== 0 &&
-      (args[0] !== MERCHANT_CLOSE || role !== P2P_ROLES.BUYER)) ||
-    environment.GATEWAY_ACCOUNT !== undefined ||
-    environment.GATEWAY_WELCOME !== undefined ||
-    environment.GATEWAY_FREE_NODES !== undefined ||
-    environment.GATEWAY_MANAGED_MODELS !== undefined ||
-    environment.GATEWAY_MANAGED_BUYER_KEY !== undefined ||
-    environment.GATEWAY_MANAGED_BUYER_PORT !== undefined
+    (args.length !== 0 && !close)
   )
     throw Error(ERRORS.CONFIG);
-  checkToken(token);
   const terms = merchantTerms(
     parseJson(environment.GATEWAY_MERCHANT_TERMS ?? ''),
     Date.now(),
@@ -116,6 +107,35 @@ function configured(environment: HomeEnvironment, args: readonly string[]) {
     GATEWAY_MERCHANT_TERMS: JSON.stringify(terms),
   };
   merchantSessionPathsIn(wallet, role);
+  const transport =
+    role === P2P_ROLES.SELLER && close
+      ? undefined
+      : configuredTransport(environment, role, terms, close);
+  return { wallet, role, close, transport };
+}
+function configuredTransport(
+  environment: HomeEnvironment,
+  role: P2PRole,
+  terms: PaymentSessionTerms,
+  close: boolean,
+) {
+  const {
+    GATEWAY_MERCHANT_TOKEN: token,
+    GATEWAY_MERCHANT_PORT: port,
+    GATEWAY_MERCHANT_ENGINE: upstream,
+    GATEWAY_MERCHANT_ORIGIN: origin,
+  } = environment;
+  if (
+    !token ||
+    environment.GATEWAY_ACCOUNT !== undefined ||
+    environment.GATEWAY_WELCOME !== undefined ||
+    environment.GATEWAY_FREE_NODES !== undefined ||
+    environment.GATEWAY_MANAGED_MODELS !== undefined ||
+    environment.GATEWAY_MANAGED_BUYER_KEY !== undefined ||
+    environment.GATEWAY_MANAGED_BUYER_PORT !== undefined
+  )
+    throw Error(ERRORS.CONFIG);
+  checkToken(token);
   const offer = merchantOffer(
     parseJson(environment.GATEWAY_MERCHANT_OFFER ?? ''),
   );
@@ -135,7 +155,6 @@ function configured(environment: HomeEnvironment, args: readonly string[]) {
     return {
       role,
       offer,
-      wallet,
       token,
       port: Number(port),
       engine: engine(upstream, offer, token),
@@ -150,11 +169,10 @@ function configured(environment: HomeEnvironment, args: readonly string[]) {
   )
     throw Error(ERRORS.CONFIG);
   const client = merchantClient({ origin, token });
-  const close = args[0] === MERCHANT_CLOSE;
   const bridge = close
     ? undefined
     : connector(environment, terms.sellerNodeId, offer.capacity);
-  return { role, offer, wallet, client, close, bridge };
+  return { role, offer, client, bridge };
 }
 
 function admission<Input extends unknown[]>(
@@ -182,12 +200,18 @@ async function serve(
   signal: AbortSignal,
   stops: Stop[],
 ) {
-  const { wallet, offer } = settings;
+  const { wallet, transport } = settings;
   if (signal.aborted) return;
   const runtime = await ports.runtime(wallet);
   stops.push(() => runtime.dispose());
   if (signal.aborted) return;
   if (runtime.role !== settings.role) throw Error(ERRORS.CONFIG);
+  const localClose = settings.role === P2P_ROLES.SELLER && settings.close;
+  if (
+    localClose &&
+    !lstatSync(runtime.journalPath, { throwIfNoEntry: false })?.isFile()
+  )
+    throw Error(ERRORS.REVIEW);
   const { buyerNodeId, sellerNodeId } = runtime.terms;
   const journal = ports.journal({
     path: runtime.journalPath,
@@ -196,18 +220,35 @@ async function serve(
     sellerNodeId,
   });
   stops.push(() => journal.close());
-  if (runtime.role === P2P_ROLES.SELLER && settings.role === P2P_ROLES.SELLER) {
+  if (runtime.role === P2P_ROLES.SELLER && localClose) {
+    const current = runtime.snapshot();
+    if (
+      !current?.channelId ||
+      current.state !== SESSION_STATES.OPEN ||
+      current.reservedAtomic !== '0' ||
+      journal.active(current.channelId)
+    )
+      throw Error(ERRORS.REVIEW);
+    await runtime.close();
+    return;
+  }
+  if (!transport) throw Error(ERRORS.CONFIG);
+  const { offer } = transport;
+  if (
+    runtime.role === P2P_ROLES.SELLER &&
+    transport.role === P2P_ROLES.SELLER
+  ) {
     const handler = ports.handler({
       runtime,
       journal,
       offer,
-      engine: settings.engine,
+      engine: transport.engine,
     });
     const receive = admission(signal, stops, handler, () => handler.drain());
     const server = await ports.listen(
       {
-        port: settings.port,
-        token: settings.token,
+        port: transport.port,
+        token: transport.token,
         onFailure: () => fault(DIAG.phase.REQUEST),
       },
       receive,
@@ -216,13 +257,13 @@ async function serve(
     if (!signal.aborted) await once(signal, 'abort');
     return;
   }
-  if (runtime.role !== P2P_ROLES.BUYER || settings.role !== P2P_ROLES.BUYER)
+  if (runtime.role !== P2P_ROLES.BUYER || transport.role !== P2P_ROLES.BUYER)
     throw Error(ERRORS.CONFIG);
   const service = ports.operator({
     runtime,
     journal,
     offer,
-    client: settings.client,
+    client: transport.client,
   });
   const run = admission(signal, stops, service.run, () => service.drain());
   if (settings.close) {
@@ -230,8 +271,8 @@ async function serve(
     return;
   }
   await service.recover();
-  if (!signal.aborted && settings.bridge)
-    await ports.bridge(settings.bridge, run, signal);
+  if (!signal.aborted && transport.bridge)
+    await ports.bridge(transport.bridge, run, signal);
 }
 
 export async function runMerchantHost(
