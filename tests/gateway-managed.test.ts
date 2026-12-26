@@ -1,0 +1,201 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { record } from '@gyblos/gateway/contract';
+
+import { asMap, sampleChat } from './support/gateway';
+import {
+  managedGateway,
+  paidInput,
+  paidReply,
+} from './support/gateway-managed';
+
+void test('managed credit spending requires explicit account, key and model scope', async (t) => {
+  const f = await managedGateway(t);
+  const old = await f.issue();
+  const enabled = await f.issue(true);
+  const { creditsEnabled, keys } = await f.summary();
+  assert.equal(creditsEnabled, true);
+  assert.ok(Array.isArray(keys));
+  assert.deepEqual(
+    keys
+      .filter(record)
+      .map((item) => item.managed)
+      .sort(),
+    [0, 1],
+  );
+  const list = async (key: string) =>
+    asMap(await f.request('/v1/models', undefined, '', key));
+  const first = await list(old.secret);
+  assert.ok(!JSON.stringify(first).includes('managed/'));
+  const second = await list(enabled.secret);
+  assert.ok(Array.isArray(second.data));
+  const route = second.data
+    .filter(record)
+    .find((item) => item.id === 'managed/first');
+  assert.ok(route);
+  assert.equal(route.funding, 'credits');
+  assert.equal(route.inputMicrosPerMillion, 10_000_000);
+  assert.equal(route.outputMicrosPerMillion, 20_000_000);
+  assert.equal(route.maxChargeMicros, 581_920);
+  assert.ok(!JSON.stringify(second).includes(f.seller.secret));
+  assert.equal((await f.post(old.secret)).status, 403);
+  assert.equal((await f.post(enabled.secret)).status, 402);
+  assert.equal((await f.post(enabled.secret, sampleChat)).status, 200);
+  assert.equal(
+    (await f.post(enabled.secret, { ...paidInput, model: 'managed/missing' }))
+      .status,
+    404,
+  );
+  assert.equal(f.calls.length, 0);
+  assert.equal(
+    (await f.request('/api/console/chat', paidInput, f.cookie)).status,
+    403,
+  );
+  Object.assign(f.env, { CREDITS_ENABLED: undefined });
+  assert.equal((await f.post(enabled.secret)).status, 403);
+  assert.equal(
+    (
+      await f.request(
+        '/api/console/keys',
+        { name: 'Disabled', limit: 3, external: false, managed: true },
+        f.cookie,
+      )
+    ).status,
+    400,
+  );
+});
+
+void test('managed accounts use a pinned operator bridge and capture usage instead of the reservation', async (t) => {
+  const f = await managedGateway(t);
+  await f.fund();
+  const key = await f.spend();
+  const response = await f.post(key);
+  assert.equal(response.status, 200);
+  const id = response.headers.get('x-request-id');
+  assert.ok(id);
+  const reply = await asMap(response);
+  assert.equal(reply.model, 'managed/first');
+  assert.equal(reply.gyblos_payment, undefined);
+  assert.ok(!JSON.stringify(reply).includes('cumulativeAtomic'));
+  assert.deepEqual(f.calls, [
+    {
+      id: 'managed-' + f.seller.seller,
+      body: {
+        requestId: id,
+        seller: f.seller.seller,
+        chat: { ...paidInput, model: sampleChat.model },
+        maxAtomic: '493366',
+        prices: {
+          inputAtomicPerMtok: '9828000',
+          outputAtomicPerMtok: '19656000',
+        },
+      },
+    },
+  ]);
+  const state = await f.balance();
+  assert.equal(state.availableMicros, 4_999_800);
+  assert.equal(state.heldMicros, 0);
+  assert.deepEqual(
+    (await f.entries()).map((row) => [row.kind, row.amountMicros]),
+    [
+      ['capture', 200],
+      ['hold', 502000],
+      ['topup', 5_000_000],
+    ],
+  );
+  const summary = await f.summary();
+  assert.ok(Array.isArray(summary.recent));
+  const latest = summary.recent.filter(record)[0];
+  assert.equal(latest?.id, id);
+  assert.equal(latest?.costMicros, 200);
+  assert.equal(latest?.heldMicros, 0);
+  for (const value of [
+    key,
+    'request-canary',
+    'response-canary',
+    f.seller.secret,
+  ])
+    assert.ok(!f.db.dump().includes(value));
+});
+
+void test('two keys competing for the same budget cannot spend the same credits', async (t) => {
+  let done: () => void = () => {};
+  const hold = new Promise<void>((resolve) => {
+    done = resolve;
+  });
+  const f = await managedGateway(t, async () => {
+    await hold;
+    return Response.json(paidReply());
+  });
+  await f.fund(100);
+  const keys = await Promise.all([f.spend(), f.spend()]);
+  const calls = keys.map((key, index) =>
+    f.post(key, {
+      ...paidInput,
+      model: index ? 'managed/first' : 'managed/second',
+    }),
+  );
+  const first = await Promise.race(calls);
+  try {
+    assert.equal(first.status, 402);
+    assert.equal((await f.balance()).availableMicros, 498000);
+    assert.equal((await f.balance()).heldMicros, 502000);
+  } finally {
+    done();
+  }
+  const result = await Promise.all(calls);
+  assert.deepEqual(result.map((res) => res.status).sort(), [200, 402]);
+  assert.equal(f.calls.length, 1);
+  assert.equal((await f.balance()).availableMicros, 999800);
+  assert.equal((await f.balance()).heldMicros, 0);
+});
+
+void test('a managed replay returns the first request reference and never spends twice', async (t) => {
+  const f = await managedGateway(t);
+  await f.fund();
+  const key = await f.spend();
+  const send = () =>
+    f.post(key, paidInput, { 'idempotency-key': 'order-1' });
+  const results = await Promise.all([send(), send()]);
+  assert.deepEqual(results.map((res) => res.status).sort(), [200, 409]);
+  assert.equal(
+    results[0]?.headers.get('x-request-id'),
+    results[1]?.headers.get('x-request-id'),
+  );
+  assert.equal((await send()).status, 409);
+  assert.equal(f.calls.length, 1);
+  assert.equal((await f.balance()).availableMicros, 4_999_800);
+});
+
+void test('only proven unsent work releases funds while ambiguous work blocks just its seller', async (t) => {
+  let refused = true;
+  const f = await managedGateway(t, async (account) => {
+    if (account.id.endsWith('b')) return Response.json(paidReply());
+    if (refused)
+      return Response.json(
+        { error: { gyblos_never_sent: true } },
+        { status: 429 },
+      );
+    return Response.json({
+      choices: [],
+      usage: { prompt_tokens: 1, completion_tokens: 1 },
+    });
+  });
+  await f.fund();
+  const key = await f.spend();
+  assert.equal((await f.post(key)).status, 429);
+  assert.equal((await f.balance()).heldMicros, 0);
+  assert.equal((await f.entries())[0]?.kind, 'release');
+  refused = false;
+  assert.equal((await f.post(key)).status, 502);
+  assert.equal((await f.balance()).heldMicros, 502000);
+  assert.equal((await f.post(key)).status, 503);
+  assert.equal(f.calls.length, 2);
+  assert.equal(
+    (await f.post(key, { ...paidInput, model: 'managed/second' })).status,
+    200,
+  );
+  assert.equal((await f.balance()).heldMicros, 502000);
+  assert.equal((await f.balance()).availableMicros, 4_497_800);
+});
