@@ -5,7 +5,7 @@ Gyblos sellers and your own provider keys. The console includes GitHub sign-in,
 revocable API keys, a streaming Playground and per-model and per-key metrics.
 
 [Installation and operations](../../docs/gateway.md) ·
-[Architecture](../../docs/adr/0075-hosted-gateway.md) ·
+[Architecture](../../docs/adr/0076-hosted-gateway.md) ·
 [Client guide](../docs/content/docs/buyers/gateway.mdx) ·
 [Guía en español](../docs/content/docs/buyers/gateway.es.mdx) ·
 [Apache 2.0](../../LICENSE)

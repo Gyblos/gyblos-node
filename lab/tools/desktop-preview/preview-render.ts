@@ -320,7 +320,7 @@ async function connectedChrome(root: string, args: string[]) {
   }
 }
 
-async function withPreviewPage<T>(
+export async function withPreviewPage<T>(
   root: string,
   url: URL,
   width: number,

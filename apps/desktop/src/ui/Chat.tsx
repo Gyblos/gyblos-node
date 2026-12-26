@@ -1,6 +1,8 @@
 // One buyer conversation surface with a shared draft, history and payment provenance.
 import {
+  useCallback,
   useImperativeHandle,
+  useMemo,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -134,7 +136,7 @@ export function Chat({
     online &&
     !busy &&
     (!x402?.busy || !!policy);
-  const turns = groupTurns(session.messages);
+  const turns = useMemo(() => groupTurns(session.messages), [session.messages]);
   const scroll = useChatScroller({
     active,
     activeId,
@@ -203,10 +205,13 @@ export function Chat({
     openSession,
     copy,
   } = navigation;
-  function write(text: string) {
-    setDraft(text);
-    scroll.focusComposer();
-  }
+  const write = useCallback(
+    (text: string) => {
+      setDraft(text);
+      scroll.focusComposer();
+    },
+    [setDraft, scroll.focusComposer],
+  );
 
   useImperativeHandle(ref, () => ({
     newChat: () => reset(),
@@ -271,7 +276,7 @@ export function Chat({
               online={online}
               busy={busy}
               recovery={recovery}
-              onCopy={(text, id) => void copy(text, id)}
+              onCopy={copy}
               onDraft={write}
               onDetails={setDetails}
             />

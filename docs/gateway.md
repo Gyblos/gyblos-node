@@ -4,7 +4,7 @@ One Cloudflare Worker serves the console, a small OpenAI-compatible API and a
 Better Auth session for each invited user. A Durable Object routes requests to a
 dedicated outbound buyer connection for each numeric GitHub ID. Keep the buyer
 on a Linux machine with persistent storage. The buyer uses native Iroh and the
-existing GitHub buyer issuer. See [ADR 0075](adr/0075-hosted-gateway.md) and the
+existing GitHub buyer issuer. See [ADR 0076](adr/0076-hosted-gateway.md) and the
 [app layout](../apps/gateway/README.md).
 
 This is an invitation-only pilot. The operator handles requests in transit and

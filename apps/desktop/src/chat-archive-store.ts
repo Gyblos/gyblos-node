@@ -1,12 +1,19 @@
 // Holds descriptive conversations and coalesces private writes; never restores live operations.
 import {
+  canonicalizeChatArchive,
+  serializeCanonicalArchive,
+  type CanonicalArchive,
+} from './chat-archive-canonical';
+import { ChatArchiveSaveDecoder } from './chat-archive-decoder';
+import {
   hasUnsupportedPaymentMethodMessages,
   parseChatArchive,
-  parseChatArchiveSave,
   type ChatArchive,
   type ChatArchiveLoad,
   type ChatArchiveStatus,
 } from './chat-archive-model';
+
+export { ChatArchiveSaveDecoder } from './chat-archive-decoder';
 
 type Files = {
   read(): Promise<string | undefined>;
@@ -25,11 +32,12 @@ export class ChatArchiveStore {
   private acceptedSequence = 0;
   private savedSequence = 0;
   private initialized = false;
+  private readonly decoder = new ChatArchiveSaveDecoder();
   private opening: Promise<void> | null = null;
   private loading: Promise<ChatArchiveLoad> | null = null;
   private writing = Promise.resolve();
   private pending: {
-    archive: ChatArchive;
+    canonical: CanonicalArchive;
     pins: string[];
     sequence: number;
     generation: number;
@@ -64,7 +72,7 @@ export class ChatArchiveStore {
           }
           if (this.archive && hasUnsupportedPaymentMethodMessages(value)) {
             this.pending = {
-              archive: this.archive,
+              canonical: canonicalizeChatArchive(this.archive),
               pins: this.archive.sessions
                 .filter((session) => session.pinned)
                 .map((session) => session.id),
@@ -91,6 +99,7 @@ export class ChatArchiveStore {
     await this.initialize();
     await this.writing;
     this.generation++;
+    this.decoder.reset();
     this.acceptedSequence = 0;
     this.savedSequence = 0;
     return {
@@ -109,7 +118,7 @@ export class ChatArchiveStore {
     };
   }
   save(value: unknown): ChatArchiveStatus {
-    const request = parseChatArchiveSave(value);
+    const request = this.decoder.decode(value);
     if (
       !request ||
       !this.status().available ||
@@ -117,10 +126,11 @@ export class ChatArchiveStore {
       request.sequence <= this.acceptedSequence
     )
       return { ...this.status(), available: false };
+    this.decoder.accept(request);
     this.archive = request.archive;
     this.acceptedSequence = request.sequence;
     this.pending = {
-      archive: request.archive,
+      canonical: request.canonical,
       pins: request.archive.sessions
         .filter((item) => item.pinned)
         .map((item) => item.id),
@@ -141,17 +151,16 @@ export class ChatArchiveStore {
           const migrating =
             this.embeddedPins.size > 0 && !!this.files.writePins;
           if (migrating) await this.savePins(next.pins);
-          const archive = next.archive;
-          const sessions = this.files.writePins
-            ? archive.sessions.map(({ pinned: _pinned, ...session }) =>
-                migrating &&
-                this.pinsUnavailable &&
-                this.embeddedPins.has(session.id)
-                  ? { ...session, pinned: true }
-                  : session,
-              )
-            : archive.sessions;
-          await this.files.write(JSON.stringify({ ...archive, sessions }));
+          await this.files.write(
+            serializeCanonicalArchive(
+              next.canonical,
+              (session) =>
+                !this.files.writePins ||
+                (migrating &&
+                  this.pinsUnavailable &&
+                  this.embeddedPins.has(session.id)),
+            ),
+          );
           if (migrating && !this.pinsUnavailable) this.embeddedPins.clear();
           if (!migrating) await this.savePins(next.pins);
           if (next.generation === this.generation)
