@@ -94,7 +94,11 @@ export default {
   async scheduled(event: unknown, bindings: Bindings) {
     const now = Date.now();
     if (record(event) && event.cron === RECEIPT_RECOVERY.cron)
-      return recheckReceipts(bindings, bridgePort(bindings.HOSTS), now);
+      return recheckReceipts(
+        bindings,
+        bridgePort(bindings.HOSTS, bindings),
+        now,
+      );
     await expire(bindings.DB, now);
     await reconcileTopups(
       bindings,
