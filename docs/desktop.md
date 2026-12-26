@@ -113,13 +113,13 @@ and request.
 
 **Billing → Overview** reads the same list (one `useChannels` poll in
 `Payments.tsx`, shared with the Channels tab and running only while Overview or
-Channels is open). **In open channels** and the **Open channels** row sum
+Channels is open). **USDC in open channels** and the **Open channels** row sum
 deposit minus used over every channel that is not closed and whose deposit is
 not pending (`openChannelsAtomic` in `channel-rows.ts`). A deposit that is still
 pending is never added to that sum; it is named apart as money that is opening
 (`openingChannelsAtomic`), and the card's figure reads "1.50 opening" when every
-live channel is still opening. A released opening leaves the list. **Available**
-is the wallet's USDC balance as the status bar shows it, without subtracting
+live channel is still opening. A released opening leaves the list. **Available
+USDC** is the wallet balance as the status bar shows it, without subtracting
 that sum: a channel deposit has already left the wallet. Every screen shows the
 newest balance read for the same wallet and network, whichever screen read it
 (`createSharedBalance` in `buyer-funding-reads.ts`); a failed read stays with
@@ -127,18 +127,18 @@ the screen that made it. The status bar reads it again when a request sent from
 the app ends, and Overview when a deposit enters, opens in or leaves a channel.
 Until the first list arrives both read "Checking channels…"; if the list call
 fails before any list has arrived, they read "Not available yet". An empty
-wallet reads "No USDC in your wallet". **Spent** adds the API keys' spending to
-what the chat paid (`chatSpentAtomic` in `spent-detail.ts`): the spending of the
-active chat budget or, without one, every answer paid from this wallet and
-network since the window opened, also after the buyer restarts with a new
-policy. While charges of earlier answers are being confirmed, **Spent** shows
-what is known and, below it, the sum of their maximums ("Up to 0.00001 more
-being confirmed"; `spentFigure`), counting only this wallet, network and, with
-an active chat budget, its session. **Spent** shows no figure while the chat
-budget or a key reservation is under review ("Can't be shown while a payment is
-being checked") or when the spending cannot be read ("Spending could not be
-read"); `spentDetail` in `spent-detail.ts` picks the text. In other cases, such
-as before the first read, the figure is missing without a reason.
+wallet reads "No USDC in your wallet". **Spent USDC** adds the API keys'
+spending to what the chat paid (`chatSpentAtomic` in `spent-detail.ts`): the
+spending of the active chat budget or, without one, every answer paid from this
+wallet and network since the window opened, also after the buyer restarts with a
+new policy. While charges of earlier answers are being confirmed, **Spent USDC**
+shows what is known and, below it, the sum of their maximums ("Up to 0.00001
+more being confirmed"; `spentFigure`), counting only this wallet, network and,
+with an active chat budget, its session. **Spent USDC** shows no figure while
+the chat budget or a key reservation is under review ("Can't be shown while a
+payment is being checked") or when the spending cannot be read ("Spending could
+not be read"); `spentDetail` in `spent-detail.ts` picks the text. In other
+cases, such as before the first read, the figure is missing without a reason.
 
 The window also reads the balance by itself, so a top-up shows without
 **Refresh** (`watchBalance` in `balance-watch.ts`, started once by
@@ -180,12 +180,12 @@ against the daily budget of the [RPC proxy](rpc-proxy.md#bindings-and-secrets):
 each new reading and Billing every ten seconds, reads the SOL balance with two
 calls to the configured RPC, outside the proxy.
 
-**The Chat composer bar** shows **Total · USDC**, **Available · USDC** and **In
-open channels · USDC** from one calculation with Billing: `composerFigures` in
+**The Chat composer bar** shows **Total USDC**, **Available USDC** and **USDC in
+open channels** from one calculation with Billing: `composerFigures` in
 `composer-funding.ts` takes the wallet balance from the funding observation and
 the open-channel sum from `useOpenChannels`, which reads `desktop:channels-list`
 and is read again when a request starts or ends and when the wallet balance
-changes. Total is Available plus In open channels. While a deposit is opening,
+changes. Total is Available plus the open channels. While a deposit is opening,
 the wallet balance may still include it. One store for the whole window
 (`opening-money.ts`) decides whether it does, so Chat, Billing, the status bar
 and the wallet show the same amount. It is fed by every channel list and every
@@ -222,16 +222,16 @@ and when the first list names a live channel, Total waits for a balance read
 that started after the change (`moneyAgreement`), so a new deposit is never
 counted twice. A read that overlaps an older one counts as old, because the main
 process may answer both with the older result. If the new read fails, the
-balance is marked "· last checked" and the read is tried again at the pace
-below. Spending from an open channel moves no wallet money, so it needs no new
-balance read. While a channel is opening, the bar lists the channels again every
-ten seconds. When the buyer accepts to prepare the channel of a seller you
-picked, the bar lists them at once and then every five seconds for one minute,
-so the deposit shows before you ask anything. When the picked seller cannot be
-checked, the bar reads the wallet balance alone and shows it; the seller stays
-unchecked, so the question is still held back. When a wallet balance read fails,
+balance is marked "last checked" and the read is tried again at the pace below.
+Spending from an open channel moves no wallet money, so it needs no new balance
+read. While a channel is opening, the bar lists the channels again every ten
+seconds. When the buyer accepts to prepare the channel of a seller you picked,
+the bar lists them at once and then every five seconds for one minute, so the
+deposit shows before you ask anything. When the picked seller cannot be checked,
+the bar reads the wallet balance alone and shows it; the seller stays unchecked,
+so the question is still held back. When a wallet balance read fails,
 `composerFigures` keeps the last verified balance from the observation, marked
-"· last checked", and Total reads "Unknown", because that amount plus a deposit
+"last checked", and Total reads "Unknown", because that amount plus a deposit
 made since it would count the deposit twice. `balanceRetryDelay` in
 `status-balance.ts` retries the read in the background after 5 seconds, 15
 seconds, one minute and then every two minutes until the balance is known, also
@@ -246,16 +246,17 @@ balance again; reading the status also starts a stopped buyer. An unknown figure
 with no earlier amount reads "Unknown", never 0. If the chat has a spending
 limit, no error is shown, and the bar is not showing "Review payment", the bar
 shows the percent of it that is spent, and "Free models only" at a zero limit.
-"Review payment" appears, with or without a limit, only when an unfinished
-payment stops every new question; a question in doubt stops only its own seller
-and does not show it. The percent counts the most each question in doubt can
-cost. With no spending limit the bar shows no percent item. A pick the pool
-refuses opens one notice, and the pool's reason decides which one. **Channel
-spending limit reached** (`ChannelLimitNotice.tsx`) opens only when the continue
-limit you set does not cover the new deposit. It shows the limit, **Deposits in
-channels** (the [committed amount](payment-sessions.md#multiple-sellers) of each
-open channel plus that of a retired channel that the pool still counts; the
-bar's **In open channels** subtracts what the channels have spent), what is free
+"Review payment" appears, with or without a limit, when an unfinished payment
+stops every new question, or when the active chat budget was set before the
+buyer last restarted. A question in doubt stops only its own seller and does not
+show it. The percent counts the most each question in doubt can cost. With no
+spending limit the bar shows no percent item. A pick the pool refuses opens one
+notice, and the pool's reason decides which one. **Channel spending limit
+reached** (`ChannelLimitNotice.tsx`) opens only when the continue limit you set
+does not cover the new deposit. It shows the limit, **Deposits in channels**
+(the [committed amount](payment-sessions.md#multiple-sellers) of each open
+channel plus that of a retired channel that the pool still counts; the bar's
+**USDC in open channels** subtracts what the channels have spent), what is free
 under the limit and the minimum limit for one more channel. **Raise limit** runs
 `configure-when-exhausted` with the continue limit only after the user clicks
 it, checks that the saved value is the one requested, and then continues to the
