@@ -231,18 +231,21 @@ void test('the charge is read once the last question and the last recharge are s
 void test('a channel replaced instead of recharged, or that cannot be read, is blamed on Gyblos', async () => {
   const books = (
     deposits: () => Promise<readonly { depositAtomic: string }[]>,
+    replaced: bigint,
   ) => ({
-    listed: () => Promise.resolve({ reservedAtomic: '0' }),
     rows: async () =>
       (await deposits()).map((row) => ({
         ...row,
         state: BUYER_CHANNEL_STATES.OPEN,
       })),
-    money: () => Promise.resolve(1n),
+    replacedAtomic: () => Promise.resolve(replaced),
   });
   const long = REAL_SITUATIONS.find(({ name }) => name === 'long')!;
-  const seen = (rows: Parameters<typeof books>[0]) =>
-    situationResult(long, books(rows), { questions: [], compactions: 1 });
+  const seen = (rows: Parameters<typeof books>[0], replaced = 0n) =>
+    situationResult(long, books(rows, replaced), {
+      questions: [],
+      compactions: 1,
+    });
   const deposit = (depositAtomic: string) => ({ depositAtomic });
   assert.deepEqual(await seen(() => Promise.resolve([deposit('400000')])), {
     untested: null,
@@ -252,10 +255,13 @@ void test('a channel replaced instead of recharged, or that cannot be read, is b
     untested: 'The channel was never recharged',
     blocking: [],
   });
-  const replaced = await seen(() =>
-    Promise.resolve([deposit('200000'), deposit('200000')]),
-  );
-  assert.match(replaced.blocking.join(), /opened 2 channels/);
+  for (const rows of [[], [deposit('200000')], [deposit('400000')]]) {
+    const { blocking } = await seen(() => Promise.resolve(rows), 14_400n);
+    assert.match(
+      blocking.join(),
+      /replaced the channel instead of recharging it/,
+    );
+  }
   const unread = await seen(() => Promise.reject(new Error('synthetic')));
   assert.match(unread.blocking.join(), /could not be read/);
 });

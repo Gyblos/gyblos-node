@@ -374,8 +374,8 @@ Before each question the command reserves the most it could cost, and stops when
 4.50 USD are spent in total, or 0.10 USD in one check. An interrupted `full` run
 goes on where it stopped, and does again the runs that did not pass because
 OpenRouter failed or because the situation did not happen. A run in which Gyblos
-failed is kept. The results, with the prompts and answers, stay in
-`~/gyblos-agents-results`.
+failed is kept; delete its folder to do it again. The results, with the prompts
+and answers, stay in `~/gyblos-agents-results`.
 
 The agents run commands written by the model. Their sandbox blocks reading the
 home folder, writing outside the folder of the run, signals to other processes,

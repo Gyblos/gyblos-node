@@ -74,16 +74,22 @@ export interface RealBooks {
   readonly rows: () => Promise<
     readonly { readonly state: string; readonly depositAtomic: string }[]
   >;
+  readonly replacedAtomic: () => Promise<bigint>;
   readonly money: () => Promise<bigint>;
 }
 const booksOf = ({ host, buyer, listed, money }: Bench): RealBooks => ({
   listed,
   rows: async () => (await cliE2eMoney(host, buyer)).rows,
+  replacedAtomic: async () =>
+    (await buyer.pool()).reduce(
+      (total, entry) => total + BigInt(entry.priorSpentAtomic ?? '0'),
+      0n,
+    ),
   money,
 });
 
 export async function chargeProblem(
-  books: RealBooks,
+  books: Omit<RealBooks, 'replacedAtomic'>,
 ): Promise<string | undefined> {
   try {
     await cliE2eUntil(
@@ -109,16 +115,21 @@ export async function chargeProblem(
 
 export async function situationResult(
   situation: RealSituation | undefined,
-  books: Pick<RealBooks, 'rows'>,
-  happened: Omit<SituationSeen, 'deposits'>,
+  books: Pick<RealBooks, 'rows' | 'replacedAtomic'>,
+  happened: Omit<SituationSeen, 'deposits' | 'replacedAtomic'>,
 ) {
   if (!situation) return { untested: null, blocking: [] };
-  const rows = await books.rows().catch(() => undefined);
-  if (!rows)
+  const channels = await Promise.all([
+    books.rows(),
+    books.replacedAtomic(),
+  ]).catch(() => undefined);
+  if (!channels)
     return { untested: null, blocking: ['The channels could not be read'] };
+  const [rows, replacedAtomic] = channels;
   const seen = {
     ...happened,
     deposits: rows.map((row) => BigInt(row.depositAtomic)),
+    replacedAtomic,
   };
   const problem = situation.blocking?.(seen);
   return {

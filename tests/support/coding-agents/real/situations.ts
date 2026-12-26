@@ -11,6 +11,7 @@ export interface SituationSeen {
   readonly questions: readonly GatewayRequest[];
   readonly compactions: number;
   readonly deposits: readonly bigint[];
+  readonly replacedAtomic: bigint;
 }
 export interface RealSituation {
   readonly name: string;
@@ -128,9 +129,9 @@ export const REAL_SITUATIONS: readonly RealSituation[] = [
         ? undefined
         : 'The channel was never recharged';
     },
-    blocking: ({ deposits }) =>
-      deposits.length > 1
-        ? `Gyblos opened ${deposits.length} channels instead of recharging one`
+    blocking: ({ replacedAtomic }) =>
+      replacedAtomic > 0n
+        ? 'Gyblos replaced the channel instead of recharging it'
         : undefined,
   },
 ];
