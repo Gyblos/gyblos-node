@@ -8,18 +8,21 @@ metrics. An optional [managed setup](../../docs/gateway.md#managed-inference)
 lets accounts buy inference credits and share an operator-funded buyer.
 
 [Installation and operations](../../docs/gateway.md) ·
-[Architecture](../../docs/adr/0076-hosted-gateway.md) ·
+[Free buyers](../../docs/adr/0076-hosted-gateway.md) ·
+[Managed architecture](../../docs/adr/0077-managed-gateway-credit-and-shared-channels.md)
+· [Connect an HTTPS seller](../../docs/managed-merchant.md) ·
 [Client guide](../docs/content/docs/buyers/gateway.mdx) ·
 [Guía en español](../docs/content/docs/buyers/gateway.es.mdx) ·
 [Apache 2.0](../../LICENSE)
 
-| Directory    | Responsibility                                                                             |
-| ------------ | ------------------------------------------------------------------------------------------ |
-| `src/edge`   | Cloudflare Worker, Better Auth, D1 usage and balances, provider requests and buyer bridges |
-| `src/host`   | Outbound connectors for dedicated free buyers or shared operator buyers                    |
-| `src/web`    | Browser console, built as Worker static assets                                             |
-| `scripts`    | First-time configuration, client build and connector image build                           |
-| `migrations` | Generated D1 schema history                                                                |
+| Directory      | Responsibility                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| `src/edge`     | Cloudflare Worker, Better Auth, D1 usage and balances, provider requests and buyer bridges |
+| `src/host`     | Outbound connectors for dedicated free buyers or shared operator buyers                    |
+| `src/merchant` | Private buyer and seller sessions, durable per-line receipts and concurrent HTTP inference |
+| `src/web`      | Browser console, built as Worker static assets                                             |
+| `scripts`      | First-time configuration, client build and connector image build                           |
+| `migrations`   | Generated D1 schema history                                                                |
 
 ## Try the contracts locally
 

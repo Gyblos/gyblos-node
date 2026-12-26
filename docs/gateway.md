@@ -293,12 +293,16 @@ managed request can spend funds. Never fund or open a channel as a test.
 
 ### Configure a shared buyer
 
+[ADR 0077](adr/0077-managed-gateway-credit-and-shared-channels.md) describes the
+funding, trust and isolation model.
+
 The native connector uses sequential [payment sessions](payment-sessions.md). A
 seller can use Ollama, vLLM or another [supported engine](running-a-node.md).
 The gateway speaks to a Gyblos buyer. A bare OpenAI-compatible inference URL
-does not implement seller approvals or settlement. Parallel HTTPS merchants
-require a separate, mutually supported integration. A batch shares one approval,
-so a slow or uncertain request can delay the entire batch.
+does not implement seller approvals or settlement. For concurrent HTTPS
+inference, follow the [merchant setup](managed-merchant.md) with a shared offer
+and a process on each side. A batch shares one approval, so a slow or uncertain
+request can delay the entire batch.
 
 1. On an isolated operator host, prepare a dedicated
    [buyer profile](buyer-init.md) for mainnet USDC with a configured seller,
