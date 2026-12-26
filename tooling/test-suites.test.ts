@@ -6,6 +6,7 @@ import {
   suiteArguments,
   TEST_SUITES,
   testConcurrency,
+  type TestSuite,
 } from './test-suites';
 
 void test('test concurrency doubles available parallelism between four and eight workers', () => {
@@ -16,8 +17,13 @@ void test('test concurrency doubles available parallelism between four and eight
 });
 
 void test('test concurrency never exceeds the cap', () => {
-  assert.equal(testConcurrency(16), 8);
-  assert.equal(testConcurrency(64), 8);
+  const flag = (suite: TestSuite) =>
+    suiteArguments(suite, [], 64).find((arg) =>
+      arg.startsWith('--test-concurrency='),
+    );
+  assert.equal(flag('product'), '--test-concurrency=16');
+  assert.equal(flag('lab'), '--test-concurrency=8');
+  assert.equal(flag('all'), '--test-concurrency=8');
 });
 
 void test('every suite names its globs', () => {
