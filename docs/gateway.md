@@ -129,7 +129,13 @@ need their own account owner's approval.
 - Request `GET /v1/health` on the API origin or `GET /health` on the console
   origin without credentials. Both return HTTP 200 with `{"ok":true}` when the
   Worker responds. Neither checks a buyer, a seller or a provider. On separate
-  hosts, the API hostname exposes only `/v1/`.
+  hosts, the API hostname exposes only `/v1/`. A plain-text 403 with
+  [Cloudflare error 1010](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/)
+  on this public check indicates a client rejection at the edge. Check the
+  response type before diagnosing a Gyblos key or provider permission.
+- Open the console in a browser. Its HTML requests `no-transform` to prevent
+  proxy-injected scripts. Verify that no third-party scripts appear on the
+  sign-in page and that the script policy still allows only the same origin.
 - Listing models is free and does not use a chat request. `GET /v1/models`
   requires a Gyblos API key to select the account and its allowed models. Verify
   that a request without a key returns HTTP 401.

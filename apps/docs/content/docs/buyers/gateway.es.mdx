@@ -66,7 +66,11 @@ Si aparece **Providers → Review credit**, la campaña puede cubrir otros model
 
 La cuenta admite 250 solicitudes de chat por día UTC, incluidos Playground y los intentos admitidos que fallen. Una clave nueva tiene un límite inicial de 100. Puedes tener hasta 16 claves activas. **Revoke** bloquea llamadas nuevas. Para cerrar la sesión, abre el menú de tu cuenta al pie de la barra lateral y elige **Sign out**. Tus claves de API seguirán activas.
 
-Si recibes `401`, revisa la clave o vuelve a iniciar sesión. Con `403`, revisa el acceso externo. Con `429`, consulta `error.code`.
+Si recibes `401`, revisa la clave o vuelve a iniciar sesión. Si un modelo externo devuelve `403` con `access_denied`, comprueba que tu clave de Gyblos permita usar proveedores externos.
+
+Si incluso `/v1/health` devuelve `403` con el [error 1010 de Cloudflare](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/), la solicitud se detuvo antes de que el gateway comprobara tu clave. Esto puede pasar con la configuración predeterminada de `urllib` en Python. Abre la URL pública de salud en el navegador antes de cambiar de clave.
+
+Con `429`, consulta `error.code`.
 
 | Código                  | Qué revisar                                                                                                                                         |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |

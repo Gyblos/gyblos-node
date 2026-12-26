@@ -66,7 +66,11 @@ If **Providers → Review credit** appears, the campaign may cover additional mo
 
 The account allows 250 admitted chat requests per UTC day, including Playground and failed attempts. A new key defaults to 100. You can have up to 16 active keys. **Revoke** blocks new calls. To sign out, open the account menu at the bottom of the sidebar and select **Sign out**. Your API keys stay active.
 
-If you see `401`, check the key or sign in again. For `403`, check external access. For `429`, read `error.code`.
+If you see `401`, check the key or sign in again. If an external model returns `403` with `access_denied`, check whether your Gyblos key allows external providers.
+
+If even `/v1/health` returns `403` with [Cloudflare error 1010](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/), the request stopped before the gateway checked your key. This can happen with Python’s default `urllib` client. Check the public health URL in your browser before changing keys.
+
+For `429`, read `error.code`.
 
 | Code                    | What to check                                                                                                                                 |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
