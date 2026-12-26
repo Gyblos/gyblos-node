@@ -369,7 +369,8 @@ function paidRoute(
         requote(winner.quote.offer.maxTokens),
         context.diagnostics,
         renewal && ((busy) => renewal.turn(busy, current)),
-        renewal && ((nodeId) => renewal.engineRest(nodeId, current)),
+        renewal &&
+          ((nodeId, unpriced) => renewal.engineRest(nodeId, current, unpriced)),
       );
     });
 }

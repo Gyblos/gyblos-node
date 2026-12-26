@@ -6,11 +6,11 @@ import type { QuestionBound } from '@gyblos/node/buyer-routing';
 
 import { busyWait, type WaitNotices } from './busy-wait';
 import { BUYER_DISCOVERY, FREE_BUYER_CODES } from './constants';
+import { engineRests } from './engine-rests';
 import { FreeBuyerError } from './free-chat-error';
 import { FreeSelectionFailure } from './free-execution';
 import { UnpricedSellerError } from './listing-record';
 import type { MissedSeller } from './long-refusals';
-import { ENGINE_FAILURE_PAUSES_MS } from './requote-constants';
 import { questionRests } from './resting-sellers';
 
 const unchosen = (error: unknown) => error instanceof FreeSelectionFailure;
@@ -39,7 +39,6 @@ export function listingRenewal(
   let looked = false;
   let refusal: { error: unknown } | undefined;
   let broken = false;
-  let engineFailures = 0;
   const awaits = (error: unknown) => !waited && unlisted && unserved(error);
   const relist = async (error: unknown, signal: AbortSignal) => {
     if (!awaits(error)) return false;
@@ -58,14 +57,6 @@ export function listingRenewal(
     if (await wait.turn(error, signal, notices)) return true;
     return unchosen(error) && rest.again();
   };
-  const engineRest = async (nodeId: string, signal: AbortSignal) => {
-    const pauseMs = ENGINE_FAILURE_PAUSES_MS[engineFailures];
-    if (pauseMs === undefined || !wait.leaves(pauseMs)) return false;
-    engineFailures++;
-    told.rest?.(new Set([nodeId]));
-    await wait.rested(pauseMs, signal);
-    return true;
-  };
   const failed = (error: unknown): never => {
     const busy = wait.refusal();
     if (busy) throw busy.error;
@@ -77,7 +68,7 @@ export function listingRenewal(
       awaits(error) || (unchosen(error) && (wait.open() || rest.found())),
     relist,
     turn,
-    engineRest,
+    engineRest: engineRests(wait.pauses, told.rest),
     wait,
     rest,
     reading: () => {
@@ -85,9 +76,7 @@ export function listingRenewal(
       return {
         askedAt,
         page: wait.page,
-        unlisted: () => {
-          unlisted = true;
-        },
+        unlisted: () => void (unlisted = true),
         lookAgain: () => {
           const first = !looked;
           looked = true;

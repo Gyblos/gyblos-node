@@ -87,7 +87,7 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
   requote: (winner: Winner) => Promise<Winner>,
   diagnostics?: DiagnosticSink,
   waitsTurn?: (busy: UnsentSellerBusyError) => Promise<boolean>,
-  engineRest?: (nodeId: string) => Promise<boolean>,
+  engineRest?: (nodeId: string, unpriced: boolean) => Promise<boolean>,
 ): Promise<T> {
   const renewed = async (unopened: number): Promise<T> =>
     attempt(await requote(winner).catch(fundedRequoteFailure), unopened, true);
@@ -105,7 +105,7 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
         refusal instanceof DeclinedEngineFailure &&
         failure instanceof ExpiredFundedQuoteError
       )
-        return engineFailed(refusal, unopened, requoted);
+        return engineFailed(refusal, unopened, requoted, true);
       throw receivedBefore(refusal, failure);
     }
   };
@@ -113,13 +113,12 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
     refusal: DeclinedEngineFailure,
     unopened: number,
     requoted: boolean,
+    unpriced: boolean,
   ): Promise<T> => {
-    if (
-      unopened === UNOPENED_QUOTE_RETRIES ||
-      !(await engineRest?.(refusal.nodeId))
-    )
-      throw refusal;
-    return reopened(refusal, unopened + 1, requoted);
+    const again = unopened < UNOPENED_QUOTE_RETRIES;
+    if (again && (await engineRest?.(refusal.nodeId, unpriced)))
+      return reopened(refusal, unopened + 1, requoted);
+    throw refusal;
   };
   const attempt = async (
     current: Winner,
@@ -134,26 +133,17 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
         return reopened(error, unopened + 1, requoted);
       }
       if (error instanceof DeclinedEngineFailure)
-        return engineFailed(error, unopened, requoted);
+        return engineFailed(error, unopened, requoted, false);
       if (requoted) {
         if (waitableBusy(error) && (await waitsTurn?.(error)))
           return renewed(unopened);
-        reportRequoteFailure(
-          diagnostics,
-          PAID_REQUOTE_DIAGNOSTICS.phases.ATTEMPT,
-          error,
-        );
-        throw terminalRequoteError(error, current.nodeId);
+        return requotedAttemptFailure(diagnostics, error, current.nodeId);
       }
       if (error instanceof DeclinedEndedChannel) {
         if (unopened === UNOPENED_QUOTE_RETRIES) throw error;
         return reopened(error, unopened + 1);
       }
-      if (
-        error instanceof ExpiredFundedQuoteError ||
-        error instanceof DeclinedExpiredQuote ||
-        droppedOptions(error)
-      )
+      if (requotable(error))
         return renewed(unopened).catch((failure: unknown) => {
           throw receivedBefore(error, failure);
         });
@@ -162,11 +152,7 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
         unopened === UNOPENED_QUOTE_RETRIES
       )
         throw error;
-      const next = await requote(winner).catch((failure: unknown) => {
-        throw failure instanceof ExpiredFundedQuoteError
-          ? new UnopenedQuoteError(error.nodeId)
-          : failure;
-      });
+      const next = await requote(winner).catch(unopenedFailure(error.nodeId));
       return attempt(next, unopened + 1, false);
     }
   };
@@ -178,6 +164,32 @@ const waitableBusy = (error: unknown): error is UnsentSellerBusyError =>
 
 const droppedOptions = (error: unknown) =>
   error instanceof RefusedOptionsError && error.droppable;
+
+const requotable = (error: unknown) =>
+  error instanceof ExpiredFundedQuoteError ||
+  error instanceof DeclinedExpiredQuote ||
+  droppedOptions(error);
+
+const unopenedFailure =
+  (nodeId: string) =>
+  (failure: unknown): never => {
+    throw failure instanceof ExpiredFundedQuoteError
+      ? new UnopenedQuoteError(nodeId)
+      : failure;
+  };
+
+function requotedAttemptFailure(
+  diagnostics: DiagnosticSink | undefined,
+  error: unknown,
+  nodeId: string,
+): never {
+  reportRequoteFailure(
+    diagnostics,
+    PAID_REQUOTE_DIAGNOSTICS.phases.ATTEMPT,
+    error,
+  );
+  throw terminalRequoteError(error, nodeId);
+}
 
 function receivedBefore(first: unknown, failure: unknown): unknown {
   if (
@@ -285,6 +297,15 @@ const UNBOUNDED_PRICE_CEILINGS = {
   outputAtomicPerMtok: PUBLIC_RECORD_LIMITS.maxAtomic,
 };
 
+const unlisted = (
+  { decision }: FreeSelectionFailure,
+  { quote }: BuyerQuoteWinner,
+) =>
+  'pinned' in decision &&
+  decision.pinned?.catalog.models.every(
+    ({ modelId }) => modelId !== quote.offer.selection.modelId,
+  );
+
 async function refuseRepricedRise<Winner extends BuyerQuoteWinner>(
   reread: RouteSelect<Winner>,
   signal: AbortSignal,
@@ -294,7 +315,8 @@ async function refuseRepricedRise<Winner extends BuyerQuoteWinner>(
 ): Promise<void> {
   if (
     error instanceof FreeSelectionFailure &&
-    error.decision.code === SELLER_SELECTION_CODES.PINNED_REJECTED
+    error.decision.code === SELLER_SELECTION_CODES.PINNED_REJECTED &&
+    !unlisted(error, previous)
   ) {
     const next = await reread(new Set(), signal, {
       pinnedNodeId: previous.nodeId,

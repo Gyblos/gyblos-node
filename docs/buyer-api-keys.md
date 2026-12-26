@@ -259,9 +259,10 @@ When the seller confirms that its channel holds no reservation, the buyer
 releases the request and the key reservation. After an engine failure it asks
 the same seller again, up to 3 times, after 2, 5 and 15 seconds. Then it returns
 503 `PAID_EXECUTION_ENGINE_UNAVAILABLE`. It returns `PAID_EXECUTION_UNSUPPORTED`
-at once when the seller stopped serving what the request asks for. When that confirmation is not
-possible, the buyer's bounded automatic check releases a request it never signed
-a voucher for. Nothing that could have been charged is released.
+at once when the seller stopped serving what the request asks for. When that
+confirmation is not possible, the buyer's bounded automatic check releases a
+request it never signed a voucher for. Nothing that could have been charged is
+released.
 
 Once streaming starts, the HTTP status stays 200. Chat Completions sends a final
 data event with `error.code`. Anthropic Messages sends an `error` event with

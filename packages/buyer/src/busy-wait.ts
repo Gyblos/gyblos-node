@@ -54,8 +54,12 @@ class WaitedSellers {
   private silent = 0;
   constructor(
     private readonly policy: WaitPolicy | undefined,
-    private readonly now: () => number,
+    readonly now: () => number,
     private readonly allowance: WaitAllowance | undefined,
+    private readonly pause: (
+      ms: number,
+      signal: AbortSignal,
+    ) => Promise<unknown>,
   ) {
     this.end =
       now() + FREE_BUYER.requestMs - BUYER_ROUTING_DEFAULTS.queueReserveMs;
@@ -120,10 +124,10 @@ class WaitedSellers {
     this.freeAt = undefined;
     return freeAt === undefined ? undefined : Math.max(0, freeAt - this.now());
   }
-  async rest(pause: () => Promise<unknown>, signal: AbortSignal) {
+  async rest(ms: number, signal: AbortSignal) {
     const since = this.now();
     try {
-      await pause();
+      await this.pause(ms, signal);
     } catch (cause) {
       signal.throwIfAborted();
       throw cause;
@@ -136,6 +140,7 @@ class WaitedSellers {
     this.busy = false;
   }
 }
+export type SellerPauses = Pick<WaitedSellers, 'now' | 'leaves' | 'rest'>;
 
 function keptPages(now: () => number) {
   const pages = new Map<string, { at: number; page: Promise<unknown> }>();
@@ -166,17 +171,14 @@ export function busyWait(
   }: BusyWaitClock = {},
 ) {
   const { queuePollMs, queuePollSpread } = BUYER_ROUTING_DEFAULTS;
-  const sellers = new WaitedSellers(policy, now, allowance);
+  const sellers = new WaitedSellers(policy, now, allowance, pause);
   const kept = keptPages(now);
   const seen = new Set<string>();
   let latest: Codes = new Map();
   let last: { error: unknown } | undefined;
-  const rested = (ms: number, signal: AbortSignal) =>
-    sellers.rest(() => pause(ms, signal), signal);
   return {
     open: () => sellers.open,
-    leaves: (ms: number) => sellers.leaves(ms),
-    rested,
+    pauses: sellers,
     mark: (nodeId: string, unreached = false) =>
       sellers.heard(nodeId, unreached),
     extend: (ms: number) => sellers.extend(ms),
@@ -226,13 +228,14 @@ export function busyWait(
       last = { error };
       const limitMs = sellers.limitMs();
       if (limitMs !== undefined) {
-        await rested(limitMs, signal);
+        await sellers.rest(limitMs, signal);
         return true;
       }
       sellers.asking();
       sellerBusy?.(sellers.saidBusy);
       rest?.(sellers.nodeIds);
-      await rested(sellers.pollMs * (1 - queuePollSpread * random()), signal);
+      const spread = 1 - queuePollSpread * random();
+      await sellers.rest(sellers.pollMs * spread, signal);
       sellers.pollMs = Math.min(sellers.pollMs * 2, queuePollMs);
       return true;
     },
