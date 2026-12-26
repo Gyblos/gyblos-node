@@ -92,10 +92,10 @@ export async function managedGateway(
   const configure = (list: unknown) =>
     Object.assign(f.env, { MANAGED_BUYERS: JSON.stringify(list) });
   configure([seller, other]);
-  const issue = async (managed?: boolean, session = f.cookie) => {
+  const issue = async (managed?: boolean, session = f.cookie, limit = 99) => {
     const response = await f.request(
       '/api/console/keys',
-      { name: 'Synthetic', limit: 99, external: false, managed },
+      { name: 'Synthetic', limit, external: false, managed },
       session,
     );
     assert.equal(response.status, 201);

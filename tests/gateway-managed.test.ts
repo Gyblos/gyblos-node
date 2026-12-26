@@ -169,6 +169,31 @@ void test('a managed replay returns the first request reference and never spends
   assert.equal((await send()).status, 409);
   assert.equal(f.calls.length, 1);
   assert.equal((await f.balance()).availableMicros, 4_999_800);
+  const { recent, keys } = await f.summary();
+  assert.ok(Array.isArray(recent) && Array.isArray(keys));
+  assert.equal(recent.length, 1);
+  assert.equal(keys.filter(record)[0]?.used, 1);
+});
+
+void test('a managed replay keeps the original request ID even at the daily limit', async (t) => {
+  const f = await managedGateway(t);
+  await f.fund();
+  const { secret } = await f.issue(true, f.cookie, 1);
+  const send = (token: string) =>
+    f.post(secret, paidInput, { 'idempotency-key': token });
+  const first = await send('only-request');
+  assert.equal(first.status, 200);
+  const id = first.headers.get('x-request-id');
+  assert.ok(id);
+  const replay = await send('only-request');
+  assert.equal(replay.status, 409);
+  assert.equal(replay.headers.get('x-request-id'), id);
+  assert.equal((await send('new-request')).status, 429);
+  assert.equal(f.calls.length, 1);
+  const { recent, keys } = await f.summary();
+  assert.ok(Array.isArray(recent) && Array.isArray(keys));
+  assert.equal(recent.length, 1);
+  assert.equal(keys.filter(record)[0]?.used, 1);
 });
 
 void test('only proven unsent work releases funds while ambiguous work blocks just its seller', async (t) => {

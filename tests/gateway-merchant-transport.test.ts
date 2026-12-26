@@ -64,6 +64,30 @@ async function fixture(
   return { token, server, url, post, client };
 }
 
+void test(
+  'closing the merchant listener lets an admitted execution finish',
+  { timeout: 10000 },
+  async (t) => {
+    const started = latch();
+    const release = latch();
+    const { server, post } = await fixture(t, async (request) => {
+      started.resolve();
+      await release.promise;
+      request.signal.throwIfAborted();
+      return Response.json(ok);
+    });
+    const pending = post('{}');
+    await started.promise;
+    const closing = server.close();
+    assert.equal(server.close(), closing);
+    release.resolve();
+    const response = await pending;
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), ok);
+    await closing;
+  },
+);
+
 void test('merchant API only accepts exact HTTPS origins and unambiguous scoped credentials', async () => {
   const token = secret();
   for (const target of [

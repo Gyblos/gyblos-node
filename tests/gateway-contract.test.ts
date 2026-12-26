@@ -106,6 +106,19 @@ void test('a route does not silently change caller, provider, model or payment p
     assert.throws(() => safeChat({ ...chat, ...other }));
   }
 });
+void test('provider requests default only omitted output limits and reject explicit null', () => {
+  const chat = {
+    model: 'openrouter/vendor/model',
+    messages: [{ role: 'user', content: 'hello' }],
+  };
+  assert.equal(safeChat(chat).max_tokens, 512);
+  assert.equal(
+    safeChat({ ...chat, max_completion_tokens: 64 }).max_completion_tokens,
+    64,
+  );
+  for (const field of ['max_completion_tokens', 'max_tokens'])
+    assert.throws(() => safeChat({ ...chat, [field]: null }));
+});
 void test('provider secrets are authenticated against owner and route and never sent to other origins', async () => {
   const key = btoa('x'.repeat(32));
   const raw = 'canary-'.repeat(6);
@@ -123,6 +136,26 @@ void test('provider secrets are authenticated against owner and route and never 
   assert.equal(new URL(call.url).hostname, 'openrouter.ai');
   assert.equal(call.redirect, 'manual');
   assert.equal(call.headers.get('authorization'), 'Bearer ' + raw);
+});
+void test('time to first token recognizes native and upstream reasoning deltas', () => {
+  for (const field of ['reasoning', 'reasoning_content']) {
+    const meter = new StreamMeter();
+    const frame = (value: string) =>
+      'data: ' +
+      JSON.stringify({ choices: [{ delta: { [field]: value } }] }) +
+      '\n\n';
+    meter.add(frame(''));
+    assert.equal(meter.visible, false);
+    meter.add(frame('thinking'));
+    assert.equal(meter.visible, true);
+  }
+});
+void test('oversized SSE fragments use the gateway size error', () => {
+  const meter = new StreamMeter();
+  assert.throws(
+    () => meter.add('x'.repeat(1024 * 1024 + 1)),
+    /request_too_large/,
+  );
 });
 void test('fragmented SSE records real usage, missing counters stay unknown, interrupted requests stay partial', () => {
   const meter = new StreamMeter();
