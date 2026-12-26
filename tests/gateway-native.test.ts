@@ -115,6 +115,23 @@ void test(
       messages: [{ role: 'user', content: 'hello' }],
       max_tokens: 10,
     };
+    const rejected = await within(
+      request(
+        '/v1/chat/completions',
+        { ...body, max_tokens: 128 },
+        '',
+        String(key.secret),
+      ),
+    );
+    assert.equal(fixture.calls(), 0);
+    assert.equal(rejected.status, 429);
+    assert.equal(rejected.headers.get('x-should-retry'), 'false');
+    const limited = await asMap(rejected);
+    assert.deepEqual(limited.error, {
+      code: 'seller_token_limit',
+      message: 'seller_token_limit',
+      type: 'gateway_error',
+    });
     const response = await within(
       request('/v1/chat/completions', body, '', String(key.secret)),
     );
@@ -143,7 +160,8 @@ void test(
       await request('/api/console/summary', undefined, cookie),
     );
     assert.ok(Array.isArray(stats.recent));
-    assert.equal(stats.recent.length, 2);
+    assert.equal(stats.recent.length, 3);
+    assert.equal(stats.recent[2].status, 'error');
     assert.equal(stats.recent[0].status, 'ok');
     assert.equal(typeof stats.recent[0].output, 'number');
     assert.equal(stats.recent[0].model, target.id);

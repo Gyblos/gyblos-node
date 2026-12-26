@@ -18,7 +18,7 @@ export function reject(
 export function problem(code: Failure, status: number) {
   return Response.json(
     { error: { message: code, type: 'gateway_error', code } },
-    { status },
+    { status, headers: { 'x-should-retry': 'false' } },
   );
 }
 export async function payload(request: Request, max: number = LIMITS.console) {

@@ -62,4 +62,12 @@ Si aparece **Providers → Review credit**, la campaña puede cubrir otros model
 
 La cuenta admite 250 solicitudes de chat por día UTC, incluidos Playground y los intentos admitidos que fallen. Una clave nueva tiene un límite inicial de 100. Puedes tener hasta 16 claves activas. **Revoke** bloquea llamadas nuevas. Cerrar la sesión de la consola mantiene activas las claves de API.
 
-Si recibes `401`, revisa la clave o vuelve a iniciar sesión. Con `403`, revisa el acceso externo. Con `429`, comprueba el límite diario y espera a que terminen las llamadas activas. Si se corta una respuesta, revisa el estado y los posibles cargos del proveedor antes de volver a enviarla.
+Si recibes `401`, revisa la clave o vuelve a iniciar sesión. Con `403`, revisa el acceso externo. Con `429`, consulta `error.code`.
+
+| Código                  | Qué revisar                                                                                                                                         |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `limit_reached`         | Comprueba los límites de la clave y la cuenta. Espera a que terminen las solicitudes en curso.                                                      |
+| `seller_token_limit`    | Los tokens solicitados superan el cupo gratuito disponible del vendedor. Acorta la conversación, reduce `max_tokens` o espera al siguiente día UTC. |
+| `provider_rate_limited` | Revisa los límites de la cuenta externa que conectaste.                                                                                             |
+
+El gateway envía `x-should-retry: false` con las respuestas de error. Algunos clientes ignoran esta indicación. Desactiva los reintentos automáticos en tu cliente, sobre todo si usas un proveedor externo. Si se agota el tiempo de espera, se pierde la conexión o se corta la respuesta, puede quedar una solicitud sin confirmar. Revisa **Activity** y los posibles cargos del proveedor antes de volver a enviarla.

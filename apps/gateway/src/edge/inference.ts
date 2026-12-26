@@ -1,3 +1,4 @@
+import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import type { D1Database } from '@gyblos/worker/d1';
 
 import {
@@ -38,7 +39,7 @@ function failure(status: number, internal: boolean) {
     case STATUS.MISSING:
       return problem(ERRORS.MODEL, status);
     case STATUS.BUSY:
-      return problem(ERRORS.RATE, status);
+      return problem(internal ? ERRORS.RATE : ERRORS.PROVIDER_RATE, status);
     case STATUS.FUNDS:
       return problem(ERRORS.PROVIDER, status);
     case STATUS.TIMEOUT:
@@ -49,6 +50,21 @@ function failure(status: number, internal: boolean) {
         internal ? STATUS.DOWN : STATUS.PROVIDER,
       );
   }
+}
+async function refusal(reply: Response, internal: boolean) {
+  if (internal && reply.status === STATUS.DOWN) {
+    const detail = parseJson(await limitedText(reply, LIMITS.console));
+    const code =
+      record(detail) && record(detail.error) ? detail.error.code : undefined;
+    if (
+      code === FREE_EXECUTION_CODES.DAILY_CAP ||
+      code === FREE_EXECUTION_CODES.BUYER_CAP
+    )
+      return problem(ERRORS.SELLER_LIMIT, STATUS.BUSY);
+  } else {
+    await reply.body?.cancel().catch(() => {});
+  }
+  return failure(reply.status, internal);
 }
 async function route(
   context: Scope,
@@ -184,8 +200,7 @@ export async function chat(
     destination.model,
   );
   const internal = destination.provider === PROVIDERS.GYBLOS;
-  async function fail(status: number) {
-    const response = failure(status, internal);
+  async function fail(response: Response) {
     await finish(
       db,
       entry,
@@ -198,10 +213,7 @@ export async function chat(
   }
   try {
     const response = await destination.send();
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => {});
-      return await fail(response.status);
-    }
+    if (!response.ok) return await fail(await refusal(response, internal));
     if (
       response.headers.get('content-type')?.startsWith(SSE) &&
       response.body &&
@@ -211,10 +223,12 @@ export async function chat(
     const text = await limitedText(response, LIMITS.answer);
     const value = parseJson(text);
     if (!record(value) || value.error || !Array.isArray(value.choices))
-      return await fail(STATUS.PROVIDER);
+      return await fail(failure(STATUS.PROVIDER, internal));
     await finish(db, entry, RESULT.OK, STATUS.OK, usage(value)).catch(() => {});
     return new Response(text, { headers: metadata(entry) });
   } catch {
-    return fail(signal.aborted ? STATUS.TIMEOUT : STATUS.PROVIDER);
+    return fail(
+      failure(signal.aborted ? STATUS.TIMEOUT : STATUS.PROVIDER, internal),
+    );
   }
 }

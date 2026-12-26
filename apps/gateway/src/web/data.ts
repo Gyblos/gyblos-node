@@ -117,6 +117,10 @@ const messages: Partial<Record<(typeof ERRORS)[keyof typeof ERRORS], string>> =
     [ERRORS.BAD]: 'Check the request, model name and token limit.',
     [ERRORS.RATE]:
       'A request limit was reached. Check your daily allowance or try again shortly.',
+    [ERRORS.SELLER_LIMIT]:
+      'This request exceeds the seller’s remaining free tokens. Shorten the conversation, lower max_tokens or wait until the next UTC day.',
+    [ERRORS.PROVIDER_RATE]:
+      'Your provider limited this request. Check your provider’s usage and rate limits before trying again.',
     [ERRORS.MODEL]:
       'This model is no longer available. Refresh the model list.',
     [ERRORS.DENIED]: 'This account or key does not have access.',
@@ -124,9 +128,9 @@ const messages: Partial<Record<(typeof ERRORS)[keyof typeof ERRORS], string>> =
       'The code expired or GitHub could not confirm this account. Request a new code.',
     [ERRORS.LOGIN]: 'The buyer session expired. Sign out and sign in again.',
     [ERRORS.PROVIDER]:
-      'The provider declined the request. Check the connection, model and account balance.',
+      'The provider did not return a usable response. Check your connection, model and provider charges before trying again.',
     [ERRORS.UNAVAILABLE]:
-      'The buyer could not reach the selected service. Try again shortly.',
+      'The buyer could not finish this request. Check Activity before sending it again.',
     [ERRORS.UPSTREAM]: 'The response stopped before it finished.',
     [ERRORS.TOO_LARGE]:
       'This request is too long. Start a new chat or shorten the message.',

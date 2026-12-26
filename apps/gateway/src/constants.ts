@@ -153,6 +153,8 @@ export const ERRORS = {
   MISSING: 'not_found',
   TOO_LARGE: 'request_too_large',
   RATE: 'limit_reached',
+  SELLER_LIMIT: 'seller_token_limit',
+  PROVIDER_RATE: 'provider_rate_limited',
   UNAVAILABLE: 'buyer_unavailable',
   MODEL: 'model_unavailable',
   PROVIDER: 'provider_refused',

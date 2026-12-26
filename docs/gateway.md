@@ -163,6 +163,14 @@ need their own account owner's approval.
   ownership, revocation and limits before dispatch. An admitted failed or
   cancelled request still consumes one slot for the UTC day. Key limits count
   requests and cannot cap a provider invoice.
+- A gateway error response carries `x-should-retry: false` to discourage
+  duplicate submissions. This is a nonstandard SDK hint. It cannot prevent
+  retries when a response never arrives. Disable automatic retries in clients
+  and check the outcome before resending. HTTP 429 distinguishes `limit_reached`
+  for gateway or buyer admission, `seller_token_limit` for confirmed free token
+  limits and `provider_rate_limited` for external limits. Only known buyer error
+  codes are translated. Upstream error bodies are never copied into a client
+  error.
 - The optional [welcome credit](free-credits.md) is an explicit one-time claim
   on an eligible account. A disabled campaign or a credit tied to another buyer
   cannot authorize a request here. The gateway caps a welcome quote at USD 0.10
