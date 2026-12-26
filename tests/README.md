@@ -146,11 +146,11 @@ job supplies the pinned single-slot revision
 
 `CLI_E2E_SLOW_CHAIN=1` makes `tests/lab/cli-e2e-*.test.ts` cases start on a
 synthetic chain where a transaction lands after 2 seconds, is final 13 seconds
-later and every read takes 150 ms. A case that sets its own pace keeps it, and
-the migration cases let the old buyer prepare its channel on the fast chain. The
-step, host and case time limits grow, and the first paid answer uses the
-slow-chain latency budget; other fixed limits stay the same. CI runs the files
-without it.
+later and every read takes 150 ms. A case that sets its own pace keeps it, and a
+migration case that needs a finished channel from the old buyer prepares it on
+the fast chain. The step, host and case time limits grow, and the first paid
+answer uses the slow-chain latency budget; other fixed limits stay the same. CI
+runs the files without it.
 
 ```sh
 CLI_E2E_SLOW_CHAIN=1 node --import tsx --test tests/lab/cli-e2e-renewal.test.ts
