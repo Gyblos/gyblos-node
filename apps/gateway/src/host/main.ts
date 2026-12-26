@@ -1,8 +1,13 @@
 import { RECEIPT_UPLOADER } from '@gyblos/config/collector';
 
-import { DIAGNOSTICS as DIAG, ERRORS, LIMITS } from '../constants';
+import {
+  DIAGNOSTICS as DIAG,
+  ERRORS,
+  LIMITS,
+  MANAGED_ACCOUNT_PREFIX,
+} from '../constants';
 import { parseFreeNodes } from '../contract';
-import { buyer } from './buyer';
+import { buyer, managedBuyer } from './buyer';
 import { link } from './link';
 import { fault } from './log';
 
@@ -18,7 +23,6 @@ async function main() {
     !account ||
     !token ||
     !origin ||
-    !free ||
     token.length < LIMITS.secret ||
     new URL(origin).origin !== origin ||
     !origin.startsWith('https://')
@@ -26,7 +30,15 @@ async function main() {
     throw Error(ERRORS.CONFIG);
   process.env[RECEIPT_UPLOADER.observationsEnvironment] =
     RECEIPT_UPLOADER.observationsOff;
-  const service = await buyer(account, parseFreeNodes(free), trial === '1');
+  const managed =
+    account.startsWith(MANAGED_ACCOUNT_PREFIX) ||
+    process.env.GATEWAY_MANAGED_MODELS !== undefined ||
+    process.env.GATEWAY_MANAGED_BUYER_KEY !== undefined ||
+    process.env.GATEWAY_MANAGED_BUYER_PORT !== undefined;
+  if (!managed && !free) throw Error(ERRORS.CONFIG);
+  const service = managed
+    ? managedBuyer(process.env)
+    : await buyer(account, parseFreeNodes(free ?? ''), trial === '1');
   const abort = new AbortController();
   const close = () => abort.abort();
   process.once('SIGINT', close);

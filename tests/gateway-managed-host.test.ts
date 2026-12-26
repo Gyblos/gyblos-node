@@ -1,165 +1,22 @@
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
-import { test, type TestContext } from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
 
-import { reserveApiKey } from '@gyblos/buyer/api-key-execution';
-import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
-import { approvedPayment } from '@gyblos/buyer/paid-stop';
-import {
-  DEVNET,
-  DEVNET_USDC,
-  MAINNET,
-  MAINNET_USDC,
-} from '@gyblos/config/network';
-import { createControlQuote } from '@gyblos/core/control-quotes';
+import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
 import * as host from '@gyblos/gateway/host';
-import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
-import {
-  ENGINE_DONE_REASONS,
-  OFFER_PRICING_KINDS,
-} from '@gyblos/protocol/constants';
-import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
 
 import { OPERATOR_TOKEN } from './support/buyer-http-auth';
-import { controlFixture } from './support/control-fixture';
 import { asMap } from './support/gateway';
+import {
+  ask,
+  binding,
+  fixture,
+  options,
+  price,
+  route,
+  seller,
+} from './support/gateway-managed-buyer';
 
-const seller = 'a'.repeat(64);
-const price = { inputAtomicPerMtok: '104000', outputAtomicPerMtok: '208000' };
-const model = 'synthetic';
-const route = '/v1/gyblos/managed-chat';
-function ask() {
-  return {
-    requestId: randomUUID(),
-    seller,
-    maxAtomic: '100',
-    prices: price,
-    chat: {
-      model,
-      messages: [{ role: 'user', content: 'private-synthetic-canary' }],
-      max_tokens: 8,
-    },
-  };
-}
-function options() {
-  return {
-    GATEWAY_ACCOUNT: 'managed-' + seller,
-    GATEWAY_TOKEN: randomBytes(32).toString('hex'),
-    GATEWAY_ORIGIN: 'https://gateway.example',
-    GATEWAY_MANAGED_BUYER_PORT: '4031',
-    GATEWAY_MANAGED_BUYER_KEY: 'gyb_' + randomBytes(32).toString('base64url'),
-    GATEWAY_MANAGED_MODELS: JSON.stringify([model]),
-  };
-}
-function binding(request = ask()) {
-  return {
-    'gyblos-managed-seller': request.seller,
-    'gyblos-managed-model': request.chat.model,
-    'gyblos-managed-max-atomic': request.maxAtomic,
-    'gyblos-managed-input-per-mtok': request.prices.inputAtomicPerMtok,
-    'gyblos-managed-output-per-mtok': request.prices.outputAtomicPerMtok,
-    'x-request-id': request.requestId,
-  };
-}
-async function fixture(
-  t: TestContext,
-  pinnedNodeId: string | undefined = seller,
-  devnet = false,
-) {
-  const scope = {
-    network: devnet ? DEVNET : MAINNET,
-    mint: devnet ? DEVNET_USDC : MAINNET_USDC,
-    payer: '1'.repeat(32),
-  };
-  const keys = await createBuyerApiKeys({
-    files: { read: async () => undefined, write: async () => {} },
-    scope,
-  });
-  t.after(() => keys.close());
-  const key = await keys.create('synthetic', '200');
-  const source = await controlFixture(false);
-  const quote = await createControlQuote(
-    {
-      ...source.request,
-      params: { ...source.request.params, maxAtomic: '100' },
-    },
-    source.context,
-    source.ownerSigner,
-  );
-  const selection = { modelId: model, variant: null, quantization: null };
-  const changed: Partial<InferenceOfferV2> = {};
-  const accepted: string[] = [];
-  const limits: string[] = [];
-  const run: Parameters<typeof startFreeBuyerHttp>[0] = async (
-    _input,
-    signal,
-    _emit,
-    _route,
-    permission,
-  ) => {
-    assert.ok(permission);
-    limits.push(permission.ceiling('9999'));
-    await reserveApiKey(
-      permission,
-      {
-        ...quote,
-        offer: {
-          ...quote.offer,
-          selection,
-          prices: price,
-          nodeId: seller,
-          network: MAINNET,
-          mint: MAINNET_USDC,
-          ...changed,
-        },
-      },
-      signal,
-    );
-    accepted.push(permission.keyId);
-    return {
-      text: 'synthetic response',
-      finishReason: ENGINE_DONE_REASONS.STOP,
-      usage: { inputTokens: 3, outputTokens: 2 },
-      execution: OFFER_PRICING_KINDS.PAID,
-      payment: approvedPayment('100', {
-        approvedAtomic: '1',
-        cumulativeAtomic: String(accepted.length),
-        depositAtomic: '1000',
-      }),
-    };
-  };
-  const settings = {
-    selection,
-    maxTokens: 64,
-    paidAnswers: true,
-    pinnedNodeId,
-  };
-  const server = await startFreeBuyerHttp(run, settings, {
-    port: 0,
-    token: OPERATOR_TOKEN,
-    apiKeys: keys,
-    desktopPolicy: {
-      ...scope,
-      maxAtomic: '500',
-      depositAtomic: '1000',
-      lifetimeMs: 600000,
-    },
-    stream: async (input, signal, emit, routed, permission) => {
-      const result = await run(input, signal, undefined, routed, permission);
-      await emit(result.text);
-      return result;
-    },
-  });
-  t.after(() => server.close());
-  const settingsHost = {
-    ...options(),
-    GATEWAY_MANAGED_BUYER_PORT: new URL(server.url).port,
-    GATEWAY_MANAGED_BUYER_KEY: key.secret,
-  };
-  const url = new URL(route, server.url);
-  const headers = { authorization: 'Bearer ' + key.secret, ...binding() };
-  return { settingsHost, url, headers, changed, keys, key, accepted, limits };
-}
 void test('managed preflight and execution both require the same paid pinned buyer and delegated key', async (t) => {
   const { url, headers, keys, accepted } = await fixture(t);
   const preflight = await fetch(url, { headers });
@@ -169,7 +26,7 @@ void test('managed preflight and execution both require the same paid pinned buy
   const tag = preflight.headers.get('etag');
   assert.ok(tag);
   const free = await keys.create('free', '0');
-  for (const invalid of [
+  const wrongHeaders: Record<string, string>[] = [
     { authorization: 'Bearer ' + OPERATOR_TOKEN },
     { authorization: 'Bearer ' + free.secret },
     { 'gyblos-managed-seller': 'b'.repeat(64) },
@@ -177,7 +34,8 @@ void test('managed preflight and execution both require the same paid pinned buy
     { 'gyblos-managed-output-per-mtok': '-1' },
     { 'x-request-id': 'other' },
     { origin: 'https://other.example' },
-  ])
+  ];
+  for (const invalid of wrongHeaders)
     assert.ok(!(await fetch(url, { headers: { ...headers, ...invalid } })).ok);
   const submit = (patch: Record<string, string>) =>
     fetch(url, {
@@ -207,7 +65,8 @@ void test('the connector correlates JSON and streams with real local delegated-k
   const f = await fixture(t);
   const service = host.managedBuyer(f.settingsHost);
   const signal = new AbortController().signal;
-  const json = await service.run('chat', ask(), signal);
+  const first = ask();
+  const json = await service.run('chat', first, signal);
   assert.equal(json.status, 200);
   const reply = await asMap(json);
   assert.equal(reply.gyblos_execution, 'paid');
@@ -225,7 +84,9 @@ void test('the connector correlates JSON and streams with real local delegated-k
   assert.match(text, /gyblos_payment/);
   assert.match(text, /\[DONE\]/);
   assert.deepEqual(f.accepted, [f.key.id, f.key.id]);
-  assert.deepEqual(f.limits, ['100', '100']);
+  for (const req of [first, request])
+    assert.ok(f.writes.some((text) => text.includes(req.requestId)));
+  assert.deepEqual(f.limits, ['100', '100', '100', '100']);
   assert.equal((await f.keys.snapshot()).keys[0]?.approvedAtomic, '2');
 });
 
@@ -298,6 +159,8 @@ void test('managed configuration requires one seller and separates buyer and bri
     { GATEWAY_WELCOME: '1' },
     { GATEWAY_MANAGED_MODELS: '[]' },
     { GATEWAY_MANAGED_MODELS: '["openai/other"]' },
+    { GATEWAY_MANAGED_MODELS: '[""]' },
+    { GATEWAY_MANAGED_MODELS: 'bad json' },
     { GATEWAY_MANAGED_MODELS: '["synthetic","synthetic"]' },
   ])
     assert.throws(
@@ -354,7 +217,12 @@ void test('no prompt is sent to a legacy endpoint and a lost reply never causes 
 
 void test('the connector only relays explicit refusal evidence from a matching managed response', async () => {
   const req = ask();
-  async function refusal(match: boolean, error: unknown) {
+  async function refusal(
+    match: boolean,
+    error: unknown,
+    status = 503,
+    type = 'application/json',
+  ) {
     const service = host.managedBuyer(options(), async (request) => {
       const headers = binding(req);
       if (request.method === 'GET')
@@ -365,10 +233,12 @@ void test('the connector only relays explicit refusal evidence from a matching m
       return Response.json(
         { error },
         {
-          status: 503,
-          headers: match
-            ? headers
-            : { ...headers, 'x-request-id': randomUUID() },
+          status,
+          headers: {
+            ...headers,
+            'content-type': type,
+            ...(!match && { 'x-request-id': randomUUID() }),
+          },
         },
       );
     });
@@ -389,6 +259,11 @@ void test('the connector only relays explicit refusal evidence from a matching m
     /gyblos_uncharged/,
   );
   assert.doesNotMatch(await refusal(false, proof), /gyblos_never_sent/);
+  assert.doesNotMatch(await refusal(true, proof, 302), /gyblos_never_sent/);
+  assert.doesNotMatch(
+    await refusal(true, proof, 503, 'text/html'),
+    /gyblos_never_sent/,
+  );
   assert.doesNotMatch(
     await refusal(true, { ...proof, gyblos_payment: {} }),
     /gyblos_never_sent/,

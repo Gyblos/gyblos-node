@@ -34,7 +34,11 @@ import { buyerApiCaller } from './api-key-caller';
 import { buyerApiKeyExecutors } from './api-key-execution';
 import { withReread } from './catalog-reread';
 import { routedSettings } from './catalog-routes';
-import { admitChat } from './chat-admission';
+import {
+  admitChat,
+  visibleSettings,
+  type EndpointSettings,
+} from './chat-admission';
 import {
   chatApi,
   defaultChatApi,
@@ -47,7 +51,7 @@ import {
 import { readBody } from './chat-body';
 import { replyError, replyJson, type ChatErrorClassifier } from './chat-errors';
 import { expireChat, streamFormat } from './chat-expiry';
-import { routedInput, type ChatSettings } from './chat-route-input';
+import { routedInput } from './chat-route-input';
 import { stoppedResult, stoppingStream } from './chat-stop';
 import { CHAT_ROUTES, FREE_BUYER, FREE_BUYER_CODES } from './constants';
 import {
@@ -78,7 +82,6 @@ import {
 } from './personal-data';
 import { questionLine } from './question-line';
 import { queuedRequest, scheduledExecutors } from './queued-cancellation';
-import { routeVisibility } from './route-visibility';
 
 export type { ChatErrorClassifier, ChatErrorView } from './chat-errors';
 
@@ -89,8 +92,6 @@ export interface BuyerSessionAccess {
   watch(controller: AbortController, dispatched: () => boolean): () => void;
 }
 
-type EndpointSettings = ChatSettings & { paidAnswers?: boolean };
-
 const asksModels = (request: IncomingMessage) =>
   request.method === 'GET' &&
   isModelsRoute(request.url) &&
@@ -99,18 +100,6 @@ const asksTokenCount = (request: IncomingMessage) =>
   request.method === 'POST' &&
   isCountTokensRoute(request.url) &&
   request.headers.origin === undefined;
-function visibleSettings(
-  settings: EndpointSettings,
-  keyId: string | undefined,
-  apiKeys: BuyerApiKeys | undefined,
-): EndpointSettings {
-  const freeOnly = keyId !== undefined && (apiKeys?.freeOnly(keyId) ?? true);
-  return {
-    ...settings,
-    freeOnlyCaller: freeOnly,
-    routeVisible: routeVisibility(freeOnly, settings.paidAuto === true),
-  };
-}
 // Anthropic's count_tokens, which Claude Code may call to size its context; an estimate, never a seller call.
 async function countTokens(
   request: IncomingMessage,
@@ -269,31 +258,34 @@ export function freeBuyerHandler(
   return async (request: IncomingMessage, response: ServerResponse) => {
     const diagnostic = observe();
     const caller = await accept(request, response);
-    if (!caller) {
+    if (!caller || (await desktop.handled(request, response, caller.owner))) {
       if (response.statusCode >= HTTP_STATUS.badRequest) diagnostic.refused();
       return;
     }
-    if (await desktop.handled(request, response, caller.owner)) {
-      if (response.statusCode >= HTTP_STATUS.badRequest) diagnostic.refused();
-      return;
-    }
-    const visible = visibleSettings(settings, caller.keyId, apiKeys);
+    const { keyId } = caller;
+    const { visible, access } = visibleSettings(
+      settings,
+      keyId,
+      apiKeys,
+      desktopPolicy,
+    );
     if (asksModels(request)) return listModels(response, visible);
     if (asksTokenCount(request))
       return countTokens(request, response, requestMs, diagnostic);
-    const place = line.of(caller.keyId);
+    const place = line.of(keyId);
     const admission = admitChat(
       request,
       response,
       desktop,
       !!authorize && !!settings.sellerChoice && caller.owner,
       place.full(),
+      access,
     );
     if (!admission) {
       if (response.statusCode >= HTTP_STATUS.badRequest) diagnostic.refused();
       return;
     }
-    const { api, selectedSellerAllowed, cancellation } = admission;
+    const { api, selectedSellerAllowed, cancellation, managed } = admission;
     diagnostic.input();
     const leave = place.hold();
     try {
@@ -303,7 +295,7 @@ export function freeBuyerHandler(
         visible,
         scheduledExecutors(
           place.schedule,
-          buyerApiKeyExecutors(apiKeys, caller.keyId, execute, stream),
+          buyerApiKeyExecutors(apiKeys, keyId, execute, stream, managed),
           session,
         ),
         mask,

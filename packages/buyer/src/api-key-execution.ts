@@ -40,6 +40,11 @@ import type {
   ChatResult,
   FreeChatStreamExecutor,
 } from './free-sse';
+import {
+  checkManagedQuote,
+  managedPermission,
+  type ManagedLimit,
+} from './managed-permission';
 import type { RoutedModel } from './model-routes';
 
 export function reserveApiKey(
@@ -56,6 +61,7 @@ async function reserveMaximum(
   signal?: AbortSignal,
 ) {
   if (!operation) return;
+  checkManagedQuote(operation, quote);
   operation.signal.throwIfAborted();
   signal?.throwIfAborted();
   await operation.reserve({
@@ -246,6 +252,7 @@ export function buyerApiKeyExecutors(
     permission?: BuyerApiKeyOperation,
   ) => Promise<ChatResult>,
   stream?: FreeChatStreamExecutor,
+  managed?: ManagedLimit,
 ) {
   return {
     execute: (
@@ -255,7 +262,13 @@ export function buyerApiKeyExecutors(
       model?: RoutedModel,
     ) =>
       executeApiKey(keys, keyId, signal, (current, permission) =>
-        execute(input, current, undefined, model, permission),
+        execute(
+          input,
+          current,
+          undefined,
+          model,
+          managedPermission(permission, managed),
+        ),
       ),
     stream: stream
       ? (
@@ -269,7 +282,13 @@ export function buyerApiKeyExecutors(
           model?: RoutedModel,
         ) =>
           executeApiKey(keys, keyId, signal, (current, permission) =>
-            stream(input, current, onDelta, model, permission),
+            stream(
+              input,
+              current,
+              onDelta,
+              model,
+              managedPermission(permission, managed),
+            ),
           )
       : undefined,
   };

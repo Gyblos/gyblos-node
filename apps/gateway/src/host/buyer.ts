@@ -17,6 +17,7 @@ export { buyerIdentity } from './identity';
 export { freePolicy, execution } from './execute';
 export { sponsored } from './trial';
 export { devices } from './login';
+export { managedBuyer } from './managed';
 export { offersFrom } from './catalog';
 export async function buyer(
   account: string,
