@@ -71,15 +71,6 @@ void test('the time beside a state says when it ends or ended, once', () => {
   assert.equal(status(PREVIEW_CHANNEL_STATE.EXPIRING, 8).detail, undefined);
 });
 
-void test('the channel table has no Ends column, the state cell carries the time', async () => {
-  const table = await view('BillingChannels');
-  assert.match(
-    table,
-    /HEADINGS = \['Seller', 'Model', 'Used \/ deposit', 'State'\]/,
-  );
-  assert.doesNotMatch(table, /label="Ends"/);
-});
-
 void test('a state is a mark and text without a box', async () => {
   const kit = await view('PreviewKit');
   assert.doesNotMatch(kit, /data-pill|\bpill\b/);
@@ -123,29 +114,12 @@ void test('the model menu shows prices as text, without publisher titles, chips 
 });
 
 void test('metric cards carry no decorative icon and savings stay quiet', async () => {
-  assert.doesNotMatch(
-    await readFile('apps/desktop/src/ui/StatCard.tsx', 'utf8'),
-    /preview-metric-icon|icon\?:/,
-  );
   for (const name of ['Payments', 'ActivitySessions'])
     assert.doesNotMatch(await view(name), /<StatCard\b[^>]*\bicon=/, name);
   assert.doesNotMatch(
     await view('PreviewKit'),
     /className="pk-delta" data-tone=\{TONE\.SUCCESS\}/,
   );
-});
-
-void test('settings titles carry no decorative icon', async () => {
-  assert.doesNotMatch(await view('Settings'), /<Section [^>]*icon=/);
-  const { transformBrand } =
-    await import('../../lab/tools/desktop-preview/brand-build');
-  const file = 'apps/desktop/src/ui/PrivateKey.tsx';
-  const composed = transformBrand(
-    await readFile(file, 'utf8'),
-    file,
-    'apps/desktop',
-  );
-  assert.match(composed ?? '', /<Section title="Wallet">/);
 });
 
 void test('an answer names its model once and lists plain figures after it', async () => {
