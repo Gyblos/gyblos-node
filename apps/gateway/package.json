@@ -1,0 +1,55 @@
+{
+  "name": "@gyblos/gateway",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Self-hosted Gyblos gateway, user console and wallet-free buyer connector.",
+  "exports": {
+    "./view": "./src/web/view.ts",
+    "./edge": "./src/edge/app.ts",
+    "./broker": "./src/edge/broker.ts",
+    "./host": "./src/host/buyer.ts",
+    "./schema": "./src/edge/schema.ts",
+    "./contract": "./src/contract.ts",
+    "./usage": "./src/usage.ts",
+    "./providers": "./src/edge/providers.ts"
+  },
+  "scripts": {
+    "init:pilot": "node --import tsx scripts/init.ts",
+    "db:generate": "node --import tsx ../../tooling/d1-migrations.ts generate .",
+    "db:check": "drizzle-kit check",
+    "build": "node --import tsx scripts/build.ts",
+    "host": "node --import tsx src/host/main.ts",
+    "dev": "wrangler dev"
+  },
+  "dependencies": {
+    "@better-auth/api-key": "1.7.32",
+    "@gyblos/buyer": "workspace:*",
+    "@gyblos/config": "workspace:*",
+    "@gyblos/discovery-http": "workspace:*",
+    "@gyblos/node": "workspace:*",
+    "@gyblos/protocol": "workspace:*",
+    "@gyblos/runtime": "workspace:*",
+    "@gyblos/worker": "workspace:*",
+    "@hugeicons/core-free-icons": "4.5.0",
+    "@hugeicons/react": "1.1.11",
+    "better-auth": "1.7.32",
+    "drizzle-orm": "0.45.4",
+    "hono": "4.13.23",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "ws": "8.23.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261216.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/ws": "8.5.10",
+    "esbuild": "0.28.2",
+    "tsx": "4.23.16",
+    "typescript": "6.0.3",
+    "wrangler": "4.176.0"
+  }
+}

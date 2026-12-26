@@ -11,6 +11,7 @@ const D1_APPS = [
   'apps/metrics-collector',
   'apps/buyer-auth',
   'apps/free-credits',
+  'apps/gateway',
 ] as const;
 
 function record(appDir: string) {

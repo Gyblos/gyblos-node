@@ -1,0 +1,80 @@
+import { BUS, ERRORS, PATHS, STATUS, UPGRADE } from '../constants';
+import { createGateway, type GatewayEnv } from './app';
+import { buyerAccess } from './broker';
+import { bridgePort, pairBuyer, type Channels } from './durable';
+import { problem } from './http';
+import { expire } from './store';
+
+export { BuyerBridge } from './durable';
+
+interface Bindings extends GatewayEnv {
+  HOSTS: Channels;
+  LOGIN_LIMITER: {
+    limit: (input: { key: string }) => Promise<{ success: boolean }>;
+  };
+  ASSETS: { fetch: (incoming: Request) => Promise<Response> };
+}
+const security =
+  "default-src 'none'; base-uri 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'";
+async function assets(incoming: Request, bindings: Bindings) {
+  const response = await bindings.ASSETS.fetch(incoming);
+  const headers = new Headers(response.headers);
+  headers.set('content-security-policy', security);
+  headers.set('x-frame-options', 'DENY');
+  headers.set('x-content-type-options', 'nosniff');
+  headers.set('referrer-policy', 'no-referrer');
+  headers.set('permissions-policy', 'geolocation=(),camera=(),microphone=()');
+  headers.set('cache-control', 'no-cache');
+  return new Response(response.body, { status: response.status, headers });
+}
+async function serve(request: Request, bindings: Bindings) {
+  const { origin, pathname } = new URL(request.url);
+  if (pathname === PATHS.bridge && origin === bindings.ORIGIN) {
+    const id = await buyerAccess(
+      bindings.ACCOUNTS,
+      request.headers.get(BUS.ACCOUNT),
+      request.headers.get('authorization') ?? undefined,
+    );
+    if (
+      !id ||
+      request.method !== 'GET' ||
+      request.headers.get('upgrade')?.toLowerCase() !== UPGRADE
+    )
+      return problem(ERRORS.MISSING, STATUS.MISSING);
+    return pairBuyer(bindings.HOSTS, id);
+  }
+  if (
+    origin === bindings.ORIGIN &&
+    ['GET', 'HEAD'].includes(request.method) &&
+    pathname !== PATHS.health &&
+    !pathname.startsWith('/api/') &&
+    !pathname.startsWith('/v1/')
+  )
+    return assets(request, bindings);
+  if (
+    pathname === PATHS.device &&
+    request.method === 'POST' &&
+    origin === bindings.ORIGIN
+  ) {
+    const key = request.headers.get('cf-connecting-ip') ?? 'local';
+    if (!(await bindings.LOGIN_LIMITER.limit({ key })).success)
+      return problem(ERRORS.RATE, STATUS.BUSY);
+  }
+  const app = createGateway({
+    bridge: bridgePort(bindings.HOSTS),
+    upstream: (incoming) => fetch(incoming),
+  });
+  return app.fetch(request, bindings);
+}
+export default {
+  async fetch(incoming: Request, bindings: Bindings) {
+    try {
+      return await serve(incoming, bindings);
+    } catch {
+      return problem(ERRORS.FAILED, STATUS.SERVER);
+    }
+  },
+  async scheduled(_event: unknown, bindings: Bindings) {
+    await expire(bindings.DB, Date.now());
+  },
+};

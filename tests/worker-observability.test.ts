@@ -37,6 +37,14 @@ void test('the discovery index, the free credits Worker, the RPC proxy and the c
     );
 });
 
+void test('the private gateway keeps Worker request logging, traces and observability off', () => {
+  assert.deepEqual(observability('gateway'), {
+    enabled: false,
+    logs: { invocation_logs: false },
+    traces: { enabled: false },
+  });
+});
+
 void test('the explorer keeps Workers logs off', () => {
   assert.deepEqual(observability('explorer'), { enabled: false });
 });

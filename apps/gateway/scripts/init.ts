@@ -1,0 +1,180 @@
+import { randomBytes, randomInt } from 'node:crypto';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import { join } from 'node:path';
+
+import ts from 'typescript';
+import * as z from 'zod/mini';
+
+import { LIMITS } from '../src/constants';
+import {
+  invalid,
+  parseAccounts,
+  parseFreeNodes,
+  parseJson,
+  record,
+  type Account,
+} from '../src/contract';
+
+const maxHostLength = 253;
+const namespaceMin = 10_000_000;
+const namespaceLimit = 100_000_000;
+const input = 'gateway.private.json';
+const target = 'wrangler.private.jsonc';
+const root = '.wrangler';
+const folder = join(root, 'pilot');
+const hostname = z
+  .string()
+  .check(
+    z.maxLength(maxHostLength),
+    z.regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/),
+  );
+const deployment = z.strictObject({
+  name: z.string().check(z.regex(/^[a-z][a-z0-9-]{0,60}[a-z0-9]$/)),
+  databaseId: z.uuid(),
+  consoleHost: hostname,
+  apiHost: hostname,
+  accounts: z.array(z.strictObject({ login: z.string(), id: z.string() })),
+  sellers: z.array(z.unknown()),
+  welcome: z.boolean(),
+});
+type Plan = z.infer<typeof deployment>;
+function secret() {
+  return randomBytes(LIMITS.secret).toString('hex');
+}
+function save(path: string, value: string) {
+  writeFileSync(path, value + '\n', { flag: 'wx', mode: 0o600 });
+}
+function template() {
+  const path = new URL('../wrangler.jsonc', import.meta.url);
+  const parsed = ts.parseConfigFileTextToJson(
+    path.pathname,
+    readFileSync(path, 'utf8'),
+  );
+  const raw: unknown = parsed.config;
+  if (parsed.error || !record(raw)) return invalid();
+  return raw;
+}
+function worker(plan: Plan) {
+  const { name, databaseId, consoleHost, apiHost } = plan;
+  const defaults = template();
+  const databases = defaults.d1_databases;
+  const limits = defaults.ratelimits;
+  if (
+    !Array.isArray(databases) ||
+    !record(databases[0]) ||
+    !Array.isArray(limits) ||
+    !record(limits[0])
+  )
+    return invalid();
+  return {
+    ...defaults,
+    name,
+    d1_databases: [
+      { ...databases[0], database_name: name, database_id: databaseId },
+    ],
+    ratelimits: [
+      {
+        ...limits[0],
+        namespace_id: String(randomInt(namespaceMin, namespaceLimit)),
+      },
+    ],
+    vars: {
+      ORIGIN: 'https://' + consoleHost,
+      API_ORIGIN: 'https://' + apiHost,
+    },
+    routes: [...new Set([consoleHost, apiHost])].map((pattern) => ({
+      pattern,
+      custom_domain: true,
+    })),
+  };
+}
+const service = (id: string) => 'buyer-' + id;
+function compose(name: string, accounts: Account[]) {
+  const services = accounts.map(({ id }) => [
+    service(id),
+    {
+      image: 'gyblos-gateway-host:local',
+      pull_policy: 'never',
+      init: true,
+      restart: 'unless-stopped',
+      env_file: ['./' + service(id) + '.env'],
+      volumes: [service(id) + ':/data'],
+      read_only: true,
+      tmpfs: ['/tmp:rw,nosuid,nodev,noexec,mode=1777,size=32m'],
+      cap_drop: ['ALL'],
+      security_opt: ['no-new-privileges:true'],
+      pids_limit: 220,
+      mem_limit: '768m',
+      cpus: 1,
+      stop_grace_period: '40s',
+      logging: {
+        driver: 'json-file',
+        options: { 'max-size': '3m', 'max-file': '2' },
+      },
+    },
+  ]);
+  return {
+    name,
+    services: Object.fromEntries(services),
+    volumes: Object.fromEntries(accounts.map(({ id }) => [service(id), {}])),
+  };
+}
+function init() {
+  if (existsSync(target) || existsSync(folder)) {
+    process.stderr.write(
+      'Existing configuration. Keep the original files and follow the upgrade guide.\n',
+    );
+    process.exitCode = 1;
+    return;
+  }
+  const plan = deployment.parse(parseJson(readFileSync(input, 'utf8')));
+  const sellers = parseFreeNodes(JSON.stringify(plan.sellers));
+  const accounts = parseAccounts(
+    JSON.stringify(plan.accounts.map((row) => ({ ...row, secret: secret() }))),
+  );
+  const configuration = worker(plan);
+  const settings = {
+    AUTH_SECRET: secret(),
+    BYOK_MASTER: randomBytes(LIMITS.secret).toString('base64'),
+    ACCOUNTS: JSON.stringify(accounts),
+  };
+  if (Buffer.byteLength(settings.ACCOUNTS) > LIMITS.console) return invalid();
+  if (!existsSync(root)) mkdirSync(root, { mode: 0o700 });
+  if (!lstatSync(root).isDirectory()) return invalid();
+  mkdirSync(folder, { mode: 0o700 });
+  save(join(folder, 'secrets.json'), JSON.stringify(settings));
+  for (const user of accounts) {
+    save(
+      join(folder, service(user.id) + '.env'),
+      [
+        'GATEWAY_ACCOUNT=' + user.id,
+        'GATEWAY_TOKEN=' + user.secret,
+        'GATEWAY_ORIGIN=' + configuration.vars.ORIGIN,
+        'GATEWAY_FREE_NODES=' + JSON.stringify(sellers),
+        'GATEWAY_WELCOME=' + (plan.welcome ? '1' : '0'),
+      ].join('\n'),
+    );
+  }
+  save(
+    join(folder, 'compose.json'),
+    JSON.stringify(compose(plan.name, accounts), null, 2),
+  );
+  save(target, JSON.stringify(configuration, null, 2));
+  process.stdout.write(
+    'Created local settings. Store an encrypted backup of .wrangler/pilot and wrangler.private.jsonc. Nothing was deployed.\n',
+  );
+}
+try {
+  init();
+} catch {
+  process.stderr.write(
+    'Setup failed. Check gateway.private.json, output permissions and the installation guide.\n',
+  );
+  process.exitCode = 1;
+}

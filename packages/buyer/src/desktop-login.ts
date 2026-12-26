@@ -256,7 +256,7 @@ function creditReader(
 }
 const OFFER_MICROS = 10_000_000;
 const OFFER_DAYS = 30;
-async function readWelcome(
+export async function readWelcome(
   request: SessionRequest,
   claim: boolean,
   refreshToken: string,

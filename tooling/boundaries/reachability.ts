@@ -25,6 +25,9 @@ export const PRODUCT_ENTRYPOINTS = [
   'apps/explorer/styles.ts',
   'apps/buyer-auth/src/worker.ts',
   'apps/free-credits/src/worker.ts',
+  'apps/gateway/src/edge/worker.ts',
+  'apps/gateway/src/web/main.tsx',
+  'apps/gateway/src/host/main.ts',
   'apps/rpc-proxy/src/worker.ts',
   'apps/metrics-collector/src/worker.ts',
   'apps/model-verifier/src/main.ts',
@@ -34,6 +37,7 @@ export const PRODUCT_ENTRYPOINTS = [
 
 const PRODUCT_ENTRYPOINT_DIRECTORIES = [
   'apps/desktop/scripts',
+  'apps/gateway/scripts',
   'apps/discovery-index/scripts',
   'apps/docs/app',
   'apps/explorer/app',

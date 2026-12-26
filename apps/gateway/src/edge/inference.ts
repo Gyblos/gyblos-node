@@ -1,0 +1,220 @@
+import type { D1Database } from '@gyblos/worker/d1';
+
+import {
+  COMMANDS,
+  ERRORS,
+  JSON_TYPE,
+  LIMITS,
+  PROVIDERS,
+  RESULT,
+  SSE,
+  STATUS,
+  type Outcome,
+} from '../constants';
+import {
+  limitedText,
+  parseJson,
+  record,
+  safeChat,
+  selectModel,
+  type Chat,
+} from '../contract';
+import { StreamMeter, usage } from '../usage';
+import type { Scope } from './auth';
+import { payload, problem, reject } from './http';
+import { openSecret, providerRequest } from './providers';
+import { finish, reserve, type Entry } from './store';
+import type { GatewayPorts, Principal } from './types';
+
+function failure(status: number, internal: boolean) {
+  switch (status) {
+    case STATUS.AUTH:
+      return internal
+        ? problem(ERRORS.LOGIN, STATUS.DOWN)
+        : problem(ERRORS.PROVIDER, STATUS.PROVIDER);
+    case STATUS.BAD:
+    case STATUS.UNPROCESSABLE:
+      return problem(ERRORS.BAD, status);
+    case STATUS.MISSING:
+      return problem(ERRORS.MODEL, status);
+    case STATUS.BUSY:
+      return problem(ERRORS.RATE, status);
+    case STATUS.FUNDS:
+      return problem(ERRORS.PROVIDER, status);
+    case STATUS.TIMEOUT:
+      return problem(ERRORS.UNAVAILABLE, status);
+    default:
+      return problem(
+        internal ? ERRORS.UNAVAILABLE : ERRORS.PROVIDER,
+        internal ? STATUS.DOWN : STATUS.PROVIDER,
+      );
+  }
+}
+async function route(
+  context: Scope,
+  actor: Principal,
+  ports: GatewayPorts,
+  chat: Chat,
+  signal: AbortSignal,
+) {
+  const { provider, model } = selectModel(chat.model);
+  if (provider === PROVIDERS.GYBLOS) {
+    return {
+      provider,
+      model,
+      send: () => ports.bridge(actor.account, COMMANDS.CHAT, chat, signal),
+    };
+  }
+  if (!actor.external) return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
+  const { results } = await context.env.DB.prepare(
+    'SELECT secret FROM connections WHERE owner=? AND provider=? AND model=?',
+  )
+    .bind(actor.owner, provider, model)
+    .all();
+  const sealed = results[0]?.secret;
+  if (typeof sealed !== 'string') return reject(ERRORS.MODEL, STATUS.MISSING);
+  const secret = await openSecret(
+    context.env.BYOK_MASTER,
+    actor.owner,
+    provider,
+    sealed,
+  );
+  return {
+    provider,
+    model,
+    send: () =>
+      ports.upstream(
+        providerRequest(provider, secret, { ...chat, model }, signal),
+      ),
+  };
+}
+function metadata(entry: Entry, stream = false) {
+  return {
+    'content-type': stream ? SSE : JSON_TYPE,
+    'x-request-id': entry.id,
+    'cache-control': 'no-store',
+  };
+}
+function relay(db: D1Database, entry: Entry, body: ReadableStream<Uint8Array>) {
+  const reader = body.getReader();
+  const meter = new StreamMeter();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const encoder = new TextEncoder();
+  let remaining: number = LIMITS.answer;
+  let firstToken: number | null = null;
+  let ended = false;
+  async function settle(status: Outcome) {
+    if (ended) return;
+    ended = true;
+    await finish(db, entry, status, STATUS.OK, meter.tokens, firstToken).catch(
+      () => {},
+    );
+  }
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(out) {
+      try {
+        while (!ended) {
+          const { done, value } = await reader.read();
+          if (ended) return;
+          remaining -= value?.byteLength ?? 0;
+          if (remaining < 0) throw Error(ERRORS.TOO_LARGE);
+          const safe = meter.add(
+            done
+              ? decoder.decode() + '\n'
+              : decoder.decode(value, { stream: true }),
+          );
+          if (meter.visible)
+            firstToken ??= Math.max(0, Date.now() - entry.started);
+          if (meter.done) await settle(RESULT.OK);
+          if (safe) out.enqueue(encoder.encode(safe));
+          if (meter.done) {
+            out.close();
+            await reader.cancel().catch(() => {});
+            return;
+          }
+          if (done || meter.failed) throw Error(ERRORS.UPSTREAM);
+          if (safe) return;
+        }
+      } catch {
+        if (ended) return;
+        await Promise.all([
+          reader.cancel().catch(() => {}),
+          settle(RESULT.INTERRUPTED),
+        ]);
+        if (out.desiredSize !== null) {
+          out.enqueue(streamError());
+          out.close();
+        }
+      }
+    },
+    async cancel() {
+      await Promise.all([
+        settle(RESULT.CANCELLED),
+        reader.cancel().catch(() => {}),
+      ]);
+    },
+  });
+  return new Response(stream, { headers: metadata(entry, true) });
+}
+function streamError() {
+  return new TextEncoder().encode(
+    'data: ' +
+      JSON.stringify({
+        error: { code: ERRORS.UPSTREAM, message: ERRORS.UPSTREAM },
+      }) +
+      '\n\n',
+  );
+}
+export async function chat(
+  context: Scope,
+  actor: Principal,
+  ports: GatewayPorts,
+) {
+  const input = safeChat(await payload(context.req.raw, LIMITS.body));
+  const signal = AbortSignal.any([
+    context.req.raw.signal,
+    AbortSignal.timeout(LIMITS.cliTimeout),
+  ]);
+  const destination = await route(context, actor, ports, input, signal);
+  const db = context.env.DB;
+  const entry = await reserve(
+    db,
+    actor,
+    destination.provider,
+    destination.model,
+  );
+  const internal = destination.provider === PROVIDERS.GYBLOS;
+  async function fail(status: number) {
+    const response = failure(status, internal);
+    await finish(
+      db,
+      entry,
+      signal.aborted ? RESULT.CANCELLED : RESULT.ERROR,
+      response.status,
+      null,
+    ).catch(() => {});
+    response.headers.set('x-request-id', entry.id);
+    return response;
+  }
+  try {
+    const response = await destination.send();
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      return await fail(response.status);
+    }
+    if (
+      response.headers.get('content-type')?.startsWith(SSE) &&
+      response.body &&
+      input.stream
+    )
+      return relay(db, entry, response.body);
+    const text = await limitedText(response, LIMITS.answer);
+    const value = parseJson(text);
+    if (!record(value) || value.error || !Array.isArray(value.choices))
+      return await fail(STATUS.PROVIDER);
+    await finish(db, entry, RESULT.OK, STATUS.OK, usage(value)).catch(() => {});
+    return new Response(text, { headers: metadata(entry) });
+  } catch {
+    return fail(signal.aborted ? STATUS.TIMEOUT : STATUS.PROVIDER);
+  }
+}

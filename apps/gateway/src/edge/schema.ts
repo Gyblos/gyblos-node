@@ -1,0 +1,144 @@
+import {
+  index,
+  integer as int,
+  primaryKey,
+  sqliteTable as table,
+  text,
+} from 'drizzle-orm/sqlite-core';
+
+const id = () => text('id').primaryKey();
+const stamp = (name: string) => int(name, { mode: 'timestamp_ms' });
+const times = () => ({
+  createdAt: stamp('created_at').notNull(),
+  updatedAt: stamp('updated_at').notNull(),
+});
+const owner = () =>
+  text('owner')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' });
+export const user = table('user', {
+  id: id(),
+  name: text('name').notNull().unique(),
+  email: text('email').notNull().unique(),
+  emailVerified: int('email_verified', { mode: 'boolean' }).notNull(),
+  image: text('image'),
+  ...times(),
+});
+export const session = table(
+  'session',
+  {
+    id: id(),
+    expiresAt: stamp('expires_at').notNull(),
+    token: text('token').notNull().unique(),
+    ...times(),
+    ipAddress: text('ip_address'),
+    userAgent: text('user_agent'),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+  },
+  (t) => [index('session_user').on(t.userId)],
+);
+export const account = table(
+  'account',
+  {
+    id: id(),
+    accountId: text('account_id').notNull(),
+    providerId: text('provider_id').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    accessToken: text('access_token'),
+    refreshToken: text('refresh_token'),
+    idToken: text('id_token'),
+    accessTokenExpiresAt: stamp('access_token_expires_at'),
+    refreshTokenExpiresAt: stamp('refresh_token_expires_at'),
+    scope: text('scope'),
+    password: text('password'),
+    ...times(),
+  },
+  (t) => [index('account_user').on(t.userId)],
+);
+export const verification = table(
+  'verification',
+  {
+    id: id(),
+    identifier: text('identifier').notNull(),
+    value: text('value').notNull(),
+    expiresAt: stamp('expires_at').notNull(),
+    ...times(),
+  },
+  (t) => [index('verification_item').on(t.identifier)],
+);
+export const apikey = table(
+  'apikey',
+  {
+    id: id(),
+    configId: text('config_id').notNull(),
+    name: text('name'),
+    start: text('start'),
+    referenceId: text('reference_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    prefix: text('prefix'),
+    key: text('key').notNull().unique(),
+    refillInterval: int('refill_interval'),
+    refillAmount: int('refill_amount'),
+    lastRefillAt: stamp('last_refill_at'),
+    enabled: int('enabled', { mode: 'boolean' }),
+    rateLimitEnabled: int('rate_limit_enabled', { mode: 'boolean' }),
+    rateLimitTimeWindow: int('rate_limit_time_window'),
+    rateLimitMax: int('rate_limit_max'),
+    requestCount: int('request_count'),
+    remaining: int('remaining'),
+    lastRequest: stamp('last_request'),
+    expiresAt: stamp('expires_at'),
+    ...times(),
+    permissions: text('permissions'),
+    metadata: text('metadata'),
+  },
+  (t) => [index('key_user').on(t.referenceId)],
+);
+export const policies = table('key_policy', {
+  id: text('id')
+    .primaryKey()
+    .references(() => apikey.id, { onDelete: 'cascade' }),
+  daily: int('daily').notNull(),
+  external: int('external', { mode: 'boolean' }).notNull(),
+  tail: text('tail').notNull(),
+  revoked: int('revoked'),
+});
+export const connections = table(
+  'connections',
+  {
+    owner: owner(),
+    provider: text('provider').notNull(),
+    model: text('model').notNull(),
+    secret: text('secret').notNull(),
+    tail: text('tail').notNull(),
+    updated: int('updated').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.owner, t.provider] })],
+);
+export const requests = table(
+  'requests',
+  {
+    id: id(),
+    owner: owner(),
+    keyId: text('key_id').notNull(),
+    provider: text('provider').notNull(),
+    model: text('model').notNull(),
+    status: text('status').notNull(),
+    code: int('code'),
+    started: int('started').notNull(),
+    latency: int('latency'),
+    firstToken: int('first_token'),
+    input: int('input'),
+    output: int('output'),
+  },
+  (t) => [
+    index('user_requests').on(t.owner, t.started),
+    index('key_requests').on(t.owner, t.keyId, t.started),
+    index('expiry').on(t.started),
+  ],
+);

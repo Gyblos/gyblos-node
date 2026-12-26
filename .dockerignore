@@ -16,6 +16,7 @@
 **/node_modules
 **/.local
 **/.wrangler
+**/.dev.vars*
 **/.env
 **/.env.*
 **/*.key
