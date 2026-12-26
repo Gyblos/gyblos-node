@@ -11,9 +11,10 @@ export type Selection = {
 
 type Manifest = { dir: string; exports: unknown };
 
-export const TEST_SHARD_COUNT = 3;
-export const LAB_SHARD_COUNT = 8;
-const SHARD_SECONDS = 600;
+export const TEST_SHARD_COUNT = 8;
+export const LAB_SHARD_COUNT = 16;
+const TEST_SHARD_SECONDS = 120;
+const LAB_SHARD_SECONDS = 600;
 const NANOSECONDS = 1e9;
 const ROOT_MARK = '<root>';
 const EXTENSIONS = ['', '.ts', '.tsx', '/index.ts', '/index.tsx'];
@@ -252,7 +253,8 @@ export function shardIndexes(
     (sum, path) => sum + (durations[path] ?? NANOSECONDS) / NANOSECONDS,
     0,
   );
-  return indexes.slice(0, Math.ceil(seconds / SHARD_SECONDS));
+  const budget = lab ? LAB_SHARD_SECONDS : TEST_SHARD_SECONDS;
+  return indexes.slice(0, Math.min(chosen.length, Math.ceil(seconds / budget)));
 }
 
 function git(...args: string[]): string[] {
