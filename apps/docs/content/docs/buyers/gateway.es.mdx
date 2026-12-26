@@ -29,6 +29,10 @@ curl https://api.gyblos.com/v1/models \
   -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
+Revisa el campo `funding` de cada modelo. Con `free` la solicitud es gratuita, con `welcome` consumes tu crédito de bienvenida y con `byok` usas un proveedor conectado que puede cobrarte. El ejemplo de **Overview** usa un modelo gratuito de Gyblos. Si no hay ninguno, solo consulta el catálogo.
+
+Si `connected` es falso, el comprador alojado no está disponible. Los proveedores conectados pueden seguir funcionando. Si `loginRequired` es verdadero, cierra la sesión y vuelve a entrar con tu cuenta invitada de GitHub para recuperar el acceso al comprador.
+
 Cuando aparezca `qwen3-0.6b`, prueba una solicitud corta de Chat Completions.
 
 ```sh

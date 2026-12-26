@@ -52,6 +52,7 @@ export async function summary(bindings: GatewayEnv, actor: Principal) {
   ]);
   return {
     login: account.login,
+    workspace: account.id,
     apiOrigin: bindings.API_ORIGIN,
     now,
     limit: LIMITS.accountDaily,

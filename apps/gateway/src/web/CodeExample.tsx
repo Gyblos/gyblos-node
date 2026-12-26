@@ -1,7 +1,7 @@
 import { CodeSquareIcon } from '@hugeicons/core-free-icons';
 import { useState } from 'react';
 
-import { PROVIDERS } from '../constants';
+import { FUNDING, PROVIDERS } from '../constants';
 import { Copy, Icon, Modal } from './common';
 import { BRAND_NAMES, LANGUAGES, type Language } from './constants';
 import type { Catalog } from './data';
@@ -34,6 +34,9 @@ export function CodeExample({
             Set <code>GYBLOS_API_KEY</code> on your server. This example uses a
             sample message and leaves your conversation out.
           </p>
+          {model.funding === FUNDING.WELCOME && (
+            <p>This example uses your welcome credit.</p>
+          )}
           {model.owned_by !== PROVIDERS.GYBLOS && (
             <p>
               Use a key with external access. {BRAND_NAMES[model.owned_by]} may

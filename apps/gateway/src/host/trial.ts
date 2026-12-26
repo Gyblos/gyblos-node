@@ -9,7 +9,7 @@ import { WELCOME_STATUS as W } from '@gyblos/config/desktop-login';
 import { ERRORS, HOST, STATUS } from '../constants';
 import type { Offer } from './catalog';
 
-export function accessFor(
+function accessFor(
   profile: BuyerProfile,
   request: SessionRequest,
   account: string,
@@ -21,7 +21,7 @@ export function accessFor(
       session.accountId !== account ||
       session.expiresAt <= Date.now()
     )
-      throw Error(ERRORS.AUTH);
+      return undefined;
     return session;
   };
 }
@@ -32,9 +32,17 @@ export function sponsored(
   enabled: boolean,
   list: () => Promise<Offer[]>,
 ) {
-  const access = accessFor(profile, request, account);
+  const current = accessFor(profile, request, account);
+  async function access() {
+    try {
+      return (await current()) ? STATUS.OK : STATUS.AUTH;
+    } catch {
+      return STATUS.DOWN;
+    }
+  }
   async function status(claim: boolean, signal: AbortSignal) {
-    const session = await access();
+    const session = await current();
+    if (!session) throw Error(ERRORS.AUTH);
     const preview = await readWelcome(
       request,
       false,

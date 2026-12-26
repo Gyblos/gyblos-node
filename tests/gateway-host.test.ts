@@ -46,6 +46,56 @@ void test('device challenges are random, expire and can only redeem once for the
   now = 910000;
   assert.equal(login.poll({ challenge: next }).status, 401);
 });
+void test('cancelling a challenge releases its slot and approval cannot outlive the issuer deadline', async () => {
+  let now = 0;
+  const login = devices(
+    '7',
+    async (ui, limit) => {
+      limit(180);
+      ui.display('https://github.com/login/device', 'XXXX-YYYY');
+      return new Promise<string>(() => {});
+    },
+    () => now,
+  );
+  for (let i = 0; i < 3; i++) {
+    const challenge = crypto.randomUUID();
+    assert.equal(
+      (await asMap(await login.start({ challenge }))).expiresIn,
+      180,
+    );
+    assert.equal(login.poll({ challenge, cancel: true }).status, 200);
+    assert.equal(login.poll({ challenge }).status, 401);
+  }
+  const challenge = crypto.randomUUID();
+  assert.equal((await login.start({ challenge })).status, 200);
+  now = 181000;
+  assert.equal(login.poll({ challenge }).status, 401);
+});
+void test('an invited owner can return from a suspended browser tab before the advertised GitHub deadline', async () => {
+  let now = 0;
+  let approve!: (id: string) => void;
+  const wait = new Promise<string>((resolve) => {
+    approve = resolve;
+  });
+  const login = devices(
+    '7',
+    async (ui) => {
+      ui.display('https://github.com/login/device', 'XXXX-YYYY');
+      return wait;
+    },
+    () => now,
+  );
+  const challenge = crypto.randomUUID();
+  const start = await asMap(await login.start({ challenge }));
+  assert.equal(start.expiresIn, 900);
+  now = 180000;
+  assert.equal(login.poll({ challenge }).status, 202);
+  approve('7');
+  await new Promise<void>((finish) => setImmediate(finish));
+  now = 265000;
+  assert.equal(login.poll({ challenge }).status, 200);
+  assert.equal(login.poll({ challenge }).status, 401);
+});
 void test('a different GitHub account cannot authorize access or redeem its code', async () => {
   const login = devices(
     '7',

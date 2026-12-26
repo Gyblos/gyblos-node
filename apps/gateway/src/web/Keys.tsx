@@ -7,9 +7,9 @@ import {
 import { useState } from 'react';
 
 import { LIMITS, PATHS } from '../constants';
-import { Copy, date, Icon, Modal, Notice } from './common';
+import { Copy, date, Icon, Modal, Notice, useClient } from './common';
 import { UI } from './constants';
-import { call, errorText, newKey, ok, type Key } from './data';
+import { errorText, newKey, ok, type Key } from './data';
 import type { Props } from './Workspace';
 
 function Created({ secret, close }: { secret: string; close: () => void }) {
@@ -98,6 +98,7 @@ function KeyInputs({
   );
 }
 function CreateKey({ done, close }: { done: () => void; close: () => void }) {
+  const { call } = useClient();
   const [name, setName] = useState('');
   const [daily, setDaily] = useState(String(LIMITS.keyDaily));
   const [external, allow] = useState(false);
@@ -173,6 +174,7 @@ function Revoke({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { call } = useClient();
   async function revoke() {
     setBusy(true);
     try {

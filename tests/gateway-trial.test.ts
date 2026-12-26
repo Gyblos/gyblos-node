@@ -74,7 +74,24 @@ void test('the browser only sees the published campaign, claim is explicit and a
   assert.equal(details.remaining, 9900000);
   assert.equal(JSON.stringify(details).includes('sensitive-canary'), false);
   assert.equal(calls.filter((item) => item === R.CREDIT_CLAIM).length, 1);
-  await assert.rejects(sponsored(profile, request, '8', true, list).access());
+  const failing = sponsored(
+    {
+      ...profile,
+      read: async () => {
+        throw Error('temporary_read');
+      },
+    },
+    request,
+    '42',
+    true,
+    list,
+  );
+  assert.equal(await failing.access(), 503);
+  assert.equal(await offer.access(), 200);
+  assert.equal(
+    await sponsored(profile, request, '8', true, list).access(),
+    401,
+  );
   terms = {
     status: 'granted',
     grant: 'sensitive-canary',

@@ -146,12 +146,18 @@ need their own account owner's approval.
 ## Limits and behavior
 
 - `GET /v1/models` and `POST /v1/chat/completions` accept a Gyblos bearer key.
-  The small Chat Completions subset accepts text conversations and forwards
-  supported tool fields to the chosen model. Streaming uses SSE. The connector
-  has one native execution slot. Two admitted chats may be active per account.
-  Each request has a 225-second deadline. Input is bounded at 512 KiB and
-  responses at 4 MiB. Request at most 4,096 output tokens. The default is 512.
-  Model, seller and credit constraints may lower the limit.
+  Each catalog entry identifies its `funding` as `free`, `welcome` or `byok`.
+  The list also reports whether the buyer is `connected` and whether a fresh
+  GitHub sign-in is needed through `loginRequired`. External providers can
+  remain available while the buyer reconnects. The browser scopes its actions to
+  the numeric account ID it loaded and discards local workspace state when that
+  identity changes in another tab. The small Chat Completions subset accepts
+  text conversations and forwards supported tool fields to the chosen model.
+  Streaming uses SSE. The connector has one native execution slot. Two admitted
+  chats may be active per account. Each request has a 225-second deadline. Input
+  is bounded at 512 KiB and responses at 4 MiB. Request at most 4,096 output
+  tokens. The default is 512. Model, seller and credit constraints may lower the
+  limit.
 - There are 16 active keys per account, 100 daily requests by default per key
   and 250 per account including Playground. An atomic D1 reservation checks
   ownership, revocation and limits before dispatch. An admitted failed or

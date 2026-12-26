@@ -9,12 +9,12 @@ import { useState } from 'react';
 
 import { WELCOME_STATUS } from '@gyblos/config/desktop-login';
 
-import { LIMITS, PROVIDERS } from '../constants';
+import { LIMITS } from '../constants';
 import { History } from './Activity';
 import { amount, Copy, Icon } from './common';
 import { UI } from './constants';
 import type { Day } from './data';
-import { calendar, example, measures } from './view';
+import { calendar, firstRequest, measures } from './view';
 import type { Props } from './Workspace';
 
 function monthDay(day: number) {
@@ -163,15 +163,8 @@ function Trend({ days }: { days: Day[] }) {
   );
 }
 function GettingStarted({ account, models }: Props) {
-  const model = models?.data.find(
-    (row) => row.owned_by === PROVIDERS.GYBLOS,
-  )?.id;
   const first = account.keys.every((key) => key.revoked);
-  const snippet = model
-    ? example(account.apiOrigin, model)
-    : 'curl ' +
-      account.apiOrigin +
-      '/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"';
+  const snippet = firstRequest(account.apiOrigin, models?.data);
   return (
     <div className="start panel">
       <div>

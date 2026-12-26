@@ -8,6 +8,7 @@ import {
 import { useState } from 'react';
 
 import {
+  FUNDING,
   LIMITS,
   PATHS,
   PROVIDER_URLS,
@@ -15,9 +16,9 @@ import {
   type External,
 } from '../constants';
 import { isExternal } from '../contract';
-import { Copy, Icon, Modal, Notice } from './common';
+import { Copy, Icon, Modal, Notice, useClient } from './common';
 import { BRAND_NAMES, EXAMPLE_NAMES, UI } from './constants';
-import { call, errorText, ok, type Connection } from './data';
+import { errorText, ok, type Connection } from './data';
 import { Welcome } from './Welcome';
 import type { Props } from './Workspace';
 
@@ -157,6 +158,7 @@ function Actions({
   );
 }
 async function saveConnection(
+  call: ReturnType<typeof useClient>['call'],
   provider: Settings['provider'],
   model: string,
   secret: string,
@@ -168,6 +170,7 @@ async function saveConnection(
   });
 }
 function Configure({ provider, current, close, refresh }: Settings) {
+  const { call } = useClient();
   const [model, setModel] = useState(current?.model ?? '');
   const [secret, setSecret] = useState('');
   const [busy, setBusy] = useState(false);
@@ -180,7 +183,7 @@ function Configure({ provider, current, close, refresh }: Settings) {
     setError('');
     try {
       if (remove) await call(PATHS.connect + '/delete', ok, { provider });
-      else await saveConnection(provider, model, secret);
+      else await saveConnection(call, provider, model, secret);
       setSecret('');
       refresh();
       close();
@@ -272,9 +275,7 @@ function Native(props: Props) {
         <div className="model-line" key={item.id}>
           <code>{item.id}</code>
           <span>
-            {props.credit?.models?.includes(item.id)
-              ? 'Welcome credit'
-              : 'Free'}
+            {item.funding === FUNDING.WELCOME ? 'Welcome credit' : 'Free'}
           </span>
           <Copy text={item.id} compact label={'Copy ' + item.id} />
         </div>

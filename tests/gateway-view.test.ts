@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { calendar, example, measures, readChat } from '@gyblos/gateway/view';
+import {
+  calendar,
+  example,
+  firstRequest,
+  measures,
+  readChat,
+} from '@gyblos/gateway/view';
 
 void test('daily metrics use UTC days, retain unknown token counts and include failed attempts', () => {
   const now = Date.UTC(2026, 11, 15, 23);
@@ -35,6 +41,21 @@ void test('the copyable example uses an environment variable and a validated mod
   assert.ok(body.includes('$GYBLOS_API_KEY'));
   assert.ok(body.includes('qwen3-0.6b'));
   assert.throws(() => example('https://api.example.com', 'model; untrusted'));
+});
+void test('the first request on Overview never chooses a billed or credit-backed model implicitly', () => {
+  const origin = 'https://api.example.com';
+  const saved = [
+    { id: 'kimi-k3', owned_by: 'gyblos', funding: 'welcome' },
+    { id: 'openai/example', owned_by: 'openai', funding: 'byok' },
+  ] as const;
+  assert.match(firstRequest(origin, [...saved]), /\/v1\/models /);
+  assert.match(
+    firstRequest(origin, [
+      ...saved,
+      { id: 'qwen3-0.6b', owned_by: 'gyblos', funding: 'free' },
+    ]),
+    /qwen3-0.6b/,
+  );
 });
 void test('chat handles an SSE fragment boundary and retains real usage only on completed streams', async () => {
   const answer: string[] = [];

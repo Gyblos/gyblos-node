@@ -3,9 +3,9 @@ import { useState } from 'react';
 import { WELCOME_STATUS as W } from '@gyblos/config/desktop-login';
 
 import { HOST, PATHS } from '../constants';
-import { date, Modal, Notice } from './common';
+import { date, Modal, Notice, useClient } from './common';
 import { UI } from './constants';
-import { call, errorText, trial } from './data';
+import { errorText, trial } from './data';
 import type { Props } from './Workspace';
 
 const reasons: Record<string, string> = {
@@ -16,13 +16,11 @@ const reasons: Record<string, string> = {
   [W.YOUNG]: 'Your GitHub account does not yet qualify for a credit.',
   [W.UNAVAILABLE]: 'The credit service is temporarily unavailable.',
 };
-export function Welcome({ credit, refresh }: Props) {
+function useClaim(refresh: Props['refresh']) {
+  const { call } = useClient();
   const [show, open] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  if (!credit || credit.state === HOST.disabled) return null;
-  const granted = credit.state === W.GRANTED;
-  const eligible = credit.state === W.ELIGIBLE && !!credit.models?.length;
   async function activate() {
     setBusy(true);
     setError('');
@@ -37,6 +35,14 @@ export function Welcome({ credit, refresh }: Props) {
       setBusy(false);
     }
   }
+
+  return { show, open, busy, error, activate };
+}
+export function Welcome({ credit, refresh }: Props) {
+  const { show, open, busy, error, activate } = useClaim(refresh);
+  if (!credit || credit.state === HOST.disabled) return null;
+  const granted = credit.state === W.GRANTED;
+  const eligible = credit.state === W.ELIGIBLE && !!credit.models?.length;
   return (
     <div className="welcome">
       <div className="grow">

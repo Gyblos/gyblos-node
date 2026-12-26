@@ -18,6 +18,7 @@ import {
   PLAYGROUND,
   STATUS,
   TOKEN_PREFIX,
+  WORKSPACE_HEADER,
 } from '../constants';
 import {
   limitedText,
@@ -145,12 +146,19 @@ export async function complete(context: Scope, ports: GatewayPorts) {
     !/^[0-9a-f-]{36}$/.test(parts[1])
   )
     return reject(ERRORS.EXPIRED, STATUS.AUTH);
+  const cancel = (await payload(context.req.raw)).cancel === true;
   const reply = await ports.bridge(
     account,
     COMMANDS.POLL,
-    { challenge: parts[1] },
+    { challenge: parts[1], cancel },
     context.req.raw.signal,
   );
+  if (cancel) {
+    deleteCookie(context, DEVICE_COOKIE, cookie);
+    return context.json({ ok: true });
+  }
+  if (reply.status >= STATUS.SERVER)
+    return reject(ERRORS.UNAVAILABLE, STATUS.DOWN);
   if (reply.status === STATUS.ACCEPTED)
     return context.json({ pending: true }, STATUS.ACCEPTED);
   if (!reply.ok) return reject(ERRORS.EXPIRED, STATUS.AUTH);
@@ -171,7 +179,13 @@ export async function browser(context: Scope): Promise<Principal> {
   const account = parseAccounts(context.env.ACCOUNTS).find(
     (member) => member.id === session?.user.name,
   );
-  if (!session || !account) return reject(ERRORS.AUTH, STATUS.AUTH);
+  if (
+    !session ||
+    !account ||
+    (context.req.path !== PATHS.summary &&
+      context.req.header(WORKSPACE_HEADER) !== account.id)
+  )
+    return reject(ERRORS.AUTH, STATUS.AUTH);
   return {
     owner: session.user.id,
     keyId: PLAYGROUND,

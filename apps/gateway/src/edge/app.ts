@@ -4,10 +4,12 @@ import {
   COMMANDS,
   CONSOLE_HEADER,
   ERRORS,
+  FUNDING,
   LIMITS,
   PATHS,
   PROVIDERS,
   STATUS,
+  type Funding,
 } from '../constants';
 import {
   limitedText,
@@ -31,8 +33,10 @@ async function catalog(context: Scope, actor: Principal, ports: GatewayPorts) {
     object: string;
     owned_by: string;
     created: number;
+    funding: Funding;
   }[] = [];
   let connected = false;
+  let loginRequired = false;
   try {
     const response = await ports.bridge(
       actor.account,
@@ -40,9 +44,12 @@ async function catalog(context: Scope, actor: Principal, ports: GatewayPorts) {
       {},
       context.req.raw.signal,
     );
+    loginRequired = response.status === STATUS.AUTH;
     const result = parseJson(await limitedText(response, LIMITS.console));
     if (response.ok && record(result) && Array.isArray(result.models)) {
-      for (const id of result.models) {
+      for (const model of result.models) {
+        if (!record(model) || typeof model.trial !== 'boolean') continue;
+        const { id } = model;
         if (
           typeof id === 'string' &&
           selectModel(id).provider === PROVIDERS.GYBLOS
@@ -51,6 +58,7 @@ async function catalog(context: Scope, actor: Principal, ports: GatewayPorts) {
             id,
             object: 'model',
             owned_by: PROVIDERS.GYBLOS,
+            funding: model.trial ? FUNDING.WELCOME : FUNDING.FREE,
             created: 0,
           });
       }
@@ -71,11 +79,12 @@ async function catalog(context: Scope, actor: Principal, ports: GatewayPorts) {
           id: row.provider + '/' + row.model,
           object: 'model',
           owned_by: row.provider,
+          funding: FUNDING.EXTERNAL,
           created: 0,
         });
     }
   }
-  return context.json({ object: 'list', data, connected });
+  return context.json({ object: 'list', data, connected, loginRequired });
 }
 async function trial(context: Scope, ports: GatewayPorts, claim: boolean) {
   const user = await browser(context);
@@ -87,6 +96,8 @@ async function trial(context: Scope, ports: GatewayPorts, claim: boolean) {
     {},
     context.req.raw.signal,
   );
+  if (response.status === STATUS.AUTH)
+    return problem(ERRORS.LOGIN, STATUS.DOWN);
   if (!response.ok) return problem(ERRORS.UNAVAILABLE, STATUS.DOWN);
   const body = parseJson(await limitedText(response, LIMITS.console));
   if (!record(body)) return reject(ERRORS.UNAVAILABLE, STATUS.DOWN);
@@ -126,12 +137,13 @@ export function createGateway(ports: GatewayPorts) {
   );
   app.post(PATHS.device, (context) => begin(context, ports));
   app.post(PATHS.login, (context) => complete(context, ports));
-  app.post(PATHS.signout, (context) =>
-    auth(context.env).api.signOut({
+  app.post(PATHS.signout, async (context) => {
+    await browser(context);
+    return auth(context.env).api.signOut({
       headers: context.req.raw.headers,
       asResponse: true,
-    }),
-  );
+    });
+  });
   app.get(PATHS.summary, async (context) =>
     context.json(await summary(context.env, await browser(context))),
   );

@@ -48,15 +48,15 @@ export async function buyer(
   async function run(command: Command, body: unknown, signal: AbortSignal) {
     if (command === COMMANDS.START) return login.start(body);
     if (command === COMMANDS.POLL) return login.poll(body);
-    if (!(await trial.access().catch(() => undefined)))
-      return Response.json({}, { status: STATUS.AUTH });
+    const access = await trial.access();
+    if (access !== STATUS.OK) return Response.json({}, { status: access });
     if (command === COMMANDS.TRIAL || command === COMMANDS.CLAIM)
       return trial.describe(command === COMMANDS.CLAIM, signal);
     if (command === COMMANDS.MODELS) {
       const active = await trial.active(signal).catch(() => false);
       const models = (await list())
         .filter((row) => !row.trial || active)
-        .map((row) => row.id);
+        .map(({ id, trial }) => ({ id, trial }));
       return Response.json({ models });
     }
     const data = safeChat(body);

@@ -3,45 +3,99 @@ import test from 'node:test';
 
 import { asMap, sampleChat, setupConsole } from './support/gateway';
 
-void test('device proof, explicit signup list, origin and session required, no public Better Auth management surface', async (t) => {
-  const { db, request } = await setupConsole({
-    bridge: async (_user, task) =>
-      Response.json(
-        task === 'start'
-          ? { userCode: 'ABCD-1234', expiresIn: 800 }
-          : { accountId: '9' },
-      ),
+void test('a model states its funding in the authenticated catalog even when the credit service is unavailable', async (t) => {
+  const { db, request, session } = await setupConsole({
+    bridge: async (a, command) => {
+      if (command === 'start')
+        return Response.json({ userCode: 'ABCD-1234', expiresIn: 900 });
+      if (command === 'poll') return Response.json({ accountId: a.id });
+      if (command === 'models')
+        return Response.json({
+          models: [
+            { id: 'qwen3-0.6b', trial: false },
+            { id: 'kimi-k3', trial: true },
+            { id: 'unknown' },
+          ],
+        });
+      return Response.json({}, { status: 503 });
+    },
   });
   t.after(() => db.raw.close());
-  assert.equal((await request('/api/console/summary')).status, 401);
+  const cookie = await session();
   assert.equal(
-    (
-      await request(
-        '/api/console/device',
-        { login: 'guest' },
-        '',
-        '',
-        'https://bad.example',
-      )
-    ).status,
-    403,
+    (await request('/api/console/trial', undefined, cookie)).status,
+    503,
   );
-  assert.equal(
-    (await request('/api/console/device', { login: 'other' })).status,
-    403,
+  const result = await asMap(
+    await request('/api/console/models', undefined, cookie),
   );
-  assert.equal(
-    (await request('/api/auth/api-key/create', { name: 'injected' })).status,
-    404,
+  assert.deepEqual(result.data, [
+    {
+      id: 'qwen3-0.6b',
+      owned_by: 'gyblos',
+      object: 'model',
+      created: 0,
+      funding: 'free',
+    },
+    {
+      id: 'kimi-k3',
+      owned_by: 'gyblos',
+      object: 'model',
+      created: 0,
+      funding: 'welcome',
+    },
+  ]);
+});
+void test('a buyer outage keeps external models available and only an expired buyer requests GitHub reauthentication', async (t) => {
+  let status = 503;
+  const { db, request, session } = await setupConsole({
+    bridge: async (account, command) => {
+      if (command === 'start')
+        return Response.json({ userCode: 'ABCD-1234', expiresIn: 600 });
+      if (command === 'poll') return Response.json({ accountId: account.id });
+      return Response.json({}, { status });
+    },
+  });
+  t.after(() => db.raw.close());
+  const cookie = await session();
+  const connect = await request(
+    '/api/console/connections',
+    { provider: 'openai', model: 'example', secret: 'synthetic-canary' },
+    cookie,
   );
-  const start = await request('/api/console/device', { login: 'pilot' });
-  const response = await request(
-    '/api/auth/device',
-    {},
-    start.headers.get('set-cookie')?.split(';')[0],
-  );
-  assert.equal(response.status, 403);
-  assert.equal(response.headers.has('set-cookie'), false);
+  assert.ok(connect.ok);
+  for (const code of [503, 401]) {
+    status = code;
+    const list = await asMap(
+      await request('/api/console/models', undefined, cookie),
+    );
+    assert.equal(list.connected, false);
+    assert.equal(list.loginRequired, code === 401);
+    assert.deepEqual(list.data, [
+      {
+        id: 'openai/example',
+        object: 'model',
+        owned_by: 'openai',
+        funding: 'byok',
+        created: 0,
+      },
+    ]);
+    const expected =
+      code === 401 ? 'buyer_login_required' : 'buyer_unavailable';
+    for (const [path, body] of [
+      ['/api/console/trial', undefined],
+      ['/api/console/chat', sampleChat],
+    ] as const) {
+      const response = await request(path, body, cookie);
+      assert.equal(response.status, 503);
+      const problem = await asMap(response);
+      assert.deepEqual(problem.error, {
+        message: expected,
+        type: 'gateway_error',
+        code: expected,
+      });
+    }
+  }
 });
 void test('create, use, measure and immediately revoke a real Better Auth key without exposing secrets or crossing accounts', async (t) => {
   const { db, request, session, calls } = await setupConsole();

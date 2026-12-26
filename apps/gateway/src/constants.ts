@@ -4,6 +4,13 @@ export const PROVIDERS = {
   OPENAI: 'openai',
   ANTHROPIC: 'anthropic',
 } as const;
+export const FUNDING = {
+  FREE: 'free',
+  WELCOME: 'welcome',
+  EXTERNAL: 'byok',
+} as const;
+export type Funding = (typeof FUNDING)[keyof typeof FUNDING];
+export const WORKSPACE_HEADER = 'x-gyblos-workspace';
 export const PROVIDER_URLS = {
   [PROVIDERS.OPENROUTER]: 'https://openrouter.ai/api/v1/chat/completions',
   [PROVIDERS.OPENAI]: 'https://api.openai.com/v1/chat/completions',
@@ -62,8 +69,6 @@ export const PATHS = {
   health: '/health',
 } as const;
 export const HOST = {
-  deviceIdle: 120000,
-  verificationGrace: 60000,
   cacheMs: 30000,
   grantCap: 100000,
   zero: '0',

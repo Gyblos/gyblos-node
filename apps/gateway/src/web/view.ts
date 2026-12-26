@@ -1,8 +1,8 @@
-import { ERRORS, LIMITS, SSE, STATUS } from '../constants';
+import { ERRORS, FUNDING, LIMITS, PROVIDERS, SSE, STATUS } from '../constants';
 import { limitedText, parseJson, record, selectModel } from '../contract';
 import { usage, type Counts } from '../usage';
 import { LANGUAGES, type Language } from './constants';
-import { ServiceError, type Day } from './data';
+import { ServiceError, type Catalog, type Day } from './data';
 
 export function calendar(now: number, records: Day[], length: number) {
   const latest = now - (now % LIMITS.day);
@@ -38,6 +38,16 @@ export function measures(days: Day[]) {
     metered,
     tokens: total && !metered ? null : input + output,
   };
+}
+export function firstRequest(origin: string, models?: Catalog['data']) {
+  const model = models?.find(
+    (row) => row.owned_by === PROVIDERS.GYBLOS && row.funding === FUNDING.FREE,
+  )?.id;
+  return model
+    ? example(origin, model)
+    : 'curl ' +
+        origin +
+        '/v1/models -H "Authorization: Bearer $GYBLOS_API_KEY"';
 }
 export function example(
   origin: string,

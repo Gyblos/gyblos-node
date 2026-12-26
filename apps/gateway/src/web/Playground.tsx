@@ -6,11 +6,11 @@ import {
 } from '@hugeicons/core-free-icons';
 import { useEffect, useRef, useState } from 'react';
 
-import { PATHS, PROVIDERS } from '../constants';
+import { FUNDING, PATHS, PROVIDERS } from '../constants';
 import { CodeExample } from './CodeExample';
-import { Copy, Icon, Loading, Modal, Notice } from './common';
+import { Copy, Icon, Loading, Modal, Notice, useClient } from './common';
 import { BRAND_NAMES, UI } from './constants';
-import { errorText, send, type Catalog } from './data';
+import { errorText, type Catalog } from './data';
 import { readChat } from './view';
 import type { Props } from './Workspace';
 
@@ -25,7 +25,12 @@ interface Exchange {
   error: string;
 }
 const empty: Exchange = { messages: [], usage: '', error: '' };
-function promptStream(messages: Message[], model: Model, signal: AbortSignal) {
+function promptStream(
+  send: ReturnType<typeof useClient>['send'],
+  messages: Message[],
+  model: Model,
+  signal: AbortSignal,
+) {
   return send(
     PATHS.play,
     {
@@ -52,6 +57,7 @@ function exchange(
   };
 }
 function useChat(model: Model | undefined, refresh: () => void) {
+  const { send } = useClient();
   const [state, set] = useState<Exchange>(empty);
   const [question, write] = useState('');
   const [busy, setBusy] = useState(false);
@@ -89,7 +95,7 @@ function useChat(model: Model | undefined, refresh: () => void) {
     write('');
     update();
     try {
-      const stream = await promptStream(messages, model, session.signal);
+      const stream = await promptStream(send, messages, model, session.signal);
       const counts = await readChat(stream, (delta) => {
         response += delta;
         update();
@@ -259,13 +265,11 @@ function Choose({
   model,
   list,
   chat,
-  credit,
   selectModel,
 }: {
   model?: Model;
   list?: Model[];
   chat: ChatState;
-  credit: Props['credit'];
   selectModel: (id: string) => void;
 }) {
   const external = model && model.owned_by !== PROVIDERS.GYBLOS;
@@ -273,7 +277,7 @@ function Choose({
     ? 'Choose a model'
     : external
       ? 'Billed by ' + BRAND_NAMES[model.owned_by]
-      : credit?.models?.includes(model.id)
+      : model.funding === FUNDING.WELCOME
         ? 'Uses your welcome credit'
         : 'Free model';
   return (
@@ -302,7 +306,7 @@ function Choose({
     </div>
   );
 }
-export function Playground({ models, refresh, credit, account }: Props) {
+export function Playground({ models, refresh, account }: Props) {
   const [choice, select] = useState<string>();
   const list = models?.data;
   const model =
@@ -338,7 +342,6 @@ export function Playground({ models, refresh, credit, account }: Props) {
           model={model}
           list={list}
           chat={chat}
-          credit={credit}
           selectModel={selectModel}
         />
         {model ? (

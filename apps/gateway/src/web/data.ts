@@ -6,12 +6,14 @@ import {
   CONSOLE_HEADER,
   DEVICE_URL,
   ERRORS,
+  FUNDING,
   HOST,
   JSON_TYPE,
   LIMITS,
   PROVIDERS,
   RESULT,
   STATUS,
+  WORKSPACE_HEADER,
 } from '../constants';
 import { limitedText, parseJson, record } from '../contract';
 
@@ -68,6 +70,7 @@ const entry = z.object({
 });
 export const overview = z.object({
   login: string,
+  workspace: string,
   apiOrigin: string,
   now: number,
   limit: number,
@@ -79,8 +82,11 @@ export const overview = z.object({
   byKey: z.array(byKey),
 });
 export const catalog = z.object({
-  data: z.array(z.object({ id: string, owned_by: provider })),
+  data: z.array(
+    z.object({ id: string, owned_by: provider, funding: z.enum(FUNDING) }),
+  ),
   connected: z.boolean(),
+  loginRequired: z.boolean(),
 });
 export const trial = z.object({
   state: z.enum({ ...WELCOME_STATUS, DISABLED: HOST.disabled }),
@@ -139,35 +145,42 @@ export function errorText(error: unknown) {
     ? error.message
     : 'Could not reach the gateway. Check your connection and try again.';
 }
-export async function send(path: string, body?: unknown, signal?: AbortSignal) {
-  const headers = new Headers({ [CONSOLE_HEADER]: '1' });
-  if (body !== undefined) headers.set('content-type', JSON_TYPE);
-  const response = await fetch(path, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal,
-    cache: 'no-store',
-    redirect: 'manual',
-    credentials: 'same-origin',
-  });
-  if (!response.ok) {
-    const problem = parseJson(await limitedText(response, LIMITS.console));
-    const code =
-      record(problem) && record(problem.error) ? problem.error.code : undefined;
-    throw new ServiceError(response.status, code);
+export function consoleClient(workspace?: string) {
+  async function send(path: string, body?: unknown, signal?: AbortSignal) {
+    const headers = new Headers({ [CONSOLE_HEADER]: '1' });
+    if (workspace) headers.set(WORKSPACE_HEADER, workspace);
+    if (body !== undefined) headers.set('content-type', JSON_TYPE);
+    const response = await fetch(path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+      cache: 'no-store',
+      redirect: 'manual',
+      credentials: 'same-origin',
+    });
+    if (!response.ok) {
+      const problem = parseJson(await limitedText(response, LIMITS.console));
+      const code =
+        record(problem) && record(problem.error)
+          ? problem.error.code
+          : undefined;
+      throw new ServiceError(response.status, code);
+    }
+    return response;
   }
-  return response;
+  async function call<Output>(
+    path: string,
+    shape: { parse: (raw: unknown) => Output },
+    body?: unknown,
+    signal?: AbortSignal,
+  ) {
+    const response = await send(path, body, signal);
+    return shape.parse(parseJson(await limitedText(response, LIMITS.body)));
+  }
+  return { send, call };
 }
-export async function call<Output>(
-  path: string,
-  shape: { parse: (raw: unknown) => Output },
-  body?: unknown,
-  signal?: AbortSignal,
-) {
-  const response = await send(path, body, signal);
-  return shape.parse(parseJson(await limitedText(response, LIMITS.body)));
-}
+export const { call } = consoleClient();
 export function unauthorized(error: unknown) {
   return error instanceof ServiceError && error.status === STATUS.AUTH;
 }

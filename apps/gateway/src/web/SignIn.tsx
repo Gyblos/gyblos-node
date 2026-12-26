@@ -5,11 +5,20 @@ import {
 } from '@hugeicons/core-free-icons';
 import { useEffect, useRef, useState } from 'react';
 
-import { LIMITS, PATHS } from '../constants';
+import { LIMITS, PATHS, STATUS } from '../constants';
 import { Art } from './Art';
 import { Copy, ExternalLink, Icon, Loading, Logo, Notice } from './common';
 import { BRAND, UI } from './constants';
-import { call, completed, device, errorText, setup, type Device } from './data';
+import {
+  call,
+  completed,
+  device,
+  errorText,
+  ok,
+  ServiceError,
+  setup,
+  type Device,
+} from './data';
 
 function useApproval(
   ticket: Device | undefined,
@@ -35,7 +44,15 @@ function useApproval(
         }
         timer = window.setTimeout(() => void poll(), LIMITS.loginPoll);
       } catch (error) {
-        if (!stop.signal.aborted) fail(errorText(error));
+        if (stop.signal.aborted) return;
+        if (
+          error instanceof TypeError ||
+          (error instanceof ServiceError && error.status >= STATUS.SERVER)
+        ) {
+          timer = window.setTimeout(() => void poll(), LIMITS.loginPoll);
+          return;
+        }
+        fail(errorText(error));
       }
     }
     timer = window.setTimeout(() => void poll(), LIMITS.loginPoll);
@@ -137,6 +154,22 @@ export function SignIn({ onSuccess }: { onSuccess: () => void }) {
     setError(message);
   });
   useApproval(ticket, onSuccess, fail.current);
+  async function cancel() {
+    setTicket(undefined);
+    setBusy(true);
+    try {
+      await call(
+        PATHS.login,
+        ok,
+        { cancel: true },
+        AbortSignal.timeout(UI.signInTimeout),
+      );
+    } catch (problem) {
+      setError(errorText(problem));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function start(login?: string) {
     if (busy) return;
     setError('');
@@ -164,7 +197,7 @@ export function SignIn({ onSuccess }: { onSuccess: () => void }) {
         </div>
         <div className="sign-main">
           {ticket ? (
-            <Pending ticket={ticket} cancel={() => setTicket(undefined)} />
+            <Pending ticket={ticket} cancel={() => void cancel()} />
           ) : (
             <Form busy={busy} start={(login) => void start(login)} />
           )}

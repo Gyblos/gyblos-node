@@ -167,7 +167,14 @@ export function Workspace(props: Shell) {
           </div>
         </header>
         <div className="content">
-          <Notice text={error} />
+          <Notice
+            text={
+              error ||
+              (models?.loginRequired
+                ? 'Your hosted buyer session expired. Sign out and sign in again to use Gyblos models.'
+                : '')
+            }
+          />
           <Panel page={page} {...props} />
         </div>
       </main>

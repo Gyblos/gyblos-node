@@ -6,11 +6,23 @@ import {
   Tick02Icon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 
 import { LIMITS } from '../constants';
 import { BRAND, UI } from './constants';
+import { consoleClient } from './data';
 
+export const WorkspaceContext = createContext('');
+export function useClient() {
+  return consoleClient(useContext(WorkspaceContext));
+}
 export function Icon({
   icon,
   size = UI.normal,

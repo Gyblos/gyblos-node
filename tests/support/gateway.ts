@@ -34,7 +34,7 @@ export async function setupConsole(custom: Partial<GatewayPorts> = {}) {
         return Response.json({ userCode: 'ABCD-1234', expiresIn: 900 });
       if (command === 'poll') return Response.json({ accountId: a.id });
       if (command === 'models')
-        return Response.json({ models: ['qwen3-0.6b'] });
+        return Response.json({ models: [{ id: 'qwen3-0.6b', trial: false }] });
       if (command === 'chat')
         return Response.json({
           id: 'hi',
@@ -46,12 +46,14 @@ export async function setupConsole(custom: Partial<GatewayPorts> = {}) {
     upstream: async () => Response.json({ error: 'external-error' }),
     ...custom,
   });
+  const invited = new Map<string, string>();
   const request = async (
     path: string,
     body?: unknown,
     cookie = '',
     key = '',
     origin = url,
+    workspace = invited.get(cookie),
   ) => {
     const headers = new Headers();
     if (cookie) headers.set('cookie', cookie);
@@ -59,6 +61,7 @@ export async function setupConsole(custom: Partial<GatewayPorts> = {}) {
     else {
       headers.set('origin', origin);
       headers.set('x-gyblos-console', '1');
+      if (workspace) headers.set('x-gyblos-workspace', workspace);
     }
     if (body !== undefined) headers.set('content-type', 'application/json');
     return app.request(
@@ -83,6 +86,7 @@ export async function setupConsole(custom: Partial<GatewayPorts> = {}) {
       .find((line) => line.includes('session_token='))
       ?.split(';')[0];
     assert.ok(cookie);
+    invited.set(cookie, login === 'pilot' ? '7' : '8');
     return cookie;
   };
   return { session, request, calls, db, env };

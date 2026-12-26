@@ -29,6 +29,10 @@ curl https://api.gyblos.com/v1/models \
   -H "Authorization: Bearer $GYBLOS_API_KEY"
 ```
 
+Check the `funding` field for each model. `free` means no charge, `welcome` uses your welcome credit and `byok` uses a connected provider that may charge you. The example on **Overview** uses a free Gyblos model. If none is available, it only lists models.
+
+If `connected` is false, the hosted buyer is unavailable. Your connected providers can still work. When `loginRequired` is true, sign out and back in with your invited GitHub account to restore the buyer.
+
 When `qwen3-0.6b` is listed, try a small Chat Completions request.
 
 ```sh
