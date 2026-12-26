@@ -4,7 +4,7 @@ import {
 } from '@gyblos/runtime/constants';
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 
-import { DIAGNOSTICS as DIAG } from '../constants';
+import { DIAGNOSTICS as DIAG } from './constants';
 
 const diagnostics = createDiagnostics({
   component: DIAG.component,

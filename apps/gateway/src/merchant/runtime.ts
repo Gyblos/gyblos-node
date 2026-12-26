@@ -18,7 +18,7 @@ import {
 
 import { DIAGNOSTICS } from '../constants';
 import { parseJson } from '../contract';
-import { fault } from '../host/log';
+import { fault } from '../native-log';
 import {
   createMerchantBuyer,
   createMerchantSeller,

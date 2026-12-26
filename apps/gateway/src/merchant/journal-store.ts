@@ -13,7 +13,7 @@ import {
 import { hasPrivateMode, WINDOWS } from '@gyblos/runtime/private-mode';
 
 import { DIAGNOSTICS } from '../constants';
-import { fault } from '../host/log';
+import { fault } from '../native-log';
 import { JOURNAL_SETTINGS, JOURNAL_PHASE as PHASE } from './journal-constants';
 
 export interface JournalSettings {

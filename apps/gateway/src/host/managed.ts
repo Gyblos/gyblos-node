@@ -28,8 +28,8 @@ import {
   safeChat,
   selectModel,
 } from '../contract';
+import { fault } from '../native-log';
 import { responseCode, uuid } from '../wire';
-import { fault } from './log';
 
 type Send = (request: Request) => Promise<Response>;
 function configured(settings: NodeJS.ProcessEnv) {

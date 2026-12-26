@@ -7,9 +7,9 @@ import {
   MANAGED_ACCOUNT_PREFIX,
 } from '../constants';
 import { parseFreeNodes } from '../contract';
+import { fault } from '../native-log';
 import { buyer, managedBuyer } from './buyer';
 import { link } from './link';
-import { fault } from './log';
 
 async function main() {
   const {

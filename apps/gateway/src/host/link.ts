@@ -12,9 +12,9 @@ import {
   TOKEN_PREFIX,
   WIRE,
 } from '../constants';
+import { fault } from '../native-log';
 import { command, dispatchFrame, frame, type Reply } from '../wire';
 import type { buyer } from './buyer';
-import { fault } from './log';
 
 type Run = Awaited<ReturnType<typeof buyer>>['run'];
 export interface Connector {
