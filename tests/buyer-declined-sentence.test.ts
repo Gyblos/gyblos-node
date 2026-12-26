@@ -5,6 +5,7 @@ import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import type { ChatRequestDispatch } from '@gyblos/buyer/model-routes';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { HTTP_STATUS } from '@gyblos/config';
+import { desktopBuyerFailure } from '@gyblos/desktop/buyer-error';
 import { chatSession } from '@gyblos/node-app/buyer-chat-cli';
 import {
   DeclinedChannelRequest,
@@ -17,6 +18,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { BatchClientError } from '@gyblos/transport-iroh/batch-client';
 
 import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
+import { policy } from './support/desktop-stream';
 
 const PROVEN =
   'The seller declined this question and charged nothing. Ask again.';
@@ -191,4 +193,25 @@ void test('a cut question that is proven uncharged never tells the person to rec
     () => new UnchargedCutError(PAID_EXECUTION_CODES.INTERNAL, true, false),
   );
   assert.doesNotMatch(await terminal(), /may have been sent|reconcile/);
+});
+
+void test('a question that was cut or that the seller could not serve, proven uncharged, says that, not that the seller declined it', () => {
+  const view = (code: string) => ({
+    code,
+    [BUYER_API.NEVER_SENT_FIELD]: false,
+    [BUYER_API.UNCHARGED_FIELD]: true,
+  });
+  assert.equal(
+    desktopBuyerFailure(view(PAID_EXECUTION_CODES.INTERNAL), policy).message,
+    'The connection was cut before the seller answered. You were not charged. Send your message again.',
+  );
+  for (const code of [
+    PAID_EXECUTION_CODES.ENGINE,
+    PAID_EXECUTION_CODES.UNSUPPORTED,
+  ])
+    assert.equal(desktopBuyerFailure(view(code), policy).message, UNSERVED);
+  assert.equal(
+    desktopBuyerFailure(view(SESSION_CODES.REQUEST_DECLINED), policy).message,
+    'The seller declined this request before charging you. You can send another message using this channel.',
+  );
 });
