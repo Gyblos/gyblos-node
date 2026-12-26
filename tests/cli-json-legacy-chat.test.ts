@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
@@ -151,7 +151,9 @@ function fixedRecord(
 }
 
 void test('logs --json writes one success document per record, one line each', async (t) => {
-  const root = await mkdtemp(join(tmpdir(), 'gyb-legacy-logs-json-'));
+  const root = await mkdtemp(
+    join(await realpath(tmpdir()), 'gyb-legacy-logs-json-'),
+  );
   const environment = { GYBLOS_HOME: root };
   t.after(() => rm(root, { recursive: true, force: true }));
   const log = createDiagnosticLog(
