@@ -38,6 +38,15 @@ void test('gateway builds scoped styles and loads the dashboard separately from 
   assert.ok(dashboard.includes('recharts-surface'));
   assert.ok(!js.includes('recharts-surface'));
   const css = readFileSync(join(site, 'app.css'), 'utf8');
+  const desktop = '(min-width: 48rem)';
+  assert.ok(
+    css.includes(desktop.replace(' ', '')),
+    'missing the Tailwind md breakpoint',
+  );
+  assert.ok(
+    dashboard.includes(desktop),
+    'the sidebar must use the CSS breakpoint at every browser font size',
+  );
   assert.ok(css.includes('.bg-primary{'), 'missing the primary button utility');
   assert.ok(css.includes('var(--primary)'), 'missing the Gyblos theme');
   assert.ok(!/@(import|source|theme|tailwind)\b/.test(css));

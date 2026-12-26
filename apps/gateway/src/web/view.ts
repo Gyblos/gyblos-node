@@ -4,6 +4,27 @@ import { usage, type Counts } from '../usage';
 import { LANGUAGES, type Language } from './constants';
 import { ServiceError, type Catalog, type Day } from './data';
 
+export function chatControls({
+  available,
+  busy,
+  draft,
+  error,
+  messageCount,
+}: {
+  available: boolean;
+  busy: boolean;
+  draft: string;
+  error: string;
+  messageCount: number;
+}) {
+  const canReset = !!(messageCount || draft || error);
+  return {
+    canReset,
+    canSend: available && !busy,
+    showComposer: available || busy || canReset,
+  };
+}
+
 export function calendar(now: number, records: Day[], length: number) {
   const latest = now - (now % LIMITS.day);
   const days = new Map(records.map((row) => [row.day, row]));

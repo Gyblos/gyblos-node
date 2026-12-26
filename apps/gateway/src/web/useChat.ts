@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { PATHS, PROVIDERS } from '../constants';
+import type { Counts } from '../usage';
 import { useClient } from './common';
 import { UI } from './constants';
 import { errorText, type Catalog } from './data';
-import { readChat } from './view';
+import { chatControls, readChat } from './view';
 
 interface Message {
   role: 'assistant' | 'user';
@@ -33,6 +34,11 @@ function promptStream(
     },
     signal,
   );
+}
+function summary(counts: Counts | null) {
+  return counts
+    ? counts.input + ' input · ' + counts.output + ' output tokens'
+    : 'Token count unavailable';
 }
 function exchange(
   messages: Message[],
@@ -92,12 +98,7 @@ export function useChat(model: Model | undefined, refresh: () => void) {
         response += delta;
         update();
       });
-      update(
-        response ? '' : 'The model returned no text.',
-        counts
-          ? counts.input + ' input · ' + counts.output + ' output tokens'
-          : 'Token count unavailable',
-      );
+      update(response ? '' : 'The model returned no text.', summary(counts));
     } catch (problem) {
       if (session.signal.aborted)
         update('Stopped. This response may be incomplete.');
@@ -115,6 +116,13 @@ export function useChat(model: Model | undefined, refresh: () => void) {
     }
   }
   return {
+    ...chatControls({
+      available: !!model,
+      busy,
+      draft: question,
+      error: state.error,
+      messageCount: state.messages.length,
+    }),
     question,
     write,
     busy,

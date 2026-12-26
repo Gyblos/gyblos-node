@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   calendar,
+  chatControls,
   example,
   firstRequest,
   measures,
@@ -36,6 +37,34 @@ void test('daily metrics use UTC days, retain unknown token counts and include f
   assert.equal(overall.success, 1);
   assert.equal(overall.tokens, null);
 });
+void test('a catalog refresh never hides an unsent draft or failed message and cannot authorize a send', () => {
+  const initial = {
+    available: false,
+    draft: '',
+    error: '',
+    busy: false,
+    messageCount: 0,
+  };
+  assert.equal(chatControls(initial).showComposer, false);
+  for (const pending of [
+    { draft: 'draft' },
+    { error: 'failed' },
+    { messageCount: 1 },
+    { busy: true },
+  ]) {
+    const control = chatControls({ ...initial, ...pending });
+    assert.equal(control.showComposer, true);
+    assert.equal(control.canSend, false);
+  }
+  const ready = chatControls({ ...initial, available: true });
+  assert.equal(ready.canSend, true);
+  assert.equal(ready.canReset, false);
+  assert.equal(
+    chatControls({ ...initial, available: true, busy: true }).canSend,
+    false,
+  );
+});
+
 void test('the copyable example uses an environment variable and a validated model', () => {
   const body = example('https://api.example.com', 'qwen3-0.6b');
   assert.ok(body.includes('$GYBLOS_API_KEY'));

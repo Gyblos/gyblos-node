@@ -58,7 +58,7 @@ function Transcript({
   busy,
 }: {
   state: Exchange;
-  model: Model;
+  model: string;
   busy: boolean;
 }) {
   const pane = useRef<HTMLDivElement>(null);
@@ -74,7 +74,7 @@ function Transcript({
             <img src="/vortex.png" alt="" className="size-12" />
           </EmptyMedia>
           <EmptyTitle className="max-w-full wrap-anywhere">
-            Try {model.id}
+            Try {model}
           </EmptyTitle>
           <EmptyDescription>
             Messages go to the selected provider. This chat stays in memory
@@ -97,7 +97,7 @@ function Transcript({
           <article key={index} className="min-w-0">
             <div className="mb-1.5 flex min-h-7 items-center gap-2">
               <strong className="min-w-0">
-                {message.role === 'user' ? 'You' : model.id}
+                {message.role === 'user' ? 'You' : model}
               </strong>
               {message.role === 'assistant' && (
                 <Copy compact label="Copy response" text={message.content} />
@@ -121,13 +121,19 @@ function Transcript({
   );
 }
 type ChatState = ReturnType<typeof useChat>;
-function Composer({ allow, chat }: { allow: boolean; chat: ChatState }) {
+function composerHint(chat: ChatState) {
+  if (chat.busy) return 'Generating…';
+  return chat.canSend ? 'Enter to send' : 'Model unavailable';
+}
+
+function Composer({ chat }: { chat: ChatState }) {
+  const allow = chat.canSend;
   return (
     <form
       className="mx-auto flex w-full max-w-3xl flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        void chat.submit();
+        if (allow) void chat.submit();
       }}
     >
       <Notice text={chat.state.error} />
@@ -141,14 +147,14 @@ function Composer({ allow, chat }: { allow: boolean; chat: ChatState }) {
               id="prompt"
               rows={2}
               className="max-h-44 min-h-16"
-              aria-label="Your message"
               placeholder="Type a message…"
-              disabled={!allow}
+              readOnly={!allow}
               maxLength={UI.chatText}
               value={chat.question}
               onChange={(event) => chat.write(event.target.value)}
               onKeyDown={(event) => {
                 if (
+                  allow &&
                   event.key === 'Enter' &&
                   !event.shiftKey &&
                   !event.nativeEvent.isComposing
@@ -159,13 +165,13 @@ function Composer({ allow, chat }: { allow: boolean; chat: ChatState }) {
               }}
             />
             <InputGroupAddon align="block-end">
-              <InputGroupText>
-                <span className="text-xs">
-                  Enter to send{' '}
+              <InputGroupText className="text-xs">
+                {composerHint(chat)}
+                {allow && (
                   <span className="hidden sm:inline">
                     · Shift + Enter for a new line
                   </span>
-                </span>
+                )}
               </InputGroupText>
               {chat.busy ? (
                 <InputGroupButton
@@ -328,11 +334,9 @@ export function Playground({ models, refresh, account }: Props) {
     if (choice === undefined && model) select(model.id);
   }, [choice, model]);
   const chat = useChat(model, refresh);
-  const canReset = !!(
-    chat.state.messages.length ||
-    chat.question ||
-    chat.state.error
-  );
+  const { canReset } = chat;
+  const conversationModel =
+    model?.id ?? (chat.state.messages.length ? choice : undefined);
   function selectModel(id: string) {
     chat.reset();
     select(id);
@@ -368,15 +372,19 @@ export function Playground({ models, refresh, account }: Props) {
           </CardHeader>
         )}
         <CardContent className="flex min-h-0 flex-1 flex-col overflow-y-auto px-0">
-          {model ? (
-            <Transcript model={model} state={chat.state} busy={chat.busy} />
+          {conversationModel ? (
+            <Transcript
+              model={conversationModel}
+              state={chat.state}
+              busy={chat.busy}
+            />
           ) : (
             <ModelState list={list} />
           )}
         </CardContent>
-        {(model || chat.busy) && (
+        {chat.showComposer && (
           <CardFooter className="border-0 bg-transparent px-3 sm:px-5">
-            <Composer allow={!chat.busy} chat={chat} />
+            <Composer chat={chat} />
           </CardFooter>
         )}
       </Card>

@@ -143,6 +143,11 @@ need their own account owner's approval.
   the end of its row. Match the request ID to the `x-request-id` header. Check
   the daily allowance on Overview and switch between 7 and 30 UTC days. Revoke
   the test key and verify it returns 401. Never log the key or the request body.
+- When a model leaves the catalog, verify that Playground keeps the draft
+  readable and blocks sending. Refresh data to check availability without
+  reloading the page. Switching models or accounts clears local chat state.
+  Verify sidebar navigation with an enlarged browser font as well as at the
+  default size.
 - A provider connection is saved without a test request. Use a dedicated
   provider key with an issuer-side spending limit. Any live provider chat can
   incur charges. Explicitly enable external access only on the keys that need

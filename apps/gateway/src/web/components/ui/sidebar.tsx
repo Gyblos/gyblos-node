@@ -100,7 +100,7 @@ function Sidebar({
     );
   return (
     <div
-      className="group peer hidden shrink-0 text-sidebar-foreground md:block"
+      className="group peer shrink-0 text-sidebar-foreground"
       data-slot="sidebar"
       data-state={state}
       data-collapsible={state === 'collapsed' ? 'icon' : ''}
