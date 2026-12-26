@@ -1430,19 +1430,22 @@ Rerouting rules:
   busy one.
 - Every alternative passes fresh identity, replay, model, reasoning, network,
   asset and quote checks.
-- A possible paid dispatch ends rerouting; a question cut, or left unanswered by
-  the seller's engine, and proven at zero is asked again to the same seller
+- A possible paid dispatch that is not proven at zero ends rerouting. A question
+  cut, or left unanswered by the seller's engine, and proven at zero is asked
+  again to the same seller
   ([ADR 0070](adr/0070-ask-again-when-a-question-is-cut-unread.md),
-  [ADR 0074](adr/0074-ask-again-when-the-sellers-provider-fails.md)). A remote
-  refusal or any visible output also ends the request, except a seller that
-  answers busy before it starts a free answer: its last place was taken after
-  the price. Under safe failover, that question goes to another seller or waits
-  its turn again, with a new price each time. It reaches three sellers at most
-  and ends as busy after losing its place nine times. A question paid with the
-  welcome credit waits the same way, always for the seller of that credit. Under
-  safe failover, a delegated request to a verified free offer can move to
-  another verified free seller after a lost connection or local read timeout
-  before output, up to two resends within its deadline.
+  [ADR 0074](adr/0074-ask-again-when-the-sellers-provider-fails.md)), and one
+  refused for an option, also proven at zero, can be asked again without it or
+  go to another seller ([ADR 0068](adr/0068-signed-request-options.md)). A
+  remote refusal for another reason or any visible output also ends the request,
+  except a seller that answers busy before it starts a free answer: its last
+  place was taken after the price. Under safe failover, that question goes to
+  another seller or waits its turn again, with a new price each time. It reaches
+  three sellers at most and ends as busy after losing its place nine times. A
+  question paid with the welcome credit waits the same way, always for the
+  seller of that credit. Under safe failover, a delegated request to a verified
+  free offer can move to another verified free seller after a lost connection or
+  local read timeout before output, up to two resends within its deadline.
 - A free question that the seller didn't take goes back to waiting for its turn,
   on that seller or another: the connection failed before the question was sent,
   or the seller had every place taken and closed it saying that it is busy. It
@@ -1506,10 +1509,10 @@ busy:
   prices still bound it unless higher prices are allowed. No deposit or request
   authorization starts while the request is queued.
 - If the seller stays busy, control-only polls share the original wait deadline.
-  A possible paid send ends the call, except for a question cut and proven at
-  zero. For a delegated request sent to a verified free offer, safe failover can
-  retry a lost connection or a local read timeout before any visible output. A
-  seller explicitly pinned by the operator remains pinned.
+  A possible paid send ends the call, except for a question proven at zero. For
+  a delegated request sent to a verified free offer, safe failover can retry a
+  lost connection or a local read timeout before any visible output. A seller
+  explicitly pinned by the operator remains pinned.
 
 ## Lifecycle
 

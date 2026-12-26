@@ -104,8 +104,8 @@ For seller fees and channel closure, see
   nothing to what the channel can spend. A buyer can replace a verified closed,
   expired or exhausted channel for the same seller within its continue limit,
   which counts live channels only. Seller fallback is bounded: a possible paid
-  dispatch or uncertain authorization stops it. See
-  [renewal](payment-sessions.md#renewal-and-spending-authority) and
+  dispatch that is not proven at zero, or an uncertain authorization, stops it.
+  See [renewal](payment-sessions.md#renewal-and-spending-authority) and
   [buyer routing](payment-sessions.md#buyer-routing).
 - A channel that its seller settled early is retired, not reused
   ([details](payment-sessions.md#a-seller-that-settles-a-channel-early)). A

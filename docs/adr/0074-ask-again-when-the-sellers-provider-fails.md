@@ -53,6 +53,7 @@ charged.
   buyer can't respect a longer wait than its own pauses; it stops after the
   third.
 - During its pauses a question keeps its turn in the buyer, as any question in
-  progress does. The buyer's other questions to that seller wait for it, and
-  several questions that fail in a row take about half a minute each.
+  progress does, so the buyer's other questions to that seller wait for it.
+  Several questions that fail in a row take about half a minute each
+  ([issue 1926](https://github.com/Gyblos/gyblos-node/issues/1926)).
 - Free questions keep their own rules.
