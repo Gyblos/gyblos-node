@@ -327,9 +327,11 @@ and no retry. The case stops asking after 150 seconds. A run that does not pass
 30 prints `NOT TESTED`, the count and the longest wait: it was a slow machine,
 or a limit, and the case does not tell which.
 
-The CSV and SVG cases write a file of 40 KB, dense with numbers, in one tool
-call. In the second case of each file the answer reaches the output limit: a
-tool may stop there, but only what arrived is charged.
+Each coding agent gets two 40 KB files dense with numbers. It writes one in a
+single tool call and hits the output limit on the other. Codex and Pi write the
+CSV in full, and Claude Code and OpenCode write the SVG in full. Both formats
+exercise both outcomes. A tool may stop at the output limit, and the buyer pays
+only for what arrived.
 
 The long conversation case prints 28 KB in each of 30 steps, more than the
 context that the endpoint announces for a paid model, at four bytes per token.
