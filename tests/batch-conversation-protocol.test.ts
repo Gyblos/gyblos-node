@@ -43,7 +43,12 @@ void test('conversation message, content and output bounds are independent of th
   assert.throws(
     () =>
       buildBatchExecutionRequest(channel, quote, {
-        messages: [{ role: FREE_CHAT_ROLES.USER, content: 'x'.repeat(262145) }],
+        messages: [
+          {
+            role: FREE_CHAT_ROLES.USER,
+            content: 'x'.repeat(BATCH_CHANNEL.inputBytes + 1),
+          },
+        ],
         maxTokens: 10,
       }),
     { code: PAID_EXECUTION_CODES.LIMIT },

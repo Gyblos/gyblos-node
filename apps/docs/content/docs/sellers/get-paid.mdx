@@ -23,7 +23,7 @@ Reusable channels support conversations with tools.
   the input is at most the UTF-8 bytes of the conversation and tools plus 64 tokens per message, and the output is
   at most the answer's UTF-8 bytes plus 64 tokens per answer and per tool call, and also at most the request's
   maximum. Gyblos's seller code keeps the counts it sends within these bounds, so a larger count from your provider
-  is billed at the bound. The buyer checks your
+  is billed at the bound. The charge never passes the maximum quoted for the question. The buyer checks your
   declared input against the text that was sent, and your declared output against the text you delivered. Both are
   counted by kind of text, so honest counts with numbers, code or base64 stay within them. The input also has room for
   your model's chat template, and Gyblos's seller code never bills more input than that. A buyer that sees a higher
@@ -107,7 +107,7 @@ max_sessions = 16
 
 ## Long requests [#long-requests]
 
-Coding agents send long conversations and ask for long answers. A reusable channel accepts up to 256 KiB of
+Coding agents send long conversations and ask for long answers. A reusable channel accepts up to 1 MiB of
 conversation and tools and up to 32,768 output tokens per answer. A request above 128 output tokens or 64 KiB
 of input is a long request, and only an updated seller accepts one: update your seller before buyers send
 them, or buyers go to another seller.

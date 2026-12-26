@@ -26,7 +26,7 @@ import { FreeBuyerError } from './free-chat-error';
 import type { FreeBuyerDependencies, FreeWinner } from './free-execution';
 import { selectWinner } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
-import { lostPlaces, placeTaken, TakenPlace } from './free-turn';
+import { lostPlaces, placeTaken, refuseTooLong, TakenPlace } from './free-turn';
 import { estimatedInputTokens, fittedAnswer } from './input-size';
 import { NO_REASONING } from './level-selection';
 import { questionSent, routedRequest } from './model-routes';
@@ -108,6 +108,7 @@ export async function executeWelcome(options: Spend) {
   signal.throwIfAborted();
   const credit = await options.balance(signal);
   if (!credit.valueUsdMicros) return stop();
+  refuseTooLong(options.input);
   const lost = lostPlaces();
   let { input } = options;
   for (;;) {

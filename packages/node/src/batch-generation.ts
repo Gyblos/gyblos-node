@@ -108,10 +108,11 @@ export async function generateBatch(
   onFragment?: () => Promise<void>,
   stop: BatchStop = {},
 ) {
-  const { input, inputTokens } = recountSessionInput(
+  const { input, inputTokens } = await recountSessionInput(
     request.quote,
     request.input,
     live.meter,
+    peer,
   );
   try {
     validateInferenceInput(input, live.engine, live.meter);
@@ -124,9 +125,7 @@ export async function generateBatch(
     peer,
     now,
     signal,
-    verify: async () => {
-      batchLiveOffer(request.quote.offer, [live], now());
-    },
+    verify: async () => void batchLiveOffer(request.quote.offer, [live], now()),
     outputTokens: request.input.maxTokens,
     deadline: Math.min(
       session.snapshot().expiresAt,

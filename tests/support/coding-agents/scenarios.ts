@@ -22,7 +22,7 @@ type Run = Awaited<ReturnType<Bench['run']>>;
 export interface AgentScenario
   extends
     AgentEngineOptions,
-    Pick<AgentBenchOptions<never>, 'offer' | 'args' | 'prepareTask'> {
+    Pick<AgentBenchOptions<never>, 'offer' | 'price' | 'args' | 'prepareTask'> {
   readonly name: string;
   readonly tasks?: readonly string[];
   readonly timeoutMs: number;
@@ -50,6 +50,7 @@ export function codingAgentScenario(
         const bench = await agentBench(agent, {
           engine: (stepsDone) => scriptedEngine(scenario, stepsDone),
           offer: scenario.offer,
+          price: scenario.price,
           args: scenario.args,
           prepareTask: scenario.prepareTask,
         });

@@ -37,6 +37,7 @@ export interface QuestionBound {
   maxTokens: number;
   inputTokens(): Promise<number>;
   openAtomic?(nodeId: string): Promise<string | undefined>;
+  longInput?: { refusedBy: Set<string> };
   keyAtomic?(): string;
 }
 

@@ -19,7 +19,7 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const QUESTIONS = 3;
 const SMALL_DEPOSIT = 12_000n;
-const LONG = 'word '.repeat(1_000);
+const LONG = '12345'.repeat(1_000);
 
 for (const market of DEARER_MARKETS)
   void test(

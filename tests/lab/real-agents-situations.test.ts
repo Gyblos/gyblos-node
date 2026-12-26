@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
-import { FREE_EXECUTION } from '@gyblos/protocol/constants';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 
 import type { GatewayRequest } from '../support/coding-agents/gateway';
 import { measureRun } from '../support/coding-agents/measure';
@@ -268,8 +268,8 @@ void test('a channel replaced instead of recharged, or that cannot be read, is b
 
 void test('a full conversation that the tool compacts is not a refusal of Gyblos', () => {
   const full = asked(1000, 1010, 400, {
-    body: `Task-1${'x'.repeat(FREE_EXECUTION.inputBytes)}`,
-    failure: `{"message":"at most ${FREE_EXECUTION.inputBytes} bytes","gyblos_never_sent":true}`,
+    body: `Task-1${'x'.repeat(BATCH_CHANNEL.inputBytes)}`,
+    failure: `{"message":"at most ${BATCH_CHANNEL.inputBytes} bytes","gyblos_never_sent":true}`,
   });
   const first = [asked(0, 900, 200), called(100, 800)] as const;
   const compacts = called(1100, 1800, { compaction: true });

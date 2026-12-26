@@ -23,8 +23,8 @@ const SMALL = 12_000n;
 const LATER = 990_000n;
 const LITTLE = 100_000n;
 const WORDS = 500;
-const MIDDLE = 'word '.repeat(WORDS);
-const LONG = 'word '.repeat(1_000);
+const MIDDLE = '12345'.repeat(WORDS);
+const LONG = '12345'.repeat(1_000);
 const MAX_TOKENS = 200;
 
 type Host = Awaited<ReturnType<typeof cliE2eHost>>;

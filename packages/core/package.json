@@ -29,6 +29,7 @@
     "./buyer-routing": "./src/buyer-routing.ts",
     "./channel-reconcile": "./src/channel-reconcile-policy.ts",
     "./session-input": "./src/session-input.ts",
+    "./input-reserve": "./src/input-reserve.ts",
     "./text-tokens": "./src/text-tokens.ts",
     "./rent-reclaim": "./src/rent-reclaim.ts"
   },

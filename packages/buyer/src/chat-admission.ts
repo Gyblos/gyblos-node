@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
-import { FREE_EXECUTION } from '@gyblos/protocol/constants';
 
 import { chatApi, defaultChatApi, type ChatApi } from './chat-api';
 import { replyError } from './chat-errors';
@@ -17,7 +17,7 @@ function isJson(request: IncomingMessage) {
 }
 function declaredTooLarge(request: IncomingMessage) {
   const length = Number(request.headers['content-length']);
-  return Number.isFinite(length) && length > FREE_EXECUTION.requestBytes;
+  return Number.isFinite(length) && length > BATCH_CHANNEL.requestBytes;
 }
 function admit(
   request: IncomingMessage,

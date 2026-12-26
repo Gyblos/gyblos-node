@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
 import type { ChatResult } from '@gyblos/buyer/free-sse';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import {
   ENGINE_DONE_REASONS,
-  FREE_EXECUTION,
   REQUEST_OPTIONS,
 } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
@@ -265,7 +265,7 @@ void test('with tools, the request asks for JSON together with tools', async (t)
 
 void test('the schema counts toward the size of the conversation, so the tool compacts', async (t) => {
   const { seen, send } = await endpoint(t);
-  const content = 'x'.repeat(FREE_EXECUTION.inputBytes - 64);
+  const content = 'x'.repeat(BATCH_CHANNEL.inputBytes - 64);
   for (const [path, , shape] of SHAPES) {
     assert.equal((await send(path, {}, content)).status, 200);
     const fields = shape(schemaIn(path, NAMED));

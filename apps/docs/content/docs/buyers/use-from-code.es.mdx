@@ -140,7 +140,7 @@ configuración lo hace compactar antes, a los 40.960 tokens o menos. Si conectas
 En Claude Code, `/model` cambia entre los modelos de Gyblos. Los agentes que envían muchas herramientas e instrucciones largas, como Claude
 Code, necesitan un vendedor que sirva un modelo más grande.
 
-Con un canal de pago, cada solicitud admite hasta 256 KiB de conversación y herramientas y permite pedir hasta 32.768 tokens de salida. La entrada y la respuesta reservada deben caber en el contexto del modelo del vendedor y en el límite de gasto firmado; una respuesta más larga se acorta para que quepa antes de rechazar la solicitud. Los vendedores con una versión anterior responden con hasta 4.096 tokens.
+Con un canal de pago, cada solicitud admite hasta 1 MiB de conversación y herramientas y permite pedir hasta 32.768 tokens de salida. Los vendedores gratuitos, y los que usan una versión anterior, admiten hasta 256 KiB. La entrada y la respuesta reservada deben caber en el contexto del modelo del vendedor y en el límite de gasto firmado; una respuesta más larga se acorta para que quepa antes de rechazar la solicitud. Los vendedores con una versión anterior responden con hasta 4.096 tokens.
 
 `GET /v1/models` informa el `max_output_tokens` de cada modelo según la vía que lo atiende. Cuando solo
 vendedores de pago ofrecen el modelo y el límite de respuesta del comprador es el predeterminado, 4.096, es un
@@ -155,7 +155,16 @@ recibiste, no la parte de la llamada que nunca llegó.
 
 `context_length` aparece
 solo cuando el comprador conoce los catálogos de sus vendedores; sin él, la app usa el valor de reserva de
-8.192 tokens descrito arriba.
+8.192 tokens descrito arriba. Nunca es mayor que lo que una solicitud puede llevar: como máximo 209.715 tokens
+cuando solo vendedores de pago ofrecen el modelo, y 52.428 cuando también lo ofrece un vendedor gratuito.
+
+Tu herramienta envía de nuevo toda la conversación en cada paso, y la pagas completa cada vez. Compactar una
+conversación larga abarata los pasos siguientes.
+
+Por encima de 256 KiB, el límite que pones para cada respuesta debe ser mayor que lo que se te cobrará, porque
+Gyblos reserva un monto que cubre cualquier tipo de texto. Con código fuente es unas 2,4 veces el costo de la
+conversación. Por ejemplo, con un modelo a 0,29 USDC por millón de tokens de entrada y 1,45 por millón de salida,
+512 KiB de código necesitan un límite de unos 0,11 USDC y se cobran unos 0,04 USDC. Con 768 KiB se necesitan unos 0,16 USDC y se cobran unos 0,06 USDC. Con un límite menor, la solicitud se rechaza antes de cualquier pago.
 
 Una solicitud larga (más de 128 tokens de salida o 64 KiB de entrada) puede tardar hasta 20 minutos, y no llega
 nada antes de las primeras palabras de la respuesta. Si tu herramienta o tu código fija su propio tiempo

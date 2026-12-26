@@ -15,6 +15,24 @@ export const DECLARED_ESTIMATE = {
   denseBytesPerToken: 3,
   mostBytesPerToken: 32,
   minimumAnswer: 256,
+  templateTokens: 64,
+} as const;
+
+export const RECOUNT_BYTES_PER_TOKEN = 8;
+
+export const INPUT_RESERVE = {
+  conversationTokens: 1536,
+  messageTokens: 16,
+  shortQuestionShare: 0.5,
+  rememberedLetters: 1024,
+  rememberedTexts: 2048,
+  rememberedReaders: 64,
+} as const;
+
+export const LOOP_SEARCH = {
+  windowLetters: 16_384,
+  longestStart: 256,
+  leastRepeats: 3,
 } as const;
 
 export const TEXT_TOKENS = {
@@ -40,6 +58,7 @@ export const TEXT_TOKENS = {
   otherTokens: 1.2,
   otherDigitTokens: 2,
   composedLetters: 1024,
+  stepLetters: 1024,
   weighedLetters: 262_144,
   looseShare: 0.8,
   linesTokens: 1,

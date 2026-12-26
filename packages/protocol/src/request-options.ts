@@ -11,7 +11,13 @@ import {
   controlInteger,
   controlObject,
 } from './control-validation';
-import { parseTools, type ToolDefinition } from './tools';
+import {
+  parseTools,
+  toolMessageBytes,
+  toolsBytes,
+  type ToolChatMessage,
+  type ToolDefinition,
+} from './tools';
 
 export type ResponseFormat =
   | { type: typeof REQUEST_OPTIONS.JSON_OBJECT }
@@ -172,6 +178,14 @@ export function countedTools({
     },
   ];
 }
+
+export const conversationBytes = (
+  input: OptionInput & { messages: readonly ToolChatMessage[] },
+) =>
+  input.messages.reduce(
+    (bytes, message) => bytes + toolMessageBytes(message),
+    toolsBytes(countedTools(input)),
+  );
 
 export const asksOneToolCall = ({ options }: { options?: RequestOptions }) =>
   options?.[REQUEST_OPTIONS.PARALLEL_TOOL_CALLS] === false;

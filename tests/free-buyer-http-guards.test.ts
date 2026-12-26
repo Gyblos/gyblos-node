@@ -72,7 +72,7 @@ void test('free HTTP refuses browser-reachable requests (Origin, non-JSON conten
 void test('free HTTP refuses a declared oversize body at once without holding an admission slot', async () => {
   const api = await import('@gyblos/buyer/free-http');
   const { BUYER_LIMITS } = await import('@gyblos/config');
-  const { FREE_EXECUTION } = await import('@gyblos/protocol/constants');
+  const { BATCH_CHANNEL } = await import('@gyblos/protocol/batch-channel');
   let calls = 0;
   const server = await api.startFreeBuyerHttp(
     async () => {
@@ -96,7 +96,7 @@ void test('free HTTP refuses a declared oversize body at once without holding an
                 headers: {
                   ...JSON_HEADERS,
                   authorization: `Bearer ${OPERATOR_TOKEN}`,
-                  'content-length': String(FREE_EXECUTION.requestBytes + 1),
+                  'content-length': String(BATCH_CHANNEL.requestBytes + 1),
                 },
               },
               (response) => {

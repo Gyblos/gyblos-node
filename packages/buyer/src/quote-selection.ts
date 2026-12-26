@@ -26,10 +26,14 @@ import {
   FREE_BUYER_CODES,
   PAID_BUYER_CODES,
 } from './constants';
-import { AfterFreeDispatch, FreeBuyerError } from './free-chat-error';
+import {
+  AfterFreeDispatch,
+  conversationTooLong,
+  FreeBuyerError,
+} from './free-chat-error';
 import { FreeSelectionFailure } from './free-execution';
 import type { SelectionRoute } from './free-route';
-import { contextFull, lostPlaces } from './free-turn';
+import { lostPlaces } from './free-turn';
 import type { BuyerSelectionConfig } from './selection-config';
 import { unaffordableSessionQuote } from './session-errors';
 
@@ -215,7 +219,7 @@ export function selectionExhausted(
 }
 export function unfitOutcome(error: unknown, failedSend?: FreeClientError) {
   return selectionExhausted(error, failedSend)
-    ? (failedSend ?? contextFull())
+    ? (failedSend ?? conversationTooLong())
     : error;
 }
 

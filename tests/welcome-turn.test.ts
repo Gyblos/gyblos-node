@@ -18,6 +18,7 @@ import {
   CONTROL_METERING_MODES,
   ENGINE_DONE_REASONS,
   FREE_CHAT_ROLES,
+  FREE_EXECUTION,
   FREE_EXECUTION_CODES,
   P2P_ROLES,
   REQUEST_OPTIONS,
@@ -203,14 +204,12 @@ async function creditQuestion(
 void test('a welcome credit question waits for a seller with no place when it asks the price', async (t) => {
   const question = await creditQuestion(t);
   question.run.setReadiness({ busy: true });
-  const freed = setTimeout(
-    () => question.run.setReadiness({ busy: false }),
-    600,
-  );
-  t.after(() => clearTimeout(freed));
   const told: boolean[] = [];
   const { text } = await question.ask(
-    sellerBusyNotice((busy) => told.push(busy)),
+    sellerBusyNotice((busy) => {
+      told.push(busy);
+      question.run.setReadiness({ busy: false });
+    }),
   );
   assert.equal(text, ANSWER.text);
   assert.equal(question.sent.length, 1);
@@ -285,6 +284,35 @@ void test('a welcome credit question a seller already read is never called unsen
   assert.equal(asked, 1);
   const view = classifyPaidError(error) ?? freeErrorView(error);
   assert.equal(view.neverSent, false);
+});
+
+void test('a conversation welcome credit cannot carry is refused before asking a seller', async () => {
+  const { request } = await welcomeFixture();
+  const { offer } = request.quote;
+  const unused = async () => assert.fail('no seller is asked');
+  await assert.rejects(
+    executeWelcome({
+      signal: new AbortController().signal,
+      input: {
+        ...INPUT,
+        messages: [
+          { role: 'user', content: 'x'.repeat(FREE_EXECUTION.inputBytes + 1) },
+        ],
+      },
+      sign: buyer.signer,
+      nodeId: offer.nodeId,
+      modelId: offer.selection.modelId,
+      balance: async () => ({
+        grant: request.credit!.grant,
+        valueUsdMicros: BUDGET,
+      }),
+      select: unused,
+      beforeExecute() {},
+      turn: async () => true,
+      execute: unused,
+    }),
+    { code: FREE_EXECUTION_CODES.LIMIT, sent: false },
+  );
 });
 
 void test('a welcome credit question that finds the seller full spends its credit once', async () => {

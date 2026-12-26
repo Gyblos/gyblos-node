@@ -26,7 +26,8 @@ import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 import { respondBlockApproval } from './batch-block-resume';
 import { streamBatchBlocks } from './batch-block-server';
 import type { BatchBlockExchange } from './batch-block-types';
-import { batchDeadline, readBatchMessage, writeBatchFrame } from './batch-io';
+import { ingressFor, ingressTime, type IngressLimits } from './batch-ingress';
+import { batchDeadline, batchMessage, writeBatchFrame } from './batch-io';
 import {
   meteredExecution,
   UNMETERED,
@@ -42,8 +43,8 @@ import type { RouteProbe } from './types';
 export { BatchReadResetError, BatchWriteResetError } from './batch-io';
 
 export type { BatchBlockExchange } from './batch-block-types';
-
 export interface BatchChannelService {
+  channelOpen?(peer: string): boolean;
   resumeBlock?(
     approval: import('@gyblos/protocol/session-blocks').SessionBlockApproval,
     peer: string,
@@ -74,9 +75,8 @@ export type BatchExchangeTail = [
   onFragment?: () => Promise<void>,
   halt?: AbortSignal,
 ];
-export interface BatchStreamLimits {
+export interface BatchStreamLimits extends IngressLimits {
   blocks?: boolean;
-  ingressMs?: number;
   requestMs?: number;
   egressMs?: number;
   progress?: () => void;
@@ -240,13 +240,10 @@ async function readRequest(
   cancel: (reason?: Error) => void,
   limits: BatchStreamLimits,
 ) {
-  const started = performance.now();
-  const maximumMs = limits.ingressMs ?? IROH_DEADLINES.ingressMs;
-  const raw = await batchDeadline(
-    readBatchMessage(stream, BATCH_CHANNEL.requestBytes, check),
-    maximumMs,
-    cancel,
-  );
+  const message = batchMessage(stream, BATCH_CHANNEL.requestBytes, check);
+  const remainingMs = ingressTime(limits, message.received);
+  while (await batchDeadline(message.read(), remainingMs(), cancel));
+  const raw = message.finish();
   check();
   const duplex =
     limits.blocks &&
@@ -255,7 +252,7 @@ async function readRequest(
     'method' in raw &&
     raw.method === BATCH_METHODS.EXECUTE;
   if (!duplex) {
-    const remaining = maximumMs - (performance.now() - started);
+    const remaining = remainingMs();
     if (
       remaining <= 0 ||
       (await batchDeadline(stream.recv.read(1), remaining, cancel)).length
@@ -299,6 +296,8 @@ export async function serveBatchChannelStream(
     () => cancel(new BatchChannelError(PAID_EXECUTION_CODES.TIMEOUT)),
     limits.requestMs ?? TRANSPORT_TIMEOUTS.requestMs,
   );
+  const progress = () => timer.refresh();
+  const open = service.channelOpen?.(peer);
   const operation = Promise.resolve().then(async () => {
     check();
     const ingressStarted = performance.now();
@@ -324,7 +323,7 @@ export async function serveBatchChannelStream(
       controller.signal,
       check,
       cancel,
-      { ...limits, ingressMs, progress: () => timer.refresh() },
+      { ...limits, ...ingressFor(open, ingressMs, ingressLimit), progress },
       quota,
     );
   });
@@ -347,6 +346,7 @@ export function routedBatchService(
     ...(service.resumeBlock
       ? { resumeBlock: service.resumeBlock.bind(service) }
       : {}),
+    channelOpen: (peer) => service.channelOpen?.(peer) ?? false,
     exchange: (request, peer, signal, onDelta, blocks, blockMode, _, ...rest) =>
       service.exchange(
         request,

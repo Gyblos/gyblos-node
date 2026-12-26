@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import {
+  BATCH_CHANNEL,
   batchExecutionDigest,
   buildBatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
@@ -167,7 +168,7 @@ void test('a schema holds at most 64 KiB and counts with the messages against th
     code: PAID_EXECUTION_CODES.LIMIT,
   });
   const messages: Input['messages'] = [
-    { role: 'user', content: 'x'.repeat(FREE_EXECUTION.inputBytes - 100) },
+    { role: 'user', content: 'x'.repeat(BATCH_CHANNEL.inputBytes - 100) },
   ];
   const { tools } = vector.execution.input;
   assert.doesNotThrow(() =>

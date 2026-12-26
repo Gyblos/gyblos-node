@@ -118,7 +118,7 @@ void test('an endpoint that never pays keeps its answer limit', async () => {
   }
 });
 
-void test('the model list announces a quarter of the context, up to 32,768, on paid-only routes', async () => {
+void test('the model list announces a context a request can carry, and a quarter of it, up to 32,768, on paid-only routes', async () => {
   const { http } = await endpoint(
     true,
     [route('wide'), route('narrow'), route('tiny'), route('mixed')],
@@ -134,8 +134,17 @@ void test('the model list announces a quarter of the context, up to 32,768, on p
       http.url.replace(/chat\/completions$/, 'models'),
     );
     const { data } = (await list.json()) as {
-      data: { id: string; max_output_tokens: number }[];
+      data: { id: string; max_output_tokens: number; context_length: number }[];
     };
+    assert.deepEqual(
+      data.map((entry) => [entry.id, entry.context_length]),
+      [
+        ['wide', 209_715],
+        ['narrow', 65_536],
+        ['tiny', 8192],
+        ['mixed', 52_428],
+      ],
+    );
     assert.deepEqual(
       data.map((entry) => [entry.id, entry.max_output_tokens]),
       [
