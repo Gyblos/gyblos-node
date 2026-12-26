@@ -14,7 +14,12 @@ import { ChatArchiveStore } from '@gyblos/desktop/chat-archive-store';
 import { ChatController } from '@gyblos/desktop/chat-controller';
 import { DEMO_AUTH } from '@gyblos/desktop/demo-account';
 
-import { conversation, files, model } from './support/chat-archive-fixture';
+import {
+  archiveSave,
+  conversation,
+  files,
+  model,
+} from './support/chat-archive-fixture';
 
 void test('a delayed history restore blocks suggested drafts and sends until hydration completes', async () => {
   const chat = new ChatController('preview');
@@ -121,8 +126,7 @@ void test('a reader preserves history with unsupported turn metadata', async () 
   const loaded = await store.load();
   assert.equal(loaded.available, false);
   assert.equal(
-    store.save({ generation: loaded.generation, sequence: 1, archive })
-      .available,
+    store.save(archiveSave(loaded.generation, 1, archive)).available,
     false,
   );
   await store.close();
@@ -173,11 +177,13 @@ void test('a mixed archive drops messages with unsupported payment methods and k
     session.messages.length,
   );
   assert.equal(
-    store.save({
-      generation: loaded.generation,
-      sequence: 1,
-      archive: projectChatArchive(conversation().getSnapshot()),
-    }).available,
+    store.save(
+      archiveSave(
+        loaded.generation,
+        1,
+        projectChatArchive(conversation().getSnapshot())!,
+      ),
+    ).available,
     true,
   );
   await store.settled();
