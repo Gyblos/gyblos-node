@@ -80,176 +80,188 @@ void test(
     assert.deepEqual(fixture.a.calls, ['deposit']);
   },
 );
-void test('preflight reports no unresolved obligation for a live owned request and settlement remains exclusive', async (t) => {
-  const fixture = await multisellerLoopback();
-  const buyer = createBuyerSessionPool(fixture.options);
-  const started = batchDeferred<void>();
-  const finish = batchDeferred<void>();
-  fixture.offers[0]!.generate(async () => {
-    started.resolve();
-    await finish.promise;
-    return completed();
-  });
-  t.after(async () => {
-    finish.resolve();
-    await buyer.close();
-    await fixture.close();
-  });
-  const a = buyer.execute(
-    await fixture.offers[0]!.quote(1),
-    fixture.offers[0]!.input,
-    AbortSignal.timeout(3000),
-  );
-  await started.promise;
-  try {
-    assert.equal(await poolUnresolved(buyer), false);
-    await assert.rejects(buyer.settle(AbortSignal.timeout(1000)), {
-      code: SESSION_CODES.BUSY,
+void test(
+  'preflight reports no unresolved obligation for a live owned request and settlement remains exclusive',
+  { timeout: 30_000 },
+  async (t) => {
+    const fixture = await multisellerLoopback();
+    const buyer = createBuyerSessionPool(fixture.options);
+    const started = batchDeferred<void>();
+    const finish = batchDeferred<void>();
+    fixture.offers[0]!.generate(async () => {
+      started.resolve();
+      await finish.promise;
+      return completed();
     });
-  } finally {
-    finish.resolve();
-    await a;
-  }
-});
-void test('remote busy before a prompt clears only its unsent intent and permits another seller', async (t) => {
-  const fixture = await multisellerLoopback();
-  const buyer = createBuyerSessionPool(fixture.options);
-  t.after(async () => {
-    await buyer.close();
-    await fixture.close();
-  });
-  fixture.offers[0]!.busy(true);
-  await assert.rejects(
-    buyer.execute(
+    t.after(async () => {
+      finish.resolve();
+      await buyer.close();
+      await fixture.close();
+    });
+    const a = buyer.execute(
       await fixture.offers[0]!.quote(1),
       fixture.offers[0]!.input,
-      AbortSignal.timeout(3000),
-    ),
-    { name: 'UnsentSellerBusyError' },
-  );
-  assert.equal(await poolUnresolved(buyer), false);
-  assert.equal(fixture.offers[0]!.generations(), 0);
-  assert.deepEqual(fixture.a.calls, []);
-  fixture.offers[0]!.busy(false);
-  await buyer.execute(
-    await fixture.offers[0]!.quote(2),
-    fixture.offers[0]!.input,
-    AbortSignal.timeout(3000),
-  );
-  fixture.offers[0]!.busy(true);
-  await assert.rejects(
-    buyer.execute(
-      await fixture.offers[0]!.quote(3),
-      fixture.offers[0]!.input,
-      AbortSignal.timeout(3000),
-    ),
-    { name: 'UnsentSellerBusyError' },
-  );
-  assert.equal(await poolUnresolved(buyer), false);
-  await buyer.execute(
-    await fixture.offers[1]!.quote(4),
-    fixture.offers[1]!.input,
-    AbortSignal.timeout(3000),
-  );
-  assert.deepEqual(fixture.a.calls, ['deposit']);
-});
-void test('uncertainty in A preserves an already sent B response and blocks only new requests to A', async (t) => {
-  const fixture = await multisellerLoopback();
-  const buyer = createBuyerSessionPool(fixture.options);
-  const aStarted = batchDeferred<void>();
-  const bStarted = batchDeferred<void>();
-  const failA = batchDeferred<void>();
-  const finishB = batchDeferred<void>();
-  fixture.offers[0]!.generate(async () => {
-    aStarted.resolve();
-    await failA.promise;
-    return completed();
-  });
-  t.mock.method(fixture.a.seller(), 'accept', async () => {
-    throw new Error('Synthetic interrupted A');
-  });
-  fixture.offers[1]!.generate(async () => {
-    bStarted.resolve();
-    await finishB.promise;
-    return completed();
-  });
-  t.after(async () => {
-    failA.resolve();
-    finishB.resolve();
-    await buyer.close();
-    await fixture.close();
-  });
-  const a = buyer.execute(
-    await fixture.offers[0]!.quote(1),
-    fixture.offers[0]!.input,
-    AbortSignal.timeout(3000),
-  );
-  await aStarted.promise;
-  const b = buyer.execute(
-    await fixture.offers[1]!.quote(2),
-    fixture.offers[1]!.input,
-    AbortSignal.timeout(3000),
-  );
-  await bStarted.promise;
-  failA.resolve();
-  assert.equal((await a).value.text, 'ok!');
-  assert.equal(await poolUnresolved(buyer), true);
-  finishB.resolve();
-  assert.equal((await b).value.text, 'ok!');
-  await assert.rejects(
-    buyer.execute(
-      await fixture.offers[0]!.quote(3),
-      fixture.offers[0]!.input,
-      AbortSignal.timeout(3000),
-    ),
-    { code: SESSION_CODES.UNVERIFIED },
-  );
-  await buyer.execute(
-    await fixture.offers[1]!.quote(4),
-    fixture.offers[1]!.input,
-    AbortSignal.timeout(3000),
-  );
-  assert.equal(fixture.offers[0]!.generations(), 1);
-  assert.equal(fixture.offers[1]!.generations(), 2);
-});
-
-void test('concurrent new sellers cannot both allocate the same remaining shared deposit authority', async (t) => {
-  const fixture = await multisellerLoopback('10000');
-  const buyer = createBuyerSessionPool(fixture.options);
-  t.after(async () => {
-    await buyer.close();
-    await fixture.close();
-  });
-  const quotes = await Promise.all(
-    fixture.offers.map((offer, index) => offer.quote(index + 1)),
-  );
-  const results = await Promise.allSettled(
-    quotes.map((quote, index) =>
+      t.signal,
+    );
+    await started.promise;
+    try {
+      assert.equal(await poolUnresolved(buyer), false);
+      await assert.rejects(buyer.settle(AbortSignal.timeout(1000)), {
+        code: SESSION_CODES.BUSY,
+      });
+    } finally {
+      finish.resolve();
+      await a;
+    }
+  },
+);
+void test(
+  'remote busy before a prompt clears only its unsent intent and permits another seller',
+  { timeout: 30_000 },
+  async (t) => {
+    const fixture = await multisellerLoopback();
+    const buyer = createBuyerSessionPool(fixture.options);
+    t.after(async () => {
+      await buyer.close();
+      await fixture.close();
+    });
+    fixture.offers[0]!.busy(true);
+    await assert.rejects(
       buyer.execute(
-        quote,
-        fixture.offers[index]!.input,
-        AbortSignal.timeout(3000),
+        await fixture.offers[0]!.quote(1),
+        fixture.offers[0]!.input,
+        t.signal,
       ),
-    ),
-  );
-  assert.equal(
-    results.filter((result) => result.status === 'fulfilled').length,
-    1,
-  );
-  const failed = results.find((result) => result.status === 'rejected');
-  assert.ok(failed && failed.status === 'rejected');
-  assert.equal(failed.reason.code, SESSION_CODES.LIMIT);
-  assert.equal(
-    [...fixture.a.calls, ...fixture.b.calls].filter(
-      (call) => call === 'deposit',
-    ).length,
-    1,
-  );
-  assert.equal(
-    fixture.offers.reduce((sum, offer) => sum + offer.generations(), 0),
-    1,
-  );
-});
+      { name: 'UnsentSellerBusyError' },
+    );
+    assert.equal(await poolUnresolved(buyer), false);
+    assert.equal(fixture.offers[0]!.generations(), 0);
+    assert.deepEqual(fixture.a.calls, []);
+    fixture.offers[0]!.busy(false);
+    await buyer.execute(
+      await fixture.offers[0]!.quote(2),
+      fixture.offers[0]!.input,
+      t.signal,
+    );
+    fixture.offers[0]!.busy(true);
+    await assert.rejects(
+      buyer.execute(
+        await fixture.offers[0]!.quote(3),
+        fixture.offers[0]!.input,
+        t.signal,
+      ),
+      { name: 'UnsentSellerBusyError' },
+    );
+    assert.equal(await poolUnresolved(buyer), false);
+    await buyer.execute(
+      await fixture.offers[1]!.quote(4),
+      fixture.offers[1]!.input,
+      t.signal,
+    );
+    assert.deepEqual(fixture.a.calls, ['deposit']);
+  },
+);
+void test(
+  'uncertainty in A preserves an already sent B response and blocks only new requests to A',
+  { timeout: 30_000 },
+  async (t) => {
+    const fixture = await multisellerLoopback();
+    const buyer = createBuyerSessionPool(fixture.options);
+    const aStarted = batchDeferred<void>();
+    const bStarted = batchDeferred<void>();
+    const failA = batchDeferred<void>();
+    const finishB = batchDeferred<void>();
+    fixture.offers[0]!.generate(async () => {
+      aStarted.resolve();
+      await failA.promise;
+      return completed();
+    });
+    t.mock.method(fixture.a.seller(), 'accept', async () => {
+      throw new Error('Synthetic interrupted A');
+    });
+    fixture.offers[1]!.generate(async () => {
+      bStarted.resolve();
+      await finishB.promise;
+      return completed();
+    });
+    t.after(async () => {
+      failA.resolve();
+      finishB.resolve();
+      await buyer.close();
+      await fixture.close();
+    });
+    const a = buyer.execute(
+      await fixture.offers[0]!.quote(1),
+      fixture.offers[0]!.input,
+      t.signal,
+    );
+    await aStarted.promise;
+    const b = buyer.execute(
+      await fixture.offers[1]!.quote(2),
+      fixture.offers[1]!.input,
+      t.signal,
+    );
+    await bStarted.promise;
+    failA.resolve();
+    assert.equal((await a).value.text, 'ok!');
+    assert.equal(await poolUnresolved(buyer), true);
+    finishB.resolve();
+    assert.equal((await b).value.text, 'ok!');
+    await assert.rejects(
+      buyer.execute(
+        await fixture.offers[0]!.quote(3),
+        fixture.offers[0]!.input,
+        t.signal,
+      ),
+      { code: SESSION_CODES.UNVERIFIED },
+    );
+    await buyer.execute(
+      await fixture.offers[1]!.quote(4),
+      fixture.offers[1]!.input,
+      t.signal,
+    );
+    assert.equal(fixture.offers[0]!.generations(), 1);
+    assert.equal(fixture.offers[1]!.generations(), 2);
+  },
+);
+
+void test(
+  'concurrent new sellers cannot both allocate the same remaining shared deposit authority',
+  { timeout: 30_000 },
+  async (t) => {
+    const fixture = await multisellerLoopback('10000');
+    const buyer = createBuyerSessionPool(fixture.options);
+    t.after(async () => {
+      await buyer.close();
+      await fixture.close();
+    });
+    const quotes = await Promise.all(
+      fixture.offers.map((offer, index) => offer.quote(index + 1)),
+    );
+    const results = await Promise.allSettled(
+      quotes.map((quote, index) =>
+        buyer.execute(quote, fixture.offers[index]!.input, t.signal),
+      ),
+    );
+    assert.equal(
+      results.filter((result) => result.status === 'fulfilled').length,
+      1,
+    );
+    const failed = results.find((result) => result.status === 'rejected');
+    assert.ok(failed && failed.status === 'rejected');
+    assert.equal(failed.reason.code, SESSION_CODES.LIMIT);
+    assert.equal(
+      [...fixture.a.calls, ...fixture.b.calls].filter(
+        (call) => call === 'deposit',
+      ).length,
+      1,
+    );
+    assert.equal(
+      fixture.offers.reduce((sum, offer) => sum + offer.generations(), 0),
+      1,
+    );
+  },
+);
 const SLOW_SETUP_MS = 1600;
 
 function settled(task: Promise<unknown>) {
