@@ -84,6 +84,7 @@ void test('role file and key names inside a role directory are unchanged', () =>
   assert.deepEqual(ROLE_FILES, {
     roleConfig: 'role.json',
     buyerConfig: 'config.toml',
+    gatewayOwner: 'gateway-owner',
     buyerSelectionLegacy: 'selection.json',
     buyerSelectionMigrated: 'selection.json.migrated',
     buyerApiKeys: 'api-keys.json',

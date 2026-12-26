@@ -14,9 +14,7 @@ import { reject } from './http';
 import { creditOrder, findOrder, flagPayment, type Order } from './ledger';
 import type { GatewayEnv, GatewayPorts } from './types';
 
-export function cardEnabled(
-  bindings: GatewayEnv,
-): bindings is GatewayEnv & {
+export function cardEnabled(bindings: GatewayEnv): bindings is GatewayEnv & {
   STRIPE_SECRET_KEY: string;
   STRIPE_WEBHOOK_SECRET: string;
 } {
