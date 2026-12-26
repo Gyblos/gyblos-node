@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { before } from 'node:test';
 
 import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
 import { buildBuyerInit } from '@gyblos/node/buyer-init';
@@ -12,7 +12,7 @@ import { ENGINE_DONE_REASONS, P2P_ROLES } from '@gyblos/protocol/constants';
 import { answers } from './support/buyer-init';
 import { freeSellerFixture } from './support/free-seller';
 
-async function freeRoute({ session = true, gap = false } = {}) {
+async function freeRoutes(): Promise<readonly unknown[]> {
   const root = await mkdtemp(join(tmpdir(), 'gyb-open-channel-'));
   try {
     const fixture = await freeSellerFixture();
@@ -28,14 +28,11 @@ async function freeRoute({ session = true, gap = false } = {}) {
       buyer: request.quote.offer.buyer,
       mint: config.request.asset,
     };
-    const program = `import assert from 'node:assert/strict';
-      import {registerHooks} from 'node:module';
-      globalThis.probe={selections:[],executions:0,payments:0,events:[]};
-      globalThis.winner=${JSON.stringify({ nodeId: request.quote.offer.nodeId, quote: request.quote })};
+    const program = `import {registerHooks} from 'node:module';
       const {FreeBuyerError}=await import(new URL('./free-chat-error.ts',${JSON.stringify(target)}).href);
       globalThis.select=(options,request,route)=>{
         globalThis.probe.selections.push({request,route});
-        if (${gap} && globalThis.probe.selections.length===1) {
+        if (globalThis.probe.gap && globalThis.probe.selections.length===1) {
           options.renewal.reading().unlisted();
           throw new FreeBuyerError('${FREE_BUYER_CODES.UNAVAILABLE}');
         }
@@ -52,33 +49,40 @@ async function freeRoute({ session = true, gap = false } = {}) {
         return source?{url:'data:text/javascript,'+encodeURIComponent(source),shortCircuit:true}:next(name,context);
       }});
       const {quoteBuyerExecution}=await import('@gyblos/buyer/quote-startup');
-      const runtime=await quoteBuyerExecution({})({
-        prepared:{config:${JSON.stringify(session ? config : { ...config, session: undefined })},identity:{},stats:{}},role:${JSON.stringify(role)},
-        dependencies:{telemetry:{
-          sink:{emit(event){globalThis.probe.events.push(event.type)}},
-          buyerNodeId:${JSON.stringify(request.quote.offer.buyerNodeId)},
-          selection:${JSON.stringify(request.input.selection)},
-        }},endpoint:{},relayOnly:false,
-      });
-      try {
-        const result=await runtime.execute(${JSON.stringify(request.input)},new AbortController().signal);
-        assert.equal(result.text,'synthetic');
-        assert.equal(result.execution,'free');
-        const selected=globalThis.probe.selections.at(-1);
-        assert.equal(selected.route?.open,true);
-        assert.equal(selected.request.maxAtomic,'0');
-        assert.equal(globalThis.probe.executions,1);
-        assert.equal(globalThis.probe.payments,0);
-        assert.deepEqual(globalThis.probe.events,[]);
-      } finally {await runtime.close()}
-      console.log(JSON.stringify({selections:globalThis.probe.selections.length,executions:globalThis.probe.executions,payments:globalThis.probe.payments}));`;
+      async function route(session,gap) {
+        const probe=globalThis.probe={gap,selections:[],executions:0,payments:0,events:[]};
+        globalThis.winner=${JSON.stringify({ nodeId: request.quote.offer.nodeId, quote: request.quote })};
+        const config=${JSON.stringify(config)};
+        if (!session) delete config.session;
+        const runtime=await quoteBuyerExecution({})({
+          prepared:{config,identity:{},stats:{}},role:${JSON.stringify(role)},
+          dependencies:{telemetry:{
+            sink:{emit(event){globalThis.probe.events.push(event.type)}},
+            buyerNodeId:${JSON.stringify(request.quote.offer.buyerNodeId)},
+            selection:${JSON.stringify(request.input.selection)},
+          }},endpoint:{},relayOnly:false,
+        });
+        try {
+          const result=await runtime.execute(${JSON.stringify(request.input)},new AbortController().signal);
+          const selected=probe.selections.at(-1);
+          return {
+            text:result.text,execution:result.execution,
+            open:selected?.route?.open,maxAtomic:selected?.request.maxAtomic,
+            selections:probe.selections.length,executions:probe.executions,
+            payments:probe.payments,events:probe.events,
+          };
+        } finally {await runtime.close()}
+      }
+      console.log(JSON.stringify([
+        await route(true,false),await route(true,true),await route(false,true),
+      ]));`;
     const child = spawnSync(
       process.execPath,
       ['--import', 'tsx', '--input-type=module', '--eval', program],
       {
         cwd: new URL('..', import.meta.url),
         encoding: 'utf8',
-        timeout: 15_000,
+        timeout: 45_000,
         env: {
           PATH: process.env.PATH,
           HOME: root,
@@ -87,26 +91,40 @@ async function freeRoute({ session = true, gap = false } = {}) {
         },
       },
     );
+    assert.ifError(child.error);
     assert.equal(child.status, 0, child.stderr);
-    return JSON.parse(child.stdout) as unknown;
+    const results: unknown = JSON.parse(child.stdout);
+    assert.ok(Array.isArray(results));
+    assert.equal(results.length, 3);
+    return results;
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 }
 
-void test('a free candidate on the default channel-policy runtime selects on the open route', async () => {
-  assert.deepEqual(await freeRoute(), {
-    selections: 1,
+let routes: readonly unknown[];
+before(async () => {
+  routes = await freeRoutes();
+});
+
+function assertFree(route: unknown, selections: number) {
+  assert.deepEqual(route, {
+    text: 'synthetic',
+    execution: 'free',
+    open: true,
+    maxAtomic: '0',
+    selections,
     executions: 1,
     payments: 0,
+    events: [],
   });
+}
+
+void test('a free candidate on the default channel-policy runtime selects on the open route', () => {
+  assertFree(routes[0], 1);
 });
 
 for (const session of [true, false])
-  void test(`a request refused while its seller is unlisted selects once more ${session ? 'with' : 'without'} a channel policy`, async () => {
-    assert.deepEqual(await freeRoute({ session, gap: true }), {
-      selections: 2,
-      executions: 1,
-      payments: 0,
-    });
+  void test(`a request refused while its seller is unlisted selects once more ${session ? 'with' : 'without'} a channel policy`, () => {
+    assertFree(routes[session ? 1 : 2], 2);
   });
