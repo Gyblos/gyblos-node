@@ -262,10 +262,12 @@ dedicated outbound connection. A web-only BYOK installation skips this host.
 - The optional [welcome credit](free-credits.md) is an explicit one-time claim
   on an eligible account. A disabled campaign or a credit tied to another buyer
   cannot authorize a request here. The gateway caps a welcome quote at USD 0.10
-  and the remaining campaign balance. Direct provider requests use
-  `openai/<model>`, `openrouter/<model>` or `anthropic/<model>` and the
-  configured model must match exactly. One model is configured per provider. A
-  request never falls back across providers or funding methods.
+  and the remaining campaign balance. **Providers → Welcome credit** displays
+  the remaining USD balance with up to six decimal places so that usage below
+  one cent stays visible. Direct provider requests use `openai/<model>`,
+  `openrouter/<model>` or `anthropic/<model>` and the configured model must
+  match exactly. One model is configured per provider. A request never falls
+  back across providers or funding methods.
 - The Worker stores no conversation content in D1. It stores Better Auth session
   data, key records, encrypted connections, key and model usage, request IDs,
   HTTP outcomes, duration and time to first token. Unknown counts stay null. The

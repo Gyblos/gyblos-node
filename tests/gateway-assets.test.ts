@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 import ts from 'typescript';
 
+import { creditAmount } from '@gyblos/gateway/view';
 import worker from '@gyblos/gateway/worker';
 
 import { setupConsole } from './support/gateway';
@@ -115,6 +116,16 @@ void test('dashboard pages compose shadcn controls and Hugeicons', () => {
     inspect(page);
   }
   assert.deepEqual([...violations], []);
+});
+
+void test('the welcome balance uses the shared formatter so sub-cent spend stays visible', () => {
+  const source = readFileSync(
+    new URL('../apps/gateway/src/web/Welcome.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(source, /creditAmount\(credit\.remaining\b/);
+  assert.equal(creditAmount(9_999_744), '$9.999744');
+  assert.equal(creditAmount(10_000_000), '$10.00');
 });
 
 void test('the Playground log can shrink above the composer without a second scrolling pane', () => {

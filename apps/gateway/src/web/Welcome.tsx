@@ -6,8 +6,8 @@ import { WELCOME_STATUS as W } from '@gyblos/config/desktop-login';
 import { HOST, PATHS } from '../constants';
 import { Confirmation, date, Icon, useClient } from './common';
 import { Button } from './components/ui/button';
-import { UI } from './constants';
 import { errorText, trial } from './data';
+import { creditAmount } from './view';
 import type { Props } from './Workspace';
 
 const reasons: Record<string, string> = {
@@ -53,8 +53,7 @@ export function Welcome({ credit, refresh }: Props) {
         <h3>Welcome credit</h3>
         <p className="mt-0.5 text-[13px]">
           {granted
-            ? '$' +
-              ((credit.remaining ?? 0) / UI.micros).toFixed(UI.decimals) +
+            ? creditAmount(credit.remaining ?? 0) +
               ' remaining · Expires ' +
               date(credit.expires ?? null)
             : eligible

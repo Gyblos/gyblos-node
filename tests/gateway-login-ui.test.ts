@@ -105,6 +105,28 @@ void test('the existing device flow still loads the buyer catalog and trial', as
   assert.equal(outputs.length, 2);
 });
 
+void test('only whole nonnegative microdollars reach the welcome balance display', async (t) => {
+  let remaining = 0;
+  t.mock.method(globalThis, 'fetch', async (path: string) =>
+    Response.json(
+      path.endsWith('/trial')
+        ? { state: 'granted', remaining }
+        : { data: [], connected: true, loginRequired: false },
+    ),
+  );
+  for (remaining of [0, 1, 9_999_744, -1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
+    const balances: unknown[] = [];
+    await view.loadSessionModels(
+      { workspace: 'demo', buyer: true },
+      new AbortController().signal,
+      () => {},
+      (credit) => balances.push(credit?.remaining),
+    );
+    const valid = Number.isSafeInteger(remaining) && remaining >= 0;
+    assert.deepEqual(balances, [valid ? remaining : undefined]);
+  }
+});
+
 const paid = {
   id: 'managed/qwen',
   owned_by: 'managed',

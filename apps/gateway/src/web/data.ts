@@ -139,7 +139,7 @@ export const catalog = z.object({
 export const trial = z.object({
   state: z.enum({ ...WELCOME_STATUS, DISABLED: HOST.disabled }),
   models: z.optional(z.array(string)),
-  remaining: z.optional(number),
+  remaining: z.optional(micros),
   expires: z.optional(number),
 });
 export const newKey = z.object({ id: string, secret: string });
