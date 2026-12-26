@@ -78,6 +78,35 @@ void test('a managed alias never pools inconsistent prices or silently overbooks
   }
   assert.equal((await f.balance()).heldMicros, 0);
 });
+void test('the random seller draw discards the incomplete bucket and session affinity skips the draw', async (t) => {
+  const f = await managedGateway(t);
+  const sellers = [
+    f.seller,
+    listing('first', f.other.seller),
+    listing('first', 'c'.repeat(64)),
+  ];
+  f.configure(sellers);
+  await f.fund();
+  const key = await f.spend();
+  const random = crypto.getRandomValues.bind(crypto);
+  const draws = [0xffffffff, 0x80000000];
+  t.mock.method(crypto, 'getRandomValues', (values: ArrayBufferView) => {
+    if (!(values instanceof Uint32Array) || values.length !== 1)
+      return random(values);
+    const next = draws.shift();
+    assert.ok(next !== undefined);
+    values[0] = next;
+    return values;
+  });
+  assert.equal((await f.post(key)).status, 200);
+  assert.equal(f.calls[0]?.id, 'managed-' + f.other.seller);
+  assert.equal(draws.length, 0);
+  const headers = { 'x-gyblos-session': 'conversation' };
+  for (let i = 0; i < 2; i++)
+    assert.equal((await f.post(key, paidInput, headers)).status, 200);
+  assert.equal(f.calls[1]?.id, f.calls[2]?.id);
+});
+
 void test('a browser confirms a cap before spending, even across a rate change', async (t) => {
   const f = await managedGateway(t);
   await f.fund();
