@@ -146,11 +146,25 @@ export class DevToolsSocket {
       disposeOnDetach: true,
     });
     const browserContextId = requiredString(context, 'browserContextId');
+    const dispose = () =>
+      this.command('Target.disposeBrowserContext', { browserContextId });
+    let result: T;
     try {
-      return await run(browserContextId);
-    } finally {
-      await this.command('Target.disposeBrowserContext', { browserContextId });
+      result = await run(browserContextId);
+    } catch (cause) {
+      try {
+        await dispose();
+      } catch {
+        throw new AggregateError(
+          [cause, new Error('Browser context cleanup failed')],
+          'Preview visit failed',
+          { cause },
+        );
+      }
+      throw cause;
     }
+    await dispose();
+    return result;
   }
 
   async attachPage(browserContextId?: string) {

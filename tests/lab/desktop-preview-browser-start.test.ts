@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
+import { DevToolsSocket } from '../../lab/tools/desktop-preview/devtools-socket';
 import { render } from '../../lab/tools/desktop-preview/preview-render';
 
 const WIDTH = 720;
@@ -137,5 +138,34 @@ void test('a failure after the connection opened never starts another browser', 
   assert.deepEqual(
     (await browsers()).map((browser) => browser.running),
     [false],
+  );
+});
+
+void test('a failed preview keeps its original cause when context disposal also fails', async (t) => {
+  const sockets = standInSockets();
+  t.after(() => {
+    sockets.restore();
+  });
+  const browser = await DevToolsSocket.connect(ANSWERS);
+  t.after(() => browser.close());
+  const visit = new Error('page failed');
+  t.mock.method(browser, 'command', async (method: string) => {
+    if (method === 'Target.disposeBrowserContext')
+      throw new Error('cleanup canary');
+    return { browserContextId: 'preview' };
+  });
+  await assert.rejects(
+    browser.isolated(async () => {
+      throw visit;
+    }),
+    (error: unknown) => {
+      assert.ok(error instanceof AggregateError);
+      assert.equal(error.cause, visit);
+      assert.deepEqual(error.errors, [
+        visit,
+        new Error('Browser context cleanup failed'),
+      ]);
+      return true;
+    },
   );
 });
