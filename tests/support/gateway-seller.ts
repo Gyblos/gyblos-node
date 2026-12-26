@@ -202,8 +202,8 @@ async function announce(
 ) {
   const source = fixture.source;
   const now = Date.now();
-  source.setNow(now);
-  fixture.setNow(now);
+  source.context.now = Date.now;
+  fixture.options.now = Date.now;
   source.setReadiness({ observedAt: now, validUntil: now + 20000 });
   const seller = await endpoint();
 

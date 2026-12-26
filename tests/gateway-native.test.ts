@@ -17,6 +17,7 @@ import { BUYER_AUTH_ROUTES } from '@gyblos/protocol/buyer-auth';
 import { writeBuyerConfig } from './support/buyer-config';
 import { BUDGET, remaining } from './support/free-credits-usage-helpers';
 import { asMap, setupConsole } from './support/gateway';
+import { authorizeConnector } from './support/gateway-login';
 import {
   nativeSeller,
   prices,
@@ -62,14 +63,13 @@ void test(
   { skip: NATIVE_CAPABILITY.transportSkip },
   async (t) => {
     const closeHost = await temporaryBuyer(t);
+    const connector = await authorizeConnector(t);
     const { config, server, fixture } = await nativeSeller();
     t.after(() => server.close());
-    await buyerIdentity('42', SOLANA_NETWORKS.MAINNET);
     await writeBuyerConfig(
       rolePathIn(process.env, 'buyer', ROLE_FILES.buyerConfig),
       config,
     );
-    await signInAcceptanceBuyer();
     const { selection } = config.request;
     const target = {
       id: selection.modelId,
@@ -80,17 +80,11 @@ void test(
     const list = async () => [
       { ...target, trial: false, priceCeilings: config.request.priceCeilings },
     ];
-    const host = await startFreeBuyer({
-      port: 0,
-      bind: async (bytes) => endpoint(bytes),
-      execution: execution([target], list),
-    });
-    closeHost(host);
     const { db, request, session } = await setupConsole({
       bridge: async (account, command, body, signal) => {
-        if (command === 'start')
-          return Response.json({ userCode: 'DEMO-1234', expiresIn: 900 });
-        if (command === 'poll') return Response.json({ accountId: account.id });
+        assert.equal(account.id, '7');
+        if (command === 'start' || command === 'poll')
+          return connector.run(command, body, signal);
         assert.equal(command, 'chat');
         return host.chat.request(host.url, {
           method: 'POST',
@@ -102,6 +96,13 @@ void test(
     });
     t.after(() => db.raw.close());
     const cookie = await session();
+    connector.check();
+    const host = await startFreeBuyer({
+      port: 0,
+      bind: async (bytes) => endpoint(bytes),
+      execution: execution([target], list),
+    });
+    closeHost(host);
     const key = await asMap(
       await request(
         '/api/console/keys',

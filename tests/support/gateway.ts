@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { createGateway, type GatewayPorts } from '@gyblos/gateway/edge';
 
@@ -79,7 +80,12 @@ export async function setupConsole(custom: Partial<GatewayPorts> = {}) {
     assert.equal(start.status, 200);
     const challenge = start.headers.get('set-cookie')?.split(';')[0];
     assert.ok(challenge);
-    const answer = await request('/api/auth/device', {}, challenge);
+    const waitUntil = Date.now() + 15000;
+    let answer = await request('/api/auth/device', {}, challenge);
+    while (answer.status === 202 && Date.now() < waitUntil) {
+      await delay(150);
+      answer = await request('/api/auth/device', {}, challenge);
+    }
     assert.equal(answer.status, 200);
     const cookie = answer.headers
       .getSetCookie()
