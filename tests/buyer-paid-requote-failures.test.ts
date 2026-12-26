@@ -32,6 +32,7 @@ import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { batchConversation } from './support/batch-conversation';
 import { noUnresolved, priced } from './support/requote-fixtures';
+import { seller } from './support/seller-selection-fixture';
 
 void test('a failed re-quote records one diagnostic and never the error text', async (t) => {
   const f = await batchConversation();
@@ -94,6 +95,39 @@ void test('a re-read that fails after a refused re-quote records its own phase, 
   );
   assert.ok(!JSON.stringify(records).includes(canary));
 });
+
+for (const lists of [false, true])
+  void test(`a seller that refused a re-quote is read again for its price only if it lists the model (lists it: ${lists})`, async (t) => {
+    const f = await batchConversation();
+    t.after(f.close);
+    const first = await f.quote(1);
+    const nodeId = first.offer.nodeId;
+    let rereads = 0;
+    const requote = paidRequote(
+      async (): Promise<BuyerQuoteWinner> => {
+        throw new FreeSelectionFailure({
+          ok: false,
+          code: SELLER_SELECTION_CODES.PINNED_REJECTED,
+          pinned: seller(1, {
+            modelId: lists ? first.offer.selection.modelId : 'another-model',
+          }),
+        });
+      },
+      new AbortController().signal,
+      false,
+      noUnresolved,
+      undefined,
+      async (): Promise<BuyerQuoteWinner> => {
+        rereads++;
+        throw new Error('no quote');
+      },
+    );
+    await assert.rejects(
+      requote({ nodeId, quote: first }),
+      ExpiredFundedQuoteError,
+    );
+    assert.equal(rereads, lists ? 1 : 0);
+  });
 
 void test('a diagnostic sink that throws leaves the re-quote failure unchanged', async (t) => {
   const f = await batchConversation();

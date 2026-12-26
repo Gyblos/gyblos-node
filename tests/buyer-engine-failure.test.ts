@@ -38,6 +38,7 @@ interface Options {
   snapshot?: Partial<SessionSnapshot> | 'none';
   quotes?: (asked: number, nodeId: string) => Error | undefined;
   spentMs?: number;
+  quoteMs?: number;
   leftMs?: number;
   onPause?: (caller: AbortController) => void;
 }
@@ -50,6 +51,7 @@ async function failingSeller(
     snapshot,
     quotes = () => undefined,
     spentMs = 0,
+    quoteMs = 0,
     leftMs = Infinity,
     onPause = () => {},
   }: Options = {},
@@ -126,13 +128,14 @@ async function failingSeller(
         f.buyer.execute(quote, f.offers.input, undefined, async () => {}),
       winner,
       async () => {
+        clock += quoteMs;
         const refusal = quotes(++asked, nodeId);
         if (refusal) throw refusal;
         return priced();
       },
       undefined,
       (busy) => renewal.turn(busy, signal),
-      (seller) => renewal.engineRest(seller, signal),
+      (seller, unpriced) => renewal.engineRest(seller, signal, unpriced),
     );
   };
   return {
@@ -143,6 +146,8 @@ async function failingSeller(
     pauses,
     events,
     sent: () => sent,
+    asked: () => asked,
+    lastedMs: () => clock,
     held() {
       const { cumulativeAtomic, reservedAtomic } = f.rig.buyer.snapshot();
       return { charged: BigInt(cumulativeAtomic) - paid, reservedAtomic };
@@ -282,4 +287,30 @@ void test('a seller that never gives a price again ends with the error of the en
   assert.equal(engineFailed(await failure(buyer.ask())).uncharged, true);
   assert.equal(buyer.sent(), 1);
   assert.deepEqual(buyer.pauses, PAUSES_MS);
+});
+
+for (const { quoteMs, pauses, lastedMs } of [
+  { quoteMs: 1_000, pauses: [2_000, 4_000, 14_000], lastedMs: 23_000 },
+  { quoteMs: 10_000, pauses: [2_000, 10_000], lastedMs: 32_000 },
+  { quoteMs: 21_000, pauses: [2_000, 0], lastedMs: 44_000 },
+])
+  void test(`the time that a seller takes to give no price counts as part of the pauses (${quoteMs} ms)`, async (t) => {
+    const buyer = await failingSeller(t, {
+      quoteMs,
+      quotes: () => new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED),
+    });
+    assert.equal(engineFailed(await failure(buyer.ask())).uncharged, true);
+    assert.equal(buyer.sent(), 1);
+    assert.deepEqual(buyer.pauses, pauses);
+    assert.equal(buyer.asked(), pauses.length);
+    assert.equal(buyer.lastedMs(), lastedMs);
+  });
+
+void test('the time that a price took does not shorten the pause after the provider refuses again', async (t) => {
+  const buyer = await failingSeller(t, {
+    turns: [LIMITED, LIMITED],
+    quoteMs: 4_000,
+  });
+  assert.equal((await buyer.ask()).text, 'ok!');
+  assert.deepEqual(buyer.pauses, PAUSES_MS.slice(0, 2));
 });
