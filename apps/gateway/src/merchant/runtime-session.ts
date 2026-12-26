@@ -4,6 +4,7 @@ import {
   channelDepositInRange,
 } from '@gyblos/config/batch-session';
 import { MAINNET, MAINNET_USDC } from '@gyblos/config/network';
+import { bounded } from '@gyblos/node/operation';
 import {
   recordOpened,
   recoverBuyerOpening,
@@ -82,7 +83,10 @@ async function restore({
   return { bound, saved };
 }
 
-type SendOpening = (payload: string) => Promise<SessionSnapshot>;
+type SendOpening = (
+  payload: string,
+  signal: AbortSignal,
+) => Promise<SessionSnapshot>;
 async function establish(
   { terms, backend, now }: Settings<BuyerSessionBackend>,
   native: SessionBuyer,
@@ -105,7 +109,7 @@ async function establish(
       const payload = await native.open(valid);
       return () => {
         valid();
-        return send(payload);
+        return bounded(send(payload, signal), signal);
       };
     },
     async (current) => {

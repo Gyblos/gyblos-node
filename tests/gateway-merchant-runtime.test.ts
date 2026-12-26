@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import {
   FILE_MODES,
@@ -370,4 +371,28 @@ void test('an expired restored seller can settle while new use stays closed', as
   );
   assert.equal((await resumed.buyer.reconcile())?.chargedAtomic, '0');
   assert.deepEqual(rig.calls, ['deposit', 'refund']);
+});
+void test('interrupting a stalled seller handshake preserves the same signed opening', async (t) => {
+  const rig = await managedRig();
+  await rig.dispose();
+  const current = await pair(rig);
+  t.after(() => current.dispose());
+  const stop = new AbortController();
+  let channel = '';
+  await assert.rejects(
+    current.buyer.open(async (payload) => {
+      channel = (await current.seller.open(payload)).channelId;
+      stop.abort();
+      await delay(100);
+      throw Error('transport outlived cancellation');
+    }, stop.signal),
+    { name: 'AbortError' },
+  );
+  assert.ok(channel);
+  await assert.rejects(current.buyer.buyer.begin(rig.request(1)), {
+    code: SESSION_CODES.UNVERIFIED,
+  });
+  const resumed = await current.buyer.open(current.seller.open);
+  assert.equal(resumed.channelId, channel);
+  assert.deepEqual(rig.calls, ['deposit']);
 });
