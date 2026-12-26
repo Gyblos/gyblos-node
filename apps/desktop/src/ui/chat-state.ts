@@ -13,7 +13,7 @@ import {
 import { isNotSentReason } from '../never-sent';
 import { observedResponse, type ResponseMetrics } from '../response-metrics';
 import { chargeCost } from '../x402-cost';
-import type { X402Record } from '../x402-model';
+import type { KnownCharge } from '../x402-uncharged';
 import { chatReasoningChoice } from './chat-reasoning';
 import {
   CHAT_PHASE,
@@ -288,7 +288,7 @@ export function completePaidRun(
 }
 export function recordCharge(
   message: ChatMessage,
-  records: readonly X402Record[],
+  records: readonly KnownCharge[],
 ): ChatMessage {
   if (
     message.metrics ||
@@ -306,7 +306,7 @@ export function recordCharge(
 }
 export function recordCharges(
   snapshot: ChatSnapshot,
-  records: readonly X402Record[],
+  records: readonly KnownCharge[],
 ): ChatSnapshot {
   const sessions = snapshot.sessions.map((session) => {
     const messages = session.messages.map((item) =>
