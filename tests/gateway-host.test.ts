@@ -96,6 +96,39 @@ void test('an invited owner can return from a suspended browser tab before the a
   assert.equal(login.poll({ challenge }).status, 200);
   assert.equal(login.poll({ challenge }).status, 401);
 });
+void test('failed device starts free their slots immediately while the attempt rate limit remains in force', async () => {
+  let attempts = 0;
+  let now = 0;
+  const login = devices(
+    '7',
+    async (ui) => {
+      attempts++;
+      if (attempts < 4) throw Error('issuer_unavailable');
+      ui.display('https://github.com/login/device', 'XXXX-YYYY');
+      return '7';
+    },
+    () => now,
+  );
+  for (let i = 0; i < 3; i++)
+    assert.equal(
+      (await login.start({ challenge: crypto.randomUUID() })).status,
+      503,
+    );
+  const challenge = crypto.randomUUID();
+  assert.equal((await login.start({ challenge })).status, 200);
+  assert.equal(
+    (await login.start({ challenge: crypto.randomUUID() })).status,
+    429,
+  );
+  assert.equal(attempts, 4);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(login.poll({ challenge }).status, 200);
+  now = 61000;
+  assert.equal(
+    (await login.start({ challenge: crypto.randomUUID() })).status,
+    200,
+  );
+});
 void test('a different GitHub account cannot authorize access or redeem its code', async () => {
   const login = devices(
     '7',

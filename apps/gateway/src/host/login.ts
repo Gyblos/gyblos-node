@@ -79,7 +79,7 @@ export function devices(
   function clear() {
     const time = now();
     for (const [id, session] of pending) {
-      if (session.expires <= time) pending.delete(id);
+      if (session.rejected || session.expires <= time) pending.delete(id);
     }
     starts = starts.filter((t) => time - t < LIMITS.loginWindow);
   }
@@ -92,7 +92,7 @@ export function devices(
       pending.delete(data.challenge);
       return Response.json({ ok: true });
     }
-    if (!session.account && !session.rejected) return empty(STATUS.ACCEPTED);
+    if (!session.account) return empty(STATUS.ACCEPTED);
     pending.delete(data.challenge);
     return session.account === account
       ? Response.json({ accountId: account })
