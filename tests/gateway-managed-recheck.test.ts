@@ -18,12 +18,18 @@ import {
 type Gateway = Awaited<ReturnType<typeof managedGateway>>;
 const sweep = '*/2 * * * *';
 const hourly = '17 * * * *';
-const receipt = (lineId: string, seller: string) => ({
-  ...paidReply(),
-  seller,
-  lineId,
-  batchId: 'a'.repeat(32),
-});
+function receipt(lineId: string, seller: string) {
+  const { usage, gyblos_execution, gyblos_payment } = paidReply();
+  return {
+    choices: [{ finish_reason: 'stop' }],
+    usage,
+    gyblos_execution,
+    gyblos_payment,
+    seller,
+    lineId,
+    batchId: 'a'.repeat(32),
+  };
+}
 const unsent = (lineId: string) => ({
   lineId,
   error: { gyblos_never_sent: true },
@@ -191,6 +197,13 @@ void test('only a matching explicit never-sent receipt releases a hold, independ
     { status: 422, data: { ...valid, ...unsent(id) } },
     {
       status: 422,
+      data: {
+        lineId: id,
+        error: { code: 'payment_pending_review', gyblos_never_sent: true },
+      },
+    },
+    {
+      status: 422,
       data: { lineId: id, error: { gyblos_never_sent: true, extra: true } },
     },
     { status: 200, data: { ...valid, lineId: crypto.randomUUID() } },
@@ -236,6 +249,31 @@ void test('only a matching explicit never-sent receipt releases a hold, independ
     1,
   );
   assert.equal(f.calls.length, 1);
+});
+
+void test('an unsent receipt closes a stale running metric without inventing usage or a successful delivery', async (t) => {
+  const { f, id } = await pending(t);
+  due(f, id);
+  f.db.raw
+    .prepare('UPDATE requests SET status=?,code=NULL WHERE id=?')
+    .run('running', id);
+  const bridge = connect(f, () => ({
+    status: 422,
+    data: {
+      lineId: id,
+      error: { code: 'buyer_unavailable', gyblos_never_sent: true },
+    },
+  }));
+  await bridge.run();
+  const { recent } = await f.summary();
+  assert.ok(Array.isArray(recent));
+  const row = recent.filter(record).find((item) => item.id === id);
+  assert.equal(row?.status, 'interrupted');
+  assert.equal(row?.code, null);
+  assert.equal(row?.input, null);
+  assert.equal(row?.output, null);
+  assert.equal(row?.costMicros, 0);
+  assert.equal(row?.heldMicros, 0);
 });
 
 void test('receipts never consult native, disconnected, disabled, misattributed or unbacked requests', async (t) => {

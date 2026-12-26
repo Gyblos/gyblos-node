@@ -206,6 +206,7 @@ export const managedCalls = table(
     ceiling: int('ceiling').notNull(),
     created: int('created').notNull(),
     review: int('review').notNull(),
+    checked: int('checked'),
     resolved: int('resolved'),
     cost: int('cost'),
     input: int('input'),
@@ -218,6 +219,12 @@ export const managedCalls = table(
   (t) => [
     index('managed_seller_active').on(t.seller, t.resolved, t.review),
     index('managed_unresolved').on(t.resolved, t.review),
+    index('managed_receipt_checks').on(
+      t.transport,
+      t.resolved,
+      t.checked,
+      t.review,
+    ),
     index('managed_owner').on(t.owner, t.created),
   ],
 );

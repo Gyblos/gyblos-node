@@ -22,6 +22,13 @@
       "when": 1798313527996,
       "tag": "0002_managed_inference",
       "breakpoints": false
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798314919650,
+      "tag": "0003_managed_receipt_checks",
+      "breakpoints": false
     }
   ]
 }

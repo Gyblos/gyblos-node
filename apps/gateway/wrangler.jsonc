@@ -38,7 +38,7 @@
       "simple": { "limit": 5, "period": 60 },
     },
   ],
-  "triggers": { "crons": ["17 * * * *"] },
+  "triggers": { "crons": ["17 * * * *", "*/2 * * * *"] },
   "vars": {
     "ORIGIN": "https://localhost:8787",
     "API_ORIGIN": "https://localhost:8787",

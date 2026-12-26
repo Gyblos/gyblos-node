@@ -1,8 +1,11 @@
 import { BUS, ERRORS, PATHS, STATUS, UPGRADE } from '../constants';
+import { record } from '../contract';
+import { RECEIPT_RECOVERY } from '../managed-constants';
 import { createGateway, type GatewayEnv } from './app';
 import { bridgePort, buyerAccess, pairBuyer, type Channels } from './broker';
 import { reconcileTopups } from './credits';
 import { problem } from './http';
+import { recheckReceipts } from './recheck';
 import { expire } from './store';
 
 export { BuyerBridge } from './durable';
@@ -88,8 +91,10 @@ export default {
       return problem(ERRORS.FAILED, STATUS.SERVER);
     }
   },
-  async scheduled(_event: unknown, bindings: Bindings) {
+  async scheduled(event: unknown, bindings: Bindings) {
     const now = Date.now();
+    if (record(event) && event.cron === RECEIPT_RECOVERY.cron)
+      return recheckReceipts(bindings, bridgePort(bindings.HOSTS), now);
     await expire(bindings.DB, now);
     await reconcileTopups(
       bindings,
