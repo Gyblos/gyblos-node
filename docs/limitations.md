@@ -64,12 +64,12 @@ For seller fees and channel closure, see
   `gyblos buyer start`) closes its current channel by itself. It signs with the
   buyer wallet, which pays the fees in SOL. Once the grace period is over, it
   returns what the seller did not claim; if it was stopped, it does so when it
-  next starts. A channel with an uncertain payment, one that was replaced, or
-  one that its seller settled early can still need `gyblos buyer withdraw` (on
-  devnet or mainnet). That command needs the buyer stopped, closes every open
-  channel, even before it ends, and must run again after the wait it prints. To
-  close one other channel early, use `gyblos buyer channels close`. See
-  [recovery.md](recovery.md).
+  next starts. With the command-line buyer, a channel with an uncertain payment,
+  one that was replaced, or one that its seller settled early can still need
+  `gyblos buyer withdraw` (on devnet or mainnet). That command needs the buyer
+  stopped, closes every open channel, even before it ends, and must run again
+  after the wait it prints. To close one other channel early, use
+  `gyblos buyer channels close`. See [recovery.md](recovery.md).
 
 **Local state**
 
