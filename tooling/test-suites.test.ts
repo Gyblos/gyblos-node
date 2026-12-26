@@ -8,16 +8,16 @@ import {
   testConcurrency,
 } from './test-suites';
 
-void test('test concurrency doubles the available parallelism', () => {
+void test('test concurrency doubles available parallelism between four and eight workers', () => {
   assert.equal(testConcurrency(1), 4);
   assert.equal(testConcurrency(2), 4);
   assert.equal(testConcurrency(4), 8);
-  assert.equal(testConcurrency(8), 16);
+  assert.equal(testConcurrency(8), 8);
 });
 
 void test('test concurrency never exceeds the cap', () => {
-  assert.equal(testConcurrency(16), 16);
-  assert.equal(testConcurrency(64), 16);
+  assert.equal(testConcurrency(16), 8);
+  assert.equal(testConcurrency(64), 8);
 });
 
 void test('every suite names its globs', () => {

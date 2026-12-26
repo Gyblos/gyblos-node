@@ -264,3 +264,26 @@ void test('ci workflow: a lab shard installs the coding agents for every test fi
     [],
   );
 });
+
+void test('ci workflow: only shards with a legacy fixture consumer install the older buyer', () => {
+  const lab = jobBlock('lab');
+  const selection = lab
+    .split('\n')
+    .find((line) => line.includes("echo 'legacy_buyer=true'"));
+  assert.ok(selection);
+  const patterns = selection
+    .slice(0, selection.indexOf(')'))
+    .split('|')
+    .map((pattern) => pattern.trim().replaceAll('*', ''));
+  const files = globSync('tests/lab/**/*.test.ts', { cwd: ROOT }).map((file) =>
+    file.replaceAll('\\', '/'),
+  );
+  const consumers = files.filter((file) =>
+    readFileSync(join(ROOT, file), 'utf8').includes('CLI_E2E_ENV.legacyRoot'),
+  );
+  assert.ok(consumers.length);
+  assert.deepEqual(
+    files.filter((file) => patterns.some((pattern) => file.includes(pattern))),
+    consumers,
+  );
+});
