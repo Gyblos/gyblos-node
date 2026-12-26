@@ -59,26 +59,33 @@ interface Answer {
   groups: SearchGroup[];
   complete: boolean;
 }
-type Found = Answer & { query: string };
+interface Lookup {
+  open: boolean;
+  query: string;
+  answer: Answer | null;
+}
 const UNREAD: Answer = { groups: [], complete: false };
 
 function useResults(open: boolean, query: string) {
-  const [found, setFound] = useState<Found | null>(null);
+  const [lookup, setLookup] = useState<Lookup>({ open, query, answer: null });
+  const matches = lookup.open === open && lookup.query === query;
+  if (!matches) setLookup({ open, query, answer: null });
+
   useEffect(() => {
     if (!open) return;
     const abort = new AbortController();
+    const save = (answer: Answer) => {
+      if (!abort.signal.aborted) setLookup({ open, query, answer });
+    };
     const read = async () => {
       const params = new URLSearchParams({ [SEARCH.param]: query });
       try {
         const response = await fetch(`${SEARCH.path}?${params.toString()}`, {
           signal: abort.signal,
         });
-        const answer = response.ok
-          ? ((await response.json()) as Answer)
-          : UNREAD;
-        setFound({ ...answer, query });
+        save(response.ok ? ((await response.json()) as Answer) : UNREAD);
       } catch {
-        if (!abort.signal.aborted) setFound({ ...UNREAD, query });
+        save(UNREAD);
       }
     };
     const timer = window.setTimeout(
@@ -90,7 +97,7 @@ function useResults(open: boolean, query: string) {
       abort.abort();
     };
   }, [open, query]);
-  return found;
+  return open && matches ? lookup.answer : null;
 }
 
 function Results({
@@ -98,7 +105,7 @@ function Results({
   query,
   onPick,
 }: {
-  found: Found | null;
+  found: Answer | null;
   query: string;
   onPick: () => void;
 }) {
@@ -206,7 +213,7 @@ function SearchDialog({
   const text = query.trim();
   const found = useResults(open, text);
   const openFirst = ({ key, currentTarget }: InputKeyEvent) => {
-    if (key !== 'Enter' || !text || found?.query !== text) return;
+    if (key !== 'Enter' || !text || !found) return;
     const dialog = currentTarget.closest('[role="dialog"]');
     if (dialog?.querySelector('[role="option"][data-focused]')) return;
     dialog?.querySelector<HTMLElement>('[role="option"]')?.click();
