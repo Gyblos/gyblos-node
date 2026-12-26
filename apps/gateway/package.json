@@ -16,6 +16,7 @@
     "./worker": "./src/edge/worker.ts",
     "./broker": "./src/edge/broker.ts",
     "./host": "./src/host/buyer.ts",
+    "./merchant-transport": "./src/merchant/transport.ts",
     "./schema": "./src/edge/schema.ts",
     "./contract": "./src/contract.ts",
     "./usage": "./src/usage.ts",
