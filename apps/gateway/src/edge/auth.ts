@@ -23,15 +23,21 @@ import {
 import {
   limitedText,
   parseAccounts,
+  parseInvitations,
   parseJson,
   record,
-  type Account,
+  type Invitation,
 } from '../contract';
+import { githubEndpoints } from './github';
 import { payload, reject } from './http';
 import * as schema from './schema';
 import type { GatewayEnv, GatewayPorts, Principal } from './types';
 
-export function auth(bindings: GatewayEnv, verified?: Account) {
+export function auth(
+  bindings: GatewayEnv,
+  verified?: Invitation,
+  ports?: GatewayPorts,
+) {
   const orm = createD1Orm(bindings.DB, schema, 'gateway');
   return betterAuth({
     secret: bindings.AUTH_SECRET,
@@ -63,6 +69,7 @@ export function auth(bindings: GatewayEnv, verified?: Account) {
       {
         id: 'gyblos-buyer',
         endpoints: {
+          ...githubEndpoints(bindings, ports),
           buyerSession: createAuthEndpoint(
             '/device',
             { method: 'POST' },
@@ -75,7 +82,10 @@ export function auth(bindings: GatewayEnv, verified?: Account) {
                 existing?.user ??
                 (await adapter.createUser(
                   { name: verified.id, email, emailVerified: false },
-                  { method: 'github-device' },
+                  {
+                    method:
+                      'secret' in verified ? 'github-device' : 'github-web',
+                  },
                 ));
               if (user.name !== verified.id)
                 return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
@@ -176,7 +186,7 @@ export async function browser(context: Scope): Promise<Principal> {
   const session = await auth(context.env).api.getSession({
     headers: context.req.raw.headers,
   });
-  const account = parseAccounts(context.env.ACCOUNTS).find(
+  const account = parseInvitations(context.env.ACCOUNTS).find(
     (member) => member.id === session?.user.name,
   );
   if (
@@ -212,7 +222,7 @@ export async function identify(context: Scope): Promise<Principal> {
     .bind(key.id, key.referenceId)
     .all();
   const policy = results[0];
-  const account = parseAccounts(context.env.ACCOUNTS).find(
+  const account = parseInvitations(context.env.ACCOUNTS).find(
     (member) => member.id === policy?.name,
   );
   if (!account || !policy || typeof policy.daily !== 'number')

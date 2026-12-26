@@ -8,6 +8,7 @@ import {
   parseInvitations,
   record,
 } from '@gyblos/gateway/contract';
+import worker from '@gyblos/gateway/worker';
 
 import { asMap, sampleChat, setupConsole } from './support/gateway';
 import { listing, summaryPath } from './support/gateway-managed';
@@ -36,6 +37,41 @@ void test('GitHub web invitations never allocate a bridge identity or a shared i
     assert.throws(() =>
       parseInvitations(JSON.stringify([member, dedicated, extra])),
     );
+});
+
+void test('the Worker limits web login attempts and discards expired authorization state', async (t) => {
+  const f = await web(t);
+  const attempts: string[] = [];
+  const bindings = {
+    ...f.env,
+    HOSTS: { getByName: () => assert.fail('no buyer') },
+    ASSETS: { fetch: () => assert.fail('no assets') },
+    LOGIN_LIMITER: {
+      limit: async ({ key }: { key: string }) => {
+        attempts.push(key);
+        return { success: false };
+      },
+    },
+  };
+  for (const [path, method] of [
+    [direct, 'POST'],
+    [callback, 'GET'],
+  ] as const) {
+    const response = await worker.fetch(
+      new Request(f.env.ORIGIN + path, { method }),
+      bindings,
+    );
+    assert.equal(response.status, 429);
+  }
+  assert.equal(attempts.length, 2);
+  assert.notEqual(attempts[0], attempts[1]);
+  await f.start();
+  const count = () =>
+    f.db.raw.prepare('SELECT count(*) AS n FROM verification').get()?.n;
+  assert.equal(count(), 1);
+  f.db.raw.prepare('UPDATE verification SET expires_at=?').run(Date.now() - 1);
+  await worker.scheduled({}, bindings);
+  assert.equal(count(), 0);
 });
 
 async function web(t: TestContext) {

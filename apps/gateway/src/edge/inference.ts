@@ -77,10 +77,12 @@ async function route(
 ) {
   const { provider, model } = selectModel(chat.model);
   if (provider === PROVIDERS.GYBLOS) {
+    const { account } = actor;
+    if (!('secret' in account)) return reject(ERRORS.MODEL, STATUS.MISSING);
     return {
       provider,
       model,
-      send: () => ports.bridge(actor.account, COMMANDS.CHAT, chat, signal),
+      send: () => ports.bridge(account, COMMANDS.CHAT, chat, signal),
     };
   }
   if (provider === PROVIDERS.MANAGED)

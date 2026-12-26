@@ -63,15 +63,16 @@ async function serve(request: Request, bindings: Bindings) {
     return assets(request, bindings);
   const billing = pathname === PATHS.topups || pathname === PATHS.checkTopup;
   if (
-    (pathname === PATHS.device || billing) &&
-    request.method === 'POST' &&
+    (((pathname === PATHS.device || pathname === PATHS.github || billing) &&
+      request.method === 'POST') ||
+      (pathname === PATHS.githubCallback && request.method === 'GET')) &&
     origin === bindings.ORIGIN
   ) {
     const key = request.headers.get('cf-connecting-ip') ?? 'local';
     if (
       !(
         await bindings.LOGIN_LIMITER.limit({
-          key: billing ? pathname + '/' + key : key,
+          key: pathname === PATHS.device ? key : pathname + '/' + key,
         })
       ).success
     )

@@ -62,6 +62,8 @@ export const PATHS = {
   login: '/api/auth/device',
   signout: '/api/auth/sign-out',
   device: '/api/console/device',
+  github: '/api/console/github',
+  githubCallback: '/api/auth/github/callback',
   summary: '/api/console/summary',
   credits: '/api/console/credits',
   topups: '/api/console/topups',
@@ -183,6 +185,13 @@ export const ERRORS = {
 export type Failure = (typeof ERRORS)[keyof typeof ERRORS];
 export const PLAYGROUND = 'playground';
 export const DEVICE_COOKIE = 'gyblos_device';
+export const GITHUB_WEB = {
+  authorize: 'https://github.com/login/oauth/authorize',
+  exchange: 'https://github.com/login/oauth/access_token',
+  profile: 'https://api.github.com/user',
+  failure: '/?github=failed',
+  name: 'github',
+} as const;
 export const DEVICE_URL = 'https://github.com/login/device';
 export const SSE = 'text/event-stream';
 export const JSON_TYPE = 'application/json';

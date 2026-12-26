@@ -11,13 +11,7 @@ import {
   STATUS,
   type Funding,
 } from '../constants';
-import {
-  limitedText,
-  parseAccounts,
-  parseJson,
-  record,
-  selectModel,
-} from '../contract';
+import { limitedText, parseJson, record, selectModel } from '../contract';
 import { auth, begin, browser, complete, identify, type Scope } from './auth';
 import { checkOrder, createOrder, credits, webhook } from './credits';
 import { payload, problem, reject, responseError } from './http';
@@ -26,6 +20,7 @@ import { connect, disconnect, issue, revoke } from './manage';
 import { managedCatalog } from './pool';
 import { summary } from './store';
 import type { GatewayEnv, GatewayPorts, Principal } from './types';
+import { accessOptions, finishWeb, startWeb } from './web-login';
 
 export type { GatewayEnv, GatewayPorts } from './types';
 
@@ -39,36 +34,39 @@ async function catalog(context: Scope, actor: Principal, ports: GatewayPorts) {
   }[] = [];
   let connected = false;
   let loginRequired = false;
-  try {
-    const response = await ports.bridge(
-      actor.account,
-      COMMANDS.MODELS,
-      {},
-      context.req.raw.signal,
-    );
-    loginRequired = response.status === STATUS.AUTH;
-    const result = parseJson(await limitedText(response, LIMITS.console));
-    if (response.ok && record(result) && Array.isArray(result.models)) {
-      for (const model of result.models) {
-        if (!record(model) || typeof model.trial !== 'boolean') continue;
-        const { id } = model;
-        if (
-          typeof id === 'string' &&
-          selectModel(id).provider === PROVIDERS.GYBLOS
-        )
-          data.push({
-            id,
-            object: 'model',
-            owned_by: PROVIDERS.GYBLOS,
-            funding: model.trial ? FUNDING.WELCOME : FUNDING.FREE,
-            created: 0,
-          });
+  const { account } = actor;
+  const buyer = 'secret' in account;
+  if (buyer)
+    try {
+      const response = await ports.bridge(
+        account,
+        COMMANDS.MODELS,
+        {},
+        context.req.raw.signal,
+      );
+      loginRequired = response.status === STATUS.AUTH;
+      const result = parseJson(await limitedText(response, LIMITS.console));
+      if (response.ok && record(result) && Array.isArray(result.models)) {
+        for (const model of result.models) {
+          if (!record(model) || typeof model.trial !== 'boolean') continue;
+          const { id } = model;
+          if (
+            typeof id === 'string' &&
+            selectModel(id).provider === PROVIDERS.GYBLOS
+          )
+            data.push({
+              id,
+              object: 'model',
+              owned_by: PROVIDERS.GYBLOS,
+              funding: model.trial ? FUNDING.WELCOME : FUNDING.FREE,
+              created: 0,
+            });
+        }
+        connected = true;
       }
-      connected = true;
+    } catch {
+      connected = false;
     }
-  } catch {
-    connected = false;
-  }
   data.push(...managedCatalog(context.env, actor));
   if (actor.external) {
     const result = await context.env.DB.prepare(
@@ -87,10 +85,18 @@ async function catalog(context: Scope, actor: Principal, ports: GatewayPorts) {
         });
     }
   }
-  return context.json({ object: 'list', data, connected, loginRequired });
+  return context.json({
+    object: 'list',
+    data,
+    connected,
+    loginRequired,
+    ...(!buyer && { buyer: false }),
+  });
 }
 async function trial(context: Scope, ports: GatewayPorts, claim: boolean) {
   const user = await browser(context);
+  if (!('secret' in user.account))
+    return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
   if (claim && (await payload(context.req.raw)).confirm !== true)
     return reject();
   const response = await ports.bridge(
@@ -124,6 +130,10 @@ export function createGateway(ports: GatewayPorts) {
       return problem(ERRORS.MISSING, STATUS.MISSING);
     if (
       context.req.path.startsWith('/api/') &&
+      !(
+        context.req.path === PATHS.githubCallback &&
+        context.req.method === 'GET'
+      ) &&
       (context.req.header(CONSOLE_HEADER) !== '1' ||
         (context.req.method !== 'GET' &&
           context.req.header('origin') !== context.env.ORIGIN))
@@ -137,9 +147,9 @@ export function createGateway(ports: GatewayPorts) {
   app.on('GET', [PATHS.health, PATHS.apiHealth], (context) =>
     context.json({ ok: true }),
   );
-  app.get(PATHS.device, (context) =>
-    context.json({ multiple: parseAccounts(context.env.ACCOUNTS).length > 1 }),
-  );
+  app.get(PATHS.device, (context) => context.json(accessOptions(context.env)));
+  app.post(PATHS.github, startWeb);
+  app.get(PATHS.githubCallback, (context) => finishWeb(context, ports));
   app.post(PATHS.device, (context) => begin(context, ports));
   app.post(PATHS.login, (context) => complete(context, ports));
   app.post(PATHS.signout, async (context) => {

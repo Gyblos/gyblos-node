@@ -53,6 +53,7 @@ export async function summary(bindings: GatewayEnv, actor: Principal) {
   ]);
   return {
     login: account.login,
+    ...(!('secret' in account) && { buyer: false }),
     workspace: account.id,
     apiOrigin: bindings.API_ORIGIN,
     creditsEnabled: bindings.CREDITS_ENABLED === CREDITS.enabled,
@@ -147,6 +148,7 @@ export async function expire(db: D1Database, now: number) {
       .bind(RESULT.INTERRUPTED, RESULT.RUNNING, stale),
     db.prepare('DELETE FROM requests WHERE started<?').bind(month),
     db.prepare('DELETE FROM session WHERE expires_at<=?').bind(now),
+    db.prepare('DELETE FROM verification WHERE expires_at<=?').bind(now),
     db
       .prepare(
         'DELETE FROM apikey WHERE id IN (SELECT id FROM key_policy WHERE revoked<?) OR (created_at<? AND NOT EXISTS (SELECT 1 FROM key_policy p WHERE p.id=apikey.id))',
