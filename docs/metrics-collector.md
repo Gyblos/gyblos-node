@@ -1371,6 +1371,7 @@ applied. Apply migrations to the remote database only with founder approval.
 | `src/schema-aggregates.ts`     | `0018_seller_first_text.sql`                 | `collector_agg_seller_first_text_daily` and `collector_agg_seller_first_text_hourly`, the buyer end-to-end time to first text per seller, model and paid flag; additive, apply before deploying the Worker, and formula 8 recomputes every day once |
 | `src/schema-probe.ts`          | `0019_seller_probe.sql`                      | `collector_probe_observations`, `collector_agg_probe_hourly` and `collector_agg_probe_daily`, the [seller probe](#seller-probe) apart from real use; additive, apply before deploying the Worker                                                    |
 | `src/schema-chain.ts`          | `0020_chain_read_to.sql`                     | Adds `read_to` to `collector_chain_cursor` and `collector_chain_channels`: the last run that read everything new in that list                                                                                                                       |
+| `src/schema.ts`                | `0021_observations_request_seller.sql`       | Rebuilds `collector_observations_by_request` on (`request_id`, `seller_node_id`) so receipt-first rollups probe only the seller's observations; apply before relying on the new plan                                                                |
 
 Drizzle cannot declare `WITHOUT ROWID`, so tables created by generated
 migrations are ordinary rowid tables, and a change that makes drizzle-kit
