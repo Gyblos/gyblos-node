@@ -18,6 +18,7 @@ export { freePolicy, execution } from './execute';
 export { sponsored } from './trial';
 export { devices } from './login';
 export { managedBuyer } from './managed';
+export { receiver } from './link';
 export { offersFrom } from './catalog';
 export async function buyer(
   account: string,
@@ -47,6 +48,8 @@ export async function buyer(
     return running;
   }
   async function run(command: Command, body: unknown, signal: AbortSignal) {
+    if (command === COMMANDS.RECEIPT)
+      return Response.json({}, { status: STATUS.MISSING });
     if (command === COMMANDS.START) return login.start(body);
     if (command === COMMANDS.POLL) return login.poll(body);
     const access = await trial.access();

@@ -1,7 +1,10 @@
 import {
+  BUS,
   COMMANDS,
   ERRORS,
   LIMITS,
+  MANAGED_ACCOUNT_PREFIX,
+  MANAGED_POLICY,
   SSE,
   STATUS,
   WIRE,
@@ -17,23 +20,81 @@ export function uuid(id: unknown): id is string {
     )
   );
 }
-export function frame(raw: unknown) {
-  if (typeof raw !== 'string' || raw.length > LIMITS.answer) return undefined;
+interface RequestFrame {
+  id: string;
+  type: typeof WIRE.REQUEST;
+  command: Command;
+  body: Record<string, unknown>;
+}
+type Frame = RequestFrame | Reply | { id: string; type: typeof WIRE.CANCEL };
+function command(name: unknown): name is Command {
+  return Object.values(COMMANDS).some((item) => item === name);
+}
+export function frame(raw: unknown): Frame | undefined {
+  if (typeof raw !== 'string' || raw.length > LIMITS.answer) return;
   const parsed = parseJson(raw);
-  if (!record(parsed) || !uuid(parsed.id)) return undefined;
+  if (!record(parsed) || !uuid(parsed.id)) return;
+  const { id, type, command: task, body, status, sse, data } = parsed;
+  const size = Object.keys(parsed).length;
+  if (
+    type === WIRE.REQUEST &&
+    size === BUS.fields.request &&
+    command(task) &&
+    record(body)
+  )
+    return { id, type, command: task, body };
+  if (
+    type === WIRE.HEAD &&
+    size === BUS.fields.head &&
+    responseCode(status) &&
+    typeof sse === 'boolean'
+  )
+    return { id, type, status, sse };
+  if (
+    type === WIRE.CHUNK &&
+    size === BUS.fields.chunk &&
+    typeof data === 'string'
+  )
+    return { id, type, data };
+  if (
+    size === BUS.fields.control &&
+    (type === WIRE.CANCEL || type === WIRE.END || type === WIRE.FAIL)
+  )
+    return { id, type };
+}
+export function bridgePolicy(account: string, capacity?: number) {
+  const seller = account.startsWith(MANAGED_ACCOUNT_PREFIX)
+    ? account.slice(MANAGED_ACCOUNT_PREFIX.length)
+    : undefined;
+  if (seller === undefined) {
+    if (capacity !== undefined || !/^[1-9][0-9]{0,19}$/.test(account)) return;
+  } else if (!/^[a-f0-9]{64}$/.test(seller)) return;
+  if (
+    capacity !== undefined &&
+    (!Number.isSafeInteger(capacity) ||
+      capacity < 1 ||
+      capacity > MANAGED_POLICY.maxParallel)
+  )
+    return;
   return {
-    ...parsed,
-    id: parsed.id,
-    command: parsed.command,
-    body: parsed.body,
-    type: parsed.type,
-    data: parsed.data,
-    status: parsed.status,
-    sse: parsed.sse,
+    seller,
+    merchant: capacity !== undefined,
+    limit: capacity ?? (seller ? 1 : BUS.maxActive),
   };
 }
-export function command(name: unknown): name is Command {
-  return Object.values(COMMANDS).some((item) => item === name);
+export function allowedRequest(
+  policy: NonNullable<ReturnType<typeof bridgePolicy>>,
+  item: RequestFrame,
+) {
+  const { body, command: task } = item;
+  if (!policy.seller) return task !== COMMANDS.RECEIPT;
+  if (body.seller !== policy.seller || !uuid(body.requestId)) return false;
+  return (
+    task === COMMANDS.CHAT ||
+    (policy.merchant &&
+      task === COMMANDS.RECEIPT &&
+      Object.keys(body).length === 2)
+  );
 }
 export type Reply =
   | { id: string; type: typeof WIRE.HEAD; status: number; sse: boolean }

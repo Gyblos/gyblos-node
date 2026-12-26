@@ -1,8 +1,7 @@
 import { BUS, ERRORS, PATHS, STATUS, UPGRADE } from '../constants';
 import { createGateway, type GatewayEnv } from './app';
-import { buyerAccess } from './broker';
+import { bridgePort, buyerAccess, pairBuyer, type Channels } from './broker';
 import { reconcileTopups } from './credits';
-import { bridgePort, pairBuyer, type Channels } from './durable';
 import { problem } from './http';
 import { expire } from './store';
 
@@ -32,19 +31,23 @@ async function assets(incoming: Request, bindings: Bindings) {
 async function serve(request: Request, bindings: Bindings) {
   const { origin, pathname } = new URL(request.url);
   if (pathname === PATHS.bridge && origin === bindings.ORIGIN) {
+    const capacity = request.headers.get(BUS.CAPACITY);
+    const line = request.headers.get('authorization') ?? undefined;
     const id = await buyerAccess(
       bindings.ACCOUNTS,
       request.headers.get(BUS.ACCOUNT),
-      request.headers.get('authorization') ?? undefined,
+      line,
       bindings,
+      capacity,
     );
     if (
+      !line ||
       !id ||
       request.method !== 'GET' ||
       request.headers.get('upgrade')?.toLowerCase() !== UPGRADE
     )
       return problem(ERRORS.MISSING, STATUS.MISSING);
-    return pairBuyer(bindings.HOSTS, id);
+    return pairBuyer(bindings.HOSTS, id, capacity, line);
   }
   if (
     origin === bindings.ORIGIN &&
@@ -72,7 +75,7 @@ async function serve(request: Request, bindings: Bindings) {
       return problem(ERRORS.RATE, STATUS.BUSY);
   }
   const app = createGateway({
-    bridge: bridgePort(bindings.HOSTS),
+    bridge: bridgePort(bindings.HOSTS, bindings),
     upstream: (incoming) => fetch(incoming),
   });
   return app.fetch(request, bindings);
@@ -91,7 +94,7 @@ export default {
     await reconcileTopups(
       bindings,
       {
-        bridge: bridgePort(bindings.HOSTS),
+        bridge: bridgePort(bindings.HOSTS, bindings),
         upstream: (request) => fetch(request),
       },
       now,

@@ -13,7 +13,13 @@ import {
   WIRE,
 } from '../constants';
 import { fault } from '../native-log';
-import { command, dispatchFrame, frame, type Reply } from '../wire';
+import {
+  allowedRequest,
+  bridgePolicy,
+  dispatchFrame,
+  frame,
+  type Reply,
+} from '../wire';
 import type { buyer } from './buyer';
 
 type Run = Awaited<ReturnType<typeof buyer>>['run'];
@@ -21,8 +27,21 @@ export interface Connector {
   account: string;
   token: string;
   origin: string;
+  capacity?: number;
 }
-function receiver(peer: WebSocket, run: Run) {
+interface Socket {
+  readyState: number;
+  bufferedAmount: number;
+  terminate(): void;
+  send(data: string): void;
+}
+export function receiver(
+  peer: Socket,
+  run: Run,
+  { account, capacity }: Pick<Connector, 'account' | 'capacity'>,
+) {
+  const policy = bridgePolicy(account, capacity);
+  if (!policy) throw Error(ERRORS.CONFIG);
   const active = new Map<string, AbortController>();
   function send(reply: Reply) {
     if (peer.readyState !== WebSocket.OPEN) return;
@@ -32,19 +51,19 @@ function receiver(peer: WebSocket, run: Run) {
     }
     peer.send(JSON.stringify(reply));
   }
-  function receive(raw: string) {
+  const receive = (raw: string) => {
     const item = frame(raw);
     if (!item) return;
-    const { id, command: task } = item;
+    const { id } = item;
     if (item.type === WIRE.CANCEL) {
       active.get(id)?.abort();
       return;
     }
     if (
       item.type !== WIRE.REQUEST ||
-      !command(task) ||
+      !allowedRequest(policy, item) ||
       active.has(id) ||
-      active.size >= BUS.maxActive
+      active.size >= policy.limit
     ) {
       send({ id, type: WIRE.FAIL });
       return;
@@ -59,7 +78,7 @@ function receiver(peer: WebSocket, run: Run) {
       id,
       async () => {
         try {
-          return await run(task, item.body, signal);
+          return await run(item.command, item.body, signal);
         } catch {
           if (!signal.aborted) fault(DIAG.phase.REQUEST);
           return Response.json({}, { status: STATUS.DOWN });
@@ -69,7 +88,7 @@ function receiver(peer: WebSocket, run: Run) {
     )
       .catch(() => fault(DIAG.phase.LINK))
       .finally(() => active.delete(id));
-  }
+  };
   return {
     receive,
     cancel: () => {
@@ -79,13 +98,20 @@ function receiver(peer: WebSocket, run: Run) {
 }
 function join(settings: Connector, run: Run, signal: AbortSignal) {
   const url = new URL(PATHS.bridge, settings.origin);
-  if (url.origin !== settings.origin || url.protocol !== 'https:')
+  if (
+    url.origin !== settings.origin ||
+    url.protocol !== 'https:' ||
+    !bridgePolicy(settings.account, settings.capacity)
+  )
     throw Error(ERRORS.CONFIG);
   url.protocol = 'wss:';
   const peer = new WebSocket(url, {
     headers: {
       authorization: TOKEN_PREFIX + settings.token,
       [BUS.ACCOUNT]: settings.account,
+      ...(settings.capacity !== undefined && {
+        [BUS.CAPACITY]: String(settings.capacity),
+      }),
     },
     perMessageDeflate: false,
     maxPayload: LIMITS.answer,
@@ -93,7 +119,7 @@ function join(settings: Connector, run: Run, signal: AbortSignal) {
     followRedirects: false,
   });
   return new Promise<void>((resolve) => {
-    const pipe = receiver(peer, run);
+    const pipe = receiver(peer, run, settings);
     const stop = () => peer.terminate();
     let healthy = true;
     const interval = setInterval(() => {

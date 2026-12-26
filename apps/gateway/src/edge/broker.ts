@@ -1,22 +1,30 @@
+import type { WebSocket as Peer } from '@cloudflare/workers-types';
+
+import { BUYER_API } from '@gyblos/protocol/buyer-api';
+
 import {
+  BUS,
   COMMANDS,
   ERRORS,
   JSON_TYPE,
   LIMITS,
   MANAGED_ACCOUNT_PREFIX,
+  MANAGED_TRANSPORT,
   SSE,
   STATUS,
   TOKEN_PREFIX,
+  UPGRADE,
   WIRE,
   type Command,
 } from '../constants';
 import { parseAccounts } from '../contract';
-import { frame, responseCode } from '../wire';
+import { frame } from '../wire';
 import { problem } from './http';
-import { managedRoutes } from './pool';
-import type { GatewayEnv } from './types';
+import { managedRoutes, type ManagedRoute } from './pool';
+import type { GatewayEnv, GatewayPorts } from './types';
 
 export { dispatchFrame } from '../wire';
+export { Connections } from './connections';
 
 export interface BridgeSocket {
   accept: () => void;
@@ -27,21 +35,39 @@ export interface BridgeSocket {
     cb: (event: { data: unknown }) => void,
   ) => void;
 }
+const digest = (value: string) =>
+  crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+function offerCapacity(route: ManagedRoute | undefined) {
+  return route?.transport === MANAGED_TRANSPORT.HTTPS
+    ? String(route.capacity)
+    : null;
+}
+async function bridgeBinding(
+  id: string,
+  capacity: string | null,
+  line: string,
+) {
+  const hash = await digest(JSON.stringify([id, capacity, line]));
+  return btoa(String.fromCharCode(...new Uint8Array(hash)));
+}
 export async function buyerAccess(
   accounts: string,
   id: string | null,
   line: string | undefined,
   bindings?: GatewayEnv,
+  capacity: string | null = null,
 ) {
   if (!line?.startsWith(TOKEN_PREFIX) || line.length > LIMITS.connectionKeyMax)
     return;
-  const account =
-    id?.startsWith(MANAGED_ACCOUNT_PREFIX) && bindings
-      ? managedRoutes(bindings).find((row) => row.account.id === id)?.account
-      : parseAccounts(accounts).find((expected) => expected.id === id);
-  if (!account) return;
-  const digest = (value: string) =>
-    crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  const managed = id?.startsWith(MANAGED_ACCOUNT_PREFIX);
+  const route =
+    managed && bindings
+      ? managedRoutes(bindings).find((row) => row.account.id === id)
+      : undefined;
+  const account = managed
+    ? route?.account
+    : parseAccounts(accounts).find((expected) => expected.id === id);
+  if (!account || capacity !== offerCapacity(route)) return;
   const [expected, actual] = await Promise.all([
     digest(line),
     digest(TOKEN_PREFIX + account.secret),
@@ -53,6 +79,80 @@ export async function buyerAccess(
   );
   if (diff === 0) return account.id;
 }
+export interface Channels {
+  getByName(name: string): {
+    fetch: (
+      url: string,
+      init: RequestInit,
+    ) => Promise<Response & { webSocket?: Peer | null }>;
+  };
+}
+const upgrade = { headers: { upgrade: UPGRADE } };
+const internal = 'https://bridge.invalid';
+function channel(socket: Peer): BridgeSocket {
+  return {
+    accept: () => socket.accept(),
+    close: () => socket.close(BUS.CLOSE),
+    send: (data) => socket.send(data),
+    on: (name, fn) => {
+      if (name === 'message')
+        socket.addEventListener('message', (event) => fn({ data: event.data }));
+      else socket.addEventListener(name, () => fn({ data: undefined }));
+    },
+  };
+}
+export function bridgePort(
+  channels: Channels,
+  bindings: GatewayEnv,
+): GatewayPorts['bridge'] {
+  return async (account, command, body, signal) => {
+    const managed = account.id.startsWith(MANAGED_ACCOUNT_PREFIX);
+    const route = managed
+      ? managedRoutes(bindings).find((row) => row.account.id === account.id)
+      : undefined;
+    const capacity = offerCapacity(route);
+    if (
+      (managed && !route) ||
+      (command === COMMANDS.RECEIPT && capacity === null)
+    )
+      return problem(ERRORS.UNAVAILABLE, STATUS.DOWN);
+    const binding = await bridgeBinding(
+      account.id,
+      capacity,
+      TOKEN_PREFIX + (route?.account.secret ?? account.secret),
+    );
+    const id = crypto.randomUUID();
+    const stub = channels.getByName(account.id);
+    const response = await stub.fetch(internal + BUS.CALL + id, {
+      headers: { ...upgrade.headers, [BUS.BINDING]: binding },
+    });
+    if (!response.webSocket) {
+      if (managed && command === COMMANDS.CHAT)
+        return Response.json(
+          { error: { [BUYER_API.NEVER_SENT_FIELD]: true } },
+          { status: STATUS.DOWN },
+        );
+      return problem(ERRORS.UNAVAILABLE, STATUS.DOWN);
+    }
+    return tunnel(channel(response.webSocket), id, command, body, signal);
+  };
+}
+export async function pairBuyer(
+  channels: Channels,
+  id: string,
+  capacity: string | null,
+  line: string,
+) {
+  const binding = await bridgeBinding(id, capacity, line);
+  return channels.getByName(id).fetch(internal + BUS.CONNECT, {
+    headers: {
+      ...upgrade.headers,
+      [BUS.ACCOUNT]: id,
+      [BUS.BINDING]: binding,
+      ...(capacity !== null && { [BUS.CAPACITY]: capacity }),
+    },
+  });
+}
 export function tunnel(
   peer: BridgeSocket,
   id: string,
@@ -63,7 +163,8 @@ export function tunnel(
   return new Promise((resolve) => {
     let closed = false;
     let output: ReadableStreamDefaultController<Uint8Array> | undefined;
-    let remaining: number = LIMITS.answer;
+    let remaining: number =
+      command === COMMANDS.RECEIPT ? LIMITS.console : LIMITS.answer;
     const timeout = AbortSignal.timeout(
       command === COMMANDS.CHAT ? LIMITS.cliTimeout : LIMITS.controlTimeout,
     );
@@ -92,8 +193,7 @@ export function tunnel(
       if (!output) {
         if (
           item.type !== WIRE.HEAD ||
-          !responseCode(item.status) ||
-          typeof item.sse !== 'boolean'
+          (command === COMMANDS.RECEIPT && item.sse)
         )
           return fail();
         const stream = new ReadableStream<Uint8Array>({
@@ -110,7 +210,7 @@ export function tunnel(
             headers: { 'content-type': item.sse ? SSE : JSON_TYPE },
           }),
         );
-      } else if (item.type === WIRE.CHUNK && typeof item.data === 'string') {
+      } else if (item.type === WIRE.CHUNK) {
         const bytes = new TextEncoder().encode(item.data);
         remaining -= bytes.byteLength;
         if (remaining < 0) return fail();

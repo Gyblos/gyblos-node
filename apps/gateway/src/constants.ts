@@ -88,6 +88,7 @@ export const COMMANDS = {
   CHAT: 'chat',
   TRIAL: 'trial',
   CLAIM: 'claim',
+  RECEIPT: 'receipt',
 } as const;
 export type Command = (typeof COMMANDS)[keyof typeof COMMANDS];
 export const DIAGNOSTICS = {
@@ -108,6 +109,9 @@ export const BUS = {
   PING: 'ping',
   PONG: 'pong',
   ACCOUNT: 'x-gyblos-account',
+  CAPACITY: 'x-gyblos-capacity',
+  BINDING: 'x-gyblos-binding',
+  fields: { request: 4, head: 4, chunk: 3, control: 2 },
   OPEN: 1,
   CLOSE: 1000,
   RESET: 1011,
