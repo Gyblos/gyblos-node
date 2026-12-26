@@ -1,3 +1,5 @@
+import { BUYER_AUTH_LIMITS } from '@gyblos/protocol/buyer-auth';
+
 export const PROVIDERS = {
   GYBLOS: 'gyblos',
   MANAGED: 'managed',
@@ -42,7 +44,7 @@ export const LIMITS = {
   name: 48,
   connectionKeyMin: 12,
   connectionKeyMax: 1024,
-  deviceExpires: 900,
+  deviceExpires: BUYER_AUTH_LIMITS.maxDeviceSeconds,
   parallel: 2,
   cliTimeout: 225000,
   controlTimeout: 30000,
@@ -194,10 +196,10 @@ export const GITHUB_WEB = {
   failure: '/?github=failed',
   name: 'github',
 } as const;
-export const DEVICE_URL = 'https://github.com/login/device';
+export const DEVICE_URL = BUYER_AUTH_LIMITS.verificationUri;
 export const SSE = 'text/event-stream';
 export const JSON_TYPE = 'application/json';
-export const BYOK_SCOPE = 'external';
+export const COMPLETION_PREFIX = 'chatcmpl-';
 export const TOKEN_PREFIX = 'Bearer ';
 export const CONSOLE_HEADER = 'x-gyblos-console';
 export const UPGRADE = 'websocket';
@@ -245,8 +247,6 @@ export const SOLANA_CHECK = {
   VERSION: '2.0',
 } as const;
 export const MANAGED_TRANSPORT = { NATIVE: 'native', HTTPS: 'https' } as const;
-export type ManagedTransport =
-  (typeof MANAGED_TRANSPORT)[keyof typeof MANAGED_TRANSPORT];
 export const MANAGED_POLICY = {
   maxPenalty: 2,
   maxSellers: 64,
@@ -255,7 +255,6 @@ export const MANAGED_POLICY = {
   maxKey: 128,
   affinityHeader: 'x-gyblos-session',
   idempotency: 'idempotency-key',
-  batchDigits: 32,
   nextCheck: 60000,
   recoverPerSweep: 12,
 } as const;

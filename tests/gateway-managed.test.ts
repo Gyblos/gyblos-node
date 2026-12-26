@@ -3,8 +3,10 @@ import { test } from 'node:test';
 
 import { record } from '@gyblos/gateway/contract';
 
+import { batchDeferred } from './support/batch-deferred';
 import { asMap, sampleChat } from './support/gateway';
 import {
+  listing,
   managedGateway,
   paidInput,
   paidReply,
@@ -195,6 +197,55 @@ void test('a managed replay keeps the original request ID even at the daily limi
   assert.equal(recent.length, 1);
   assert.equal(keys.filter(record)[0]?.used, 1);
 });
+
+void test(
+  'an in-flight replay keeps its seller while the next operation takes spare capacity',
+  { timeout: 10000 },
+  async (t) => {
+    const ready = batchDeferred<void>();
+    const both = batchDeferred<void>();
+    let active = 0;
+    const f = await managedGateway(t, async () => {
+      active += 1;
+      if (active === 2) both.resolve();
+      await ready.promise;
+      return Response.json(paidReply());
+    });
+    f.configure([f.seller, listing('first', f.other.seller)]);
+    await f.fund();
+    const key = await f.spend();
+    const send = (token: string) =>
+      f.post(key, paidInput, {
+        'idempotency-key': token,
+        'x-gyblos-session': 'synthetic-thread',
+      });
+    const first = send('first');
+    const second = send('second');
+    let replay: Response;
+    try {
+      await both.promise;
+      replay = await send('first');
+      assert.equal(replay.status, 409);
+      assert.equal((await send('third')).status, 429);
+      assert.equal(new Set(f.calls.map(({ id }) => id)).size, 2);
+      assert.equal(f.calls.length, 2);
+      assert.equal((await f.balance()).heldMicros, 1_004_000);
+    } finally {
+      ready.resolve();
+    }
+    const results = await Promise.all([first, second]);
+    assert.deepEqual(
+      results.map((reply) => reply.status),
+      [200, 200],
+    );
+    assert.equal(
+      replay.headers.get('x-request-id'),
+      results[0].headers.get('x-request-id'),
+    );
+    assert.equal((await f.balance()).heldMicros, 0);
+    assert.equal((await f.balance()).availableMicros, 4_999_600);
+  },
+);
 
 void test('only proven unsent work releases funds while ambiguous work blocks just its seller', async (t) => {
   let refused = true;

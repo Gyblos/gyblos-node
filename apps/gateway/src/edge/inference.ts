@@ -26,7 +26,7 @@ import type { Scope } from './auth';
 import { payload, problem, reject } from './http';
 import { managedPlan, type ManagedPayment } from './managed';
 import { openSecret, providerRequest } from './providers';
-import { finish, reserve, type Entry } from './store';
+import { finish, requestSlot, type Entry } from './store';
 import type { GatewayPorts, Principal } from './types';
 
 function failure(status: number, internal: boolean) {
@@ -208,6 +208,24 @@ function filtered(value: Record<string, unknown>, payment: ManagedPayment) {
     throw Error(ERRORS.TOO_LARGE);
   return outgoing;
 }
+async function admit(
+  db: D1Database,
+  actor: Principal,
+  entry: Entry,
+  destination: Awaited<ReturnType<typeof route>>,
+) {
+  if (destination.provider === PROVIDERS.MANAGED)
+    return destination.admit(entry);
+  const slot = requestSlot(
+    db,
+    actor,
+    entry,
+    destination.provider,
+    destination.model,
+  );
+  if (!(await slot.run()).meta.changes) return reject(ERRORS.RATE, STATUS.BUSY);
+  return undefined;
+}
 export async function chat(
   context: Scope,
   actor: Principal,
@@ -230,12 +248,11 @@ export async function chat(
     implicitLimit,
   );
   const db = context.env.DB;
-  const entry = await reserve(
-    db,
-    actor,
-    destination.provider,
-    destination.model,
-  );
+  const entry = {
+    id: crypto.randomUUID(),
+    owner: actor.owner,
+    started: Date.now(),
+  };
   const internal = destination.provider === PROVIDERS.GYBLOS;
   const payment =
     destination.provider === PROVIDERS.MANAGED
@@ -253,8 +270,10 @@ export async function chat(
       response.headers.set('x-request-id', entry.id);
     return response;
   }
+  const denied = await admit(db, actor, entry, destination);
+  if (denied) return denied.status === STATUS.CONFLICT ? denied : fail(denied);
   try {
-    const response = await destination.send(entry);
+    const response = await destination.send();
     if (!response.ok)
       return await fail(payment ? response : await refusal(response, internal));
     if (

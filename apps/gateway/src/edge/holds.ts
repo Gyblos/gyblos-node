@@ -6,31 +6,38 @@ import {
   LIMITS,
   MANAGED_POLICY,
   PLAYGROUND,
+  PROVIDERS,
   STATUS,
 } from '../constants';
 import type { approvalFor } from '../managed-pricing';
 import { problem, reject } from './http';
 import { latestBalance, recordBalance } from './ledger';
-import type { ManagedQuote, ManagedRoute } from './pool';
-import type { Entry } from './store';
+import type { ManagedQuote } from './pool';
+import { requestSlot, type Entry } from './store';
 import type { Principal } from './types';
 
 export type Evidence = ReturnType<typeof approvalFor> & { batchId?: string };
 const hexRadix = 16;
+const candidates =
+  "SELECT key AS position, json_extract(value,'$.seller') AS node, json_extract(value,'$.capacity') AS capacity, json_extract(value,'$.transport') AS link FROM json_each(?)";
 const last =
-  'EXISTS (SELECT 1 FROM credit_reviews WHERE owner=?) AS frozen, (SELECT id FROM managed_calls WHERE operation=?) AS previous, EXISTS (SELECT 1 FROM managed_calls WHERE seller=? AND resolved IS NULL AND review<=?) AS blocked';
+  'EXISTS (SELECT 1 FROM credit_reviews WHERE owner=?) AS frozen, (SELECT id FROM managed_calls WHERE operation=? AND owner=? AND key_id=?) AS previous, (SELECT seller FROM managed_calls WHERE id=?) AS selected, EXISTS (SELECT 1 FROM managed_calls WHERE seller IN (SELECT node FROM (' +
+  candidates +
+  ')) AND resolved IS NULL AND review<=?) AS blocked';
 const qualified =
   '(?=? OR EXISTS (SELECT 1 FROM apikey k JOIN key_policy p ON p.id=k.id WHERE k.id=? AND k.reference_id=? AND k.enabled=1 AND p.revoked IS NULL AND p.managed=1))';
 const allowed =
-  '(SELECT count(*) FROM managed_calls WHERE seller=? AND resolved IS NULL)<? AND NOT EXISTS (SELECT 1 FROM managed_calls WHERE seller=? AND resolved IS NULL AND review<=?)';
+  '(SELECT count(*) FROM managed_calls WHERE seller=node AND resolved IS NULL)<capacity AND NOT EXISTS (SELECT 1 FROM managed_calls WHERE seller=node AND resolved IS NULL AND review<=?)';
 const admission =
-  'INSERT INTO managed_calls (id,operation,owner,key_id,seller,alias,model,transport,input_rate,output_rate,max_input,max_output,ceiling,created,review) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? FROM (' +
+  'INSERT INTO managed_calls (id,operation,owner,key_id,seller,alias,model,transport,input_rate,output_rate,max_input,max_output,ceiling,created,review) SELECT ?,?,?,?,node,?,?,link,?,?,?,?,?,?,? FROM (' +
   latestBalance +
-  ') WHERE available>=? AND NOT EXISTS (SELECT 1 FROM credit_reviews WHERE owner=?) AND ' +
+  '),(' +
+  candidates +
+  ') WHERE EXISTS (SELECT 1 FROM requests WHERE id=? AND owner=? AND key_id=?) AND available>=? AND NOT EXISTS (SELECT 1 FROM credit_reviews WHERE owner=?) AND ' +
   allowed +
   ' AND ' +
   qualified +
-  ' ON CONFLICT(operation) DO NOTHING';
+  ' ORDER BY position LIMIT 1 ON CONFLICT(operation) DO NOTHING';
 
 export async function operationId(request: Request, actor: Principal) {
   const token = request.headers.get(MANAGED_POLICY.idempotency);
@@ -81,14 +88,22 @@ function reserveCost(
   entry: Entry,
   operation: string,
   quote: ManagedQuote,
-  route: ManagedRoute,
 ) {
   const { id, owner, started } = entry;
   const { keyId } = actor;
   const { ceiling, output } = quote;
-  const { price, transport, seller, capacity } = route;
+  const price = quote.routes[0]?.price;
+  if (!price) throw Error(ERRORS.CONFIG);
+  const routes = JSON.stringify(
+    quote.routes.map(({ seller, capacity, transport }) => ({
+      seller,
+      capacity,
+      transport,
+    })),
+  );
   const now = Date.now();
   return db.batch([
+    requestSlot(db, actor, entry, PROVIDERS.MANAGED, price.alias, operation),
     db
       .prepare(admission)
       .bind(
@@ -96,10 +111,8 @@ function reserveCost(
         operation,
         owner,
         keyId,
-        seller,
         price.alias,
         price.model,
-        transport,
         price.inputAtomicPerMtok,
         price.outputAtomicPerMtok,
         price.maxInputTokens,
@@ -109,11 +122,12 @@ function reserveCost(
         started + LIMITS.cliTimeout,
         owner,
         owner,
+        routes,
+        id,
+        owner,
+        keyId,
         ceiling,
         owner,
-        seller,
-        capacity,
-        seller,
         now,
         keyId,
         PLAYGROUND,
@@ -134,7 +148,10 @@ function reserveCost(
       .bind(
         owner,
         operation,
-        seller,
+        owner,
+        keyId,
+        id,
+        routes,
         now,
         keyId,
         PLAYGROUND,
@@ -152,32 +169,34 @@ export async function hold(
   operation: string,
   quote: ManagedQuote,
 ) {
-  let blocked = false;
-  for (const route of quote.routes) {
-    const [call, ledger, status] = await reserveCost(
-      db,
-      actor,
-      entry,
-      operation,
-      quote,
-      route,
-    );
-    if (call?.meta.changes && ledger?.meta.changes) return route;
-    const state = status?.results?.[0];
-    if (!state || typeof state.available !== 'number')
-      throw Error(ERRORS.FAILED);
-    if (state.frozen === 1 || state.enabled !== 1)
-      return problem(ERRORS.DENIED, STATUS.FORBIDDEN);
-    if (typeof state.previous === 'string') {
-      const response = problem(ERRORS.DUPLICATE, STATUS.CONFLICT);
-      response.headers.set('x-request-id', state.previous);
-      return response;
-    }
-    if (state.available < quote.ceiling)
-      return problem(ERRORS.CREDIT, STATUS.FUNDS);
-    blocked ||= state.blocked === 1;
+  const [slot, call, ledger, status] = await reserveCost(
+    db,
+    actor,
+    entry,
+    operation,
+    quote,
+  );
+  const state = status?.results?.[0];
+  if (!state || typeof state.available !== 'number') throw Error(ERRORS.FAILED);
+  if (!slot?.meta.changes) {
+    if (typeof state.previous !== 'string')
+      return reject(ERRORS.RATE, STATUS.BUSY);
+    const response = problem(ERRORS.DUPLICATE, STATUS.CONFLICT);
+    response.headers.set('x-request-id', state.previous);
+    return response;
   }
-  return blocked
+  if (call?.meta.changes) {
+    const route = quote.routes.find(
+      (candidate) => candidate.seller === state.selected,
+    );
+    if (!route || !ledger?.meta.changes) throw Error(ERRORS.REVIEW);
+    return route;
+  }
+  if (state.frozen === 1 || state.enabled !== 1)
+    return problem(ERRORS.DENIED, STATUS.FORBIDDEN);
+  if (state.available < quote.ceiling)
+    return problem(ERRORS.CREDIT, STATUS.FUNDS);
+  return state.blocked === 1
     ? problem(ERRORS.REVIEW, STATUS.DOWN)
     : problem(ERRORS.RATE, STATUS.BUSY);
 }

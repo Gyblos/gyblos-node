@@ -2,7 +2,14 @@ import { serverSentData } from '@gyblos/core/engine-http';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { AGENT_CHAT } from '@gyblos/protocol/constants';
 
-import { ERRORS, JSON_TYPE, LIMITS, SSE, STATUS } from '../constants';
+import {
+  COMPLETION_PREFIX,
+  ERRORS,
+  JSON_TYPE,
+  LIMITS,
+  SSE,
+  STATUS,
+} from '../constants';
 import { limitedText, parseJson, record } from '../contract';
 import { channelCost } from '../managed-pricing';
 import type { Delivery } from './delivery';
@@ -18,7 +25,7 @@ export type Measurement = { result: JournalResult; terminal?: Terminal };
 function checkId(value: unknown, purchase: Purchase) {
   if (
     !record(value) ||
-    value.id !== 'chatcmpl-' + purchase.requestId ||
+    value.id !== COMPLETION_PREFIX + purchase.requestId ||
     value.model !== purchase.chat.model
   )
     throw Error(ERRORS.UPSTREAM);

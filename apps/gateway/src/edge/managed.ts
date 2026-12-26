@@ -1,20 +1,17 @@
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
+import { PAYMENT_SESSION } from '@gyblos/protocol/payment-session';
 
 import {
   COMMANDS,
+  COMPLETION_PREFIX,
   ERRORS,
   LIMITS,
   MANAGED_TRANSPORT,
   PROVIDERS,
   STATUS,
 } from '../constants';
-import {
-  limitedText,
-  parseJson,
-  record,
-  selectModel,
-  type Chat,
-} from '../contract';
+import { limitedText, parseJson, record, type Chat } from '../contract';
 import { validateManagedChat } from '../managed-chat';
 import { approvalFor } from '../managed-pricing';
 import type { Scope } from './auth';
@@ -45,9 +42,12 @@ export function evidenceFor(
   const { batchId, lineId } = frame;
   if (
     typeof batchId !== 'string' ||
-    !/^[a-f0-9]{32}$/.test(batchId) ||
+    batchId.length !==
+      PAYMENT_SESSION.requestIdBytes *
+        PUBLIC_RECORD_LIMITS.hexCharactersPerByte ||
+    !/^[a-f0-9]+$/.test(batchId) ||
     lineId !== requestId ||
-    frame.id !== 'chatcmpl-' + requestId ||
+    frame.id !== COMPLETION_PREFIX + requestId ||
     frame.model !== route.price.model
   )
     throw Error(ERRORS.REVIEW);
@@ -79,7 +79,8 @@ function approval(
   const merchant = route.transport === MANAGED_TRANSPORT.HTTPS;
   if (
     merchant &&
-    (frame.id !== 'chatcmpl-' + entry.id || frame.model !== route.price.model)
+    (frame.id !== COMPLETION_PREFIX + entry.id ||
+      frame.model !== route.price.model)
   )
     throw Error(ERRORS.REVIEW);
   const row = frame[BUYER_API.PAYMENT_FIELD];
@@ -94,6 +95,24 @@ function approval(
   )
     throw Error(ERRORS.REVIEW);
   return evidence;
+}
+function purchase(
+  { entry, route }: ActiveCall,
+  { prices, maxAtomic, output }: ManagedQuote,
+  input: Chat,
+  implicitLimit: boolean,
+) {
+  return {
+    requestId: entry.id,
+    seller: route.seller,
+    prices,
+    maxAtomic,
+    chat: {
+      ...input,
+      model: route.price.model,
+      ...(implicitLimit ? { max_tokens: output } : {}),
+    },
+  };
 }
 export async function managedPlan(
   context: Scope,
@@ -116,30 +135,24 @@ export async function managedPlan(
   const operation = await operationId(body, actor);
   let active: ActiveCall | undefined;
   let result: Evidence | undefined;
-  async function dispatch(entry: Entry) {
+  async function admit(entry: Entry) {
     const route = await hold(db, actor, entry, operation, quote);
     if (route instanceof Response) return route;
     active = { entry, route };
+    return undefined;
+  }
+  async function dispatch() {
+    if (!active) throw Error(ERRORS.REVIEW);
+    const { entry, route } = active;
     if (signal.aborted) {
       await resolveHold(db, entry, null);
       active = undefined;
       return problem(ERRORS.UNAVAILABLE, STATUS.TIMEOUT);
     }
-    const { prices, maxAtomic } = quote;
     const reply = await ports.bridge(
       route.account,
       COMMANDS.CHAT,
-      {
-        requestId: entry.id,
-        seller: route.seller,
-        prices,
-        maxAtomic,
-        chat: {
-          ...input,
-          model: route.price.model,
-          ...(implicitLimit ? { max_tokens: quote.output } : {}),
-        },
-      },
+      purchase(active, quote, input, implicitLimit),
       signal,
     );
     if (reply.status === STATUS.OK) return reply;
@@ -168,7 +181,7 @@ export async function managedPlan(
   }
   return {
     provider: PROVIDERS.MANAGED,
-    model: selectModel(input.model).model,
+    admit,
     send: dispatch,
     payment: { filter, capture, uncertain },
   };

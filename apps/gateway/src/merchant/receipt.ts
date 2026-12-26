@@ -3,7 +3,7 @@ import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 import { controlObject } from '@gyblos/protocol/control-validation';
 
-import { ERRORS, STATUS } from '../constants';
+import { COMPLETION_PREFIX, ERRORS, STATUS } from '../constants';
 import { uuid } from '../wire';
 import { JOURNAL_PHASE as PHASE, type JournalEntry } from './journal';
 import type { Terminal } from './measure';
@@ -32,7 +32,7 @@ export function receipt(
   const { chargedAtomic: approvedAtomic, input, output } = result;
   return {
     ...terminal,
-    id: 'chatcmpl-' + requestId,
+    id: COMPLETION_PREFIX + requestId,
     model: result.model,
     seller: terms.sellerNodeId,
     batchId,

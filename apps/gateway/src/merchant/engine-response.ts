@@ -13,7 +13,7 @@ import {
   type ToolCall,
 } from '@gyblos/protocol/tools';
 
-import { ERRORS, LIMITS } from '../constants';
+import { COMPLETION_PREFIX, ERRORS, LIMITS } from '../constants';
 import { record, type Chat } from '../contract';
 import { usage, type Counts } from '../usage';
 
@@ -135,7 +135,7 @@ export class EngineCompletion {
   ) {}
   private header() {
     return {
-      id: 'chatcmpl-' + this.requestId,
+      id: COMPLETION_PREFIX + this.requestId,
       object: this.chat.stream ? AGENT_CHAT.CHUNK : 'chat.completion',
       model: this.chat.model,
       created: this.created,

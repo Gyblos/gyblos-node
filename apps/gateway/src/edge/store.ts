@@ -2,16 +2,13 @@ import type { D1Database } from '@gyblos/worker/d1';
 
 import {
   CREDITS,
-  ERRORS,
   LIMITS,
   PLAYGROUND,
   RESULT,
-  STATUS,
   type Outcome,
   type Provider,
 } from '../constants';
 import type { Counts } from '../usage';
-import { reject } from './http';
 import type { GatewayEnv, Principal } from './types';
 
 export function day(now: number) {
@@ -79,19 +76,20 @@ export interface Entry {
   started: number;
   owner: string;
 }
-export async function reserve(
+export function requestSlot(
   db: D1Database,
   actor: Principal,
+  entry: Entry,
   provider: Provider,
   model: string,
-): Promise<Entry> {
+  operation: string | null = null,
+) {
   const { owner, keyId, daily } = actor;
-  const id = crypto.randomUUID();
-  const started = Date.now();
+  const { id, started } = entry;
   const today = day(started);
-  const inserted = await db
+  return db
     .prepare(
-      'INSERT INTO requests (id,owner,key_id,provider,model,status,started) SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM requests WHERE owner=? AND started>=?)<? AND (SELECT COUNT(*) FROM requests WHERE owner=? AND key_id=? AND started>=?)<? AND (SELECT COUNT(*) FROM requests WHERE owner=? AND started>=? AND status=?)<? AND (?=? OR EXISTS (SELECT 1 FROM apikey k JOIN key_policy p ON k.id=p.id WHERE k.id=? AND k.reference_id=? AND k.enabled=1 AND p.revoked IS NULL))',
+      'INSERT INTO requests (id,owner,key_id,provider,model,status,started) SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM managed_calls WHERE operation=?) AND (SELECT COUNT(*) FROM requests WHERE owner=? AND started>=?)<? AND (SELECT COUNT(*) FROM requests WHERE owner=? AND key_id=? AND started>=?)<? AND (SELECT COUNT(*) FROM requests WHERE owner=? AND started>=? AND status=?)<? AND (?=? OR EXISTS (SELECT 1 FROM apikey k JOIN key_policy p ON k.id=p.id WHERE k.id=? AND k.reference_id=? AND k.enabled=1 AND p.revoked IS NULL))',
     )
     .bind(
       id,
@@ -101,6 +99,7 @@ export async function reserve(
       model,
       RESULT.RUNNING,
       started,
+      operation,
       owner,
       today,
       LIMITS.accountDaily,
@@ -116,10 +115,7 @@ export async function reserve(
       PLAYGROUND,
       keyId,
       owner,
-    )
-    .run();
-  if (!inserted.meta.changes) return reject(ERRORS.RATE, STATUS.BUSY);
-  return { id, started, owner };
+    );
 }
 export async function finish(
   db: D1Database,
