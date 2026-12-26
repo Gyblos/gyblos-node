@@ -24,6 +24,9 @@ type EncodedMessage = {
   key: string;
   canonical: CanonicalMessageData;
 };
+type EncoderConversation = KeyedConversation<CanonicalMessageData> & {
+  messagesById: ReadonlyMap<string, EncodedMessage>;
+};
 export type EncodedChatArchive = {
   request: ChatArchiveSave;
   changed: boolean;
@@ -67,6 +70,46 @@ function sameMessages(
     left.every((message, index) => message === right[index])
   );
 }
+function sameArchivedValue(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((value, index) => sameArchivedValue(value, right[index]))
+    );
+  }
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object')
+    return false;
+  const rightValues = right as Record<string, unknown>;
+  const leftKeys = Object.keys(left);
+  return (
+    leftKeys.length === Object.keys(right).length &&
+    leftKeys.every(
+      (key) =>
+        Object.prototype.hasOwnProperty.call(right, key) &&
+        sameArchivedValue(
+          (left as Record<string, unknown>)[key],
+          rightValues[key],
+        ),
+    )
+  );
+}
+function keyedConversation(
+  key: string,
+  canonical: EncoderConversation['canonical'],
+  messages: readonly EncodedMessage[],
+): EncoderConversation {
+  return {
+    key,
+    canonical,
+    messageKeys: messages.map((message) => message.key),
+    messagesById: new Map(
+      messages.map((message) => [message.canonical.value.id, message]),
+    ),
+  };
+}
 
 export class ChatArchiveEncoder {
   private nextMessage = 0;
@@ -75,12 +118,9 @@ export class ChatArchiveEncoder {
   private readonly messages = new WeakMap<ChatMessage, EncodedMessage>();
   private readonly conversations = new WeakMap<
     ChatSession,
-    KeyedConversation<CanonicalMessageData>
+    EncoderConversation
   >();
-  private readonly latest = new Map<
-    string,
-    KeyedConversation<CanonicalMessageData>
-  >();
+  private readonly latest = new Map<string, EncoderConversation>();
   private readonly submittedMessages = new Map<string, number>();
   private readonly submittedConversations = new Set<string>();
   private last = '';
@@ -95,7 +135,7 @@ export class ChatArchiveEncoder {
       snapshot.sessions.length > CHAT_STORAGE.MAX_CONVERSATIONS
     )
       return null;
-    const canonicalSessions: KeyedConversation<CanonicalMessageData>[] = [];
+    const canonicalSessions: EncoderConversation[] = [];
     const entries: ChatArchiveSave['archive']['sessions'] = [];
     const sessionIds = new Set<string>();
     const emittedMessages = new Set<string>();
@@ -158,7 +198,7 @@ export class ChatArchiveEncoder {
       },
     };
   }
-  private addSubmitted(conversation: KeyedConversation<CanonicalMessageData>) {
+  private addSubmitted(conversation: EncoderConversation) {
     this.submittedConversations.add(conversation.key);
     for (const key of conversation.messageKeys)
       this.submittedMessages.set(
@@ -166,9 +206,7 @@ export class ChatArchiveEncoder {
         (this.submittedMessages.get(key) ?? 0) + 1,
       );
   }
-  private removeSubmitted(
-    conversation: KeyedConversation<CanonicalMessageData>,
-  ) {
+  private removeSubmitted(conversation: EncoderConversation) {
     this.submittedConversations.delete(conversation.key);
     for (const key of conversation.messageKeys) {
       const count = (this.submittedMessages.get(key) ?? 1) - 1;
@@ -176,11 +214,19 @@ export class ChatArchiveEncoder {
       else this.submittedMessages.delete(key);
     }
   }
-  private message(value: ChatMessage): EncodedMessage | null {
+  private message(
+    value: ChatMessage,
+    previous?: EncoderConversation,
+  ): EncodedMessage | null {
     const cached = this.messages.get(value);
     if (cached) return cached;
     const archived = parseChatArchiveMessage(projectMessage(value));
     if (!archived) return null;
+    const reused = previous?.messagesById.get(archived.id);
+    if (reused && sameArchivedValue(reused.canonical.value, archived)) {
+      this.messages.set(value, reused);
+      return reused;
+    }
     const encoded = {
       key: `m${this.nextMessage++}`,
       canonical: measureCanonicalMessage(archived),
@@ -188,9 +234,7 @@ export class ChatArchiveEncoder {
     this.messages.set(value, encoded);
     return encoded;
   }
-  private conversation(
-    session: ChatSession,
-  ): KeyedConversation<CanonicalMessageData> | null {
+  private conversation(session: ChatSession): EncoderConversation | null {
     freezeSession(session, this.frozen);
     const cached = this.conversations.get(session);
     if (cached) return cached;
@@ -202,11 +246,12 @@ export class ChatArchiveEncoder {
       ...(session.pinned && { pinned: true }),
     });
     if (!fields) return null;
+    const previous = this.latest.get(fields.id);
     const messages: EncodedMessage[] = [];
     const messageIds = new Set<string>();
     for (const value of session.messages) {
       if (unsupportedPaymentMethodMessage(value)) continue;
-      const message = this.message(value);
+      const message = this.message(value, previous);
       if (!message || messageIds.has(message.canonical.value.id)) return null;
       messageIds.add(message.canonical.value.id);
       messages.push(message);
@@ -222,8 +267,7 @@ export class ChatArchiveEncoder {
       ...(fields.pinned === true && { pinned: true }),
     };
     const canonicalMessages = messages.map((message) => message.canonical);
-    const previous = this.latest.get(value.id);
-    let encoded: KeyedConversation<CanonicalMessageData>;
+    let encoded: EncoderConversation;
     if (
       previous &&
       previous.canonical.value.title === value.title &&
@@ -233,17 +277,17 @@ export class ChatArchiveEncoder {
     ) {
       encoded = previous;
     } else {
-      encoded = {
-        key: `s${this.nextConversation++}`,
-        canonical: canonicalConversation(value, canonicalMessages),
-        messageKeys: messages.map((message) => message.key),
-      };
+      encoded = keyedConversation(
+        `s${this.nextConversation++}`,
+        canonicalConversation(value, canonicalMessages),
+        messages,
+      );
     }
     this.conversations.set(session, encoded);
     return encoded;
   }
   private conversationEntry(
-    conversation: KeyedConversation<CanonicalMessageData>,
+    conversation: EncoderConversation,
     emittedMessages: Set<string>,
   ) {
     if (this.submittedConversations.has(conversation.key))

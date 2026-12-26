@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ChatArchiveEncoder } from '@gyblos/desktop/chat-archive-client';
+import {
+  ChatArchiveClient,
+  ChatArchiveEncoder,
+} from '@gyblos/desktop/chat-archive-client';
 import {
   CHAT_FAILURE,
   parseChatArchive,
@@ -192,6 +195,66 @@ void test('archive-invisible controller changes do not produce a new save', () =
   const second = encoder.encode(chat.getSnapshot(), 1, 2);
   assert.ok(second);
   assert.equal(second.changed, false);
+});
+
+void test('seller-busy activity copies do not produce an archive save', async () => {
+  const backing = files();
+  let writes = 0;
+  const store = new ChatArchiveStore({
+    read: backing.read,
+    write: async (value) => {
+      writes++;
+      await backing.write(value);
+    },
+  });
+  const chat = new ChatController('first', () => 123);
+  chat.startPayment('Synthetic question', model, 'paid', 'a'.repeat(64));
+  const client = new ChatArchiveClient(
+    chat,
+    {
+      load: () => store.load(),
+      save: async (request) => store.save(request),
+      status: async () => store.status(),
+    },
+    () => {},
+  );
+  try {
+    await client.start();
+    chat.setDraft('Unsent draft');
+    await store.settled();
+    assert.equal(store.status().savedSequence, 1);
+    assert.equal(writes, 1);
+    const before = projectChatArchive(chat.getSnapshot());
+    assert.ok(before);
+    const beforeBytes = JSON.stringify(before);
+    assert.equal(await backing.read(), beforeBytes);
+    const message = chat.getSnapshot().sessions[0]?.messages.at(-1);
+    assert.equal(message?.activity?.sellerBusy, undefined);
+    chat.setSellerBusy('first', 'paid', true);
+    assert.equal(
+      chat.getSnapshot().sessions[0]?.messages.at(-1)?.activity?.sellerBusy,
+      true,
+    );
+    await store.settled();
+    const after = projectChatArchive(chat.getSnapshot());
+    assert.ok(after);
+    assert.equal(JSON.stringify(after), beforeBytes);
+    assert.equal(writes, 1);
+    assert.equal(store.status().savedSequence, 1);
+    assert.equal(await backing.read(), beforeBytes);
+    chat.appendBuyer('first', 'paid', 'Visible archived text');
+    await store.settled();
+    assert.equal(writes, 2);
+    assert.equal(store.status().savedSequence, 2);
+    assert.equal(
+      await backing.read(),
+      JSON.stringify(projectChatArchive(chat.getSnapshot())),
+    );
+    assert.notEqual(await backing.read(), beforeBytes);
+  } finally {
+    client.close();
+    await store.close();
+  }
 });
 
 void test('a small draft update uses a small fraction of the full archive payload', () => {
