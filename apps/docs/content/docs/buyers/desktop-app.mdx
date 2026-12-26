@@ -422,22 +422,25 @@ wallet that holds funds while it is active.
 
 The recovery file saves your wallet, not your open payment channels. The records of those channels stay in
 the `gyblos-desktop` folder of the computer that opened them. After you restore the wallet on another
-computer, **Billing → Channels** doesn't list them there, and **In open channels** and **Total** leave
-their deposits out.
+computer, **Billing → Channels** doesn't list them there, and **USDC in open channels** and **Total USDC**
+leave their deposits out.
 
-Before you change computers, take the money out of your channels:
+Before you change computers, save a recovery file and take the money out of your channels:
 
 1. On the computer that opened them, go to **Billing → Channels**, choose **Close** on each open channel, then
    **Close channel**.
 2. Keep Gyblos open until every channel shows **Returned …** or **Closed, all used**. If a seller doesn't
    answer, this takes about 15 minutes, and your wallet needs a little SOL for the network fee.
 
-If you can't close them now, keep the old computer and its `gyblos-desktop` folder, and open Gyblos on it
-until no channel is left open.
+If you can't close them now, keep the old computer with its `gyblos-desktop` and `gyblos-wallet` folders.
+Later, open Gyblos on it with the same wallet active and a little SOL in it, and leave it open until no
+channel is left. **Close** works until the channel ends, 24 hours at most after it opened. After that, the
+app returns the deposit by itself, usually within half an hour.
 
 - If the seller closes the channel, what you didn't spend returns to your wallet, whichever computer you use.
-- If the seller is gone for good, only the computer that opened the channel can recover that deposit, with
-  **Close** or [**Recover deposit**](#recover-deposit).
+  A seller that is online closes it when it ends.
+- If the seller is gone for good, only the computer that opened the channel can recover that deposit: with
+  **Close**, with [**Recover deposit**](#recover-deposit), or by itself once the channel has ended.
 
 ## Get help [#help]
 

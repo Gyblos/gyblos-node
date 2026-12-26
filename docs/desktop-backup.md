@@ -118,20 +118,26 @@ The recovery file holds only the wallet key. The channel records stay in the
 buyer home that opened the channels (`gyblos-desktop`), and nothing rebuilds
 them from the wallet: channel discovery from the wallet alone is not part of
 [recovery](recovery.md). A wallet restored on another machine therefore lists no
-channel there and leaves its deposit out of **Total**.
+channel there and leaves its deposit out of **USDC in open channels** and
+**Total USDC**.
 
 - Before changing machines, choose **Close** and then **Close channel** on each
   open channel in **Billing → Channels**, and keep the app open until each one
   shows **Returned …** or **Closed, all used**. When the seller does not answer,
-  the wallet closes the channel on chain after the grace period (15 minutes by
-  default) and pays the network fees in SOL.
-- Otherwise keep the old machine and its `gyblos-desktop` folder, and open the
-  app on it until no channel is left open.
+  the wallet requests the close on chain, pays the network fees in SOL, and the
+  deposit returns after the grace period (15 minutes by default).
+- Otherwise keep the old machine with its `gyblos-desktop` and `gyblos-wallet`
+  folders. Open the app on it with the same wallet active and some SOL, and
+  leave it open until no channel is left. **Close** is offered until the channel
+  ends; from ten minutes after that, the app starts the same on-chain close by
+  itself.
 - When the seller closes the channel, the unspent deposit returns to the wallet
-  address, so any machine with that wallet sees it.
+  address, so any machine with that wallet sees it. An online seller closes it
+  when it ends.
 - When the seller is gone for good, only the home that opened the channel can
-  recover the deposit, with **Close** or **Recover deposit**. The app takes the
-  facts the on-chain close needs from the channel record, not from the chain.
+  recover the deposit: with **Close**, with **Recover deposit**, or by itself
+  once the channel has ended. The app takes the facts the on-chain close needs
+  from the channel record, not from the chain.
 
 ## File format (version 1)
 

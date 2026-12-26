@@ -447,22 +447,26 @@ recuperación de cada billetera con fondos mientras está activa.
 
 El archivo de recuperación guarda tu billetera, no tus canales de pago abiertos. Los registros de esos
 canales se quedan en la carpeta `gyblos-desktop` del computador que los abrió. Si restauras la billetera en
-otro computador, **Billing → Channels** no los muestra ahí, y **In open channels** y **Total** no cuentan
-sus depósitos.
+otro computador, **Billing → Channels** no los muestra ahí, y **USDC in open channels** y **Total USDC** no
+cuentan sus depósitos.
 
-Antes de cambiar de computador, saca el dinero de tus canales:
+Antes de cambiar de computador, guarda un archivo de recuperación y saca el dinero de tus canales:
 
 1. En el computador que los abrió, ve a **Billing → Channels**, elige **Close** en cada canal abierto y luego
    **Close channel**.
 2. Deja Gyblos abierto hasta que cada canal muestre **Returned …** o **Closed, all used**. Si un vendedor no
    responde, tarda unos 15 minutos y tu billetera necesita un poco de SOL para la comisión de red.
 
-Si no puedes cerrarlos ahora, conserva el computador viejo y su carpeta `gyblos-desktop`, y abre Gyblos en él
-hasta que no quede ningún canal abierto.
+Si no puedes cerrarlos ahora, conserva el computador viejo con sus carpetas `gyblos-desktop` y
+`gyblos-wallet`. Más adelante, abre Gyblos en él con la misma billetera activa y un poco de SOL en ella, y
+déjalo abierto hasta que no quede ningún canal. **Close** sirve hasta que el canal termina, como máximo
+24 horas después de abrirse. Después, la app devuelve el depósito sola, normalmente en menos de media hora.
 
-- Si el vendedor cierra el canal, lo que no gastaste vuelve a tu billetera, uses el computador que uses.
-- Si el vendedor desaparece para siempre, solo el computador que abrió el canal puede recuperar ese depósito,
-  con **Close** o [**Recover deposit**](#recuperar-deposito).
+- Si el vendedor cierra el canal, lo que no gastaste vuelve a tu billetera, uses el computador que uses. Un
+  vendedor en línea lo cierra cuando el canal termina.
+- Si el vendedor desaparece para siempre, solo el computador que abrió el canal puede recuperar ese depósito:
+  con **Close**, con [**Recover deposit**](#recuperar-deposito), o la app lo hace sola cuando el canal ya
+  terminó.
 
 ## Ayuda [#ayuda]
 
