@@ -36,7 +36,8 @@ charged.
   API key is free and the buyer lets go of the connection to the seller, so the
   question keeps no place there.
 - A pause that does not fit in the time of the question is not started.
-  Cancelling ends the pause at once.
+  Cancelling ends the pause at once. Stopping the terminal chat during a pause
+  also ends the question with the proof that nothing was charged.
 - After the last try the request ends with the error that it had before. A
   question without the proof is never repeated, nor is one that already showed
   text. `PAID_EXECUTION_UNSUPPORTED` keeps its own rules.
@@ -51,4 +52,6 @@ charged.
 - The seller does not tell the buyer how long its provider asked to wait. The
   buyer can't respect a longer wait than its own pauses; it stops after the
   third.
+- During its pauses a question keeps its place in the buyer's own line, as when
+  it waits for a busy seller. The buyer's other questions can wait for it.
 - Free questions keep their own rules.

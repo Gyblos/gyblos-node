@@ -95,6 +95,7 @@ export interface SessionState extends retiring.RetirementState, KeyReviewState {
   openingIntent?: AsyncLocalStorage<string | undefined>;
   selections: Map<string, SelectionEntry>;
   sending: Map<string, () => void>;
+  resting?: Set<() => void>;
   meter?: ChatTokenizer;
   brokenJson?: BrokenJsonSellers;
 }

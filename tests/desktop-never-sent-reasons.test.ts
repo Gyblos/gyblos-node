@@ -100,6 +100,22 @@ void test('a remote code that is not marked never sent keeps the interrupted pat
   assert.equal(failure.failureReason, undefined);
 });
 
+void test('a request that was not charged never says that it was not retried', () => {
+  for (const code of [
+    PAID_EXECUTION_CODES.ENGINE,
+    PAID_EXECUTION_CODES.UNSUPPORTED,
+    PAID_EXECUTION_CODES.INTERNAL,
+    SESSION_CODES.REQUEST_DECLINED,
+  ]) {
+    const { error } = neverSentFailure(code, {
+      [BUYER_API.NEVER_SENT_FIELD]: false,
+      [BUYER_API.UNCHARGED_FIELD]: true,
+    });
+    assert.ok(error);
+    assert.doesNotMatch(error, /not retried/u);
+  }
+});
+
 void test('the payer lock keeps its wallet reason, not the generic one', () => {
   const failure = neverSentFailure(PAID_BUYER_CODES.PAYER_LOCKED);
   assert.notEqual(failure.failureReason, CHAT_FAILURE.NOT_SENT);

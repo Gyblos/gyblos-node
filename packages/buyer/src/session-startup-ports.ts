@@ -38,6 +38,7 @@ import {
 } from './paid-answer';
 import { paidRequote, requotedPaidAttempt, settleAnswer } from './paid-attempt';
 import { executePaidSession, type PaidManager } from './paid-execution';
+import { stoppableRests } from './paid-stop';
 import { pinnedSelection } from './pinned-selection';
 import {
   automaticPoolRoute,
@@ -363,14 +364,19 @@ function paidRoute(
                   lowerCeilings(routeCeilings, listingGuard.autoCeilings),
           ),
         );
+      const quoted = requote(winner.quote.offer.maxTokens);
+      const rests =
+        renewal && stoppableRests(state, current, renewal.engineRest);
       return requotedPaidAttempt(
         withinFunds(run, requote),
         winner,
-        requote(winner.quote.offer.maxTokens),
+        (previous, limit) => {
+          const next = quoted(previous, limit);
+          return rests ? rests.priced(next) : next;
+        },
         context.diagnostics,
         renewal && ((busy) => renewal.turn(busy, current)),
-        renewal &&
-          ((nodeId, unpriced) => renewal.engineRest(nodeId, current, unpriced)),
+        rests?.rest,
       );
     });
 }
