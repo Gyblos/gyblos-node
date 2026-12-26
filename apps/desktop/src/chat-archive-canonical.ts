@@ -83,6 +83,52 @@ export function canonicalConversation<
     pinned: value.pinned === true,
   };
 }
+export function replaceCanonicalConversation<
+  Message extends CanonicalMessageData = CanonicalMessage,
+>(
+  previous: CanonicalConversationData<Message>,
+  value: ArchivedConversation,
+  messages: Message[],
+  changed: readonly number[],
+): CanonicalConversationData<Message> {
+  if (previous.messages.length !== messages.length)
+    return canonicalConversation(value, messages);
+  const prefix = conversationPrefix(value);
+  const prefixBytes = utf8Bytes(prefix);
+  const previousSuffixBytes = utf8Bytes(
+    conversationSuffix({ pinned: previous.pinned }, true),
+  );
+  const suffixBytes = utf8Bytes(
+    conversationSuffix({ pinned: value.pinned === true }, true),
+  );
+  let bytes =
+    previous.bytes -
+    previous.prefixBytes -
+    previousSuffixBytes +
+    prefixBytes +
+    suffixBytes;
+  let characters =
+    previous.characters +
+    value.title.length -
+    previous.value.title.length +
+    value.draft.length -
+    previous.value.draft.length;
+  for (const index of changed) {
+    const before = previous.messages[index]!;
+    const after = messages[index]!;
+    bytes += after.bytes - before.bytes;
+    characters += after.characters - before.characters;
+  }
+  return {
+    value,
+    messages,
+    prefix,
+    prefixBytes,
+    bytes,
+    characters,
+    pinned: value.pinned === true,
+  };
+}
 function conversationSuffix(
   conversation: { pinned: boolean },
   includePinned: boolean,
