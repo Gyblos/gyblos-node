@@ -86,24 +86,30 @@ export async function cliE2eHost(
   const buyers: CliE2eProcess[] = [];
   const renewals: ((now: number) => Promise<void>)[] = [];
   const processes: CliE2eProcess[] = [];
+  await using setup = new AsyncDisposableStack();
+  const ports = cliE2ePorts();
+  setup.defer(ports.release);
   const clockHome = await createAcceptanceWorkspace();
-  const workspaces = [clockHome];
+  setup.defer(clockHome.close);
   const clock = await cliE2eClock(clockHome.root);
   const relay = cliE2eRelay(join(clockHome.root, 'relay-peers.json'));
   const chain = await cliE2ePacedChain(clock.now);
+  setup.defer(chain.close);
   const index = await httpMultiIndex(
     SOLANA_NETWORKS.MAINNET,
     clock.now,
     indexOptions,
   );
+  setup.defer(index.close);
   const registry = await createAcceptanceRegistry(
     AbortSignal.timeout(hostMs),
     MAINNET_IDENTITY_REGISTRY,
   );
-  const ports = cliE2ePorts();
+  setup.defer(registry.close);
+  const fixtures = setup.move();
   const workspace = async () => {
     const created = await createAcceptanceWorkspace();
-    workspaces.push(created);
+    fixtures.defer(created.close);
     return created;
   };
   const track = (started: CliE2eProcess) => {
@@ -349,17 +355,11 @@ export async function cliE2eHost(
 
   const dispose = async () => {
     const failures: unknown[] = [];
+    const failed = (error: unknown) => failures.push(error);
     for (const started of processes.reverse())
-      await started.stop().catch((error: unknown) => failures.push(error));
-    for (const closing of [
-      ...engines.map((engine) => engine.close),
-      registry.close,
-      index.close,
-      chain.close,
-      ports.release,
-      ...workspaces.map((entry) => entry.close),
-    ])
-      await closing().catch((error: unknown) => failures.push(error));
+      await started.stop().catch(failed);
+    for (const engine of engines) await engine.close().catch(failed);
+    await fixtures.disposeAsync().catch(failed);
     assert.equal(failures.length, 0, 'Every CLI E2E resource must close');
   };
   let closing: Promise<void> | undefined;
