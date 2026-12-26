@@ -11,6 +11,7 @@ import { readReceipt } from './receipt';
 import {
   closeChannel,
   pending,
+  recoverClosed,
   recoverUntouched,
   settle,
   type Operator,
@@ -79,6 +80,7 @@ export function createMerchantOperator(options: Operator) {
   async function resume() {
     try {
       const entry = pending(service);
+      if (entry && (await recoverClosed(service, entry))) return;
       if (entry && !entry.started.length) {
         await recoverUntouched(service);
         return;

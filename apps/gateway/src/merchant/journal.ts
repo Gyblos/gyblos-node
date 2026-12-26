@@ -10,6 +10,7 @@ import {
   PAYMENT_SESSION,
   SESSION_CODES,
   sessionFail,
+  type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
 import { uuid } from '../wire';
@@ -103,6 +104,24 @@ function create(
       invalid();
   }
   return true;
+}
+function declineClosed(db: DatabaseSync, id: string, proof: SessionSettlement) {
+  const entry = byId(db, id);
+  if (
+    !entry ||
+    entry.channelId !== proof.channelId ||
+    entry.baseAtomic !== proof.chargedAtomic ||
+    entry.started.length ||
+    entry.results.some((row) => !row.unsent) ||
+    (entry.phase !== PHASE.INTENT &&
+      entry.phase !== PHASE.RESERVED &&
+      entry.phase !== PHASE.READY)
+  )
+    return invalid();
+  db.prepare('UPDATE batches SET phase=? WHERE batch=?').run(
+    PHASE.DECLINED,
+    id,
+  );
 }
 function transition(
   db: DatabaseSync,
@@ -249,6 +268,8 @@ export function openMerchantJournal(settings: JournalSettings) {
       atomic(db, () => create(db, intent)),
     reserve: (id: string) =>
       atomic(db, () => transition(db, id, PHASE.RESERVED)),
+    declineClosed: (id: string, proof: SessionSettlement) =>
+      atomic(db, () => declineClosed(db, id, proof)),
     decline: (id: string) =>
       atomic(db, () => transition(db, id, PHASE.DECLINED)),
     start: (id: string, requestId: string) =>

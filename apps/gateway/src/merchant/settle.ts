@@ -11,7 +11,7 @@ import {
   beginBatch,
   type BatchManifest,
 } from './batch';
-import { unsentLines, verifiedInvoice } from './batch-manifest';
+import { matchBill, unsentLines, verifiedInvoice } from './batch-manifest';
 import {
   journalCharges,
   journalManifest,
@@ -132,6 +132,47 @@ export async function settle(service: Operator, entry: JournalEntry) {
   const ack = await send(service, PATH.APPROVE, { batchId, approval });
   await acknowledgeBatch(buyer, manifest, approval, ack);
   journal.acknowledge(batchId);
+}
+export async function recoverClosed(service: Operator, entry: JournalEntry) {
+  const approved = entry.phase === PHASE.APPROVED;
+  if (
+    !approved &&
+    (entry.started.length || entry.results.some((row) => !row.unsent))
+  )
+    return false;
+  const { runtime, journal } = service;
+  const settled = await runtime.reconcile(
+    AbortSignal.timeout(LIMITS.controlTimeout),
+  );
+  if (!settled) return false;
+  const { buyer } = runtime;
+  const current = buyer.snapshot();
+  const expected = approved ? entry.cumulativeAtomic : entry.baseAtomic;
+  if (
+    current.state !== SESSION_STATES.CLOSED ||
+    current.channelId !== entry.channelId ||
+    current.cumulativeAtomic !== expected ||
+    settled.channelId !== entry.channelId ||
+    settled.chargedAtomic !== expected
+  )
+    throw Error(ERRORS.REVIEW);
+  const local = await buyer.recoverApproval();
+  if (!approved) {
+    if (local) throw Error(ERRORS.REVIEW);
+    journal.declineClosed(entry.batchId, settled);
+    return true;
+  }
+  const { bill } = verifiedInvoice(
+    journalManifest(entry),
+    journalCharges(entry),
+  );
+  if (bill.cumulativeAtomic !== expected) throw Error(ERRORS.REVIEW);
+  if (local) {
+    matchBill(local.bill, bill);
+    await buyer.acknowledge(bill.requestId);
+  } else if (current.reservedAtomic !== '0') throw Error(ERRORS.REVIEW);
+  journal.acknowledge(entry.batchId);
+  return true;
 }
 export async function recoverUntouched(service: Operator) {
   const entry = pending(service);

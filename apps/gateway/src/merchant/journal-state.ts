@@ -129,9 +129,16 @@ function result(row: Row) {
 }
 function validate(entry: JournalEntry) {
   const { phase, lines, started, results, cumulativeAtomic } = entry;
-  if (phase === PHASE.INTENT || phase === PHASE.DECLINED) {
-    if (started.length || results.length) invalid();
+  if (phase === PHASE.DECLINED) {
+    if (
+      started.length ||
+      cumulativeAtomic !== null ||
+      results.some((row) => !row.unsent)
+    )
+      invalid();
+    return entry;
   }
+  if (phase === PHASE.INTENT && (started.length || results.length)) invalid();
   if (
     (phase === PHASE.READY ||
       phase === PHASE.APPROVED ||
