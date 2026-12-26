@@ -2,8 +2,11 @@ import { CodeSquareIcon } from '@hugeicons/core-free-icons';
 import { useState } from 'react';
 
 import { FUNDING, PROVIDERS } from '../constants';
-import { Copy, Icon, Modal } from './common';
-import { BRAND_NAMES, LANGUAGES, type Language } from './constants';
+import { Icon, Modal, Snippet } from './common';
+import { Alert, AlertDescription } from './components/ui/alert';
+import { Button } from './components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs';
+import { BRAND_NAMES, LANGUAGES } from './constants';
 import type { Catalog } from './data';
 import { example } from './view';
 
@@ -20,63 +23,67 @@ export function CodeExample({
   origin: string;
 }) {
   const [show, open] = useState(false);
-  const [language, select] = useState<Language>(LANGUAGES.SHELL);
-  const snippet = example(origin, model.id, language);
+
   return (
     <>
-      <button className="secondary" onClick={() => open(true)}>
-        <Icon icon={CodeSquareIcon} />
+      <Button variant="outline" onClick={() => open(true)}>
+        <Icon icon={CodeSquareIcon} data-icon="inline-start" />
         Code
-      </button>
+      </Button>
       {show && (
-        <Modal title="Use this model in your app" dismiss={() => open(false)}>
-          <p>
-            Set <code>GYBLOS_API_KEY</code> on your server. This example uses a
-            sample message and leaves your conversation out.
-          </p>
+        <Modal
+          title="Use this model in your app"
+          wide
+          dismiss={() => open(false)}
+          description={
+            <>
+              Set <code>GYBLOS_API_KEY</code> on your server. This example uses
+              a sample message and leaves your conversation out.
+            </>
+          }
+        >
           {model.funding === FUNDING.WELCOME && (
-            <p>This example uses your welcome credit.</p>
+            <Alert role="note">
+              <AlertDescription>
+                This example uses your welcome credit.
+              </AlertDescription>
+            </Alert>
           )}
           {model.owned_by !== PROVIDERS.GYBLOS && (
-            <p>
-              Use a key with external access. {BRAND_NAMES[model.owned_by]} may
-              charge you for this request.
-            </p>
+            <Alert role="note">
+              <AlertDescription>
+                Use a key with external access. {BRAND_NAMES[model.owned_by]}{' '}
+                may charge you for this request.
+              </AlertDescription>
+            </Alert>
           )}
-          <div className="code-options">
-            <div
-              className="segmented"
-              role="group"
-              aria-label="Example language"
-            >
-              {Object.values(LANGUAGES).map((item) => (
-                <button
-                  key={item}
-                  aria-pressed={language === item}
-                  onClick={() => select(item)}
-                >
-                  {item}
-                </button>
-              ))}
+          <Tabs className="min-w-0 gap-3" defaultValue={LANGUAGES.SHELL}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <TabsList aria-label="Example language">
+                {Object.values(LANGUAGES).map((item) => (
+                  <TabsTrigger key={item} value={item}>
+                    {item}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              <a href="#keys" className="text-primary hover:underline">
+                API keys
+              </a>
             </div>
-            <a href="#keys" className="text">
-              API keys
-            </a>
-          </div>
-          <div className="snippet">
-            <div>
-              <span>{language}</span>
-              <Copy text={snippet} label="Copy example" compact />
-            </div>
-            <pre>
-              <code>{snippet}</code>
-            </pre>
-          </div>
-          {installation[language] && (
-            <p className="muted small code-install">
-              Install the SDK with <code>{installation[language]}</code>
-            </p>
-          )}
+            {Object.values(LANGUAGES).map((language) => (
+              <TabsContent className="min-w-0" key={language} value={language}>
+                <Snippet
+                  text={example(origin, model.id, language)}
+                  label={language}
+                />
+                {installation[language] && (
+                  <p className="mt-3 text-[13px]">
+                    Install the SDK with <code>{installation[language]}</code>
+                  </p>
+                )}
+              </TabsContent>
+            ))}
+          </Tabs>
         </Modal>
       )}
     </>

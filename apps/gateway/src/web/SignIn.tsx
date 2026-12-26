@@ -3,11 +3,16 @@ import {
   ArrowUpRight01Icon,
   GithubIcon,
 } from '@hugeicons/core-free-icons';
+import { cn } from '#lib/utils';
 import { useEffect, useRef, useState } from 'react';
 
 import { LIMITS, PATHS, STATUS } from '../constants';
 import { Art } from './Art';
 import { Copy, ExternalLink, Icon, Loading, Logo, Notice } from './common';
+import { Badge } from './components/ui/badge';
+import { Button, buttonVariants } from './components/ui/button';
+import { Field, FieldGroup, FieldLabel } from './components/ui/field';
+import { Input } from './components/ui/input';
 import { BRAND, UI } from './constants';
 import {
   call,
@@ -77,19 +82,22 @@ function Pending({ ticket, cancel }: { ticket: Device; cancel: () => void }) {
         href={ticket.url}
         target="_blank"
         rel="noopener noreferrer"
-        className="github"
+        className={cn(
+          buttonVariants({ variant: 'github', size: 'signIn' }),
+          'mt-[16px] w-full',
+        )}
       >
-        <Icon icon={GithubIcon} />
+        <Icon icon={GithubIcon} data-icon="inline-start" />
         Open GitHub
-        <Icon icon={ArrowUpRight01Icon} size={UI.small} />
+        <Icon icon={ArrowUpRight01Icon} data-icon="inline-end" />
       </a>
       <div className="wait">
         <Loading label="Waiting for approval" />
-        <button className="text" onClick={cancel}>
+        <Button type="button" size="sm" variant="link" onClick={cancel}>
           Cancel
-        </button>
+        </Button>
       </div>
-      <p className="muted small">
+      <p className="small">
         Keep this tab open. Only enter a code you requested here.
       </p>
     </>
@@ -119,28 +127,37 @@ function Form({
       <h1>Sign in to Gyblos</h1>
       <p>Try models, manage API keys and track your usage in one place.</p>
       {multiple && (
-        <label>
-          GitHub username
-          <input
-            required
-            value={login}
-            autoComplete="username"
-            placeholder="Username"
-            onChange={(event) => setLogin(event.target.value)}
-          />
-        </label>
+        <FieldGroup className="mt-6">
+          <Field>
+            <FieldLabel htmlFor="github-login">GitHub username</FieldLabel>
+            <Input
+              id="github-login"
+              required
+              value={login}
+              autoComplete="username"
+              placeholder="Username"
+              onChange={(event) => setLogin(event.target.value)}
+            />
+          </Field>
+        </FieldGroup>
       )}
-      <button className="github" type="submit" disabled={busy}>
+      <Button
+        variant="github"
+        size="signIn"
+        className="mt-[29px] w-full"
+        type="submit"
+        disabled={busy}
+      >
         {busy ? (
           <Loading label="Requesting a code" />
         ) : (
           <>
-            <Icon icon={GithubIcon} size={UI.large} />
+            <Icon icon={GithubIcon} data-icon="inline-start" />
             Continue with GitHub
-            <Icon icon={ArrowRight02Icon} />
+            <Icon icon={ArrowRight02Icon} data-icon="inline-end" />
           </>
         )}
-      </button>
+      </Button>
       <p className="help">Only invited GitHub accounts can sign in.</p>
     </form>
   );
@@ -193,7 +210,7 @@ export function SignIn({ onSuccess }: { onSuccess: () => void }) {
       <section className="sign-form">
         <div className="sign-head">
           <Logo />
-          <span className="pilot">Private pilot</span>
+          <Badge variant="secondary">Private pilot</Badge>
         </div>
         <div className="sign-main">
           {ticket ? (

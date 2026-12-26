@@ -12,7 +12,9 @@ Si recibiste una invitación, puedes entrar en la [consola de Gyblos](https://ap
 1. Elige **Continue with GitHub**. Si la consola pide tu nombre de usuario, escribe el de la cuenta de GitHub invitada.
 2. Copia el código de un solo uso. Elige **Open GitHub**, confirma el código y autoriza el acceso. Ingresa únicamente un código que acabes de solicitar tú. Vuelve a la pestaña original.
 3. Abre **Playground**, elige un modelo marcado como **Free model** y envía un mensaje corto. **New chat** borra la conversación. Cambiar de modelo también la borra.
-4. En **Activity** puedes ver el identificador de la solicitud, el resultado, los tokens de entrada y salida, el tiempo hasta el primer token y la duración total. Un guion indica que la medición no está disponible.
+4. En **Activity**, elige la flecha al final de la fila para abrir **Request details**. Revisa el identificador de la solicitud, el resultado, los tokens de entrada y salida, el tiempo hasta el primer token y la duración total. Un guion indica que la medición no está disponible.
+
+En pantallas pequeñas, abre el menú lateral con **Toggle navigation**, arriba a la izquierda. **API health** comprueba si el gateway responde incluso cuando tu comprador está desconectado.
 
 Solo aparecen ofertas disponibles. Un vendedor puede desconectarse o quedarse sin capacidad entre la consulta y la ejecución. Actualiza la consola para volver a comprobarlo.
 
@@ -60,9 +62,9 @@ Si aparece **Providers → Review credit**, la campaña puede cubrir otros model
 
 ## Administra el consumo [#usage]
 
-**Overview** muestra 7 o 30 días en UTC. **Activity** agrupa 30 días de uso por modelo o por clave y permite buscar entre las últimas 80 solicitudes. Solo se suman los tokens informados. Los totales muestran actividad y no representan una factura.
+**Overview** muestra la cuota de hoy y las solicitudes de los últimos 7 o 30 días en UTC. En **Activity**, alterna entre **Models** y **API keys** para ver el consumo de 30 días. Busca por modelo, nombre de clave o identificador entre las últimas 80 solicitudes, o filtra por estado. Solo se suman los tokens informados. Consulta los cargos con tu proveedor.
 
-La cuenta admite 250 solicitudes de chat por día UTC, incluidos Playground y los intentos admitidos que fallen. Una clave nueva tiene un límite inicial de 100. Puedes tener hasta 16 claves activas. **Revoke** bloquea llamadas nuevas. Cerrar la sesión de la consola mantiene activas las claves de API.
+La cuenta admite 250 solicitudes de chat por día UTC, incluidos Playground y los intentos admitidos que fallen. Una clave nueva tiene un límite inicial de 100. Puedes tener hasta 16 claves activas. **Revoke** bloquea llamadas nuevas. Para cerrar la sesión, abre el menú de tu cuenta al pie de la barra lateral y elige **Sign out**. Tus claves de API seguirán activas.
 
 Si recibes `401`, revisa la clave o vuelve a iniciar sesión. Con `403`, revisa el acceso externo. Con `429`, consulta `error.code`.
 

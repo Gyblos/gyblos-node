@@ -12,7 +12,9 @@ An invitation lets you use the [Gyblos console](https://app.gyblos.com) with a b
 1. Select **Continue with GitHub**. If the console asks for a username, enter the invited GitHub handle.
 2. Copy the one-time code. Select **Open GitHub**, confirm the code and approve access. Only enter a code you just requested yourself. Return to the original tab.
 3. Open **Playground**, choose a model marked **Free model**, and send a short message. Choose **New chat** to clear the conversation. Changing models also clears it.
-4. Open **Activity** to check the request ID, result, input and output tokens, time to first token and total duration. A dash means the measurement was unavailable.
+4. In **Activity**, use the arrow at the end of the row to open **Request details**. Check the request ID, result, input and output tokens, time to first token and total duration. A dash means the measurement was unavailable.
+
+On a small screen, use **Toggle navigation** at the top left to open the sidebar. **API health** checks the gateway even when your buyer is offline.
 
 Only available listings appear. A seller can go offline or reach its capacity between listing and execution. Refresh the console to check again.
 
@@ -60,9 +62,9 @@ If **Providers → Review credit** appears, the campaign may cover additional mo
 
 ## Manage usage [#usage]
 
-**Overview** shows 7 or 30 UTC days. **Activity** groups 30 days of usage by model or key and lets you search the last 80 requests. Only reported token counts contribute to totals. Counts describe requests and tokens, not an invoice.
+**Overview** shows today's allowance and request volume over 7 or 30 UTC days. In **Activity**, switch between **Models** and **API keys** for a 30-day breakdown. Search the last 80 requests by model, key name or request ID, or filter by status. Totals include only reported tokens. Check your provider for billing details.
 
-The account allows 250 admitted chat requests per UTC day, including Playground and failed attempts. A new key defaults to 100. You can have up to 16 active keys. **Revoke** blocks new calls. Signing out of the console leaves API keys active.
+The account allows 250 admitted chat requests per UTC day, including Playground and failed attempts. A new key defaults to 100. You can have up to 16 active keys. **Revoke** blocks new calls. To sign out, open the account menu at the bottom of the sidebar and select **Sign out**. Your API keys stay active.
 
 If you see `401`, check the key or sign in again. For `403`, check external access. For `429`, read `error.code`.
 

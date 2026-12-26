@@ -7,31 +7,76 @@ import {
 import { useState } from 'react';
 
 import { LIMITS, PATHS } from '../constants';
-import { Copy, date, Icon, Modal, Notice, useClient } from './common';
-import { UI } from './constants';
+import {
+  Confirmation,
+  Copy,
+  date,
+  Icon,
+  IconAction,
+  Modal,
+  Notice,
+  PageHeader,
+  useClient,
+} from './common';
+import { Alert, AlertDescription } from './components/ui/alert';
+import { Badge } from './components/ui/badge';
+import { Button } from './components/ui/button';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from './components/ui/card';
+import { Checkbox } from './components/ui/checkbox';
+import { DialogFooter } from './components/ui/dialog';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from './components/ui/empty';
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from './components/ui/field';
+import { Input } from './components/ui/input';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from './components/ui/table';
 import { errorText, newKey, ok, type Key } from './data';
 import type { Props } from './Workspace';
 
 function Created({ secret, close }: { secret: string; close: () => void }) {
   return (
-    <Modal title="Your API key is ready" dismiss={close}>
-      <p>
-        Save it in your password manager or environment now. You can only see
-        the full key once.
-      </p>
-      <div className="secret">
-        <code>{secret}</code>
+    <Modal
+      title="Your API key is ready"
+      dismiss={close}
+      description="Save it in a password manager or environment variable now. You can only see the full key once."
+    >
+      <div className="secret flex min-w-0 flex-wrap items-center gap-3 rounded-lg border bg-muted p-3">
+        <code className="min-w-0 flex-1 basis-52 select-all break-all">
+          {secret}
+        </code>
         <Copy text={secret} label="Copy key" />
       </div>
-      <p className="muted small">
+      <p className="text-[13px]">
         Keep it on your server. Never put it in browser code or a public
         repository.
       </p>
-      <div className="actions">
-        <button className="primary" onClick={close}>
-          Done
-        </button>
-      </div>
+      <DialogFooter>
+        <Button onClick={close}>Done</Button>
+      </DialogFooter>
     </Modal>
   );
 }
@@ -51,21 +96,23 @@ function KeyInputs({
   allow: (value: boolean) => void;
 }) {
   return (
-    <>
-      <label>
-        Name
-        <input
+    <FieldGroup className="gap-5">
+      <Field>
+        <FieldLabel htmlFor="key-name">Name</FieldLabel>
+        <Input
           autoFocus
           required
+          id="key-name"
           maxLength={LIMITS.name}
           placeholder="e.g. Local development"
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-      </label>
-      <label>
-        Daily request limit
-        <input
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="key-limit">Daily request limit</FieldLabel>
+        <Input
+          id="key-limit"
           required
           type="number"
           inputMode="numeric"
@@ -74,27 +121,31 @@ function KeyInputs({
           step="1"
           value={daily}
           onChange={(event) => setDaily(event.target.value)}
+          aria-describedby="limit-info"
         />
-        <small>
+        <FieldDescription id="limit-info">
           Up to {LIMITS.accountDaily} requests across your account. Resets at
           midnight UTC.
-        </small>
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
+        </FieldDescription>
+      </Field>
+      <Field orientation="horizontal">
+        <Checkbox
+          id="external-access"
           checked={external}
-          onChange={(event) => allow(event.target.checked)}
+          onCheckedChange={allow}
+          aria-describedby="external-info"
         />
-        <span>
-          Allow my external providers
-          <small>
+        <FieldContent>
+          <FieldLabel htmlFor="external-access">
+            Allow my external providers
+          </FieldLabel>
+          <FieldDescription id="external-info">
             Anyone with this key can use connected providers, including those
             added later. Your providers may charge you.
-          </small>
-        </span>
-      </label>
-    </>
+          </FieldDescription>
+        </FieldContent>
+      </Field>
+    </FieldGroup>
   );
 }
 function CreateKey({ done, close }: { done: () => void; close: () => void }) {
@@ -127,7 +178,7 @@ function CreateKey({ done, close }: { done: () => void; close: () => void }) {
   return (
     <Modal title="Create API key" dismiss={close} busy={busy}>
       <form
-        className="fields"
+        className="grid min-w-0 gap-5"
         onSubmit={(event) => {
           event.preventDefault();
           void create();
@@ -142,23 +193,20 @@ function CreateKey({ done, close }: { done: () => void; close: () => void }) {
           allow={allow}
         />
         <Notice text={error} />
-        <div className="actions">
-          <button
+
+        <DialogFooter>
+          <Button
             type="button"
-            className="secondary"
+            variant="outline"
             disabled={busy}
             onClick={close}
           >
             Cancel
-          </button>
-          <button
-            type="submit"
-            className="primary"
-            disabled={!name.trim() || busy}
-          >
+          </Button>
+          <Button type="submit" disabled={!name.trim() || busy}>
             {busy ? 'Creating…' : 'Create key'}
-          </button>
-        </div>
+          </Button>
+        </DialogFooter>
       </form>
     </Modal>
   );
@@ -186,26 +234,20 @@ function Revoke({
       setBusy(false);
     }
   }
+
   return (
-    <Modal title="Revoke API key?" dismiss={close} busy={busy}>
-      <p>
-        New requests with <strong>{item.name}</strong> will stop working
-        immediately. This cannot be undone.
-      </p>
-      <Notice text={error} />
-      <div className="actions">
-        <button className="secondary" onClick={close} disabled={busy}>
-          Cancel
-        </button>
-        <button
-          className="danger"
-          disabled={busy}
-          onClick={() => void revoke()}
-        >
-          Revoke key
-        </button>
-      </div>
-    </Modal>
+    <Confirmation
+      title="Revoke API key?"
+      dismiss={close}
+      busy={busy}
+      danger
+      error={error}
+      action="Revoke key"
+      confirm={() => void revoke()}
+    >
+      New requests with <strong>{item.name}</strong> will stop working
+      immediately. This cannot be undone.
+    </Confirmation>
   );
 }
 function KeyTable({
@@ -216,58 +258,76 @@ function KeyTable({
   revoke: (item: Key) => void;
 }) {
   return (
-    <div className="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Key</th>
-            <th>Access</th>
-            <th>Today</th>
-            <th>Last used</th>
-            <th>Created</th>
-            <th>
-              <span className="sr">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <tr key={item.id}>
-              <td>
-                <strong>{item.name}</strong>
-                <code className="sub">gyb_••••{item.tail}</code>
-              </td>
-              <td>
-                {item.revoked ? (
-                  <span className="subtle">Revoked</span>
-                ) : item.external ? (
-                  'Gyblos + BYOK'
-                ) : (
-                  'Gyblos only'
-                )}
-              </td>
-              <td className="numeric">
-                {item.used} / {item.daily}
-              </td>
-              <td>{date(item.lastUsed, true)}</td>
-              <td>{date(item.created)}</td>
-              <td>
+    <Table aria-label="API keys">
+      <TableHeader>
+        <TableRow>
+          <TableHead>Key</TableHead>
+          <TableHead className="hidden @lg/table:table-cell">Access</TableHead>
+          <TableHead>Today</TableHead>
+          <TableHead className="hidden @2xl/table:table-cell">
+            Last used
+          </TableHead>
+          <TableHead className="hidden @4xl/table:table-cell">
+            Created
+          </TableHead>
+          <TableHead>
+            <span className="sr-only">Actions</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {items.map((item) => {
+          const access = item.revoked
+            ? 'Revoked'
+            : item.external
+              ? 'Gyblos + BYOK'
+              : 'Gyblos only';
+          return (
+            <TableRow key={item.id}>
+              <TableCell>
+                <strong className="block max-w-[34cqw] whitespace-normal wrap-anywhere @4xl/table:max-w-xs">
+                  {item.name}
+                </strong>
+                <code className="data-sub">gyb_••••{item.tail}</code>
+                <span className="data-sub @lg/table:hidden">{access}</span>
+              </TableCell>
+              <TableCell className="hidden @lg/table:table-cell">
+                <Badge
+                  variant={
+                    item.revoked
+                      ? 'secondary'
+                      : item.external
+                        ? 'warning'
+                        : 'accent'
+                  }
+                >
+                  {access}
+                </Badge>
+              </TableCell>
+              <TableCell className="tabular-nums">
+                {item.used}{' '}
+                <span className="text-muted-foreground">/ {item.daily}</span>
+              </TableCell>
+              <TableCell className="hidden @2xl/table:table-cell">
+                {date(item.lastUsed, true)}
+              </TableCell>
+              <TableCell className="hidden @4xl/table:table-cell">
+                {date(item.created)}
+              </TableCell>
+              <TableCell className="text-right">
                 {!item.revoked && (
-                  <button
-                    className="icon-button destructive"
-                    title="Revoke key"
-                    aria-label={'Revoke ' + item.name}
+                  <IconAction
+                    icon={Delete02Icon}
+                    label={'Revoke ' + item.name}
                     onClick={() => revoke(item)}
-                  >
-                    <Icon icon={Delete02Icon} />
-                  </button>
+                  />
                 )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+              </TableCell>
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
   );
 }
 export function Keys({ account, refresh }: Props) {
@@ -276,47 +336,52 @@ export function Keys({ account, refresh }: Props) {
   const active = account.keys.filter((key) => !key.revoked).length;
   return (
     <>
-      <div className="title-row">
-        <div>
-          <h1>API keys</h1>
-          <p>Create a separate key for each app or environment.</p>
-        </div>
-        <button
-          className="primary"
-          disabled={active >= LIMITS.keys}
-          onClick={() => show(true)}
-        >
-          <Icon icon={PlusSignIcon} />
+      <PageHeader
+        title="API keys"
+        description="Create a separate key for each app or environment."
+      >
+        <Button disabled={active >= LIMITS.keys} onClick={() => show(true)}>
+          <Icon icon={PlusSignIcon} data-icon="inline-start" />
           Create API key
-        </button>
-      </div>
-      <section className="panel">
-        {account.keys.length ? (
-          <KeyTable items={account.keys} revoke={revoke} />
-        ) : (
-          <div className="empty">
-            <span className="symbol">
-              <Icon size={UI.large} icon={Key01Icon} />
-            </span>
-            <h2>Create your first key</h2>
-            <p>Use it to send requests from your app with the OpenAI SDK.</p>
-          </div>
-        )}
-      </section>
-      <div className="endpoint panel">
-        <div>
-          <h3>Base URL</h3>
-          <code>{account.apiOrigin}/v1</code>
-        </div>
-        <Copy text={account.apiOrigin + '/v1'} label="Copy URL" />
-      </div>
-      <div className="hint">
+        </Button>
+      </PageHeader>
+      <Card>
+        <CardHeader>
+          <CardTitle>Base URL</CardTitle>
+          <CardDescription>
+            <code className="select-all">{account.apiOrigin}/v1</code>
+          </CardDescription>
+          <CardAction>
+            <Copy text={account.apiOrigin + '/v1'} label="Copy URL" />
+          </CardAction>
+        </CardHeader>
+      </Card>
+      <Card className="gap-0 py-0">
+        <CardContent className="px-0">
+          {account.keys.length ? (
+            <KeyTable items={account.keys} revoke={revoke} />
+          ) : (
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Icon icon={Key01Icon} />
+                </EmptyMedia>
+                <EmptyTitle>Create your first key</EmptyTitle>
+                <EmptyDescription>
+                  Use it to send requests from your app with the OpenAI SDK.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          )}
+        </CardContent>
+      </Card>
+      <Alert role="note">
         <Icon icon={ShieldKeyIcon} />
-        <span>
+        <AlertDescription>
           Gyblos only shows a new key once. To rotate a key, create a
           replacement, update your app, then revoke the old one.
-        </span>
-      </div>
+        </AlertDescription>
+      </Alert>
       {create && (
         <CreateKey
           done={refresh}

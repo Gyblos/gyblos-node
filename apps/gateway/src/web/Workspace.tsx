@@ -1,17 +1,57 @@
 import {
   Activity01Icon,
   AiChat02Icon,
+  ArrowUpDownIcon,
+  ArrowUpRight01Icon,
   BookOpen01Icon,
   DashboardSquare02Icon,
   Key01Icon,
   Logout01Icon,
   Plug01Icon,
   RefreshIcon,
+  ServerIcon,
 } from '@hugeicons/core-free-icons';
 import { useEffect, useState } from 'react';
 
+import { PATHS } from '../constants';
 import { Activity } from './Activity';
-import { ExternalLink, Icon, Logo, Notice } from './common';
+import { Icon, IconAction, Logo, Notice } from './common';
+import { Avatar, AvatarFallback } from './components/ui/avatar';
+import { Badge } from './components/ui/badge';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from './components/ui/breadcrumb';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './components/ui/dropdown-menu';
+import { Separator } from './components/ui/separator';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+  useSidebar,
+} from './components/ui/sidebar';
 import { BRAND, PAGES, type Page } from './constants';
 import type { Catalog, Summary, Trial } from './data';
 import { Keys } from './Keys';
@@ -44,62 +84,182 @@ interface Shell extends Props {
   loading: boolean;
   signout: () => void;
 }
-function Sidebar({
+
+function Pages({
+  title,
+  items,
   page,
-  login,
-  signout,
 }: {
+  title: string;
+  items: Page[];
   page: Page;
-  login: string;
-  signout: () => void;
 }) {
+  const { setOpenMobile } = useSidebar();
   return (
-    <aside className="sidebar">
-      <div className="brand">
-        <a href="#overview" aria-label="Gyblos home">
-          <Logo />
-        </a>
-        <span className="pilot">Pilot</span>
-      </div>
-      <nav aria-label="Workspace">
-        {Object.entries(nav).map(([name, icon]) => {
-          const text = Object.entries(PAGES).find(([key]) => key === name)?.[1];
-          return (
-            <a
-              key={name}
-              href={'#' + name}
-              aria-current={page === name ? 'page' : undefined}
-            >
-              <Icon icon={icon} />
-              {text}
-            </a>
-          );
-        })}
-      </nav>
-      <div className="rail-bottom">
-        <div className="docs">
-          <Icon icon={BookOpen01Icon} />
-          <ExternalLink href={BRAND.docs}>Documentation</ExternalLink>
-        </div>
-        <div className="account">
-          <div className="avatar">{login.slice(0, 2).toUpperCase()}</div>
-          <div className="identity">
-            <strong>{login}</strong>
-            <span>Personal workspace</span>
-          </div>
-          <button
-            className="icon-button"
-            title="Sign out"
-            aria-label="Sign out"
-            onClick={signout}
-          >
-            <Icon icon={Logout01Icon} />
-          </button>
-        </div>
-      </div>
-    </aside>
+    <SidebarGroup>
+      <SidebarGroupLabel>{title}</SidebarGroupLabel>
+      <SidebarGroupContent>
+        <SidebarMenu>
+          {items.map((name) => (
+            <SidebarMenuItem key={name}>
+              <SidebarMenuButton
+                isActive={page === name}
+                tooltip={PAGES[name]}
+                render={
+                  <a
+                    href={'#' + name}
+                    aria-label={PAGES[name]}
+                    aria-current={page === name ? 'page' : undefined}
+                    onClick={() => setOpenMobile(false)}
+                  />
+                }
+              >
+                <Icon icon={nav[name]} />
+                <span className="group-data-[collapsible=icon]:hidden">
+                  {PAGES[name]}
+                </span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
   );
 }
+function Account({ login, signout }: { login: string; signout: () => void }) {
+  const { setOpenMobile } = useSidebar();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<SidebarMenuButton size="lg" />}>
+        <span className="sr-only">Account menu for </span>
+        <Avatar aria-hidden="true">
+          <AvatarFallback>{login.slice(0, 2).toUpperCase()}</AvatarFallback>
+        </Avatar>
+        <span className="grid min-w-0 flex-1 text-left group-data-[collapsible=icon]:sr-only">
+          <strong className="truncate">{login}</strong>
+          <span className="text-xs text-muted-foreground">
+            Personal workspace
+          </span>
+        </span>
+        <span className="group-data-[collapsible=icon]:hidden">
+          <Icon icon={ArrowUpDownIcon} />
+        </span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" className="min-w-52">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Signed in with GitHub</DropdownMenuLabel>
+          <DropdownMenuItem
+            render={<a href="#keys" onClick={() => setOpenMobile(false)} />}
+          >
+            <Icon icon={Key01Icon} />
+            Manage keys
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={signout}>
+          <Icon icon={Logout01Icon} />
+          Sign out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+function BrandHeader() {
+  const { setOpenMobile } = useSidebar();
+  return (
+    <SidebarHeader className="h-16 justify-center px-5 group-data-[collapsible=icon]:px-0">
+      <div className="flex items-center gap-3 group-data-[collapsible=icon]:justify-center">
+        <a
+          href="#overview"
+          aria-label="Gyblos home"
+          onClick={() => setOpenMobile(false)}
+        >
+          <span className="group-data-[collapsible=icon]:hidden">
+            <Logo />
+          </span>
+          <img
+            src="/vortex.png"
+            className="brand-mark hidden group-data-[collapsible=icon]:block"
+            alt=""
+          />
+        </a>
+        <Badge
+          variant="accent"
+          className="group-data-[collapsible=icon]:hidden"
+        >
+          Pilot
+        </Badge>
+      </div>
+    </SidebarHeader>
+  );
+}
+function Navigation({
+  page,
+  account,
+  signout,
+}: Pick<Shell, 'account' | 'signout'> & { page: Page }) {
+  const resources = [
+    { label: 'Documentation', href: BRAND.docs, icon: BookOpen01Icon },
+    {
+      label: 'API health',
+      href: account.apiOrigin + PATHS.apiHealth,
+      icon: ServerIcon,
+    },
+  ];
+  return (
+    <Sidebar>
+      <BrandHeader />
+      <SidebarContent className="px-1">
+        <nav aria-label="Workspace">
+          <Pages
+            title="Workspace"
+            items={['overview', 'playground', 'activity']}
+            page={page}
+          />
+          <Pages
+            title="Configuration"
+            items={['keys', 'providers']}
+            page={page}
+          />
+        </nav>
+      </SidebarContent>
+      <SidebarFooter className="gap-3 p-3">
+        <SidebarMenu>
+          {resources.map(({ href, label, icon }) => (
+            <SidebarMenuItem key={label}>
+              <SidebarMenuButton
+                tooltip={label}
+                render={
+                  <a
+                    href={href}
+                    aria-label={label}
+                    rel="noreferrer noopener"
+                    target="_blank"
+                  />
+                }
+              >
+                <Icon icon={icon} />
+                <span className="flex-1 group-data-[collapsible=icon]:hidden">
+                  {label}
+                </span>
+                <span className="group-data-[collapsible=icon]:hidden">
+                  <Icon icon={ArrowUpRight01Icon} />
+                </span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+        <Separator />
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <Account login={account.login} signout={signout} />
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+    </Sidebar>
+  );
+}
+
 function Panel({ page, ...props }: Props & { page: Page }) {
   switch (page) {
     case 'keys':
@@ -134,39 +294,46 @@ export function Workspace(props: Shell) {
     : connected
       ? 'Buyer connected'
       : 'Buyer unavailable';
+
   return (
-    <div className={'layout page-' + page}>
-      <Sidebar login={account.login} page={page} signout={signout} />
-      <main className="workspace">
-        <header className="top">
-          <div className="crumb">
-            Gateway<span>/</span>
-            <strong>{PAGES[page]}</strong>
+    <SidebarProvider>
+      <Navigation account={account} page={page} signout={signout} />
+      <SidebarInset className={page === 'playground' ? 'h-dvh' : undefined}>
+        <div className="flex h-15 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <SidebarTrigger />
+            <Separator
+              orientation="vertical"
+              className="hidden data-[orientation=vertical]:h-4 sm:block"
+            />
+            <Breadcrumb>
+              <BreadcrumbList>
+                <BreadcrumbItem className="hidden sm:inline-flex">
+                  <BreadcrumbLink href="#overview">Gateway</BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator className="hidden sm:inline-flex" />
+                <BreadcrumbItem>
+                  <BreadcrumbPage>{PAGES[page]}</BreadcrumbPage>
+                </BreadcrumbItem>
+              </BreadcrumbList>
+            </Breadcrumb>
           </div>
-          <div className="toolbar">
-            <span className={'status ' + (connected ? 'good' : '')}>
-              <i />
+          <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+            <Badge
+              variant={connected ? 'success' : models ? 'warning' : 'secondary'}
+            >
+              <span className="size-1.5 rounded-full bg-current" />
               {status}
-            </span>
-            <button
-              className={'icon-button ' + (loading ? 'spin' : '')}
-              title="Refresh"
-              aria-label="Refresh data"
-              disabled={loading}
+            </Badge>
+            <IconAction
+              icon={RefreshIcon}
+              label="Refresh data"
+              pending={loading}
               onClick={refresh}
-            >
-              <Icon icon={RefreshIcon} />
-            </button>
-            <button
-              className="icon-button signout"
-              aria-label="Sign out"
-              onClick={signout}
-            >
-              <Icon icon={Logout01Icon} />
-            </button>
+            />
           </div>
-        </header>
-        <div className="content">
+        </div>
+        <div className="page-main">
           <Notice
             text={
               error ||
@@ -177,7 +344,7 @@ export function Workspace(props: Shell) {
           />
           <Panel page={page} {...props} />
         </div>
-      </main>
-    </div>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }

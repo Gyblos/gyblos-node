@@ -32,6 +32,24 @@ node --import tsx --test tests/gateway*.test.ts
 The native test uses a local Iroh seller and a synthetic engine. Check whether
 your platform skipped it. A successful UI build alone does not exercise a buyer.
 
+## Extend the dashboard
+
+The console uses [shadcn/ui](https://ui.shadcn.com/) with Base UI, the Nova
+style, Tailwind CSS v4 and [Hugeicons](https://hugeicons.com/). Run the pinned
+CLI from this directory to inspect the configuration and preview changes.
+
+```sh
+pnpm exec shadcn info --json
+pnpm exec shadcn add @shadcn/combobox --dry-run
+```
+
+Compose pages from `src/web/components/ui`. Use links for navigation and buttons
+for actions. Give icon actions an accessible name. Keep the Worker’s content
+security policy intact by putting styles in `src/web/styles.css` or its imports.
+The build scans only this console. Fonts, icons and styles ship with the Worker.
+Test the sidebar, selectors, dialogs and keyboard focus at both mobile and
+desktop widths.
+
 ## Deploy your own instance
 
 Use a Cloudflare account with D1, Durable Objects, Workers and custom domains.

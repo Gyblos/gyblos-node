@@ -139,9 +139,10 @@ need their own account owner's approval.
   A single invitation skips the handle field.
 - Try a free model in Playground and an application key via the
   [client guide](../apps/docs/content/docs/buyers/gateway.mdx). Substitute your
-  API host. Confirm that Activity shows a successful request and check the
-  `x-request-id` header. Revoke the test key and verify it returns 401. Never
-  log the key or the request body.
+  API host. In Activity, filter by status and open the request with the arrow at
+  the end of its row. Match the request ID to the `x-request-id` header. Check
+  the daily allowance on Overview and switch between 7 and 30 UTC days. Revoke
+  the test key and verify it returns 401. Never log the key or the request body.
 - A provider connection is saved without a test request. Use a dedicated
   provider key with an issuer-side spending limit. Any live provider chat can
   incur charges. Explicitly enable external access only on the keys that need

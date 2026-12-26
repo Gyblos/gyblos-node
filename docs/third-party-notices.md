@@ -92,6 +92,9 @@ installer built from it.
   [payments.md](payments.md#local-x402svm-patch). Keep upstream attribution and
   identify the Gyblos modification when you distribute patched code. No upstream
   acceptance is implied.
+- **Gateway console components** in `apps/gateway/src/web/components/ui` are
+  adapted from [shadcn/ui](https://ui.shadcn.com/) and ship with its
+  [MIT notice](../apps/gateway/public/shadcn-LICENSE.txt).
 - **Explorer components** in `apps/explorer/components/board` are adapted from
   BoardUI's free components (MIT); its notice is kept in
   [LICENSE](../apps/explorer/components/board/LICENSE). The BoardUI files

@@ -1,9 +1,11 @@
+import { GiftIcon } from '@hugeicons/core-free-icons';
 import { useState } from 'react';
 
 import { WELCOME_STATUS as W } from '@gyblos/config/desktop-login';
 
 import { HOST, PATHS } from '../constants';
-import { date, Modal, Notice, useClient } from './common';
+import { Confirmation, date, Icon, useClient } from './common';
+import { Button } from './components/ui/button';
 import { UI } from './constants';
 import { errorText, trial } from './data';
 import type { Props } from './Workspace';
@@ -43,11 +45,13 @@ export function Welcome({ credit, refresh }: Props) {
   if (!credit || credit.state === HOST.disabled) return null;
   const granted = credit.state === W.GRANTED;
   const eligible = credit.state === W.ELIGIBLE && !!credit.models?.length;
+
   return (
-    <div className="welcome">
-      <div className="grow">
+    <div className="flex flex-wrap items-center gap-3 border-t bg-accent/40 px-5 py-4">
+      <Icon icon={GiftIcon} />
+      <div className="min-w-0 flex-1 basis-48">
         <h3>Welcome credit</h3>
-        <p>
+        <p className="mt-0.5 text-[13px]">
           {granted
             ? '$' +
               ((credit.remaining ?? 0) / UI.micros).toFixed(UI.decimals) +
@@ -60,15 +64,18 @@ export function Welcome({ credit, refresh }: Props) {
         </p>
       </div>
       {eligible && (
-        <button className="secondary" onClick={() => open(true)}>
+        <Button variant="outline" size="sm" onClick={() => open(true)}>
           Review credit
-        </button>
+        </Button>
       )}
       {show && (
-        <Modal
+        <Confirmation
           title="Use your welcome credit here?"
           dismiss={() => open(false)}
           busy={busy}
+          error={error}
+          action={busy ? 'Activating…' : 'Claim on this buyer'}
+          confirm={() => void activate()}
         >
           <p>
             The current offer is $10 for 30 days, once per eligible GitHub
@@ -80,24 +87,7 @@ export function Welcome({ credit, refresh }: Props) {
             models. Requests stop when it runs out. You can still use free
             models without claiming it.
           </p>
-          <Notice text={error} />
-          <div className="actions">
-            <button
-              className="secondary"
-              disabled={busy}
-              onClick={() => open(false)}
-            >
-              Cancel
-            </button>
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={() => void activate()}
-            >
-              {busy ? 'Activating…' : 'Claim on this buyer'}
-            </button>
-          </div>
-        </Modal>
+        </Confirmation>
       )}
     </div>
   );

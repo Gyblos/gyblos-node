@@ -6,134 +6,52 @@ import {
 } from '@hugeicons/core-free-icons';
 import { useEffect, useRef, useState } from 'react';
 
-import { FUNDING, PATHS, PROVIDERS } from '../constants';
+import { FUNDING, PROVIDERS } from '../constants';
 import { CodeExample } from './CodeExample';
-import { Copy, Icon, Loading, Modal, Notice, useClient } from './common';
+import {
+  Confirmation,
+  Copy,
+  Icon,
+  Loading,
+  Notice,
+  PageHeader,
+} from './common';
+import { Badge } from './components/ui/badge';
+import { Button } from './components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+} from './components/ui/card';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from './components/ui/empty';
+import { Field, FieldGroup, FieldLabel } from './components/ui/field';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupText,
+  InputGroupTextarea,
+} from './components/ui/input-group';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './components/ui/select';
 import { BRAND_NAMES, UI } from './constants';
-import { errorText, type Catalog } from './data';
-import { readChat } from './view';
+import { useChat, type Exchange, type Model } from './useChat';
 import type { Props } from './Workspace';
 
-interface Message {
-  role: 'assistant' | 'user';
-  content: string;
-}
-type Model = Catalog['data'][number];
-interface Exchange {
-  messages: Message[];
-  usage: string;
-  error: string;
-}
-const empty: Exchange = { messages: [], usage: '', error: '' };
-function promptStream(
-  send: ReturnType<typeof useClient>['send'],
-  messages: Message[],
-  model: Model,
-  signal: AbortSignal,
-) {
-  return send(
-    PATHS.play,
-    {
-      messages,
-      model: model.id,
-      stream: true,
-      max_tokens: UI.responseLimit,
-    },
-    signal,
-  );
-}
-function exchange(
-  messages: Message[],
-  response: string,
-  error: string,
-  usage: string,
-): Exchange {
-  return {
-    messages: response
-      ? [...messages, { role: 'assistant', content: response }]
-      : messages,
-    error,
-    usage,
-  };
-}
-function useChat(model: Model | undefined, refresh: () => void) {
-  const { send } = useClient();
-  const [state, set] = useState<Exchange>(empty);
-  const [question, write] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [review, confirm] = useState(false);
-  const request = useRef<AbortController>(undefined);
-  useEffect(() => () => request.current?.abort(), []);
-  function reset() {
-    request.current?.abort();
-    request.current = undefined;
-    set(empty);
-    write('');
-    setBusy(false);
-    confirm(false);
-  }
-  async function submit() {
-    const text = question.trim();
-    if (!text || busy || !model) return;
-    if (model.owned_by !== PROVIDERS.GYBLOS && !review) {
-      confirm(true);
-      return;
-    }
-    confirm(false);
-    const session = new AbortController();
-    request.current = session;
-    const messages: Message[] = [
-      ...state.messages,
-      { role: 'user', content: text },
-    ];
-    let response = '';
-    const update = (error = '', usage = '') => {
-      if (request.current !== session) return;
-      set(exchange(messages, response, error, usage));
-    };
-    setBusy(true);
-    write('');
-    update();
-    try {
-      const stream = await promptStream(send, messages, model, session.signal);
-      const counts = await readChat(stream, (delta) => {
-        response += delta;
-        update();
-      });
-      update(
-        response ? '' : 'The model returned no text.',
-        counts
-          ? counts.input + ' input · ' + counts.output + ' output tokens'
-          : 'Token count unavailable',
-      );
-    } catch (problem) {
-      if (session.signal.aborted)
-        update('Stopped. This response may be incomplete.');
-      else if (response) update(errorText(problem));
-      else if (request.current === session) {
-        set({ ...state, error: errorText(problem) });
-        write(text);
-      }
-    } finally {
-      if (request.current === session) {
-        request.current = undefined;
-        setBusy(false);
-        refresh();
-      }
-    }
-  }
-  return {
-    question,
-    write,
-    busy,
-    review,
-    confirm,
-    state,
-    reset,
-    submit,
-    stop: () => request.current?.abort(),
-  };
-}
 function Transcript({
   state,
   model,
@@ -147,118 +65,188 @@ function Transcript({
   useEffect(() => {
     if (pane.current) pane.current.scrollTop = pane.current.scrollHeight;
   }, [state, busy]);
+
   if (!state.messages.length)
     return (
-      <div className="empty chat-empty">
-        <img src="/vortex.png" alt="" />
-        <h2>Try {model.id}</h2>
-        <p>
-          Messages go to the selected provider. This chat stays in memory until
-          you leave the page.
-        </p>
-      </div>
+      <Empty className="min-h-52">
+        <EmptyHeader className="min-w-0">
+          <EmptyMedia>
+            <img src="/vortex.png" alt="" className="size-12" />
+          </EmptyMedia>
+          <EmptyTitle className="max-w-full wrap-anywhere">
+            Try {model.id}
+          </EmptyTitle>
+          <EmptyDescription>
+            Messages go to the selected provider. This chat stays in memory
+            until you leave the page.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   return (
-    <div className="transcript" ref={pane} aria-label="Conversation">
-      {state.messages.map((message, index) => (
-        <article key={index}>
-          <div className="speaker">
-            <strong>{message.role === 'user' ? 'You' : model.id}</strong>
-            {message.role === 'assistant' && (
-              <Copy compact label="Copy response" text={message.content} />
-            )}
-          </div>
-          <div className="message">{message.content}</div>
-        </article>
-      ))}
-      {busy && state.messages.at(-1)?.role === 'user' && (
-        <Loading label="Waiting for the first token" />
-      )}
-      {state.usage && <span className="usage-note">{state.usage}</span>}
+    <div
+      ref={pane}
+      aria-label="Conversation"
+      role="log"
+      aria-live="off"
+      tabIndex={0}
+      className="min-h-52 flex-1 overflow-y-auto overscroll-contain px-5 py-2"
+    >
+      <div className="mx-auto grid max-w-3xl gap-7 py-4">
+        {state.messages.map((message, index) => (
+          <article key={index} className="min-w-0">
+            <div className="mb-1.5 flex min-h-7 items-center gap-2">
+              <strong className="min-w-0">
+                {message.role === 'user' ? 'You' : model.id}
+              </strong>
+              {message.role === 'assistant' && (
+                <Copy compact label="Copy response" text={message.content} />
+              )}
+            </div>
+            <div className="text-[15px] leading-7 whitespace-pre-wrap wrap-anywhere">
+              {message.content}
+            </div>
+          </article>
+        ))}
+        {busy && state.messages.at(-1)?.role === 'user' && (
+          <Loading label="Waiting for the first token" />
+        )}
+        {state.usage && (
+          <span className="text-xs text-muted-foreground" role="status">
+            {state.usage}
+          </span>
+        )}
+      </div>
     </div>
   );
 }
 type ChatState = ReturnType<typeof useChat>;
 function Composer({ allow, chat }: { allow: boolean; chat: ChatState }) {
   return (
-    <div className="composer-wrap">
+    <form
+      className="mx-auto flex w-full max-w-3xl flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void chat.submit();
+      }}
+    >
       <Notice text={chat.state.error} />
-      <form
-        className="composer"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void chat.submit();
-        }}
-      >
-        <textarea
-          rows={2}
-          disabled={!allow}
-          maxLength={UI.chatText}
-          value={chat.question}
-          onChange={(event) => chat.write(event.target.value)}
-          onKeyDown={(event) => {
-            if (
-              event.key === 'Enter' &&
-              !event.shiftKey &&
-              !event.nativeEvent.isComposing
-            ) {
-              event.preventDefault();
-              void chat.submit();
-            }
-          }}
-          aria-label="Your message"
-          placeholder="Type a message…"
-        />
-        {chat.busy ? (
-          <button
-            key="stop"
-            className="primary"
-            type="button"
-            onClick={chat.stop}
-            aria-label="Stop response"
-          >
-            <Icon icon={StopIcon} />
-          </button>
-        ) : (
-          <button
-            key="send"
-            type="submit"
-            className="primary"
-            aria-label="Send message"
-            disabled={!allow || !chat.question.trim()}
-          >
-            <Icon icon={ArrowUp02Icon} />
-          </button>
-        )}
-      </form>
-      <small>Enter to send · Shift + Enter for a new line</small>
-    </div>
+      <FieldGroup>
+        <Field data-disabled={!allow}>
+          <FieldLabel htmlFor="prompt" className="sr-only">
+            Your message
+          </FieldLabel>
+          <InputGroup className="bg-card">
+            <InputGroupTextarea
+              id="prompt"
+              rows={2}
+              className="max-h-44 min-h-16"
+              aria-label="Your message"
+              placeholder="Type a message…"
+              disabled={!allow}
+              maxLength={UI.chatText}
+              value={chat.question}
+              onChange={(event) => chat.write(event.target.value)}
+              onKeyDown={(event) => {
+                if (
+                  event.key === 'Enter' &&
+                  !event.shiftKey &&
+                  !event.nativeEvent.isComposing
+                ) {
+                  event.preventDefault();
+                  void chat.submit();
+                }
+              }}
+            />
+            <InputGroupAddon align="block-end">
+              <InputGroupText>
+                <span className="text-xs">
+                  Enter to send{' '}
+                  <span className="hidden sm:inline">
+                    · Shift + Enter for a new line
+                  </span>
+                </span>
+              </InputGroupText>
+              {chat.busy ? (
+                <InputGroupButton
+                  key="stop"
+                  size="icon-sm"
+                  variant="default"
+                  type="button"
+                  className="ml-auto"
+                  onClick={chat.stop}
+                  aria-label="Stop response"
+                >
+                  <Icon icon={StopIcon} />
+                </InputGroupButton>
+              ) : (
+                <InputGroupButton
+                  key="send"
+                  size="icon-sm"
+                  variant="default"
+                  type="submit"
+                  className="ml-auto"
+                  aria-label="Send message"
+                  disabled={!allow || !chat.question.trim()}
+                >
+                  <Icon icon={ArrowUp02Icon} />
+                </InputGroupButton>
+              )}
+            </InputGroupAddon>
+          </InputGroup>
+        </Field>
+      </FieldGroup>
+    </form>
   );
 }
 function Review({ model, chat }: { model?: Model; chat: ChatState }) {
+  if (!chat.review || !model) return null;
   return (
-    <>
-      {chat.review && model && (
-        <Modal
-          title={'Send to ' + BRAND_NAMES[model.owned_by] + '?'}
-          dismiss={() => chat.confirm(false)}
-        >
-          <p>
-            The full conversation will be sent to <strong>{model.id}</strong>{' '}
-            using your connected provider key. Your provider may charge you for
-            this request.
-          </p>
-          <div className="actions">
-            <button className="secondary" onClick={() => chat.confirm(false)}>
-              Cancel
-            </button>
-            <button className="primary" onClick={() => void chat.submit()}>
-              Send request
-            </button>
-          </div>
-        </Modal>
+    <Confirmation
+      title={'Send to ' + BRAND_NAMES[model.owned_by] + '?'}
+      dismiss={() => chat.confirm(false)}
+      action="Send request"
+      confirm={() => void chat.submit()}
+    >
+      The full conversation will be sent to <strong>{model.id}</strong> using
+      your connected provider key. Your provider may charge you for this
+      request.
+    </Confirmation>
+  );
+}
+function ModelState({ list }: { list?: Model[] }) {
+  if (!list)
+    return (
+      <Empty>
+        <Loading label="Checking available models" />
+      </Empty>
+    );
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <Icon icon={AiChat02Icon} />
+        </EmptyMedia>
+        <EmptyTitle>
+          {list.length ? 'Choose another model' : 'No models available'}
+        </EmptyTitle>
+        <EmptyDescription>
+          {list.length
+            ? 'Your selected model is unavailable. Choosing a different model clears this conversation.'
+            : 'Refresh the catalog or connect your own provider to start a chat.'}
+        </EmptyDescription>
+      </EmptyHeader>
+      {!list.length && (
+        <EmptyContent>
+          <a
+            href="#providers"
+            className="font-medium text-primary hover:underline"
+          >
+            View providers
+          </a>
+        </EmptyContent>
       )}
-    </>
+    </Empty>
   );
 }
 function Choose({
@@ -268,7 +256,7 @@ function Choose({
   selectModel,
 }: {
   model?: Model;
-  list?: Model[];
+  list: Model[];
   chat: ChatState;
   selectModel: (id: string) => void;
 }) {
@@ -280,27 +268,50 @@ function Choose({
       : model.funding === FUNDING.WELCOME
         ? 'Uses your welcome credit'
         : 'Free model';
+
+  const items = list.map((row) => ({ label: row.id, value: row.id }));
   return (
-    <div className="model-bar">
-      <select
-        aria-label="Model"
-        value={model?.id ?? ''}
-        disabled={!list?.length || chat.busy}
-        onChange={(event) => selectModel(event.target.value)}
+    <div className="flex min-w-0 flex-wrap items-center gap-3">
+      <Select
+        items={items}
+        value={model?.id ?? null}
+        disabled={chat.busy}
+        onValueChange={(value) => {
+          if (value && value !== model?.id) selectModel(value);
+        }}
       >
-        {!model && (
-          <option value="" disabled>
-            {!list ? 'Loading models…' : 'Choose a model'}
-          </option>
-        )}
-        {list?.map((row) => (
-          <option key={row.id} value={row.id}>
-            {row.id}
-          </option>
-        ))}
-      </select>
-      <span className={'pill ' + (external ? 'bill' : '')}>{hint}</span>
-      <a className="text" href="#providers">
+        <SelectTrigger aria-label="Model" className="w-full max-w-full sm:w-80">
+          <SelectValue placeholder="Choose a model" />
+        </SelectTrigger>
+        <SelectContent alignItemWithTrigger={false} align="start">
+          <SelectGroup>
+            {items.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                <span className="whitespace-normal wrap-anywhere">
+                  {item.label}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+      {model && (
+        <Badge
+          variant={
+            external
+              ? 'warning'
+              : model.funding === FUNDING.WELCOME
+                ? 'accent'
+                : 'success'
+          }
+        >
+          {hint}
+        </Badge>
+      )}
+      <a
+        href="#providers"
+        className="ml-auto text-[13px] text-primary hover:underline"
+      >
         Providers
       </a>
     </div>
@@ -317,50 +328,58 @@ export function Playground({ models, refresh, account }: Props) {
     if (choice === undefined && model) select(model.id);
   }, [choice, model]);
   const chat = useChat(model, refresh);
-  const allow = !!model && !chat.busy;
+  const canReset = !!(
+    chat.state.messages.length ||
+    chat.question ||
+    chat.state.error
+  );
   function selectModel(id: string) {
     chat.reset();
     select(id);
   }
+
   return (
     <>
-      <div className="title-row">
-        <div>
-          <h1>Playground</h1>
-          <p>Test a model here without creating an API key.</p>
-        </div>
-        <div className="chat-actions">
-          {model && <CodeExample model={model} origin={account.apiOrigin} />}
-          <button className="secondary" onClick={chat.reset}>
-            <Icon icon={PlusSignIcon} />
-            New chat
-          </button>
-        </div>
-      </div>
-      <section className="panel playground">
-        <Choose
-          model={model}
-          list={list}
-          chat={chat}
-          selectModel={selectModel}
-        />
-        {model ? (
-          <Transcript model={model} state={chat.state} busy={chat.busy} />
-        ) : (
-          <div className="empty chat-empty">
-            <Icon icon={AiChat02Icon} size={UI.large} />
-            <p>
-              {!list
-                ? 'Checking available models…'
-                : 'Choose an available model or connect a provider.'}
-            </p>
-            <button type="button" className="secondary" onClick={refresh}>
-              Refresh models
-            </button>
+      <PageHeader
+        title="Playground"
+        description="Test a model here without creating an API key."
+      >
+        {(model || canReset) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {model && <CodeExample model={model} origin={account.apiOrigin} />}
+            {canReset && (
+              <Button variant="outline" onClick={chat.reset}>
+                <Icon icon={PlusSignIcon} data-icon="inline-start" />
+                New chat
+              </Button>
+            )}
           </div>
         )}
-        <Composer allow={allow} chat={chat} />
-      </section>
+      </PageHeader>
+      <Card className="playground min-h-[30rem] flex-1 gap-0">
+        {!!list?.length && (
+          <CardHeader className="block border-b pb-4">
+            <Choose
+              model={model}
+              list={list}
+              chat={chat}
+              selectModel={selectModel}
+            />
+          </CardHeader>
+        )}
+        <CardContent className="flex min-h-0 flex-1 flex-col overflow-y-auto px-0">
+          {model ? (
+            <Transcript model={model} state={chat.state} busy={chat.busy} />
+          ) : (
+            <ModelState list={list} />
+          )}
+        </CardContent>
+        {(model || chat.busy) && (
+          <CardFooter className="border-0 bg-transparent px-3 sm:px-5">
+            <Composer allow={!chat.busy} chat={chat} />
+          </CardFooter>
+        )}
+      </Card>
       <Review model={model} chat={chat} />
     </>
   );

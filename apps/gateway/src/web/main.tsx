@@ -1,8 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { CSPProvider } from '@base-ui/react/csp-provider';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { PATHS } from '../constants';
 import { Loading, Logo, Notice, WorkspaceContext } from './common';
+import { Button } from './components/ui/button';
+import { TooltipProvider } from './components/ui/tooltip';
 import { UI } from './constants';
 import {
   call,
@@ -17,11 +27,24 @@ import {
   type Trial,
 } from './data';
 import { SignIn } from './SignIn';
-import { Workspace } from './Workspace';
 
-import './base.css';
-import './console.css';
-import './panels.css';
+const Workspace = lazy(async () => {
+  try {
+    const dashboard = await import('./Workspace');
+    return { default: dashboard.Workspace };
+  } catch {
+    return { default: DashboardUnavailable };
+  }
+});
+function DashboardUnavailable() {
+  return (
+    <Opening
+      error="The dashboard could not load. Check your connection and reload."
+      retry={() => window.location.reload()}
+      label="Reload dashboard"
+    />
+  );
+}
 
 function useTabRefresh(signedIn: boolean, refresh: () => void) {
   useEffect(() => {
@@ -144,6 +167,29 @@ function notifyTabs() {
   channel.postMessage(null);
   channel.close();
 }
+function Opening({
+  error,
+  retry,
+  label = 'Try again',
+}: {
+  error?: string;
+  retry?: () => void;
+  label?: string;
+}) {
+  return (
+    <main className="flex min-h-svh flex-col items-center justify-center gap-5 p-6">
+      <Logo />
+      {error ? (
+        <>
+          <Notice text={error} />
+          <Button onClick={retry}>{label}</Button>
+        </>
+      ) : (
+        <Loading label="Opening gateway" />
+      )}
+    </main>
+  );
+}
 function App() {
   const state = useSession();
   const approved = useCallback(() => {
@@ -152,33 +198,28 @@ function App() {
   }, [state.refresh]);
   if (state.account === null) return <SignIn onSuccess={approved} />;
   if (!state.account)
-    return (
-      <main className="init">
-        <Logo />
-        {state.error ? (
-          <>
-            <Notice text={state.error} />
-            <button className="primary" onClick={state.refresh}>
-              Try again
-            </button>
-          </>
-        ) : (
-          <Loading label="Opening gateway" />
-        )}
-      </main>
-    );
+    return <Opening error={state.error} retry={state.refresh} />;
   return (
-    <WorkspaceContext
-      key={state.account.workspace}
-      value={state.account.workspace}
-    >
-      <Workspace
-        {...state}
-        account={state.account}
-        signout={() => void state.signout()}
-      />
-    </WorkspaceContext>
+    <Suspense fallback={<Opening />}>
+      <WorkspaceContext
+        key={state.account.workspace}
+        value={state.account.workspace}
+      >
+        <Workspace
+          {...state}
+          account={state.account}
+          signout={() => void state.signout()}
+        />
+      </WorkspaceContext>
+    </Suspense>
   );
 }
 const container = document.getElementById('app');
-if (container) createRoot(container).render(<App />);
+if (container)
+  createRoot(container).render(
+    <CSPProvider disableStyleElements>
+      <TooltipProvider delay={300}>
+        <App />
+      </TooltipProvider>
+    </CSPProvider>,
+  );

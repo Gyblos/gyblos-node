@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import ts from 'typescript';
+
+void test('gateway builds scoped styles and loads the dashboard separately from sign-in', (t) => {
+  const app = fileURLToPath(new URL('../apps/gateway/', import.meta.url));
+  const cwd = mkdtempSync(join(tmpdir(), 'gyblos-gateway-assets-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  mkdirSync(join(cwd, 'public'));
+  symlinkSync(join(app, 'src'), join(cwd, 'src'), 'junction');
+  writeFileSync(join(cwd, 'outside.tsx'), '<div className="z-[91827]" />');
+  execFileSync(
+    process.execPath,
+    ['--import', import.meta.resolve('tsx'), join(app, 'scripts/build.ts')],
+    { cwd },
+  );
+  const site = join(cwd, 'dist/site');
+  const js = readFileSync(join(site, 'app.js'), 'utf8');
+  const chunk = /import\("\.\/chunks\/(Workspace-[A-Z0-9]+\.js)"\)/.exec(
+    js,
+  )?.[1];
+  assert.ok(chunk, 'sign-in should defer loading the dashboard');
+  const dashboard = readFileSync(join(site, 'chunks', chunk), 'utf8');
+  assert.ok(dashboard.includes('recharts-surface'));
+  assert.ok(!js.includes('recharts-surface'));
+  const css = readFileSync(join(site, 'app.css'), 'utf8');
+  assert.ok(css.includes('.bg-primary{'), 'missing the primary button utility');
+  assert.ok(css.includes('var(--primary)'), 'missing the Gyblos theme');
+  assert.ok(!/@(import|source|theme|tailwind)\b/.test(css));
+  assert.ok(!css.includes('91827'));
+  assert.ok(
+    css.includes('.base-ui-disable-scrollbar'),
+    'Select styles must be in the external stylesheet',
+  );
+  const entry = readFileSync(join(cwd, 'src/web/main.tsx'), 'utf8');
+  assert.match(entry, /<CSPProvider\s+disableStyleElements\s*>/);
+});
+
+void test('dashboard pages compose shadcn controls and Hugeicons', () => {
+  const web = new URL('../apps/gateway/src/web/', import.meta.url);
+  const violations = new Set<string>();
+  const native =
+    /^(button|input|textarea|select|option|dialog|progress|label|fieldset|table|tr|th|td|hr)$/;
+  for (const file of readdirSync(web).filter((entry) =>
+    entry.endsWith('.tsx'),
+  )) {
+    const source = readFileSync(new URL(file, web), 'utf8');
+    const page = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
+    function inspect(node: ts.Node) {
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const tag = node.tagName.getText(page);
+        if (native.test(tag)) violations.add(file + ' <' + tag + '>');
+      }
+      if (
+        ts.isImportDeclaration(node) &&
+        ts.isStringLiteral(node.moduleSpecifier) &&
+        /^(lucide-react|@tabler\/icons-react|react-icons|@heroicons\/)/.test(
+          node.moduleSpecifier.text,
+        )
+      )
+        violations.add(file + ' ' + node.moduleSpecifier.text);
+      ts.forEachChild(node, inspect);
+    }
+    inspect(page);
+  }
+  assert.deepEqual([...violations], []);
+});
