@@ -142,11 +142,11 @@ void test('pr body: payment and protocol paths need three reviewers', () => {
 
 void test('pr body check: a missing file list reports not run instead of passing', () => {
   const run = (env: Record<string, string>) =>
-    spawnSync(
-      process.execPath,
-      ['--import', 'tsx', join(ROOT, 'tooling/pr-body-cli.ts')],
-      { cwd: ROOT, encoding: 'utf8', env: { ...process.env, ...env } },
-    );
+    spawnSync(process.execPath, [join(ROOT, 'tooling/pr-body.ts')], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      env: { ...process.env, ...env },
+    });
   const body = 'Work.\n\nCloses #1\n- Review: ready at 4f2a1c9\n';
   const notRun = run({ PR_BODY: body, PR_FILES: '', PR_BASE: 'no-such-base' });
   assert.equal(notRun.status, 1);
@@ -177,7 +177,7 @@ void test('pr body check: a missing file list reports not run instead of passing
 void test('pr body check: a verdict read at another head fails', () => {
   const result = spawnSync(
     process.execPath,
-    ['--import', 'tsx', join(ROOT, 'tooling/pr-body-cli.ts')],
+    [join(ROOT, 'tooling/pr-body.ts')],
     {
       cwd: ROOT,
       encoding: 'utf8',
@@ -223,11 +223,7 @@ void test('pr body check: a rename out of the payment paths still needs three ve
     const head = git(root, ['rev-parse', 'HEAD']);
     const result = spawnSync(
       process.execPath,
-      [
-        '--import',
-        import.meta.resolve('tsx'),
-        join(ROOT, 'tooling/pr-body-cli.ts'),
-      ],
+      [join(ROOT, 'tooling/pr-body.ts')],
       {
         cwd: root,
         encoding: 'utf8',
@@ -254,4 +250,13 @@ void test('pr body: a British spelling and a reviewer suffix still pass', () => 
     ),
     [],
   );
+});
+
+void test('pr body workflow runs the checker without installing the workspace', async () => {
+  const workflow = await readFile(
+    join(ROOT, '.github/workflows/pr-body.yml'),
+    'utf8',
+  );
+  assert.match(workflow, /^ +- run: node tooling\/pr-body\.ts$/m);
+  assert.doesNotMatch(workflow, /pnpm|--import tsx/);
 });
