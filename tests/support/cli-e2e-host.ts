@@ -364,7 +364,7 @@ export async function cliE2eHost(
   };
   let closing: Promise<void> | undefined;
   const close = () => (closing ??= dispose());
-  after(close);
+  if (process.env.NODE_TEST_CONTEXT) after(close);
   return {
     chain,
     index,
