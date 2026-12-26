@@ -39,7 +39,7 @@ void test('a success renders exactly one JSON document with the current version'
   assert.equal(written.length, 1);
   assert.deepEqual(JSON.parse(written[0] ?? ''), {
     ok: true,
-    version: CLI_RESULT_VERSION,
+    version: 1,
     data: { sellers: 2 },
   });
 });
@@ -220,10 +220,6 @@ void test('a non-http scheme is hidden whole instead of rendering as null', () =
   assert.ok(!log.includes('.local'), log);
   assert.ok(!log.includes('null'), log);
   assert.ok(log.includes('<url hidden>'), log);
-});
-
-void test('the wire version is pinned to one the document contract names', () => {
-  assert.equal(CLI_RESULT_VERSION, 1);
 });
 
 void test('the registry holds one entry per code and each key matches its code', () => {
