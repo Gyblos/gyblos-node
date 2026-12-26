@@ -304,8 +304,8 @@ cases when the native transport is unavailable. The migration cases also need
 - The `static-tools` job in
   [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs
   `pnpm cli-e2e:check` on every pull request into `develop` or `main`, and on
-  pushes to them; it is one member of the `pnpm lint` check that the `static`
-  and `static-tools` jobs split. The `check` job requires both. Which branches
+  pushes to them. Three static jobs share the checks in `pnpm lint`, and the
+  required `check` job aggregates all three static job results. Which branches
   require `check` is set by the branch rulesets.
 - Up to eight Linux `lab` shards run `tests/lab/**/*.test.ts`: every file for
   `main` and the nightly run, and
