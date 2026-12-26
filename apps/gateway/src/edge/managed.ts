@@ -15,6 +15,7 @@ import {
   selectModel,
   type Chat,
 } from '../contract';
+import { validateManagedChat } from '../managed-chat';
 import { approvalFor } from '../managed-pricing';
 import type { Scope } from './auth';
 import {
@@ -109,6 +110,7 @@ export async function managedPlan(
     body,
     implicitLimit,
   );
+  validateManagedChat(input);
   const operation = await operationId(body, actor);
   let active: ActiveCall | undefined;
   let result: Evidence | undefined;

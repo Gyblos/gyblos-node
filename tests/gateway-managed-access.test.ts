@@ -104,3 +104,26 @@ void test('a browser confirms a cap before spending, even across a rate change',
   assert.equal(f.calls.length, 1);
   assert.equal((await f.balance()).availableMicros, 4_999_800);
 });
+void test('managed chat validates inference options before a hold while other users can proceed', async (t) => {
+  const f = await managedGateway(t);
+  await f.fund();
+  const key = await f.spend();
+  const invalid = await Promise.all(
+    [
+      { temperature: {} },
+      { tools: 42 },
+      { top_p: 'high' },
+      { response_format: { type: 'json_schema' } },
+      { tool_choice: 'required' },
+      { stream_options: { include_usage: true } },
+      { messages: [{ role: 'tool', content: 'unknown' }] },
+    ].map((patch) => f.post(key, { ...paidInput, ...patch })),
+  );
+  assert.ok(invalid.every((reply) => reply.status === 400));
+  assert.equal(f.calls.length, 0);
+  assert.equal((await f.entries()).length, 1);
+  assert.equal((await f.balance()).heldMicros, 0);
+  const real = await f.post(key, { ...paidInput, temperature: 0, top_p: 0.9 });
+  assert.equal(real.status, 200);
+  assert.equal(f.calls.length, 1);
+});

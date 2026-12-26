@@ -1,6 +1,4 @@
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
-import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
-import { TOOL_ROLE } from '@gyblos/protocol/tools';
 
 import {
   ERRORS,
@@ -12,14 +10,8 @@ import {
   TOKEN_PREFIX,
   type Failure,
 } from '../constants';
-import {
-  limitedText,
-  parseJson,
-  record,
-  safeChat,
-  selectModel,
-  type Chat,
-} from '../contract';
+import { limitedText, parseJson, selectModel, type Chat } from '../contract';
+import { managedChat } from '../managed-chat';
 import { uuid } from '../wire';
 import { EngineCompletion } from './engine-response';
 import { engineBody, engineStream } from './engine-stream';
@@ -94,43 +86,17 @@ function refusal(status: number, code: Failure, unsent = false) {
     { status, headers: { 'x-should-retry': 'false' } },
   );
 }
-function textTurn(message: unknown) {
-  return (
-    record(message) &&
-    (message.role === FREE_CHAT_ROLES.USER ||
-      message.role === FREE_CHAT_ROLES.SYSTEM ||
-      message.role === FREE_CHAT_ROLES.ASSISTANT ||
-      message.role === TOOL_ROLE ||
-      message.role === 'developer') &&
-    Object.keys(message).every((field) =>
-      [
-        'role',
-        'name',
-        'content',
-        'tool_calls',
-        'tool_call_id',
-        'reasoning',
-        'reasoning_content',
-      ].includes(field),
-    ) &&
-    (typeof message.content === 'string' ||
-      (message.role === FREE_CHAT_ROLES.ASSISTANT &&
-        Array.isArray(message.tool_calls) &&
-        message.content == null))
-  );
-}
 function upstream(
   settings: MerchantEngineSettings,
   id: string,
   input: Chat,
   signal: AbortSignal,
 ) {
-  const chat = safeChat(input);
+  const chat = managedChat(input);
   if (
     !uuid(id) ||
     chat.model !== settings.model ||
-    !Number.isSafeInteger(chat.max_tokens ?? chat.max_completion_tokens) ||
-    !chat.messages.every(textTurn)
+    !Number.isSafeInteger(chat.max_tokens ?? chat.max_completion_tokens)
   )
     throw Error(ERRORS.BAD);
   const body = JSON.stringify({

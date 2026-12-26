@@ -129,6 +129,23 @@ void test('merchant engine refuses invalid destinations, capacity and input befo
     { model: 'other' },
     { url: 'https://unknown.example' },
     { stream_options: { provider: 'unsafe' } },
+    { stream_options: { include_usage: true } },
+    { temperature: {} },
+    { temperature: -1 },
+    { top_p: 'bad' },
+    { parallel_tool_calls: 'yes' },
+    { tools: 'unsafe' },
+    { tools: [{ type: 'function', function: { name: 3 } }] },
+    {
+      tools: [tool],
+      tool_choice: { type: 'function', function: { name: 'missing' } },
+    },
+    { stop: [34] },
+    { frequency_penalty: [] },
+    { presence_penalty: false },
+    { seed: 'value' },
+    { response_format: 'invalid' },
+    { reasoning_effort: {} },
     {
       messages: [
         {

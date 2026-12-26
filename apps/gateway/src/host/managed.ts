@@ -21,13 +21,8 @@ import {
   TOKEN_PREFIX,
   type Command,
 } from '../constants';
-import {
-  limitedText,
-  parseJson,
-  record,
-  safeChat,
-  selectModel,
-} from '../contract';
+import { limitedText, parseJson, record, selectModel } from '../contract';
+import { managedChat } from '../managed-chat';
 import { fault } from '../native-log';
 import { responseCode, uuid } from '../wire';
 
@@ -85,7 +80,7 @@ function prepare(endpoint: Endpoint, body: unknown) {
     'maxAtomic',
     'prices',
   ]);
-  const data = safeChat(chat);
+  const data = managedChat(chat);
   const rates = parseTokenPricesV2(prices);
   if (
     !uuid(requestId) ||

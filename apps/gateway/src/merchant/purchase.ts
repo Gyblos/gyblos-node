@@ -11,7 +11,8 @@ import {
 import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
 
 import { ERRORS, LIMITS, PROVIDERS, STATUS } from '../constants';
-import { safeChat, selectModel } from '../contract';
+import { selectModel } from '../contract';
+import { managedChat } from '../managed-chat';
 import { channelCost, grossPrices, ratesFor } from '../managed-pricing';
 import { uuid } from '../wire';
 import { MERCHANT_BATCH } from './batch-constants';
@@ -68,7 +69,7 @@ export function merchantPurchase({ offer, runtime }: Service, value: unknown) {
   const { requestId, seller } = row;
   if (!uuid(requestId) || seller !== runtime.terms.sellerNodeId)
     throw Error(ERRORS.BAD);
-  const chat = safeChat(row.chat);
+  const chat = managedChat(row.chat);
   const output = controlInteger(
     chat.max_tokens ?? chat.max_completion_tokens,
     1,
