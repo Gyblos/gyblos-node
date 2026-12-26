@@ -95,6 +95,7 @@ export async function recountSessionInput(
   meter: Pick<ChatTokenizer, 'chat' | 'output'> & {
     supportsToolCalls?: boolean;
   },
+  reader?: string,
 ) {
   const input = batchExecutionInput(quote, data);
   const mode = quote.offer.meteringMode;
@@ -110,7 +111,7 @@ export async function recountSessionInput(
   try {
     if (mode === CONTROL_METERING_MODES.DECLARED) {
       inputTokens = declaredEstimate(input);
-      paidTokens = await leastPaidInputTokens(input);
+      paidTokens = await leastPaidInputTokens(input, reader);
     } else {
       if (
         inferenceNeedsTools(input) &&

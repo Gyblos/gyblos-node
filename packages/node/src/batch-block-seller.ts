@@ -210,6 +210,7 @@ export async function createSellerBlockPlan(
     request.quote,
     request.input,
     live.meter,
+    peer,
   );
   const state: BlockOutput = {
     request,

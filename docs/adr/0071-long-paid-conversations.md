@@ -60,6 +60,14 @@ request so that sellers of earlier releases keep working.
   one very long word and while they search for repeated text. The count that
   checks the bill after the answer still runs without a pause. The totals do not
   change.
+- **Counting a text once.** Before a question is sent, both sides remember the
+  count of every text of 1,024 letters or more, so a new step of a conversation
+  counts only what it adds. They keep a SHA-256 of the text and its length with
+  the resulting numbers, in memory only, and never the text. The count depends
+  on the text alone, not on the model or its tokenizer, and is the same with and
+  without this memory. A seller keeps a separate memory for each buyer, with
+  2,048 texts at most, so one buyer never uses or replaces the counts of
+  another, and remembers the last 64 buyers.
 - **Text far past the context.** When a question is counted with the model's own
   tokenizer, more than eight bytes for every token of the context is refused as
   too long without counting it.

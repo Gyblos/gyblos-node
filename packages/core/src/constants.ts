@@ -24,6 +24,9 @@ export const INPUT_RESERVE = {
   conversationTokens: 1536,
   messageTokens: 16,
   shortQuestionShare: 0.5,
+  rememberedLetters: 1024,
+  rememberedTexts: 2048,
+  rememberedReaders: 64,
 } as const;
 
 export const LOOP_SEARCH = {

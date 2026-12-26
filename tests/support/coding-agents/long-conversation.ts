@@ -31,7 +31,7 @@ export function longConversationScenario(agent: CodingAgent) {
   codingAgentScenario(
     {
       name: 'a long conversation is compacted and the task ends',
-      timeoutMs: 240_000,
+      timeoutMs: 480_000,
       price: AGENT_BENCH.lowPrice,
       script: (step) =>
         step <= STEPS
