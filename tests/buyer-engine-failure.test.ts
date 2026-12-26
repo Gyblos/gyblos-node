@@ -291,8 +291,7 @@ void test('a seller that never gives a price again ends with the error of the en
 
 for (const { quoteMs, pauses, lastedMs } of [
   { quoteMs: 1_000, pauses: [2_000, 4_000, 14_000], lastedMs: 23_000 },
-  { quoteMs: 10_000, pauses: [2_000, 10_000], lastedMs: 32_000 },
-  { quoteMs: 21_000, pauses: [2_000, 0], lastedMs: 44_000 },
+  { quoteMs: 10_000, pauses: [2_000, 0, 0], lastedMs: 32_000 },
 ])
   void test(`the time that a seller takes to give no price counts as part of the pauses (${quoteMs} ms)`, async (t) => {
     const buyer = await failingSeller(t, {

@@ -21,19 +21,17 @@ no part of the answer arrived, and the seller's snapshot proves that nothing was
 charged.
 
 - It asks at most 3 more times, after pauses of 2, 5 and 15 seconds. The pauses
-  are `ENGINE_FAILURE_PAUSES_MS`, next to the limit of 3 that a question cut or
-  left without a channel already had. All of them count against that one limit,
-  so one kind of retry never multiplies another.
+  are in `ENGINE_FAILURE`, next to the limit of 3 that a question cut or left
+  without a channel already had. All of them count against that one limit, so
+  one kind of retry never multiplies another.
 - Each try takes a new quote, which passes the price checks of any new quote. A
   seller that raised its price above what the person allowed is not asked again.
-- A seller withdraws its price while its engine is not ready, and the buyer
-  already waits about 10 seconds for a withdrawn price. A try that gets no quote
-  counts as one of the 3, and the time that it took counts as part of the next
-  pauses. A pause that this time already covers is skipped with its try, but the
-  last try is always made.
-- After a refused quote the buyer reads the price again to tell a price rise
-  from an expired quote. It skips that second wait when the seller no longer
-  lists the model, because there is no price to compare.
+- A seller withdraws its price while its engine is not ready. A try waits at
+  most 10 seconds for that price. A try that gets none counts as one of the 3,
+  and the time that it took counts as part of the next pause. Without that limit
+  the waits for a price added up to more than a minute.
+- A seller that answers that it is busy with other questions is waited for under
+  the rules of any busy seller, not under that limit.
 - During the pause the question is released at zero, the amount reserved by an
   API key is free and the buyer lets go of the connection to the seller, so the
   question keeps no place there.
@@ -48,8 +46,8 @@ charged.
 - A short refusal of the provider is an answer that takes longer, also with
   sellers of earlier releases, because only the buyer changes.
 - The error does not say why the engine failed. A failure that lasts, such as a
-  rejected key at the provider, now takes about 22 seconds more to reach the
-  person, plus the wait for a price in the last try.
+  rejected key at the provider, now takes 22 seconds more to reach the person,
+  or about 32 when the seller has withdrawn its price.
 - The seller does not tell the buyer how long its provider asked to wait. The
   buyer can't respect a longer wait than its own pauses; it stops after the
   third.

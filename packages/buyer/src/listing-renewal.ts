@@ -68,7 +68,7 @@ export function listingRenewal(
       awaits(error) || (unchosen(error) && (wait.open() || rest.found())),
     relist,
     turn,
-    engineRest: engineRests(wait.pauses, told.rest),
+    engineRest: engineRests(wait, told.rest),
     wait,
     rest,
     reading: () => {

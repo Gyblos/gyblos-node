@@ -16,6 +16,7 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const TOPIC = 'synthetic topic';
 const PAUSES_MS = 2_000 + 5_000 + 15_000;
+const LONGEST_MS = 50_000;
 const ANSWER_MS = 90_000;
 const ANSWERS = 3n;
 const UNSERVED = "The seller can't serve this request. You were not charged.";
@@ -82,7 +83,10 @@ void test(
         error: PAID_EXECUTION_CODES.ENGINE,
         neverSent: false,
       });
-      assert.ok(refused.ms >= PAUSES_MS, `${refused.ms} ms`);
+      assert.ok(
+        refused.ms >= PAUSES_MS && refused.ms < LONGEST_MS,
+        `${refused.ms} ms`,
+      );
       t.diagnostic(
         `answered after ${Math.round(limited.ms)} ms; ended after ${Math.round(refused.ms)} ms`,
       );

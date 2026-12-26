@@ -44,7 +44,7 @@ interface BusyWaitClock {
 type WaitPolicy = Pick<BuyerRoutingPolicy, 'onBusy' | 'queueWaitMs'>;
 class WaitedSellers {
   readonly nodeIds = new Set<string>();
-  pollMs: number = BUYER_ROUTING_DEFAULTS.queueFirstPollMs;
+  private pollMs: number = BUYER_ROUTING_DEFAULTS.queueFirstPollMs;
   private until: number;
   private end: number;
   private freeAt: number | undefined;
@@ -135,12 +135,17 @@ class WaitedSellers {
       this.allowance?.spend(this.now() - since);
     }
   }
+  nextPollMs(random: number) {
+    const { queuePollMs, queuePollSpread } = BUYER_ROUTING_DEFAULTS;
+    const ms = this.pollMs * (1 - queuePollSpread * random);
+    this.pollMs = Math.min(this.pollMs * 2, queuePollMs);
+    return ms;
+  }
   asking() {
     this.silent = this.busy ? 0 : this.silent + 1;
     this.busy = false;
   }
 }
-export type SellerPauses = Pick<WaitedSellers, 'now' | 'leaves' | 'rest'>;
 
 function keptPages(now: () => number) {
   const pages = new Map<string, { at: number; page: Promise<unknown> }>();
@@ -170,10 +175,9 @@ export function busyWait(
     allowance,
   }: BusyWaitClock = {},
 ) {
-  const { queuePollMs, queuePollSpread } = BUYER_ROUTING_DEFAULTS;
   const sellers = new WaitedSellers(policy, now, allowance, pause);
   const kept = keptPages(now);
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
   let latest: Codes = new Map();
   let last: { error: unknown } | undefined;
   return {
@@ -184,7 +188,7 @@ export function busyWait(
     extend: (ms: number) => sellers.extend(ms),
     limited: (waitMs: number | undefined) => sellers.limited(waitMs),
     refusal: () => last,
-    saw: (nodeId: string) => seen.has(nodeId),
+    saw: (nodeId: string, since = 0) => (seen.get(nodeId) ?? -1) >= since,
     busyNow: () => busyIn(latest),
     awayNow: () => [...latest.values()].some((code) => !UNSERVED.has(code)),
     page: <T>(key: string, read: () => Promise<T>) =>
@@ -195,7 +199,8 @@ export function busyWait(
       return {
         onSellerFailure: (failure: SellerFailure) => {
           codes.set(failure.nodeId, failure.code);
-          if (failure.code === CONTROL_CODES.BUSY) seen.add(failure.nodeId);
+          const busy = failure.code === CONTROL_CODES.BUSY;
+          if (busy) seen.set(failure.nodeId, now());
           reportSellerFailure(report, failure);
         },
         unserved(
@@ -234,9 +239,7 @@ export function busyWait(
       sellers.asking();
       sellerBusy?.(sellers.saidBusy);
       rest?.(sellers.nodeIds);
-      const spread = 1 - queuePollSpread * random();
-      await sellers.rest(sellers.pollMs * spread, signal);
-      sellers.pollMs = Math.min(sellers.pollMs * 2, queuePollMs);
+      await sellers.rest(sellers.nextPollMs(random()), signal);
       return true;
     },
   };

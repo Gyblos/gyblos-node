@@ -73,6 +73,7 @@
     "./catalog-routes": "./src/catalog-routes.ts",
     "./selection-stats": "./src/selection-stats.ts",
     "./offer-race": "./src/offer-race.ts",
+    "./engine-rests": "./src/engine-rests.ts",
     "./discovery": "./src/discovery.ts",
     "./discovery-pages": "./src/discovery-pages.ts",
     "./discovery-state": "./src/discovery-state.ts",

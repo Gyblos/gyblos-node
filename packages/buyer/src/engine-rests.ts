@@ -1,29 +1,26 @@
-import type { SellerPauses, WaitNotices } from './busy-wait';
-import { ENGINE_FAILURE_PAUSES_MS } from './requote-constants';
+import type { busyWait, WaitNotices } from './busy-wait';
+import { ENGINE_FAILURE } from './requote-constants';
 
 export function engineRests(
-  waits: SellerPauses,
-  leave: WaitNotices['rest'],
-): (
-  nodeId: string,
-  signal: AbortSignal,
-  unpriced?: boolean,
-) => Promise<boolean> {
-  const pausesMs = Object.values(ENGINE_FAILURE_PAUSES_MS);
-  let restedAt = 0;
-  return async (nodeId, signal, unpriced = false) => {
-    let spentMs = unpriced ? waits.now() - restedAt : 0;
-    let pauseMs = pausesMs.shift();
-    while (pauseMs !== undefined && pausesMs.length && spentMs >= pauseMs) {
-      spentMs -= pauseMs;
-      pauseMs = pausesMs.shift();
-    }
-    if (pauseMs === undefined) return false;
-    const leftMs = Math.max(0, pauseMs - spentMs);
-    if (!waits.leaves(leftMs)) return false;
+  { pauses, saw }: Pick<ReturnType<typeof busyWait>, 'pauses' | 'saw'>,
+  leave?: WaitNotices['rest'],
+  priceMs: number = ENGINE_FAILURE.PRICE_MS,
+) {
+  const pausesMs = Object.values(ENGINE_FAILURE.PAUSES_MS);
+  let due = 0;
+  let askedAt = 0;
+  return async (nodeId: string, signal: AbortSignal, unpriced: boolean) => {
+    if (unpriced && saw(nodeId, askedAt)) return signal;
+    const pauseMs = pausesMs.shift();
+    if (pauseMs === undefined) return undefined;
+    const now = pauses.now();
+    const lateMs = unpriced ? now - due : 0;
+    const leftMs = Math.max(0, pauseMs - lateMs);
+    due = now - lateMs + pauseMs;
+    if (!pauses.leaves(leftMs)) return undefined;
     leave?.(new Set([nodeId]));
-    await waits.rest(leftMs, signal);
-    restedAt = waits.now();
-    return true;
+    await pauses.rest(leftMs, signal);
+    askedAt = pauses.now();
+    return AbortSignal.any([signal, AbortSignal.timeout(priceMs)]);
   };
 }
