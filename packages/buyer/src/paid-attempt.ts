@@ -6,6 +6,7 @@ import {
 import {
   CutQuestionError,
   DeclinedEndedChannel,
+  DeclinedEngineFailure,
   DeclinedExpiredQuote,
   ExpiredFundedQuoteError,
   UnopenedQuoteError,
@@ -86,11 +87,12 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
   requote: (winner: Winner) => Promise<Winner>,
   diagnostics?: DiagnosticSink,
   waitsTurn?: (busy: UnsentSellerBusyError) => Promise<boolean>,
+  engineRest?: (nodeId: string) => Promise<boolean>,
 ): Promise<T> {
   const renewed = async (unopened: number): Promise<T> =>
     attempt(await requote(winner).catch(fundedRequoteFailure), unopened, true);
   const reopened = async (
-    refusal: DeclinedEndedChannel | CutQuestionError,
+    refusal: DeclinedEndedChannel | CutQuestionError | DeclinedEngineFailure,
     unopened: number,
     requoted = false,
   ): Promise<T> => {
@@ -99,8 +101,25 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
     } catch (failure) {
       if (waitableBusy(failure) && (await waitsTurn?.(failure)))
         return reopened(refusal, unopened, requoted);
+      if (
+        refusal instanceof DeclinedEngineFailure &&
+        failure instanceof ExpiredFundedQuoteError
+      )
+        return engineFailed(refusal, unopened, requoted);
       throw receivedBefore(refusal, failure);
     }
+  };
+  const engineFailed = async (
+    refusal: DeclinedEngineFailure,
+    unopened: number,
+    requoted: boolean,
+  ): Promise<T> => {
+    if (
+      unopened === UNOPENED_QUOTE_RETRIES ||
+      !(await engineRest?.(refusal.nodeId))
+    )
+      throw refusal;
+    return reopened(refusal, unopened + 1, requoted);
   };
   const attempt = async (
     current: Winner,
@@ -114,6 +133,8 @@ export async function requotedPaidAttempt<Winner extends { nodeId: string }, T>(
         if (unopened === UNOPENED_QUOTE_RETRIES) throw error.failure;
         return reopened(error, unopened + 1, requoted);
       }
+      if (error instanceof DeclinedEngineFailure)
+        return engineFailed(error, unopened, requoted);
       if (requoted) {
         if (waitableBusy(error) && (await waitsTurn?.(error)))
           return renewed(unopened);

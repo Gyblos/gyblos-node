@@ -135,7 +135,7 @@ With `--json` the same turn is a failure document whose `detail.code` is `INSUFF
 whose `detail` carries `gyblos_never_sent`, `required_atomic`, `balance_atomic`, `network`, `mint` and
 `deposit_address`. A turn that was never sent is never reported as possibly sent.
 
-When a seller declines a question and the buyer has checked that nothing was charged, the chat prints `The seller declined this question and charged nothing. Ask again.` Without that check it says that the request may have been sent.
+When a seller declines a question and the buyer has checked that nothing was charged, the chat prints `The seller declined this question and charged nothing. Ask again.` When the seller's engine still fails after 3 more tries, it prints `The seller can't serve this request. You were not charged.` Without that check it says that the request may have been sent.
 
 Press Ctrl+C during an answer to stop it and leave the chat. You pay for your question and the text you received, and the chat prints `Stopped. You pay for the text you received.` with the amount; before any text, it prints `Stopped. Nothing was charged.` Stopping can take up to a few seconds while the payment is signed. Press Ctrl+C again to leave at once: nothing is lost, and your next chat uses the same channel.
 

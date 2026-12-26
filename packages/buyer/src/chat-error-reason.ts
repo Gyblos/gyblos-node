@@ -139,13 +139,16 @@ const DECLINED_UNCHARGED =
   'The seller declined this question and charged nothing. Ask again.';
 const UNSERVED_UNCHARGED =
   "The seller can't serve this request. You were not charged.";
+const UNSERVED: ReadonlySet<ChatErrorCode> = new Set([
+  PAID_EXECUTION_CODES.UNSUPPORTED,
+  PAID_EXECUTION_CODES.ENGINE,
+]);
 export const chatErrorReason = (
   code: ChatErrorCode,
   uncharged = false,
 ): string | undefined => {
   if (uncharged && code === SESSION_CODES.REQUEST_DECLINED)
     return DECLINED_UNCHARGED;
-  if (uncharged && code === PAID_EXECUTION_CODES.UNSUPPORTED)
-    return UNSERVED_UNCHARGED;
+  if (uncharged && UNSERVED.has(code)) return UNSERVED_UNCHARGED;
   return Object.hasOwn(reasons, code) ? reasons[code] : undefined;
 };

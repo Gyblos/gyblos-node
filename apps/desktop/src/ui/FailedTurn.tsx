@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import { isChannelBlocker } from '@gyblos/protocol/buyer-api';
 
-import { CHAT_FAILURE, PAYMENT_METHOD } from '../constants';
+import { CHAT_FAILURE, isUnchargedFailure, PAYMENT_METHOD } from '../constants';
 import { MONEY_COPY } from '../money-copy';
 import {
   isSellerRefusal,
@@ -67,6 +67,8 @@ function failureExplanation(
       );
     case CHAT_FAILURE.CUT_UNCHARGED:
       return MONEY_COPY.cutUncharged;
+    case CHAT_FAILURE.UNSERVED:
+      return MONEY_COPY.unserved;
     case CHAT_FAILURE.DECLINED:
       return 'The seller declined this question before charging you.';
     default:
@@ -150,8 +152,7 @@ function RecoverableTurn({
 }: FailedTurnProps) {
   const reason = message.failureReason;
   const charged = !!message.metrics?.cost;
-  const declined =
-    reason === CHAT_FAILURE.DECLINED || reason === CHAT_FAILURE.CUT_UNCHARGED;
+  const declined = isUnchargedFailure(reason);
   const shared =
     reason === CHAT_FAILURE.KEY_REVIEW_NOT_SENT ||
     reason === CHAT_FAILURE.KEY_REVIEW;

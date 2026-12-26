@@ -906,6 +906,15 @@ the buyer releases the question at zero and asks again, up to 3 times. Without
 the proof, the request ends with the error and the question stays in doubt
 ([ADR 0070](adr/0070-ask-again-when-a-question-is-cut-unread.md)).
 
+The buyer does the same when the seller's engine fails before any part of the
+answer arrived, for example because its provider answers 429 or 503. With the
+proof, it asks the same seller again after 2, 5 and 15 seconds, each time with a
+new quote. Cut questions and engine failures share the limit of 3. During the
+pause the question reserves nothing and keeps no connection to the seller. A
+pause that does not fit in the time of the question is not started, and the
+request then ends with `PAID_EXECUTION_ENGINE_UNAVAILABLE`
+([ADR 0074](adr/0074-ask-again-when-the-sellers-provider-fails.md)).
+
 A single-seller journal from before the pool existed is adopted in place and
 counted first. The file never moves, and its closed channels stay in it as
 history. A renewed single-seller journal joins with its closed generations'
@@ -1397,9 +1406,10 @@ Rerouting rules:
   busy one.
 - Every alternative passes fresh identity, replay, model, reasoning, network,
   asset and quote checks.
-- A possible paid dispatch ends rerouting; a question cut and proven at zero is
-  asked again to the same seller
-  ([ADR 0070](adr/0070-ask-again-when-a-question-is-cut-unread.md)). A remote
+- A possible paid dispatch ends rerouting; a question cut, or left unanswered by
+  the seller's engine, and proven at zero is asked again to the same seller
+  ([ADR 0070](adr/0070-ask-again-when-a-question-is-cut-unread.md),
+  [ADR 0074](adr/0074-ask-again-when-the-sellers-provider-fails.md)). A remote
   refusal or any visible output also ends the request, except a seller that
   answers busy before it starts a free answer: its last place was taken after
   the price. Under safe failover, that question goes to another seller or waits

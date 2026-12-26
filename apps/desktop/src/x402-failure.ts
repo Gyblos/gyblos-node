@@ -10,6 +10,7 @@ import type { ChannelSettings } from './channel-settings';
 import {
   CHAT_FAILURE,
   chatFailureReason,
+  isUnchargedFailure,
   type ChatFailureReason,
 } from './constants';
 import { NEVER_SENT_REASON } from './never-sent';
@@ -105,8 +106,7 @@ export function actionFailure(
   const exhausted = exhaustedChannel(error, channels, automatic);
   if (exhausted) return { ...failure, failureReason: exhausted };
   if (
-    error.code === CHAT_FAILURE.DECLINED ||
-    error.code === CHAT_FAILURE.CUT_UNCHARGED ||
+    isUnchargedFailure(error.code) ||
     (error.code === CHAT_FAILURE.FREE_LIMIT && !error.neverSent)
   )
     return { ...failure, failureReason: error.code };

@@ -87,6 +87,9 @@ class WaitedSellers {
       this.fits(this.now() + this.pollMs, this.until)
     );
   }
+  leaves(ms: number) {
+    return this.fits(this.now() + ms, this.end);
+  }
   heard(nodeId: string, unreached = false) {
     const now = this.now();
     this.unreached = unreached;
@@ -168,8 +171,12 @@ export function busyWait(
   const seen = new Set<string>();
   let latest: Codes = new Map();
   let last: { error: unknown } | undefined;
+  const rested = (ms: number, signal: AbortSignal) =>
+    sellers.rest(() => pause(ms, signal), signal);
   return {
     open: () => sellers.open,
+    leaves: (ms: number) => sellers.leaves(ms),
+    rested,
     mark: (nodeId: string, unreached = false) =>
       sellers.heard(nodeId, unreached),
     extend: (ms: number) => sellers.extend(ms),
@@ -217,17 +224,15 @@ export function busyWait(
     ) {
       if (!sellers.open) return false;
       last = { error };
-      const rested = (ms: number) =>
-        sellers.rest(() => pause(ms, signal), signal);
       const limitMs = sellers.limitMs();
       if (limitMs !== undefined) {
-        await rested(limitMs);
+        await rested(limitMs, signal);
         return true;
       }
       sellers.asking();
       sellerBusy?.(sellers.saidBusy);
       rest?.(sellers.nodeIds);
-      await rested(sellers.pollMs * (1 - queuePollSpread * random()));
+      await rested(sellers.pollMs * (1 - queuePollSpread * random()), signal);
       sellers.pollMs = Math.min(sellers.pollMs * 2, queuePollMs);
       return true;
     },

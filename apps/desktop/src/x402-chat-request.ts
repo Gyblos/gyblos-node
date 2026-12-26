@@ -8,7 +8,7 @@ import {
 } from '@gyblos/protocol/constants';
 
 import { CreditTurnFailure, DesktopBuyerFailure } from './buyer-error';
-import { CHAT_FAILURE } from './constants';
+import { CHAT_FAILURE, isUnchargedFailure } from './constants';
 import {
   cancelQueuedChat,
   chatHeaders,
@@ -77,8 +77,7 @@ export class DesktopChatRequest extends AbortController {
     const known =
       error instanceof DesktopBuyerFailure &&
       (error.neverSent ||
-        error.code === CHAT_FAILURE.DECLINED ||
-        error.code === CHAT_FAILURE.CUT_UNCHARGED ||
+        isUnchargedFailure(error.code) ||
         error.code === CHAT_FAILURE.KEY_REVIEW);
     return known ? error : new CreditTurnFailure(error);
   }
