@@ -31,6 +31,52 @@ void test('credits are opt-in and require a matching console workspace', async (
   assert.equal((await f.request(topupPath, order(), cookie)).status, 400);
 });
 
+void test('Stripe credentials alone never enable Checkout or accept a signed webhook', async (t) => {
+  const f = await withCard(t);
+  for (const value of [undefined, '0', 'true', ' 1']) {
+    Object.assign(f.env, { STRIPE_ENABLED: value });
+    assert.deepEqual((await f.balance()).methods, []);
+    assert.equal((await f.request(topupPath, order(), f.cookie)).status, 400);
+    assert.equal((await f.webhook()).status, 404);
+  }
+  assert.equal(f.sent.length, 0);
+  assert.deepEqual((await f.balance()).orders, []);
+  Object.assign(f.env, { STRIPE_ENABLED: '1', CREDITS_ENABLED: '0' });
+  assert.equal((await f.request(topupPath, order(), f.cookie)).status, 404);
+  assert.equal((await f.webhook()).status, 404);
+  assert.equal(f.sent.length, 0);
+});
+
+void test('disabling Stripe pauses manual checks, webhooks and recovery on existing orders', async (t) => {
+  const f = await withCard(t);
+  const card = order();
+  assert.equal((await f.request(topupPath, card, f.cookie)).status, 200);
+  f.markPaid();
+  Object.assign(f.env, { STRIPE_ENABLED: '0' });
+  const check = () => f.request(checkPath, { id: card.id }, f.cookie);
+  assert.equal((await check()).status, 503);
+  assert.equal((await f.webhook()).status, 404);
+  const remote = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json(f.checkout),
+  );
+  await worker.scheduled(
+    {},
+    {
+      ...f.env,
+      HOSTS: { getByName: () => assert.fail('buyer') },
+      ASSETS: { fetch: () => assert.fail('asset') },
+      LOGIN_LIMITER: { limit: () => assert.fail('rate') },
+    },
+  );
+  assert.equal(remote.mock.callCount(), 0);
+  assert.equal(f.sent.length, 1);
+  assert.equal((await f.balance()).availableMicros, 0);
+  Object.assign(f.env, { STRIPE_ENABLED: '1' });
+  assert.equal((await check()).status, 200);
+  assert.equal((await f.webhook()).status, 200);
+  assert.equal((await f.balance()).availableMicros, 5_000_000);
+});
+
 void test('a confirmed card order fixes the amount and the return destination before checkout', async (t) => {
   const f = await withCard(t);
   const card = order();

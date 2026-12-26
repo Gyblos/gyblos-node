@@ -75,7 +75,8 @@ function worker(plan: Plan) {
     !Array.isArray(databases) ||
     !record(databases[0]) ||
     !Array.isArray(limits) ||
-    !record(limits[0])
+    !record(limits[0]) ||
+    !record(defaults.vars)
   )
     return invalid();
   return {
@@ -91,6 +92,7 @@ function worker(plan: Plan) {
       },
     ],
     vars: {
+      ...defaults.vars,
       ORIGIN: 'https://' + consoleHost,
       API_ORIGIN: 'https://' + apiHost,
     },

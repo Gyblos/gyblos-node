@@ -42,6 +42,8 @@
   "vars": {
     "ORIGIN": "https://localhost:8787",
     "API_ORIGIN": "https://localhost:8787",
+    "CREDITS_ENABLED": "0",
+    "STRIPE_ENABLED": "0",
   },
   "dev": { "local_protocol": "https", "port": 8787 },
 }

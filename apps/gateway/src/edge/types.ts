@@ -14,6 +14,7 @@ export interface GatewayEnv {
   GITHUB_CLIENT_SECRET?: string;
   CREDITS_ENABLED?: string;
   MANAGED_BUYERS?: string;
+  STRIPE_ENABLED?: string;
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   SOLANA_RPC_URL?: string;

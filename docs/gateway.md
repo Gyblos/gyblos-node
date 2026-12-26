@@ -374,13 +374,14 @@ bindings separately from the connector.
 
 | Binding           | Role                                                                                             |
 | ----------------- | ------------------------------------------------------------------------------------------------ |
-| `CREDITS_ENABLED` | The string `1` enables the credit interface. Leave unset by default.                             |
+| `CREDITS_ENABLED` | Only the string `1` enables credits and spending. The installer sets `0`.                        |
 | `USDC_RECIPIENT`  | Public Solana wallet address for payments, never a private key or token account address          |
 | `SOLANA_RPC_URL`  | Operator-controlled HTTPS endpoint for independent mainnet reads. Keep any access token private. |
 
-Stripe is optional and stays unconfigured for this setup. Without a configured
-payment method, a user cannot create a top-up. The browser session and current
-workspace are required for the following console calls.
+For a free pilot, leave both `CREDITS_ENABLED` and `STRIPE_ENABLED` at `0`. Keep
+payment credentials, managed offers and receiving addresses unconfigured. The
+console can still list the dedicated buyer's free offers. A browser session and
+the current workspace are required for the following credit calls.
 
 - `GET /api/console/credits` returns the owner's available and held micro-USD,
   supported methods, review state, recent orders and ledger entries.
@@ -399,6 +400,28 @@ receiving account and payment records. Reconcile outstanding orders before
 changing the recipient. Never ask a customer to pay again to clear a pending
 order. If a payment enters review, investigate the affected account before
 authorizing additional spending.
+
+### Optional Stripe Checkout
+
+The installer sets `STRIPE_ENABLED` to `0`. The Worker requires both switches to
+equal the string `1` and both Stripe secrets to be present. A missing or
+disabled switch prevents new card orders, webhook processing, manual card checks
+and scheduled card reconciliation. Credential provisioning alone cannot enable
+cards. Disabling only Stripe keeps separately configured USDC available.
+
+After explicit approval for live payments, register a Stripe HTTPS endpoint at
+`https://<console-host>/webhooks/stripe`. Subscribe to
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+`charge.refunded` and `charge.dispute.created`. Provision `STRIPE_SECRET_KEY`
+and that endpoint's `STRIPE_WEBHOOK_SECRET` as private Worker secrets. Keep them
+out of the installer plan, buyer hosts and frontend. The Worker accepts only
+live, paid, complete card sessions with the expected order, amount and currency.
+Returning to the console never credits an order by itself.
+
+If you pause card processing with outstanding orders, review open Checkout
+sessions in Stripe. A switch change does not expire an external Checkout link.
+Reconcile missed events, including refunds and disputes, when resuming. Exercise
+these paths offline with `tests/gateway-credits.test.ts`.
 
 ### Charge a request and reconcile the seller
 

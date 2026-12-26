@@ -14,12 +14,21 @@ import { reject } from './http';
 import { creditOrder, findOrder, flagPayment, type Order } from './ledger';
 import type { GatewayEnv, GatewayPorts } from './types';
 
-export function cardEnabled(bindings: GatewayEnv) {
-  return !!(bindings.STRIPE_SECRET_KEY && bindings.STRIPE_WEBHOOK_SECRET);
+export function cardEnabled(
+  bindings: GatewayEnv,
+): bindings is GatewayEnv & {
+  STRIPE_SECRET_KEY: string;
+  STRIPE_WEBHOOK_SECRET: string;
+} {
+  return (
+    bindings.CREDITS_ENABLED === CREDITS.enabled &&
+    bindings.STRIPE_ENABLED === CREDITS.enabled &&
+    !!bindings.STRIPE_SECRET_KEY &&
+    !!bindings.STRIPE_WEBHOOK_SECRET
+  );
 }
 function client(bindings: GatewayEnv, ports: GatewayPorts) {
-  if (!bindings.STRIPE_SECRET_KEY || !bindings.STRIPE_WEBHOOK_SECRET)
-    return reject();
+  if (!cardEnabled(bindings)) return reject();
   const transport: typeof fetch = (url, init) =>
     ports.upstream(new Request(url, { ...init, redirect: 'error' }));
   return new Stripe(bindings.STRIPE_SECRET_KEY, {
@@ -126,17 +135,15 @@ async function verify(
   bindings: GatewayEnv,
   ports: GatewayPorts,
 ) {
-  const secret = bindings.STRIPE_WEBHOOK_SECRET;
+  if (!cardEnabled(bindings)) return reject(ERRORS.MISSING, STATUS.MISSING);
   const signature = request.headers.get('stripe-signature');
-  if (!cardEnabled(bindings) || !secret)
-    return reject(ERRORS.MISSING, STATUS.MISSING);
   if (!signature) return reject();
   const text = await limitedText(request, CREDITS.webhookBytes);
   try {
     return await client(bindings, ports).webhooks.constructEventAsync(
       text,
       signature,
-      secret,
+      bindings.STRIPE_WEBHOOK_SECRET,
       undefined,
       Stripe.createSubtleCryptoProvider(),
     );

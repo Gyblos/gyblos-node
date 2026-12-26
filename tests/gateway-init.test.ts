@@ -72,6 +72,8 @@ void test('self-host setup writes independent, private buyer and Worker settings
   assert.equal(worker.name, setup.name);
   assert.equal(worker.d1_databases[0].database_id, setup.databaseId);
   assert.equal(worker.vars.ORIGIN, 'https://' + setup.consoleHost);
+  assert.equal(worker.vars.CREDITS_ENABLED, '0');
+  assert.equal(worker.vars.STRIPE_ENABLED, '0');
   assert.deepEqual(
     worker.routes.map((item: { pattern: string }) => item.pattern),
     [setup.consoleHost, setup.apiHost],
