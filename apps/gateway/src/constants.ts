@@ -67,6 +67,7 @@ export const PATHS = {
   play: '/api/console/chat',
   availability: '/api/console/models',
   health: '/health',
+  apiHealth: '/v1/health',
 } as const;
 export const HOST = {
   cacheMs: 30000,

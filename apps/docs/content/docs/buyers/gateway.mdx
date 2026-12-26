@@ -22,7 +22,9 @@ Go to **API keys** and choose **Create API key**. Use a different name for each 
 
 In **Playground**, select **Code** to copy a cURL, Python or TypeScript example for the selected model. Each example sends a sample message and reads your key from the environment. The SDK examples disable automatic retries.
 
-Set the OpenAI-compatible base URL to `https://api.gyblos.com/v1`. List the models this key can use.
+Set the OpenAI-compatible base URL to `https://api.gyblos.com/v1`. Open [the health check](https://api.gyblos.com/v1/health) without a key. A `200` response with `{"ok":true}` confirms that the gateway responds. A buyer or seller may still be offline.
+
+Listing models is free and does not use your daily chat allowance. The catalog depends on the permissions of your Gyblos key. Without a key, `GET /v1/models` returns `401`.
 
 ```sh
 curl https://api.gyblos.com/v1/models \

@@ -22,7 +22,9 @@ Ve a **API keys** y elige **Create API key**. Usa un nombre distinto por aplicac
 
 En **Playground**, elige **Code** para copiar un ejemplo en cURL, Python o TypeScript con el modelo seleccionado. Cada ejemplo envía un mensaje de prueba y lee tu clave desde el entorno. Los ejemplos de SDK desactivan los reintentos automáticos.
 
-Configura la URL base compatible con OpenAI como `https://api.gyblos.com/v1`. Consulta qué modelos admite tu clave.
+Configura la URL base compatible con OpenAI como `https://api.gyblos.com/v1`. Abre [la comprobación de estado](https://api.gyblos.com/v1/health) sin clave. Una respuesta `200` con `{"ok":true}` confirma que el gateway responde. El comprador o un vendedor podrían estar desconectados.
+
+Consultar los modelos es gratis y no consume tu cuota diaria de chat. El catálogo depende de los permisos de tu clave de Gyblos. Sin clave, `GET /v1/models` devuelve `401`.
 
 ```sh
 curl https://api.gyblos.com/v1/models \

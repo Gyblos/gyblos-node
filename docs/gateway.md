@@ -126,9 +126,13 @@ need their own account owner's approval.
 
 ## Verify the installation
 
-- Visit `/health` on the console origin. It tests the Worker only. Calls to
-  `GET /v1/models` without an API key must return 401. There is no open proxy or
-  public signup. On separate hosts, the API hostname exposes only `/v1/`.
+- Request `GET /v1/health` on the API origin or `GET /health` on the console
+  origin without credentials. Both return HTTP 200 with `{"ok":true}` when the
+  Worker responds. Neither checks a buyer, a seller or a provider. On separate
+  hosts, the API hostname exposes only `/v1/`.
+- Listing models is free and does not use a chat request. `GET /v1/models`
+  requires a Gyblos API key to select the account and its allowed models. Verify
+  that a request without a key returns HTTP 401.
 - With an invited GitHub account, use the device flow in the console and return
   to the same tab. The connector uses the existing node-bound buyer session. The
   numeric account match is required before Better Auth can sign the browser in.

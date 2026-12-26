@@ -3,6 +3,23 @@ import test from 'node:test';
 
 import { asMap, sampleChat, setupConsole } from './support/gateway';
 
+void test('public API health checks only the Worker and the model catalog still requires a key', async (t) => {
+  const { app, db, env, calls } = await setupConsole();
+  t.after(() => db.raw.close());
+  const api = (path: string) => app.request(env.API_ORIGIN + path, {}, env);
+  const health = await api('/v1/health');
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { ok: true });
+  assert.equal(health.headers.get('cache-control'), 'no-store');
+  assert.equal(health.headers.has('set-cookie'), false);
+  assert.equal((await api('/v1/models')).status, 401);
+  assert.equal((await api('/health')).status, 404);
+  assert.equal(
+    (await app.request(env.ORIGIN + '/health', {}, env)).status,
+    200,
+  );
+  assert.deepEqual(calls, []);
+});
 void test('device proof, explicit signup list, origin and session required, no public Better Auth management surface', async (t) => {
   const { db, request } = await setupConsole({
     bridge: async (_user, task) =>

@@ -131,7 +131,9 @@ export function createGateway(ports: GatewayPorts) {
     context.header('x-content-type-options', 'nosniff');
     context.header('referrer-policy', 'no-referrer');
   });
-  app.get(PATHS.health, (context) => context.json({ ok: true }));
+  app.on('GET', [PATHS.health, PATHS.apiHealth], (context) =>
+    context.json({ ok: true }),
+  );
   app.get(PATHS.device, (context) =>
     context.json({ multiple: parseAccounts(context.env.ACCOUNTS).length > 1 }),
   );

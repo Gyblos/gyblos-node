@@ -95,7 +95,7 @@ export async function setupConsole(custom: Partial<GatewayPorts> = {}) {
     invited.set(cookie, login === 'pilot' ? '7' : '8');
     return cookie;
   };
-  return { session, request, calls, db, env };
+  return { app, session, request, calls, db, env };
 }
 export const sampleChat = {
   model: 'qwen3-0.6b',
