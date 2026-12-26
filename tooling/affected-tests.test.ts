@@ -145,6 +145,19 @@ void test('shards follow the weight of the selected suite', () => {
     ...lab.map((path) => [path, 600e9]),
     ['tests/lab/slow.test.ts', 9e12],
   ]);
+  for (const [prefix, budget] of [
+    ['tests/', 120e9],
+    ['tests/lab/', 600e9],
+  ] as const) {
+    const a = `${prefix}first.test.ts`;
+    const b = `${prefix}second.test.ts`;
+    const weights = { [a]: budget / 2, [b]: budget / 2 };
+    const selection = pick([a, b]);
+    const isLab = prefix === 'tests/lab/';
+    assert.deepEqual(shardIndexes(selection, isLab, weights), [1]);
+    weights[b] = budget / 2 + 1e9;
+    assert.deepEqual(shardIndexes(selection, isLab, weights), [1, 2]);
+  }
   const productIndexes = [1, 2, 3, 4, 5, 6, 7, 8];
   const labIndexes = [...productIndexes, 9, 10, 11, 12, 13, 14, 15, 16];
   for (const selection of [pick('all'), pick([...product, ...lab])]) {
