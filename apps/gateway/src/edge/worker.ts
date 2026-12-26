@@ -1,6 +1,7 @@
 import { BUS, ERRORS, PATHS, STATUS, UPGRADE } from '../constants';
 import { createGateway, type GatewayEnv } from './app';
 import { buyerAccess } from './broker';
+import { reconcileTopups } from './credits';
 import { bridgePort, pairBuyer, type Channels } from './durable';
 import { problem } from './http';
 import { expire } from './store';
@@ -48,17 +49,25 @@ async function serve(request: Request, bindings: Bindings) {
     origin === bindings.ORIGIN &&
     ['GET', 'HEAD'].includes(request.method) &&
     pathname !== PATHS.health &&
+    pathname !== PATHS.stripe &&
     !pathname.startsWith('/api/') &&
     !pathname.startsWith('/v1/')
   )
     return assets(request, bindings);
+  const billing = pathname === PATHS.topups || pathname === PATHS.checkTopup;
   if (
-    pathname === PATHS.device &&
+    (pathname === PATHS.device || billing) &&
     request.method === 'POST' &&
     origin === bindings.ORIGIN
   ) {
     const key = request.headers.get('cf-connecting-ip') ?? 'local';
-    if (!(await bindings.LOGIN_LIMITER.limit({ key })).success)
+    if (
+      !(
+        await bindings.LOGIN_LIMITER.limit({
+          key: billing ? pathname + '/' + key : key,
+        })
+      ).success
+    )
       return problem(ERRORS.RATE, STATUS.BUSY);
   }
   const app = createGateway({
@@ -76,6 +85,15 @@ export default {
     }
   },
   async scheduled(_event: unknown, bindings: Bindings) {
-    await expire(bindings.DB, Date.now());
+    const now = Date.now();
+    await expire(bindings.DB, now);
+    await reconcileTopups(
+      bindings,
+      {
+        bridge: bridgePort(bindings.HOSTS),
+        upstream: (request) => fetch(request),
+      },
+      now,
+    );
   },
 };

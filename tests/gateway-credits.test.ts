@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import worker from '@gyblos/gateway/worker';
+
 import { asMap, setupConsole } from './support/gateway';
 import {
   checkPath,
@@ -61,8 +63,9 @@ void test('a confirmed card order fixes the amount and the return destination be
   assert.ok(req.headers.get('idempotency-key')?.includes(card.id));
   const data = new URLSearchParams(await req.text());
   assert.equal(data.get('client_reference_id'), card.id);
-  assert.equal(data.get('payment_method_types[0]'), 'card');
+  assert.equal(data.get('allowed_payment_method_types[0]'), 'card');
   assert.equal(data.get('mode'), 'payment');
+  assert.equal(data.get('adaptive_pricing[enabled]'), 'false');
   assert.equal(data.get('line_items[0][price_data][currency]'), 'usd');
   assert.equal(data.get('line_items[0][price_data][unit_amount]'), '500');
   for (const field of ['success_url', 'cancel_url'])
@@ -156,4 +159,52 @@ void test('a card dispute or refund freezes the affected account even if the eve
     assert.equal((await f.request(topupPath, order(), f.cookie)).status, 403);
     assert.equal((await f.balance(await f.session('guest'))).frozen, false);
   }
+});
+
+void test('the Worker recovers missed checkout notifications and checks only uncredited orders', async (t) => {
+  const f = await withCard(t);
+  const input = order();
+  assert.equal((await f.request(topupPath, input, f.cookie)).status, 200);
+  f.markPaid();
+  const check = t.mock.method(globalThis, 'fetch', async (req: Request) => {
+    assert.equal(
+      req.url,
+      'https://api.stripe.com/v1/checkout/sessions/' + f.checkout.id,
+    );
+    return Response.json(f.checkout);
+  });
+  const bindings = {
+    ...f.env,
+    HOSTS: { getByName: () => assert.fail('buyer') },
+    ASSETS: { fetch: () => assert.fail('asset') },
+    LOGIN_LIMITER: { limit: () => assert.fail('rate') },
+  };
+  await worker.scheduled({}, bindings);
+  assert.equal((await f.balance()).availableMicros, 5_000_000);
+  await worker.scheduled({}, bindings);
+  assert.equal(check.mock.callCount(), 1);
+});
+
+void test('the Worker limits payment checks separately from sign-in and never routes webhooks to assets', async (t) => {
+  const f = await withCard(t);
+  const keys: string[] = [];
+  const bindings = {
+    ...f.env,
+    HOSTS: { getByName: () => assert.fail('buyer') },
+    ASSETS: { fetch: () => Response.json({ asset: true }) },
+    LOGIN_LIMITER: {
+      limit: async ({ key }: { key: string }) => {
+        keys.push(key);
+        return { success: false };
+      },
+    },
+  };
+  const invoke = (path: string, method: string) =>
+    worker.fetch(new Request(bindings.ORIGIN + path, { method }), bindings);
+  assert.equal((await invoke(checkPath, 'POST')).status, 429);
+  assert.equal((await invoke(topupPath, 'POST')).status, 429);
+  assert.equal((await invoke('/api/console/device', 'POST')).status, 429);
+  assert.equal(keys.length, 3);
+  assert.notEqual(keys[0], keys[2]);
+  assert.equal((await invoke('/webhooks/stripe', 'GET')).status, 404);
 });

@@ -61,6 +61,10 @@ export const PATHS = {
   signout: '/api/auth/sign-out',
   device: '/api/console/device',
   summary: '/api/console/summary',
+  credits: '/api/console/credits',
+  topups: '/api/console/topups',
+  checkTopup: '/api/console/topups/check',
+  stripe: '/webhooks/stripe',
   keys: '/api/console/keys',
   connect: '/api/console/connections',
   trial: '/api/console/trial',
@@ -175,3 +179,39 @@ export const BYOK_SCOPE = 'external';
 export const TOKEN_PREFIX = 'Bearer ';
 export const CONSOLE_HEADER = 'x-gyblos-console';
 export const UPGRADE = 'websocket';
+export const METHODS = { CARD: 'card', USDC: 'usdc' } as const;
+export type Method = (typeof METHODS)[keyof typeof METHODS];
+export const CREDIT_EVENT = { TOPUP: 'topup' } as const;
+export const CREDITS = {
+  enabled: '1',
+  minCents: 100,
+  maxCents: 10_000,
+  centsPerDollar: 100,
+  microsPerCent: 10_000,
+  digits: 6,
+  ordersPerDay: 20,
+  history: 30,
+  checkBatch: 4,
+  checkDelay: 60_000,
+  cardOrigin: 'https://checkout.stripe.com',
+  currency: 'usd',
+  webhookBytes: 128 * 1024,
+  referenceBytes: 32,
+  signatures: 5,
+  clockTolerance: 120,
+  maxEncodedInstruction: 24,
+  checkedAccounts: 5,
+  transferAccounts: 4,
+} as const;
+export const STRIPE_EVENTS = {
+  completed: 'checkout.session.completed',
+  paid: 'checkout.session.async_payment_succeeded',
+  refund: 'charge.refunded',
+  dispute: 'charge.dispute.created',
+} as const;
+export const SOLANA_CHECK = {
+  GENESIS: 'getGenesisHash',
+  SIGNATURES: 'getSignaturesForAddress',
+  TX: 'getTransaction',
+  VERSION: '2.0',
+} as const;

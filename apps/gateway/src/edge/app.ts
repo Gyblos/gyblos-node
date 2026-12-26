@@ -19,6 +19,7 @@ import {
   selectModel,
 } from '../contract';
 import { auth, begin, browser, complete, identify, type Scope } from './auth';
+import { checkOrder, createOrder, credits, webhook } from './credits';
 import { payload, problem, reject, responseError } from './http';
 import { chat } from './inference';
 import { connect, disconnect, issue, revoke } from './manage';
@@ -149,6 +150,10 @@ export function createGateway(ports: GatewayPorts) {
   app.get(PATHS.summary, async (context) =>
     context.json(await summary(context.env, await browser(context))),
   );
+  app.get(PATHS.credits, credits);
+  app.post(PATHS.topups, (context) => createOrder(context, ports));
+  app.post(PATHS.checkTopup, (context) => checkOrder(context, ports));
+  app.post(PATHS.stripe, (context) => webhook(context, ports));
   app.get(PATHS.availability, async (context) =>
     catalog(context, await browser(context), ports),
   );

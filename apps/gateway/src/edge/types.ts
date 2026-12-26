@@ -10,6 +10,11 @@ export interface GatewayEnv {
   ACCOUNTS: string;
   AUTH_SECRET: string;
   BYOK_MASTER: string;
+  CREDITS_ENABLED?: string;
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  SOLANA_RPC_URL?: string;
+  USDC_RECIPIENT?: string;
 }
 export interface GatewayPorts {
   bridge: (

@@ -142,3 +142,48 @@ export const requests = table(
     index('expiry').on(t.started),
   ],
 );
+const creditOwner = () => text('owner').references(() => user.id);
+
+export const topups = table(
+  'credit_orders',
+  {
+    id: id(),
+    owner: creditOwner().notNull(),
+    method: text('method').notNull(),
+    cents: int('cents').notNull(),
+    created: int('created').notNull(),
+    reference: text('reference').unique(),
+    recipient: text('recipient'),
+    checkout: text('checkout').unique(),
+    checked: int('checked'),
+  },
+  (t) => [
+    index('credit_orders_owner').on(t.owner, t.created),
+    index('credit_orders_pending').on(t.method, t.checked, t.created),
+  ],
+);
+export const ledger = table(
+  'credit_ledger',
+  {
+    seq: int('seq').primaryKey({ autoIncrement: true }),
+    operation: text('operation').notNull().unique(),
+    owner: creditOwner().notNull(),
+    kind: text('kind').notNull(),
+    ref: text('ref').notNull(),
+    proof: text('proof').unique(),
+    amount: int('amount').notNull(),
+    available: int('available').notNull(),
+    held: int('held').notNull(),
+    created: int('created').notNull(),
+  },
+  (t) => [index('credit_ledger_owner').on(t.owner, t.seq)],
+);
+export const reviews = table(
+  'credit_reviews',
+  {
+    proof: text('proof').primaryKey(),
+    owner: creditOwner(),
+    created: int('created').notNull(),
+  },
+  (t) => [index('credit_reviews_owner').on(t.owner)],
+);
