@@ -19,6 +19,7 @@
     "./schema": "./src/edge/schema.ts",
     "./contract": "./src/contract.ts",
     "./usage": "./src/usage.ts",
+    "./managed-pricing": "./src/managed-pricing.ts",
     "./providers": "./src/edge/providers.ts"
   },
   "scripts": {
@@ -34,6 +35,7 @@
     "@better-auth/api-key": "1.7.32",
     "@gyblos/buyer": "workspace:*",
     "@gyblos/config": "workspace:*",
+    "@gyblos/core": "workspace:*",
     "@gyblos/discovery-http": "workspace:*",
     "@gyblos/node": "workspace:*",
     "@gyblos/protocol": "workspace:*",
@@ -48,6 +50,7 @@
     "cn": "0.5.2",
     "drizzle-orm": "0.45.4",
     "hono": "4.13.23",
+    "qrcode.react": "4.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "recharts": "3.11.3",
