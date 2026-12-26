@@ -319,9 +319,9 @@ request can delay the entire batch.
    `secret` (a unique random bridge credential, e.g. 32 random bytes encoded as
    hex) and a `models` list of 1 to 128 entries. The default `transport` is
    `native` and its `capacity` must be one. Use `https` only with a compatible
-   merchant connector and a negotiated `capacity` of 1 to 200. This number caps
-   admission. It does not guarantee throughput. An illustrative model entry
-   follows.
+   merchant connector, exactly one model per channel generation and a
+   negotiated `capacity` of 1 to 200. This number caps admission. It does not
+   guarantee throughput. An illustrative model entry follows.
 
    ```json
    {

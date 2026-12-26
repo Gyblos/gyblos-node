@@ -62,6 +62,13 @@ void test('a managed alias never pools inconsistent prices or silently overbooks
     [f.seller, { ...other, models: [{ ...model, inputAtomicPerMtok: '0' }] }],
     [{ ...f.seller, capacity: 2 }],
     [{ ...f.seller, capacity: 201, transport: 'https' }],
+    [
+      {
+        ...f.seller,
+        transport: 'https',
+        models: [model, { ...model, alias: 'unserved' }],
+      },
+    ],
     [f.seller, { ...other, secret: f.seller.secret }],
     [f.seller, f.seller],
   ]) {

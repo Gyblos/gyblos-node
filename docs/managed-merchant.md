@@ -231,6 +231,14 @@ merchant bearer token. They are separate from the public Worker API.
   original settings. The buyer checks the resulting settlement through its own
   RPC. If confirmation is pending, preserve the state and reconcile before
   funding a replacement.
+- A seller can close independently after draining and stopping its daemon.
+  With explicit authorization, run the same command on the seller host with
+  `GATEWAY_MERCHANT_ROLE=seller`, the original `GATEWAY_MERCHANT_HOME`
+  and `GATEWAY_MERCHANT_TERMS`. This requires the seller's native credentials
+  and RPC access. The engine, bridge and buyer can be offline. The channel
+  must be open, with an existing journal, zero reserved and no pending work.
+  Never repeat a close in progress. The buyer must reconcile on-chain before
+  reusing any funds.
 - This pilot uses one fixed agreement per private home. It never rotates,
   increases the deposit or refills an exhausted channel automatically. Account
   for each outstanding voucher and refund before provisioning a new generation.

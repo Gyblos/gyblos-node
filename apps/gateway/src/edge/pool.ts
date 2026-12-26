@@ -79,7 +79,8 @@ function configured(bindings: GatewayEnv): ManagedRoute[] {
     if (
       sellers.has(seller) ||
       tokens.has(secret) ||
-      (transport === MANAGED_TRANSPORT.NATIVE && capacity !== 1)
+      (transport === MANAGED_TRANSPORT.NATIVE && capacity !== 1) ||
+      (transport === MANAGED_TRANSPORT.HTTPS && models.length !== 1)
     )
       throw Error(ERRORS.CONFIG);
     tokens.add(secret);
