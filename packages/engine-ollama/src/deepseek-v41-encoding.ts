@@ -62,6 +62,26 @@ function text(content: string) {
   return content;
 }
 
+function controlFreeJsonValue(value: unknown) {
+  if (typeof value === 'string') {
+    text(value);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) controlFreeJsonValue(item);
+    return;
+  }
+  if (value && typeof value === 'object')
+    for (const [key, item] of Object.entries(value)) {
+      text(key);
+      controlFreeJsonValue(item);
+    }
+}
+
+function controlFreeJson(json: string) {
+  controlFreeJsonValue(JSON.parse(json));
+}
+
 interface Turn {
   role: ChatMessage['role'];
   content: string;
@@ -69,7 +89,10 @@ interface Turn {
 
 function toolsBlock(tools: readonly ToolDefinition[]): string {
   const schemas = tools.map((tool) => {
+    text(tool.name);
+    if (tool.description !== undefined) text(tool.description);
     const parameters: unknown = JSON.parse(tool.parameters);
+    controlFreeJsonValue(parameters);
     const schema = JSON.stringify({
       name: tool.name,
       ...(tool.description !== undefined
@@ -77,7 +100,7 @@ function toolsBlock(tools: readonly ToolDefinition[]): string {
         : {}),
       parameters,
     });
-    return text(readPythonJson(schema).text);
+    return readPythonJson(schema).text;
   });
   return `\n\n${TOOLS_HEADER}${schemas.join('\n')}${TOOLS_FOOTER}`;
 }
@@ -94,6 +117,8 @@ export function renderDeepSeekV41Output(
   content: string,
   calls: readonly ToolCall[] = [],
 ): string {
+  text(content);
+  for (const call of calls) controlFreeJson(call.arguments);
   if (!calls.length) return content;
   return `${content}\n\n<${DSML} calls>\n${calls.map(invocation).join('\n')}\n</${DSML} calls>`;
 }
@@ -118,8 +143,6 @@ function conversationTurns(messages: readonly ToolChatMessage[]): Turn[] {
     const previous = turns.at(-1);
     const content = text(message.content);
     if ('toolCalls' in message) {
-      for (const call of message.toolCalls)
-        text(readPythonJson(call.arguments).text);
       turns.push(
         {
           role: 'assistant',
