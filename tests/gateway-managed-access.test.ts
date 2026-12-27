@@ -126,6 +126,39 @@ void test('a browser confirms a cap before spending, even across a rate change',
   assert.equal(f.calls.length, 1);
   assert.equal((await f.balance()).availableMicros, 4_999_800);
 });
+void test('oversized merchant messages or tools never occupy an HTTPS buyer or create a credit hold', async (t) => {
+  const f = await managedGateway(t);
+  f.configure([{ ...f.seller, transport: 'https', capacity: 2 }]);
+  await f.fund();
+  const key = await f.spend();
+  const large = '字'.repeat(17000);
+  for (const extra of [
+    { messages: [{ role: 'user', content: large }] },
+    {
+      tools: [
+        {
+          type: 'function',
+          function: { name: 'f', parameters: { description: large } },
+        },
+      ],
+    },
+    {
+      response_format: {
+        type: 'json_schema',
+        json_schema: { name: 'f', schema: { description: large } },
+      },
+    },
+  ]) {
+    const response = await f.post(key, { ...paidInput, ...extra });
+    assert.equal(response.status, 400);
+  }
+  assert.equal(f.calls.length, 0);
+  assert.equal((await f.entries()).length, 1);
+  assert.equal((await f.balance()).heldMicros, 0);
+  f.configure([f.seller]);
+  assert.equal((await f.post(key)).status, 200);
+});
+
 void test('managed chat validates inference options before a hold while other users can proceed', async (t) => {
   const f = await managedGateway(t);
   await f.fund();

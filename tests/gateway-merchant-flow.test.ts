@@ -66,6 +66,43 @@ void test('unverified calls cannot reserve a channel, use an unapproved tariff o
   assert.equal(f.rig.calls.length, 0);
 });
 
+void test('an oversized merchant input cannot freeze a concurrent valid request or a later batch', async (t) => {
+  const f = await merchantFlow(t, {
+    send: async (request) => {
+      const input: unknown = await request.json();
+      const response = completion(request.headers.get('x-request-id')!, false);
+      if (JSON.stringify(input).includes('oversize')) {
+        return Response.json({
+          ...(await asMap(response)),
+          usage: {
+            prompt_tokens: 4097,
+            completion_tokens: 128,
+            total_tokens: 4225,
+          },
+        });
+      }
+      return response;
+    },
+  });
+  const invalid = f.input();
+  invalid.chat.messages = [
+    { role: 'user', content: 'oversize' + 'x'.repeat(f.terms.maxInputTokens) },
+  ];
+  const valid = f.input();
+  const replies = await Promise.all([f.run(invalid), f.run(valid)]);
+  assert.deepEqual(
+    replies.map((reply) => reply.status),
+    [400, 200],
+  );
+  const body = await asMap(replies[0]);
+  assert.ok(record(body.error) && body.error.gyblos_never_sent === true);
+  assert.deepEqual(f.calls, [valid.requestId]);
+  assert.equal(f.service().buyer.findRequest(invalid.requestId), undefined);
+  assert.equal(f.service().runtime.buyer.buyer.snapshot().reservedAtomic, '0');
+  assert.equal((await f.run(f.input())).status, 200);
+  assert.deepEqual(f.rig.calls, ['deposit']);
+});
+
 void test('a lost approval acknowledgement reconciles after both peers restart without a second inference', async (t) => {
   const f = await merchantFlow(t);
   f.behavior.lostAck = true;
