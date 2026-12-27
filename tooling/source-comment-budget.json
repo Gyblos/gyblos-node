@@ -701,7 +701,7 @@
   "packages/node/src/batch-buyer-execution.ts": 3,
   "packages/node/src/batch-buyer-opened.ts": 4,
   "packages/node/src/batch-buyer-types.ts": 6,
-  "packages/node/src/batch-buyer.ts": 4,
+  "packages/node/src/batch-buyer.ts": 8,
   "packages/node/src/batch-generation.ts": 5,
   "packages/node/src/batch-receipts.ts": 4,
   "packages/node/src/batch-seller.ts": 6,

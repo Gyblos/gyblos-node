@@ -493,7 +493,7 @@ host other than a literal loopback address, and a URL with a query or fragment,
 with `SELLER_OFFER_ENGINE_UNSUPPORTED`. A LAN server needs `https`. An engine
 serves reasoning `["off"]` only (`SELLER_OFFER_REASONING_UNSUPPORTED`
 otherwise), except `openai` with `thinking` set and a model other than the
-catalog's Qwen3 hybrids.
+catalog's Qwen3 hybrids and `qwen3.6-35b-a3b`.
 
 `ollama`:
 

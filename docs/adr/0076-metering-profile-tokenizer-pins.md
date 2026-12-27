@@ -50,8 +50,11 @@ tokenizer is not a safe or auditable composition point.
   control input fail closed, including atomically tokenized
   `<tool_call>`/`<tool_response>` markup even when the upstream template would
   render that markup inside a user turn. The profile has no certified output
-  prefix or stream counter yet, so its paid responses use whole-response
-  execution even on a channel that supports blocks for another profile.
+  prefix yet, so its paid responses use whole-response execution even on a
+  channel that supports blocks for another profile. It does have a stream
+  counter: its tokenizer always splits before a space that follows an ASCII
+  letter or digit, and none of its added tokens contains a space, so the count
+  up to that point is final and only the rest is counted again.
 - Hugging Face golden vectors are conformance evidence for each renderer. They
   record the pinned revision, artifact hashes, generator versions and settings.
   Reference cases that upstream accepts but the fail-closed input rules reject

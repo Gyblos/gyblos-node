@@ -132,8 +132,8 @@ wallet nor downloads the tokenizer; run `pnpm buyer:setup` to prepare the shared
 Qwen3 tokenizer for the CLI. For a non-default pinned metering profile, run
 `pnpm gyblos tokenizer --model <model>`. Before sending any paid chat through
 the buyer it manages, the desktop app waits for that buyer to verify its local
-tokenizer, downloading the pinned artifacts automatically if the copy is missing
-or fails verification. See
+tokenizer, downloading the pinned artifacts automatically if the copy is
+missing. A copy that fails verification stops paid use. See
 [Paid endpoint](running-a-node.md#paid-v2-buyer-endpoint).
 
 Stopping a paid desktop chat during tokenizer preparation leaves its budget

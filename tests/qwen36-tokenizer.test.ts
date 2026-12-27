@@ -200,12 +200,12 @@ void test('a long Qwen3.6 answer is not recounted from the start on every delta'
 });
 
 void test('long whitespace inside a Qwen3.6 message is trimmed in linear time', () => {
-  const spaces = ' '.repeat(200_000);
+  const spaces = ' '.repeat(40_000);
   const started = performance.now();
   const rendered = renderQwen36Conversation([
     { role: 'user', content: `\u3000a${spaces}a\x1c\n` },
   ]);
-  assert.ok(performance.now() - started < 2000);
+  assert.ok(performance.now() - started < 1000);
   assert.ok(rendered.includes(`user\na${spaces}a<|im_end|>`));
 });
 

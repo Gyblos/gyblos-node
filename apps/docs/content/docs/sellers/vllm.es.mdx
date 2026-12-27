@@ -98,12 +98,12 @@ Antes de ejecutarlo, cambia estos valores por los de tu servidor:
 Muchos modelos recientes piensan antes de responder. Con esta oferta los compradores no reciben ese razonamiento,
 así que dile a vLLM que lo omita. Lo que debes hacer depende del modelo:
 
-| Tu modelo                                                                                         | Qué hacer                                                                                         |
-| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Un modelo Qwen3 del catálogo (`qwen3-0.6b` a `qwen3-235b-a22b`)                                   | Nada aquí: el vendedor desactiva el razonamiento por su cuenta. Instala el tokenizador, más abajo |
-| Otro modelo cuya plantilla de chat tiene el interruptor `enable_thinking`, como Qwen3.6 o Qwen3.8 | Agrega `thinking = "chat_template"`, más abajo                                                    |
-| Un modelo que no razona                                                                           | Nada                                                                                              |
-| `gpt-oss-20b` y `gpt-oss-120b`                                                                    | No pueden desactivar el razonamiento, así que todavía no puedes venderlos                         |
+| Tu modelo                                                                               | Qué hacer                                                                                         |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Un modelo Qwen3 del catálogo (`qwen3-0.6b` a `qwen3-235b-a22b`) o `qwen3.6-35b-a3b`     | Nada aquí: el vendedor desactiva el razonamiento por su cuenta. Instala el tokenizador, más abajo |
+| Otro modelo cuya plantilla de chat tiene el interruptor `enable_thinking`, como Qwen3.8 | Agrega `thinking = "chat_template"`, más abajo                                                    |
+| Un modelo que no razona                                                                 | Nada                                                                                              |
+| `gpt-oss-20b` y `gpt-oss-120b`                                                          | No pueden desactivar el razonamiento, así que todavía no puedes venderlos                         |
 
 Este comando abre los ajustes en un editor de texto:
 
@@ -111,8 +111,8 @@ Este comando abre los ajustes en un editor de texto:
 nano ~/.gyblos/config.toml
 ```
 
-Agrega `thinking = "chat_template"` al final de la línea `engine`, dentro de las llaves `{ }`. Con el ejemplo de
-arriba, la línea queda así:
+Agrega `thinking = "chat_template"` al final de la línea `engine`, dentro de las llaves `{ }`. Qwen3.6 no lo
+necesita, pero en la línea del ejemplo se ve así:
 
 ```toml
 engine = { kind = "openai", url = "http://127.0.0.1:8000/v1", upstream_model = "Qwen/Qwen3.6-35B-A3B", context_tokens = 32768, thinking = "chat_template" }
@@ -433,7 +433,7 @@ Cuando diga `Result: READY`, este comando aplica el precio:
 gyblos seller service restart
 ```
 
-Los tokens de un modelo Qwen3 del catálogo también los cuenta el comprador. Con cualquier otro modelo cobras los
+Los tokens de un modelo Qwen3 del catálogo o de `qwen3.6-35b-a3b` también los cuenta el comprador. Con cualquier otro modelo cobras los
 tokens que informa vLLM, hasta un máximo que depende del largo del texto. Cómo funcionan los pagos, y qué hacer
 antes de volver a la oferta gratuita, está en [Cobrar](/es/sellers/get-paid).
 
@@ -478,7 +478,7 @@ free = { daily_token_cap = 100000, per_buyer_cap = 20000, max_output_tokens = 40
   cuentan lo que envía el comprador más la respuesta.
 - `max_output_tokens` es la respuesta más larga que puede pedir una solicitud. Los compradores piden 4.096 si no lo
   cambian, y tu vendedor rechaza a quien pide más que tu límite, así que un número menor deja fuera a la mayoría.
-- Salvo en los modelos Qwen3 del catálogo, cada solicitud consume el tamaño de su texto en bytes más la respuesta
+- Salvo en los modelos Qwen3 del catálogo y `qwen3.6-35b-a3b`, cada solicitud consume el tamaño de su texto en bytes más la respuesta
   más larga que pidió, aunque la respuesta real sea corta. Los límites se agotan antes que los tokens reales.
 - Las cuentas vuelven a cero cuando el vendedor se reinicia. Una persona puede usar varias identidades de
   comprador, así que confía más en el total diario que en el límite por comprador.

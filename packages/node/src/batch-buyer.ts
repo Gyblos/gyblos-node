@@ -166,6 +166,10 @@ function createContext<Remote extends BatchDestination>(
       (!openingWhole &&
         !options.buyer.snapshot().channelId &&
         typeof openingMeter?.stablePrefix === 'function'));
+  // One client per protocol. A channel that checkpoints keeps a second, whole-response client for the
+  // requests that cannot (a declared offer has no tokenizer to certify prefixes). The seller admits one
+  // data connection per buyer, so each client releases the other's idle connection before it is used.
+  // As between PREPARE and OPEN, a close the seller has not seen yet can refuse the next connection.
   let whole: ChannelTransport<Remote> | undefined;
   const primary = channelTransport(options, blockMode, () =>
     whole?.client.release(),

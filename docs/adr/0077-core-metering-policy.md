@@ -41,8 +41,7 @@ recounting regardless of the serving engine; a model without a pin remains
 declared-usage only.
 
 This is an ownership move, not a protocol change: wire values, signing bytes,
-error codes, journal formats, local paths and existing test names and counts
-stay unchanged.
+error codes, journal formats, and local paths stay unchanged.
 
 ## Consequences
 

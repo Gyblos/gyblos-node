@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { prepareModelTokenizer } from '@gyblos/node/artifacts';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
+import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 
 import { CLI_FAILURE_CODES } from './cli-constants';
 import { jsonFailure, jsonSuccess } from './cli-json';
@@ -20,14 +21,17 @@ const downloadFailure = (error: unknown) =>
 
 function parseTokenizerArgs(args: readonly string[]) {
   try {
-    return parseArgs({
+    const { values } = parseArgs({
       args: [...args],
       options: {
         json: { type: 'boolean' },
         model: { type: 'string' },
       },
       allowPositionals: false,
-    }).values;
+    });
+    return values.model === undefined || usesPinnedTokenizer(values.model)
+      ? values
+      : undefined;
   } catch {
     return undefined;
   }

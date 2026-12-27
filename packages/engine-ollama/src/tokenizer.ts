@@ -62,7 +62,7 @@ const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
       stablePrefixTracker: () => qwenStablePrefixTracker(count),
       streamCounter: () => qwenStreamCounter(count),
     }),
-    [TOKENIZER_PROFILES.QWEN3_6_TEXT]: () => ({
+    [TOKENIZER_PROFILES.QWEN3_6_TEXT]: (count) => ({
       input: (prompt) =>
         renderQwen36Conversation([{ role: 'user', content: prompt }]),
       chat: (messages) => {
@@ -73,6 +73,7 @@ const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
           );
         return renderQwen36Conversation(messages);
       },
+      streamCounter: () => qwenStreamCounter(count),
     }),
   });
 
