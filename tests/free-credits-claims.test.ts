@@ -28,13 +28,13 @@ void test('a finished claim for an account older than six months returns a grant
   assert.equal(claimed.body.status, 'granted');
   const grant = await verifyFreeCreditGrant(claimed.body.grant, gyblos.address);
   assert.equal(grant.buyer, buyer.address);
-  assert.equal(grant.valueUsdMicros, 10_000_000);
+  assert.equal(grant.valueUsdMicros, 5_000_000);
   assert.equal(grant.issuedAt, T0);
   assert.equal('expiresAt' in grant, false);
   assert.equal(claimed.body.expiresAt, T0 + 30 * DAY_MS);
   assert.equal(
     credit.dump('credit_grants')[0]?.remaining_usd_micros,
-    10_000_000,
+    5_000_000,
   );
 });
 

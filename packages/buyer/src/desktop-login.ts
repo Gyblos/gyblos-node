@@ -276,7 +276,7 @@ function creditReader(
   }
   return { welcome, cancel };
 }
-const OFFER_MICROS = 10_000_000;
+const OFFER_MICROS = 5_000_000;
 const OFFER_DAYS = 30;
 const REFUSED_CLAIM: ReadonlySet<string> = new Set([
   W.FULL,

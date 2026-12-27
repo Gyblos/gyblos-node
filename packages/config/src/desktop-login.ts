@@ -158,11 +158,6 @@ export function parseWelcome(input: unknown): Welcome {
 }
 export const WELCOME_NODES = [
   {
-    id: 'kimi-k3',
-    model: 'Kimi K3',
-    node: '2392def8abc49f6b5eab05991d6f25cd978b1c0dc39b4645631611a7e8299dfe',
-  },
-  {
     id: 'qwen3.8-flash',
     model: 'Qwen3.8 Flash',
     node: '3b3974a0d8eb07ef032b4b97f2b50ca3e7860e4bb8fc85270cfb0fbf848c19c9',
@@ -176,5 +171,15 @@ export const WELCOME_NODES = [
     id: 'qwen4-35b-a3b',
     model: 'Qwen4 35B A3B',
     node: '7eb0d7b64e283fd12c9bdbb50ddfba0a525d1405cb26d1cdaefab8ee3f897503',
+  },
+  {
+    id: 'glm-5.2',
+    model: 'GLM 5.2',
+    node: '2392def8abc49f6b5eab05991d6f25cd978b1c0dc39b4645631611a7e8299dfe',
+  },
+  {
+    id: 'deepseek-v4-pro-0813',
+    model: 'DeepSeek V4 Pro 0813',
+    node: '2392def8abc49f6b5eab05991d6f25cd978b1c0dc39b4645631611a7e8299dfe',
   },
 ] as const;
