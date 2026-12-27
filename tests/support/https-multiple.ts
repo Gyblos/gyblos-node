@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +16,7 @@ import {
   ENGINE_DONE_REASONS,
   FREE_CHAT_ROLES,
 } from '@gyblos/protocol/constants';
+import type { BuyerEndpoint, PeerAddress } from '@gyblos/protocol/peer';
 import { createHttpsBuyer } from '@gyblos/transport-https';
 
 import { batchDeferred } from './batch-deferred';
@@ -24,8 +26,12 @@ import { sellerRegistryRig } from './seller-session-registry';
 
 type Offer = Awaited<ReturnType<typeof batchOfferFixture>>;
 
-function sharedEngine(offers: Offer, cleanup: AsyncDisposableStack) {
-  const slots = new GenerationSlots(2);
+function sharedEngine(
+  offers: Offer,
+  cleanup: AsyncDisposableStack,
+  capacity: number,
+) {
+  const slots = new GenerationSlots(capacity);
   const { live } = offers;
   live.reserve = () => {
     const place = slots.take();
@@ -48,8 +54,8 @@ function sharedEngine(offers: Offer, cleanup: AsyncDisposableStack) {
       input.signal?.addEventListener('abort', () => cancelled.resolve(text), {
         once: true,
       });
-      if (++arrivals === 2) entered.resolve();
-      await finish.promise;
+      if (++arrivals === capacity) entered.resolve();
+      if (arrivals <= capacity) await finish.promise;
       input.signal?.throwIfAborted();
       return {
         text,
@@ -73,7 +79,57 @@ function sharedEngine(offers: Offer, cleanup: AsyncDisposableStack) {
   return { slots, hold, generations: offers.generations };
 }
 
-export async function httpsMultiple(t: TestContext, maxSessions = 2) {
+type BindNative = typeof import('./native-fixture').endpoint;
+
+async function peers(
+  home: string,
+  cleanup: AsyncDisposableStack,
+  bind?: BindNative,
+) {
+  const protocols = [BATCH_CHANNEL.alpn];
+  const sellerKey = randomBytes(32);
+  const directKey = randomBytes(32);
+  const pair = await peerPair(home, protocols, sellerKey);
+  cleanup.defer(pair.close);
+  const other = createHttpsBuyer(await peerIdentity(directKey), pair.dial);
+  cleanup.defer(() => other.close());
+  const gateway = { endpoint: pair.client, destination: pair.destination };
+  const viaHttps = { endpoint: other, destination: pair.destination };
+  if (!bind)
+    return {
+      pair,
+      gateway,
+      viaHttps,
+      direct: viaHttps,
+      listeners: pair.server,
+    };
+  const seller = await bind([...sellerKey], protocols);
+  cleanup.defer(() => seller.close());
+  const buyer = await bind([...directKey], protocols);
+  cleanup.defer(() => buyer.close());
+  assert.equal(seller.id().toString(), pair.seller.nodeId);
+  assert.equal(buyer.id().toString(), other.id().toString());
+  assert.equal(seller.addr().relayUrl(), null);
+  assert.equal(buyer.addr().relayUrl(), null);
+  return {
+    pair,
+    gateway,
+    viaHttps,
+    direct: { endpoint: buyer, destination: seller.addr() },
+    listeners: [seller, pair.server],
+  };
+}
+
+interface Route {
+  endpoint: BuyerEndpoint;
+  destination: PeerAddress;
+}
+
+export async function httpsMultiple(
+  t: TestContext,
+  maxSessions = 2,
+  options?: { native: BindNative; capacity: number },
+) {
   const cleanup = new AsyncDisposableStack();
   t.after(() => cleanup.disposeAsync());
   t.mock.method(globalThis, 'fetch', async () =>
@@ -81,11 +137,12 @@ export async function httpsMultiple(t: TestContext, maxSessions = 2) {
   );
   const home = await mkdtemp(join(tmpdir(), 'gyblos-https-buyers-'));
   cleanup.defer(() => rm(home, { recursive: true, force: true }));
-  const pair = await peerPair(home, [BATCH_CHANNEL.alpn]);
-  cleanup.defer(pair.close);
-  const other = createHttpsBuyer(await peerIdentity(), pair.dial);
-  cleanup.defer(() => other.close());
-  const endpoints = [pair.client, other];
+  const { pair, listeners, gateway, direct, viaHttps } = await peers(
+    home,
+    cleanup,
+    options?.native,
+  );
+  const endpoints = [gateway.endpoint, direct.endpoint];
   t.mock.method(Date, 'now', () => 1_800_000_000_000);
   const rig = await sellerRegistryRig(maxSessions, {
     depositAtomic: '10000',
@@ -104,7 +161,7 @@ export async function httpsMultiple(t: TestContext, maxSessions = 2) {
     ),
   );
   const offers = quotes[0]!;
-  const engine = sharedEngine(offers, cleanup);
+  const engine = sharedEngine(offers, cleanup, options?.capacity ?? 2);
   const description = rig.buyers[0]!.terms;
   const host = await startSellerSessionHost({
     registry,
@@ -117,7 +174,7 @@ export async function httpsMultiple(t: TestContext, maxSessions = 2) {
   });
   cleanup.defer(host.close);
   const transport = serveSellerTransport(
-    pair.server,
+    listeners,
     { free: undefined, batchSessions: host.service },
     {
       relayOnly: false,
@@ -125,13 +182,13 @@ export async function httpsMultiple(t: TestContext, maxSessions = 2) {
     },
   );
   cleanup.defer(transport.close);
-  const buyers = endpoints.map((endpoint, index) => {
+  const connect = ({ endpoint, destination }: Route, index: number) => {
     const { buyer, terms, paths } = rig.buyers[index]!;
     const { quote, input, meter } = quotes[index]!;
     const observer = batchSessionObserver({ ...rig.options, terms, paths });
     const session = createBuyerBatchSession({
       endpoint,
-      destination: pair.destination,
+      destination,
       terms,
       buyer,
       meter,
@@ -159,10 +216,11 @@ export async function httpsMultiple(t: TestContext, maxSessions = 2) {
           signal,
         ),
     };
-  });
+  };
   return {
-    gateway: buyers[0]!,
-    direct: buyers[1]!,
+    gateway: connect(gateway, 0),
+    direct: connect(direct, 1),
+    directOverHttps: () => connect(viaHttps, 1),
     registry,
     vm: rig.vm,
     ...engine,

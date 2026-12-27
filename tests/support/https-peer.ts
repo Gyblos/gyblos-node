@@ -66,9 +66,10 @@ export function loopbackDial(socket: string, ca: Buffer) {
 export async function peerPair(
   home: string,
   alpns: readonly string[] = [CONTROL_ALPN],
+  sellerSecret = randomBytes(32),
 ) {
   const credentials = await peerCredentials(home);
-  const seller = await peerIdentity();
+  const seller = await peerIdentity(sellerSecret);
   const buyer = await peerIdentity();
   const server = await bindHttpsSeller({
     ...seller,
