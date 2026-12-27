@@ -285,13 +285,16 @@ export async function openBatchBuyerPool(
   const store = await openPoolStore(options.paths, options.now);
   const exclusive = serial();
   const backends = new Map<string, ReturnType<BatchPoolOptions['backend']>>();
-  const rowFor = (id: string) => {
-    const row = store
+  const findRow = (id: string) =>
+    store
       .read()
       .entries.find((entry) => entry.terms.sellerNodeId === controlHex(id));
-    if (!row) return sessionFail(SESSION_CODES.BINDING);
-    return row;
-  };
+  const rowFor = (id: string) =>
+    findRow(id) ?? sessionFail(SESSION_CODES.BINDING);
+  const readEntry = async (row: PoolRow) => ({
+    ...row,
+    stored: storedBatchSession(await poolChild(options.paths, row)),
+  });
   const live = await liveRows(options, store);
   const context: PoolContext = {
     hints: new Map(),
@@ -304,16 +307,11 @@ export async function openBatchBuyerPool(
   };
   return {
     list: () =>
+      exclusive(() => Promise.all(store.read().entries.map(readEntry))),
+    get: (id) =>
       exclusive(async () => {
-        const rows = store.read().entries;
-        return Promise.all(
-          rows.map(async (row) => {
-            const stored = storedBatchSession(
-              await poolChild(options.paths, row),
-            );
-            return { ...row, stored };
-          }),
-        );
+        const row = findRow(id);
+        return row && (await readEntry(row));
       }),
     allocate: (terms) => exclusive(() => allocate(context, terms)),
     renew: (...args) => exclusive(() => renewPoolEntry(context, ...args)),

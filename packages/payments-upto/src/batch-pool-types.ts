@@ -37,6 +37,7 @@ export interface PoolTopUp extends ChannelTopUp {
 }
 export interface BatchBuyerPool {
   list(): Promise<BatchPoolEntry[]>;
+  get(nodeId: string): Promise<BatchPoolEntry | undefined>;
   allocate(terms: PaymentSessionTerms): Promise<BatchPoolEntry>;
   renew(
     nodeId: string,
