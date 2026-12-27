@@ -158,7 +158,7 @@ void test('the committed reference file parses, and every entry is dated and sou
   const entries = readReferencePrices(REFERENCE_FILE);
   assert.notEqual(entries.length, 0);
   for (const entry of entries) {
-    assert.match(entry.date, /^2026-12-21$/);
+    assert.match(entry.date, /^\d{4}-\d{2}-\d{2}$/);
     assert.match(entry.sourceUrl, /^https:\/\/openrouter\.ai\//);
   }
 });

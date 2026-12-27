@@ -11,17 +11,24 @@ import {
   SELLER_CHAIN_STALE,
 } from '@gyblos/payments-upto/batch-session';
 import {
+  BATCH_METHODS,
   BatchChannelError,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
-import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
+import {
+  ENGINE_ERROR_CODES,
+  PAYMENT_ERROR_CODES,
+} from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
 import {
   PaymentSessionError,
   SESSION_CODES,
 } from '@gyblos/protocol/payment-session';
-import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
+import {
+  DIAGNOSTIC_LEVELS,
+  DIAGNOSTIC_OUTCOMES,
+} from '@gyblos/runtime/constants';
 import {
   createDiagnostics,
   diagnosticCause,
@@ -30,15 +37,19 @@ import {
 
 import {
   SELLER_CHANNEL_DIAGNOSTICS as CHANNEL,
+  SELLER_ENGINE_FAILURE,
   SELLER_UNBILLED_RELEASE_FAILED,
 } from './constants';
 
 export type SellerChannelOperation =
-  BatchChannelRequest['method'] | typeof CHANNEL.resumeBlock;
+  | BatchChannelRequest['method']
+  | typeof CHANNEL.resumeBlock
+  | typeof CHANNEL.topUp;
 const CODES = [
   ...Object.values(SESSION_CODES),
   ...Object.values(PAYMENT_ERROR_CODES),
   ...Object.values(PAID_EXECUTION_CODES),
+  ...Object.values(ENGINE_ERROR_CODES),
   ...BATCH_SDK_DIAGNOSTIC_CODES,
   CHANNEL.unknownCode,
   CHANNEL.releaseFailedCode,
@@ -56,6 +67,9 @@ const EXPECTED: readonly string[] = [
   SESSION_CODES.BUSY,
   SESSION_CODES.CLOSED,
   SESSION_CODES.LIMIT,
+  SESSION_CODES.REQUEST_DECLINED,
+  PAID_EXECUTION_CODES.BUDGET_EXHAUSTED,
+  PAID_EXECUTION_CODES.UNSUPPORTED,
 ];
 function typedCode(error: unknown) {
   if (
@@ -69,6 +83,37 @@ function typedCode(error: unknown) {
     error instanceof BatchChannelError
   )
     return CODES.find((code) => code === error.code);
+}
+
+function engineFailureCode(error: unknown) {
+  if (!(error instanceof BatchChannelError)) return undefined;
+  const failure: unknown = Object.getOwnPropertyDescriptor(
+    error,
+    SELLER_ENGINE_FAILURE,
+  )?.value;
+  return Object.values(ENGINE_ERROR_CODES).find((code) => code === failure);
+}
+
+export function undeliveredUnbilledReport(sink: DiagnosticSink | undefined) {
+  const { component, phase, undeliveredUnbilledCode: code } = CHANNEL;
+  const diagnostics = createDiagnostics({
+    component,
+    operation: BATCH_METHODS.EXECUTE,
+    phases: [phase],
+    codes: [code],
+    sink,
+  });
+  let reported = false;
+  return () => {
+    if (reported) return;
+    reported = true;
+    diagnostics.start().report({
+      phase,
+      code,
+      level: DIAGNOSTIC_LEVELS.WARN,
+      outcome: DIAGNOSTIC_OUTCOMES.SUCCESS,
+    });
+  };
 }
 
 export function sellerChannelDiagnostics(sink: DiagnosticSink | undefined) {
@@ -111,6 +156,13 @@ export function sellerChannelDiagnostics(sink: DiagnosticSink | undefined) {
           cause: diagnosticCause(error),
           ...batchSdkSettleDetail(error),
         });
+        const engine = engineFailureCode(error);
+        if (engine)
+          report.report({
+            phase: CHANNEL.phase,
+            code: engine,
+            level: DIAGNOSTIC_LEVELS.ERROR,
+          });
         // The opening's release was not written: a second record says why the channel stays blocked.
         for (const [marker, cleanup] of RELEASE_FAILURES)
           if (

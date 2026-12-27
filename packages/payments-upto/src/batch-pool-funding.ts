@@ -16,7 +16,6 @@ export function poolFundingPending(row: BatchPoolEntry) {
 export function returningSeller(row: BatchPoolEntry) {
   const stored = row.stored;
   return (
-    !row.legacy &&
     row.requestId === null &&
     !row.uncertain &&
     stored?.snapshot.state === SESSION_STATES.CLOSED &&
@@ -24,7 +23,6 @@ export function returningSeller(row: BatchPoolEntry) {
     !stored.pending &&
     !stored.recoverable &&
     stored.renewalLimitReached !== true &&
-    stored.settledPartial !== true &&
     stored.retiredSellerNodeIds === undefined
   );
 }

@@ -1,7 +1,7 @@
 # ADR 0032: Route signed-in mainnet buyers through a Gyblos RPC proxy
 
 - Status: Accepted
-- Date: 2026-12-20, amended 2026-12-21
+- Date: 2026-12-20, amended 2026-12-21 and 2026-12-22
 - Owners: Gyblos maintainers
 
 ## Context
@@ -116,16 +116,17 @@ buyer through it changes who answers the trust root.
   remove it: a proxy that lies with a 2xx answer is final. The buyer therefore
   never lets a proxy answer become evidence. The opening absence proof and the
   hints that bound it (blockhash, slot, last valid block height) come from a
-  direct client on the configured URL, and every transaction read, which carries
-  the content of every opening and settlement proof, bypasses the proxy. What
-  the proxy still answers (account state, signature lists, slots, the genesis
-  hash) can hide or delay evidence but cannot supply it: a made-up signature
-  finds no transaction on the configured URL, and an account state alone never
-  closes, releases or proves a channel. A lying proxy can delay a paid request,
-  leave a channel's status unverified, or make the buyer retire a channel early
-  (the buyer opens another and recovers the first by withdrawal after expiry);
-  it cannot make the buyer record a landed deposit as absent or a settlement
-  that did not happen.
+  direct client on the configured URL. So do the reads that decide whether a
+  recharge landed or expired ([ADR 0065](0065-recharge-an-open-channel.md)).
+  Every transaction read, which carries the content of every opening and
+  settlement proof, bypasses the proxy. What the proxy still answers (account
+  state, signature lists, slots, the genesis hash) can hide or delay evidence
+  but cannot supply it: a made-up signature finds no transaction on the
+  configured URL, and an account state alone never closes, releases or proves a
+  channel. A lying proxy can delay a paid request, leave a channel's status
+  unverified, or make the buyer retire a channel early (the buyer opens another
+  and recovers the first by withdrawal after expiry); it cannot make the buyer
+  record a landed deposit as absent or a settlement that did not happen.
 - The founder accepted this on 2026-12-21, replacing the call-by-call
   cross-check first required: evidence that a payment settled or a deposit was
   lost always comes from the public RPC and never from the proxy. Comparing the
@@ -191,3 +192,21 @@ afterwards.
 [The RPC proxy document](../rpc-proxy.md#payment-evidence-and-latency) lists
 every evidence read and whether an answer waits for it, and
 `tests/lab/paid-evidence-reads.test.ts` holds the counts it gives.
+
+## Amendment 2026-12-22
+
+The desktop wallet balance also goes through the proxy (#1608). The desktop main
+process read it straight from the public RPC, so a rate limit there left a
+signed-in user with an unknown balance while paid questions still worked. The
+buyer process now reads the balance with the fetch of its paid path and serves
+it to the desktop on its owner-only local API (`GET /v1/gyblos/balance`), so one
+process holds the RPC token and the pause after a proxy failure. The desktop
+reads the configured RPC itself only when the buyer does not answer; it waits as
+long as the buyer's slowest read may take, so a slow RPC is not read twice.
+
+This balance is shown to the user and decides whether the desktop lets the user
+pick or ask a paid seller; it is not payment evidence: the buyer's own check
+before a deposit, settlement and lost-deposit evidence keep the rules above. The
+proxy now also sees the wallet address of a signed-in desktop user who has not
+paid for a request, and each balance read takes two calls from the daily
+budgets.

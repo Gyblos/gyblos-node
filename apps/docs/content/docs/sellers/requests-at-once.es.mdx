@@ -1,0 +1,144 @@
+---
+title: Cuántas solicitudes a la vez
+description: Elige cuántas solicitudes responde tu vendedor al mismo tiempo y configura vLLM, Ollama u otro motor para que coincida.
+---
+
+Si tu motor puede trabajar en varias solicitudes, tu vendedor puede responder a varios compradores al mismo tiempo.
+Eliges el número en `config.toml`, por ejemplo 5:
+
+```toml
+[limits]
+max_concurrent_requests = 5
+```
+
+Si el archivo ya tiene una sección `[limits]`, agrégale solo la segunda línea. Después
+[aplica el cambio](/es/sellers/operate#aplica-cambios-de-configuración-o-entorno) y configura tu
+[motor](#configura-tu-motor) para que acepte al menos el mismo número.
+
+## Qué hace este ajuste [#que-hace]
+
+- Es un solo número para todo el vendedor, de 1 a 16. Lo comparten las solicitudes gratuitas, pagadas y con crédito
+  de bienvenida de todas las ofertas.
+- Cada comprador sigue recibiendo una respuesta a la vez.
+- Tu vendedor revisa el motor de cada oferta de vez en cuando. Esa revisión usa un lugar libre, y una solicitud que
+  necesita ese lugar la cancela.
+- `1` significa una solicitud en total, aunque tengas varias ofertas.
+- Sin este ajuste, cada oferta responde una solicitud a la vez, y ofertas distintas pueden responder al mismo
+  tiempo.
+
+## Qué ve un comprador cuando no quedan lugares [#sin-lugares]
+
+Cuando todos los lugares están ocupados, tu vendedor no da un precio. El comprador todavía no envió su pregunta y no
+paga nada. La app y la línea de comandos de Gyblos prueban con otro vendedor del mismo modelo que pueda responder ya,
+salvo que el comprador haya elegido el tuyo. Un comprador que tiene un canal de pago contigo te vuelve a preguntar primero durante unos 3 segundos.
+
+Si ningún otro vendedor puede responder, el comprador te espera. Vuelve a preguntarle a tu vendedor cada 2 segundos como
+máximo, hasta que tenga un lugar o la solicitud llegue a su límite de tiempo. Tu vendedor sigue en la lista pública.
+
+Tu último lugar también puede ocuparse justo antes de que empiece una respuesta, gratis o de pago. La pregunta no se
+cobra, el canal de quien paga sigue abierto y el comprador espera de la misma manera.
+
+## En qué se diferencia de `max_sessions` [#max-sessions]
+
+| Ajuste                    | Qué cuenta                                                  | Cuánto dura cada uno                           |
+| ------------------------- | ----------------------------------------------------------- | ---------------------------------------------- |
+| `max_concurrent_requests` | Respuestas en curso, gratuitas y pagadas                    | Hasta que tu motor termina la respuesta        |
+| `max_sessions`            | Canales de pago abiertos, 16 como máximo, aunque no se usen | Hasta 24 horas, para muchas respuestas pagadas |
+
+Un comprador con un canal abierto que no está preguntando nada no ocupa un lugar. Por eso 16 compradores pueden tener
+un canal con un vendedor que responde 5 solicitudes a la vez.
+
+## Conexiones [#conexiones]
+
+No hace falta que definas `max_connections`: pasa a 4 por cada solicitud, y al menos 8. Si lo defines, usa al menos 3 por
+cada solicitud, o tu vendedor no arranca (`INVALID_LIMIT`). Cada solicitud puede usar tres conexiones: una para pedir
+el precio, otra para la respuesta y otra para detenerla.
+
+## Configura tu motor [#configura-tu-motor]
+
+Tu motor debe aceptar al menos el número que elegiste. Si no, las solicitudes que sobran esperan dentro del motor
+mientras corre su límite de tiempo, y tu vendedor no puede saberlo.
+
+### vLLM [#vllm]
+
+Normalmente no hay nada que configurar: vLLM acepta muchas más de 16 solicitudes por defecto. Comprueba solo que no lo
+iniciaste con un `--max-num-seqs` menor que tu número.
+
+### Ollama [#ollama]
+
+Ollama responde una solicitud a la vez hasta que configuras `OLLAMA_NUM_PARALLEL`:
+
+- **Vendedor Docker:** en `compose.yaml`, cambia `OLLAMA_NUM_PARALLEL: '1'` por tu número y ejecuta
+  `docker compose up -d`. Las actualizaciones del instalador conservan tu cambio.
+- **Tu propio Ollama:** define la variable donde corre Ollama, por ejemplo
+  `OLLAMA_NUM_PARALLEL=5 ollama serve`, y reinícialo. Ollama explica cómo hacerlo en su
+  [app y en su servicio de Linux](https://docs.ollama.com/faq#how-do-i-configure-ollama-server).
+
+La memoria que Ollama reserva para el texto crece con el número: 5 solicitudes necesitan unas 5 veces más que 1. Por
+eso el vendedor Docker empieza en `1`, y por eso tu vendedor nunca lo cambia por ti: con un número que no cabe, Ollama
+se vuelve más lento o el modelo no llega a cargar.
+
+**Algunos modelos siempre atienden una solicitud a la vez.** Ollama 0.40.0, la versión del vendedor Docker, lo hace con
+estas arquitecturas, sin importar lo que configures, y escribe `model architecture does not currently support parallel
+requests` en su registro:
+
+`qwen35`, `qwen35moe`, `qwen3next`, `qwen3vl`, `qwen3vlmoe`, `mllama`, `lfm2`, `lfm2moe`, `nemotron_h`,
+`nemotron_h_moe`, `nemotron_h_omni`
+
+`ollama show` seguido del modelo imprime su arquitectura. Las versiones más nuevas de Ollama pueden no tener este límite.
+Con uno de estos modelos, pon `max_concurrent_requests = 1`. Sin ese valor, dos ofertas en ese motor podrían responderse
+a la vez, y una de ellas esperaría dentro del motor.
+
+### Otros motores [#otros-motores]
+
+| Motor                 | Qué configurar para 5 solicitudes                                                                   |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| Servidor de llama.cpp | `-np 5`, y `-c` de 5 veces tu `context_tokens`, porque el servidor lo reparte entre las solicitudes |
+| SGLang                | `--max-running-requests` de 5 o más                                                                 |
+| API de un proveedor   | Nada, pero no pases las solicitudes y los tokens por minuto de tu cuenta                            |
+
+## Elige el número [#elige]
+
+Empieza con un número bajo y súbelo mientras las respuestas sigan siendo lo bastante rápidas. Con más solicitudes a la
+vez se genera más texto en total, pero la respuesta de cada comprador es más lenta.
+
+En algún punto el total deja de crecer y cada comprador solo espera más. No pases de ese punto. Depende de tu GPU, tu
+modelo y tu contexto, así que usa las pistas de tu motor:
+
+- **vLLM:** busca esta línea en su registro de inicio:
+
+  ```text
+  Maximum concurrency for 65,536 tokens per request: 2.40x
+  ```
+
+  Aquí caben 2 solicitudes aunque las dos llenen todo el contexto, así que 2 es el número seguro. Las solicitudes
+  reales suelen ser más cortas, así que puedes subir más. Los avisos `Preempt` en el registro indican que el número es
+  demasiado alto: las respuestas se vuelven más lentas, pero no fallan.
+
+- **Ollama y llama.cpp:** empieza con 2. Súbelo solo mientras el modelo y su texto sigan cabiendo en la memoria de la
+  GPU; con Ollama, `ollama ps` debe mostrar `100% GPU`.
+- **API de un proveedor:** multiplica las solicitudes por minuto que permite tu cuenta por los segundos que tarda una respuesta y divide por 60. Muchas veces se acaban antes los tokens por minuto.
+
+Un contexto más corto deja lugar para más solicitudes: con la mitad del contexto cabe más o menos el doble. Si lo
+acortas en el motor, `context_tokens` en `config.toml` no puede ser mayor. Si tú también usas el motor, deja lugar para
+tus propias solicitudes.
+
+## Los compradores que vuelven esperan menos [#cache-de-prefijo]
+
+Cuando un comprador continúa una conversación, su solicitud repite todo lo anterior. Los motores guardan en memoria el
+texto reciente (la _caché de prefijo_) y se saltan la parte que ya leyeron, así que la respuesta empieza antes. En vLLM
+y SGLang viene activada, y la comparten todas las solicitudes. Ollama y llama.cpp también reutilizan conversaciones
+recientes.
+
+La app y la línea de comandos de Gyblos ayudan: cuando pueden, envían una conversación reciente al mismo vendedor. La memoria es
+limitada: con más solicitudes a la vez, las conversaciones viejas se descartan antes.
+
+**El precio es el mismo.** Gyblos no tiene hoy un precio menor para el texto en caché: los compradores pagan tu precio
+de entrada por todo el texto que envían, esté o no en caché.
+
+## Compruébalo [#compruebalo]
+
+- `gyblos doctor` muestra tu número en la línea `at once`. Si un servidor de llama.cpp o SGLang en esta
+  máquina informa un límite menor, doctor avisa con `ENGINE_LIMIT_LOWER`: sube el límite del motor o baja el tuyo.
+- vLLM y Ollama no informan su límite, así que doctor no puede compararlo. Compruébalos tú con los pasos de arriba.
+- `gyblos seller status` muestra en `at once` el número que usa el vendedor en marcha.

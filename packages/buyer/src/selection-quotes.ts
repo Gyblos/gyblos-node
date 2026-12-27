@@ -1,9 +1,10 @@
 // The quote race of one selection: each candidate asked for a signed quote on the connection its
 // snapshot came from, or on a new one starting from a remembered catalog; stats and failures recorded.
-import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
 import type { SellerCandidate } from '@gyblos/core/seller-selection';
-import { CONTROL_CODES, REASONING_LEVELS } from '@gyblos/protocol/constants';
+import { metersAsItsModel } from '@gyblos/core/session-input';
+import { CONTROL_CODES } from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
+import { controlFail } from '@gyblos/protocol/control-validation';
 
 import {
   BUYER_SELECTION,
@@ -12,7 +13,10 @@ import {
   SELLER_FAILURE_PHASES,
 } from './constants';
 import { SellerRefusal, staleSellerCatalog } from './control';
+import { answerTerms, cannotRead, quoteAnswer } from './long-answer';
 import { QuoteTimeout, raceControlOffers } from './offer-race';
+import { reportedOptions, requestQuote } from './option-quote';
+import { appliesEvery } from './option-refusals';
 import type {
   BuyerControlClient,
   VerifiedSelectionDependencies,
@@ -30,6 +34,7 @@ import {
   sellerFailureCode,
   type SellerFailureCode,
 } from './seller-failures';
+import { reportedLimit } from './seller-limit';
 
 // After the race, every losing query is cancelled; the caller's cleanup waits for those to settle (a
 // cancelled query settles at once), so each one has already handed its connection to background closing
@@ -47,6 +52,11 @@ const CATALOG_CHANGED: ReadonlySet<SellerFailureCode> = new Set([
   CONTROL_CODES.STALE,
   CONTROL_CODES.MODEL,
 ]);
+const WORKING: ReadonlySet<SellerFailureCode> = new Set([
+  CONTROL_CODES.TOOLS,
+  CONTROL_CODES.TOO_SLOW,
+  CONTROL_CODES.BUSY,
+]);
 function expiredRefusal(error: unknown) {
   return error instanceof SellerRefusal && error.code === CONTROL_CODES.EXPIRED;
 }
@@ -58,8 +68,6 @@ function catalogChanged(error: unknown, remembered: boolean) {
   );
 }
 
-// A seller without tools answered as designed: it is not cooled down for the requests it serves. Any
-// other refused quote cools it down; returns when it is tried again.
 function coolAfterQuote(
   code: SellerFailureCode,
   nodeId: string,
@@ -67,13 +75,10 @@ function coolAfterQuote(
     dependencies: VerifiedSelectionDependencies;
     elapsedMs: number;
     now: number;
-    signal?: AbortSignal;
   },
 ) {
   const { dependencies } = context;
-  // Neither refusal is a fault: the seller serves other requests (without tools, or smaller ones).
-  if (code === CONTROL_CODES.TOOLS || code === CONTROL_CODES.TOO_SLOW)
-    return null;
+  if (WORKING.has(code)) return null;
   return recordQuote(
     dependencies.stats,
     nodeId,
@@ -120,14 +125,16 @@ async function requestSized(
 ) {
   const inputTokens =
     nodeId === config.warmSeller ? undefined : config.request.inputTokens;
-  if (!inputTokens) return client.requestOffer(params, signal);
+  const sized = { ...params, ...(inputTokens && { inputTokens }) };
+  if (!inputTokens || params.options) return client.requestOffer(sized, signal);
   try {
-    return await client.requestOffer({ ...params, inputTokens }, signal);
+    return await client.requestOffer(sized, signal);
   } catch (error) {
     if (
       signal.aborted ||
       !(error instanceof SellerRefusal) ||
-      error.code !== CONTROL_CODES.INVALID
+      error.code !== CONTROL_CODES.INVALID ||
+      params.longInput
     )
       throw error;
     return client.requestOffer(params, signal);
@@ -191,6 +198,7 @@ function raceAll(
     {
       signal,
       windowMs: outerMs,
+      whole: appliesEvery(config.request, now, dependencies.optionRefusals),
       ...(config.previousSeller ? { preferred: config.previousSeller } : {}),
       // A seller silent for the whole window is cooled down like one that refused.
       onExpired: (pending) => {
@@ -208,6 +216,7 @@ function raceAll(
             nodeId: candidate.nodeId,
             phase: SELLER_FAILURE_PHASES.TIMEOUT,
             code: ERROR_DIAGNOSTICS.TIMEOUT,
+            reasoning: candidate.reasoning,
             ...(retryAt ? { retryAt } : {}),
           });
         }
@@ -253,23 +262,6 @@ async function candidateClient(
   await client.useCatalog?.(catalog);
   return { client, remembered: true };
 }
-async function questionCeiling(
-  config: BuyerSelectionConfig,
-  candidate: SellerCandidate,
-  ceiling: string,
-) {
-  const question = config.question;
-  if (!question || candidate.reasoning !== REASONING_LEVELS.OFF) return ceiling;
-  const inputTokens = await question.inputTokens().catch(() => undefined);
-  if (inputTokens === undefined) return ceiling;
-  const { inputAtomicPerMtok, outputAtomicPerMtok } = candidate.listing.pricing;
-  return questionMaximumAtomic(
-    inputTokens,
-    question.maxTokens,
-    { inputAtomicPerMtok, outputAtomicPerMtok },
-    ceiling,
-  );
-}
 async function requestCandidate(
   candidate: SellerCandidate,
   race: RaceState,
@@ -283,7 +275,6 @@ async function requestCandidate(
 ) {
   const { stale } = race;
   const start = now();
-  const request = config.request;
   let remembered = false;
   let quoteSignal: AbortSignal | undefined;
   try {
@@ -296,27 +287,26 @@ async function requestCandidate(
       signal,
     );
     remembered = opened.remembered;
-    const maxAtomic = candidate.free
-      ? '0'
-      : await questionCeiling(config, candidate, request.maxAtomic);
+    const terms = await answerTerms(config, candidate);
     quoteSignal = AbortSignal.any([querySignal, AbortSignal.timeout(windowMs)]);
-    const quote = await requestSized(
-      opened.client,
-      {
-        buyer: dependencies.buyer,
-        selection: request.selection,
-        reasoning: candidate.reasoning,
-        maxTokens: request.maxTokens,
-        maxAtomic,
-        priceCeilings: request.priceCeilings,
-        network: request.network,
-        asset: request.asset,
-        ...(request.tools ? { tools: true as const } : {}),
-      },
-      { config, nodeId: candidate.nodeId, signal: quoteSignal },
+    const quote = await requestQuote(
+      (params, current) =>
+        requestSized(opened.client, params, {
+          config,
+          nodeId: candidate.nodeId,
+          signal: current,
+        }),
+      candidate,
+      config,
+      dependencies,
+      terms,
+      now,
+      quoteSignal,
     );
     if (querySignal.aborted || quoteSignal.aborted)
       throw new BuyerSelectionError(BUYER_SELECTION_CODES.INVALID);
+    if (!candidate.free && !metersAsItsModel(quote.offer))
+      controlFail(CONTROL_CODES.POLICY);
     recordQuote(
       dependencies.stats,
       candidate.nodeId,
@@ -336,16 +326,17 @@ async function requestCandidate(
       throw error;
     }
     releaseInBackground(race, candidate.nodeId, config, dependencies, signal);
-    if (!querySignal.aborted)
+    if (cannotRead(error, candidate, config.question))
+      config.question?.longInput?.refusedBy.add(candidate.nodeId);
+    else if (!querySignal.aborted)
       recordQuoteFailure(
         error,
-        candidate.nodeId,
+        candidate,
         config,
         dependencies,
         now,
         start,
         quoteSignal,
-        signal,
       );
     if (quoteSignal?.aborted && !querySignal.aborted) throw new QuoteTimeout();
     throw error;
@@ -353,14 +344,15 @@ async function requestCandidate(
 }
 function recordQuoteFailure(
   error: unknown,
-  nodeId: string,
+  { nodeId, reasoning }: SellerCandidate,
   config: BuyerSelectionConfig,
   dependencies: VerifiedSelectionDependencies,
   now: () => number,
   start: number,
   quoteSignal: AbortSignal | undefined,
-  signal?: AbortSignal,
 ) {
+  if (reportedLimit(error, nodeId, dependencies)) return;
+  if (reportedOptions(error, nodeId, dependencies)) return;
   // Its catalog may have changed or it may be gone: the next request verifies it again. A seller
   // that only lost the race keeps its snapshot.
   dependencies.snapshots?.drop(nodeId);
@@ -377,6 +369,7 @@ function recordQuoteFailure(
       nodeId,
       phase: SELLER_FAILURE_PHASES.TIMEOUT,
       code: ERROR_DIAGNOSTICS.TIMEOUT,
+      reasoning,
       ...(retryAt ? { retryAt } : {}),
     });
     return;
@@ -386,12 +379,12 @@ function recordQuoteFailure(
     dependencies,
     elapsedMs: now() - start,
     now: now(),
-    signal,
   });
   reportSellerFailure(dependencies.onSellerFailure, {
     nodeId,
     phase: SELLER_FAILURE_PHASES.QUOTE,
     code,
+    reasoning,
     ...(retryAt ? { retryAt } : {}),
   });
 }

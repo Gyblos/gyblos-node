@@ -76,6 +76,12 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000, max_output_tokens = 81
 
 All offer keys are in the [configuration reference](/en/reference/configuration#offer-fields).
 
+## Several requests at once [#several-requests-at-once]
+
+By default each offer answers one request at a time. If your engine can work on several, `max_concurrent_requests`
+lets your seller answer up to 16. [How many requests at once](/en/sellers/requests-at-once) explains how to choose
+the number and what to set in your engine.
+
 ## Models and engines [#changing-the-model-or-engine]
 
 Changing `model` does not download a model or start an engine; the installer downloads only `qwen3:0.6b`.
@@ -95,7 +101,7 @@ You can offer any model your machine or provider serves. Two things decide how i
 - **A model outside the catalog needs `custom = true`.** The catalog holds the Qwen3 family
   (`qwen3-0.6b`, `qwen3-1.7b`, `qwen3-4b`, `qwen3-8b`, `qwen3-14b`, `qwen3-32b`, `qwen3-30b-a3b`,
   `qwen3-235b-a22b`, with aliases such as `qwen3:8b`) and a few more IDs: `gpt-oss-20b`, `gpt-oss-120b`,
-  `llama-3.3-70b`, `gemma-4-26b`, `deepseek-v4.1-flash`, `kimi-k3`, `glm-5.3-flash`, `qwen3.8-27b`,
+  `llama-3.3-70b`, `gemma-4-26b`, `deepseek-v4.1-flash-1214`, `kimi-k3`, `glm-5.3-flash`, `qwen3.8-27b`,
   `qwen3.6-35b-a3b` and `inkling-2-mini`. Any other name, such as `llama3.2:3b` or `gemma3:4b`, fails with `UNKNOWN_MODEL` unless
   the offer sets `custom = true`.
 - **Ollama serves it through its OpenAI-compatible API.** Use `engine.kind = "openai"` with Ollama's `/v1`
@@ -130,16 +136,20 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
 - `context_tokens` is what buyers are told; it does not change Ollama. Ollama's OpenAI API serves the
   context its server is set to (`OLLAMA_CONTEXT_LENGTH`), which `ollama ps` shows while the model is
   loaded (on Docker, `docker compose exec ollama ollama ps`). Keep `context_tokens` at or below it.
-- Keep reasoning `off` on this engine until a release both bills streamed reasoning and gives buyers support for it. Turn thinking off in the model if it has a switch.
-  A non-`off` level makes the seller stream reasoning, which the product buyer refuses before it pays; a declared offer bills it as output tokens within the bill's cap; usage past
-  the cap is not paid. A recounted Qwen3 bill never includes hidden reasoning.
+- Free and recounted offers support only `off`. With a compatible buyer, a paid declared offer can stream reasoning over session/4. It counts as output within the billing cap. Usage above the cap is unpaid.
+- On a paid declared offer under `off`, the seller drops any reasoning the provider still sends and doesn't charge the buyer for it, in USDC or in free signup credit, but your provider
+  can still charge you. When leaving it out lowers the USDC bill of a complete
+  answer, `gyblos logs` shows `SELLER_UNDELIVERED_OUTPUT_UNBILLED`. If the provider doesn't report
+  its reasoning tokens, the seller charges at most what the delivered text can hold, so part of it can stay in the bill.
+- Older buyers may reject reasoning events and some sellers only offer `off`. The thinking budgets remain unvalidated. Keep production offers at `off` until a paid run has validated each level.
 - For a hosted model that thinks by default, set `thinking = "enable_thinking"` on the engine. For `off` the
   seller sends `enable_thinking: false` at the top level of each request; a non-`off` level sends
-  `enable_thinking: true` with a `thinking_budget` of 1024, 2048 or 3072 tokens. Use it only with a provider
+  `enable_thinking: true` with a `thinking_budget` of a quarter (`low`), half (`medium`) or three quarters
+  (`high`) of the answer limit. Use it only with a provider
   that accepts these fields: Alibaba Model Studio's compatible mode documents `enable_thinking` for hybrid
   models, and a thinking-only model cannot turn thinking off. A config that still sets `disable_thinking` is refused.
 - Buyers recount the tokens of catalog Qwen3 models only. The catalog's `gpt-oss-20b` and `gpt-oss-120b` cannot
-  turn reasoning off, so this engine cannot serve them yet. For every other model, including the other
+  turn reasoning off. Leave them out of production until the budgets are validated. For every other model, including the other
   catalog IDs, the usage is declared by the seller and capped by the text's size. Only buyers on
   0.1.0-beta.13 or later accept such an offer.
 - Ollama's `qwen3:4b` and `qwen3:30b-a3b` tags are not catalog aliases: they can name builds with another
@@ -152,6 +162,43 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   you enable it. Keep provider credentials in `seller.env`, never in
   `config.toml`.
 </Callout>
+
+## Request options [#request-options]
+
+A program can send options with its question: `temperature`, `top_p`, `presence_penalty`,
+`frequency_penalty` and `seed`. Your seller tells buyers which ones an offer serves, and sends them to its
+engine.
+
+With `engine.kind = "ollama"` your seller serves all of them and you don't have to do anything. With `openai` or
+`anthropic`, list the ones your provider applies for that model:
+
+```toml
+[[offers]]
+model = "gemma3:4b"
+custom = true
+options = ["temperature", "top_p", "seed"]
+engine = { kind = "openai", url = "http://127.0.0.1:11434/v1", context_tokens = 4096 }
+free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
+```
+
+- Read your provider's documentation first. Some models reject an option, and others accept it and ignore it.
+  Of these, `anthropic` accepts only `temperature` and `top_p`, and recent Claude models reject most values of both.
+- A program can also ask for JSON. With `ollama` your seller serves `json_object` and `json_schema`. With the other
+  engines, list `json_schema` only if your engine really applies the schema, and `json_with_tools` only if it does
+  so together with tools. `anthropic` has no `json_object`.
+- With `ollama`, your seller refuses a JSON schema with a `pattern`, one that refers to itself, one with more
+  than 1,000 values, 50 alternatives or 250 names in one `enum`, and one whose text and list limits (such as
+  `maxLength` and `maxItems`) add up to more than 100,000. The buyer isn't charged and asks another seller.
+- If you serve another model through Ollama's `/v1` address with `openai`, leave `json_schema` out of the list. Your
+  seller doesn't check whether Ollama is behind that address, so it doesn't apply those limits.
+- If you use vLLM, run version 0.35.0 or later before you list `json_object` or `json_schema`.
+- A program can also ask for one tool call at a time. Every offer does it: your seller stops the engine when a
+  second call starts, and charges for the first. If your provider can also limit it (`parallel_tool_calls: false`,
+  or `disable_parallel_tool_use` at Anthropic), add `parallel_tool_calls` to the list so that it doesn't bill you
+  for calls that are cut.
+- If the engine rejects a request because of an option, the buyer isn't charged and your offer stays up.
+- Buyers can't check that you applied an option, so list only what you know works.
+- Remove `options` before you go back to 0.1.0-beta.19 or earlier: those releases refuse the file.
 
 To charge for the Qwen3 offer instead of giving it away, see [Get paid](/en/sellers/get-paid).
 

@@ -182,10 +182,9 @@ void test('altered metadata and a forged authentication tag cannot mark the curr
   }
 });
 
-void test('restoring the same address into a new destination does not copy verification approval', async (context) => {
+void test('restoring a recovery file into a new destination counts as a checked file', async (context) => {
   const f = await fixture(context);
   await f.run(BACKUP_ACTION.CREATE);
-  await f.run(BACKUP_ACTION.VERIFY);
   const { createWalletRestorer } =
     await import('@gyblos/desktop/wallet-restore');
   const root = join(f.home, 'restored');
@@ -196,7 +195,7 @@ void test('restoring the same address into a new destination does not copy verif
   assert.equal(result.address, f.initial.address);
   const restored = await createWalletService(root, f.protection).summary();
   assert.equal(restored.address, f.initial.address);
-  assert.equal(restored.backupVerified, false);
+  assert.equal(restored.backupVerified, true);
   assert.equal(restored.fundingEnabled, false);
 });
 

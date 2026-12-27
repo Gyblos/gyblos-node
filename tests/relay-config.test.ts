@@ -12,6 +12,8 @@ import {
   FREE_EXECUTION,
   FREE_STREAM,
 } from '@gyblos/protocol/constants';
+import { SESSION_STOP } from '@gyblos/protocol/session-stop';
+import { SESSION_TOP_UP } from '@gyblos/protocol/session-top-up';
 import {
   RELAY_CONFIGURATION_CODES,
   RELAY_TOKEN_LENGTH,
@@ -257,7 +259,7 @@ void test(
 );
 
 void test(
-  'a paid endpoint advertises the session ALPN only when asked',
+  'a paid endpoint advertises the session and stop ALPNs only when asked',
   OPTIONS,
   () => {
     const result = endpointProbe({
@@ -267,7 +269,12 @@ void test(
       PROBE_HTTP: '0',
     });
     assert.equal(result.error, undefined);
-    assert.deepEqual(result.alpns, [CONTROL_ALPN, BATCH_CHANNEL.alpn]);
+    assert.deepEqual(result.alpns, [
+      CONTROL_ALPN,
+      BATCH_CHANNEL.alpn,
+      SESSION_STOP.alpn,
+      SESSION_TOP_UP.alpn,
+    ]);
   },
 );
 

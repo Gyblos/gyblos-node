@@ -10,6 +10,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import {
   channelDepositAtomic,
+  channelOpensWith,
   depositShortfall,
   renewalShortfall,
   usdcDigits,
@@ -38,6 +39,24 @@ export function paidPickFunded(
   available: ReturnType<typeof autoFundingAvailable>,
 ): available is true | typeof SESSION_CODES.REPLACEMENT_REQUIRED {
   return available === true || available === SESSION_CODES.REPLACEMENT_REQUIRED;
+}
+
+export function paidPickWaitsForQuestion(
+  funding:
+    | Pick<BuyerFunding, 'balanceAtomic' | 'channelRemainingAtomic'>
+    | null
+    | undefined,
+  depositAtomic: string | null | undefined,
+) {
+  return (
+    funding != null &&
+    funding.balanceAtomic !== null &&
+    funding.channelRemainingAtomic === null &&
+    !channelOpensWith(
+      funding.balanceAtomic,
+      depositAtomic ?? BUYER_SESSION_DEFAULT_POLICY.depositAtomic,
+    )
+  );
 }
 
 export function paidPickShortfall(

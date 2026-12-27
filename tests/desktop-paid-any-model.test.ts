@@ -18,14 +18,14 @@ void test('the paid seller dialog raises no refusal for any paid seller', () => 
   assert.equal(paidSellerLimitNotice(connected, emptyX402()), undefined);
 });
 
-void test('Paid Auto lists a paid deepseek-v4.1-flash listing only while Paid Auto is on', () => {
-  const offers = [{ name: MODEL_IDS.DEEPSEEK_V4_1_FLASH, free: false }];
+void test('Paid Auto lists a paid deepseek-v4.1-flash-1214 listing only while Paid Auto is on', () => {
+  const offers = [{ name: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214, free: false }];
   assert.equal(
-    automaticOffersAvailable(MODEL_IDS.DEEPSEEK_V4_1_FLASH, offers, true),
+    automaticOffersAvailable(MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214, offers, true),
     true,
   );
   assert.equal(
-    automaticOffersAvailable(MODEL_IDS.DEEPSEEK_V4_1_FLASH, offers, false),
+    automaticOffersAvailable(MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214, offers, false),
     false,
   );
 });

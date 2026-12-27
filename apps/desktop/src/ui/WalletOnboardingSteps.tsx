@@ -1,10 +1,10 @@
-import { Archive, Check, ShieldCheck } from '@phosphor-icons/react';
 import { useId, useState, type ReactNode } from 'react';
 
 import { BACKUP_ACTION } from '../wallet/backup-flow-model';
 import { backupPasswordFeedback } from './backup-feedback';
 import { BUTTON_VARIANT } from './constants';
 import { CopyField, InfoTip } from './Form';
+import { Archive, Check, ShieldCheck } from './Icons';
 import { Notice } from './Notice';
 import {
   ONBOARDING_PROGRESS,
@@ -162,26 +162,16 @@ export function BackupStep({
 
 export function AddressField({ address }: { address: string }) {
   const id = useId();
-  const [notice, setNotice] = useState('');
   return (
-    <>
-      <CopyField
-        id={id}
-        label="Wallet address"
-        value={address}
-        actionLabel="Copy wallet address"
-        onCopy={() => {
-          void window.desktopWallet
-            ?.copyAddress(address)
-            .catch(() => false)
-            .then((copied) =>
-              setNotice(copied ? 'Address copied.' : 'Could not copy.'),
-            );
-        }}
-      />
-      <span className="sr-only" role="status">
-        {notice}
-      </span>
-    </>
+    <CopyField
+      id={id}
+      label="Wallet address"
+      value={address}
+      actionLabel="Copy wallet address"
+      iconOnly
+      onCopy={async () =>
+        (await window.desktopWallet?.copyAddress(address)) === true
+      }
+    />
   );
 }

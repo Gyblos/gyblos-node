@@ -42,12 +42,13 @@ after it, so the tip is still requested after the journal was read.
 - A successful check makes the same number of reads, but up to two of them are
   in flight at once. When the first of a pair fails, the second was already
   sent: its answer is discarded.
+- While a deposit has not landed, each look for it sends the transaction list
+  with the account, so it makes one more read than before. The missing account
+  decides the answer: the look does not wait for the list, and a list that fails
+  changes nothing.
 - An unreadable or mismatched journal is refused before any chain read. With a
   wrong network or an unreachable RPC as well, the journal's error is the one
   reported. The seller does not retry that error while it waits for a deposit.
-- The account is read while the transaction list is still being read. A channel
-  that closes in between can still be reported as opened. This only affects
-  availability: the seller refuses work on a closed channel.
 - `rpc-read` in the request timing sums the length of every read, so it can be
   longer than the time the question waited.
 - The proof that a deposit never landed is unchanged.

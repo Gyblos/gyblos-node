@@ -92,10 +92,14 @@ export function useRecoveryFile() {
   useEffect(() => {
     void run(BACKUP_LOCATION_ACTION.READ);
   }, [run]);
+  const refresh = useCallback(
+    () => void run(BACKUP_LOCATION_ACTION.READ),
+    [run],
+  );
   return {
     location,
     change: () => void run(BACKUP_LOCATION_ACTION.CHANGE),
-    refresh: () => void run(BACKUP_LOCATION_ACTION.READ),
+    refresh,
   };
 }
 export function SaveToField({

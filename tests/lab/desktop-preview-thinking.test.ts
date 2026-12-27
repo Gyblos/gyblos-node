@@ -38,11 +38,11 @@ void test('the composer thinking menu offers the declared levels, names them and
   assert.equal(previewReasoningName(REASONING_LEVELS.HIGH), 'High');
 });
 
-void test('the cost hint appears only in a menu whose model can think', async () => {
+void test('the thinking control is off and explained for a model that cannot think', async () => {
   const menu = await view('ReasoningDropdown');
   assert.match(
     menu,
-    /support\.levels\.some\(\(level\) => level !== REASONING_LEVELS\.OFF\) && \(/,
+    /if \(!only\)\s+return \([^;]*aria-disabled="true"[^;]*This model cannot think/,
   );
 });
 
@@ -167,7 +167,7 @@ void test('the menu reads the preview support table, so the demo levels reach th
   assert.doesNotMatch(reasoning, /MODEL_CATALOG\.find/);
 });
 
-void test('during a thinking answer the composer shows the level that request uses, in streaming, finished and the open menu', async () => {
+void test('during a thinking answer the composer shows the level that request uses until the user changes it', async () => {
   const { previewThinkingChoice, PREVIEW_THINKING_MODEL } =
     await import('../../lab/tools/desktop-preview/thinking');
   const { REASONING_LEVELS } = await import('@gyblos/protocol/constants');
@@ -201,16 +201,19 @@ void test('during a thinking answer the composer shows the level that request us
   );
   assert.deepEqual(picked.selection, {
     modelId: PREVIEW_THINKING_MODEL.id,
-    level: REASONING_LEVELS.HIGH,
+    level: REASONING_LEVELS.OFF,
   });
 });
 
-void test('a catalog model that can only be off gets no thinking menu, while a recounted offer keeps an Off-only menu', async () => {
+void test('every model that cannot think keeps the button, with Off as its only level', async () => {
   const { previewReasoningSupport } =
     await import('../../lab/tools/desktop-preview/thinking');
-  const { MODEL_IDS } = await import('@gyblos/protocol/constants');
-  assert.equal(previewReasoningSupport(MODEL_IDS.LLAMA_3_3_70B), null);
-  assert.notEqual(previewReasoningSupport(MODEL_IDS.QWEN3_0_6B), null);
+  const { MODEL_IDS, REASONING_LEVELS } =
+    await import('@gyblos/protocol/constants');
+  for (const id of [MODEL_IDS.LLAMA_3_3_70B, MODEL_IDS.QWEN3_0_6B, undefined])
+    assert.deepEqual(previewReasoningSupport(id).levels, [
+      REASONING_LEVELS.OFF,
+    ]);
 });
 
 void test('outside the thinking answers the composer keeps its own model and selection', async () => {
@@ -244,8 +247,10 @@ void test('the thinking demo is a paid declared GLM offer, and a recounted qwen3
     levels: [REASONING_LEVELS.OFF],
     defaultReasoning: REASONING_LEVELS.OFF,
   });
-  assert.equal(previewReasoningSupport(undefined), null);
-  assert.equal(previewReasoningSupport(MODEL_IDS.DEEPSEEK_V4_1_FLASH), null);
+  assert.deepEqual(
+    previewReasoningSupport(MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214),
+    previewReasoningSupport(undefined),
+  );
 });
 
 void test('thinking turns carry a settled, non-zero cost in USDC', async () => {

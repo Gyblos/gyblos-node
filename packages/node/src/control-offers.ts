@@ -11,7 +11,7 @@ import type {
   EngineDescription,
 } from '@gyblos/protocol/engine';
 
-import type { SellerCatalogOffer } from './seller-offer';
+import { servedOptions, type SellerCatalogOffer } from './seller-offer';
 
 export interface ControlOffer {
   // From the engine plugin: what the catalog lists and how delivered tokens are counted.
@@ -59,6 +59,7 @@ export function quoteModel(offer: ControlOffer): QuoteModel {
     reasoning: [...offer.offer.reasoning],
     meteringMode: offer.meteringMode,
     tools: offer.tools === true,
+    options: servedOptions(offer.offer),
     ...(offer.readingTokensPerSecond
       ? { readingTokensPerSecond: offer.readingTokensPerSecond }
       : {}),

@@ -1,5 +1,4 @@
-import { Minus, Plus } from '@phosphor-icons/react';
-
+import { Minus, Plus } from './Icons';
 import { IconButton } from './UI';
 
 type AmountFieldProps = {

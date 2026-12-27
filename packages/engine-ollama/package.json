@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./artifacts": "./src/artifacts.ts",
+    "./checkpoint-prefix": "./src/checkpoint-prefix.ts",
     "./constants": "./src/constants.ts",
     "./engine": "./src/engine.ts",
     "./model": "./src/model.ts",

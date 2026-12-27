@@ -34,12 +34,12 @@ void test('a pinned tokenizer that fails to load refuses the bound rather than g
 
 void test('the bound prices no more output than the paid path serves', () => {
   const bound = questionBoundFor(async () => METER)(
-    { ...INPUT, maxTokens: 32768 },
+    { ...INPUT, maxTokens: 65536 },
     MODEL_IDS.LLAMA_3_3_70B,
   );
   assert.equal(
     bound.maxTokens,
-    withBatchOutputLimit({ maxTokens: 32768 }).maxTokens,
+    withBatchOutputLimit({ maxTokens: 65536 }).maxTokens,
   );
-  assert.ok(bound.maxTokens < 32768);
+  assert.equal(bound.maxTokens, 32768);
 });

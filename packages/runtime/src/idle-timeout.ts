@@ -7,11 +7,12 @@ export function idleTimeout(expire: () => void, milliseconds: number) {
   };
   let timer = setTimeout(fire, milliseconds);
   return {
-    refresh() {
+    refresh(wait = milliseconds) {
       if (!active) return;
       clearTimeout(timer);
-      timer = setTimeout(fire, milliseconds);
+      timer = setTimeout(fire, wait);
     },
+    pause: () => clearTimeout(timer),
     close() {
       active = false;
       clearTimeout(timer);

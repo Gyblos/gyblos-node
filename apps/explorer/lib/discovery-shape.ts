@@ -6,6 +6,7 @@ import {
   nullable,
   num,
   record,
+  SourceShapeError,
   text,
   timestamp,
 } from './validate';
@@ -32,6 +33,12 @@ export interface Seller {
 // A seller as listed by /sellers, before its uptime is read.
 export type Listed = Omit<Seller, 'uptime'>;
 
+function price(value: unknown, where: string) {
+  const read = integerText(value, where);
+  if (read.startsWith('-')) throw new SourceShapeError(where);
+  return read;
+}
+
 function offeredModel(value: unknown): OfferedModel {
   const source = record(value, 'model');
   const pricing = record(source.pricing, 'model.pricing');
@@ -43,14 +50,8 @@ function offeredModel(value: unknown): OfferedModel {
     quantization: optional(source.quantization, 'model.quantization'),
     contextTokens: num(source.contextTokens, 'model.contextTokens'),
     pricing: {
-      inputAtomicPerMtok: integerText(
-        pricing.inputAtomicPerMtok,
-        'pricing.input',
-      ),
-      outputAtomicPerMtok: integerText(
-        pricing.outputAtomicPerMtok,
-        'pricing.output',
-      ),
+      inputAtomicPerMtok: price(pricing.inputAtomicPerMtok, 'pricing.input'),
+      outputAtomicPerMtok: price(pricing.outputAtomicPerMtok, 'pricing.output'),
     },
   };
 }

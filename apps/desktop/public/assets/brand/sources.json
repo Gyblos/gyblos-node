@@ -1,8 +1,37 @@
 {
-  "asset": "Gyblos aligned terminal mark",
-  "source": "Gyblos brand kit 3.0.0 (2026-11-08), gyblos-icon-512.png and gyblos-favicon.ico",
-  "sourceSha256": "dfa2edcb9b6873100d9047d01cac2819ed3f06f93c4189ea91191302ec73540c",
-  "macIconSha256": "048390f42cf1d388e7df3c86649cc15c763670b075eeaa19ec78c326115fe090",
-  "conversion": "The macOS iconset is resampled from the official 512 PNG.",
-  "attribution": "Symbol outlines use Geist Mono 600. Its SIL Open Font License is bundled in GeistMono-OFL.txt."
+  "kitVersion": "4.0.0",
+  "source": "Gyblos brand kit 4.0.0 (2026-12-11), https://github.com/Gyblos/web-gyblos, web/public/brand-assets",
+  "conversion": "The macOS icon is rendered from the kit SVG at each iconset size. Every other file is an unmodified kit file.",
+  "assets": [
+    {
+      "file": "public/assets/brand/gyblos-icon.png",
+      "kitFile": "gyblos-icon-512.png",
+      "sha256": "64c30813457c2a8d6a10033339ace0611a460c3a5538b2aef17754b5899c542b"
+    },
+    {
+      "file": "public/assets/brand/vortex.png",
+      "kitFile": "gyblos-avatar-blue-400.png",
+      "sha256": "807a2321330135e79f89154cc3fd538337330b0ff3e81abdd08d337706abe98d"
+    },
+    {
+      "file": "public/assets/startup-mark-dark.svg",
+      "kitFile": "gyblos-mark-solid-dark.svg",
+      "sha256": "08ef8eb74264dbc07a10c69f0cc9f0661396cdf3fbeb67a470573eac80d2132c"
+    },
+    {
+      "file": "public/assets/startup-mark-light.svg",
+      "kitFile": "gyblos-mark-solid-light.svg",
+      "sha256": "c285c73c1b94474f2abb33ff013cc40747e5b9731904f3458539983e389d0f29"
+    },
+    {
+      "file": "resources/gyblos.icns",
+      "kitFile": "gyblos-favicon.svg",
+      "sha256": "52cabdcae02437dccc31acbe27d67b4e65cc463c23eb4a8f4505941278924d97"
+    },
+    {
+      "file": "resources/gyblos.png",
+      "kitFile": "gyblos-icon-512.png",
+      "sha256": "64c30813457c2a8d6a10033339ace0611a460c3a5538b2aef17754b5899c542b"
+    }
+  ]
 }

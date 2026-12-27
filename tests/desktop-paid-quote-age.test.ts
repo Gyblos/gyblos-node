@@ -10,7 +10,6 @@ import {
 import { sessionTerms } from '@gyblos/node/session-policy';
 import { verifyBatchQuote } from '@gyblos/protocol/batch-channel';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { batchDeferred } from './support/batch-deferred';
 import { batchOfferFixture } from './support/batch-iroh-offer';
@@ -55,36 +54,19 @@ void test('a quote that expires before channel preflight finishes is certainly u
   });
 });
 
-void test('a slow desktop download precedes quoting and an expired listing is refused before selection', async (t) => {
+void test('a slow desktop download precedes quoting and outlasts the listing it was asked from', async (t) => {
   let now = 1000;
   t.mock.method(Date, 'now', () => now);
   const meter = { count: () => 1, chat: () => 1, input: () => 1 };
-  for (const expiresAt of [now + 1000, now + 100000]) {
-    now = 1000;
-    const barrier = batchDeferred<void>();
-    const quotes: number[] = [];
-    const selected = prepareChosenMeter(
-      expiresAt,
-      async () => {
-        await barrier.promise;
-        return meter;
-      },
-      new AbortController().signal,
-    ).then(() => quotes.push(Date.now()));
-    now += 35000;
-    assert.deepEqual(quotes, []);
-    barrier.resolve();
-    if (expiresAt <= now) {
-      await assert.rejects(
-        selected,
-        (error: unknown) =>
-          classifyPaidError(error)?.code === SESSION_CODES.BINDING &&
-          classifyPaidError(error)?.neverSent === true,
-      );
-      assert.deepEqual(quotes, []);
-    } else {
-      await selected;
-      assert.deepEqual(quotes, [now]);
-    }
-  }
+  const barrier = batchDeferred<void>();
+  const quotes: number[] = [];
+  const selected = prepareChosenMeter(async () => {
+    await barrier.promise;
+    return meter;
+  }, new AbortController().signal).then(() => quotes.push(Date.now()));
+  now += 35000;
+  assert.deepEqual(quotes, []);
+  barrier.resolve();
+  await selected;
+  assert.deepEqual(quotes, [now]);
 });

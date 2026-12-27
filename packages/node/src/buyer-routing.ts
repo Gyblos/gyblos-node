@@ -1,5 +1,5 @@
 // Shared per-request routing over trusted selection/execution ports; no payment SDK or persistence.
-import { TRANSPORT_LIMITS } from '@gyblos/config';
+import { BUYER_LIMITS } from '@gyblos/config';
 import {
   BuyerRoutingError,
   fallbackPriceCeilings,
@@ -9,28 +9,28 @@ import {
   BUYER_BUSY_POLICIES,
   BUYER_ROUTING_CODES,
 } from '@gyblos/core/constants';
-import {
-  OFFER_PRICING_KINDS,
-  type OfferPricingKind,
-} from '@gyblos/protocol/constants';
+import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 import { PaidBuyerError, UnsentSellerBusyError } from './buyer-paid-error';
 import {
   buyerQuoteKind,
   executeBuyerQuote,
+  fallbackReference,
+  limitPrices,
   type BuyerQuoteDependencies,
   type BuyerQuoteWinner,
 } from './buyer-quote-execution';
-import { resumeDeferred, selectionExclusions } from './buyer-routing-defer';
+import { selectionExclusions } from './buyer-routing-defer';
 import {
   createBuyerQueue,
   createIdleWaiters,
   createQuoteQueue,
-  type BuyerWaitScope,
 } from './buyer-routing-queue';
 import {
+  ceilingsFor,
   createRoutingReferences,
+  keepRaised,
   nextQuoteCeilings,
   type BuyerRouteScope,
   type BuyerRouteSelection,
@@ -39,18 +39,26 @@ import {
 import {
   busy,
   deferLocal,
+  exceedsRoute,
   fallback,
   idle,
+  leaveGranted,
+  limitRefusals,
   occupied,
+  onlyUnresolved,
+  selectionPolicy,
+  skipDoubtful,
+  stopWaiting,
   unresolved,
+  waitAgain,
   waitForSeller,
   type RouteRequest,
+  type RouteWaitPorts,
 } from './buyer-routing-wait';
 import { PAID_BUYER_CODES } from './constants';
 import { bounded } from './operation';
 
 export type { BuyerRouteScope, BuyerRouteSelection, QuestionBound };
-
 export { UnsentSellerBusyError } from './buyer-paid-error';
 export interface BuyerRouteOptions<
   S extends BuyerRouteScope = BuyerRouteScope,
@@ -59,7 +67,7 @@ export interface BuyerRouteOptions<
   now?: () => number;
   pinnedNodeId?: string;
   priceCeilings: TokenPricesV2;
-  unresolved(): Promise<boolean>;
+  unresolved(nodeId: string): Promise<boolean>;
   noCandidates?(error: unknown): boolean;
   // Trusted host: a fresh signed reference for only `scope`'s listing (none without one), identity/replay verified.
   reference(
@@ -68,10 +76,10 @@ export interface BuyerRouteOptions<
     scope: S | undefined,
   ): Promise<TokenPricesV2 | undefined>;
 }
-export interface BuyerRoutePorts<T> {
-  sellerWait?(waiting: boolean): void;
+export interface BuyerRoutePorts<T> extends RouteWaitPorts {
   takeFreeResend?(): boolean;
   takeRefusal?(): boolean;
+  waitsForDeposit?(): boolean;
   // Trusted execution port ends queue time immediately before its first possible prompt write.
   free(
     winner: BuyerQuoteWinner,
@@ -105,11 +113,6 @@ interface State {
 interface Request<T> extends RouteRequest {
   progress?: () => void;
   ports: BuyerRoutePorts<T>;
-  excluded: Set<string>;
-  owner: symbol;
-  scope?: BuyerRouteScope;
-  wait?: BuyerWaitScope;
-  kind?: OfferPricingKind;
 }
 async function select<T>(
   state: State,
@@ -121,10 +124,11 @@ async function select<T>(
     const current = request.wait?.signal ?? signal;
     current.throwIfAborted();
     const pinned = request.pinnedNodeId;
+    leaveGranted(state, request, pinned);
     if (pinned && occupied(state, request, pinned)) {
-      if (state.options.policy.onBusy === BUYER_BUSY_POLICIES.WAIT)
-        await waitForSeller(state, request, pinned, signal);
-      else if (
+      if (state.options.policy.onBusy === BUYER_BUSY_POLICIES.WAIT) {
+        if (!(await waitForSeller(state, request, pinned, signal))) continue;
+      } else if (
         deferLocal(
           state,
           request,
@@ -134,9 +138,10 @@ async function select<T>(
             state.owners.get(pinned),
             request.scope?.key,
           ),
-        )
+        ) &&
+        !(await idle(state, request, pinned, signal))
       )
-        await idle(state, request, pinned, signal);
+        continue;
     }
     const checking = request.wait?.signal ?? signal;
     const running = state.selection.run(request.scope?.key, () => {
@@ -144,27 +149,15 @@ async function select<T>(
       return request.ports.select(
         selectionExclusions(excluded, request),
         checking,
-        {
-          priceCeilings: request.priceCeilings,
-          pinnedNodeId: request.pinnedNodeId,
-          waitingFor: request.waitingFor,
-        },
+        selectionPolicy(state, request),
       );
     });
     try {
-      return await bounded(running, checking);
+      return keepRaised(request, await bounded(running, checking));
     } catch (error) {
-      const deferred = request.deferred?.[0];
-      if (
-        deferred &&
-        !(error instanceof UnsentSellerBusyError) &&
-        state.options.noCandidates?.(error)
-      ) {
-        checking.throwIfAborted();
-        resumeDeferred(request, deferred);
-        await idle(state, request, deferred.nodeId, signal, deferred.remote);
-        continue;
-      }
+      if (await waitAgain(state, request, error, signal, checking)) continue;
+      if (request.doubted && state.options.noCandidates?.(error))
+        throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
       if (!(error instanceof UnsentSellerBusyError)) throw error;
       checking.throwIfAborted();
       if (state.options.policy.onBusy === BUYER_BUSY_POLICIES.REJECT)
@@ -192,12 +185,16 @@ async function refreshWaiting<T>(
   signal: AbortSignal,
   remote = false,
 ): Promise<T | undefined> {
+  const { priceCeilings } = request;
   request.priceCeilings = fallbackPriceCeilings(
     state.options.policy,
-    winner.quote.offer.prices,
-    request.priceCeilings,
+    limitPrices(winner),
+    priceCeilings,
   )!;
-  await waitForSeller(state, request, winner.nodeId, signal, remote);
+  if (!(await waitForSeller(state, request, winner.nodeId, signal, remote))) {
+    request.priceCeilings = priceCeilings;
+    return undefined;
+  }
   return retrySeller(state, request, winner, signal);
 }
 async function retrySeller<T>(
@@ -207,7 +204,8 @@ async function retrySeller<T>(
   signal: AbortSignal,
 ): Promise<T | undefined> {
   const fresh = await select(state, request, new Set(), signal);
-  if (fresh.nodeId !== winner.nodeId)
+  if (request.doubted?.has(winner.nodeId)) return undefined;
+  if (fresh.nodeId !== winner.nodeId && !fresh.fundedInstead)
     throw new BuyerRoutingError(BUYER_ROUTING_CODES.INVALID);
   const kind = buyerQuoteKind(fresh.quote);
   return attempt(
@@ -226,10 +224,25 @@ async function busyWinner<T>(
 ): Promise<T | undefined> {
   if (state.options.policy.onBusy === BUYER_BUSY_POLICIES.WAIT)
     return refreshWaiting(state, request, winner, signal);
-  if (!deferLocal(state, request, winner.nodeId, winner.quote.offer.prices))
+  if (!deferLocal(state, request, winner.nodeId, fallbackReference(winner)))
     return undefined;
-  await idle(state, request, winner.nodeId, signal);
+  if (!(await idle(state, request, winner.nodeId, signal))) return undefined;
   return retrySeller(state, request, winner, signal);
+}
+function passOver<T>(
+  state: State,
+  request: Request<T>,
+  winner: BuyerQuoteWinner,
+) {
+  stopWaiting(state, request);
+  const free = request.kind === OFFER_PRICING_KINDS.FREE;
+  request.priceCeilings = nextQuoteCeilings(
+    state.options.policy,
+    winner,
+    request.priceCeilings,
+    free && request.ports.takeFreeResend?.() === true,
+    request.ports.waitsForDeposit?.() === true,
+  );
 }
 async function attempt<T>(
   state: State,
@@ -238,23 +251,21 @@ async function attempt<T>(
   signal: AbortSignal,
   run: BuyerRoutePorts<T>['paid'],
 ) {
-  const prices = winner.quote.offer.prices;
-  request.retrying = undefined;
-  if (
-    BigInt(prices.inputAtomicPerMtok) >
-      BigInt(request.priceCeilings.inputAtomicPerMtok) ||
-    BigInt(prices.outputAtomicPerMtok) >
-      BigInt(request.priceCeilings.outputAtomicPerMtok)
-  )
-    return busy();
+  const prices = fallbackReference(winner);
+  request.resumed = undefined;
+  if (exceedsRoute(state, request, winner)) return busy();
   if (occupied(state, request, winner.nodeId))
     return busyWinner(state, request, winner, signal);
-  if (await bounded(unresolved(state), request.wait?.signal ?? signal))
-    throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
+  if (
+    await bounded(
+      unresolved(state, winner.nodeId),
+      request.wait?.signal ?? signal,
+    )
+  )
+    return void skipDoubtful(state, request, winner.nodeId);
   (request.wait?.signal ?? signal).throwIfAborted();
   if (occupied(state, request, winner.nodeId))
     return busyWinner(state, request, winner, signal);
-  request.wait?.signal.throwIfAborted();
   request.kind = buyerQuoteKind(winner.quote);
   state.owners.set(winner.nodeId, request.owner);
   state.references.remember(winner, request.owner, request.scope?.key);
@@ -264,8 +275,7 @@ async function attempt<T>(
       current.throwIfAborted();
       request.wait?.dispose();
       request.wait = undefined;
-      if (request.waitingFor) request.pinnedNodeId = state.options.pinnedNodeId;
-      request.waitingFor = undefined;
+      stopWaiting(state, request);
       request.progress?.();
     };
     const result = await run(
@@ -273,16 +283,10 @@ async function attempt<T>(
       current,
       sending,
       request.progress,
-      request.priceCeilings,
+      ceilingsFor(request, winner.nodeId),
     );
     if (result === undefined && !request.ports.takeRefusal?.())
-      request.priceCeilings = nextQuoteCeilings(
-        state.options.policy,
-        prices,
-        request.priceCeilings,
-        request.kind === OFFER_PRICING_KINDS.FREE &&
-          request.ports.takeFreeResend?.() === true,
-      );
+      passOver(state, request, winner);
     return result;
   } catch (error) {
     if (
@@ -290,20 +294,21 @@ async function attempt<T>(
       error.nodeId !== winner.nodeId
     ) {
       const current = request.wait?.signal ?? signal;
-      await bounded(unresolved(state), current);
+      await bounded(unresolved(state, winner.nodeId), current);
       current.throwIfAborted();
       throw error;
     }
     signal.throwIfAborted();
+    limitRefusals(state, request, error);
     if (state.options.policy.onBusy === BUYER_BUSY_POLICIES.WAIT)
       return await refreshWaiting(state, request, winner, signal, true);
     if (!error.waitable) {
       fallback(state, request, winner.nodeId, prices);
       return undefined;
     }
-    if (!deferLocal(state, request, winner.nodeId, prices, true))
+    const deferred = deferLocal(state, request, winner.nodeId, prices, true);
+    if (!deferred || !(await idle(state, request, winner.nodeId, signal, true)))
       return undefined;
-    await idle(state, request, winner.nodeId, signal, true);
     return await retrySeller(state, request, winner, signal);
   } finally {
     state.references.clear(winner.nodeId, request.owner);
@@ -320,6 +325,7 @@ function run<T>(
     ports,
     excluded: new Set(),
     owner: Symbol(),
+    startedAt: (state.options.now ?? Date.now)(),
     scope,
     pinnedNodeId: state.options.pinnedNodeId,
     priceCeilings: { ...(scope?.priceCeilings ?? state.options.priceCeilings) },
@@ -329,14 +335,14 @@ function run<T>(
     {
       enter: () => {
         signal.throwIfAborted();
-        if (state.requests.size >= TRANSPORT_LIMITS.maxConcurrent)
-          return busy();
+        if (state.requests.size >= BUYER_LIMITS.maxConcurrent) return busy();
         state.requests.add(request.owner);
         return () => state.requests.delete(request.owner);
       },
-      unresolved: () => unresolved(state),
-      retry: (nodeId) => request.retrying === nodeId,
-      select: (excluded, current) => select(state, request, excluded, current),
+      unresolved: () => onlyUnresolved(state, request),
+      retry: (nodeId) => request.resumed?.nodeId === nodeId,
+      select: (excluded, current, clock) =>
+        select(state, Object.assign(request, { clock }), excluded, current),
       free: (winner, current, progress) => {
         request.progress = progress;
         return attempt(state, request, winner, current, ports.free);
@@ -359,10 +365,8 @@ function run<T>(
         }
     });
   state.pending.add(pending);
-  void pending.then(
-    () => state.pending.delete(pending),
-    () => state.pending.delete(pending),
-  );
+  const ended = () => state.pending.delete(pending);
+  void pending.then(ended, ended);
   return pending;
 }
 export function createBuyerRouter<S extends BuyerRouteScope = BuyerRouteScope>(

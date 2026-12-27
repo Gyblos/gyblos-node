@@ -133,6 +133,7 @@ export interface Explorer {
   render(
     answer: Answer | null,
     paths: readonly string[],
+    status?: number,
   ): Promise<{ pages: string[]; css: string }>;
   settled(): Promise<void>;
   close(): Promise<void>;
@@ -200,7 +201,7 @@ export async function startExplorer(): Promise<Explorer> {
   try {
     const url = await started(app, log);
     return {
-      async render(nextAnswer, paths) {
+      async render(nextAnswer, paths, status = 200) {
         assert.equal(active, false, 'renders run one at a time');
         assert.equal(idle, 0, `${idle} requests arrived between cases`);
         active = true;
@@ -212,7 +213,7 @@ export async function startExplorer(): Promise<Explorer> {
             const response = await fetch(url + path, {
               signal: AbortSignal.timeout(120_000),
             });
-            assert.equal(response.status, 200, log.text);
+            assert.equal(response.status, status, log.text);
             const page = await response.text();
             pages.push(page);
             for (const [, href] of page.matchAll(

@@ -159,3 +159,43 @@ void test(
     }
   },
 );
+
+void test(
+  'gyblos buyer channels close returns the whole deposit of a channel that was prepared and never used',
+  { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
+  async () => {
+    const host = await cliE2eHost();
+    try {
+      const seller = await host.seller();
+      const buyer = await host.buyer([seller]);
+      const funded = await buyer.balance();
+      const { nodeId } = seller.role;
+      await buyer.start(['--seller', nodeId, '--prepare']);
+      await cliE2eUntil(
+        async () => {
+          const [entry] = await buyer.pool();
+          return (
+            (entry?.requestId === null &&
+              entry.stored?.snapshot.state === 'open' &&
+              !entry.stored.openingPending) ||
+            undefined
+          );
+        },
+        () => buyer.current().finished()?.stderr,
+        'the prepared channel',
+      );
+      assert.equal((await buyer.current().stop()).code, 0);
+      assert.equal(await buyer.balance(), funded - DEPOSIT);
+      const prefix = nodeId.slice(0, PREFIX_CHARS);
+      const closed = await buyer.run(['buyer', 'channels', 'close', prefix]);
+      assert.equal(closed.code, 0, closed.stdout + closed.stderr);
+      const [row] = await buyer.pool();
+      assert.equal(row?.stored?.snapshot.state, 'closed');
+      assert.equal(row?.refundedAtomic, String(DEPOSIT));
+      assert.equal(await buyer.balance(), funded);
+      assert.equal(host.externalBlocked(), false);
+    } finally {
+      await host.close();
+    }
+  },
+);

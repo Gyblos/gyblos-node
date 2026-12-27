@@ -14,6 +14,7 @@ import { INFERENCE_CODES, InferenceError } from '@gyblos/protocol/inference';
 import { type ToolChatMessage } from '@gyblos/protocol/tools';
 
 import type { SellerFreeExecutionOptions } from './free-execution';
+import { servesOptions } from './seller-offer';
 
 type InputOptions = Pick<
   SellerFreeExecutionOptions,
@@ -29,7 +30,8 @@ export function supportedInput(
     canonicalJson(offer.selection) !== canonicalJson(options.selection) ||
     canonicalJson(offer.model) !== canonicalJson(options.model) ||
     canonicalJson(offer.capabilities) !== canonicalJson(options.capabilities) ||
-    !options.offer.reasoning.includes(offer.reasoning)
+    !options.offer.reasoning.includes(offer.reasoning) ||
+    !servesOptions(options.offer, offer)
   )
     return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
   const { messages } = request.input;

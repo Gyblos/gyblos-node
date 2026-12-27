@@ -4,7 +4,7 @@ import {
   INFERENCE_REQUEST_LIMITS,
   TOKENIZER_SDK_VERSION,
 } from '@gyblos/config';
-import { FREE_EXECUTION } from '@gyblos/protocol/constants';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 
 export const MODEL = {
   name: 'qwen3:0.6b',
@@ -47,8 +47,11 @@ export const MODEL_LIMITS = {
   // A lone prompt on the paid and lab paths keeps its original bound.
   maxPromptCharacters: INFERENCE_REQUEST_LIMITS.maxPromptCharacters,
   maxContextTokens: 32768,
-  // The free channel's input bytes, rendered: the context bounds it again in tokens.
-  maxConversationCharacters: FREE_EXECUTION.requestBytes,
+  maxSchemaValues: 1000,
+  maxSchemaChoices: 50,
+  schemaNamesPerChoice: 5,
+  maxSchemaLength: 100_000,
+  maxConversationCharacters: BATCH_CHANNEL.requestBytes,
   maxFrameCharacters: 1_000_000,
   // The free channel's output bytes.
   maxOutputCharacters: 262144,

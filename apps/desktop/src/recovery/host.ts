@@ -25,11 +25,12 @@ import {
 } from './constants';
 import { recoveryHandlers } from './handlers';
 import { recoveryIntentStore } from './intents';
-import { recoveryRows } from './rows';
+import { fundedRecoveryRows } from './rows';
 import { recoveryRunner } from './runner';
 import { channelWithdraws } from './withdraw';
 
 interface RecoveryOptions {
+  authorized(): boolean;
   window: BrowserWindow;
   profile: string;
   environment: HomeEnvironment;
@@ -115,13 +116,13 @@ function recoveryRowsReader(
       }),
       policy ? localFundingRole(environment, policy).catch(() => null) : null,
     ]);
-    const solLamports =
-      policy && role
-        ? await buyerSolBalance(policy.payer, role.rpcUrl, policy.mint).catch(
-            () => null,
-          )
-        : null;
-    return recoveryRows({ channels, listed, intents: current, solLamports });
+    return fundedRecoveryRows(
+      { channels, listed, intents: current },
+      async () =>
+        policy && role
+          ? buyerSolBalance(policy.payer, role.rpcUrl, policy.mint)
+          : null,
+    );
   };
 }
 const CHANNELS = [
@@ -150,6 +151,7 @@ export function registerDesktopRecovery(options: RecoveryOptions) {
   });
   const handlers = recoveryHandlers({
     accepts: (event) =>
+      options.authorized() &&
       !window.isDestroyed() &&
       event.sender === window.webContents &&
       event.senderFrame === window.webContents.mainFrame,
@@ -171,6 +173,7 @@ export function registerDesktopRecovery(options: RecoveryOptions) {
     handlers.openTransaction(event, args),
   );
   const closeChannels = registerDesktopChannels({
+    authorized: options.authorized,
     window,
     environment,
     sink: options.sink,

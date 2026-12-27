@@ -16,16 +16,18 @@ only.
 Iroh channels (ALPNs). A seller registers each one only when its host composes
 the matching service (`packages/transport-iroh/src/endpoint.ts`).
 
-| ALPN                   | Version | Status                                                                                           | Golden vectors                                                                                                                                             | Section                                                                   |
-| ---------------------- | ------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `gyblos/control/1`     | 1       | Active; carries v2 public records and offers                                                     | `control-v2.json`, `control-v2-mtok.json`                                                                                                                  | [Control contracts](#control-contracts-and-iroh-runtime)                  |
-| `gyblos/free/4`        | 4       | Active                                                                                           | `free-execution-v4.json`                                                                                                                                   | [Free inference execution v4](#free-inference-execution-v4)               |
-| `gyblos/free-stream/4` | 4       | Active                                                                                           | `free-stream-v4.json`                                                                                                                                      | [Free streaming execution v4](#free-streaming-execution-v4)               |
-| `gyblos/session/4`     | 4       | Active when the seller has reusable sessions                                                     | `batch-channel-v4.json`, `batch-prepare-v4.json`, `batch-startup-v4.json`, `batch-stream-reasoning-v4.json`, `batch-stream-v4.json`, `batch-tools-v4.json` | [Active common tool-aware execution](#active-common-tool-aware-execution) |
-| `gyblos/session/6`     | 6       | Active alongside `gyblos/session/4` (response blocks, sealed final block)                        | `session-blocks-v6.json`                                                                                                                                   | [Session block checkpoints](#reusable-session-block-checkpoints-v6)       |
-| `gyblos/receipt/1`     | 1       | Active                                                                                           | `receipt-channel-v1.json`                                                                                                                                  | [Receipt exchange channel v1](#receipt-exchange-channel-v1)               |
-| `gyblos/http/1`        | 1       | HTTP over Iroh; endpoints register it by default, but the seller node and buyer apps turn it off | —                                                                                                                                                          | [Canonical JSON and signing bytes](#canonical-json-and-signing-bytes)     |
-| `gyblos/http/2`        | —       | Reserved identifier; never registered                                                            | —                                                                                                                                                          | [Control contracts](#control-contracts-and-iroh-runtime)                  |
+| ALPN                      | Version | Status                                                                                           | Golden vectors                                                                                                                                             | Section                                                                   |
+| ------------------------- | ------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `gyblos/control/1`        | 1       | Active; carries v2 public records and offers                                                     | `control-v2.json`, `control-v2-mtok.json`                                                                                                                  | [Control contracts](#control-contracts-and-iroh-runtime)                  |
+| `gyblos/free/4`           | 4       | Active                                                                                           | `free-execution-v4.json`                                                                                                                                   | [Free inference execution v4](#free-inference-execution-v4)               |
+| `gyblos/free-stream/4`    | 4       | Active                                                                                           | `free-stream-v4.json`                                                                                                                                      | [Free streaming execution v4](#free-streaming-execution-v4)               |
+| `gyblos/session/4`        | 4       | Active when the seller has reusable sessions                                                     | `batch-channel-v4.json`, `batch-prepare-v4.json`, `batch-startup-v4.json`, `batch-stream-reasoning-v4.json`, `batch-stream-v4.json`, `batch-tools-v4.json` | [Active common tool-aware execution](#active-common-tool-aware-execution) |
+| `gyblos/session/6`        | 6       | Active alongside `gyblos/session/4` (response blocks, sealed final block)                        | `session-blocks-v6.json`                                                                                                                                   | [Session block checkpoints](#reusable-session-block-checkpoints-v6)       |
+| `gyblos/session-stop/1`   | 1       | Active alongside `gyblos/session/4`                                                              | `session-stop-v1.json`                                                                                                                                     | [Session stop notice v1](#session-stop-notice-v1)                         |
+| `gyblos/session-top-up/1` | 1       | Active alongside `gyblos/session/4`; a buyer sends it only with automatic continuation           | `session-top-up-v1.json`                                                                                                                                   | [Session top-up v1](#session-top-up-v1)                                   |
+| `gyblos/receipt/1`        | 1       | Active                                                                                           | `receipt-channel-v1.json`                                                                                                                                  | [Receipt exchange channel v1](#receipt-exchange-channel-v1)               |
+| `gyblos/http/1`           | 1       | HTTP over Iroh; endpoints register it by default, but the seller node and buyer apps turn it off | —                                                                                                                                                          | [Canonical JSON and signing bytes](#canonical-json-and-signing-bytes)     |
+| `gyblos/http/2`           | —       | Reserved identifier; never registered                                                            | —                                                                                                                                                          | [Control contracts](#control-contracts-and-iroh-runtime)                  |
 
 Retired channels: `gyblos/session/1`, `/2` and `/3` (vectors
 `batch-*-v1.json` to `batch-*-v3.json`), `gyblos/session/5` (vectors
@@ -64,6 +66,8 @@ Signed records and envelopes outside the Iroh channels:
 - [Reusable single-seller session channel v1 (retired)](#reusable-single-seller-session-channel-v1-retired)
 - [Active common tool-aware execution](#active-common-tool-aware-execution)
 - [Reusable session block checkpoints (v6)](#reusable-session-block-checkpoints-v6)
+- [Session stop notice v1](#session-stop-notice-v1)
+- [Session top-up v1](#session-top-up-v1)
 - [Paid receipt/v2: signed channel reference](#paid-receiptv2-signed-channel-reference)
 - [Receipt upload envelope v1](#receipt-upload-envelope-v1)
 - [Receipt upload envelope v2](#receipt-upload-envelope-v2)
@@ -391,13 +395,16 @@ frame and EOF, signing and response write. Control connection inactivity is
 10 seconds; the shared pre-ALPN handshake timeout remains 30 seconds. Request
 receive windows are bounded; oversized lengths are rejected before requesting
 the body. A rejected or timed-out stream closes its connection; no queue or
-late response is published. The buyer retains at most one pending native dial
-until it settles, closing any late connection after cancellation. A buyer
-client serializes its queries without a queue and reuses one connection.
+late response is published. The buyer keeps ownership of each pending native
+dial until it settles, closing any late connection after cancellation; the
+request rate limits how many can be pending. The clients of
+one buyer endpoint share one connection for each seller: their queries take
+turns on it in arrival order, inside the rate the seller accepts, and the wait
+counts against each query's own deadline.
 
 The seller registers `gyblos/control/1` alongside the configured execution
 channels. Control requests never forward to an execution channel. Catalogs map the startup-cached, warmed engine identity explicitly
-to its public model; only implemented reasoning levels (currently `off`) are
+to its public model; only the offer's reasoning levels that its engine implements are
 announced. Busy/readiness state is observed from normal inference lifecycle,
 without querying or loading an engine on the control channel. Catalog and
 readiness expire at the existing warmup deadline; restart is required to
@@ -642,9 +649,10 @@ Shape rules, checked by `parseFreeExecutionResponse` without context:
   `FREE_EXECUTION_STOP_REASONS`: `quota_exhausted`, `rate_limited`,
   `engine_unavailable`, `engine_interrupted`, `engine_timeout`,
   `engine_invalid_response`. `ENGINE_ERROR_STOP_REASON` maps each uniform engine
-  error to one reason. An upstream authentication failure is reported as
-  `engine_unavailable`: the credential state of a seller's provider account is
-  not revealed to buyers. The seller keeps the exact engine code locally.
+  error to one reason. An upstream authentication failure and a request the
+  provider rejects are both reported as `engine_unavailable`: neither the
+  credential state of a seller's provider account nor the rejection is revealed
+  to buyers. The seller keeps the exact engine code locally.
 - `delivered`, when present, is exactly `{outputTokens}` with a safe integer
   from 1 to the public context bound (`PUBLIC_RECORD_LIMITS.maxContextTokens`),
   and appears only beside `FREE_EXECUTION_SELLER_CANNOT_CONTINUE`.
@@ -792,11 +800,12 @@ offer's answer limit (`free.max_output_tokens` in config.toml, 4096 by default
 and at most 32768; quotes beyond it are refused) and, with the templated input,
 must fit the model's context (a free Ollama offer's `engine.context_tokens`,
 8192 by default and at most 32768). The engine deadline grows by 25 ms per
-requested token past 128, up to 170 seconds. Input and output
+requested token past 128, up to 170 seconds; a paid request with tools may pass
+that ceiling once its engine has begun to answer. Input and output
 are recounted with the pinned tokenizer over the same rendered conversation,
 rather than trusting engine-reported usage for cap refunds. Admission reserves
-templated input plus maximum output, refunds only a successfully recounted completion and keeps the
-full debit for engine errors, cancellation or uncertain work. UTC-day counters
+templated input plus maximum output, refunds only a successfully recounted completion that was not cut by length and keeps the
+full debit for a cut answer, engine errors, cancellation or uncertain work. UTC-day counters
 reset on restart; per-buyer counters are best effort. The in-memory replay table
 is bounded at 4096 live identifiers and the seller's daily buyer table at 1024
 entries by default (`[limits] max_free_buyers_per_day`).
@@ -811,9 +820,14 @@ read, engine or writer ignoring cancellation retains its request permit until
 actual settlement. Timeout closes the connection and suppresses late output.
 The seller never registers HTTP over Iroh. The free-configured seller starts no
 facilitator, does not check the devnet payment program or load the auxiliary
-payment signers, and advertises only control and free ALPNs. Transport allows one control connection and one data connection per
+payment signers, and advertises only control and free ALPNs. Transport allows one control connection, one data connection and one top-up connection per
 authenticated peer at a time (the global connection pool and the per-peer
-request quota stay shared). The buyer still closes its control connection
+request quota stay shared). A new paid connection from the same authenticated
+peer closes and replaces its previous paid connection when no request is being
+served on it, or when that peer has already sent a stop notice for the request
+being served. Any other request in progress keeps its connection and the new one
+is refused. A new stop connection always replaces the same peer's previous one.
+The buyer still closes its control connection
 before dialing the data channel; the separate data allowance covers the moment
 when the seller, over a relay, has not yet observed that close.
 
@@ -1441,15 +1455,102 @@ with an implemented engine and the required execution/meter ports may quote
 that capability. Free and paid executions observe the same metadata lifecycle;
 local persistence remains opt-in and no external export is enabled implicitly.
 
+A control offer query may carry `longAnswer: true`, and only that value. A buyer
+sends it only when it asks a paid seller for more than 4096 output tokens. The
+signed offer covers it through `requestDigest`. A seller that does not know the
+field refuses the query as invalid, and the buyer may ask again for 4096 tokens
+without the field. Requests without it keep their exact bytes.
+`vectors/control-v2-long-answer.json` fixes the bytes and digest of a query with
+the field.
+
+A control offer query may also carry `longInput: true`, and only that value. A
+buyer sends it only when the conversation and tools of a paid request pass
+262144 bytes, or their JSON passes 983040 bytes (1 MiB less 64 KiB for the rest
+of the request). A seller that does not know the field refuses the query as
+invalid, and the buyer goes to another seller. Requests without it keep their
+exact bytes. `vectors/control-v2-long-input.json` fixes the bytes and digest of a
+query with the field.
+
+An execution request is one frame of at most 2 MiB. Its sender writes it in
+pieces of at most 65536 bytes, and the receiver reads it the same way. Pieces
+are not framed: the bytes on the stream are those of a single frame. The time to
+receive a request grows with what has arrived: 5 seconds for the first piece,
+then one more second for every 60000 bytes, and never more than 40 seconds in
+all. A seller gives that longer time only to a buyer with an open channel; any
+other request has 5 seconds in all.
+
+A free or paid execution may ask the engine for request options. Three optional
+fields carry them, and a request that asks for nothing has none of the three and
+keeps its exact bytes:
+
+- The offer query may carry `options`: 1 to 16 distinct names of at most 32
+  characters that match `[a-z][a-z0-9_]*`. A seller ignores a name it does not
+  know. A seller that does not know the field refuses the query as invalid.
+- The signed offer may carry `options`: the asked names that this offer serves,
+  in the order they were asked. The field is absent when it serves none. A buyer
+  refuses an offer that lists a name it did not ask for.
+- `input` may carry `options`: a non-empty object whose keys are names in the
+  offer. Each value is an integer: `temperature` from 0 to 2000000, `top_p` from
+  0 to 1000000, and `presence_penalty` and `frequency_penalty` from -2000000 to
+  2000000, all in millionths, and `seed`, a safe integer. An unknown key, or a
+  key the offer does not list, is refused by the buyer before it signs and by the
+  seller before generation.
+
+A seller whose offer stopped serving a listed option refuses the request with
+`PAID_EXECUTION_UNSUPPORTED` or `FREE_EXECUTION_UNSUPPORTED` before generation.
+An engine that rejects a request with options ends with the same code, unbilled,
+and a paid reservation or signup credit is released. A free admission keeps its
+full debit, as after any engine failure. The catalog does not list options. A buyer has
+no proof that the engine applied one.
+`vectors/request-options-v1.json`, computed independently with Python, fixes the
+bytes and digests of a query, an offer, a free request and a paid request with
+options. The decision is [ADR 0068](../../docs/adr/0068-signed-request-options.md).
+
 Session v4 accepts tool definitions, choice and tool-result history, and tool
 calls on its complete result or stream terminal. The entire input is bounded at
-262144 bytes, 1024 messages and 4096 output tokens; definitions and tool JSON
-consume the input bound. A stream carries at most 32768 events. Prices are
+1048576 bytes, 1024 messages and 32768 output tokens; definitions and tool JSON
+consume the input bound. A stream carries at most 65536 events, and its encoded
+frames stay within 1 MiB for every 4096 output tokens, or part of them, that the
+request asks for; one frame never exceeds 1 MiB. A quote for more than 4096
+tokens carries `longAnswer: true`, above. Prices are
 unchanged; long requests add the admission rules below. Deltas remain text. Calls are held until the terminal,
 validated against the offered tools and choice, and included in independent
 usage verification before any new cumulative voucher is signed. Incomplete or
 invalid terminals authorize no new charge; prior accepted obligations remain
 recoverable without sending another prompt.
+
+`parallel_tool_calls` in a request's signed `options` asks for at most one tool
+call. Its only value is `false`; a request that does not ask has no such key. A
+seller of this release lists the name in every offer whose query asks for it,
+whatever its engine, because the seller applies the limit itself: when a second
+call starts, it stops the engine and answers with the text and the first call.
+Calls that an engine opens together are read until the first one is complete. A
+buyer refuses a result with more than one call before it signs for it, and the
+seller refuses to send one. A recounted bill counts the text and that call. A
+declared bill has no final count from the provider. It is the count the provider
+gave when that call ended, or the seller's estimate for the text, the reasoning
+of a paid answer and that call, as for a stopped answer. Both stay within the
+bounds of any declared bill. The key changes nothing in a request without callable tools. A
+seller may also send the limit to its engine, and an engine that rejects it ends
+the request as any other option it rejects.
+`vectors/request-options-one-tool-v1.json`, computed independently with Python,
+fixes the bytes and digests of a query, an offer, a free request and a paid
+request that ask for it.
+
+A free or paid execution input asks for a JSON answer with
+`options.response_format`: `{type: "json_object"}`, or `{type: "json_schema",
+name, schema}` with an optional `description` and an optional `strict`, whose
+only value is `true`. `name` follows the rules of a tool name. `schema` is the
+JSON text of one object, at most 65536 bytes and 128 nested levels, so signing
+never reorders it and any engine can write it. The query and the signed offer
+name `json_object` or `json_schema`, and `json_with_tools` too when the same
+input offers tools. The name, description and schema consume the input bound and
+count as input as one more tool does. A recounted offer adds nothing for the
+schema, because the pinned template never holds it. The seller passes the format
+to its engine and does not check the answer against it. The answer streams, ends
+and is billed as any other, also when `finishReason` is `length`.
+`vectors/request-options-json-v1.json` fixes the bytes and digests of a query,
+an offer, a free request and a paid request.
 
 Recounted input includes the model's whole conversation template, tool
 specifications and tool results. Tool choice `none` uses exactly the template
@@ -1609,9 +1710,10 @@ unacknowledged. Failure/early EOF poisons the transcript; late ACKs cannot repai
 an unfinished stream.
 
 All messages use existing four-byte big-endian canonical JSON framing and strict
-UTF-8/depth/unknown-field checks. A frame and aggregate seller transcript retain
-the existing 1 MiB response budget; delivered text retains the existing output
-byte limit. There are at most `maxOutputTokens + 1` checkpoints, retaining the
+UTF-8/depth/unknown-field checks. A frame retains the existing 1 MiB
+response budget; delivered text retains the existing output byte limit. The
+aggregate seller transcript is 1 MiB for every 4096 output tokens, or part of them,
+that the request asks for. There are at most `maxOutputTokens + 1` checkpoints, retaining the
 128-token execution bound; the extra checkpoint allows a terminal result after
 an already approved text prefix. The original absolute deadline, ingress/egress
 limits, endpoint admission and per-peer execution capacity must apply without
@@ -1714,6 +1816,16 @@ a large engine fragment therefore need not become an arbitrarily larger block
 when an earlier safe boundary exists. Text without such a frontier requires one
 terminal exact block within existing limits. Free/declared metering and legacy
 whole-result verification remain unchanged by the optional port.
+
+`RecountTokenizer.stablePrefixTracker` is optional and certified only by the
+tokenizer implementation that owns it. Returning no tracker is equivalent to
+omitting the port. A tracker serves one logical output stream and every result
+must be identical to `stablePrefix` for the same text and target. Callers use
+one tracker for append-only checkpoint generation or verification; a shorter
+prefix-coherent text after an interruption keeps the same exact meaning, and an
+implementation must rebuild or fall back internally rather than return a
+divergent cached frontier. The port does not change the terminal recount,
+sealed claim, settlement or recovery rules.
 
 `RecountTokenizer.streamCounter` is optional and certified only by the
 tokenizer implementation that owns it. A counter serves one logical stream:
@@ -1829,6 +1941,79 @@ stale backups or a seller absent for the entire on-chain withdrawal grace. An
 online seller/recovery worker must still claim signed totals in time. Public
 uptime and dual-signed receipts are reputation evidence, not a source of refunds;
 this session composition does not yet collect dual-signed paid usage receipts.
+
+## Session stop notice v1
+
+`gyblos/session-stop/1` lets a buyer end its own running `gyblos/session/4` or
+`gyblos/session/6` request early. It runs on its own connection, so the paid
+stream stays open for the terminal and the approval.
+
+- One bidirectional stream carries one length-prefixed canonical JSON frame each
+  way, bounded by `SESSION_STOP.frameBytes`. Unknown fields, versions and
+  malformed identifiers are refused.
+- Request: `{ "version": 1, "channelId", "requestId" }`. Reply:
+  `{ "version": 1, "stopped" }`. `stopped` is `true` only while the seller is
+  running that request for the buyer that opened the connection. The notice
+  names no buyer, and a notice from any other peer answers `false` and changes
+  nothing.
+- The notice carries no signature and no amount. It authorizes no payment: the
+  stopped request ends with the ordinary terminal and bill, or is declined with
+  `PAYMENT_SESSION_REQUEST_DECLINED` when nothing was delivered.
+- The notice can arrive before the seller starts the request. The buyer repeats
+  it on the same connection until it is acknowledged or the answer ends.
+- A seller without the protocol refuses the connection's ALPN and keeps every
+  other connection.
+
+Independent vectors are in `session-stop-v1.json`.
+
+## Session top-up v1
+
+`gyblos/session-top-up/1` lets a buyer raise the deposit of its own open
+session channel. It runs on its own connection, so an answer in progress on
+`gyblos/session/4` or `gyblos/session/6` is not delayed.
+
+- One bidirectional stream carries one length-prefixed canonical JSON frame each
+  way, bounded by `SESSION_TOP_UP.requestBytes` and `SESSION_TOP_UP.replyBytes`.
+  Unknown fields, versions and malformed values close the connection.
+- Request: `{ "version": 1, "channelId", "depositAtomic", "amountAtomic",
+"transaction" }`. `depositAtomic` is the total deposit before the top-up and
+  `amountAtomic` what it adds. `transaction` is the canonical base64 of the
+  channel program's top-up, signed by the buyer, with the seller's fee payer
+  still unsigned; at most `SESSION_TOP_UP.transactionBytes`.
+- Reply: `{ "version": 1, "depositAtomic" }` with the confirmed total, or
+  `{ "version": 1, "error": { "code" } }` with a session or paid execution code.
+- The seller answers a total only after a finalized read of the channel shows
+  exactly that deposit. An error does not prove that the transaction was not
+  sent.
+- Repeating the same request is safe. A total already confirmed is answered
+  again, a deposit that already reached the chain is recorded without sending
+  anything, and a sent transaction is followed, not replaced.
+- After an uncertain answer the buyer repeats the same transaction. While the
+  seller cannot tell whether it landed, a different one gets
+  `PAYMENT_SESSION_BUSY` for five minutes, and then is accepted only if a
+  finalized read still shows the previous deposit. A seller whose RPC wrongly
+  reports the first one as expired can accept the second early. If both land,
+  the seller keeps its confirmed total and the excess returns with the close.
+- `PAYMENT_SESSION_BINDING`: another channel or previous total.
+  `PAYMENT_SESSION_LIMIT`: less than 0.01 USDC, more than 1 USDC unspent
+  afterwards, more than 5 USDC in total, more than 16 attempts for the channel,
+  or a channel with no accepted charge yet. An attempt counts when the seller
+  passes the transaction to its payment SDK, even if it is refused or fails.
+  `PAYMENT_SESSION_BUSY`: a top-up of that channel is running, or a different
+  one can still land. `PAYMENT_SESSION_CLOSED`: the channel is closing, closed
+  or expired; a fully spent channel can close after an uncertain answer, and a
+  top-up that landed returns with the close. `PAYMENT_SESSION_UNVERIFIED`: the
+  transaction does not fit the seller's fee rules, the deposit on chain is
+  neither the previous nor the new total, or the seller's chain read is
+  incomplete. `PAYMENT_SESSION_UNAVAILABLE`: the buyer has no open session here,
+  the payment SDK refused the transaction (for example, another amount), it
+  failed on chain, or it is not confirmed yet. This code does not say which.
+- A top-up in progress keeps its connection, and a new top-up connection of the
+  same buyer is refused.
+- A seller without the protocol refuses the connection's ALPN and keeps every
+  other connection.
+
+Independent vectors are in `session-top-up-v1.json`.
 
 ## Paid receipt/v2: signed channel reference
 

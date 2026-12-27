@@ -17,7 +17,7 @@ export interface StatsWindow extends Bucket {
 const INSTANT = /^(0|[1-9][0-9]*)$/;
 const Q = STATS_QUERY;
 
-function hourInstant(text: string | null): number | undefined {
+export function hourInstant(text: string | null): number | undefined {
   if (text === null || !INSTANT.test(text)) return undefined;
   const value = Number(text);
   return Number.isSafeInteger(value) && value % AGGREGATES.hourMs === 0

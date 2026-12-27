@@ -19,7 +19,13 @@ export async function poolSellerDeposit(
   deposit: string,
 ): Promise<PoolSellerDeposit> {
   const entries = await inspectBatchPool(paths);
-  if (entries.some(poolFundingPending))
+  if (
+    entries.some(
+      (row) =>
+        !row.stored ||
+        (row.terms.sellerNodeId === sellerNodeId && poolFundingPending(row)),
+    )
+  )
     return { allowed: false, pending: true, sellerChannel: false };
   const funds = budget(entries, total, await poolLive(paths, entries));
   const overCommitted =

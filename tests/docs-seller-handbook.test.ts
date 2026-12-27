@@ -21,6 +21,7 @@ const JOURNEY = [
   'sellers/manual-install',
   'sellers/register-publish',
   'sellers/models-offers',
+  'sellers/requests-at-once',
   'sellers/get-paid',
   'sellers/operate',
   'sellers/identity',

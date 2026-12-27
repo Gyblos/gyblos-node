@@ -157,7 +157,8 @@ Behavior rules:
   request whose seller fails after the prompt was sent, but before any visible
   text, is resent to another seller up to twice; each attempt has its own
   events. With failover `"never"`, and for paid requests, the buyer never
-  resends after the prompt may have been sent.
+  resends after the prompt may have been sent. The exception is a paid request
+  that carries options and that the seller's engine refuses.
 - Generic remote engine and unsupported errors count as failed attempts, because
   those codes can also arise after generation.
 - A sink or clock failure never affects results, admission cleanup or retry

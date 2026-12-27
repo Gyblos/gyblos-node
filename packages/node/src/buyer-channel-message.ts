@@ -2,6 +2,7 @@ import type { PaidChannelBlocker } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+const MINUTE_MS = 60_000;
 const LISTING_CHANGED =
   'The selected seller or terms changed. Refresh the listing before sending.';
 const messages = {
@@ -25,3 +26,7 @@ const messages = {
 export function channelBlockerMessage(code: PaidChannelBlocker) {
   return messages[code];
 }
+export const minutesUntil = (time: number) =>
+  Math.max(1, Math.ceil((time - Date.now()) / MINUTE_MS));
+export const stoppedSellerMessage = (minutes: number) =>
+  `Seller paused for ${minutes} min: its bills looked too high.`;

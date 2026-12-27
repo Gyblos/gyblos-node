@@ -1472,13 +1472,6 @@
   color: var(--blue);
   background: var(--panel);
 }
-.ui-copy-error {
-  max-width: 150px;
-  font-family: inherit;
-  font-size: var(--ui-detail);
-  color: var(--ink);
-}
-
 .wallet-balance > div {
   display: grid;
   gap: 4px;

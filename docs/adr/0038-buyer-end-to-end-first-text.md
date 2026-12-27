@@ -45,7 +45,8 @@ drops text is not the seller's delay.
   hourly rows, which day ranges read. `AGGREGATES.formulaVersion` 8 recomputes
   every day once.
 - The seller stats answers carry `firstText` per model side (p50 and p95 as
-  bucket upper bounds), and the explorer's seller models table shows it.
+  bucket upper bounds). The explorer's seller page shows its median over the
+  seller's models as "Buyer wait", beside the seller's own first token.
 
 Signed receipts, signing domains and canonical encodings do not change; the new
 field is a telemetry event field.

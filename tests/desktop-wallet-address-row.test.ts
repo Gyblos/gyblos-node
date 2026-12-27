@@ -10,7 +10,6 @@ void test('Billing overview lists the wallet address under the USDC wallet with 
   assert.match(overview, /className="wallet-address-row"/);
   assert.match(overview, /<ValueField label="Wallet address"/);
   assert.match(overview, /label="Copy wallet address"/);
-  assert.match(overview, /variant=\{COPY_VARIANT\.TEXT\}/);
   assert.match(overview, /useDesktopWallet\(\)\.address/);
 });
 

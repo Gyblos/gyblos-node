@@ -12,18 +12,19 @@ void test('a seller refusal releases only the exact unsigned request and preserv
   const request = rig.request(1);
   await rig.buyer.beginBlocks(request);
   await assert.rejects(async () =>
-    rig.buyer.releaseDeclined!(channel, {
-      ...request,
-      requestDigest: 'aa'.repeat(32),
-    }),
+    rig.buyer.releaseDeclined!(
+      channel,
+      { ...request, requestDigest: 'aa'.repeat(32) },
+      true,
+    ),
   );
-  await rig.buyer.releaseDeclined!(channel, request);
+  await rig.buyer.releaseDeclined!(channel, request, true);
   assert.equal(rig.buyer.snapshot().reservedAtomic, '0');
   await rig.serve(2, '4');
   assert.equal(rig.buyer.snapshot().channelId, channel);
   assert.equal(rig.buyer.snapshot().cumulativeAtomic, '4');
   await assert.rejects(async () =>
-    rig.buyer.releaseDeclined!(channel, rig.request(2)),
+    rig.buyer.releaseDeclined!(channel, rig.request(2), true),
   );
 });
 
@@ -40,7 +41,7 @@ void test('a restarted pooled buyer reconciles a persisted refusal before anothe
   const buyer = await backend.create(terms);
   await buyer.open();
   await buyer.begin(request);
-  await buyer.releaseDeclined!(buyer.snapshot().channelId, request);
+  await buyer.releaseDeclined!(buyer.snapshot().channelId, request, true);
   await buyer.dispose();
   await pool.dispose();
   pool = await f.options.pool();

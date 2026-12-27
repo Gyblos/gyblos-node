@@ -14,7 +14,7 @@ import { multisellerLoopback } from './support/multiseller-session';
 import { observedSettlement } from './support/settlement-observation';
 
 const openings = Array.from({ length: 5 }, (_, i) =>
-  row(String(i), { openingPending: true }),
+  row(String(i), { openingPending: true, cumulative: '0' }),
 );
 void test('four retired channels consume no work slots ahead of a valid opening', async (t) => {
   const f = await multisellerLoopback(null);

@@ -24,8 +24,8 @@ export async function discoveryHome() {
     },
   };
 }
-export async function discoveryRun() {
-  const run = await selectionFixture();
+export async function discoveryRun(free = false) {
+  const run = await selectionFixture(free);
   const signedCatalog = await run.client.getCatalog();
   const signedPresence = await run.client.getPresence();
   if (

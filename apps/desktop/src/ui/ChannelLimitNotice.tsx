@@ -25,6 +25,7 @@ import { TONE } from './status-tone';
 import { Button } from './UI';
 import type { useOpenChannels } from './useOpenChannels';
 import type { X402View } from './useX402';
+import { CHANNEL_NOT_YET } from './when-exhausted';
 
 const usdc = (atomic: string) => usdcDigits(atomic) + ' USDC';
 
@@ -39,10 +40,7 @@ const WAIT_COPY = {
     message:
       'A new channel can open when the earlier request is confirmed. If this stays, review it in Billing.',
   },
-  [POOL_NOTICE.NEUTRAL]: {
-    title: "A new channel can't open yet",
-    message: 'Check again in a moment, or review your channels in Billing.',
-  },
+  [POOL_NOTICE.NEUTRAL]: CHANNEL_NOT_YET,
 } as const;
 
 export function PoolNoticeStep({
@@ -159,7 +157,7 @@ export function ChannelLimitNotice({
       >
         <AmountEditor
           id="channel-limit-amount"
-          label="New limit · USDC"
+          label="New limit in USDC"
           value={value}
           onChange={setValue}
           unit="USDC"

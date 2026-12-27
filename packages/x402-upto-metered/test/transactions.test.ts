@@ -3,12 +3,13 @@ import test from 'node:test';
 
 import {
   blockhash,
+  createSolanaRpcFromTransport,
   generateKeyPairSigner,
   getSignatureFromTransaction,
   getTransactionDecoder,
 } from '@solana/kit';
 
-import { uptoSend, type UptoSendRpc } from '../src/index';
+import { UPTO_ERROR_CODES, uptoSend, type UptoSendRpc } from '../src/index';
 
 for (const variant of [
   'missing err',
@@ -82,3 +83,68 @@ for (const variant of [
     assert.equal(result.confirmed, variant === 'success');
   });
 }
+
+async function sendRefused(data?: unknown) {
+  const sent: string[] = [];
+  const rpc = createSolanaRpcFromTransport(
+    async <T>({ payload }: { payload: unknown }) => {
+      const { id, method, params } = payload as {
+        id: string;
+        method: string;
+        params: unknown[];
+      };
+      if (method === 'getLatestBlockhash')
+        return {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            context: { slot: 1n },
+            value: { blockhash: '1'.repeat(32), lastValidBlockHeight: 100n },
+          },
+        } as T;
+      assert.equal(method, 'sendTransaction');
+      const signature = getSignatureFromTransaction(
+        getTransactionDecoder().decode(
+          Buffer.from(String(params[0]), 'base64'),
+        ),
+      );
+      sent.push(signature);
+      return {
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32002, message: 'refused', data },
+      } as T;
+    },
+  );
+  const outcome = uptoSend(
+    rpc,
+    await generateKeyPairSigner(),
+    [],
+    async () => {},
+  );
+  return { outcome, sent };
+}
+
+void test('a preflight refusal with its simulation result is a chain rejection', async () => {
+  const { outcome } = await sendRefused({
+    err: 'BlockhashNotFound',
+    logs: [],
+  });
+  await assert.rejects(outcome, { code: UPTO_ERROR_CODES.CHAIN_REJECTED });
+});
+
+void test('a preflight refusal without a simulation result leaves the transaction uncertain', async () => {
+  for (const data of [
+    undefined,
+    null,
+    'refused',
+    {},
+    { logs: [] },
+    { err: null },
+  ]) {
+    const { outcome, sent } = await sendRefused(data);
+    const result = await outcome;
+    assert.equal(sent.length, 1);
+    assert.deepEqual(result, { transaction: sent[0], confirmed: false });
+  }
+});

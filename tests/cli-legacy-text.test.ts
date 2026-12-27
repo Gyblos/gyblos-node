@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -19,7 +19,10 @@ import {
 import { createDiagnosticLog } from '@gyblos/runtime/diagnostics';
 
 import { promoCommand } from '../apps/node/src/cli-promo';
-import { writeBuyerConfig } from './support/buyer-config';
+import {
+  saveBuyerSettingsFile,
+  writeBuyerConfig,
+} from './support/buyer-config';
 import { discoveryHome, discoveryRun } from './support/buyer-discovery';
 import { sellerHome } from './support/seller-promo-home';
 
@@ -65,7 +68,7 @@ void test('characterization: buyer sellers text listing is unchanged', async (t)
   assert.deepEqual(text.err, []);
   assert.equal(
     text.out.join(''),
-    `nodeId    owner     state  source  pinned  model  in/Mtok  out/Mtok  price
+    `nodeId    owner     state  source  pinned  model  in USDC/Mtok  out USDC/Mtok  price
 ${run.known.catalog.nodeId.slice(0, 8)}  ${run.known.catalog.owner.slice(0, 8)}  configured  config  -  -  -  -  -
 `,
   );
@@ -74,6 +77,7 @@ ${run.known.catalog.nodeId.slice(0, 8)}  ${run.known.catalog.owner.slice(0, 8)} 
 void test('characterization: buyer channels text listing is unchanged', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'gyb-legacy-channels-'));
   t.after(() => rm(home, { recursive: true, force: true }));
+  await saveBuyerSettingsFile({ GYBLOS_HOME: home });
   const text = capture();
   const code = await channelsMain([], {
     ...text.deps,
@@ -111,7 +115,9 @@ void test('characterization: buyer chat text turn is unchanged', async () => {
 });
 
 void test('characterization: logs text record is unchanged', async (t) => {
-  const root = await mkdtemp(join(tmpdir(), 'gyb-legacy-logs-'));
+  const root = await mkdtemp(
+    join(await realpath(tmpdir()), 'gyb-legacy-logs-'),
+  );
   const environment = { GYBLOS_HOME: root };
   t.after(() => rm(root, { recursive: true, force: true }));
   const log = createDiagnosticLog(

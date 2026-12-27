@@ -1,15 +1,24 @@
 'use client';
 
-// Owns the page's live refresh: while the tab is visible, the server sections are re-rendered in place
-// once a minute (router.refresh: no reload, no scroll jump; figures roll to new values), and a tab
-// that comes back after longer than that refreshes at once. Shows when the data was last fetched.
 import NumberFlow from '@number-flow/react';
-import { Clock3 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 
 import { LIVE } from '../lib/constants';
 import { refreshAgeParts, zoneFormat } from '../lib/format';
+import { cx } from './board/cx';
+import { Icon } from './board/icon';
+import { RefreshIcon } from './icons';
+
+export const RefreshMark = ({ pending }: { pending: boolean }) => (
+  <Icon
+    icon={RefreshIcon}
+    className={cx(
+      'size-3.5 shrink-0',
+      pending && 'animate-spin motion-reduce:animate-none',
+    )}
+  />
+);
 
 export function LiveRefresh({
   updatedAt,
@@ -52,26 +61,26 @@ export function LiveRefresh({
   const age = refreshAgeParts(now - updatedAt);
   return (
     <span
-      className="inline-flex items-center gap-1.5 whitespace-nowrap text-dim"
+      className="inline-flex items-center gap-1.5 whitespace-nowrap"
       aria-live="off"
       aria-busy={pending}
       title={`Last update ${format.zoned(updatedAt)}`}
     >
-      <Clock3 aria-hidden className="size-3.5 shrink-0" />
-      <time
-        dateTime={new Date(updatedAt).toISOString()}
-        className="tabular-nums text-xs"
-      >
-        {age ? (
-          <NumberFlow
-            value={age.n}
-            suffix={`${age.unit} ago`}
-            locales="en-US"
-          />
-        ) : (
-          'just now'
-        )}
-      </time>
+      <RefreshMark pending={pending} />
+      <span>
+        Updated{' '}
+        <time dateTime={new Date(updatedAt).toISOString()}>
+          {age ? (
+            <NumberFlow
+              value={age.n}
+              suffix={`${age.unit} ago`}
+              locales="en-US"
+            />
+          ) : (
+            'just now'
+          )}
+        </time>
+      </span>
     </span>
   );
 }

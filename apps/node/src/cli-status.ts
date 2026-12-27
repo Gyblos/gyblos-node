@@ -127,6 +127,7 @@ interface StatusHeaderInput {
   service: ServiceState;
   daemon: DaemonFile;
   offers: readonly { modelId: string; engine: string; listed: boolean }[];
+  requests: number | undefined;
   listing: DiscoveryDocument;
   legacy: boolean;
   rentRecovery: SellerRentTotals;
@@ -156,6 +157,13 @@ function statusHeader(input: StatusHeaderInput) {
       line(
         'offer',
         `${offer.modelId} via ${offer.engine}: ${offer.listed ? 'serving' : 'not serving yet'}`,
+      ),
+    );
+  if (input.requests !== undefined)
+    lines.push(
+      line(
+        'at once',
+        `up to ${input.requests} answer${input.requests === 1 ? '' : 's'}`,
       ),
     );
   lines.push(
@@ -354,6 +362,7 @@ export async function statusCommand(
       service,
       daemon,
       offers: status?.offers ?? [],
+      requests: status?.maxConcurrentRequests,
       listing,
       legacy,
       rentRecovery: await readSellerRentTotals(homeEnvironment),

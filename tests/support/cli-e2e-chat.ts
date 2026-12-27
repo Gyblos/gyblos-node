@@ -14,6 +14,8 @@ import {
 import { cliE2eSellerConfig } from './cli-e2e-setup';
 import { CONTRACT_TEXT } from './engine-contract';
 
+export { questionRequests } from './cli-e2e-engine';
+
 type CliE2eSeller = Awaited<ReturnType<CliE2eHost['seller']>>;
 
 export const CHAT_ROOMY_CEILINGS = {
@@ -44,29 +46,6 @@ export function chatApprovals(stdout: string): ChatApproval[] {
     cumulativeAtomic: usdcToAtomic(match[2]!).toString(),
     depositAtomic: usdcToAtomic(match[3]!).toString(),
   }));
-}
-
-function lastUserContent(body: string): unknown {
-  const parsed: unknown = JSON.parse(body);
-  if (typeof parsed !== 'object' || parsed === null || !('messages' in parsed))
-    return undefined;
-  const messages: unknown = parsed.messages;
-  if (!Array.isArray(messages)) return undefined;
-  const last: unknown = messages.at(-1);
-  if (typeof last !== 'object' || last === null || !('content' in last))
-    return undefined;
-  return last.content;
-}
-
-export function questionRequests(
-  seen: readonly { readonly url: string; readonly body: string }[],
-  question: string,
-): number {
-  return seen.filter(
-    (request) =>
-      request.url === '/v1/chat/completions' &&
-      lastUserContent(request.body) === question,
-  ).length;
 }
 
 export function chatProgressSeconds(stderr: string): number[] {

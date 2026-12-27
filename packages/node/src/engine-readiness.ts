@@ -119,7 +119,9 @@ class EngineReadinessCheck {
   }
   // Only an engine on this machine gates on this machine's memory headroom.
   private assertHeadroom(snapshot: MemorySnapshot) {
-    if (this.dependencies.policy.localResources) assertMemoryHeadroom(snapshot);
+    const { policy } = this.dependencies;
+    if (policy.localResources)
+      assertMemoryHeadroom(snapshot, policy.minimumFreeBytes);
   }
   record(passed: boolean): ReadinessRecord {
     return {

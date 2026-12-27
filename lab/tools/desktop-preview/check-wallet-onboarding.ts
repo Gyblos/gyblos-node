@@ -90,6 +90,9 @@ async function collectOnboarding(stopAt: number, changeFolder = false) {
     return snapshots.length >= stopAt;
   };
   const password = 'preview recovery phrase';
+  await wait(() => !!sheet(), 'Missing first-run screen');
+  if (sheet()?.querySelector('#welcome-title')) click('Continue');
+  await wait(() => title() !== '', 'Missing onboarding sheet');
   await wait(
     () => Boolean(button('Set up wallet')),
     'Missing button Set up wallet',

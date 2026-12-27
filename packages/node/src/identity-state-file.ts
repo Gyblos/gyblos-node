@@ -1,7 +1,7 @@
 // Opens bounded private identity metadata and atomically replaces it after durable writes.
 // No keys or payment journals; unsafe files/directories fail closed and are never repaired.
 import { randomUUID } from 'node:crypto';
-import { constants, type Stats } from 'node:fs';
+import { constants } from 'node:fs';
 import {
   lstat,
   mkdir,
@@ -119,21 +119,4 @@ export async function syncIdentityDirectory(directory: string) {
   } finally {
     await opened.close();
   }
-}
-export async function acquireIdentityLock(path: string) {
-  const file = await open(path, 'wx', FILE_MODES.privateFile);
-  try {
-    await checkedFile(file, path);
-  } catch (error) {
-    await file.close();
-    throw error;
-  }
-  return async () => {
-    try {
-      await checkedFile(file, path);
-      await rm(path);
-    } finally {
-      await file.close();
-    }
-  };
 }

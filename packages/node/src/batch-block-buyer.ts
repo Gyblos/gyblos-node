@@ -15,6 +15,7 @@ import {
   type BatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
+import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import {
   SESSION_CODES,
@@ -30,6 +31,7 @@ import type {
 } from '@gyblos/transport-iroh/batch-client';
 
 import { isBlockBuyer } from './batch-block-ports';
+import { stoppableContext } from './batch-buyer-stop';
 import type { BuyerBatchContext } from './batch-buyer-types';
 import {
   publishBuyerSessionReceipt,
@@ -39,7 +41,7 @@ import { verifyDecline } from './buyer-declined-request';
 import { PaidUndeliveredError } from './buyer-paid-error';
 import { bounded } from './operation';
 import { firstByteAt, markRequestLastByte } from './request-timing';
-import { sessionApproval } from './session-accounting';
+import { channelDeposit, sessionApproval } from './session-accounting';
 
 function priced(
   request: BatchExecutionRequest,
@@ -77,9 +79,9 @@ function failedBlocks<Remote extends BatchDestination>(
   callbacks: ReturnType<typeof blockCallbacks>,
   buyer: SessionBlockBuyer,
   baseAtomic: string,
-  request: BatchExecutionRequest,
   pending: SessionRequest,
   signal: AbortSignal,
+  shown: () => boolean,
 ) {
   const { options, terms } = context;
   return async (error: unknown): Promise<never> => {
@@ -93,7 +95,7 @@ function failedBlocks<Remote extends BatchDestination>(
         sessionApproval({
           approvedAtomic: String(BigInt(cumulativeAtomic) - BigInt(baseAtomic)),
           cumulativeAtomic,
-          depositAtomic: terms.depositAtomic,
+          depositAtomic: channelDeposit(terms, buyer),
         }),
         revealed,
       );
@@ -102,9 +104,39 @@ function failedBlocks<Remote extends BatchDestination>(
       await context.closeInterrupted();
       throw error;
     }
-    return verifyDecline(context, pending, request.channelId, signal, error);
+    return verifyDecline(context, pending, signal, error, shown(), baseAtomic);
   };
 }
+interface RecountedInput {
+  input: BatchExecutionRequest['input'];
+  inputTokens: number;
+}
+function verificationMeter(
+  input: BatchExecutionRequest['input'],
+  inputTokens: number,
+  source: ChatTokenizer,
+): ChatTokenizer {
+  const tracker =
+    typeof source.stablePrefix === 'function'
+      ? source.stablePrefixTracker?.()
+      : undefined;
+  return {
+    ...source,
+    chat: (messages, tools, choice) =>
+      messages === input.messages &&
+      tools === input.tools &&
+      choice === input.toolChoice
+        ? inputTokens
+        : source.chat(messages, tools, choice),
+    ...(tracker
+      ? {
+          stablePrefix: (text: string, targetTokens?: number) =>
+            tracker.stablePrefix(text, targetTokens),
+        }
+      : {}),
+  };
+}
+
 function blockCallbacks<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   request: BatchExecutionRequest,
@@ -112,12 +144,15 @@ function blockCallbacks<Remote extends BatchDestination>(
   buyer: SessionBlockBuyer,
   baseAtomic: string,
   check: () => void,
+  recounted: RecountedInput,
 ): BatchBlockClient & {
   hasAcknowledgedPrefix(): boolean;
   paidFinal(): boolean;
   revealedFinal(): boolean;
 } {
   const { options } = context;
+  const { input, inputTokens } = recounted;
+  const meter = verificationMeter(input, inputTokens, options.meter);
   let partial = false;
   let paid = false;
   let revealed = false;
@@ -133,7 +168,7 @@ function blockCallbacks<Remote extends BatchDestination>(
       },
       request: pending,
       baseAtomic,
-      depositAtomic: options.terms.depositAtomic,
+      depositAtomic: channelDeposit(options.terms, buyer),
       maxTokens: request.input.maxTokens,
       blockTargetTokens: BATCH_SESSION_DEFAULTS.blockTargetTokens,
       async verify(text, terminal) {
@@ -141,8 +176,8 @@ function blockCallbacks<Remote extends BatchDestination>(
         let usage;
         try {
           usage = terminal
-            ? verifyInferenceUsage(request.input, terminal, options.meter)
-            : verifyInferencePrefix(request.input, text, options.meter);
+            ? verifyInferenceUsage(input, terminal, meter)
+            : verifyInferencePrefix(input, text, meter);
         } catch {
           return batchFail(SESSION_CODES.UNVERIFIED);
         }
@@ -152,7 +187,7 @@ function blockCallbacks<Remote extends BatchDestination>(
         check();
         let usage;
         try {
-          usage = verifyInferenceClaim(request.input, claimed, options.meter);
+          usage = verifyInferenceClaim(input, claimed, meter);
         } catch {
           return batchFail(SESSION_CODES.UNVERIFIED);
         }
@@ -197,10 +232,24 @@ export function buyerQuestionDigest(
     )
     .digest('hex');
 }
+async function beginBuyerBlocks(
+  buyer: SessionBlockBuyer,
+  pending: SessionRequest,
+  messages: FreeExecutionBuildInput['messages'],
+  keyId: string | undefined,
+  signal: AbortSignal,
+) {
+  await bounded(
+    buyer.beginBlocks(pending, buyerQuestionDigest(messages, keyId)),
+    signal,
+  );
+}
+
 export async function runBuyerBlocks<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
   request: BatchExecutionRequest,
   signal: AbortSignal,
+  recounted: RecountedInput,
   onDelta?: (text: string) => Promise<void>,
 ) {
   const { options, terms } = context;
@@ -216,14 +265,11 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
   const baseAtomic = buyer.snapshot().cumulativeAtomic;
   const check = openChannel(context, signal);
   check();
-  await bounded(
-    buyer.beginBlocks(
-      pending,
-      buyerQuestionDigest(
-        request.input.messages,
-        options.credentialId?.(request.requestId),
-      ),
-    ),
+  await beginBuyerBlocks(
+    buyer,
+    pending,
+    request.input.messages,
+    options.credentialId?.(request.requestId),
     signal,
   );
   check();
@@ -234,8 +280,9 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
     buyer,
     baseAtomic,
     check,
+    recounted,
   );
-  const result = await context
+  const result = await stoppableContext(context, request)
     .rpc(
       BATCH_METHODS.EXECUTE,
       request,
@@ -252,9 +299,9 @@ export async function runBuyerBlocks<Remote extends BatchDestination>(
         callbacks,
         buyer,
         baseAtomic,
-        request,
         pending,
         signal,
+        () => first !== null,
       ),
     );
   markRequestLastByte(first !== null);

@@ -99,7 +99,11 @@ export async function checkFailedTurn(
       const result = await run(request);
       return {
         ...result,
-        snapshot: result.snapshot && { ...result.snapshot, blocked: true },
+        snapshot: result.snapshot && {
+          ...result.snapshot,
+          blocked: true,
+          stopped: true,
+        },
       };
     };
     check.click();

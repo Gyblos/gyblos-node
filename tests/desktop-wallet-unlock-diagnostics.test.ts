@@ -23,3 +23,15 @@ void test('a failed startup unlock is recorded under the unlock operation, not w
   assert.equal(record.phase, WALLET_DIAGNOSTIC_PHASES.READ);
   assert.equal(record.code, WALLET_DIAGNOSTIC_CODES.AUTO_UNLOCK_FAILED);
 });
+
+void test('a restore whose check cannot be recorded is reported under the restore operation', () => {
+  const records: DiagnosticRecord[] = [];
+  const report = walletFailure((record) => records.push(record));
+  report(
+    WALLET_DIAGNOSTIC_PHASES.VERIFY,
+    WALLET_DIAGNOSTIC_CODES.BACKUP_RECORD_FAILED,
+  );
+  assert.equal(records.length, 1);
+  assert.equal(records[0]?.operation, 'restore');
+  assert.equal(records[0]?.phase, WALLET_DIAGNOSTIC_PHASES.VERIFY);
+});

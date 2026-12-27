@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { PAID_BUYER_CODES } from '@gyblos/buyer/constants';
 import { HTTP_STATUS } from '@gyblos/config';
 import {
   BUYER_BUSY_POLICIES,
@@ -95,8 +94,7 @@ async function parallel(host: HttpMultisellerHost) {
   await generated(host, 1, 1);
   await cancelQueuedRequest(host);
   assert.equal((await host.inspect()).length, 2);
-  // Force the actual publisher's busy withdrawal rather than relying on a fast test run.
-  await host.waitListed(0);
+  await host.waitListed(2);
   await b!.call(HTTP_MULTI_METHODS.RELEASE);
   httpMultiAnswer(await second, 1);
   await a!.call(HTTP_MULTI_METHODS.RELEASE);
@@ -197,25 +195,19 @@ async function uncertain(host: HttpMultisellerHost, sent: boolean) {
   if (sent) await generated(host, 1, 1);
   else await httpMultiPhase(host.wire.paused, second, host.signal);
   await a!.call(HTTP_MULTI_METHODS.RELEASE);
-  const failed = await first;
-  assert.ok(failed.response.status >= HTTP_STATUS.badRequest);
+  httpMultiAnswer(await first, 0);
   host.wire.resume();
-  if (sent) {
-    await b!.call(HTTP_MULTI_METHODS.RELEASE);
-    httpMultiAnswer(await second, 1);
-  } else {
-    const refused = await second;
-    assert.ok(refused.response.status >= HTTP_STATUS.badRequest);
-  }
-  httpMultiError(await httpMultiChat(host), PAID_BUYER_CODES.UNRESOLVED);
+  if (sent) await b!.call(HTTP_MULTI_METHODS.RELEASE);
+  httpMultiAnswer(await second, 1);
+  httpMultiAnswer(await httpMultiChat(host), 1);
   assert.equal((await a!.health()).generations, 1);
-  assert.equal((await b!.health()).generations, sent ? 1 : 0);
-  assert.equal(host.wire.executions.get(b!.role.nodeId) ?? 0, sent ? 1 : 0);
+  assert.equal((await b!.health()).generations, 2);
+  assert.equal(host.wire.executions.get(b!.role.nodeId), 2);
   await host.restart();
-  httpMultiError(await httpMultiChat(host), PAID_BUYER_CODES.UNRESOLVED);
+  httpMultiAnswer(await httpMultiChat(host), 1);
   assert.equal((await a!.health()).generations, 1);
-  assert.equal((await b!.health()).generations, sent ? 1 : 0);
-  return sent ? 1 : 0;
+  assert.equal((await b!.health()).generations, 3);
+  return 3;
 }
 async function budget(host: HttpMultisellerHost) {
   const a = host.sellers[0]!;
@@ -227,14 +219,21 @@ async function budget(host: HttpMultisellerHost) {
     host.index.counts().reads > beforeDiscovery,
     'The buyer must use discovery after startup',
   );
-  const second = await httpMultiChat(host);
-  assert.ok(second.response.status >= HTTP_STATUS.badRequest);
+  const waiter = httpMultiHttpObservation(host, 'waits-for-its-channel');
+  try {
+    const second = httpMultiChat(host, host.signal, 'waits-for-its-channel');
+    await httpMultiPhase(waiter.bodyRead, second, host.signal);
+    await a.call(HTTP_MULTI_METHODS.RELEASE);
+    httpMultiAnswer(await first, 0);
+    httpMultiAnswer(await second, 0);
+  } finally {
+    waiter.dispose();
+  }
   assert.equal(host.ledger.calls.length, 1);
   assert.equal((await host.inspect()).length, 1);
+  assert.equal((await a.health()).generations, 2);
   assert.equal((await host.sellers[1]!.health()).generations, 0);
-  await a.call(HTTP_MULTI_METHODS.RELEASE);
-  httpMultiAnswer(await first, 0);
-  return 1;
+  return 2;
 }
 export async function httpMultisellerScenario(
   kind: HttpMultiCase,

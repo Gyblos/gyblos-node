@@ -1,6 +1,7 @@
 // SDK construction for startup-owned single sessions; restoring never replaces a durable financial attempt.
 import type { createSolanaRpc, KeyPairSigner } from '@solana/kit';
 import { toFacilitatorSvmSigner, type FacilitatorSvmSigner } from '@x402/svm';
+import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
 
 import { TIMEOUTS } from '@gyblos/config';
 import { canonicalJson } from '@gyblos/protocol';
@@ -12,7 +13,11 @@ import {
   type SessionBuyer,
 } from '@gyblos/protocol/payment-session';
 
-import { selfFundedOpeningFunds } from './batch-opening-funds';
+import { channelAccountExists } from './batch-archived-absence';
+import {
+  selfFundedOpeningFunds,
+  type OpeningsInProgress,
+} from './batch-opening-funds';
 import { batchOpeningAbsent, isOpeningFailure } from './batch-opening-proof';
 import { requireVerifiedPayer } from './batch-sdk-diagnostics';
 import { cachedAccountReads } from './batch-session-account-cache';
@@ -24,9 +29,12 @@ import { createBatchSeller } from './batch-session-seller';
 import { inspectBatchSession } from './batch-session-state';
 import type { BatchStore } from './batch-session-store';
 import type {
+  AwaitedQuestions,
   BatchBuyerBackend,
+  BatchBuyerOptions,
   BatchPaths,
   BatchSellerBackend,
+  BatchSellerOptions,
 } from './batch-session-types';
 import { waitBatch } from './batch-session-wait';
 import { paymentTokenBalance } from './buyer-funding';
@@ -35,9 +43,9 @@ import { createBuyerObservationRpc } from './buyer-observation-transport';
 import { resolveAbsentBatchOpening } from './channel-reconcile-evidence-absence';
 import {
   batchSessionObserver,
-  renewalSettlementReader,
   type BatchObserverOptions,
 } from './channel-reconcile-evidence-observer';
+import { renewalSettlementReader } from './channel-reconcile-settlement-readers';
 import { BATCH_OPENING_FAILURE, BATCH_OPENING_LIMITS } from './constants';
 import { assertFeeWire, limitedFeePayer } from './fee-payer';
 import {
@@ -84,9 +92,42 @@ async function openingStatusOf(
     : OPENING_STATUS.ABSENT;
 }
 
+function provenDeposit(
+  options: BatchObserverOptions,
+): NonNullable<BatchBuyerOptions['chainDeposit']> {
+  const proof = batchSessionObserver(options);
+  return async (channelId, signal) => {
+    const found = await proof.chainStatus(channelId, signal);
+    return (
+      found && {
+        open: found.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN,
+        depositAtomic: String(found.deposit),
+        blockHeight: found.height,
+      }
+    );
+  };
+}
+
+const finalizedHints =
+  (rpc: ReturnType<typeof createSolanaRpc>): BatchBuyerOptions['hints'] =>
+  async () => {
+    const abortSignal = AbortSignal.timeout(TIMEOUTS.rpc);
+    const final = { commitment: 'finalized' } as const;
+    const [block, slot] = await readTogether(
+      rpc.getLatestBlockhash(final).send({ abortSignal }),
+      rpc.getSlot(final).send({ abortSignal }),
+    );
+    return {
+      blockhash: block.value.blockhash,
+      lastValidBlockHeight: String(block.value.lastValidBlockHeight),
+      slot: String(slot),
+    };
+  };
+
 export function openBatchBuyerBackend(
   options: Options & {
     payer: KeyPairSigner;
+    awaited?: AwaitedQuestions;
     absenceRpc?: BatchObserverOptions['rpc'];
   },
 ): BatchBuyerBackend {
@@ -96,11 +137,11 @@ export function openBatchBuyerBackend(
   const renewal = renewalSettlementReader(options);
   return {
     inspect: () => inspectBatchSession(options.paths),
-    async availableBalance(terms, signal) {
+    async availableBalance(terms, signal, unconfirmed) {
       if (terms.buyer !== options.payer.address) return null;
       const [, balance] = await readTogether(
         verifyPaymentNetwork(rpc, terms.network),
-        paymentTokenBalance(rpc, terms.buyer, terms.mint, signal),
+        paymentTokenBalance(rpc, terms, signal, unconfirmed),
       );
       return balance;
     },
@@ -116,7 +157,16 @@ export function openBatchBuyerBackend(
         retire: retire ?? false,
         pooled: pooled ?? false,
         now: options.now ?? Date.now,
+        awaited: options.awaited,
         observe: (id) => renewal(existing.terms, id, hints),
+        channelExists: (id, minSlot) =>
+          channelAccountExists(
+            absenceRpc,
+            id,
+            terms.network,
+            undefined,
+            minSlot,
+          ),
       });
     },
     async create(terms: PaymentSessionTerms): Promise<SessionBuyer> {
@@ -130,21 +180,11 @@ export function openBatchBuyerBackend(
         paths: options.paths,
         payer: options.payer,
         now: options.now ?? Date.now,
+        awaited: options.awaited,
         openingStatus: (store, signal) =>
           openingStatusOf(store, current, absenceRpc, signal),
-        hints: async () => {
-          const abortSignal = AbortSignal.timeout(TIMEOUTS.rpc);
-          const final = { commitment: 'finalized' } as const;
-          const [block, slot] = await readTogether(
-            absenceRpc.getLatestBlockhash(final).send({ abortSignal }),
-            absenceRpc.getSlot(final).send({ abortSignal }),
-          );
-          return {
-            blockhash: block.value.blockhash,
-            lastValidBlockHeight: String(block.value.lastValidBlockHeight),
-            slot: String(slot),
-          };
-        },
+        chainDeposit: provenDeposit({ ...options, terms, rpc: absenceRpc }),
+        hints: finalizedHints(absenceRpc),
       });
       observer = current;
       return buyer;
@@ -189,13 +229,44 @@ async function firstProof(
   requireVerifiedPayer(verified, terms.buyer);
   return opening;
 }
+function requireSellerKeys(
+  keys: { feePayer: KeyPairSigner; authorizer: KeyPairSigner },
+  terms: PaymentSessionTerms,
+) {
+  if (
+    keys.feePayer.address !== terms.feePayer ||
+    keys.authorizer.address !== terms.authorizer
+  )
+    sessionFail(SESSION_CODES.BINDING);
+}
+function chainReads(
+  observer: ReturnType<typeof batchSessionObserver>,
+  accounts: ReturnType<typeof cachedAccountReads>,
+): Pick<BatchSellerOptions, 'chainStatus' | 'chainDeposit'> {
+  return {
+    chainStatus: async (channelId) => {
+      const found = await observer.chainStatus(channelId);
+      void accounts.refresh().catch(() => {});
+      return found;
+    },
+    chainDeposit: async (channelId) => {
+      const found = await observer.chainStatus(channelId);
+      await accounts.refresh();
+      return found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN
+        ? String(found.deposit)
+        : undefined;
+    },
+  };
+}
 export function openBatchSellerBackend(
   options: Options & {
     feePayer: KeyPairSigner;
     authorizer: KeyPairSigner;
     signer?: FacilitatorSvmSigner;
+    openingsInProgress?: OpeningsInProgress;
   },
 ): BatchSellerBackend {
+  const inProgress = options.openingsInProgress ?? { count: 0 };
   const signer =
     options.signer ??
     toFacilitatorSvmSigner(
@@ -206,16 +277,13 @@ export function openBatchSellerBackend(
     selfFundedOpeningFunds({
       rpc: options.rpc ?? rateLimitedSolanaRpc(options.rpcUrl),
       feePayer: terms.feePayer,
+      inProgress,
     });
   const renewal = renewalSettlementReader(options);
   return {
     inspect: () => inspectBatchSession(options.paths),
     async renew(expectedChannelId, terms, payload, hints) {
-      if (
-        options.feePayer.address !== terms.feePayer ||
-        options.authorizer.address !== terms.authorizer
-      )
-        return sessionFail(SESSION_CODES.BINDING);
+      requireSellerKeys(options, terms);
       const existing = await inspectBatchSession(options.paths);
       if (!existing) return sessionFail(SESSION_CODES.UNAVAILABLE);
       await firstProof(batchFacilitatorFor(signer, terms), terms, payload);
@@ -224,15 +292,12 @@ export function openBatchSellerBackend(
         expectedChannelId,
         terms,
         now: options.now ?? Date.now,
+        awaited: () => [],
         observe: (id) => renewal(existing.terms, id, hints),
       });
     },
     async create(terms: PaymentSessionTerms, payload?: string) {
-      if (
-        options.feePayer.address !== terms.feePayer ||
-        options.authorizer.address !== terms.authorizer
-      )
-        return sessionFail(SESSION_CODES.BINDING);
+      requireSellerKeys(options, terms);
       const existing = await compatible(options, terms);
       const rpc = options.rpc ?? createBuyerObservationRpc(options.rpcUrl);
       await verifyPaymentNetwork(rpc, terms.network);
@@ -254,11 +319,7 @@ export function openBatchSellerBackend(
         observe: observer.settlement,
         observeOpening: (opening) => observer.opening(opening),
         openingFunds: openingFunds(terms),
-        closing: async (channelId) => {
-          const closing = await observer.closing(channelId);
-          void accounts.refresh().catch(() => {});
-          return closing;
-        },
+        ...chainReads(observer, accounts),
         operationMs: options.operationMs,
         openingConfirmMs: options.openingConfirmMs,
         reclaimReleasedSlot: payload !== undefined,

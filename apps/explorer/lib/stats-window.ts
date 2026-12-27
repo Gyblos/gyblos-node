@@ -51,16 +51,11 @@ export function windowBuckets(
   return buckets;
 }
 
-export function completeDaysQuery(
-  days: RangeDays,
-  now: number,
-  before = false,
-) {
-  const end = before && days !== ALL_TIME ? now - days * UNITS.msPerDay : now;
-  const last = utcDay(end - UNITS.msPerDay);
+export function completeDaysQuery(days: RangeDays, now: number) {
+  const last = utcDay(now - UNITS.msPerDay);
   if (days === ALL_TIME)
     return { query: `?range=${ALL_TIME}&to=${last}`, last };
-  const from = utcDay(end - days * UNITS.msPerDay);
+  const from = utcDay(now - days * UNITS.msPerDay);
   return { query: `?from=${from}&to=${last}`, last };
 }
 
@@ -70,10 +65,9 @@ export async function readCompleteDays(
   resource: string,
   days: RangeDays,
   now: number,
-  before: boolean,
   network: ExplorerNetwork,
 ) {
-  const { query, last } = completeDaysQuery(days, now, before);
+  const { query, last } = completeDaysQuery(days, now);
   const readPage = async (extra: string) => {
     const body = record(
       await fetchJson(

@@ -9,6 +9,7 @@ import { generationDeadlineMs } from '@gyblos/config';
 import { createControlQuote } from '@gyblos/core/control-quotes';
 import { renderChat, renderConversation } from '@gyblos/engine-ollama/model';
 import { recountedMeter } from '@gyblos/node/free-meter';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { isConversation, type ChatMessage } from '@gyblos/protocol/chat';
 import {
   CONTROL_CODES,
@@ -194,4 +195,10 @@ void test('the generation deadline adds time to read the prompt, scaled by its i
   // A count that is not a non-negative integer adds nothing.
   assert.equal(generationDeadlineMs(90_000, 128, -5), 90_000);
   assert.equal(generationDeadlineMs(90_000, 128, Number.NaN), 90_000);
+});
+
+void test('a paid conversation of up to 1 MiB is rendered whole', () => {
+  const content = 'a '.repeat(BATCH_CHANNEL.inputBytes / 2);
+  const rendered = renderConversation([{ role: USER, content }]);
+  assert.ok(rendered.includes(content));
 });

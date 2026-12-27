@@ -1,14 +1,15 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
-import { FREE_EXECUTION } from '@gyblos/protocol/constants';
 
 import { chatApi, defaultChatApi, type ChatApi } from './chat-api';
 import { replyError } from './chat-errors';
 import { FREE_BUYER, FREE_BUYER_CODES } from './constants';
 import type { createDesktopApi } from './desktop-api';
 import { FreeBuyerError } from './free-chat';
-import { queuedRequest, type QueuedChats } from './queued-cancellation';
+import { OversizedRequest } from './free-chat-error';
+import { queuedRequest } from './queued-cancellation';
 
 function isJson(request: IncomingMessage) {
   const type = request.headers['content-type']?.split(';')[0]?.trim();
@@ -16,7 +17,7 @@ function isJson(request: IncomingMessage) {
 }
 function declaredTooLarge(request: IncomingMessage) {
   const length = Number(request.headers['content-length']);
-  return Number.isFinite(length) && length > FREE_EXECUTION.requestBytes;
+  return Number.isFinite(length) && length > BATCH_CHANNEL.requestBytes;
 }
 function admit(
   request: IncomingMessage,
@@ -37,7 +38,14 @@ function admit(
   if (code === undefined) return api;
   if (code === FREE_BUYER_CODES.BUSY)
     response.setHeader(FREE_BUYER.retryAfterHeader, '1');
-  replyError(response, new FreeBuyerError(code), undefined, api);
+  replyError(
+    response,
+    code === FREE_BUYER_CODES.TOO_LARGE
+      ? new OversizedRequest()
+      : new FreeBuyerError(code),
+    undefined,
+    api,
+  );
   return undefined;
 }
 export function admitChat(
@@ -45,7 +53,6 @@ export function admitChat(
   response: ServerResponse,
   desktop: ReturnType<typeof createDesktopApi>,
   owner: boolean,
-  pending: QueuedChats,
   full: boolean,
 ) {
   const channelRoute =
@@ -53,13 +60,14 @@ export function admitChat(
   const localApi = desktop.accepts(request, isJson(request))
     ? defaultChatApi
     : undefined;
-  const selectedSellerAllowed = Boolean(owner && localApi && channelRoute);
-  const cancellation = selectedSellerAllowed
-    ? queuedRequest(request, pending)
+  const ownerChat = Boolean(owner && localApi);
+  const selectedSellerAllowed = ownerChat && channelRoute;
+  const cancellation = ownerChat
+    ? queuedRequest(request, desktop.pending, desktop.onSellerWait)
     : undefined;
   if (
     (channelRoute && !selectedSellerAllowed) ||
-    (cancellation && pending.has(cancellation.id))
+    (cancellation && desktop.pending.has(cancellation.id))
   ) {
     replyError(response, new FreeBuyerError(FREE_BUYER_CODES.INVALID));
     return;

@@ -1,4 +1,3 @@
-import { reviewPayment } from '@gyblos/node/buyer-payment-review';
 import {
   BUYER_API,
   parseAutoPrices,
@@ -15,8 +14,13 @@ import {
   type ChannelSetting,
   type ChannelSettings,
 } from './channel-settings';
+import { NEVER_SENT_REASON } from './never-sent';
 import type { X402Budget } from './x402-budget';
-import type { DesktopSellerChoice, X402Client } from './x402-client';
+import type {
+  DesktopSellerChoice,
+  RenewSellerChoice,
+  X402Client,
+} from './x402-client';
 import { actionFailure, exhaustedSeller } from './x402-failure';
 import {
   effectiveX402Policy,
@@ -28,6 +32,7 @@ import {
   type X402Result,
 } from './x402-model';
 import { replacementConfirmation, selectedSeller } from './x402-replacement';
+import { chargeFollowUp, checkPayment, type ReviewCharge } from './x402-review';
 import { requireShownPrice } from './x402-shown-price';
 import { managedChannelBuyer, type ChannelTermsPort } from './x402-startup';
 import { X402_ACTION } from './x402/constants';
@@ -74,11 +79,8 @@ export interface ManagedBuyerPorts extends ChannelTermsPort {
     setting: ChannelSetting,
     policyId: string,
   ): Promise<void>;
-  review?: (
-    ref: Parameters<Parameters<X402Budget['review']>[0]>[0],
-    policy: BuyerApiPolicy,
-    signal?: AbortSignal,
-  ) => ReturnType<Parameters<X402Budget['review']>[0]>;
+  review?: ReviewCharge;
+  changed?(): void;
 }
 function sendResponse(
   client: X402Client,
@@ -90,13 +92,15 @@ function sendResponse(
   choice?: DesktopSellerChoice,
   route?: NonNullable<BuyerApiPolicy['autoRoutes']>[number],
   replacementConfirmed = false,
+  renew?: RenewSellerChoice,
 ) {
+  const gone = () => owner.destroyed() || owner.mainFrame() !== frame;
   return client.send(
     id,
     prompt,
     progress
       ? (text) => {
-          if (owner.destroyed() || owner.mainFrame() !== frame) {
+          if (gone()) {
             client.stop(id);
             return;
           }
@@ -106,6 +110,11 @@ function sendResponse(
     choice,
     route,
     replacementConfirmed,
+    renew,
+    progress &&
+      ((sellerBusy) => {
+        if (!gone()) progress({ id, sellerBusy });
+      }),
   );
 }
 function buyerAction(owner: Owner, event: Sender, args: readonly unknown[]) {
@@ -137,6 +146,7 @@ async function selectedOffer(
     )
       throw new PaidSellerLimitError(
         'Select Auto again for the current buyer.',
+        NEVER_SENT_REASON.CHOOSE_AGAIN,
       );
     const route = policy.autoRoutes?.find(
       (item) => item.modelId === input.model,
@@ -144,17 +154,24 @@ async function selectedOffer(
     if (!route)
       throw new PaidSellerLimitError(
         'This buyer cannot serve the selected model.',
+        NEVER_SENT_REASON.MODEL_UNAVAILABLE,
       );
     if (policy.maxAtomic === '0') return undefined;
     return policy.paidAuto === true ? BUYER_API.AUTO : OFFER_PRICING_KINDS.FREE;
   }
   if (input.freeOnly === true) {
     if (input.offerId || !policy || input.policyId !== policy.policyId)
-      throw new PaidSellerLimitError('Select the free model again.');
+      throw new PaidSellerLimitError(
+        'Select the free model again.',
+        NEVER_SENT_REASON.CHOOSE_AGAIN,
+      );
     return OFFER_PRICING_KINDS.FREE;
   }
   if (!input.offerId && policy && policy.maxAtomic !== '0')
-    throw new PaidSellerLimitError('Select a seller before sending.');
+    throw new PaidSellerLimitError(
+      'Select a seller before sending.',
+      NEVER_SENT_REASON.CHOOSE_AGAIN,
+    );
   const selected =
     typeof input.offerId === 'string'
       ? await resolveOffer?.(input.offerId)
@@ -166,6 +183,7 @@ async function selectedOffer(
   if (selected && (!input.policyId || input.policyId !== policy?.policyId))
     throw new PaidSellerLimitError(
       'Select the seller again to confirm the current channel terms.',
+      NEVER_SENT_REASON.CHOOSE_AGAIN,
     );
   if (selected) requireShownPrice(input.shownPrices, selected);
   return selected;
@@ -180,6 +198,7 @@ async function selectionFor(
   if (client.policy()?.policyId !== policy?.policyId)
     throw new PaidSellerLimitError(
       'The buyer changed. Select the model again.',
+      NEVER_SENT_REASON.CHOOSE_AGAIN,
     );
   return {
     selected,
@@ -220,30 +239,6 @@ function configureAction(
     input.autoPrices === null ? null : parseAutoPrices(input.autoPrices);
   return managed.configure(maxAtomic, input.policyId, rates).then(() => true);
 }
-async function checkPayment(
-  budget: X402Budget,
-  review: NonNullable<ManagedBuyerPorts['review']>,
-  client: X402Client,
-) {
-  let reviewed: BuyerApiPolicy | undefined;
-  const confirmed = await budget.review(async (ref, policy) => {
-    reviewed = policy;
-    return review(ref, policy);
-  });
-  if (!confirmed) throw new Error('Unconfirmed payment');
-  const scope = reviewed ?? client.policy();
-  if (scope) {
-    try {
-      await client.reconcileReviewedPool(scope);
-    } catch {
-      throw new PaidSellerLimitError(
-        reviewed
-          ? 'This payment is confirmed. Check channel status in Billing before spending again.'
-          : 'Channel status is still uncertain. Check again after settlement.',
-      );
-    }
-  }
-}
 function channelSettings(client: X402Client, managed?: ManagedBuyerPorts) {
   return managedChannelBuyer(client) ? managed?.channelSettings?.() : undefined;
 }
@@ -255,11 +250,11 @@ async function failedAction(
   budget: X402Budget,
   managed?: ManagedBuyerPorts,
 ) {
-  if (action === X402_ACTION.SEND) await autoReview(budget, managed);
   const current = await buyerStatus(client, budget, managed);
   const failure = actionFailure(
     action,
-    current.summary.blocked,
+    current.summary.blocked ||
+      (action === X402_ACTION.REVIEW && !!current.summary.uncertain),
     error,
     channelSettings(client, managed),
     client.policy()?.automaticChannels !== false,
@@ -280,17 +275,6 @@ async function buyerStatus(
     policy: client.policy(),
   };
 }
-async function autoReview(budget: X402Budget, managed?: ManagedBuyerPorts) {
-  const review = managed?.review;
-  if (review)
-    await budget
-      .review(
-        (ref, policy) => reviewPayment((signal) => review(ref, policy, signal)),
-        true,
-      )
-      .catch(() => false);
-}
-
 export function createX402Handlers(
   client: X402Client,
   budget: X402Budget,
@@ -306,6 +290,7 @@ export function createX402Handlers(
   ) => BuyerSellerChoice | undefined | Promise<BuyerSellerChoice | undefined>,
 ) {
   const summary = () => buyerStatus(client, budget, managed);
+  const followUp = chargeFollowUp(budget, owner.destroyed, managed);
   return async (
     event: Sender,
     args: readonly unknown[],
@@ -313,8 +298,7 @@ export function createX402Handlers(
     const input = buyerAction(owner, event, args);
     let seller: string | undefined;
     try {
-      if (input.action === X402_ACTION.STATUS)
-        await autoReview(budget, managed);
+      if (input.action === X402_ACTION.STATUS) followUp();
       if (await configureAction(managed, input)) return await summary();
       if (await manageBuyer(input.action, managed, client, budget))
         return await summary();
@@ -331,11 +315,8 @@ export function createX402Handlers(
         typeof input.prompt === 'string'
       ) {
         const confirmed = replacementConfirmation(input);
-        const { selected, route } = await selectionFor(
-          client,
-          input,
-          resolveOffer,
-        );
+        const select = () => selectionFor(client, input, resolveOffer);
+        const { selected, route } = await select();
         seller = selectedSeller(selected);
         const reply = await sendResponse(
           client,
@@ -347,6 +328,7 @@ export function createX402Handlers(
           selected,
           route,
           confirmed,
+          async () => (await select()).selected,
         );
         return {
           ...(await summary()),
@@ -367,6 +349,7 @@ export function createX402Handlers(
         throw new Error('Unsupported buyer request');
       return await summary();
     } catch (error) {
+      if (input.action === X402_ACTION.SEND) followUp(true);
       return failedAction(input.action, error, seller, client, budget, managed);
     }
   };

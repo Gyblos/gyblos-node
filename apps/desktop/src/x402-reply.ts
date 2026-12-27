@@ -12,12 +12,11 @@ import {
   OFFER_PRICING_KINDS,
 } from '@gyblos/protocol/constants';
 
-import { RESPONSE_COST_KIND, RESPONSE_COST_UNIT } from './constants';
-import { usdcMint } from './network/model';
 import { observedResponse, reportedUsage } from './response-metrics';
 import type { X402Budget } from './x402-budget';
+import { chargeCost } from './x402-cost';
 import type { DesktopSellerChoice } from './x402-http';
-import { DESKTOP_X402, x402Amount } from './x402-model';
+import { DESKTOP_X402 } from './x402-model';
 import { channelContinued } from './x402-replacement';
 
 export function buyerResponseObject(value: unknown): Record<string, unknown> {
@@ -105,19 +104,7 @@ export function buyerReplyMetrics(
   policy: BuyerApiPolicy,
   responseMs: number,
 ) {
-  return observedResponse(
-    responseMs,
-    {
-      amount: x402Amount(reply.chargeAtomic, policy),
-      unit: usdcMint(policy.mint)
-        ? RESPONSE_COST_UNIT.USDC
-        : RESPONSE_COST_UNIT.ATOMIC,
-      kind: reply.sessionApproval
-        ? RESPONSE_COST_KIND.RECORDED
-        : RESPONSE_COST_KIND.SETTLED,
-    },
-    reply.usage,
-  );
+  return observedResponse(responseMs, chargeCost(reply, policy), reply.usage);
 }
 
 export async function finishChat(

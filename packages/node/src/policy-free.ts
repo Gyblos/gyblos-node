@@ -12,7 +12,7 @@ import type { FreeMeter } from './free-meter';
 
 export type FreeLease = ReturnType<FreeExecutionAdmission['enter']>;
 
-export interface FreeAdmitContext {
+interface FreeAdmitContext {
   inputTokens: number;
   now: number;
 }

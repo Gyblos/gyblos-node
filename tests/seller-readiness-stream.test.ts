@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { observeControlReadiness } from '@gyblos/node/control-readiness';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
@@ -65,6 +66,38 @@ void test('aborted generations drain without admitting more work or accepting la
   await observed.engine.generate(input);
   assert.equal(calls, 3);
   await observed.stop();
+});
+
+void test('records are refreshed as soon as an answer ends, without waiting a tick or checking the engine', async () => {
+  const model = { name: 'synthetic', contextTokens: 100 };
+  const observed = observeControlReadiness(
+    {
+      describe: async () => model,
+      capabilities: () => assert.fail(),
+      generate: async () => streamResult(),
+    },
+    100,
+    () => 1,
+    {
+      model,
+      tickMs: 60_000,
+      renewBeforeMs: 1,
+      check: async () => assert.fail(),
+    },
+  );
+  const refreshed = batchDeferred<void>();
+  let updates = 0;
+  observed.start(async () => {
+    updates++;
+    refreshed.resolve();
+  });
+  try {
+    await observed.engine.generate({ prompt: 'synthetic', maxTokens: 1 });
+    await Promise.race([refreshed.promise, delay(1000)]);
+    assert.equal(updates, 1);
+  } finally {
+    await observed.stop();
+  }
 });
 
 async function frame(free: boolean, blocks: boolean) {

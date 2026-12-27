@@ -26,7 +26,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       tier: ${{ steps.diff.outputs.tier }}
-      cli_e2e_only: ${{ steps.diff.outputs.cli_e2e_only }}
       code: ${{ steps.diff.outputs.code }}
       tests: ${{ steps.affected.outputs.tests }}
       test_shards: ${{ steps.affected.outputs.test_shards }}
@@ -111,8 +110,6 @@ jobs:
         env:
           COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
       - if: needs.changes.outputs.code == 'true'
-        run: pnpm tooling:test
-      - if: needs.changes.outputs.code == 'true'
         run: pnpm statechart:check
       - if: needs.changes.outputs.code == 'true'
         run: pnpm adr:check
@@ -132,6 +129,23 @@ jobs:
           pnpm cli-e2e:check
         env:
           COMMENT_BASE_SHA: ${{ (github.ref == 'refs/heads/main' || (github.base_ref == 'main' && (github.head_ref == 'develop' || startsWith(github.head_ref, 'release/')))) && github.sha || github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+
+  static-tests:
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.22.1
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm tooling:test
       - run: pnpm docs:build
       - run: pnpm docs:test
       - run: node --import tsx --test "tests/docs-*.test.ts"
@@ -165,12 +179,11 @@ jobs:
   # `pnpm test:lab` split by file; the pattern matches its script in package.json.
   lab:
     needs: changes
-    if: needs.changes.outputs.lab_shards != '[]'
+    if: needs.changes.outputs.lab_shards != '[]' && needs.changes.outputs.tier != 'post-merge'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       TEST_FILES: ${{ needs.changes.outputs.tests }}
-      LAB_PATTERN: ${{ needs.changes.outputs.cli_e2e_only == 'true' && 'tests/lab/cli-e2e-*.test.ts' || 'tests/lab/**/*.test.ts' }}
     strategy:
       fail-fast: false
       matrix:
@@ -190,22 +203,36 @@ jobs:
       - name: Select this shard's files
         id: selection
         run: |
-          selected=$(node --import tsx tooling/ci-shards-cli.ts --files ${{ matrix.shard }}/${{ strategy.job-total }} "$LAB_PATTERN")
+          selected=$(node --import tsx tooling/ci-shards-cli.ts --files ${{ matrix.shard }}/${{ strategy.job-total }} "tests/lab/**/*.test.ts")
           case "$selected" in
-            *tests/lab/cli-e2e-*) echo 'cli_e2e=true' >> "$GITHUB_OUTPUT" ;;
-            *) echo 'cli_e2e=false' >> "$GITHUB_OUTPUT" ;;
+            *tests/lab/cli-e2e-pool-migration.test.ts*|*tests/lab/cli-e2e-slow-chain-single-slot.test.ts*|*tests/lab/cli-e2e-stopped-answer.test.ts*) echo 'legacy_buyer=true' >> "$GITHUB_OUTPUT" ;;
+            *) echo 'legacy_buyer=false' >> "$GITHUB_OUTPUT" ;;
           esac
+          case "$selected" in
+            *tests/lab/cli-e2e-coding-agents-*|*tests/lab/cli-e2e-real-agents*) echo 'coding_agents=true' >> "$GITHUB_OUTPUT" ;;
+            *) echo 'coding_agents=false' >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: Restore the pinned coding agents
+        id: agents
+        if: steps.selection.outputs.coding_agents == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: lab/tools/coding-agents/node_modules
+          key: coding-agents-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lab/tools/coding-agents/pnpm-lock.yaml', 'lab/tools/coding-agents/pnpm-workspace.yaml') }}
+      - name: Install the pinned coding agents
+        if: steps.selection.outputs.coding_agents == 'true' && steps.agents.outputs.cache-hit != 'true'
+        run: pnpm --dir lab/tools/coding-agents install --frozen-lockfile
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: steps.selection.outputs.cli_e2e == 'true'
+        if: steps.selection.outputs.legacy_buyer == 'true'
         with:
           persist-credentials: false
           ref: a936f8403199fc1e317010b9b3bf75ca5d324aaf
           path: legacy-buyer
-      - if: steps.selection.outputs.cli_e2e == 'true'
+      - if: steps.selection.outputs.legacy_buyer == 'true'
         run: |
           mv legacy-buyer "$RUNNER_TEMP/legacy-buyer"
           pnpm --dir "$RUNNER_TEMP/legacy-buyer" install --frozen-lockfile
-      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/${{ strategy.job-total }} "$LAB_PATTERN"
+      - run: node --import tsx tooling/ci-shards-cli.ts ${{ matrix.shard }}/${{ strategy.job-total }} "tests/lab/**/*.test.ts"
         env:
           CLI_E2E_LEGACY_ROOT: ${{ runner.temp }}/legacy-buyer
 
@@ -227,7 +254,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm desktop:build
-      - run: node --import tsx --test lab/tools/desktop-preview/channel-exhausted.test.ts lab/tools/desktop-preview/minimum-layout.test.ts lab/tools/desktop-preview/private-key.test.ts lab/tools/desktop-preview/short-wallet.test.ts lab/tools/desktop-preview/wallet-onboarding.test.ts lab/tools/desktop-preview/welcome-credit.test.ts lab/tools/desktop-preview/window-chrome.test.ts
+      - run: node --import tsx --test "lab/tools/desktop-preview/**/*.test.ts"
       # The release's path: pinned Node and iroh downloads, then the packaged seller runs.
       - name: Build the packaged seller for linux-x64
         run: |
@@ -267,8 +294,8 @@ jobs:
         run: |
           test "$(gyblos --version)" = 0.0.0-ci.1
           gyblos buyer --help
-      - name: Windows CLI owner-only keys, buyer discovery storage and seller setup
-        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts
+      - name: Windows CLI owner-only keys, buyer discovery storage, seller setup and process locks
+        run: node --import tsx --test tests/windows-acl.test.ts tests/buyer-discovery-windows.test.ts tests/windows-seller.test.ts tests/process-lock-crash.test.ts tests/open-file-holders.test.ts
       # The running seller on Windows: the real daemon over native loopback with a synthetic engine, its
       # files, and the free transport. No network or devnet. The buyer-side lab acceptance joins once the
       # buyer's own files work on Windows.
@@ -278,7 +305,8 @@ jobs:
   # docs-only change count as passed.
   check:
     if: always()
-    needs: [changes, static, static-tools, test, lab, build, windows]
+    needs:
+      [changes, static, static-tools, static-tests, test, lab, build, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

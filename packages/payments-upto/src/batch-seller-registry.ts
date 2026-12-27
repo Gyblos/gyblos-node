@@ -12,6 +12,7 @@ import {
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
+import type { OpeningsInProgress } from './batch-opening-funds';
 import {
   openSellerRegistryStore,
   sellerRegistryPaths,
@@ -51,6 +52,7 @@ interface Options extends Omit<
 interface State {
   options: Options;
   hints: OpeningHints;
+  openings: OpeningsInProgress;
   store: Awaited<ReturnType<typeof openSellerRegistryStore>>;
   exclusive: ReturnType<typeof serial>;
   closing: boolean;
@@ -153,7 +155,11 @@ function backend(state: State, peer: string): BatchSellerBackend {
     : state.store.legacyPeer === buyerNodeId
       ? state.options.paths.legacy
       : batchSellerBuyerPaths(state.options.paths, buyerNodeId);
-  const base = openBatchSellerBackend({ ...state.options, paths });
+  const base = openBatchSellerBackend({
+    ...state.options,
+    openingsInProgress: state.openings,
+    paths,
+  });
   return {
     inspect: () =>
       run(state, async () => {
@@ -220,6 +226,7 @@ export async function openBatchSellerRegistry(
   });
   const state: State = {
     hints: new Map(),
+    openings: { count: 0 },
     options,
     store,
     exclusive: serial(),

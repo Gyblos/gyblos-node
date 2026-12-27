@@ -22,7 +22,7 @@ import {
 import { fetchJson } from './fetch-json';
 import { parseCatalog, type CatalogModels } from './model-catalog';
 import { parseNetworkStatus, type NetworkStatus } from './network-status';
-import { list, nullable, num, record, text, timestamp } from './validate';
+import { list, nullable, record, text, timestamp } from './validate';
 
 export type { OfferedModel, Seller } from './discovery-shape';
 

@@ -6,7 +6,8 @@ export function replaceOnce(source: string, before: string, after: string) {
     source.indexOf(before) !== source.lastIndexOf(before)
   )
     throw new Error(
-      'Desktop brand review hook changed; update the preview explicitly.',
+      'Desktop brand review hook changed; update the preview explicitly: ' +
+        before,
     );
   return source.replace(before, after);
 }
@@ -21,7 +22,8 @@ export function replaceBetween(
   const to = source.indexOf(end, from + start.length);
   if (from < 0 || to < 0 || source.indexOf(start, from + 1) >= 0)
     throw new Error(
-      'Desktop brand review hook changed; update the preview explicitly.',
+      'Desktop brand review hook changed; update the preview explicitly: ' +
+        start,
     );
   return source.slice(0, from) + after + source.slice(to);
 }

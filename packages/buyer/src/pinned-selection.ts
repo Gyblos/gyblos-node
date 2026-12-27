@@ -17,6 +17,7 @@ import {
   openingReconcilerFor,
   reconciledEligibility,
   type CheckHeld,
+  type CredentialGate,
   type ReleaseHeld,
   type ReleaseOpening,
 } from './channel-reconcile-observer';
@@ -41,7 +42,7 @@ interface PinnedState extends retiring.RetirementState {
   releaseHeldOpening?: ReleaseHeld;
   checkHeldOpening?: CheckHeld;
   unsentOpenings?: UnsentOpeningFlights;
-  keysBlocked?: () => Promise<boolean>;
+  keysBlocked?: CredentialGate;
   activeRequest?(id: string, sellerNodeId: string): boolean;
 }
 export type PinnedConfirmation = (
@@ -146,6 +147,7 @@ export function pinnedSelection<T>(
   ) => Promise<T>,
   refuse: (signal: AbortSignal) => (error: unknown) => never,
   retired?: PinnedConfirmation,
+  defers?: (error: unknown) => boolean,
 ) {
   const paid = maxAtomic === undefined || BigInt(maxAtomic) > 0n;
   const pin = paid ? pinnedNodeId : undefined;
@@ -157,6 +159,7 @@ export function pinnedSelection<T>(
     try {
       return await select(excluded, current, policy);
     } catch (error) {
+      if (defers?.(error)) throw error;
       if (
         paid &&
         error instanceof FreeSelectionFailure &&

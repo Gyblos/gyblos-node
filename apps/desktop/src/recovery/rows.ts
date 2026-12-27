@@ -12,6 +12,7 @@ export interface RecoverySource {
   sellerNodeId: string;
   depositAtomic: string;
   spentAtomic: string;
+  refundedAtomic?: string;
   open: boolean;
   graceSeconds: number;
 }
@@ -43,7 +44,7 @@ export function recoveryRows(input: {
       seller: channel.seller,
       depositAtomic: String(deposit),
       spentAtomic: String(spent),
-      returnAtomic: String(deposit - spent),
+      returnAtomic: channel.refundedAtomic ?? String(deposit - spent),
       state: done
         ? RECOVERY_STATE.DONE
         : intent
@@ -65,4 +66,17 @@ export function recoveryRows(input: {
     });
   }
   return rows.slice(0, RECOVERY_LIMITS.maxChannels);
+}
+
+export async function fundedRecoveryRows(
+  input: Omit<Parameters<typeof recoveryRows>[0], 'solLamports'>,
+  readSol: () => Promise<string | null>,
+) {
+  const rows = recoveryRows({ ...input, solLamports: null });
+  return rows.some((row) => row.state !== RECOVERY_STATE.DONE)
+    ? recoveryRows({
+        ...input,
+        solLamports: await readSol().catch(() => null),
+      })
+    : rows;
 }

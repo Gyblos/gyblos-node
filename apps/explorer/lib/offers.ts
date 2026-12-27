@@ -2,14 +2,18 @@ import { PAGES, RANGE } from './constants';
 import type { DiscoverySnapshot, OfferedModel, Seller } from './discovery';
 import { rangeValue, type RangeDays } from './range';
 
+interface PaidPrice {
+  lowest: bigint;
+  above: boolean;
+}
 export interface ModelOffers {
   modelId: string;
   variant: string | null;
   quantization: string | null;
   sellers: number;
   free: number;
-  minInput: bigint | null;
-  minOutput: bigint | null;
+  input: PaidPrice | null;
+  output: PaidPrice | null;
   context: number;
 }
 // A model's identity as published: the same id with another variant or quantization is another model.
@@ -88,58 +92,53 @@ export function modelFromSlug(slug: string): ModelIdentity | null {
 const isFree = (model: OfferedModel) =>
   model.pricing.inputAtomicPerMtok === '0' &&
   model.pricing.outputAtomicPerMtok === '0';
-const lowest = (current: bigint | null, value: bigint) =>
-  current === null || value < current ? value : current;
 
 export const uptimeRatio = (seller: Seller, days: number) =>
   seller.uptime?.windows.find((window) => window.days === days)?.ratio;
 
-export function summarizeOffers(snapshot: DiscoverySnapshot) {
-  const offers = snapshot.sellers.flatMap((seller) => seller.models);
-  const models = new Map<string, ModelOffers>();
-  for (const offer of offers) {
-    const key = modelKey(offer);
-    const entry = models.get(key) ?? {
-      modelId: offer.modelId,
-      variant: offer.variant,
-      quantization: offer.quantization,
-      sellers: 0,
-      free: 0,
-      minInput: null,
-      minOutput: null,
-      context: 0,
-    };
-    entry.sellers += 1;
-    if (isFree(offer)) entry.free += 1;
-    else {
-      entry.minInput = lowest(
-        entry.minInput,
-        BigInt(offer.pricing.inputAtomicPerMtok),
-      );
-      entry.minOutput = lowest(
-        entry.minOutput,
-        BigInt(offer.pricing.outputAtomicPerMtok),
-      );
-    }
-    entry.context = Math.max(entry.context, offer.contextTokens);
-    models.set(key, entry);
-  }
+type PriceField = keyof OfferedModel['pricing'];
+function paidPrice(
+  offers: readonly OfferedModel[],
+  field: PriceField,
+): PaidPrice | null {
+  const [first, ...rest] = offers
+    .filter((offer) => !isFree(offer))
+    .map((offer) => BigInt(offer.pricing[field]));
+  if (first === undefined) return null;
+  const lowest = rest.reduce(
+    (low, value) => (value < low ? value : low),
+    first,
+  );
+  return { lowest, above: [first, ...rest].some((value) => value > lowest) };
+}
+
+export function modelOffers(
+  offers: readonly OfferedModel[],
+): ModelOffers | null {
+  const [offer] = offers;
+  if (!offer) return null;
   return {
-    offers: offers.length,
+    modelId: offer.modelId,
+    variant: offer.variant,
+    quantization: offer.quantization,
+    sellers: offers.length,
     free: offers.filter(isFree).length,
-    // Models with at least one free offer now.
-    freeModels: [...models.values()].filter((model) => model.free > 0).length,
-    // The network's lowest paid prices per million tokens, each over every model; null without paid offers.
-    minInput: [...models.values()].reduce<bigint | null>(
-      (low, model) =>
-        model.minInput === null ? low : lowest(low, model.minInput),
-      null,
-    ),
-    minOutput: [...models.values()].reduce<bigint | null>(
-      (low, model) =>
-        model.minOutput === null ? low : lowest(low, model.minOutput),
-      null,
-    ),
-    models,
+    input: paidPrice(offers, 'inputAtomicPerMtok'),
+    output: paidPrice(offers, 'outputAtomicPerMtok'),
+    context: Math.max(...offers.map(({ contextTokens }) => contextTokens)),
   };
+}
+
+export function offersByModel(sellers: readonly Pick<Seller, 'models'>[]) {
+  const groups = new Map<string, OfferedModel[]>();
+  for (const offer of sellers.flatMap((seller) => seller.models)) {
+    const key = modelKey(offer);
+    groups.set(key, [...(groups.get(key) ?? []), offer]);
+  }
+  return new Map(
+    [...groups].flatMap(([key, offers]) => {
+      const model = modelOffers(offers);
+      return model ? [[key, model] as const] : [];
+    }),
+  );
 }

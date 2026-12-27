@@ -11,8 +11,10 @@ export type Selection = {
 
 type Manifest = { dir: string; exports: unknown };
 
-export const SHARD_COUNT = 3;
-const SHARD_SECONDS = 600;
+export const TEST_SHARD_COUNT = 8;
+export const LAB_SHARD_COUNT = 16;
+const TEST_SHARD_SECONDS = 120;
+const LAB_SHARD_SECONDS = 600;
 const NANOSECONDS = 1e9;
 const ROOT_MARK = '<root>';
 const EXTENSIONS = ['', '.ts', '.tsx', '/index.ts', '/index.tsx'];
@@ -42,7 +44,7 @@ const BUILD_ROOTS = [
 const WINDOWS_ROOTS = [
   /^tooling\/(?:native-build|npm-packages)/,
   /^apps\/node\/src\/cli\.ts$/,
-  /^tests\/(?:windows-acl|buyer-discovery-windows|windows-seller|free-execution-iroh|iroh-transport|node-startup-failure)\.test\.ts$/,
+  /^tests\/(?:windows-acl|buyer-discovery-windows|windows-seller|free-execution-iroh|iroh-transport|node-startup-failure|process-lock-crash|open-file-holders)\.test\.ts$/,
   /^tests\/lab\/seller-daemon-files\.test\.ts$/,
 ];
 
@@ -240,7 +242,8 @@ export function shardIndexes(
   lab: boolean,
   durations: Readonly<Record<string, number>>,
 ): number[] {
-  const indexes = Array.from({ length: SHARD_COUNT }, (_, index) => index + 1);
+  const count = lab ? LAB_SHARD_COUNT : TEST_SHARD_COUNT;
+  const indexes = Array.from({ length: count }, (_, index) => index + 1);
   if (selection.tests === 'all') return indexes;
   const chosen = selection.tests.filter(
     (path) => path.startsWith('tests/lab/') === lab,
@@ -250,7 +253,8 @@ export function shardIndexes(
     (sum, path) => sum + (durations[path] ?? NANOSECONDS) / NANOSECONDS,
     0,
   );
-  return indexes.slice(0, Math.ceil(seconds / SHARD_SECONDS));
+  const budget = lab ? LAB_SHARD_SECONDS : TEST_SHARD_SECONDS;
+  return indexes.slice(0, Math.min(chosen.length, Math.ceil(seconds / budget)));
 }
 
 function git(...args: string[]): string[] {

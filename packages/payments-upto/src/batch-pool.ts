@@ -1,5 +1,4 @@
 // Shared deposit authority counts spent plus still-committed funds; only proved refunds return credit.
-import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { canonicalJson } from '@gyblos/protocol';
 import { controlAtomic, controlHex } from '@gyblos/protocol/control-validation';
 import {
@@ -11,16 +10,22 @@ import {
   type PaymentSessionTerms,
 } from '@gyblos/protocol/payment-session';
 
-import { batchOpeningAbsent, replaceableOpening } from './batch-opening-proof';
+import {
+  batchOpeningAbsent,
+  openingClaimed,
+  replaceableOpening,
+} from './batch-opening-proof';
 import {
   admitRenewal,
   fundDeposit,
+  poolAvailableBalance,
   refreshLive,
   renewPoolEntry,
   replacePoolEntry,
   spendableAtomic,
   type PoolContext,
 } from './batch-pool-authority';
+import { markInterruptedOpenings } from './batch-pool-interrupted';
 import {
   budget,
   covers,
@@ -43,6 +48,7 @@ import {
   readPool,
   retiredLegacy as retired,
 } from './batch-pool-store';
+import { poolTopUp } from './batch-pool-top-up';
 import type {
   BatchBuyerPool,
   BatchPoolOptions,
@@ -50,7 +56,15 @@ import type {
 } from './batch-pool-types';
 import { termsFor } from './batch-session-checks';
 import { untilPublication } from './batch-session-io';
-import { emptyPreparation } from './batch-session-opening-release';
+import {
+  emptyPreparation,
+  neverRecorded,
+} from './batch-session-opening-release';
+import {
+  hasQuestions,
+  QUESTION,
+  recordedQuestion,
+} from './batch-session-questions';
 import { inspectBatchSession, storedBatchSession } from './batch-session-state';
 import { serial } from './batch-session-store';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
@@ -109,7 +123,6 @@ async function changeTerms(
 ) {
   const old = await poolChild(context.options.paths, row);
   if (
-    row.legacy ||
     replaceableOpening(old) ||
     !(returnedRow(row, context.live) || emptyPreparation(old))
   )
@@ -197,37 +210,24 @@ async function resolve(
     return false;
   const closed =
     record.state === SESSION_STATES.CLOSED && record.settlement !== null;
+  const asked =
+    row.requestId === null
+      ? undefined
+      : recordedQuestion(record, row.requestId);
   const accepted =
-    row.requestId !== null && record.requests[row.requestId]?.accepted === true;
-  const pristine =
-    record.hints === null &&
-    record.opening === null &&
-    Object.keys(record.requests).length === 0;
-  // The marker precedes begin(), which persists this request before any prompt write.
+    asked?.kind === QUESTION.FOLDED ||
+    (asked?.kind === QUESTION.HELD && asked.request.accepted);
+  const unused = !hasQuestions(record);
+  const pristine = emptyPreparation(record);
   const checking =
     unsentRequestId ??
-    (record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] === record.channelId
-      ? row.requestId
-      : undefined);
+    (unused || openingClaimed(record) ? row.requestId : undefined);
   const declined =
     row.requestId !== null &&
     record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===
       row.requestId &&
-    !Object.hasOwn(record.requests, row.requestId);
-  const unsent =
-    checking === row.requestId &&
-    typeof checking === 'string' &&
-    !Object.hasOwn(record.requests, checking) &&
-    Object.keys(record.pending).every(
-      (key) =>
-        key === BATCH_BUYER_CHECKPOINTS.OPENING_SENT ||
-        (unsentRequestId !== undefined &&
-          key === BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST &&
-          record.pending[key] !== unsentRequestId),
-    ) &&
-    (pristine ||
-      (record.state === SESSION_STATES.OPEN &&
-        Object.values(record.requests).every((request) => request.accepted)));
+    !asked;
+  const unsent = checking === row.requestId && neverRecorded(record, checking);
   if (
     batchOpeningAbsent(record) === undefined &&
     !closed &&
@@ -259,11 +259,12 @@ async function resolve(
   return true;
 }
 async function liveRows(
-  paths: BatchPoolOptions['paths'],
+  options: BatchPoolOptions,
   store: PoolContext['store'],
 ) {
   try {
-    return await poolLive(paths, store.read().entries);
+    await markInterruptedOpenings(options, store.read().entries);
+    return await poolLive(options.paths, store.read().entries);
   } catch (error) {
     await store.dispose();
     throw error;
@@ -291,7 +292,7 @@ export async function openBatchBuyerPool(
     if (!row) return sessionFail(SESSION_CODES.BINDING);
     return row;
   };
-  const live = await liveRows(options.paths, store);
+  const live = await liveRows(options, store);
   const context: PoolContext = {
     hints: new Map(),
     options,
@@ -327,9 +328,11 @@ export async function openBatchBuyerPool(
           row.requestId !== null ||
           record.pending[BATCH_BUYER_CHECKPOINTS.DECLINED_REQUEST] ===
             requestId ||
-          Object.hasOwn(record.requests, requestId)
+          recordedQuestion(record, requestId)
         )
           return sessionFail(SESSION_CODES.UNVERIFIED);
+        if (record.state === SESSION_STATES.CLOSING)
+          return sessionFail(SESSION_CODES.CLOSED);
         await store.update((next) => {
           const row = next.entries.find(
             (entry) => entry.terms.sellerNodeId === id,
@@ -348,6 +351,7 @@ export async function openBatchBuyerPool(
     budget: () =>
       exclusive(async () => budget(store.read().entries, total, context.live)),
     ...balanceReaders(options, context, exclusive),
+    topUp: poolTopUp(context, exclusive),
     dispose: () => exclusive(store.dispose),
   };
 }
@@ -375,21 +379,10 @@ function balanceReaders(
     availableBalance: (terms, signal) =>
       exclusive(() => poolAvailableBalance(options, terms, signal)),
     spendableBalance: (terms, signal) =>
-      exclusive(async () => {
-        const balance = await poolAvailableBalance(options, terms, signal);
-        return balance === null
-          ? null
-          : spendableAtomic(context, terms.sellerNodeId, balance);
-      }),
+      exclusive(() =>
+        spendableAtomic(context, terms.sellerNodeId, (unconfirmed) =>
+          poolAvailableBalance(options, terms, signal, unconfirmed),
+        ),
+      ),
   };
-}
-async function poolAvailableBalance(
-  options: BatchPoolOptions,
-  terms: PaymentSessionTerms,
-  signal: AbortSignal,
-) {
-  const backend = await options.backend(
-    batchPoolChannelPaths(options.paths, terms.sellerNodeId),
-  );
-  return backend.availableBalance?.(terms, signal) ?? null;
 }

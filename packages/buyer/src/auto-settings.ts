@@ -12,7 +12,10 @@ import { checkBuyerInit } from '@gyblos/node/buyer-init';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { withStoppedBuyer } from '@gyblos/node/buyer-runtime';
 import { atomicToUsdc, usdcToAtomic } from '@gyblos/node/node-config-price';
-import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import {
+  entryCommitted,
+  inspectBatchPool,
+} from '@gyblos/payments-upto/batch-session';
 import { buyerAtomic } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
@@ -82,7 +85,7 @@ async function assertOpenChannelDeposit(
         !stored.notCreated &&
         stored.snapshot.state === SESSION_STATES.OPEN &&
         Date.now() < terms.expiresAt &&
-        BigInt(terms.depositAtomic) > BigInt(depositAtomic),
+        BigInt(entryCommitted({ stored, terms })) > BigInt(depositAtomic),
     )
   )
     throw new OpenChannelDepositError(

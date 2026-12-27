@@ -21,6 +21,7 @@ interface OpenedBatchBuyerExecution<T> {
     voucher: SessionVoucher,
     signal: AbortSignal,
   ): Promise<void>;
+  unsent(): void;
 }
 export async function executeOpenedBatchBuyer<T>(
   dependencies: OpenedBatchBuyerExecution<T>,
@@ -42,7 +43,11 @@ export async function executeOpenedBatchBuyer<T>(
   signal.throwIfAborted();
   const voucher = await dependencies.buyer.approve(response.bill, verified);
   // Cancelling a request does not revoke a signature already emitted or erase its obligation.
-  await dependencies.accept(response.bill, voucher, signal);
-  await dependencies.buyer.acknowledge(request.requestId);
+  try {
+    await dependencies.accept(response.bill, voucher, signal);
+    await dependencies.buyer.acknowledge(request.requestId);
+  } catch {
+    dependencies.unsent();
+  }
   return response.value;
 }

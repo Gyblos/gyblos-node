@@ -25,7 +25,13 @@ before(async () => {
   dist = await buildPreview(join(root, 'dist'));
 });
 after(async () => {
-  if (root) await rm(root, { recursive: true, force: true });
+  if (root)
+    await rm(root, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    });
 });
 
 let serial = 0;
@@ -57,7 +63,7 @@ async function probe(params: Record<string, string>, invoke: string) {
 const PERSIST_ARGS = `${JSON.stringify('Ask me')}, ${JSON.stringify('Continue with the same seller')}, ${JSON.stringify(PREVIEW_EXHAUSTED.ASK)}, ${JSON.stringify(PREVIEW_EXHAUSTED.CONTINUE)}, ${JSON.stringify('Chat')}, ${JSON.stringify('Settings')}, '', '', ''`;
 const SEND_ARGS = `${JSON.stringify(X402_ACTION.SEND)}, ${JSON.stringify(SESSION_CODES.REPLACEMENT_REQUIRED)}`;
 
-void test('settings offers one three-way choice, Continue by default with a 5 USDC limit', async () => {
+void test('settings offers one three-way choice, Continue by default with no limit', async () => {
   const html = await rawPage({ screen: 'settings' });
   assert.match(html, /When a channel runs out/);
   assert.match(
@@ -77,7 +83,9 @@ void test('settings offers one three-way choice, Continue by default with a 5 US
     /checked/,
   );
   assert.match(html, /Continue limit/);
-  assert.match(html, /id="continue-limit"[^>]*value="5"/);
+  assert.match(html, /id="continue-limit"[^>]*placeholder="No limit"/);
+  assert.match(html, /id="continue-limit"[^>]*value=""/);
+  assert.match(html, /id="continue-limit"[^>]*aria-invalid="false"/);
   assert.doesNotMatch(html, /id="continue-limit"[^>]*disabled/);
   assert.match(
     html,
@@ -228,9 +236,17 @@ void test('Limits has no renewal editor and points to Settings', async () => {
   assert.doesNotMatch(html, /renewal-budget/);
   assert.doesNotMatch(html, /Set budget|Manage budget|Authorize renewal/);
   assert.match(html, /When a channel runs out/);
-  assert.match(html, /Continue with the same seller · 5\.00 USDC limit/);
-  assert.match(html, /Managed in Settings/);
+  assert.match(html, /Continue with the same seller, managed in Settings/);
   assert.match(html, />Open Settings</);
+  const limited = await rawPage({
+    screen: 'payments',
+    tab: 'limits',
+    [PREVIEW_CONTINUE.QUERY]: '12',
+  });
+  assert.match(
+    limited,
+    /Continue with the same seller, 12\.00 USDC limit, managed in Settings/,
+  );
 });
 
 void test('the choice and the limit persist across navigation and drive chat', async () => {

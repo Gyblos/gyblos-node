@@ -21,7 +21,7 @@ export async function checkShortWallet(
     buttons(selector).find((el) => el.textContent?.trim() === label);
   const answers = () =>
     Array.from(document.querySelectorAll<HTMLElement>('.chat-answer'));
-  const replyMarker = 'desktop interface with example data';
+  const replyMarker = 'Try a chat request';
   const buyer = window.desktopX402;
   if (!buyer) throw new Error('Missing buyer bridge');
   if (scenario === 'free-send') {

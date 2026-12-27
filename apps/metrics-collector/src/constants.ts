@@ -307,11 +307,12 @@ export const CHAIN_LAYOUT = {
   channelPayoutAt: 28,
 } as const;
 // Channel account status byte, and the state after the account is reclaimed (gone).
+export const CHAIN_CHANNEL_DISTRIBUTED = 'distributed';
 export const CHAIN_CHANNEL_STATUSES = [
   'open',
   'sealed',
   'closing',
-  'distributed',
+  CHAIN_CHANNEL_DISTRIBUTED,
 ] as const;
 export const CHAIN_CHANNEL_CLOSED = 'closed';
 export const CHAIN_TX_PAGE = {

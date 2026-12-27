@@ -15,7 +15,8 @@ void test('Payments uses a single history table for both sources', async () => {
   const history = await view('SpendingHistory');
   assert.equal(history.match(/<ScrollTable\b/g)?.length, 1);
   assert.match(history, /<DataCell label="Source">/);
-  assert.match(history, /<Badge>\{row.source\}<\/Badge>/);
+  assert.match(history, /<DataCell label="Source">\{row\.source \?/);
+  assert.doesNotMatch(history, /<Badge/);
   const budget = (await view('X402Payments')).split(
     'export function X402History',
   )[0]!;
@@ -208,7 +209,7 @@ void test('wallet actions belong to their payment method in the preview', async 
     payments,
     /aria-label="Spending limit"[\s\S]*?onClick=\{onBudget\}/,
   );
-  assert.match(payments, /label="Available · USDC"/);
+  assert.match(payments, /label="Available USDC"/);
   assert.doesNotMatch(
     payments + (await render('X402Payments')),
     /account (budget|spending limit)/i,
@@ -357,8 +358,8 @@ void test('preview model picker keeps one selection signal, short seller rows an
   );
   assert.match(
     picker,
-    /preview-caret-slot/,
-    'single-seller rows keep the caret column',
+    /className="gy-slot"/,
+    'the check and the star share one slot beside the name',
   );
   assert.doesNotMatch(
     css,
@@ -398,8 +399,8 @@ void test('preview Connections leads with a tool grid and an inline setup guide'
   );
   assert.match(
     keys,
-    /useEffect\(\(\) => setKeyCopied\(false\), \[guideKey\?\.id, tool\]\)/,
-    'the copy step is redone after picking another key or tool',
+    /selectedSetup\.keyId === guideKey\?\.id/,
+    'only the selected tool and matching key can restore copy progress',
   );
   const chat = 'apps/desktop/src/ui/ChatEmptyState.tsx';
   const source = await readFile(chat, 'utf8');

@@ -8,9 +8,9 @@ import {
   type LoginState,
 } from '@gyblos/config/desktop-login';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
-import { UI_VIEW } from '@gyblos/desktop/catalog-state';
 import { desktopLinkUrl } from '@gyblos/desktop/links-host-model';
 import { DESKTOP_LINK } from '@gyblos/desktop/links-model';
+import { UI_VIEW } from '@gyblos/desktop/ui-constants';
 import { BUYER_AUTH_LIMITS } from '@gyblos/protocol/buyer-auth';
 
 import { PREVIEW, PREVIEW_DENSITY } from './constants';

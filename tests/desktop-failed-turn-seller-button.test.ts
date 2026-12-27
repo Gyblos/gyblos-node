@@ -9,6 +9,6 @@ void test('the seller-refusal branch renders Review sellers wired to onSellers, 
   );
   assert.match(
     failedTurn,
-    /\) : isSellerRefusal\(reason\) \? \(\s*<Button variant=\{BUTTON_VARIANT\.SECONDARY\} onClick=\{onSellers\}>\s*Review sellers\s*<\/Button>\s*\) : declined \|\| stopped \|\| \(free && !shared\) \? \(\s*<Button variant=\{BUTTON_VARIANT\.SECONDARY\} onClick=\{onEdit\}>/,
+    /\) : isSellerRefusal\(reason\) \? \(\s*<Button variant=\{BUTTON_VARIANT\.SECONDARY\} onClick=\{onSellers\}>\s*Review sellers\s*<\/Button>\s*\) : declined \|\| stopped \|\| \(\(free \|\| charged\) && !shared\) \? \(\s*<Button variant=\{BUTTON_VARIANT\.SECONDARY\} onClick=\{onEdit\}>/,
   );
 });

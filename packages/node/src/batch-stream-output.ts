@@ -96,6 +96,7 @@ export function createBatchStreamOutput(
     }
   }
   return {
+    delivered: () => ({ text, ...(reasoning ? { reasoning } : {}) }),
     async onText(delta: string) {
       await accept(delta, BATCH_STREAM.events.DELTA);
     },

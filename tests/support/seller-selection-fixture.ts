@@ -23,7 +23,7 @@ export const NOW = 1_800_000_000_000;
 export const NETWORK = 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1';
 export const ASSET = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU';
 export const MODEL = {
-  modelId: 'qwen3-0.6b',
+  modelId: 'gpt-oss-20b',
   variant: null,
   quantization: 'q4_k_m',
 };

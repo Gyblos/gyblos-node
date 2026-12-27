@@ -64,6 +64,10 @@ void test('every tool gets every model with its limits, on the local endpoint', 
       ['gpt-oss-20b', 2000, 131072],
     ],
   );
+  for (const { reasoning, compat, thinkingLevelMap } of pi.models) {
+    assert.equal(reasoning && compat.supportsReasoningEffort, true);
+    assert.deepEqual(thinkingLevelMap, { xhigh: 'xhigh', max: 'max' });
+  }
   const codex = codexBlock(ENDPOINT);
   assert.match(codex, /wire_api = "responses"/);
   assert.match(codex, /stream_max_retries = 0/);
@@ -90,7 +94,7 @@ void test('every tool gets every model with its limits, on the local endpoint', 
   assert.match(lines[0]!, /^\[/);
   const claude = claudeCodeEnvironment(ENDPOINT);
   assert.match(claude, /ANTHROPIC_BASE_URL=http:\/\/127\.0\.0\.1:4031\n/);
-  assert.match(claude, /ANTHROPIC_MODEL=qwen3-0\.6b/);
+  assert.match(claude, /ANTHROPIC_MODEL=gpt-oss-20b/);
 });
 
 void test('a paid endpoint token is referenced by its variable name, never written', () => {
@@ -100,9 +104,26 @@ void test('a paid endpoint token is referenced by its variable name, never writt
   assert.match(codexBlock(paid), /env_key = "GYBLOS_API_KEY"/);
   const claude = claudeCodeEnvironment(paid);
   assert.match(claude, /AUTH_TOKEN="\$GYBLOS_API_KEY"/);
-  assert.match(claude, /^unset ANTHROPIC_API_KEY$/m);
-  assert.match(claude, /CLAUDE_CODE_MAX_CONTEXT_TOKENS=8192/);
+  assert.match(claude, /^unset ANTHROPIC_API_KEY /m);
+  assert.match(claude, /CLAUDE_CODE_MAX_CONTEXT_TOKENS=131072/);
   assert.doesNotMatch(codexBlock(ENDPOINT), /env_key/);
+});
+
+void test('Claude Code gets the smallest context among the models it can use, and starts on one of them', () => {
+  const models = [
+    { id: 'small', maxOutputTokens: 100, contextTokens: 8192 },
+    { id: 'large', maxOutputTokens: 4096, contextTokens: 131072 },
+    { id: 'medium', maxOutputTokens: 4096, contextTokens: 32768 },
+  ];
+  const text = claudeCodeEnvironment({ ...ENDPOINT, models });
+  assert.match(text, /^export ANTHROPIC_MODEL=large$/m);
+  assert.match(text, /^export ANTHROPIC_CUSTOM_MODEL_OPTION=medium$/m);
+  assert.match(text, /^export CLAUDE_CODE_MAX_CONTEXT_TOKENS=32768$/m);
+  assert.match(text, /^export CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096$/m);
+  assert.doesNotMatch(text, /small/);
+  const only = claudeCodeEnvironment({ ...ENDPOINT, models: [models[0]!] });
+  assert.match(only, /^export ANTHROPIC_MODEL=small$/m);
+  assert.match(only, /^export CLAUDE_CODE_MAX_CONTEXT_TOKENS=8192$/m);
 });
 
 void test('endpoints that are not this machine, bad names and bad variables are refused', () => {
@@ -267,9 +288,9 @@ void test('Claude Code aliases point at served models, and a context must exceed
   for (const alias of ['OPUS', 'SONNET', 'HAIKU'])
     assert.match(
       claude,
-      new RegExp(`ANTHROPIC_DEFAULT_${alias}_MODEL=qwen3-0\\.6b`),
+      new RegExp(`ANTHROPIC_DEFAULT_${alias}_MODEL=gpt-oss-20b`),
     );
-  assert.match(claude, /ANTHROPIC_CUSTOM_MODEL_OPTION=gpt-oss-20b/);
+  assert.doesNotMatch(claude, /ANTHROPIC_CUSTOM_MODEL_OPTION|qwen3/);
   assert.doesNotMatch(claude, /SMALL_FAST/);
   assert.throws(
     () =>
@@ -373,7 +394,7 @@ void test('a Codex profile carries the context size when it is known', () => {
   assert.match(first!.text, /model_context_window = 8192\n/);
   assert.match(
     second!.text,
-    /\nmodel_context_window = 131072\nmodel_auto_compact_token_limit = 129072\n/,
+    /\nmodel_context_window = 131072\nmodel_auto_compact_token_limit = 40960\n/,
   );
   assert.equal(mergedCodexProfile('new', second!.text), 'new');
 });

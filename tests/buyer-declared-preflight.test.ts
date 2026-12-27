@@ -21,6 +21,7 @@ void test('declared preflight never loads the tokenizer; recounted preflight sti
   const fixture = await batchOfferFixture(rig.terms, rig.owner, rig.now);
   const declared = await fixture.quote(1, {
     meteringMode: CONTROL_METERING_MODES.DECLARED,
+    maxAtomic: '1000',
   });
   t.mock.method(Date, 'now', () => declared.offer.issuedAt);
   const recounted = await fixture.quote(2);

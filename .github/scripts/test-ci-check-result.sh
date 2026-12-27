@@ -28,7 +28,7 @@ release=(push refs/heads/main full)
 landed=(push refs/heads/develop post-merge)
 all="test:[1,2,3]:success lab:[1,2,3]:success build:true:success windows:true:success"
 none="test:[]:skipped lab:[]:skipped build:false:skipped windows:false:skipped"
-merged="test:[1,2,3]:skipped lab:[1,2,3]:success build:true:skipped windows:true:skipped"
+merged="test:[1,2,3]:skipped lab:[1,2,3]:skipped build:true:skipped windows:true:skipped"
 
 expect pass "${pr[@]}" "$all" "a pull request that ran everything"
 expect pass "${pr[@]}" "$none" "a pull request that affects no test"
@@ -46,7 +46,7 @@ for job in test lab build windows; do
   expect fail "${pr[@]}" "$(sed -E "s/$job:[^ ]*:/$job::/" <<<"$all")" "a $job job with no selection"
 done
 expect fail "${pr[@]}" "" "no selection at all"
-expect fail "${landed[@]}" "${merged/"lab:[1,2,3]:success"/lab:[1,2,3]:skipped}" "a push to develop without its lab shards"
+expect fail "${landed[@]}" "${merged/"lab:[1,2,3]:skipped"/lab:[1,2,3]:success}" "a push to develop that ran its lab shards"
 expect fail "${landed[@]}" "$all" "a push to develop that ran every suite"
 expect fail pull_request refs/pull/1/merge post-merge "$merged" "the post-merge tier on a pull request"
 expect fail push refs/heads/main post-merge "$merged" "the post-merge tier on a push to main"

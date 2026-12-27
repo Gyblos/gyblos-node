@@ -6,9 +6,14 @@ import {
   MODEL_IDS,
   OFFER_PRICING_KINDS,
   REASONING_LEVELS,
+  REQUEST_OPTIONS,
   type ReasoningLevel,
+  type RequestOption,
 } from '@gyblos/protocol/constants';
-import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
+import type {
+  InferenceOfferV2,
+  TokenPricesV2,
+} from '@gyblos/protocol/control-types';
 import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { grossAtomicPerMtok } from '@gyblos/protocol/payment-binding';
 
@@ -29,6 +34,7 @@ export type SellerCatalogOffer = {
   // The catalog model id the offer's engine plugin serves.
   modelId: string;
   reasoning: readonly ReasoningLevel[];
+  options?: readonly RequestOption[];
   // A paid offer's prices are the seller's own; buyers pay them plus the protocol fee (listedPrices).
 } & (
   | { kind: typeof OFFER_PRICING_KINDS.PAID; prices: TokenPricesV2 }
@@ -51,15 +57,24 @@ export function recountsWithPinnedTokenizer(model: OfferModel) {
   );
 }
 
+export const servedOptions = ({
+  options = [],
+}: SellerCatalogOffer): RequestOption[] => [
+  ...new Set([...options, REQUEST_OPTIONS.PARALLEL_TOOL_CALLS]),
+];
+
+export const servesOptions = (
+  offer: SellerCatalogOffer,
+  signed: InferenceOfferV2,
+) =>
+  signed.options?.every((name) =>
+    servedOptions(offer).some((option) => option === name),
+  ) ?? true;
+
 export type FreeSellerOffer = Extract<
   SellerCatalogOffer,
   { kind: typeof OFFER_PRICING_KINDS.FREE }
 >;
-export type PaidSellerOffer = Extract<
-  SellerCatalogOffer,
-  { kind: typeof OFFER_PRICING_KINDS.PAID }
->;
-
 // What buyers see and pay: zero on both sides for a free listing; for a paid one, the seller's price
 // plus the protocol fee, rounded up, which quotes, ceilings and charges all use.
 export function listedPrices(

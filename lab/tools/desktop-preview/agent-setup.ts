@@ -3,6 +3,24 @@ import {
   AGENT_TOOLS,
   type AgentTool,
 } from '@gyblos/node/agent-setup-constants';
+import { MODEL_IDS } from '@gyblos/protocol/constants';
+
+export const previewAgentModel = MODEL_IDS.QWEN3_0_6B;
+
+export function detectedAgents(installed: string | null) {
+  const names = installed?.split(',') ?? [
+    AGENT_TOOLS.OPENCODE,
+    AGENT_TOOLS.CODEX,
+  ];
+  const supported: readonly string[] = Object.values(AGENT_TOOLS);
+  return [...new Set(names)].filter((name): name is AgentTool =>
+    supported.includes(name),
+  );
+}
+
+export function previewAgentReply(model: string | null, fail: boolean) {
+  return model === previewAgentModel && !fail ? '4' : null;
+}
 
 const PROFILE = '~/Library/Application Support/gyblos-desktop';
 const CLAUDE_SETTINGS = `${PROFILE}/claude-code.json`;

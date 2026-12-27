@@ -4,27 +4,65 @@ import {
   batchPoolChannelPaths,
   batchPoolPathsIn,
 } from '@gyblos/config/home-payments';
-import { createBuyerObservationRpc } from '@gyblos/payments-upto';
+import {
+  BUYER_RPC_READ_DIAGNOSTICS,
+  createBuyerObservationRpc,
+  type ObservationFailure,
+} from '@gyblos/payments-upto';
 import {
   openBatchBuyerBackend,
   openBatchBuyerPool,
   recoverBatchBuyer,
+  type AwaitedQuestions,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
+import {
+  createDiagnostics,
+  type DiagnosticSink,
+} from '@gyblos/runtime/diagnostics';
 
 import type { BuyerPayer } from './buyer-payer';
 import { poolWalletFunding } from './buyer-wallet-check';
 import { timedRpcFetch, type RpcFetch } from './request-timing';
 import { roleSigner, type RoleConfig } from './roles';
 
-const buyerRpc = (rpcUrl: string, fetcher: RpcFetch = globalThis.fetch) =>
-  createBuyerObservationRpc(rpcUrl, timedRpcFetch(fetcher));
+function reportFailedRead(sink?: DiagnosticSink) {
+  const { component, operation, phases, codes } = BUYER_RPC_READ_DIAGNOSTICS;
+  const diagnostics = createDiagnostics({
+    component,
+    operation,
+    phases,
+    codes: Object.values(codes),
+    sink,
+  });
+  return ({ method, code }: ObservationFailure) =>
+    diagnostics
+      .start()
+      .report({ phase: method, code, level: DIAGNOSTIC_LEVELS.WARN });
+}
 
-export const buyerBackendRpcs = (rpcUrl: string, fetcher?: RpcFetch) => ({
-  rpc: buyerRpc(rpcUrl, fetcher),
-  absenceRpc: buyerRpc(rpcUrl),
+const buyerRpc = (
+  rpcUrl: string,
+  fetcher: RpcFetch = globalThis.fetch,
+  sink?: DiagnosticSink,
+) =>
+  createBuyerObservationRpc(
+    rpcUrl,
+    timedRpcFetch(fetcher),
+    undefined,
+    reportFailedRead(sink),
+  );
+
+export const buyerBackendRpcs = (
+  rpcUrl: string,
+  fetcher?: RpcFetch,
+  sink?: DiagnosticSink,
+) => ({
+  rpc: buyerRpc(rpcUrl, fetcher, sink),
+  absenceRpc: buyerRpc(rpcUrl, undefined, sink),
 });
 
 const filePayer: BuyerPayer = () =>
@@ -36,6 +74,8 @@ export async function buyerSessionPoolChain(
   depositLimitAtomic: string | undefined,
   payer: BuyerPayer = filePayer,
   fetcher?: RpcFetch,
+  sink?: DiagnosticSink,
+  awaited?: AwaitedQuestions,
 ) {
   if (role.role !== P2P_ROLES.BUYER)
     return sessionFail(SESSION_CODES.UNAVAILABLE);
@@ -43,9 +83,10 @@ export async function buyerSessionPoolChain(
   const open = async (channel: typeof paths.legacy) =>
     openBatchBuyerBackend({
       paths: channel,
-      ...buyerBackendRpcs(role.rpcUrl, fetcher),
+      ...buyerBackendRpcs(role.rpcUrl, fetcher, sink),
       rpcUrl: role.rpcUrl,
       payer: await payer(),
+      awaited,
     });
   return openBatchBuyerPool({
     paths,
@@ -54,8 +95,8 @@ export async function buyerSessionPoolChain(
     }),
     now: Date.now,
     fund: poolWalletFunding(
-      async (terms, signal) =>
-        (await open(paths.legacy)).availableBalance?.(terms, signal) ?? null,
+      async (...read) =>
+        (await open(paths.legacy)).availableBalance?.(...read) ?? null,
     ),
     backend: open,
   });
@@ -77,5 +118,6 @@ export function buyerExpiredWithdraw(
       rpcUrl: role.rpcUrl,
       policy: { network: chainForMint(role.mint).caip2, mint: role.mint },
       signal,
+      waitForFinal: false,
     });
 }

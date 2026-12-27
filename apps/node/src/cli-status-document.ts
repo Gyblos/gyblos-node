@@ -165,6 +165,7 @@ export function statusDocument(input: StatusDocumentInput) {
       engine: offer.engine,
       listed: offer.listed,
     })),
+    maxConcurrentRequests: input.daemonStatus?.maxConcurrentRequests ?? null,
     discovery: {
       listing: input.listing.listing,
       text: input.listing.text,

@@ -32,7 +32,7 @@ void test('an opening check reports only the refreshed seller and channel and it
   assert.equal(message(current), 'Channel open. You can use this seller.');
   assert.equal(
     message(closed),
-    'Deposit returned · 0.75 USDC back in your wallet',
+    'Deposit returned, 0.75 USDC back in your wallet',
   );
   for (const rows of [
     [],

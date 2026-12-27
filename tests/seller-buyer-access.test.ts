@@ -5,7 +5,11 @@ import {
   BUYER_AUTH_LIMITS,
   issueBuyerAccess,
 } from '@gyblos/protocol/buyer-auth';
-import { CONTROL_CODES, CONTROL_METHODS } from '@gyblos/protocol/constants';
+import {
+  CONTROL_CODES,
+  CONTROL_LIMITS,
+  CONTROL_METHODS,
+} from '@gyblos/protocol/constants';
 
 import { PUBLIC_TEST_NOW, publicFixture } from './support/public-records';
 import {
@@ -33,7 +37,12 @@ void test('seller quote requires a current node-bound proof signed by a trusted 
     response.result && response.result.method === CONTROL_METHODS.OFFER,
   );
   assert.equal(response.result.offer.offer.buyerAccess, true);
+  const latest = PUBLIC_TEST_NOW + CONTROL_LIMITS.clockSkewMs;
+  assert.ok(
+    (await f.quote(f.a.live, 2, await issue(BUYER_NODE, latest))).result,
+  );
   for (const invalid of [
+    await issue(BUYER_NODE, latest + BUYER_AUTH_LIMITS.msPerSecond),
     await issue('d'.repeat(64), PUBLIC_TEST_NOW),
     await issue(BUYER_NODE, PUBLIC_TEST_NOW - BUYER_AUTH_LIMITS.accessMs),
     'invalid',

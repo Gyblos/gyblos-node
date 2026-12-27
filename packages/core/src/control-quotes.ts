@@ -10,6 +10,7 @@ import {
   PUBLIC_RECORD_KINDS,
   type ControlMeteringMode,
   type ReasoningLevel,
+  type RequestOption,
 } from '@gyblos/protocol/constants';
 import {
   controlRequestDigest,
@@ -64,6 +65,7 @@ export interface QuoteModel {
   // undefined until measured.
   readingTokensPerSecond?: () => number | undefined;
   promoRequired?: boolean;
+  options?: readonly RequestOption[];
 }
 export interface QuoteReadiness {
   generation: number;
@@ -159,6 +161,15 @@ function checkReadiness(
   if (state.observedAt > now || state.validUntil <= now)
     return controlFail(CONTROL_CODES.EXPIRED);
 }
+function agreedOptions(
+  { params }: OfferQuery,
+  { options: served }: QuoteModel,
+) {
+  const options = params.options?.filter((asked) =>
+    served?.some((option) => option === asked),
+  );
+  return options?.length ? { options } : {};
+}
 async function buildQuote(
   query: OfferQuery,
   context: QuoteContext,
@@ -204,6 +215,7 @@ async function buildQuote(
     return controlFail(CONTROL_CODES.POLICY);
   return parseOfferV2({
     ...(context.buyerAccessExpiry !== undefined ? { buyerAccess: true } : {}),
+    ...agreedOptions(query, mapped),
     schemaVersion: CONTROL_RECORD_VERSION,
     protocol: CONTROL_PAID_ALPN,
     owner: context.owner,
@@ -335,6 +347,7 @@ export async function acceptControlQuote(
     offer.maxTokens !== query.params.maxTokens ||
     offer.network !== query.params.network ||
     offer.mint !== query.params.asset ||
+    offer.options?.some((name) => !query.params.options?.includes(name)) ||
     offer.expiresAt > catalog.expiresAt
   )
     return controlFail(CONTROL_CODES.POLICY);

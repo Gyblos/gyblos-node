@@ -211,6 +211,11 @@ export async function runVerification(
     try {
       text = await input.seller.ask(prompt, set.rule.maxTokens);
     } catch (error) {
+      if (
+        error instanceof ModelVerifierError &&
+        error.code === MODEL_VERIFIER_CODES.AUTH_REQUIRED
+      )
+        throw error;
       const failure = sellerFailure(index + 1, error);
       unscored.push(failure);
       input.onAnswer?.(index, failure.code);

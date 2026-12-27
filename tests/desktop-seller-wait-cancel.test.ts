@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import { questionSent } from '@gyblos/buyer/model-routes';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { CHAT_FAILURE } from '@gyblos/desktop/chat-archive-model';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
@@ -36,13 +37,9 @@ async function sellerQueueHost(t: test.TestContext) {
   const dispatched: string[] = [];
   const host = await startFreeBuyerHttp(
     async (input, signal, _delta, model) => {
-      model?.sellerWait?.(true);
       waiting.resolve();
-      try {
-        await aborted(signal, granted.promise);
-      } finally {
-        model?.sellerWait?.(false);
-      }
+      await aborted(signal, granted.promise);
+      questionSent(model?.dispatch);
       dispatched.push(String(input.messages[0]?.content));
       dispatching.resolve();
       await aborted(signal, finish.promise);

@@ -15,6 +15,7 @@ import { shutdownSignal } from '@gyblos/runtime';
 import { codeHint } from './cli-hints';
 import { UPDATE } from './cli-update';
 import { remindUpdate } from './cli-update-reminder';
+import { homeFolderFailure } from './home-folder-failure';
 
 export function logUpdates(
   environment: Readonly<Record<string, string | undefined>> = process.env,
@@ -74,7 +75,10 @@ export async function main() {
 // A startup refusal with a static code prints one line with its hint instead of a stack trace.
 export function startupFailure(error: unknown) {
   const code = startupErrorCode(error);
-  if (!code) return undefined;
+  if (!code) {
+    const folder = homeFolderFailure(error);
+    return folder && `gyblos seller: startup failed: ${folder}\n`;
+  }
   const { offer: entry, setting: named } =
     error instanceof NodeError ? error : {};
   const offer = entry === undefined ? '' : ` in [[offers]] entry ${entry + 1}`;

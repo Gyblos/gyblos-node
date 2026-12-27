@@ -1,0 +1,25 @@
+import { minutesBetween, parseClock } from './clock.ts';
+
+export interface Shift {
+  person: string;
+  start: number;
+  end: number;
+}
+
+const LONG_SHIFT = 360;
+const BREAK = 30;
+
+export function parseShift(line: string): Shift {
+  const match = /^(\w+) (\d{2}:\d{2})-(\d{2}:\d{2})$/.exec(line);
+  if (!match) throw new Error(`Not a shift: ${line}`);
+  return {
+    person: match[1]!,
+    start: parseClock(match[2]!),
+    end: parseClock(match[3]!),
+  };
+}
+
+export function paidMinutes(shift: Shift): number {
+  const worked = minutesBetween(shift.start, shift.end);
+  return Math.max(0, worked > LONG_SHIFT ? worked - BREAK : worked);
+}

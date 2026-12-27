@@ -1,8 +1,10 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { idleReleaseAllowed } from '@gyblos/core/channel-reconcile';
-import type {
-  BatchBuyerPool,
-  BatchPoolEntry,
+import {
+  entryCommitted,
+  entryHeld,
+  type BatchBuyerPool,
+  type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { UnsentChannelLimitError } from '@gyblos/protocol/payment-session';
@@ -13,16 +15,18 @@ import {
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import { verifyUnsentPoolQuote } from './buyer-channel-prepare';
+import { UnopenedQuoteError } from './buyer-opening-retry';
 import { UnsentBalanceFreeingError } from './buyer-paid-error';
 import { checkChannelCount } from './buyer-pool-admission';
 import { closeSeller, type summarizePool } from './buyer-pool-summary';
+import type { createReleases } from './channel-reconcile-job-checks';
 import { BUYER_IDLE_DEPOSIT_DIAGNOSTICS } from './constants';
 import {
   mayFreeIdleDeposits,
   newSessionTerms,
-  openingTerms,
   poolDepositLimit,
   type BuyerSessionPolicy,
+  type DepositShortfall,
 } from './session-policy';
 import type { PoolState } from './session-pool-state';
 
@@ -30,7 +34,7 @@ type SummaryPorts = Parameters<typeof summarizePool>[0];
 type IdleCode =
   (typeof BUYER_IDLE_DEPOSIT_DIAGNOSTICS.codes)[keyof typeof BUYER_IDLE_DEPOSIT_DIAGNOSTICS.codes];
 
-export interface IdleObserveOps {
+interface IdleObserveOps {
   touch: SummaryPorts['touch'];
   observe(entry: BatchPoolEntry): Promise<unknown>;
   resolve(entry: BatchPoolEntry): Promise<unknown>;
@@ -59,7 +63,7 @@ export async function checkFreeingLimits(
   await checkChannelCount(policy, pool, nodeId);
   const { committedAtomic, availableAtomic } = await pool.budget();
   const freed = plan.reduce(
-    (total, entry) => total + BigInt(entry.terms.depositAtomic),
+    (total, entry) => total + BigInt(entryCommitted(entry)),
     0n,
   );
   const deposit = BigInt(policy.depositAtomic);
@@ -72,7 +76,20 @@ export async function checkFreeingLimits(
     throw new UnsentChannelLimitError(nodeId);
 }
 
-export function openingWithRelease<Remote extends BatchDestination>(
+async function closeOnce(
+  releases: ReturnType<typeof createReleases>,
+  channelId: string,
+  askedAt: number | undefined,
+  close: () => ReturnType<typeof closeSeller>,
+) {
+  if (askedAt !== undefined && releases.unsettledSince(channelId, askedAt))
+    return undefined;
+  const { settlement } = await close();
+  releases.closed(channelId, settlement !== undefined);
+  return settlement;
+}
+
+export function idleRelease<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   pool: BatchBuyerPool,
   quote: SignedOfferV2,
@@ -81,7 +98,10 @@ export function openingWithRelease<Remote extends BatchDestination>(
     state: PoolState<Remote>,
     entry: BatchPoolEntry,
   ) => ReturnType<SummaryPorts['host']>,
+  shortfall: DepositShortfall,
 ) {
+  const only = state.options.idleSellers?.(quote.offer.requestId);
+  if (!mayFreeIdleDeposits(state.options.policy) || only?.size === 0) return;
   const ports: SummaryPorts = {
     ...state.options,
     pool: async () => pool,
@@ -90,16 +110,7 @@ export function openingWithRelease<Remote extends BatchDestination>(
     lifetime: state.lifetime.signal,
     operationMs: state.operationMs,
   };
-  return openingTerms(
-    state,
-    pool,
-    quote,
-    signal,
-    mayFreeIdleDeposits(state.options.policy) &&
-      state.options.freeIdle?.(quote.offer.requestId) !== false
-      ? releaser(state, pool, quote, signal, ports)
-      : undefined,
-  );
+  return releaser(state, pool, quote, signal, ports, shortfall, only);
 }
 
 function releaser<Remote extends BatchDestination>(
@@ -108,12 +119,11 @@ function releaser<Remote extends BatchDestination>(
   quote: SignedOfferV2,
   signal: AbortSignal,
   ports: SummaryPorts,
+  { target, refresh, ...shortfall }: DepositShortfall,
+  only?: ReadonlySet<string>,
 ) {
-  return async (
-    available: bigint,
-    target: bigint,
-    refresh: () => Promise<bigint | null>,
-  ) => {
+  return async () => {
+    let { available } = shortfall;
     const now = state.options.now();
     await verifyUnsentPoolQuote(
       quote,
@@ -124,7 +134,7 @@ function releaser<Remote extends BatchDestination>(
     const sellerNodeId = quote.offer.nodeId;
     if (await state.reconciliation?.forIdleRelease(signal, sellerNodeId)) {
       const updated = await refresh();
-      if (updated === null) return available;
+      if (updated === null) return;
       available = updated;
     }
     signal.throwIfAborted();
@@ -134,8 +144,8 @@ function releaser<Remote extends BatchDestination>(
       busy: (id) =>
         state.admission.leases.has(id) || state.admission.touching(id),
       retired: (channelId) => state.options.retired?.(channelId) === true,
-    });
-    return freeIdleDeposits({
+    }).filter((entry) => only?.has(entry.terms.sellerNodeId) ?? true);
+    const freed = await freeIdleDeposits({
       sellerNodeId,
       candidates,
       available,
@@ -166,17 +176,23 @@ function releaser<Remote extends BatchDestination>(
         ),
       check: (plan) =>
         checkFreeingLimits(state.options.policy, pool, plan, sellerNodeId),
-      close: async (candidate) =>
-        (await closeSeller(ports, candidate.terms.sellerNodeId, signal))
-          .settlement,
+      close: (candidate) =>
+        closeOnce(
+          state.admission.releases,
+          candidate.stored?.snapshot.channelId ?? '',
+          state.options.askedAt?.(quote.offer.requestId),
+          () => closeSeller(ports, candidate.terms.sellerNodeId, signal, false),
+        ),
       report: (code) => reportIdle(state.options.diagnostics, code),
     });
+    if (freed > available && freed >= target)
+      throw new UnopenedQuoteError(sellerNodeId);
   };
 }
 
 export function refundableAtomic(entry: BatchPoolEntry): bigint {
   return (
-    BigInt(entry.terms.depositAtomic) -
+    BigInt(entryHeld(entry)) -
     BigInt(entry.stored?.snapshot.cumulativeAtomic ?? '0')
   );
 }

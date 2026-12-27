@@ -1,4 +1,3 @@
-import { CurrencyCircleDollar, Question } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import {
@@ -11,6 +10,7 @@ import { channelDepositAtomic, channelDepositError } from '../funding/model';
 import { X402_ACTION } from '../x402-model';
 import type { ChannelTerms } from '../x402-startup';
 import { AmountField } from './AmountField';
+import { Question } from './Icons';
 import { Section } from './Management';
 import { Button, IconButton } from './UI';
 import type { X402View } from './useX402';
@@ -156,10 +156,7 @@ function ChannelDepositRow({
 export function PaymentChannelSettings({ buyer }: { buyer: X402View }) {
   const terms = useChannelTerms(buyer);
   return (
-    <Section
-      title="Payment channels"
-      icon={<CurrencyCircleDollar size={16} weight="bold" />}
-    >
+    <Section title="Payment channels">
       <div className="preview-settings-rows">
         <AutomaticChannelsRow terms={terms} />
         <ChannelDepositRow terms={terms} />

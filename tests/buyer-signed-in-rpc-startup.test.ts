@@ -6,12 +6,14 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 
 import { buyerProfile } from '@gyblos/buyer/profile-session';
+import { endpointToken } from '@gyblos/buyer/session-requirements';
 import { DEVNET_USDC, FILE_MODES, MAINNET_RPC_URL } from '@gyblos/config';
 import { BUYER_AUTH_KEYS, BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
 import { RPC_PROXY_URL } from '@gyblos/config/rpc-proxy';
 import type { RpcFetch } from '@gyblos/node/request-timing';
 import { setupRole } from '@gyblos/node/roles';
 import { createBuyerObservationRpc } from '@gyblos/payments-upto';
+import { BUYER_API, parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_AUTH_LIMITS,
   BUYER_AUTH_ROUTES,
@@ -94,6 +96,7 @@ void test(
       true,
     );
     const sent: string[] = [];
+    const request = globalThis.fetch;
     t.mock.method(
       globalThis,
       'fetch',
@@ -120,6 +123,23 @@ void test(
         assert.equal(await rpc.getSlot().send(), 7n);
         return sent.includes(RPC_PROXY_URL);
       });
+      const owner = { authorization: 'Bearer ' + (await endpointToken()) };
+      const ask = (path: string, headers = {}) =>
+        request(new URL(path, host.url), {
+          headers: { ...owner, ...headers },
+        });
+      const policy = parseBuyerApiPolicy(
+        await (await ask(BUYER_API.STATUS_PATH)).json(),
+      );
+      sent.length = 0;
+      const balance = await ask(BUYER_API.BALANCE_PATH, {
+        'if-match': '"' + policy.policyId + '"',
+      });
+      assert.deepEqual(await balance.json(), {
+        balanceAtomic: null,
+        solLamports: null,
+      });
+      assert.deepEqual(sent, [RPC_PROXY_URL, RPC_PROXY_URL]);
     } finally {
       await host.close();
     }

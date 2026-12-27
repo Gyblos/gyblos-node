@@ -1,5 +1,4 @@
-import { Clock, Plus } from '@phosphor-icons/react';
-
+import { Clock, Plus } from './Icons';
 import { Button, IconButton } from './UI';
 
 export function ChatToolbar({

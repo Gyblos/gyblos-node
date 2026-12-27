@@ -102,6 +102,16 @@ export function paidModelsStatus({
   if (!policy.autoRoutes?.length) return PAID_MODELS_STATUS.NO_DISCOVERY;
   return PAID_MODELS_STATUS.EDITABLE;
 }
+export function paidTagText(
+  status: PaidModelsStatus,
+  enabled: boolean,
+  channelsOpen: number | null,
+) {
+  if (status === PAID_MODELS_STATUS.EXTERNAL) return 'Managed by your buyer';
+  if (status === PAID_MODELS_STATUS.UNAVAILABLE) return 'Buyer not started';
+  if (enabled) return 'On';
+  return channelsOpen === 0 ? 'Free models only' : undefined;
+}
 export function paidModelsEditable({
   status,
   busy,

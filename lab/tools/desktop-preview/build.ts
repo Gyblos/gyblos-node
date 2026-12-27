@@ -75,7 +75,7 @@ export async function buildPreview(output = resolve(directory, 'dist')) {
     html
       .replace(
         '<title>Gyblos</title>',
-        '<title>Gyblos · Design preview · Example data</title>',
+        '<title>Gyblos design preview, example data</title>',
       )
       .replace(
         '    <script type="module"',

@@ -1,4 +1,4 @@
-import { CHAIN_TXS, NETWORK, PAGES, PAGING } from './constants';
+import { CHAIN_TXS, CHANNEL_PATH, NETWORK, PAGES, PAGING } from './constants';
 import { directoryHref, readQuery } from './paging';
 
 const NETWORK_CURSORS = [
@@ -8,16 +8,16 @@ const NETWORK_CURSORS = [
 ];
 
 export const networkSwitchPath = (pathname: string) =>
-  [PAGES.transactions, PAGES.sellers, PAGES.models].find((page) =>
-    pathname.startsWith(`${page}/`),
-  ) ?? null;
+  pathname.startsWith(`${CHANNEL_PATH}/`)
+    ? PAGES.transactions
+    : ([PAGES.transactions, PAGES.sellers, PAGES.models].find((page) =>
+        pathname.startsWith(`${page}/`),
+      ) ?? null);
 
 export function networkSwitchHref(pathname: string, search: URLSearchParams) {
   const list = networkSwitchPath(pathname);
-  if (list === PAGES.models)
-    return directoryHref(list, readQuery(search, pathname), 'models');
-  if (list === PAGES.sellers)
-    return directoryHref(list, readQuery(search, pathname), 'activity');
+  if (list === PAGES.models || list === PAGES.sellers)
+    return directoryHref(list, readQuery(search, pathname));
   if (list) return list;
   const kept = new URLSearchParams(search);
   for (const name of NETWORK_CURSORS) kept.delete(name);

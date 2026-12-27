@@ -117,10 +117,8 @@ void test('lost approval ACK recovers only the signed financial approval, never 
       throw new BatchChannelError(SESSION_CODES.UNAVAILABLE);
     }
   });
-  await assert.rejects(
-    f.buyer.execute(await f.offers.quote(1), f.offers.input),
-    { code: SESSION_CODES.UNAVAILABLE },
-  );
+  const answer = await f.buyer.execute(await f.offers.quote(1), f.offers.input);
+  assert.equal(answer.text, 'ok!');
   assert.equal(f.offers.generations(), 1);
   assert.equal(f.rig.seller().snapshot().cumulativeAtomic, '40');
   assert.equal(await f.buyer.recoverApproval(), true);

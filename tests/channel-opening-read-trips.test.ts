@@ -6,6 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import type { Address } from '@solana/kit';
+import type { BatchDepositPayload } from '@x402/svm';
 
 import {
   batchPoolChannelPaths,
@@ -170,6 +171,32 @@ void test('the proof of an opening waits for three round trips, not one per read
     ['getAccountInfo', 'getSignaturesForAddress'],
     ['getTransaction'],
   ]);
+});
+
+void test('a deposit that has not landed yet is reported without waiting for the transaction list sent with its account', async (t) => {
+  const lies: Record<string, unknown> = {};
+  const rig = await openingRig(t, lies);
+  const opening = JSON.parse(await rig.buyer.open()) as BatchDepositPayload;
+  rig.state.lying = true;
+  const answers = {
+    failed: async () => assert.fail('Synthetic RPC failure'),
+    'never answered': () => new Promise<never>(() => {}),
+  };
+  for (const [name, send] of Object.entries(answers)) {
+    lies.getSignaturesForAddress = () => ({ send });
+    const { value, trips } = await rig.during(() =>
+      rig.observer({}).opening(opening, live()),
+    );
+    assert.equal(value, false, name);
+    assert.deepEqual(
+      trips,
+      [
+        ['getEpochInfo', 'getGenesisHash'],
+        ['getAccountInfo', 'getSignaturesForAddress'],
+      ],
+      name,
+    );
+  }
 });
 
 void test('the wallet balance is read together with the network check', async (t) => {

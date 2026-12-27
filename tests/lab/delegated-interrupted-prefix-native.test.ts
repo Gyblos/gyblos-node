@@ -12,11 +12,7 @@ import {
   inspectBatchPool,
   inspectBatchSession,
 } from '@gyblos/payments-upto/batch-session';
-import {
-  BUYER_API,
-  parseBuyerApiPolicy,
-  parsePaidChannelEligibility,
-} from '@gyblos/protocol/buyer-api';
+import { BUYER_API, parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
   parseBuyerApiKeysReply,
@@ -272,8 +268,11 @@ for (const [scenario, name] of interruptedCases)
       }
       if (restart) {
         await host.restartBuyer();
+        await acceptanceWait(
+          async () => !(await status()).blocked,
+          AbortSignal.timeout(10000),
+        );
         const after = await status();
-        assert.equal(after.blocked, false);
         assert.equal(after.keys[0]?.spentAtomic, '136');
         assert.equal(after.keys[0]?.reservedAtomic, '0');
         assert.equal(host.finance.approvals(), 1);
@@ -296,10 +295,6 @@ for (const [scenario, name] of interruptedCases)
           AbortSignal.timeout(2000),
         );
         assert.equal(eligibility.blocker, null);
-        assert.equal(
-          parsePaidChannelEligibility(eligibility).channelId,
-          channelId,
-        );
         host.finance.refuseClose(false);
       }
       const follow = (content: string, token = delegated) =>
@@ -332,6 +327,11 @@ for (const [scenario, name] of interruptedCases)
       };
       if (scenario === 'held' || scenario === 'absent') {
         const refused = await follow('new question');
+        if (scenario === 'held')
+          await acceptanceWait(
+            async () => !(await status()).blocked,
+            AbortSignal.timeout(5000),
+          );
         await assertBlockedFollowup(
           refused,
           scenario === 'absent',

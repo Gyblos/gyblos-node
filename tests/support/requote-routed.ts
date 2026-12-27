@@ -5,6 +5,11 @@ import {
   FreeSelectionFailure,
   type FreeBuyerDependencies,
 } from '@gyblos/buyer/free-execution';
+import type { ListingRenewal } from '@gyblos/buyer/listing-renewal';
+import {
+  questionDependencies,
+  type OptionRefusals,
+} from '@gyblos/buyer/option-refusals';
 import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
 import type { SessionState } from '@gyblos/buyer/session-manager';
 import { refusals } from '@gyblos/buyer/session-retirement';
@@ -100,21 +105,36 @@ function refuseAboveQuery(
 export function portsFor(
   setup: Setup,
   manager: RoutedPorts['manager'],
-  model: NonNullable<RoutedPorts['model']>,
+  model: RoutedPorts['model'],
   state: SessionState,
-  routes: { pinnedNodeId?: string; waitingFor?: string }[],
+  routes: Pick<
+    BuyerRouteSelection,
+    'pinnedNodeId' | 'waitingFor' | 'question'
+  >[],
   options: {
     sellerPolicy?: boolean;
     listingGuard?: ListingGuard;
     sellers?: { nodeId: string; quote: Setup['second'] }[];
     telemetry?: TelemetrySink;
     rereadFails?: boolean;
+    gapReads?: number;
+    readError?: Error;
+    renewal?: ListingRenewal;
+    usable?: () => Promise<string[]>;
+    input?: RoutedPorts['input'];
+    question?: RoutedPorts['question'];
+    optionRefusals?: OptionRefusals;
+    onDelta?: RoutedPorts['onDelta'];
+    retries?: RoutedPorts['retries'];
   } = {},
 ) {
   const { run, second, nodeId, request, role, dependencies } = setup;
   const rawSelect: RoutedPorts['select'] = async (excluded, _signal, route) => {
     routes.push(route);
-    if (options.rereadFails && routes.length > 1)
+    if (options.readError) options.renewal?.failed(options.readError);
+    const gap = routes.length <= (options.gapReads ?? 0);
+    if (gap) options.renewal?.reading().unlisted();
+    if (gap || (options.rereadFails && routes.length > 1))
       throw new FreeSelectionFailure({
         ok: false,
         code: SELLER_SELECTION_CODES.NO_CANDIDATES,
@@ -144,29 +164,31 @@ export function portsFor(
         },
       },
       role,
-      dependencies:
-        options.telemetry === undefined
-          ? dependencies
-          : {
-              ...dependencies,
-              telemetry: {
-                sink: options.telemetry,
-                buyerNodeId: role.buyer,
-                selection: request.selection,
-              },
-            },
+      dependencies: questionDependencies({
+        ...dependencies,
+        optionRefusals: options.optionRefusals,
+        ...(options.telemetry && {
+          telemetry: {
+            sink: options.telemetry,
+            buyerNodeId: role.buyer,
+            selection: request.selection,
+          },
+        }),
+      }),
     },
     manager,
     state,
     request,
-    input: CONVERSATION_INPUT,
+    input: options.input ?? CONVERSATION_INPUT,
+    question: options.question,
     permission: undefined,
-    onDelta: undefined,
+    onDelta: options.onDelta,
     model,
     onUnfit: () => {},
-    retries: delegatedFreeResends(false),
-    long: refusals(state, {}),
+    retries: options.retries ?? delegatedFreeResends(false),
+    long: refusals(state, {}, options.usable),
     listingGuard: options.listingGuard,
+    renewal: options.renewal,
     select: rawSelect,
   });
 }

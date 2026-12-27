@@ -1,4 +1,3 @@
-import { Info, Warning } from '@phosphor-icons/react';
 import { useRef, useState } from 'react';
 
 import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
@@ -14,6 +13,7 @@ import { BUTTON_VARIANT } from './constants';
 import { DetailSummary, type DetailItem } from './DetailSummary';
 import { FormActions } from './Form';
 import { shortReference } from './history-presentation';
+import { Info, Warning } from './Icons';
 import { Modal } from './Modal';
 import type { ModelOption } from './model-types';
 import { TONE } from './status-tone';
@@ -75,7 +75,7 @@ export function ChannelReviewDetails({
             label: checking ? 'Checking' : status.label,
             tone: ready ? TONE.SUCCESS : TONE.WARNING,
           }}
-          meta={[model.name, model.family].filter(Boolean).join(' · ')}
+          meta={[model.name, model.family].filter(Boolean).join(', ')}
           totals={[
             {
               label: 'Per-response limit',
@@ -150,7 +150,7 @@ function channelEvidence(model: ModelOption, funding: BuyerFunding | null) {
       label: 'Last verified wallet balance',
       value:
         fundingAmount(funding.lastBalanceAtomic) +
-        ' · ' +
+        ', ' +
         new Date(funding.lastBalanceAt).toLocaleString(),
     });
   if (funding?.channelBlocker === BUYER_KEY_CODES.REVIEW)

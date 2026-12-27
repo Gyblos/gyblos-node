@@ -2,7 +2,10 @@ import {
   fallbackPriceCeilings,
   type BuyerRoutingPolicy,
 } from '@gyblos/core/buyer-routing';
-import { buyerQuoteKind } from '@gyblos/node/buyer-quote-execution';
+import {
+  buyerQuoteKind,
+  limitPrices,
+} from '@gyblos/node/buyer-quote-execution';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
@@ -11,6 +14,7 @@ import { executeApiKeyFree, type reserveApiKey } from './api-key-execution';
 import { executeSelectedBuyerFree } from './free-execution';
 import type { ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
+import { unreachedSeller } from './free-turn';
 import { fittedAnswer } from './input-size';
 import type { delegatedFreeResends } from './quote-selection';
 import type { makeManager } from './session-manager';
@@ -23,7 +27,7 @@ export interface FreeSessionManager {
     keyId: string | undefined,
     signal: AbortSignal,
   ) => Promise<unknown>;
-  checkBeforeExternalExecution?: () => void;
+  checkBeforeExternalExecution?: (sellerNodeId: string) => void;
 }
 
 export function freeSessionExecution(
@@ -44,20 +48,42 @@ export function freeSessionExecution(
         current,
       );
     return executeApiKeyFree(permission, winner.quote, current, () =>
-      executeSelectedBuyerFree(
-        input,
-        context.dependencies,
-        winner,
-        current,
-        onDelta,
-        () => {
-          manager.checkBeforeExternalExecution?.();
-          sending?.();
-        },
-        onUnfit,
-        retries.onResend,
+      retries.lost.counted(() =>
+        executeSelectedBuyerFree(
+          input,
+          context.dependencies,
+          winner,
+          current,
+          onDelta,
+          () => {
+            manager.checkBeforeExternalExecution?.(winner.nodeId);
+            sending?.();
+          },
+          onUnfit,
+          retries.onResend,
+          unreachedSeller,
+          retries.onRefused,
+        ),
       ),
     );
+  };
+}
+
+export function returningFree(
+  free: BuyerRoutePorts<ChatResult>['free'],
+  select: BuyerRoutePorts<ChatResult>['select'],
+  retries: ReturnType<typeof delegatedFreeResends>,
+): BuyerRoutePorts<ChatResult>['free'] {
+  return async (winner, current, sending) => {
+    const result = await free(winner, current, sending);
+    if (result || !retries.takeReturn()) return result;
+    const next = await select(new Set(), current, {
+      pinnedNodeId: winner.nodeId,
+      priceCeilings: limitPrices(winner),
+    }).catch(() => undefined);
+    return next?.nodeId === winner.nodeId
+      ? free(next, current, sending)
+      : undefined;
   };
 }
 
@@ -85,7 +111,7 @@ export function fittingSelect(
         priceCeilings:
           fallbackPriceCeilings(
             policy,
-            winner.quote.offer.prices,
+            limitPrices(winner),
             route.priceCeilings,
           ) ?? route.priceCeilings,
       };

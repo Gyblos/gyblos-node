@@ -87,11 +87,11 @@ async function ownerBuyer(t: TestContext, paidAuto: boolean) {
 
 void test('an owner seller choice pays any catalog model on its declared usage, with Paid Auto on', async (t) => {
   const { routes, send } = await ownerBuyer(t, true);
-  assert.equal((await send(MODEL_IDS.DEEPSEEK_V4_1_FLASH)).status, 200);
+  assert.equal((await send(MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214)).status, 200);
   assert.equal(routes.length, 1);
   assert.equal(
     routes.at(-1)?.sellerChoice?.modelId,
-    MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+    MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
   );
   assert.equal((await send(policy.model)).status, 200);
   assert.equal(routes.length, 2);
@@ -99,7 +99,7 @@ void test('an owner seller choice pays any catalog model on its declared usage, 
 
 void test('an owner seller choice pays any catalog model with Paid Auto off too', async (t) => {
   const { routes, send } = await ownerBuyer(t, false);
-  assert.equal((await send(MODEL_IDS.DEEPSEEK_V4_1_FLASH)).status, 200);
+  assert.equal((await send(MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214)).status, 200);
   assert.equal(routes.length, 1);
   assert.equal((await send(MODEL_IDS.QWEN3_0_6B)).status, 200);
   assert.equal(routes.length, 2);

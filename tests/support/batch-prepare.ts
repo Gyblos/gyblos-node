@@ -45,6 +45,8 @@ export async function batchPrepareFixture(
   let verified = 0;
   let verification: (() => Promise<void>) | undefined;
   let pending = false;
+  let refused = 0;
+  let { observe } = rig.sellerOptions;
   const buyer = createBuyerBatchSession({
     ...wire,
     financialPermission,
@@ -56,10 +58,16 @@ export async function batchPrepareFixture(
       ...(openingStatus && {
         openingRecovery: {
           pending: () => pending,
+          refused: async () => {
+            refused++;
+          },
           claim: async () => {
             const first = !pending;
             pending = true;
             return first;
+          },
+          landed: async () => {
+            pending = false;
           },
           status: openingStatus,
         },
@@ -72,7 +80,7 @@ export async function batchPrepareFixture(
       verified++;
       await verification?.();
     },
-    observe: rig.sellerOptions.observe,
+    observe: (id) => observe(id),
   });
   return {
     rig,
@@ -82,6 +90,7 @@ export async function batchPrepareFixture(
     buyer,
     verified: () => verified,
     pendingOpening: () => pending,
+    refusedOpenings: () => refused,
     verification: (next: typeof verification) => {
       verification = next;
     },
@@ -91,6 +100,10 @@ export async function batchPrepareFixture(
     replied: (next: typeof replied) => {
       replied = next;
     },
+    observe: (next: typeof observe) => {
+      observe = next;
+    },
+    dropConnection: wire.reset,
     async close() {
       await buyer.disconnect();
       await buyer.settled();

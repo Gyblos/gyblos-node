@@ -21,11 +21,13 @@ import {
 } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { wireExecutionResult } from '@gyblos/protocol/execution-wire';
+import type { ExecutionResult } from '@gyblos/protocol/free-execution';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
   type PaymentSessionTerms,
+  type SessionBill,
   type SessionSeller,
 } from '@gyblos/protocol/payment-session';
 import {
@@ -44,6 +46,7 @@ import { batchLiveOffer, generateBatch } from './batch-generation';
 import { publishSessionReceipt, sessionReceiptPayment } from './batch-receipts';
 import { SELLER_UNBILLED_RELEASE_FAILED } from './constants';
 import { sellerExecutionTelemetry } from './free-telemetry';
+import { paidEnding } from './paid-answer-time';
 import type { PaidSellerReceiptOptions } from './receipt-seller';
 import { requireBlocksForLongRequest } from './seller-long-requests';
 import type { LiveSellerOffer } from './seller-offer-set';
@@ -55,6 +58,7 @@ export interface SellerBatchSessionOptions {
   session: SessionSeller;
   terms: Readonly<PaymentSessionTerms>;
   offers: () => readonly LiveSellerOffer[];
+  onUndeliveredUnbilled?: () => void;
   now: () => number;
 }
 function batchObserver(
@@ -89,18 +93,20 @@ interface ExecutionTransport {
   onDelta?: (text: string, event: BatchStreamTextEvent) => Promise<void>;
   blocks?: BatchBlockExchange;
   route?: RouteProbe;
+  halt?: AbortSignal;
 }
+const UNBILLED: readonly string[] = [
+  PAID_EXECUTION_CODES.ENGINE,
+  PAID_EXECUTION_CODES.UNSUPPORTED,
+  SESSION_CODES.REQUEST_DECLINED,
+];
 async function releaseFailed(
   session: SessionSeller,
   requestId: string | undefined,
   signal: AbortSignal,
   error: unknown,
 ) {
-  if (
-    requestId &&
-    !signal.aborted &&
-    batchError(error).code === PAID_EXECUTION_CODES.ENGINE
-  )
+  if (requestId && !signal.aborted && UNBILLED.includes(batchError(error).code))
     await session.releaseUnbilled?.(requestId).catch(() => {
       if (error && typeof error === 'object' && Object.isExtensible(error))
         Object.defineProperty(error, SELLER_UNBILLED_RELEASE_FAILED, {
@@ -118,6 +124,38 @@ function refuseReasoning(
     return batchFail(PAID_EXECUTION_CODES.ENGINE);
   if (plan) return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
 }
+function publishExecution(
+  request: BatchExecutionRequest,
+  options: SellerBatchSessionOptions,
+  live: LiveSellerOffer,
+  done: {
+    requestDigest: string;
+    value: ExecutionResult;
+    bill: SessionBill;
+    base: string;
+    receivedAt: number;
+    first: number | null;
+    started: number;
+  },
+) {
+  // Every paid session request is attested, with or without blocks: the bill is the same signed
+  // recount either way, and its digest is the one both halves of the receipt bind.
+  if (!options.receipts) return;
+  try {
+    publishSessionReceipt(
+      options.receipts(live.index),
+      request,
+      done.requestDigest,
+      done.value,
+      sessionReceiptPayment(request, options.terms, done.base, done.bill),
+      done.receivedAt,
+      done.first,
+      Math.floor(performance.now() - done.started),
+    );
+  } catch {
+    /* Optional attestations never change the signed approval or repeat generation. */
+  }
+}
 async function executeObserved(
   request: BatchExecutionRequest,
   peer: string,
@@ -132,6 +170,8 @@ async function executeObserved(
   let first: number | null = null;
   const base = options.session.snapshot().cumulativeAtomic;
   const observer = batchObserver(request, options, live, transport);
+  const sessionMs = options.session.snapshot().expiresAt - receivedAt;
+  const { halt, close } = paidEnding(transport.halt, request.input, sessionMs);
   let plan: Awaited<ReturnType<typeof createSellerBlockPlan>> | undefined;
   let requestId: string | undefined;
   try {
@@ -143,6 +183,7 @@ async function executeObserved(
           peer,
           signal,
           blocks,
+          halt,
         )
       : undefined;
     const pending = plan?.pending ?? (await batchSessionRequest(request));
@@ -166,39 +207,59 @@ async function executeObserved(
         : undefined,
       (duration) => observer?.generated(duration),
       transport.onFragment,
+      { halt, delivered: plan?.delivered },
+      plan?.recounted,
     );
     const wire = { ...result, value: wireExecutionResult(result.value) };
     const completed = plan ? await plan.complete(wire.value) : wire;
-    // Every paid session request is attested, with or without blocks: the bill is the same signed
-    // recount either way, and its digest is the one both halves of the receipt bind.
-    if (options.receipts) {
-      try {
-        publishSessionReceipt(
-          options.receipts(live.index),
-          request,
-          pending.requestDigest,
-          result.value,
-          sessionReceiptPayment(request, options.terms, base, completed.bill),
-          receivedAt,
-          first,
-          Math.floor(performance.now() - started),
-        );
-      } catch {
-        /* Optional attestations never change the signed approval or repeat generation. */
-      }
-    }
+    publishExecution(request, options, live, {
+      requestDigest: pending.requestDigest,
+      value: result.value,
+      bill: completed.bill,
+      base,
+      receivedAt,
+      first,
+      started,
+    });
     completeInferenceTelemetry(observer, request.input, result.value);
     return completed;
   } catch (error) {
     observer?.failed(
-      signal.aborted
+      signal.aborted || transport.halt?.aborted
         ? FREE_EXECUTION_CODES.CANCELLED
         : FREE_EXECUTION_CODES.ENGINE,
     );
     await releaseFailed(options.session, requestId, signal, error);
     throw error;
   } finally {
+    close();
     await plan?.release();
+  }
+}
+async function executeHeld(
+  request: BatchExecutionRequest,
+  peer: string,
+  signal: AbortSignal,
+  options: SellerBatchSessionOptions,
+  live: LiveSellerOffer,
+  transport: ExecutionTransport,
+) {
+  const hold = live.reserve();
+  if (!hold) return batchFail(PAID_EXECUTION_CODES.BUSY);
+  const { engine, readiness } = hold;
+  const { onUndeliveredUnbilled } = options;
+  const held = { ...live, engine, readiness, onUndeliveredUnbilled };
+  try {
+    return await executeObserved(
+      request,
+      peer,
+      signal,
+      options,
+      held,
+      transport,
+    );
+  } finally {
+    hold.release();
   }
 }
 async function exchange(
@@ -211,6 +272,7 @@ async function exchange(
   blockMode?: boolean,
   route?: RouteProbe,
   onFragment?: () => Promise<void>,
+  halt?: AbortSignal,
 ) {
   signal.throwIfAborted();
   const session = options.session;
@@ -219,14 +281,14 @@ async function exchange(
     request.method === BATCH_METHODS.OPEN ||
     request.method === BATCH_METHODS.EXECUTE
   ) {
-    const quote = request.params.quote;
     if ('terms' in request.params && request.params.terms)
       matchBatchTerms(request.params.terms, options.terms);
     const offer = await verifyBatchQuote(
-      quote,
+      request.params.quote,
       options.terms,
       peer,
       options.now(),
+      session.depositAtomic?.(),
     );
     signal.throwIfAborted();
     if (request.method === BATCH_METHODS.PREPARE) {
@@ -252,11 +314,12 @@ async function exchange(
       return { snapshot: await session.open(request.params.payload) };
     if (request.params.channelId !== session.snapshot().channelId)
       return batchFail(SESSION_CODES.BINDING);
-    return executeObserved(request.params, peer, signal, options, live, {
+    return executeHeld(request.params, peer, signal, options, live, {
       onDelta,
       blocks,
       route,
       onFragment,
+      halt,
     });
   }
   const channel =
@@ -298,28 +361,9 @@ export function createSellerBatchSession(
     }
   };
   return {
-    exchange: (
-      request,
-      peer,
-      signal,
-      onDelta,
-      blocks,
-      blockMode,
-      route,
-      onFragment,
-    ) =>
+    exchange: (request, peer, signal, ...tail) =>
       run(peer, signal, () =>
-        exchange(
-          request,
-          peer,
-          signal,
-          options,
-          onDelta,
-          blocks,
-          blockMode,
-          route,
-          onFragment,
-        ),
+        exchange(request, peer, signal, options, ...tail),
       ),
     resumeBlock: (approval, peer, signal) =>
       run(peer, signal, async (): Promise<SessionBlockAck> => {

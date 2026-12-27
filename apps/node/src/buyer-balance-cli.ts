@@ -6,6 +6,7 @@ import {
 import { BUYER_BALANCE_CODES } from '@gyblos/buyer/constants';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
 
+import { buyerHomeFailure, withCause } from './buyer-home-failure';
 import { CLI_FAILURE_CODES } from './cli-constants';
 import { solAmount } from './cli-format';
 import { jsonArguments, jsonFailure, jsonSuccess } from './cli-json';
@@ -26,6 +27,19 @@ const FAILURE_ENTRY = {
   [BUYER_BALANCE_CODES.MISSING]: CLI_FAILURE_CODES.CONFIG_MISSING,
   [BUYER_BALANCE_CODES.UNAVAILABLE]: CLI_FAILURE_CODES.REMOTE_FAILED,
 } as const;
+
+async function balanceFailure(error: unknown) {
+  if (error instanceof BuyerBalanceError)
+    return {
+      message: error.message,
+      code: error.code,
+      entry: FAILURE_ENTRY[error.code],
+    };
+  const message = 'Could not read the buyer balance.';
+  const home = await buyerHomeFailure(error, process.env);
+  if (home) return { ...home, message: withCause(message, home) };
+  return { message, code: undefined, entry: CLI_FAILURE_CODES.UNEXPECTED };
+}
 
 export async function main(args: string[]) {
   const { json, args: words } = jsonArguments(args);
@@ -52,13 +66,7 @@ export async function main(args: string[]) {
     }
     for (const line of buyerBalanceLines(report)) console.log(line);
   } catch (error) {
-    const message =
-      error instanceof BuyerBalanceError
-        ? error.message
-        : 'Could not read the buyer balance.';
-    const code = error instanceof BuyerBalanceError ? error.code : undefined;
-    const entry =
-      code === undefined ? CLI_FAILURE_CODES.UNEXPECTED : FAILURE_ENTRY[code];
+    const { message, code, entry } = await balanceFailure(error);
     if (json) {
       process.exitCode = jsonFailure(output, entry, message, EXIT.failure, {
         code: code ?? null,

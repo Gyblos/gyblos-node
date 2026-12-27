@@ -10,7 +10,6 @@ import { createBuyerObservationRpc } from '@gyblos/payments-upto';
 import {
   BATCH_CHANNEL_STATUS,
   batchSessionObserver,
-  poolFundingPending,
   proveUnsentBatchOpening,
   type BatchPoolEntry,
   type UnsentOpeningFlights,
@@ -37,6 +36,7 @@ import { timedStep } from '@gyblos/runtime/request-timing';
 import {
   heldHere,
   heldJournal,
+  openingToProve,
   type CheckHeld,
 } from './channel-reconcile-journal';
 import { observeReusing, openReuseWindow } from './channel-reuse';
@@ -46,13 +46,14 @@ import {
 } from './constants';
 import { errorDiagnostic } from './diagnostics';
 
-export type CredentialGate = () => Promise<boolean>;
+export type CredentialGate = (sellerNodeId?: string) => Promise<boolean>;
 
 interface OpeningProbeSelection {
   nodeId?: string;
   activeRequest?: (id: string, seller: string) => boolean;
   retiredSellerIds?: ReadonlySet<string>;
   keysBlocked?: CredentialGate;
+  unused?: boolean;
 }
 
 export type ReconcileOpening = (
@@ -105,15 +106,6 @@ function unsentOpeningFlights(holder: {
   return holder.unsentOpenings;
 }
 
-function unrequestedOpening(row: BatchPoolEntry): boolean {
-  return (
-    row.requestId === null &&
-    !row.uncertain &&
-    row.stored?.openingPending === true &&
-    row.stored.notCreated !== true
-  );
-}
-
 function openingProbeable(
   row: BatchPoolEntry,
   selection: OpeningProbeSelection,
@@ -121,9 +113,7 @@ function openingProbeable(
 ): boolean {
   const seller = row.terms.sellerNodeId;
   return (
-    row.stored !== undefined &&
-    (poolFundingPending(row) || unrequestedOpening(row)) &&
-    (row.stored.openingPending === true || row.stored.notCreated === true) &&
+    openingToProve(row, selection.unused) &&
     !(
       row.requestId !== null &&
       selection.activeRequest?.(row.requestId, seller) === true
@@ -178,7 +168,7 @@ async function probeRow(
             diagnostics,
             new PaymentSessionError(SESSION_CODES.UNVERIFIED),
           ),
-        release: async (channelId) => {
+        release: async (channelId, landed) => {
           signal.throwIfAborted();
           const released = await options.release(
             row.terms.sellerNodeId,
@@ -186,7 +176,7 @@ async function probeRow(
             row.requestId,
             signal,
           );
-          if (released)
+          if (released && !landed)
             diagnostics.start().report({
               phase: BUYER_OPENING_RECONCILE_DIAGNOSTICS.phases.RECONCILE,
               code: SESSION_CODES.OPENING_ABSENT,
@@ -276,12 +266,17 @@ export function reconcileOpeningAt(
     ]);
     let released = false;
     for (const row of selectedSellerFirst(entries, selection.nodeId)) {
-      if (pass.aborted || (await selection.keysBlocked?.()) === true) break;
       if (pass.aborted) break;
-      if (openingProbeable(row, selection, options.retired))
+      const blocked = async () =>
+        pass.aborted ||
+        (await selection.keysBlocked?.(row.terms.sellerNodeId)) === true;
+      if (
+        !(await blocked()) &&
+        openingProbeable(row, selection, options.retired)
+      )
         released =
           (await bounded(
-            reconcileDiagnosed(pool, row, pass, selection.keysBlocked),
+            reconcileDiagnosed(pool, row, pass, blocked),
             pass,
           ).catch(() => false)) || released;
     }
@@ -382,19 +377,9 @@ export function observeChannelAt(
 }
 
 export function credentialGateFor(state: {
-  keysBlocked?: () => Promise<boolean>;
+  keysBlocked?: CredentialGate;
 }): CredentialGate {
-  return async () =>
-    (state.keysBlocked ? await state.keysBlocked() : true) === true;
-}
-export function poolOpeningProbe(
-  reconcile: ReconcileOpening,
-  keysBlocked: CredentialGate,
-) {
-  return {
-    keysBlocked,
-    probeOpening: (row: BatchPoolEntry, signal: AbortSignal) =>
-      reconcile(batchPoolPathsIn(process.env), [row], { keysBlocked }, signal),
-  };
+  return async (sellerNodeId) =>
+    (state.keysBlocked ? await state.keysBlocked(sellerNodeId) : true) === true;
 }
 export { reconciledEligibility } from './channel-reconcile-eligibility';

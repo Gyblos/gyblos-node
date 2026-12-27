@@ -5,16 +5,21 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { SELLER_READINESS } from '@gyblos/config';
+import { GenerationSlots } from '@gyblos/core/generation-slots';
 import {
   CONTROL_METERING_MODES,
   ENGINE_ERROR_CODES,
 } from '@gyblos/protocol/constants';
 import type { EngineDescription } from '@gyblos/protocol/engine';
-import type { MemorySnapshot } from '@gyblos/runtime/memory';
+import {
+  assertMemoryHeadroom,
+  type MemorySnapshot,
+} from '@gyblos/runtime/memory';
 
 import { NODE_ERROR_CODES } from './constants';
 import { checkedControlOffer } from './control-offers';
 import { observeControlReadiness } from './control-readiness';
+import { createDeclaredEstimate } from './declared-estimate';
 import type {
   EngineDependencies,
   OfferMetering,
@@ -38,6 +43,7 @@ export interface SellerOfferDependencies extends EngineDependencies {
   record: (index: number, record: ReadinessRecord) => Promise<void>;
   // The engine registry unless a test supplies its own plugins.
   create?: typeof createSellerEngine;
+  capacity?: { perOffer: number; slots?: GenerationSlots };
   now?: () => number;
 }
 
@@ -71,6 +77,7 @@ const MAY_STILL_LOAD: ReadonlySet<StartupErrorCode | undefined> = new Set([
   ENGINE_ERROR_CODES.TIMEOUT,
   ENGINE_ERROR_CODES.INTERRUPTED,
   ENGINE_ERROR_CODES.RATE_LIMITED,
+  ENGINE_ERROR_CODES.REJECTED,
   NODE_ERROR_CODES.SELLER_MEMORY_HEADROOM,
 ]);
 const mayStillLoad = (error: unknown) =>
@@ -118,6 +125,19 @@ export async function prepareSellerOffers(
   }
 }
 
+export async function assertOffersHeadroom(
+  ready: readonly WarmedSellerOffer[],
+  snapshot: SellerOfferDependencies['snapshot'],
+) {
+  const local = ready.flatMap(({ prepared: { readiness } }) =>
+    readiness.localResources ? [readiness] : [],
+  );
+  if (!local.length) return;
+  const observed = await snapshot();
+  for (const { minimumFreeBytes } of local)
+    assertMemoryHeadroom(observed, minimumFreeBytes);
+}
+
 export async function offerMeter(metering: OfferMetering): Promise<FreeMeter> {
   return metering.mode === CONTROL_METERING_MODES.RECOUNTED
     ? recountedMeter(await metering.tokenizer())
@@ -127,11 +147,15 @@ export async function offerMeter(metering: OfferMetering): Promise<FreeMeter> {
 // The warmed offer as the seller serves it: its readiness renews in the background once started.
 export async function liveSellerOffer(
   warmed: WarmedSellerOffer,
-  dependencies: Pick<SellerOfferDependencies, 'snapshot' | 'now'>,
+  dependencies: Pick<SellerOfferDependencies, 'snapshot' | 'now' | 'capacity'>,
 ): Promise<LiveSellerOffer> {
   const { prepared, settings } = warmed;
+  const { perOffer = 1, slots = new GenerationSlots(perOffer) } =
+    dependencies.capacity ?? {};
+  // Every generation teaches the offer how fast it reads, so its quotes refuse what it cannot read in time.
+  const reading = readingSpeedEngine(prepared.engine);
   const observation = observeControlReadiness(
-    prepared.engine,
+    reading.engine,
     warmed.offerExpiresAt,
     dependencies.now ?? Date.now,
     {
@@ -142,9 +166,8 @@ export async function liveSellerOffer(
           snapshot: dependencies.snapshot,
         }),
     },
+    { perOffer, slots },
   );
-  // Every generation teaches the offer how fast it reads, so its quotes refuse what it cannot read in time.
-  const reading = readingSpeedEngine(observation.engine);
   const live: LiveSellerOffer = {
     index: settings.engine.index,
     selection: prepared.selection,
@@ -155,8 +178,12 @@ export async function liveSellerOffer(
     meteringMode: prepared.metering.mode,
     readiness: observation.readiness,
     readingTokensPerSecond: reading.tokensPerSecond,
-    engine: reading.engine,
+    engine: observation.engine,
+    reserve: observation.reserve,
     meter: await offerMeter(prepared.metering),
+    ...(prepared.metering.mode === CONTROL_METERING_MODES.DECLARED
+      ? { estimate: createDeclaredEstimate() }
+      : {}),
     observation,
   };
   checkedControlOffer(live);
@@ -179,12 +206,25 @@ export function retrySellerOffers(
   const attempt = async () => {
     for (const offer of [...waiting]) {
       if (controller.signal.aborted) return;
+      const slots = dependencies.capacity?.slots;
+      const asked = new AbortController();
+      const place = slots?.takeForCheck(
+        () => asked.abort(),
+        () => !asked.signal.aborted,
+      );
+      if (slots && !place) return;
       let warmed: WarmedSellerOffer;
       try {
-        warmed = await warm(offer, dependencies, controller.signal);
+        warmed = await warm(
+          offer,
+          dependencies,
+          AbortSignal.any([controller.signal, asked.signal]),
+        );
       } catch {
         // Still pending; its readiness record says why.
         continue;
+      } finally {
+        place?.free();
       }
       // Warmed once: a failure past this point is not transient, so the offer is not retried.
       waiting.splice(waiting.indexOf(offer), 1);

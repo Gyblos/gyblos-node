@@ -232,6 +232,7 @@ for (const [settings, code, reason, automatic] of [
             code,
             message: 'REMOTE_ERROR_CANARY',
             [BUYER_API.NEVER_SENT_FIELD]: true,
+            [BUYER_API.UNCHARGED_FIELD]: true,
           },
         },
         { status: 503 },

@@ -141,9 +141,7 @@ async function fullHistoryA(t: TestContext) {
       await host.close();
     }
   }
-  const host = createBuyerSessionPool(fixture.options);
-  t.after(() => host.close());
-  return { fixture, host };
+  return { fixture };
 }
 
 void test('a seller whose settled channel closed may take a new deposit when no cap is set', async (t) => {
@@ -245,7 +243,7 @@ void test('a settled seller with an uncertain row is refused a new deposit', asy
   );
 });
 
-void test('a settled seller is refused while another seller has a funding request pending', async (t) => {
+void test('a settled seller takes a new deposit while another seller has a payment in doubt, and that deposit still counts', async (t) => {
   const { fixture, manager } = await paidPool(t, null);
   await pay(t.signal, manager, fixture, 0);
   await pay(t.signal, manager, fixture, 1);
@@ -254,18 +252,18 @@ void test('a settled seller is refused while another seller has a funding reques
   await assertArchivedA(fixture);
   await manager.close();
   await markUncertain(fixture, fixture.b.terms.sellerNodeId);
-  assert.equal(
-    await poolAllowsSellerDeposit(
+  const allowed = (total?: string) =>
+    poolAllowsSellerDeposit(
       fixture.paths,
       fixture.a.terms.sellerNodeId,
-      undefined,
+      total,
       DEPOSIT,
-    ),
-    false,
-  );
+    );
+  assert.equal(await allowed(), true);
+  assert.equal(await allowed(DEPOSIT), false);
 });
 
-void test('without a spending cap the desktop precheck refuses a new deposit while another seller has a funding request pending', async (t) => {
+void test('without a spending cap the desktop precheck allows a new deposit while another seller has a payment in doubt', async (t) => {
   const { fixture, manager } = await paidPool(t, null);
   await pay(t.signal, manager, fixture, 0);
   await pay(t.signal, manager, fixture, 1);
@@ -297,28 +295,23 @@ void test('without a spending cap the desktop precheck refuses a new deposit whi
     inputAtomicPerMtok: '1',
     outputAtomicPerMtok: '2',
   };
-  assert.deepEqual(
+  assert.equal(
     await switchingCredit(
       { GYBLOS_HOME: join(fixture.a.root, 'multi') },
       policy,
       seller,
     ),
-    { poolLimited: true, poolRefusal: BUYER_POOL_REFUSAL.PENDING },
+    null,
   );
 });
 
-void test('a settled seller at the channel history limit is refused a new deposit when no cap is set', async (t) => {
-  const { fixture, host } = await fullHistoryA(t);
+void test('a settled seller whose channel history is full may take a new deposit when no cap is set', async (t) => {
+  const { fixture } = await fullHistoryA(t);
   const row = (await inspectBatchPool(fixture.paths)).find(
     (entry) => entry.terms.sellerNodeId === fixture.a.terms.sellerNodeId,
   );
-  assert.equal(row?.stored?.renewalLimitReached, true);
+  assert.equal(row?.stored?.renewalLimitReached, undefined);
   assert.equal(row?.stored?.archivedProof, true);
-  const offer = fixture.offers[0]!;
-  await assert.rejects(
-    host.execute(await offer.quote(1), offer.input, t.signal),
-    { code: SESSION_CODES.LIMIT },
-  );
   assert.equal(
     await poolAllowsSellerDeposit(
       fixture.paths,
@@ -326,6 +319,6 @@ void test('a settled seller at the channel history limit is refused a new deposi
       undefined,
       DEPOSIT,
     ),
-    false,
+    true,
   );
 });

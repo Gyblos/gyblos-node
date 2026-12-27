@@ -1,6 +1,5 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useCallback } from 'react';
 
-import type { BuyerFunding } from '../funding/model';
 import type { ChatController } from './chat-controller';
 import {
   resendTarget,
@@ -13,6 +12,7 @@ import type { ChatMessage, ChatSession } from './chat-state';
 import type { DemoAuthorizationStatus } from './demo-account';
 import type { ModelOption } from './model-types';
 import type { ToolId } from './tools';
+import { observeBuyerFunding } from './useBuyerFunding';
 import { useChatStop } from './useChatStop';
 import { useChatTools } from './useChatTools';
 import type { X402View } from './useX402';
@@ -26,13 +26,12 @@ type Props = {
   send: ReturnType<typeof chatSendState>;
   canSend: boolean;
   loadingHistory: boolean;
-  online: boolean;
   busy: boolean;
   active: boolean;
   activeId: string;
   connectedTools: ToolId[];
   confirmedPolicy?: string;
-  verify: () => Promise<BuyerFunding | null>;
+  refreshFunding(): void;
   onAuthorize: () => DemoAuthorizationStatus;
   scroll: {
     captureComposer(): void;
@@ -44,31 +43,10 @@ type Props = {
 
 export function useChatComposer(props: Props) {
   const { chat, session, x402, model, send, canSend, loadingHistory } = props;
-  const { connectedTools, confirmedPolicy, verify } = props;
-  const { online, busy, active, activeId, scroll } = props;
+  const { connectedTools, confirmedPolicy } = props;
+  const { busy, active, activeId, scroll } = props;
   const { composerModel, thinking, freeOnly, x402Ready, pinnedPaid } = send;
   const tools = useChatTools(connectedTools);
-  const verification = useRef<symbol | null>(null);
-
-  useLayoutEffect(
-    () => () => {
-      verification.current = null;
-    },
-    [
-      active,
-      activeId,
-      model,
-      confirmedPolicy,
-      session.draftRevision,
-      loadingHistory,
-      online,
-      busy,
-      x402Ready,
-      send.limitNotice,
-      x402?.state.policy?.payer,
-      x402?.state.policy?.policyId,
-    ],
-  );
 
   const context: SendContext = {
     ...tools,
@@ -85,16 +63,21 @@ export function useChatComposer(props: Props) {
     canSend,
     busy,
     confirmedPolicy,
-    verify,
-    verification,
+    observe: async () =>
+      (await observeBuyerFunding(x402?.state.policy?.payer, model.offerId))
+        .funding,
+    refreshFunding: props.refreshFunding,
     onAuthorize: props.onAuthorize,
     ...scroll,
   };
 
-  function setDraft(text: string) {
-    if (loadingHistory) return;
-    chat.setDraft(text);
-  }
+  const setDraft = useCallback(
+    (text: string) => {
+      if (loadingHistory) return;
+      chat.setDraft(text);
+    },
+    [chat, loadingHistory],
+  );
   function start(text: string, tools: ToolId[]) {
     startTurn(context, text, tools);
   }

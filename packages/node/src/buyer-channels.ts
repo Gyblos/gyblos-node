@@ -1,7 +1,10 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
+import { rechargeOnItsWay } from '@gyblos/core/channel-reconcile';
 import {
+  batchSessionSpent,
+  entryHeld,
   inspectBatchPool,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
@@ -29,13 +32,14 @@ export interface BuyerChannelRow {
   usedAtomic: string;
   depositAtomic: string;
   depositPending: boolean;
+  refundSettled: boolean;
   expiresAt: number;
   returnsAtomic: string | null;
   withdrawDelaySeconds: number;
   legacy: boolean;
 }
 
-export interface BuyerChannelListing extends BuyerChannelRow {
+interface BuyerChannelListing extends BuyerChannelRow {
   models: string[];
   closedAt: number | null;
 }
@@ -55,11 +59,22 @@ function depositPending(entry: BatchPoolEntry) {
   );
 }
 
+function questionWaitsForOpening(entry: BatchPoolEntry) {
+  return (
+    entry.requestId !== null &&
+    entry.stored !== undefined &&
+    !entry.stored.pending &&
+    entry.stored.notCreated !== true &&
+    depositPending(entry)
+  );
+}
+
 function channelState(entry: BatchPoolEntry, now: number): BuyerChannelState {
   const stored = entry.stored;
   const expiresAt = entry.terms.expiresAt;
   const causes: Record<BuyerChannelCause, boolean> = {
-    [BUYER_CHANNEL_CAUSES.UNCERTAIN_REQUEST]: entry.uncertain,
+    [BUYER_CHANNEL_CAUSES.UNCERTAIN_REQUEST]:
+      entry.uncertain && !questionWaitsForOpening(entry),
     [BUYER_CHANNEL_CAUSES.SESSION_CLOSED]:
       stored?.snapshot.state === SESSION_STATES.CLOSED,
     [BUYER_CHANNEL_CAUSES.CHANNEL_OPENING]:
@@ -73,6 +88,7 @@ function channelState(entry: BatchPoolEntry, now: number): BuyerChannelState {
     [BUYER_CHANNEL_CAUSES.CHANNEL_EXPIRED]: now >= expiresAt,
     [BUYER_CHANNEL_CAUSES.EXPIRING_WINDOW]:
       now >= expiresAt - BUYER_CHANNEL_LISTING.expiringMs,
+    [BUYER_CHANNEL_CAUSES.CHANNEL_RECHARGING]: rechargeOnItsWay(stored),
     [BUYER_CHANNEL_CAUSES.CHANNEL_LIVE]: true,
   };
   const transition = BUYER_CHANNEL_VIEW_TRANSITIONS.find(
@@ -91,12 +107,17 @@ function holdsNoChannel(entry: BatchPoolEntry) {
   );
 }
 
+function used({ stored }: BatchPoolEntry) {
+  return stored ? batchSessionSpent(stored) : '0';
+}
+
 function returns(entry: BatchPoolEntry, state: BuyerChannelState) {
   if (state === BUYER_CHANNEL_STATES.UNCERTAIN) return null;
   if (state === BUYER_CHANNEL_STATES.CLOSED && entry.refundedAtomic !== '0')
     return entry.refundedAtomic;
-  const used = BigInt(entry.stored?.snapshot.cumulativeAtomic ?? '0');
-  return String(BigInt(entry.terms.depositAtomic) - used);
+  if (entry.stored?.settlementRefundAtomic !== undefined)
+    return entry.stored.settlementRefundAtomic;
+  return String(BigInt(entryHeld(entry)) - BigInt(used(entry)));
 }
 
 export function buyerChannelRows(
@@ -112,9 +133,10 @@ export function buyerChannelRows(
         seller: entry.terms.owner,
         channelId: entry.stored?.snapshot.channelId ?? '',
         state,
-        usedAtomic: entry.stored?.snapshot.cumulativeAtomic ?? '0',
-        depositAtomic: entry.terms.depositAtomic,
+        usedAtomic: used(entry),
+        depositAtomic: entryHeld(entry),
         depositPending: depositPending(entry),
+        refundSettled: entry.stored?.settling === true,
         expiresAt: entry.terms.expiresAt,
         returnsAtomic: returns(entry, state),
         withdrawDelaySeconds: entry.terms.withdrawDelaySeconds,

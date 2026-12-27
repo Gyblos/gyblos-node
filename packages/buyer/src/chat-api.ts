@@ -3,7 +3,6 @@
 import { randomUUID } from 'node:crypto';
 
 import { HTTP_STATUS, ROUTES, UNITS } from '@gyblos/config';
-import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';
 import { FREE_CHAT_ROLES } from '@gyblos/protocol/constants';
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 
@@ -13,6 +12,8 @@ import {
   anthropicStream,
   parseAnthropicChat,
 } from './anthropic-chat';
+import { CHAT_FORMATS } from './chat-fields';
+import { askedFormat } from './chat-json';
 import { openAiCallsOut } from './chat-tools';
 import {
   CHAT_ROUTES,
@@ -27,13 +28,15 @@ import {
   executionFields,
   openAiStream,
   paymentFields,
+  reasoningUsage,
   type ChatErrorCode,
   type ChatPayment,
   type ChatResult,
   type ChatStreamFormat,
 } from './free-sse';
-import { BYTES_PER_TOKEN } from './input-size';
+import { BYTES_PER_TOKEN, carriedContext } from './input-size';
 import type { ModelRoute } from './model-routes';
+import { announcedPaidAnswer } from './paid-answer-limit';
 import { parseResponsesChat } from './responses-chat';
 import {
   responsesCompletion,
@@ -45,6 +48,7 @@ export interface ChatErrorBody {
   code: ChatErrorCode;
   status: number;
   neverSent: boolean;
+  repeatable?: true;
   message: string;
   param: string | null;
   extra: Record<string, unknown>;
@@ -83,6 +87,7 @@ const openAi: ChatApi = {
         message: {
           role: FREE_CHAT_ROLES.ASSISTANT,
           // A turn that only calls tools has no content, as OpenAI writes it.
+          ...(result.reasoning && { reasoning: result.reasoning }),
           content: result.text || (result.toolCalls ? null : ''),
           ...(result.toolCalls
             ? { tool_calls: openAiCallsOut(result.toolCalls) }
@@ -94,6 +99,7 @@ const openAi: ChatApi = {
     usage: {
       prompt_tokens: result.usage.inputTokens,
       completion_tokens: result.usage.outputTokens,
+      ...reasoningUsage(result),
       total_tokens: result.usage.inputTokens + result.usage.outputTokens,
     },
     ...paymentFields(result.payment),
@@ -165,7 +171,13 @@ export const isCountTokensRoute = (url: string | undefined) =>
 export function estimatedTokens(body: unknown) {
   const row =
     body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
-  const text = JSON.stringify([row.system, row.messages, row.tools]);
+  const { value } = askedFormat(row, CHAT_FORMATS.MESSAGES);
+  const text = JSON.stringify([
+    row.system,
+    row.messages,
+    row.tools,
+    ...(value ? [value] : []),
+  ]);
   return {
     input_tokens: Math.ceil(Buffer.byteLength(text) / BYTES_PER_TOKEN),
   };
@@ -186,21 +198,24 @@ export function modelList(
 }
 
 function routeEntry(route: ModelRoute, limits: RouteLimits | undefined) {
+  const context = limits && carriedContext(limits);
   return {
     id: route.id,
     object: 'model',
     created: 0,
+    ...(limits?.reasoning && { reasoning_levels: limits.reasoning }),
     owned_by: 'gyblos',
     // Anthropic's model list fields, for clients that read that shape.
     type: 'model',
     display_name: route.id,
     // The longest answer this endpoint asks a seller for on this model.
-    max_output_tokens: limits?.paidOnly
-      ? withBatchOutputLimit(route).maxTokens
-      : route.maxTokens,
+    max_output_tokens:
+      limits?.paidOnly && context
+        ? announcedPaidAnswer(route.maxTokens, context)
+        : route.maxTokens,
     // The longest prompt plus answer every eligible seller accepts (OpenRouter's field name); agents
     // size their prompts and compaction to it. Absent when no seller's catalog is known yet.
-    ...(limits ? { context_length: limits.contextTokens } : {}),
+    ...(context ? { context_length: context } : {}),
   };
 }
 

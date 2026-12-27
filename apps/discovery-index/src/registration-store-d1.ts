@@ -1,9 +1,5 @@
 // Owns the Cloudflare D1 adapter of the enrollment storage contract (tables in migrations/0003).
-import {
-  REGISTRATION_RESULTS,
-  REGISTRATION_STATUS,
-  type RegistrationStatus,
-} from './constants';
+import { REGISTRATION_RESULTS, REGISTRATION_STATUS } from './constants';
 import { createD1Orm } from './d1-client';
 import {
   admissionQuery,
@@ -56,15 +52,13 @@ export function createD1RegistrationStore(
       return (await status(nodeId)) === REGISTRATION_STATUS.ACTIVE;
     },
     async registered(limit) {
-      const ids = async (status: RegistrationStatus) =>
-        (await registeredQuery(database, status, limit)).map(
-          (row) => nullableText(row.nodeId) ?? unexpected(),
-        );
-      const [active, revoked] = await Promise.all([
-        ids(REGISTRATION_STATUS.ACTIVE),
-        ids(REGISTRATION_STATUS.REVOKED),
+      const ids = (rows: D1Row[]) =>
+        rows.map((row) => nullableText(row.nodeId) ?? unexpected());
+      const [active, revoked] = await database.batch([
+        registeredQuery(database, REGISTRATION_STATUS.ACTIVE, limit),
+        registeredQuery(database, REGISTRATION_STATUS.REVOKED, limit),
       ]);
-      return { active, revoked };
+      return { active: ids(active), revoked: ids(revoked) };
     },
   };
 }

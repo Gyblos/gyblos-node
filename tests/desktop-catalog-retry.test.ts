@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { NETWORK_CATALOG } from '@gyblos/node/catalog-model';
+
 import { devnetCatalogSession } from './support/desktop-network';
 import {
   DISCOVERY_NOW,
@@ -56,7 +58,7 @@ void test('a down index is retried at most once per retry interval and listings 
     listed.signed.presence.record.expiresAt,
   );
   const start = expiresAt - 40_000;
-  let clock = start;
+  let clock = start - NETWORK_CATALOG.OPENING_READ_MS;
   let up = true;
   let modelCalls = 0;
   const session = devnetCatalogSession(
@@ -74,6 +76,8 @@ void test('a down index is retried at most once per retry interval and listings 
     () => clock,
     new AbortController().signal,
   );
+  await session.browse();
+  clock = start;
   await session.browse();
   up = false;
   modelCalls = 0;

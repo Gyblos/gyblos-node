@@ -40,7 +40,7 @@ prints its path plus a summary. `--jsonl <path>` writes it where asked.
 | `renew-before-expiry`    | An exhausted channel is settled and replaced in the same request.          | open on a new channel, cumulative 728    |
 | `settle-partial`         | An interactive chat turn settles early and refunds the unused deposit.     | closed, cumulative 8, refunded 999992    |
 | `recover-after-crash`    | A buyer killed while the seller settles recovers through `buyer withdraw`. | closed, cumulative 1456, refunded 8544   |
-| `uncertain-blocks-calls` | An uncertain settle refuses later requests unsent across a buyer restart.  | channel row stays uncertain, no new send |
+| `uncertain-blocks-calls` | An uncertain settle refuses its seller's requests unsent across a restart. | channel row stays uncertain, no new send |
 
 The last two hold the refusal and crash paths the ordinary happy transcript
 cannot show.

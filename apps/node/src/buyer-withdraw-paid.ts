@@ -26,6 +26,7 @@ import {
 } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
+import { busyBuyer, missingBuyer } from './buyer-home-state';
 import { CLI_FAILURE_CODES, type CliFailureEntry } from './cli-constants';
 import { failureEntry, WITHDRAW_ERRORS, withdrawCode } from './cli-failure';
 import {
@@ -123,7 +124,7 @@ export async function terminalConfirm(
   question: string,
   input: Readable & { isTTY?: boolean } = stdin,
 ) {
-  if (!input.isTTY) return false;
+  if (!input.isTTY || !stderr.isTTY) return false;
   const prompt = createInterface({ input, output: stderr });
   try {
     const answer = await prompt.question(question);
@@ -137,6 +138,28 @@ export async function terminalConfirm(
 
 export const mainnetQuestion = (buyer: string) =>
   `This signs Solana mainnet transactions with the buyer wallet ${buyer} and pays their fees in SOL; unspent deposits return to that wallet. Continue? [y/N]: `;
+
+async function withdrawFailure(
+  output: { stdout: (text: string) => void },
+  json: boolean,
+  error: unknown,
+) {
+  const failure = paidChainFailure(error, PAID_WITHDRAW_CODES);
+  const code = withdrawCode(failure);
+  const home =
+    (await missingBuyer(process.env)) ?? (await busyBuyer(error, process.env));
+  const message = home?.cause ?? failure;
+  if (json)
+    return jsonFailure(
+      output,
+      home?.entry ?? withdrawEntry(code),
+      message,
+      PAID_WITHDRAW_EXIT.FAILED,
+      { code },
+    );
+  console.error(message);
+  return PAID_WITHDRAW_EXIT.FAILED;
+}
 
 export async function main(
   withdraw?: ReturnType<typeof buyerChainWithdraw>,
@@ -200,19 +223,7 @@ export async function main(
     if (exit !== undefined) process.exitCode = exit;
     return results;
   } catch (error) {
-    const message = paidChainFailure(error, PAID_WITHDRAW_CODES);
-    if (json)
-      process.exitCode = jsonFailure(
-        output,
-        withdrawEntry(withdrawCode(message)),
-        message,
-        PAID_WITHDRAW_EXIT.FAILED,
-        { code: withdrawCode(message) },
-      );
-    else {
-      console.error(message);
-      process.exitCode = PAID_WITHDRAW_EXIT.FAILED;
-    }
+    process.exitCode = await withdrawFailure(output, json, error);
     return undefined;
   } finally {
     await diagnostics.close().catch(() => {});

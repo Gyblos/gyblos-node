@@ -31,42 +31,52 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   SESSION_CODES,
   type SessionBill,
-  type SessionBuyer,
 } from '@gyblos/protocol/payment-session';
 import { sessionBlockRequestDigest as blockDigest } from '@gyblos/protocol/session-blocks';
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
+import { reportPendingApproval } from './batch-approval';
 import { runBuyerBlocks } from './batch-block-buyer';
-import { isBlockBuyer } from './batch-block-ports';
 import { executeOpenedBatchBuyer } from './batch-buyer-opened';
-import type { BuyerBatchContext, OpeningProgress } from './batch-buyer-types';
+import { stoppableContext } from './batch-buyer-stop';
+import type { BuyerBatchContext } from './batch-buyer-types';
+import { openSessionBuyer, verifyOpeningTime } from './batch-opening-sign';
 import {
   publishBuyerSessionReceipt,
   sessionReceiptPayment,
 } from './batch-receipts';
 import {
   RefusedChannelPreparation,
-  refusedLongRequest,
-  remotePreparationBusy,
+  rejectRefusedQuestion,
+  rejectUnreached,
   UnsentChannelRequestError,
   UnsentLongRequestError,
 } from './buyer-channel-prepare';
 import { verifyDecline } from './buyer-declined-request';
 import {
   ExpiredFundedQuoteError,
+  openingSink,
+  recordOpened,
   recoverBuyerOpening,
-  UnsentOpeningError,
+  rejectUnopenedQuote,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
-import { BUYER_OVERBILLED_DIAGNOSTICS } from './constants';
+import { remoteBusy } from './buyer-paid-error';
+import {
+  BUYER_OVERBILLED_DIAGNOSTICS,
+  OVERBILLED_KINDS,
+  type OverbilledKind,
+} from './constants';
 import {
   declaredCharge,
-  declaredInflated,
+  declaredInputAboveCeiling,
+  overbilledKind,
   verifyDeclaredUsage,
 } from './declared-usage';
 import { bounded } from './operation';
 import { firstByteAt, markRequestLastByte, timedOpen } from './request-timing';
+import { channelDeposit } from './session-accounting';
 
 export function batchBuyerSnapshot(
   result: BatchChannelResult,
@@ -78,6 +88,7 @@ export function batchBuyerSnapshot(
 }
 function reportOverbilled<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
+  kind: OverbilledKind,
 ) {
   const { component, operation, phase, code, level, outcome } =
     BUYER_OVERBILLED_DIAGNOSTICS;
@@ -91,7 +102,7 @@ function reportOverbilled<Remote extends BatchDestination>(
     .start()
     .report({ phase, code, level, outcome });
   try {
-    context.options.onOverbilled?.(context.terms.sellerNodeId);
+    context.options.onOverbilled?.(context.terms.sellerNodeId, kind);
   } catch {
     return;
   }
@@ -103,17 +114,19 @@ function verifiedCharge<Remote extends BatchDestination>(
   result: FreeExecutionResult,
 ) {
   let usage;
+  const declared = quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED;
   try {
-    usage =
-      quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED
-        ? verifyDeclaredUsage(input, result)
-        : verifyInferenceUsage(input, result, context.options.meter);
+    usage = declared
+      ? verifyDeclaredUsage(input, result)
+      : verifyInferenceUsage(input, result, context.options.meter);
   } catch {
+    if (declared && declaredInputAboveCeiling(input, result))
+      reportOverbilled(context, OVERBILLED_KINDS.IMPOSSIBLE);
     return batchFail(SESSION_CODES.UNVERIFIED);
   }
   const { inputTokens, outputTokens } = usage;
-  const declared = quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED;
-  if (declared && declaredInflated(usage, result)) reportOverbilled(context);
+  const overbilled = declared && overbilledKind(input, usage, result);
+  if (overbilled) reportOverbilled(context, overbilled);
   if (outputTokens && declared) return declaredCharge(usage, quote.offer);
   return outputTokens
     ? String(
@@ -133,6 +146,7 @@ export async function openBuyerChannel<Remote extends BatchDestination>(
   signal: AbortSignal,
   payload: string,
 ) {
+  validateOfferV2Time(request.quote.offer, context.options.now());
   const snapshot = batchBuyerSnapshot(
     await context.rpc(
       BATCH_METHODS.OPEN,
@@ -144,22 +158,6 @@ export async function openBuyerChannel<Remote extends BatchDestination>(
   if (snapshot.expiresAt !== context.terms.expiresAt)
     return batchFail(SESSION_CODES.BINDING);
   return snapshot;
-}
-export function verifyOpeningTime(
-  quote: SignedOfferV2,
-  expiresAt: number,
-  now: number,
-) {
-  validateOfferV2Time(quote.offer, now);
-  if (now >= expiresAt) return batchFail(SESSION_CODES.LIMIT);
-}
-export function openSessionBuyer(
-  buyer: SessionBuyer,
-  blocks: boolean,
-  check: () => void,
-) {
-  if (blocks && isBlockBuyer(buyer)) return buyer.open(check, true);
-  return buyer.open(check);
 }
 export async function verifyPreparation<Remote extends BatchDestination>(
   context: BuyerBatchContext<Remote>,
@@ -178,13 +176,13 @@ export async function verifyPreparation<Remote extends BatchDestination>(
     if (!('terms' in prepared)) return batchFail(SESSION_CODES.BINDING);
     matchBatchTerms(prepared.terms, terms);
   } catch (error) {
-    if (extended) throw refusedLongRequest(terms.sellerNodeId, error, signal);
+    rejectRefusedQuestion(terms.sellerNodeId, error, signal, extended);
     if (
-      remotePreparationBusy(error) &&
+      remoteBusy(error) &&
       !options.buyer.snapshot().channelId &&
       !options.buyer.openingRecovery?.pending()
     )
-      throw new RefusedChannelPreparation(error.code, true);
+      throw new RefusedChannelPreparation(batchError(error).code, true);
     throw error;
   }
 }
@@ -203,27 +201,10 @@ export async function verifyBuyerQuote<Remote extends BatchDestination>(
     terms,
     options.endpoint.id().toString(),
     options.now(),
+    channelDeposit(terms, options.buyer),
   );
   verifyOpeningTime(quote, terms.expiresAt, options.now());
   signal.throwIfAborted();
-}
-
-function rejectExpiredUnsent(seller: string, error: unknown): never {
-  const failure = batchError(error);
-  if (failure.code === PAID_EXECUTION_CODES.EXPIRED)
-    throw new UnsentChannelRequestError(seller, failure);
-  throw error;
-}
-
-export function openingSink(
-  sink: ((progress: OpeningProgress) => void) | undefined,
-  requestId: string,
-) {
-  return (
-    sink &&
-    ((progress: Omit<OpeningProgress, 'requestId'>) =>
-      sink({ ...progress, requestId }))
-  );
 }
 
 function rejectExpiredFunded(error: unknown): never {
@@ -235,11 +216,17 @@ function rejectExpiredFunded(error: unknown): never {
   throw error;
 }
 
-function routedBuyerContext<Remote extends BatchDestination>(
+async function routedBuyerContext<Remote extends BatchDestination>(
   channel: BuyerBatchContext<Remote>,
   quote: SignedOfferV2,
-  input: ReturnType<typeof recountSessionInput>['input'],
+  data: FreeExecutionBuildInput,
 ) {
+  const recounted = await recountSessionInput(
+    quote,
+    data,
+    channel.options.meter,
+  );
+  const { input } = recounted;
   const callable = inferenceAllowsToolCalls(input);
   const whole =
     quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED || callable;
@@ -258,29 +245,29 @@ function routedBuyerContext<Remote extends BatchDestination>(
       terms.sellerNodeId,
       new BatchChannelError(PAID_EXECUTION_CODES.UNSUPPORTED),
     );
-  return context;
+  return { context, input, recounted };
 }
 export async function runBuyerBatch<Remote extends BatchDestination>(
   channel: BuyerBatchContext<Remote>,
   value: SignedOfferV2,
   data: FreeExecutionBuildInput,
   signal: AbortSignal,
-  onDelta?: (text: string) => Promise<void>,
+  onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
 ) {
   const quote = {
     offer: parseOfferV2(value.offer),
     signature: parseOfferSignatureV2(value.signature),
   };
-  const { input } = recountSessionInput(quote, data, channel.options.meter);
-  const context = routedBuyerContext(channel, quote, input);
+  const routed = await routedBuyerContext(channel, quote, data);
+  const { context, input, recounted } = routed;
   const { options, terms, blockMode } = context;
   const verify = (current: AbortSignal) =>
     verifyBuyerQuote(context, quote, current);
-  const unsent = rejectExpiredUnsent.bind(undefined, terms.sellerNodeId);
+  const unsent = rejectUnopenedQuote(terms.sellerNodeId);
   await verify(signal).catch(unsent);
   const extended = requiresAgentLimits(input);
   if (!options.preparation?.consume(quote, terms, blockMode, extended))
-    await verifyPreparation(context, quote, signal, extended);
+    await verifyPreparation(context, quote, signal, extended).catch(unsent);
   await verify(signal).catch(unsent);
   const release = options.unsentRelease?.(quote.offer.requestId);
   const { request, started } = await recoverBuyerOpening(
@@ -288,17 +275,15 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     async () => {
       signal.throwIfAborted();
       const payload = await openSessionBuyer(
-        options.buyer,
+        context,
+        quote,
         channel.blockMode,
-        () => {
-          signal.throwIfAborted();
-          verifyOpeningTime(quote, terms.expiresAt, options.now());
-        },
-      );
+        signal,
+      ).catch(unsent);
       const channelId = options.buyer.snapshot().channelId;
       const prepared = buildBatchExecutionRequest(channelId, quote, input);
       const started = performance.now();
-      await verify(signal);
+      await verify(signal).catch(unsent);
       return async () => {
         await timedOpen(() =>
           openBuyerChannel(context, prepared, signal, payload),
@@ -311,11 +296,12 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     options.financialPermission,
     openingSink(options.onOpeningProgress, quote.offer.requestId),
   ).catch(async (error: unknown) => {
-    if (error instanceof UnsentOpeningError && error.canReleaseInference)
-      await release?.().catch(() => undefined);
+    await release?.().catch(() => undefined);
+    rejectUnreached(terms.sellerNodeId, error);
     throw error;
   });
-  await verify(signal).catch(async (error: unknown) => {
+  const checked = recordOpened(options.buyer).then(() => verify(signal));
+  await checked.catch(async (error: unknown) => {
     await release?.().catch(() => undefined);
     rejectExpiredFunded(error);
   });
@@ -330,7 +316,8 @@ export async function runBuyerBatch<Remote extends BatchDestination>(
     await (blockMode ? blockDigest : batchExecutionDigest)(request),
   );
   signal.throwIfAborted();
-  if (blockMode) return runBuyerBlocks(context, request, signal, onDelta);
+  if (blockMode)
+    return runBuyerBlocks(context, request, signal, recounted, onDelta);
   return runBuyerSession(context, request, {
     started,
     verifyUsage: async (result) =>
@@ -349,10 +336,10 @@ async function runBuyerSession<Remote extends BatchDestination>(
     started: number;
     verifyUsage: (result: FreeExecutionResult) => Promise<string>;
     signal: AbortSignal;
-    onDelta?: (text: string) => Promise<void>;
+    onDelta?: (text: string, reasoning?: boolean) => Promise<void>;
   },
 ) {
-  const { options, terms, rpc, approve } = context;
+  const { options, terms, rpc, approve } = stoppableContext(context, request);
   const { signal, onDelta, started } = steps;
   const pending = await batchSessionRequest(request);
   let first: number | null = null;
@@ -366,12 +353,19 @@ async function runBuyerSession<Remote extends BatchDestination>(
           BATCH_METHODS.EXECUTE,
           request,
           signal,
-          async (text) => {
+          async (text, reasoning) => {
             if (text) first ??= firstByteAt(started);
-            await onDelta?.(text);
+            await onDelta?.(text, reasoning);
           },
         ).catch((error: unknown) =>
-          verifyDecline(context, pending, request.channelId, signal, error),
+          verifyDecline(
+            context,
+            pending,
+            signal,
+            error,
+            first !== null,
+            baseAtomic,
+          ),
         );
         if (!('bill' in result)) return batchFail();
         billed = result.bill;
@@ -379,6 +373,7 @@ async function runBuyerSession<Remote extends BatchDestination>(
       },
       verifyUsage: steps.verifyUsage,
       accept: approve,
+      unsent: () => reportPendingApproval(context),
     },
     pending,
     signal,

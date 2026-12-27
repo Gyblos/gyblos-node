@@ -49,6 +49,8 @@ export const CHANNEL_CLOSE_ERRORS = {
   UNCERTAIN: 'CHANNEL_CLOSE_UNCERTAIN',
   OPENING: 'CHANNEL_CLOSE_OPENING',
   START: 'CHANNEL_CLOSE_BUYER_START_FAILED',
+  RUNNING: 'CHANNEL_CLOSE_BUYER_RUNNING',
+  MISSING: 'CHANNEL_CLOSE_BUYER_MISSING',
   UNSUPPORTED: 'CHANNEL_CLOSE_UNSUPPORTED',
   SESSION_FAILED: 'CHANNEL_CLOSE_SESSION_FAILED',
 } as const;
@@ -63,6 +65,7 @@ export const SELLERS_ERRORS = {
 export const CHANNEL_LIST_ERRORS = {
   USAGE: 'CHANNEL_LIST_USAGE',
   UNREADABLE: 'CHANNEL_LIST_UNREADABLE',
+  MISSING: 'CHANNEL_LIST_BUYER_MISSING',
 } as const;
 
 export const CHAT_ERRORS = {
@@ -114,13 +117,28 @@ const USAGE_CODES: ReadonlySet<string> = new Set([
   PROMO_BATCH_ERRORS.USAGE,
 ]);
 
-const MISSING_CODES: ReadonlySet<string> = new Set([
+const SELLER_ROLE_CODES: ReadonlySet<string> = new Set([
   SELLER_ROLE_ERRORS.MISSING,
   SELLER_ROLE_ERRORS.NOT_SELLER,
+]);
+
+const SELLER_ROLE_MISSING: CliFailureEntry = {
+  ...CLI_FAILURE_CODES.CONFIG_MISSING,
+  remediation: 'Run `gyblos doctor`: it explains what this seller needs next.',
+};
+
+const SERVICE_NOT_INSTALLED: CliFailureEntry = {
+  ...CLI_FAILURE_CODES.SERVICE_UNSUPPORTED,
+  remediation: 'Install it first with `gyblos seller service install`.',
+};
+
+const MISSING_CODES: ReadonlySet<string> = new Set([
   BUYER_SETTINGS_ERRORS.MISSING,
   PROMO_CODE_ERRORS.MISSING,
   AGENT_SETUP_CODES.ENDPOINT,
   SELLERS_ERRORS.CONFIG,
+  CHANNEL_CLOSE_ERRORS.MISSING,
+  CHANNEL_LIST_ERRORS.MISSING,
 ]);
 
 const CONFIG_CODES: ReadonlySet<string> = new Set([
@@ -164,7 +182,6 @@ const SERVICE_CODES: ReadonlySet<string> = new Set([
   SERVICE_ERRORS.ROOT_REFUSED,
   SERVICE_ERRORS.EPHEMERAL_INSTALL,
   SERVICE_ERRORS.OUTDATED,
-  SERVICE_ERRORS.NOT_INSTALLED,
 ]);
 
 const REMOTE_CODES: ReadonlySet<string> = new Set([
@@ -192,9 +209,15 @@ export function failureEntry(code: string | undefined): CliFailureEntry {
     return CLI_FAILURE_CODES.INTERRUPTED;
   if (code === DISCOVERY_ERROR_CODES.INVALID_SIGNATURE)
     return CLI_FAILURE_CODES.CREDENTIALS_REJECTED;
-  if (code === SERVICE_ERRORS.ALREADY_INSTALLED || code === SESSION_CODES.BUSY)
+  if (
+    code === SERVICE_ERRORS.ALREADY_INSTALLED ||
+    code === SESSION_CODES.BUSY ||
+    code === CHANNEL_CLOSE_ERRORS.RUNNING
+  )
     return CLI_FAILURE_CODES.ALREADY_RUNNING;
   if (USAGE_CODES.has(code)) return CLI_FAILURE_CODES.USAGE;
+  if (SELLER_ROLE_CODES.has(code)) return SELLER_ROLE_MISSING;
+  if (code === SERVICE_ERRORS.NOT_INSTALLED) return SERVICE_NOT_INSTALLED;
   if (MISSING_CODES.has(code)) return CLI_FAILURE_CODES.CONFIG_MISSING;
   if (CONFIG_CODES.has(code)) return CLI_FAILURE_CODES.CONFIG_INVALID;
   if (UNREADABLE_CODES.has(code))

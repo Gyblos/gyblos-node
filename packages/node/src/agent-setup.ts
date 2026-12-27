@@ -13,6 +13,7 @@ import {
   CODEX_LEGACY_MARKS,
   CODEX_MARKS,
   CODEX_PROFILE_FIELDS,
+  OPENCODE_VARIANTS,
   type AgentEndpoint,
   type AgentModel,
 } from './agent-setup-constants';
@@ -21,6 +22,7 @@ import {
   agentKeyShell,
   base,
   checked,
+  claudeCodeModels,
   claudeSettingsText,
   context,
   opencodeKey,
@@ -39,7 +41,11 @@ export {
   type AgentModel,
   type AgentTool,
 } from './agent-setup-constants';
-export { agentKeyCommand, agentKeyShell } from './agent-setup-endpoint';
+export {
+  agentKeyCommand,
+  agentKeyShell,
+  claudeCodeModels,
+} from './agent-setup-endpoint';
 export { codexProfileText, profileNames } from './agent-setup-profiles';
 export { AgentSetupError } from './agent-setup-metadata';
 
@@ -88,6 +94,8 @@ export function opencodeProvider(endpoint: AgentEndpoint) {
         model.id,
         {
           name: model.id,
+          reasoning: true,
+          variants: OPENCODE_VARIANTS,
           tool_call: true,
           limit: { context: context(model), output: model.maxOutputTokens },
         },
@@ -110,14 +118,15 @@ export function piProvider(endpoint: AgentEndpoint) {
     models: models.map((model) => ({
       id: model.id,
       name: model.id,
-      reasoning: false,
+      reasoning: true,
+      thinkingLevelMap: { xhigh: 'xhigh', max: 'max' },
       input: ['text'],
       contextWindow: context(model),
       maxTokens: model.maxOutputTokens,
       compat: {
         supportsStore: false,
         supportsDeveloperRole: false,
-        supportsReasoningEffort: false,
+        supportsReasoningEffort: true,
         supportsStrictMode: false,
       },
     })),
@@ -166,7 +175,7 @@ export function codexProfiles(endpoint: AgentEndpoint) {
           ? []
           : [
               `model_context_window = ${model.contextTokens}`,
-              `model_auto_compact_token_limit = ${model.contextTokens - model.maxOutputTokens}`,
+              `model_auto_compact_token_limit = ${Math.min(model.contextTokens - model.maxOutputTokens, AGENT_SETUP.codexCompactTokens)}`,
             ]),
         '',
       ].join('\n'),
@@ -196,7 +205,7 @@ export function claudeCodeEnvironment(endpoint: AgentEndpoint) {
   const [url, ...models] = claudeCodeVariables(endpoint);
   return [
     `export ${url![0]}=${url![1]}`,
-    'unset ANTHROPIC_API_KEY',
+    'unset ANTHROPIC_API_KEY CLAUDE_CODE_DISABLE_THINKING',
     `export ANTHROPIC_AUTH_TOKEN=${key}`,
     ...models.map(([name, value]) => `export ${name}=${value}`),
   ].join('\n');
@@ -204,8 +213,9 @@ export function claudeCodeEnvironment(endpoint: AgentEndpoint) {
 export const claudeCodeSettings = (endpoint: AgentEndpoint) =>
   claudeSettingsText(checked(endpoint).keyFile, claudeCodeVariables(endpoint));
 function claudeCodeVariables(endpoint: AgentEndpoint): [string, string][] {
-  const { models } = checked(endpoint);
+  const models = claudeCodeModels(checked(endpoint).models);
   const first = models[0]!;
+  const contextTokens = Math.min(...models.map(context));
   return [
     ['ANTHROPIC_BASE_URL', endpoint.origin],
     ['ANTHROPIC_MODEL', first.id],
@@ -217,12 +227,12 @@ function claudeCodeVariables(endpoint: AgentEndpoint): [string, string][] {
     ...(models[1]
       ? [['ANTHROPIC_CUSTOM_MODEL_OPTION', models[1].id] as [string, string]]
       : []),
+    ['CLAUDE_CODE_MAX_CONTEXT_TOKENS', String(contextTokens)],
     [
-      'CLAUDE_CODE_MAX_CONTEXT_TOKENS',
-      String(Math.min(...models.map(context))),
+      'CLAUDE_CODE_MAX_OUTPUT_TOKENS',
+      String(Math.min(first.maxOutputTokens, Math.floor(contextTokens / 2))),
     ],
-    ['CLAUDE_CODE_MAX_OUTPUT_TOKENS', String(first.maxOutputTokens)],
-    ['CLAUDE_CODE_DISABLE_THINKING', '1'],
+    ['CLAUDE_CODE_ALWAYS_ENABLE_EFFORT', '1'],
   ];
 }
 

@@ -50,7 +50,7 @@ const HINTS: Readonly<Record<ServiceErrorCode, string>> = {
   [SERVICE_ERRORS.UNSAFE_PATH]:
     'paths must be absolute, without quotes, backslashes, `%`, `$` or control characters',
   [SERVICE_ERRORS.MEMORY_INVALID]: '--memory takes a size such as 3G or 3072M',
-  [SERVICE_ERRORS.MEMORY_TOO_LOW]: `--memory must be at least ${DEFAULT_MEMORY_MAX}: startup needs its memory headroom above the seller itself`,
+  [SERVICE_ERRORS.MEMORY_TOO_LOW]: `--memory must be at least ${DEFAULT_MEMORY_MAX}: an Ollama engine needs that headroom above the seller itself`,
   [SERVICE_ERRORS.CPU_INVALID]: '--cpu takes a percentage such as 100%',
   [SERVICE_ERRORS.PLATFORM_UNSUPPORTED]:
     'services are supported on Linux (systemd) and macOS (launchd); on Windows, install with `npm install -g gyblos` and run `gyblos seller start` in a terminal you keep open',

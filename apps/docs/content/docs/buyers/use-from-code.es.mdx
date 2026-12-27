@@ -11,7 +11,7 @@ Tu prompt llega al vendedor que lo responde. La máquina de ese vendedor ejecuta
 prompt. No envíes contraseñas, llaves ni otros secretos. Consulta
 [Datos y privacidad](/es/reference/data-and-privacy).
 
-Si se corta una respuesta pagada, conserva el texto parcial y envía una pregunta nueva. Con la renovación autorizada, el comprador comprueba el cargo y el reembolso y puede abrir un reemplazo con el mismo vendedor. Tras recibir un bloque firmado, el comprador pide al vendedor que liquide el canal si la respuesta se corta. Puedes seguir en la misma conversación con la misma API key. La siguiente pregunta pagada puede tardar más mientras se confirman la liquidación y el nuevo depósito. Mientras el pago siga pendiente de confirmación, las peticiones pagadas siguen bloqueadas.
+Si se corta una respuesta pagada, conserva el texto parcial y envía una pregunta nueva. Tras recibir un bloque firmado, el comprador pide al vendedor que liquide el canal si la respuesta se corta, comprueba el cargo y el reembolso, y puede abrir un canal nuevo con el mismo vendedor. Puedes seguir en la misma conversación con la misma API key. Mientras un pago esté en duda, solo se bloquea su vendedor: la selección automática usa otros vendedores, gratis o pagados, y el depósito en duda nunca se gasta dos veces. El comprador le pregunta por su cuenta a ese vendedor qué pasó y vuelve a usarlo cuando la respuesta está clara.
 
 Si tu herramienta reintenta la pregunta interrumpida con la misma API key, la selección automática también bloquea ese reintento cuando encuentra un vendedor gratuito. Envía una pregunta nueva para continuar. En Desktop puedes elegir Gratis explícitamente para volver a hacer la pregunta original.
 
@@ -36,8 +36,9 @@ Auto vuelva a usar solo ofertas gratis, desactiva **Use paid models** y elige **
 
 ## Requisitos previos [#antes-de-empezar]
 
-- La [app de escritorio de Gyblos](/es/buyers/desktop-app), instalada y abierta. Mantenla abierta mientras
-  tus herramientas la usan.
+- La [app de escritorio de Gyblos](/es/buyers/desktop-app), instalada, abierta y
+  [con la sesión de GitHub iniciada](/es/buyers/desktop-app#sign-in). Mantenla abierta mientras tus
+  herramientas la usan.
 - Para modelos con precio: un límite de gasto positivo en la clave API y un comprador configurado para
   ofertas pagadas. Para Auto de pago, [habilita las ofertas pagadas y fija un máximo por respuesta mayor
   que cero](#selección-automática-de-vendedor); el comprador que administra la app configura la política
@@ -49,16 +50,16 @@ Auto vuelva a usar solo ofertas gratis, desactiva **Use paid models** y elige **
 
 ## Crea una API key [#crear-una-api-key]
 
-1. En la app, abre **API keys**. Si te pide conectar tu comprador, elige **Open Billing** y
+1. En la app, abre **Connect agents**. Si te pide conectar tu comprador, elige **Open Billing** y
    arráncalo ahí.
-2. Elige **Create your first API key** o **New API key**, escribe un **Name** y un **Limit for this key**, y elige **Create API key**. El
+2. En **Choose your coding tool**, elige tu herramienta. Elige **Create API key**, o **+** junto a **API keys** si ya tienes una, escribe un **Name** y un **Limit for this key**, y elige **Create API key**. El
    límite es el total que puede gastar esta key, en USDC de la red elegida: USDC de prueba en Testnet y USDC
    real en Mainnet. Nunca se reinicia y no se puede subir después. Un límite de `0` permite solo modelos gratis.
 3. El diálogo **API key created** muestra la key enmascarada. Elige **Copy API key** ahora: es la única vez
-   que se copia la key completa. Para OpenCode, Codex CLI, pi o Claude Code, elige **Connect a tool** y sigue
-   con [Conecta un agente de código](#conectar-un-agente-de-codigo). Para otras herramientas, elige
-   **Other tools** en **Connect a tool**, después **Create an API key** y **Copy API key** en el diálogo que
-   se abre, y luego **Copy Base URL**. Pega la key directamente en tu herramienta. Una key copiada se borra
+   que se copia la key completa. Para OpenCode, Codex CLI, pi o Claude Code, sigue
+   con [Conecta un agente de código](#conectar-un-agente-de-codigo). Para cualquier otra herramienta, elige
+   **Other tools**, después **Create API key** y **Copy API key** en el diálogo que se abre, y luego
+   **Copy Base URL**. Pega la key directamente en tu herramienta. Una key copiada se borra
    del portapapeles a los 30 segundos.
 
 La app nunca vuelve a mostrar la key completa. La key completa solo se puede copiar mientras su diálogo de creación está abierto y dentro de los 10 minutos posteriores a crearla. Una key aparece como vista enmascarada, `gyb_••••abcd`, con
@@ -75,9 +76,9 @@ y, si cambió, actualiza tu herramienta o elige **Connect again**.
 
 La app conecta OpenCode, Codex CLI, pi y Claude Code por ti, con todos los modelos que puede usar:
 
-1. En **API keys**, elige la herramienta en **Connect a tool**, o elige **Connect a tool** en el diálogo que abre
-   el botón de engranaje (**Manage**) de una key.
-2. En **Choose an API key**, elige la key que usará la herramienta.
+1. En **Connect agents**, elige la herramienta en **Choose your coding tool**. El botón de enlace junto a una key
+   hace lo mismo con esa key ya elegida.
+2. En el primer paso, elige la key que usará la herramienta.
 3. Elige **Connect OpenCode**, **Connect Codex**, **Connect Pi** o **Connect Claude Code**.
 
 La app guarda la key en un archivo de key privado en su carpeta de datos en cuanto la creas, `agent-keys/<ID de la key>.key`.
@@ -124,27 +125,46 @@ así que crea una key nueva. Cualquier otro cambio de
 comprador solo oculta el aviso.
 
 La generación automática de títulos de OpenCode queda desactivada en la configuración generada; de lo
-contrario, cada sesión nueva haría una petición cobrada extra. La configuración de Claude Code usa el menor
-contexto servido para que la compactación empiece a tiempo con cada modelo configurado.
+contrario, cada sesión nueva haría una petición cobrada extra. Claude Code necesita un modelo con al menos 16.384
+tokens de contexto. Su configuración deja fuera los modelos más pequeños cuando se sirve uno más grande, y usa el
+menor contexto de los demás para que la compactación empiece a tiempo con cada uno de ellos. Un modelo de tamaño
+desconocido cuenta como 8.192 tokens.
 
 Cuando la app no puede saber el tamaño de contexto de un modelo, la configuración usa 8.192 tokens de
 contexto y limita la salida a 4.096 tokens o al límite de respuesta del comprador, el que sea menor.
 Este valor de reserva no es una capacidad verificada del vendedor. El comprador acorta el límite de
 respuesta para que quepa en el vendedor que elige. Si la conversación no cabe, tu herramienta recibe un
-error estándar de "contexto demasiado largo" y compacta la conversación en vez de detenerse. Cuando cambien los modelos, elige **Connect again**.
+error estándar de "contexto demasiado largo" y compacta la conversación en vez de detenerse. Codex no puede hacerlo en medio de una tarea, así que su
+configuración lo hace compactar antes, a los 40.960 tokens o menos. Si conectaste Codex con una versión anterior de Gyblos, elige **Connect again**. Hazlo también cuando cambien los modelos.
 
 En Claude Code, `/model` cambia entre los modelos de Gyblos. Los agentes que envían muchas herramientas e instrucciones largas, como Claude
 Code, necesitan un vendedor que sirva un modelo más grande.
 
-Con un canal de pago, cada solicitud admite hasta 256 KiB de conversación y herramientas y permite pedir hasta 4.096 tokens de salida. La entrada y la respuesta reservada deben caber en el contexto del modelo del vendedor y en el límite de gasto firmado.
+Con un canal de pago, cada solicitud admite hasta 1 MiB de conversación y herramientas y permite pedir hasta 32.768 tokens de salida. Los vendedores gratuitos, y los que usan una versión anterior, admiten hasta 256 KiB. La entrada y la respuesta reservada deben caber en el contexto del modelo del vendedor y en el límite de gasto firmado; una respuesta más larga se acorta para que quepa antes de rechazar la solicitud. Los vendedores con una versión anterior responden con hasta 4.096 tokens.
 
 `GET /v1/models` informa el `max_output_tokens` de cada modelo según la vía que lo atiende. Cuando solo
-vendedores de pago ofrecen el modelo, es el límite de respuesta del comprador acotado a 4.096, el límite del
-canal de pago. Cuando un vendedor gratuito puede atenderlo, o el comprador no conoce el catálogo de ningún
-vendedor para ese modelo, es el límite de respuesta del comprador; si en cambio responde un vendedor de pago, la respuesta
-se corta en ese límite o en 4.096, el que sea menor. `context_length` aparece
+vendedores de pago ofrecen el modelo y el límite de respuesta del comprador es el predeterminado, 4.096, es un
+cuarto del contexto del modelo, con un mínimo de 4.096 y un máximo de 32.768. Cuando un vendedor gratuito puede atenderlo, o el comprador no conoce el catálogo de ningún
+vendedor para ese modelo, es el límite de respuesta del comprador; si en cambio responde un vendedor de pago, tu
+solicitud puede pedir hasta 32.768. Un límite de respuesta distinto del predeterminado también rige para las
+respuestas de pago, y tu límite de gasto por respuesta rige siempre.
+
+Una llamada a herramienta que no cabe en el límite de respuesta termina como respuesta cortada por largo
+(`length`, `max_tokens` o `max_output_tokens`, según el formato). Pagas la conversación y el texto que
+recibiste, no la parte de la llamada que nunca llegó.
+
+`context_length` aparece
 solo cuando el comprador conoce los catálogos de sus vendedores; sin él, la app usa el valor de reserva de
-8.192 tokens descrito arriba.
+8.192 tokens descrito arriba. Nunca es mayor que lo que una solicitud puede llevar: como máximo 209.715 tokens
+cuando solo vendedores de pago ofrecen el modelo, y 52.428 cuando también lo ofrece un vendedor gratuito.
+
+Tu herramienta envía de nuevo toda la conversación en cada paso, y la pagas completa cada vez. Compactar una
+conversación larga abarata los pasos siguientes.
+
+Por encima de 256 KiB, el límite que pones para cada respuesta debe ser mayor que lo que se te cobrará, porque
+Gyblos reserva un monto que cubre cualquier tipo de texto. Con código fuente es unas 2,4 veces el costo de la
+conversación. Por ejemplo, con un modelo a 0,29 USDC por millón de tokens de entrada y 1,45 por millón de salida,
+512 KiB de código necesitan un límite de unos 0,11 USDC y se cobran unos 0,04 USDC. Con 768 KiB se necesitan unos 0,16 USDC y se cobran unos 0,06 USDC. Con un límite menor, la solicitud se rechaza antes de cualquier pago.
 
 Una solicitud larga (más de 128 tokens de salida o 64 KiB de entrada) puede tardar hasta 20 minutos, y no llega
 nada antes de las primeras palabras de la respuesta. Si tu herramienta o tu código fija su propio tiempo
@@ -241,21 +261,44 @@ console.log(message.content[0].text);
 | Ofertas con precio (USDC de la red elegida)                               | Sí, dentro del límite de gasto de la key                     |
 | Herramientas (function calling), ambos formatos, completas y en streaming | Sí, gratis y de pago; consulta [Herramientas](#herramientas) |
 | Modo agente de Cursor                                                     | No: llama desde la nube de Cursor                            |
-| Imágenes, salida estructurada, varias respuestas por solicitud            | No: se rechazan con un error 400                             |
+| Salida JSON (`json_object`, `json_schema`)                                | Sí; consulta [Salida JSON](#salida-json)                     |
+| Imágenes, varias respuestas por solicitud                                 | No: se rechazan con un error 400                             |
 
-Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minuto** y una respuesta tiene
-como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768; una respuesta por canal de pago
-nunca supera 4.096. Una respuesta más larga se corta en el límite con finish reason `length`.
+Por defecto, un vendedor atiende a cada comprador hasta **30 respuestas por minuto**, o **120** cuando pagas
+por ellas. Una respuesta tiene como máximo **4096 tokens**. Una oferta gratis puede permitir hasta 32.768, y
+una respuesta por canal de pago también. Una respuesta más larga se corta en el límite con finish reason `length`.
 
-La API Responses rechaza `parallel_tool_calls: false`, el muestreo distinto del predeterminado y el
-razonamiento no neutro antes de contactar a un vendedor, porque la solicitud firmada no puede llevar esas
-restricciones. Las versiones de Codex que las exigen no funcionan. En todos los clientes, desactiva los
-reintentos HTTP y de stream.
+En todos los clientes, desactiva los reintentos HTTP y de stream.
+
+## Razonamiento [#razonamiento]
+
+El valor predeterminado es `off`. Consulta `reasoning_levels` en `GET /v1/models` cuando el comprador conoce las ofertas. Si ningún vendedor ofrece el nivel que pides, Gyblos usa el más cercano hacia abajo, hasta `off`, y nunca uno más alto. Una conversación puede pasar a otro vendedor, con su propio canal, para obtener un nivel más cercano, y la respuesta puede tardar unos segundos más en empezar si un vendedor que ofrece el nivel no responde. Los modelos Qwen3 del catálogo, cuyo uso recuenta el comprador, siempre responden en `off`. Las respuestas gratuitas también usan siempre `off`, así que, si tu clave permite respuestas de pago, indicar un nivel puede elegir un vendedor de pago en vez de uno gratuito. Cuando tu solicitud indica un nivel, la respuesta informa el que se usó en `gyblos_reasoning_level`; en un stream, llega con el uso al final. El razonamiento cuenta para el límite y el precio de salida, incluso si lo ocultas.
+
+- **Chat Completions** acepta `"reasoning_effort": "low"` o `"reasoning": {"effort": "low"}` de OpenRouter. Lee `message.reasoning` o `delta.reasoning`. Con `exclude: true` dentro de `reasoning`, se oculta el texto. Si además envías una secuencia de parada, corta solo la respuesta.
+- **Messages** acepta `"output_config": {"effort": "low"}` o `"thinking": {"type": "enabled", "budget_tokens": 2048}`. Recibes bloques `thinking` y eventos `thinking_delta`. Con `"display": "omitted"` dentro de `thinking`, se oculta el texto.
+- **Responses** acepta `"reasoning": {"effort": "high"}`. Lee el resumen del elemento `reasoning` o los eventos `response.reasoning_summary_text.delta`.
+
+Los niveles son `off`, `low`, `medium` y `high`. `none` cuenta como `off`, `minimal` como `low`, y `xhigh` y `max` como `high`. Un presupuesto positivo de hasta 1024 tokens pide `low`, hasta 2048 pide `medium` y uno mayor pide `high`. Un nivel tiene prioridad sobre un presupuesto, y pensar sin ninguno de los dos pide `medium`. Son niveles, no garantías de consumo.
+
+Con la configuración que escribe Gyblos, cada agente envía el nivel que eliges en él:
+
+| Agente      | Si no eliges nada         | Cómo elegir un nivel                                               |
+| ----------- | ------------------------- | ------------------------------------------------------------------ |
+| Claude Code | `high`                    | `claude --effort low`                                              |
+| pi          | `medium`                  | `pi --thinking off`                                                |
+| Codex CLI   | Ningún nivel, o sea `off` | `codex --profile gyblos-<modelo> -c model_reasoning_effort="high"` |
+| OpenCode    | Ningún nivel, o sea `off` | Ctrl+T alterna entre `low`, `medium` y `high`                      |
+
+Claude Code y pi piden razonamiento por defecto, así que una respuesta puede costar más con un vendedor que ofrezca esos niveles. Para gastar menos, elige un nivel más bajo en el agente. Si configuraste Claude Code, pi u OpenCode con una versión anterior de Gyblos, vuelve a configurarlo.
 
 ## Herramientas [#herramientas]
 
 Las solicitudes de herramientas de pago se responden completas: el comprador verifica el resultado completo antes
 de pagar. Esto incluye las solicitudes largas de pago en un modelo Qwen3 cuyo uso se recuenta.
+
+Para recibir como máximo una llamada a herramienta por respuesta, envía `parallel_tool_calls: false` (Anthropic:
+`disable_parallel_tool_use: true` dentro de `tool_choice`). El vendedor se detiene cuando el modelo empieza una
+segunda llamada, y pagas el texto, el razonamiento si lo hay y la primera llamada.
 
 Envía `tools` como define cada API. Cuando el modelo quiere usar una herramienta, la respuesta termina con
 `finish_reason: "tool_calls"` (Anthropic: `stop_reason: "tool_use"`) y trae la llamada. Tu programa
@@ -325,21 +368,33 @@ recibe un 404 con la lista de los que sí puede.
 
 Lo que pasa cuando un vendedor falla depende de cuánto avanzó la respuesta:
 
-| Cuándo falla el vendedor                                                               | Qué pasa                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Antes de que llegue texto a tu herramienta                                             | Gyblos envía la solicitud a otro vendedor del mismo modelo, como máximo tres en total, dentro de 180 segundos                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| Después de que llegó texto a tu herramienta                                            | La solicitud termina con un error; la respuesta no se reinicia en otro lado                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| El vendedor responde que está ocupado antes de enviar texto                            | Gyblos prueba con otro vendedor del mismo modelo; si no hay, vuelve a preguntar al mismo vendedor cada 2 segundos hasta que tu solicitud se cancele o venza su plazo                                                                                                                                                                                                                                                                                                                                                                         |
-| El propio vendedor responde con un error (límite diario, falla del motor)              | La solicitud termina con ese error                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| El vendedor informa más del doble de la estimación propia de Gyblos sobre su respuesta | La respuesta llega y se cobra dentro de tus límites. Gyblos deja de elegir a ese vendedor para las solicitudes de pago siguientes, y sus ofertas gratis siguen disponibles, hasta que reinicies tu comprador o se detengan después otros dieciséis vendedores por cobro excesivo. Las solicitudes de pago van a otro vendedor del mismo modelo. Una solicitud de pago fijada a ese vendedor se rechaza, salvo que tu comprador permita que una solicitud fijada pase a otro vendedor. Si no hay otro vendedor disponible, la solicitud falla |
+| Cuándo falla el vendedor                                                                            | Qué pasa                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Antes de que llegue texto a tu herramienta                                                          | Gyblos envía la solicitud a otro vendedor del mismo modelo, como máximo tres en total, dentro de 180 segundos                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Después de que llegó texto a tu herramienta                                                         | La solicitud termina con un error; la respuesta no se reinicia en otro lado                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| El vendedor responde que está ocupado antes de enviar texto                                         | Si tu comprador tiene un canal de pago con ese vendedor, Gyblos le vuelve a preguntar primero durante unos 3 segundos. Después prueba con otro vendedor del mismo modelo; si no hay, vuelve a preguntar cada 2 segundos como máximo, hasta que un vendedor pueda responder, tu solicitud se cancele o se acabe su tiempo. Mientras espera no se envía ni se cobra nada                                                                                                                                                                                                                                                                                                                                                                                          |
+| Llegaste al límite de solicitudes por minuto del vendedor                                           | Gyblos prueba con otro vendedor del mismo modelo. Si no hay, espera a que el límite se abra otra vez, como máximo un minuto, y envía la solicitud entonces. Si a tu solicitud no le queda tiempo para esa espera, termina con 429 `SELLER_RATE_LIMITED`. Mientras espera no se envía ni se cobra nada                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| El propio vendedor responde con un error (límite diario, falla del motor)                           | La solicitud termina con ese error. Si el motor falla antes de enviar contenido de una solicitud pagada y el vendedor prueba que no cobró nada, tu comprador primero vuelve a preguntarle, hasta 3 veces                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| El vendedor informa más tokens de los que caben en tu pregunta o en su respuesta                    | La respuesta llega y se cobra dentro de tus límites. Después, Gyblos prefiere a otro vendedor del mismo modelo con el mismo nivel de razonamiento o uno más cercano, salvo que hayas elegido a ese o que tu comprador esté configurado para esperar a un vendedor ocupado o rechazar. Un exceso pequeño en la pregunta no pasa de ahí. Tras tres más grandes en 24 horas, Gyblos deja de usar a ese vendedor para solicitudes de pago durante una hora. Sus ofertas gratis siguen disponibles. En esa hora, una solicitud de pago fijada a ese vendedor se rechaza, salvo que tu comprador permita que una solicitud fijada pase a otro vendedor. Si no hay otro vendedor disponible, la solicitud falla con [`PAID_BUYER_SELLER_STOPPED`](#opciones-y-errores) |
+| El vendedor declara un conteo de tokens de entrada por encima del techo de bytes de la conversación | La solicitud se rechaza y no se paga. Gyblos deja de usar a ese vendedor para solicitudes de pago durante una hora, y sus ofertas gratis siguen disponibles                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
-Cuando tu agente envía varias solicitudes juntas, el comprador puede admitir hasta cuatro a la vez. Cada solicitud espera un turno dentro de su plazo original. Al cancelar una solicitud en cola, se retira antes de contactar al vendedor. Una cola llena devuelve HTTP 429. Si el vendedor está renovando su catálogo, el comprador puede esperar la renovación dentro de la misma solicitud.
+Cuando tu agente envía varias solicitudes juntas, el comprador responde dos a la vez, en vendedores distintos, y las demás esperan en fila. Cada clave de API puede tener 16 solicitudes, en curso o en espera, y el comprador 32 en total; la siguiente devuelve HTTP 429. Las claves se turnan. La espera no consume el tiempo de la respuesta. Una solicitud espera diez minutos como máximo; después termina con un error de tiempo agotado y no se cobra nada. Al cancelar una solicitud en fila, se retira antes de contactar al vendedor. Si el vendedor está renovando su catálogo, el comprador puede esperar la renovación dentro de la misma solicitud.
 
-Con una clave de API, el reenvío automático tras un corte de conexión o al agotarse la espera local por la primera respuesta se limita a ofertas gratuitas verificadas y termina en cuanto tu herramienta recibe contenido. Un posible envío pagado termina los reintentos automáticos.
+Con una clave de API, el reenvío automático tras un corte de conexión o al agotarse la espera local por la primera respuesta se limita a ofertas gratuitas verificadas y termina en cuanto tu herramienta recibe contenido. Una petición pagada se reenvía solo si el vendedor prueba que no cobró nada, y pagas una sola vez. Si la conexión se corta o el motor del vendedor falla antes de recibir contenido, tu comprador vuelve a preguntar al mismo vendedor, hasta 3 veces en total. Tras una falla del motor, como un 429 del proveedor del vendedor, espera 2, 5 y 15 segundos antes de cada intento. Si el vendedor rechaza una opción como `temperature`, tu comprador puede preguntar otra vez sin ella o a otro vendedor (mira [Muestreo](#muestreo)). Sin esa prueba, un posible envío pagado termina los reintentos automáticos.
 
 Una conexión cortada puede no entregar ninguna cabecera de respuesta, así que desactiva los reintentos
 HTTP y de stream en tu herramienta. Si reenvías una solicitud tú mismo, empieza una nueva selección de
 vendedor.
+
+Algunas herramientas cortan una conexión que pasa 300 segundos en silencio. Cuando una solicitud de Chat
+Completions o Messages con streaming lleva 240 segundos en silencio, el comprador envía un comentario de
+stream vacío (`:`), y otro tras cada 240 segundos más. No tiene contenido y no cambia lo que pagas ni
+cuánto puede durar la solicitud. Después del primer comentario el estado HTTP ya es 200, así que un error
+posterior llega dentro del stream con menos detalle: por ejemplo, sin los campos `gyblos_never_sent` y
+`gyblos_uncharged`.
+La Responses API funciona distinto: antes de que empiece la respuesta no envía nada, porque Codex sigue
+esperando. Cuando la respuesta ya empezó, repite el evento `response.in_progress` tras cada 240 segundos de
+silencio, así Codex no corta una llamada a herramienta larga.
 
 Algunos vendedores usan hardware lento. Cada vendedor mide qué tan rápido lee los prompts, y tu comprador
 le dice a cada vendedor que consulta el tamaño aproximado de la solicitud antes de elegir: solo el tamaño,
@@ -355,39 +410,82 @@ cada vez menos a medida que los vendedores se miden.
 
 ## Opciones y errores [#opciones-y-errores]
 
-| Opción                                                                                           | Comportamiento                                                                              |
-| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `temperature`, `top_p`, `user`, `metadata`, `stream_options`; Anthropic `thinking` (siempre off) | Se aceptan y se ignoran                                                                     |
-| `response_format`, `n`, `logprobs`                                                               | Se rechazan salvo que sean neutros: `text`, `1`, `false`                                    |
-| `stop` (hasta 4 cadenas) y `stop_sequences` de Anthropic                                         | Se respetan en tu equipo                                                                    |
-| Imágenes                                                                                         | Chat Completions y Anthropic las rechazan; Responses las reemplaza por un marcador de texto |
+| Opción                                                   | Comportamiento                                                                              |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `stop` (hasta 4 cadenas) y `stop_sequences` de Anthropic | Se respetan en tu equipo                                                                    |
+| Imágenes                                                 | Chat Completions y Anthropic las rechazan; Responses las reemplaza por un marcador de texto |
+| Los demás campos                                         | Consulta [Todos los campos de la solicitud](#campos-de-la-solicitud)                        |
 
 Gyblos aplica las secuencias de parada en tu equipo: la respuesta termina justo antes de la primera
 secuencia, con finish reason `stop` (Anthropic: `stop_reason: "stop_sequence"`). Una respuesta cortada no
 trae llamadas a herramientas. El vendedor no recibe las secuencias y sigue generando, así que un stream
 se cierra solo cuando el vendedor termina, y `usage` cuenta todo lo que generó.
 
-| Respuesta                                                                            | Significado                                                                                                                                                                                                                                                  |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 400                                                                                  | La solicitud usa algo que Gyblos no admite; el mensaje y `param` lo nombran                                                                                                                                                                                  |
-| 400 `BUYER_KEY_LIMIT_REACHED`                                                        | Lo que queda del límite de la key no cubre esta solicitud; no se envió nada. Crea una key nueva                                                                                                                                                              |
-| 402 `INSUFFICIENT_WALLET_BALANCE`                                                    | La wallet no alcanza para el depósito del canal; no se envió ni firmó nada. El error trae `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (la dirección pública de la wallet), `gyblos_never_sent: true` y `x-should-retry: false` |
-| 429 `PAID_BUYER_BALANCE_FREEING`                                                     | Un canal inactivo no se pudo revisar ni cerrar a tiempo para liberar su depósito, así que la solicitud no se envió; el canal puede seguir cerrándose. El error trae `gyblos_never_sent: true`; vuelve a enviar la solicitud más tarde                        |
-| 403 `BUYER_KEY_REVOKED`                                                              | La key fue revocada; no se envió nada                                                                                                                                                                                                                        |
-| 404                                                                                  | La app no puede usar ese modelo; el mensaje lista los que sí puede                                                                                                                                                                                           |
-| 503                                                                                  | No hay vendedores disponibles. `Retry-After` sugiere cuándo reintentar; reintentar es tu decisión                                                                                                                                                            |
-| 503 (Chat Completions, Anthropic Messages), 400 (Responses) `BUYER_KEY_NEEDS_REVIEW` | El registro de API keys requiere revisión. Elige **Review payments** en **Connect agents**.                                                                                                                                                                  |
-| 504                                                                                  | Venció el plazo en la cola local o el vendedor tardó demasiado                                                                                                                                                                                               |
+### Salida JSON [#salida-json]
+
+Pide JSON como en cada API: `response_format` en Chat Completions, `text.format` en Responses y
+`output_config.format` en Messages (`output_format` también funciona):
+
+```json
+{
+  "model": "your-model",
+  "messages": [
+    { "role": "user", "content": "Which city is the Eiffel Tower in?" }
+  ],
+  "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+      "name": "place",
+      "schema": {
+        "type": "object",
+        "properties": { "city": { "type": "string" } }
+      }
+    }
+  }
+}
+```
+
+- **Quién responde:** solo un vendedor que ofrece salida JSON para ese modelo. Si tu solicitud también trae
+  herramientas, el vendedor debe ofrecer las dos cosas juntas.
+- **Qué comprueba Gyblos:** que una respuesta que terminó por sí sola es JSON. No comprueba tu esquema. Que la
+  respuesta lo cumpla depende del motor del vendedor, así que compruébalo en tu programa.
+- **Qué pagas:** la respuesta que recibes, como cualquier otra, aunque no sea JSON o `max_tokens` la haya
+  cortado. Después de una respuesta que terminó y no es JSON, tu comprador no elige a ese vendedor para JSON
+  durante una hora.
+- **`json_object`:** un mensaje debe contener la palabra JSON. Messages no tiene `json_object`.
+- **Tamaño del esquema:** hasta 64 KB. El esquema cuenta como entrada, igual que una herramienta.
+- **Esquemas que algunos vendedores rechazan:** un vendedor que usa Ollama rechaza un esquema con `pattern`, uno que
+  se refiere a sí mismo o uno muy grande. Tu comprador pregunta entonces a otro vendedor, y ese rechazo no se cobra.
+
+| Respuesta                                                                            | Significado                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 400                                                                                  | La solicitud usa algo que Gyblos no admite; el mensaje dice qué, y `param` nombra el campo cuando puede                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 400 `BUYER_KEY_LIMIT_REACHED`                                                        | Lo que queda del límite de la key no cubre esta solicitud; no se envió nada. Crea una key nueva                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 402 `INSUFFICIENT_WALLET_BALANCE`                                                    | La wallet no alcanza para el depósito del canal; no se envió ni firmó nada. También puede llegar como un 503 que puedes reintentar, explicado más abajo. El error trae `required_atomic`, `balance_atomic`, `network`, `mint`, `deposit_address` (la dirección pública de la wallet), `gyblos_never_sent: true` y `x-should-retry: false`                                                                                                                                                                                                                                                                    |
+| 429 `PAID_BUYER_BALANCE_FREEING`                                                     | Un canal inactivo no se pudo revisar ni cerrar a tiempo para liberar su depósito, así que la solicitud no se envió; el canal puede seguir cerrándose. El error trae `gyblos_never_sent: true`; vuelve a enviar la solicitud más tarde                                                                                                                                                                                                                                                                                                                                                                        |
+| 429 `PAID_BUYER_SELLER_PAUSED`                                                       | El vendedor elegido no está aceptando tus preguntas pagadas en este momento, así que la solicitud no se envió. Las vuelve a aceptar dentro de una hora; mientras tanto, usa otro vendedor. El error trae `gyblos_never_sent: true`                                                                                                                                                                                                                                                                                                                                                                           |
+| 429 `SELLER_RATE_LIMITED`                                                            | Llegaste al límite de solicitudes por minuto del vendedor y ningún otro pudo responder a tiempo. El mensaje es `You reached this seller's limit of questions per minute. Your question was not sent and nothing was charged. Ask again in 23 s.`, con los segundos que faltan, también en `Retry-After`. Algunas herramientas, como Codex, se detienen con el primer 429: envía la solicitud otra vez después de ese tiempo                                                                                                                                                                                  |
+| 403 `BUYER_KEY_REVOKED`                                                              | La key fue revocada; no se cobró nada                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| 404                                                                                  | La app no puede usar ese modelo; el mensaje lista los que sí puede. Si no hay ningún vendedor listado, es `No seller is offering this model right now; try again later or choose another model.`                                                                                                                                                                                                                                                                                                                                                                                                             |
+| 503                                                                                  | No hay vendedores disponibles. `Retry-After` sugiere cuándo reintentar; reintentar es tu decisión                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 503 `PAID_BUYER_SELLER_STOPPED`                                                      | El comprador puso en pausa al único vendedor que podía responder, porque informó más tokens de los que caben en el texto. La solicitud no se envió y no se cobró nada. El mensaje es `Seller paused for 47 min: its bills looked too high.`, con los minutos que faltan; `Retry-After` los trae en segundos. Si hay varios vendedores en pausa, es el que vuelve antes. El comprador lo dice solo cuando ya tiene con ese vendedor un canal abierto que alcanza para la solicitud; si no, la respuesta es el 503 normal. Algunas herramientas, como OpenCode, muestran el mensaje y esperan ese tiempo solas |
+| 503 `PAID_EXECUTION_PEER_MISMATCH` con `gyblos_never_sent: true`                     | No se pudo conectar con el vendedor, por ejemplo porque rechazó la conexión, así que la solicitud no se envió. Envíala otra vez más tarde o usa otro vendedor. Si ese campo no es `true`, la solicitud puede haberse enviado                                                                                                                                                                                                                                                                                                                                                                                 |
+| 503 (Chat Completions, Anthropic Messages), 400 (Responses) `BUYER_KEY_NEEDS_REVIEW` | Todavía no se sabe cuánto costó esta solicitud, o el registro de API keys requiere revisión. El comprador comprueba solo un cobro desconocido. Si **Connect agents** muestra **Review payments**, elígelo.                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 504                                                                                  | Venció el plazo en la cola local o el vendedor tardó demasiado                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 Si el plazo vence en la cola local, el error 504 incluye `gyblos_never_sent: true`. Puedes reintentar con seguridad.
 
-En una solicitud paga, una vez iniciada la ruta de pago, si vence el plazo, el error es 504 `PAID_EXECUTION_TIMEOUT`; un plazo que venza antes de iniciar la ruta de pago sigue respondiendo `FREE_BUYER_TIMEOUT`. Su `gyblos_never_sent` es true solo cuando se comprueba que la solicitud no se despachó a ningún vendedor (ninguna escritura PREPARE, OPEN o EXECUTE salió del comprador); una solicitud despachada o sin evidencia lleva `gyblos_never_sent: false` con `x-should-retry: false`, para que los SDK no reenvíen un prompt que quizá ya se pagó.
+Un vendedor puede recibir una solicitud paga y rechazarla porque está ocupado. Si después la espera termina con un error 429 `BUYER_ROUTING_BUSY`, 504 `BUYER_ROUTING_QUEUE_TIMEOUT` o 402, el error trae `gyblos_never_sent: false` y `gyblos_uncharged: true`: un vendedor recibió la solicitud y no se cobró nada. Tras un 429 o un 504 de esos puedes enviar la solicitud otra vez. Un 503 `PAYMENT_SESSION_REQUEST_DECLINED` con `gyblos_uncharged: true` dice `The seller declined this question and charged nothing. Ask again.`; sin ese campo, el comprador no tiene prueba de que no se cobró nada.
 
-Cuando la wallet no alcanza para fondear un canal de pago, ni siquiera después de cerrar los canales inactivos para liberar su depósito (modo `continue` con canales automáticos), el buyer rechaza la solicitud antes de enviar nada: HTTP 402 `INSUFFICIENT_WALLET_BALANCE` con `x-should-retry: false`, `gyblos_never_sent: true`, los montos y la `deposit_address` pública de la wallet a fondear. Deposita el USDC que falta y reenvía la misma solicitud.
+En una solicitud paga, una vez iniciada la ruta de pago, si vence el plazo, el error es 504 `PAID_EXECUTION_TIMEOUT`; un plazo que venza antes de iniciar la ruta de pago sigue respondiendo `FREE_BUYER_TIMEOUT`. Su `gyblos_never_sent` es true solo cuando se comprueba que ningún vendedor recibió la solicitud. El comprador puede haber preparado o abierto ya el canal de pago, que no lleva la solicitud. Una solicitud enviada, o cuyo estado no se conoce, lleva `gyblos_never_sent: false` con `x-should-retry: false`, para que los SDK no reenvíen un prompt que quizá ya se pagó. También es true cuando el vendedor tarda más de 20 segundos en cerrar un canal cuyo depósito se gastó: la solicitud espera ese cierre antes de enviarse. Envíala otra vez: cuando el canal anterior ya se cerró, la solicitud va por uno nuevo.
 
-La tabla indica el estado HTTP antes de enviar las cabeceras de respuesta. Cuando el registro requiere revisión, el comprador envía `x-should-retry: false`. Configura el cliente para detener los reintentos automáticos mientras dure la revisión. En el cuerpo JSON de un rechazo por revisión de claves en Responses, el código de Gyblos aparece en `error.code` si se verificó que la solicitud no se envió, o en `error.gyblos_code` si pudo haberse enviado.
+Un fallo del canal de pago (503 con un código `PAYMENT_SESSION_`) también trae `gyblos_never_sent`. Es true solo cuando se sabe que tu pregunta no llegó a ningún vendedor; el depósito del canal puede estar ya en camino, y volver a preguntar al mismo vendedor lo aprovecha. Entonces los SDK pueden volver a enviar la solicitud por su cuenta. Si no, el error lleva `x-should-retry: false`.
 
-Si el motor de un vendedor falla antes de enviar cualquier respuesta, el comprador libera esa solicitud, la herramienta recibe 503 `PAID_EXECUTION_ENGINE_UNAVAILABLE` y tus claves siguen activas. No se cobró nada por ella.
+Cuando la wallet no alcanza para fondear un canal de pago, una solicitud fijada a un vendedor primero cierra canales inactivos para liberar su depósito (modo `continue` con canales automáticos), y una solicitud sin fijar primero prueba otro vendedor con el que tienes un canal abierto, después libera el depósito de un vendedor que el buyer dejó de usar y después, si su vendedor se había elegido por un nivel de razonamiento mayor que `off`, prueba un vendedor gratis en `off`. También prueba el vendedor gratis cuando un paso del canal falla antes de enviar nada, por ejemplo porque el buyer no puede leer la wallet en la red o porque ese depósito todavía se está liberando. Si ningún vendedor toma la solicitud y la wallet sigue sin alcanzar, el buyer rechaza la solicitud antes de enviar nada: HTTP 402 `INSUFFICIENT_WALLET_BALANCE` con `x-should-retry: false`, `gyblos_never_sent: true`, los montos y la `deposit_address` pública de la wallet a fondear. Deposita el USDC que falta, o cierra tú un canal inactivo, y reenvía la misma solicitud. Si un vendedor que quizá responde gratis solo está ausente un momento, el mismo error llega como un 503 sin `x-should-retry: false`, con `Retry-After` cuando el buyer lo conoce, para que los SDK pregunten de nuevo. Si otro vendedor con un canal abierto está ocupado, el buyer espera a ese o al vendedor gratis, no libera ningún depósito y responde 402 si ninguno está listo a tiempo. Si la solicitud es demasiado larga para el vendedor gratis, el error lo dice, para que un agente pueda compactar la conversación.
+
+La tabla indica el estado HTTP antes de enviar las cabeceras de respuesta. Una reserva de una key cuyo cobro aún no se conoce detiene solo las solicitudes a su propio vendedor; los demás siguen respondiendo. Una solicitud fijada a ese vendedor recibe 503 `PAID_BUYER_UNRESOLVED_PAYMENT` con `gyblos_never_sent: true` y puedes enviarla de nuevo más tarde: el comprador aclara la duda por sí solo. Con `BUYER_KEY_NEEDS_REVIEW`, el comprador envía `x-should-retry: false`. Configura el cliente para detener los reintentos automáticos con ese código. En el cuerpo JSON de un rechazo por revisión de claves en Responses, el código de Gyblos aparece en `error.code` si se verificó que la solicitud no se envió, o en `error.gyblos_code` si pudo haberse enviado.
+
+Si el motor de un vendedor falla antes de enviar cualquier respuesta, el comprador libera esa solicitud y vuelve a preguntar al mismo vendedor, hasta 3 veces. Si sigue fallando, la herramienta recibe 503 `PAID_EXECUTION_ENGINE_UNAVAILABLE`. Cuando el vendedor no puede servir lo que pide la solicitud, la herramienta recibe `PAID_EXECUTION_UNSUPPORTED`. Tus claves siguen activas y no se cobró nada por la solicitud.
 
 Una vez iniciado el stream, el estado HTTP sigue siendo 200. Chat Completions envía un último evento de datos con `error.code`. Anthropic Messages envía un evento `error` con `error.code`. Responses envía un evento `response.failed` con `response.error.gyblos_code`.
 
@@ -395,6 +493,123 @@ Los errores usan la forma de cada API, así que los SDK lanzan sus excepciones h
 problemas, consulta [Solución de problemas](/es/help/troubleshooting#escritorio-y-comprador-local).
 
 Si el comprador confirma la cancelación antes de preparar el pago y enviar la solicitud, el importe reservado vuelve a estar disponible.
+
+Cuando tu herramienta cierra la conexión durante una respuesta de pago, la respuesta termina ahí. Pagas tu pregunta y el texto que tu comprador ya había recibido, y a la clave se le cobra ese importe en vez del máximo. Si no había llegado texto, no se cobra nada. Esto necesita un vendedor con una versión actual.
+
+## Todos los campos de la solicitud [#campos-de-la-solicitud]
+
+Cada campo tiene uno de estos resultados:
+
+- **Se respeta:** la respuesta lo sigue.
+- **Se aplica si el vendedor puede:** el vendedor lo recibe si su oferta dice que lo aplica. Esos vendedores van
+  primero. Si no hay ninguno disponible, otro vendedor responde sin aplicarlo. Consulta [Muestreo](#muestreo).
+- **Necesita un vendedor que lo aplique:** solo esos vendedores pueden responder. Si no hay ninguno disponible
+  recibes un error y no se cobra nada. El valor predeterminado de la API, como `temperature: 1`, no pide nada, así
+  que cualquier vendedor puede responderlo. Para JSON, consulta [Salida JSON](#salida-json).
+- **Sin efecto:** se acepta. No cambia la respuesta.
+- **No se aplica:** se acepta, pero el vendedor no lo recibe, así que la respuesta no lo sigue.
+- **Se rechaza:** un error 400, y ningún vendedor recibe la solicitud. Algunos campos se aceptan con el único
+  valor que se muestra, que no cambia nada.
+
+El error nombra el campo rechazado cuando el nombre solo tiene letras sin acento, números y guiones bajos, hasta
+64 caracteres. Un campo dentro de otro, como `output_config.format`, se nombra cuando cada parte cumple esa regla.
+Con cualquier otro nombre, el error solo dice que la solicitud tiene un campo que no se admite.
+
+Un guion significa que el formato no acepta ese campo. Se rechaza, igual que los campos que no están en la tabla.
+Un nivel de razonamiento o un tipo de `thinking` que Gyblos no conoce se ignora en Chat Completions y Messages.
+`strict` en una herramienta se acepta, pero el vendedor no lo recibe.
+
+| Campo                                   | Chat Completions                    | Messages                            | Responses                           |
+| --------------------------------------- | ----------------------------------- | ----------------------------------- | ----------------------------------- |
+| `model`                                 | Se respeta                          | Se respeta                          | Se respeta                          |
+| `models`                                | Se respeta                          | Se respeta                          | Se respeta                          |
+| `messages`                              | Se respeta                          | Se respeta                          | -                                   |
+| `system`                                | -                                   | Se respeta                          | -                                   |
+| `input`                                 | -                                   | -                                   | Se respeta                          |
+| `instructions`                          | -                                   | -                                   | Se respeta                          |
+| `max_tokens`                            | Se respeta                          | Se respeta                          | -                                   |
+| `max_completion_tokens`                 | Se respeta                          | -                                   | -                                   |
+| `max_output_tokens`                     | -                                   | -                                   | Se respeta                          |
+| `stream`                                | Se respeta                          | Se respeta                          | Se respeta                          |
+| `stop`                                  | Se respeta                          | -                                   | -                                   |
+| `stop_sequences`                        | -                                   | Se respeta                          | -                                   |
+| `tools`                                 | Se respeta                          | Se respeta                          | Se respeta                          |
+| `tool_choice`                           | Se respeta                          | Se respeta                          | Se respeta                          |
+| `parallel_tool_calls`                   | Necesita un vendedor que lo aplique | -                                   | Necesita un vendedor que lo aplique |
+| `tool_choice.disable_parallel_tool_use` | -                                   | Necesita un vendedor que lo aplique | -                                   |
+| `reasoning_effort`                      | Se respeta                          | -                                   | -                                   |
+| `reasoning`                             | Se respeta                          | -                                   | Se respeta                          |
+| `reasoning.effort`                      | Se respeta                          | -                                   | Se respeta                          |
+| `reasoning.summary`                     | No se aplica                        | -                                   | Se rechaza salvo `"auto"`           |
+| `thinking`                              | -                                   | Se respeta                          | -                                   |
+| `output_config`                         | -                                   | Se respeta                          | -                                   |
+| `output_config.effort`                  | -                                   | Se respeta                          | -                                   |
+| `output_config.format`                  | -                                   | Necesita un vendedor que lo aplique | -                                   |
+| `output_format`                         | -                                   | Necesita un vendedor que lo aplique | -                                   |
+| `response_format`                       | Necesita un vendedor que lo aplique | -                                   | -                                   |
+| `text`                                  | -                                   | -                                   | Se respeta                          |
+| `text.format`                           | -                                   | -                                   | Necesita un vendedor que lo aplique |
+| `text.verbosity`                        | -                                   | -                                   | No se aplica                        |
+| `verbosity`                             | No se aplica                        | -                                   | -                                   |
+| `temperature`                           | Se aplica si el vendedor puede      | Se aplica si el vendedor puede      | Necesita un vendedor que lo aplique |
+| `top_p`                                 | Se aplica si el vendedor puede      | Se aplica si el vendedor puede      | Necesita un vendedor que lo aplique |
+| `top_k`                                 | No se aplica                        | No se aplica                        | -                                   |
+| `min_p`                                 | No se aplica                        | -                                   | -                                   |
+| `top_a`                                 | No se aplica                        | -                                   | -                                   |
+| `presence_penalty`                      | Se aplica si el vendedor puede      | -                                   | -                                   |
+| `frequency_penalty`                     | Se aplica si el vendedor puede      | -                                   | -                                   |
+| `repetition_penalty`                    | No se aplica                        | -                                   | -                                   |
+| `seed`                                  | Se aplica si el vendedor puede      | -                                   | -                                   |
+| `logit_bias`                            | Se rechaza salvo `{}`               | -                                   | -                                   |
+| `logprobs`                              | Se rechaza salvo `false`            | -                                   | -                                   |
+| `top_logprobs`                          | Se rechaza                          | -                                   | Se rechaza                          |
+| `n`                                     | Se rechaza salvo `1`                | -                                   | -                                   |
+| `modalities`                            | Se rechaza salvo `["text"]`         | -                                   | -                                   |
+| `audio`                                 | Se rechaza                          | -                                   | -                                   |
+| `functions`                             | Se rechaza salvo `[]`               | -                                   | -                                   |
+| `function_call`                         | Se rechaza salvo `"none"`           | -                                   | -                                   |
+| `max_tool_calls`                        | -                                   | -                                   | Se rechaza                          |
+| `plugins`                               | Se rechaza salvo `[]`               | -                                   | -                                   |
+| `web_search_options`                    | Se rechaza                          | -                                   | -                                   |
+| `mcp_servers`                           | -                                   | Se rechaza salvo `[]`               | -                                   |
+| `container`                             | -                                   | Se rechaza                          | -                                   |
+| `store`                                 | Sin efecto                          | -                                   | Se rechaza salvo `false`            |
+| `background`                            | -                                   | -                                   | Se rechaza salvo `false`            |
+| `previous_response_id`                  | -                                   | -                                   | Se rechaza                          |
+| `conversation`                          | -                                   | -                                   | Se rechaza                          |
+| `prompt`                                | -                                   | -                                   | Se rechaza                          |
+| `truncation`                            | -                                   | -                                   | Se rechaza salvo `"disabled"`       |
+| `context_management`                    | -                                   | No se aplica                        | Se rechaza                          |
+| `cache_control`                         | Sin efecto                          | Sin efecto                          | -                                   |
+| `prompt_cache_key`                      | Sin efecto                          | -                                   | Sin efecto                          |
+| `prompt_cache_options`                  | Sin efecto                          | -                                   | Sin efecto                          |
+| `prompt_cache_retention`                | Sin efecto                          | -                                   | Sin efecto                          |
+| `safety_identifier`                     | Sin efecto                          | -                                   | Sin efecto                          |
+| `user`                                  | Sin efecto                          | -                                   | Sin efecto                          |
+| `metadata`                              | Sin efecto                          | Sin efecto                          | Sin efecto                          |
+| `client_metadata`                       | -                                   | -                                   | Sin efecto                          |
+| `service_tier`                          | Sin efecto                          | Sin efecto                          | Sin efecto                          |
+| `stream_options`                        | Sin efecto                          | -                                   | Sin efecto                          |
+| `include`                               | -                                   | -                                   | No se aplica                        |
+| `prediction`                            | Sin efecto                          | -                                   | -                                   |
+| `provider`                              | No se aplica                        | -                                   | -                                   |
+| `route`                                 | No se aplica                        | -                                   | -                                   |
+| `transforms`                            | No se aplica                        | -                                   | -                                   |
+| `usage`                                 | Sin efecto                          | -                                   | -                                   |
+| `debug`                                 | Sin efecto                          | -                                   | -                                   |
+
+### Muestreo [#muestreo]
+
+`temperature`, `top_p`, `presence_penalty`, `frequency_penalty` y `seed` llegan firmados al vendedor, como parte de
+tu solicitud. Cada vendedor dice en su oferta firmada cuáles aplica para ese modelo.
+
+- `temperature` va de 0 a 2, `top_p` de 0 a 1 y las dos penalizaciones de -2 a 2. `seed` es un número entero.
+  Cualquier otro valor da un error 400.
+- Si el motor del vendedor rechaza alguno, no se te cobra. En Chat Completions y Messages la pregunta puede
+  hacerse otra vez sin él. En Responses la recibe otro vendedor, si lo hay;
+  después de uno gratis, solo otro gratis.
+- Gyblos no puede comprobar que un vendedor los aplicó, y la respuesta no lo dice. Un modelo también puede
+  ignorarlos, por ejemplo mientras piensa. El mismo `seed` puede dar respuestas distintas.
 
 ## Clientes hechos para OpenRouter [#clientes-hechos-para-openrouter]
 
@@ -408,7 +623,7 @@ como `provider` y `usage`. Este es el contrato de compatibilidad admitido, no un
   preferencia de recolección de datos o de retención cero en `provider` no tiene efecto; la elección de
   vendedor sigue la configuración del propio comprador. El vendedor que responde puede leer el prompt, como
   explica [Datos y privacidad](/es/reference/data-and-privacy).
-- `transforms`, `usage`, `debug`, `reasoning`, `verbosity`, `prediction` y los campos de muestreo `top_k`,
+- `transforms`, `usage`, `debug`, `verbosity`, `prediction` y los campos de muestreo `top_k`,
   `min_p`, `top_a` y `repetition_penalty` se aceptan y se ignoran. No cambian lo que se le pide a un vendedor.
 - El uso de tokens va en cada respuesta completada; `usage` no cambia eso ni agrega los campos de costo en
   créditos de OpenRouter. Una respuesta pagada lleva los detalles de pago de Gyblos en `gyblos_payment`, no

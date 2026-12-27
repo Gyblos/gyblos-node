@@ -1,6 +1,6 @@
 // The free buyer's receipt runtime and its uploader: confirmed receipts and buyer observations go to
 // the metrics collector from the CLI and desktop alike.
-import { TRANSPORT_LIMITS } from '@gyblos/config';
+import { BUYER_LIMITS } from '@gyblos/config';
 import type { ObservationBuffer } from '@gyblos/node/observation-buffer';
 import { startRoleUploader } from '@gyblos/node/receipt-uploader-startup';
 import {
@@ -33,7 +33,7 @@ export function buyerReceipts(
     );
   const runtime = createBuyerReceiptRuntime({
     endpoint,
-    slots: TRANSPORT_LIMITS.maxConcurrent,
+    slots: BUYER_LIMITS.maxConcurrent,
     store,
     signer,
     transport: {

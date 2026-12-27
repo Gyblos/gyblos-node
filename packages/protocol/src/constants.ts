@@ -122,7 +122,7 @@ export type DataRetention =
 export const MODEL_IDS = {
   QWEN3_30B_A3B: 'qwen3-30b-a3b',
   QWEN3_235B_A22B: 'qwen3-235b-a22b',
-  DEEPSEEK_V4_1_FLASH: 'deepseek-v4.1-flash',
+  DEEPSEEK_V4_1_FLASH_1214: 'deepseek-v4.1-flash-1214',
   KIMI_K3: 'kimi-k3',
   GLM_5_3_FLASH: 'glm-5.3-flash',
   GPT_OSS_120B: 'gpt-oss-120b',
@@ -209,6 +209,60 @@ export const CONTROL_LIMITS = {
   digestBytes: 32,
 } as const;
 export const CONTROL_AVAILABILITY = 'ready';
+
+export const REQUEST_OPTIONS = {
+  TEMPERATURE: 'temperature',
+  TOP_P: 'top_p',
+  PRESENCE_PENALTY: 'presence_penalty',
+  FREQUENCY_PENALTY: 'frequency_penalty',
+  SEED: 'seed',
+  PARALLEL_TOOL_CALLS: 'parallel_tool_calls',
+  JSON_OBJECT: 'json_object',
+  JSON_SCHEMA: 'json_schema',
+  JSON_WITH_TOOLS: 'json_with_tools',
+} as const;
+export type RequestOption =
+  (typeof REQUEST_OPTIONS)[keyof typeof REQUEST_OPTIONS];
+export type NumericRequestOption = Exclude<
+  RequestOption,
+  | typeof REQUEST_OPTIONS.PARALLEL_TOOL_CALLS
+  | typeof REQUEST_OPTIONS.JSON_OBJECT
+  | typeof REQUEST_OPTIONS.JSON_SCHEMA
+  | typeof REQUEST_OPTIONS.JSON_WITH_TOOLS
+>;
+const MILLIONTHS = 1_000_000;
+const PENALTY = {
+  minimum: -2 * MILLIONTHS,
+  maximum: 2 * MILLIONTHS,
+  scale: MILLIONTHS,
+} as const;
+export const REQUEST_OPTION_VALUES = {
+  [REQUEST_OPTIONS.TEMPERATURE]: {
+    minimum: 0,
+    maximum: 2 * MILLIONTHS,
+    scale: MILLIONTHS,
+  },
+  [REQUEST_OPTIONS.TOP_P]: {
+    minimum: 0,
+    maximum: MILLIONTHS,
+    scale: MILLIONTHS,
+  },
+  [REQUEST_OPTIONS.PRESENCE_PENALTY]: PENALTY,
+  [REQUEST_OPTIONS.FREQUENCY_PENALTY]: PENALTY,
+  [REQUEST_OPTIONS.SEED]: {
+    minimum: Number.MIN_SAFE_INTEGER,
+    maximum: Number.MAX_SAFE_INTEGER,
+    scale: 1,
+  },
+} as const satisfies Record<
+  NumericRequestOption,
+  { minimum: number; maximum: number; scale: number }
+>;
+export const REQUEST_OPTION_LIMITS = {
+  names: 16,
+  nameCharacters: 32,
+  schemaLevels: 128,
+} as const;
 
 export const PROMO_CODE = {
   version: 1,
@@ -405,6 +459,7 @@ export const ENGINE_ERROR_CODES = {
   QUOTA_EXHAUSTED: 'ENGINE_QUOTA_EXHAUSTED',
   RATE_LIMITED: 'ENGINE_RATE_LIMITED',
   AUTH: 'ENGINE_AUTH_FAILED',
+  REJECTED: 'ENGINE_REQUEST_REJECTED',
   UNAVAILABLE: 'ENGINE_UNAVAILABLE',
   INTERRUPTED: 'ENGINE_INTERRUPTED',
   TIMEOUT: 'ENGINE_TIMEOUT',
@@ -433,6 +488,7 @@ export const ENGINE_ERROR_STOP_REASON: Readonly<
   [ENGINE_ERROR_CODES.RATE_LIMITED]: FREE_EXECUTION_STOP_REASONS.RATE_LIMITED,
   // Credential state of the seller's upstream account is private to the seller (founder decision).
   [ENGINE_ERROR_CODES.AUTH]: FREE_EXECUTION_STOP_REASONS.ENGINE_UNAVAILABLE,
+  [ENGINE_ERROR_CODES.REJECTED]: FREE_EXECUTION_STOP_REASONS.ENGINE_UNAVAILABLE,
   [ENGINE_ERROR_CODES.UNAVAILABLE]:
     FREE_EXECUTION_STOP_REASONS.ENGINE_UNAVAILABLE,
   [ENGINE_ERROR_CODES.INTERRUPTED]:

@@ -56,7 +56,7 @@ void test('permitted downgrade fills from the closest lower level down to the fl
     seller(2, { reasoning: [MEDIUM] }),
     seller(3, { reasoning: [LOW] }),
     seller(4, { reasoning: [MEDIUM], modelId: 'other-model' }),
-    seller(5, { reasoning: [MEDIUM], input: '0', output: '0' }),
+    seller(5, { reasoning: [MEDIUM] }),
   ];
   const permitted = request({ lowestReasoning: OFF });
   for (let seed = 1; seed <= 100; seed++) {
@@ -201,9 +201,13 @@ void test('weights favor cheaper sellers without always choosing the same one', 
 void test('free offers weigh as a capped price and all-free pools sample evenly', () => {
   const mixed = [seller(1, { input: '0', output: '0' }), seller(2)];
   const counts = frequency(4000, (seed) =>
-    chosen(select(mixed, { random: seeded(seed), count: 1 })).map(
-      (item) => item.nodeId,
-    ),
+    chosen(
+      select(mixed, {
+        request: request({ reasoning: OFF }),
+        random: seeded(seed),
+        count: 1,
+      }),
+    ).map((item) => item.nodeId),
   );
   const free = (counts.get(nodeId(1)) ?? 0) / 4000;
   // Free weighs twice the cheapest paid offer, so about 67%.
@@ -212,15 +216,19 @@ void test('free offers weigh as a capped price and all-free pools sample evenly'
     seller(index, { input: '0', output: '0' }),
   );
   const even = frequency(4000, (seed) =>
-    chosen(select(allFree, { random: seeded(seed), count: 1 })).map(
-      (item) => item.nodeId,
-    ),
+    chosen(
+      select(allFree, {
+        request: request({ reasoning: OFF }),
+        random: seeded(seed),
+        count: 1,
+      }),
+    ).map((item) => item.nodeId),
   );
   const share = (even.get(nodeId(1)) ?? 0) / 4000;
   assert.ok(share > 0.46 && share < 0.54, String(share));
   const zeroBudget = chosen(
     select([seller(1, { input: '0', output: '0' }), seller(2)], {
-      request: request({ maxAtomic: '0' }),
+      request: request({ reasoning: OFF, maxAtomic: '0' }),
     }),
   );
   assert.deepEqual(

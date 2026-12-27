@@ -6,10 +6,7 @@ import {
   PAID_BUYER_CODES,
 } from '@gyblos/node/constants';
 import { bounded } from '@gyblos/node/operation';
-import {
-  BUYER_KEY_CODES,
-  type BuyerApiKeysSnapshot,
-} from '@gyblos/protocol/buyer-api-keys';
+import type { BuyerApiKeysSnapshot } from '@gyblos/protocol/buyer-api-keys';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { readDiagnostics } from '@gyblos/runtime/diagnostics';
 
@@ -105,7 +102,7 @@ export async function assertBlockedFollowup(
   assert.equal(response.status, 503);
   assert.partialDeepStrictEqual(await response.json(), {
     error: {
-      code: absent ? BUYER_KEY_CODES.REVIEW : PAID_BUYER_CODES.UNRESOLVED,
+      code: PAID_BUYER_CODES.UNRESOLVED,
     },
   });
   assert.equal(dispatches, 1);

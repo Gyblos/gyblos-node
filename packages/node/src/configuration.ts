@@ -29,7 +29,7 @@ export function configurationObject(
   return value;
 }
 
-export function configurationString(
+function configurationString(
   value: unknown,
   code: NodeErrorCode,
   setting?: ConfigurationSetting,

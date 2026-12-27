@@ -25,6 +25,7 @@ import type {
 } from '@gyblos/protocol/control-types';
 import {
   EngineError,
+  refusesOptions,
   type Engine,
   type EngineCapabilities,
   type EngineDescription,
@@ -34,20 +35,21 @@ import {
   freeExecutionFail as fail,
   freeExecutionDigest,
   FreeExecutionError,
-  freeExecutionStop,
   parseFreeExecutionRequest,
   parseFreeExecutionResponse,
   verifyFreeExecutionRequest,
   type FreeExecutionRequest,
   type FreeExecutionResponse,
 } from '@gyblos/protocol/free-execution';
-import { INFERENCE_CODES, InferenceError } from '@gyblos/protocol/inference';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { ToolChatMessage } from '@gyblos/protocol/tools';
 import type { RouteProbe } from '@gyblos/transport-iroh';
 import type { FreeExecutionService } from '@gyblos/transport-iroh/free-server';
 
+import type { GenerationHold } from './control-readiness';
+import type { DeclaredEstimate } from './declared-estimate';
 import { runFreeAdmitted } from './free-admitted';
+import { executionFailure } from './free-execution-failure';
 import { freeInputTokens, supportedInput } from './free-execution-input';
 import { createFreeStreamOutput } from './free-execution-stream';
 import type { FreeMeter } from './free-meter';
@@ -62,8 +64,11 @@ import {
   type SellerReceiptOptions,
 } from './receipt-seller';
 import type { FreeSellerOffer, SellerCatalogOffer } from './seller-offer';
+import { uncountedFreeAnswer } from './stopped-generation';
 import {
+  creditUsage,
   serveWelcome,
+  welcomeAnswer,
   type WelcomeOutput,
   type WelcomeSeller,
 } from './welcome-seller';
@@ -85,7 +90,9 @@ export interface SellerFreeExecutionOptions {
   engine: Engine;
   // Recounted with the model's tokenizer, or declared by the engine's provider.
   meter: FreeMeter;
+  estimate?: DeclaredEstimate;
   readiness: () => QuoteReadiness;
+  reserve?: () => GenerationHold | undefined;
   now: () => number;
   // The seller's one ledger (single use, concurrency, distinct buyers), shared by all its free offers.
   ledger: FreeSellerLedger;
@@ -127,19 +134,6 @@ function observedOutput(
         if (!signal.aborted && text) observer?.firstToken();
       }
     : undefined;
-}
-function executionFailure(error: unknown, signal: AbortSignal) {
-  if (signal.aborted) return { code: FREE_EXECUTION_CODES.CANCELLED };
-  if (error instanceof FreeExecutionError)
-    return { code: error.code, ...freeExecutionStop(error) };
-  if (error instanceof InferenceError)
-    return {
-      code:
-        error.code === INFERENCE_CODES.LIMIT
-          ? FREE_EXECUTION_CODES.LIMIT
-          : FREE_EXECUTION_CODES.INTERNAL,
-    };
-  return { code: FREE_EXECUTION_CODES.ENGINE };
 }
 function observeReceipt(
   options: SellerFreeExecutionOptions,
@@ -220,11 +214,11 @@ async function respond(
       policy,
       request,
       inputTokens,
-      options.now,
+      options,
       signal,
-      async (window, confirm) => {
+      async (window, confirm, held) => {
         const run = (generation = window, out?: WelcomeOutput) => {
-          checkWelcomeStart(options, request, confirm);
+          checkWelcomeStart(held, request, confirm);
           started = true;
           receipt?.started(inputTokens);
           return generateResponse(
@@ -232,7 +226,7 @@ async function respond(
             messages,
             inputTokens,
             header,
-            options,
+            held,
             generation,
             out ?? { onText: onDelta },
             observer,
@@ -246,7 +240,7 @@ async function respond(
               inputTokens,
               window,
               run,
-              onDelta && { deliver: onDelta, meter: options.meter },
+              onDelta && { ...options, deliver: onDelta },
               remainingMs,
             )
           : await run();
@@ -337,7 +331,7 @@ async function generateResponse(
   header: ResponseHeader,
   options: SellerFreeExecutionOptions,
   signal: AbortSignal,
-  { onText, onFinalUsage }: WelcomeOutput,
+  { onText, onFinalUsage, onRunningUsage }: WelcomeOutput,
   observer: ReturnType<typeof sellerExecutionTelemetry>,
   receipt: ReturnType<typeof sellerReceiptObservation>,
 ): Promise<FreeExecutionResponse> {
@@ -352,6 +346,7 @@ async function generateResponse(
         onDelta,
       )
     : undefined;
+  const uncounted = uncountedFreeAnswer(options, request.input, onRunningUsage);
   try {
     const result = await generateInference({
       engine: options.engine,
@@ -362,19 +357,27 @@ async function generateResponse(
       contextTokens: options.model.contextTokens,
       signal,
       ...(streaming ? { onText: streaming.onText, onFinalUsage } : {}),
+      ...(request.credit && { onRunningUsage: uncounted.onRunningUsage }),
+      uncountedUsage: uncounted.usage,
       generated: (duration) => observer?.generated(duration),
     });
     checkSignal(signal);
+    const { buyerNodeId } = request.quote.offer;
+    const { reasoning: _private, ...answer } = result;
+    const usage = creditUsage(options.meter, request, answer);
+    if (uncounted.counted())
+      options.estimate?.learn(buyerNodeId, request.input, answer, usage);
     streaming?.complete(result.text);
     receipt?.reasoning(result.usage.reasoningTokens);
-    if (request.credit && !result.text.trim() && !result.toolCalls?.length)
+    if (request.credit && !welcomeAnswer(result))
       return fail(FREE_EXECUTION_CODES.ENGINE);
-    const { reasoning: _private, ...answer } = result;
     return parseFreeExecutionResponse({
       ...header,
-      result: wireExecutionResult(answer),
+      result: wireExecutionResult({ ...answer, usage }),
     });
   } catch (error) {
+    if (!signal.aborted && refusesOptions(request.input, error, options.engine))
+      return fail(FREE_EXECUTION_CODES.UNSUPPORTED);
     if (error instanceof EngineError && !signal.aborted)
       return cannotContinue(
         error,

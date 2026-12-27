@@ -4,9 +4,10 @@ import { afterEach, test } from 'node:test';
 import { NETWORKS } from '@gyblos/explorer/config';
 import { getSellersOnlineHistory } from '@gyblos/explorer/network-history';
 import {
-  sellersOnlinePoints,
-  sellersOnlineSummary,
-} from '@gyblos/explorer/sellers-online';
+  rollingWindow,
+  windowSlots,
+  type RangeDays,
+} from '@gyblos/explorer/range';
 import { DISCOVERY_READ_LIMITS } from '@gyblos/protocol/constants';
 
 const originalFetch = globalThis.fetch;
@@ -90,10 +91,14 @@ const lastDays = (days: readonly unknown[]) => (buckets: Bucket[]) =>
     ...(days[index - buckets.length + days.length] ?? finalDay),
   }));
 
-const history = () => getSellersOnlineHistory(NOW, ZONE, NETWORKS.devnet);
+const slotsOf = (days: RangeDays, zone = ZONE) =>
+  windowSlots(rollingWindow(days, NOW, zone), zone, NOW);
+const history = (days: RangeDays = 7) =>
+  getSellersOnlineHistory(slotsOf(days), NETWORKS.devnet);
 
-void test('asks the discovery index for the last 90 days cut at local midnight', async () => {
+void test('asks the discovery index for exactly the slots of the page range', async () => {
   const urls = serve(lastDays([unwatchedDay, finalDay, pendingDay, today]));
+  const slots = slotsOf(7);
   const read = await history();
   assert.equal(urls.length, 1);
   const url = new URL(urls[0]!);
@@ -102,33 +107,40 @@ void test('asks the discovery index for the last 90 days cut at local midnight',
     `${NETWORKS.devnet.discoveryUrl}/network/history`,
   );
   assert.deepEqual([...url.searchParams.keys()], ['start', 'end', 'cuts']);
-  const buckets = bucketsOf(urls[0]!);
-  assert.equal(buckets.length, 90);
-  assert.equal(buckets.at(-1)?.start, SANTIAGO_MIDNIGHT);
-  assert.equal(buckets.at(-1)?.end, Date.UTC(2026, 10, 26, 19));
-  assert.equal(buckets.at(-2)?.start, SANTIAGO_MIDNIGHT - DAY);
-  assert.equal(buckets[0]?.start, SANTIAGO_MIDNIGHT - 89 * DAY + HOUR);
-  assert.equal(read.error, false);
   assert.deepEqual(
-    read.days
-      .slice(-4)
-      .map((day) => [day.day, day.tick, day.state, day.averageOnline]),
-    [
-      ['2026-11-23', '11-23', 'final', 1.1111],
-      ['2026-11-24', '11-24', 'final', 1.3993],
-      ['2026-11-25', '11-25', 'pending', null],
-      ['2026-11-26', '11-26', 'partial', 2],
-    ],
+    bucketsOf(urls[0]!),
+    slots.map(({ start, end }) => ({ start, end })),
   );
-  assert.equal(read.days[0]?.day, '2026-08-29');
+  assert.equal(bucketsOf(urls[0]!).at(-1)?.start, SANTIAGO_MIDNIGHT);
+  assert.equal(read.error, false);
+  assert.equal(read.readings.length, slots.length);
+  assert.deepEqual(read.readings.slice(-4), [
+    { value: 1.1111 },
+    { value: 1.3993 },
+    { value: null, note: 'pending' },
+    { value: 2, note: 'so far' },
+  ]);
 });
 
-void test('in UTC the days are cut at UTC midnight', async () => {
+void test('the last 24 hours are read hour by hour', async () => {
   const urls = serve(lastDays([]));
-  await getSellersOnlineHistory(NOW, 'UTC', NETWORKS.devnet);
-  const buckets = bucketsOf(urls[0]!);
-  assert.equal(buckets.at(-1)?.start, Date.UTC(2026, 10, 26));
-  assert.equal(buckets[0]?.start, Date.UTC(2026, 10, 26) - 89 * DAY);
+  const read = await history(1);
+  assert.equal(bucketsOf(urls[0]!).length, 24);
+  assert.equal(read.readings.length, 24);
+});
+
+void test('slots older than the index keeps are gaps and are not asked for', async () => {
+  const urls = serve(lastDays([]));
+  const start = NOW - 200 * DAY;
+  const old = { start, end: start + DAY, day: 'old', tick: 'old', band: '' };
+  const slots = [old, ...slotsOf(7)];
+  const read = await getSellersOnlineHistory(slots, NETWORKS.devnet);
+  assert.equal(bucketsOf(urls[0]!).length, slots.length - 1);
+  assert.deepEqual(read.readings[0], { value: null, note: 'not recorded' });
+  assert.equal(read.readings.length, slots.length);
+  const none = await getSellersOnlineHistory([], NETWORKS.devnet);
+  assert.deepEqual(none, { readings: [], error: false });
+  assert.equal(urls.length, 1);
 });
 
 void test('an answer that does not match the asked buckets leaves the section unavailable', async () => {
@@ -158,33 +170,10 @@ void test('an answer that does not match the asked buckets leaves the section un
     [lastDays([]), { pad: 'x'.repeat(DISCOVERY_READ_LIMITS.maxResponseBytes) }],
   ] as const) {
     serve(entries, extra);
-    assert.deepEqual(await history(), { days: [], error: true });
+    assert.deepEqual(await history(), { readings: [], error: true });
   }
   serve(lastDays([]), {}, 503);
   assert.equal((await history()).error, true);
-});
-
-void test('final days are bars, pending days are gaps and today is marked so far', async () => {
-  serve(lastDays([unwatchedDay, finalDay, pendingDay, today]));
-  const points = sellersOnlinePoints((await history()).days.slice(-4));
-  assert.deepEqual(
-    points.map(({ day, tick, value, amount }) => [day, tick, value, amount]),
-    [
-      ['2026-11-23', '11-23', 1.1111, 1.1111],
-      ['2026-11-24', '11-24', 1.3993, 1.3993],
-      ['2026-11-25', '11-25', null, null],
-      ['2026-11-26', '11-26', 2, 2],
-    ],
-  );
-  assert.deepEqual(
-    points.map((point) => point.detail),
-    [
-      'peak 2 · no index heartbeat',
-      'peak 2 · 288 of 288 slots watched',
-      'pending',
-      'so far · peak 2 · 189 of 189 slots watched',
-    ],
-  );
 });
 
 void test('a day still settling after midnight keeps the history available', async () => {
@@ -193,25 +182,12 @@ void test('a day still settling after midnight keeps the history available', asy
   const read = await history();
   assert.equal(read.error, false);
   assert.deepEqual(
-    read.days.slice(-2).map((day) => day.state),
-    ['partial', 'partial'],
+    read.readings.slice(-2).map((reading) => reading.note),
+    ['so far', 'so far'],
   );
 });
 
-void test('the headline averages the full days shown', async () => {
-  serve(lastDays([unwatchedDay, finalDay, pendingDay, today]));
-  const days = (await history()).days.slice(-4);
-  assert.deepEqual(sellersOnlineSummary(days), {
-    average: 1.255,
-    fullDays: 2,
-  });
-  assert.deepEqual(sellersOnlineSummary(days.slice(2)), {
-    average: null,
-    fullDays: 0,
-  });
-});
-
-void test('an empty past day the index did not watch is a gap, not a zero', async () => {
+void test('an empty day the index did not watch is a gap, not a zero', async () => {
   const quiet = {
     ...finalDay,
     averageOnline: 0,
@@ -219,36 +195,15 @@ void test('an empty past day the index did not watch is a gap, not a zero', asyn
     nodeSlots: 0,
     coveredSlots: 0,
   };
-  const watchedQuiet = { ...quiet, coveredSlots: 288 };
-  serve(lastDays([watchedQuiet, quiet, finalDay]));
-  const days = (await history()).days.slice(-3);
-  assert.deepEqual(
-    sellersOnlinePoints(days).map(({ value, detail }) => [value, detail]),
-    [
-      [0, 'peak 0 · 288 of 288 slots watched'],
-      [null, 'no index heartbeat'],
-      [1.3993, 'peak 2 · 288 of 288 slots watched'],
-    ],
-  );
-  assert.deepEqual(sellersOnlineSummary(days), {
-    average: 0.7,
-    fullDays: 2,
+  serve(lastDays([{ ...quiet, coveredSlots: 288 }, quiet, finalDay]));
+  assert.deepEqual((await history()).readings.slice(-3), [
+    { value: 0 },
+    { value: null, note: 'no index heartbeat' },
+    { value: 1.3993 },
+  ]);
+  serve(lastDays([{ ...quiet, state: 'partial', expectedSlots: 1 }]));
+  assert.deepEqual((await history()).readings.at(-1), {
+    value: null,
+    note: 'no index heartbeat',
   });
-});
-
-void test('today stays marked so far before its first heartbeat', async () => {
-  const early = {
-    ...today,
-    averageOnline: 0,
-    peak: 0,
-    nodeSlots: 0,
-    coveredSlots: 0,
-    expectedSlots: 1,
-  };
-  serve(lastDays([early]));
-  const point = sellersOnlinePoints((await history()).days).at(-1);
-  assert.deepEqual(
-    [point?.value, point?.detail],
-    [null, 'so far · no index heartbeat'],
-  );
 });

@@ -1,4 +1,3 @@
-import { GithubLogo, LockSimple } from '@phosphor-icons/react';
 import {
   createContext,
   useContext,
@@ -15,10 +14,12 @@ import {
 } from '@gyblos/config/desktop-login';
 import { BUYER_AUTH_LIMITS } from '@gyblos/protocol/buyer-auth';
 
+import { LockSimple } from './Icons';
+
 import type {} from '../login-model';
 
 import { prefersLightTheme, themeStyle } from '../theme';
-import { COPY_VARIANT, BUTTON_VARIANT as V } from './constants';
+import { BUTTON_VARIANT as V } from './constants';
 import { CopyButton } from './CopyButton';
 import { FormActions, ValueField } from './Form';
 import { FundsRecovery } from './FundsRecovery';
@@ -68,12 +69,7 @@ function DeviceCode({ code, light }: { code: string; light: boolean }) {
           <small>Copy the code, then enter it on GitHub to sign in.</small>
         </header>
         <ValueField label="Device code" value={code}>
-          <CopyButton
-            label="Copy device code"
-            value={code}
-            variant={COPY_VARIANT.TEXT}
-            writeText={copy}
-          />
+          <CopyButton label="Copy device code" value={code} writeText={copy} />
         </ValueField>
         {copied === false && (
           <Notice tone={TONE.WARNING}>
@@ -225,10 +221,7 @@ export function BuyerAccount() {
     setOpen(false);
   };
   return (
-    <Section
-      title="Buyer account"
-      icon={<GithubLogo size={16} weight="bold" />}
-    >
+    <Section title="Buyer account">
       <div className="preview-settings-rows">
         <div>
           <span>

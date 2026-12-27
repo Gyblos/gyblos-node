@@ -1,4 +1,3 @@
-import { Gift } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 
 import {
@@ -8,12 +7,15 @@ import {
   WELCOME_NODES,
   type Welcome,
 } from '@gyblos/config/desktop-login';
+import { modelFamily } from '@gyblos/protocol/model-family';
 
 import { DESKTOP_LINK } from '../links/model';
 import { BUTTON_VARIANT } from './constants';
 import { DesktopLinkAnchor } from './DesktopLink';
 import { FormActions } from './Form';
+import { Gift } from './Icons';
 import { Modal } from './Modal';
+import { ModelMark } from './ModelMark';
 import { MotionPresence } from './Motion';
 import { TONE } from './status-tone';
 import { Tag } from './Tag';
@@ -133,7 +135,7 @@ export function WelcomeCredit(props: CreditProps) {
               {unavailable ??
                 (expiry ? (
                   <>
-                    {balance} left · Expires{' '}
+                    {balance} left, expires{' '}
                     <time dateTime={until.toISOString()}>
                       {until.toLocaleString('en-US', {
                         dateStyle: 'medium',
@@ -253,7 +255,10 @@ function CreditDialog({
           {WELCOME_NODES.map(({ model, node }) => (
             <div role="listitem" key={model + node}>
               <span>
-                <strong>{model}</strong>
+                <strong className="preview-marked-model">
+                  <ModelMark family={modelFamily(model)} name={model} />
+                  {model}
+                </strong>
                 <small>
                   <DesktopLinkAnchor
                     kind={DESKTOP_LINK.SELLER}

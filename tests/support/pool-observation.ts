@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
 import { buyerChannelRows } from '@gyblos/node/buyer-channels';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { BUYER_CHANNEL_STATES, PAID_BUYER_CODES } from '@gyblos/node/constants';
@@ -28,11 +29,13 @@ export const MAX_COMMANDS = 12;
 export const COMMAND_SIZE = 'max' as const;
 export const SNAPSHOT_LIMIT = 12;
 export const OPERATION_MS = 30_000;
+export const UNSEEN_CHAIN_MS = 3_000;
 export const TICK_STEPS = [1, 600_000] as const;
 const DOCUMENTED = new Set<string>([
   ...Object.values(SESSION_CODES),
   ...Object.values(PAID_EXECUTION_CODES),
   ...Object.values(PAID_BUYER_CODES),
+  BUYER_ROUTING_CODES.BUSY,
 ]);
 
 export function documented(error: unknown) {
@@ -58,6 +61,7 @@ export interface PoolReal {
   maxima: Map<string, bigint>;
   flights: Map<string, { requestId: string; terms: string; channelId: string }>;
   charge?: bigint;
+  unseen: Set<number>;
 }
 
 interface RowObservation {

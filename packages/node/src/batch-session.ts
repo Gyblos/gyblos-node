@@ -12,7 +12,7 @@ import type {
   SessionSeller,
 } from '@gyblos/protocol/payment-session';
 
-export interface BatchSellerExecution<T> {
+interface BatchSellerExecution<T> {
   seller: SessionSeller;
   request: SessionRequest;
   peer: string;

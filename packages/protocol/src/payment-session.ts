@@ -72,6 +72,15 @@ export interface SessionSnapshot {
   cumulativeAtomic: string;
   reservedAtomic: string;
 }
+export function returnsDeposit(
+  settled: Pick<SessionSettlement, 'chargedAtomic' | 'refundedAtomic'>,
+  depositAtomic: string,
+) {
+  return (
+    settled.chargedAtomic === '0' &&
+    BigInt(settled.refundedAtomic) >= BigInt(depositAtomic)
+  );
+}
 export interface SessionSettlement {
   channelId: string;
   chargedAtomic: string;
@@ -89,6 +98,11 @@ export interface SessionSeller {
     voucher: SessionVoucher,
     peer: string,
   ): Promise<void>;
+  depositAtomic?(): string;
+  topUp?(
+    request: import('./session-top-up').SessionTopUp,
+    peer: string,
+  ): Promise<string>;
   close(): Promise<SessionSettlement>;
   tick(): Promise<SessionSettlement | undefined>;
   snapshot(): SessionSnapshot;
@@ -96,16 +110,48 @@ export interface SessionSeller {
 }
 export interface SellerProof {
   channelId: string;
+  requestId: string;
   cumulativeAtomic: string;
 }
+export const SESSION_TOP_UP_STATUS = {
+  UNKNOWN: 'unknown',
+  LANDED: 'landed',
+  SETTLED: 'settled',
+} as const;
+export type SessionTopUpStatus =
+  (typeof SESSION_TOP_UP_STATUS)[keyof typeof SESSION_TOP_UP_STATUS];
+export interface SessionBuyerTopUp {
+  pending(): import('./session-top-up').SessionTopUp | undefined;
+  landed(): boolean;
+  doubtful(): boolean;
+  halted(): boolean;
+  halt(): Promise<void>;
+  prepare(
+    signal: AbortSignal,
+  ): Promise<
+    (amountAtomic: string) => Promise<import('./session-top-up').SessionTopUp>
+  >;
+  settle(
+    acknowledged: boolean,
+    signal: AbortSignal,
+  ): Promise<SessionTopUpStatus>;
+}
 export interface SessionBuyer {
-  releaseDeclined?(channelId: string, request: SessionRequest): Promise<void>;
+  depositAtomic?(): string;
+  topUp?: SessionBuyerTopUp;
+  releaseDeclined?(
+    channelId: string,
+    request: SessionRequest,
+    counted: boolean,
+  ): Promise<void>;
   releaseAbandoned?(
     confirm: (proof: SellerProof) => Promise<boolean>,
   ): Promise<boolean>;
   openingRecovery?: {
     claim(): Promise<boolean>;
     pending(): boolean;
+    refused(): Promise<void>;
+    landed(): Promise<void>;
     status(
       signal: AbortSignal,
     ): Promise<import('./sessions/constants').OpeningStatus>;
@@ -116,6 +162,8 @@ export interface SessionBuyer {
   reconcile(
     observe: (channelId: string) => Promise<SessionSettlement | undefined>,
   ): Promise<SessionSettlement | undefined>;
+  closing?(): Promise<void>;
+  closedByOwner?(): Promise<void>;
   recoverApproval(): Promise<
     { bill: SessionBill; voucher: SessionVoucher } | undefined
   >;

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { BUYER_CHANNEL_OBSERVATION } from '@gyblos/buyer/constants';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { settlementShares } from '@gyblos/protocol/payment-binding';
 
@@ -10,14 +11,18 @@ import {
   cliE2eSellerClose,
   cliE2eSellerJournal,
 } from '../support/cli-e2e-seller-channel';
+import { cliE2eUntil } from '../support/cli-e2e-wait';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const DEPOSIT = 1_000_000n;
 const CHARGE = 8n;
-const REFUSED = 'synthetic question on the closed channel';
+const ANSWER_MS = CLI_E2E.slowChain
+  ? 60_000
+  : BATCH_SESSION_DEFAULTS.operationMs;
+const QUESTION = 'synthetic question on the closed channel';
 
 void test(
-  'a channel the seller closed while the buyer reuse window is fresh is refused before generating, promptly, and the buyer reopens a paid channel with the same seller without losing money',
+  'a question on a channel the seller closed while the buyer reuse window is fresh is answered once, promptly, on a new paid channel with the same seller, without losing money',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: CLI_E2E.caseMs },
   async () => {
     const host = await cliE2eHost();
@@ -35,16 +40,18 @@ void test(
         const reply = await buyer.ask(`synthetic question ${content}`);
         assert.equal(reply.execution, 'paid', JSON.stringify(reply));
       }
+      const answered = performance.now();
       const [opened] = await buyer.pool();
       const channelId = opened?.stored?.snapshot.channelId;
       assert.ok(channelId);
       const sent = host.chain.sent().length;
 
       assert.equal((await seller.current().stop()).code, 0);
-      const settled = await cliE2eSellerClose(
-        seller.home.environment,
-        host.chain.url,
-      );
+      const close = () =>
+        cliE2eSellerClose(seller.home.environment, host.chain.url);
+      const settled = CLI_E2E.slowChain
+        ? await cliE2eUntil(close, () => undefined, 'the seller closes')
+        : await close();
       assert.equal(settled.channelId, channelId);
       assert.equal(settled.chargedAtomic, String(2n * CHARGE));
       assert.equal(settled.refundedAtomic, String(DEPOSIT - 2n * CHARGE));
@@ -56,16 +63,11 @@ void test(
       await seller.start();
 
       const started = performance.now();
-      let failure: unknown;
-      const refused = await buyer.ask(REFUSED).catch((error: unknown) => {
-        failure = error;
-        return undefined;
-      });
-      const refusedMs = performance.now() - started;
-      assert.equal(generated(REFUSED), 0);
-
-      const reopened = await buyer.ask('synthetic question after the close');
+      assert.ok(started - answered < BUYER_CHANNEL_OBSERVATION.refreshMs);
+      const reopened = await buyer.ask(QUESTION);
+      const elapsedMs = performance.now() - started;
       assert.equal(reopened.execution, 'paid', JSON.stringify(reopened));
+      assert.equal(generated(QUESTION), 1);
       assert.equal(reopened.payment?.depositAtomic, String(DEPOSIT));
       assert.equal(reopened.payment?.cumulativeAtomic, String(CHARGE));
       assert.equal(host.chain.sent().length, sent + 2);
@@ -84,15 +86,9 @@ void test(
       );
       assert.equal(host.externalBlocked(), false);
 
-      assert.equal(
-        failure,
-        undefined,
-        `the refused ask did not answer within ${Math.round(refusedMs)} ms: ${String(failure)}`,
-      );
-      assert.equal(refused?.neverSent, true, JSON.stringify(refused));
       assert.ok(
-        refusedMs < BATCH_SESSION_DEFAULTS.operationMs,
-        `the refused ask took ${Math.round(refusedMs)} ms: ${JSON.stringify(refused)}`,
+        elapsedMs < ANSWER_MS,
+        `the answer took ${Math.round(elapsedMs)} ms: ${JSON.stringify(reopened)}`,
       );
     } finally {
       await host.close();

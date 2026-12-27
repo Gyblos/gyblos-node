@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import { REPOSITORY_ROOT } from './support/node-config-fixtures';
 
+const NOTES_VERSION = '0.1.0-beta.20';
 const read = (path: string) =>
   readFileSync(join(REPOSITORY_ROOT, path), 'utf8');
 
@@ -86,95 +88,52 @@ void test('the going-back notes name the beta.19 keys that beta.18 and older rel
   assert.match(back, /catalog_models/, 'beta.18 buyers refuse catalog_models');
 });
 
-void test('the beta.19 notes state the buyer, RPC and offer changes that users see', () => {
-  const publish = read('scripts/publish-installer.sh');
-  const notes = publish.slice(
-    publish.indexOf('cat >"$out/notes.md" <<EOF'),
-    publish.indexOf('\nEOF\n'),
-  );
-  const changes = notes.slice(
-    notes.indexOf('## Changes\n'),
-    notes.indexOf('## Desktop app'),
-  );
-  assert.ok(changes.length > 0, 'changes section');
-  assert.match(
-    changes,
-    /23 h 50 min by default/,
-    'new default channel lifetime',
-  );
-  assert.match(
-    changes,
-    /When the desktop app loads its buyer settings/,
-    'where the 1 h move runs',
-  );
-  assert.match(
-    changes,
-    /exactly 1 h/,
-    'desktop migration of the old 1 h value',
-  );
-  assert.match(
-    changes,
-    /CLI configs keep their value/,
-    'CLI configs are not migrated',
-  );
-  assert.match(
-    changes,
-    /last verified balance/,
-    'desktop keeps the last verified balance',
-  );
-  assert.match(changes, /unavailable balance/, 'balance retry wording');
-  assert.doesNotMatch(changes, /read time/, 'no read time is shown in the app');
-  assert.match(changes, /less than one second old/, 'status read reuse window');
-  assert.match(
-    changes,
-    /fewer chain reads/,
-    'warm paid requests make fewer chain reads',
-  );
-  assert.match(changes, /must use https/, 'remote RPC URLs use https');
-  assert.match(changes, /localhost, 127\.0\.0\.1 or \[::1\]/, 'loopback hosts');
-  assert.doesNotMatch(changes, /--rpc-url/, 'the CLI has no --rpc-url flag');
-  assert.match(
-    changes,
-    /more than twice Gyblos's own estimate/,
-    'overbilled declared offer',
-  );
-  assert.match(
-    changes,
-    /until the buyer restarts/,
-    'the stop lasts until a restart',
-  );
+void test('both publishing stages check the release notes before producing artifacts', () => {
+  const check = 'sh scripts/check-release-notes.sh "$version"';
+  for (const path of [
+    'scripts/release-image.sh',
+    'scripts/publish-installer.sh',
+  ]) {
+    const script = read(path);
+    assert.ok(script.includes(check), path);
+    assert.ok(script.indexOf(check) < script.indexOf('mktemp -d'), path);
+  }
 });
 
-void test('the beta.19 notes say a pinned seller is asked without waiting for the others, and a slow model does not hold up the catalog', () => {
-  const publish = read('scripts/publish-installer.sh');
-  const notes = publish.slice(
-    publish.indexOf('cat >"$out/notes.md" <<EOF'),
-    publish.indexOf('\nEOF\n'),
-  );
-  const changes = notes.slice(
-    notes.indexOf('## Changes\n'),
-    notes.indexOf('## Desktop app'),
-  );
-  for (const bullet of [
-    '- Buyers: with a seller pinned (\\`pinned_node_id\\` or \\`--seller\\`), a request asks that seller for its quote without waiting for the other sellers to reply first.',
-    '- Buyers: the model catalog loads faster. A slow model no longer holds up the reads of the models listed after it.',
-  ])
-    assert.ok(changes.includes(bullet), bullet);
+void test('release notes accept their own version and reject a different tag', () => {
+  const check = (version: string) =>
+    spawnSync(
+      'sh',
+      [join(REPOSITORY_ROOT, 'scripts/check-release-notes.sh'), version],
+      { encoding: 'utf8' },
+    );
+  const stale = check('0.1.0-beta.19');
+  assert.equal(stale.status, 1);
+  assert.match(stale.stderr, /Update the release notes for 0\.1\.0-beta\.19/);
+  const current = check(NOTES_VERSION);
+  assert.equal(current.status, 0, current.stderr);
 });
 
-void test('the beta.19 notes say a buyer process waits for its own held payment journal, and buyer chat --timing prints step times', () => {
+void test('the current release notes cover the upgrade and known limits', () => {
   const publish = read('scripts/publish-installer.sh');
-  const notes = publish.slice(
-    publish.indexOf('cat >"$out/notes.md" <<EOF'),
-    publish.indexOf('\nEOF\n'),
+  const changes = publish.slice(
+    publish.indexOf('## Changes'),
+    publish.indexOf('## Desktop app'),
   );
-  const changes = notes.slice(
-    notes.indexOf('## Changes\n'),
-    notes.indexOf('## Desktop app'),
-  );
-  for (const bullet of [
-    '- Buyers: when this buyer process is still holding its own payment journal, a channel check waits up to 2 seconds for it, instead of failing at once.',
-    '- Buyers: \\`gyblos buyer chat --timing\\` prints a \\`Timing:\\` line after each answer, showing how long each step took. Without the flag, each answer prints as before.',
+  for (const expected of [
+    `## Changes in ${NOTES_VERSION}`,
+    'beta.19 buyers cannot',
+    'GitHub',
+    'gyblos buyer login',
+    'disable_thinking',
+    'thinking = "chat_template"',
+    'thinking = "enable_thinking"',
+    'first text',
+    'session',
+    'balance',
+    '/issues/1612',
+    '/issues/1621',
   ])
-    assert.ok(changes.includes(bullet), bullet);
+    assert.ok(changes.includes(expected), expected);
+  assert.doesNotMatch(changes, /less than one second old/);
 });

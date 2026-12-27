@@ -19,7 +19,7 @@ import {
 function turnMessage(result: ChatTurnResult) {
   if (result.wallet) return walletShortfallText(result.wallet).trim();
   if (result.code) return `Error: ${result.code}`;
-  return uncertainMessage(result.neverSent).trim();
+  return uncertainMessage(result).trim() || (result.reason ?? '');
 }
 
 function turnDetail(
@@ -93,6 +93,7 @@ export function reportTurn(
   result: ChatTurnResult,
   sink: ChatSink,
   timing?: DiagnosticTiming | null,
+  stopped?: string,
 ) {
   const { write, json, usdc } = sink;
   write('\n');
@@ -103,8 +104,13 @@ export function reportTurn(
         output,
         successDocument({
           text: result.text,
+          ...(result.reasoning && { reasoning: result.reasoning }),
+          ...(result.reasoningLevel && {
+            reasoningLevel: result.reasoningLevel,
+          }),
           usage: result.usage ?? null,
           payment: result.payment ?? null,
+          ...(stopped === undefined ? {} : { stopped: true }),
           ...(timing === undefined ? {} : { timing }),
         }),
       );
@@ -113,18 +119,22 @@ export function reportTurn(
         output,
         failureDocument(
           chatFailureEntry(result.code),
-          turnMessage(result),
+          stopped ?? turnMessage(result),
           turnDetail(result, timing),
         ),
       );
     return;
   }
-  if (result.code) write(`Error: ${result.code}\n`);
+  if (stopped) write(`${stopped}\n`);
+  else if (result.code) write(`Error: ${result.code}\n`);
   if (result.wallet) write(walletShortfallText(result.wallet));
+  else if (result.reason && !stopped) write(`${result.reason}\n`);
   if (result.usage)
     write(
       `Tokens: ${result.usage.input} input, ${result.usage.output} output\n`,
     );
+  if (result.reasoningLevel)
+    write(`Reasoning level used: ${result.reasoningLevel}\n`);
   const continuation = result.payment?.session?.continuation;
   if (continuation)
     write(

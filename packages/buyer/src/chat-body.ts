@@ -1,20 +1,17 @@
-// Admits the local caller and reads one request body as UTF-8 JSON within the free channel's request bound;
-// a body cut off or too large is refused before any of it is parsed.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { HTTP_STATUS } from '@gyblos/config';
-import { FREE_EXECUTION } from '@gyblos/protocol/constants';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { acceptLoopbackHost } from '@gyblos/runtime/loopback-host';
 
 import { chatErrorReason } from './chat-error-reason';
 import {
   FREE_BUYER,
-  FREE_BUYER_CODES,
   FREE_CHAT_DETAILS,
   PAID_BUYER,
   PAID_BUYER_CODES,
 } from './constants';
-import { FreeBuyerError, invalidChat } from './free-chat-error';
+import { invalidChat, OversizedRequest } from './free-chat-error';
 
 export async function readBody(
   request: IncomingMessage,
@@ -25,8 +22,7 @@ export async function readBody(
   for await (const chunk of request) {
     signal.throwIfAborted();
     size += chunk.length;
-    if (size > FREE_EXECUTION.requestBytes)
-      throw new FreeBuyerError(FREE_BUYER_CODES.TOO_LARGE);
+    if (size > BATCH_CHANNEL.requestBytes) throw new OversizedRequest();
     chunks.push(Buffer.from(chunk));
   }
   signal.throwIfAborted();

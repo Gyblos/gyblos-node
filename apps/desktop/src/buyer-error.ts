@@ -3,7 +3,10 @@ import {
   SELLER_SELECTION_CODES,
   type SellerSelectionCode,
 } from '@gyblos/core/constants';
-import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
+import {
+  channelBlockerMessage,
+  minutesUntil,
+} from '@gyblos/node/buyer-channel-message';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 // Static desktop explanations for validated buyer failures; remote text is never displayed.
 // Presentation does not change retry decisions, budget reservations or payment uncertainty.
@@ -22,12 +25,15 @@ import {
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { CHAT_FAILURE } from './constants';
+import { CHAT_FAILURE, type UnchargedFailure } from './constants';
+import { MONEY_COPY } from './money-copy';
 import {
+  isNeverSentReason,
   NEVER_SENT_REASON,
-  neverSentReasonOf,
   neverSentText,
   NOT_SENT_TEXT,
+  provenReasonOf,
+  stoppedSellerReason,
   type NeverSentReason,
 } from './never-sent';
 
@@ -54,10 +60,9 @@ type BuyerCode =
   | typeof PAID_EXECUTION_CODES.PEER
   | FreeExecutionCode
   | SellerSelectionCode
-  | typeof SESSION_CODES.REQUEST_DECLINED
+  | UnchargedFailure
   | typeof SESSION_CODES.OPENING_ABSENT
   | typeof SESSION_CODES.OPENING_RETURNED
-  | typeof SESSION_CODES.OPENING_PENDING
   | typeof SESSION_CODES.BINDING
   | typeof SESSION_CODES.UNVERIFIED
   | typeof SESSION_CODES.LIMIT
@@ -74,6 +79,42 @@ export class DesktopBuyerFailure extends Error {
     this.name = 'DesktopBuyerFailure';
   }
 }
+export class CreditTurnFailure extends Error {
+  constructor(override readonly cause: unknown) {
+    super('Answer covered by the welcome credit did not complete');
+  }
+}
+const BLOCKERS_WITHOUT_CLAIM: readonly ChannelBlocker[] = [
+  CHAT_FAILURE.KEY_REVIEW,
+  SESSION_CODES.STATUS_UNKNOWN,
+  SESSION_CODES.BINDING,
+  SESSION_CODES.PRICE_CHANGED,
+];
+const CODES_WITHOUT_CLAIM = [
+  CHAT_FAILURE.KEY_REVIEW,
+  BUYER_ROUTING_CODES.BUSY,
+  SESSION_CODES.BINDING,
+  SESSION_CODES.UNVERIFIED,
+  ...Object.values(FREE_EXECUTION_CODES),
+  ...Object.values(SELLER_SELECTION_CODES),
+] as const;
+const UNCHARGED_CODES = [
+  SESSION_CODES.REQUEST_DECLINED,
+  SESSION_CODES.OPENING_ABSENT,
+  SESSION_CODES.OPENING_RETURNED,
+  SESSION_CODES.LIMIT,
+] as const;
+function provenCode(
+  reported: unknown,
+  uncharged: boolean,
+  neverSent: boolean,
+): BuyerCode | undefined {
+  return [
+    ...CODES_WITHOUT_CLAIM,
+    ...(uncharged ? UNCHARGED_CODES : []),
+    ...(neverSent ? [SESSION_CODES.REQUEST_DECLINED] : []),
+  ].find((code) => code === reported);
+}
 function explanation(code: BuyerCode, reason: unknown, free: boolean) {
   if (code === CHAT_FAILURE.KEY_REVIEW)
     return 'An API key reservation needs review. Desktop and connected tools are paused until its spending status is confirmed.';
@@ -83,8 +124,6 @@ function explanation(code: BuyerCode, reason: unknown, free: boolean) {
     return 'The seller declined this request before charging you. You can send another message using this channel.';
   if (code === SESSION_CODES.OPENING_RETURNED)
     return 'The unused channel deposit was returned. You can send your message again.';
-  if (code === SESSION_CODES.OPENING_PENDING)
-    return 'The network has not confirmed the channel deposit yet. Wait a moment and try again with the same seller. Your message has not been sent.';
   if (code === SESSION_CODES.OPENING_ABSENT)
     return 'The channel deposit did not go through, so no funds moved. You can send your message again.';
   if (isChannelBlocker(code)) return channelBlockerMessage(code);
@@ -99,6 +138,7 @@ function explanation(code: BuyerCode, reason: unknown, free: boolean) {
   if (
     code === SELLER_SELECTION_CODES.NO_CANDIDATES ||
     code === SELLER_SELECTION_CODES.PINNED_IN_COOLDOWN ||
+    code === SELLER_SELECTION_CODES.RATE_LIMITED ||
     code === FREE_EXECUTION_CODES.BUSY
   )
     return 'The seller is not available right now. Wait or choose another model.';
@@ -146,6 +186,43 @@ function walletFailure(row: Record<string, unknown>) {
     );
   return undefined;
 }
+function stoppedFailure({
+  code,
+  cooldownUntil,
+  ...row
+}: Record<string, unknown>) {
+  if (
+    row[BUYER_API.NEVER_SENT_FIELD] !== true ||
+    code !== PAID_BUYER_CODES.SELLER_STOPPED ||
+    typeof cooldownUntil !== 'number'
+  )
+    return undefined;
+  const reason = stoppedSellerReason(minutesUntil(cooldownUntil));
+  return isNeverSentReason(reason)
+    ? new DesktopBuyerFailure(
+        CHAT_FAILURE.NOT_SENT,
+        neverSentText(reason),
+        true,
+        reason,
+      )
+    : undefined;
+}
+function unchargedFailure(code: unknown) {
+  if (code === PAID_EXECUTION_CODES.INTERNAL)
+    return new DesktopBuyerFailure(
+      CHAT_FAILURE.CUT_UNCHARGED,
+      MONEY_COPY.cutUncharged,
+    );
+  if (
+    code === PAID_EXECUTION_CODES.ENGINE ||
+    code === PAID_EXECUTION_CODES.UNSUPPORTED
+  )
+    return new DesktopBuyerFailure(CHAT_FAILURE.UNSERVED, MONEY_COPY.unserved);
+  return new DesktopBuyerFailure(
+    SESSION_CODES.REQUEST_DECLINED,
+    explanation(SESSION_CODES.REQUEST_DECLINED, undefined, false),
+  );
+}
 export function desktopBuyerFailure(
   value: unknown,
   policy: BuyerApiPolicy,
@@ -154,7 +231,13 @@ export function desktopBuyerFailure(
     value && typeof value === 'object' && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : {};
-  if (row[BUYER_API.NEVER_SENT_FIELD] === true && isChannelBlocker(row.code))
+  const neverSent = row[BUYER_API.NEVER_SENT_FIELD] === true;
+  const uncharged = row[BUYER_API.UNCHARGED_FIELD] === true;
+  if (
+    neverSent &&
+    isChannelBlocker(row.code) &&
+    (uncharged || BLOCKERS_WITHOUT_CLAIM.includes(row.code))
+  )
     return new DesktopBuyerFailure(
       row.code,
       channelBlockerMessage(row.code),
@@ -178,16 +261,19 @@ export function desktopBuyerFailure(
       'The app could not download or verify the files it needs to count tokens. Check your internet connection and try again. No payment was made.',
       true,
     );
-  const wallet = walletFailure(row);
-  if (wallet) return wallet;
+  const known = walletFailure(row) ?? stoppedFailure(row);
+  if (known) return known;
+  if (uncharged && row[BUYER_API.NEVER_SENT_FIELD] === false)
+    return unchargedFailure(row.code);
   if (
     row.code === PAID_EXECUTION_CODES.PEER &&
     row[BUYER_API.NEVER_SENT_FIELD] === true
   )
     return new DesktopBuyerFailure(
       PAID_EXECUTION_CODES.PEER,
-      'The selected seller could not open a payment channel. Choose another seller.',
+      neverSentText(NEVER_SENT_REASON.SELLER_UNAVAILABLE),
       true,
+      NEVER_SENT_REASON.SELLER_UNAVAILABLE,
     );
   const reportedCode =
     row.code === BUYER_API.CONTEXT_LENGTH_EXCEEDED &&
@@ -195,22 +281,9 @@ export function desktopBuyerFailure(
     typeof row[BUYER_API.NEVER_SENT_FIELD] === 'boolean'
       ? FREE_EXECUTION_CODES.LIMIT
       : row.code;
-  const code = [
-    CHAT_FAILURE.KEY_REVIEW,
-    BUYER_ROUTING_CODES.BUSY,
-    SESSION_CODES.REQUEST_DECLINED,
-    SESSION_CODES.OPENING_ABSENT,
-    SESSION_CODES.OPENING_RETURNED,
-    SESSION_CODES.OPENING_PENDING,
-    SESSION_CODES.BINDING,
-    SESSION_CODES.UNVERIFIED,
-    SESSION_CODES.LIMIT,
-    ...Object.values(FREE_EXECUTION_CODES),
-    ...Object.values(SELLER_SELECTION_CODES),
-  ].find((code) => code === reportedCode);
-  const neverSent = row[BUYER_API.NEVER_SENT_FIELD] === true;
+  const code = provenCode(reportedCode, uncharged, neverSent);
   const reasoned = neverSent
-    ? neverSentReasonFailure(code, reportedCode)
+    ? neverSentReasonFailure(code, reportedCode, uncharged)
     : undefined;
   if (reasoned) return reasoned;
   if (code)
@@ -227,8 +300,9 @@ export function desktopBuyerFailure(
 function neverSentReasonFailure(
   code: BuyerCode | undefined,
   reportedCode: unknown,
+  uncharged: boolean,
 ) {
-  const reason = neverSentReasonOf(reportedCode);
+  const reason = provenReasonOf(reportedCode, uncharged);
   if (!reason) return undefined;
   return new DesktopBuyerFailure(
     code ?? CHAT_FAILURE.NOT_SENT,

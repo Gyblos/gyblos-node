@@ -25,11 +25,13 @@ Los canales reutilizables admiten conversaciones con herramientas.
   conversación y las herramientas más 64 tokens por mensaje, y la salida es como mucho los bytes UTF-8 de la
   respuesta más 64 tokens por respuesta y por llamada a herramienta, y también como mucho el máximo de la
   solicitud. El código del vendedor de Gyblos mantiene sus conteos dentro de esos límites, así que un conteo mayor
-  de tu proveedor se cobra en el límite. Un comprador que ve tu conteo de salida declarado por encima de dos veces
-  su propia estimación de tu respuesta deja de enviarte solicitudes de pago hasta que reinicie o hasta que su lista
-  de vendedores detenidos te libere. Tus ofertas gratis siguen disponibles. Respuestas honestas con muchos dígitos o
-  código también pueden superar esa línea: el cobro se paga igual, y el comprador deja de enviarte solicitudes de
-  pago de la misma manera.
+  de tu proveedor se cobra en el límite. El cobro nunca supera el máximo cotizado para la pregunta. El comprador compara la entrada que
+  declaras con el texto que envió, y la salida que declaras con el texto que entregaste. Las dos se cuentan por tipo
+  de texto, así que los conteos honestos con números, código o base64 quedan dentro. La entrada también deja espacio
+  para la plantilla de chat de tu modelo, y el código del vendedor de Gyblos nunca cobra más entrada que esa. Si ve un
+  conteo mayor, lo paga y prefiere a otros vendedores.
+  Un exceso pequeño en la entrada no pasa de ahí. Tras tres más grandes en 24 horas, deja de enviarte solicitudes de pago durante una hora. Tus ofertas gratis siguen
+  disponibles.
 - Las llaves de pago del vendedor, que crea el instalador: el **dueño** (`owner`) recibe tus USDC y el
   **pagador de comisiones** (`fee payer`) paga los costes de las transacciones. Qué hace cada llave y cómo
   respaldarlas está en [Identidad y copias de seguridad](/es/sellers/identity#llaves).
@@ -76,7 +78,8 @@ Un vendedor que cobra necesita un RPC de mainnet confiable: consulta [Tu propio 
 
 Aplica el cambio como se explica en
 [Opera y actualiza](/es/sellers/operate#aplica-cambios-de-configuración-o-entorno). Antes de reiniciar,
-`gyblos config validate` muestra el precio en la línea de la oferta, por ejemplo
+`gyblos config validate --config ~/.gyblos/config.toml` (Windows:
+`gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"`) muestra el precio en la línea de la oferta, por ejemplo
 `0.05 in / 0.20 out USDC per Mtok`. Después del reinicio, `gyblos doctor` la muestra en `Listing:` como
 `offer[1] paid qwen3:0.6b`, y `gyblos seller status` indica `RUNNING`.
 
@@ -109,7 +112,7 @@ max_sessions = 16
 ## Solicitudes largas [#solicitudes-largas]
 
 Los agentes de programación envían conversaciones largas y piden respuestas largas. Un canal reutilizable acepta
-hasta 256 KiB de conversación y herramientas, y hasta 4.096 tokens de salida por respuesta. Una solicitud de más
+hasta 1 MiB de conversación y herramientas, y hasta 32.768 tokens de salida por respuesta. Una solicitud de más
 de 128 tokens de salida o 64 KiB de entrada es una solicitud larga, y solo un vendedor actualizado la acepta:
 actualiza tu vendedor antes de que los compradores las envíen, o se irán a otro vendedor.
 
@@ -133,11 +136,12 @@ entre sí. Actualiza tu vendedor antes de que los compradores actualicen sus app
 
 Cada respuesta tiene un tiempo límite que crece con su tamaño, hasta 20 minutos. La entrada se cobra con la
 primera parte de la respuesta, así que un comprador que corta una solicitud larga mientras tu vendedor todavía
-la lee no paga nada. Tu vendedor cuenta ese tiempo sin pago por comprador, al menos 75 segundos por cada
-solicitud larga o con herramientas ejecutables que termina sin pago, salvo un fallo del lado del vendedor antes
-de que cualquier salida llegue al comprador. Una solicitud que llega a su límite de tiempo cuenta aunque no haya
-llegado ninguna salida al comprador. Después de 10 minutos así en una hora, rechaza esas solicitudes de ese
-comprador hasta que pase la hora.
+la lee no paga nada. Tu vendedor cuenta el tiempo sin pago por comprador. Cada solicitud pagada, de cualquier
+tamaño, que el comprador corta sin firmar suma su duración: al menos 75 segundos, 75 más por cada 4.096 tokens
+adicionales que recibió, y nunca más de 300. Un comprador que detiene una respuesta de forma normal paga el
+texto que recibió y nunca suma, y tampoco suma un fallo de tu propio motor o vendedor. Una respuesta que termina
+pero no se puede usar también puede sumar. Después de 10 minutos en una hora, tu vendedor rechaza las
+solicitudes pagadas de ese comprador hasta que pase la hora.
 
 Para rechazar todas las solicitudes largas:
 

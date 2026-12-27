@@ -267,7 +267,7 @@ void test('conflicting credentials and browser origins cannot authorize delegate
     await f.keys.close();
   }
 });
-void test('an uncertain delegated payment blocks operator Chat and new grants without clearing the reservation', async () => {
+void test('an uncertain delegated payment keeps its reservation and stops new grants while operator Chat goes on', async () => {
   const f = await fixture();
   try {
     const key = await f.keys.create('Synthetic', '100');
@@ -303,21 +303,15 @@ void test('an uncertain delegated payment blocks operator Chat and new grants wi
         responses.status,
         responses.headers.get(FREE_BUYER.noRetryHeader),
       ],
-      [503, 'false', 400, 'false'],
+      [200, null, 200, null],
     );
-    const refused = await responses.json();
-    assert.equal(refused.error.code, BUYER_KEY_CODES.REVIEW);
-    assert.equal(refused.error[BUYER_API.NEVER_SENT_FIELD], true);
-    const rejection = await root.json();
-    assert.equal(rejection.error.code, BUYER_KEY_CODES.REVIEW);
-    const failure = desktopBuyerFailure(rejection.error, f.policy);
-    assert.ok(failure instanceof DesktopBuyerFailure);
-    assert.equal(failure.neverSent, true);
-    assert.equal(f.calls(), 1);
+    assert.equal(f.calls(), 3);
     assert.equal((await f.keys.snapshot()).keys[0]?.reservedAtomic, '60');
-    await assert.rejects(
-      f.keys.create('Replacement', '100'),
-      /BUYER_KEY_NEEDS_REVIEW/,
+    await f.keys.create('Another tool', '100');
+    const { keys } = await f.keys.snapshot();
+    assert.deepEqual(
+      keys.map((key) => key.reservedAtomic),
+      ['60', '0'],
     );
   } finally {
     await f.host.close();

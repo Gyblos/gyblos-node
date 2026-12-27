@@ -234,7 +234,7 @@ void test('only a designated welcome listing can be selected with no wallet fund
     },
     SOLANA_NETWORKS.MAINNET,
     undefined,
-    welcome,
+    { mode: welcome, granted: () => true },
   );
   try {
     await client.connect(

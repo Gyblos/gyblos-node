@@ -1,7 +1,6 @@
 // Shared light/dark switch for the navigation rail and Settings.
 // Changes local preview appearance only; no preferences are persisted.
-import { Moon, Sun } from '@phosphor-icons/react';
-
+import { Moon, Sun } from './Icons';
 import { Button } from './UI';
 
 export function Appearance({

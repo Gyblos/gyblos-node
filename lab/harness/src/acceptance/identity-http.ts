@@ -47,7 +47,7 @@ async function firstDelta(buyer: FreeAcceptanceBuyer, signal: AbortSignal) {
         method: 'POST',
         signal: AbortSignal.any([
           signal,
-          AbortSignal.timeout(ACCEPTANCE.queryMs),
+          AbortSignal.timeout(ACCEPTANCE.answerMs),
         ]),
         headers: {
           authorization: `Bearer ${buyer.token}`,

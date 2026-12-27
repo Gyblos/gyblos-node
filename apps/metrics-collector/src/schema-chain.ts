@@ -32,6 +32,7 @@ export const chainCursor = sqliteTable(
     newestSlot: integer('newest_slot'),
     gapUntilSlot: integer('gap_until_slot'),
     leaseUntil: integer('lease_until'),
+    readTo: integer('read_to'),
   },
   (table) => [
     check(
@@ -118,6 +119,7 @@ export const chainChannels = sqliteTable(
     followUntil: text('follow_until'),
     followedAt: integer('followed_at'),
     deallocSlot: integer('dealloc_slot'),
+    readTo: integer('read_to'),
   },
   (table) => [
     index('collector_chain_channels_by_payer').on(table.payer),
