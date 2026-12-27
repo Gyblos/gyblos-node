@@ -2,18 +2,23 @@ import { TRANSPORT_LIMITS } from '@gyblos/config';
 import {
   CONTROL_ALPN,
   CONTROL_CODES,
+  CONTROL_REFUSAL,
   FREE_EXECUTION,
   FREE_STREAM,
 } from '@gyblos/protocol/constants';
 import { ControlError } from '@gyblos/protocol/control-validation';
 
-import { CONTROL_REFUSAL, HTTP_OVER_IROH } from './constants';
+import { HTTP_OVER_IROH } from './constants';
 
 const { requestsPerWindow, rateWindowMs } = TRANSPORT_LIMITS;
-const LIMITED = new RegExp(
-  `^closed by peer: ${CONTROL_REFUSAL.limit} (\\d{1,5}) \\(code ${CONTROL_REFUSAL.closeCode}\\)$`,
+const EXPLAINED_CLOSE = new RegExp(
+  `^closed by peer: (.+) \\(code ${CONTROL_REFUSAL.closeCode}\\)$`,
 );
-const BUSY = `closed by peer: ${CONTROL_REFUSAL.busy} (code ${CONTROL_REFUSAL.closeCode})`;
+const LIMITED = new RegExp(
+  `^${CONTROL_REFUSAL.limit} (\\d{1,${CONTROL_REFUSAL.maxDigits}})$`,
+);
+const detail = (reason: string | null | undefined) =>
+  EXPLAINED_CLOSE.exec(reason ?? '')?.[1] ?? reason;
 const UNEXPLAINED = `closed by peer: ${HTTP_OVER_IROH.streamCloseCode}`;
 const EXPLAINED: ReadonlySet<string> = new Set([
   CONTROL_ALPN,
@@ -61,7 +66,7 @@ export function noteExecution(endpoint: object, nodeId: string) {
 }
 
 export const closedBusy = (reason: string | null | undefined) =>
-  reason === BUSY;
+  detail(reason) === CONTROL_REFUSAL.busy;
 
 function unexplainedWaitMs(endpoint: object, nodeId: string) {
   const sent = EXECUTIONS.get(endpoint)?.get(nodeId);
@@ -76,7 +81,7 @@ export function controlRefusal(
   nodeId: string,
 ) {
   if (closedBusy(reason)) return new SellerBusyClose();
-  const told = LIMITED.exec(reason ?? '')?.[1];
+  const told = LIMITED.exec(detail(reason) ?? '')?.[1];
   const waitMs =
     told !== undefined
       ? Math.min(Number(told), rateWindowMs)

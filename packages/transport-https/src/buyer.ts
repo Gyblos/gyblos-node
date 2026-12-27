@@ -36,14 +36,17 @@ type Dial = (
   options: SecureClientSessionOptions,
 ) => ClientHttp2Session;
 
-function response(stream: ClientHttp2Stream) {
+function response(stream: ClientHttp2Stream, received?: () => void) {
   return new Promise<IncomingHttpHeaders>((resolve, reject) => {
     const fail = () => reject(new HttpsPeerError(HTTPS_FAILURES.FRAME));
     stream.once('close', fail);
     stream.on('error', fail);
     stream.once('response', (headers) => {
       if (headers[':status'] !== constants.HTTP_STATUS_OK) fail();
-      else resolve(headers);
+      else {
+        received?.();
+        resolve(headers);
+      }
     });
   });
 }
@@ -63,6 +66,7 @@ async function authenticate(
   sellerNodeId: string,
   origin: string,
   alpn: string,
+  receivedProof: () => void,
 ): Promise<BuyerConnection> {
   const binding = {
     origin,
@@ -72,6 +76,7 @@ async function authenticate(
     binding: tlsBinding(session, true),
   };
   const proof = await signPeer(HTTPS_PEER_ROLES.BUYER, binding, buyer.signer);
+  const peer = peerConnection(session, sellerNodeId, alpn);
   const request = session.request(
     {
       ...headers(origin, HTTPS_PEER.connectPath),
@@ -82,7 +87,7 @@ async function authenticate(
     },
     { endStream: true },
   );
-  const received = response(request);
+  const received = response(request, receivedProof);
   request.resume();
   const signature = (await received)[HTTPS_PEER.proofHeader];
   if (
@@ -90,7 +95,7 @@ async function authenticate(
   )
     throw new HttpsPeerError(HTTPS_FAILURES.PEER);
   return {
-    ...peerConnection(session, sellerNodeId, alpn),
+    ...peer,
     async openBi() {
       const stream = session.request(headers(origin, HTTPS_PEER.streamPath), {
         endStream: false,
@@ -107,6 +112,15 @@ async function authenticate(
   };
 }
 
+const unavailable = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'EAI_AGAIN',
+  'ENOTFOUND',
+]);
 function establish(
   session: ClientHttp2Session,
   identity: PeerIdentity,
@@ -115,16 +129,33 @@ function establish(
   alpn: string,
 ) {
   return new Promise<BuyerConnection>((resolve, reject) => {
-    const closed = () => reject(new HttpsPeerError(HTTPS_FAILURES.CONNECT));
+    let authenticatedSocket = false;
+    const closed = () =>
+      reject(
+        new HttpsPeerError(
+          authenticatedSocket ? HTTPS_FAILURES.PEER : HTTPS_FAILURES.CONNECT,
+        ),
+      );
+    const failed = (error: NodeJS.ErrnoException) => {
+      if (!authenticatedSocket && unavailable.has(error.code ?? ''))
+        return closed();
+      reject(new HttpsPeerError(HTTPS_FAILURES.PEER));
+    };
+    session.prependOnceListener('error', failed);
     session.once('close', closed);
     session.on('stream', () => session.destroy());
     session.once('connect', () => {
+      authenticatedSocket = true;
       void authenticate(
         session,
         identity,
         target.id().toString(),
         origin,
         alpn,
+        () => {
+          session.off('close', closed);
+          session.off('error', failed);
+        },
       ).then(resolve, reject);
     });
   });
@@ -165,14 +196,17 @@ export function createHttpsBuyer(
           origin,
           Buffer.from(protocol).toString(),
         );
-        if (session.destroyed || closed)
+        if (
+          closed ||
+          (session.destroyed && link.closeReason() === HTTPS_TRANSPORT.closed)
+        )
           throw new HttpsPeerError(HTTPS_FAILURES.CLOSED);
         ready();
         return link;
       } catch (error) {
         session.destroy();
         if (error instanceof HttpsPeerError) throw error;
-        throw new HttpsPeerError(HTTPS_FAILURES.CONNECT);
+        throw new HttpsPeerError(HTTPS_FAILURES.PEER);
       }
     },
     async close() {

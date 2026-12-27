@@ -144,6 +144,12 @@ export type CatalogModelId = (typeof MODEL_IDS)[keyof typeof MODEL_IDS];
 
 // Control contracts are additive; HTTP v2 is reserved, never registered by this package.
 export const CONTROL_ALPN = 'gyblos/control/1';
+export const CONTROL_REFUSAL = {
+  closeCode: 2n,
+  limit: 'limit',
+  busy: 'busy',
+  maxDigits: 5,
+} as const;
 export const CONTROL_PAID_ALPN = 'gyblos/http/2';
 export const CONTROL_VERSION = 1;
 export const CONTROL_ACCESS_VERSION = 2;

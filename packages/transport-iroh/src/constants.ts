@@ -14,12 +14,6 @@ export const HTTP_OVER_IROH = {
   streamCloseCode: 1n,
 } as const;
 
-export const CONTROL_REFUSAL = {
-  closeCode: 2n,
-  limit: 'limit',
-  busy: 'busy',
-} as const;
-
 export const IROH_DEADLINES = {
   engineProgressMs: 10_000,
   ingressMs: 5_000,
