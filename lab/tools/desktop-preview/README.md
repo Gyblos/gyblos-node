@@ -456,8 +456,9 @@ Other nodes serving the same model are excluded. The credit never refills or
 automatically charges the wallet. A grant does not count as a paying buyer in
 growth reporting.
 
-Use `welcome=offer`, `active`, `full`, `young`, `spent` or `expired` to inspect
-each state. This synthetic preview resets on reload and contacts no service.
+Use `welcome=offer`, `active`, `full`, `young`, `spent`, `expired` or
+`unavailable` to inspect each state. This synthetic preview resets on reload and
+contacts no service.
 
 ### Vista previa del crédito de bienvenida
 
@@ -472,8 +473,9 @@ Otros nodos quedan excluidos aunque ofrezcan el mismo modelo. El saldo no se
 renueva ni genera cargos automáticos en la billetera. Recibirlo no cuenta como
 comprador de pago en el informe de crecimiento.
 
-Usa `welcome=offer`, `active`, `full`, `young`, `spent` o `expired` para ver
-cada estado. Es una simulación local que se reinicia al recargar la página.
+Usa `welcome=offer`, `active`, `full`, `young`, `spent`, `expired` o
+`unavailable` para ver cada estado. Es una simulación local que se reinicia al
+recargar la página.
 
 ### Reviewing the workspace
 

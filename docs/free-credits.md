@@ -23,7 +23,11 @@ selection without wallet funds. Its channel chat request carries
 request if the buyer reads a different payment choice at admission. The desktop
 records a successful answer at zero wallet cost. After an interrupted claim,
 even an eligible status can precede a late grant. Billing keeps the explicit
-wallet switch available without silently restoring wallet payments.
+wallet switch available without silently restoring wallet payments, also while
+the credit status cannot be read. A Claim that is refused before any place is
+allocated returns the buyer to the payment choice saved before it. Any other
+failed Claim may have been granted, so credit stays selected until a status read
+or an explicit switch.
 
 ## Flow
 
@@ -289,12 +293,12 @@ model. Each step needs approval:
 Do not update the seller first: the earlier app and services still agree, so an
 account could claim for a model that seller no longer covers.
 
-A build with the earlier digest cannot use the credit until it updates. Its
-Billing page hides the credit section, including the switch to USDC, so a buyer
-who had chosen the credit can use only free sellers in that build. To pause
-claims during a rollout, restrict `CREDIT_CLAIM_ACCESS`. Until access is
-restored, every account outside the list also cannot see or spend credit it
-already claimed, on any model, and Billing hides the switch to USDC.
+A build with the earlier digest cannot use the credit until it updates. A buyer
+who had chosen the credit can use only free sellers in that build until they
+choose **Switch to USDC…** in Billing. To pause claims during a rollout,
+restrict `CREDIT_CLAIM_ACCESS`. Until access is restored, every account outside
+the list also cannot see or spend credit it already claimed, on any model.
+Billing says that the credit cannot be checked and keeps the switch to USDC.
 
 Issued grants name no model, so they keep their balance and expiry and cover the
 new list. Open reservations still settle while their seller stays designated.
