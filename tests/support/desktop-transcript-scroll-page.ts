@@ -36,6 +36,7 @@ type TranscriptScrollProbe = {
   grow(): void;
   jump(grow: boolean): JumpStart;
   metrics(): ScrollMetrics;
+  pageUpStart?: ScrollMetrics;
   setActive(active: boolean): void;
   setScrollTop(top: number): void;
   trace(): ScrollTraceEntry[];
@@ -311,7 +312,15 @@ window.transcriptScrollProbe = {
     return { preGrowthBottom: element.scrollHeight - element.clientHeight };
   },
   focusScroller() {
-    probeScroller().focus();
+    const element = probeScroller();
+    element.focus();
+    element.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key === 'PageUp') this.pageUpStart = metrics();
+      },
+      { capture: true, once: true },
+    );
   },
   grow: growLast,
   jump(grow: boolean) {

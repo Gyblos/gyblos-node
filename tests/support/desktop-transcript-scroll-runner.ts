@@ -166,9 +166,13 @@ async function runNormal(
 
       await freshPage();
       await read<void>('window.transcriptScrollProbe.focusScroller()');
-      const keyboardBefore = await startInterruptibleJump();
+      await startInterruptibleJump();
       await pageUp('keyDown');
       await pageUp('keyUp');
+      const keyboardBefore = await read<ScrollMetrics | undefined>(
+        'window.transcriptScrollProbe.pageUpStart',
+      );
+      if (!keyboardBefore) throw new Error('scroller did not receive PageUp');
       await delay(350);
       const keyboardAfter = await metrics();
       const keyboard = {
