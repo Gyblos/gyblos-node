@@ -60,7 +60,7 @@ async function manifest(directory: string, relative = ''): Promise<string[]> {
   return rows;
 }
 
-async function snapshot(real: PoolReal) {
+export async function snapshot(real: PoolReal) {
   if (real.snapshots.length >= SNAPSHOT_LIMIT) return;
   const source = real.fixture.paths.directory;
   const target = join(real.prefixes, String(real.snapshots.length));
@@ -141,25 +141,27 @@ function poolCommand(
   };
 }
 
+export async function restorePrefix(real: PoolReal, bound: number) {
+  const target = real.snapshots[bound]!;
+  await shuttered(real);
+  await rm(real.fixture.paths.directory, { recursive: true, force: true });
+  await cp(target, real.fixture.paths.directory, { recursive: true });
+  await reopen(real);
+  const after = await observe(real);
+  assert.ok(after.committed <= real.total, `A7 budget after crash ${bound}`);
+  real.maxima.clear();
+  real.flights.clear();
+  real.snapshots.length = bound;
+  track(real, after);
+  return after;
+}
+
 function rewindCommand(bound: number): fc.AsyncCommand<PoolModel, PoolReal> {
   return {
     check: (model) => model.prefixes > bound,
     async run(model, real) {
-      const target = real.snapshots[bound]!;
-      await shuttered(real);
-      await rm(real.fixture.paths.directory, { recursive: true, force: true });
-      await cp(target, real.fixture.paths.directory, { recursive: true });
-      await reopen(real);
-      const after = await observe(real);
-      assert.ok(
-        after.committed <= real.total,
-        `A7 budget after crash ${bound}`,
-      );
-      real.maxima.clear();
-      real.flights.clear();
-      real.snapshots.length = bound;
+      await restorePrefix(real, bound);
       model.prefixes = bound;
-      track(real, after);
     },
     toString: () => `crash(prefix ${bound})`,
   };
