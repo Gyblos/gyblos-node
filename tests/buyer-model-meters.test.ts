@@ -6,7 +6,7 @@ import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { recountedMeter } from '@gyblos/node/free-meter';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
-import { MODEL_IDS } from '@gyblos/protocol/constants';
+import { ENGINE_DONE_REASONS, MODEL_IDS } from '@gyblos/protocol/constants';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
@@ -312,4 +312,85 @@ void test('a recount profile without certified prefixes uses whole responses on 
   const quote = await f.offers.quote(2, { selection, model });
   const value = await f.buyer.execute(quote, f.offers.input, signal);
   assert.equal(value.text, BLOCK_TEXT);
+});
+
+async function qwen36Product(options: { halt?: AbortSignal } = {}) {
+  const meter: ChatTokenizer = {
+    input: () => 3,
+    chat: () => 3,
+    count: (text) => text.length,
+  };
+  const { halt } = options;
+  const f = await blockProduct({
+    blocks: false,
+    depositAtomic: '100000',
+    meterFor: () => meter,
+    ...(halt ? { stopping: () => ({ halt, cut: () => {} }) } : {}),
+  });
+  const { live, base } = f.offers;
+  const selection = {
+    ...base.selection,
+    modelId: MODEL_IDS.QWEN3_6_35B_A3B,
+  };
+  live.selection = selection;
+  live.offer = { ...live.offer, modelId: selection.modelId };
+  live.meter = recountedMeter(meter);
+  return { f, selection };
+}
+
+void test('a recount profile without certified prefixes delivers a long answer whole', async (t) => {
+  const { f, selection } = await qwen36Product();
+  t.after(f.close);
+  const text = 'a word '.repeat(1000);
+  f.offers.generate(async (input) => {
+    await input.onText?.(text);
+    return {
+      text,
+      finishReason: ENGINE_DONE_REASONS.STOP,
+      usage: {
+        inputTokens: 1,
+        outputTokens: 1,
+        totalDurationNs: 0,
+        loadDurationNs: 0,
+        inputDurationNs: 0,
+        outputDurationNs: 0,
+      },
+    };
+  });
+  const limits = { maxTokens: 8192, maxAtomic: '100000' };
+  const quote = await f.offers.quote(1, { selection, ...limits });
+  const { messages } = f.offers.input;
+  const answer = await f.buyer.execute(quote, {
+    messages,
+    maxTokens: limits.maxTokens,
+  });
+  assert.equal(answer.text, text);
+  assert.deepEqual(answer.usage, { inputTokens: 3, outputTokens: text.length });
+});
+
+void test('a stopped answer of a recount profile without certified prefixes pays its recounted text', async (t) => {
+  const halt = new AbortController();
+  const { f, selection } = await qwen36Product({ halt: halt.signal });
+  t.after(f.close);
+  f.offers.generate(async (input) => {
+    await input.onText?.('part');
+    halt.abort();
+    return new Promise<never>((_resolve, reject) => {
+      input.signal?.addEventListener('abort', () => reject(new Error()), {
+        once: true,
+      });
+    });
+  });
+  const answer = await f.buyer.execute(
+    await f.offers.quote(1, { selection }),
+    f.offers.input,
+    undefined,
+    async () => {},
+  );
+  assert.equal(answer.text, 'part');
+  assert.deepEqual(answer.usage, { inputTokens: 3, outputTokens: 4 });
+  const paid = f.f.buyer.snapshot();
+  assert.notEqual(paid.cumulativeAtomic, '0');
+  assert.equal(paid.reservedAtomic, '0');
+  assert.equal(f.f.seller().snapshot().cumulativeAtomic, paid.cumulativeAtomic);
 });

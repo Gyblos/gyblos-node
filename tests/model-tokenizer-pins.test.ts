@@ -119,7 +119,7 @@ void test('metering profiles specify artifact layout, input and output capabilit
   assert.deepEqual(qwen36Spec.output, {
     assistantTemplate: false,
     certifiedPrefix: false,
-    streamCounter: false,
+    streamCounter: true,
   });
 });
 

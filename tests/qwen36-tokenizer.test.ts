@@ -14,8 +14,10 @@ import {
   modelTokenizer,
   prepareModelTokenizer,
 } from '@gyblos/node/artifacts';
+import { createBatchStreamOutput } from '@gyblos/node/batch-stream-output';
 import { NODE_ERROR_CODES } from '@gyblos/node/constants';
 import { createSellerEngine } from '@gyblos/node/engine-registry';
+import { recountedMeter } from '@gyblos/node/free-meter';
 import { liveSellerOffer } from '@gyblos/node/seller-offers';
 import {
   CONTROL_METERING_MODES,
@@ -28,6 +30,7 @@ import {
   TOKENIZER_PROFILES,
 } from '@gyblos/protocol/constants';
 import { MODEL_CATALOG } from '@gyblos/protocol/models';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
 import { assertTokenizerConformance } from './support/tokenizer-conformance';
 
@@ -133,7 +136,6 @@ void test('Qwen3.6 recount uses exact reference input and output token counts', 
     assert.equal(meter.count(item.text), item.outputTokens);
   assert.equal(meter.output, undefined);
   assert.equal(meter.stablePrefix, undefined);
-  assert.equal(meter.streamCounter, undefined);
   assert.throws(
     () => createModelTokenizer({ ...artifacts, config: 'corrupt' }, pin),
     {
@@ -141,6 +143,70 @@ void test('Qwen3.6 recount uses exact reference input and output token counts', 
       message: /hash mismatch/,
     },
   );
+});
+
+void test('the Qwen3.6 stream counter matches a full recount on every growing prefix', async () => {
+  const { pin, artifacts } = await qwen36();
+  const meter = createModelTokenizer(artifacts, pin);
+  for (const pieces of [
+    ['internationa', 'lization ', 'next ', 'x1', '999 ', 'omega '],
+    ['a', '\u0301 ', 'x ', '\u0301', 'y ', '\u1100', '\u1161 a '],
+    ['<|im_start', '|> alpha ', 'beta ', '</think', '> alpha ', 'beta '],
+    ['hola\u00a0', 'mundo  ', '  \n', 'a \n ', '\r\n b ', '\ta '],
+    [
+      '中文',
+      ' abc ',
+      'नमस्ते ',
+      'z ',
+      '🙂',
+      ' x ',
+      "we'",
+      're ',
+      '3.14 ',
+      '= 2 ',
+    ],
+  ]) {
+    const counter = meter.streamCounter?.();
+    assert.ok(counter);
+    let text = '';
+    for (const piece of [...pieces, ...pieces])
+      for (const char of piece) {
+        text += char;
+        assert.equal(counter.count(text), meter.count(text), text);
+      }
+    assert.equal(counter.count('internationa'), meter.count('internationa'));
+  }
+});
+
+void test('a long Qwen3.6 answer is not recounted from the start on every delta', async () => {
+  const { pin, artifacts } = await qwen36();
+  const tokenizer = createModelTokenizer(artifacts, pin);
+  const meter = recountedMeter(tokenizer);
+  let whole = 0;
+  const output = createBatchStreamOutput(
+    { ...meter, streamed: (text) => (whole++, meter.streamed(text)) },
+    8192,
+    new AbortController().signal,
+    async () => {},
+  );
+  for (let index = 0; index < 4096; index++) await output.onText('word ');
+  assert.equal(whole, 0);
+  await assert.rejects(
+    async () => {
+      for (let index = 0; index < 4096; index++) await output.onText('word ');
+    },
+    { code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED },
+  );
+});
+
+void test('long whitespace inside a Qwen3.6 message is trimmed in linear time', () => {
+  const spaces = ' '.repeat(200_000);
+  const started = performance.now();
+  const rendered = renderQwen36Conversation([
+    { role: 'user', content: `\u3000a${spaces}a\x1c\n` },
+  ]);
+  assert.ok(performance.now() - started < 2000);
+  assert.ok(rendered.includes(`user\na${spaces}a<|im_end|>`));
 });
 
 void test('Qwen3.6 recount refuses tools and template-control input', async () => {
