@@ -243,13 +243,14 @@ async function runReduced(
       const animation = await read<ReducedResults['animation']>(
         'window.transcriptScrollProbe.animation()',
       );
-      const preparation = await read<JumpPreparation>(
-        'window.transcriptScrollProbe.beginJump()',
-      );
-      await read<JumpStart>('window.transcriptScrollProbe.jump(false)');
-      const zero = await read<ScrollMetrics>(
-        'window.transcriptScrollProbe.metrics()',
-      );
+      const { preparation, zero } = await read<
+        Pick<ReducedResults, 'preparation' | 'zero'>
+      >(`(() => {
+        const probe = window.transcriptScrollProbe;
+        const preparation = probe.beginJump();
+        probe.jump(false);
+        return { preparation, zero: probe.metrics() };
+      })()`);
       await read<void>('window.transcriptScrollProbe.grow()');
       await delay(80);
       const corrected = await read<ScrollMetrics>(
