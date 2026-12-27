@@ -6,10 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { CLI_E2E } from './cli-e2e-constants';
 
-const CHILD = fileURLToPath(new URL('./cli-e2e-child.ts', import.meta.url));
-const DESKTOP_CHILD = fileURLToPath(
-  new URL('./cli-e2e-desktop-child.ts', import.meta.url),
-);
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 export interface CliE2eOutcome {
   code: number | null;
@@ -39,19 +36,15 @@ export function cliE2eStart(
     desktop?: boolean;
   },
 ) {
-  const name = options.desktop
-    ? 'cli-e2e-desktop-child.ts'
-    : 'cli-e2e-child.ts';
+  const child = options.desktop
+    ? 'tests/support/cli-e2e-desktop-child.ts'
+    : 'tests/support/cli-e2e-child.ts';
   return cliE2eProcess(
     process.execPath,
     [
       '--import',
       import.meta.resolve('tsx'),
-      options.root
-        ? join(options.root, 'tests/support', name)
-        : options.desktop
-          ? DESKTOP_CHILD
-          : CHILD,
+      join(options.root || ROOT, child),
       ...args,
     ],
     options,
