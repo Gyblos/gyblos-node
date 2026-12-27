@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import http2, { type SecureClientSessionOptions } from 'node:http2';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
+import { zstdDecompressSync } from 'node:zlib';
 
 import {
   FILE_MODES,
@@ -11,6 +12,7 @@ import {
   ROLE_FILES,
   rolePathIn,
   ROUTES,
+  tokenizerProfileLayout,
 } from '@gyblos/config';
 import { BUYER_AUTH_KEYS } from '@gyblos/config/buyer-auth';
 import { solanaChain } from '@gyblos/config/chain';
@@ -27,6 +29,7 @@ import {
   CONTROL_METERING_MODES,
   MODEL_IDS,
   P2P_ROLES,
+  TOKENIZER_PROFILES,
 } from '@gyblos/protocol/constants';
 
 import { cliE2eChain } from './cli-e2e-chain';
@@ -42,6 +45,22 @@ import { paidAcceptanceMeter } from './paid-acceptance-engine';
 
 export type { Mode };
 export type Engine = 'openai' | 'ollama';
+
+async function installQwenTokenizer() {
+  const { directory, files } = tokenizerProfileLayout(
+    process.env,
+    TOKENIZER_PROFILES.QWEN3_6_TEXT,
+  );
+  const artifact = (name: string) =>
+    readFile(new URL('../fixtures/qwen36-' + name, import.meta.url));
+  await mkdir(directory, { recursive: true });
+  await writeFile(
+    files.tokenizer,
+    zstdDecompressSync(await artifact('tokenizer.json.zst')),
+  );
+  await writeFile(files.config, await artifact('tokenizer-config.json'));
+  await writeFile(files.chatTemplate, await artifact('chat-template.jinja'));
+}
 
 async function upstream(
   clean: AsyncDisposableStack,
@@ -60,6 +79,7 @@ async function upstream(
       answer: 'OK',
     };
   }
+  await installQwenTokenizer();
   const name = 'Qwen/Qwen3.6-35B-A3B';
   const frames = (data: string) =>
     data.replaceAll(openai.FAKE_OPENAI_MODEL, name);
@@ -190,8 +210,8 @@ export async function sellerTransport(
       return send(input, init);
     },
   );
-  const model = await upstream(clean, engine, pause);
   if (free) await buyerIdentity('42', SOLANA_NETWORKS.MAINNET);
+  const model = await upstream(clean, engine, pause);
   const role = await setupRole({ role: P2P_ROLES.SELLER, mint: MAINNET_USDC });
   assert.ok(role.role === P2P_ROLES.SELLER && role.facilitator);
   index?.allow(role.nodeId);
@@ -247,7 +267,10 @@ export async function sellerTransport(
       const engine = createSellerEngine(offer, deps);
       if (engine.readiness.localResources)
         engine.readiness = { ...engine.readiness, localResources: false };
-      if (engine.metering.mode === CONTROL_METERING_MODES.RECOUNTED)
+      if (
+        model.modelId === MODEL_IDS.QWEN3_0_6B &&
+        engine.metering.mode === CONTROL_METERING_MODES.RECOUNTED
+      )
         engine.metering.tokenizer = async () => paidAcceptanceMeter;
       return engine;
     },

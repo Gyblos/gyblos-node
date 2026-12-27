@@ -82,11 +82,12 @@ gyblos seller init \
   --per-buyer-cap 50000
 ```
 
-Si `gyblos --help` muestra ambas opciones y tu plantilla acepta `enable_thinking`, agrega
-`--thinking chat_template --max-concurrent-requests 1` al comando. Así Gyblos escribe el ajuste de
-razonamiento que se explica más abajo y limita la generación a un cupo entre todas las rutas.
-Si usaste la opción, omite la edición manual de ese ajuste. Comprueba siempre el ID exacto del modelo,
-con sus mayúsculas y su prefijo si lo tiene.
+Para una primera prueba, agrega `--max-concurrent-requests 1` si aparece en
+`gyblos --help`. Así el vendedor comparte un cupo entre todas las rutas. El
+vendedor desactiva el razonamiento automáticamente para el modelo Qwen3.6 del
+ejemplo. Si otro modelo necesita el ajuste de plantilla descrito más abajo,
+usa `--thinking chat_template` al configurarlo si está disponible. Comprueba
+el ID exacto del servidor, con sus mayúsculas y su prefijo si lo tiene.
 
 Antes de ejecutarlo, cambia estos valores por los de tu servidor:
 

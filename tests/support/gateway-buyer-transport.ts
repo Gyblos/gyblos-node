@@ -64,7 +64,7 @@ export async function managedTransport(
   const buyer = await startBuyer({
     port: 0,
     bind,
-    meter: async () => paidAcceptanceMeter,
+    ...(engine === 'ollama' && { meter: async () => paidAcceptanceMeter }),
   });
   clean.defer(() => buyer.close());
   const key = await buyerClient({ buyer: () => buyer }, fetch, '100000');
