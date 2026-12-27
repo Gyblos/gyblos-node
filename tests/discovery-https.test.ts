@@ -192,18 +192,25 @@ void test('seller and model caches fence HTTPS from default queries, even with n
   const index = await indexHarness('memory', { cache });
   assert.ok(index);
   for (const path of ['/v1/models?', '/v1/sellers?model=' + MODEL + '&']) {
-    for (const suffix of ['', 'transport=https', 'transport=%68ttps'])
+    for (const suffix of [
+      '',
+      'transport=https',
+      'transport=%68ttps',
+      'transport=auto',
+      'transport=%61uto',
+    ])
       assert.equal((await index.call(path + suffix)).status, 200);
     for (const suffix of [
       'transport=',
       'transport=http',
       'transport=HTTPS',
       'transport=https&transport=https',
+      'transport=auto&transport=https',
     ])
       assert.equal((await index.call(path + suffix)).status, 400);
   }
-  assert.equal(new Set(puts).size, 4);
-  assert.equal(puts.length, 4);
+  assert.equal(new Set(puts).size, 6);
+  assert.equal(puts.length, 6);
   assert.equal(
     (await index.call('/v1/models/catalog?transport=https')).status,
     400,
@@ -285,6 +292,10 @@ void test('an older worker replacing a D1 presence cannot republish a stale HTTP
     )
     .run(next.record.sequence, JSON.stringify(next), seller.nodeId);
   assert.deepEqual((await harness.sellers(query)).body.sellers, []);
+  assert.deepEqual(
+    (await harness.sellers('model=' + MODEL + '&transport=auto')).body.sellers,
+    [{ catalog, presence: next }],
+  );
   assert.deepEqual((await harness.sellers()).body.sellers, [
     { catalog, presence: next },
   ]);

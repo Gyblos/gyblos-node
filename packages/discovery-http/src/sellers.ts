@@ -8,7 +8,11 @@ import {
 } from '@gyblos/protocol/constants';
 import { ControlError } from '@gyblos/protocol/control-validation';
 import { HTTPS_PEER } from '@gyblos/protocol/https-peer';
-import { verifiedSellerHttpsOrigin } from '@gyblos/protocol/https-route';
+import {
+  hasIrohMarker,
+  verifiedSellerHttpsOrigin,
+  type DiscoveryTransport,
+} from '@gyblos/protocol/https-route';
 import { parsePublicV2, verifyPublicV2 } from '@gyblos/protocol/public-v2';
 
 import {
@@ -34,6 +38,7 @@ export type DiscoveredSeller = Pick<KnownSeller, 'catalog'> & {
   presence: NonNullable<KnownSeller['presence']>;
   withdrawal: null;
   httpsOrigin?: string;
+  irohAvailable?: boolean;
 };
 
 export interface FetchSellersInput {
@@ -47,6 +52,7 @@ export interface FetchSellersInput {
   limit?: number;
   cursor?: string;
   https?: boolean;
+  auto?: boolean;
   // The caller's persisted high-water sequence for a NodeId (shared by all record kinds), if any.
   // Entries whose presence sequence is at or below it are dropped as replays.
   lastSequence?: (nodeId: string) => number | undefined;
@@ -67,12 +73,26 @@ const CURSOR_PATTERN = /^[A-Za-z0-9._~-]+$/;
 const RESPONSE_KEYS = ['sellers', 'next', 'generatedAt'] as const;
 const ENTRY_KEYS = ['catalog', 'presence'] as const;
 const HTTPS_ENTRY_KEYS = [...ENTRY_KEYS, 'httpsProof'] as const;
-const HTTPS_QUERY = SELLER_HTTPS.transport + '=' + HTTPS_PEER.scheme;
 
-function checkHttps(value: unknown) {
-  if (value !== undefined && typeof value !== 'boolean')
+function checkTransport({
+  https,
+  auto,
+}: Pick<FetchSellersInput, 'https' | 'auto'>): DiscoveryTransport | undefined {
+  if (
+    (https !== undefined && typeof https !== 'boolean') ||
+    (auto !== undefined && typeof auto !== 'boolean') ||
+    (auto && https)
+  )
     return discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
-  return value === true;
+  if (auto) return SELLER_HTTPS.auto;
+  return https ? HTTPS_PEER.scheme : undefined;
+}
+
+function transportQuery(
+  transport: DiscoveryTransport | undefined,
+  separator: '?' | '&',
+) {
+  return transport ? separator + SELLER_HTTPS.transport + '=' + transport : '';
 }
 
 function checkModel(value: unknown): string {
@@ -139,7 +159,7 @@ type LastSequence = (nodeId: string) => number | undefined;
 interface VerifyContext {
   model: string;
   now: number;
-  https: boolean;
+  transport: DiscoveryTransport | undefined;
   lastSequence: LastSequence | undefined;
 }
 
@@ -159,8 +179,14 @@ async function verifyEntry(
   entry: unknown,
   context: VerifyContext,
 ): Promise<DiscoveredSeller | null> {
-  const { model, now } = context;
-  if (!isPlainObject(entry, context.https ? HTTPS_ENTRY_KEYS : ENTRY_KEYS))
+  const { model, now, transport } = context;
+  const routed =
+    transport === HTTPS_PEER.scheme ||
+    (transport === SELLER_HTTPS.auto &&
+      typeof entry === 'object' &&
+      entry !== null &&
+      Object.hasOwn(entry, 'httpsProof'));
+  if (!isPlainObject(entry, routed ? HTTPS_ENTRY_KEYS : ENTRY_KEYS))
     return null;
   try {
     const signed = entry.catalog;
@@ -181,8 +207,9 @@ async function verifyEntry(
       lastSequence: knownSequence(context, catalog.nodeId),
     });
     if (presence.kind !== PUBLIC_RECORD_KINDS.PRESENCE) return null;
-    if (!context.https) return { catalog, presence, withdrawal: null };
+    if (!routed) return { catalog, presence, withdrawal: null };
     if (
+      typeof entry.httpsProof !== 'string' ||
       !isPlainObject(entry.presence, ['record', 'signature']) ||
       typeof entry.presence.signature !== 'string'
     )
@@ -192,7 +219,13 @@ async function verifyEntry(
       entry.httpsProof,
     );
     return httpsOrigin
-      ? { catalog, presence, withdrawal: null, httpsOrigin }
+      ? {
+          catalog,
+          presence,
+          withdrawal: null,
+          httpsOrigin,
+          ...(hasIrohMarker(entry.httpsProof) && { irohAvailable: true }),
+        }
       : null;
   } catch (error) {
     if (error instanceof ControlError) return null;
@@ -247,14 +280,14 @@ export async function fetchSellers(
   )
     discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
   const model = checkModel(input.model);
-  const https = checkHttps(input.https);
+  const transport = checkTransport(input);
   const limit = checkLimit(input.limit);
   if (input.cursor !== undefined && !isCursor(input.cursor))
     discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
   const url = indexUrl(
     input.baseUrl,
     DISCOVERY_PATHS.sellers,
-    sellersQuery(model, limit, input.cursor) + (https ? '&' + HTTPS_QUERY : ''),
+    sellersQuery(model, limit, input.cursor) + transportQuery(transport, '&'),
   );
   const request = {
     url,
@@ -285,7 +318,7 @@ export async function fetchSellers(
   return verifyPage(page, {
     model,
     now,
-    https,
+    transport,
     lastSequence: input.lastSequence,
   });
 }
@@ -294,11 +327,11 @@ export async function fetchSellers(
 export async function fetchModels(
   input: Pick<
     FetchSellersInput,
-    'baseUrl' | 'fetch' | 'timeoutMs' | 'signal' | 'https'
+    'baseUrl' | 'fetch' | 'timeoutMs' | 'signal' | 'https' | 'auto'
   >,
 ): Promise<string[]> {
-  const https = checkHttps(input.https);
-  const keys = https
+  const transport = checkTransport(input);
+  const keys = transport
     ? ['models', 'generatedAt', SELLER_HTTPS.transport]
     : ['models', 'generatedAt'];
   return withDeadline(
@@ -307,7 +340,7 @@ export async function fetchModels(
       url: indexUrl(
         input.baseUrl,
         DISCOVERY_PATHS.models,
-        https ? '?' + HTTPS_QUERY : '',
+        transportQuery(transport, '?'),
       ),
       init: { method: 'GET', headers: { accept: 'application/json' } },
       timeoutMs: timeoutOf(input.timeoutMs),
@@ -326,7 +359,7 @@ export async function fetchModels(
       );
       if (
         !isPlainObject(body, keys) ||
-        (https && body[SELLER_HTTPS.transport] !== HTTPS_PEER.scheme) ||
+        (transport && body[SELLER_HTTPS.transport] !== transport) ||
         !Array.isArray(body.models)
       )
         return discoveryFail(DISCOVERY_ERROR_CODES.MALFORMED_RESPONSE);

@@ -7,6 +7,7 @@ import { HTTPS_PEER } from '@gyblos/protocol/https-peer';
 import { DISCOVERY_INDEX_LIMITS, INDEX_ERRORS } from './constants';
 import { indexFail, protocolStep } from './errors';
 import type { DiscoveryStorage, SellerCursor, SellerQuery } from './storage';
+import { parseTransport } from './transport';
 
 const QUERY_KEYS: ReadonlySet<string> = new Set([
   'model',
@@ -47,13 +48,12 @@ export async function parseSellersQuery(url: string): Promise<SellersQuery> {
     limit = Math.min(Number(requested), DISCOVERY_INDEX_LIMITS.maxSellers);
   }
   const cursor = params.get('cursor');
-  const transport = params.get(SELLER_HTTPS.transport);
-  if (transport !== null && transport !== HTTPS_PEER.scheme) invalidQuery();
+  const transport = parseTransport(params.get(SELLER_HTTPS.transport));
   return {
     model,
     limit,
     after: cursor === null ? null : parseCursor(cursor),
-    ...(transport && { https: true }),
+    ...(transport && { transport }),
   };
 }
 
@@ -75,10 +75,11 @@ export async function sellersPage(
   let size = DISCOVERY_INDEX_LIMITS.responseFramingBytes;
   let next: string | null = null;
   for (const row of rows) {
-    if (!!query.https !== !!row.httpsProof) continue;
-    const route = query.https
-      ? ',"httpsProof":' + JSON.stringify(row.httpsProof)
-      : '';
+    if (query.transport === HTTPS_PEER.scheme && !row.httpsProof) continue;
+    const route =
+      query.transport && row.httpsProof
+        ? ',"httpsProof":' + JSON.stringify(row.httpsProof)
+        : '';
     const text = `{"catalog":${row.catalogJson},"presence":${row.presenceJson}${route}}`;
     const bytes = encoder.encode(text).byteLength + 1;
     const last = items.at(-1);

@@ -193,6 +193,8 @@ export const SELLER_HTTPS = {
   header: 'x-gyblos-https-proof',
   domain: 'gyblos/seller-https/v1\n',
   transport: 'transport',
+  auto: 'auto',
+  dualPrefix: 'both:',
 } as const;
 export const PUBLIC_V2_DOMAINS = {
   [PUBLIC_RECORD_KINDS.CATALOG]: 'gyblos/catalog/v2\n',

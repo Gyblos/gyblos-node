@@ -95,3 +95,52 @@ void test('a route is optional, presence-only and never signs an invalid origin'
   ])
     assert.equal(await verifiedSellerHttpsOrigin(presence, value), null);
 });
+
+void test('dual availability is signed and cannot be added to or stripped from a route', async () => {
+  const { presence: signed, signingBytesHex, signatureHex } = vector.dual;
+  const record = parsePublicV2(signed.record);
+  const presence = { record, signature: signed.signature };
+  const key = createPublicKey({
+    format: 'jwk',
+    key: {
+      kty: 'OKP',
+      crv: 'Ed25519',
+      x: Buffer.from(record.nodeId, 'hex').toString('base64url'),
+    },
+  });
+  assert.ok(
+    verify(
+      null,
+      signingBytes(PUBLIC_V2_DOMAINS[record.kind], record),
+      key,
+      Buffer.from(signed.signature, 'hex'),
+    ),
+  );
+  const header = 'both:' + vector.origin + ':' + signatureHex;
+  assert.equal(
+    await sellerHttpsProof(
+      presence,
+      vector.origin,
+      async (bytes) => {
+        assert.equal(Buffer.from(bytes).toString('hex'), signingBytesHex);
+        return Buffer.from(signatureHex, 'hex');
+      },
+      true,
+    ),
+    header,
+  );
+  assert.equal(
+    await verifiedSellerHttpsOrigin(presence, header),
+    vector.origin,
+  );
+  assert.equal(
+    await verifiedSellerHttpsOrigin(presence, header.slice(5)),
+    null,
+  );
+  const single = {
+    record: parsePublicV2(vector.presence.record),
+    signature: vector.presence.signature,
+  };
+  const added = 'both:' + vector.origin + ':' + vector.signatureHex;
+  assert.equal(await verifiedSellerHttpsOrigin(single, added), null);
+});

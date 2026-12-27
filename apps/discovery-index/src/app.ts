@@ -200,10 +200,12 @@ function readRoutes(app: Hono<IndexEnv>, settings: IndexSettings) {
     INDEX_ROUTES.MODELS,
     cachedRead(settings, async (context) => {
       const url = new URL(context.req.url);
-      const query = parseModelsQuery(url, true);
+      const transport = parseModelsQuery(url, true);
+      const query = transport ? '?' + url.searchParams.toString() : '';
       return {
         key: `${url.origin}${INDEX_ROUTES.MODELS}${query}`,
-        body: () => modelsPage(context.get('storage'), settings.now(), !!query),
+        body: () =>
+          modelsPage(context.get('storage'), settings.now(), transport),
       };
     }),
   );

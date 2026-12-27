@@ -31,6 +31,7 @@ import {
 import type { StoredEntry } from './storage';
 import { historyQueries } from './storage-history';
 import { withdrawnCatalog } from './storage-queries';
+import { routeSequence } from './transport';
 
 function currentReference(database: DiscoveryDatabase, entry: StoredEntry) {
   return database
@@ -174,7 +175,7 @@ function recordFields(entry: StoredEntry) {
 function presenceQuery(database: DiscoveryDatabase, entry: StoredEntry) {
   const won = writeGuard(database, entry);
   const httpsProof = entry.httpsProof ?? null;
-  const httpsSequence = httpsProof ? entry.sequence : null;
+  const httpsSequence = routeSequence(httpsProof, entry.sequence);
   return database
     .insert(presence)
     .select(

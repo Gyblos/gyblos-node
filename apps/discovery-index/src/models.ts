@@ -1,37 +1,38 @@
 import { SELLER_HTTPS } from '@gyblos/protocol/constants';
-import { HTTPS_PEER } from '@gyblos/protocol/https-peer';
+import type { DiscoveryTransport } from '@gyblos/protocol/https-route';
 
 import { DISCOVERY_INDEX_LIMITS, INDEX_ERRORS } from './constants';
 import { indexFail } from './errors';
 import { catalogIdentity, type ModelRegistryStore } from './model-registry';
 import type { DiscoveryStorage } from './storage';
+import { parseTransport } from './transport';
 
-export function parseModelsQuery(url: URL, allowHttps = false) {
-  if (!url.search) return '';
+export function parseModelsQuery(url: URL, allowTransport = false) {
+  if (!url.search) return undefined;
   if (
-    !allowHttps ||
+    !allowTransport ||
     url.searchParams.size !== 1 ||
-    url.searchParams.get(SELLER_HTTPS.transport) !== HTTPS_PEER.scheme
+    !url.searchParams.has(SELLER_HTTPS.transport)
   )
     indexFail(INDEX_ERRORS.INVALID_QUERY);
-  return '?' + url.searchParams.toString();
+  return parseTransport(url.searchParams.get(SELLER_HTTPS.transport));
 }
 
 export async function modelsPage(
   storage: DiscoveryStorage,
   now: number,
-  https: boolean,
+  transport: DiscoveryTransport | undefined,
 ) {
   const rows = await storage.models(
     now,
     DISCOVERY_INDEX_LIMITS.maxModels,
-    https,
+    transport,
   );
   const models = rows.map((row) => ({ id: row.modelId, sellers: row.sellers }));
   return JSON.stringify({
     models,
     generatedAt: now,
-    ...(https && { [SELLER_HTTPS.transport]: HTTPS_PEER.scheme }),
+    ...(transport && { [SELLER_HTTPS.transport]: transport }),
   });
 }
 
