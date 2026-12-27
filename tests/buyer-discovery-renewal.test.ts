@@ -9,7 +9,7 @@ import { fetchSellers, publishRecord } from '@gyblos/discovery-http';
 import { createSellerPublisher } from '@gyblos/node/publisher';
 import { PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
 import { sellerHttpsProof } from '@gyblos/protocol/https-route';
-import { signPublicV2 } from '@gyblos/protocol/public-v2';
+import { catalogDigestV2, signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import {
   discoveryHome,
@@ -271,6 +271,37 @@ for (const mode of ['iroh', 'https', 'both'] as const) {
       assert.deepEqual(await select(again, renewed), held);
       assert.deepEqual(await select(again, direct), held);
       assert.deepEqual(await select(again, renewed), []);
+      const sequence = direct.presence.record.sequence + 1;
+      const catalog = { ...run.known.catalog, sequence };
+      const published = {
+        ...direct.presence.record,
+        catalogDigest: await catalogDigestV2(catalog),
+        sequence: sequence + 1,
+      };
+      assert.ok(
+        await again.observe({
+          ...run.known,
+          catalog,
+          presence: { ...published, sequence: sequence + 2 },
+        }),
+      );
+      const presence = await signPublicV2(published, run.nodeSigner);
+      const refreshed = {
+        catalog: await signPublicV2(catalog, run.nodeSigner),
+        presence,
+        ...(mode !== 'iroh' && {
+          httpsProof: await sellerHttpsProof(
+            presence,
+            origin,
+            run.nodeSigner,
+            mode === 'both',
+          ),
+        }),
+      };
+      const buyer = await buyerDiscoveryState(home.environment);
+      assert.deepEqual(await select(buyer, direct), []);
+      assert.deepEqual(await select(buyer, refreshed), held);
+      assert.deepEqual(await select(buyer, direct), []);
     },
   );
 }
