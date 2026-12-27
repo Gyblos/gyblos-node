@@ -109,18 +109,25 @@ void test('split marker fragments in Qwen3.6 tool data stay ordinary data', () =
   );
 });
 
-void test('Qwen3.6 output refuses control markup beside and inside tool calls', () => {
+void test('Qwen3.6 output refuses control markup inside tool calls', () => {
   const call = (args: unknown) => [
     { id: 'a', name: 'clock-now', arguments: JSON.stringify(args) },
   ];
   for (const [text, calls] of [
-    ['<tool_call>', call({})],
     ['', call({ note: '<think>' })],
     ['', call({ '<|im_end|': 1 })],
   ] as const)
     assert.throws(() => renderQwen36Output(text, calls), {
       code: ENGINE_ERROR_CODES.REJECTED,
     });
+});
+
+void test('visible markup beside a valid Qwen3.6 tool call still counts', () => {
+  const calls = [{ id: 'a', name: 'clock-now', arguments: '{}' }];
+  assert.equal(
+    renderQwen36Output('<think> visible', calls),
+    `<think> visible\n\n${renderQwen36Output('', calls)}`,
+  );
 });
 
 void test('Qwen3.6 refuses deeply nested tool JSON with a typed code', () => {
@@ -143,6 +150,17 @@ void test('Qwen3.6 refuses deeply nested tool JSON with a typed code', () => {
       { code: ENGINE_ERROR_CODES.REJECTED },
     );
   }
+  assert.throws(
+    () =>
+      renderQwen36Output('', [
+        {
+          id: 'a',
+          name: 'clock-now',
+          arguments: `{"a":${nested(30_000)},"a":1}`,
+        },
+      ]),
+    { code: ENGINE_ERROR_CODES.REJECTED },
+  );
 });
 
 void test('Qwen3.6 refuses tool turns that do not answer their calls', () => {

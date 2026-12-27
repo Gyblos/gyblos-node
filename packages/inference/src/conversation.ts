@@ -166,16 +166,21 @@ function checkedResult(
     throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
   }
   const declared = options.meter.mode === CONTROL_METERING_MODES.DECLARED;
-  const usage =
-    declared && output.uncounted && options.uncountedUsage
-      ? options.uncountedUsage(result)
-      : options.meter.usage(
-          result.text,
-          output.usage,
-          options.inputTokens,
-          result.toolCalls,
-          result.reasoning,
-        );
+  let usage: InferenceResult['usage'] | undefined;
+  try {
+    usage =
+      declared && output.uncounted && options.uncountedUsage
+        ? options.uncountedUsage(result)
+        : options.meter.usage(
+            result.text,
+            output.usage,
+            options.inputTokens,
+            result.toolCalls,
+            result.reasoning,
+          );
+  } catch {
+    throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
+  }
   if (!validUsage(options, usage)) {
     if (!declared) throw new InferenceError(INFERENCE_CODES.LIMIT);
     throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);

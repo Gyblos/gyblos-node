@@ -103,7 +103,6 @@ export function renderQwen36Output(
   content: string,
   calls: readonly ToolCall[] = [],
 ): string {
-  checked(content);
   if (!calls.length) return content;
   const separator = pythonTrim(content) ? '\n\n' : '';
   return `${content}${separator}${calls.map(invocation).join('\n')}`;

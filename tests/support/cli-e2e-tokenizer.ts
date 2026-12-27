@@ -28,7 +28,7 @@ interface ArtifactBodies {
   chatTemplate?: string;
 }
 
-const WORD_COUNTER: ArtifactBodies = {
+export const WORD_COUNTER: ArtifactBodies = {
   tokenizer: JSON.stringify({
     version: '1.0',
     truncation: null,

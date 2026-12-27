@@ -129,6 +129,17 @@ void test('DeepSeek V4.1 output refuses control markup in tool call arguments', 
   );
 });
 
+void test('visible markup beside a valid DeepSeek V4.1 tool call still counts', async () => {
+  const { pin, artifacts } = await deepseekV41();
+  const meter = createModelTokenizer(artifacts, pin);
+  assert.equal(
+    meter.output?.('<image> visible', [
+      { id: 'a', name: 'clock-now', arguments: '{}' },
+    ]),
+    26,
+  );
+});
+
 void test('DeepSeek V4.1 refuses JSON nested deeper than its reference reads', () => {
   const nested = (depth: number) =>
     `{"a":${'['.repeat(depth)}${']'.repeat(depth)}}`;
@@ -149,6 +160,17 @@ void test('DeepSeek V4.1 refuses JSON nested deeper than its reference reads', (
       { code: ENGINE_ERROR_CODES.REJECTED },
     );
   }
+  assert.throws(
+    () =>
+      renderDeepSeekV41Output('', [
+        {
+          id: 'a',
+          name: 'clock-now',
+          arguments: `{"a":${nested(30_000)},"a":1}`,
+        },
+      ]),
+    { code: ENGINE_ERROR_CODES.REJECTED },
+  );
 });
 
 void test('DeepSeek V4.1 refuses tool turns that do not answer their calls', () => {

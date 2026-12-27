@@ -18,8 +18,9 @@ always send tools, could not use it.
 
 - Every model Gyblos offers accepts tools. A model gets a pinned tokenizer only
   with a renderer that counts tool definitions, calls and results. The profile
-  specification has no switch for tools, and the renderer's `output` is
-  required, so a text-only profile does not compile.
+  specification has no switch for tools, the renderer must supply `output`, and
+  `tests/recount-profile-tools.test.ts` fails for any profile whose count leaves
+  out a tool definition, call or result.
 - `qwen36-v1` replaces `qwen36-text-v1`. It renders the tool branch of the
   pinned `chat_template.jinja` with thinking disabled: definitions before the
   system text, calls as `<function=...>` and `<parameter=...>` markup, and
@@ -31,8 +32,9 @@ always send tools, could not use it.
   tokens. An argument name is checked together with the `>` the template writes
   after it, because `<|im_end|` followed by that character is a control token.
 - An answer with tool calls is counted as its text, untrimmed, followed by the
-  calls, so the count never leaves out delivered text. An answer whose text or
-  calls carry a control token is refused before it is charged.
+  calls, so the count never leaves out delivered text. An answer whose call
+  arguments carry a control token is refused as an invalid answer, not charged,
+  and counts toward the buyer's unpaid budget.
 - `tests/fixtures/qwen36-tool-vectors.json` records the renderings and token
   counts of the Hugging Face reference.
 

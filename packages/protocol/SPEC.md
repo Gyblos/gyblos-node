@@ -251,6 +251,8 @@ including its separate chat-template hash. `deepseek-v4.1-flash-1214` pins the
 Metering-profile specifications own
 renderer identity, artifact layout and certified output
 capabilities ([ADR 0076](../../docs/adr/0076-metering-profile-tokenizer-pins.md)).
+Every profile counts tool definitions, calls and results
+([ADR 0079](../../docs/adr/0079-recount-tools-for-every-model.md)).
 Node artifact preparation reads these pins and the inference adapter verifies
 them; a pinned model is bought recounted, while an unpinned model uses
 provider-declared usage. In particular, marketing names copied from the

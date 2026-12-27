@@ -97,7 +97,6 @@ export function renderDeepSeekV41Output(
   content: string,
   calls: readonly ToolCall[] = [],
 ): string {
-  text(content);
   for (const call of calls) checkedToolJson(call.arguments, text);
   if (!calls.length) return content;
   return `${content}\n\n<${DSML} calls>\n${calls.map(invocation).join('\n')}\n</${DSML} calls>`;
