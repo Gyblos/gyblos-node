@@ -117,11 +117,18 @@ for (const mode of ['auto', 'https'] as const)
       mode,
     async (t) => {
       const { winner } = await chosenAfterWait(t, {}, false, mode);
-      const { seller } = await winner;
-      assert.equal(seller?.httpsOrigin, 'https://chosen.example.com');
-      assert.equal(seller?.relayUrl, null);
-      assert.deepEqual(seller?.directAddresses, []);
-      assert.equal(seller?.irohAvailable, undefined);
+      const result = await winner;
+      assert.ok('seller' in result);
+      const { seller } = result;
+      assert.ok(seller && typeof seller === 'object');
+      assert.partialDeepStrictEqual(seller, {
+        httpsOrigin: 'https://chosen.example.com',
+        relayUrl: null,
+        directAddresses: [],
+      });
+      assert.ok(
+        !('irohAvailable' in seller) || seller.irohAvailable === undefined,
+      );
     },
   );
 

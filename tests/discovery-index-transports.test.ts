@@ -93,7 +93,7 @@ eachStorage(
           body.next,
           index + 1 === target.length ? null : node.nodeId,
         );
-        const proofExpected = !!transport && node !== iroh;
+        const proofExpected: boolean = !!transport && node !== iroh;
         assert.deepEqual(
           Object.keys(body.sellers[0]).sort(),
           proofExpected
@@ -231,12 +231,12 @@ void test('D1 exposes dual presence to older Iroh readers and invalidates both k
         .status,
       201,
     );
-    const older = database.raw
+    const olderCount: number = database.raw
       .prepare(
         'SELECT node_id FROM discovery_presence WHERE https_sequence IS NULL OR https_sequence != sequence',
       )
-      .all();
-    assert.equal(older.length, dual ? 1 : 0);
+      .all().length;
+    assert.equal(olderCount, dual ? 1 : 0);
     assert.deepEqual((await harness.sellers(query)).body.sellers, [
       { catalog, presence, httpsProof },
     ]);

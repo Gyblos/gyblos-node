@@ -11,6 +11,7 @@ import type {
   PeerAddress,
 } from '@gyblos/protocol/peer';
 import { HTTPS_FAILURES, HttpsPeerError } from '@gyblos/transport-https';
+import { primaryRelayUrl } from '@gyblos/transport-iroh/endpoint';
 
 import { HTTPS_TEST_ORIGIN } from './support/https-peer';
 
@@ -138,10 +139,7 @@ void test('explicit modes cannot send data to an unlisted route or downgrade on 
 });
 void test('a relay-only buyer cannot select a public HTTPS destination', () => {
   assert.throws(() => sellerAddress(web, true));
-  const address = sellerAddress(
-    { ...both, relayUrl: 'https://na1.relay.gyblos.com/' },
-    true,
-  );
+  const address = sellerAddress({ ...both, relayUrl: primaryRelayUrl() }, true);
   assert.equal(address.httpsOrigin, undefined);
   assert.deepEqual(address.directAddresses(), []);
 });
