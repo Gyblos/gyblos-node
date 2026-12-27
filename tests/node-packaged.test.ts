@@ -186,11 +186,11 @@ void test('hints and next steps spell commands for how the seller was installed'
   );
   assert.equal(
     codeHint(DOCTOR_CODES.TOKENIZER_UNAVAILABLE, {}),
-    'run `pnpm gyblos tokenizer`',
+    'run `pnpm gyblos tokenizer` for the shared Qwen3 profile, or `pnpm gyblos tokenizer --model <model>` for another pinned one',
   );
   assert.equal(
     codeHint(DOCTOR_CODES.TOKENIZER_UNAVAILABLE, PACKAGED),
-    'run `gyblos tokenizer`',
+    'run `gyblos tokenizer` for the shared Qwen3 profile, or `gyblos tokenizer --model <model>` for another pinned one',
   );
 });
 

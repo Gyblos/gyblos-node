@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { MODEL_IDS } from '@gyblos/protocol/constants';
+
 const RUNTIME = import.meta.resolve('@gyblos/runtime');
 const MODULES = {
   '@gyblos/node':
@@ -59,6 +61,7 @@ void test('start, tokenizer and --version refuse extra arguments with usage', as
       ['start'],
       ['seller', 'start', '--config', '/tmp/other.toml'],
       ['tokenizer', 'extra'],
+      ['tokenizer', '--model', 'no-pinned-tokenizer'],
       ['--version', 'extra'],
     ]) {
       const result = run(args);
@@ -83,6 +86,16 @@ void test('start, tokenizer and --version still run without extra arguments', as
     assert.equal(tokenizer.status, 0, tokenizer.stderr);
     assert.match(tokenizer.stdout, /Pinned tokenizer verified\./);
     assert.equal(tokenizer.stderr, '');
+    const selected = run([
+      'tokenizer',
+      '--model',
+      MODEL_IDS.QWEN3_6_35B_A3B,
+      '--json',
+    ]);
+    assert.ifError(selected.error);
+    assert.equal(selected.status, 0, selected.stderr);
+    assert.match(selected.stdout, /"tokenizer": "verified"/);
+    assert.equal(selected.stderr, '');
     const version = run(['--version']);
     assert.ifError(version.error);
     assert.equal(version.status, 0, version.stderr);

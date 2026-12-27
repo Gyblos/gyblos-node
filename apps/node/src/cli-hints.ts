@@ -47,7 +47,8 @@ const HINTS: Readonly<Partial<Record<HintedCode, string>>> = {
   [DOCTOR_CODES.SEQUENCE_LOCK_PRESENT]: `a leftover public-sequence lock blocks publishing; stop every seller that uses this home, then follow ${SELLER_DOCS.SEQUENCE_LOCK}`,
   [NODE_ERROR_CODES.PUBLIC_SEQUENCE_UNAVAILABLE]:
     'the seller directory must be mode 0700 and its public-sequence file valid',
-  [DOCTOR_CODES.TOKENIZER_UNAVAILABLE]: 'run `gyblos tokenizer`',
+  [DOCTOR_CODES.TOKENIZER_UNAVAILABLE]:
+    'run `gyblos tokenizer` for the shared Qwen3 profile, or `gyblos tokenizer --model <model>` for another pinned one',
   [ENGINE_ERROR_CODES.UNAVAILABLE]:
     'start the engine at the offer URL with its model; for Ollama, `ollama pull qwen3:0.6b`, and `ollama list` must show ID 7df6b6e09427; for an API, check upstream_model is listed',
   [ENGINE_ERROR_CODES.TIMEOUT]:

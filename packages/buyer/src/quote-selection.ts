@@ -35,7 +35,7 @@ import { FreeSelectionFailure } from './free-execution';
 import type { SelectionRoute } from './free-route';
 import { lostPlaces } from './free-turn';
 import type { BuyerSelectionConfig } from './selection-config';
-import { unaffordableSessionQuote } from './session-errors';
+import { unaffordableSessionQuote, unfitSessionQuote } from './session-errors';
 
 type Request = BuyerSelectionConfig['request'];
 
@@ -147,7 +147,7 @@ export async function selectAffordableAutoQuote<
       signal.throwIfAborted();
       if (
         !(error instanceof SessionContextOverflow) &&
-        !unaffordableSessionQuote(error)
+        !unfitSessionQuote(error)
       )
         throw error;
       skipped.add(winner.nodeId);

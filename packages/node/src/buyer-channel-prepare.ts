@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto';
 
 import type { PriceGuardResult } from '@gyblos/core/price-guard';
+import { recountSessionInput } from '@gyblos/core/session-input';
 import { canonicalJson } from '@gyblos/protocol';
 import {
   BATCH_CHANNEL,
@@ -10,10 +11,16 @@ import {
   batchError,
   batchFail,
   matchBatchTerms,
+  requiresAgentLimits,
   verifyBatchQuote,
+  type BatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
 import { CONTROL_METERING_MODES } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
+import type { ChatTokenizer, MeteringPorts } from '@gyblos/protocol/engine';
+import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
+import { inferenceAllowsToolCalls } from '@gyblos/protocol/inference';
+import { usesCertifiedOutputPrefixes } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import {
   PAYMENT_SESSION,
@@ -28,6 +35,7 @@ import {
   type BatchDestination,
 } from '@gyblos/transport-iroh/batch-client';
 
+import type { BuyerBatchContext } from './batch-buyer-types';
 import {
   UnopenedQuoteError,
   UnsentOpeningError,
@@ -41,6 +49,29 @@ import {
 } from './buyer-paid-error';
 import type { BuyerSessionOptions } from './buyer-session';
 
+type Offer = SignedOfferV2['offer'];
+export function meterForModel(options: MeteringPorts, offer: Offer) {
+  const meter =
+    options.meterFor?.(offer.selection.modelId, offer.meteringMode) ??
+    options.meter;
+  if (!meter) batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
+  return meter;
+}
+export async function recountForModel(
+  options: MeteringPorts,
+  quote: SignedOfferV2,
+  data: FreeExecutionBuildInput,
+) {
+  const meter = meterForModel(options, quote.offer);
+  return { ...(await recountSessionInput(quote, data, meter)), meter };
+}
+export function quoteUsesWholeResponse(
+  options: MeteringPorts,
+  quote: SignedOfferV2,
+) {
+  if (quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED) return true;
+  return !meterForModel(options, quote.offer).stablePrefix;
+}
 export class RefusedChannelPreparation extends BatchChannelError {}
 export function verifyOpeningQuote<Remote extends BatchDestination>(
   options: BuyerSessionOptions<Remote>,
@@ -53,6 +84,44 @@ export function verifyOpeningQuote<Remote extends BatchDestination>(
     options.endpoint.id().toString(),
     options.now(),
   );
+}
+function requiresCertifiedPrefixes(quote: SignedOfferV2) {
+  return (
+    quote.offer.meteringMode === CONTROL_METERING_MODES.RECOUNTED &&
+    usesCertifiedOutputPrefixes(quote.offer.selection.modelId)
+  );
+}
+
+export function routedBuyerContext<Remote extends BatchDestination>(
+  channel: BuyerBatchContext<Remote>,
+  quote: SignedOfferV2,
+  input: BatchExecutionRequest['input'],
+  meter: ChatTokenizer,
+) {
+  const callable = inferenceAllowsToolCalls(input);
+  const certified = typeof meter.stablePrefix === 'function';
+  if (requiresCertifiedPrefixes(quote) && channel.blockMode && !certified)
+    return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
+  const whole =
+    callable ||
+    quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED ||
+    !certified;
+  const context = whole ? channel.wholeResponse() : channel;
+  const { terms, blockMode } = context;
+  if (blockMode && typeof meter.stablePrefix !== 'function')
+    return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
+  if (
+    quote.offer.meteringMode !== CONTROL_METERING_MODES.DECLARED &&
+    requiresAgentLimits(input) &&
+    !blockMode &&
+    !callable &&
+    typeof meter.stablePrefix === 'function'
+  )
+    throw new UnsentLongRequestError(
+      terms.sellerNodeId,
+      new BatchChannelError(PAID_EXECUTION_CODES.UNSUPPORTED),
+    );
+  return context;
 }
 export class UnsentSellerChoiceError extends PaymentSessionError {
   constructor(
@@ -241,22 +310,18 @@ export type PreparedChannel = Awaited<ReturnType<typeof prepareNewChannel>>;
 export async function prepareNewChannel<Remote extends BatchDestination>(
   options: Pick<
     BuyerSessionOptions<Remote>,
-    | 'endpoint'
-    | 'destination'
-    | 'transport'
-    | 'meter'
-    | 'now'
-    | 'openingSupportsBlocks'
-  >,
+    'endpoint' | 'destination' | 'transport' | 'now' | 'openingSupportsBlocks'
+  > &
+    MeteringPorts,
   quote: SignedOfferV2,
   terms: PaymentSessionTerms,
   signal: AbortSignal,
   extended = false,
 ) {
-  // Blocks certify prefixes with the model's tokenizer; a declared offer has none, so it prepares without.
+  const meter = meterForModel(options, quote.offer);
   const blocks =
     options.openingSupportsBlocks === true &&
-    typeof options.meter.stablePrefix === 'function' &&
+    typeof meter.stablePrefix === 'function' &&
     quote.offer.meteringMode !== CONTROL_METERING_MODES.DECLARED;
   const client = createBatchChannelClient(
     options.endpoint,

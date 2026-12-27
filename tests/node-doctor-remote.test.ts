@@ -7,6 +7,8 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { MODEL_IDS } from '@gyblos/protocol/constants';
+
 import { doctor, line, scenario, type Fixture } from './support/doctor-fixture';
 import { FAKE_SECRET } from './support/node-config-fixtures';
 
@@ -96,4 +98,66 @@ void test('doctor: an unset API key variable fails config for its offer without 
       /FAIL\s+config\s+SELLER_OFFER_API_KEY_MISSING\s+\[\[offers\]\] entry 1: set the variable named by api_key_env/,
     );
     assert.deepEqual(upstream.requests, []);
+  }));
+
+void test('doctor probes the pinned tokenizer for the recounted offer model', () =>
+  scenario({}, async (run) => {
+    const toml = remoteToml()
+      .replace('acme/chat-small', MODEL_IDS.QWEN3_6_35B_A3B)
+      .replace('custom = true\n', '')
+      .replace(', api_key_env = "UPSTREAM_API_KEY"', '');
+    await writeFile(join(run.root, 'config.toml'), toml);
+    const models: (string | undefined)[] = [];
+    const result = await doctor(
+      run,
+      [],
+      {},
+      {
+        fetch: provider().fetch,
+        tokenizer: async (_environment, modelId) => {
+          models.push(modelId);
+        },
+      },
+    );
+    assert.equal(result.code, 0, result.output);
+    assert.match(line(result.output, 'tokenizer'), /^\s*OK\s+tokenizer/);
+    assert.deepEqual(models, [MODEL_IDS.QWEN3_6_35B_A3B]);
+  }));
+
+void test('doctor probes one tokenizer for models sharing a metering profile', () =>
+  scenario({}, async (run) => {
+    const entry = (model: string) =>
+      [
+        '[[offers]]',
+        `model = "${model}"`,
+        'reasoning = ["off"]',
+        'engine = { kind = "openai", url = "https://api.example.com/v1", upstream_model = "acme-chat-small-2026", context_tokens = 131072 }',
+        'free = { daily_token_cap = 20000, per_buyer_cap = 2000 }',
+        '',
+      ].join('\n');
+    await writeFile(
+      join(run.root, 'config.toml'),
+      [
+        'version = 1',
+        '[node]',
+        'network = "devnet"',
+        entry(MODEL_IDS.QWEN3_0_6B),
+        entry(MODEL_IDS.QWEN3_1_7B),
+        entry(MODEL_IDS.QWEN3_6_35B_A3B),
+      ].join('\n'),
+    );
+    const models: (string | undefined)[] = [];
+    const result = await doctor(
+      run,
+      [],
+      {},
+      {
+        fetch: provider().fetch,
+        tokenizer: async (_environment, modelId) => {
+          models.push(modelId);
+        },
+      },
+    );
+    assert.equal(result.code, 0, result.output);
+    assert.deepEqual(models, [MODEL_IDS.QWEN3_0_6B, MODEL_IDS.QWEN3_6_35B_A3B]);
   }));
