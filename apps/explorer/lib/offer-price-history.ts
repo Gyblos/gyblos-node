@@ -196,12 +196,13 @@ export function priceSince(
     .filter((item) => item.nodeId === nodeId && modelKey(item) === key)
     .flatMap((item) => item.points)
     .sort((left, right) => right.at - left.at);
-  const changed = newestFirst.findIndex(
-    (point) => point.input !== input || point.output !== output,
-  );
-  const same = changed < 0 ? newestFirst : newestFirst.slice(0, changed);
-  const at = same.at(-1)?.at;
+  let at: number | undefined;
+  for (const point of newestFirst) {
+    if (point.input !== input || point.output !== output)
+      return at === undefined ? null : { at, exact: true };
+    if (at !== undefined && point.end < at) return { at, exact: true };
+    at = point.at;
+  }
   if (at === undefined) return null;
-  const started = !history.truncated && at > history.from;
-  return { at, exact: changed >= 0 || started };
+  return { at, exact: !history.truncated && at > history.from };
 }
