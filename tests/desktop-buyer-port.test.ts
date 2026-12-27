@@ -1,14 +1,16 @@
 // Starts the real local HTTP listener in a temporary buyer home; no seller, wallet or inference is used.
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { rm } from 'node:fs/promises';
-import test from 'node:test';
+import { createServer } from 'node:net';
+import test, { type TestContext } from 'node:test';
 
 import {
   prepareDesktopBuyer,
   startDesktopBuyer,
 } from '@gyblos/buyer/desktop-startup';
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
-import { PORTS } from '@gyblos/config';
+import { LOCALHOST, PORTS } from '@gyblos/config';
 
 import { home, role } from './support/buyer-init';
 
@@ -25,23 +27,32 @@ function listen(port: number) {
   );
 }
 
-function isolatedListener(initialPort = 0) {
+async function isolatedListener(t: TestContext, occupied: boolean) {
+  const reservation = createServer().listen(0, LOCALHOST);
+  await once(reservation, 'listening');
+  async function release() {
+    if (!reservation.listening) return;
+    reservation.close();
+    await once(reservation, 'close');
+  }
+  t.after(release);
+  const address = reservation.address();
+  assert.ok(address && typeof address === 'object');
   const requested: number[] = [];
-  let boundPort = initialPort;
   return {
+    port: address.port,
     requested,
     async start({ port }: { port: number }) {
       requested.push(port);
-      const server = await listen(boundPort);
-      boundPort = Number(new URL(server.url).port);
-      return server;
+      if (!occupied) await release();
+      return listen(address.port);
     },
   };
 }
 
-void test('desktop restarts keep the same dedicated agent API origin', async () => {
+void test('desktop restarts keep the same dedicated agent API origin', async (t) => {
+  const listener = await isolatedListener(t, false);
   const fixture = await home();
-  const listener = isolatedListener();
   const options = {
     environment: fixture.environment,
     prepareRole: async () => role(),
@@ -57,6 +68,7 @@ void test('desktop restarts keep the same dedicated agent API origin', async () 
         PORTS.desktopBuyer,
       ]);
       assert.equal(new URL(second.url).origin, original);
+      assert.equal(new URL(second.url).port, String(listener.port));
       assert.notEqual(PORTS.desktopBuyer, PORTS.buyerProxy);
     } finally {
       await second.close();
@@ -69,8 +81,7 @@ void test('desktop restarts keep the same dedicated agent API origin', async () 
 void test('an occupied desktop API port fails closed without choosing a new origin', async (t) => {
   const fixture = await home();
   t.after(() => rm(fixture.directory, { recursive: true, force: true }));
-  const existing = await listen(0);
-  const listener = isolatedListener(Number(new URL(existing.url).port));
+  const listener = await isolatedListener(t, true);
   let started: Awaited<ReturnType<typeof listen>> | undefined;
   try {
     await assert.rejects(
@@ -85,7 +96,6 @@ void test('an occupied desktop API port fails closed without choosing a new orig
     assert.deepEqual(listener.requested, [4033]);
   } finally {
     await started?.close();
-    await existing.close();
   }
 });
 
