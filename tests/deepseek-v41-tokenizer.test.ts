@@ -14,10 +14,13 @@ import {
   modelTokenizer,
   prepareModelTokenizer,
 } from '@gyblos/node/artifacts';
+import { createBatchStreamOutput } from '@gyblos/node/batch-stream-output';
 import { createSellerEngine } from '@gyblos/node/engine-registry';
+import { recountedMeter } from '@gyblos/node/free-meter';
 import { liveSellerOffer } from '@gyblos/node/seller-offers';
 import {
   CONTROL_METERING_MODES,
+  ENGINE_ERROR_CODES,
   ENGINE_KINDS,
   MODEL_CLASSIFICATIONS,
   MODEL_IDS,
@@ -26,6 +29,7 @@ import {
   TOKENIZER_PROFILES,
 } from '@gyblos/protocol/constants';
 import { MODEL_CATALOG } from '@gyblos/protocol/models';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
 import { assertTokenizerConformance } from './support/tokenizer-conformance';
 
@@ -147,7 +151,63 @@ void test('DeepSeek V4.1 recount uses exact reference input and output token cou
     assert.equal(meter.count(item.text), item.outputTokens);
   assert.equal(meter.output, undefined);
   assert.equal(meter.stablePrefix, undefined);
-  assert.equal(meter.streamCounter, undefined);
+});
+
+void test('the DeepSeek V4.1 stream counter matches a full recount on every growing prefix', async () => {
+  const { pin, artifacts } = await deepseekV41();
+  const meter = createModelTokenizer(artifacts, pin);
+  for (const sample of [
+    'internationalization next x1999 omega ',
+    'a\u0301 x \u0301y \u1100\u1161 a ',
+    '<｜User｜> alpha beta </think> alpha ｜DSML｜ b ',
+    'hola\u00a0mundo    \na \n \r\n b \ta ',
+    "中文 abc नमस्ते z 🙂 x we're 3.14 = 2 ",
+    'x !!\n\n a ; b _c 12345 678 #a /b c, d  e ',
+  ]) {
+    const counter = meter.streamCounter?.();
+    assert.ok(counter);
+    let text = '';
+    for (const char of sample + sample) {
+      text += char;
+      assert.equal(counter.count(text), meter.count(text), text);
+    }
+    assert.equal(counter.count('internationa'), meter.count('internationa'));
+  }
+});
+
+void test('a long DeepSeek V4.1 answer is not recounted from the start on every delta', async () => {
+  const { pin, artifacts } = await deepseekV41();
+  const meter = recountedMeter(createModelTokenizer(artifacts, pin));
+  let whole = 0;
+  const output = createBatchStreamOutput(
+    { ...meter, streamed: (text) => (whole++, meter.streamed(text)) },
+    8192,
+    new AbortController().signal,
+    async () => {},
+  );
+  for (let index = 0; index < 4096; index++) await output.onText('word ');
+  assert.equal(whole, 0);
+  await assert.rejects(
+    async () => {
+      for (let index = 0; index < 4096; index++) await output.onText('word ');
+    },
+    { code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED },
+  );
+});
+
+void test('DeepSeek V4.1 refuses unsupported input with the engine rejection code', () => {
+  for (const messages of [
+    [],
+    [{ role: 'user' as const, content: '<think>' }],
+    [
+      { role: 'user' as const, content: 'one' },
+      { role: 'system' as const, content: 'late' },
+    ],
+    [{ role: 'user' as const, content: 'a'.repeat(3_000_000) }],
+  ])
+    assert.throws(() => renderDeepSeekV41Conversation(messages), {
+      code: ENGINE_ERROR_CODES.REJECTED,
+    });
 });
 
 void test('DeepSeek V4.1 recount refuses tools, vision and template-control input', async () => {
