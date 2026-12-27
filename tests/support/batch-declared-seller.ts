@@ -2,6 +2,7 @@ import { DECLARED_METER } from '@gyblos/node/free-meter';
 import {
   CONTROL_METERING_MODES,
   ENGINE_DONE_REASONS,
+  MODEL_IDS,
   type EngineDoneReason,
 } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
@@ -14,6 +15,28 @@ export const PRICES = {
   inputAtomicPerMtok: '1000000',
   outputAtomicPerMtok: '1000000',
 };
+export const DECLARED_SELECTION = {
+  modelId: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
+  variant: null,
+  quantization: null,
+} as const;
+export const DECLARED_MODEL = {
+  name: 'synthetic-declared',
+  digest: 'sha256:synthetic',
+  contextTokens: 2048,
+} as const;
+
+export function useDeclaredModel(
+  offers: Pick<Awaited<ReturnType<typeof batchOfferFixture>>, 'live'>,
+) {
+  offers.live.selection = DECLARED_SELECTION;
+  offers.live.model = DECLARED_MODEL;
+  offers.live.offer = {
+    ...offers.live.offer,
+    modelId: DECLARED_SELECTION.modelId,
+  };
+}
+
 export const PROSE =
   'The seller sent the whole answer in one piece, and the buyer read each word of it before it paid. '
     .repeat(4)
@@ -22,6 +45,8 @@ export const DECLARED: Partial<InferenceOfferV2> = {
   meteringMode: CONTROL_METERING_MODES.DECLARED,
   prices: PRICES,
   maxTokens: 100,
+  selection: DECLARED_SELECTION,
+  model: DECLARED_MODEL,
 };
 
 export function declaredSeller(
@@ -34,10 +59,8 @@ export function declaredSeller(
   return (offers: Awaited<ReturnType<typeof batchOfferFixture>>) => {
     offers.live.meter = DECLARED_METER;
     offers.live.meteringMode = CONTROL_METERING_MODES.DECLARED;
-    offers.live.offer = {
-      ...offers.live.offer,
-      prices: PRICES,
-    } as typeof offers.live.offer;
+    useDeclaredModel(offers);
+    Object.assign(offers.live.offer, { prices: PRICES });
     offers.generate(async (input) => {
       if (text) await input.onText?.(text);
       return {

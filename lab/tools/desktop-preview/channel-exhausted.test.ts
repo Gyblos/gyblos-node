@@ -15,8 +15,8 @@ import {
   PREVIEW_EXHAUSTED,
   PREVIEW_FAILURE,
 } from './constants';
-import { render } from './preview-render';
 import { probePreview } from './probe-preview';
+import { testPages } from './test-pages';
 
 let root = '';
 let dist = '';
@@ -34,11 +34,11 @@ after(async () => {
     });
 });
 
-let serial = 0;
+const render = testPages(DESKTOP.MIN_WIDTH);
 async function rawPage(params: Record<string, string>) {
   const url = pathToFileURL(join(dist, 'index.html'));
   url.search = new URLSearchParams(params).toString();
-  return render(join(root, 'browser-' + serial++), url, DESKTOP.MIN_WIDTH);
+  return render(url);
 }
 function choiceLabel(html: string, title: string) {
   return [...html.matchAll(/<label class="ui-choice">([\s\S]*?)<\/label>/g)]

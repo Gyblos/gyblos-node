@@ -42,6 +42,8 @@ import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { countedTools } from '@gyblos/protocol/request-options';
 import { TOOL_CHOICES } from '@gyblos/protocol/tools';
 
+import { DECLARED_SELECTION } from './support/batch-declared-seller';
+
 type Input = FreeExecutionBuildInput;
 const vector: {
   execution: { quote: SignedOfferV2; input: Pick<Input, 'tools'> };
@@ -111,7 +113,11 @@ void test('on a declared offer the schema counts as one more tool, for the quote
     assert.deepEqual(counted, await measure(asTool));
     assert.notDeepEqual(counted, await measure(asked));
   };
-  const declared = offered(CONTROL_METERING_MODES.DECLARED);
+  const signed = offered(CONTROL_METERING_MODES.DECLARED);
+  const declared = {
+    ...signed,
+    offer: { ...signed.offer, selection: DECLARED_SELECTION },
+  };
   await same(
     async (input) =>
       (await recountSessionInput(declared, input, DECLARED_METER)).inputTokens,

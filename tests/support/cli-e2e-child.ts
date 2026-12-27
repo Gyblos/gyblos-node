@@ -180,6 +180,8 @@ export function installCliE2eHooks() {
 
 async function main() {
   installCliE2eHooks();
+  if (process.argv[2] === P2P_ROLES.SELLER)
+    await import('./cli-e2e-memory-hook');
   const killWrite = process.env[CLI_E2E_ENV.killWrite];
   if (killWrite && process.argv[2] === P2P_ROLES.BUYER)
     installKillAtWrite(killWrite);

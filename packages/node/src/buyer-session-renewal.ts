@@ -1,5 +1,4 @@
 // Prepares replacement terms and finishes the previous channel before replacement authority begins.
-import { recountSessionInput } from '@gyblos/core/session-input';
 import {
   BatchChannelError,
   matchBatchTerms,
@@ -21,6 +20,7 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 import { buyerQuestionDigest } from './batch-block-buyer';
 import {
   prepareNewChannel,
+  recountForModel,
   RefusedChannelPreparation,
   rejectUnfinishedClose,
   UnsentChannelRequestError,
@@ -88,7 +88,7 @@ export async function verifyQuestion<Remote extends BatchDestination>(
   signal: AbortSignal,
 ) {
   const { options } = state;
-  const checked = await recountSessionInput(quote, input, options.meter);
+  const checked = await recountForModel(options, quote, input);
   await bounded(options.verify(quote, signal), signal);
   if (await bounded(options.unresolved(), signal))
     return sessionFail(SESSION_CODES.UNVERIFIED);

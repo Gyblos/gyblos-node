@@ -19,6 +19,10 @@ import {
 } from '@gyblos/model-verifier/reference';
 import { runVerification } from '@gyblos/model-verifier/verify';
 import { MODEL_VERIFICATION_VERDICTS } from '@gyblos/protocol/model-verification';
+import {
+  MODEL_CATALOG,
+  usesCertifiedOutputPrefixes,
+} from '@gyblos/protocol/models';
 
 const DIGEST = 'cd'.repeat(32);
 const OTHER = 'ef'.repeat(32);
@@ -345,6 +349,17 @@ void test('a catalog alias names the same offer as the catalog id', () => {
       error instanceof ModelVerifierError &&
       error.code === MODEL_VERIFIER_CODES.UNSUPPORTED_MODEL,
   );
+});
+
+void test('the reference gate follows certified output profiles and aliases', () => {
+  const unsupported = (error: unknown) =>
+    error instanceof ModelVerifierError &&
+    error.code === MODEL_VERIFIER_CODES.UNSUPPORTED_MODEL;
+  for (const model of MODEL_CATALOG) {
+    if (model.aliases[0] && usesCertifiedOutputPrefixes(model.id))
+      assert.equal(catalogModelId(model.id), model.id, model.id);
+    else assert.throws(() => catalogModelId(model.id), unsupported, model.id);
+  }
 });
 
 void test('address works without the native Iroh binding', async () => {

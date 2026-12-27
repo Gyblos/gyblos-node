@@ -135,6 +135,12 @@ For seller fees and channel closure, see
   the rest of its runtime. The final block may claim only a bounded increase
   over certified output, so a response whose uncertified tail exceeds that bound
   fails unpaid.
+- The Qwen3.6 recount is text-only: a request that offers callable tools or
+  carries tool turns is refused, and its tokenizer has no certified output
+  boundaries, so its recounted answers use whole-response execution even when
+  they offer no tools. The pinned recount is a metering compatibility boundary:
+  mixed-version buyer and seller software rejects the quote rather than changing
+  metering modes, so both sides need the release that pins it.
 - A recounted paid request that offers callable tools uses whole-response
   execution because tool output cannot be certified in blocks. The seller spends
   the generation before any approval, and a disconnecting or malicious buyer can
@@ -174,12 +180,13 @@ For seller fees and channel closure, see
   seller's model or the correctness of an answer.
 - Only the pinned Qwen3 0.6B engine is validated end to end. Any model can be
   priced, but only the Qwen3 family, which shares one pinned public tokenizer,
-  is recounted. Other models bill the provider's declared usage, which the buyer
-  bounds by bytes and does not verify per seller. Declared input may not exceed
-  the UTF-8 bytes of the prompt and tool definitions plus 64 tokens per message.
-  A larger count is refused and not paid, and paid requests stop routing to that
-  seller for an hour. Within that ceiling, the declared input is checked against
-  the text that was sent: the most tokens the conversation and its tools can
+  and `qwen3.6-35b-a3b`, which has its own pinned tokenizer, are recounted.
+  Other models bill the provider's declared usage, which the buyer bounds by
+  bytes and does not verify per seller. Declared input may not exceed the UTF-8
+  bytes of the prompt and tool definitions plus 64 tokens per message. A larger
+  count is refused and not paid, and paid requests stop routing to that seller
+  for an hour. Within that ceiling, the declared input is checked against the
+  text that was sent: the most tokens the conversation and its tools can
   credibly hold, plus a margin for the chat template. The Gyblos seller cuts its
   own declared input to the lower of both, so an honest seller whose provider
   adds more than that is billed at the limit. Declared input above it is still

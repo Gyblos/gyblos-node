@@ -1,6 +1,5 @@
 // Bounded routing across independently persisted seller sessions; the private catalog owns all budget credit.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { recountSessionInput } from '@gyblos/core/session-input';
 import { requiresAgentLimits } from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { controlInteger } from '@gyblos/protocol/control-validation';
@@ -15,6 +14,7 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 import {
   channelTurnAuthority,
   prepareOpening,
+  recountForModel,
   unsentQuestion,
   verifyUnsentPoolQuote,
 } from './buyer-channel-prepare';
@@ -71,7 +71,7 @@ async function execute<Remote extends BatchDestination>(
   onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
 ) {
   const extended = requiresAgentLimits(
-    (await recountSessionInput(quote, input, state.options.meter)).input,
+    (await recountForModel(state.options, quote, input)).input,
   );
   await state.options.verify(quote, signal);
   await checkPoolInterrupted(

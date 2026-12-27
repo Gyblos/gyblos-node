@@ -31,6 +31,7 @@ import { render } from './preview-render';
 import { testPages } from './test-pages';
 
 const minimumPage = testPages(DESKTOP.MIN_WIDTH);
+const reducedPage = testPages(DESKTOP.MIN_WIDTH, true);
 
 let built = '';
 before(async () => {
@@ -84,7 +85,7 @@ async function minimumLayout(
     url.search =
       'screen=chat&connection-state=ready&funding=ready&seller-budget=ready';
     const stdout = reduceMotion
-      ? await render(root, url, DESKTOP.MIN_WIDTH, true)
+      ? await reducedPage(url)
       : await minimumPage(url);
     return {
       passed: /data-layout-passed="([^"]+)"/.exec(stdout)?.[1],

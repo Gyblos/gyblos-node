@@ -14,7 +14,11 @@ import type { InferenceBuildInput } from '@gyblos/protocol/inference';
 import { TOOL_CALLS_DONE, type ToolCall } from '@gyblos/protocol/tools';
 
 import { blockProduct, blockTestMeter } from './support/batch-block-product';
-import { DECLARED, PRICES } from './support/batch-declared-seller';
+import {
+  DECLARED,
+  PRICES,
+  useDeclaredModel,
+} from './support/batch-declared-seller';
 import { BUDGET, remaining } from './support/free-credits-usage-helpers';
 import { freeSellerFixture, freeSellerSignal } from './support/free-seller';
 import {
@@ -76,6 +80,7 @@ async function declaredProduct(t: TestContext) {
     offer(offers) {
       offers.live.meter = DECLARED_METER;
       offers.live.meteringMode = CONTROL_METERING_MODES.DECLARED;
+      useDeclaredModel(offers);
       Object.assign(offers.live.offer, { prices: PRICES });
     },
   });

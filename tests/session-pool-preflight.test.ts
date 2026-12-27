@@ -20,6 +20,7 @@ void test('a stale preflight scan cannot clear uncertainty observed after it ins
   const retryingSettlement = batchDeferred<void>();
   const resumeSettlement = batchDeferred<void>();
   let armed = false;
+  let scanned: string[] = [];
   const buyer = createBuyerSessionPool({
     ...fixture.options,
     pool: async () => {
@@ -28,6 +29,8 @@ void test('a stale preflight scan cannot clear uncertainty observed after it ins
       return {
         ...pool,
         resolve: async (...args) => {
+          if (args[0] !== fixture.a.terms.sellerNodeId)
+            return pool.resolve(...args);
           if (uncertain) {
             retryingSettlement.resolve();
             await resumeSettlement.promise;
@@ -40,6 +43,7 @@ void test('a stale preflight scan cannot clear uncertainty observed after it ins
           const rows = await pool.list();
           if (armed) {
             armed = false;
+            scanned = rows.map((row) => row.terms.sellerNodeId);
             failA.resolve();
             await retryingSettlement.promise;
           }
@@ -67,6 +71,14 @@ void test('a stale preflight scan cannot clear uncertainty observed after it ins
     await buyer.close();
     await fixture.close();
   });
+  const other = fixture.offers[1]!;
+  await buyer.execute(
+    await other.quote(1),
+    other.input,
+    AbortSignal.timeout(3000),
+  );
+  await fixture.b.seller().close();
+  await buyer.reconcile(AbortSignal.timeout(3000));
   const offer = fixture.offers[0]!;
   offer.generate(async () => {
     aStarted.resolve();
@@ -87,8 +99,8 @@ void test('a stale preflight scan cannot clear uncertainty observed after it ins
   t.mock.method(fixture.a.seller(), 'accept', async () => {
     throw new Error('Synthetic A failure');
   });
-  const paid = await offer.quote(1);
-  const quote = await offer.quote(2, {
+  const paid = await offer.quote(2);
+  const quote = await offer.quote(3, {
     maxAtomic: '0',
     prices: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
   });
@@ -119,6 +131,9 @@ void test('a stale preflight scan cannot clear uncertainty observed after it ins
   assert.throws(() => buyer.checkBeforeExternalExecution(nodeId), {
     code: SESSION_CODES.UNVERIFIED,
   });
+  const otherId = fixture.b.terms.sellerNodeId;
+  assert.deepEqual(scanned.sort(), [nodeId, otherId].sort());
+  buyer.checkBeforeExternalExecution(otherId);
   assert.ok(buyer.ownsRequest(paid.offer.requestId, paid.offer.nodeId));
   resumeSettlement.resolve();
   await aDone;

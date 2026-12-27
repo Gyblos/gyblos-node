@@ -7,16 +7,17 @@ import { pathToFileURL } from 'node:url';
 
 import { testPages } from './test-pages';
 
-const render = testPages(800);
+const render = testPages(800, true);
 
-void test('two probes in one preview session never share saved browser state', async () => {
+void test('reduced-motion probes share a browser without sharing saved state', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-preview-isolation-'));
   try {
     const page = join(root, 'index.html');
     await writeFile(
       page,
       `<div id="root"><span></span></div><script>
-        document.querySelector('span').textContent = localStorage.seen || 'clean';
+        const motion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        document.querySelector('span').textContent = localStorage.seen || (motion ? 'reduced' : 'full');
         localStorage.seen = 'leaked';
       </script>`,
     );
@@ -32,8 +33,8 @@ void test('two probes in one preview session never share saved browser state', a
       }
     }
     await assert.rejects(withoutExecutable(), /Chrome failed to start/);
-    assert.match(await render(url), /<span>clean<\/span>/);
-    assert.match(await withoutExecutable(), /<span>clean<\/span>/);
+    assert.match(await render(url), /<span>reduced<\/span>/);
+    assert.match(await withoutExecutable(), /<span>reduced<\/span>/);
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 5 });
   }

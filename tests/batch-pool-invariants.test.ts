@@ -13,9 +13,13 @@ import {
   poolCommands,
   poolModel,
   poolReal,
+  restorePrefix,
   sellerOf,
+  snapshot,
 } from './support/pool-invariant-model';
+import { hold, observe } from './support/pool-observation';
 import {
+  closeStep,
   executeStep,
   interruptStep,
   reopen,
@@ -42,6 +46,37 @@ void test('buyer pool invariants A1-A9 hold across every generated command seque
     }),
     { numRuns: RUNS, ...seed },
   );
+});
+
+void test('a restored uncertain channel settles before the next request replaces it (A5, A6)', async () => {
+  const opened = await poolReal();
+  try {
+    const { real } = opened;
+    const charged = new Set<string>();
+    assert.equal(await interruptStep(real, charged, 1, 10), 'admitted');
+    await snapshot(real);
+    real.clock += 1;
+    for (const rig of real.fixture.rigs) rig.time(real.clock);
+    assert.equal(await closeStep(real, 1), 'closed');
+    const [closed] = await real.pool.list();
+    assert.ok(closed?.stored?.settled);
+    const charge = closed.stored.settlementChargeAtomic;
+    assert.ok(charge && BigInt(charge) > 0n);
+    const before = await restorePrefix(real, 0);
+    assert.equal(before.rows[0]?.uncertain, true);
+    assert.equal(before.rows[0]?.channelId, closed.stored.snapshot.channelId);
+    const outcome = await executeStep(real, charged, 1, 11);
+    const after = await observe(real);
+    hold(real, before, after, `execute:${outcome}`);
+    assert.notEqual(
+      after.rows[0]?.channelId,
+      before.rows[0]?.channelId,
+      'A5 settlement must precede a replacement in this scenario',
+    );
+    assert.equal(after.rows[0]?.prior, BigInt(charge));
+  } finally {
+    await opened.close();
+  }
 });
 
 for (const lost of [false, true])

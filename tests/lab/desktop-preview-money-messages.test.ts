@@ -17,8 +17,8 @@ import {
   PREVIEW_MONEY_TURNS,
   PREVIEW_SPENT,
 } from '../../lab/tools/desktop-preview/money-messages';
-import { render } from '../../lab/tools/desktop-preview/preview-render';
 import { probePreview } from '../../lab/tools/desktop-preview/probe-preview';
+import { testPages } from '../../lab/tools/desktop-preview/test-pages';
 
 const CLEANUP_RETRIES = 10;
 const CLEANUP_RETRY_MS = 100;
@@ -51,15 +51,11 @@ after(async () => {
     });
 });
 
-let serial = 0;
+const render = testPages(DESKTOP.MIN_WIDTH);
 async function text(params: Record<string, string>, page = dist) {
   const url = pathToFileURL(join(page, 'index.html'));
   url.search = new URLSearchParams(params).toString();
-  const html = await render(
-    join(root, 'browser-' + serial++),
-    url,
-    DESKTOP.MIN_WIDTH,
-  );
+  const html = await render(url);
   return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 }
 

@@ -16,6 +16,10 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { TelemetryEvent } from '@gyblos/protocol/telemetry';
 
 import { BLOCK_TEXT, blockProduct } from './support/batch-block-product';
+import {
+  DECLARED_MODEL,
+  DECLARED_SELECTION,
+} from './support/batch-declared-seller';
 import { batchDeferred } from './support/batch-deferred';
 
 const USAGE = {
@@ -107,7 +111,15 @@ const declaredOffer = (f: Parameters<typeof blockProduct>[0]) => ({
   offer(offers: Product['offers']) {
     offers.live.meter = DECLARED_METER;
     offers.live.meteringMode = CONTROL_METERING_MODES.DECLARED;
+    offers.live.selection = DECLARED_SELECTION;
+    offers.live.model = DECLARED_MODEL;
+    offers.live.offer = {
+      ...offers.live.offer,
+      modelId: DECLARED_SELECTION.modelId,
+    };
     offers.base.meteringMode = CONTROL_METERING_MODES.DECLARED;
+    offers.base.selection = DECLARED_SELECTION;
+    offers.base.model = DECLARED_MODEL;
     offers.base.maxTokens = 1000;
     offers.base.maxAtomic = '9000';
     offers.input.maxTokens = 1000;

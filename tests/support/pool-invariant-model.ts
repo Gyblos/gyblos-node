@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import fc from 'fast-check';
 
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import type { SessionSeller } from '@gyblos/protocol/payment-session';
 
 import { multisellerLoopback } from './multiseller-session';
@@ -60,7 +61,7 @@ async function manifest(directory: string, relative = ''): Promise<string[]> {
   return rows;
 }
 
-async function snapshot(real: PoolReal) {
+export async function snapshot(real: PoolReal) {
   if (real.snapshots.length >= SNAPSHOT_LIMIT) return;
   const source = real.fixture.paths.directory;
   const target = join(real.prefixes, String(real.snapshots.length));
@@ -81,9 +82,14 @@ export async function poolReal(): Promise<{
   real: PoolReal;
   close(): Promise<void>;
 }> {
-  const funded: string[] = [];
+  const funded: PoolReal['funded'] = [];
   const fixture = await multisellerLoopback(TOTAL, undefined, async (terms) => {
-    funded.push(terms.sellerNodeId);
+    const entries = await inspectBatchPool(fixture.paths);
+    const seller = terms.sellerNodeId;
+    funded.push({
+      seller,
+      previous: entries.find((row) => row.terms.sellerNodeId === seller),
+    });
   });
   const accept = new Map<number, SessionSeller['accept']>();
   for (const [index, rig] of fixture.rigs.entries())
@@ -141,25 +147,27 @@ function poolCommand(
   };
 }
 
+export async function restorePrefix(real: PoolReal, bound: number) {
+  const target = real.snapshots[bound]!;
+  await shuttered(real);
+  await rm(real.fixture.paths.directory, { recursive: true, force: true });
+  await cp(target, real.fixture.paths.directory, { recursive: true });
+  await reopen(real);
+  const after = await observe(real);
+  assert.ok(after.committed <= real.total, `A7 budget after crash ${bound}`);
+  real.maxima.clear();
+  real.flights.clear();
+  real.snapshots.length = bound;
+  track(real, after);
+  return after;
+}
+
 function rewindCommand(bound: number): fc.AsyncCommand<PoolModel, PoolReal> {
   return {
     check: (model) => model.prefixes > bound,
     async run(model, real) {
-      const target = real.snapshots[bound]!;
-      await shuttered(real);
-      await rm(real.fixture.paths.directory, { recursive: true, force: true });
-      await cp(target, real.fixture.paths.directory, { recursive: true });
-      await reopen(real);
-      const after = await observe(real);
-      assert.ok(
-        after.committed <= real.total,
-        `A7 budget after crash ${bound}`,
-      );
-      real.maxima.clear();
-      real.flights.clear();
-      real.snapshots.length = bound;
+      await restorePrefix(real, bound);
       model.prefixes = bound;
-      track(real, after);
     },
     toString: () => `crash(prefix ${bound})`,
   };

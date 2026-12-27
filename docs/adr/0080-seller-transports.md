@@ -1,4 +1,4 @@
-# ADR 0078: One seller identity with Iroh and HTTPS listeners
+# ADR 0080: One seller identity with Iroh and HTTPS listeners
 
 - Status: Accepted
 - Date: 2026-12-27

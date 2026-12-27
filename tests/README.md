@@ -175,6 +175,11 @@ CLI_E2E_SLOW_CHAIN=1 node --import tsx --test tests/lab/cli-e2e-renewal.test.ts
 - `tests/fixtures/identity-devnet-accounts.json`: two public registry accounts,
   captured by `lab/tools/identity-fixtures.ts`. `pnpm identity:fixtures`
   recaptures them from devnet with read-only RPC calls and overwrites the file.
+- `tests/fixtures/qwen36-*`: pinned public Qwen3.6 tokenizer, chat-template and
+  reference-count fixtures. The large tokenizer is zstd-compressed and its
+  decompressed bytes must match the catalog hash. Vector metadata records the
+  Hugging Face revision, artifact hashes and generator settings needed to audit
+  or regenerate it; public model artifacts only.
 - `packages/protocol/vectors/public-discovery-v1.json`: synthetic keys and
   signatures only.
 - Raw evidence, measurements and private notes stay out of Git. Keep manual or
@@ -347,14 +352,15 @@ each output and compacts at the size its settings give.
 
 The cases of 80 quick steps and of the long conversation have one file per
 agent, because the cases of a file run one after another and the four together
-set the time of the whole `lab` job.
+set the time of the whole `lab` job. The ten-step and provider-limit scenarios
+run their Codex cases together in a separate file for the same reason.
 
 The tools are pinned in `lab/tools/coding-agents`, outside the workspace,
 because they take about 1 GB:
 
 ```sh
 pnpm --dir lab/tools/coding-agents install --frozen-lockfile
-node --import tsx --test tests/lab/cli-e2e-coding-agents-steps.test.ts
+node --import tsx --test "tests/lab/cli-e2e-coding-agents-steps*.test.ts"
 ```
 
 A missing tool skips its cases by name, and CI fails on a skip. Each agent runs

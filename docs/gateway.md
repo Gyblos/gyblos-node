@@ -5,7 +5,7 @@ API and Better Auth sessions. The smallest installation uses GitHub web sign-in
 and the customer's own provider key (BYOK). It needs no buyer process. Managed
 models add a shared operator buyer. Free models and welcome credit require a
 dedicated buyer per participating account. See
-[ADR 0076](adr/0076-hosted-gateway.md) for the original dedicated setup and the
+[ADR 0078](adr/0078-hosted-gateway.md) for the original dedicated setup and the
 [app layout](../apps/gateway/README.md).
 
 This is an invitation-only pilot. The operator handles requests in transit and
@@ -303,7 +303,7 @@ managed request can spend funds. Never fund or open a channel as a test.
 
 ### Configure a shared buyer
 
-[ADR 0077](adr/0077-managed-gateway-credit-and-shared-channels.md) describes the
+[ADR 0079](adr/0079-managed-gateway-credit-and-shared-channels.md) describes the
 funding, trust and isolation model.
 
 The native connector uses sequential [payment sessions](payment-sessions.md). A
