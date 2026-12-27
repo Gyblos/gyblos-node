@@ -26,6 +26,8 @@
     "./public-records": "./src/public-records.ts",
     "./public-types": "./src/public-types.ts",
     "./signing": "./src/signing.ts",
+    "./https-peer": "./src/https-peer.ts",
+    "./vectors/https-peer-v1.json": "./vectors/https-peer-v1.json",
     "./vectors/public-discovery-v1.json": "./vectors/public-discovery-v1.json",
     "./wire-usage": "./src/wire-usage.ts",
     "./control-types": "./src/control-types.ts",

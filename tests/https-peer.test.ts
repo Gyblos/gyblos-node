@@ -31,7 +31,7 @@ const peer: HttpsPeerBinding = vector.binding;
 
 void test('HTTPS peers agree on one exporter and request vocabulary', () => {
   assert.deepEqual(HTTPS_PEER_ROLES, { BUYER: 'buyer', SELLER: 'seller' });
-  assert.equal(HTTPS_PEER.exporterLabel, 'EXPORTER-Gyblos-https-v1');
+  assert.equal(HTTPS_PEER.exporterLabel, 'EXPORTER-Channel-Binding');
   assert.equal(HTTPS_PEER.exporterLength, 32);
   assert.equal(HTTPS_PEER.domain, 'gyblos/https-peer/v1\n');
   assert.equal(HTTPS_PEER.method, 'POST');
