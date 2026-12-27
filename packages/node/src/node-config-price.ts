@@ -12,8 +12,13 @@ import { NodeError } from './errors';
 
 // No sign, exponent, leading zeros or empty part; trailing fractional zeros are dropped afterwards.
 const PRICE_DECIMAL = /^(0|[1-9][0-9]*)(?:\.([0-9]+))?$/;
-const TRAILING_ZEROS = /0+$/;
 const ZERO_DIGIT = '0';
+
+function trimFraction(value: string) {
+  let end = value.length;
+  while (value[end - 1] === ZERO_DIGIT) end -= 1;
+  return value.slice(0, end);
+}
 
 export type PriceDecimal =
   | { ok: true; integer: string; fraction: string; canonical: string }
@@ -30,7 +35,7 @@ function readDecimal(value: string, integerDigits: number): PriceDecimal {
   if (!match)
     return { ok: false, code: NODE_CONFIG_ISSUE_CODES.NON_CANONICAL_DECIMAL };
   const [, integer = '', written = ''] = match;
-  const fraction = written.replace(TRAILING_ZEROS, '');
+  const fraction = trimFraction(written);
   if (
     integer.length > integerDigits ||
     fraction.length > NODE_CONFIG_LIMITS.priceFractionDigits
@@ -72,8 +77,11 @@ export function pricePerMtokToAtomicPerMtok(decimal: string): bigint {
 export function atomicToUsdc(amount: bigint): string {
   if (amount < 0n) throw new NodeError(NODE_ERROR_CODES.INVALID_PRICE);
   const whole = amount / USDC_ATOMIC_UNITS_PER_USDC;
-  const fraction = String(amount % USDC_ATOMIC_UNITS_PER_USDC)
-    .padStart(NODE_CONFIG_LIMITS.priceFractionDigits, ZERO_DIGIT)
-    .replace(TRAILING_ZEROS, '');
+  const fraction = trimFraction(
+    String(amount % USDC_ATOMIC_UNITS_PER_USDC).padStart(
+      NODE_CONFIG_LIMITS.priceFractionDigits,
+      ZERO_DIGIT,
+    ),
+  );
   return fraction ? whole + '.' + fraction : String(whole);
 }

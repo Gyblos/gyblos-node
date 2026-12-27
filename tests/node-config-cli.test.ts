@@ -228,11 +228,11 @@ void test('validate exits 1 and lists codes with paths for every invalid fixture
     await withFile(fixture.toml, async (path) => {
       const result = await run(['config', 'validate', '--config', path]);
       assert.equal(result.code, 1, fixture.name);
-      assert.match(
-        result.stderr,
-        new RegExp(
-          `${fixture.code}\\s+${fixture.path.replace(/[[\].]/g, '\\$&')}`,
-        ),
+      assert.ok(
+        result.stderr.split('\n').some((line) => {
+          const [code, field] = line.trim().split(/\s+/u, 2);
+          return code === fixture.code && field === (fixture.path || '(file)');
+        }),
         fixture.name,
       );
       assert.equal(result.output.includes('FAKE0SECRET'), false, fixture.name);
