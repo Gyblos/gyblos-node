@@ -160,8 +160,7 @@ void test('a managed replay returns the first request reference and never spends
   const f = await managedGateway(t);
   await f.fund();
   const key = await f.spend();
-  const send = () =>
-    f.post(key, paidInput, { 'idempotency-key': 'order-1' });
+  const send = () => f.post(key, paidInput, { 'idempotency-key': 'order-1' });
   const results = await Promise.all([send(), send()]);
   assert.deepEqual(results.map((res) => res.status).sort(), [200, 409]);
   assert.equal(
