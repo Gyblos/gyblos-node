@@ -3,10 +3,11 @@ import { BUYER_TRANSPORT, type BuyerTransport } from '@gyblos/config/network';
 import { CONTROL_CAPACITY } from '@gyblos/core/constants';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
 import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
-import type {
-  BuyerConnection,
-  BuyerEndpoint,
-  PeerAddress,
+import {
+  PeerConnectionError,
+  type BuyerConnection,
+  type BuyerEndpoint,
+  type PeerAddress,
 } from '@gyblos/protocol/peer';
 import {
   DIAGNOSTIC_OUTCOMES,
@@ -14,15 +15,11 @@ import {
 } from '@gyblos/runtime/constants';
 import { diagnosticCause } from '@gyblos/runtime/diagnostics';
 import { stepCodeFor } from '@gyblos/runtime/request-timing';
-import {
-  createHttpsBuyer,
-  HTTPS_FAILURES,
-  httpsDestination,
-  HttpsPeerError,
-} from '@gyblos/transport-https';
+import { createHttpsBuyer, httpsDestination } from '@gyblos/transport-https';
 import { withDeadline } from '@gyblos/transport-iroh/deadline';
 import { irohAddress } from '@gyblos/transport-iroh/endpoint';
 
+import { DUAL_ROUTE_BUDGET_PARTS } from './constants';
 import { beginPeerTiming } from './request-timing';
 
 export { createHttpsBuyer, httpsDestination };
@@ -46,7 +43,7 @@ function attemptRoute(
           closePeer(connection);
           return controlFail(CONTROL_CODES.CANCELLED);
         }),
-        CONTROL_CAPACITY.queryMs / 3,
+        CONTROL_CAPACITY.queryMs / DUAL_ROUTE_BUDGET_PARTS,
         () => {
           expired = true;
         },
@@ -72,9 +69,38 @@ function attemptRoute(
 function permitsAlternative(error: unknown) {
   return (
     !(error instanceof ControlError) &&
-    (!(error instanceof HttpsPeerError) ||
-      error.code === HTTPS_FAILURES.CONNECT)
+    (!(error instanceof PeerConnectionError) || error.retryable)
   );
+}
+
+async function chooseRoute(
+  mode: BuyerTransport,
+  target: PeerAddress,
+  preferred: Map<string, string>,
+  dial: (viaHttps: boolean) => Promise<BuyerConnection>,
+) {
+  const { httpsOrigin, irohAvailable } = target;
+  const canHttps = httpsOrigin !== undefined && mode !== BUYER_TRANSPORT.IROH;
+  const canIroh =
+    (!httpsOrigin || irohAvailable) && mode !== BUYER_TRANSPORT.HTTPS;
+  if (!canIroh && !canHttps) return controlFail(CONTROL_CODES.POLICY);
+  const attempt = (viaHttps: boolean, first = false) =>
+    attemptRoute(viaHttps, () => dial(viaHttps), first);
+  if (!canIroh || !canHttps) return attempt(canHttps);
+  const id = target.id().toString();
+  let web = preferred.get(id) === httpsOrigin;
+  const connection = await attempt(web, true).catch((error: unknown) => {
+    if (!permitsAlternative(error)) throw error;
+    web = !web;
+    return attempt(web);
+  });
+  preferred.delete(id);
+  if (web) preferred.set(id, httpsOrigin);
+  if (preferred.size > TRANSPORT_LIMITS.maxPeers) {
+    const oldest = preferred.keys().next();
+    if (!oldest.done) preferred.delete(oldest.value);
+  }
+  return connection;
 }
 
 export function routeBuyerPeers(
@@ -137,29 +163,9 @@ export function routeBuyerPeers(
     boundSockets: () => native?.boundSockets() ?? [],
     async connect(target, protocol) {
       active();
-      const { httpsOrigin, irohAvailable } = target;
-      const canHttps =
-        httpsOrigin !== undefined && mode !== BUYER_TRANSPORT.IROH;
-      const canIroh =
-        (!httpsOrigin || irohAvailable) && mode !== BUYER_TRANSPORT.HTTPS;
-      if (!canIroh && !canHttps) return controlFail(CONTROL_CODES.POLICY);
-      const attempt = (viaHttps: boolean, first = false) =>
-        attemptRoute(viaHttps, () => dial(target, protocol, viaHttps), first);
-      if (!canIroh || !canHttps) return attempt(canHttps);
-      const id = target.id().toString();
-      let web = preferred.get(id) === httpsOrigin;
-      const connection = await attempt(web, true).catch((error: unknown) => {
-        if (!permitsAlternative(error)) throw error;
-        web = !web;
-        return attempt(web);
-      });
-      preferred.delete(id);
-      if (web) preferred.set(id, httpsOrigin);
-      if (preferred.size > TRANSPORT_LIMITS.maxPeers) {
-        const oldest = preferred.keys().next();
-        if (!oldest.done) preferred.delete(oldest.value);
-      }
-      return connection;
+      return chooseRoute(mode, target, preferred, (viaHttps) =>
+        dial(target, protocol, viaHttps),
+      );
     },
     async close() {
       if (closed) return;

@@ -1,3 +1,5 @@
+import { PeerConnectionError } from '@gyblos/protocol/peer';
+
 export const HTTPS_TRANSPORT = {
   tls: 'TLSv1.3',
   alpn: 'h2',
@@ -20,9 +22,11 @@ export const HTTPS_FAILURES = {
 
 type HttpsFailure = (typeof HTTPS_FAILURES)[keyof typeof HTTPS_FAILURES];
 
-export class HttpsPeerError extends Error {
+export class HttpsPeerError extends PeerConnectionError {
+  readonly retryable: boolean;
   constructor(readonly code: HttpsFailure) {
     super(code);
+    this.retryable = code === HTTPS_FAILURES.CONNECT;
     this.name = 'HttpsPeerError';
   }
 }

@@ -2,6 +2,10 @@ interface PeerId {
   toString(): string;
 }
 
+export abstract class PeerConnectionError extends Error {
+  abstract readonly retryable: boolean;
+}
+
 export interface PeerAddress {
   id(): PeerId;
   relayUrl(): string | null;

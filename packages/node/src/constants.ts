@@ -312,6 +312,7 @@ export const NODE_CONFIG_LIMITS = {
   tokenRunCharacters: 16,
 } as const;
 
+export const DUAL_ROUTE_BUDGET_PARTS = 3;
 export const SELLER_TRANSPORT_MODES = {
   IROH: 'iroh',
   HTTPS: 'https',

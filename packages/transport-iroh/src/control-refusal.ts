@@ -7,6 +7,7 @@ import {
   FREE_STREAM,
 } from '@gyblos/protocol/constants';
 import { ControlError } from '@gyblos/protocol/control-validation';
+import { PeerConnectionError } from '@gyblos/protocol/peer';
 
 import { HTTP_OVER_IROH } from './constants';
 
@@ -93,10 +94,14 @@ export function controlRefusal(
     : new SellerLimitError(waitMs, told === undefined);
 }
 
-export const asksAgain = (error: unknown) =>
-  !(error instanceof ControlError) ||
-  error instanceof SellerBusyClose ||
-  (error instanceof SellerLimitError && error.inferred);
+export function asksAgain(error: unknown) {
+  if (error instanceof PeerConnectionError) return error.retryable;
+  return (
+    !(error instanceof ControlError) ||
+    error instanceof SellerBusyClose ||
+    (error instanceof SellerLimitError && error.inferred)
+  );
+}
 
 export const sellerWaitMs = (error: unknown) =>
   error instanceof SellerLimitError ? error.waitMs : undefined;

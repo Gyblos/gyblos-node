@@ -18,6 +18,7 @@ import {
   runWithRequestTimer,
 } from '@gyblos/runtime/request-timing';
 import { HTTPS_FAILURES, HttpsPeerError } from '@gyblos/transport-https';
+import { createControlTransport } from '@gyblos/transport-iroh/control-client';
 import { primaryRelayUrl } from '@gyblos/transport-iroh/endpoint';
 
 import { HTTPS_TEST_ORIGIN } from './support/https-peer';
@@ -116,6 +117,28 @@ void test('dual route prefers Iroh and falls back before sending content, preser
   assert.deepEqual(f.seen.slice(-2), ['https', 'iroh']);
   await f.peer.close();
 });
+void test('control stops on an invalid authenticated HTTPS peer without redialing either route', async () => {
+  const f = fixture();
+  const target = sellerAddress(both, false);
+  f.failures.set('iroh', new Error('offline'));
+  const first = await f.peer.connect(target, alpn);
+  first.close(0n, []);
+  f.failures.clear();
+  const invalid = new HttpsPeerError(HTTPS_FAILURES.PEER);
+  f.failures.set('https', invalid);
+  const control = createControlTransport(f.peer, target, nodeId, {
+    queryMs: CONTROL_CAPACITY.queryMs,
+  });
+  try {
+    await assert.rejects(control.exchange({}), (error) => error === invalid);
+    assert.deepEqual(f.seen, ['iroh', 'https', 'https']);
+    assert.equal(f.opened(), 0);
+  } finally {
+    await control.close();
+    await f.peer.close();
+  }
+});
+
 void test('a disconnected application stream is never repeated on the other transport', async () => {
   const f = fixture();
   const connection = await f.peer.connect(sellerAddress(both, false), alpn);
