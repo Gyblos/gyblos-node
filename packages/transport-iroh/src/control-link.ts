@@ -6,6 +6,7 @@ import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
 import type {
   BuyerConnection as Connection,
   BuyerEndpoint as Endpoint,
+  PeerAddress,
 } from '@gyblos/protocol/peer';
 import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
@@ -14,6 +15,8 @@ import { controlRefusal } from './control-refusal';
 
 interface ControlLink {
   users: Set<object>;
+  httpsOrigin?: string;
+  irohAvailable?: boolean;
   connection: Connection | undefined;
   retired: ReturnType<typeof latch>;
   running: Promise<void>;
@@ -40,7 +43,11 @@ function linkTo(endpoint: Endpoint, nodeId: string): ControlLink {
   return link;
 }
 
-export function joinControlLink(endpoint: Endpoint, nodeId: string) {
+export function joinControlLink(
+  endpoint: Endpoint,
+  nodeId: string,
+  { httpsOrigin, irohAvailable }: PeerAddress,
+) {
   const link = linkTo(endpoint, nodeId);
   const user = {};
   const dials = new Set<Promise<unknown>>();
@@ -57,6 +64,14 @@ export function joinControlLink(endpoint: Endpoint, nodeId: string) {
       let timer: ReturnType<typeof idleTimeout> | undefined;
       try {
         await paced(link, signal);
+        if (
+          link.httpsOrigin !== httpsOrigin ||
+          link.irohAvailable !== irohAvailable
+        ) {
+          retire(link);
+          link.httpsOrigin = httpsOrigin;
+          link.irohAvailable = irohAvailable;
+        }
         timer = idleTimeout(() => retire(link), milliseconds);
         const held = link.connection;
         const connection = await connected(link, dial, dials);

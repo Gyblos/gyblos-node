@@ -34,7 +34,7 @@ export function createControlTransport(
   options: { queryMs: number; relayOnly?: boolean },
 ): ControlTransport & { settled(): Promise<void> } {
   const lifetime = new AbortController();
-  const link = joinControlLink(endpoint, expectedNodeId);
+  const link = joinControlLink(endpoint, expectedNodeId, remote);
   let querying = false;
   let replaced = false;
   const ask = (value: unknown, deadline: AbortSignal) =>
