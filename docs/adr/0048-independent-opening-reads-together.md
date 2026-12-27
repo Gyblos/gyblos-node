@@ -6,12 +6,12 @@
 
 ## Context
 
-The first paid question of a conversation is the slowest one. On a channel
-prepared ahead ([ADR 0017](0017-prepare-paid-channel-on-selection.md)) the buyer
-waits for 20 chain reads, and a question that opens the channel waits for 14
-buyer reads and the seller's own. Almost every read waited for the one before
-it, also when it used nothing from it, so each millisecond of RPC delay counted
-once per read.
+The first paid question of a conversation is the slowest one. When this was
+measured, on 2026-12-21, on a channel prepared ahead
+([ADR 0017](0017-prepare-paid-channel-on-selection.md)) the buyer waited for 20
+chain reads, and a question that opens the channel waited for 14 buyer reads and
+the seller's own. Almost every read waited for the one before it, also when it
+used nothing from it, so each millisecond of RPC delay counted once per read.
 
 ## Decision
 
@@ -35,7 +35,9 @@ after it, so the tip is still requested after the journal was read.
 
 - With 175 ms of simulated delay per read, the answer on a prepared channel went
   from 4.3 s to 2.8 s, and the one that opens the channel from 6.9 s to 5.4 s
-  (medians of three runs of the real CLI over the lab chain).
+  (medians of three runs of the real CLI over the lab chain, on 2026-12-21). On
+  2026-12-27, after channels could be recharged, the question that opens the
+  channel went from 4.9 s to 3.4 s in CI with 100 ms per read (one run each).
 - `tests/channel-opening-read-trips.test.ts` pins which reads travel together,
   so putting them back in series fails it, and that a missing or mismatched
   journal is refused without a chain read.
@@ -45,10 +47,17 @@ after it, so the tip is still requested after the journal was read.
 - While a deposit has not landed, each look for it sends the transaction list
   with the account, so it makes one more read than before. The missing account
   decides the answer: the look does not wait for the list, and a list that fails
-  changes nothing.
+  does not change it. The list is not cancelled, so on a slow RPC a few of them
+  can overlap, each within its own time limit.
+- A deposit that becomes final between the two answers can show an open account
+  and no transaction yet. That look says that the deposit is not there, and the
+  next one finds it. It never proves that the deposit is absent.
 - An unreadable or mismatched journal is refused before any chain read. With a
   wrong network or an unreachable RPC as well, the journal's error is the one
-  reported. The seller does not retry that error while it waits for a deposit.
+  reported. While it waits for a deposit, the seller stops on a missing or
+  mismatched journal and asks again on one it cannot read.
+- An RPC that does not answer can leave two failure diagnostics where it left
+  one, because the discarded read reports its failure too.
 - `rpc-read` in the request timing sums the length of every read, so it can be
   longer than the time the question waited.
 - The proof that a deposit never landed is unchanged.

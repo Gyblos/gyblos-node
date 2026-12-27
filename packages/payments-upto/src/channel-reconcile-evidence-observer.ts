@@ -24,7 +24,7 @@ import type {
   BatchRecord,
   OpeningHints,
 } from './batch-session-types';
-import { beforeAbort, readTogether } from './buyer-observation-rpc';
+import { beforeAbort } from './buyer-observation-rpc';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
 import {
   accountCloses,
