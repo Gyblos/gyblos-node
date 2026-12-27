@@ -8,7 +8,7 @@ import { discoverBuyerSellers } from '@gyblos/buyer/discovery';
 import { buyerDiscoveryState } from '@gyblos/buyer/discovery-storage';
 import { prepareConfiguredBuyerSelection } from '@gyblos/buyer/selection-runtime';
 import { createSharedListings } from '@gyblos/buyer/shared-listing';
-import { homeLayout } from '@gyblos/config/home';
+import { homeLayout, ROLE_FILES, rolePathIn } from '@gyblos/config/home';
 import { BUYER_TRANSPORT } from '@gyblos/config/network';
 import { sellerHttpsProof } from '@gyblos/protocol/https-route';
 import { catalogDigestV2, signPublicV2 } from '@gyblos/protocol/public-v2';
@@ -300,10 +300,7 @@ for (const web of [false, true])
         await state.observe({ ...run.known, presence: update.presence.record }),
       );
       const memo = await readFile(
-        join(
-          homeLayout(home.environment).roles.buyer,
-          BUYER_DISCOVERY.routeFile,
-        ),
+        rolePathIn(home.environment, 'buyer', ROLE_FILES.buyerDiscoveryRoutes),
         'utf8',
       );
       assert.doesNotMatch(memo, /https?:|example|origin|nodeId/);

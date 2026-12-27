@@ -346,7 +346,7 @@ export async function buyerDiscoveryState(
     session.rows = await latestRows(session);
     return matchesDiscovery(session.rows, { owner, nodeId }, now);
   };
-  const history = routeHistory(() => session.rows, directory);
+  const history = routeHistory(() => session.rows, environment);
   return {
     currentRoute: history.currentRoute,
     knownIroh: history.knownIroh,

@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
-import { join } from 'node:path';
 
+import {
+  ROLE_FILES,
+  rolePathIn,
+  type HomeEnvironment,
+} from '@gyblos/config/home';
 import type { DiscoveredSeller } from '@gyblos/discovery-http';
 import { canonicalJson } from '@gyblos/protocol';
 import { controlArray, controlHex } from '@gyblos/protocol/control-validation';
@@ -64,10 +68,12 @@ function savedRoutes(path: string) {
 
 export function routeHistory(
   rows: () => ReadonlyMap<string, DiscoveryRow>,
-  directory: string,
+  environment: HomeEnvironment,
 ) {
   const routes = new Map<string, Route>();
-  const saved = savedRoutes(join(directory, BUYER_DISCOVERY.routeFile));
+  const saved = savedRoutes(
+    rolePathIn(environment, 'buyer', ROLE_FILES.buyerDiscoveryRoutes),
+  );
   function remembered(row: DiscoveryRow | undefined) {
     const held = row && routes.get(row.nodeId);
     return held &&
