@@ -1015,7 +1015,7 @@
   "packages/transport-iroh/src/iroh-server.ts": 8,
   "packages/transport-iroh/src/limiter.ts": 16,
   "packages/transport-iroh/src/loopback.ts": 1,
-  "packages/transport-iroh/src/paths.ts": 8,
+  "packages/transport-iroh/src/paths.ts": 6,
   "packages/transport-iroh/src/receipt-client-session.ts": 1,
   "packages/transport-iroh/src/receipt-client-types.ts": 1,
   "packages/transport-iroh/src/receipt-client-validation.ts": 1,

@@ -1,5 +1,3 @@
-// Classifies a connection's selected path as HTTPS, Iroh or unknown, and decides what relay-only
-// allows. It reads one path snapshot per decision and never opens, closes or rebinds connections.
 import { isIP } from 'node:net';
 
 import type { PeerConnection as Connection } from '@gyblos/protocol/peer';
