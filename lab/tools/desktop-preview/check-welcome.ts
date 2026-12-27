@@ -136,7 +136,12 @@ async function checkWelcome() {
       'original expiry',
     );
   }
-  if (state === 'spent' || state === 'expired') {
+  if (
+    state === 'unavailable' &&
+    !row()?.textContent?.includes('can’t be checked')
+  )
+    throw new Error('Missing unavailable notice');
+  if (state === 'spent' || state === 'expired' || state === 'unavailable') {
     if (!find('Switch to USDC…')) throw new Error('Missing wallet choice');
     find('Switch to USDC…')?.click();
     await waitFor(() => find('Use USDC'), 'wallet confirmation');
