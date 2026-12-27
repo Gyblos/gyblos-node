@@ -4,7 +4,11 @@ import {
   SELLER_TRANSPORT_MODES,
   type NodeSettingKey,
 } from '@gyblos/node/constants';
-import { readNodeConfigFile, type NodeOffer } from '@gyblos/node/node-config';
+import {
+  readNodeConfigFile,
+  type NodeConfig,
+  type NodeOffer,
+} from '@gyblos/node/node-config';
 import {
   resolveNodeConfig,
   type NodeSettings,
@@ -52,11 +56,14 @@ function describeValue(
     : `${value.length} item(s)`;
 }
 
+function settingValue(settings: NodeSettings, origin: SettingOrigin) {
+  return origin.source === NODE_CONFIG_SOURCES.ENV
+    ? `<from ${origin.name}>`
+    : describeValue(origin.setting, settings[origin.setting]);
+}
+
 function settingLine(settings: NodeSettings, origin: SettingOrigin) {
-  const value =
-    origin.source === NODE_CONFIG_SOURCES.ENV
-      ? `<from ${origin.name}>`
-      : describeValue(origin.setting, settings[origin.setting]);
+  const value = settingValue(settings, origin);
   const source =
     origin.source === NODE_CONFIG_SOURCES.DEFAULT
       ? 'default'
@@ -70,6 +77,25 @@ function offerLine(entry: NodeOffer, index: number) {
       ? `${entry.pricing.inputPerMtok} in / ${entry.pricing.outputPerMtok} out ${entry.pricing.currency} per Mtok`
       : `free, ${entry.pricing.dailyTokenCap} tokens/day, ${entry.pricing.perBuyerCap} per buyer`;
   return `  [${index}] ${entry.model.id} (${entry.model.kind}) via ${entry.engine.kind} ${urlOrigin(entry.engine.url)}; reasoning ${entry.reasoning.join(',')}; ${pricing}\n`;
+}
+
+function sellerSummary(config: NodeConfig, all: SettingOrigin[]) {
+  const transportMode = config.transport?.mode;
+  const maxConcurrentRequests = config.limits?.maxConcurrentRequests;
+  const origins =
+    transportMode === SELLER_TRANSPORT_MODES.HTTPS
+      ? all.filter(({ setting }) => !IROH_SETTINGS.has(setting))
+      : all;
+  const lines: string[] = [];
+  if (transportMode)
+    lines.push(
+      `  ${'transportMode'.padEnd(COLUMN)} ${transportMode}  (file transport.mode)\n`,
+    );
+  if (maxConcurrentRequests !== undefined)
+    lines.push(
+      `  ${'maxConcurrentRequests'.padEnd(COLUMN)} ${maxConcurrentRequests}  (file limits.max_concurrent_requests)\n`,
+    );
+  return { origins, lines, data: { transportMode, maxConcurrentRequests } };
 }
 
 export async function validate(
@@ -110,23 +136,14 @@ export async function validate(
     for (const issue of result.issues) context.stderr(issueLine(issue));
     return EXIT.failure;
   }
-  const transportMode = parsed.config.transport?.mode;
-  const maxConcurrentRequests = parsed.config.limits?.maxConcurrentRequests;
-  const origins =
-    transportMode === SELLER_TRANSPORT_MODES.HTTPS
-      ? result.origins.filter(({ setting }) => !IROH_SETTINGS.has(setting))
-      : result.origins;
+  const { origins, lines, data } = sellerSummary(parsed.config, result.origins);
   if (json)
     return jsonSuccess(context, {
       version: parsed.config.version,
-      transportMode,
-      maxConcurrentRequests,
+      ...data,
       effective: origins.map((origin) => ({
         setting: origin.setting,
-        value:
-          origin.source === NODE_CONFIG_SOURCES.ENV
-            ? `<from ${origin.name}>`
-            : describeValue(origin.setting, result.settings[origin.setting]),
+        value: settingValue(result.settings, origin),
         source: origin.source,
         name:
           origin.source === NODE_CONFIG_SOURCES.DEFAULT ? null : origin.name,
@@ -145,14 +162,7 @@ export async function validate(
   context.stdout(
     `${path}: OK (version ${parsed.config.version})\nEffective settings:\n`,
   );
-  if (transportMode)
-    context.stdout(
-      `  ${'transportMode'.padEnd(COLUMN)} ${transportMode}  (file transport.mode)\n`,
-    );
-  if (maxConcurrentRequests !== undefined)
-    context.stdout(
-      `  ${'maxConcurrentRequests'.padEnd(COLUMN)} ${maxConcurrentRequests}  (file limits.max_concurrent_requests)\n`,
-    );
+  for (const line of lines) context.stdout(line);
   for (const origin of origins)
     context.stdout(settingLine(result.settings, origin));
   context.stdout(`Offers: ${result.settings.offers.length}\n`);
