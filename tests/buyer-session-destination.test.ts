@@ -149,6 +149,25 @@ void test('a forced mode keeps only the allowed route of a dual static seller', 
   assert.deepEqual(native.reads, []);
 });
 
+void test('a dual pin without address hints can reopen over the configured relay with or without discovery', async () => {
+  const pin = { ...https, irohAvailable: true };
+  const f = await fixture(BUYER_TRANSPORT.IROH, undefined, [pin]);
+  const target = await route(f.destination);
+  assert.equal(target.relayUrl(), primaryRelayUrl());
+  assert.equal(target.httpsOrigin, undefined);
+  assert.deepEqual(f.reads, []);
+  delete f.config.discovery;
+  const dest = sessionDestination(
+    { prepared: { config: f.config, discovery: undefined }, relayOnly: true },
+    { selections: new Map() },
+  );
+  const direct = await route(dest(terms));
+  assert.equal(direct.relayUrl(), primaryRelayUrl());
+  assert.equal(direct.httpsOrigin, undefined);
+  const forced = await fixture(BUYER_TRANSPORT.HTTPS, undefined, [pin]);
+  assert.equal((await route(forced.destination)).relayUrl(), null);
+});
+
 void test('restored channels reject changed owners, missing listings and incompatible routes', async () => {
   const changed = { ...https, owner: 'different' };
   const pinned = await fixture(BUYER_TRANSPORT.AUTO, https, [changed]);

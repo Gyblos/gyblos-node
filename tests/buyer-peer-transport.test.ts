@@ -178,6 +178,19 @@ void test('a relay-only buyer cannot select a public HTTPS destination', () => {
   assert.deepEqual(address.directAddresses(), []);
 });
 
+void test('the control path uses the configured default relay for a dual pin with no address hints', () => {
+  const relay = primaryRelayUrl();
+  const automatic = sellerAddress(both, false);
+  assert.equal(automatic.httpsOrigin, HTTPS_TEST_ORIGIN);
+  assert.equal(automatic.relayUrl(), relay);
+  const strict = sellerAddress(both, true);
+  assert.equal(strict.relayUrl(), relay);
+  assert.equal(strict.httpsOrigin, undefined);
+  assert.deepEqual(strict.directAddresses(), []);
+  assert.equal(sellerAddress(web, false).relayUrl(), null);
+  assert.equal(sellerAddress(seller, false).relayUrl(), null);
+});
+
 void test('private timing distinguishes both dial attempts and the cached route without copying endpoint or error text', async () => {
   const f = fixture();
   const address = sellerAddress(both, false);
