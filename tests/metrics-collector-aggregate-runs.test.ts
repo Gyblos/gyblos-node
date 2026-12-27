@@ -38,6 +38,9 @@ void test('a day that fails stays dirty and never blocks the other days', async 
   const database = createCollectorD1();
   insertReceipt(database, { receivedAt: DAY_START + HOUR });
   insertReceipt(database, { receivedAt: DAY_START - AGGREGATES.dayMs });
+  database.raw.exec(
+    "INSERT INTO collector_agg_dirty_days VALUES ('2026-11-31')",
+  );
   const batch = database.batch.bind(database);
   let batches = 0;
   // The scan is the first batch; the newest day's batch (the second) fails once.

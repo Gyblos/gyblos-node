@@ -22,6 +22,7 @@ import {
 } from './aggregate-chain-run';
 import { channelMarks } from './aggregate-channel-marks';
 import { calendarMarks, coverageUpsert } from './aggregate-coverage';
+import { processDirtyDays } from './aggregate-dirty-days';
 import { firstSeenUpserts } from './aggregate-first-seen';
 import { firstTextRollup } from './aggregate-first-text';
 import { modelObservedRollup } from './aggregate-model-observed';
@@ -50,7 +51,7 @@ import {
   type CollectorDatabase,
   type D1Database,
 } from './d1-client';
-import { dayBounds, type DayBounds } from './days';
+import type { DayBounds } from './days';
 import {
   aggDemandDaily,
   aggDirtyDays,
@@ -373,20 +374,9 @@ export async function runAggregation(
   } catch {
     result.scanFailed = true;
   }
-  result.more = dirty.length > AGGREGATES.maxDaysPerRun;
-  for (const { day } of dirty.slice(0, AGGREGATES.maxDaysPerRun)) {
-    const bounds = dayBounds(day);
-    try {
-      // A day outside the calendar cannot come from strftime; drop it rather than keep it dirty.
-      if (!bounds)
-        await orm.delete(aggDirtyDays).where(eq(aggDirtyDays.day, day));
-      else {
-        await orm.batch(dayBatch(orm, bounds, now));
-        result.days.push(day);
-      }
-    } catch {
-      result.failed.push(day);
-    }
-  }
+  // A day outside the calendar cannot come from strftime; drop it rather than keep it dirty.
+  await processDirtyDays(orm, aggDirtyDays, dirty, result, (bounds) =>
+    dayBatch(orm, bounds, now),
+  );
   return { ...result, chain: await runChainAggregation(orm, now, chain) };
 }

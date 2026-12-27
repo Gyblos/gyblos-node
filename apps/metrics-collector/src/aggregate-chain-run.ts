@@ -14,9 +14,9 @@ import {
   txJoin,
   type BatchItem,
 } from './aggregate-chain-sql';
+import { processDirtyDays } from './aggregate-dirty-days';
 import { AGG_STATE_ID, AGGREGATES, type CollectorChain } from './constants';
 import type { CollectorDatabase } from './d1-client';
-import { dayBounds } from './days';
 import {
   aggChainDaily,
   aggChainDirtyDays,
@@ -141,21 +141,8 @@ export async function runChainAggregation(
   } catch {
     return { ...result, scanFailed: true };
   }
-  result.more = dirty.length > AGGREGATES.maxDaysPerRun;
-  for (const { day } of dirty.slice(0, AGGREGATES.maxDaysPerRun)) {
-    const bounds = dayBounds(day);
-    try {
-      if (!bounds)
-        await database
-          .delete(aggChainDirtyDays)
-          .where(eq(aggChainDirtyDays.day, day));
-      else {
-        await database.batch(chainDayBatch(database, bounds, now, chain));
-        result.days.push(day);
-      }
-    } catch {
-      result.failed.push(day);
-    }
-  }
+  await processDirtyDays(database, aggChainDirtyDays, dirty, result, (bounds) =>
+    chainDayBatch(database, bounds, now, chain),
+  );
   return result;
 }

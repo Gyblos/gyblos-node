@@ -99,6 +99,9 @@ void test('a chain day that fails never holds back the receipt aggregates', asyn
   insertReceipt(database);
   tx(database, 'c1', NOW - 1000, 1);
   instruction(database, 'c1', 0, 'open', 'C1', { amount: '1' });
+  database.raw.exec(
+    "INSERT INTO collector_agg_chain_dirty_days VALUES ('2026-11-31')",
+  );
   database.raw.exec('DROP TABLE collector_agg_chain_daily');
   const result = await runAggregation(database, NOW, DEVNET_CHAIN);
   assert.deepEqual(
