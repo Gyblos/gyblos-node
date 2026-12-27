@@ -1,3 +1,5 @@
+import nodeCrypto from 'node:crypto';
+
 import { z } from 'zod';
 
 import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
@@ -141,19 +143,9 @@ export function managedCatalog(bindings: GatewayEnv, actor: Principal) {
   }));
 }
 
-const drawRange = 0x100000000;
-function randomSeller(total: number) {
-  const bucket = Math.floor(drawRange / total);
-  const draw = new Uint32Array(1);
-  for (;;) {
-    const index = Math.floor(crypto.getRandomValues(draw)[0]! / bucket);
-    if (index < total) return index;
-  }
-}
-
 async function preferred(request: Request, actor: Principal, total: number) {
   const hint = request.headers.get(MANAGED_POLICY.affinityHeader);
-  if (!hint) return randomSeller(total);
+  if (!hint) return nodeCrypto.randomInt(total);
   if (!/^[!-~]+$/.test(hint) || hint.length > MANAGED_POLICY.maxKey)
     return reject();
   const data = new TextEncoder().encode(JSON.stringify([actor.owner, hint]));
