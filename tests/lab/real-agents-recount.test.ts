@@ -5,12 +5,18 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { createModelTokenizer } from '@gyblos/engine-ollama';
+import { pinnedTokenizer } from '@gyblos/protocol/models';
 
 import { REAL_MODELS } from '../support/coding-agents/real/constants';
 import { moneyLedger } from '../support/coding-agents/real/ledger';
 import { realProvider } from '../support/coding-agents/real/provider';
 import { deepseekV41 } from '../support/deepseek-v41';
 import { DONE, finish, sse } from '../support/fake-openai';
+
+void test('every real model with a pinned tokenizer brings it to the run', async () => {
+  for (const { id, tokenizer } of REAL_MODELS)
+    assert.equal((await tokenizer?.())?.pin, pinnedTokenizer(id), id);
+});
 
 void test('a call to a recounted model is paid by its own tokenizer, not by the reported usage', async (t) => {
   const results = await mkdtemp(join(tmpdir(), 'gyblos-real-recount-'));

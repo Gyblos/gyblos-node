@@ -1072,8 +1072,8 @@ sellers before buyers when rolling out these higher bounds
   enforced at EXECUTE. A long request that offers callable tools uses the
   whole-response protocol; tool choice `none` can still use blocks. A long
   request for a model without certified boundaries (declared usage, or a
-  recounted profile such as Qwen3.6 or DeepSeek V4.1 without them) also runs
-  whole. A channel opened without blocks, for example by a declared first
+  recounted profile such as Qwen3.6, Qwen4 or DeepSeek V4.1 without them) also
+  runs whole. A channel opened without blocks, for example by a declared first
   request, can't carry a long request that needs them: that seller refuses it
   and the buyer tries another. This lasts until a request within the former
   bounds opens that seller's next channel.
@@ -1736,6 +1736,25 @@ downgrade.
   a catalog row for another seller, an older release can't verify that seller's
   journal if the seller comes back: don't downgrade a buyer after it freed a
   row.
+
+- `qwen4-35b-a3b` joined the catalog with a pinned tokenizer, so its offers
+  change from declared usage to the recount. Before updating a seller that
+  offers it, set `reasoning = ["off"]` on that offer and remove `custom = true`
+  after the update. The new release then needs
+  `gyblos tokenizer --model qwen4-35b-a3b`, which the earlier release can't run.
+  Without the tokenizer the whole seller does not start, its other offers
+  included.
+  - npm: run the command right after updating and start the seller again.
+  - `install.sh`: the update stops at `doctor` with `TOKENIZER_UNAVAILABLE` and
+    keeps the earlier release in place. Run the command with the new release,
+    `<seller home>/app/gyblos-<version>-<target>/bin/gyblos`, and the same
+    `GYBLOS_HOME`, then update again.
+  - Docker: the update stops at the same check. In the seller folder, run
+    `docker compose run --rm seller tokenizer --model qwen4-35b-a3b`, then
+    update again.
+
+  Buyers and sellers on different releases refuse each other's paid quotes for
+  this model before payment.
 
 - Long requests (above 128 output tokens or 64 KiB of input) need an updated
   seller. Update sellers first: an older seller refuses the long-request PREPARE

@@ -174,6 +174,27 @@ void test('the DeepSeek V4.1 profile has no certified prefixes and has a stream 
   });
 });
 
+void test('Qwen4 pins its own tokenizer profile and is recountable', () => {
+  const entry = MODEL_CATALOG.find(
+    (model) => model.id === MODEL_IDS.QWEN4_35B_A3B,
+  );
+  assert.ok(entry?.tokenizer);
+  assert.equal(entry.tokenizer.meteringProfile, TOKENIZER_PROFILES.QWEN4);
+  assert.equal(entry.tokenizer.artifactDirectory, 'tokenizer-compat');
+  assert.match(entry.tokenizer.chatTemplateSha256 ?? '', /^[0-9a-f]{64}$/);
+  assert.equal(usesPinnedTokenizer(MODEL_IDS.QWEN4_35B_A3B), true);
+  assert.equal(usesCertifiedOutputPrefixes(MODEL_IDS.QWEN4_35B_A3B), false);
+  const spec = tokenizerProfileSpec(TOKENIZER_PROFILES.QWEN4);
+  assert.equal(spec.renderer, TOKENIZER_PROFILES.QWEN4);
+  assert.equal(spec.artifacts.layout, TOKENIZER_ARTIFACT_LAYOUTS.PROFILE);
+  assert.equal(spec.artifacts.chatTemplate, true);
+  assert.equal(spec.controlSegments, true);
+  assert.deepEqual(spec.output, {
+    certifiedPrefix: false,
+    streamCounter: true,
+  });
+});
+
 void test('a model without the pinned tokenizer is not recountable', () => {
   assert.equal(usesPinnedTokenizer(MODEL_IDS.GPT_OSS_20B), false);
   assert.equal(usesPinnedTokenizer('acme/chat-small'), false);

@@ -145,17 +145,21 @@ For seller fees and channel closure, see
   ordinary text between `<|` and `|>`, such as F# pipes, while newer sellers
   accept it. Such an answer is not charged, but it leaves that seller's channel
   in doubt until it is reconciled. Updating the buyer avoids it.
+- The Qwen4 recount accepts control markers in any text and counts them as
+  ordinary text, as the model's reference encoder does. A server that uses the
+  model's compatibility tokenizer instead can count such text differently, and
+  can read the markers in it as real turn boundaries.
 - The Qwen3.6 recount writes tool calls as the model's chat template does, and
-  the DeepSeek V4.1 recount as its reference encoding does. A server that
-  renders tools in another way, or keeps the offered tools under tool choice
-  `none`, can use more or fewer tokens than are billed. An answer whose tool
-  call has a control marker in its arguments, or JSON nested deeper than 512
-  levels, fails. A paid channel is not charged for it, though it counts toward
-  the buyer's unpaid budget once text was sent; welcome credit is charged for
-  the text already streamed, as for any cut answer.
-- The Qwen3.6 and DeepSeek V4.1 tokenizers have no certified output boundaries,
-  so their recounted answers use whole-response execution even when they offer
-  no tools. The pinned recount is a metering compatibility boundary:
+  the Qwen4 and DeepSeek V4.1 recounts as their reference encoders do. A server
+  that renders tools in another way, or keeps the offered tools under tool
+  choice `none`, can use more or fewer tokens than are billed. An answer whose
+  tool call has JSON nested deeper than 512 levels, or outside Qwen4 a control
+  marker in its arguments, fails. A paid channel is not charged for it, though
+  it counts toward the buyer's unpaid budget once text was sent; welcome credit
+  is charged for the text already streamed, as for any cut answer.
+- The Qwen3.6, Qwen4 and DeepSeek V4.1 tokenizers have no certified output
+  boundaries, so their recounted answers use whole-response execution even when
+  they offer no tools. The pinned recount is a metering compatibility boundary:
   mixed-version buyer and seller software rejects the quote rather than changing
   metering modes, so both sides need the release that pins it.
 - A recounted paid request that offers callable tools uses whole-response
@@ -197,18 +201,19 @@ For seller fees and channel closure, see
   seller's model or the correctness of an answer.
 - Only the pinned Qwen3 0.6B engine is validated end to end. Any model can be
   priced, but only the Qwen3 family, which shares one pinned public tokenizer,
-  `qwen3.6-35b-a3b` and `deepseek-v4.1-flash-1214`, which have their own pinned
-  tokenizers, are recounted. Other models bill the provider's declared usage,
-  which the buyer bounds by bytes and does not verify per seller. Declared input
-  may not exceed the UTF-8 bytes of the prompt and tool definitions plus 64
-  tokens per message. A larger count is refused and not paid, and paid requests
-  stop routing to that seller for an hour. Within that ceiling, the declared
-  input is checked against the text that was sent: the most tokens the
-  conversation and its tools can credibly hold, plus a margin for the chat
-  template. The Gyblos seller cuts its own declared input to the lower of both,
-  so an honest seller whose provider adds more than that is billed at the limit.
-  Declared input above it is still paid, up to the byte ceiling. Declared output
-  above the most tokens the answer can credibly hold (counted by kind of text,
+  `qwen3.6-35b-a3b`, `qwen4-35b-a3b` and `deepseek-v4.1-flash-1214`, which have
+  their own pinned tokenizers, are recounted. Other models bill the provider's
+  declared usage, which the buyer bounds by bytes and does not verify per
+  seller. Declared input may not exceed the UTF-8 bytes of the prompt and tool
+  definitions plus 64 tokens per message. A larger count is refused and not
+  paid, and paid requests stop routing to that seller for an hour. Within that
+  ceiling, the declared input is checked against the text that was sent: the
+  most tokens the conversation and its tools can credibly hold, plus a margin
+  for the chat template. The Gyblos seller cuts its own declared input to the
+  lower of both, so an honest seller whose provider adds more than that is
+  billed at the limit. Declared input above it is still paid, up to the byte
+  ceiling. Declared output above the most tokens the answer can credibly hold
+  (counted by kind of text,
   [ADR 0061](adr/0061-count-tokens-by-kind-of-text.md), plus 64 tokens per
   answer and per tool call) is still paid, up to the answer's byte bound (the
   UTF-8 bytes of its text, streamed reasoning and tool calls, plus 64 tokens for

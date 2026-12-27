@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 
 import { deepseekV41 } from '../../deepseek-v41';
+import { qwen4 } from '../../qwen4';
 
 export const REAL_KEY_FILE = join(
   homedir(),
@@ -14,9 +15,8 @@ export const REAL_RESULTS = join(homedir(), 'gyblos-agents-results');
 
 export interface RealModel {
   readonly id: string;
-  readonly custom: boolean;
   readonly upstream: string;
-  readonly tokenizer?: typeof deepseekV41;
+  readonly tokenizer?: typeof deepseekV41 | typeof qwen4;
   readonly usdPerMillion: { readonly input: number; readonly output: number };
 }
 
@@ -39,15 +39,14 @@ export const REAL_RUN = {
 export const REAL_MODELS: readonly [RealModel, ...RealModel[]] = [
   {
     id: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
-    custom: false,
     upstream: 'deepseek/deepseek-v4.1-flash-1214',
     tokenizer: deepseekV41,
     usdPerMillion: { input: 0.02, output: 0.1 },
   },
   {
-    id: 'qwen4-35b-a3b',
-    custom: true,
+    id: MODEL_IDS.QWEN4_35B_A3B,
     upstream: 'qwen/qwen4-35b-a3b',
+    tokenizer: qwen4,
     usdPerMillion: { input: 0.02, output: 0.15 },
   },
 ];

@@ -144,6 +144,9 @@ export async function prepareModelTokenizer(
   const { directory, files } = artifactLayout(environment, pin);
   const names = artifactNames(pin);
   const bodies = new Map<ArtifactName, string>();
+  const artifactDirectory = pin.artifactDirectory
+    ? `${pin.artifactDirectory}/`
+    : '';
   for (const name of names) {
     const path = files[name];
     if (!path)
@@ -151,7 +154,7 @@ export async function prepareModelTokenizer(
         'Pinned tokenizer artifact has no path.',
       );
     const response = await fetch(
-      `${TOKENIZER_ORIGIN}/${pin.repository}/resolve/${pin.revision}/${basename(path)}`,
+      `${TOKENIZER_ORIGIN}/${pin.repository}/resolve/${pin.revision}/${artifactDirectory}${basename(path)}`,
       {
         signal: AbortSignal.timeout(TOKENIZER_DOWNLOAD_TIMEOUT_MS),
       },
