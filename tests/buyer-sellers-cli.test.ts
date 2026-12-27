@@ -49,7 +49,11 @@ void test('gyblos buyer sellers lists index sellers with model, price, free/paid
   assert.equal(calls.length, 2);
   assert.match(calls[0]!.url, /\/sellers\?/);
   assert.match(calls[0]!.url, /model=/);
-  assert.match(calls[1]!.url, /\/models$/);
+  assert.deepEqual(
+    calls.map(({ url }) => new URL(url).searchParams.get('transport')),
+    ['auto', 'auto'],
+  );
+  assert.match(new URL(calls[1]!.url).pathname, /\/models$/);
   const text = out.join('');
   assert.match(text, new RegExp(run.known.catalog.nodeId.slice(0, 8)));
   assert.match(text, /alive/);
