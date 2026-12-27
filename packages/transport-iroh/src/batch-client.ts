@@ -39,7 +39,9 @@ import type {
   BatchConnection,
   BatchDestination,
   BatchEndpoint,
+  BatchTarget,
 } from './batch-client-types';
+import { checkDestination } from './batch-destination';
 import { readBatchFrame, writeBatchPieces } from './batch-io';
 import { clientProgress } from './batch-progress';
 import { readBatchStreamResponse } from './batch-stream-client';
@@ -52,15 +54,11 @@ import { observedRoute, relayOnlyAllows } from './paths';
 export type { BatchBlockClient } from './batch-block-types';
 export { BatchClientError } from './batch-client-error';
 
-export type {
-  BatchClientOptions,
-  BatchConnection,
-  BatchDestination,
-  BatchEndpoint,
-} from './batch-client-types';
+export type * from './batch-client-types';
 interface Context<Remote extends BatchDestination> {
   endpoint: BatchEndpoint<Remote>;
-  destination: Remote;
+  destination: BatchTarget<Remote>;
+  resolved?: Remote;
   sellerNodeId: string;
   options: BatchClientOptions;
   lifetime: AbortController;
@@ -100,19 +98,19 @@ async function connect<Remote extends BatchDestination>(
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
-  const relay = state.destination.relayUrl();
-  if (
-    state.destination.id().toString() !== state.sellerNodeId ||
-    (relay && !state.options.relayAllowed?.(relay)) ||
-    (state.options.relayOnly && !relay)
-  )
-    throw new BatchChannelError(PAID_EXECUTION_CODES.PEER);
+  const remote =
+    typeof state.destination === 'function'
+      ? (state.connection && state.resolved) ||
+        (await state.destination(signal))
+      : state.destination;
+  signal.throwIfAborted();
+  checkDestination(remote, state.sellerNodeId, state.options);
   if (!state.connection) {
     let expired = false;
     const connecting = track(
       state,
       state.endpoint
-        .connect(state.destination, [
+        .connect(remote, [
           ...Buffer.from(
             state.options.blocks ? SESSION_BLOCKS.alpn : BATCH_CHANNEL.alpn,
           ),
@@ -142,6 +140,7 @@ async function connect<Remote extends BatchDestination>(
     });
     route(state, connected, signal);
     state.connection = connected;
+    state.resolved = remote;
     const forget = () => {
       if (state.connection === connected) state.connection = undefined;
     };
@@ -195,7 +194,7 @@ async function requestReply<Remote extends BatchDestination>(
   if (request.method === BATCH_METHODS.EXECUTE)
     state.options.beforeExecute?.(request.params, {
       route: observedRoute(current),
-      relayUrl: state.destination.relayUrl() ?? null,
+      relayUrl: state.resolved?.relayUrl() ?? null,
     });
   if (
     request.method === BATCH_METHODS.EXECUTE &&
@@ -357,7 +356,7 @@ function resumeBlock<Remote extends BatchDestination>(
 }
 export function createBatchChannelClient<Remote extends BatchDestination>(
   endpoint: BatchEndpoint<Remote>,
-  destination: Remote,
+  destination: BatchTarget<Remote>,
   sellerNodeId: string,
   options: BatchClientOptions = {},
 ) {

@@ -12,6 +12,8 @@ export interface BatchDestination {
   id(): { toString(): string };
   relayUrl(): string | null;
 }
+export type BatchTarget<Remote extends BatchDestination> =
+  Remote | ((signal: AbortSignal) => Promise<Remote>);
 export interface BatchConnection extends Pick<Connection, 'close' | 'paths'> {
   remoteId(): { toString(): string };
   openBi(): Promise<ControlStream>;

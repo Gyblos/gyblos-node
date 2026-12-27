@@ -6,7 +6,9 @@ import type {
   BatchConnection,
   BatchDestination,
   BatchEndpoint,
+  BatchTarget,
 } from './batch-client-types';
+import { checkDestination } from './batch-destination';
 import { HTTP_OVER_IROH } from './constants';
 import { readControlFrame, writeControlFrame } from './control-io';
 import { relayOnlyAllows } from './paths';
@@ -31,30 +33,32 @@ function trusted(
 
 export function createControlExchange<Remote extends BatchDestination>(
   endpoint: BatchEndpoint<Remote>,
-  destination: Remote,
+  destination: BatchTarget<Remote>,
   sellerNodeId: string,
   options: BatchClientOptions,
   { alpn, requestBytes, replyBytes }: ControlFrames,
 ) {
   let connecting: Promise<BatchConnection> | undefined;
-  let closed = false;
+  let resolving: Promise<Remote> | undefined;
+  const lifetime = new AbortController();
   const close = () => {
-    closed = true;
+    lifetime.abort();
     void connecting?.then(
       (connection) => connection.close(HTTP_OVER_IROH.streamCloseCode, []),
       () => undefined,
     );
   };
   const connect = async () => {
-    const relay = destination.relayUrl();
-    if (
-      closed ||
-      destination.id().toString() !== sellerNodeId ||
-      (relay && !options.relayAllowed?.(relay)) ||
-      (options.relayOnly && !relay)
-    )
+    if (lifetime.signal.aborted)
       throw new BatchChannelError(PAID_EXECUTION_CODES.PEER);
-    connecting ??= endpoint.connect(destination, [...Buffer.from(alpn)]);
+    const remote =
+      typeof destination === 'function'
+        ? await (resolving ??= destination(lifetime.signal))
+        : destination;
+    if (lifetime.signal.aborted)
+      throw new BatchChannelError(PAID_EXECUTION_CODES.PEER);
+    checkDestination(remote, sellerNodeId, options);
+    connecting ??= endpoint.connect(remote, [...Buffer.from(alpn)]);
     const connection = await connecting;
     trusted(connection, sellerNodeId, options);
     return connection;

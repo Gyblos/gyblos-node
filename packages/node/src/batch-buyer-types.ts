@@ -11,6 +11,7 @@ import type {
   BatchClientOptions,
   BatchDestination,
   BatchEndpoint,
+  BatchTarget,
 } from '@gyblos/transport-iroh/batch-client';
 
 import type { OPENING_PROGRESS_PHASES, OverbilledKind } from './constants';
@@ -53,7 +54,7 @@ export interface BuyerBatchSessionOptions<Remote extends BatchDestination> {
   buyer: SessionBuyer;
   terms: Readonly<PaymentSessionTerms>;
   endpoint: BatchEndpoint<Remote>;
-  destination: Remote;
+  destination: BatchTarget<Remote>;
   meter: ChatTokenizer;
   now: () => number;
   transport?: BatchClientOptions;

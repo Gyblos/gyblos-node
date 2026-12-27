@@ -82,6 +82,29 @@ function fixture() {
     streams: () => streams,
   };
 }
+void test('restored destinations resolve only at dial time and never replay a partial write', async () => {
+  const f = fixture();
+  let reads = 0;
+  const client = createBatchChannelClient(
+    f.endpoint,
+    async (signal) => {
+      signal.throwIfAborted();
+      reads++;
+      return destination;
+    },
+    seller,
+  );
+  assert.equal(reads, 0);
+  await assert.rejects(
+    client.exchange(request),
+    (error) => error instanceof BatchClientError && error.sent,
+  );
+  await client.close();
+  await client.settled();
+  assert.equal(reads, 1);
+  assert.equal(f.connects(), 1);
+  assert.equal(f.writes(), 1);
+});
 void test('batch client marks a failed first write as possibly sent and never retries', async () => {
   const f = fixture();
   const client = createBatchChannelClient(f.endpoint, destination, seller);
