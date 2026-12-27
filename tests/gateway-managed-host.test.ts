@@ -131,6 +131,10 @@ void test('invalid bridge commands and routing overrides cannot reach the local 
     { requestId: 'invalid' },
     { seller: 'b'.repeat(64) },
     { url: 'https://other.example' },
+    { transport: 'https' },
+    { httpsOrigin: 'https://other.example.com' },
+    { irohAvailable: true },
+    { chat: { ...input.chat, httpsOrigin: 'https://other.example.com' } },
     { maxAtomic: '0' },
     { maxAtomic: 99 },
     { prices: { ...price, inputAtomicPerMtok: -1 } },
@@ -169,7 +173,7 @@ void test('managed configuration requires one seller and separates buyer and bri
     );
 });
 void test('no prompt is sent to a legacy endpoint and a lost reply never causes a resend or unsent proof', async () => {
-  const config = options();
+  const config = { ...options(), GYBLOS_BUYER_TRANSPORT: 'https' };
   const req = ask();
   const calls: Request[] = [];
   const signal = new AbortController().signal;
