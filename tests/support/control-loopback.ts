@@ -56,6 +56,7 @@ export function socketStream(socket: Socket): ControlStream {
       },
       async read(size) {
         while (!buffered.length && !ended) await fill();
+        if (!buffered.length && failure) throw failure;
         const result = buffered.subarray(0, size);
         buffered = buffered.subarray(result.length);
         return [...result];
