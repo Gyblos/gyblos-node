@@ -141,6 +141,10 @@ For seller fees and channel closure, see
   `<tool_result>`. This includes earlier answers, tool definitions, call
   arguments and tool results, so an answer or a file read by a tool that quotes
   one blocks the next question there.
+- Buyers up to 0.1.0-beta.19 refuse to count a Qwen3 tool call that holds
+  ordinary text between `<|` and `|>`, such as F# pipes, while newer sellers
+  accept it. Such an answer is not charged, but it leaves that seller's channel
+  in doubt until it is reconciled. Updating the buyer avoids it.
 - The Qwen3.6 recount writes tool calls as the model's chat template does, and
   the DeepSeek V4.1 recount as its reference encoding does. A server that
   renders tools in another way, or keeps the offered tools under tool choice

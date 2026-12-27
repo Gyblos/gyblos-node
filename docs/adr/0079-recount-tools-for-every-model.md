@@ -31,6 +31,11 @@ always send tools, could not use it.
 - Definitions, call arguments and results may not contain template-control
   tokens. An argument name is checked together with the `>` the template writes
   after it, because `<|im_end|` followed by that character is a control token.
+- No recounted profile refuses text only because it sits between `<|` and `|>`;
+  each names its control markers of that form. `qwen3-v1` keeps its name
+  although it now accepts more text, an exception to ADR 0076: its counts for
+  text it already accepted do not change, and a new name would not stop an older
+  buyer from refusing the answer.
 - An answer with tool calls is counted as its text, untrimmed, followed by the
   calls, so the count never leaves out delivered text. An answer whose call
   arguments carry a control token is refused as an invalid answer, not charged

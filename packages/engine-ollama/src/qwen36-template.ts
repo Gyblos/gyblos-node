@@ -10,7 +10,7 @@ import {
   type ToolDefinition,
 } from '@gyblos/protocol/tools';
 
-import { MODEL_LIMITS } from './constants';
+import { MODEL_LIMITS, QWEN_CONTROL_MARKER } from './constants';
 import { readPythonJson } from './python-json';
 import { TokenizerError } from './tokenizer-error';
 import { checkedToolJson } from './tool-json';
@@ -49,8 +49,9 @@ Reminder:
 - You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after
 - If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls
 </IMPORTANT>`;
-const CONTROL =
-  /<\|(?:endoftext|(?:im|object_ref|box|quad|vision|audio)_(?:start|end)|(?:vision|image|video|audio|fim)_pad|fim_(?:prefix|middle|suffix)|repo_name|file_sep)\|>|<\/?(?:think|tool_call|tool_response)>|<tts_(?:pad|text_bos|text_eod|text_bos_single)>/;
+const CONTROL = new RegExp(
+  `${QWEN_CONTROL_MARKER}|</?(?:think|tool_call|tool_response)>|<tts_(?:pad|text_bos|text_eod|text_bos_single)>`,
+);
 const PYTHON_WHITESPACE =
   '\\t\\n\\x0B\\x0C\\r\\x1C-\\x1F \\x85\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000';
 const PYTHON_SPACE = new RegExp(`[${PYTHON_WHITESPACE}]`, 'u');
