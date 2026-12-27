@@ -135,6 +135,10 @@ For seller fees and channel closure, see
   the rest of its runtime. The final block may claim only a bounded increase
   over certified output, so a response whose uncertified tail exceeds that bound
   fails unpaid.
+- The Qwen3.6 and DeepSeek V4.1 recounts refuse a message that contains one of
+  the model's control markers, such as `<think>` or `</think>`, and for DeepSeek
+  also `<image>` or `<tool_result>`. This includes earlier answers in the
+  conversation, so an answer that quotes one blocks the next question there.
 - The Qwen3.6 and DeepSeek V4.1 recounts are text-only: a request that offers
   callable tools or carries tool turns is refused, and those tokenizers have no
   certified output boundaries, so their recounted answers use whole-response

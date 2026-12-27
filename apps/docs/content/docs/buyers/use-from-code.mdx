@@ -290,7 +290,8 @@ Claude Code and pi ask for reasoning by default, so an answer can cost more with
 
 Priced tool requests are answered whole: the buyer verifies the complete result before paying. This includes
 long priced requests on a recounted Qwen3-family model. A Qwen3.6 or DeepSeek V4.1 request that offers callable
-tools or carries tool turns is refused in this release because those recounts are text-only.
+tools or carries tool turns is refused in this release because those recounts are text-only. They also refuse a
+conversation that contains one of the model's control markers, such as `<think>`, even inside an earlier answer.
 
 To get at most one tool call in an answer, send `parallel_tool_calls: false` (Anthropic:
 `disable_parallel_tool_use: true` inside `tool_choice`). The seller stops when the model starts a second call, and

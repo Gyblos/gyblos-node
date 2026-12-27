@@ -34,7 +34,10 @@ would make the buyer's count unauditable.
 - The catalog pins `deepseek-ai/DeepSeek-V4.1-Flash-1214` at revision
   `1589ebaad349c28fa53ee02584ff0b48c1728522` and the SHA-256 of `tokenizer.json`
   and `tokenizer_config.json`. It does not pin or download the Jinja port for
-  this profile.
+  this profile. On a loopback engine the seller sends
+  `chat_template_kwargs: { enable_thinking: false }`, and that port accepts it
+  as the switch for the chat mode this profile renders. On a remote engine the
+  operator turns thinking off.
 - The authoritative `encoding.py` is vendored only as test evidence beside its
   MIT license, as a plaintext `.py.txt` fixture rather than executable owned
   source. Its pinned SHA-256, the artifact hashes, the reference renderings and

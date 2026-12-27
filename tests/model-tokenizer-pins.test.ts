@@ -165,7 +165,9 @@ void test('tokenizer profile mismatches and unsafe directory names have typed co
   assert.throws(() => tokenizerProfileLayout({}, '../private'), {
     code: CONFIG_PATH_ERROR.INVALID_TOKENIZER_PROFILE,
   });
+});
 
+void test('the DeepSeek V4.1 profile is text-only, without certified prefixes and with a stream counter', () => {
   const deepseekSpec = tokenizerProfileSpec(
     TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT,
   );

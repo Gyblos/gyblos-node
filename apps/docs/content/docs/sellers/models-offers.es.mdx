@@ -154,7 +154,8 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   `deepseek-v4.1-flash-1214`. Antes de servir Qwen3.6 o DeepSeek V4.1, prepara sus artefactos fijados, por ejemplo
   con `gyblos tokenizer --model deepseek-v4.1-flash-1214` (vendedor
   Docker: `docker compose run --rm seller tokenizer --model deepseek-v4.1-flash-1214`). Sus recuentos son solo de texto en
-  esta versión, así que una solicitud que ofrece herramientas ejecutables o trae turnos de herramientas se rechaza. `gpt-oss-20b` y `gpt-oss-120b` del catálogo no
+  esta versión, así que una solicitud que ofrece herramientas ejecutables o trae turnos de herramientas se rechaza. El vendedor apaga su razonamiento por su cuenta
+  solo en un motor local; en uno remoto, apágalo ahí. `gpt-oss-20b` y `gpt-oss-120b` del catálogo no
   pueden apagar el razonamiento. No los uses en producción hasta validar los presupuestos. Para cualquier otro modelo,
   incluidos los demás IDs del catálogo, el uso lo declara el vendedor, con un tope por el tamaño
   del texto. Solo los compradores en 0.1.0-beta.13 o posterior aceptan esa oferta.
