@@ -15,7 +15,7 @@ import {
 
 import { ERRORS, LIMITS, PROVIDERS, STATUS } from '../constants';
 import { selectModel } from '../contract';
-import { managedChat } from '../managed-chat';
+import { fitsMerchantInput, managedChat } from '../managed-chat';
 import { channelCost, grossPrices, ratesFor } from '../managed-pricing';
 import { uuid } from '../wire';
 import { MERCHANT_BATCH } from './batch-constants';
@@ -73,6 +73,8 @@ export function merchantPurchase({ offer, runtime }: Service, value: unknown) {
   if (!uuid(requestId) || seller !== runtime.terms.sellerNodeId)
     throw Error(ERRORS.BAD);
   const chat = managedChat(row.chat);
+  if (!fitsMerchantInput(chat, offer.maxInputTokens))
+    throw Error(ERRORS.TOO_LARGE);
   const output = controlInteger(
     chat.max_tokens ?? chat.max_completion_tokens,
     1,

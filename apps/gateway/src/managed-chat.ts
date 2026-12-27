@@ -91,6 +91,20 @@ export function validateManagedChat(chat: Chat) {
     return invalid();
   return chat;
 }
+export function fitsMerchantInput(chat: Chat, maxInputTokens: number) {
+  const {
+    model: _model,
+    max_tokens: _tokens,
+    max_completion_tokens: _completion,
+    stream: _stream,
+    stream_options: _options,
+    ...input
+  } = chat;
+  return (
+    new TextEncoder().encode(JSON.stringify(input)).byteLength <= maxInputTokens
+  );
+}
+
 export function managedChat(input: unknown) {
   return validateManagedChat(safeChat(input));
 }

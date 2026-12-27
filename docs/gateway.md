@@ -457,6 +457,11 @@ with the same account, API key and `Idempotency-Key` returns `409` and the
 original `x-request-id` even at the daily or parallel limit. It consumes no
 additional quota or credit and creates no second activity row.
 
+Before a managed HTTPS batch, the gateway checks the serialized input against
+a conservative UTF-8 byte budget of one byte per allowed input token. See
+[merchant limits](managed-merchant.md). It skips an oversized HTTPS route
+before reserving credit. If no eligible route remains, the request returns 400.
+
 The gateway computes a hold from `maxInputTokens` and the caller's output limit.
 If the caller omits both `max_tokens` and `max_completion_tokens`, a managed
 request defaults to the smaller of 512 or `maxOutputTokens`. The buyer

@@ -109,6 +109,8 @@ If the console also offers **Card**, **Continue to Stripe** opens a separate che
 
 For each managed model, `GET /v1/models` lists `maxInputTokens` and `maxOutputTokens`. The prices `inputMicrosPerMillion` and `outputMicrosPerMillion` are in millionths of a USD per million tokens. `maxChargeMicros` is the maximum cost in millionths of a USD when both token limits are reached.
 
+Managed HTTPS batches use a conservative input limit. Messages, tools, schemas and options together must fit in `maxInputTokens` bytes of UTF-8 JSON. If no route fits, the gateway returns `400` before reserving credit. Shorten the conversation or trim the tool definitions and try again.
+
 For managed Chat Completions requests, you can set these optional HTTP headers. Use up to 128 printable ASCII characters without spaces for each identifier.
 
 | Header                       | Use                                                                                                                                                                                                               |

@@ -24,6 +24,7 @@ import {
   type Account,
   type Chat,
 } from '../contract';
+import { fitsMerchantInput } from '../managed-chat';
 import {
   channelCost,
   grossPrices,
@@ -164,11 +165,20 @@ export async function managedQuote(
   if (!actor.managed || bindings.CREDITS_ENABLED !== CREDITS.enabled)
     return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
   const alias = selectModel(chat.model).model;
-  const choices = managedRoutes(bindings).filter(
+  let choices = managedRoutes(bindings).filter(
     (row) => row.price.alias === alias,
   );
   const price = choices[0]?.price;
   if (!price) return reject(ERRORS.MODEL, STATUS.MISSING);
+  if (
+    choices.some(({ transport }) => transport === MANAGED_TRANSPORT.HTTPS) &&
+    !fitsMerchantInput(chat, price.maxInputTokens)
+  ) {
+    choices = choices.filter(
+      ({ transport }) => transport === MANAGED_TRANSPORT.NATIVE,
+    );
+    if (!choices.length) return reject();
+  }
   const output = implicitLimit
     ? Math.min(LIMITS.defaultTokens, price.maxOutputTokens)
     : (chat.max_completion_tokens ?? chat.max_tokens);

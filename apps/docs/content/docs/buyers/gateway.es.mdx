@@ -109,6 +109,8 @@ Si la consola también ofrece **Card**, **Continue to Stripe** abre la página d
 
 Para cada modelo gestionado, `GET /v1/models` indica `maxInputTokens` y `maxOutputTokens`. Los precios `inputMicrosPerMillion` y `outputMicrosPerMillion` se expresan en millonésimas de USD por millón de tokens. `maxChargeMicros` es el coste máximo en millonésimas de USD cuando se alcanzan ambos límites de tokens.
 
+Los lotes gestionados por HTTPS aplican un límite conservador. El JSON de los mensajes, las herramientas, los esquemas y las opciones debe ocupar como máximo `maxInputTokens` bytes en UTF-8. Si ninguna ruta admite ese tamaño, el Gateway devuelve `400` antes de reservar crédito. Acorta la conversación o reduce las definiciones de las herramientas y vuelve a intentarlo.
+
 En las solicitudes gestionadas de Chat Completions puedes usar estas cabeceras HTTP opcionales. Usa hasta 128 caracteres ASCII imprimibles sin espacios para cada identificador.
 
 | Cabecera                     | Uso                                                                                                                                                                                                                                 |
