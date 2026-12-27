@@ -13,11 +13,14 @@ import {
   ROUTES,
 } from '@gyblos/config';
 import { BUYER_AUTH_KEYS } from '@gyblos/config/buyer-auth';
+import { solanaChain } from '@gyblos/config/chain';
+import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { MODEL } from '@gyblos/engine-ollama/model';
+import { buyerIdentity } from '@gyblos/gateway/host';
 import { signInAcceptanceBuyer } from '@gyblos/lab-harness/acceptance/buyer-session';
-import { receiptNativeBinding } from '@gyblos/lab-harness/acceptance/receipt-native';
 import { createAcceptanceWorkspace } from '@gyblos/lab-harness/acceptance/workspace';
 import { createNode } from '@gyblos/node';
+import type { SellerTransportMode as Mode } from '@gyblos/node/constants';
 import { createSellerEngine } from '@gyblos/node/engine-registry';
 import { setupRole } from '@gyblos/node/roles';
 import {
@@ -39,10 +42,12 @@ import {
   startFakeOpenAi,
   usage,
 } from './fake-openai';
+import { freeIndex, verifyIdentity } from './gateway-free-transport';
 import { HTTPS_TEST_ORIGIN, peerCredentials } from './https-peer';
+import { waitFor } from './native-runtime';
 import { paidAcceptanceMeter } from './paid-acceptance-engine';
 
-export type Mode = 'https' | 'iroh' | 'both';
+export type { Mode };
 export type Engine = 'openai' | 'ollama';
 
 async function upstream(clean: AsyncDisposableStack, engine: Engine) {
@@ -124,6 +129,7 @@ export async function sellerTransport(
   t: TestContext,
   mode: Mode,
   engine: Engine,
+  pricing: 'free' | 'paid' = 'paid',
 ) {
   const clean = new AsyncDisposableStack();
   t.after(() => clean.disposeAsync());
@@ -132,16 +138,24 @@ export async function sellerTransport(
   const cwd = process.cwd();
   process.chdir(workspace.root);
   clean.defer(() => process.chdir(cwd));
-  const chain = await cliE2eChain();
-  clean.defer(chain.close);
+  const free = pricing === 'free';
+  const chain = free ? undefined : await cliE2eChain();
+  if (chain) clean.defer(chain.close);
+  const index = free ? freeIndex() : undefined;
+  const useHttps = mode === 'https' || (mode === 'both' && free);
   const path = join(workspace.root, 'config.toml');
   t.mock.property(process, 'env', {
     ...workspace.environment,
     PATH: process.env.PATH,
     GYBLOS_CONFIG: path,
-    GYBLOS_RPC_URL: chain.url,
+    ...(free && { GYBLOS_HOME: join(workspace.root, 'gateway') }),
+    GYBLOS_RPC_URL: chain?.url ?? 'http://127.0.0.1:9',
     ...(mode !== 'https' && { GYBLOS_RELAY_ONLY: '0' }),
-    GYBLOS_BUYER_TRANSPORT: mode === 'both' ? 'auto' : mode,
+    GYBLOS_BUYER_TRANSPORT: useHttps
+      ? 'https'
+      : mode === 'both'
+        ? 'auto'
+        : mode,
   });
   const previous = Object.getOwnPropertyDescriptor(BUYER_AUTH_KEYS, 0);
   assert.ok(previous);
@@ -156,18 +170,35 @@ export async function sellerTransport(
     'fetch',
     (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : String(input));
+      if (
+        index &&
+        (url.origin ===
+          new URL(solanaChain(SOLANA_NETWORKS.MAINNET).discoveryUrl).origin ||
+          (url.origin === 'http://127.0.0.1:9' &&
+            url.pathname.startsWith('/v1/')))
+      ) {
+        return index.fetch(new Request(input, init));
+      }
       assert.equal(url.hostname, '127.0.0.1');
       return send(input, init);
     },
   );
   const model = await upstream(clean, engine);
+  if (free) await buyerIdentity('42', SOLANA_NETWORKS.MAINNET);
   const role = await setupRole({ role: P2P_ROLES.SELLER, mint: MAINNET_USDC });
-  const buyer = await setupRole({ role: P2P_ROLES.BUYER, mint: MAINNET_USDC });
   assert.ok(role.role === P2P_ROLES.SELLER && role.facilitator);
-  assert.ok(buyer.role === P2P_ROLES.BUYER);
+  index?.allow(role.nodeId);
+  const registry = index ? await verifyIdentity(clean, role) : undefined;
+  if (chain) {
+    const buyer = await setupRole({
+      role: P2P_ROLES.BUYER,
+      mint: MAINNET_USDC,
+    });
+    assert.ok(buyer.role === P2P_ROLES.BUYER);
+    await chain.fund(role.facilitator, CLI_E2E.sellerLamports, 0n);
+    await chain.fund(buyer.buyer, CLI_E2E.buyerLamports, CLI_E2E.buyerTokens);
+  }
   await signInAcceptanceBuyer();
-  await chain.fund(role.facilitator, CLI_E2E.sellerLamports, 0n);
-  await chain.fund(buyer.buyer, CLI_E2E.buyerLamports, CLI_E2E.buyerTokens);
   const peer = await transport(t, workspace.root, mode);
   await writeFile(
     path,
@@ -176,12 +207,16 @@ export async function sellerTransport(
       '[node]',
       'network = "mainnet"',
       '[discovery]',
-      'publish = false',
+      ...(index
+        ? ['publish = true', 'url = "http://127.0.0.1:9/v1"']
+        : ['publish = false']),
       '[[offers]]',
       'model = "' + model.modelId + '"',
       'reasoning = ["off"]',
       'engine = { ' + model.config + ' }',
-      'price = { input_per_mtok = "1", output_per_mtok = "2", currency = "USDC" }',
+      free
+        ? 'free = { daily_token_cap = 10000, per_buyer_cap = 1000 }'
+        : 'price = { input_per_mtok = "1", output_per_mtok = "2", currency = "USDC" }',
       '[limits]',
       'max_concurrent_requests = 1',
       ...peer.settings,
@@ -189,13 +224,22 @@ export async function sellerTransport(
     ].join('\n'),
     { mode: FILE_MODES.privateFile },
   );
-  const binding = receiptNativeBinding({ calls: model.generations });
-  clean.defer(binding.close);
+  const binding =
+    mode === 'https'
+      ? undefined
+      : (
+          await import('@gyblos/lab-harness/acceptance/receipt-native')
+        ).receiptNativeBinding({ calls: model.generations });
+  if (binding) clean.defer(binding.close);
+  const bind =
+    binding?.bind ?? (async () => assert.fail('Unexpected Iroh binding'));
   const node = createNode({
-    bind: binding.bind,
+    bind,
     engineWaiting: (code) => assert.fail('Local engine refused: ' + code),
     createEngine(offer, deps) {
       const engine = createSellerEngine(offer, deps);
+      if (engine.readiness.localResources)
+        engine.readiness = { ...engine.readiness, localResources: false };
       if (engine.metering.mode === CONTROL_METERING_MODES.RECOUNTED)
         engine.metering.tokenizer = async () => paidAcceptanceMeter;
       return engine;
@@ -204,26 +248,46 @@ export async function sellerTransport(
   clean.defer(() => node.stop());
   await node.start();
   const initial = model.generations();
-  const setupTransactions = chain.sent().length;
+  const setupTransactions = chain?.sent().length ?? 0;
+  if (index) {
+    await waitFor(
+      () =>
+        node.health().publication?.status === 'running' ||
+        Boolean(node.health().publication?.failures),
+      15000,
+      'signed listing',
+    );
+    assert.equal(
+      node.health().publication?.status,
+      'running',
+      node.health().publication?.lastError ?? '',
+    );
+  }
   return {
     clean,
     model,
-    bind: binding.bind,
+    node,
+    bind,
     target: {
       nodeId: role.nodeId,
       owner: role.owner,
       relayUrl: null,
       manualTrust: true,
-      directAddresses: mode === 'https' ? [] : binding.directAddresses(),
+      directAddresses: binding?.directAddresses() ?? [],
       ...(mode !== 'iroh' && { httpsOrigin: HTTPS_TEST_ORIGIN }),
       ...(mode === 'both' && { irohAvailable: true }),
     },
-    sent: () => chain.sent().length - setupTransactions,
+    sent: () => (chain?.sent().length ?? 0) - setupTransactions,
     generationCount: () => model.generations() - initial,
     verifyTransport() {
-      assert.deepEqual(chain.errors(), []);
-      assert.equal(binding.controlDials() > 0, mode !== 'https');
-      assert.equal(peer.connections() > 0, mode === 'https');
+      if (chain) assert.deepEqual(chain.errors(), []);
+      if (index) assert.ok(index.reads() > 0);
+      if (registry) {
+        assert.ok(registry.counts().reads > 0);
+        assert.equal(registry.counts().forbidden, 0);
+      }
+      assert.equal(Boolean(binding?.controlDials()), !useHttps);
+      assert.equal(peer.connections() > 0, useHttps);
     },
   };
 }
