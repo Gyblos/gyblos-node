@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { BUYER_DISCOVERY } from '@gyblos/buyer/constants';
 import { BUYER_AUTH_KEYS } from '@gyblos/config/buyer-auth';
 import { solanaChain } from '@gyblos/config/chain';
 import { MAINNET, MAINNET_USDC, SOLANA_NETWORKS } from '@gyblos/config/network';
@@ -159,6 +160,65 @@ for (const [transport, feed, relayOnly] of [
     },
   );
 }
+
+void test('hosted discovery follows signed seller pages to its pin and bounds a missing or cyclic lookup', async (t) => {
+  await environment(t, 'https');
+  await session(t);
+  const seller = indexNode();
+  const target = {
+    node: seller.nodeId,
+    id: MODEL,
+    quantization: 'Q4_K_M',
+    variant: null,
+  };
+  const good = await advertised(seller);
+  const other = await advertised(indexNode());
+  const cursors: (string | null)[] = [];
+  let found = true;
+  let repeat = false;
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async (input: string | URL | Request, init?: RequestInit) => {
+      const request = new Request(input, init);
+      const query = new URL(request.url).searchParams;
+      assert.equal(query.get('model'), MODEL);
+      assert.equal(query.get('transport'), 'https');
+      cursors.push(query.get('cursor'));
+      return Response.json({
+        sellers: [found && cursors.length === 2 ? good : other],
+        next: repeat ? 'page-1' : 'page-' + cursors.length,
+        generatedAt: Date.now(),
+      });
+    },
+  );
+  async function lookup() {
+    cursors.length = 0;
+    const service = await buyer('42', [target], false);
+    try {
+      const response = await service.run(
+        'models',
+        {},
+        new AbortController().signal,
+      );
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), {
+        models: found ? [{ id: MODEL, trial: false }] : [],
+      });
+    } finally {
+      await service.close();
+    }
+  }
+  await lookup();
+  assert.deepEqual(cursors, [null, 'page-1']);
+  found = false;
+  repeat = true;
+  await lookup();
+  assert.deepEqual(cursors, [null, 'page-1']);
+  repeat = false;
+  await lookup();
+  assert.equal(cursors.length, BUYER_DISCOVERY.maxPages);
+});
 
 void test('a hosted buyer without a session cannot query discovery, spend grants or send chat', async (t) => {
   await environment(t, 'auto');
