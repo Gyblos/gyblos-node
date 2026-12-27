@@ -87,15 +87,15 @@ lifetime_ms = 85800000
 withdraw_delay_seconds = 900
 ```
 
-| Key                      | Meaning                                                                                                 | Allowed values                                                                                                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `deposit_usdc`           | Deposit for each seller channel, as a decimal USDC string                                               | New channels: `"0.01"` to `"1"` (0.01 to 1 USDC)                                                                                                                                     |
-| `lifetime_ms`            | How long the seller serves the session                                                                  | 5 minutes to 24 hours                                                                                                                                                                |
-| `max_channels`           | Most seller channels open at once                                                                       | 1 to 16; 5 when omitted                                                                                                                                                              |
-| `withdraw_delay_seconds` | Grace for the seller to claim after a buyer-forced close                                                | 900 to 3600; 900 when omitted                                                                                                                                                        |
-| `automatic`              | Open (or replace) a channel automatically for a chosen paid seller                                      | `true` when omitted; `false` requires the explicit consent path                                                                                                                      |
-| `when_exhausted`         | What happens when the open channel can't cover the next request                                         | Omitted means `"continue"` with no continue limit (your wallet balance is the limit); explicit values are `"continue"` with `continue_budget_usdc`, `"ask"` alone, or `"stop"` alone |
-| `continue_budget_usdc`   | Optional limit on the live amount: the [committed amount](#multiple-sellers) plus the next full deposit | Only with `"continue"`; when set, a positive decimal USDC string of at least `deposit_usdc`                                                                                          |
+| Key                      | Meaning                                                                                                 | Allowed values                                                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deposit_usdc`           | Deposit for each seller channel, as a decimal USDC string                                               | New channels: `"0.01"` to `"1"` (0.01 to 1 USDC)                                                                                                                        |
+| `lifetime_ms`            | How long the seller serves the session                                                                  | 5 minutes to 24 hours                                                                                                                                                   |
+| `max_channels`           | Most seller channels open at once                                                                       | 1 to 16; 5 when omitted                                                                                                                                                 |
+| `withdraw_delay_seconds` | Grace for the seller to claim after a buyer-forced close                                                | 900 to 3600; 900 when omitted                                                                                                                                           |
+| `automatic`              | Open (or replace) a channel automatically for a chosen paid seller                                      | `true` when omitted; `false` requires the explicit consent path                                                                                                         |
+| `when_exhausted`         | What happens when the open channel can't cover the next request                                         | Omitted means `"continue"` with no continue limit (your wallet balance is the limit); explicit values are `"continue"` with `continue_budget_usdc`, `"ask"` or `"stop"` |
+| `continue_budget_usdc`   | Optional limit on the live amount: the [committed amount](#multiple-sellers) plus the next full deposit | Applies only with `"continue"`: a positive decimal USDC string of at least `deposit_usdc`. With `"ask"` or `"stop"` it is the kept limit and has no effect              |
 
 Before any deposit, the buyer compares the wallet's token balance with the
 deposit about to be made. When the wallet is still short after any idle channels
@@ -502,8 +502,14 @@ pnpm gyblos buyer when-exhausted ask
 pnpm gyblos buyer when-exhausted stop
 ```
 
-`stop` uses only channels that are already open and opens no new one. `stop` and
-`continue` remove each other's value, so exactly one mode is stored.
+`stop` uses only channels that are already open and opens no new one. Exactly
+one mode is stored. `ask` and `stop` keep an earlier continue limit in
+`continue_budget_usdc` without applying it, so choosing **Continue** again in
+the desktop app brings it back, or brings back one channel deposit if the
+deposit was raised above the kept limit. The command always takes the total. "No
+limit" is not kept: the key is left out. Earlier versions refuse a file that has
+`continue_budget_usdc` with `"ask"` or `"stop"`; remove that line before going
+back to one.
 
 ### Recharging an open channel
 

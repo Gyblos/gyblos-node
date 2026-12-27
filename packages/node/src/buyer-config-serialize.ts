@@ -63,6 +63,8 @@ function channelsFromInternal(value: unknown): Table {
   } else if (row.whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP) {
     out.when_exhausted = CHANNEL_WHEN_EXHAUSTED.STOP;
   }
+  if (row.savedRenewalBudgetAtomic !== undefined)
+    out.continue_budget_usdc = usdcOut(row.savedRenewalBudgetAtomic);
   if (row.maxChannels !== undefined) out.max_channels = row.maxChannels;
   out.lifetime_ms = row.lifetimeMs;
   if (row.withdrawDelaySeconds !== undefined)

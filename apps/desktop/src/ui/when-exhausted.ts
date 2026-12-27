@@ -99,12 +99,12 @@ export function continueLimitError(value: string, depositAtomic: string) {
 }
 export function continueLimitToSelect(
   settings: ChannelSettings | undefined,
-  _depositAtomic: string,
+  depositAtomic: string,
 ): string {
-  return (
-    settings?.continueBudgetAtomic ??
-    BUYER_SESSION_DEFAULT_POLICY.renewalBudgetAtomic
-  );
+  if (settings?.continueBudgetAtomic) return settings.continueBudgetAtomic;
+  const saved = settings?.savedContinueBudgetAtomic;
+  if (!saved) return BUYER_SESSION_DEFAULT_POLICY.renewalBudgetAtomic;
+  return BigInt(saved) < BigInt(depositAtomic) ? depositAtomic : saved;
 }
 export function continueLimitShown(budgetAtomic: string | null | undefined) {
   return budgetAtomic && budgetAtomic !== NO_SPENDING_CAP_ATOMIC

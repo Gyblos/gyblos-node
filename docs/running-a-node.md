@@ -1217,15 +1217,16 @@ optional `promo_code`. Root keys come before the first table, so
 `pinned_node_id`, `catalog_models`, `quote_window_ms`, `failover` and
 `promo_code` stay above `[request]`. `when_exhausted` is `"continue"` with
 `continue_budget_usdc` (automatic recharge or same-seller replacement while the
-deposits of channels still open stay within that limit), `"ask"` alone (one
-owner confirmation per replacement), or `"stop"` alone (only channels already
-open; no new deposit). An omitted key means `"continue"` with no continue limit
-(your wallet balance is the limit) when the file is read, without rewriting the
-file. The command-line buyer refuses to start from a `[channels]` table that
-still sets `total_deposit_usdc` or `channel_id`, with a message to remove that
-line; any buyer settings command rewrites the file without it, and the desktop
-app removes it by itself when it starts the buyer. `routing` optionally
-configures busy-seller handling.
+deposits of channels still open stay within that limit), `"ask"` (one owner
+confirmation per replacement), or `"stop"` (only channels already open; no new
+deposit). With `"ask"` or `"stop"`, `continue_budget_usdc` only keeps the limit
+for the next time you choose `"continue"`. An omitted key means `"continue"`
+with no continue limit (your wallet balance is the limit) when the file is read,
+without rewriting the file. The command-line buyer refuses to start from a
+`[channels]` table that still sets `total_deposit_usdc` or `channel_id`, with a
+message to remove that line; any buyer settings command rewrites the file
+without it, and the desktop app removes it by itself when it starts the buyer.
+`routing` optionally configures busy-seller handling.
 
 The desktop app also records the prices of each listing you choose. When it
 prepares a paid chat for a listing, the file gets one `[[confirmed_listings]]`

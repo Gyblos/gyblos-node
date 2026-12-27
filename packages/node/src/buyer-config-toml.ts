@@ -193,7 +193,8 @@ function channelsToInternal(value: unknown): Table {
     if (mode === CHANNEL_WHEN_EXHAUSTED.CONTINUE) {
       if (row.continue_budget_usdc === undefined) fail();
       session.renewalBudgetAtomic = usdc(row.continue_budget_usdc);
-    } else if (row.continue_budget_usdc !== undefined) fail();
+    } else if (row.continue_budget_usdc !== undefined)
+      session.savedRenewalBudgetAtomic = usdc(row.continue_budget_usdc);
   } else if (row.continue_budget_usdc !== undefined) fail();
   return withExhaustedChannelPolicy(session);
 }
