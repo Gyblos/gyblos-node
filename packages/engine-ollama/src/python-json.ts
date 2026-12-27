@@ -7,6 +7,7 @@ export interface PythonJson {
   text: string;
   string?: string;
   entries?: ReadonlyMap<string, PythonJson>;
+  items?: readonly PythonJson[];
 }
 
 const BRACKETS = '[]{}';
@@ -70,10 +71,10 @@ function read(token: string, next: () => string, depth = 0): PythonJson {
     return { entries, text: `{${fields.join(', ')}}` };
   }
   if (token === '[') {
-    const items: string[] = [];
+    const items: PythonJson[] = [];
     for (let item = next(); item !== ']'; item = next())
-      items.push(read(item, next, depth + 1).text);
-    return { text: `[${items.join(', ')}]` };
+      items.push(read(item, next, depth + 1));
+    return { items, text: `[${items.map(({ text }) => text).join(', ')}]` };
   }
   if (token.startsWith('"')) {
     const string: string = JSON.parse(token);

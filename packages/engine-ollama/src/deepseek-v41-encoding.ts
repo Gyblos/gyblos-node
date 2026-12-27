@@ -12,7 +12,7 @@ import {
 } from '@gyblos/protocol/tools';
 
 import { MODEL_LIMITS } from './constants';
-import { readPythonJson } from './python-json';
+import { readPythonJson, type PythonJson } from './python-json';
 import { TokenizerError } from './tokenizer-error';
 
 function rejected(message: string) {
@@ -62,25 +62,18 @@ function text(content: string) {
   return content;
 }
 
-function controlFreeJsonValue(value: unknown) {
-  if (typeof value === 'string') {
-    text(value);
-    return;
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) controlFreeJsonValue(item);
-    return;
-  }
-  if (value && typeof value === 'object')
-    for (const [key, item] of Object.entries(value)) {
+function controlFreeJsonValue(value: PythonJson) {
+  if (value.string !== undefined) text(value.string);
+  if (value.entries)
+    for (const [key, item] of value.entries) {
       text(key);
       controlFreeJsonValue(item);
     }
+  if (value.items) for (const item of value.items) controlFreeJsonValue(item);
 }
 
-function controlFreeJson(json: string): unknown {
-  readPythonJson(json);
-  const value: unknown = JSON.parse(json);
+function controlFreeJson(json: string): PythonJson {
+  const value = readPythonJson(json);
   controlFreeJsonValue(value);
   return value;
 }
@@ -95,20 +88,17 @@ function toolsBlock(tools: readonly ToolDefinition[]): string {
     text(tool.name);
     if (tool.description !== undefined) text(tool.description);
     const parameters = controlFreeJson(tool.parameters);
-    const schema = JSON.stringify({
-      name: tool.name,
-      ...(tool.description !== undefined
-        ? { description: tool.description }
-        : {}),
-      parameters,
-    });
-    return readPythonJson(schema).text;
+    const description =
+      tool.description === undefined
+        ? ''
+        : `, "description": ${JSON.stringify(tool.description)}`;
+    return `{"name": ${JSON.stringify(tool.name)}${description}, "parameters": ${parameters.text}}`;
   });
   return `\n\n${TOOLS_HEADER}${schemas.join('\n')}${TOOLS_FOOTER}`;
 }
 
 function invocation(call: ToolCall): string {
-  const parameters = [...(readPythonJson(call.arguments).entries ?? [])].map(
+  const parameters = [...(controlFreeJson(call.arguments).entries ?? [])].map(
     ([key, value]) =>
       `<${DSML} parameter name="${key}" string="${value.string !== undefined}">${value.string ?? value.text}</${DSML} parameter>`,
   );
@@ -119,7 +109,6 @@ export function renderDeepSeekV41Output(
   content: string,
   calls: readonly ToolCall[] = [],
 ): string {
-  for (const call of calls) controlFreeJson(call.arguments);
   if (!calls.length) return content;
   return `${content}\n\n<${DSML} calls>\n${calls.map(invocation).join('\n')}\n</${DSML} calls>`;
 }
