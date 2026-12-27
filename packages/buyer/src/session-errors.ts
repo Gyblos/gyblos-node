@@ -5,11 +5,16 @@ import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
 import { SessionContextOverflow } from '@gyblos/core/session-input';
 import {
   DeclinedChannelRequest,
+  UnchargedCutError,
   UnsentChannelPeerError,
   UnsentOpeningError,
   UnsentSessionPreflightError,
 } from '@gyblos/node/batch-buyer';
-import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
+import {
+  channelBlockerMessage,
+  minutesUntil,
+  stoppedSellerMessage,
+} from '@gyblos/node/buyer-channel-message';
 import {
   InsufficientWalletBalanceError,
   PaidBuyerError,
@@ -41,12 +46,20 @@ import { BatchClientError } from '@gyblos/transport-iroh/batch-client';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import { buyerApiKeyErrorView } from './api-key-http';
+import { FREE_CHAT_DETAILS } from './chat-constants';
+import { chatErrorReason } from './chat-error-reason';
 import { freeErrorView } from './chat-errors';
 import { FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
-import { AfterFreeDispatch, FreeBuyerError } from './free-chat-error';
+import {
+  AfterFreeDispatch,
+  FreeBuyerError,
+  UnsentAdmissionTimeout,
+} from './free-chat-error';
 import type { ChatErrorView } from './free-http';
 import { UnpricedSellerError } from './listing-record';
 import { provenRefusal, type ChatRequestDispatch } from './model-routes';
+import { StoppedSellerError } from './stopped-seller';
+import { FreeSellerAwayError } from './usable-channel-choice';
 
 const unavailable = (
   code: ChatErrorView['code'],
@@ -134,6 +147,7 @@ const provenUncharged = (error: unknown): boolean =>
       : error instanceof UnsentSellerChoiceError ||
         error instanceof UnsentChannelLimitError ||
         error instanceof DeclinedChannelRequest ||
+        error instanceof UnchargedCutError ||
         error instanceof PaymentError ||
         (error instanceof UnsentSessionPreflightError &&
           error.code === SESSION_CODES.LIMIT) ||
@@ -162,6 +176,8 @@ export function classifyPaidError(
   error: unknown,
   dispatch?: ChatRequestDispatch,
 ): ChatErrorView | undefined {
+  if (error instanceof FreeSellerAwayError)
+    return freeAwayView(error, dispatch);
   const view = paidErrorView(error, dispatch);
   if (view?.neverSent && dispatch?.asked)
     return provenRefusal(dispatch)
@@ -169,11 +185,26 @@ export function classifyPaidError(
       : { ...view, neverSent: false };
   return view && provenUncharged(error) ? { ...view, uncharged: true } : view;
 }
+function freeAwayView(
+  { refusal, until }: FreeSellerAwayError,
+  dispatch: ChatRequestDispatch | undefined,
+): ChatErrorView | undefined {
+  const view = classifyPaidError(refusal, dispatch);
+  return (
+    view && {
+      ...view,
+      status: HTTP_STATUS.serviceUnavailable,
+      detail: `${view.detail ?? chatErrorReason(view.code) ?? view.code} ${FREE_CHAT_DETAILS.sellerAway}`,
+      cooldownUntil: until,
+    }
+  );
+}
 const waitEnded = (error: unknown) =>
   error instanceof BuyerRoutingError ||
   error instanceof UnsentSellerBusyError ||
   error instanceof UnsentChannelPeerError;
 const UNPROVEN_CLAIMS: readonly ChatErrorView['code'][] = [
+  PAID_EXECUTION_CODES.INTERNAL,
   SESSION_CODES.OPENING_ABSENT,
   SESSION_CODES.OPENING_RETURNED,
   SESSION_CODES.FEE_PAYER_RENT,
@@ -206,6 +237,7 @@ function paidErrorView(
     return freeErrorView(
       new FreeClientError(FREE_EXECUTION_CODES.LIMIT, false),
     );
+  if (error instanceof UnsentAdmissionTimeout) return freeErrorView(error);
   if (error instanceof AfterFreeDispatch) {
     const refused = provenRefusal(dispatch);
     const paid = classifyPaidError(
@@ -227,6 +259,12 @@ function paidErrorView(
     };
   }
   if (error instanceof UnpricedSellerError) return unpricedView(error);
+  if (error instanceof StoppedSellerError)
+    return {
+      ...unavailable(PAID_BUYER_CODES.SELLER_STOPPED, true),
+      detail: stoppedSellerMessage(minutesUntil(error.until)),
+      cooldownUntil: error.until,
+    };
   if (error instanceof UnsentSellerChoiceError && isChannelBlocker(error.code))
     return {
       ...unavailable(error.code, true),
@@ -253,7 +291,10 @@ function paidErrorView(
       detail:
         'This seller is not taking paid questions from this buyer right now. Nothing was sent or charged. It will take them again within an hour; until then, use another seller.',
     };
-  if (error instanceof UnsentLongRequestError)
+  if (
+    error instanceof UnsentLongRequestError &&
+    error.code !== PAID_EXECUTION_CODES.TIMEOUT
+  )
     return {
       ...unavailable(error.code, true),
       detail:

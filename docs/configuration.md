@@ -255,11 +255,62 @@ At most 32 entries. Each model may appear once; aliases count as the same model.
 | `custom`    | no       | `true` for a model outside the catalog. A catalog model with `custom = true` loads as the catalog model with the warning `CUSTOM_MODEL_NOW_IN_CATALOG`; an unknown model without it is `UNKNOWN_MODEL` |
 | `engine`    | yes      | Engine table, below                                                                                                                                                                                    |
 | `reasoning` | no       | Non-empty list of distinct levels from `off`, `low`, `medium`, `high`; see [Reasoning levels](#reasoning-levels-per-model)                                                                             |
+| `options`   | no       | Request options this offer applies; see [Request options](#request-options)                                                                                                                            |
 | `price`     | one of   | Paid offer, below                                                                                                                                                                                      |
 | `free`      | one of   | Free offer, below                                                                                                                                                                                      |
 
 An offer needs exactly one of `price` and `free` (`PRICING_MISSING`,
 `PRICING_CONFLICT`).
+
+#### Request options
+
+`options` lists the request options the engine applies for this offer. The
+seller tells a buyer that asks for one of them that the offer serves it, and
+sends the value to the engine.
+
+| `engine.kind` | Names it accepts                                                                                      | When `options` is omitted |
+| ------------- | ----------------------------------------------------------------------------------------------------- | ------------------------- |
+| `ollama`      | `temperature`, `top_p`, `presence_penalty`, `frequency_penalty`, `seed`, `json_object`, `json_schema` | All of them               |
+| `openai`      | The same, `json_with_tools` and `parallel_tool_calls`                                                 | None                      |
+| `anthropic`   | `temperature`, `top_p`, `json_schema`, `json_with_tools`, `parallel_tool_calls`                       | None                      |
+
+- List only what your provider applies for that model. A provider can reject an
+  option, or accept it and ignore it, and this can change from one model to the
+  next. Read its documentation; the validator cannot check it.
+- List `json_schema` only if your engine really applies the schema, and
+  `json_with_tools` only if it does so together with tools. When an answer that
+  should be JSON is not, that buyer stops choosing you for JSON for one hour.
+- Every offer keeps an answer to one tool call when a buyer asks for that,
+  whatever this list says: the seller stops the engine when a second call
+  starts, and charges for the first. `parallel_tool_calls` in the list also
+  sends the request to the engine (`disable_parallel_tool_use` for Anthropic),
+  so your provider does not bill you for calls that are cut. List it only if the
+  provider accepts it with tools: some reject the request.
+- An empty list turns every other option off. A repeated name is
+  `DUPLICATE_VALUE`, and a name that the engine does not accept is
+  `INVALID_VALUE`.
+- When the engine rejects a request that carries options, the buyer is not
+  charged and the offer stays up.
+- The native Ollama engine answers with temperature 0 and a fixed seed. A
+  request that asks for `temperature` or `top_p` drops both.
+- The native Ollama engine does not serve every JSON schema. It refuses one with
+  a `pattern` (also inside a default or example value), with a `$ref` that leads
+  back to itself or out of the schema, with more than 1,000 values once its
+  references are followed, with more than 50 choices open at once (the entries
+  of `anyOf` and `oneOf` add up, and five `enum` values count as one), or with
+  `minLength`, `maxLength`, `minItems` and `maxItems` that add up to more than
+  100,000. When Ollama answers 500 to a request with a schema, that is a refusal
+  too. The buyer is not charged and asks another seller. The other engines
+  receive the schema unchanged.
+- Those limits do not apply to Ollama's `/v1` behind an `openai` engine, because
+  the seller does not check which server is there. Leave `json_schema` out of
+  that offer.
+- With vLLM, run version 0.35.0 or later before you list `json_object` or
+  `json_schema`.
+- Releases up to 0.1.0-beta.19 refuse a file with `options`
+  (`UNKNOWN_KEY offers[0].options`). Remove the key before you go back to one.
+
+The decision is in [ADR 0068](adr/0068-signed-request-options.md).
 
 #### `engine`
 
@@ -339,28 +390,38 @@ model with only a thinking on/off switch uses `off` and `high`.
 | Catalog model with verified levels          | Every level must be supported, else `REASONING_UNSUPPORTED` at `offers[i].reasoning[j]` | The model's default     |
 | Custom model, or catalog model not verified | Any list from the closed set, with the warning `REASONING_UNVERIFIED`                   | `["off"]`, same warning |
 
-A paid offer runs with reasoning `off` in this release. A non-`off` level makes
-the seller stream the reasoning, and a paid declared offer bills that streamed
-reasoning as output tokens. Under `off`, the `openai` and `anthropic` engines
-ignore reasoning the provider sends anyway in its own field: it is never
-delivered and the visible answer is served. The `ollama` engine fails the answer
-instead. On a declared offer the provider's count still includes the ignored
-reasoning, so it is billed within the limits below. An answer with only hidden
-reasoning fails. Buyers that cannot show streamed reasoning refuse it, so keep
-`off` until a release both bills streamed reasoning and gives buyers support for
-it. The bill is at most the UTF-8 bytes of the delivered text, streamed
-reasoning and tool calls, plus 64 tokens for the answer and for each tool call,
-and at most the request's `maxTokens`. The charge never exceeds `maxAtomic`. A
-count above twice Gyblos's estimate of the answer is still paid, but the buyer
-then stops choosing that seller for later paid requests (see
-[limitations](limitations.md)). A recounted offer (the catalog's Qwen3 hybrids
-and `qwen3.6-35b-a3b`), bills the tokenizer's count of the delivered output, so
-hidden thinking it emits is never counted. Offer defaults keep thinking off
-where a model allows it, although the Qwen3 cards default to thinking on.
-gpt-oss always reasons; its vendor default is `medium`, and the offer default is
-`low`, though Gyblos buyers refuse it today, because it cannot turn reasoning
-off. "Not verified" means the vendor's levels do not map one-to-one onto the
-closed set, so the catalog holds `null` for them.
+Free execution and recounted offers support only `off`. A compatible buyer can
+request a non-`off` level on a paid declared session/4 offer with an
+OpenAI-compatible thinking switch; when no seller offers that level, it uses the
+closest lower one. The seller streams reasoning and bills it as output. Under
+`off`, the `openai` and `anthropic` engines ignore reasoning the provider sends
+anyway in its own field: it is never delivered and the visible answer is served.
+The `ollama` engine fails the answer instead. On a paid declared offer the
+seller leaves the ignored reasoning out of the bill: it subtracts the reasoning
+tokens the provider reports, and bills no more output than the buyer believes
+the delivered text and tool calls hold. When that lowers the bill of a complete
+answer, `gyblos logs` shows `SELLER_UNDELIVERED_OUTPUT_UNBILLED` once per
+payment channel. An answer paid with the free signup credit leaves it out of the
+credit it spends in the same way, without that record. An answer with only
+hidden reasoning fails. Older buyers may reject reasoning streams and older
+sellers may only offer `off`. The thinking budgets remain unvalidated. Keep
+production offers at `off` until a paid run has validated each level.
+
+The bill is at most the tokens the buyer believes the delivered text, streamed
+reasoning and tool calls hold, plus 64 tokens for the answer and for each tool
+call, and at most the request's `maxTokens`. The charge never exceeds
+`maxAtomic`. An output count above what the buyer believes the answer holds, or
+an input count above what it believes the text it sent holds, is still paid, but
+the buyer then prefers another seller at the same reasoning level or a closer
+one, and three in 24 hours, without counting a small excess in the input, stop
+that seller for paid requests for one hour (see [limitations](limitations.md)).
+A recounted offer (the catalog's Qwen3 hybrids and `qwen3.6-35b-a3b`) bills the
+tokenizer's count of the delivered output, so hidden thinking it emits is never
+counted. Offer defaults keep thinking off where a model allows it, although the
+Qwen3 cards default to thinking on. gpt-oss always reasons. Its vendor default
+is `medium` and the offer default is `low`. Leave it out of production while the
+budgets remain unvalidated. "Not verified" means the vendor's levels do not map
+one-to-one onto the closed set, so the catalog holds `null` for them.
 
 The catalog alias for Qwen3 30B is the hybrid `qwen3:30b-a3b-q4_K_M`. Ollama's
 bare `qwen3:30b-a3b` tag points at a thinking-only build that cannot turn
@@ -462,12 +523,14 @@ OpenAI-compatible APIs):
 - A hosted model that thinks by default can be told to stop with
   `thinking = "enable_thinking"` on its `openai` engine. For `off` the seller
   then adds `enable_thinking: false` at the top level of each request; a
-  non-`off` level adds `enable_thinking: true` and a `thinking_budget` of 1024
-  (`low`), 2048 (`medium`) or 3072 (`high`) tokens. On a loopback server, the
-  existing switch for recounted Qwen3 and Qwen3.6 models is still sent. Alibaba
-  Model Studio's compatible mode documents `enable_thinking` for its hybrid
-  models; a thinking-only model cannot turn thinking off. Set the switch only
-  for a provider that accepts these fields; a strict provider could refuse the
+  non-`off` level adds `enable_thinking: true` and a `thinking_budget` of a
+  quarter (`low`), half (`medium`) or three quarters (`high`) of the request's
+  answer limit, so room is always left for the answer. With a limit of 4096
+  tokens that is 1024, 2048 or 3072. On a loopback server, the existing switch
+  for recounted Qwen3 and Qwen3.6 models is still sent. Alibaba Model Studio's
+  compatible mode documents `enable_thinking` for its hybrid models; a
+  thinking-only model cannot turn thinking off. Set the switch only for a
+  provider that accepts these fields; a strict provider could refuse the
   request. A config that still sets `disable_thinking` is refused and names
   `thinking` and `reasoning` as its replacement.
 - OpenAI's own API (`api.openai.com` and its regional hosts) gets
@@ -588,7 +651,7 @@ seller registration. On mainnet:
 | `SELLER_OFFERS_MISSING`                                                            | No file, or no `[[offers]]`                                                                                                                        |
 | `SELLER_OFFER_MODEL_UNSUPPORTED`                                                   | The engine cannot serve this model                                                                                                                 |
 | `SELLER_OFFER_ENGINE_UNSUPPORTED`                                                  | The engine URL or kind is not allowed for this engine                                                                                              |
-| `SELLER_OFFER_REASONING_UNSUPPORTED`                                               | A reasoning level other than `off`                                                                                                                 |
+| `SELLER_OFFER_REASONING_UNSUPPORTED`                                               | A reasoning level the engine can't serve                                                                                                           |
 | `SELLER_OFFER_API_KEY_MISSING`                                                     | `api_key_env` is required, or names an unset or empty variable                                                                                     |
 | `SELLER_OFFER_API_KEY_UNSAFE`                                                      | `api_key_env` names a `GYBLOS_*` variable or the relay token's variable                                                                            |
 | `SELLER_PAID_EXECUTION_UNAVAILABLE`                                                | A paid offer, but the caller wired no payment server (a library caller of `@gyblos/node`)                                                          |
@@ -607,14 +670,14 @@ key keeps the built-in value. Each count is an integer from 1 to a hard ceiling,
 so a typo cannot let one seller exhaust its machine. A value out of range is
 `INVALID_LIMIT`, and startup stops with `NODE_CONFIG_INVALID`.
 
-| Key                          | Default | Ceiling | Meaning                                                                               |
-| ---------------------------- | ------- | ------- | ------------------------------------------------------------------------------------- |
-| `max_concurrent_requests`    | unset   | 16      | Requests answered at the same time, free and paid together; unset means one per offer |
-| `max_connections`            | 8       | 64      | Open buyer connections in total                                                       |
-| `requests_per_minute`        | 30      | 120     | Requests per buyer NodeId per minute                                                  |
-| `global_requests_per_minute` | 256     | 1024    | Requests per minute across all buyers                                                 |
-| `max_free_buyers_per_day`    | 1024    | 65536   | Distinct buyers served free per UTC day, across all free offers                       |
-| `max_sessions`               | 16      | 16      | Open reusable payment sessions; see [payment sessions](payment-sessions.md#capacity)  |
+| Key                          | Default           | Ceiling | Meaning                                                                               |
+| ---------------------------- | ----------------- | ------- | ------------------------------------------------------------------------------------- |
+| `max_concurrent_requests`    | unset             | 16      | Requests answered at the same time, free and paid together; unset means one per offer |
+| `max_connections`            | 8                 | 64      | Open buyer connections in total                                                       |
+| `requests_per_minute`        | 120 paid, 30 free | 120     | Requests per buyer NodeId per minute; a value in the file applies to both             |
+| `global_requests_per_minute` | 330               | 1024    | Requests per minute across all buyers                                                 |
+| `max_free_buyers_per_day`    | 1024              | 65536   | Distinct buyers served free per UTC day, across all free offers                       |
+| `max_sessions`               | 16                | 16      | Open reusable payment sessions; see [payment sessions](payment-sessions.md#capacity)  |
 
 `max_concurrent_requests` is one number for the whole seller: free, paid and
 welcome-credit requests share it, and a buyer still has one request at a time. A
@@ -631,7 +694,8 @@ from that number:
   a price, one for the answer and one to stop it. Without
   `max_concurrent_requests`, a lower value is accepted, and a
   `global_requests_per_minute` in the file caps the derived connections.
-- `global_requests_per_minute` covers that pool, so it can exceed the 1,024
+- `global_requests_per_minute` covers that pool, plus one paying buyer at its
+  higher limit for each request answered at once, so it can exceed the 1,024
   ceiling, which applies only to a value in the file. From 9 requests on, no
   value in the file covers the default pool: leave the key out, or set a lower
   `max_connections` or `requests_per_minute`.
@@ -653,10 +717,17 @@ requests_per_minute = 60
 global_requests_per_minute = 1024
 ```
 
-Each connected buyer reserves its `requests_per_minute` from the global budget,
-so the budget must cover a full pool:
+Without `requests_per_minute`, a buyer gets 30 requests per minute, and up to
+120 when the seller answers and charges them. An answer that was not charged,
+free or refused, counts towards the 30. A value in the file is one limit for
+free and paid requests. The reasons are in
+[ADR 0060](adr/0060-requests-per-minute-of-a-paying-buyer.md).
+
+Each buyer that holds a control connection reserves `requests_per_minute` (30
+when the file omits it) from the global budget, and a paying buyer goes above
+that only with what nobody reserved, so the budget must cover a full pool:
 `max_connections × requests_per_minute ≤ global_requests_per_minute`, using the
-default for any key the file omits (the defaults give 8 × 30 = 240 ≤ 256).
+default for any key the file omits (the defaults give 8 × 30 = 240 ≤ 330).
 Otherwise later buyers would be refused and one buyer could hold the whole
 budget. The file is then refused with `INVALID_LIMIT` on the first key it sets
 among `global_requests_per_minute`, `requests_per_minute` and `max_connections`.
@@ -667,30 +738,37 @@ presence, quote) and receipt calls after it do not count against this budget or
 hold a generation slot. Their own per-buyer admission bounds them: 5 per second
 and 4 at a time. So 30 per minute means 30 answers per buyer.
 
+A buyer that reaches its limit is refused with the time left, at most one
+minute. It does not count as a failure of the seller: the buyer uses another
+seller or waits ([buyer routing](payment-sessions.md#buyer-routing)).
+
 A free request costs up to four connections (control, execution, one or two
 receipt calls), and each is attempted twice before its handshake (QUIC address
-validation). So the connection-attempt limits are four times the request rate
-per buyer (120 by default) and eight times before the handshake (256 per source
-and 2048 in total by default). They rise with a raised rate and never fall below
-their built-in values. Answering more than one request at a time raises only the
-total, through the global budget, and not the limits per buyer and per source:
-buyers connected directly from one address share about 32 free requests per
-minute, so raise `requests_per_minute` above 32 when many of yours do, together
-with `global_requests_per_minute` if it is in the file or the seller answers one
-request at a time. Relayed buyers are counted one by one. Up to 8 handshakes are
-pending at once, whatever `max_connections` is, so a large pool fills gradually.
+validation). A paid request on an open channel costs two. So the
+connection-attempt limits are four per free request and two per paid request
+above those (300 per buyer by default), and twice that before the handshake (600
+per source and 4,800 in total by default). They rise with a raised rate and
+never fall below their built-in values. Answering more than one request at a
+time raises only the total, through the global budget, and not the limits per
+buyer and per source: buyers connected directly from one address share about 75
+free requests per minute, so raise `requests_per_minute` above 75 when many of
+yours do, together with `global_requests_per_minute` if it is in the file or the
+seller answers one request at a time. Relayed buyers are counted one by one. Up
+to 8 handshakes are pending at once, whatever `max_connections` is, so a large
+pool fills gradually.
 
 Fixed values, not configurable:
 
 - Each buyer has one request in flight. A seller that answers one request at a
   time also gives all paid calls one turn; with more, each buyer has its own.
-- Each buyer keeps one control and one data connection. Questions asked at the
-  same time share the control connection and take turns on it. A buyer that
-  switches a channel between checkpointed and whole-response requests closes one
-  data connection before it opens the other. A new paid connection replaces the
-  same buyer's previous one when no request is being served on it, so a buyer
-  that ended without closing its connection can pay again at once. A connection
-  with a request in progress is never replaced.
+- Each buyer keeps one control and one data connection. The stop notice, a
+  top-up and receipts use their own. Questions asked at the same time share the
+  control connection and take turns on it. A buyer that switches a channel
+  between checkpointed and whole-response requests closes one data connection
+  before it opens the other. A new paid connection replaces the same buyer's
+  previous one when no request is being served on it, so a buyer that ended
+  without closing its connection can pay again at once. A connection with a
+  request in progress is never replaced.
 - Wire sizes and deadlines protect the protocol, not capacity.
 
 `[limits]` is file-only: no `GYBLOS_*` variable sets it, and the buyer ignores
@@ -790,7 +868,7 @@ a copy elsewhere, update or delete it.
 
 The examples marked "no" are valid files that the seller refuses at startup:
 they set `[node]` keys the role files own (`SELLER_SETTING_UNSUPPORTED`) or list
-reasoning levels other than `off` (`SELLER_OFFER_REASONING_UNSUPPORTED`). The
+levels unsupported by the engine (`SELLER_OFFER_REASONING_UNSUPPORTED`). The
 custom models in `anthropic-free.toml` and `anthropic-reseller.toml` validate
 with the `REASONING_UNVERIFIED` warning.
 

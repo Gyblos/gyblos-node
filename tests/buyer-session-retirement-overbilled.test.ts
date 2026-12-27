@@ -8,6 +8,7 @@ import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
+import { OVERBILLED_KINDS, type OverbilledKind } from '@gyblos/node/constants';
 import { BATCH_CHANNEL_STATUS } from '@gyblos/payments-upto/batch-session';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
@@ -26,6 +27,164 @@ import {
   run,
   SINGLE,
 } from './support/session-retirement';
+
+const HOUR = 3_600_000;
+const mark =
+  (kind: OverbilledKind) =>
+  (state: retiring.RetirementState, nodeId: string, times = 1) => {
+    const { onOverbilled } = retiring.overbilledPort(state);
+    for (let answer = 0; answer < times; answer += 1)
+      onOverbilled(nodeId, kind);
+  };
+const inflate = mark(OVERBILLED_KINDS.INFLATED);
+const exceedSlightly = mark(OVERBILLED_KINDS.SLIGHT);
+const stopPaying = (state: retiring.RetirementState, nodeId: string) =>
+  retiring
+    .overbilledPort(state)
+    .onOverbilled(nodeId, OVERBILLED_KINDS.IMPOSSIBLE);
+async function refused(
+  { state, routed, paid }: Awaited<ReturnType<typeof routing>>,
+  nodeId: string,
+) {
+  const before = paid.length;
+  assert.deepEqual(retiring.stoppedSellers(state), [nodeId]);
+  await assert.rejects(run(routed));
+  assert.equal(paid.length, before);
+}
+async function routing(order: string[], config: object = POOL) {
+  const state: retiring.RetirementState = {};
+  const { ports, paid } = await market(order, { refused: [] });
+  const routed = retiring
+    .refusals(state, config, async () => [], none)
+    .route(ports);
+  return { state, routed, paid };
+}
+
+void test('one or two inflated answers never leave a person without the only seller', async () => {
+  const { state, routed } = await routing(['A']);
+  for (let answer = 1; answer <= 2; answer += 1) {
+    inflate(state, 'A');
+    assert.equal((await run(routed))?.result, 'A');
+  }
+});
+
+void test('one inflated answer is enough to prefer another seller', async () => {
+  const { state, routed } = await routing(['A', 'B']);
+  inflate(state, 'A');
+  assert.equal((await run(routed))?.result, 'B');
+});
+
+void test('one inflated answer never moves a person off the seller they picked', async () => {
+  for (const config of [POOL, SINGLE]) {
+    const { state, routed } = await routing(['A', 'B'], config);
+    inflate(state, 'A', 2);
+    assert.equal((await run(routed, 'A'))?.result, 'A');
+  }
+});
+
+void test('the third inflated answer in 24 hours stops the seller for one hour, and the next one for another', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const seller = await routing(['A']);
+  const { state, routed } = seller;
+  inflate(state, 'A', 2);
+  t.mock.timers.tick(HOUR);
+  inflate(state, 'A');
+  await refused(seller, 'A');
+  t.mock.timers.tick(HOUR - 1);
+  await refused(seller, 'A');
+  t.mock.timers.tick(1);
+  assert.equal((await run(routed))?.result, 'A');
+  inflate(state, 'A');
+  await refused(seller, 'A');
+  t.mock.timers.tick(HOUR);
+  assert.equal((await run(routed))?.result, 'A');
+});
+
+void test('inflated answers older than 24 hours are forgotten', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const { state, routed, paid } = await routing(['A', 'B']);
+  inflate(state, 'A', 2);
+  t.mock.timers.tick(24 * HOUR);
+  assert.equal((await run(routed))?.result, 'A');
+  inflate(state, 'A', 2);
+  assert.equal((await run(routed))?.result, 'B');
+  assert.equal(retiring.stoppedSellers(state).includes('A'), false);
+  assert.deepEqual(paid, ['A', 'B']);
+});
+
+void test('a clock set back never makes a stop longer nor counts an answer from the future', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 48 * HOUR });
+  const { state, routed } = await routing(['A']);
+  inflate(state, 'A', 3);
+  t.mock.timers.setTime(24 * HOUR);
+  assert.deepEqual(retiring.stoppedSellers(state), []);
+  inflate(state, 'A');
+  assert.equal((await run(routed))?.result, 'A');
+});
+
+void test('any number of small excesses never stops the only seller, but another one is preferred for 24 hours', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const alone = await routing(['A']);
+  exceedSlightly(alone.state, 'A', 20);
+  assert.equal((await run(alone.routed))?.result, 'A');
+  const { state, routed } = await routing(['A', 'B']);
+  exceedSlightly(state, 'A');
+  t.mock.timers.tick(24 * HOUR - 1);
+  assert.equal((await run(routed))?.result, 'B');
+  t.mock.timers.tick(1);
+  assert.equal((await run(routed))?.result, 'A');
+});
+
+void test('a small excess does not complete, renew or forget the count of inflated answers', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const seller = await routing(['A']);
+  const { state, routed } = seller;
+  exceedSlightly(state, 'A', 2);
+  inflate(state, 'A');
+  assert.equal((await run(routed))?.result, 'A');
+  inflate(state, 'A');
+  exceedSlightly(state, 'A', 3);
+  assert.equal((await run(routed))?.result, 'A');
+  inflate(state, 'A');
+  exceedSlightly(state, 'A');
+  await refused(seller, 'A');
+  t.mock.timers.tick(HOUR);
+  exceedSlightly(state, 'A');
+  assert.equal((await run(routed))?.result, 'A');
+});
+
+void test('an impossible input count stops the seller for one hour at once', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const seller = await routing(['A']);
+  stopPaying(seller.state, 'A');
+  await refused(seller, 'A');
+  t.mock.timers.tick(HOUR);
+  assert.equal((await run(seller.routed))?.result, 'A');
+});
+
+void test('an inflated answer that arrives during a stop does not end it', async () => {
+  const seller = await routing(['A']);
+  stopPaying(seller.state, 'A');
+  inflate(seller.state, 'A');
+  await refused(seller, 'A');
+});
+
+void test('the seller with an inflated answer keeps the question when the other one stops delivering', async () => {
+  const state: retiring.RetirementState = {};
+  const { ports } = await market(['A', 'B'], { refused: [] });
+  const find = ports.select;
+  ports.select = async (...asked) => {
+    const winner = await find(...asked);
+    if (winner.nodeId === 'B')
+      retiring.undeliveredPort(state).onUndelivered('B');
+    return winner;
+  };
+  inflate(state, 'A');
+  const routed = retiring
+    .refusals(state, POOL, async () => [], none)
+    .route(ports);
+  assert.equal((await run(routed))?.result, 'A');
+});
 
 void test('a free offer from a seller stopped for an overbilled paid answer is still selected', async () => {
   const state: retiring.RetirementState = {};
@@ -47,7 +206,7 @@ void test('a free offer from a seller stopped for an overbilled paid answer is s
   const routed = retiring
     .refusals(state, POOL, async () => [], none)
     .route(ports);
-  retiring.overbilledPort(state).onOverbilled('A');
+  stopPaying(state, 'A');
   const winner = await routed.select(new Set(), new AbortController().signal, {
     pinnedNodeId: undefined,
     priceCeilings: prices,
@@ -95,7 +254,7 @@ void test('a seller reported as overbilled is left out of later requests, which 
     .refusals(state, POOL, async () => [], none)
     .route(ports);
   assert.equal((await run(routed))?.result, 'A');
-  retiring.overbilledPort(state).onOverbilled('A');
+  stopPaying(state, 'A');
   assert.equal((await run(routed))?.result, 'B');
   assert.deepEqual(paid, ['A', 'B']);
 });
@@ -106,7 +265,7 @@ void test('a hard pin on an overbilled seller is refused rather than moved to an
   const routed = retiring
     .refusals(state, SINGLE, async () => [], none)
     .route(ports);
-  retiring.overbilledPort(state).onOverbilled('A');
+  stopPaying(state, 'A');
   await assert.rejects(
     run(routed, 'A'),
     (error) =>
@@ -122,7 +281,7 @@ void test('a soft pin on an overbilled seller moves the request to another selle
   const routed = retiring
     .refusals(state, POOL, async () => [], none)
     .route(ports);
-  retiring.overbilledPort(state).onOverbilled('A');
+  stopPaying(state, 'A');
   assert.equal((await run(routed, 'A'))?.result, 'B');
   assert.deepEqual(paid, ['B']);
 });
@@ -147,7 +306,7 @@ void test('a soft pin on an overbilled seller never moves to a pricier seller un
     const routed = retiring
       .refusals(state, config, async () => [], none)
       .route(ports);
-    retiring.overbilledPort(state).onOverbilled('A');
+    stopPaying(state, 'A');
     const moved = await run(routed, 'A').then(
       (outcome) => outcome?.result,
       () => undefined,
@@ -164,7 +323,7 @@ void test('a retry is not sent to a seller marked overbilled while the first att
   let sends = 0;
   ports.paid = async (winner, signal) => {
     sends += 1;
-    if (sends === 1) retiring.overbilledPort(state).onOverbilled('A');
+    if (sends === 1) stopPaying(state, 'A');
     return send(winner, signal);
   };
   const routed = retiring
@@ -181,13 +340,12 @@ void test('a retry is not sent to a seller marked overbilled while the first att
 
 void test('at capacity the oldest overbilled seller is released and selectable again, the newest stays excluded', async () => {
   const state: retiring.RetirementState = {};
-  const { onOverbilled } = retiring.overbilledPort(state);
   const sellers = Array.from(
     { length: BATCH_SESSION_DEFAULTS.maxSessions },
     (_, index) => `S${index}`,
   );
-  for (const nodeId of sellers) onOverbilled(nodeId);
-  onOverbilled('NEW');
+  for (const nodeId of sellers) stopPaying(state, nodeId);
+  stopPaying(state, 'NEW');
   const { ports, paid } = await market(['NEW', 'S0', 'X'], { refused: [] });
   const routed = retiring
     .refusals(state, POOL, async () => [], none)

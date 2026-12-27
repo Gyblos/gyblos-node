@@ -1,7 +1,7 @@
 // `gyblos doctor`: prints the seller preflight as one line per check with a static code and a hint, then
 // the public NodeId and owner to share for discovery enrollment. Never prints the home location, the RPC
 // URL, the relay token or any key material.
-import { runMode } from '@gyblos/config';
+import { runMode, type TransportLimits } from '@gyblos/config';
 import type { SolanaNetwork } from '@gyblos/config/network';
 import {
   DOCTOR_CHECKS,
@@ -44,6 +44,15 @@ function atOnce(requests: number | undefined) {
   return `${requests} answers in total; set the engine to serve at least ${requests} too (Ollama: OLLAMA_NUM_PARALLEL)`;
 }
 
+function perBuyer({
+  requestsPerWindow: free,
+  paidRequestsPerWindow: paid,
+}: Pick<TransportLimits, 'requestsPerWindow' | 'paidRequestsPerWindow'>) {
+  return free === paid
+    ? `${free}/min per buyer`
+    : `${paid}/min per paying buyer, ${free}/min free`;
+}
+
 function writeLimits(
   write: (text: string) => void,
   limits: NonNullable<Awaited<ReturnType<typeof sellerDoctor>>['limits']>,
@@ -54,7 +63,7 @@ function writeLimits(
   write(`  at once     ${atOnce(limits.maxConcurrentRequests)}\n`);
   write(`  connections ${transport.maxConnections} total\n`);
   write(
-    `  requests    ${transport.requestsPerWindow}/min per buyer, ${transport.globalRequestsPerWindow}/min total\n`,
+    `  requests    ${perBuyer(transport)}, ${transport.globalRequestsPerWindow}/min total\n`,
   );
   if (offers) write(`  free buyers ${maxFreeBuyers}/day across all offers\n`);
   write(

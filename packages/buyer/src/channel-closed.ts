@@ -44,13 +44,15 @@ export function closedChannel(
   now: number,
 ) {
   const policy = selection.renewalPolicy;
-  const refused = () =>
-    unavailable(
-      stored.snapshot.state === SESSION_STATES.OPEN &&
-        now >= stored.terms.expiresAt
+  const refused = () => {
+    if (stored.snapshot.state !== SESSION_STATES.OPEN)
+      return unavailable(SESSION_CODES.CLOSED);
+    return unavailable(
+      now >= stored.terms.expiresAt
         ? SESSION_CODES.EXPIRED
-        : SESSION_CODES.CLOSED,
+        : SESSION_CODES.REPLACEMENT_REQUIRED,
     );
+  };
   if (!stored.archivedProof && !closedWithoutProof(stored, matching, now))
     return stored.settled
       ? refused()
@@ -58,6 +60,7 @@ export function closedChannel(
   if (!policy || opensNoChannel(policy) || !returningSeller(matching, now))
     return refused();
   if (
+    stored.closedByOwner &&
     stored.snapshot.cumulativeAtomic !== '0' &&
     !(selection.replacementAuthorized ?? selection.picker) &&
     !replacementNeedsConsent(policy) &&

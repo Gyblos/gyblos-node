@@ -3,6 +3,7 @@ import type {
   InferenceResult,
   InferenceUsage,
 } from '@gyblos/protocol/inference';
+import { countedTools } from '@gyblos/protocol/request-options';
 
 import { DECLARED_LEARNING } from './constants';
 
@@ -10,7 +11,7 @@ export type Delivered = Pick<
   InferenceResult,
   'text' | 'toolCalls' | 'reasoning'
 >;
-type Conversation = Pick<InferenceBuildInput, 'messages' | 'tools'>;
+type Conversation = Pick<InferenceBuildInput, 'messages' | 'tools' | 'options'>;
 
 const LETTER_OR_DIGIT = /[a-z0-9]/iu;
 const BLANK = /\s/u;
@@ -26,7 +27,7 @@ function repeats(character: string, previous: string) {
   );
 }
 
-export function textUnits(text: string) {
+function textUnits(text: string) {
   let units = 0;
   let previous = '';
   for (const character of text) {
@@ -40,7 +41,7 @@ export function textUnits(text: string) {
   return units;
 }
 
-export const inputUnits = (input: Conversation) =>
+const inputUnits = (input: Conversation) =>
   textUnits(
     [
       ...input.messages.map((message) => {
@@ -50,7 +51,7 @@ export const inputUnits = (input: Conversation) =>
           calls.map((call) => call.name + call.arguments).join('')
         );
       }),
-      ...(input.tools ?? []).map(
+      ...(countedTools(input) ?? []).map(
         (tool) => tool.name + (tool.description ?? '') + tool.parameters,
       ),
     ].join('\n'),

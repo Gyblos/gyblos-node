@@ -48,6 +48,33 @@ nothing that already exists. When it finishes, it lists what you would still nee
 next commands: `gyblos buyer login`, which chat requires, then `gyblos buyer chat`. `gyblos buyer init --json` asks nothing: it saves the default answers for the
 network and writes [one result document](#json-output).
 
+## Quickstart [#quickstart]
+
+```sh
+gyblos buyer quickstart
+```
+
+Shows your wallet address, its Solana network, your wallet's USDC balance and the USDC still held in your
+payment channels. When that amount is still moving, it says what is happening instead of a number: `opening`,
+`recharging`, `confirming a payment` or `closing, the rest returns to your wallet`; `--json` gives `null`. When no USDC is available anywhere, it says so, prints the address to fund and names any setup still
+missing, such as `gyblos buyer max` and `gyblos buyer auto`. It always prints the steps that connect a tool —
+sign in, start the buyer, create an API key, save the key and connect your tool — and exits 0, since free
+answers need no money. In `--json`, a channel amount that is not known is `null`, not `"0"`.
+
+```sh
+gyblos buyer quickstart --json       # machine-readable output
+```
+
+## Wallet address [#wallet-address]
+
+```sh
+gyblos buyer wallet address [--json]
+```
+
+Prints your buyer wallet's public address — the address you fund with USDC for paid inference — and its Solana
+network (for example `Solana mainnet`). Verifies the address matches the buyer role before displaying. The address
+is also copied to your clipboard on macOS, Linux and Windows.
+
 ## List sellers [#sellers]
 
 ```sh
@@ -69,8 +96,10 @@ NodeId and owner wallet from an independent, trusted source.
 ## Chat in the terminal [#chat]
 
 ```sh
-gyblos buyer chat [--seller <nodeId>] [--no-auto-channel] [--accept-price-change | --seller <nodeId> --price-tolerance 5 | --auto-price-ceilings] [--json] [--timing]
+gyblos buyer chat [--reasoning off|low|medium|high] [--seller <nodeId>] [--no-auto-channel] [--accept-price-change | --seller <nodeId> --price-tolerance 5 | --auto-price-ceilings] [--json] [--timing]
 ```
+
+Use `gyblos buyer chat --reasoning low` to see reasoning before the answer. It defaults to off. If no seller offers the level, the closest lower one is used, and the chat prints `Reasoning level used: <level>`. JSON returns the reasoning in `data.reasoning`, the level in `data.reasoningLevel`, and conversation history keeps only the answer. Reasoning tokens are billed as output.
 
 `gyblos buyer chat` runs an interactive chat in the terminal over its own local buyer. `--seller <nodeId>` pins
 this run to one seller, and an unknown NodeId is refused before anything is sent. `--no-auto-channel` stops the
@@ -92,9 +121,9 @@ When using a confirmed price, the buyer reads it again after the channel check. 
 
 If your question has to wait because the seller is answering someone else, the chat prints `The seller is busy with other requests.` once on stderr, also with `--json`, and then the answer.
 
-While a payment channel opens on chain, the chat prints a `Preparing payment` line on stderr when the opening starts and then about every five seconds, with the phase and the elapsed time. The wait for a channel to open is bounded: about four and a half minutes at most, after which the chat returns an error. Your question is sent when the channel is ready, while the price quote is still valid. If you stop the chat while a channel opens and start it again, your next question to that seller waits for the same deposit instead of opening another channel, and other sellers keep answering. If the quote expires, or has less than 10 seconds left, before the deposit is signed, the chat asks the same seller for a new quote, at most three times. If the last one also expires, the question is not sent and the chat returns an `EXPIRED_PAID_EXECUTION_QUOTE` error. If the quote expires while the channel opens and the deposit is then confirmed, the chat asks the same seller for one new quote and sends the question on the channel that is already funded. It does the same when the quote expires as the question goes out. If another payment of this buyer is still unresolved when the new quote is due, the question is not sent and the chat returns a `PAID_BUYER_UNRESOLVED_PAYMENT` error. The new quote never opens another deposit: if the funded channel does not cover it, the question is not sent and the chat returns an error, in any channel mode. If the quote expires while the chat is still waiting to see the deposit on chain, the question is not sent, the chat returns a `PAYMENT_SESSION_OPENING_PENDING` error, and no new quote is asked. By default the input and output prices cannot rise above the first quote, or above the price the seller lists if a promo code lowered that quote. With `--auto-price-ceilings` or `--price-tolerance 5`, each rate must stay within both the authorized limits and any tighter route limits. If either rate exceeds its limit or the maximum amount increases, the question is not sent and the chat returns a `PAYMENT_SESSION_PRICE_CHANGED` error. If the seller gives no new quote after the deposit (or is busy), or that quote also expires, the question is not sent; a second expired quote returns `EXPIRED_PAID_EXECUTION_QUOTE`. If the seller had already received the question when a quote expired, the chat returns `PAYMENT_SESSION_REQUEST_DECLINED` instead: the question was not answered, nothing was charged, and you can ask again. If the wallet cannot cover the new quote, the chat prints the shortfall and the wallet's deposit address, exits with code 3, and does not move the question to another seller. If the seller is stopped for this channel in the meantime, the question is not sent and the request is not moved to another seller. When the deposit is confirmed but the question is not sent, the deposit stays in the channel, unused for that question. If the chain shows that the deposit did not land, the chat returns a `PAYMENT_SESSION_OPENING_ABSENT` error and the question is not sent. If the deposit lands and the chain finalizes it as failed, for example because the seller's fee payer cannot pay the rent of the channel, the chat waits for that finalized failure, then returns a `PAYMENT_SESSION_FEE_PAYER_RENT` error: no funds moved, the question is not sent, and you should choose another seller. If the deposit is still not seen in time and its absence is not proven, the question is not sent either, and the chat returns a `PAYMENT_SESSION_OPENING_PENDING` error. The line also prints with `--json`; stdout and the result documents do not change.
+While a payment channel opens on chain, the chat prints a `Preparing payment` line on stderr when the opening starts and then about every five seconds, with the phase and the elapsed time. The wait for a channel to open is bounded: about four and a half minutes at most, after which the chat returns an error. Your question is sent when the channel is ready, while the price quote is still valid. If you stop the chat while a channel opens and start it again, your next question to that seller waits for the same deposit instead of opening another channel, and other sellers keep answering. If the quote expires, or has less than 10 seconds left, before the deposit is signed, the chat asks the same seller for a new quote, at most three times. If the last one also expires, or the seller gives no new quote, the chat asks another seller within your price limits, which may need a new deposit. If there is no other seller, or you chose this one, the question is not sent and the chat returns an `EXPIRED_PAID_EXECUTION_QUOTE` error. If the quote expires while the channel opens and the deposit is then confirmed, the chat asks the same seller for one new quote and sends the question on the channel that is already funded. It does the same when the quote expires as the question goes out. If another payment of this buyer is still unresolved when the new quote is due, the question is not sent and the chat returns a `PAID_BUYER_UNRESOLVED_PAYMENT` error. The new quote never opens another deposit: if the funded channel does not cover it, the question is not sent and the chat returns an error, in any channel mode. If the quote expires while the chat is still waiting to see the deposit on chain, the question is not sent, the chat returns a `PAYMENT_SESSION_OPENING_PENDING` error, and no new quote is asked. By default the input and output prices cannot rise above the first quote, or above the price the seller lists if a promo code lowered that quote. With `--auto-price-ceilings` or `--price-tolerance 5`, each rate must stay within both the authorized limits and any tighter route limits. If either rate exceeds its limit or the maximum amount increases, the question is not sent and the chat returns a `PAYMENT_SESSION_PRICE_CHANGED` error. If the seller gives no new quote after the deposit (or is busy), or that quote also expires, the question is not sent; a second expired quote returns `EXPIRED_PAID_EXECUTION_QUOTE`. If the seller had already received the question when a quote expired, the chat returns `PAYMENT_SESSION_REQUEST_DECLINED` instead: the question was not answered, nothing was charged, and you can ask again. If the wallet cannot cover the new quote, the chat prints the shortfall and the wallet's deposit address, exits with code 3, and does not move the question to another seller. If the seller is stopped for this channel in the meantime, the question is not sent and the request is not moved to another seller. When the deposit is confirmed but the question is not sent, the deposit stays in the channel, unused for that question. If the chain shows that the deposit did not land, the chat returns a `PAYMENT_SESSION_OPENING_ABSENT` error and the question is not sent. If the deposit lands and the chain finalizes it as failed, for example because the seller's fee payer cannot pay the rent of the channel, the chat waits for that finalized failure, then returns a `PAYMENT_SESSION_FEE_PAYER_RENT` error: no funds moved, the question is not sent, and you should choose another seller. If the deposit is still not seen in time and its absence is not proven, the question is not sent either, and the chat returns a `PAYMENT_SESSION_OPENING_PENDING` error. The line also prints with `--json`; stdout and the result documents do not change.
 
-A wallet with less than the deposit still opens a channel with the USDC the wallet has available when that is at least 0.01 USDC and covers the answer's maximum. When a paid answer needs a deposit the wallet can't cover, an unpinned answer moves to another seller with a usable open channel, or is refused if none of those sellers can take it: it normally closes no idle channel. For an answer pinned to a seller, the buyer closes idle channels to free their deposit (in `continue` mode with automatic channels on), but only if the wallet balance plus their estimated refunds reach the opening floor. Otherwise nothing is sent and nothing is charged. A close can refund less than estimated; then it may close another idle channel, and the question is refused if the floor is still not reached. If a close fails, the question is refused after earlier closes ran, and nothing is sent or charged. The chat
+A wallet with less than the deposit still opens a channel with the USDC the wallet has available when that is at least 0.01 USDC and covers the answer's maximum. When a paid answer needs a deposit the wallet can't cover, an unpinned answer moves to another seller with a usable open channel or, if its seller was chosen for a reasoning level above `off`, to a free seller at `off`. It is refused if none of them can take it: it normally closes no idle channel. For an answer pinned to a seller, the buyer closes idle channels to free their deposit (in `continue` mode with automatic channels on), but only if the wallet balance plus their estimated refunds reach the opening floor. Otherwise nothing is sent and nothing is charged. A close can refund less than estimated; then it may close another idle channel, and the question is refused if the floor is still not reached. If a close fails, the question is refused after earlier closes ran, and nothing is sent or charged. The chat
 prints the shortfall and your wallet's deposit address, and exits with code 3:
 
 ```text
@@ -106,7 +135,7 @@ With `--json` the same turn is a failure document whose `detail.code` is `INSUFF
 whose `detail` carries `gyblos_never_sent`, `required_atomic`, `balance_atomic`, `network`, `mint` and
 `deposit_address`. A turn that was never sent is never reported as possibly sent.
 
-When a seller declines a question and the buyer has checked that nothing was charged, the chat prints `The seller declined this question and charged nothing. Ask again.` Without that check it says that the request may have been sent.
+When a seller declines a question and the buyer has checked that nothing was charged, the chat prints `The seller declined this question and charged nothing. Ask again.` Without that check it says that the request may have been sent. When the seller can't serve the question, or its engine keeps failing after the buyer asked again, and nothing was charged, it prints `The seller can't serve this request. You were not charged.`
 
 Press Ctrl+C during an answer to stop it and leave the chat. You pay for your question and the text you received, and the chat prints `Stopped. You pay for the text you received.` with the amount; before any text, it prints `Stopped. Nothing was charged.` Stopping can take up to a few seconds while the payment is signed. Press Ctrl+C again to leave at once: nothing is lost, and your next chat uses the same channel.
 
@@ -119,6 +148,9 @@ succeed, or `{"ok": false, "version": 1, "code": ..., "message": ..., "remediati
 `detail` when they fail. `code` is one of the `CLI_FAILURE_CODES` values, and `detail.code` names the
 command's own reason, so a script can branch without reading the message. The exit code is the same as
 without `--json`: `buyer withdraw` and `channels close` still exit 2 when another run is needed.
+
+The newer commands `quickstart`, `wallet address` and `keys` also accept `--json` and write the same
+`{"ok": ...}` envelope: exactly one document on standard output, with a non-zero exit code on failure.
 
 `buyer chat --json` writes one document for each turn instead (with `data.stopped` set to `true` when you stopped the answer), with `data.text`, `data.usage` and
 `data.payment` when the turn completed. Standard output carries only these documents: the chat header, the streamed answer, the `You:` prompt and the status lines go to standard error, so a script reads the answer from `data.text`. A question rejected before it is sent writes a failure document with code `CLI_USAGE`, `detail.code` `BUYER_CHAT_REJECTED` and `gyblos_never_sent` set to `true`. When the chat cannot start, it writes one failure document and exits 1: `detail.reason` names the cause, such as `BUYER_LOGIN_REQUIRED`, or `BUYER_PAYMENT_JOURNAL_UNAVAILABLE` when another buyer is already running with the same home or a lock left there cannot be taken. With `--timing`, the document also has `data.timing`, and a failure's `detail` has `timing`. A turn that did
@@ -249,8 +281,8 @@ gyblos buyer when-exhausted ask
 gyblos buyer when-exhausted stop
 ```
 
-Run it with the buyer stopped. `continue` automatically replaces a channel with the same seller while the channels still open fit the limit
-you choose (by default there is no limit: your wallet balance is the limit); a closed and returned channel stops counting. `ask` stops before each replacement; the command line
+Run it with the buyer stopped. `continue` automatically recharges a channel, or replaces it with a new one with the same seller, while the channels still open fit the limit
+you choose (by default there is no limit: your wallet balance is the limit); a closed and returned channel stops counting. `ask` never recharges and stops before each replacement; the command line
 has no confirmation step, so run `when-exhausted continue` to allow another deposit. `stop` uses only the channels already open; when one runs out, paid requests to that seller fail before any new
 deposit or answer. API keys can't confirm replacements or change this setting. See
 [Payment channel settings](/en/buyers/payment-channel-settings) for all channel options and their defaults.
@@ -291,6 +323,31 @@ home. If either balance can't be read, it exits with 1 and says why instead of p
 SOL from your wallet: the seller pays the Solana fees for each payment channel. See
 [SOL and network fees](/en/getting-started/sol-and-fees).
 
+## Manage API keys from the CLI [#keys]
+
+```sh
+gyblos buyer keys create <name> [--limit <usdc>] [--json]
+gyblos buyer keys list [--json]
+gyblos buyer keys revoke <id> [--json]
+```
+
+These commands talk to the running buyer's HTTP endpoint on its default port (4031). They require the buyer to be
+running — start it first with `gyblos buyer start`. Each command takes exact arguments: extra words are refused.
+
+- **`keys create <name>`** creates a delegated API key with an optional spending limit in USDC (default `0`
+  = free models only). It shows the full key id, the key itself and the limit. The key is shown only once — save
+  it now, it cannot be shown again.
+- **`keys list`** lists every key with its name, full id, spending limit in USDC (`Limit: free models only` when
+  the limit is 0), amount spent and state (active or revoked). Copy the full id from this list to revoke a key.
+- **`keys revoke <id>`** revokes a key. Revoked keys stop working immediately.
+
+If a create response is lost or times out, the command says it could not confirm the creation and tells you to
+check `gyblos buyer keys list` before creating another, because the key may already exist.
+
+The operator token (from `~/.gyblos/buyer/api-token`) authenticates these requests. Delegated keys cannot
+manage other keys. All responses are validated against the protocol schema before display. `--json` writes one
+[result document](#json-output).
+
 ## Check the buyer setup [#doctor]
 
 ```sh
@@ -324,15 +381,16 @@ paid requests used on the channel, most recent first, `closedAt`, when the chann
 `refundSettled`, which is `true` when the seller already closed the channel and its refund is in your wallet, while
 the buyer waits for the network to make that close final (not counted as held either).
 
-| State       | Meaning                                                                                                          |
-| ----------- | ---------------------------------------------------------------------------------------------------------------- |
-| `opening`   | The deposit is being opened and is not confirmed yet. A question waiting for it has not been sent.               |
-| `open`      | Ready for paid answers.                                                                                          |
-| `expiring`  | Ends within 10 minutes.                                                                                          |
-| `expired`   | Ended; the seller normally closes it and the unused deposit returns to your wallet.                              |
-| `returning` | Being closed, or ended more than 10 minutes ago without a seller close, so a running buyer forces the close.     |
-| `closed`    | Closed; the amount shown has returned to your wallet.                                                            |
-| `uncertain` | A paid request's outcome is not known yet; only this seller waits until it is resolved. Its return is `unknown`. |
+| State        | Meaning                                                                                                          |
+| ------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `opening`    | The deposit is being opened and is not confirmed yet. A question waiting for it has not been sent.               |
+| `open`       | Ready for paid answers.                                                                                          |
+| `recharging` | A recharge is on its way and does not count in the deposit yet. The channel stays usable.                        |
+| `expiring`   | Ends within 10 minutes.                                                                                          |
+| `expired`    | Ended; the seller normally closes it and the unused deposit returns to your wallet.                              |
+| `returning`  | Being closed, or ended more than 10 minutes ago without a seller close, so a running buyer forces the close.     |
+| `closed`     | Closed; the amount shown has returned to your wallet.                                                            |
+| `uncertain`  | A paid request's outcome is not known yet; only this seller waits until it is resolved. Its return is `unknown`. |
 
 ## Close a channel now [#close-channel]
 

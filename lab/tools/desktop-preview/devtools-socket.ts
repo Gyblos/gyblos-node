@@ -133,6 +133,52 @@ export class DevToolsSocket {
     });
   }
 
+  async command(
+    method: string,
+    params: Record<string, unknown>,
+    sessionId?: string,
+  ) {
+    return requiredRecord(await this.send(method, params, sessionId));
+  }
+
+  async isolated<T>(run: (context: string) => Promise<T>): Promise<T> {
+    const context = await this.command('Target.createBrowserContext', {
+      disposeOnDetach: true,
+    });
+    const browserContextId = requiredString(context, 'browserContextId');
+    const dispose = () =>
+      this.command('Target.disposeBrowserContext', { browserContextId });
+    let result: T;
+    try {
+      result = await run(browserContextId);
+    } catch (cause) {
+      try {
+        await dispose();
+      } catch {
+        throw new AggregateError(
+          [cause, new Error('Browser context cleanup failed')],
+          'Preview visit failed',
+          { cause },
+        );
+      }
+      throw cause;
+    }
+    await dispose();
+    return result;
+  }
+
+  async attachPage(browserContextId?: string) {
+    const created = await this.command('Target.createTarget', {
+      url: 'about:blank',
+      browserContextId,
+    });
+    const attached = await this.command('Target.attachToTarget', {
+      flatten: true,
+      targetId: requiredString(created, 'targetId'),
+    });
+    return requiredString(attached, 'sessionId');
+  }
+
   send(
     method: string,
     params: Record<string, unknown>,

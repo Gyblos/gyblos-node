@@ -20,7 +20,7 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 import { bounded } from './operation';
 import { catalog, manager, type PoolState } from './session-pool-state';
 
-function unproven(entry: BatchPoolEntry) {
+export function unproven(entry: BatchPoolEntry) {
   return (
     entry.uncertain ||
     entry.requestId !== null ||

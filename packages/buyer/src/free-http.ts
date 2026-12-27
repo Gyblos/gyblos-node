@@ -58,25 +58,27 @@ import {
 import { FreeBuyerError } from './free-chat';
 import {
   executeFreeSse,
+  shownResult,
   type ChatExecutors,
   type ChatStreamFormat,
   type FreeChatExecutor,
   type FreeChatStreamExecutor,
 } from './free-sse';
 import { httpDiagnostics, httpRequestLifecycle } from './http-diagnostics';
+import { maskedExecutors } from './masked-executors';
 import { listModels } from './model-list';
 import { namesNoModel, requestedTexts } from './model-routes';
+import { withPaidAnswers } from './paid-answer-limit';
 import { bearerAuthorizer } from './paid-token';
 import {
   localIdentity,
-  maskedExecutors,
   personalMask,
   type PersonalIdentity,
   type PersonalMask,
 } from './personal-data';
+import { questionLine } from './question-line';
 import { queuedRequest, scheduledExecutors } from './queued-cancellation';
 import { routeVisibility } from './route-visibility';
-import { executionSlots } from './session-serial';
 
 export type { ChatErrorClassifier, ChatErrorView } from './chat-errors';
 
@@ -87,6 +89,8 @@ export interface BuyerSessionAccess {
   watch(controller: AbortController, dispatched: () => boolean): () => void;
 }
 
+type EndpointSettings = ChatSettings & { paidAnswers?: boolean };
+
 const asksModels = (request: IncomingMessage) =>
   request.method === 'GET' &&
   isModelsRoute(request.url) &&
@@ -96,10 +100,10 @@ const asksTokenCount = (request: IncomingMessage) =>
   isCountTokensRoute(request.url) &&
   request.headers.origin === undefined;
 function visibleSettings(
-  settings: ChatSettings,
+  settings: EndpointSettings,
   keyId: string | undefined,
   apiKeys: BuyerApiKeys | undefined,
-): ChatSettings {
+): EndpointSettings {
   const freeOnly = keyId !== undefined && (apiKeys?.freeOnly(keyId) ?? true);
   return {
     ...settings,
@@ -136,7 +140,7 @@ function stopping(scoped: ChatExecutors, stops: string[] | undefined) {
 }
 async function chatInput(
   request: IncomingMessage,
-  settings: ChatSettings,
+  settings: EndpointSettings,
   streaming: boolean,
   api: ChatApi,
   signal: AbortSignal,
@@ -152,7 +156,10 @@ async function chatInput(
       routedInput(
         api,
         body,
-        await routedSettings(settings, signal),
+        withPaidAnswers(
+          await routedSettings(settings, signal),
+          settings.paidAnswers === true && !selectedSellerAllowed,
+        ),
         streaming,
         selectedSellerAllowed,
         request.headers[BUYER_API.EXPLICIT_FREE_HEADER] ===
@@ -163,7 +170,7 @@ async function chatInput(
 async function serveChat(
   request: IncomingMessage,
   response: ServerResponse,
-  settings: ChatSettings,
+  settings: EndpointSettings,
   scoped: ReturnType<typeof scheduledExecutors>,
   mask: PersonalMask,
   api: ChatApi,
@@ -183,6 +190,7 @@ async function serveChat(
   );
   const controller = lifecycle.controller;
   const unwatch = scoped.watch(controller);
+  scoped.clock(lifecycle);
   cancellation?.register(scoped.dispatch, controller);
   try {
     const { input, payload, route, model } = await chatInput(
@@ -227,7 +235,7 @@ async function serveChat(
     );
     diagnostic.responding();
     if (!controller.signal.aborted) {
-      replyJson(response, api.completion(model, result));
+      replyJson(response, api.completion(model, shownResult(result, routed)));
       diagnostic.success();
     }
   } catch (error) {
@@ -240,7 +248,7 @@ async function serveChat(
 }
 export function freeBuyerHandler(
   execute: FreeChatExecutor,
-  settings: ChatSettings,
+  settings: EndpointSettings,
   requestMs: number = FREE_BUYER.requestMs,
   stream?: FreeChatStreamExecutor,
   classify?: ChatErrorClassifier,
@@ -257,10 +265,7 @@ export function freeBuyerHandler(
   const desktop = createDesktopApi(desktopPolicy, !!authorize, desktopPorts);
   const accept = buyerApiCaller(authorize, apiKeys, desktopPolicy, session);
   const observe = httpDiagnostics(diagnostics, onRequestTiming);
-  let active = 0;
-  const schedule = executionSlots(
-    settings.parallel ?? BUYER_LIMITS.maxConcurrent,
-  );
+  const line = questionLine(settings.parallel ?? BUYER_LIMITS.maxConcurrent);
   return async (request: IncomingMessage, response: ServerResponse) => {
     const diagnostic = observe();
     const caller = await accept(request, response);
@@ -276,12 +281,13 @@ export function freeBuyerHandler(
     if (asksModels(request)) return listModels(response, visible);
     if (asksTokenCount(request))
       return countTokens(request, response, requestMs, diagnostic);
+    const place = line.of(caller.keyId);
     const admission = admitChat(
       request,
       response,
       desktop,
       !!authorize && !!settings.sellerChoice && caller.owner,
-      active >= FREE_BUYER.maxHttpRequests,
+      place.full(),
     );
     if (!admission) {
       if (response.statusCode >= HTTP_STATUS.badRequest) diagnostic.refused();
@@ -289,14 +295,14 @@ export function freeBuyerHandler(
     }
     const { api, selectedSellerAllowed, cancellation } = admission;
     diagnostic.input();
-    active++;
+    const leave = place.hold();
     try {
       await serveChat(
         request,
         response,
         visible,
         scheduledExecutors(
-          schedule,
+          place.schedule,
           buyerApiKeyExecutors(apiKeys, caller.keyId, execute, stream),
           session,
         ),
@@ -310,13 +316,13 @@ export function freeBuyerHandler(
       );
     } finally {
       cancellation?.close();
-      active--;
+      leave();
     }
   };
 }
 export async function startFreeBuyerHttp(
   execute: FreeChatExecutor,
-  settings: ChatSettings,
+  settings: EndpointSettings,
   options: {
     port?: number;
     requestMs?: number;

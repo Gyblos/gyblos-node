@@ -5,6 +5,7 @@ import { ControlFrameReader } from '@gyblos/protocol/control-framing';
 import { controlFail } from '@gyblos/protocol/control-validation';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
+import { BATCH_IO } from './constants';
 import {
   ResponseWriteError,
   writeResponseFrame,
@@ -44,7 +45,7 @@ export async function readBatchFrame(
   if (trailing.length) return controlFail();
   return value;
 }
-export async function readBatchMessage(
+async function readBatchMessage(
   stream: ControlStream,
   maximum: number,
   check: () => void,
@@ -61,6 +62,48 @@ export async function readBatchMessage(
   check();
   reader.push(Uint8Array.from(body));
   return reader.finish();
+}
+export function batchMessage(
+  stream: ControlStream,
+  maximum: number,
+  check: () => void,
+) {
+  const reader = new ControlFrameReader(maximum);
+  let missing: number | undefined;
+  let received = 0;
+  const take = async (size: number) => {
+    check();
+    const bytes = Uint8Array.from(await stream.recv.readExact(size));
+    check();
+    reader.push(bytes);
+    return bytes;
+  };
+  return {
+    async read() {
+      missing ??= new DataView(
+        (await take(CONTROL_LIMITS.prefixBytes)).buffer,
+      ).getUint32(0);
+      const size = Math.min(missing, BATCH_IO.pieceBytes);
+      await take(size);
+      missing -= size;
+      received += size;
+      return missing > 0;
+    },
+    received: () => received,
+    finish: () => reader.finish(),
+  };
+}
+export async function writeBatchPieces(
+  stream: ControlStream,
+  bytes: Uint8Array,
+  check: () => void,
+) {
+  for (let at = 0; at < bytes.length; at += BATCH_IO.pieceBytes) {
+    if (at) check();
+    await stream.send.writeAll([
+      ...bytes.subarray(at, at + BATCH_IO.pieceBytes),
+    ]);
+  }
 }
 export async function writeBatchFrame(
   stream: ControlStream,

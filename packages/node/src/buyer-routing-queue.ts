@@ -28,6 +28,7 @@ export function createIdleWaiters(owners: Map<string, symbol>) {
           const current = owners.get(nodeId);
           if (current !== undefined && current !== owner) return;
           done();
+          owners.set(nodeId, owner);
           resolve();
         };
         const abort = () => {

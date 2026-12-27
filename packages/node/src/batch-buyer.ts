@@ -56,8 +56,12 @@ import { BUYER_CHANNEL_DIAGNOSTICS } from './constants';
 import { bounded } from './operation';
 
 export {
+  CutQuestionError,
   DeclinedChannelRequest,
+  DeclinedEndedChannel,
+  DeclinedEngineFailure,
   DeclinedExpiredQuote,
+  UnchargedCutError,
 } from './buyer-declined-request';
 export {
   ClosedChannelQuoteError,
@@ -316,7 +320,7 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
       quote: SignedOfferV2,
       input: FreeExecutionBuildInput,
       signal?: AbortSignal,
-      onDelta?: (text: string) => Promise<void>,
+      onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
     ) =>
       exclusive(
         context,

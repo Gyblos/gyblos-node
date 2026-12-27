@@ -272,16 +272,16 @@ void test('the coding agent guide states the context fallback and paid answer bo
     [
       'use-from-code.mdx',
       ',',
-      'capped at ',
+      'at most ',
       '-token fallback',
-      'stops at that limit or ',
+      'may still ask for up to ',
     ],
     [
       'use-from-code.es.mdx',
       '.',
-      'acotado a ',
+      'un máximo de ',
       ' tokens descrito',
-      'se corta en ese límite o en ',
+      'puede pedir hasta ',
     ],
   ] as const) {
     const text = await readFile(join(CONTENT, 'buyers', name), 'utf8');
@@ -292,23 +292,38 @@ void test('the coding agent guide states the context fallback and paid answer bo
       `${name}: context fallback`,
     );
     assert.ok(
-      text.includes(`${capped}${number(BATCH_CHANNEL.maxOutputTokens)},`),
+      text.includes(`${capped}${number(BATCH_CHANNEL.maxOutputTokens)}.`),
       `${name}: paid answer bound`,
     );
     assert.ok(
       text.includes(`${lower}${number(BATCH_CHANNEL.maxOutputTokens)}`),
-      `${name}: paid fallback keeps a lower answer limit`,
+      `${name}: paid fallback allows the longer answer`,
     );
     assert.ok(
-      text.includes(`${number(FREE_OUTPUT_TOKENS.max)};`),
+      text.includes(`${number(FREE_OUTPUT_TOKENS.max)},`),
       `${name}: free answer bound`,
     );
     assert.match(text, /`max_output_tokens`/, `${name}: models limit`);
   }
+  for (const [name, separator] of [
+    ['get-paid.mdx', ','],
+    ['get-paid.es.mdx', '.'],
+  ] as const) {
+    const text = await readFile(join(CONTENT, 'sellers', name), 'utf8');
+    const bound = BATCH_CHANNEL.maxOutputTokens
+      .toLocaleString('en-US')
+      .replace(',', separator);
+    assert.ok(
+      ['output tokens', 'tokens de salida'].some((unit) =>
+        text.includes(`${bound} ${unit}`),
+      ),
+      `${name}: paid answer bound`,
+    );
+  }
   const guide = (await read('docs/running-a-node.md')).replace(/\s+/g, ' ');
   assert.ok(
     guide.includes(
-      `payment channel's ${BATCH_CHANNEL.maxOutputTokens.toLocaleString('en-US')} when the sellers whose catalogs it knows list the model only paid`,
+      `at least ${BATCH_CHANNEL.standardOutputTokens.toLocaleString('en-US')} and at most ${BATCH_CHANNEL.maxOutputTokens.toLocaleString('en-US')}`,
     ),
     'running-a-node.md: models limit',
   );
@@ -355,16 +370,6 @@ void test('docs: the security policy describes the unaudited mainnet launch and 
   assert.ok(text.includes('open seller registration'));
   assert.ok(text.includes('at most 1 USDC per payment channel'));
   assert.ok(text.includes('keys must be unique and minimally funded'));
-});
-
-void test('docs: known limitations match the implemented mainnet launch', async () => {
-  const text = (await read('docs/limitations.md')).replace(/\s+/g, ' ');
-  assert.ok(!text.includes('Mainnet buyers in the desktop app'));
-  assert.ok(
-    !text.includes(
-      'The mainnet discovery index is implemented but not deployed',
-    ),
-  );
 });
 
 void test('docs: seller registration follows the configured network in both languages', async () => {

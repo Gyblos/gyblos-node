@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
 import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
+import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config/network';
 import { fundingHandlers } from '@gyblos/desktop/funding-handlers';
 import {
@@ -230,4 +232,20 @@ void test('a continue limit that closing idle channels satisfies does not stop t
   const idle = { ...limited, idleAtomic: '999000' };
   assert.equal(pinnedFundingNotice(idle, policy), undefined);
   assert.equal(fundedByIdle(idle).poolLimited, undefined);
+});
+
+void test('a recharged idle channel frees all it holds from the continue limit', async (t) => {
+  const { fixture, credit } = await idleWithA(t);
+  const { sellerNodeId } = fixture.a.terms;
+  const { state } = batchPoolChannelPaths(fixture.paths, sellerNodeId);
+  const record = JSON.parse(await readFile(state, 'utf8'));
+  const topUps = { depositedAtomic: '25000', sent: 1, sentAt: 1 };
+  await writeFile(state, JSON.stringify({ ...record, topUps }));
+  const renewalBudgetAtomic = DEPOSIT;
+  assert.deepEqual(await credit({ renewalBudgetAtomic }), {
+    poolLimited: true,
+    poolRefusal: BUYER_POOL_REFUSAL.LIMIT,
+    poolCommittedAtomic: '24960',
+    idleAtomic: '24960',
+  });
 });

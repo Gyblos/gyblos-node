@@ -27,6 +27,7 @@ void test('declared preflight never loads the tokenizer; recounted preflight sti
       variant: null,
       quantization: null,
     },
+    maxAtomic: '1000',
   });
   t.mock.method(Date, 'now', () => declared.offer.issuedAt);
   const recounted = await fixture.quote(2);

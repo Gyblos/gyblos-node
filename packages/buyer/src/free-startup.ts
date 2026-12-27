@@ -33,11 +33,12 @@ import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 import { ownedChat, type OwnedChat } from './chat-owned';
 import { FREE_BUYER_STARTUP } from './constants';
 import { configuredBuyerAccess } from './desktop-api';
+import { withinCredit } from './free-context';
 import { executeBuyerFree, type FreeBuyerDependencies } from './free-execution';
 import { startFreeBuyerHttp, type ChatErrorClassifier } from './free-http';
 import { buyerReceipts } from './free-receipt-runtime';
 import { closeBuyerEndpoint, freeBuyerDependencies } from './free-selection';
-import type { ChatResult } from './free-sse';
+import type { ChatDelta, ChatResult } from './free-sse';
 import { servedCatalog } from './known-routes';
 import type { KnownAnswers } from './known-sellers';
 import type { RoutedModel } from './model-routes';
@@ -72,7 +73,7 @@ export type BuyerExecutionFactory = (context: {
   execute(
     input: FreeExecutionBuildInput,
     signal: AbortSignal,
-    onDelta?: (text: string, requestDigest?: string) => Promise<void>,
+    onDelta?: ChatDelta,
     // The model the request named, when the endpoint serves several.
     model?: RoutedModel,
     permission?: BuyerApiKeyOperation,
@@ -93,6 +94,7 @@ export type BuyerExecutionFactory = (context: {
   confirmKeyCharge?: ConfirmKeyCharge;
   keyFollowUp?: KeyFollowUp;
   requestMs?: number;
+  parallel?: number;
   classify?: ChatErrorClassifier;
   chat(url: string): OwnedChat;
   drain?(): Promise<unknown>;
@@ -113,17 +115,14 @@ export {
   refuse,
 } from './startup-refusal';
 function freeChat(
-  request: Awaited<ReturnType<typeof buyerSelection>>['config']['request'],
+  {
+    selection,
+    maxTokens,
+  }: Awaited<ReturnType<typeof buyerSelection>>['config']['request'],
   url: string,
   token: string,
 ) {
-  return ownedChat(
-    request.selection.modelId,
-    request.maxTokens,
-    '0',
-    url,
-    token,
-  );
+  return ownedChat(selection.modelId, maxTokens, '0', url, token);
 }
 
 // Stop admission and bound draining before the endpoint closes; only then release payment journals.
@@ -175,13 +174,14 @@ function buyerHttp(
         run(input, signal, undefined, model, permission),
       {
         sellerChoice: execution?.sellerChoice,
-        parallel: BUYER_LIMITS.maxConcurrent,
+        parallel: execution?.parallel ?? BUYER_LIMITS.maxConcurrent,
         paidAuto: discovery?.paidAuto,
+        paidAnswers: session !== undefined && request.maxAtomic !== '0',
         selection: request.selection,
         maxTokens: request.maxTokens,
         ...(models ? { models } : {}),
         ...servedCatalog(config, diagnostics, execution?.known),
-        ...(contextTokens ? { contextTokens } : {}),
+        contextTokens: withinCredit(contextTokens, ports.sessionAccess),
         // The selected execution policy, not its price, determines admission after capability validation.
         tools: true,
       },

@@ -2,17 +2,21 @@
 // This is price authority for the same listing only, never trust or execution authorization for a new request.
 import {
   fallbackPriceCeilings,
+  lowestPrices,
   type BuyerRoutingPolicy,
 } from '@gyblos/core/buyer-routing';
 import { BUYER_BUSY_POLICIES } from '@gyblos/core/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
 import { PaidBuyerError } from './buyer-paid-error';
-import { limitPrices, type BuyerQuoteWinner } from './buyer-quote-execution';
+import {
+  exceedsCeilings,
+  fallbackReference,
+  limitPrices,
+  type BuyerQuoteWinner,
+} from './buyer-quote-execution';
 import { PAID_BUYER_CODES } from './constants';
 
-// The exact listing one request prices (its selection, reasoning, network and asset), as an opaque key.
-// A busy seller's price reference bounds another request's fallback only when both keys match.
 export interface BuyerRouteScope {
   key: string;
   priceCeilings?: TokenPricesV2;
@@ -24,12 +28,17 @@ export interface BuyerRouteSelection {
   sellerBusy?: boolean;
   pinnedNodeId?: string;
   priceCeilings: TokenPricesV2;
+  maximumCeilings?: TokenPricesV2;
   maxAtomic?: string;
+  awaitClosed?: true;
   question?: QuestionBound | undefined;
 }
 export interface QuestionBound {
   maxTokens: number;
   inputTokens(): Promise<number>;
+  openAtomic?(nodeId: string): Promise<string | undefined>;
+  longInput?: { refusedBy: Set<string> };
+  keyAtomic?(): string;
 }
 
 export function createRoutingReferences(now: () => number = Date.now) {
@@ -82,16 +91,40 @@ export function nextQuoteCeilings(
   if (freeResend) return winner.quote.offer.prices;
   if (policy.onBusy === BUYER_BUSY_POLICIES.WAIT && !waits)
     throw new PaidBuyerError(PAID_BUYER_CODES.UNAVAILABLE);
-  return fallbackPriceCeilings(policy, limitPrices(winner), current)!;
+  return fallbackPriceCeilings(policy, fallbackReference(winner), current)!;
 }
 
-export function exceedsCeilings(
-  winner: BuyerQuoteWinner,
-  ceilings: TokenPricesV2,
+export interface RaisedCeilings {
+  priceCeilings: TokenPricesV2;
+  raised?: { nodeId: string; others: TokenPricesV2 };
+}
+export function ceilingsFor(
+  { priceCeilings, raised }: RaisedCeilings,
+  nodeId: string | undefined,
 ) {
-  const { prices } = winner.quote.offer;
-  return (
-    BigInt(prices.inputAtomicPerMtok) > BigInt(ceilings.inputAtomicPerMtok) ||
-    BigInt(prices.outputAtomicPerMtok) > BigInt(ceilings.outputAtomicPerMtok)
-  );
+  return raised && raised.nodeId !== nodeId
+    ? lowestPrices(raised.others, priceCeilings)
+    : priceCeilings;
+}
+export function keepRaised(
+  { raised }: RaisedCeilings,
+  winner: BuyerQuoteWinner,
+): BuyerQuoteWinner {
+  return raised?.nodeId === winner.nodeId &&
+    exceedsCeilings(winner, raised.others)
+    ? { ...winner, raisedFrom: raised.others }
+    : winner;
+}
+export function exceedsRaised(
+  request: RaisedCeilings,
+  winner: BuyerQuoteWinner,
+  maximum: TokenPricesV2,
+) {
+  const { nodeId, raisedFrom } = winner;
+  if (raisedFrom) {
+    const others = lowestPrices(raisedFrom, ceilingsFor(request, undefined));
+    request.raised = { nodeId, others };
+    request.priceCeilings = maximum;
+  }
+  return exceedsCeilings(winner, ceilingsFor(request, nodeId));
 }

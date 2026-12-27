@@ -216,7 +216,9 @@ void test('a top-up equal to an open channel is counted after a while, even with
 });
 
 void test('a Total remembered for one wallet is never shown for another', async () => {
-  const { frames } = await run(MONEY_CASE.OPENING_OTHER_WALLET);
+  const { frames, chain } = await run(MONEY_CASE.OPENING_OTHER_WALLET);
+  const after = totals(frames).filter((_, at) => chain[at] === '3000000');
+  assert.ok(!after.includes('2.00'), frames.join('\n'));
   assert.match(frames.at(-1)!, /Total USDC Unknown .*1\.00 opening/);
 });
 

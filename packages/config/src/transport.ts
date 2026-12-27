@@ -6,13 +6,25 @@
 // budgets cover that many per request, so they never cap the request rate below its own limit.
 export const CONNECTIONS_PER_REQUEST = 4;
 export const ATTEMPTS_PER_REQUEST = CONNECTIONS_PER_REQUEST * 2;
+export const CONNECTIONS_PER_PAID_REQUEST = 2;
+
+const REQUESTS_PER_WINDOW = 30;
+const PAID_REQUESTS_PER_WINDOW = 120;
+export const connectionsPerWindow = (requests: number, paid: number) =>
+  requests * CONNECTIONS_PER_REQUEST +
+  (paid - requests) * CONNECTIONS_PER_PAID_REQUEST;
+const PEER_CONNECTIONS = connectionsPerWindow(
+  REQUESTS_PER_WINDOW,
+  PAID_REQUESTS_PER_WINDOW,
+);
+const SOURCE_ATTEMPTS = PEER_CONNECTIONS * 2;
 
 export const TRANSPORT_LIMITS = {
   // Before the handshake, per source address and in total.
-  connectionAttemptsPerWindow: 256 * ATTEMPTS_PER_REQUEST,
-  connectionAttemptsPerSource: 32 * ATTEMPTS_PER_REQUEST,
+  connectionAttemptsPerWindow: 8 * SOURCE_ATTEMPTS,
+  connectionAttemptsPerSource: SOURCE_ATTEMPTS,
   // After the handshake, per buyer NodeId.
-  connectionAttemptsPerPeer: 30 * CONNECTIONS_PER_REQUEST,
+  connectionAttemptsPerPeer: PEER_CONNECTIONS,
   maxConcurrent: 2,
   maxPeerConcurrent: 1,
   maxConnections: 8,
@@ -22,8 +34,9 @@ export const TRANSPORT_LIMITS = {
   maxPeerConnections: 1,
   maxEgressConcurrent: 8,
   maxPeers: 128,
-  requestsPerWindow: 30,
-  globalRequestsPerWindow: 256,
+  requestsPerWindow: REQUESTS_PER_WINDOW,
+  paidRequestsPerWindow: PAID_REQUESTS_PER_WINDOW,
+  globalRequestsPerWindow: 330,
   rateWindowMs: 60_000,
 } as const;
 // The same shape with plain numbers, so a seller's config.toml [limits] can replace some values.

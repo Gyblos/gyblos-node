@@ -41,6 +41,7 @@ async function chosenAfterWait(
     },
     endpoint: memoryEndpoint(rig.run),
     relayOnly: false,
+    dependencies: {},
     role: { role: P2P_ROLES.BUYER, buyer },
   } as unknown as Parameters<typeof sessionSelection>[0];
   const model = catalog.models[0]!;

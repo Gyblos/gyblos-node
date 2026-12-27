@@ -7,12 +7,15 @@
 // 3. any engine or upstream failure rejects with EngineError;
 // 4. programming errors (invalid maxTokens, unsupported messages) stay plain Error.
 import { isConversation, type ChatMessage } from './chat';
-import type {
-  ControlMeteringMode,
-  EngineDoneReason,
-  EngineErrorCode,
-  ReasoningLevel,
+import {
+  ENGINE_ERROR_CODES,
+  REQUEST_OPTIONS,
+  type ControlMeteringMode,
+  type EngineDoneReason,
+  type EngineErrorCode,
+  type ReasoningLevel,
 } from './constants';
+import { requestedOptions, type RequestOptions } from './request-options';
 import {
   hasToolTurns,
   isToolConversation,
@@ -59,6 +62,7 @@ export interface EngineUsage {
 export interface EngineResult {
   text: string;
   usage: EngineUsage;
+  uncounted?: true;
   // tool_calls only when the input offered tools and the model called at least one.
   finishReason: EngineDoneReason | typeof TOOL_CALLS_DONE;
   toolCalls?: ToolCall[];
@@ -68,6 +72,7 @@ export interface EngineResult {
 export interface RunningUsage {
   inputTokens?: number;
   outputTokens?: number;
+  firstCallTokens?: number;
 }
 
 export type EngineInput = (
@@ -79,17 +84,33 @@ export type EngineInput = (
   // The seller's count of the prompt, when known: the engine's deadline grows with it, so a long prompt has
   // time to be read before the answer's own time starts.
   inputTokens?: number;
+  answerMs?: number;
   // Offered only to an engine whose supportsTools() is true.
   tools?: readonly ToolDefinition[];
   toolChoice?: ToolChoice;
+  options?: RequestOptions;
   signal?: AbortSignal;
   onFinalMetering?: (generated: string, usage: EngineUsage) => void;
   onRunningUsage?: (usage: RunningUsage) => void;
+  onBegan?: () => void;
   onFragment?: () => Promise<void>;
   // Text only: calls arrive whole in the result.
   onText?: (text: string) => Promise<void>;
   onReasoning?: (text: string) => Promise<void>;
 };
+
+export const refusesOptions = (
+  { options, tools }: Pick<EngineInput, 'options' | 'tools'>,
+  error: unknown,
+  engine: Pick<Engine, 'sendsOneToolCall'>,
+): boolean =>
+  error instanceof EngineError &&
+  error.code === ENGINE_ERROR_CODES.REJECTED &&
+  requestedOptions({ options }).some(
+    (name) =>
+      name !== REQUEST_OPTIONS.PARALLEL_TOOL_CALLS ||
+      (!!tools?.length && engine.sendsOneToolCall?.() === true),
+  );
 
 export interface Engine {
   generate(input: EngineInput): Promise<EngineResult>;
@@ -97,6 +118,7 @@ export interface Engine {
   describe(): Promise<EngineDescription>;
   // Whether generate() accepts tools and tool turns for this engine's model.
   supportsTools?(): boolean;
+  sendsOneToolCall?(): boolean;
 }
 
 // The one user message the paid and HTTP paths serve; tools and other roles are programming errors there.
@@ -141,11 +163,15 @@ export interface StableTokenPrefix {
 export interface StreamTokenCounter {
   count(text: string): number;
 }
+export interface StablePrefixTracker {
+  stablePrefix(text: string, targetTokens?: number): StableTokenPrefix;
+}
 export interface RecountTokenizer {
   count(text: string): number;
   input(prompt: string): number;
   // A certified prefix whose token IDs cannot change under any appended continuation.
   stablePrefix?(text: string, targetTokens?: number): StableTokenPrefix;
+  stablePrefixTracker?(): StablePrefixTracker | undefined;
   streamCounter?(): StreamTokenCounter;
 }
 

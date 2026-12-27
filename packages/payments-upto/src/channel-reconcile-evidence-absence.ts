@@ -274,9 +274,12 @@ async function absentAtBank(
   const found = await beforeAbort(signal, () =>
     history.signatures(channelId, slot),
   );
-  if (!found.complete) return sessionFail(SESSION_CODES.UNVERIFIED);
   // A successful unknown transaction is not evidence of absence, even if its receipt is unreadable.
   if (found.signatures.length) return false;
+  if (!found.complete) {
+    const { value } = await reader.account(channelId, slot);
+    return value === null ? sessionFail(SESSION_CODES.UNVERIFIED) : false;
+  }
   const oldest = await beforeAbort(signal, () => history.oldestSlot());
   if (typeof oldest !== 'bigint' || oldest < 0n || oldest > BigInt(openSlot))
     return sessionFail(SESSION_CODES.UNVERIFIED);

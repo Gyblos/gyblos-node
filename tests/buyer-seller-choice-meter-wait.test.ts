@@ -116,6 +116,7 @@ void test('a listing that expires during tokenizer preparation is requoted inste
     },
   })({
     prepared: {
+      stats: {},
       config: {
         request: {
           ...source.request.params,

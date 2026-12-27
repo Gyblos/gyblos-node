@@ -6,18 +6,22 @@ import {
   ControlFrameReader,
   encodeControlFrame,
 } from '@gyblos/protocol/control-framing';
+import type { ControlService } from '@gyblos/transport-iroh/control-server';
 
 import type { controlFixture } from './control-fixture';
 
 export function memoryEndpoint(
   source: Awaited<ReturnType<typeof controlFixture>>,
+  wrap: (service: ControlService) => ControlService = (service) => service,
 ) {
   source.context.endpoint = { relayUrl: null, directAddresses: [] };
-  const service = createSellerControlService({
-    context: source.context,
-    ownerSigner: source.ownerSigner,
-    nodeSigner: source.nodeSigner,
-  });
+  const service = wrap(
+    createSellerControlService({
+      context: source.context,
+      ownerSigner: source.ownerSigner,
+      nodeSigner: source.nodeSigner,
+    }),
+  );
   return {
     id: () => ({ toString: () => source.request.params.buyerNodeId }),
     connect: async (remote: EndpointAddr) => {

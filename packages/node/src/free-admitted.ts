@@ -2,7 +2,10 @@
 // admission with every cap, generation, then finish (refunding a completed recounted sale) and release.
 // Free generation has no deadline; the window only observes the request's cancellation.
 import { runAdmittedExecution } from '@gyblos/inference';
-import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  FREE_EXECUTION_CODES,
+} from '@gyblos/protocol/constants';
 import {
   FreeExecutionError,
   type FreeExecutionRequest,
@@ -66,10 +69,12 @@ export function runFreeAdmitted<Options extends FreeSlotOptions>(
       errors: FREE_WINDOW_ERRORS,
       open: (window) => ({
         generate: () => generate(window.signal, permit.state.confirm, held),
-        measure: (generated) =>
-          'value' in generated && generated.value.result
-            ? { ...generated.value.result.usage, completed: true }
-            : nothing,
+        measure: (generated) => {
+          const result = 'value' in generated && generated.value.result;
+          return result && result.finishReason !== ENGINE_DONE_REASONS.LENGTH
+            ? { ...result.usage, completed: true }
+            : nothing;
+        },
       }),
       nothing,
     });

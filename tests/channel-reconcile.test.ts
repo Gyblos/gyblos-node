@@ -260,6 +260,20 @@ void test('only a seller review may release the exact settled return of an aband
   assert.equal(channelAction(blocked, NOW, review), CHANNEL_ACTIONS.CREDIT);
   assert.equal(channelAction(blocked, NOW, {}), CHANNEL_ACTIONS.HOLD);
   assert.equal(channelAction(blocked, NOW), CHANNEL_ACTIONS.HOLD);
+  const recharged = String(BigInt(blocked.terms.depositAtomic) + 800n);
+  for (const refundedAtomic of ['0', recharged])
+    assert.equal(
+      channelAction(
+        {
+          ...blocked,
+          refundedAtomic,
+          stored: { ...blocked.stored, settlementRefundAtomic: recharged },
+        },
+        NOW,
+        review,
+      ),
+      CHANNEL_ACTIONS.CREDIT,
+    );
   for (const patch of [
     { openingReturned: undefined },
     { settled: undefined },

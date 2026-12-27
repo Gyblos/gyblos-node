@@ -42,3 +42,26 @@ void test('the wallet SOL is read only when there is a deposit to recover', asyn
   assert.equal((await rows(new Set()))[0]?.solLamports, '4000');
   assert.equal(reads, 1);
 });
+
+void test('a finished recovery shows the refund the chain returned', async () => {
+  const [row] = await fundedRecoveryRows(
+    {
+      channels: [
+        {
+          channelId,
+          seller: '11111111111111111111111111111111',
+          sellerNodeId: nodeId,
+          depositAtomic: '1000',
+          spentAtomic: '700',
+          refundedAtomic: '1100',
+          open: false,
+          graceSeconds: 3600,
+        },
+      ],
+      intents: { [channelId]: { startedAt: 1, done: true } },
+      listed: null,
+    },
+    async () => null,
+  );
+  assert.equal(row?.returnAtomic, '1100');
+});

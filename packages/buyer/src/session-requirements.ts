@@ -1,10 +1,14 @@
 // Prerequisites for the buyer's authenticated channel host and verified session quotes.
 import { INFERENCE_REQUEST_LIMITS } from '@gyblos/config';
 import { chainForMint } from '@gyblos/config/chain';
+import { reservedInputTokens } from '@gyblos/core/input-reserve';
 import { questionMaximumAtomic } from '@gyblos/core/pricing-v2';
-import type { SellerRequest } from '@gyblos/core/seller-selection';
 import {
-  matchesPinnedTokenizerMetering,
+  acceptsLevel,
+  type SellerRequest,
+} from '@gyblos/core/seller-selection';
+import {
+  metersAsItsModel,
   recountSessionInput,
 } from '@gyblos/core/session-input';
 import type { OpeningProgress } from '@gyblos/node/batch-buyer';
@@ -14,7 +18,6 @@ import {
   buyerExpiredWithdraw,
   buyerSessionPoolChain,
 } from '@gyblos/node/buyer-session-chain';
-import { DECLARED_METER } from '@gyblos/node/free-meter';
 import { bounded } from '@gyblos/node/operation';
 import type { RpcFetch } from '@gyblos/node/request-timing';
 import type { RoleConfig } from '@gyblos/node/roles';
@@ -23,9 +26,14 @@ import {
   sessionTerms,
   type BuyerSessionPolicy,
 } from '@gyblos/node/session-policy';
-import type { BatchBuyerPool } from '@gyblos/payments-upto/batch-session';
+import type {
+  AwaitedQuestions,
+  BatchBuyerPool,
+} from '@gyblos/payments-upto/batch-session';
 import {
+  BATCH_CHANNEL,
   batchFail,
+  requiresLongInput,
   verifyBatchQuote,
   withBatchOutputLimit,
 } from '@gyblos/protocol/batch-channel';
@@ -41,7 +49,11 @@ import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
-import type { DiagnosticTiming } from '@gyblos/runtime/diagnostics';
+import { countedTools } from '@gyblos/protocol/request-options';
+import type {
+  DiagnosticSink,
+  DiagnosticTiming,
+} from '@gyblos/runtime/diagnostics';
 import type { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
 import type { PriceDrop } from './confirmed-listing';
@@ -67,8 +79,9 @@ export function checkPaidSellerRequest(
   if (request.maxTokens > INFERENCE_REQUEST_LIMITS.maxOutputTokens)
     refuse(FREE_BUYER_STARTUP.MAX_TOKENS);
   if (
-    request.reasoning !== REASONING_LEVELS.OFF ||
-    request.lowestReasoning !== null
+    quote
+      ? !acceptsLevel(request, quote.offer.reasoning)
+      : request.lowestReasoning !== null
   )
     refuse(FREE_BUYER_STARTUP.REASONING);
   if (
@@ -78,13 +91,7 @@ export function checkPaidSellerRequest(
     refuse(FREE_BUYER_STARTUP.PAID_NETWORK);
   // Any model can be bought on declared usage, except one this buyer can recount: a recounted quote needs
   // the pinned tokenizer, and a recountable model is never bought on the seller's word.
-  if (
-    quote &&
-    !matchesPinnedTokenizerMetering(
-      quote.offer.meteringMode,
-      quote.offer.selection.modelId,
-    )
-  )
+  if (quote && !metersAsItsModel(quote.offer))
     refuse(FREE_BUYER_STARTUP.PAID_MODEL);
   if (quote)
     checkPaidSellerRequest(
@@ -92,6 +99,7 @@ export function checkPaidSellerRequest(
         ...request,
         selection: quote.offer.selection,
         reasoning: quote.offer.reasoning,
+        lowestReasoning: null,
         network: quote.offer.network,
         asset: quote.offer.mint,
       },
@@ -155,7 +163,11 @@ export type BuyerRuntimePorts = Pick<
   | 'rpcFetch'
 >;
 
-export function sessionChains(options: BuyerStartupOptions) {
+export function sessionChains(
+  options: BuyerStartupOptions,
+  diagnostics: DiagnosticSink | undefined,
+  keys: { awaitedQuestions?: AwaitedQuestions },
+) {
   return {
     pool:
       options.pool ??
@@ -165,6 +177,8 @@ export function sessionChains(options: BuyerStartupOptions) {
           depositLimitAtomic,
           options.payer,
           options.rpcFetch,
+          diagnostics,
+          () => keys.awaitedQuestions?.(),
         )),
     withdraw: (role: RoleConfig) =>
       options.pool ? undefined : buyerExpiredWithdraw(role, options.payer),
@@ -188,12 +202,7 @@ export function createSessionPreflight(
     quote: SignedOfferV2,
     input: Parameters<typeof recountSessionInput>[1],
   ) => {
-    if (
-      !matchesPinnedTokenizerMetering(
-        quote.offer.meteringMode,
-        quote.offer.selection.modelId,
-      )
-    )
+    if (!metersAsItsModel(quote.offer))
       batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
     await payer?.();
     // Only a recounted quote needs the pinned tokenizer; a declared one is bounded by bytes.
@@ -201,7 +210,7 @@ export function createSessionPreflight(
       quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED
         ? undefined
         : await load(quote.offer.selection.modelId);
-    recountSessionInput(quote, input, meter ?? NO_METER);
+    await recountSessionInput(quote, input, meter ?? NO_METER);
     const now = Date.now();
     await verifyBatchQuote(
       quote,
@@ -236,9 +245,11 @@ export async function checkDesktopPool(
 export function questionBoundFor(load: MeterLoader) {
   return (input: FreeExecutionBuildInput, modelId: string): QuestionBound => ({
     maxTokens: withBatchOutputLimit(input).maxTokens,
+    ...(requiresLongInput(input) && {
+      longInput: { refusedBy: new Set<string>() },
+    }),
     inputTokens: async () => {
-      if (!usesPinnedTokenizer(modelId))
-        return DECLARED_METER.chat(input.messages, input.tools);
+      if (!usesPinnedTokenizer(modelId)) return reservedInputTokens(input);
       const meter = await bounded(
         load(modelId),
         AbortSignal.timeout(PAID_BUYER_HTTP_MS),
@@ -250,25 +261,19 @@ export function questionBoundFor(load: MeterLoader) {
 }
 
 export function pickMaximumAtomic(
-  request: Pick<
-    SellerRequest,
-    'maxAtomic' | 'maxTokens' | 'reasoning' | 'priceCeilings'
-  >,
+  request: Pick<SellerRequest, 'maxAtomic' | 'maxTokens' | 'priceCeilings'>,
   listing?: TokenPricesV2,
 ) {
-  if (
-    isFreeAtomic(request.maxAtomic) ||
-    request.reasoning !== REASONING_LEVELS.OFF
-  )
-    return request.maxAtomic;
+  if (isFreeAtomic(request.maxAtomic)) return request.maxAtomic;
   const prices = listing
     ? {
         inputAtomicPerMtok: listing.inputAtomicPerMtok,
         outputAtomicPerMtok: listing.outputAtomicPerMtok,
       }
     : request.priceCeilings;
-  const maxTokens = withBatchOutputLimit({
-    maxTokens: request.maxTokens,
-  }).maxTokens;
+  const maxTokens = Math.min(
+    request.maxTokens,
+    BATCH_CHANNEL.standardOutputTokens,
+  );
   return questionMaximumAtomic(0, maxTokens, prices, request.maxAtomic);
 }

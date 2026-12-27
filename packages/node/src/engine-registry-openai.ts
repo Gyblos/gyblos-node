@@ -80,6 +80,7 @@ export const OPENAI_ENGINE_FACTORY: EngineFactory = {
           model: upstreamModelName(offer),
           contextTokens,
           recountable: recounted,
+          sendsOneToolCall: offer.sendsOneToolCall,
           ...(thinking ? { thinking } : {}),
           ...(apiKey ? { apiKey } : {}),
         },

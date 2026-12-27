@@ -142,6 +142,24 @@ void test('a new buyer opens its channel while the seller serves another buyer',
   assert.ok('terms' in (await serving));
 });
 
+void test('the seller knows which buyers have an open channel', async (t) => {
+  const f = await twoBuyers(t);
+  t.after(f.host.close);
+  const { buyerNodeId } = f.rig.terms;
+  const open = (peer: string) => f.host.service.channelOpen?.(peer);
+  assert.equal(open(buyerNodeId), false);
+  await f.send(BATCH_METHODS.PREPARE);
+  assert.equal(open(buyerNodeId), false);
+  const held = f.hold('opening');
+  const opening = f.send(BATCH_METHODS.OPEN);
+  await Promise.race([held.reached, opening]);
+  assert.equal(open(buyerNodeId), false);
+  held.release();
+  assert.ok(opened(await opening));
+  assert.equal(open(buyerNodeId), true);
+  assert.equal(open(OTHER), false);
+});
+
 void test('a new buyer opens its channel while the model answers', async (t) => {
   const f = await twoBuyers(t);
   t.after(f.host.close);

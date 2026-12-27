@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 
 import type { PriceGuardResult } from '@gyblos/core/price-guard';
-import type { recountSessionInput } from '@gyblos/core/session-input';
+import { recountSessionInput } from '@gyblos/core/session-input';
 import { canonicalJson } from '@gyblos/protocol';
 import {
   BATCH_CHANNEL,
@@ -13,10 +13,12 @@ import {
   matchBatchTerms,
   requiresAgentLimits,
   verifyBatchQuote,
+  type BatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
 import { CONTROL_METERING_MODES } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { ChatTokenizer, MeteringPorts } from '@gyblos/protocol/engine';
+import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { inferenceAllowsToolCalls } from '@gyblos/protocol/inference';
 import { usesCertifiedOutputPrefixes } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -55,13 +57,20 @@ export function meterForModel(options: MeteringPorts, offer: Offer) {
   if (!meter) batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
   return meter;
 }
+export async function recountForModel(
+  options: MeteringPorts,
+  quote: SignedOfferV2,
+  data: FreeExecutionBuildInput,
+) {
+  const meter = meterForModel(options, quote.offer);
+  return { ...(await recountSessionInput(quote, data, meter)), meter };
+}
 export function quoteUsesWholeResponse(
   options: MeteringPorts,
   quote: SignedOfferV2,
 ) {
   if (quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED) return true;
-  const meter = meterForModel(options, quote.offer);
-  return typeof meter.stablePrefix !== 'function';
+  return !meterForModel(options, quote.offer).stablePrefix;
 }
 export class RefusedChannelPreparation extends BatchChannelError {}
 export function verifyOpeningQuote<Remote extends BatchDestination>(
@@ -86,7 +95,7 @@ function requiresCertifiedPrefixes(quote: SignedOfferV2) {
 export function routedBuyerContext<Remote extends BatchDestination>(
   channel: BuyerBatchContext<Remote>,
   quote: SignedOfferV2,
-  input: ReturnType<typeof recountSessionInput>['input'],
+  input: BatchExecutionRequest['input'],
   meter: ChatTokenizer,
 ) {
   const callable = inferenceAllowsToolCalls(input);

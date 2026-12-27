@@ -1,6 +1,6 @@
 // Enforces one outstanding checkpoint; independent metering and durable approval remain required ports.
 import { batchError, batchFail } from './batch-channel-validation';
-import { BATCH_CHANNEL } from './batch/constants';
+import { answerBudgetBytes, BATCH_CHANNEL } from './batch/constants';
 import { canonicalJson } from './canonical';
 import { CONTROL_LIMITS, FREE_EXECUTION } from './constants';
 import { controlAtomic, controlInteger } from './control-validation';
@@ -51,6 +51,7 @@ interface Transcript {
   ended: boolean;
   failed: boolean;
   wireBytes: number;
+  outputBytes: number;
   pending?: { digest: string; total: string };
 }
 function bound(
@@ -69,7 +70,10 @@ function budget(state: Transcript, value: unknown) {
   state.wireBytes +=
     new TextEncoder().encode(canonicalJson(value)).length +
     CONTROL_LIMITS.prefixBytes;
-  if (state.wireBytes > SESSION_BLOCKS.frameBytes)
+  if (
+    state.wireBytes >
+    answerBudgetBytes(SESSION_BLOCKS.frameBytes, state.maxTokens)
+  )
     return batchFail(SESSION_CODES.LIMIT);
 }
 function checked(
@@ -125,7 +129,9 @@ async function accept(state: Transcript, value: unknown) {
     if (block.kind !== SESSION_BLOCK_KINDS.CHECKPOINT || block.terminal)
       return batchFail();
     const next = state.text + block.text;
-    if (new TextEncoder().encode(next).length > FREE_EXECUTION.outputBytes)
+    const outputBytes =
+      state.outputBytes + new TextEncoder().encode(block.text).length;
+    if (outputBytes > FREE_EXECUTION.outputBytes)
       return batchFail(SESSION_CODES.LIMIT);
     const verified = await state.verify(next, null);
     if (state.failed) return batchFail();
@@ -134,6 +140,7 @@ async function accept(state: Transcript, value: unknown) {
     if (state.failed) return batchFail();
     state.pending = { digest, total: block.bill.cumulativeAtomic };
     state.text = next;
+    state.outputBytes = outputBytes;
     state.charged = amount;
     state.outputTokens = verified.outputTokens;
     state.inputTokens = verified.inputTokens;
@@ -271,6 +278,7 @@ export function createSessionBlockVerifier(options: SessionBlockVerification) {
     ended: false,
     failed: false,
     wireBytes: 0,
+    outputBytes: 0,
   };
   if (
     state.binding.requestId !== state.request.requestId ||

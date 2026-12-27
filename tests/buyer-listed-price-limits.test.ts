@@ -16,6 +16,7 @@ import {
   createBuyerRouter,
   type BuyerRoutePorts,
 } from '@gyblos/node/buyer-routing';
+import { OVERBILLED_KINDS } from '@gyblos/node/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -139,7 +140,9 @@ for (const reason of ['closed its channel', 'was stopped'] as const)
       .refusals(state, POOL, async () => [], none)
       .route(ports);
     if (reason === 'was stopped')
-      retiring.overbilledPort(state).onOverbilled('A');
+      retiring
+        .overbilledPort(state)
+        .onOverbilled('A', OVERBILLED_KINDS.IMPOSSIBLE);
     const signal = new AbortController().signal;
     const winner = await routed.select(new Set(), signal, {
       priceCeilings: LIMITS,

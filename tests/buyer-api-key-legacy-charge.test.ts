@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { keyCharges } from '@gyblos/buyer/session-key-proof';
 import { makeManager } from '@gyblos/buyer/session-manager';
+import { batchPoolChannelPaths } from '@gyblos/config/home-payments';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 
 import { adoptedPool } from './support/adopted-pool';
 import { sessionRig } from './support/batch-session';
+import { closedChannelRig } from './support/closed-channel';
 import { settlementHistory } from './support/settlement-observation';
 
 void test('an API key charge settled on a legacy channel is confirmed after that seller leaves the pool', async (t) => {
@@ -101,7 +103,11 @@ void test('key reviews reuse the same opening proof only for the current buyer m
     else process.env.GYBLOS_HOME = old;
   });
   await rig.open();
-  await rig.serve(1, '40');
+  await rig.buyer.begin(rig.request(1));
+  await rig.seller().reserve(rig.request(1), rig.terms.buyerNodeId);
+  const bill = await rig.seller().finish(rig.request(1).requestId, '40');
+  const voucher = await rig.buyer.approve(bill, '40');
+  await rig.seller().accept(bill, voucher, rig.terms.buyerNodeId);
   const close = await rig.seller().close();
   const history = await settlementHistory(rig.buyerOptions.paths, close);
   assert.ok(history);
@@ -177,3 +183,49 @@ void test('a key charge is proven by reconciling its own seller only', async (t)
   assert.equal(charge, undefined);
   assert.deepEqual(asked, [terms.sellerNodeId]);
 });
+
+for (const listed of [true, false])
+  void test(`an API key charge on a closed channel is confirmed when its seller is ${listed ? 'still in' : 'no longer in'} the pool`, async (t) => {
+    const { f, buyer } = await closedChannelRig(t, 1);
+    const { terms, seller, observeAt } = f.a;
+    const paths = batchPoolChannelPaths(f.paths, terms.sellerNodeId);
+    const old = process.env.GYBLOS_HOME;
+    process.env.GYBLOS_HOME = join(f.a.root, 'multi');
+    t.after(() => {
+      if (old === undefined) delete process.env.GYBLOS_HOME;
+      else process.env.GYBLOS_HOME = old;
+    });
+    await seller().close();
+    await buyer.reconcileNow(terms.sellerNodeId, t.signal);
+    await buyer.close();
+    if (!listed) {
+      const pool: unknown = JSON.parse(await readFile(f.paths.state, 'utf8'));
+      assert.ok(pool && typeof pool === 'object');
+      await writeFile(f.paths.state, JSON.stringify({ ...pool, entries: [] }), {
+        mode: 0o600,
+      });
+    }
+    assert.equal((await f.options.inspect()).length, listed ? 1 : 0);
+    const { requests } = JSON.parse(await readFile(paths.state, 'utf8')) as {
+      requests: Record<string, { requestDigest: string; maxAtomic: string }>;
+    };
+    const [requestId, asked] = Object.entries(requests)[0]!;
+    const { confirmKeyCharge } = keyCharges(
+      reviewContext(terms.buyerNodeId),
+      { observeSettlement: async (channelId) => observeAt(paths, channelId) },
+      false,
+      async () => undefined,
+    );
+    const charge = await confirmKeyCharge(
+      {
+        requestId,
+        requestDigest: asked.requestDigest,
+        executionDigest: asked.requestDigest,
+        maxAtomic: asked.maxAtomic,
+        sellerNodeId: terms.sellerNodeId,
+      },
+      { network: terms.network, mint: terms.mint, payer: terms.buyer },
+      AbortSignal.timeout(3000),
+    ).catch(() => undefined);
+    assert.equal(charge, '40');
+  });

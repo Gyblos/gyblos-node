@@ -23,7 +23,7 @@ import {
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
-import { EngineError } from '@gyblos/protocol/engine';
+import { EngineError, refusesOptions } from '@gyblos/protocol/engine';
 import { wireUsage } from '@gyblos/protocol/execution-wire';
 import type { ExecutionResult } from '@gyblos/protocol/free-execution';
 import {
@@ -40,12 +40,19 @@ import type {
 import { runBatchSellerExecution } from './batch-session';
 import { createBatchStreamOutput } from './batch-stream-output';
 import { SELLER_ENGINE_FAILURE } from './constants';
-import { boundDeclaredUsage, declaredCharge } from './declared-usage';
+import {
+  boundDeclaredUsage,
+  declaredCharge,
+  leavesOutUndelivered,
+} from './declared-usage';
+import { answerMs, answerPulse, outOfTime } from './paid-answer-time';
+import { servesOptions } from './seller-offer';
 import type { LiveSellerOffer } from './seller-offer-set';
 import {
   generateUntilStopped,
   runningUsage,
   stoppedResult,
+  uncountedAnswer,
 } from './stopped-generation';
 
 export function batchLiveOffer(
@@ -69,7 +76,8 @@ export function batchLiveOffer(
     canonicalJson(live.model) !== canonicalJson(offer.model) ||
     canonicalJson(live.capabilities) !== canonicalJson(offer.capabilities) ||
     live.meter.mode !== offer.meteringMode ||
-    !live.offer.reasoning.includes(offer.reasoning)
+    !live.offer.reasoning.includes(offer.reasoning) ||
+    !servesOptions(live.offer, offer)
   )
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
   const readiness = live.readiness();
@@ -99,12 +107,11 @@ export async function generateBatch(
   generated?: (duration: number) => void,
   onFragment?: () => Promise<void>,
   stop: BatchStop = {},
+  recounted?: Awaited<ReturnType<typeof recountSessionInput>>,
 ) {
-  const { input, inputTokens } = recountSessionInput(
-    request.quote,
-    request.input,
-    live.meter,
-  );
+  const { input, inputTokens } =
+    recounted ??
+    (await recountSessionInput(request.quote, request.input, live.meter, peer));
   try {
     validateInferenceInput(input, live.engine, live.meter);
   } catch (error) {
@@ -116,9 +123,7 @@ export async function generateBatch(
     peer,
     now,
     signal,
-    verify: async () => {
-      batchLiveOffer(request.quote.offer, [live], now());
-    },
+    verify: async () => void batchLiveOffer(request.quote.offer, [live], now()),
     outputTokens: request.input.maxTokens,
     deadline: Math.min(
       session.snapshot().expiresAt,
@@ -159,13 +164,21 @@ export async function generateBatch(
     if (run.generated.error instanceof BatchChannelError)
       throw run.generated.error;
     if (signal.aborted) return batchFail(PAID_EXECUTION_CODES.CANCELLED);
-    throw engineRefusal(run.generated.error);
+    throw engineRefusal(input, run.generated.error, live.engine);
   }
   return { value: run.generated.value, bill: run.settlement };
 }
 
-function engineRefusal(error: unknown) {
-  const refusal = new BatchChannelError(PAID_EXECUTION_CODES.ENGINE);
+function engineRefusal(
+  input: BatchExecutionRequest['input'],
+  error: unknown,
+  engine: LiveSellerOffer['engine'],
+) {
+  const refusal = new BatchChannelError(
+    refusesOptions(input, error, engine)
+      ? PAID_EXECUTION_CODES.UNSUPPORTED
+      : PAID_EXECUTION_CODES.ENGINE,
+  );
   return error instanceof EngineError
     ? Object.defineProperty(refusal, SELLER_ENGINE_FAILURE, {
         value: error.code,
@@ -185,15 +198,17 @@ function boundedMeter(
         usage: (...args: Parameters<typeof live.meter.usage>) => {
           const [text, , , toolCalls, reasoning] = args;
           const usage = live.meter.usage(...args);
-          return (
-            usage &&
-            boundDeclaredUsage(input, {
-              text,
-              ...(reasoning ? { reasoning } : {}),
-              ...(toolCalls ? { toolCalls: [...toolCalls] } : {}),
-              usage,
-            })
-          );
+          if (!usage) return undefined;
+          const counted = {
+            text,
+            ...(reasoning ? { reasoning } : {}),
+            ...(toolCalls ? { toolCalls: [...toolCalls] } : {}),
+            usage,
+          };
+          const billed = boundDeclaredUsage(input, counted);
+          if (billed && leavesOutUndelivered(counted, billed))
+            live.onUndeliveredUnbilled?.();
+          return billed;
         },
       }
     : live.meter;
@@ -207,6 +222,7 @@ interface AnswerSteps {
   running: ReturnType<typeof runningUsage>;
   onGenerated?: (duration: number) => void;
   onFragment?: () => Promise<void>;
+  pulse: ReturnType<typeof answerPulse>;
   learn: (answer: InferenceResult) => void;
 }
 function completeAnswer({
@@ -218,14 +234,20 @@ function completeAnswer({
   running,
   onGenerated,
   onFragment,
+  pulse,
   learn,
 }: AnswerSteps) {
   let emitted = false;
   let emittedReasoning = false;
+  const uncounted = uncountedAnswer(live, input, running);
   return async (
     signal: AbortSignal,
-    deliver: (delivery: () => Promise<void>) => Promise<void>,
+    write: (delivery: () => Promise<void>) => Promise<void>,
   ) => {
+    const deliver = async (delivery: () => Promise<void>) => {
+      await pulse.settled();
+      await write(delivery);
+    };
     check();
     const generated = await generateInference({
       engine: live.engine,
@@ -238,7 +260,14 @@ function completeAnswer({
       check,
       generated: onGenerated,
       onRunningUsage: running.onRunningUsage,
-      ...(onFragment ? { onFragment: () => deliver(onFragment) } : {}),
+      uncountedUsage: uncounted.usage,
+      ...(onFragment
+        ? {
+            answerMs: answerMs(input),
+            onBegan: pulse.began,
+            onFragment: () => deliver(onFragment),
+          }
+        : {}),
       onText: async (text) => {
         if (text) emitted = true;
         await deliver(() => output.onText(text));
@@ -249,7 +278,7 @@ function completeAnswer({
       },
     });
     check();
-    learn(generated);
+    if (uncounted.counted()) learn(generated);
     if (!emitted && generated.text)
       await deliver(() => output.onText(generated.text));
     const { reasoning } = generated;
@@ -295,6 +324,7 @@ function batchGeneration(
   );
   const received = delivered ?? output.delivered;
   const running = runningUsage(received);
+  const pulse = answerPulse(onFragment);
   return {
     stop: output.stop,
     generate: () =>
@@ -302,7 +332,14 @@ function batchGeneration(
         signal: window.signal,
         halt,
         stopped: () =>
-          stoppedResult(live, input, inputTokens, received(), running),
+          stoppedResult(
+            live,
+            input,
+            inputTokens,
+            received(),
+            running,
+            outOfTime(halt),
+          ),
         generate: completeAnswer({
           live,
           input,
@@ -312,9 +349,10 @@ function batchGeneration(
           running,
           onGenerated,
           onFragment,
+          pulse,
           learn,
         }),
-      }),
+      }).finally(pulse.close),
     measure: (
       generated: import('@gyblos/inference').Generated<ExecutionResult>,
     ) =>

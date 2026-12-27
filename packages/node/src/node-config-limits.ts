@@ -1,6 +1,6 @@
 import {
   ATTEMPTS_PER_REQUEST,
-  CONNECTIONS_PER_REQUEST,
+  connectionsPerWindow,
   TRANSPORT_LIMITS,
   type TransportLimits,
 } from '@gyblos/config';
@@ -83,6 +83,8 @@ export function sellerLimits(
   const requests = requestsAtOnce(maxConcurrentRequests, offers);
   const requestsPerWindow =
     limits.requestsPerMinute ?? TRANSPORT_LIMITS.requestsPerWindow;
+  const paidRequestsPerWindow =
+    limits.requestsPerMinute ?? TRANSPORT_LIMITS.paidRequestsPerWindow;
   const maxConnections =
     limits.maxConnections ??
     Math.max(
@@ -98,8 +100,15 @@ export function sellerLimits(
     limits.globalRequestsPerMinute ??
     Math.max(
       TRANSPORT_LIMITS.globalRequestsPerWindow,
-      requests > 1 ? maxConnections * requestsPerWindow : 0,
+      requests > 1
+        ? maxConnections * requestsPerWindow +
+            requests * (paidRequestsPerWindow - requestsPerWindow)
+        : 0,
     );
+  const connections = connectionsPerWindow(
+    requestsPerWindow,
+    paidRequestsPerWindow,
+  );
   return {
     ...(maxConcurrentRequests === undefined ? {} : { maxConcurrentRequests }),
     transport: {
@@ -110,16 +119,17 @@ export function sellerLimits(
       ),
       maxConnections,
       requestsPerWindow,
+      paidRequestsPerWindow,
       globalRequestsPerWindow,
       // Connection attempts scale with what one request costs (see CONNECTIONS_PER_REQUEST), so they
       // never cap a raised request rate below what was configured, nor drop below the built-in values.
       connectionAttemptsPerPeer: Math.max(
         TRANSPORT_LIMITS.connectionAttemptsPerPeer,
-        requestsPerWindow * CONNECTIONS_PER_REQUEST,
+        connections,
       ),
       connectionAttemptsPerSource: Math.max(
         TRANSPORT_LIMITS.connectionAttemptsPerSource,
-        requestsPerWindow * ATTEMPTS_PER_REQUEST,
+        connections * 2,
       ),
       connectionAttemptsPerWindow: Math.max(
         TRANSPORT_LIMITS.connectionAttemptsPerWindow,

@@ -25,6 +25,7 @@ export const BUYER_API = {
   CHAT_PATH: '/v1/gyblos/chat',
   PAYMENT_FIELD: 'gyblos_payment',
   EXECUTION_FIELD: 'gyblos_execution',
+  REASONING_LEVEL_FIELD: 'gyblos_reasoning_level',
   ERROR_CODE_FIELD: 'gyblos_code',
   CONTEXT_LENGTH_EXCEEDED: 'context_length_exceeded',
   NEVER_SENT_FIELD: 'gyblos_never_sent',

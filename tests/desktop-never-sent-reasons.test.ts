@@ -100,6 +100,22 @@ void test('a remote code that is not marked never sent keeps the interrupted pat
   assert.equal(failure.failureReason, undefined);
 });
 
+void test('a request that was not charged never says that it was not retried', () => {
+  for (const code of [
+    PAID_EXECUTION_CODES.ENGINE,
+    PAID_EXECUTION_CODES.UNSUPPORTED,
+    PAID_EXECUTION_CODES.INTERNAL,
+    SESSION_CODES.REQUEST_DECLINED,
+  ]) {
+    const { error } = neverSentFailure(code, {
+      [BUYER_API.NEVER_SENT_FIELD]: false,
+      [BUYER_API.UNCHARGED_FIELD]: true,
+    });
+    assert.ok(error);
+    assert.doesNotMatch(error, /not retried/u);
+  }
+});
+
 void test('the payer lock keeps its wallet reason, not the generic one', () => {
   const failure = neverSentFailure(PAID_BUYER_CODES.PAYER_LOCKED);
   assert.notEqual(failure.failureReason, CHAT_FAILURE.NOT_SENT);
@@ -115,6 +131,36 @@ void test('the key spend limit and the expired quote keep their reasons', () => 
     neverSentFailure(PAID_EXECUTION_CODES.EXPIRED).failureReason,
     CHAT_FAILURE.QUOTE_EXPIRED,
   );
+});
+
+void test('a seller paused for its bills says for how many minutes, also after the chat is saved', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const code = PAID_BUYER_CODES.SELLER_STOPPED;
+  for (const [leftMs, minutes] of [
+    [3_600_000, 60],
+    [60_001, 2],
+    [1, 1],
+  ] as const) {
+    const cooldownUntil = 1_000_000 + leftMs;
+    const text = `Seller paused for ${minutes} min: its bills looked too high.`;
+    const { failureReason } = neverSentFailure(code, {
+      ...UNCHARGED,
+      cooldownUntil,
+    });
+    assert.equal(neverSentCopy(failureReason), text);
+    assert.equal(chatFailureReason(failureReason), failureReason);
+    assert.equal(
+      desktopBuyerFailure(
+        { code, [BUYER_API.NEVER_SENT_FIELD]: true, cooldownUntil },
+        policy,
+      ).message,
+      text,
+    );
+  }
+  for (const cooldownUntil of [undefined, '3600000', Infinity, 9_000_000_000]) {
+    const { failureReason } = neverSentFailure(code, { cooldownUntil });
+    assert.equal(failureReason, NEVER_SENT_REASON.SELLER_UNAVAILABLE);
+  }
 });
 
 void test('every mapped never-sent reason has specific copy', () => {
@@ -310,7 +356,6 @@ for (const code of [
   SESSION_CODES.UNAVAILABLE,
   PAID_EXECUTION_CODES.PEER,
   PAID_EXECUTION_CODES.TIMEOUT,
-  PAID_EXECUTION_CODES.ENGINE,
   PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE,
   FREE_BUYER_CODES.UNAVAILABLE,
   FREE_EXECUTION_CODES.LIMIT,

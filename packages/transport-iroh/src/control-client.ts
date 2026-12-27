@@ -6,7 +6,7 @@ import {
   CONTROL_CODES,
   CONTROL_LIMITS,
 } from '@gyblos/protocol/constants';
-import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
+import { controlFail } from '@gyblos/protocol/control-validation';
 
 import {
   controlDeadline,
@@ -14,6 +14,7 @@ import {
   writeControlFrame,
 } from './control-io';
 import { joinControlLink } from './control-link';
+import { asksAgain } from './control-refusal';
 import { relayOnlyAllows } from './paths';
 
 export interface ControlTransport {
@@ -57,7 +58,7 @@ export function createControlTransport(
         return await controlDeadline(
           (deadline) =>
             ask(value, deadline).catch((error: unknown) => {
-              if (replaced || deadline.aborted || error instanceof ControlError)
+              if (replaced || deadline.aborted || !asksAgain(error))
                 throw error;
               replaced = true;
               return ask(value, deadline);

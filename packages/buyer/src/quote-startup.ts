@@ -1,10 +1,12 @@
 // Routes session-enabled buyers and preserves free inference for older free-only profiles.
 import { buyerPaymentsUnresolved } from '@gyblos/node/buyer-chain';
-import { PaidBuyerError } from '@gyblos/node/buyer-paid-error';
+import {
+  PaidBuyerError,
+  UnsentSellerBusyError,
+} from '@gyblos/node/buyer-paid-error';
 import { executeBuyerQuote } from '@gyblos/node/buyer-quote-execution';
 import { bounded } from '@gyblos/node/operation';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
-import { inferenceNeedsTools } from '@gyblos/protocol/inference';
 
 import { executeApiKeyFree } from './api-key-execution';
 import { withBuyerApiKeys } from './api-key-runtime';
@@ -16,9 +18,12 @@ import { selectWinner, type FreeSelectionOptions } from './free-selection';
 import type { ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
-import { TakenPlace } from './free-turn';
+import { unreachedSeller } from './free-turn';
+import { selectAtLevel } from './level-selection';
 import { listingRenewal } from './listing-renewal';
 import { questionSent, routedRequest, told } from './model-routes';
+import { questionNeeds } from './option-needs';
+import { questionContext } from './option-refusals';
 import { pinnedRefusals } from './pinned-refusal';
 import {
   delegatedFreeResends,
@@ -80,9 +85,13 @@ async function selectQuoted(
     request,
     signal,
     (policy, route) =>
-      selectWinner(
+      selectAtLevel(selectWinner)(
         context.prepared,
-        { ...selection, promoCode: context.prepared.config.promoCode },
+        {
+          ...selection,
+          optionRefusals: context.dependencies.optionRefusals,
+          promoCode: context.prepared.config.promoCode,
+        },
         excluded,
         signal,
         policy,
@@ -92,8 +101,8 @@ async function selectQuoted(
 }
 function backInTurn({ wait }: ReturnType<typeof listingRenewal>) {
   return (error: unknown) => {
-    if (!(error instanceof TakenPlace)) throw error;
-    wait.mark(error.nodeId);
+    if (!(error instanceof UnsentSellerBusyError)) throw error;
+    wait.mark(error.nodeId, error.unreached);
     return undefined;
   };
 }
@@ -111,14 +120,14 @@ function quoteExecutor(
     const request = routedRequest(context.prepared.config.request, model);
     const renewal = listingRenewal(
       undefined,
-      patientWait(context.prepared.config),
+      patientWait(context.prepared.config, model),
       { ...told(model), rest: retries.lost.askAgain },
     );
     const routed = await executeBuyerQuote<ChatResult>(
       {
         enter: state.enter,
         unresolved: () => buyerPaymentsUnresolved(),
-        retry: retries.lost.returns,
+        retry: retries.lost.takeReturn,
         select: (excluded, selectionSignal) =>
           renewal
             .serve(selectionSignal, () =>
@@ -137,7 +146,7 @@ function quoteExecutor(
                   ...request,
                   maxAtomic:
                     permission?.ceiling(request.maxAtomic) ?? request.maxAtomic,
-                  ...(inferenceNeedsTools(input) ? { tools: true } : {}),
+                  ...questionNeeds(input),
                 }),
               ),
             )
@@ -159,10 +168,10 @@ function quoteExecutor(
                 executionSignal,
                 onDelta,
                 () => questionSent(model?.dispatch),
-                () => {
-                  unfit = true;
-                },
+                () => void (unfit = true),
                 retries.onResend,
+                unreachedSeller,
+                retries.onRefused,
               ),
             ),
           ).catch(backInTurn(renewal)),
@@ -191,9 +200,16 @@ async function startQuoteRuntime(
 
   const { request } = context.prepared.config;
   return {
-    execute: quoteExecutor(context, options, state, buyer),
+    execute: (...question) =>
+      quoteExecutor(
+        questionContext(context),
+        options,
+        state,
+        buyer,
+      )(...question),
     token,
     requestMs: PAID_BUYER_HTTP_MS,
+    parallel: 1,
     classify: classifyPaidError,
     chat: (url) => ({
       ...ownedChat(

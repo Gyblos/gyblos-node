@@ -104,13 +104,22 @@ const COMPOSER_REWRITES: readonly [string, string][] = [
 ];
 const TRANSCRIPT_REWRITES: readonly [string, string][] = [
   [
-    '  onDraft(text: string): void;',
-    '  onDraft(text: string): void;\n  regenerate?: (question: string) => void;',
+    '  reuseText: string | null;\n  onCopy',
+    '  reuseText: string | null;\n  regenerate?: (question: string) => void;\n  onCopy',
   ],
-  ['  onDraft,', '  onDraft,\n  regenerate,'],
+  ['  reuseText,\n  onCopy,', '  reuseText,\n  regenerate,\n  onCopy,'],
   [
-    '              onReuse={() => {',
-    '              onRegenerate={regenerate && user ? () => regenerate(user.text) : undefined}\n              onReuse={() => {',
+    '  onCopy(text: string, id: string): void;\n  onDraft(text: string): void;\n  onDetails(id: string): void;\n};\n\nexport function ChatTranscript',
+    '  onCopy(text: string, id: string): void;\n  onDraft(text: string): void;\n  onDetails(id: string): void;\n  regenerate?: (question: string) => void;\n};\n\nexport function ChatTranscript',
+  ],
+  ['  onDetails,\n}: Props) {', '  onDetails,\n  regenerate,\n}: Props) {'],
+  [
+    '            reuseText={lastUser?.text ?? null}\n            onCopy={onCopy}',
+    '            reuseText={lastUser?.text ?? null}\n            regenerate={regenerate}\n            onCopy={onCopy}',
+  ],
+  [
+    '          onReuse={() => {',
+    '          onRegenerate={regenerate && user ? () => regenerate(user.text) : undefined}\n          onReuse={() => {',
   ],
 ];
 

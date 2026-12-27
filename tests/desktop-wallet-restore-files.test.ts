@@ -74,7 +74,6 @@ void test('wallet restore retains an interrupted encrypted record and prevents a
       if (args[0] === join(root, WALLET.DIRECTORY, WALLET.RECORD)) {
         const write = handle.writeFile.bind(handle);
         handle.writeFile = async (data, options) => {
-          assert.equal(typeof data, 'string');
           if (typeof data !== 'string')
             throw new Error('Expected encrypted JSON fixture');
           await write(data.slice(0, Math.floor(data.length / 2)), options);

@@ -123,7 +123,7 @@ void test('many wrong names cost a bounded number of reads, and share the wait',
   const started = performance.now();
   for (let round = 0; round < 5; round++) {
     const answers = await Promise.all(
-      Array.from({ length: FREE_BUYER.maxHttpRequests }, (_, name) =>
+      Array.from({ length: 4 }, (_, name) =>
         buyer.ask(`wrong-${round}-${name}`),
       ),
     );

@@ -22,7 +22,13 @@ import { PAYMENT_METHOD } from '@gyblos/desktop/constants';
 import { DEMO_AUTH } from '@gyblos/desktop/demo-account';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 
-import { conversation, files, model } from './support/chat-archive-fixture';
+import {
+  archiveSave,
+  conversation,
+  files,
+  model,
+  saveChatArchive,
+} from './support/chat-archive-fixture';
 
 void test('conversation archive preserves draft, source, date and session link without runtime or credentials', () => {
   const chat = conversation();
@@ -113,28 +119,16 @@ void test('store writes only the newest accepted snapshot, survives restart and 
   const loaded = await store.load();
   const chat = conversation();
   assert.equal(
-    store.save({
-      generation: loaded.generation,
-      sequence: 1,
-      archive: projectChatArchive(chat.getSnapshot()),
-    }).available,
+    saveChatArchive(store, loaded.generation, 1, chat).available,
     true,
   );
   chat.setDraft('Latest draft');
-  store.save({
-    generation: loaded.generation,
-    sequence: 2,
-    archive: projectChatArchive(chat.getSnapshot()),
-  });
+  saveChatArchive(store, loaded.generation, 2, chat);
   await store.settled();
   assert.equal(store.status().savedSequence, 2);
   const next = await store.load();
   assert.equal(
-    store.save({
-      generation: loaded.generation,
-      sequence: 99,
-      archive: projectChatArchive(conversation().getSnapshot()),
-    }).available,
+    saveChatArchive(store, loaded.generation, 99, conversation()).available,
     false,
   );
   assert.equal(next.archive?.sessions[0]?.draft, 'Latest draft');
@@ -155,11 +149,7 @@ void test('a damaged archive remains intact and cannot be replaced with a blank 
   const loaded = await store.load();
   assert.equal(loaded.available, false);
   assert.equal(
-    store.save({
-      generation: loaded.generation,
-      sequence: 1,
-      archive: projectChatArchive(conversation().getSnapshot()),
-    }).available,
+    saveChatArchive(store, loaded.generation, 1, conversation()).available,
     false,
   );
   assert.equal(writes, 0);
@@ -174,11 +164,7 @@ void test('save accepts immediately while disk is pending and a write failure ne
     write: async () => pending,
   });
   const loaded = await store.load();
-  const accepted = store.save({
-    generation: loaded.generation,
-    sequence: 1,
-    archive: projectChatArchive(conversation().getSnapshot()),
-  });
+  const accepted = saveChatArchive(store, loaded.generation, 1, conversation());
   assert.equal(accepted.available, true);
   assert.equal(accepted.savedSequence, 0);
   reject?.(new Error('disk'));
@@ -207,11 +193,11 @@ void test('only the owning main frame may read or write conversations', async ()
   destroyed = true;
   assert.equal(
     handlers.save(owner, [
-      {
-        generation: loaded.generation,
-        sequence: 1,
-        archive: projectChatArchive(conversation().getSnapshot()),
-      },
+      archiveSave(
+        loaded.generation,
+        1,
+        projectChatArchive(conversation().getSnapshot())!,
+      ),
     ]).available,
     false,
   );
@@ -223,11 +209,7 @@ void test('private local conversation file survives close and reopen with owner-
     const loaded = await storage.store.load();
     const chat = conversation();
     chat.pinChat(chat.getSnapshot().activeId, true);
-    storage.store.save({
-      generation: loaded.generation,
-      sequence: 1,
-      archive: projectChatArchive(chat.getSnapshot()),
-    });
+    saveChatArchive(storage.store, loaded.generation, 1, chat);
     await storage.close();
     const paths = desktopChatPaths(profile);
     const transcript = await readFile(paths.state, 'utf8');
@@ -274,18 +256,10 @@ void test('loading a new renderer freezes old writes until it receives a fresh g
     write: async () => waiting,
   });
   const first = await store.load();
-  store.save({
-    generation: first.generation,
-    sequence: 1,
-    archive: projectChatArchive(conversation().getSnapshot()),
-  });
+  saveChatArchive(store, first.generation, 1, conversation());
   const loading = store.load();
   assert.equal(
-    store.save({
-      generation: first.generation,
-      sequence: 2,
-      archive: projectChatArchive(conversation().getSnapshot()),
-    }).available,
+    saveChatArchive(store, first.generation, 2, conversation()).available,
     false,
   );
   release?.();

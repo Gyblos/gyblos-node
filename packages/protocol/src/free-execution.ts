@@ -204,6 +204,7 @@ export function buildFreeExecutionRequest(
       'maxTokens',
       ...(hasField(input, 'tools') ? ['tools'] : []),
       ...(hasField(input, 'toolChoice') ? ['toolChoice'] : []),
+      ...(hasField(input, 'options') ? ['options'] : []),
     ]);
     return parseFreeExecutionRequest({
       version: FREE_EXECUTION.version,
@@ -219,6 +220,7 @@ export function buildFreeExecutionRequest(
         ...(params.toolChoice !== undefined
           ? { toolChoice: params.toolChoice }
           : {}),
+        ...(params.options !== undefined ? { options: params.options } : {}),
       },
     });
   });

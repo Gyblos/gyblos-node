@@ -1,7 +1,11 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { BUYER_COMMANDS } from '@gyblos/buyer/command-constants';
+import {
+  BUYER_COMMANDS,
+  BUYER_KEYS_COMMANDS,
+  BUYER_WALLET_COMMANDS,
+} from '@gyblos/buyer/command-constants';
 import {
   BUYER_CHANNELS_COMMANDS,
   CLI_COMMANDS,
@@ -24,6 +28,8 @@ export const CLI_COMMAND_TABLES = {
   config: CONFIG_COMMANDS,
   buyer: BUYER_COMMANDS,
   buyerChannels: BUYER_CHANNELS_COMMANDS,
+  buyerWallet: BUYER_WALLET_COMMANDS,
+  buyerKeys: BUYER_KEYS_COMMANDS,
   seller: SELLER_COMMANDS,
   service: SERVICE_COMMANDS,
   promo: SELLER_PROMO_COMMANDS,
@@ -69,6 +75,8 @@ const DERIVED_TABLES: Readonly<Record<keyof CliCommandTables, true>> = {
   config: true,
   buyer: true,
   buyerChannels: true,
+  buyerWallet: true,
+  buyerKeys: true,
   seller: true,
   service: true,
   promo: true,
@@ -94,6 +102,8 @@ export function cliCommandPaths(
     config,
     buyer,
     buyerChannels,
+    buyerWallet,
+    buyerKeys,
     seller,
     service,
     promo,
@@ -121,6 +131,14 @@ export function cliCommandPaths(
     [
       `${entry.BUYER} ${buyer.CHANNELS}`,
       { words: Object.values(buyerChannels), bare: true },
+    ],
+    [
+      `${entry.BUYER} ${buyer.WALLET}`,
+      { words: Object.values(buyerWallet), bare: false },
+    ],
+    [
+      `${entry.BUYER} ${buyer.KEYS}`,
+      { words: Object.values(buyerKeys), bare: false },
     ],
   ]);
   const under = (prefix: string, words: readonly string[]) =>

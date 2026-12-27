@@ -7,6 +7,7 @@ import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import { usdcToAtomic } from '@gyblos/node/node-config-price';
 import { grossAtomicPerMtok } from '@gyblos/protocol/payment-binding';
 
+import { cliE2eAllLanded } from '../support/cli-e2e-chain-pace';
 import { repriceSeller } from '../support/cli-e2e-chat';
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import {
@@ -30,7 +31,7 @@ import { NATIVE_CAPABILITY } from '../support/native-runtime';
 const SILENT_MS = 25_000;
 const RELISTING_MS = 200;
 const SHORT_MS = 6_000;
-const SHORT_WITH_DEPOSIT_MS = 10_000;
+const SHORT_WITH_DEPOSIT_MS = CLI_E2E.slowChain ? 30_000 : 10_000;
 const CASE = {
   skip: NATIVE_CAPABILITY.transportSkip,
   timeout: CLI_E2E.hostMs,
@@ -104,6 +105,7 @@ void test(
       assert.equal(await cliE2eIsListed(host, known), false);
       assert.equal(known.generations(), 3);
       assert.equal(others[0]!.generations(), 0);
+      await cliE2eAllLanded();
       assert.equal(host.chain.sent().length, sent);
       assert.equal((await buyer.pool()).length, 1);
     }),
@@ -122,6 +124,7 @@ void test(
       assert.equal(reply.neverSent, true);
       assert.equal(await cliE2eIsListed(host, known), false);
       assert.equal(known.generations(), 1);
+      await cliE2eAllLanded();
       assert.equal(host.chain.sent().length, sent);
       const [after] = await buyer.pool();
       assert.equal(
@@ -246,6 +249,7 @@ void test(
       const reply = await buyer.ask('any seller');
       assert.equal(await cliE2eIsListed(host, spent), false);
       assert.equal(reply.execution, 'paid', JSON.stringify(reply.error));
+      await cliE2eAllLanded();
       assert.equal(host.chain.sent().length, sent);
       assert.equal(funded.generations(), 2);
       assert.equal(spent.generations(), 2);

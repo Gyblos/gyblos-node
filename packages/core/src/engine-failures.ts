@@ -44,6 +44,7 @@ export interface EngineAttempt {
   deadline: AbortSignal;
   fragments: number;
   progress?: () => void;
+  began?: () => void;
   callback?: { error: unknown };
 }
 

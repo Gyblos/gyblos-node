@@ -2,7 +2,10 @@
 import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
 import { batchError } from '@gyblos/protocol/batch-channel';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  UnsentChannelLimitError,
+} from '@gyblos/protocol/payment-session';
 import { BatchClientError } from '@gyblos/transport-iroh/batch-client';
 
 import { PAID_BUYER_CODES, type PaidBuyerCode } from './constants';
@@ -30,6 +33,8 @@ export class InsufficientWalletBalanceError extends Error {
     this.name = 'InsufficientWalletBalanceError';
   }
 }
+
+export class UnfundedChannelError extends UnsentChannelLimitError {}
 
 export function remoteBusy(error: unknown): boolean {
   return (

@@ -1,5 +1,13 @@
 // Bounds and validates finalized buyer-observation RPC responses before SDK parsing.
-import { createSolanaRpcFromTransport, type RpcTransport } from '@solana/kit';
+import { setTimeout as delay } from 'node:timers/promises';
+
+import {
+  createSolanaRpcFromTransport,
+  SOLANA_ERROR__JSON_RPC__INTERNAL_ERROR,
+  SOLANA_ERROR__JSON_RPC__SERVER_ERROR_MIN_CONTEXT_SLOT_NOT_REACHED,
+  SOLANA_ERROR__JSON_RPC__SERVER_ERROR_NODE_UNHEALTHY,
+  type RpcTransport,
+} from '@solana/kit';
 import {
   parseJsonWithBigInts,
   stringifyJsonWithBigInts,
@@ -10,7 +18,7 @@ import {
   hasUptoTransactionStatus,
 } from 'x402-upto-metered';
 
-import { TIMEOUTS } from '@gyblos/config';
+import { HTTP_STATUS, TIMEOUTS } from '@gyblos/config';
 import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/constants';
 import { PaymentError } from '@gyblos/protocol/payment';
 
@@ -19,6 +27,8 @@ import {
   BUYER_OBSERVATION,
   BUYER_OBSERVATION_RPC_METHODS,
   BUYER_RECOVERY_RPC_METHODS,
+  BUYER_RPC_READ_DIAGNOSTICS,
+  BUYER_RPC_READ_RETRY,
   BUYER_SEND_TRANSACTION,
   BUYER_TRANSACTION_READ,
 } from './constants';
@@ -28,14 +38,38 @@ export type BuyerObservationFetch = (
   url: string,
   init: RequestInit,
 ) => Promise<Response>;
-function invalid(): never {
+const { codes: FAILED } = BUYER_RPC_READ_DIAGNOSTICS;
+type FailureCode = (typeof FAILED)[keyof typeof FAILED];
+class FailedRead extends PaymentError {
+  constructor(
+    readonly reason: FailureCode,
+    readonly transient = false,
+  ) {
+    super(PAYMENT_ERROR_CODES.UNAVAILABLE);
+  }
+}
+function unavailable(): never {
   throw new PaymentError(PAYMENT_ERROR_CODES.UNAVAILABLE);
 }
+function invalid(): never {
+  throw new FailedRead(FAILED.INVALID);
+}
 type BuyerRpcMethod = (typeof BUYER_RECOVERY_RPC_METHODS)[number];
-function requestId(
+export interface ObservationFailure<
+  M extends BuyerRpcMethod = (typeof BUYER_OBSERVATION_RPC_METHODS)[number],
+> {
+  method: M;
+  code: FailureCode;
+}
+const TRANSIENT_RPC_ERRORS: ReadonlySet<number> = new Set([
+  SOLANA_ERROR__JSON_RPC__INTERNAL_ERROR,
+  SOLANA_ERROR__JSON_RPC__SERVER_ERROR_MIN_CONTEXT_SLOT_NOT_REACHED,
+  SOLANA_ERROR__JSON_RPC__SERVER_ERROR_NODE_UNHEALTHY,
+]);
+function requestOf<M extends BuyerRpcMethod>(
   payload: unknown,
-  methods: readonly BuyerRpcMethod[],
-): string {
+  methods: readonly M[],
+) {
   if (
     !payload ||
     typeof payload !== 'object' ||
@@ -43,12 +77,11 @@ function requestId(
     typeof payload.id !== 'string' ||
     !('jsonrpc' in payload) ||
     payload.jsonrpc !== '2.0' ||
-    !('method' in payload) ||
-    typeof payload.method !== 'string' ||
-    !methods.some((method) => method === payload.method)
+    !('method' in payload)
   )
-    return invalid();
-  return payload.id;
+    return undefined;
+  const method = methods.find((listed) => listed === payload.method);
+  return method && { id: payload.id, method };
 }
 function active(
   signal: AbortSignal,
@@ -56,7 +89,15 @@ function active(
   now: () => number,
 ): void {
   const time = now();
-  if (signal.aborted || !Number.isFinite(time) || time >= deadline) invalid();
+  if (signal.aborted || !Number.isFinite(time) || time >= deadline)
+    throw new FailedRead(FAILED.TIMEOUT);
+}
+async function reached<T>(call: Promise<T>): Promise<T> {
+  try {
+    return await call;
+  } catch {
+    throw new FailedRead(FAILED.UNREACHABLE, true);
+  }
 }
 async function bodyText(
   response: Response,
@@ -74,7 +115,7 @@ async function bodyText(
   try {
     for (;;) {
       active(signal, deadline, now);
-      const chunk = await beforeAbort(signal, () => reader.read());
+      const chunk = await beforeAbort(signal, () => reached(reader.read()));
       active(signal, deadline, now);
       if (chunk.done) break;
       if (chunk.value.byteLength > limit - used) return invalid();
@@ -113,6 +154,14 @@ function tokenBalances(value: unknown): boolean {
       ),
   );
 }
+function transientError(error: unknown): boolean {
+  return (
+    !!error &&
+    typeof error === 'object' &&
+    'code' in error &&
+    TRANSIENT_RPC_ERRORS.has(Number(error.code))
+  );
+}
 function envelope(text: string, id: string, method: string): unknown {
   const value: unknown = parseJsonWithBigInts(text);
   if (
@@ -121,7 +170,12 @@ function envelope(text: string, id: string, method: string): unknown {
     !('jsonrpc' in value) ||
     value.jsonrpc !== '2.0' ||
     !('id' in value) ||
-    value.id !== id ||
+    value.id !== id
+  )
+    return invalid();
+  if (!('result' in value) && 'error' in value)
+    throw new FailedRead(FAILED.RPC_ERROR, transientError(value.error));
+  if (
     !('result' in value) ||
     !Object.hasOwn(value, 'result') ||
     Object.hasOwn(value, 'error')
@@ -135,8 +189,15 @@ export function createBuyerObservationRpc(
   url: string,
   fetcher: BuyerObservationFetch = globalThis.fetch,
   now: () => number = () => performance.now(),
+  onFailure?: (failure: ObservationFailure) => void,
 ) {
-  return boundedRpc(url, fetcher, now, BUYER_OBSERVATION_RPC_METHODS);
+  return boundedRpc(
+    url,
+    fetcher,
+    now,
+    BUYER_OBSERVATION_RPC_METHODS,
+    onFailure,
+  );
 }
 export function createBuyerRecoveryRpc(url: string) {
   return boundedRpc(
@@ -146,13 +207,89 @@ export function createBuyerRecoveryRpc(url: string) {
     BUYER_RECOVERY_RPC_METHODS,
   );
 }
-function boundedRpc(
+function observed<M extends BuyerRpcMethod>(
+  failure: ObservationFailure<M>,
+  observe?: (failure: ObservationFailure<M>) => void,
+) {
+  try {
+    observe?.(failure);
+  } catch {
+    return;
+  }
+}
+function failedRead(error: unknown, signal: AbortSignal) {
+  if (signal.aborted)
+    return signal.reason instanceof DOMException &&
+      signal.reason.name === 'TimeoutError'
+      ? new FailedRead(FAILED.TIMEOUT)
+      : undefined;
+  return error instanceof FailedRead ? error : new FailedRead(FAILED.INVALID);
+}
+function dispatched(
+  send: BuyerObservationFetch,
+  url: string,
+  payload: unknown,
+  method: BuyerRpcMethod,
+  signal: AbortSignal,
+) {
+  const dispatch = () =>
+    send(url, {
+      method: 'POST',
+      body: stringifyJsonWithBigInts(payload),
+      signal,
+      redirect: 'error',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json; charset=utf-8',
+      },
+    });
+  if (method === BUYER_SEND_TRANSACTION) return dispatch();
+  return beforeAbort(signal, () => {
+    const pending = dispatch();
+    void pending.then(
+      (late) => {
+        if (late instanceof Response && signal.aborted)
+          late.body?.cancel().catch(() => {});
+      },
+      () => {},
+    );
+    return pending;
+  });
+}
+function boundedRpc<M extends BuyerRpcMethod>(
   url: string,
   fetcher: BuyerObservationFetch,
   now: () => number,
-  methods: readonly BuyerRpcMethod[],
+  methods: readonly M[],
+  onFailure?: (failure: ObservationFailure<M>) => void,
 ) {
   const send = rateLimitedFetch(fetcher);
+  async function answer(
+    payload: unknown,
+    { id, method }: { id: string; method: M },
+    signal: AbortSignal,
+    deadline: number,
+  ): Promise<unknown> {
+    let response: Response | undefined;
+    try {
+      active(signal, deadline, now);
+      response = await reached(dispatched(send, url, payload, method, signal));
+      if (!(response instanceof Response)) return invalid();
+      active(signal, deadline, now);
+      if (!response.ok)
+        throw new FailedRead(
+          FAILED.REFUSED,
+          response.status >= HTTP_STATUS.internalServerError,
+        );
+      const text = await bodyText(response, signal, deadline, now);
+      active(signal, deadline, now);
+      const result = envelope(text, id, method);
+      active(signal, deadline, now);
+      return result;
+    } finally {
+      response?.body?.cancel().catch(() => {});
+    }
+  }
   function transport<TResponse>(
     request: Parameters<RpcTransport>[0],
   ): Promise<TResponse>;
@@ -164,57 +301,25 @@ function boundedRpc(
       AbortSignal.timeout(TIMEOUTS.rpc),
       ...(external ? [external] : []),
     ]);
-    let response: Response | undefined;
-    try {
-      const deadline = now() + TIMEOUTS.rpc;
-      if (!Number.isFinite(deadline)) return invalid();
-      active(signal, deadline, now);
-      const id = requestId(payload, methods);
-      if (
-        !payload ||
-        typeof payload !== 'object' ||
-        !('method' in payload) ||
-        typeof payload.method !== 'string'
-      )
-        return invalid();
-      const dispatch = () =>
-        send(url, {
-          method: 'POST',
-          body: stringifyJsonWithBigInts(payload),
+    const deadline = now() + TIMEOUTS.rpc;
+    const request = requestOf(payload, methods);
+    if (!request || !Number.isFinite(deadline)) return unavailable();
+    const { method } = request;
+    const retries =
+      method === BUYER_SEND_TRANSACTION ? 0 : BUYER_RPC_READ_RETRY.retries;
+    for (let attempt = 0; ; attempt++)
+      try {
+        return await answer(payload, request, signal, deadline);
+      } catch (error) {
+        const failed = failedRead(error, signal);
+        if (!failed?.transient || attempt >= retries) {
+          if (failed) observed({ method, code: failed.reason }, onFailure);
+          return unavailable();
+        }
+        await delay(BUYER_RPC_READ_RETRY.baseMs * 2 ** attempt, undefined, {
           signal,
-          redirect: 'error',
-          headers: {
-            accept: 'application/json',
-            'content-type': 'application/json; charset=utf-8',
-          },
-        });
-      response =
-        payload.method === BUYER_SEND_TRANSACTION
-          ? await dispatch()
-          : await beforeAbort(signal, () => {
-              const pending = dispatch();
-              void pending.then(
-                (late) => {
-                  if (late instanceof Response && signal.aborted)
-                    late.body?.cancel().catch(() => {});
-                },
-                () => {},
-              );
-              return pending;
-            });
-      if (!(response instanceof Response) || !response.ok || signal.aborted)
-        return invalid();
-      active(signal, deadline, now);
-      const text = await bodyText(response, signal, deadline, now);
-      active(signal, deadline, now);
-      const result = envelope(text, id, payload.method);
-      active(signal, deadline, now);
-      return result;
-    } catch {
-      return invalid();
-    } finally {
-      response?.body?.cancel().catch(() => {});
-    }
+        }).catch(() => undefined);
+      }
   }
   return createSolanaRpcFromTransport(transport);
 }

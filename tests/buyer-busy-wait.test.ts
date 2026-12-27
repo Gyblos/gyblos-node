@@ -14,7 +14,12 @@ import {
   UnsentSellerBusyError,
 } from '@gyblos/node/buyer-routing';
 
-import { listing, renewalRig, type Page } from './support/renewal-rig';
+import {
+  listing,
+  passingClock,
+  renewalRig,
+  type Page,
+} from './support/renewal-rig';
 
 const {
   queueFirstPollMs,
@@ -34,12 +39,14 @@ async function waitingBuyer(
     onPoll?: (poll: number) => void;
     pages?: (run: Parameters<Parameters<typeof renewalRig>[1]>[0]) => Page[];
     pause?: (ms: number, signal: AbortSignal) => Promise<unknown>;
+    leftMs?: number;
   } = {},
 ) {
   const pages = options.pages ?? ((run) => [listing(run)]);
   const rig = await renewalRig(t, pages);
   const policy = parseBuyerRoutingPolicy(options.routing);
   let clock = 0;
+  const pass = passingClock(t);
   const pauses: number[] = [];
   const resting: string[][] = [];
   const freeAt = options.busyPolls ?? 3;
@@ -49,10 +56,13 @@ async function waitingBuyer(
     busyWait(policy, {
       now: () => clock,
       random: () => 1,
+      allowance: { left: () => options.leftMs ?? Infinity, spend: () => {} },
       pause: async (ms, signal) => {
         pauses.push(ms);
         if (options.pause) return options.pause(ms, signal);
-        clock += ms * (options.clockStep ?? 1);
+        const step = ms * (options.clockStep ?? 1);
+        clock += step;
+        pass(step);
         options.onPoll?.(pauses.length);
         if (pauses.length >= freeAt) rig.run.setReadiness({ busy: false });
       },
@@ -125,6 +135,20 @@ void test('waiting neither cools the busy seller nor counts a failure against it
   assert.equal(row?.failures, 0);
   assert.equal(row?.cooldownUntil, null);
 });
+
+for (const [kind, options] of [
+  ['with no time left to wait', { leftMs: 100 }],
+  ['set not to wait', { routing: { onBusy: BUYER_BUSY_POLICIES.REJECT } }],
+] as const)
+  void test(`a question ${kind} does not set a busy seller aside for the next one`, async (t) => {
+    const buyer = await waitingBuyer(t, options);
+    await assert.rejects(buyer.ask(), FreeSelectionFailure);
+    assert.deepEqual(buyer.pauses, []);
+    const [row] = [...buyer.rig.stats().values()];
+    assert.equal(row?.cooldownUntil ?? null, null);
+    buyer.rig.run.setReadiness({ busy: false });
+    assert.equal((await buyer.ask()).result, 'answered');
+  });
 
 void test('a question ends as not sent before its own time runs out', async (t) => {
   const clockStep = 12;
@@ -253,7 +277,7 @@ void test('a waiting question reads the index again only every ten seconds', asy
   await buyer.ask();
   const waited = buyer.pauses.reduce((sum, ms) => sum + ms, 0);
   assert.ok(waited > queueIndexMs);
-  assert.equal(buyer.rig.reads.length, 2 + Math.floor(waited / queueIndexMs));
+  assert.equal(buyer.rig.reads.length, 1 + Math.floor(waited / queueIndexMs));
 });
 
 void test('an index that fails during the wait does not end the question', async (t) => {

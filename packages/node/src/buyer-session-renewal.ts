@@ -1,5 +1,4 @@
 // Prepares replacement terms and finishes the previous channel before replacement authority begins.
-import { recountSessionInput } from '@gyblos/core/session-input';
 import {
   BatchChannelError,
   matchBatchTerms,
@@ -20,8 +19,8 @@ import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import { buyerQuestionDigest } from './batch-block-buyer';
 import {
-  meterForModel,
   prepareNewChannel,
+  recountForModel,
   RefusedChannelPreparation,
   rejectUnfinishedClose,
   UnsentChannelRequestError,
@@ -30,10 +29,15 @@ import {
   type StartChannelWork,
 } from './buyer-channel-prepare';
 import { UnopenedQuoteError } from './buyer-opening-retry';
+import { UnfundedChannelError } from './buyer-paid-error';
 import { UnsentSellerBusyError } from './buyer-routing';
 import type { Current, State } from './buyer-session';
 import {
+  canUseCurrent,
+  longerThanRemains,
+  refundableDeposit,
   replacementPermitted,
+  spendableTerms,
   unauthorizedStage,
 } from './buyer-session-consent';
 import { checkWalletBalance } from './buyer-wallet-check';
@@ -84,11 +88,7 @@ export async function verifyQuestion<Remote extends BatchDestination>(
   signal: AbortSignal,
 ) {
   const { options } = state;
-  const checked = recountSessionInput(
-    quote,
-    input,
-    meterForModel(options, quote.offer),
-  );
+  const checked = await recountForModel(options, quote, input);
   await bounded(options.verify(quote, signal), signal);
   if (await bounded(options.unresolved(), signal))
     return sessionFail(SESSION_CODES.UNVERIFIED);
@@ -129,6 +129,19 @@ export async function prepareRenewal<Remote extends BatchDestination>(
 ) {
   const options = state.options;
   const known = retiredChannel(options, opened);
+  if (!known && !switching)
+    await options.recharger?.forQuestion(state, opened, quote, signal, start);
+  if (
+    !known &&
+    !switching &&
+    longerThanRemains(
+      spendableTerms(opened),
+      opened.financial.snapshot(),
+      quote,
+      options.now(),
+    )
+  )
+    throw new UnsentChannelLimitError(quote.offer.nodeId);
   if (!switching && (await unauthorizedStage(options, opened, quote)))
     throw new UnsentSellerChoiceError(
       SESSION_CODES.REPLACEMENT_REQUIRED,
@@ -155,7 +168,12 @@ export async function prepareRenewal<Remote extends BatchDestination>(
   if (
     !known &&
     !switching &&
-    canUseCurrent(opened.terms, snapshot, quote.offer.maxAtomic, options.now())
+    canUseCurrent(
+      spendableTerms(opened),
+      snapshot,
+      quote.offer.maxAtomic,
+      options.now(),
+    )
   )
     return undefined;
   if (!known && snapshot.channelId)
@@ -203,6 +221,7 @@ export async function prepareRenewal<Remote extends BatchDestination>(
         switching,
       }),
     );
+  await options.recharger?.stop(state);
   if (!retired)
     await settlePrevious(snapshot, opened, signal, start, switching);
   const terms = replacement();
@@ -246,7 +265,11 @@ async function checkReplacementLimits<Remote extends BatchDestination>(
     await prepareNewChannel(options, quote, proposed, signal, true);
   else if (opened.financial.snapshot().state === SESSION_STATES.CLOSED)
     await opened.host.checkAgentLimits(quote, signal, proposed);
-  else if (options.now() < opened.terms.expiresAt)
+  else if (
+    options.now() < opened.terms.expiresAt &&
+    BigInt(quote.offer.maxAtomic) <=
+      BigInt(spendableTerms(opened).depositAtomic)
+  )
     await opened.host.checkAgentLimits(quote, signal);
 }
 
@@ -266,23 +289,6 @@ async function verifyReplacementQuote<Remote extends BatchDestination>(
       throw new UnopenedQuoteError(quote.offer.nodeId);
     throw new UnsentChannelRequestError(quote.offer.nodeId, error);
   }
-}
-
-function canUseCurrent(
-  terms: PaymentSessionTerms,
-  snapshot: SessionSnapshot,
-  maximum: string,
-  now: number,
-) {
-  if (now >= terms.expiresAt) return false;
-  if (!snapshot.channelId) return true;
-  return (
-    snapshot.state === SESSION_STATES.OPEN &&
-    BigInt(snapshot.cumulativeAtomic) +
-      BigInt(snapshot.reservedAtomic) +
-      BigInt(maximum) <=
-      BigInt(terms.depositAtomic)
-  );
 }
 
 function checkRenewalTerms(
@@ -333,7 +339,6 @@ async function checkWallet<Remote extends BatchDestination>(
   unknownAllowed = false,
 ) {
   const previous = opened.terms;
-  const snapshot = opened.financial.snapshot();
   const backend = await state.backend;
   const available = await bounded(
     backend?.availableBalance?.(previous, signal) ?? Promise.resolve(null),
@@ -346,12 +351,11 @@ async function checkWallet<Remote extends BatchDestination>(
       SESSION_CODES.STATUS_UNKNOWN,
       next.sellerNodeId,
     );
-  const refundable =
-    snapshot.state === SESSION_STATES.CLOSED || retired
-      ? 0n
-      : BigInt(previous.depositAtomic) - BigInt(snapshot.cumulativeAtomic);
+  const refundable = refundableDeposit(opened, retired);
   if (BigInt(available) + refundable < BigInt(next.depositAtomic))
-    throw new UnsentChannelLimitError(next.sellerNodeId);
+    throw opened.financial.topUp?.pending()
+      ? new UnsentChannelLimitError(next.sellerNodeId)
+      : new UnfundedChannelError(next.sellerNodeId);
   if (!unknownAllowed) await backend?.admitRenewal?.(next, retired);
 }
 

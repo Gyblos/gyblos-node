@@ -12,7 +12,7 @@ import type { BuyerBatchContext, BuyerStopping } from './batch-buyer-types';
 import { BUYER_STOP } from './constants';
 import { bounded } from './operation';
 
-type Emit = (text: string) => Promise<void>;
+type Emit = (text: string, reasoning?: boolean) => Promise<void>;
 
 const stopClient = <Remote extends BatchDestination>({
   options,
@@ -124,9 +124,9 @@ function stopExecution<Remote extends BatchDestination>(
     cut: cut.signal,
     deliver:
       (emit: Emit): Emit =>
-      async (text) => {
+      async (text, reasoning) => {
         try {
-          await emit(text);
+          await emit(text, reasoning);
         } catch {
           stop();
         }

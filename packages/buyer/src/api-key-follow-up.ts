@@ -1,6 +1,7 @@
 import type { FollowedKeys, KeyFollowUp } from '@gyblos/node/buyer-api-keys';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import { bounded } from '@gyblos/node/operation';
+import type { AwaitedQuestions } from '@gyblos/payments-upto/batch-session';
 
 import type { CredentialGate } from './channel-reconcile-observer';
 
@@ -12,11 +13,13 @@ export type BindKeyReview = (
   blocked: CredentialGate,
   review: () => Promise<void>,
   sellers: () => string[],
+  awaited: AwaitedQuestions,
 ) => void;
 export interface KeyReviewState {
   keysBlocked?: CredentialGate;
   reviewKeys?: () => Promise<void>;
   keySellers?: () => string[];
+  awaitedQuestions?: AwaitedQuestions;
 }
 interface PoolRow {
   expiresAt: number;

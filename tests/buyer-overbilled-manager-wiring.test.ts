@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 
+import { OVERBILLED_KINDS } from '@gyblos/node/constants';
+
 const captured: unknown[] = [];
 Reflect.set(globalThis, 'capturedPoolOptions', captured);
 
@@ -56,6 +58,7 @@ void test('the buyer manager passes its overbilled report to the pool, which mar
   const onOverbilled = Reflect.get(options, 'onOverbilled');
   if (typeof onOverbilled !== 'function')
     assert.fail('the pool options carry no onOverbilled');
-  onOverbilled('A');
-  assert.equal(state.overbilled?.has('A'), true);
+  onOverbilled('A', OVERBILLED_KINDS.IMPOSSIBLE);
+  const { stoppedSellers } = await import('@gyblos/buyer/session-retirement');
+  assert.deepEqual(stoppedSellers(state), ['A']);
 });

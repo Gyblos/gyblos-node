@@ -129,7 +129,7 @@ export async function cancelQueuedChat(
     },
   );
   await response.body?.cancel();
-  return response.status === HTTP_STATUS.noContent;
+  return response.status;
 }
 export async function reconcileBuyerPool(
   connection: { url: URL; token: string; policy: BuyerApiPolicy },

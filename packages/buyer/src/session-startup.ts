@@ -12,10 +12,15 @@ import type { BuyerExecutionFactory } from './free-startup';
 import { requireBuyerIdentity } from './identity';
 import { answeredSellers } from './known-sellers';
 import { recordChosenListing } from './listing-record';
+import { busyRefusals } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { withOpeningActivity } from './opening-activity';
+import { openingChannels } from './opening-channels';
+import { questionContext } from './option-refusals';
+import { fundedQuestion, refusedByOlder } from './paid-answer';
 import { stopAnswers } from './paid-stop';
 import { delegatedFreeResends } from './quote-selection';
+import { rememberedFor } from './selection-cache';
 import { classifyPaidError } from './session-errors';
 import { makeManager, type SessionState } from './session-manager';
 import { startChannelPreparation } from './session-prepare';
@@ -53,6 +58,17 @@ function guardFor(
   );
 }
 
+async function prepareChosen(
+  manager: ReturnType<typeof makeManager>,
+  options: BuyerStartupOptions,
+  chosen: Parameters<typeof recordChosenListing>[1] | undefined,
+  signal: AbortSignal,
+) {
+  if (!chosen) return;
+  await manager.prepareChoice(signal, chosen.modelId);
+  recordChosenListing(options.recordListing, chosen);
+}
+
 function sessionExecutor(
   context: Context,
   options: BuyerStartupOptions,
@@ -71,13 +87,10 @@ function sessionExecutor(
     const only = model?.welcomeOnly;
     const { credit, request } = await welcomeBudget(base, access, only);
     if (credit) return welcome(input, signal, onDelta, model, permission);
-    if (model?.sellerChoice && !permission && request.maxAtomic !== '0') {
-      await manager.prepareChoice(signal, model.sellerChoice.modelId);
-      recordChosenListing(options.recordListing, model.sellerChoice);
-    }
-    const retries = delegatedFreeResends(
-      Boolean(permission && context.dependencies.resendAfterSend),
-    );
+    if (!permission && request.maxAtomic !== '0')
+      await prepareChosen(manager, options, model?.sellerChoice, signal);
+    const resends = Boolean(permission && context.dependencies.resendAfterSend);
+    const retries = delegatedFreeResends(resends);
     const listingGuard = guardFor(options, config, request, model);
     const waiting = turnWaiting(config, options, model?.dispatch, manager);
     const { renewal } = waiting;
@@ -93,13 +106,12 @@ function sessionExecutor(
       renewal,
       answers,
     );
+    const funds = { manager, config, permission };
+    const question = fundedQuestion(funds, input, request);
     let unfit = false;
     const chosen = Boolean(model?.sellerChoice);
     const { select, doubtful } = reviewedSelection(
-      withQuestion(
-        sessionPort,
-        manager.questionFor(input, request.selection.modelId),
-      ),
+      withQuestion(sessionPort, question),
       chosen ? undefined : doubtfulWithKeys(manager, state),
       sellerDoubts(manager, state),
     );
@@ -107,7 +119,7 @@ function sessionExecutor(
       ...config,
       chosen,
       doubtful,
-      sawBusy: renewal.wait.saw,
+      ...busyRefusals(renewal, question),
     });
     const ports = sessionPorts({
       context,
@@ -121,15 +133,18 @@ function sessionExecutor(
       onUnfit: () => void (unfit = true),
       retries,
       long,
+      question,
       select,
       listingGuard,
       renewal,
     });
     const relist = long.relisting(renewal.turn);
-    Object.assign(ports, { sellerBusy: waiting.sellerBusy, relist });
+    Object.assign(ports, waiting.ports, { relist });
+    const failed = (error: unknown) =>
+      retries.selectionError(error, unfit || refusedByOlder(question, renewal));
     const routed = await router
       .execute(ports, signal, chosenScope(request, prices, model?.sellerChoice))
-      .catch(long.fail((error) => retries.selectionError(error, unfit)));
+      .catch(long.fail(failed));
     return { ...routed.result, execution: routed.kind };
   };
 }
@@ -141,10 +156,11 @@ function startKeyGate(
 ) {
   const lifetime = new AbortController();
   return {
-    bind: ((blocked, review, sellers) => {
+    bind: ((blocked, review, sellers, awaited) => {
       state.keysBlocked = blocked;
       state.reviewKeys = review;
       state.keySellers = sellers;
+      state.awaitedQuestions = awaited;
       const report = reportOpeningFailure(context.diagnostics);
       void manager
         .returnExpired(
@@ -191,6 +207,12 @@ function recentSellers(state: SessionState) {
   });
 }
 
+const sessionState = ({ stats }: Context['prepared']): SessionState => ({
+  selections: new Map(),
+  sending: new Map(),
+  brokenJson: rememberedFor(stats).brokenJson,
+});
+
 export async function startSessionQuoteRuntime(
   context: Context,
   options: BuyerStartupOptions,
@@ -201,11 +223,12 @@ export async function startSessionQuoteRuntime(
     return sessionFail();
   requireBuyerIdentity(prepared.config, prepared.identity);
   const token = await endpointToken();
-  const state: SessionState = { selections: new Map(), sending: new Map() };
+  const state = sessionState(prepared);
   const answers = recentSellers(state);
   const manager = answers.recording(
     makeManager(context, withOpeningActivity(state, options), policy, state),
   );
+  state.opening = () => openingChannels(doubtfulWithKeys(manager, state));
   const keyGate = startKeyGate(context, state, manager);
   state.releaseOpening = manager.resolveOpening;
   state.releaseHeldOpening = manager.releaseHeldOpening;
@@ -219,15 +242,16 @@ export async function startSessionQuoteRuntime(
     return run();
   };
   const buyer = role.buyer;
-  const execute = sessionExecutor(
-    context,
-    options,
-    manager,
-    state,
-    buyer,
-    router,
-    answers,
-  );
+  const execute: ReturnType<typeof sessionExecutor> = (...question) =>
+    sessionExecutor(
+      questionContext(context),
+      options,
+      manager,
+      state,
+      buyer,
+      router,
+      answers,
+    )(...question);
   return {
     known: answers.known,
     confirmKeyCharge: manager.confirmKeyCharge,

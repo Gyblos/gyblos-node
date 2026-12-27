@@ -31,6 +31,7 @@ export async function withBuyerApiKeys(
       (seller) => apiKeys.blocked(seller),
       () => apiKeys.reconcileAbandoned(),
       () => apiKeys.reviewable().map((item) => item.sellerNodeId),
+      () => apiKeys.awaited(),
     );
     return {
       ...runtime,

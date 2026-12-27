@@ -105,9 +105,17 @@ settlement evidence. See [ADR 0031](adr/0031-expired-interrupted-requests.md).
 logical RPC calls, including genesis, pagination and transaction reads. Each
 observation has the RPC timeout and inherits the caller's deadline. Opening
 failure and absence share a budget. A settlement and all its later receipts also
-share a budget. Transport retries remain independently limited. A scan too long
-to finish in this budget cannot authorize a write. A later observation can start
-again from a validated checkpoint.
+share a budget. Transport retries remain independently limited. The scan of a
+channel's history stops after 10 seconds, so half of the RPC timeout is left for
+the account.
+
+A scan too long to finish in this budget keeps the receipts it examined as a
+checkpoint and reads the finalized channel account with a second budget of the
+same size. The account can show that no close finished, or prove a close whose
+charge equals the total the account paid and whose refund covers the rest of its
+deposit ([ADR 0066](adr/0066-long-channel-history.md)). Otherwise the scan
+cannot authorize a write, and a later observation starts from the checkpoint
+when the opening was already found.
 
 Each reader retains at most 16 verified opening signatures in memory. The cache
 key binds the RPC endpoint, journal path, parties, terms, channel generation and
@@ -129,29 +137,32 @@ applies only to eligibility reads.
 
 Absence follows the [opening recovery rules](recovery.md). For a returned
 opening the journal must contain no requests, the charge must be zero and the
-refund must equal the entire deposit. If the journal recorded the return before
-release failed, a seller check can finish that release after restart. It matches
-the stored channel and request without another RPC read or a second credit.
-Otherwise the adapter checks the original opening and distribution against
-finalized history, including the fee split. A later increase in escrow or an
-unreadable later receipt prevents acceptance.
+refund must cover the whole initial deposit
+([ADR 0065](adr/0065-recharge-an-open-channel.md)). If the journal recorded the
+return before release failed, a seller check can finish that release after
+restart. It matches the stored channel and request without another RPC read or a
+second credit. Otherwise the adapter checks the original opening and
+distribution against finalized history, including the fee split. A later
+increase in escrow or an unreadable later receipt prevents acceptance.
 
 The seller close, buyer reconciliation and recovery writers share
 `acceptClosedSettlement`. It verifies the channel, transaction, amount and
 deposit total, and checks later transactions from the same finalized scan before
-writing. Injected observers must return the original frozen result of
-`batchSessionObserver.settlement`. Its in-memory proof binds the opening and
-terms to that exact result. A copy lacks this proof. Successful transactions
-that reference the channel must have both token balance arrays. Empty arrays are
-valid. Each balance must identify its owner and mint, including balances at an
-index seen before the transaction. Owner and mint must be canonical Solana
-addresses. A missing or invalid transaction status or a receipt that contradicts
-the finalized signature history prevents verification. Each successful receipt
-in that history must list the channel as a static or loaded account. Each
-receipt must have the requested transaction signature first. For successful and
-failed openings, the decoded transaction must also match the saved opening
-message, including when revalidating a scan checkpoint. A valid failed
-transaction with a matching failure in history contributes no balance change.
+writing. When that scan is too long, the total paid by the distributed account
+replaces the check of later transactions. Injected observers must return the
+original frozen result of `batchSessionObserver.settlement`. Its in-memory proof
+binds the opening and terms to that exact result. A copy lacks this proof.
+Successful transactions that reference the channel must have both token balance
+arrays. Empty arrays are valid. Each balance must identify its owner and mint,
+including balances at an index seen before the transaction. Owner and mint must
+be canonical Solana addresses. A missing or invalid transaction status or a
+receipt that contradicts the finalized signature history prevents verification.
+Each successful receipt in that history must list the channel as a static or
+loaded account. Each receipt must have the requested transaction signature
+first. For successful and failed openings, the decoded transaction must also
+match the saved opening message, including when revalidating a scan checkpoint.
+A valid failed transaction with a matching failure in history contributes no
+balance change.
 
 Request and key charge reviews use a historical read that stops at the verified
 distribution and cannot authorize a close. Writers check subsequent receipts in

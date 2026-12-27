@@ -153,3 +153,28 @@ void test('a channel the seller has not settled is not resolved', async () => {
   assert.equal(settled, false);
   assert.deepEqual(resolved, []);
 });
+
+void test('freeing a recharged channel counts all it still holds', async () => {
+  const idle = entry('seller-a');
+  assert.ok(idle.stored);
+  idle.stored.recharged = {
+    depositAtomic: '1500000',
+    committedAtomic: '1500000',
+  };
+  const check = (committedAtomic: string) =>
+    checkFreeingLimits(
+      {
+        maxChannels: 5,
+        renewalBudgetAtomic: '2000000',
+        depositAtomic: DEPOSIT,
+      },
+      {
+        list: async () => [idle],
+        budget: async () => ({ committedAtomic, availableAtomic: null }),
+      },
+      [idle],
+      'opening-seller',
+    );
+  await check('2500000');
+  await assert.rejects(check('2500001'), UnsentChannelLimitError);
+});

@@ -4,7 +4,6 @@ import type { Endpoint } from '@number0/iroh';
 
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
 import type { createBuyerReceiptRuntime } from '@gyblos/node/receipts';
-import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import { createFreeExecutionClient } from '@gyblos/transport-iroh/free-client';
 
@@ -40,13 +39,17 @@ import {
   verifyBuyerIdentity,
 } from './identity';
 import type { KnownAnswers } from './known-sellers';
+import { NO_REASONING } from './level-selection';
 import { listingRenewal, type ListingRenewal } from './listing-renewal';
 import { routedRequest, type RoutedModel } from './model-routes';
 import { markUnlisted, withListedPrices } from './offer-race';
-import { promoAnswers } from './promo-notice';
+import type { QuestionNeeds } from './option-needs';
+import type { OptionRefusals } from './option-refusals';
+import { promoControl } from './promo-notice';
+import { restingSellers } from './resting-sellers';
 import type { SellerBackoffMemory } from './selection-backoff';
 import { selectBusyAwareBuyerQuote } from './selection-busy';
-import { rememberedFor, type SnapshotCache } from './selection-cache';
+import * as memory from './selection-cache';
 import {
   BUYER_FAILOVER,
   type BuyerSelectionConfig,
@@ -60,6 +63,7 @@ import type { prepareBuyerSelection } from './selection-runtime';
 import { mergeSelectionStats } from './selection-stats';
 import { relayAllowed, sellerAddress } from './seller-address';
 import type { SellerFailureReporter } from './seller-failures';
+import { limitedSellers } from './seller-limit';
 import { refusedDetail } from './slow-seller';
 
 export function freeBuyerDependencies(
@@ -70,7 +74,7 @@ export function freeBuyerDependencies(
   const admission = freeAdmission(options.parallel ?? 1);
   const sticky = stickySellers(BUYER_SELECTION.stickyConversations);
   const now = options.now ?? Date.now;
-  const remembered = { ...rememberedFor(prepared.stats), ...options };
+  const remembered = { ...memory.rememberedFor(prepared.stats), ...options };
   const policy = prepared.config;
   requireReasoningOff(policy);
   const sellers = new Map(
@@ -78,11 +82,10 @@ export function freeBuyerDependencies(
   );
   const address = (seller: StaticControlSeller) =>
     sellerAddress(seller, options.relayOnly);
-  const permits = (winner: FreeWinner) =>
-    permitsWinner(prepared, winner, now());
 
   return {
     conversationKey: createConversationKey(),
+    optionRefusals: remembered.optionRefusals,
     resendAfterSend: policy.failover !== BUYER_FAILOVER.NEVER,
     telemetry: freeTelemetry(options, policy, now),
     receiptNow: now,
@@ -93,19 +96,23 @@ export function freeBuyerDependencies(
             options.receipts!.exchange(address(seller), evidence, signal);
         }
       : undefined,
-    renewal: () => listingRenewal(undefined, patientWait(policy)),
+    renewal: (model) => listingRenewal(undefined, patientWait(policy, model)),
     enter: () => admission.enter(),
     done: (winner) => admission.done(winner.nodeId),
     select: (excluded, signal, needs) =>
-      admission.select(excluded, signal, (skip) =>
-        selectSticky(prepared, remembered, sticky, skip, signal, needs),
+      admission.select(
+        excluded,
+        signal,
+        (skip) =>
+          selectSticky(prepared, remembered, sticky, skip, signal, needs),
+        needs?.hold,
       ),
     contextTokens: routeContextReader(prepared, remembered, now),
     async execute(winner, request, signal, onDelta, beforeExecute) {
       const seller = winner.seller ?? sellers.get(winner.nodeId);
       if (
         !seller ||
-        !(await permits(winner)) ||
+        !(await permitsWinner(prepared, winner, now())) ||
         !(await verifyBuyerIdentity(prepared.identity, seller, signal))
       )
         throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
@@ -125,7 +132,7 @@ export function freeBuyerDependencies(
       try {
         const result = await client.execute(request, signal);
         sticky.served(winner.nodeId);
-        return result;
+        return remembered.brokenJson.note(winner.nodeId, request.input, result);
       } catch (error) {
         // The seller broke the execution (not this buyer's deadline or the client leaving): it counts.
         if (sellerFault(error) && !signal.aborted)
@@ -145,7 +152,7 @@ export function freeBuyerDependencies(
 // The free engine serves reasoning off only.
 function requireReasoningOff(policy: BuyerSelectionConfig) {
   if (
-    policy.request.reasoning !== REASONING_LEVELS.OFF ||
+    policy.request.reasoning !== NO_REASONING.reasoning ||
     policy.request.lowestReasoning !== null
   )
     throw new FreeBuyerError(FREE_BUYER_CODES.CONFIG);
@@ -182,18 +189,12 @@ export interface FreeSelectionOptions {
   // Free requests that may run side by side, each on its own seller; 1 when absent.
   parallel?: number;
   // Seller snapshots remembered across requests; the free buyer keeps one for its lifetime.
-  snapshots?: SnapshotCache;
+  snapshots?: memory.SnapshotCache;
+  optionRefusals?: OptionRefusals;
   // Repeated failures of each seller, for longer cooldowns; the free buyer keeps one for its lifetime.
   backoff?: SellerBackoffMemory;
   renewal?: ListingRenewal;
   known?: KnownAnswers;
-}
-function promoControl(
-  options: FreeSelectionOptions,
-  { buyerAccessToken }: PreparedSelection,
-) {
-  const { mark, onPromo } = promoAnswers();
-  return { mark, control: { ...options, buyerAccessToken, onPromo } };
 }
 export { restoredSellerAddress, sellerAddress } from './seller-address';
 export { relayAllowed } from './seller-address';
@@ -230,15 +231,16 @@ async function selectFreeWinner(
   excluded: ReadonlySet<string>,
   signal: AbortSignal,
   {
-    tools = false,
+    tools,
     inputTokens,
+    optionNeeds,
+    optionRefusals,
     model,
     previousSeller,
     warmSeller,
     renewal,
-  }: {
-    tools?: boolean;
-    inputTokens?: number;
+  }: QuestionNeeds & {
+    optionRefusals?: OptionRefusals;
     model?: RoutedModel;
     previousSeller?: string;
     warmSeller?: string;
@@ -250,6 +252,7 @@ async function selectFreeWinner(
   const watched: FreeSelectionOptions = {
     ...options,
     ...(renewal ? { renewal } : {}),
+    ...(optionRefusals && { optionRefusals }),
     ...(prepared.config.promoCode === undefined
       ? {}
       : { promoCode: prepared.config.promoCode }),
@@ -266,10 +269,12 @@ async function selectFreeWinner(
       signal,
       {
         ...routedRequest(prepared.config.request, model),
+        ...NO_REASONING,
         maxAtomic: '0',
         priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
-        ...(tools ? { tools: true as const } : {}),
+        ...(tools ? { tools } : {}),
         ...(inputTokens ? { inputTokens } : {}),
+        ...(optionNeeds && { optionNeeds }),
       },
       {
         open: true,
@@ -316,13 +321,12 @@ export async function selectWinner(
   const before = new Map([...prepared.stats.rows, ...unsaved]);
   const stats = new Map(before);
   const backoff = options.backoff?.fork();
-  if (route?.waitingFor && route.waitingFor === route.pinnedNodeId) {
-    const prior = stats.get(route.waitingFor);
-    if (prior) stats.set(route.waitingFor, { ...prior, cooldownUntil: null });
-  }
+  const remembered = memory.selectionMemory(prepared.stats, options);
+  const rests = restingSellers(unsaved, options.renewal?.rest);
   const watch = options.renewal?.wait.watching(options.onSellerFailure);
+  const limits = limitedSellers(rests.watching(watch ?? options), now);
   const result = await selectBusyAwareBuyerQuote(
-    config,
+    rests.choosing(config, stats, route, remembered.snapshots, now()),
     {
       buyer: options.buyer,
       ...verification,
@@ -336,15 +340,16 @@ export async function selectWinner(
             })
         : undefined,
       connect: (seller) => connectFreeControl(seller, control, now),
-      snapshots: options.snapshots ?? rememberedFor(prepared.stats).snapshots,
+      ...remembered,
       ...(backoff ? { backoff: backoff.backoff } : {}),
-      onSellerFailure: watch?.onSellerFailure ?? options.onSellerFailure,
+      onSellerFailure: limits.onSellerFailure,
       onPinnedBusy: options.onPinnedBusy,
     },
     signal,
   );
   signal.throwIfAborted();
   backoff?.commit();
+  rests.chosen(stats);
   const retryAt = coolingUntil(config.sellers, stats, now());
   if (!result.ok) watch?.unserved(stats, before);
   // Only the rows this selection changed: an execution or another selection may have recorded others
@@ -355,7 +360,7 @@ export async function selectWinner(
   for (const [nodeId, row] of live)
     (configured.has(nodeId) ? prepared.stats.rows : unsaved).set(nodeId, row);
   await prepared.stats.save();
-  if (!result.ok) throw new FreeSelectionFailure(result, retryAt);
+  if (!result.ok) throw limits.refused(result, retryAt, options.renewal);
   const found = configured.has(result.winner.candidate.nodeId)
     ? undefined
     : config.sellers.find(

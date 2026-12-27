@@ -1,3 +1,4 @@
+import { textTokenBounds } from '@gyblos/core/text-tokens';
 import { canonicalJson } from '@gyblos/protocol';
 import {
   BATCH_METHODS,
@@ -8,7 +9,7 @@ import {
   CONTROL_METERING_MODES,
   ENGINE_DONE_REASONS,
 } from '@gyblos/protocol/constants';
-import type { RunningUsage } from '@gyblos/protocol/engine';
+import type { EngineInput, RunningUsage } from '@gyblos/protocol/engine';
 import type {
   InferenceBuildInput,
   InferenceResult,
@@ -23,7 +24,7 @@ import {
   type DeclaredEstimate,
   type Delivered,
 } from './declared-estimate';
-import { boundDeclaredUsage } from './declared-usage';
+import { boundDeclaredUsage, deliveredParts } from './declared-usage';
 import type { FreeMeter } from './free-meter';
 
 type Deliver = (deliver: () => Promise<void>) => Promise<void>;
@@ -91,32 +92,125 @@ const UNREPORTED = {
   outputDurationNs: 0,
 } as const;
 
+const boundsOf = (answer: Delivered) =>
+  textTokenBounds(deliveredParts(answer).join(''));
+
+function receivedTokens(count: number, answer: Delivered) {
+  const { likely, credible } = boundsOf(answer);
+  return count > credible ? likely : count;
+}
+
 export function runningUsage(delivered: () => Delivered) {
-  const last: RunningUsage = {};
-  let text = 0;
-  let reasoning = 0;
+  const last: Omit<RunningUsage, 'outputTokens'> = {};
+  const start = { tokens: 0, text: 0, reasoning: 0 };
+  let before = start;
+  let counted = start;
+  let ahead = 0;
   return {
     onRunningUsage(usage: RunningUsage) {
       if (usage.inputTokens) last.inputTokens = usage.inputTokens;
-      if ((usage.outputTokens ?? 0) <= (last.outputTokens ?? 0)) return;
-      last.outputTokens = usage.outputTokens;
-      const now = delivered();
-      text = now.text.length;
-      reasoning = now.reasoning?.length ?? 0;
+      if (usage.firstCallTokens) last.firstCallTokens = usage.firstCallTokens;
+      const { outputTokens = 0 } = usage;
+      const { text, reasoning = '' } = delivered();
+      if (!outputTokens || !(text || reasoning)) return;
+      if (counted === start)
+        ahead =
+          outputTokens - receivedTokens(outputTokens, { text, reasoning });
+      const tokens = outputTokens - ahead;
+      if (tokens <= counted.tokens) return;
+      before = counted;
+      counted = { tokens, text: text.length, reasoning: reasoning.length };
     },
-    usage(estimate: DeclaredEstimate, input: InferenceBuildInput) {
-      const now = delivered();
+    usage(
+      estimate: DeclaredEstimate,
+      input: InferenceBuildInput,
+      answer?: Delivered,
+    ) {
+      const now = answer ?? delivered();
+      const between = (from: typeof start, to?: typeof start) => ({
+        text: now.text.slice(from.text, to?.text),
+        reasoning: now.reasoning?.slice(from.reasoning, to?.reasoning) ?? '',
+      });
+      const uncounted = { ...between(counted), toolCalls: now.toolCalls };
+      const inputTokens = last.inputTokens ?? estimate.input(input);
+      const { firstCallTokens } = last;
+      if (firstCallTokens && now.toolCalls)
+        return {
+          inputTokens,
+          outputTokens: receivedTokens(firstCallTokens, now),
+        };
+      const inParts =
+        Math.min(
+          before.tokens +
+            receivedTokens(
+              counted.tokens - before.tokens,
+              between(before, counted),
+            ),
+          boundsOf(between(start, counted)).credible,
+        ) +
+        Math.min(
+          estimate.output(outputUnits(uncounted)),
+          boundsOf(uncounted).credible,
+        );
       return {
-        inputTokens: last.inputTokens ?? estimate.input(input),
-        outputTokens:
-          (last.outputTokens ?? 0) +
-          estimate.output(
-            outputUnits({
-              text: now.text.slice(text),
-              reasoning: now.reasoning?.slice(reasoning),
-            }),
-          ),
+        inputTokens,
+        outputTokens: now.toolCalls
+          ? Math.max(
+              inParts,
+              Math.min(counted.tokens + ahead, boundsOf(now).likely),
+            )
+          : inParts,
       };
+    },
+  };
+}
+
+export function uncountedAnswer(
+  live: { estimate?: DeclaredEstimate; model: { contextTokens: number } },
+  input: InferenceBuildInput,
+  running: ReturnType<typeof runningUsage>,
+) {
+  let counted = true;
+  return {
+    counted: () => counted,
+    usage(answer: Delivered) {
+      counted = false;
+      const usage = boundDeclaredUsage(input, {
+        ...answer,
+        usage: running.usage(
+          live.estimate ?? createDeclaredEstimate(),
+          input,
+          answer,
+        ),
+      });
+      if (!usage) return undefined;
+      const room = live.model.contextTokens - usage.outputTokens;
+      return {
+        ...usage,
+        inputTokens: Math.max(1, Math.min(usage.inputTokens, room)),
+      };
+    },
+  };
+}
+
+export function uncountedFreeAnswer(
+  live: Parameters<typeof uncountedAnswer>[0],
+  input: InferenceBuildInput,
+  forward: EngineInput['onRunningUsage'],
+) {
+  const running = runningUsage(() => ({ text: '' }));
+  const { counted, usage } = uncountedAnswer(live, input, running);
+  let firstCallTokens: number | undefined;
+  return {
+    counted,
+    usage({ reasoning, ...answer }: Delivered) {
+      if (!reasoning) running.onRunningUsage({ firstCallTokens });
+      return usage(answer);
+    },
+    onRunningUsage(reported: RunningUsage) {
+      firstCallTokens = reported.firstCallTokens;
+      running.onRunningUsage({ inputTokens: reported.inputTokens });
+      forward?.(reported);
     },
   };
 }
@@ -127,6 +221,7 @@ export function stoppedResult(
   inputTokens: number,
   delivered: Pick<Delivered, 'text' | 'reasoning'>,
   running: ReturnType<typeof runningUsage>,
+  timedOut?: Error,
 ): InferenceResult {
   if (!delivered.text && !delivered.reasoning)
     return batchFail(SESSION_CODES.REQUEST_DECLINED);
@@ -151,7 +246,9 @@ export function stoppedResult(
     text: delivered.text,
     ...(delivered.reasoning ? { reasoning: delivered.reasoning } : {}),
     usage,
-    finishReason: ENGINE_DONE_REASONS.STOP,
+    finishReason: timedOut
+      ? ENGINE_DONE_REASONS.LENGTH
+      : ENGINE_DONE_REASONS.STOP,
   };
 }
 

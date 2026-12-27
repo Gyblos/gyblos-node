@@ -1,3 +1,4 @@
+import { CLI_E2E_SLOW_PACE, slowChain } from './cli-e2e-chain-pace';
 import {
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
@@ -7,9 +8,7 @@ import {
 import { cliE2eStart } from './cli-e2e-process';
 
 export const CLI_E2E_SLOW = {
-  landMs: 2_000,
-  finalMs: 13_000,
-  replyMs: 150,
+  ...CLI_E2E_SLOW_PACE,
   charge: 8n,
   deposit: 1_000_000n,
 } as const;
@@ -17,13 +16,15 @@ export const CLI_E2E_SLOW = {
 type CliE2eBuyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
 
 export function cliE2eSlow({ chain }: CliE2eHost) {
-  chain.landAfter(CLI_E2E_SLOW.landMs);
-  chain.finalAfter(CLI_E2E_SLOW.finalMs);
-  chain.replyAfter(CLI_E2E_SLOW.replyMs);
+  slowChain(chain);
 }
 
-export async function cliE2eSlowHost(sellers = 1, usdcAtomic?: bigint) {
-  const host = await cliE2eHost();
+export async function cliE2eSlowHost(
+  sellers = 1,
+  usdcAtomic?: bigint,
+  extra?: Readonly<Record<string, string>>,
+) {
+  const host = await cliE2eHost(extra);
   const paid = [];
   for (let index = 0; index < sellers; index++)
     paid.push(await host.seller(CLI_E2E_OFFERS.PAID, CLI_E2E_PRICES.LOW));

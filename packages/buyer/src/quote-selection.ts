@@ -4,9 +4,15 @@ import {
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
 import { priceGuard } from '@gyblos/core/price-guard';
-import { SessionContextOverflow } from '@gyblos/core/session-input';
+import {
+  SessionContextOverflow,
+  ShortenedAnswer,
+} from '@gyblos/core/session-input';
 import { UnsentSessionPreflightError } from '@gyblos/node/batch-buyer';
-import { UnsentSellerBusyError } from '@gyblos/node/buyer-paid-error';
+import {
+  PaidBuyerError,
+  UnsentSellerBusyError,
+} from '@gyblos/node/buyer-paid-error';
 import {
   buyerQuoteKind,
   type BuyerQuoteWinner,
@@ -15,13 +21,17 @@ import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
-import { BUYER_SELECTION } from './constants';
-import { AfterFreeDispatch } from './free-chat-error';
 import {
-  FreeSelectionFailure,
-  selectionExhausted,
-  unfitOutcome,
-} from './free-execution';
+  BUYER_SELECTION,
+  FREE_BUYER_CODES,
+  PAID_BUYER_CODES,
+} from './constants';
+import {
+  AfterFreeDispatch,
+  conversationTooLong,
+  FreeBuyerError,
+} from './free-chat-error';
+import { FreeSelectionFailure } from './free-execution';
 import type { SelectionRoute } from './free-route';
 import { lostPlaces } from './free-turn';
 import type { BuyerSelectionConfig } from './selection-config';
@@ -105,6 +115,7 @@ export async function selectAffordableAutoQuote<
   const skipped = new Set(excluded);
   let preflightFailure: Error | undefined;
   let riseFailure: Error | undefined;
+  let shortened: Winner | undefined;
   const terminalFailure = (failure: Error) =>
     riseFailure && unaffordableSessionQuote(failure) ? riseFailure : failure;
   for (;;) {
@@ -114,6 +125,7 @@ export async function selectAffordableAutoQuote<
       winner = await select(skipped);
     } catch (error) {
       signal.throwIfAborted();
+      if (shortened && error instanceof FreeSelectionFailure) return shortened;
       if (preflightFailure && error instanceof FreeSelectionFailure)
         throw Object.assign(terminalFailure(preflightFailure), {
           cause: error,
@@ -121,8 +133,10 @@ export async function selectAffordableAutoQuote<
       throw error;
     }
     signal.throwIfAborted();
-    if (preflightFailure && skipped.has(winner.nodeId))
+    if (preflightFailure && skipped.has(winner.nodeId)) {
+      if (shortened) return shortened;
       throw terminalFailure(preflightFailure);
+    }
     if (buyerQuoteKind(winner.quote) === OFFER_PRICING_KINDS.FREE)
       return winner;
     try {
@@ -137,10 +151,13 @@ export async function selectAffordableAutoQuote<
       )
         throw error;
       skipped.add(winner.nodeId);
+      if (error instanceof ShortenedAnswer) shortened ??= winner;
       if (unaffordableSessionQuote(error))
         riseFailure = riseFailure ?? (await riseRefusal?.(winner));
-      if (skipped.size - excluded.size >= BUYER_SELECTION.maxSellers)
+      if (skipped.size - excluded.size >= BUYER_SELECTION.maxSellers) {
+        if (shortened) return shortened;
         throw terminalFailure(error);
+      }
       preflightFailure = error;
     }
   }
@@ -187,6 +204,25 @@ export function affordableRouteSelect<
     );
 }
 
+export function selectionExhausted(
+  error: unknown,
+  failedSend?: FreeClientError,
+) {
+  return (
+    (error instanceof FreeSelectionFailure &&
+      (failedSend !== undefined || error.retryAt === undefined)) ||
+    (error instanceof FreeBuyerError &&
+      error.code === FREE_BUYER_CODES.UNAVAILABLE) ||
+    (error instanceof PaidBuyerError &&
+      error.code === PAID_BUYER_CODES.UNAVAILABLE)
+  );
+}
+export function unfitOutcome(error: unknown, failedSend?: FreeClientError) {
+  return selectionExhausted(error, failedSend)
+    ? (failedSend ?? conversationTooLong())
+    : error;
+}
+
 export function afterTaken(taken: FreeClientError, error: unknown) {
   if (error instanceof FreeClientError && error.sent) return error;
   return selectionExhausted(error, taken) ||
@@ -199,6 +235,7 @@ export function afterTaken(taken: FreeClientError, error: unknown) {
 export function delegatedFreeResends(enabled: boolean) {
   const lost = lostPlaces();
   let pending = false;
+  let returning = false;
   let failure: FreeClientError | undefined;
   return {
     request: (request: Request) =>
@@ -210,6 +247,11 @@ export function delegatedFreeResends(enabled: boolean) {
       pending = false;
       return allowed;
     },
+    takeReturn() {
+      const allowed = returning;
+      returning = false;
+      return allowed;
+    },
     selectionError(error: unknown, unfit = false) {
       const taken = lost.answer();
       if (!failure && taken) return afterTaken(taken, error);
@@ -218,11 +260,15 @@ export function delegatedFreeResends(enabled: boolean) {
       return outcome === failure ? failure : new AfterFreeDispatch(outcome);
     },
     get onResend() {
-      if (!enabled || !lost.mayResend()) return undefined;
-      return (error: FreeClientError) => {
+      return enabled ? this.onRefused : undefined;
+    },
+    get onRefused() {
+      if (!lost.mayResend()) return undefined;
+      return (error: FreeClientError, askAgain?: string) => {
         failure = error;
         pending = true;
-        lost.resent();
+        returning = askAgain !== undefined;
+        lost.resent(askAgain);
       };
     },
   };

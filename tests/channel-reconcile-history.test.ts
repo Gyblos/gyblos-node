@@ -161,7 +161,7 @@ void test('an opening scan stops at the finalized RPC budget without granting a 
   await assert.rejects(observer.settlement(channelId, t.signal), {
     code: SESSION_CODES.UNVERIFIED,
   });
-  assert.equal(calls, 32);
+  assert.equal(calls, 33);
   assert.equal(rig.buyer.snapshot().state, SESSION_STATES.OPEN);
 });
 

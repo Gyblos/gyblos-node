@@ -12,6 +12,7 @@ import {
 } from '@gyblos/buyer/free-selection';
 import { type KnownAnswers } from '@gyblos/buyer/known-sellers';
 import { type ListingRenewal } from '@gyblos/buyer/listing-renewal';
+import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
 import type { LocalSellerStats } from '@gyblos/buyer/selection-stats';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 
@@ -26,6 +27,15 @@ export type Run = Awaited<ReturnType<typeof discoveryRun>>;
 export type Page = (signal?: AbortSignal) => Response | Promise<Response>;
 export type Config = Parameters<typeof discoverBuyerSellers>[0];
 export const WAIT_MS = 5;
+export const SHARED_MS = 10_000;
+export function passingClock(t: test.TestContext) {
+  let passed = 0;
+  const now = performance.now.bind(performance);
+  t.mock.method(performance, 'now', () => now() + passed);
+  return (ms: number) => {
+    passed += ms;
+  };
+}
 export const empty: Page = () => discoveryResponse([]);
 export const listing =
   (...runs: Run[]): Page =>
@@ -87,11 +97,17 @@ export async function renewalRig(
       excluded?: ReadonlySet<string>;
       signal?: AbortSignal;
       known?: KnownAnswers;
+      snapshots?: ReturnType<typeof createSnapshotCache>;
     } = {},
   ) =>
     selectWinner(
       prepared,
-      { ...options, renewal, known: needs.known },
+      {
+        ...options,
+        renewal,
+        known: needs.known,
+        snapshots: needs.snapshots,
+      },
       needs.excluded ?? new Set(),
       needs.signal ?? new AbortController().signal,
       needs.request ?? config.request,

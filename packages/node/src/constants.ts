@@ -2,7 +2,14 @@
 // network or process actions.
 import type { NODE_ENVIRONMENT } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { DECLARED_ESTIMATE, INPUT_RESERVE } from '@gyblos/core/constants';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import {
+  ENGINE_KINDS,
+  REQUEST_OPTIONS,
+  type EngineKind,
+  type RequestOption,
+} from '@gyblos/protocol/constants';
 import {
   DIAGNOSTIC_LEVELS,
   DIAGNOSTIC_OUTCOMES,
@@ -197,6 +204,38 @@ export const SELLER_DAEMON_STATES = {
   FAILED: 'failed',
 } as const;
 
+const EVERY_OPTION = Object.values(REQUEST_OPTIONS);
+const NOT_APPLIED_BY_OLLAMA: readonly RequestOption[] = [
+  REQUEST_OPTIONS.JSON_WITH_TOOLS,
+  REQUEST_OPTIONS.PARALLEL_TOOL_CALLS,
+];
+const APPLIED_BY_OLLAMA = EVERY_OPTION.filter(
+  (name) => !NOT_APPLIED_BY_OLLAMA.includes(name),
+);
+export const ENGINE_REQUEST_OPTIONS = {
+  [ENGINE_KINDS.OLLAMA]: {
+    accepted: APPLIED_BY_OLLAMA,
+    byDefault: APPLIED_BY_OLLAMA,
+  },
+  [ENGINE_KINDS.OPENAI]: { accepted: EVERY_OPTION, byDefault: [] },
+  [ENGINE_KINDS.ANTHROPIC]: {
+    accepted: [
+      REQUEST_OPTIONS.TEMPERATURE,
+      REQUEST_OPTIONS.TOP_P,
+      REQUEST_OPTIONS.PARALLEL_TOOL_CALLS,
+      REQUEST_OPTIONS.JSON_SCHEMA,
+      REQUEST_OPTIONS.JSON_WITH_TOOLS,
+    ],
+    byDefault: [],
+  },
+} as const satisfies Record<
+  EngineKind,
+  {
+    accepted: readonly RequestOption[];
+    byDefault: readonly RequestOption[];
+  }
+>;
+
 export const OFFER_CURRENCIES = { USDC: 'USDC' } as const;
 export type OfferCurrency =
   (typeof OFFER_CURRENCIES)[keyof typeof OFFER_CURRENCIES];
@@ -210,11 +249,26 @@ export const DOCKER_HOST_ALIAS = 'host.docker.internal';
 // some vocabularies hold longer whitespace or rule tokens), so text of that many bytes per token is a
 // floor the provider's output count must reach and a bound a stream must stay within.
 export const FREE_METERING = {
-  declaredTemplateTokens: 64,
-  declaredMaxTokenBytes: 32,
+  declaredTemplateTokens: DECLARED_ESTIMATE.templateTokens,
+  declaredMaxTokenBytes: DECLARED_ESTIMATE.mostBytesPerToken,
+} as const;
+
+export const DECLARED_INPUT_TEMPLATE = {
+  conversationTokens: INPUT_RESERVE.conversationTokens,
+  messageTokens: INPUT_RESERVE.messageTokens,
+  callTokens: 32,
+  argumentTokens: 6,
+  toolTokens: 64,
+  escapedLetterTokens: 6,
+} as const;
+export const DECLARED_INPUT_SLIGHT_EXCESS = {
+  tokens: 2048,
+  limitDivisor: 8,
 } as const;
 
 export const STOPPED_ENGINE_GRACE_MS = 250;
+export const ANSWER_PULSE_MS = 30_000;
+export const ANSWER_ENDING_MS = 10_000;
 
 export const BUYER_STOP = {
   noticeMs: 1000,
@@ -231,10 +285,6 @@ export const DECLARED_LEARNING = {
   maxBuyers: 64,
   lastAsciiCode: 0x7f,
   firstWideCode: 0x2e80,
-} as const;
-
-export const DECLARED_OVERBILL = {
-  maxRatio: 2,
 } as const;
 
 export const NODE_CONFIG_LIMITS = {
@@ -480,6 +530,7 @@ export const PAID_BUYER_CODES = {
   INSUFFICIENT_WALLET_BALANCE: 'INSUFFICIENT_WALLET_BALANCE',
   BALANCE_FREEING: 'PAID_BUYER_BALANCE_FREEING',
   SELLER_PAUSED: 'PAID_BUYER_SELLER_PAUSED',
+  SELLER_STOPPED: 'PAID_BUYER_SELLER_STOPPED',
 } as const;
 export type PaidBuyerCode =
   (typeof PAID_BUYER_CODES)[keyof typeof PAID_BUYER_CODES];
@@ -531,6 +582,14 @@ export const BUYER_SELLER_PROOF_DIAGNOSTICS = {
   code: 'SELLER_PROOF_UNREACHABLE',
 } as const;
 
+export const OVERBILLED_KINDS = {
+  SLIGHT: 'slight',
+  INFLATED: 'inflated',
+  IMPOSSIBLE: 'impossible',
+} as const;
+export type OverbilledKind =
+  (typeof OVERBILLED_KINDS)[keyof typeof OVERBILLED_KINDS];
+
 export const BUYER_OVERBILLED_DIAGNOSTICS = {
   component: 'buyer-channel',
   operation: 'declared-usage',
@@ -550,6 +609,15 @@ export const BUYER_EXPIRED_CHANNEL_DIAGNOSTICS = {
   },
 } as const;
 
+export const BUYER_RECHARGE_DIAGNOSTICS = {
+  component: 'buyer-channel',
+  operation: 'recharge',
+  phases: { SEND: 'send', SETTLE: 'settle' },
+  codes: {
+    FAILED: 'CHANNEL_RECHARGE_FAILED',
+    UNSETTLED: 'CHANNEL_RECHARGE_UNSETTLED',
+  },
+} as const;
 export const BUYER_IDLE_DEPOSIT_DIAGNOSTICS = {
   component: 'buyer-channel',
   operation: 'free-idle-deposit',
@@ -570,6 +638,7 @@ export const BUYER_PREVIOUS_CLOSE_DIAGNOSTICS = {
 export const BUYER_CHANNEL_STATES = {
   OPENING: 'opening',
   OPEN: 'open',
+  RECHARGING: 'recharging',
   EXPIRING: 'expiring',
   EXPIRED: 'expired',
   RETURNING: 'returning',
@@ -593,6 +662,7 @@ export const BUYER_CHANNEL_CAUSES = {
   WITHDRAW_WINDOW: 'withdraw-window-elapsed',
   CHANNEL_EXPIRED: 'channel-expired',
   EXPIRING_WINDOW: 'expiring-window',
+  CHANNEL_RECHARGING: 'channel-recharging',
   CHANNEL_LIVE: 'channel-live',
 } as const;
 export type BuyerChannelCause =
@@ -642,7 +712,16 @@ export const BUYER_CHANNEL_VIEW_TRANSITIONS: readonly {
     to: BUYER_CHANNEL_STATES.EXPIRING,
   },
   {
-    from: [BUYER_CHANNEL_STATES.OPENING, BUYER_CHANNEL_STATES.OPEN],
+    from: [BUYER_CHANNEL_STATES.OPEN],
+    cause: BUYER_CHANNEL_CAUSES.CHANNEL_RECHARGING,
+    to: BUYER_CHANNEL_STATES.RECHARGING,
+  },
+  {
+    from: [
+      BUYER_CHANNEL_STATES.OPENING,
+      BUYER_CHANNEL_STATES.RECHARGING,
+      BUYER_CHANNEL_STATES.OPEN,
+    ],
     cause: BUYER_CHANNEL_CAUSES.CHANNEL_LIVE,
     to: BUYER_CHANNEL_STATES.OPEN,
   },
@@ -683,6 +762,7 @@ export const BUYER_API_KEY_STORAGE = { MAX_BYTES: 262144 } as const;
 export const SELLER_CHANNEL_DIAGNOSTICS = {
   component: 'seller-channel',
   resumeBlock: 'resume-block',
+  topUp: 'top-up',
   phase: 'exchange',
   // No catalog code was found: the cause stays unknown rather than guessed.
   unknownCode: 'SELLER_CHANNEL_FAILED',
@@ -690,6 +770,7 @@ export const SELLER_CHANNEL_DIAGNOSTICS = {
   releaseFailedCode: 'SELLER_OPENING_RELEASE_FAILED',
   unbilledReleaseFailedCode: 'SELLER_UNBILLED_RELEASE_FAILED',
   chainStaleCode: 'SELLER_CHAIN_STALE',
+  undeliveredUnbilledCode: 'SELLER_UNDELIVERED_OUTPUT_UNBILLED',
 } as const;
 export const SELLER_ENGINE_FAILURE = Symbol.for('gyblos.seller.engineFailure');
 export const SELLER_UNBILLED_RELEASE_FAILED = Symbol.for(

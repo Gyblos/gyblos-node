@@ -10,7 +10,7 @@ import type { DeclaredEstimate } from './declared-estimate';
 import type { FreeMeter } from './free-meter';
 import type { SellerCatalogOffer } from './seller-offer';
 
-export interface SellerOfferObservation {
+interface SellerOfferObservation {
   start(onAvailable?: () => Promise<unknown>): void;
   stop(): Promise<void>;
 }
@@ -25,6 +25,7 @@ export interface LiveSellerOffer extends ControlOffer {
   estimate?: DeclaredEstimate;
   observation: SellerOfferObservation;
   reserve: () => GenerationHold | undefined;
+  onUndeliveredUnbilled?: () => void;
 }
 
 const valid = (state: QuoteReadiness, now: number) =>

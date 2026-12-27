@@ -1,6 +1,3 @@
-// Ollama HTTP client restricted to a literal loopback origin: checks the pinned model is present and runs
-// bounded, deterministic raw generations. Failures follow the Engine port contract in @gyblos/protocol/engine.
-// It must not know wallets or payments.
 import {
   generationDeadlineMs,
   IPV6_LOOPBACK,
@@ -14,7 +11,6 @@ import {
   callerCallback,
   engineFailure,
   FrameFailure,
-  statusFailure,
   type EngineAttempt,
 } from '@gyblos/core/engine-failures';
 import {
@@ -36,7 +32,9 @@ import type { EngineWireUsage } from '@gyblos/protocol/wire-usage';
 import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 import { GENERATION, MODEL_LIMITS } from './constants';
+import { createSecondCallCut } from './first-call';
 import { MODEL } from './model';
+import { generateBody, generationFailure } from './request';
 import {
   createToolStreamSplitter,
   parseToolOutput,
@@ -49,6 +47,7 @@ export interface InferenceResult {
   done: true;
   doneReason: EngineDoneReason | typeof TOOL_CALLS_DONE;
   toolCalls?: ToolCall[];
+  uncounted?: true;
 }
 
 export { renderChat, renderConversation } from './model';
@@ -97,7 +96,23 @@ function frameEvent(line: string): Record<string, unknown> {
   }
   if (!event || typeof event !== 'object' || Array.isArray(event))
     throw new FrameFailure();
-  return Object.fromEntries(Object.entries(event));
+  const fields = Object.fromEntries(Object.entries(event));
+  if (fields.error) throw new FrameFailure(true);
+  return fields;
+}
+function responseFragment(
+  event: Record<string, unknown>,
+  finished: boolean,
+): string {
+  if (
+    finished ||
+    event.model !== MODEL.name ||
+    (event.thinking !== undefined && event.thinking !== '') ||
+    typeof event.response !== 'string' ||
+    /[\uD800-\uDFFF]/u.test(event.response)
+  )
+    throw new FrameFailure();
+  return event.response;
 }
 function terminalUsage(terminal: Record<string, unknown>): EngineWireUsage {
   const usageValue = (key: keyof EngineWireUsage): number => {
@@ -141,6 +156,7 @@ async function readGeneration(
     await callerCallback(attempt, () => onText(fragment));
     signal.throwIfAborted();
   };
+  const cutAtSecondCall = createSecondCallCut(input, tools);
   let buffer = '';
   let text = '';
   let terminal: Record<string, unknown> | undefined;
@@ -169,26 +185,19 @@ async function readGeneration(
         buffer = buffer.slice(newline + 1);
         if (!line.trim()) continue;
         const event = frameEvent(line);
-        if (event.error) throw new FrameFailure(true);
-        if (
-          terminal ||
-          event.model !== MODEL.name ||
-          (event.thinking !== undefined && event.thinking !== '') ||
-          typeof event.response !== 'string' ||
-          /[\uD800-\uDFFF]/u.test(event.response)
-        )
-          throw new FrameFailure();
-        text += event.response;
+        const fragment = responseFragment(event, terminal !== undefined);
+        text += fragment;
         if (text.length > MODEL_LIMITS.maxOutputCharacters)
           throw new BoundFailure();
-        if (event.response) {
-          const fragment = event.response;
+        if (fragment) {
           progress();
           attempt.fragments++;
           signal.throwIfAborted();
           await callerCallback(attempt, input.onFragment);
           signal.throwIfAborted();
           await deliver(splitter ? splitter.push(fragment) : fragment);
+          const cut = cutAtSecondCall(fragment, text);
+          if (cut) return cut;
         }
         if (event.done === true) terminal = event;
       }
@@ -238,25 +247,6 @@ function generationPrompt(input: GenerateInput) {
   );
 }
 
-// One deterministic raw generation of the rendered prompt.
-const generateBody = (
-  prompt: string,
-  maxTokens: number,
-  contextTokens: number,
-) =>
-  JSON.stringify({
-    model: MODEL.name,
-    prompt,
-    raw: true,
-    stream: true,
-    keep_alive: GENERATION.keepAlive,
-    options: {
-      temperature: GENERATION.temperature,
-      seed: GENERATION.seed,
-      num_predict: maxTokens,
-      num_ctx: contextTokens,
-    },
-  });
 // Ollama's own inventory is local: any refusal or a changed pin means the model is unavailable.
 async function checkModel(
   origin: URL,
@@ -357,13 +347,13 @@ export function createOllama(
             method: 'POST',
             redirect: 'error',
             headers: { 'content-type': 'application/json' },
-            body: generateBody(prompt, input.maxTokens, contextTokens),
+            body: generateBody(prompt, input, contextTokens),
             signal,
           },
         );
         if (!response.ok || !response.body) {
           await response.body?.cancel().catch(() => {});
-          throw statusFailure(response.status);
+          throw generationFailure(response.status, input);
         }
         return await readGeneration(
           response.body,

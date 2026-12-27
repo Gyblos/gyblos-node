@@ -91,6 +91,7 @@ export async function nativeVm(
     mint?: Awaited<ReturnType<typeof generateKeyPairSigner>>;
     treasury?: string;
     usdc?: boolean;
+    funds?: bigint;
   } = {},
 ) {
   const bytes = await readFile(
@@ -303,7 +304,7 @@ export async function nativeVm(
         TOKEN_PROGRAM_ADDRESS,
       ),
       mintAuthority: feePayer,
-      amount: NATIVE_FUNDS,
+      amount: supplied.funds ?? NATIVE_FUNDS,
     }),
   ]);
   const tokenAccount = async (owner: string) => {
@@ -361,17 +362,12 @@ export async function nativeVm(
     network,
     atInclusion: (seconds: number) => void (inclusion = seconds),
     loseConfirmation: (lost: boolean) => void (confirmationLost = lost),
+    expireBlockhash: () => svm.expireBlockhash(),
     sends: () => wires.length,
     lastWire: () => wires.at(-1),
     failureCode: () => (lastFailure ? nativeCode(lastFailure) : undefined),
-    signatureSucceeded: (signature: string) => {
-      const found = svm.getTransaction(asSignature(signature));
-      return (
-        !confirmationLost &&
-        !!found &&
-        !(found instanceof FailedTransactionMetadata)
-      );
-    },
+    signatureSucceeded: (signature: string) =>
+      !confirmationLost && history.status(asSignature(signature))?.err === null,
     async replay() {
       const wire = wires.at(-1);
       assert.ok(wire);

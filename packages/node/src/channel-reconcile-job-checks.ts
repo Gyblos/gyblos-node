@@ -46,7 +46,14 @@ export function createExpiries() {
 
 export function createReleases() {
   const pending = new Set<Promise<unknown>>();
+  const unsettled = new Map<string, number>();
   return {
+    unsettledSince: (channelId: string, askedAt: number) =>
+      askedAt <= (unsettled.get(channelId) ?? -Infinity),
+    closed(channelId: string, settled: boolean) {
+      if (settled) unsettled.delete(channelId);
+      else unsettled.set(channelId, performance.now());
+    },
     overlap() {
       const running = pending.size > 0;
       return () => running || pending.size > 0;

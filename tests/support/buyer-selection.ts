@@ -10,7 +10,7 @@ import { SELLER_BADGES } from '@gyblos/core/constants';
 import { createSellerControlService } from '@gyblos/node/control';
 import type { ControlService } from '@gyblos/transport-iroh/control-server';
 
-import { controlFixture } from './control-fixture';
+import { controlFixture, type ListedModel } from './control-fixture';
 import { controlLoopback } from './control-loopback';
 
 export async function selectionFixture(
@@ -22,11 +22,13 @@ export async function selectionFixture(
     context,
   // Changes the seller's service, e.g. to answer like an older release.
   wrap: (service: ControlService) => ControlService = (service) => service,
+  listed?: ListedModel,
 ) {
-  const source = await controlFixture(free);
+  const source = await controlFixture(free, listed);
+  const context = adjust(source.context);
   const service = wrap(
     createSellerControlService({
-      context: adjust(source.context),
+      context,
       ownerSigner: source.ownerSigner,
       nodeSigner: source.nodeSigner,
     }),
@@ -74,5 +76,5 @@ export async function selectionFixture(
     random: () => 0,
     windowMs: 2000,
   };
-  return { ...source, service, wire, client, config, dependencies };
+  return { ...source, context, service, wire, client, config, dependencies };
 }

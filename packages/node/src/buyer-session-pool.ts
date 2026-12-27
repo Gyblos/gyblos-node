@@ -1,17 +1,20 @@
 // Bounded routing across independently persisted seller sessions; the private catalog owns all budget credit.
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
-import { recountSessionInput } from '@gyblos/core/session-input';
 import { requiresAgentLimits } from '@gyblos/protocol/batch-channel';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { controlInteger } from '@gyblos/protocol/control-validation';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
-import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+  sessionFail,
+} from '@gyblos/protocol/payment-session';
 import type { BatchDestination } from '@gyblos/transport-iroh/batch-client';
 
 import {
   channelTurnAuthority,
-  meterForModel,
   prepareOpening,
+  recountForModel,
   unsentQuestion,
   verifyUnsentPoolQuote,
 } from './buyer-channel-prepare';
@@ -44,6 +47,7 @@ import {
   doubtfulSellers,
   followDoubts,
   settleDoubt,
+  unproven,
 } from './session-pool-doubt';
 import {
   awaitsDeposit,
@@ -64,11 +68,10 @@ async function execute<Remote extends BatchDestination>(
   input: FreeExecutionBuildInput,
   signal: AbortSignal,
   lease: PoolLease,
-  onDelta?: (text: string) => Promise<void>,
+  onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
 ) {
   const extended = requiresAgentLimits(
-    recountSessionInput(quote, input, meterForModel(state.options, quote.offer))
-      .input,
+    (await recountForModel(state.options, quote, input)).input,
   );
   await state.options.verify(quote, signal);
   await checkPoolInterrupted(
@@ -83,7 +86,7 @@ async function execute<Remote extends BatchDestination>(
     state,
     quote,
     signal,
-    state.options.freeIdle?.(quote.offer.requestId) !== false,
+    state.options.idleSellers?.(quote.offer.requestId)?.size !== 0,
   );
   const authority = channelTurnAuthority(
     state.options.authorizeRequest,
@@ -143,26 +146,60 @@ async function doubt<Remote extends BatchDestination>(
     })
     .catch(() => undefined);
 }
+async function recordOwnerClose<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  signal: AbortSignal,
+  nodeId?: string,
+) {
+  const doubtful = (await state.options.inspect()).filter((entry) => {
+    const { sellerNodeId } = entry.terms;
+    return (
+      (nodeId ?? sellerNodeId) === sellerNodeId &&
+      unproven(entry) &&
+      (entry.stored?.recoverable ||
+        (entry.stored?.snapshot.cumulativeAtomic ?? '0') !== '0') &&
+      !state.admission.ownsRequest(entry.requestId, sellerNodeId)
+    );
+  });
+  await Promise.all(
+    doubtful.map((entry) => manager(state, entry).closedByOwner(signal)),
+  );
+  return doubtful.length > 0;
+}
 async function closeChannel<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   nodeId: string,
   signal: AbortSignal,
 ) {
-  const signed = (await state.options.inspect()).some(
-    ({ terms, stored }) =>
-      terms.sellerNodeId === nodeId && stored?.pending && stored.recoverable,
-  );
-  if (signed) await bounded(settleDoubt(state, nodeId), signal);
+  if (await recordOwnerClose(state, signal, nodeId))
+    await bounded(settleDoubt(state, nodeId), signal);
   return maintained(state, signal, (ports) =>
     closeSeller(ports, nodeId, signal),
   );
+}
+function settleChannels<Remote extends BatchDestination>(
+  state: PoolState<Remote>,
+  signal: AbortSignal,
+) {
+  return maintained(state, signal, async (ports) => {
+    await recordOwnerClose(state, signal).catch(() => signal.throwIfAborted());
+    const settled = await summarizePool(ports, signal, true);
+    if (settled) return settled;
+    const rows = await state.options.inspect();
+    const closing = rows.some(
+      ({ stored }) => stored?.snapshot.state === SESSION_STATES.CLOSING,
+    );
+    return rows.some(unproven) && !closing
+      ? sessionFail(SESSION_CODES.UNVERIFIED)
+      : undefined;
+  });
 }
 async function run<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   quote: SignedOfferV2,
   input: FreeExecutionBuildInput,
   signal: AbortSignal,
-  onDelta?: (text: string) => Promise<void>,
+  onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
 ) {
   const id = quote.offer.nodeId;
   const { preparing } = state.admission;
@@ -338,7 +375,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
       quote: SignedOfferV2,
       input: FreeExecutionBuildInput,
       signal: AbortSignal,
-      onDelta?: (text: string) => Promise<void>,
+      onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
     ) => run(state, quote, input, signal, onDelta),
     prepare: (quote: SignedOfferV2, signal: AbortSignal) =>
       state.admission.track(prepare(state, quote, signal)),
@@ -349,8 +386,7 @@ export function createBuyerSessionPool<Remote extends BatchDestination>(
         (ports) => summarizePool(ports, signal, false, sellerNodeId),
         sellerNodeId,
       ),
-    settle: (signal: AbortSignal) =>
-      maintained(state, signal, (ports) => summarizePool(ports, signal, true)),
+    settle: (signal: AbortSignal) => settleChannels(state, signal),
     closeChannel: (nodeId: string, signal: AbortSignal) =>
       closeChannel(state, nodeId, signal),
     close: () => (state.closing ??= closePool(state)),

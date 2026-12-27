@@ -142,6 +142,7 @@ export function answeredSellers(
 }
 
 type KnownOptions = OpenOptions & {
+  seen?: ReadonlySet<string>;
   known?: KnownAnswers;
   lookAgain?: () => boolean;
 };
@@ -151,7 +152,7 @@ async function wanted(
   options: KnownOptions,
   listed: ReadonlySet<string>,
 ) {
-  const answers = (await options.known?.(listed)) ?? [];
+  const answers = (await options.known?.(options.seen ?? listed)) ?? [];
   if (request.maxAtomic === '0') return [];
   return answers.filter(
     ({ nodeId, selection }) =>

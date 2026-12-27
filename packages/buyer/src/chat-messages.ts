@@ -3,6 +3,7 @@
 // answered by tool results, ending with the user or with results. Consecutive text turns of one role are
 // joined, as both APIs allow; images and other non-text parts are refused, never dropped. Refusals name the
 // field and a fixed reason, never the text.
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { isConversation, type ChatMessage } from '@gyblos/protocol/chat';
 import { FREE_CHAT_ROLES, FREE_EXECUTION } from '@gyblos/protocol/constants';
 import {
@@ -10,8 +11,10 @@ import {
   isToolConversation,
   TOOL_ROLE,
   toolMessageBytes,
+  toolsBytes,
   type ToolCall,
   type ToolChatMessage,
+  type ToolDefinition,
 } from '@gyblos/protocol/tools';
 
 import { CHAT_MESSAGE_DETAILS, FREE_CHAT_FIELDS } from './constants';
@@ -83,6 +86,18 @@ function message(turn: ChatTurn): ToolChatMessage {
   return { role: turn.role, content: turn.text };
 }
 
+export function checkInputBytes(
+  messages: readonly ToolChatMessage[],
+  tools?: readonly ToolDefinition[],
+) {
+  const bytes = messages.reduce(
+    (total, message) => total + toolMessageBytes(message),
+    toolsBytes(tools),
+  );
+  if (bytes > BATCH_CHANNEL.inputBytes)
+    throw refuse(CHAT_MESSAGE_DETAILS.content);
+}
+
 // Leading system text becomes one system message; text turns of one role in a row become one turn.
 export function chatConversation(
   system: readonly string[],
@@ -107,14 +122,8 @@ export function chatConversation(
     throw refuse(CHAT_MESSAGE_DETAILS.order);
   if (messages.length > FREE_EXECUTION.maxMessages)
     throw refuse(CHAT_MESSAGE_DETAILS.count);
-  const bytes = messages.reduce(
-    (total, message) => total + toolMessageBytes(message),
-    0,
-  );
-  if (
-    bytes > FREE_EXECUTION.inputBytes ||
-    messages.some((message) => /[\uD800-\uDFFF]/u.test(message.content))
-  )
+  checkInputBytes(messages);
+  if (messages.some((message) => /[\uD800-\uDFFF]/u.test(message.content)))
     throw refuse(CHAT_MESSAGE_DETAILS.content);
   return messages;
 }

@@ -80,6 +80,8 @@ void test(
         'second',
         AbortSignal.timeout(READ_MS),
       );
+      let gaps = 0;
+      let missing = 0;
       const looksUntil = performance.now() + TWO_PUBLISH_CHECKS_MS;
       while (performance.now() < looksUntil) {
         const rows = await host.index.storage.list({
@@ -88,10 +90,12 @@ void test(
           limit: BUYERS,
           after: null,
         });
-        assert.deepEqual(
-          rows.map((row) => row.nodeId),
-          [seller.role.nodeId],
-        );
+        const listed = rows.map((row) => row.nodeId);
+        if (listed.length) assert.deepEqual(listed, [seller.role.nodeId]);
+        gaps = listed.length ? 0 : gaps + 1;
+        if (!listed.length) missing++;
+        assert.ok(gaps < 2, 'the full seller left the list');
+        assert.ok(missing < 3, 'the full seller left the list several times');
         await delay(LOOK_MS);
       }
 

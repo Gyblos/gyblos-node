@@ -4,6 +4,7 @@ import { SESSION_STATES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { coherentBlocks } from './batch-block-state';
 import { batchOpeningAbsent } from './batch-opening-proof';
+import { confirmedDeposit } from './batch-session-deposit';
 import type { BatchRecord } from './batch-session-types';
 
 export function coherentRecord(record: BatchRecord) {
@@ -30,7 +31,7 @@ export function coherentRecord(record: BatchRecord) {
   }
   const committed = accepted.reduce(
     (sum, request) => sum + BigInt(request.bill!.chargedAtomic),
-    coherentBlocks(record),
+    coherentBlocks(record) + BigInt(record.folded?.atomic ?? '0'),
   );
   const signed =
     committed +
@@ -68,8 +69,8 @@ export function coherentRecord(record: BatchRecord) {
       BigInt(record.settlement.chargedAtomic) >
         BigInt(record.cumulativeAtomic) ||
       BigInt(record.settlement.refundedAtomic) +
-        BigInt(record.settlement.chargedAtomic) !==
-        BigInt(record.terms.depositAtomic))
+        BigInt(record.settlement.chargedAtomic) <
+        BigInt(confirmedDeposit(record)))
   )
     sessionFail();
 }

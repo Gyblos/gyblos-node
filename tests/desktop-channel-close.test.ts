@@ -144,7 +144,10 @@ void test('closing settles, falls back to the wallet withdraw when the seller is
   reply = { channelId: CHANNEL, settlement: null };
   await close(NODE);
   assert.deepEqual(withdrawn, [CHANNEL, CHANNEL]);
-  assert.equal(asked, 4);
+  rows = [{ ...ROW, state: BUYER_CHANNEL_STATES.RECHARGING }];
+  await close(NODE);
+  assert.deepEqual(withdrawn, [CHANNEL, CHANNEL, CHANNEL]);
+  assert.equal(asked, 5);
   rows = [];
   assert.deepEqual(await close(NODE), {
     outcome: CHANNEL_CLOSE_OUTCOME.FAILED,

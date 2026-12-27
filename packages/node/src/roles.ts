@@ -4,7 +4,7 @@
 // keeping its NodeId, owner and registration. The paid fields exist all together or not at all.
 import { generateKeyPairSync } from 'node:crypto';
 import { lstat, mkdir, readFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 
 import { SecretKey } from '@number0/iroh';
 import {

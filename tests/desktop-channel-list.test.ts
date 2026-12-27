@@ -139,3 +139,23 @@ void test('the channel list reads the buyer pool of the selected network home', 
     { channels: [], solLamports: null },
   );
 });
+
+void test('a closed channel can return more than its first deposit, and an open one cannot', () => {
+  const recharged = {
+    ...ROW,
+    state: BUYER_CHANNEL_STATES.CLOSED,
+    returnsAtomic: '2000000',
+  };
+  const channels = [ROW, recharged];
+  assert.deepEqual(
+    parseDesktopChannels({ ...LIST, channels })?.channels,
+    channels,
+  );
+  assert.equal(
+    parseDesktopChannels({
+      ...LIST,
+      channels: [{ ...recharged, state: BUYER_CHANNEL_STATES.OPEN }],
+    }),
+    null,
+  );
+});

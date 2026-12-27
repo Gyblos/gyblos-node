@@ -10,9 +10,13 @@ import {
   buildBatchExecutionRequest,
   parseBatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
-import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
+import {
+  ENGINE_ERROR_CODES,
+  REQUEST_OPTIONS,
+} from '@gyblos/protocol/constants';
 import { EngineError } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
 import type { DiagnosticRecord } from '@gyblos/runtime/diagnostics';
 
 import { batchOfferFixture } from './support/batch-iroh-offer';
@@ -52,15 +56,21 @@ void test('a paid engine failure records its class on this machine, and the buye
   t.after(host.close);
   await rig.open();
   let index = 0;
-  const fail = async (failure: Error) => {
+  const names = [REQUEST_OPTIONS.SEED];
+  offers.live.offer = { ...offers.live.offer, options: names };
+  const fail = async (
+    failure: Error,
+    options?: { seed: number },
+    expected: string = PAID_EXECUTION_CODES.ENGINE,
+  ) => {
     records.length = 0;
     offers.generate(async () => {
       throw failure;
     });
     const execution = buildBatchExecutionRequest(
       rig.seller().snapshot().channelId,
-      await offers.quote(++index),
-      offers.input,
+      await offers.quote(++index, options ? { options: names } : {}),
+      { ...offers.input, ...(options && { options }) },
     );
     await rig.buyer.begin(await batchSessionRequest(execution));
     const seen: unknown = await host.service
@@ -78,8 +88,8 @@ void test('a paid engine failure records its class on this machine, and the buye
       .catch((error: unknown) => error);
     assert.equal(await rig.buyer.releaseAbandoned?.(async () => true), true);
     assert.ok(seen instanceof Error);
-    assert.equal('code' in seen && seen.code, PAID_EXECUTION_CODES.ENGINE);
-    assert.equal(seen.message, PAID_EXECUTION_CODES.ENGINE);
+    assert.equal('code' in seen && seen.code, expected);
+    assert.equal(seen.message, expected);
     assert.doesNotMatch(JSON.stringify(records), new RegExp(CANARY));
     return records.map((record) => record.code);
   };
@@ -95,5 +105,15 @@ void test('a paid engine failure records its class on this machine, and the buye
   assert.deepEqual(
     await fail(Object.assign(new Error(CANARY), { code: CANARY })),
     [PAID_EXECUTION_CODES.ENGINE],
+  );
+  const { REJECTED } = ENGINE_ERROR_CODES;
+  const { UNSUPPORTED } = PAID_EXECUTION_CODES;
+  assert.deepEqual(
+    await fail(new EngineError(REJECTED), { seed: 7 }, UNSUPPORTED),
+    [UNSUPPORTED, REJECTED],
+  );
+  assert.deepEqual(
+    records.map(({ level }) => level),
+    [DIAGNOSTIC_LEVELS.WARN, DIAGNOSTIC_LEVELS.ERROR],
   );
 });

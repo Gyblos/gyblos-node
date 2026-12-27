@@ -10,6 +10,7 @@ import {
 } from '@gyblos/config/home-payments';
 import {
   acceptedRequestCharge,
+  entryCommitted,
   finalizedRequestCharge,
   inspectBatchPool,
   poolSellerDeposit,
@@ -59,7 +60,7 @@ export async function localFundingRole(
     ? role
     : null;
 }
-export interface BuyerPoolLimit {
+interface BuyerPoolLimit {
   poolLimited: true;
   poolRefusal?: BuyerPoolRefusal;
   poolCommittedAtomic?: string;
@@ -104,7 +105,7 @@ function idleCredit(
   for (const entry of idleOpenChannels(entries, query)) {
     if (idle >= missing) break;
     idle += refundableAtomic(entry);
-    deposits += BigInt(entry.terms.depositAtomic);
+    deposits += BigInt(entryCommitted(entry));
   }
   return idle >= missing ? { idleAtomic: String(idle), deposits } : undefined;
 }

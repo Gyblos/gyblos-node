@@ -40,11 +40,12 @@ import type {
   BatchDestination,
   BatchEndpoint,
 } from './batch-client-types';
-import { readBatchFrame } from './batch-io';
+import { readBatchFrame, writeBatchPieces } from './batch-io';
 import { clientProgress } from './batch-progress';
 import { readBatchStreamResponse } from './batch-stream-client';
 import { HTTP_OVER_IROH } from './constants';
 import { controlDeadline } from './control-io';
+import { noteExecution } from './control-refusal';
 import { withDeadline } from './deadline';
 import { observedRoute, relayOnlyAllows } from './paths';
 
@@ -167,6 +168,7 @@ function stageIn<Remote extends BatchDestination>(
     );
   };
 }
+type BatchDelta = (text: string, reasoning?: boolean) => Promise<void>;
 async function requestReply<Remote extends BatchDestination>(
   state: Context<Remote>,
   request: BatchChannelRequest,
@@ -174,12 +176,13 @@ async function requestReply<Remote extends BatchDestination>(
   signal: AbortSignal,
   beforeWrite: () => void,
   progress: () => void,
-  onDelta: (text: string) => Promise<void>,
+  onDelta: BatchDelta,
   blocks?: BatchBlockClient,
 ) {
   const current = await connect(state, signal).catch(notReached);
   const stream = await track(state, current.openBi()).catch(notReached);
-  route(state, current, signal);
+  const check = () => route(state, current, signal);
+  check();
   if (
     request.method === BATCH_METHODS.PREPARE ||
     request.method === BATCH_METHODS.OPEN ||
@@ -201,9 +204,11 @@ async function requestReply<Remote extends BatchDestination>(
   )
     throw new BatchChannelError(SESSION_CODES.UNAVAILABLE);
   state.options.beforeDispatch?.(request);
+  if (request.method === BATCH_METHODS.EXECUTE)
+    noteExecution(state.endpoint, state.sellerNodeId);
   beforeWrite(); // Even a rejected write may have transmitted bytes.
-  await track(state, stream.send.writeAll([...bytes]));
-  route(state, current, signal);
+  await track(state, writeBatchPieces(stream, bytes, check));
+  check();
   if (
     request.method === BATCH_METHODS.EXECUTE &&
     state.options.blocks &&
@@ -214,7 +219,7 @@ async function requestReply<Remote extends BatchDestination>(
       request,
       blocks,
       signal,
-      () => route(state, current, signal),
+      check,
       stageIn(state, signal),
       onDelta,
       bytes.length,
@@ -222,25 +227,23 @@ async function requestReply<Remote extends BatchDestination>(
     );
   }
   await track(state, stream.send.finish());
-  route(state, current, signal);
+  check();
   if (request.method === BATCH_METHODS.EXECUTE)
     return readBatchStreamResponse(
       stream,
       request,
-      () => route(state, current, signal),
+      check,
       stageIn(state, signal, false),
       onDelta,
       progress,
     );
   const raw = await track(
     state,
-    readBatchFrame(stream, BATCH_CHANNEL.responseBytes, () =>
-      route(state, current, signal),
-    ),
+    readBatchFrame(stream, BATCH_CHANNEL.responseBytes, check),
   );
-  route(state, current, signal);
+  check();
   const result = await matchBatchChannelResponse(raw, request);
-  route(state, current, signal);
+  check();
   return result;
 }
 async function runOperation<T, Remote extends BatchDestination>(
@@ -278,7 +281,7 @@ function exchange<Remote extends BatchDestination>(
   state: Context<Remote>,
   value: unknown,
   external?: AbortSignal,
-  onDelta: (text: string) => Promise<void> = async () => {},
+  onDelta: BatchDelta = async () => {},
   blocks?: BatchBlockClient,
   deadline?: number,
 ) {
@@ -303,9 +306,9 @@ function exchange<Remote extends BatchDestination>(
               signal,
               markSent,
               progress.frame,
-              async (text) => {
+              async (text, reasoning) => {
                 if (text) progress.text();
-                await onDelta(text);
+                await onDelta(text, reasoning);
               },
               blocks,
             ),
@@ -373,7 +376,7 @@ export function createBatchChannelClient<Remote extends BatchDestination>(
     exchange: (
       value: unknown,
       signal?: AbortSignal,
-      onDelta?: (text: string) => Promise<void>,
+      onDelta?: BatchDelta,
       blocks?: BatchBlockClient,
       deadline?: number,
     ) => exchange(state, value, signal, onDelta, blocks, deadline),

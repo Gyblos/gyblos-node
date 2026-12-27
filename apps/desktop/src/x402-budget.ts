@@ -26,6 +26,7 @@ import {
   type ObservedCharge,
   type UncertainCharge,
 } from './x402-uncertain';
+import { unchargedSummary } from './x402-uncharged';
 
 interface Files {
   read(): Promise<string | undefined>;
@@ -65,11 +66,15 @@ export class X402Budget {
     const retired = await this.opening
       ?.retire(openingIntent)
       .catch(() => false);
-    if (retired || unsent) return this.release(state);
+    const { policy, sessionId } = state.summary;
+    if (retired || unsent)
+      return this.release({
+        ...state,
+        summary: unchargedSummary(state.summary, pending, policy),
+      });
     const ref = await this.opening
       ?.reference(openingIntent)
       .catch(() => undefined);
-    const { policy, sessionId } = state.summary;
     if (!ref || !policy || !sessionId) return state;
     const row = { id: pending, openingIntent, sessionId, policy, ref };
     return this.release(state, [...state.uncertain, row]);
@@ -118,7 +123,7 @@ export class X402Budget {
         ...state,
         summary: charge
           ? chargedSummary(state.summary, row, { ...charge, free: false })
-          : state.summary,
+          : unchargedSummary(state.summary, row.id, row.policy),
         uncertain: state.uncertain.filter((item) => item !== row),
       });
     });

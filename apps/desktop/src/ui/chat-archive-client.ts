@@ -1,8 +1,8 @@
 // Coordinates local display-history hydration and autosave; never calls model or payment services.
+import { ChatArchiveEncoder } from '../chat-archive-incremental';
 import {
   parseChatArchiveLoad,
   parseChatArchiveStatus,
-  projectChatArchive,
   unavailableChatArchive,
   type ChatArchiveLoad,
   type ChatArchivePort,
@@ -14,13 +14,15 @@ import {
 } from '../constants';
 import type { ChatController } from './chat-controller';
 
+export { ChatArchiveEncoder } from '../chat-archive-incremental';
+
 export class ChatArchiveClient {
   private active = false;
   private generation = 0;
   private sequence = 0;
   private saved = 0;
   private pinsUnavailable = false;
-  private last = '';
+  private readonly encoder = new ChatArchiveEncoder();
   private blocked = false;
   private remove = () => {};
   private loadTimer: ReturnType<typeof setTimeout> | undefined;
@@ -91,23 +93,25 @@ export class ChatArchiveClient {
   }
   private save = () => {
     if (!this.active || !this.bridge || !this.generation) return;
-    const archive = projectChatArchive(this.chat.getSnapshot());
-    if (!archive) {
+    const encoded = this.encoder.encode(
+      this.chat.getSnapshot(),
+      this.generation,
+      this.sequence + 1,
+    );
+    if (!encoded) {
       this.blocked = true;
       this.onState(CHAT_STORAGE_STATE.UNAVAILABLE);
       return;
     }
     this.blocked = false;
-    const encoded = JSON.stringify(archive);
-    if (this.last === encoded) {
+    if (!encoded.changed) {
       this.markSaved();
       return;
     }
-    this.last = encoded;
     this.sequence++;
     this.onState(CHAT_STORAGE_STATE.SAVING);
     void this.bridge
-      .save({ generation: this.generation, sequence: this.sequence, archive })
+      .save(encoded.request)
       .then(this.update)
       .catch(() => this.update(unavailableChatArchive()));
   };

@@ -96,10 +96,7 @@ void test('a seller check observes a recently used channel without waiting for e
       async () => assert.fail('A reconciled close needs no extra lookup'),
       t.signal,
     );
-    assert.equal(
-      status.blocker,
-      replacementAuthorized === false ? SESSION_CODES.CLOSED : null,
-    );
+    assert.equal(status.blocker, null);
   }
 });
 

@@ -99,6 +99,13 @@
       "when": 1797976030186,
       "tag": "0020_chain_read_to",
       "breakpoints": false
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1798232927138,
+      "tag": "0021_observations_request_seller",
+      "breakpoints": false
     }
   ]
 }

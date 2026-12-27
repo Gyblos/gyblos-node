@@ -5,6 +5,7 @@ import type { ModelSelection } from '@gyblos/protocol/control-types';
 
 import type { CatalogRoutes } from './catalog-routes';
 import type { ChatApi } from './chat-api';
+import { requestedReasoning } from './chat-reasoning';
 import { withoutStop } from './chat-stop';
 import { FREE_BUYER_CODES, OPENROUTER } from './constants';
 import { FreeBuyerError } from './free-chat';
@@ -129,6 +130,7 @@ function sellerChoiceInput(
     selection,
     maxTokens: Math.min(settings.maxTokens, sellerChoice.contextTokens),
     sellerChoice,
+    ...requestedReasoning(rest),
     ...(welcomeOnly && { welcomeOnly }),
     ...(intent && { openingIntent: intent }),
     ...replacementConfirmation(confirmed, intent),
@@ -196,6 +198,7 @@ export function routedInput(
     payload: withoutStop(rest),
     route: {
       ...route,
+      ...requestedReasoning(request),
       ...(welcome.only && { welcomeOnly: true }),
       ...(freeOnly && { freeOnly: true, explicitFree }),
       ...(openingIntent && { openingIntent }),

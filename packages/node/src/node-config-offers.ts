@@ -14,6 +14,7 @@ import {
   REASONING_LEVELS,
   type CatalogModelId,
   type ReasoningLevel,
+  type RequestOption,
 } from '@gyblos/protocol/constants';
 
 import {
@@ -37,6 +38,7 @@ import {
   type ConfigTable,
   type IssueList,
 } from './node-config-fields';
+import { distinctItems, offerOptions } from './node-config-options';
 import { readPriceDecimal } from './node-config-price';
 
 export type OfferModel =
@@ -68,10 +70,19 @@ export interface NodeOffer {
   model: OfferModel;
   engine: OfferEngine;
   reasoning: ReasoningLevel[];
+  options?: RequestOption[];
   pricing: OfferPricing;
 }
 
-const OFFER_KEYS = ['model', 'custom', 'engine', 'reasoning', 'price', 'free'];
+const OFFER_KEYS = [
+  'model',
+  'custom',
+  'engine',
+  'reasoning',
+  'options',
+  'price',
+  'free',
+];
 const PRICE_KEYS = ['input_per_mtok', 'output_per_mtok', 'currency'];
 const FREE_KEYS = [
   'daily_token_cap',
@@ -181,21 +192,7 @@ function listedReasoning(
     return issues.add(NODE_CONFIG_ISSUE_CODES.WRONG_TYPE, path);
   if (!value.length)
     return issues.add(NODE_CONFIG_ISSUE_CODES.INVALID_VALUE, path);
-  const mark = issues.mark();
-  const levels: ReasoningLevel[] = [];
-  value.forEach((item: unknown, index) => {
-    const level = oneOf(
-      item,
-      Object.values(REASONING_LEVELS),
-      [...path, index],
-      issues,
-    );
-    if (level === undefined) return;
-    if (levels.includes(level))
-      issues.add(NODE_CONFIG_ISSUE_CODES.DUPLICATE_VALUE, [...path, index]);
-    else levels.push(level);
-  });
-  return issues.cleanSince(mark) ? levels : undefined;
+  return distinctItems(value, Object.values(REASONING_LEVELS), path, issues);
 }
 
 function decimal(value: unknown, path: ConfigPath, issues: IssueList) {
@@ -349,6 +346,9 @@ function readOffer(
         resolved.reasoning,
       )
     : listedReasoning(entry.reasoning, [...path, 'reasoning'], issues);
+  const mark = issues.mark();
+  const options = offerOptions(entry, engine?.kind, path, issues);
+  const listed = issues.cleanSince(mark);
   const pricing = offerPricing(entry, path, issues);
   unknownKeys(entry, path, OFFER_KEYS, issues);
   if (
@@ -360,8 +360,15 @@ function readOffer(
       ...path,
       'reasoning',
     ]);
-  if (!resolved || !engine || !reasoning || !pricing) return undefined;
-  return { model: resolved.model, engine, reasoning, pricing };
+  if (!resolved || !engine || !reasoning || !listed || !pricing)
+    return undefined;
+  return {
+    model: resolved.model,
+    engine,
+    reasoning,
+    ...(options ? { options } : {}),
+    pricing,
+  };
 }
 
 // Reads the offers array; a model may be offered once per node (aliases count as the same model).

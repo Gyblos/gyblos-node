@@ -1,6 +1,4 @@
 // Public spending metadata only; no credentials, signed payloads or RPC configuration.
-import { isSignature } from '@solana/kit';
-
 import {
   DEVNET,
   DEVNET_USDC,
@@ -25,12 +23,16 @@ import { parseChannelSettings, type ChannelSettings } from './channel-settings';
 import { chatFailureReason, type ChatFailureReason } from './constants';
 import { recordNetwork, usdcMint } from './network/model';
 import { isNotSentReason, type NeverSentReason } from './never-sent';
+import { x402Id } from './x402-id';
 import {
   parseX402ResultReply,
   type X402ResultReply,
 } from './x402-result-reply';
+import { cachedX402Signature } from './x402-signature-cache';
+import { parseUncharged, type UnchargedAnswer } from './x402-uncharged';
 import { DESKTOP_X402 } from './x402/constants';
 
+export { x402Id };
 export {
   DESKTOP_X402,
   PAYER_REBIND,
@@ -64,6 +66,7 @@ export interface X402Summary {
   spentAtomic: string;
   records: X402Record[];
   uncertain?: UncertainSpending[];
+  uncharged?: UnchargedAnswer[];
 }
 export function committedAtomic({
   sessionId,
@@ -150,14 +153,6 @@ export function channelTermsRefusal(code: number | null) {
     'Wait for the open channel to close before lowering the deposit below it.',
   );
 }
-export function x402Id(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.length > 0 &&
-    value.length <= DESKTOP_X402.MAX_ID &&
-    /^[a-zA-Z0-9-]+$/.test(value)
-  );
-}
 export function x402Policy(input: unknown) {
   const policy = parseBuyerApiPolicy(input);
   if (policy.network !== DEVNET && !usdcNetwork(policy))
@@ -188,7 +183,7 @@ export function x402PolicyExplorer(
   return x402Explorer(transaction, recordNetwork(policy.network));
 }
 export function x402Signature(value: string) {
-  return isSignature(value);
+  return cachedX402Signature(value);
 }
 function parseRecord(input: unknown): X402Record {
   if (!input || typeof input !== 'object') throw new Error('Invalid payment');
@@ -276,9 +271,10 @@ export function parseX402Summary(input: unknown): X402Summary {
   const currentRecords = records.filter(
     (record) => record.sessionId === value.sessionId,
   );
+  const expectedPolicy = JSON.stringify(policy);
   if (
     currentRecords.some(
-      (record) => JSON.stringify(record.policy) !== JSON.stringify(policy),
+      (record) => JSON.stringify(record.policy) !== expectedPolicy,
     ) ||
     currentRecords.reduce(
       (total, record) => total + BigInt(record.chargeAtomic),
@@ -296,6 +292,7 @@ export function parseX402Summary(input: unknown): X402Summary {
     spentAtomic: value.spentAtomic,
     records,
     ...(value.uncertain && { uncertain: value.uncertain.map(parseUncertain) }),
+    ...parseUncharged(value.uncharged),
   };
 }
 export function effectiveX402Policy(

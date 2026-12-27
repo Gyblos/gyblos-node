@@ -1,7 +1,7 @@
 // Races already selected candidates before authorization, preserving exact-level priority.
 // No payment, transport retries, persistence or seller selection belongs here.
 import { tokenPricesOf } from '@gyblos/core/promo-codes';
-import type { SellerCandidate } from '@gyblos/core/seller-selection';
+import { levelRank, type SellerCandidate } from '@gyblos/core/seller-selection';
 import { REQUEST_TIMING } from '@gyblos/node/request-timing-constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { timedStep } from '@gyblos/runtime/request-timing';
@@ -33,53 +33,62 @@ interface RaceRun {
   controller: AbortController;
   preferMs?: number;
   preferred?: SellerCandidate;
+  whole?: (candidate: SellerCandidate) => boolean;
   unanswered: Set<SellerCandidate>;
+  unresolved: Set<SellerCandidate>;
   finished: boolean;
-  pending: number;
-  exactPending: number;
-  lower?: WinningQuote;
-  other?: WinningQuote;
+  best?: WinningQuote;
   grace?: ReturnType<typeof setTimeout>;
   finish: (winner?: WinningQuote) => void;
-  waitsFor: (candidate: SellerCandidate) => boolean;
+}
+export const tier = (candidate: SellerCandidate) =>
+  candidate.downgrade ? levelRank(candidate.reasoning) : Infinity;
+function hold(run: RaceRun, winner: WinningQuote) {
+  if (!run.best || outranks(winner.candidate, run.best.candidate, run))
+    run.best = winner;
+}
+function outranks(
+  next: SellerCandidate,
+  held: SellerCandidate,
+  { preferred, whole }: RaceRun,
+) {
+  if (tier(next) !== tier(held)) return tier(next) > tier(held);
+  if (whole && whole(next) !== whole(held)) return whole(next);
+  return next === preferred;
+}
+const awaited = (run: RaceRun, { candidate }: WinningQuote) =>
+  [...run.unanswered].some(
+    (other) =>
+      tier(other) === tier(candidate) && outranks(other, candidate, run),
+  );
+function settle(run: RaceRun) {
+  const { best } = run;
+  if (!best) return run.unanswered.size ? undefined : run.finish();
+  const level = tier(best.candidate);
+  if ([...run.unresolved].some((candidate) => tier(candidate) > level))
+    return run.unanswered.size ? undefined : run.finish();
+  if (!awaited(run, best)) return run.finish(best);
+  run.grace ??= setTimeout(
+    () => run.finish(run.best),
+    run.preferMs ?? BUYER_SELECTION.preferMs,
+  );
 }
 function raceOne(candidate: SellerCandidate, run: RaceRun) {
-  let failure: unknown;
   void Promise.resolve()
     .then(() => run.request(candidate, run.controller.signal))
     .then(
       (quote) => {
-        if (run.finished) return;
-        const winner = { candidate, quote };
-        if (!candidate.downgrade && run.waitsFor(candidate)) {
-          if (!run.other) {
-            run.other = winner;
-            run.grace = setTimeout(
-              () => run.finish(run.other),
-              run.preferMs ?? BUYER_SELECTION.preferMs,
-            );
-          }
-          return;
-        }
-        if (!candidate.downgrade) return run.finish(winner);
-        run.lower ??= winner;
+        run.unresolved.delete(candidate);
+        hold(run, { candidate, quote });
       },
       (error) => {
         // A refusal is a free preauthorization failure, never a paid retry.
-        failure = error;
+        if (!(error instanceof QuoteTimeout)) run.unresolved.delete(candidate);
       },
     )
     .then(() => {
       run.unanswered.delete(candidate);
-      if (run.finished) return;
-      run.pending--;
-      if (!candidate.downgrade && !(failure instanceof QuoteTimeout))
-        run.exactPending--;
-      // The preferred seller refused or failed: the quote that waited for it wins.
-      if (run.other && candidate === run.preferred) run.finish(run.other);
-      else if (!run.exactPending && (run.other ?? run.lower))
-        run.finish(run.other ?? run.lower);
-      else if (!run.pending) run.finish();
+      if (!run.finished) settle(run);
     });
 }
 export function raceControlOffers(
@@ -97,6 +106,7 @@ export function raceControlOffers(
     // exact quote waits up to `preferMs` for it, and its own quote wins at once.
     preferred?: string;
     preferMs?: number;
+    whole?: ((candidate: SellerCandidate) => boolean) | undefined;
   } = {},
 ): Promise<WinningQuote | undefined> {
   return timedStep(
@@ -118,9 +128,8 @@ function raceOffers(
   return new Promise((resolve) => {
     const controller = new AbortController();
     const unanswered = new Set(candidates);
-    // Only an exact-level preferred seller is waited for: a lower level one could not win anyway.
     const preferred = candidates.find(
-      (item) => item.nodeId === options.preferred && !item.downgrade,
+      (item) => item.nodeId === options.preferred,
     );
     const run: RaceRun = {
       request: (candidate, signal) =>
@@ -134,10 +143,10 @@ function raceOffers(
       controller,
       preferMs: options.preferMs,
       preferred,
+      whole: options.whole,
       unanswered,
+      unresolved: new Set(candidates),
       finished: false,
-      pending: candidates.length,
-      exactPending: candidates.filter((item) => !item.downgrade).length,
       finish: (winner?: WinningQuote) => {
         if (run.finished) return;
         run.finished = true;
@@ -147,21 +156,17 @@ function raceOffers(
         controller.abort();
         resolve(winner);
       },
-      waitsFor: (candidate) =>
-        preferred !== undefined &&
-        candidate !== preferred &&
-        unanswered.has(preferred),
     };
     const abort = () => run.finish();
     // A timed-out exact candidate is still unresolved: never choose a buffered downgrade then.
     const timer = setTimeout(() => {
       // A quote waiting for the preferred seller ends the race as the first quote did before: the sellers
       // still silent are let go, not cooled down.
-      if (!run.finished && !run.other) options.onExpired?.([...unanswered]);
-      run.finish(run.other);
+      if (!run.finished && !run.grace) options.onExpired?.([...unanswered]);
+      run.finish(run.grace && run.best);
     }, options.windowMs ?? BUYER_SELECTION.windowMs);
     options.signal?.addEventListener('abort', abort, { once: true });
-    if (options.signal?.aborted || !run.pending) return run.finish();
+    if (options.signal?.aborted || !unanswered.size) return run.finish();
     for (const candidate of candidates) raceOne(candidate, run);
   });
 }

@@ -15,6 +15,9 @@ interface Output {
 
 export const USAGE = `Usage: gyblos buyer <command> [options]
 
+Get started:
+  gyblos buyer ${BUYER_COMMANDS.QUICKSTART} [--json]   (shows wallet, Solana network, balance, open channels and next steps)
+
 Account:
   gyblos buyer ${BUYER_COMMANDS.LOGIN}    (sign in with GitHub)
   gyblos buyer ${BUYER_COMMANDS.WHOAMI} [--json]
@@ -39,6 +42,8 @@ Spending:
   gyblos buyer ${BUYER_COMMANDS.WHEN_EXHAUSTED} continue <total USDC> | ask | stop [--json]
   gyblos buyer ${BUYER_COMMANDS.CODE} <promo code> | off [--json]   (saves a signed promo code for discounted or free quotes)
   gyblos buyer ${BUYER_COMMANDS.BALANCE} [--json]   (the buyer wallet's USDC and SOL)
+  gyblos buyer ${BUYER_COMMANDS.WALLET} address [--json]   (the buyer wallet's public address and Solana network, for funding)
+  gyblos buyer ${BUYER_COMMANDS.KEYS} create|list|revoke [--json]   (manage delegated API keys)
 
 Payment channels:
   gyblos buyer ${BUYER_COMMANDS.CHANNELS} [--json]   (lists payment channels with state, used/deposit, end and what returns to the wallet)
@@ -46,7 +51,7 @@ Payment channels:
   gyblos buyer ${BUYER_COMMANDS.MAX_CHANNELS} <1-${BATCH_SESSION_DEFAULTS.maxSessions}> [--json]   (most seller channels open at once)
   gyblos buyer ${BUYER_COMMANDS.WITHDRAW} [--yes] [--json]   (withdraws from closed payment channels; asks first on mainnet)
 
-The chat, start and free commands accept [--seller <nodeId>] [--no-auto-channel]; chat also accepts [--json]. start with --seller <nodeId> --prepare opens that seller's paid channel before the first question. chat and start accept [--accept-price-change] for a price a seller raised above its confirmed one. Alternatively, use --price-tolerance 5 with --seller to allow up to 5% above confirmed rates, or --auto-price-ceilings without --seller to authorize Auto within the configured rates.
+The chat, start and free commands accept [--seller <nodeId>] [--no-auto-channel]; chat also accepts [--json] [--reasoning off|low|medium|high]. start with --seller <nodeId> --prepare opens that seller's paid channel before the first question. chat and start accept [--accept-price-change] for a price a seller raised above its confirmed one. Alternatively, use --price-tolerance 5 with --seller to allow up to 5% above confirmed rates, or --auto-price-ceilings without --seller to authorize Auto within the configured rates.
 `;
 
 export const isBuyerUpdate = (command: string | undefined) =>
@@ -118,6 +123,12 @@ export const BUYER_ROUTES: BuyerRoutes = {
       stdout: (text) => process.stdout.write(text),
       stderr: (text) => process.stderr.write(text),
     }),
+  [BUYER_COMMANDS.WALLET]: async (args) =>
+    (await import('./buyer-wallet-cli')).walletCommand([...args]),
+  [BUYER_COMMANDS.KEYS]: async (args) =>
+    (await import('./buyer-keys-cli')).keysCommand([...args]),
+  [BUYER_COMMANDS.QUICKSTART]: async (args) =>
+    (await import('./buyer-quickstart')).quickstartCommand([...args]),
 };
 
 export async function run(

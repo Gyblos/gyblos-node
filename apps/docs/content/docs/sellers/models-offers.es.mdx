@@ -136,24 +136,27 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
 - `context_tokens` es lo que se anuncia a los compradores; no cambia Ollama. La API compatible con OpenAI
   de Ollama sirve el contexto que tenga su servidor (`OLLAMA_CONTEXT_LENGTH`), que `ollama ps` muestra
   mientras el modelo está cargado (en Docker, `docker compose exec ollama ollama ps`). Deja `context_tokens` igual o por debajo.
-- En este motor mantén el razonamiento en `off` hasta que una versión a la vez facture el razonamiento transmitido y dé soporte de razonamiento al comprador.
-  Apaga el pensamiento en el modelo si tiene ese interruptor. Un nivel distinto de `off` hace que el vendedor transmita el razonamiento, que el comprador del producto rechaza antes de pagar; una oferta declarada lo factura como tokens de salida dentro del tope del
-  cobro; el uso que pase del tope no se paga. Un cobro recontado nunca incluye el razonamiento oculto. En una oferta
-  de uso declarado servida con `off`, el vendedor descarta el razonamiento que el proveedor igual envíe, pero el conteo del proveedor
-  puede incluirlo, así que el comprador puede pagarlo dentro de ese tope.
+- Las ofertas gratuitas y las de uso recontado solo admiten `off`. Con un comprador compatible, una oferta de pago de uso declarado puede transmitir el razonamiento por session/4. Cuenta como salida dentro del tope de cobro. El uso por encima del tope no se paga.
+- En una oferta de pago de uso declarado servida con `off`, el vendedor descarta el razonamiento que el proveedor igual envíe y no se lo cobra al
+  comprador, ni en USDC ni del crédito gratis de registro, pero tu proveedor puede cobrártelo a ti. Cuando dejarlo fuera baja el
+  cobro en USDC de una respuesta completa, `gyblos logs` muestra `SELLER_UNDELIVERED_OUTPUT_UNBILLED`.
+  Si el proveedor no informa sus tokens de razonamiento, el vendedor cobra como máximo lo que cabe en el texto entregado,
+  así que una parte puede quedar en el cobro.
+- Los compradores anteriores pueden rechazar estos eventos y algunos vendedores solo ofrecen `off`. Los presupuestos de razonamiento aún no se han validado. Mantén `off` en producción hasta validar cada nivel en una ejecución de pago.
 - En un modelo alojado que piensa por defecto, pon `thinking = "enable_thinking"` en el motor. Para `off` el
   vendedor envía `enable_thinking: false` en el nivel superior de cada solicitud; un nivel distinto de `off`
-  envía `enable_thinking: true` con un `thinking_budget` de 1024, 2048 o 3072 tokens. Úsalo solo con un
+  envía `enable_thinking: true` con un `thinking_budget` de un cuarto (`low`), la mitad (`medium`) o tres
+  cuartos (`high`) del límite de la respuesta. Úsalo solo con un
   proveedor que acepte estos campos: el modo compatible de Alibaba Model Studio documenta `enable_thinking`
   para modelos híbridos, y un modelo solo de pensamiento no puede apagarlo. Una configuración que todavía
   ponga `disable_thinking` se rechaza.
 - Los compradores recuentan los tokens de la familia Qwen3 del catálogo y de `qwen3.6-35b-a3b`. Antes de
   servir Qwen3.6, prepara sus artefactos fijados con `gyblos tokenizer --model qwen3.6-35b-a3b` (vendedor
   Docker: `docker compose run --rm seller tokenizer --model qwen3.6-35b-a3b`). Su recuento es solo de texto en
-  esta versión, así que una solicitud que ofrece herramientas ejecutables o trae turnos de herramientas se rechaza. `gpt-oss-20b` y
-  `gpt-oss-120b` del catálogo no pueden apagar el razonamiento, así que los compradores de Gyblos hoy los rechazan. Para
-  cualquier otro modelo, incluidos los demás IDs del catálogo, el uso lo declara el vendedor, con un tope por
-  el tamaño del texto. Solo los compradores en 0.1.0-beta.13 o posterior aceptan esa oferta.
+  esta versión, así que una solicitud que ofrece herramientas ejecutables o trae turnos de herramientas se rechaza. `gpt-oss-20b` y `gpt-oss-120b` del catálogo no
+  pueden apagar el razonamiento. No los uses en producción hasta validar los presupuestos. Para cualquier otro modelo,
+  incluidos los demás IDs del catálogo, el uso lo declara el vendedor, con un tope por el tamaño
+  del texto. Solo los compradores en 0.1.0-beta.13 o posterior aceptan esa oferta.
 - Las etiquetas `qwen3:4b` y `qwen3:30b-a3b` de Ollama no son alias del catálogo: pueden nombrar
   versiones con otra plantilla de chat. Usa el ID del catálogo y pon una etiqueta híbrida, nunca la que va
   sin sufijo, en `upstream_model`, por ejemplo `model = "qwen3-30b-a3b"` con `upstream_model = "qwen3:30b-a3b-q4_K_M"`.
@@ -164,6 +167,44 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   política de datos antes de activarlo. Guarda las credenciales del proveedor en
   `seller.env`, nunca en `config.toml`.
 </Callout>
+
+## Opciones de la solicitud [#opciones-de-la-solicitud]
+
+Un programa puede enviar opciones con su pregunta: `temperature`, `top_p`, `presence_penalty`,
+`frequency_penalty` y `seed`. Tu vendedor les dice a los compradores cuáles cumple cada oferta y se las envía a
+su motor.
+
+Con `engine.kind = "ollama"` tu vendedor las cumple todas y no tienes que hacer nada. Con `openai` o
+`anthropic`, escribe las que tu proveedor aplica con ese modelo:
+
+```toml
+[[offers]]
+model = "gemma3:4b"
+custom = true
+options = ["temperature", "top_p", "seed"]
+engine = { kind = "openai", url = "http://127.0.0.1:11434/v1", context_tokens = 4096 }
+free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
+```
+
+- Lee antes la documentación de tu proveedor. Algunos modelos rechazan una opción y otros la aceptan y la
+  ignoran. De estas, `anthropic` solo acepta `temperature` y `top_p`, y los modelos Claude recientes rechazan casi
+  todos los valores de ambas.
+- Un programa también puede pedir JSON. Con `ollama` tu vendedor cumple `json_object` y `json_schema`. Con los otros
+  motores, escribe `json_schema` solo si tu motor aplica de verdad el esquema, y `json_with_tools` solo si también lo
+  hace con herramientas. `anthropic` no tiene `json_object`.
+- Con `ollama`, tu vendedor rechaza un esquema JSON que tenga `pattern`, uno que se refiera a sí mismo, uno con más
+  de 1000 valores, 50 alternativas o 250 nombres en un `enum`, y uno cuyos límites de textos y listas (como
+  `maxLength` y `maxItems`) sumen más de 100 000. Al comprador no se le cobra y pregunta a otro vendedor.
+- Si sirves otro modelo con la dirección `/v1` de Ollama y `openai`, deja `json_schema` fuera de la lista. Tu vendedor
+  no comprueba si detrás de esa dirección está Ollama, así que no aplica esos límites.
+- Si usas vLLM, instala la versión 0.35.0 o posterior antes de escribir `json_object` o `json_schema`.
+- Un programa también puede pedir una sola llamada a herramienta por vez. Todas las ofertas lo cumplen: tu vendedor
+  detiene el motor cuando empieza una segunda llamada y cobra la primera. Si tu proveedor también puede
+  limitarlo (`parallel_tool_calls: false`, o `disable_parallel_tool_use` en Anthropic), agrega `parallel_tool_calls`
+  a la lista para que no te cobre llamadas que se cortan.
+- Si el motor rechaza una solicitud por una opción, al comprador no se le cobra y tu oferta sigue publicada.
+- Los compradores no pueden comprobar que aplicaste una opción, así que escribe solo las que sabes que funcionan.
+- Quita `options` antes de volver a la 0.1.0-beta.19 o a una anterior: esas versiones rechazan el archivo.
 
 Para cobrar por la oferta de Qwen3 en lugar de regalarla, consulta [Cobra](/es/sellers/get-paid).
 

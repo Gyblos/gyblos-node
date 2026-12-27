@@ -145,13 +145,13 @@ void test('a busy seller that takes long to say so cannot hold a question', asyn
   assert.equal(host.setAside(), false);
 });
 
-void test('a busy seller of a free conversation is set aside as before', async (t) => {
+void test('a busy seller of a free conversation is not set aside', async (t) => {
   const host = await market(t, true);
   assert.equal(host.request.maxAtomic, '0');
   host.refuse(CONTROL_CODES.BUSY, 'requestOffer');
   assert.equal(await host.select(), 'other');
   assert.deepEqual(host.pauses, []);
-  assert.equal(host.setAside(), true);
+  assert.equal(host.setAside(), false);
 });
 
 void test('a busy channel seller is waited for when nobody else can answer', async (t) => {

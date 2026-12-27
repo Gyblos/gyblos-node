@@ -1,12 +1,15 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
+import { ROUTES } from '@gyblos/config';
+
 import { type ChatApi } from './chat-api';
 import { replyError, type ChatErrorClassifier } from './chat-errors';
-import { FREE_BUYER_CODES, PAID_BUYER } from './constants';
+import { CHAT_ROUTES, FREE_BUYER_CODES, PAID_BUYER } from './constants';
 import { FreeBuyerError } from './free-chat';
 import { UnsentAdmissionTimeout } from './free-chat-error';
 import type { ChatStreamFormat } from './free-sse';
 import type { scheduledExecutors } from './queued-cancellation';
+import { WAITING_SIGNAL } from './waiting-signal';
 
 function expireRequest(
   request: IncomingMessage,
@@ -28,11 +31,16 @@ export function streamFormat(
   model: string,
   request: IncomingMessage,
 ) {
-  return api.stream(
-    model,
+  const observed =
     request.headers[PAID_BUYER.observationHeader] ===
-      PAID_BUYER.observationValue,
-  );
+    PAID_BUYER.observationValue;
+  const path = request.url?.split('?')[0];
+  const comments =
+    !observed && (path === ROUTES.inference || path === CHAT_ROUTES.messages);
+  return {
+    ...api.stream(model, observed),
+    ...(comments && { waiting: () => WAITING_SIGNAL.comment }),
+  };
 }
 export function expireChat(
   request: IncomingMessage,

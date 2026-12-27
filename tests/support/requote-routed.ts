@@ -6,6 +6,10 @@ import {
   type FreeBuyerDependencies,
 } from '@gyblos/buyer/free-execution';
 import type { ListingRenewal } from '@gyblos/buyer/listing-renewal';
+import {
+  questionDependencies,
+  type OptionRefusals,
+} from '@gyblos/buyer/option-refusals';
 import { delegatedFreeResends } from '@gyblos/buyer/quote-selection';
 import type { SessionState } from '@gyblos/buyer/session-manager';
 import { refusals } from '@gyblos/buyer/session-retirement';
@@ -103,7 +107,10 @@ export function portsFor(
   manager: RoutedPorts['manager'],
   model: RoutedPorts['model'],
   state: SessionState,
-  routes: { pinnedNodeId?: string; waitingFor?: string }[],
+  routes: Pick<
+    BuyerRouteSelection,
+    'pinnedNodeId' | 'waitingFor' | 'question'
+  >[],
   options: {
     sellerPolicy?: boolean;
     listingGuard?: ListingGuard;
@@ -114,6 +121,11 @@ export function portsFor(
     readError?: Error;
     renewal?: ListingRenewal;
     usable?: () => Promise<string[]>;
+    input?: RoutedPorts['input'];
+    question?: RoutedPorts['question'];
+    optionRefusals?: OptionRefusals;
+    onDelta?: RoutedPorts['onDelta'];
+    retries?: RoutedPorts['retries'];
   } = {},
 ) {
   const { run, second, nodeId, request, role, dependencies } = setup;
@@ -152,27 +164,28 @@ export function portsFor(
         },
       },
       role,
-      dependencies:
-        options.telemetry === undefined
-          ? dependencies
-          : {
-              ...dependencies,
-              telemetry: {
-                sink: options.telemetry,
-                buyerNodeId: role.buyer,
-                selection: request.selection,
-              },
-            },
+      dependencies: questionDependencies({
+        ...dependencies,
+        optionRefusals: options.optionRefusals,
+        ...(options.telemetry && {
+          telemetry: {
+            sink: options.telemetry,
+            buyerNodeId: role.buyer,
+            selection: request.selection,
+          },
+        }),
+      }),
     },
     manager,
     state,
     request,
-    input: CONVERSATION_INPUT,
+    input: options.input ?? CONVERSATION_INPUT,
+    question: options.question,
     permission: undefined,
-    onDelta: undefined,
+    onDelta: options.onDelta,
     model,
     onUnfit: () => {},
-    retries: delegatedFreeResends(false),
+    retries: options.retries ?? delegatedFreeResends(false),
     long: refusals(state, {}, options.usable),
     listingGuard: options.listingGuard,
     renewal: options.renewal,

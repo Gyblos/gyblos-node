@@ -5,15 +5,27 @@ import { isIP } from 'node:net';
 import type { IncomingAddr } from '@number0/iroh';
 
 import { TRANSPORT_LIMITS, type TransportLimits } from '@gyblos/config';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { CONTROL_ALPN, RECEIPT_CHANNEL } from '@gyblos/protocol/constants';
+import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 import { SESSION_STOP } from '@gyblos/protocol/session-stop';
+import { SESSION_TOP_UP } from '@gyblos/protocol/session-top-up';
 
 import { createConnectionRate } from './connection-rate';
 import { CONNECTION_FAMILIES, type ConnectionFamily } from './constants';
 
+const PAID_ALPNS: readonly string[] = [
+  BATCH_CHANNEL.alpn,
+  SESSION_BLOCKS.alpn,
+  SESSION_STOP.alpn,
+  SESSION_TOP_UP.alpn,
+];
+export const isPaidAlpn = (alpn: string) => PAID_ALPNS.includes(alpn);
+
 export function connectionFamily(alpn: string): ConnectionFamily {
   if (alpn === RECEIPT_CHANNEL.alpn) return CONNECTION_FAMILIES.RECEIPT;
   if (alpn === SESSION_STOP.alpn) return CONNECTION_FAMILIES.STOP;
+  if (alpn === SESSION_TOP_UP.alpn) return CONNECTION_FAMILIES.TOP_UP;
   return alpn === CONTROL_ALPN
     ? CONNECTION_FAMILIES.CONTROL
     : CONNECTION_FAMILIES.DATA;

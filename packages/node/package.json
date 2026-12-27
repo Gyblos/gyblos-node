@@ -9,6 +9,7 @@
     "./session-policy": "./src/session-policy.ts",
     "./session-backend": "./src/session-backend.ts",
     "./seller-sessions": "./src/seller-sessions.ts",
+    "./paid-answer-time": "./src/paid-answer-time.ts",
     "./stopped-generation": "./src/stopped-generation.ts",
     "./seller-long-requests": "./src/seller-long-requests.ts",
     "./declared-estimate": "./src/declared-estimate.ts",

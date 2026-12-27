@@ -90,9 +90,13 @@
   padding: var(--space-6) 0 var(--space-8);
 }
 .chat-turn {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 280px;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  margin: -6px;
+  padding: 6px;
 }
 .chat-user-message {
   align-self: flex-end;
@@ -375,10 +379,10 @@
 .ui-composer-action[data-busy='true'] .composer-stop-glyph {
   opacity: 1;
 }
-.chat-turn > article {
+.chat-turn:last-child > article {
   animation: message-arrive var(--motion-enter) var(--motion-ease) both;
 }
-.chat-turn > .chat-answer {
+.chat-turn:last-child > .chat-answer {
   animation-delay: 60ms;
 }
 @keyframes message-arrive {
@@ -396,7 +400,7 @@
   .ui-composer-action > span {
     transition: none;
   }
-  .chat-turn > article {
+  .chat-turn:last-child > article {
     animation: none;
   }
 }

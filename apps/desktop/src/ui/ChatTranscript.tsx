@@ -1,6 +1,10 @@
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 
-import type { ChatMessage, ChatSession } from './chat-state';
+import {
+  MESSAGE_STATE,
+  type ChatMessage,
+  type ChatSession,
+} from './chat-state';
 import { ChatAnswer } from './ChatAnswer';
 import { ChatUserMessage } from './ChatUserMessage';
 import { BUTTON_VARIANT, CHAT_ROLE } from './constants';
@@ -23,6 +27,80 @@ export function groupTurns(messages: readonly ChatMessage[]): ChatTurn[] {
   }
   return turns;
 }
+
+type TurnViewProps = {
+  user?: ChatMessage;
+  answer?: ChatMessage;
+  recovery: ReactNode;
+  run: ChatSession['run'];
+  copiedUser: boolean;
+  copiedAnswer: boolean;
+  canReuse: boolean;
+  reuseDisabled: boolean;
+  reuseText: string | null;
+  onCopy(text: string, id: string): void;
+  onDraft(text: string): void;
+  onDetails(id: string): void;
+};
+
+const ChatTurnView = memo(function ChatTurnView({
+  user,
+  answer,
+  recovery,
+  run,
+  copiedUser,
+  copiedAnswer,
+  canReuse,
+  reuseDisabled,
+  reuseText,
+  onCopy,
+  onDraft,
+  onDetails,
+}: TurnViewProps) {
+  return (
+    <div className="chat-turn">
+      {user && (
+        <ChatUserMessage
+          text={user.text}
+          sentAt={user.sentAt}
+          action={
+            <>
+              <IconButton
+                label={copiedUser ? 'Message copied' : 'Copy message'}
+                title="Copy message"
+                onClick={() => onCopy(user.text, user.id)}
+              >
+                {copiedUser ? <Check size={14} /> : <Copy size={14} />}
+              </IconButton>
+              <IconButton
+                label="Edit message"
+                title="Edit in composer"
+                onClick={() => onDraft(user.text)}
+              >
+                <PencilSimple size={14} />
+              </IconButton>
+            </>
+          }
+        />
+      )}
+      {answer && (
+        <ChatAnswer
+          message={answer}
+          recovery={recovery}
+          run={run}
+          copied={copiedAnswer}
+          canReuse={canReuse}
+          reuseDisabled={reuseDisabled}
+          onCopy={() => onCopy(answer.text, answer.id)}
+          onReuse={() => {
+            if (reuseText !== null) onDraft(reuseText);
+          }}
+          onDetails={() => onDetails(answer.id)}
+        />
+      )}
+    </div>
+  );
+});
 
 type Props = {
   turns: readonly ChatTurn[];
@@ -50,6 +128,7 @@ export function ChatTranscript({
   const lastUser = [...session.messages]
     .reverse()
     .find((message) => message.role === CHAT_ROLE.USER);
+  const lastMessage = session.messages.at(-1);
   return (
     <div
       className="chat-transcript"
@@ -57,56 +136,26 @@ export function ChatTranscript({
       aria-label="Conversation"
       aria-live="off"
     >
-      {turns.map(({ id, user, answer }) => (
-        <div className="chat-turn" key={id}>
-          {user && (
-            <ChatUserMessage
-              text={user.text}
-              sentAt={user.sentAt}
-              action={
-                <>
-                  <IconButton
-                    label={
-                      copied === user.id ? 'Message copied' : 'Copy message'
-                    }
-                    title="Copy message"
-                    onClick={() => onCopy(user.text, user.id)}
-                  >
-                    {copied === user.id ? (
-                      <Check size={14} />
-                    ) : (
-                      <Copy size={14} />
-                    )}
-                  </IconButton>
-                  <IconButton
-                    label="Edit message"
-                    title="Edit in composer"
-                    onClick={() => onDraft(user.text)}
-                  >
-                    <PencilSimple size={14} />
-                  </IconButton>
-                </>
-              }
-            />
-          )}
-          {answer && (
-            <ChatAnswer
-              message={answer}
-              recovery={recovery(answer, user)}
-              run={session.run}
-              copied={copied === answer.id}
-              canReuse={answer === session.messages.at(-1) && !!lastUser}
-              reuseDisabled={busy || !online}
-              onCopy={() => onCopy(answer.text, answer.id)}
-              onReuse={() => {
-                if (!lastUser) return;
-                onDraft(lastUser.text);
-              }}
-              onDetails={() => onDetails(answer.id)}
-            />
-          )}
-        </div>
-      ))}
+      {turns.map(({ id, user, answer }) => {
+        const canReuse = answer === lastMessage && !!lastUser;
+        return (
+          <ChatTurnView
+            key={id}
+            user={user}
+            answer={answer}
+            recovery={answer ? recovery(answer, user) : null}
+            run={answer?.state === MESSAGE_STATE.PENDING ? session.run : null}
+            copiedUser={!!user && copied === user.id}
+            copiedAnswer={!!answer && copied === answer.id}
+            canReuse={canReuse}
+            reuseDisabled={canReuse && (busy || !online)}
+            reuseText={lastUser?.text ?? null}
+            onCopy={onCopy}
+            onDraft={onDraft}
+            onDetails={onDetails}
+          />
+        );
+      })}
     </div>
   );
 }

@@ -121,3 +121,32 @@ void test('interrupting a question no seller is answering aborts it at once', as
   assert.doesNotMatch(run.text, /Stopped/u);
   assert.match(run.text, /may have been sent/u);
 });
+
+void test('the JSON document of a question that was not charged always says why it ended', async () => {
+  const message = 'The selected seller or channel is busy.';
+  const documents: string[] = [];
+  await chatSession({
+    model: 'synthetic',
+    maxTokens: 8,
+    maxAtomic: '10',
+    json: true,
+    document: (text) => void documents.push(text),
+    read: async () => 'question',
+    write: () => {},
+    request: async () =>
+      Response.json(
+        {
+          error: {
+            code: 'BUYER_ROUTING_BUSY',
+            message,
+            gyblos_never_sent: false,
+            gyblos_uncharged: true,
+          },
+        },
+        { status: 429 },
+      ),
+  });
+  const parsed: unknown = JSON.parse(documents.join(''));
+  assert.ok(parsed && typeof parsed === 'object' && 'message' in parsed);
+  assert.equal(parsed.message, message);
+});

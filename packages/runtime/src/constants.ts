@@ -10,6 +10,8 @@ export const IPV6 = {
   hexRadix: 16,
 } as const;
 
+export const TURN_MS = 10;
+
 export const UNKNOWN_ERROR_NAME = 'UnknownError';
 
 export const DIAGNOSTIC_LEVELS = {

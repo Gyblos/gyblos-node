@@ -6,6 +6,31 @@ import type { InvalidConfigFixture } from './node-config-invalid';
 
 export const ENGINE_FIXTURES: readonly InvalidConfigFixture[] = [
   {
+    name: 'unknown request option',
+    toml: BASE + offer({ extra: 'options = ["logprobs"]' }),
+    code: 'INVALID_VALUE',
+    path: 'offers[0].options[0]',
+  },
+  {
+    name: 'repeated request option',
+    toml: BASE + offer({ extra: 'options = ["seed", "seed"]' }),
+    code: 'DUPLICATE_VALUE',
+    path: 'offers[0].options[1]',
+  },
+  {
+    name: 'request option that the Messages API does not have',
+    toml:
+      BASE +
+      offer({
+        extra: 'options = ["seed"]',
+        engine:
+          '{ kind = "anthropic", url = "https://api.example.com", context_tokens = 200000 }',
+      }),
+    code: 'INVALID_VALUE',
+    path: 'offers[0].options[0]',
+    schemaAccepts: true,
+  },
+  {
     name: 'remote engine without its context size',
     toml:
       BASE +

@@ -125,6 +125,14 @@ function quotesExpireOnceSettled(
   };
 }
 
+void test('a channel that the buyer closed to free its deposit does not say that its owner closed it', async (t) => {
+  const asked = await askedFirstSeller(t);
+  await secondBuyer(t, asked).ask();
+  const [freed] = await inspectBatchPool(asked.f.paths);
+  assert.equal(freed?.stored?.snapshot.state, SESSION_STATES.CLOSED);
+  assert.equal(freed.stored.closedByOwner, undefined);
+});
+
 void test('a question whose quote expires while an idle deposit returns is quoted again and answered with one deposit', async (t) => {
   const asked = await askedFirstSeller(t);
   const { f } = asked;

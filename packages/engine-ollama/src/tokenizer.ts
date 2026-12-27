@@ -22,6 +22,7 @@ import {
   type ToolDefinition,
 } from '@gyblos/protocol/tools';
 
+import { qwenStablePrefixTracker } from './checkpoint-prefix';
 import { renderChat } from './model';
 import { renderQwen36Conversation } from './qwen36-template';
 import { qwenStablePrefix } from './stable-prefix';
@@ -43,6 +44,7 @@ interface TokenizerRenderer {
   ): string;
   output?(text: string, toolCalls?: readonly ToolCall[]): string;
   stablePrefix?: NonNullable<ChatTokenizer['stablePrefix']>;
+  stablePrefixTracker?: NonNullable<ChatTokenizer['stablePrefixTracker']>;
   streamCounter?: NonNullable<ChatTokenizer['streamCounter']>;
 }
 
@@ -57,6 +59,7 @@ const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
       output: renderAssistantOutput,
       stablePrefix: (text, targetTokens) =>
         qwenStablePrefix(count, text, targetTokens),
+      stablePrefixTracker: () => qwenStablePrefixTracker(count),
       streamCounter: () => qwenStreamCounter(count),
     }),
     [TOKENIZER_PROFILES.QWEN3_6_TEXT]: () => ({
@@ -146,6 +149,9 @@ export function createModelTokenizer(
   const stablePrefix = spec.output.certifiedPrefix
     ? requiredCapability(renderer.stablePrefix)
     : undefined;
+  const stablePrefixTracker = spec.output.certifiedPrefix
+    ? requiredCapability(renderer.stablePrefixTracker)
+    : undefined;
   const streamCounter = spec.output.streamCounter
     ? requiredCapability(renderer.streamCounter)
     : undefined;
@@ -167,6 +173,7 @@ export function createModelTokenizer(
       ? { output: (text, toolCalls) => count(output(text, toolCalls)) }
       : {}),
     ...(stablePrefix ? { stablePrefix } : {}),
+    ...(stablePrefixTracker ? { stablePrefixTracker } : {}),
     ...(streamCounter ? { streamCounter } : {}),
   };
 }

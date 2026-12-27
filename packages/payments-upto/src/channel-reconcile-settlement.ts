@@ -1,12 +1,17 @@
+import type { UptoSettlementShown } from 'x402-upto-metered';
+
 import { canonicalJson } from '@gyblos/protocol';
+import { settlementShares } from '@gyblos/protocol/payment-binding';
 import {
   SESSION_CODES,
   SESSION_STATES,
   sessionFail,
+  type PaymentSessionTerms,
   type SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
 import { atomic } from './batch-session-checks';
+import { confirmedDeposit } from './batch-session-deposit';
 import type { BatchStore } from './batch-session-store';
 import type { BatchRecord } from './batch-session-types';
 import { beforeAbort } from './buyer-observation-rpc';
@@ -16,6 +21,33 @@ import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 type Current = Awaited<ReturnType<typeof context>>;
 
+export function settlesTerms(
+  settled: UptoSettlementShown,
+  terms: PaymentSessionTerms,
+) {
+  const shares = settlementShares(settled.chargedAtomic, terms.protocolFeeBps);
+  return (
+    BigInt(settled.chargedAtomic) + BigInt(settled.refundedAtomic) >=
+      BigInt(terms.depositAtomic) &&
+    settled.sellerAtomic === shares.sellerAtomic &&
+    settled.feeAtomic === shares.feeAtomic
+  );
+}
+
+export function receiptQuery(record: BatchRecord, transaction: string) {
+  const { terms, channelId } = record;
+  return {
+    transaction,
+    channelId,
+    mint: terms.mint,
+    maxAtomic: confirmedDeposit(record),
+    payer: terms.buyer,
+    payTo: terms.payTo,
+    treasury: terms.treasury,
+    expectedSuccess: true,
+  };
+}
+
 async function fundedAfter(
   current: Current,
   settled: string,
@@ -23,22 +55,12 @@ async function fundedAfter(
   const transactions = await current.signatures();
   const index = transactions.indexOf(settled);
   if (index === -1) return true;
-  const { terms } = current.record;
   const { receipts } = current.reader;
   for (const transaction of transactions.slice(index + 1))
     if (
       (
         await beforeAbort(current.signal, () =>
-          receipts.transfer({
-            transaction,
-            channelId: current.record.channelId,
-            mint: terms.mint,
-            maxAtomic: terms.depositAtomic,
-            payer: terms.buyer,
-            payTo: terms.payTo,
-            treasury: terms.treasury,
-            expectedSuccess: true,
-          }),
+          receipts.transfer(receiptQuery(current.record, transaction)),
         )
       ).increased
     )
@@ -51,6 +73,18 @@ const histories = new WeakMap<
   { opening: string; terms: string; signal: AbortSignal }
 >();
 
+export function rememberClosed(
+  current: Pick<Current, 'record' | 'signal'>,
+  settlement: SessionSettlement,
+) {
+  histories.set(settlement, {
+    opening: openingProofKey(current.record),
+    terms: canonicalJson(current.record.terms),
+    signal: current.signal,
+  });
+  return Object.freeze(settlement);
+}
+
 export async function settlementProof(
   current: Current,
   settlement: SessionSettlement,
@@ -59,11 +93,7 @@ export async function settlementProof(
     () => true,
   );
   if (!increased && !current.signal.aborted)
-    histories.set(settlement, {
-      opening: openingProofKey(current.record),
-      terms: canonicalJson(current.record.terms),
-      signal: current.signal,
-    });
+    return rememberClosed(current, settlement);
   return Object.freeze(settlement);
 }
 
@@ -91,8 +121,8 @@ export async function acceptClosedSettlement(
     proof.channelId !== current.channelId ||
     (exactCharge && proof.chargedAtomic !== current.cumulativeAtomic) ||
     BigInt(atomic(proof.chargedAtomic)) > BigInt(current.cumulativeAtomic) ||
-    BigInt(atomic(proof.refundedAtomic)) + BigInt(proof.chargedAtomic) !==
-      BigInt(current.terms.depositAtomic) ||
+    BigInt(atomic(proof.refundedAtomic)) + BigInt(proof.chargedAtomic) <
+      BigInt(confirmedDeposit(current)) ||
     !proof.transaction
   )
     return sessionFail(SESSION_CODES.UNVERIFIED);

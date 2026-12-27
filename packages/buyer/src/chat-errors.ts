@@ -4,6 +4,7 @@
 import type { ServerResponse } from 'node:http';
 
 import { HTTP_STATUS, UNITS } from '@gyblos/config';
+import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
 import type { PriceGuardResult } from '@gyblos/core/price-guard';
 import { DiscoveryError } from '@gyblos/discovery-http';
 import type { WalletBalanceShortfall } from '@gyblos/node/buyer-paid-error';
@@ -22,7 +23,7 @@ import { chatErrorReason } from './chat-error-reason';
 import { FREE_BUYER, FREE_BUYER_CODES, FREE_CHAT_DETAILS } from './constants';
 import { sellerContextFull } from './context-full';
 import { FreeBuyerError } from './free-chat';
-import { UnsentAdmissionTimeout } from './free-chat-error';
+import { OversizedRequest, UnsentAdmissionTimeout } from './free-chat-error';
 import { FreeSelectionFailure } from './free-execution';
 import {
   replyFreeSseError,
@@ -32,6 +33,7 @@ import {
 } from './free-sse';
 import { provenRefusal, type ChatRequestDispatch } from './model-routes';
 import { priceChangeWire } from './price-change-wire';
+import { limitReached } from './seller-limit';
 import { slowSellerMessage } from './slow-seller';
 
 // How an error is answered: its code and status, whether the prompt certainly never left this
@@ -67,9 +69,14 @@ function neverSent(error: unknown) {
 function errorStatus(error: unknown, code: string) {
   if (code === FREE_BUYER_CODES.CANCELLED) return HTTP_STATUS.badRequest;
   if (code === FREE_BUYER_CODES.INVALID) return HTTP_STATUS.badRequest;
+  if (error instanceof OversizedRequest) return HTTP_STATUS.badRequest;
   if (code === FREE_BUYER_CODES.TOO_LARGE) return HTTP_STATUS.payloadTooLarge;
   if (code === FREE_EXECUTION_CODES.LIMIT) return HTTP_STATUS.badRequest;
-  if (code === FREE_BUYER_CODES.BUSY) return HTTP_STATUS.tooManyRequests;
+  if (
+    code === FREE_BUYER_CODES.BUSY ||
+    code === SELLER_SELECTION_CODES.RATE_LIMITED
+  )
+    return HTTP_STATUS.tooManyRequests;
   if (code === FREE_BUYER_CODES.TIMEOUT) return HTTP_STATUS.gatewayTimeout;
   if (code === FREE_BUYER_CODES.MODEL) return HTTP_STATUS.notFound;
   if (
@@ -157,7 +164,9 @@ export function chatErrorMessage(
     view.detail ||
     slowSellerMessage(view.stop) ||
     (retry !== undefined
-      ? FREE_CHAT_DETAILS.coolingDown(retry)
+      ? view.code === SELLER_SELECTION_CODES.RATE_LIMITED
+        ? limitReached(retry)
+        : FREE_CHAT_DETAILS.coolingDown(retry)
       : (chatErrorReason(view.code, view.uncharged && !view.neverSent) ??
         view.code))
   );
@@ -227,7 +236,9 @@ export function replyError(
             : {}),
         },
         payment: view.payment,
-        ...(sellerContextFull(view) ? { contextFull: true } : {}),
+        ...(sellerContextFull(view) || error instanceof OversizedRequest
+          ? { contextFull: true }
+          : {}),
       }),
     ),
   );

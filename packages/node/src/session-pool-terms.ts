@@ -1,4 +1,8 @@
-import { batchSessionTerminal } from '@gyblos/payments-upto/batch-session';
+import {
+  batchSessionTerminal,
+  entryDeposit,
+  type BatchPoolEntry,
+} from '@gyblos/payments-upto/batch-session';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import {
   PaymentSessionError,
@@ -89,6 +93,13 @@ interface QuotedTerms {
   quoted: PaymentSessionTerms;
 }
 
+function reach(entry: BatchPoolEntry, { depositAtomic }: PaymentSessionTerms) {
+  if (entry.stored?.openingPending || entry.stored?.empty) return entry.terms;
+  const held = entryDeposit(entry);
+  const most = BigInt(held) > BigInt(depositAtomic) ? held : depositAtomic;
+  return { ...entry.terms, depositAtomic: most };
+}
+
 async function quotedTerms<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   quote: SignedOfferV2,
@@ -144,7 +155,7 @@ async function quotedTerms<Remote extends BatchDestination>(
         : undefined;
     if (release) return { release };
     const terms = fresh ? proposed : existing.terms;
-    const quoted = renewing ? proposed : terms;
+    const quoted = renewing || fresh ? proposed : reach(existing, proposed);
     await verifyUnsentPoolQuote(
       quote,
       quoted,

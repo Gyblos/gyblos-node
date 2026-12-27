@@ -5,7 +5,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { UNITS } from '@gyblos/config';
-import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import {
+  ENGINE_DONE_REASONS,
+  REASONING_LEVELS,
+} from '@gyblos/protocol/constants';
 import type { FreeExecutionStop } from '@gyblos/protocol/free-execution';
 
 import type { ChatErrorBody } from './chat-api';
@@ -38,6 +41,11 @@ const messageItem = (id: string, text: string, status: string) => ({
   role: 'assistant',
   content: status === 'completed' ? [textPart(text)] : [],
 });
+const reasoningItem = (id: string, text: string) => ({
+  type: 'reasoning',
+  id,
+  summary: text ? [{ type: 'summary_text', text }] : [],
+});
 const callItems = (result: ChatResult) =>
   (result.toolCalls ?? []).map((call) => ({
     type: 'function_call',
@@ -50,19 +58,28 @@ const callItems = (result: ChatResult) =>
 // The items of a whole answer: its text as a message (unless a turn only calls tools), then its calls.
 function outputItems(messageId: string, result: ChatResult) {
   return [
-    ...(result.text || !result.toolCalls?.length
+    ...(result.reasoning ? [reasoningItem(hexId('rs'), result.reasoning)] : []),
+    ...(result.text || (!result.reasoning && !result.toolCalls?.length)
       ? [messageItem(messageId, result.text, 'completed')]
       : []),
     ...callItems(result),
   ];
 }
-const usage = (result: ChatResult) => ({
-  input_tokens: result.usage.inputTokens,
-  input_tokens_details: { cached_tokens: 0 },
-  output_tokens: result.usage.outputTokens,
-  output_tokens_details: { reasoning_tokens: 0 },
-  total_tokens: result.usage.inputTokens + result.usage.outputTokens,
-});
+function usage({ usage: used, reasoningLevel }: ChatResult) {
+  const uncounted =
+    used.reasoningTokens === undefined &&
+    reasoningLevel !== undefined &&
+    reasoningLevel !== REASONING_LEVELS.OFF;
+  return {
+    input_tokens: used.inputTokens,
+    input_tokens_details: { cached_tokens: 0 },
+    output_tokens: used.outputTokens,
+    ...(!uncounted && {
+      output_tokens_details: { reasoning_tokens: used.reasoningTokens ?? 0 },
+    }),
+    total_tokens: used.inputTokens + used.outputTokens,
+  };
+}
 const shell = (id: string, model: string, created: number) => ({
   id,
   object: 'response',
@@ -166,6 +183,63 @@ const failed = (
   ...paymentFields(payment),
 });
 
+const ordered =
+  (thoughtLast: boolean) =>
+  <T, U>(thought: T, message: U) =>
+    thoughtLast ? [message, thought] : [thought, message];
+
+function thoughtStream(event: Emit) {
+  const id = hexId('rs');
+  const at = { item_id: id, output_index: 0, summary_index: 0 };
+  const part = (text: string) => ({ type: 'summary_text', text });
+  let text = '';
+  return {
+    get index() {
+      return at.output_index;
+    },
+    items: () => (text ? [reasoningItem(id, text)] : []),
+    delta(fragment: string, index: number) {
+      if (!text) at.output_index = index;
+      const start = text
+        ? ''
+        : event('response.output_item.added', {
+            output_index: index,
+            item: reasoningItem(id, ''),
+          }) +
+          event('response.reasoning_summary_part.added', {
+            ...at,
+            part: part(''),
+          });
+      text += fragment;
+      return (
+        start +
+        event('response.reasoning_summary_text.delta', {
+          ...at,
+          delta: fragment,
+        })
+      );
+    },
+    close: () =>
+      text
+        ? event('response.reasoning_summary_text.done', { ...at, text }) +
+          event('response.reasoning_summary_part.done', {
+            ...at,
+            part: part(text),
+          }) +
+          event('response.output_item.done', {
+            output_index: at.output_index,
+            item: reasoningItem(id, text),
+          })
+        : '',
+  };
+}
+
+const started = (base: ReturnType<typeof shell>) => ({
+  ...base,
+  status: 'in_progress',
+  output: [],
+});
+
 // One stream. The message item opens with the first text, so a turn that only calls tools has no empty
 // message; every event carries its sequence number.
 export function responsesStream(model: string): ChatStreamFormat {
@@ -178,29 +252,30 @@ export function responsesStream(model: string): ChatStreamFormat {
   const event: Emit = (type, data) =>
     `event: ${type}\ndata: ${JSON.stringify({ type, sequence_number: sequence++, ...data })}\n\n`;
   const at = { item_id: messageId, output_index: 0, content_index: 0 };
+  const thought = thoughtStream(event);
   const closeMessage = () =>
     !opened
       ? ''
       : event('response.output_text.done', { ...at, text }) +
         event('response.content_part.done', { ...at, part: textPart(text) }) +
         event('response.output_item.done', {
-          output_index: 0,
+          output_index: at.output_index,
           item: messageItem(messageId, text, 'completed'),
         });
+  const begun = (type: string) =>
+    event(type, { response: started(shell(id, model, created)) });
   return {
-    open: () =>
-      event('response.created', {
-        response: {
-          ...shell(id, model, created),
-          status: 'in_progress',
-          output: [],
-        },
-      }),
-    delta: (fragment) => {
+    open: () => begun('response.created'),
+    waiting: (opened) => (opened ? begun('response.in_progress') : ''),
+    delta: (fragment, _first, _digest, thinking) => {
+      if (thinking) {
+        if (!opened) at.output_index = 1;
+        return thought.delta(fragment, opened ? 1 : 0);
+      }
       const start = opened
         ? ''
         : event('response.output_item.added', {
-            output_index: 0,
+            output_index: at.output_index,
             item: messageItem(messageId, '', 'in_progress'),
           }) +
           event('response.content_part.added', {
@@ -215,16 +290,17 @@ export function responsesStream(model: string): ChatStreamFormat {
     },
     close: (result) => {
       // Events are numbered as written: the message closes before the calls open.
-      const message = closeMessage();
-      const first = opened ? 1 : 0;
+      const order = ordered(thought.index === 1);
+      const message = order(thought.close, closeMessage)
+        .map((finish) => finish())
+        .join('');
+      const first = Number(opened) + thought.items().length;
       const calls = callItems(result);
       const items = calls
         .map((item, offset) => callEvents(event, item, first + offset))
         .join('');
-      const output = [
-        ...(opened ? [messageItem(messageId, text, 'completed')] : []),
-        ...calls,
-      ];
+      const written = opened ? [messageItem(messageId, text, 'completed')] : [];
+      const output = [...order(thought.items(), written).flat(), ...calls];
       return (
         message +
         items +
@@ -232,9 +308,7 @@ export function responsesStream(model: string): ChatStreamFormat {
           result.finishReason === ENGINE_DONE_REASONS.LENGTH
             ? 'response.incomplete'
             : 'response.completed',
-          {
-            response: finished(id, model, created, result, output),
-          },
+          { response: finished(id, model, created, result, output) },
         )
       );
     },

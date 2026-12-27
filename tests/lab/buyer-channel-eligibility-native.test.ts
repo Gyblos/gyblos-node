@@ -33,9 +33,14 @@ const LONG_ANSWER = {
   contextTokens: 8192,
 };
 
-for (const expired of [false, true])
+const HOLD = {
+  owner: 'closed by hand by its owner',
+  seller: 'closed by its seller',
+} as const;
+
+for (const by of [HOLD.owner, HOLD.seller])
   void test(
-    `a ${expired ? 'clock-expired' : 'finalized'} channel blocks delegated inference before any further deposit or dispatch across restart`,
+    `an API key ${by === HOLD.owner ? 'waits, with no deposit or dispatch,' : 'continues with one new deposit'} after a channel ${by}, across restart`,
     { skip: NATIVE_CAPABILITY.transportSkip },
     async (t) => {
       const request = globalThis.fetch;
@@ -47,8 +52,10 @@ for (const expired of [false, true])
       const existing = await buyerChannel();
       assert.ok(existing?.snapshot.channelId);
       const { channelId, cumulativeAtomic } = existing.snapshot;
-      if (expired)
-        host.advanceChannelClock(existing.terms.expiresAt - Date.now() + 1);
+      if (by === HOLD.owner)
+        await host
+          .buyer()
+          .closeChannel?.(existing.terms.sellerNodeId, t.signal);
       else
         host.finance.settled.set(channelId, {
           channelId,
@@ -58,39 +65,38 @@ for (const expired of [false, true])
           ),
           transaction: 'syntheticConfirmedClose',
         });
-      const calls = [...host.finance.calls];
-      const generations = host.engine.attempts();
+      assert.ok(host.finance.settled.has(channelId));
+      const deposits = () =>
+        host.finance.calls.filter((call) => call === 'deposit').length;
       const probe = (picker = false) =>
         probeChannelEligibility(host, owner, existing.terms, picker);
       for (const restart of [false, true]) {
         if (restart) await host.restartBuyer();
         const eligibility = await probe();
-        assert.equal(
-          eligibility.blocker,
-          expired ? SESSION_CODES.EXPIRED : SESSION_CODES.CLOSED,
-        );
-        if (!expired) {
-          const picker = await probe(true);
-          assert.equal(picker.blocker, null);
+        const picker = await probe(true);
+        assert.equal(picker.blocker, null);
+        const reply = await ask(64);
+        if (by === HOLD.owner) {
+          assert.equal(eligibility.blocker, SESSION_CODES.CLOSED);
           assert.equal(picker.channelRemainingAtomic, null);
+          assert.equal(reply.status, 400, await reply.clone().text());
+          assert.equal(reply.headers.get('x-should-retry'), 'false');
+          const { error } = await reply.json();
+          assert.equal(error.code, SESSION_CODES.CLOSED);
+          assert.equal(error[BUYER_API.NEVER_SENT_FIELD], true);
+        } else {
+          assert.equal(eligibility.blocker, null);
+          assert.equal(reply.status, 200, await reply.clone().text());
         }
-        const denied = await ask(64);
-        assert.equal(denied.status, 400, await denied.clone().text());
-        assert.equal(denied.headers.get('x-should-retry'), 'false');
-        const reply = await denied.json();
-        assert.equal(
-          reply.error.code,
-          expired ? SESSION_CODES.EXPIRED : SESSION_CODES.CLOSED,
-        );
-        assert.equal(reply.error[BUYER_API.NEVER_SENT_FIELD], true);
-        assert.deepEqual(host.finance.calls, calls);
-        assert.equal(host.engine.attempts(), generations);
+        const answered = by === HOLD.owner ? 1 : restart ? 3 : 2;
+        assert.equal(host.engine.attempts(), answered);
+        assert.equal(deposits(), by === HOLD.owner ? 1 : 2);
       }
     },
   );
 
 void test(
-  'finality changing after preflight blocks the selected request before renewal and releases only its reservation',
+  'a close that becomes final after preflight is replaced once, and the question is answered inside its own request',
   { skip: NATIVE_CAPABILITY.transportSkip },
   async (t) => {
     const request = globalThis.fetch;
@@ -101,30 +107,26 @@ void test(
     assert.equal(first.status, 200, await first.clone().text());
     const existing = await buyerChannel();
     assert.ok(existing?.snapshot.channelId);
+    const { channelId, cumulativeAtomic } = existing.snapshot;
     const original = host.finance.observeChannel;
     host.finance.observeChannel = async (...args) => {
       const result = await original(...args);
-      host.finance.settled.set(args[2], {
-        channelId: args[2],
-        chargedAtomic: existing.snapshot.cumulativeAtomic,
+      host.finance.settled.set(channelId, {
+        channelId,
+        chargedAtomic: cumulativeAtomic,
         refundedAtomic: String(
-          BigInt(existing.terms.depositAtomic) -
-            BigInt(existing.snapshot.cumulativeAtomic),
+          BigInt(existing.terms.depositAtomic) - BigInt(cumulativeAtomic),
         ),
         transaction: 'syntheticConfirmedClose',
       });
       return result;
     };
     await host.restartBuyer();
-    const calls = [...host.finance.calls];
     const attempts = host.engine.attempts();
-    const denied = await ask(64);
-    const reply = await denied.json();
-    assert.equal(reply.error?.code, SESSION_CODES.CLOSED);
-    assert.equal(denied.status, 400);
-    assert.equal(reply.error[BUYER_API.NEVER_SENT_FIELD], true);
-    assert.deepEqual(host.finance.calls, calls);
-    assert.equal(host.engine.attempts(), attempts);
+    const second = await ask(64);
+    assert.equal(second.status, 200, await second.clone().text());
+    assert.deepEqual(host.finance.calls, ['deposit', 'deposit']);
+    assert.equal(host.engine.attempts(), attempts + 1);
     const status = parseBuyerApiKeysReply(
       await (
         await owner(new URL(BUYER_API_KEYS.PATH, host.buyer().url))

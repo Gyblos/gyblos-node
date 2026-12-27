@@ -10,12 +10,14 @@ import type {
   SellerSelectionInput,
   SellerStats,
 } from '@gyblos/core/seller-selection';
+import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 
 import {
   chosen,
   frequency,
   history,
   nodeId,
+  request,
   seeded,
   select,
   seller,
@@ -137,6 +139,7 @@ void test('unsafe derived weights and sampling totals return the typed invalid c
   for (const reputation of [1, 2]) {
     assert.deepEqual(
       select(sellers, {
+        request: request({ reasoning: REASONING_LEVELS.OFF }),
         count: 1,
         policy: {
           ...SELLER_SELECTION_POLICY,

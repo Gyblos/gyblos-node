@@ -1,7 +1,7 @@
 import { UnopenedQuoteError } from '@gyblos/node/batch-buyer';
 import { isFreePrices } from '@gyblos/node/buyer-quote-execution';
 import { bounded } from '@gyblos/node/operation';
-import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { CONTROL_METERING_MODES, P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
@@ -110,8 +110,10 @@ async function prepareQuotedChannel(
   const route = {
     pinnedNodeId: target.nodeId,
     question: {
-      maxTokens: withBatchOutputLimit({ maxTokens: request.maxTokens })
-        .maxTokens,
+      maxTokens: Math.min(
+        request.maxTokens,
+        BATCH_CHANNEL.standardOutputTokens,
+      ),
       inputTokens: async () => 0,
     },
   };

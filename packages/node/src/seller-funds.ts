@@ -26,7 +26,7 @@ export const FUNDS_WAIT = {
 } as const;
 export type FundsWaitResult = (typeof FUNDS_WAIT)[keyof typeof FUNDS_WAIT];
 
-export interface OwnerFundsWait {
+interface OwnerFundsWait {
   rpcUrl: string;
   owner: string;
   lamports: bigint;

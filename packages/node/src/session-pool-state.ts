@@ -30,6 +30,7 @@ export type Options<Remote extends BatchDestination> = Omit<
   MeteringPorts & {
     inspect(): Promise<BatchPoolEntry[]>;
     pool(): Promise<BatchBuyerPool>;
+    askedAt?(requestId: string): number | undefined;
     withdrawExpired?: ExpiryOptions['withdrawExpired'];
     probeOpening?: ExpiryOptions['probeOpening'];
     keysBlocked?: ExpiryOptions['keysBlocked'];
@@ -122,7 +123,8 @@ export function manager<Remote extends BatchDestination>(
           (entry) => entry.terms.sellerNodeId === id,
         )?.stored;
       },
-      backend: async () => poolChannelBackend(await catalog(state), id),
+      backend: async () =>
+        poolChannelBackend(await catalog(state), id, state.admission.reserved),
     });
     state.managers.set(id, found);
   }

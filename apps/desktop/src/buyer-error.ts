@@ -3,7 +3,10 @@ import {
   SELLER_SELECTION_CODES,
   type SellerSelectionCode,
 } from '@gyblos/core/constants';
-import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
+import {
+  channelBlockerMessage,
+  minutesUntil,
+} from '@gyblos/node/buyer-channel-message';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 // Static desktop explanations for validated buyer failures; remote text is never displayed.
 // Presentation does not change retry decisions, budget reservations or payment uncertainty.
@@ -22,12 +25,15 @@ import {
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
-import { CHAT_FAILURE } from './constants';
+import { CHAT_FAILURE, type UnchargedFailure } from './constants';
+import { MONEY_COPY } from './money-copy';
 import {
+  isNeverSentReason,
   NEVER_SENT_REASON,
   neverSentText,
   NOT_SENT_TEXT,
   provenReasonOf,
+  stoppedSellerReason,
   type NeverSentReason,
 } from './never-sent';
 
@@ -54,7 +60,7 @@ type BuyerCode =
   | typeof PAID_EXECUTION_CODES.PEER
   | FreeExecutionCode
   | SellerSelectionCode
-  | typeof SESSION_CODES.REQUEST_DECLINED
+  | UnchargedFailure
   | typeof SESSION_CODES.OPENING_ABSENT
   | typeof SESSION_CODES.OPENING_RETURNED
   | typeof SESSION_CODES.BINDING
@@ -132,6 +138,7 @@ function explanation(code: BuyerCode, reason: unknown, free: boolean) {
   if (
     code === SELLER_SELECTION_CODES.NO_CANDIDATES ||
     code === SELLER_SELECTION_CODES.PINNED_IN_COOLDOWN ||
+    code === SELLER_SELECTION_CODES.RATE_LIMITED ||
     code === FREE_EXECUTION_CODES.BUSY
   )
     return 'The seller is not available right now. Wait or choose another model.';
@@ -179,6 +186,43 @@ function walletFailure(row: Record<string, unknown>) {
     );
   return undefined;
 }
+function stoppedFailure({
+  code,
+  cooldownUntil,
+  ...row
+}: Record<string, unknown>) {
+  if (
+    row[BUYER_API.NEVER_SENT_FIELD] !== true ||
+    code !== PAID_BUYER_CODES.SELLER_STOPPED ||
+    typeof cooldownUntil !== 'number'
+  )
+    return undefined;
+  const reason = stoppedSellerReason(minutesUntil(cooldownUntil));
+  return isNeverSentReason(reason)
+    ? new DesktopBuyerFailure(
+        CHAT_FAILURE.NOT_SENT,
+        neverSentText(reason),
+        true,
+        reason,
+      )
+    : undefined;
+}
+function unchargedFailure(code: unknown) {
+  if (code === PAID_EXECUTION_CODES.INTERNAL)
+    return new DesktopBuyerFailure(
+      CHAT_FAILURE.CUT_UNCHARGED,
+      MONEY_COPY.cutUncharged,
+    );
+  if (
+    code === PAID_EXECUTION_CODES.ENGINE ||
+    code === PAID_EXECUTION_CODES.UNSUPPORTED
+  )
+    return new DesktopBuyerFailure(CHAT_FAILURE.UNSERVED, MONEY_COPY.unserved);
+  return new DesktopBuyerFailure(
+    SESSION_CODES.REQUEST_DECLINED,
+    explanation(SESSION_CODES.REQUEST_DECLINED, undefined, false),
+  );
+}
 export function desktopBuyerFailure(
   value: unknown,
   policy: BuyerApiPolicy,
@@ -217,13 +261,10 @@ export function desktopBuyerFailure(
       'The app could not download or verify the files it needs to count tokens. Check your internet connection and try again. No payment was made.',
       true,
     );
-  const wallet = walletFailure(row);
-  if (wallet) return wallet;
+  const known = walletFailure(row) ?? stoppedFailure(row);
+  if (known) return known;
   if (uncharged && row[BUYER_API.NEVER_SENT_FIELD] === false)
-    return new DesktopBuyerFailure(
-      SESSION_CODES.REQUEST_DECLINED,
-      explanation(SESSION_CODES.REQUEST_DECLINED, undefined, false),
-    );
+    return unchargedFailure(row.code);
   if (
     row.code === PAID_EXECUTION_CODES.PEER &&
     row[BUYER_API.NEVER_SENT_FIELD] === true

@@ -4,15 +4,23 @@ import { test } from 'node:test';
 import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
 import { requotedPaidAttempt } from '@gyblos/buyer/paid-attempt';
 import { prepareSellerChannel } from '@gyblos/buyer/session-prepare';
+import { refusals } from '@gyblos/buyer/session-retirement';
 import {
   ClosedChannelQuoteError,
   ExpiredFundedQuoteError,
   UnopenedQuoteError,
 } from '@gyblos/node/batch-buyer';
-import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
+import {
+  InsufficientWalletBalanceError,
+  PaidBuyerError,
+} from '@gyblos/node/buyer-paid-error';
+import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
+import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { priced } from './support/requote-fixtures';
+import { none, POOL } from './support/session-retirement';
 
 void test('a question that has to close two channels is quoted again after each one, and the new quotes have a limit', async () => {
   for (const closes of [2, 4]) {
@@ -99,6 +107,83 @@ void test('a quote that expires after the deposit is quoted again even when a cl
     assert.deepEqual(attempts, [false, false, true]);
     assert.equal(requotes, 2);
   }
+});
+
+void test('an unopened quote after a deposit stays with the seller that was paid', async () => {
+  const failures = [
+    new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED),
+    new UnopenedQuoteError('seller-a'),
+  ];
+  const long = refusals({}, POOL, async () => [], none);
+  await assert.rejects(
+    long.paid('seller-a', () =>
+      requotedPaidAttempt(
+        async () => {
+          throw failures.shift()!;
+        },
+        { ...priced('first', '10', '20'), nodeId: 'seller-a' },
+        async () => ({ ...priced('second', '10', '20'), nodeId: 'seller-a' }),
+      ),
+    ),
+    { code: PAID_EXECUTION_CODES.EXPIRED },
+  );
+  assert.equal(long.takeRefusal(), false);
+});
+
+void test('a seller that gives no new quote before any deposit is passed over, and a price rise still reaches the person', async () => {
+  const long = refusals({}, POOL, async () => [], none);
+  const asked = (failure: Error) =>
+    long.paid('seller-a', () =>
+      requotedPaidAttempt(
+        async () => {
+          throw new UnopenedQuoteError('seller-a');
+        },
+        { ...priced('first', '10', '20'), nodeId: 'seller-a' },
+        async () => {
+          throw failure;
+        },
+      ),
+    );
+  assert.equal(
+    await asked(new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED)),
+    undefined,
+  );
+  assert.equal(long.takeRefusal(), true);
+  const rise = new UnsentSellerChoiceError(
+    SESSION_CODES.PRICE_CHANGED,
+    'seller-a',
+  );
+  await assert.rejects(asked(rise), (error) => error === rise);
+});
+
+void test('a seller that gives no new quote after its channel closed ends as an expired quote when no other seller is left', async () => {
+  const long = refusals({}, POOL, async () => [], none);
+  const answer = await long.paid('seller-a', () =>
+    requotedPaidAttempt(
+      async () => {
+        throw new ClosedChannelQuoteError('seller-a');
+      },
+      { ...priced('first', '10', '20'), nodeId: 'seller-a' },
+      async () => {
+        throw new ExpiredFundedQuoteError(PAID_EXECUTION_CODES.EXPIRED);
+      },
+    ),
+  );
+  assert.equal(answer, undefined);
+  const closed = (nodeId?: string) =>
+    new UnsentSellerChoiceError(SESSION_CODES.CLOSED, nodeId);
+  const ended = long.fail((error) => error);
+  for (const last of [
+    new PaidBuyerError(PAID_BUYER_CODES.UNAVAILABLE),
+    closed('seller-a'),
+    closed(),
+  ])
+    assert.throws(() => ended(last), { code: PAID_EXECUTION_CODES.EXPIRED });
+  const other = closed('seller-b');
+  assert.throws(
+    () => ended(other),
+    (error) => error === other,
+  );
 });
 
 void test('picking a seller asks for a new quote after each channel it closes, and the new quotes have a limit', async () => {

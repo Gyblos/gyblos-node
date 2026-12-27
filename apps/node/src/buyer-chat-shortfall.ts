@@ -3,7 +3,6 @@ import { SOLANA_NETWORK_CAIP2, SOLANA_NETWORKS } from '@gyblos/config/network';
 import type { WalletBalanceShortfall } from '@gyblos/node/buyer-paid-error';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 
-import { provenDecline } from './buyer-chat-stop';
 import { EXIT } from './constants';
 
 const USDC_DECIMALS = 6;
@@ -27,11 +26,11 @@ export function walletShortfallText(wallet: WalletBalanceShortfall): string {
 }
 
 export function uncertainMessage(
-  result: Pick<ChatTurnResult, 'code' | 'neverSent' | 'uncharged'>,
+  result: Pick<ChatTurnResult, 'neverSent' | 'uncharged'>,
 ): string {
   if (result.neverSent)
     return 'The request was never sent; nothing was charged. No retry was made.\n';
-  return provenDecline(result)
+  return result.uncharged
     ? ''
     : 'The request may have been sent. No retry was made. Check the buyer and reconcile any uncertain payment before continuing.\n';
 }

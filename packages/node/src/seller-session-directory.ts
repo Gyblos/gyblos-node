@@ -218,7 +218,8 @@ function exchange(
           halt,
         );
       });
-      if (cut && current.chargedAtomic?.() === charged) cut.unpaid();
+      if (cut && current.chargedAtomic?.() === charged)
+        cut.unpaid(output.unpaidTokens(reply));
       return reply;
     } catch (error) {
       if (
@@ -226,7 +227,7 @@ function exchange(
         current.chargedAtomic?.() === charged &&
         output.cut(error, signal, halted)
       )
-        cut.unpaid();
+        cut.unpaid(output.unpaidTokens());
       throw error;
     } finally {
       // An OPEN with a lost acknowledgement still owns its live recovery timer.
@@ -265,7 +266,13 @@ export async function startSellerSessionHost(
   }
   return {
     service: {
+      channelOpen: (peer) => state.hosts.get(peer)?.channelOpen?.() ?? false,
       stop: state.stops.stop,
+      topUp: async (request, peer) => {
+        const own = state.closed ? undefined : state.hosts.get(peer);
+        if (!own?.service.topUp) return batchFail(SESSION_CODES.UNAVAILABLE);
+        return own.service.topUp(request, peer);
+      },
       exchange: (request, peer, signal, ...tail) =>
         exchange(state, request, peer, signal, ...tail),
       resumeBlock: (approval, peer, signal) => {

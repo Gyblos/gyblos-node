@@ -9,10 +9,11 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { FREE_BUYER_CODES, PAID_BUYER_CODES } from './constants';
 import type { ChatErrorCode } from './free-sse';
 
+const NO_SELLER = 'No seller is available for this model right now.';
 const reasons: Partial<Record<ChatErrorCode, string>> = {
   [SELLER_SELECTION_CODES.INVALID]: 'The seller selection input was invalid.',
-  [SELLER_SELECTION_CODES.NO_CANDIDATES]:
-    'No seller is available for this model right now.',
+  [SELLER_SELECTION_CODES.NO_CANDIDATES]: NO_SELLER,
+  [SELLER_SELECTION_CODES.RATE_LIMITED]: NO_SELLER,
   [SELLER_SELECTION_CODES.PRICE_ABOVE_BUDGET]:
     'No seller fits the configured price limits.',
   [SELLER_SELECTION_CODES.LEVEL_UNSUPPORTED]:
@@ -91,6 +92,7 @@ const reasons: Partial<Record<ChatErrorCode, string>> = {
   [PAID_BUYER_CODES.TOKENIZER]: "The buyer's tokenizer is unavailable.",
   [PAID_BUYER_CODES.SELLER_PAUSED]:
     'This seller is not taking your paid questions right now. It takes them again within an hour.',
+  [PAID_BUYER_CODES.SELLER_STOPPED]: NO_SELLER,
   [PAID_BUYER_CODES.UNRESOLVED]: 'An earlier payment still needs recovery.',
   [PAID_BUYER_CODES.UNAVAILABLE]:
     'No paid seller offer is available for this model.',
@@ -135,11 +137,18 @@ const reasons: Partial<Record<ChatErrorCode, string>> = {
 };
 const DECLINED_UNCHARGED =
   'The seller declined this question and charged nothing. Ask again.';
+const UNSERVED_UNCHARGED =
+  "The seller can't serve this request. You were not charged.";
+const UNSERVED: ReadonlySet<ChatErrorCode> = new Set([
+  PAID_EXECUTION_CODES.UNSUPPORTED,
+  PAID_EXECUTION_CODES.ENGINE,
+]);
 export const chatErrorReason = (
   code: ChatErrorCode,
   uncharged = false,
 ): string | undefined => {
   if (uncharged && code === SESSION_CODES.REQUEST_DECLINED)
     return DECLINED_UNCHARGED;
+  if (uncharged && UNSERVED.has(code)) return UNSERVED_UNCHARGED;
   return Object.hasOwn(reasons, code) ? reasons[code] : undefined;
 };

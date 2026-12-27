@@ -27,6 +27,7 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
 import { reserveApiKey } from './api-key-execution';
 import type { KeyReviewState } from './api-key-follow-up';
+import type { BrokenJsonSellers } from './broken-json-sellers';
 import { channelChecksAt } from './channel-checks';
 import {
   poolChannelSeller,
@@ -56,7 +57,7 @@ import {
 import type { BuyerExecutionFactory } from './free-startup';
 import { verifyBuyerIdentity } from './identity';
 import { dispatchWrite } from './model-routes';
-import { selectionPorts, type TurnPorts } from './paid-stop';
+import { selectionPorts, waitingPorts, type TurnPorts } from './paid-stop';
 import { pinnedFallback } from './pinned-policy';
 import { pinnedConfirmation, retiredConfirmation } from './pinned-selection';
 import { channelRefusal, requotedChannel } from './requoted-channel';
@@ -77,7 +78,7 @@ export type BuyerSession = BuyerSessionOptions<
   ReturnType<typeof sellerAddress>
 >;
 type Transport = NonNullable<BuyerSession['transport']>;
-type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
+export type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
   permission?: BuyerApiKeyOperation;
   replacementConfirmed?: boolean;
   progress?: () => void;
@@ -93,6 +94,8 @@ export interface SessionState extends retiring.RetirementState, KeyReviewState {
   openingIntent?: AsyncLocalStorage<string | undefined>;
   selections: Map<string, SelectionEntry>;
   sending: Map<string, () => void>;
+  resting?: Set<() => void>;
+  brokenJson?: BrokenJsonSellers;
 }
 export function trustedQuote(
   context: Context,
@@ -321,7 +324,7 @@ export function makeManager(
   const reconcile = openingChecks(context, state);
   const checkChannel = checkSelectedChannel(context, options, state, reconcile);
   const checks = channelChecksAt(context.role.rpcUrl, options.rpcFetch);
-  const chains = sessionChains(options);
+  const chains = sessionChains(options, context.diagnostics, state);
   const loadMeter = sessionMeter(
     prepared.config.request.maxAtomic,
     options,
@@ -353,6 +356,7 @@ export function makeManager(
   const manager = withChannelUsage(
     createBuyerSessionPool({
       ...common,
+      ...waitingPorts(state),
       inspect: inspectPool,
       ...poolOpeningProbe(reconcile, credentialGateFor(state)),
       pool: () => checks.proving(chains.pool(role, poolDepositLimit(policy))),

@@ -25,7 +25,7 @@ const cap = (
 const CAPS: Record<D1LoadLabel, D1LoadCap> = {
   [D1_LOAD_LABELS.PUBLISH_CATALOG_1]: cap(11, 3, 1, 18, 3),
   [D1_LOAD_LABELS.PUBLISH_CATALOG_64]: cap(11, 3, 1, 68, 3),
-  [D1_LOAD_LABELS.READ_NETWORK]: cap(7, 7, 0, 5, 7),
+  [D1_LOAD_LABELS.READ_NETWORK]: cap(7, 5, 2, 5, 7),
   [D1_LOAD_LABELS.READ_MODELS]: cap(1, 1, 0, 5, 1),
   [D1_LOAD_LABELS.READ_OFFER_HISTORY]: cap(2, 2, 0, 4, 1),
   [D1_LOAD_LABELS.READ_NETWORK_WINDOW]: cap(3, 3, 0, 14, 0),

@@ -16,7 +16,14 @@ import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
 import { parseBuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import type { SellerFailure } from '@gyblos/buyer/seller-failures';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
-import { CONTROL_CODES, PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
+import {
+  CONTROL_CODES,
+  CONTROL_METERING_MODES,
+  MODEL_IDS,
+  PUBLIC_RECORD_KINDS,
+  REASONING_LEVELS,
+  type ControlMeteringMode,
+} from '@gyblos/protocol/constants';
 import { catalogDigestV2, signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import { selectionFixture } from './support/buyer-selection';
@@ -150,11 +157,68 @@ void test('a slow snapshot cannot discard a healthy seller or consume its quote 
   }
 });
 
-void test('a buffered downgrade that expires while exact offers are pending cannot be returned', async () => {
-  const exact = await selectionFixture();
-  const lower = await selectionFixture();
+const declaredModel = (meteringMode?: ControlMeteringMode) =>
+  selectionFixture(
+    false,
+    (context) => ({
+      ...context,
+      models: context.models.map((model) => ({
+        ...model,
+        reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.LOW],
+        meteringMode: meteringMode ?? model.meteringMode,
+      })),
+    }),
+    undefined,
+    { modelId: MODEL_IDS.GPT_OSS_20B },
+  );
+
+void test('a seller that signs a metering mode its model cannot use never takes the question from the others', async () => {
+  const wrong = await declaredModel(CONTROL_METERING_MODES.RECOUNTED);
+  const honest = await declaredModel();
   try {
-    const { REASONING_LEVELS } = await import('@gyblos/protocol/constants');
+    honest.catalog.models[0]!.reasoning = [REASONING_LEVELS.OFF];
+    honest.context.catalog = await signPublicV2(
+      honest.catalog,
+      honest.nodeSigner,
+    );
+    const failures: SellerFailure[] = [];
+    const result = await selectVerifiedBuyerQuote(
+      {
+        request: {
+          ...wrong.config.request,
+          reasoning: REASONING_LEVELS.LOW,
+          lowestReasoning: REASONING_LEVELS.OFF,
+        },
+        sellers: [...wrong.config.sellers, ...honest.config.sellers],
+      },
+      {
+        ...wrong.dependencies,
+        connect: async (seller) =>
+          seller.nodeId === wrong.catalog.nodeId ? wrong.client : honest.client,
+        onSellerFailure: (failure) => failures.push(failure),
+      },
+    );
+    assert.equal(
+      result.ok && result.winner.candidate.nodeId,
+      honest.catalog.nodeId,
+    );
+    assert.deepEqual(
+      failures.map(({ nodeId, code }) => [nodeId, code]),
+      [[wrong.catalog.nodeId, CONTROL_CODES.POLICY]],
+    );
+    assert.notEqual(
+      wrong.dependencies.stats.get(wrong.catalog.nodeId)?.cooldownUntil ?? null,
+      null,
+    );
+  } finally {
+    await wrong.wire.close();
+    await honest.wire.close();
+  }
+});
+
+void test('a buffered downgrade that expires while exact offers are pending cannot be returned', async () => {
+  const [exact, lower] = await Promise.all([declaredModel(), declaredModel()]);
+  try {
     lower.catalog.models[0]!.reasoning = [REASONING_LEVELS.OFF];
     lower.context.catalog = await signPublicV2(lower.catalog, lower.nodeSigner);
     let now = exact.context.now();

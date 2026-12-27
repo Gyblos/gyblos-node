@@ -12,6 +12,7 @@ import {
 } from '@gyblos/core/engine-failures';
 import { boundedText, serverSentData } from '@gyblos/core/engine-http';
 import {
+  answerStream,
   deliverText,
   doneReasonFrom,
   elapsedNanoseconds,
@@ -25,7 +26,7 @@ import {
   visibleFragment,
   type JsonFields,
 } from '@gyblos/core/engine-provider';
-import { finishedToolCalls } from '@gyblos/core/engine-tools';
+import { endedToolAnswer, firstCallEnded } from '@gyblos/core/engine-tools';
 import {
   ENGINE_ERROR_CODES,
   MODEL_IDENTITIES,
@@ -37,6 +38,10 @@ import {
   type EngineInput,
   type EngineResult,
 } from '@gyblos/protocol/engine';
+import {
+  asksOneToolCall,
+  optionValues,
+} from '@gyblos/protocol/request-options';
 import { TOOL_CALLS_DONE } from '@gyblos/protocol/tools';
 
 import {
@@ -54,6 +59,7 @@ import {
 import {
   ANTHROPIC_INPUT_DELTA,
   ANTHROPIC_TOOL_USE,
+  anthropicFormat,
   anthropicTools,
   anthropicTurns,
   orderedCalls,
@@ -73,6 +79,7 @@ export interface AnthropicEngineSettings {
   // Whether the model's usage is recounted with its pinned public tokenizer (the Qwen3 family); Claude and
   // other models are declared by the provider.
   recountable?: boolean;
+  sendsOneToolCall?: boolean;
 }
 
 export interface AnthropicOptions {
@@ -214,8 +221,12 @@ async function readCompletion(
   attempt: EngineAttempt,
 ) {
   const completion: Completion = { text: '', input: {}, calls: new Map() };
-  for await (const data of serverSentData(body, ANTHROPIC_LIMITS.stream)) {
+  for await (const data of serverSentData(
+    body,
+    answerStream(ANTHROPIC_LIMITS.stream, input),
+  )) {
     signal.throwIfAborted();
+    attempt.began?.();
     const event = jsonFields(data);
     if (event.type === ANTHROPIC_EVENTS.MESSAGE_STOP) break;
     const fragment = applyEvent(event, completion);
@@ -238,6 +249,19 @@ async function readCompletion(
         signal,
         attempt,
       );
+    if (
+      firstCallEnded(
+        input,
+        orderedCalls(completion.calls),
+        completion.finish,
+        true,
+      )
+    ) {
+      completion.finish = TOOL_CALLS_DONE;
+      completion.output = 0;
+      completion.input.input_tokens ??= 0;
+      break;
+    }
     // Finished and counted by this event: a proxy that keeps the stream open cannot hold the answer.
     if (
       completion.finish &&
@@ -249,8 +273,6 @@ async function readCompletion(
   const { text, finish, output } = completion;
   const calls = orderedCalls(completion.calls);
   if (!finish) throw new BrokenStream();
-  if ((finish === TOOL_CALLS_DONE) !== calls.length > 0)
-    throw new FrameFailure();
   const { input_tokens: fresh } = completion.input;
   // Declared usage is the provider's or nothing, and an answer that is only thinking is not served.
   if (fresh === undefined || output === undefined || (!text && !calls.length))
@@ -301,7 +323,13 @@ async function generate(
             : {}),
           ...(system === undefined ? {} : { system }),
           messages: anthropicTurns(turns),
-          ...anthropicTools(input.tools, input.toolChoice),
+          ...anthropicTools(
+            input.tools,
+            input.toolChoice,
+            settings.sendsOneToolCall && asksOneToolCall(input),
+          ),
+          ...optionValues(input.options),
+          ...anthropicFormat(input.options?.response_format),
           stream: true,
         }),
         signal,
@@ -316,17 +344,21 @@ async function generate(
     );
     return {
       text,
-      finishReason: finish,
-      ...(calls.length
-        ? { toolCalls: finishedToolCalls(calls, input.tools) }
-        : {}),
-      usage: {
-        ...usage,
-        totalDurationNs: elapsedNanoseconds(started),
-        loadDurationNs: 0,
-        inputDurationNs: 0,
-        outputDurationNs: 0,
-      },
+      ...endedToolAnswer({
+        finish,
+        text,
+        calls,
+        tools: input.tools,
+        usage: {
+          ...usage,
+          totalDurationNs: elapsedNanoseconds(started),
+          loadDurationNs: 0,
+          inputDurationNs: 0,
+          outputDurationNs: 0,
+        },
+        maxTokens: input.maxTokens,
+        options: input.options,
+      }),
     };
   } catch (error) {
     throw engineFailure(error, attempt);
@@ -355,6 +387,7 @@ export function createAnthropicEngine(
     describe: () => describeModel(settings, fetchImpl, describeTimeoutMs),
     // The Messages API carries tools natively.
     supportsTools: () => true,
+    sendsOneToolCall: () => settings.sendsOneToolCall === true,
     generate: (input) =>
       generate(settings, fetchImpl, generationTimeoutMs, input),
   };

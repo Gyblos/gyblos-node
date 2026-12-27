@@ -1,3 +1,5 @@
+import { useCallback } from 'react';
+
 import type { ChatController } from './chat-controller';
 import {
   resendTarget,
@@ -69,10 +71,13 @@ export function useChatComposer(props: Props) {
     ...scroll,
   };
 
-  function setDraft(text: string) {
-    if (loadingHistory) return;
-    chat.setDraft(text);
-  }
+  const setDraft = useCallback(
+    (text: string) => {
+      if (loadingHistory) return;
+      chat.setDraft(text);
+    },
+    [chat, loadingHistory],
+  );
   function start(text: string, tools: ToolId[]) {
     startTurn(context, text, tools);
   }

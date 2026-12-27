@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import test from 'node:test';
 
 import { isRecord } from './boundaries/graph';
 
 const ROOT = join(import.meta.dirname, '..');
 const WORKFLOW = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
-const STATIC_JOBS = ['static', 'static-tools'];
+const STATIC_JOBS = ['static', 'static-tools', 'static-tests'];
 const CODE_PATH = "needs.changes.outputs.code == 'true'";
 const DOCS_ONLY = "needs.changes.outputs.code != 'true'";
 const OUTSIDE_LINT = ['typecheck', 'workers:check', 'docs:build', 'docs:test'];
@@ -167,6 +167,22 @@ void test('ci workflow: the docs-only subset still covers the same four checks',
   }
 });
 
+void test('ci workflow: tooling and docs run alongside the other static jobs', () => {
+  for (const name of STATIC_JOBS)
+    assert.match(jobSteps(name).header, /^    needs: changes$/m);
+  assert.ok(commands('static-tests', codePath).includes('pnpm tooling:test'));
+  assert.deepEqual(
+    commands('static-tests', (condition) => condition === null).filter(
+      (command) => command.includes('docs'),
+    ),
+    [
+      'pnpm docs:build',
+      'pnpm docs:test',
+      'node --import tsx --test "tests/docs-*.test.ts"',
+    ],
+  );
+});
+
 void test('ci workflow: the static jobs carry no job-level condition, so every tier runs them', () => {
   for (const name of STATIC_JOBS) {
     const { header } = jobSteps(name);
@@ -226,6 +242,44 @@ void test('ci workflow: the build job runs every desktop preview test', () => {
   );
 });
 
-void test('ci workflow: no job reads a windows_full selection', () => {
-  assert.ok(!WORKFLOW.includes('windows_full'), 'no job may read windows_full');
+function labFixtureFiles(output: string) {
+  const line = jobBlock('lab')
+    .split('\n')
+    .find((row) => row.includes(`echo '${output}=true'`));
+  assert.ok(line, `the lab job never selects ${output}`);
+  const patterns = line
+    .slice(0, line.indexOf(')'))
+    .split('|')
+    .map((pattern) => pattern.trim().replaceAll('*', ''));
+  return labFiles.filter((file) =>
+    patterns.some((pattern) => file.includes(pattern)),
+  );
+}
+
+const labFiles = globSync('tests/lab/**/*.test.ts', { cwd: ROOT }).map((file) =>
+  file.replaceAll('\\', '/'),
+);
+
+void test('ci workflow: a lab shard installs the coding agents for every test file that runs one', () => {
+  const read = (file: string) => readFileSync(join(ROOT, file), 'utf8');
+  const runners = globSync('tests/support/coding-agents/*.ts', { cwd: ROOT })
+    .filter((file) => /codingAgentScenario|agentMissing/.test(read(file)))
+    .map((file) => `coding-agents/${basename(file, '.ts')}'`);
+  const selected = labFixtureFiles('coding_agents');
+  const files = labFiles.filter((file) =>
+    runners.some((runner) => read(file).includes(runner)),
+  );
+  assert.ok(files.length > 0, 'no lab test runs a coding agent');
+  assert.deepEqual(
+    files.filter((file) => !selected.includes(file)),
+    [],
+  );
+});
+
+void test('ci workflow: only shards with a legacy fixture consumer install the older buyer', () => {
+  const consumers = labFiles.filter((file) =>
+    readFileSync(join(ROOT, file), 'utf8').includes('CLI_E2E_ENV.legacyRoot'),
+  );
+  assert.ok(consumers.length);
+  assert.deepEqual(labFixtureFiles('legacy_buyer'), consumers);
 });

@@ -15,6 +15,7 @@ import {
 } from '@gyblos/protocol/control-validation';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
+import { savedWithdrawal } from './batch-recovery-attempt';
 import {
   decodeControlWire,
   validateControlIntent,
@@ -116,13 +117,8 @@ export async function batchRecoveryCheckpoint(
   payer: BatchBuyerOptions['payer'],
   signal?: AbortSignal,
 ) {
-  const saved = store.read().pending[BATCH_BUYER_CHECKPOINTS.WITHDRAWAL];
-  const record = saved
-    ? controlObject(JSON.parse(saved), ['attempt', 'wire'])
-    : undefined;
-  const previous = record
-    ? parseUptoWithdrawalAttempt(record.attempt)
-    : undefined;
+  const record = savedWithdrawal(store.read().pending);
+  const previous = record?.attempt;
   if (record && previous) {
     const wire = controlText(record.wire, BATCH_OPENING_LIMITS.bytes);
     await validateControlSignature(payer, previous, wire);

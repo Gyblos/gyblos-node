@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
-import type { X402Record } from '../x402-model';
+import type { X402Summary } from '../x402-model';
+import { knownCharges } from '../x402-uncharged';
 import type { ChatController } from './chat-controller';
 import type { ChatSession } from './chat-state';
 import { CHAT_PREVIEW } from './constants';
@@ -12,7 +13,7 @@ type Props = {
   modelId: string;
   sessions: readonly ChatSession[];
   loadingHistory: boolean;
-  records?: readonly X402Record[];
+  summary?: X402Summary;
   onBusyChange: (busy: boolean) => void;
 };
 
@@ -23,7 +24,7 @@ export function useChatBridge({
   modelId,
   sessions,
   loadingHistory,
-  records,
+  summary,
   onBusyChange,
 }: Props) {
   const [modelPulse, setModelPulse] = useState(false);
@@ -46,8 +47,8 @@ export function useChatBridge({
     );
   }, [sessions, onBusyChange, loadingHistory]);
   useEffect(() => {
-    if (records && !loadingHistory) chat.recordCharges(records);
-  }, [chat, records, sessions, loadingHistory]);
+    if (summary && !loadingHistory) chat.recordCharges(knownCharges(summary));
+  }, [chat, summary, sessions, loadingHistory]);
   useEffect(() => chat.modelChanged(free), [chat, modelId, free]);
   useEffect(() => {
     setModelPulse(true);

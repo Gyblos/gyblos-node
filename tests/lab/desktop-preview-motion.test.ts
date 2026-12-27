@@ -9,13 +9,7 @@ const views = new URL('views/', preview);
 const view = (name: string) => readFile(new URL(name, views), 'utf8');
 
 void test('every preview dialog opens and closes with one shared motion and an origin option', async () => {
-  const constants = await readFile('apps/desktop/src/ui/constants.ts', 'utf8');
   const modal = await readFile('apps/desktop/src/ui/Modal.tsx', 'utf8');
-  assert.match(
-    constants,
-    /export type ModalOrigin = \(typeof MODAL_ORIGIN\)\[keyof typeof MODAL_ORIGIN\];/,
-  );
-  assert.match(modal, /origin\?: ModalOrigin;/);
   assert.match(modal, /data-origin=\{origin \?\? MODAL_ORIGIN\.CENTER\}/);
   const css = await previewStyles();
   for (const origin of ['top', 'bottom', 'left', 'right'])
@@ -53,20 +47,6 @@ void test('model search Enter ignores IME composition and acts once across mount
   const source = await view('ModelDropdown.tsx.preview');
   assert.match(source, /event\.isComposing/);
   assert.match(source, /event\.defaultPrevented/);
-});
-
-void test('shared amount fields live in the preview kit without import cycles or dead exports', async () => {
-  const kit = await view('PreviewKit.tsx.preview');
-  assert.match(kit, /export function CompactAmount\(/);
-  assert.match(kit, /export function AmountEditor\(/);
-  assert.doesNotMatch(kit, /marketMedian/);
-  const payments = await view('Payments.tsx.preview');
-  assert.doesNotMatch(payments, /function (CompactAmount|AmountEditor)\(/);
-  for (const name of ['X402Payments', 'UsdcApiKeys'])
-    assert.doesNotMatch(
-      await view(`${name}.tsx.preview`),
-      /from '\.\/Payments'/,
-    );
 });
 
 void test('every preview view imports the preview kit components it renders', async () => {

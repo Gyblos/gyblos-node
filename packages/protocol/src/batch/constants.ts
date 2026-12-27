@@ -1,18 +1,29 @@
-import { FREE_EXECUTION, FREE_STREAM } from '../constants';
+import { FREE_EXECUTION } from '../constants';
 
 // Wire catalog for opt-in reusable sessions; existing inference ALPNs and vectors are unchanged.
 export const BATCH_CHANNEL = {
   alpn: 'gyblos/session/4',
   version: 4,
-  requestBytes: 1048576,
+  standardRequestBytes: 1048576,
+  requestBytes: 2097152,
   responseBytes: 1048576,
   transactionIdentifier: /^[A-Za-z0-9]{1,128}$/,
   openingBytes: 524288,
-  inputBytes: FREE_EXECUTION.inputBytes,
+  standardInputBytes: FREE_EXECUTION.inputBytes,
+  inputBytes: 1048576,
+  envelopeBytes: 65536,
   maxMessages: 1024,
-  maxOutputTokens: 4096,
+  standardOutputTokens: 4096,
+  maxOutputTokens: 32768,
   requestDomain: 'gyblos/session-request/v4\n',
   replyDomain: 'gyblos/session-rpc/v4\n',
+} as const;
+export const SESSION_TOP_UP = {
+  alpn: 'gyblos/session-top-up/1',
+  version: 1,
+  requestBytes: 4096,
+  replyBytes: 512,
+  transactionBytes: 1232,
 } as const;
 export const SESSION_STOP = {
   alpn: 'gyblos/session-stop/1',
@@ -33,6 +44,9 @@ export const AGENT_REQUEST_LIMITS = {
   buyerMarginMs: 10_000,
   progressFrames: 128,
 } as const;
+
+export const answerBudgetBytes = (bytes: number, maxTokens: number) =>
+  bytes * Math.ceil(maxTokens / BATCH_CHANNEL.standardOutputTokens);
 
 export function withBatchOutputLimit<T extends { maxTokens: number }>(
   input: T,
@@ -56,7 +70,7 @@ export type BatchMethod = (typeof BATCH_METHODS)[keyof typeof BATCH_METHODS];
 // Aggregate streaming output stays inside the former complete-response byte budget.
 export const BATCH_STREAM = {
   deltaBytes: 8192,
-  maxEvents: FREE_STREAM.maxEvents,
+  maxEvents: BATCH_CHANNEL.maxOutputTokens * 2,
   errorReserveBytes: 2048,
   events: {
     DELTA: 'delta',

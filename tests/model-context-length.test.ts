@@ -11,6 +11,7 @@ import {
   listedFree,
 } from '@gyblos/core/seller-selection';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
+import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 
 import {
   cachedRouteContext,
@@ -31,6 +32,11 @@ import {
 
 const FOUND: RouteLimits = { contextTokens: 16_384, paidOnly: false };
 
+const levels = (contextTokens: number, paidOnly: boolean) => ({
+  contextTokens,
+  reasoning: [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH],
+  paidOnly,
+});
 void test('listed contexts are those of eligible sellers of the model, cooldown aside', () => {
   const sellers = [
     seller(1, { contextTokens: 32_768 }),
@@ -122,7 +128,11 @@ void test('a route is paid only when no seller the buyer could reach lists it fr
     false,
   );
   assert.equal(
-    listedFree({ request: request(), sellers: [openFree], now: NOW }),
+    listedFree({
+      request: request({ reasoning: REASONING_LEVELS.OFF }),
+      sellers: [openFree],
+      now: NOW,
+    }),
     true,
   );
   const limits = (sellers: ReturnType<typeof seller>[], open: boolean) =>
@@ -133,18 +143,9 @@ void test('a route is paid only when no seller the buyer could reach lists it fr
       open,
       now: NOW,
     });
-  assert.deepEqual(limits([paid], false), {
-    contextTokens: 8192,
-    paidOnly: true,
-  });
-  assert.deepEqual(limits([paid, openFree], true), {
-    contextTokens: 8192,
-    paidOnly: false,
-  });
-  assert.deepEqual(limits([paid, openFree], false), {
-    contextTokens: 8192,
-    paidOnly: true,
-  });
+  assert.deepEqual(limits([paid], false), levels(8192, true));
+  assert.deepEqual(limits([paid, openFree], true), levels(8192, false));
+  assert.deepEqual(limits([paid, openFree], false), levels(8192, true));
   assert.equal(limits([], true), undefined);
   assert.deepEqual(
     routeLimits({
@@ -155,7 +156,7 @@ void test('a route is paid only when no seller the buyer could reach lists it fr
       pinned: nodeId(1),
       now: NOW,
     }),
-    { contextTokens: 8192, paidOnly: true },
+    levels(8192, true),
   );
 });
 
@@ -176,12 +177,12 @@ void test('a pin that may fall back announces the smallest context among the rep
       now: NOW,
     });
   const reroute = { onBusy: 'reroute', allowPinnedFallback: true };
-  assert.deepEqual(limits(), { contextTokens: 32_768, paidOnly: true });
-  assert.deepEqual(limits(reroute), { contextTokens: 16_384, paidOnly: true });
-  assert.deepEqual(limits({ ...reroute, allowHigherPriceFallback: true }), {
-    contextTokens: 8192,
-    paidOnly: true,
-  });
+  assert.deepEqual(limits(), levels(32_768, true));
+  assert.deepEqual(limits(reroute), levels(16_384, true));
+  assert.deepEqual(
+    limits({ ...reroute, allowHigherPriceFallback: true }),
+    levels(8192, true),
+  );
 });
 
 void test('a route reaches index sellers and pin replacements only where its request path does', () => {
@@ -277,8 +278,8 @@ void test('a caller that gives up does not stop the shared read, and a read that
 });
 
 void test('/v1/models adds context_length when the buyer knows it, and omits it when it does not', async () => {
-  const known = new Map([
-    ['small', { contextTokens: 16_384, paidOnly: false }],
+  const known = new Map<string, RouteLimits>([
+    ['small', levels(16_384, false)],
   ]);
   const asked: string[] = [];
   const models: ModelRoute[] = [
@@ -319,6 +320,7 @@ void test('/v1/models adds context_length when the buyer knows it, and omits it 
         ['unknown', 200, undefined],
       ],
     );
+    assert.deepEqual(list.data[0].reasoning_levels, ['off', 'high']);
     assert.deepEqual(asked.sort(), ['small', 'unknown']);
   } finally {
     await server.close();

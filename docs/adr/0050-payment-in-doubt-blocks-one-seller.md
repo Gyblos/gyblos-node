@@ -31,10 +31,12 @@ A payment in doubt blocks new questions to its own seller, and to no other.
   against the wallet, the continue limit and `max_channels`, also while the
   wallet still shows a deposit that is on its way. An API key keeps the amount
   it reserved for the question.
-- **The question:** it is never sent again automatically. Once the buyer signed
-  for part of its answer, the same text with the same key is refused by every
-  paid seller, and by a free seller chosen automatically, while the payment is
-  in doubt and after it is settled. A person can still select Free for it.
+- **The question:** it is never sent again automatically while it is in doubt
+  ([ADR 0070](0070-ask-again-when-a-question-is-cut-unread.md) says when a
+  question that was cut is asked again). Once the buyer signed for part of its
+  answer, the same text with the same key is refused by every paid seller, and
+  by a free seller chosen automatically, while the payment is in doubt and after
+  it is settled. A person can still select Free for it.
 - **Records:** no journal, reservation or lock is cleared without proof.
 - **Recovery:** the buyer asks the seller by itself, at startup and in the
   background, after one second at first and at most one minute apart. A new
@@ -79,6 +81,11 @@ pool row, journal or closed generation of that seller holds its question. The
 buyer records a question before it sends it, so the missing record is the proof.
 A reservation of the current run never uses this proof, because its question may
 not be recorded yet.
+
+A key's reservation whose answer the open channel already records as accepted is
+counted at the exact amount signed for it, as approved, like an answer that
+ended normally. The signature cannot be taken back, so nothing is gained by
+waiting for the channel to close.
 
 ## Consequences
 

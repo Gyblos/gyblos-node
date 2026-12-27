@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { TRANSPORT_LIMITS, type TransportLimits } from '@gyblos/config';
-import { CONTROL_CAPACITY } from '@gyblos/core/constants';
+import { BUYER_ROUTING_CODES, CONTROL_CAPACITY } from '@gyblos/core/constants';
 import { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { createSellerBatchSession } from '@gyblos/node/batch-seller';
 import {
@@ -199,6 +199,7 @@ for (const global of [false, true])
       const f = await fixture({
         ...TRANSPORT_LIMITS,
         requestsPerWindow: global ? 2 : 1,
+        paidRequestsPerWindow: global ? 2 : 1,
         globalRequestsPerWindow: global ? 1 : 2,
       });
       t.after(f.close);
@@ -212,7 +213,7 @@ for (const global of [false, true])
       // A fresh execution is still denied; the service must never see its prompt.
       await assert.rejects(
         within(f.buyer().execute(await f.offers.quote(2), f.offers.input)),
-        { code: SESSION_CODES.LIMIT, remote: true },
+        { code: BUYER_ROUTING_CODES.BUSY },
       );
       assert.equal(f.offers.generations(), 1);
       assert.equal(

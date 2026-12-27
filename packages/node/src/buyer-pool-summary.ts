@@ -19,6 +19,7 @@ interface SummaryHost {
   settle(
     signal: AbortSignal,
     closeMs?: number,
+    byOwner?: boolean,
   ): Promise<SummaryResult | undefined>;
   reconcile(signal: AbortSignal): Promise<SummaryResult | undefined>;
   checkOpening(signal: AbortSignal): Promise<boolean>;
@@ -132,6 +133,7 @@ export function closeSeller(
   ports: SummaryPorts,
   nodeId: string,
   signal: AbortSignal,
+  byOwner = true,
 ): Promise<BuyerChannelClose> {
   const close = async () => {
     const pool = await ports.pool();
@@ -161,7 +163,7 @@ export function closeSeller(
     let settled: SummaryResult | undefined;
     try {
       settled = await bounded(
-        ports.host(entry).settle(peer, BATCH_SESSION_DEFAULTS.closeMs),
+        ports.host(entry).settle(peer, BATCH_SESSION_DEFAULTS.closeMs, byOwner),
         peer,
       );
     } catch {

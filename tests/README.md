@@ -13,9 +13,9 @@ plus opt-in acceptance runs that compose real processes over native transport.
 | `pnpm test:all`     | Product, standalone package and lab tests.                                                                                                       |
 | `pnpm tooling:test` | Tests of the boundary checker and lint rules, `tooling/**/*.test.ts`.                                                                            |
 
-The three suites run twice the machine's available parallelism, capped at 16.
-Most files wait on child processes and sockets rather than compute, so keeping
-more of them in flight finishes sooner than one file per core.
+The product, lab and combined suites run twice the machine's available
+parallelism, with a minimum of four workers and a maximum of eight. The cap
+limits contention between native transports, browsers and CLI subprocesses.
 
 Run one file, or only the tests in it whose name matches `PATTERN`:
 
@@ -132,14 +132,29 @@ binary, or when devnet is unreachable, the four cases skip with a reason.
 
 ## Single-slot migration
 
-`tests/lab/cli-e2e-pool-migration.test.ts` writes single-slot buyer journals
-with a develop-era buyer, then adopts them with the current one. Export a commit
-from before the per-seller pool that already has the CLI end-to-end harness
-(`git archive <commit> | tar -x -C <dir>`), run
+`tests/lab/cli-e2e-pool-migration.test.ts` and
+`tests/lab/cli-e2e-slow-chain-single-slot.test.ts` write single-slot buyer
+journals with a develop-era buyer, then adopt them with the current one. Export
+a commit from before the per-seller pool that already has the CLI end-to-end
+harness (`git archive <commit> | tar -x -C <dir>`), run
 `pnpm install --frozen-lockfile --offline` in `<dir>`, and set
 `CLI_E2E_LEGACY_ROOT=<dir>`. Without it the cases skip locally. The Linux lab
 job supplies the pinned single-slot revision
 `a936f8403199fc1e317010b9b3bf75ca5d324aaf` and fails on any CLI E2E skip.
+
+## CLI end-to-end cases on a slow chain
+
+`CLI_E2E_SLOW_CHAIN=1` makes `tests/lab/cli-e2e-*.test.ts` cases start on a
+synthetic chain where a transaction lands after 2 seconds, is final 13 seconds
+later and every read takes 150 ms. A case that sets its own pace keeps it, and a
+migration case that needs a finished channel from the old buyer prepares it on
+the fast chain. The step, host and case time limits grow, and the first paid
+answer uses the slow-chain latency budget; other fixed limits stay the same. CI
+runs the files without it.
+
+```sh
+CLI_E2E_SLOW_CHAIN=1 node --import tsx --test tests/lab/cli-e2e-renewal.test.ts
+```
 
 ## Fixtures policy
 
@@ -221,14 +236,14 @@ skips with a reason where the native binding or IPv6 loopback is unavailable.
 
 It asserts the isolated-fixture recovery items: the healthy baseline funds
 exactly one deposit for two client requests, charging each key only its own
-approved amount with no abandoned reservations; a channel settled between turns
-refuses both clients unsent with the evidenced blocker `PAYMENT_SESSION_CLOSED`,
-zero new deposits and zero new seller dispatches, across a buyer restart; an
-uncertain outcome keeps the spending block on both keys with the full
-reservation retained and no automatic paid replay, across a restart; and
-concurrent sends under one replacement authorization fund exactly one
-replacement channel on top of the original, serve one racer and refuse the other
-unsent.
+approved amount with no abandoned reservations; a channel that its owner closed
+between turns refuses both clients unsent with the evidenced blocker
+`PAYMENT_SESSION_CLOSED`, zero new deposits and zero new seller dispatches,
+across a buyer restart; an uncertain outcome keeps the spending block on both
+keys with the full reservation retained and no automatic paid replay, across a
+restart; and concurrent sends under one replacement authorization fund exactly
+one replacement channel on top of the original, serve one racer and refuse the
+other unsent.
 
 Skipped scenarios, which stay with the separately authorized manual run: the
 real Desktop and OpenCode binaries, any live network (devnet or mainnet), expiry
@@ -295,6 +310,117 @@ support, malformed provider output, interrupted terminals and disconnect
 cancellation without retry. Financial factories fail if called, and a fetch
 allowlist rejects any other I/O. It doesn't prove live agents, provider behavior
 or tokenizer billing.
+
+### Coding agents on a paid seller
+
+`tests/lab/cli-e2e-coding-agents-*.test.ts` run Codex, Claude Code, OpenCode and
+Pi to the end of a task, with the settings that `gyblos buyer agent` writes or
+prints and a buyer API key. The buyer, the seller and the channel are real; the
+chain is local and the engine is scripted, so no model, wallet or network is
+used. Each case checks the files the agent leaves, the exact charge (engine
+usage, key spend, channel and wallet) and that nothing is refused. Speed is
+printed, not judged, because it depends on the machine: one JSON line per case
+has the times, the engine calls and the retries of the tool. The limits on time
+are wide and catch a hang: 30 seconds that Gyblos adds to a step, holds a
+question without asking the engine, or makes a tool wait after a refusal; 90
+seconds for the first answer, which opens the channel; and the time limits of
+each run and case.
+
+The quick steps case shows that a buyer is not held to 30 questions a minute:
+the engine of the seller must see more than 30 in one minute, with no refusal
+and no retry. The case stops asking after 150 seconds. A run that does not pass
+30 prints `NOT TESTED`, the count and the longest wait: it was a slow machine,
+or a limit, and the case does not tell which.
+
+Each coding agent gets two 40 KB files dense with numbers. It writes one in a
+single tool call and hits the output limit on the other. Codex and Pi write the
+CSV in full, and Claude Code and OpenCode write the SVG in full. Both formats
+exercise both outcomes. A tool may stop at the output limit, and the buyer pays
+only for what arrived.
+
+The long conversation case prints 28 KB in each of 30 steps, more than the
+context that the endpoint announces for a paid model, at four bytes per token.
+Its price is ten times lower, so the channel lasts and no step waits for a
+recharge, which has its own tests. The tool must compact at least once and still
+end the task: every step is asked once, no answer is lost on the way, and no
+question is refused or left without an answer. The one exception is a question
+refused because its request is over the limit, which must be followed by a
+compaction. Claude Code, OpenCode and Pi compact below the context that the
+endpoint announces, before any refusal. OpenCode does it beside its next
+question, so that one still carries the whole conversation. Codex keeps part of
+each output and compacts at the size its settings give.
+
+The cases of 80 quick steps and of the long conversation have one file per
+agent, because the cases of a file run one after another and the four together
+set the time of the whole `lab` job.
+
+The tools are pinned in `lab/tools/coding-agents`, outside the workspace,
+because they take about 1 GB:
+
+```sh
+pnpm --dir lab/tools/coding-agents install --frozen-lockfile
+node --import tsx --test tests/lab/cli-e2e-coding-agents-steps.test.ts
+```
+
+A missing tool skips its cases by name, and CI fails on a skip. Each agent runs
+in a temporary home and reaches only loopback: `sandbox-exec` on macOS, a
+network namespace on Linux, which needs `sudo` without a password. A request to
+any other host is blocked; it also fails the case when it uses the proxy
+settings of the agent, and a direct attempt is blocked without being reported.
+The suite does not prove the behavior of a real model.
+
+### Coding agents with a real model
+
+`pnpm lab:real-agents` gives the same four agents a real task, with answers from
+two models of OpenRouter. It costs real money, so only the owner of the key
+starts it; it never runs in CI. The chain, the seller and the buyer are the ones
+above, and no real USDC moves. It needs macOS.
+
+```sh
+pnpm lab:real-agents check   # one run, about 0.02 USD
+pnpm lab:real-agents full    # 30 runs, about 0.60 USD
+```
+
+The key is one line, `OPENROUTER_API_KEY=...`, in
+`~/.config/gyblos-agents/openrouter.env`, with mode 600. OpenRouter must limit
+the key to 5 USD or less. The command reads the file once and holds the key in
+memory, in the part that stands in for the seller's engine and calls OpenRouter.
+The seller, the buyer and the agents never receive it.
+
+`full` starts with three situations, once with each model, and then gives the
+plain task to each agent three times:
+
+- `one-tool`: OpenCode asks for one tool call at a time.
+- `json`: Codex asks for a last answer that follows a JSON schema.
+- `long`: Claude Code reads 16 long files on a channel of 0.20 USDC, so the
+  conversation is compacted and the channel is recharged.
+
+Before each question the command reserves the most it could cost, and stops when
+4.50 USD are spent in total, or 0.10 USD in one check. An interrupted `full` run
+goes on where it stopped, and does again the runs that did not pass because
+OpenRouter failed or because the situation did not happen. A run in which Gyblos
+failed is kept; delete its folder to do it again. The results, with the prompts
+and answers, stay in `~/gyblos-agents-results`.
+
+The agents run commands written by the model. Their sandbox blocks reading the
+home folder, writing outside the folder of the run, signals to other processes,
+the keychain, opening apps, and the network, except the gateway of the run and,
+for OpenCode, the port of its own server.
+
+macOS lets every program of a user read the environment and the arguments of the
+others, and the sandbox cannot block that. Do not keep a secret in the
+environment of another program while this test runs. The key of this test is
+never in one.
+
+`PASS` is about Gyblos: the tool finished, Gyblos added less than 90 seconds to
+the first answer and 10 to each later one (70 in `long`, which waits for its
+recharges and must stay on one channel), charged exactly, and refused nothing
+except a conversation that was too long and that the tool then compacted.
+Whether the model did the work well is said apart. `NOT TESTED` means that the
+situation did not happen, for example because the tool never compacted the
+conversation. `STOPPED` means that the run reached a limit of this test, or that
+OpenRouter refused the key, its money or the request. Neither is a fault of
+Gyblos. A run that did not pass says why at the end of its line.
 
 ### Interrupted OpenCode generation on a paid channel
 

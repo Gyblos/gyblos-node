@@ -34,6 +34,14 @@ const CLI_TABLE_OWNERS: Readonly<
     name: 'BUYER_CHANNELS_COMMANDS',
     file: 'apps/node/src/constants.ts',
   },
+  buyerWallet: {
+    name: 'BUYER_WALLET_COMMANDS',
+    file: 'packages/buyer/src/command-constants.ts',
+  },
+  buyerKeys: {
+    name: 'BUYER_KEYS_COMMANDS',
+    file: 'packages/buyer/src/command-constants.ts',
+  },
   seller: { name: 'SELLER_COMMANDS', file: 'apps/node/src/constants.ts' },
   service: { name: 'SERVICE_COMMANDS', file: 'apps/node/src/constants.ts' },
   promo: { name: 'SELLER_PROMO_COMMANDS', file: 'apps/node/src/constants.ts' },
@@ -181,6 +189,13 @@ export const CLI_E2E_COVERAGE: CliE2eCoverage = {
       'tests/lab/cli-e2e-agent-setup.test.ts',
       'tests/lab/cli-e2e-catalog-routes.test.ts',
     ],
+    'buyer wallet address': [
+      'tests/lab/cli-e2e-buyer-wallet-quickstart.test.ts',
+    ],
+    'buyer quickstart': ['tests/lab/cli-e2e-buyer-wallet-quickstart.test.ts'],
+    'buyer keys create': ['tests/lab/cli-e2e-buyer-keys.test.ts'],
+    'buyer keys list': ['tests/lab/cli-e2e-buyer-keys.test.ts'],
+    'buyer keys revoke': ['tests/lab/cli-e2e-buyer-keys.test.ts'],
   },
   exceptions: {
     'seller update': {

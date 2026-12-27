@@ -220,3 +220,24 @@ void test('only the receipt buyer attaches first tokens, and a repeated event ad
     [{ buyer_first_token_hist: buckets(600) }],
   );
 });
+
+void test('the per-model observation rollup reads the receipt day before probing observations by request', async () => {
+  const database = createCollectorD1();
+  insertReceipt(database);
+  await runAggregation(database, NOW, DEVNET_CHAIN);
+  const entry = database.log.find((item) =>
+    item.sql.startsWith('insert into "collector_agg_model_observed_daily"'),
+  );
+  assert.ok(entry);
+  const plan = (
+    database.raw
+      .prepare(`EXPLAIN QUERY PLAN ${entry.sql}`)
+      .all(...entry.params) as { detail: string }[]
+  ).map((row) => row.detail);
+  assert.deepEqual(plan.slice(0, 4), [
+    'CO-ROUTINE sample',
+    'SEARCH collector_receipts USING INDEX collector_receipts_by_received (seller_received_at>? AND seller_received_at<?)',
+    'SEARCH collector_observations USING INDEX collector_observations_by_request (request_id=? AND seller_node_id=?)',
+    'SEARCH collector_envelopes USING PRIMARY KEY (id=?)',
+  ]);
+});

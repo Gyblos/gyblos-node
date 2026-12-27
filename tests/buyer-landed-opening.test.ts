@@ -107,6 +107,19 @@ void test('a channel left opening by an earlier version is recorded open once th
   await assertUsable(opening, journal);
 });
 
+void test('a deposit whose channel has a history too long to list is recorded from its account', async (t) => {
+  const { opening, journal, entries } = await stuck(t);
+  opening.local.incomplete(true);
+  const reconcile = reconciler(
+    opening.local.rpc,
+    opening.release,
+    opening.records,
+  );
+  assert.equal(await reconcile(opening.pool, entries, {}, t.signal), false);
+  opening.local.incomplete(false);
+  await assertUsable(opening, journal);
+});
+
 void test('a deposit the chain does not show yet stays opening', async (t) => {
   const opening = await unsentRig(t, false);
   const { sellerNodeId } = opening.rig.terms;
@@ -184,7 +197,7 @@ void test('a landed deposit never frees a row whose question reached the seller'
 
 void test('a landed deposit is not recorded when the chain read fails, and the seller stays usable because its next question waits', async (t) => {
   const { opening, journal, entries } = await stuck(t);
-  opening.local.incomplete(true);
+  opening.local.wrongGenesis(true);
   const reconcile = reconciler(
     opening.local.rpc,
     opening.release,

@@ -33,7 +33,7 @@ export interface SellerPublicRecords {
   presence(signal?: AbortSignal): Promise<SignedPublicV2>;
   withdraw(published?: SignedPublicV2): Promise<SignedPublicV2 | undefined>;
 }
-export interface SellerRecordOptions {
+interface SellerRecordOptions {
   // Read on every signing: the catalog to sign now, or undefined when no model may be listed.
   template: () => PublicCatalogV2 | undefined;
   sequence: SellerSequence;

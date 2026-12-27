@@ -155,13 +155,13 @@
           "maximum": 64
         },
         "requests_per_minute": {
-          "description": "Requests per buyer NodeId per minute (default 30).",
+          "description": "Requests per buyer NodeId per minute (default 120 for paid requests and 30 for the rest). A value here is one limit for both.",
           "type": "integer",
           "minimum": 1,
           "maximum": 120
         },
         "global_requests_per_minute": {
-          "description": "Requests per minute across all buyers (default 256; with max_concurrent_requests above 1, enough for every connection).",
+          "description": "Requests per minute across all buyers (default 330, or more when the seller answers several requests at the same time).",
           "type": "integer",
           "minimum": 1,
           "maximum": 1024
@@ -287,6 +287,24 @@
           "uniqueItems": true,
           "items": {
             "enum": ["off", "low", "medium", "high"]
+          }
+        },
+        "options": {
+          "description": "Request options the engine applies when a buyer asks for them. An ollama offer applies all of them but json_with_tools and parallel_tool_calls unless this list says otherwise; an openai or anthropic offer applies only the ones listed here. List json_schema only when the engine really applies the schema, and json_with_tools only when it does so together with tools. An anthropic engine takes only temperature, top_p, json_schema, json_with_tools and parallel_tool_calls, and an ollama engine every one but json_with_tools and parallel_tool_calls; gyblos config validate checks that rule. Every offer keeps an answer to one tool call when a buyer asks for that; parallel_tool_calls here also sends the request to the engine, so its provider does not write the calls that are cut.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "temperature",
+              "top_p",
+              "presence_penalty",
+              "frequency_penalty",
+              "seed",
+              "parallel_tool_calls",
+              "json_object",
+              "json_schema",
+              "json_with_tools"
+            ]
           }
         },
         "price": {

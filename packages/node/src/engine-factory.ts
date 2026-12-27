@@ -17,6 +17,7 @@ export interface SellerEngineOffer {
   model: OfferModel;
   engine: OfferEngine;
   reasoning: readonly ReasoningLevel[];
+  sendsOneToolCall?: boolean;
 }
 
 export type EngineOfferRefusal =

@@ -1,13 +1,14 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { BUYER_API } from '@gyblos/protocol/buyer-api';
-import { FREE_EXECUTION } from '@gyblos/protocol/constants';
 
 import { chatApi, defaultChatApi, type ChatApi } from './chat-api';
 import { replyError } from './chat-errors';
 import { FREE_BUYER, FREE_BUYER_CODES } from './constants';
 import type { createDesktopApi } from './desktop-api';
 import { FreeBuyerError } from './free-chat';
+import { OversizedRequest } from './free-chat-error';
 import { queuedRequest } from './queued-cancellation';
 
 function isJson(request: IncomingMessage) {
@@ -16,7 +17,7 @@ function isJson(request: IncomingMessage) {
 }
 function declaredTooLarge(request: IncomingMessage) {
   const length = Number(request.headers['content-length']);
-  return Number.isFinite(length) && length > FREE_EXECUTION.requestBytes;
+  return Number.isFinite(length) && length > BATCH_CHANNEL.requestBytes;
 }
 function admit(
   request: IncomingMessage,
@@ -37,7 +38,14 @@ function admit(
   if (code === undefined) return api;
   if (code === FREE_BUYER_CODES.BUSY)
     response.setHeader(FREE_BUYER.retryAfterHeader, '1');
-  replyError(response, new FreeBuyerError(code), undefined, api);
+  replyError(
+    response,
+    code === FREE_BUYER_CODES.TOO_LARGE
+      ? new OversizedRequest()
+      : new FreeBuyerError(code),
+    undefined,
+    api,
+  );
   return undefined;
 }
 export function admitChat(

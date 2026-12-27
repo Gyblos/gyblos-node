@@ -6,6 +6,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import type { ChannelContinued } from '../channel-settings';
 import {
   CHAT_FAILURE,
+  isUnchargedFailure,
   PAYMENT_METHOD,
   type ChatFailureReason,
   type PaymentMethod,
@@ -13,7 +14,7 @@ import {
 import { isNotSentReason } from '../never-sent';
 import { observedResponse, type ResponseMetrics } from '../response-metrics';
 import { chargeCost } from '../x402-cost';
-import type { X402Record } from '../x402-model';
+import type { KnownCharge } from '../x402-uncharged';
 import { chatReasoningChoice } from './chat-reasoning';
 import {
   CHAT_PHASE,
@@ -286,17 +287,17 @@ export function completePaidRun(
     ),
   };
 }
-export function recordCharge(
+function awaitsRecordedCharge(message: ChatMessage) {
+  return (
+    !message.metrics &&
+    (message.state === MESSAGE_STATE.STOPPED ||
+      message.state === MESSAGE_STATE.FAILED)
+  );
+}
+function withRecordedCharge(
   message: ChatMessage,
-  records: readonly X402Record[],
+  record: KnownCharge | undefined,
 ): ChatMessage {
-  if (
-    message.metrics ||
-    (message.state !== MESSAGE_STATE.STOPPED &&
-      message.state !== MESSAGE_STATE.FAILED)
-  )
-    return message;
-  const record = records.find(({ id }) => `${id}-assistant` === message.id);
   return record && !record.free
     ? {
         ...message,
@@ -304,13 +305,28 @@ export function recordCharge(
       }
     : message;
 }
+export function recordCharge(
+  message: ChatMessage,
+  records: readonly KnownCharge[],
+): ChatMessage {
+  if (!awaitsRecordedCharge(message)) return message;
+  const record = records.find(({ id }) => `${id}-assistant` === message.id);
+  return withRecordedCharge(message, record);
+}
 export function recordCharges(
   snapshot: ChatSnapshot,
-  records: readonly X402Record[],
+  records: readonly KnownCharge[],
 ): ChatSnapshot {
+  const firstByMessage = new Map<string, KnownCharge>();
+  for (const record of records) {
+    const key = `${record.id}-assistant`;
+    if (!firstByMessage.has(key)) firstByMessage.set(key, record);
+  }
   const sessions = snapshot.sessions.map((session) => {
     const messages = session.messages.map((item) =>
-      recordCharge(item, records),
+      awaitsRecordedCharge(item)
+        ? withRecordedCharge(item, firstByMessage.get(item.id))
+        : item,
     );
     return messages.some((item, index) => item !== session.messages[index])
       ? { ...session, messages }
@@ -330,7 +346,12 @@ export function failPaidRun(
 ): ChatSession {
   if (session.paymentRun?.id !== id) {
     const credit = failureReason === CHAT_FAILURE.WELCOME_CREDIT;
-    if (!credit && !isNotSentReason(failureReason)) return session;
+    if (
+      !credit &&
+      !isNotSentReason(failureReason) &&
+      !isUnchargedFailure(failureReason)
+    )
+      return session;
     const stopped = session.messages.find(
       (message) =>
         message.id === id + '-assistant' &&

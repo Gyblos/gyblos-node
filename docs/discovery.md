@@ -126,8 +126,14 @@ conversation may move to another seller. A window is a run of consecutive
 NodeIds, so an operator that registers many NodeIds just below a seller can
 still crowd it out of most windows. A cursor cycle fails with
 `BUYER_DISCOVERY_LIMIT`, and no quotes are requested. An index error stops
-selection; it never switches the buyer to a different payment path. The rest of
-`config.toml` is described in
+selection; it never switches the buyer to a different payment path.
+
+The questions of one buyer share each reading of a model's list for 10 seconds,
+but a question never uses one that was made before it was asked. If the index
+refuses a read because of its limit, the last reading is used again until it is
+90 seconds old. A pinned seller that the shared reading lacks is always looked
+for in a new one ([ADR 0056](adr/0056-questions-share-the-seller-list.md)). The
+rest of `config.toml` is described in
 [running-a-node.md](running-a-node.md#optional-buyer-config-toml-and-discovery).
 
 While a seller renews its catalog, or returns after an answer that hid it, the

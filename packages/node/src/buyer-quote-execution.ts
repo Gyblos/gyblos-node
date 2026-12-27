@@ -17,7 +17,14 @@ export interface BuyerQuoteWinner {
   nodeId: string;
   quote: SignedOfferV2;
   listedPrices?: TokenPricesV2;
+  fallbackPrices?: TokenPricesV2;
+  raisedFrom?: TokenPricesV2;
+  fundedInstead?: true;
 }
+export type AnswerClock = Pick<
+  ReturnType<typeof idleTimeout>,
+  'pause' | 'refresh'
+>;
 export interface BuyerQuoteDependencies<T> {
   enter(): () => void;
   unresolved(): Promise<boolean>;
@@ -26,6 +33,7 @@ export interface BuyerQuoteDependencies<T> {
   select(
     excluded: ReadonlySet<string>,
     signal: AbortSignal,
+    clock: AnswerClock,
   ): Promise<BuyerQuoteWinner>;
   free(
     winner: BuyerQuoteWinner,
@@ -47,6 +55,18 @@ export function limitPrices({
 }): TokenPricesV2 {
   const { prices } = quote.offer;
   return isFreePrices(prices) ? prices : (listedPrices ?? prices);
+}
+export const fallbackReference = (winner: BuyerQuoteWinner) =>
+  winner.fallbackPrices ?? limitPrices(winner);
+export function exceedsCeilings(
+  winner: BuyerQuoteWinner,
+  ceilings: TokenPricesV2,
+) {
+  const { prices } = winner.quote.offer;
+  return (
+    BigInt(prices.inputAtomicPerMtok) > BigInt(ceilings.inputAtomicPerMtok) ||
+    BigInt(prices.outputAtomicPerMtok) > BigInt(ceilings.outputAtomicPerMtok)
+  );
 }
 export function isFreePrices(prices: TokenPricesV2): boolean {
   return (
@@ -81,7 +101,7 @@ export async function executeBuyerQuote<T>(
         throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
       signal.throwIfAborted();
       const winner = await bounded(
-        dependencies.select(excluded, signal),
+        dependencies.select(excluded, signal, timer),
         signal,
       );
       signal.throwIfAborted();
