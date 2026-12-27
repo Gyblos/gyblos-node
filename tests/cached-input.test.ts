@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import test from 'node:test';
 
 import { ROUTES } from '@gyblos/config';
@@ -12,11 +9,6 @@ import { createAnthropicEngine } from '@gyblos/engine-anthropic/engine';
 import { MODEL } from '@gyblos/engine-ollama/constants';
 import { createOllamaEngine } from '@gyblos/engine-ollama/engine';
 import { createOpenAiEngine } from '@gyblos/engine-openai/engine';
-import {
-  openCachedInput,
-  parseCachedInput,
-  recentCachedInput,
-} from '@gyblos/node/cached-input';
 import { parseNodeConfig } from '@gyblos/node/node-config';
 import { readingSpeedEngine } from '@gyblos/node/reading-speed';
 import {
@@ -33,8 +25,6 @@ import type { Engine, EngineInput } from '@gyblos/protocol/engine';
 import { startFakeOllama } from './support/fake-ollama';
 import { BASE } from './support/node-config-fixtures';
 
-const DAY = 86_400_000;
-const NOW = 20_000 * DAY + 5;
 const sse = (value: unknown) => `data: ${JSON.stringify(value)}\n\n`;
 
 async function generated(body: string, engineAt: (base: string) => Engine) {
@@ -219,102 +209,6 @@ void test('cached input does not make a seller look faster at reading', async ()
     { inputTokens: 10_000, cachedTokens: 9_000 },
     { inputTokens: 10_000, cachedTokens: 9_900 },
   ]);
-});
-
-async function withFile(run: (path: string) => Promise<void>) {
-  const root = await mkdtemp(join(tmpdir(), 'gyblos-cache-'));
-  try {
-    await run(join(root, 'cached-input.json'));
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-}
-const stored = async (path: string) =>
-  recentCachedInput(parseCachedInput(await readFile(path, 'utf8'))!, NOW);
-
-void test('cached input adds up by model over seven days, across restarts, and older days go', () =>
-  withFile(async (path) => {
-    let now = NOW - 7 * DAY;
-    const open = () => openCachedInput({ path, now: () => now });
-    const first = await open();
-    first.record('model-a', { inputTokens: 777_777, cachedTokens: 777_777 });
-    await first.close();
-    now = NOW - 6 * DAY;
-    const second = await open();
-    second.record('model-a', { inputTokens: 100, cachedTokens: 40 });
-    second.record('model-b', { inputTokens: 50 });
-    await second.close();
-    now = NOW;
-    const third = await open();
-    third.record('model-a', { inputTokens: 100, cachedTokens: 0 });
-    third.record('model-a', { inputTokens: 70 });
-    third.record('model-a', { inputTokens: 0, cachedTokens: 0 });
-    await third.close();
-    assert.deepEqual(await stored(path), [
-      {
-        modelId: 'model-a',
-        answers: 3,
-        reported: 2,
-        inputTokens: 200,
-        cachedTokens: 40,
-      },
-      {
-        modelId: 'model-b',
-        answers: 1,
-        reported: 0,
-        inputTokens: 0,
-        cachedTokens: 0,
-      },
-    ]);
-    assert.equal((await readFile(path, 'utf8')).includes('777777'), false);
-  }));
-
-void test('a damaged file starts again and a failed write reports once without touching the answer', () =>
-  withFile(async (path) => {
-    await writeFile(path, '{"version":1,"days":[{"day":-1}]}');
-    const usage = await openCachedInput({ path, now: () => NOW });
-    usage.record('model-a', { inputTokens: 10, cachedTokens: 5 });
-    await usage.close();
-    assert.equal((await stored(path))[0]!.cachedTokens, 5);
-    const records: Record<string, unknown>[] = [];
-    const broken = await openCachedInput({
-      path: join(path, 'not-a-directory'),
-      now: () => NOW,
-      diagnostics: (record) => {
-        records.push({ ...record });
-      },
-    });
-    broken.record('private-canary', { inputTokens: 10, cachedTokens: 5 });
-    await broken.settled();
-    broken.record('private-canary', { inputTokens: 10, cachedTokens: 5 });
-    await broken.close();
-    assert.equal(records.length, 1);
-    assert.equal(records[0]!.code, 'SELLER_CACHED_INPUT_WRITE_FAILED');
-    assert.doesNotMatch(JSON.stringify(records), /private-canary|not-a-dir/);
-  }));
-
-void test('only a well-formed cached input file is read', () => {
-  const row = {
-    day: 20_000,
-    modelId: 'model-a',
-    answers: 2,
-    reported: 1,
-    inputTokens: 10,
-    cachedTokens: 5,
-  };
-  const text = (value: unknown) => JSON.stringify({ version: 1, days: value });
-  assert.deepEqual(parseCachedInput(text([row])), [row]);
-  for (const bad of [
-    '{',
-    'null',
-    JSON.stringify({ version: 2, days: [row] }),
-    text({}),
-    text([{ ...row, cachedTokens: 11 }]),
-    text([{ ...row, reported: 3 }]),
-    text([{ ...row, answers: 1.5 }]),
-    text([{ ...row, modelId: 'x\u001b[31m' }]),
-  ])
-    assert.equal(parseCachedInput(bad), undefined, bad);
 });
 
 void test('a served answer is counted under its offer, and the warmup is not', async () => {

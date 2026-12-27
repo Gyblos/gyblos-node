@@ -3,7 +3,7 @@
 // daemon's status.json (opened without following a link, bounded, never a FIFO or device). Tests replace
 // the service manager, the process list, the index and the clock.
 import { spawn } from 'node:child_process';
-import { constants, lstat, open, readdir, readFile } from 'node:fs/promises';
+import { lstat, readdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 
 import { ENVIRONMENT_SWITCH, NODE_ENVIRONMENT } from '@gyblos/config';
@@ -15,6 +15,7 @@ import {
   type CachedInputTotals,
 } from '@gyblos/node/cached-input';
 import { CACHED_INPUT } from '@gyblos/node/constants';
+import { readStateFile } from '@gyblos/node/state-file';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import {
@@ -50,8 +51,6 @@ export interface StatusSystem {
 // The job's own state line, one tab deep, reads running only while its process is alive; nested sections
 // (endpoints, sockets) carry their own deeper `state =` lines.
 const LAUNCHD_RUNNING = /^\tstate = running$/m;
-const READ_ONLY_FILE =
-  constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
 function probeCommand(argv: readonly string[]) {
   return new Promise<ProbeResult>((done) => {
@@ -249,42 +248,6 @@ export type DaemonFile =
   | { kind: 'missing' }
   | { kind: 'unreadable' }
   | { kind: 'read'; status: DaemonStatus; updatedAt: number };
-
-type StateFile =
-  | { kind: 'missing' }
-  | { kind: 'unreadable' }
-  | { kind: 'read'; text: string; updatedAt: number };
-
-async function readStateFile(
-  path: string,
-  maxBytes: number,
-): Promise<StateFile> {
-  let file;
-  try {
-    file = await open(path, READ_ONLY_FILE);
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'ENOENT'
-      ? { kind: 'missing' }
-      : { kind: 'unreadable' };
-  }
-  try {
-    const stats = await file.stat();
-    if (!stats.isFile() || stats.size > maxBytes) return { kind: 'unreadable' };
-    const bytes = Buffer.alloc(maxBytes + 1);
-    const { bytesRead } = await file.read(bytes, 0, bytes.length, 0);
-    if (bytesRead > maxBytes) return { kind: 'unreadable' };
-    return {
-      kind: 'read',
-      text: bytes.subarray(0, bytesRead).toString('utf8'),
-      updatedAt: stats.mtimeMs,
-    };
-  } catch {
-    return { kind: 'unreadable' };
-  } finally {
-    // A failed close of a read-only handle changes nothing that was read.
-    await file.close().catch(() => undefined);
-  }
-}
 
 export async function readDaemonStatus(
   homeEnvironment: Readonly<Record<string, string | undefined>>,

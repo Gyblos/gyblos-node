@@ -1,4 +1,5 @@
-import { loadJson, saveJson } from '@gyblos/runtime';
+import { controlIdentifier } from '@gyblos/protocol/control-validation';
+import { saveJson } from '@gyblos/runtime';
 import {
   createDiagnostics,
   diagnosticCause,
@@ -6,6 +7,7 @@ import {
 } from '@gyblos/runtime/diagnostics';
 
 import { CACHED_INPUT, CACHED_INPUT_DIAGNOSTICS } from './constants';
+import { readStateFile } from './state-file';
 
 export interface AnswerInput {
   inputTokens: number;
@@ -28,7 +30,6 @@ export interface CachedInputRecorder {
   record(modelId: string, answer: AnswerInput): void;
 }
 
-const MODEL_ID = /^[A-Za-z0-9._:/@-]{1,128}$/;
 const dayOf = (now: number) => Math.floor(now / CACHED_INPUT.dayMs);
 const whole = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -37,9 +38,7 @@ function parsedDay(value: unknown): CachedInputDay | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const { day, modelId, answers, reported, inputTokens, cachedTokens } =
     value as Record<string, unknown>;
-  return typeof modelId === 'string' &&
-    MODEL_ID.test(modelId) &&
-    whole(day) &&
+  return whole(day) &&
     whole(answers) &&
     whole(reported) &&
     whole(inputTokens) &&
@@ -47,7 +46,14 @@ function parsedDay(value: unknown): CachedInputDay | undefined {
     reported <= answers &&
     cachedTokens <= inputTokens &&
     (reported === 0 || inputTokens > 0)
-    ? { day, modelId, answers, reported, inputTokens, cachedTokens }
+    ? {
+        day,
+        modelId: controlIdentifier(modelId),
+        answers,
+        reported,
+        inputTokens,
+        cachedTokens,
+      }
     : undefined;
 }
 
@@ -68,10 +74,8 @@ export function parseCachedInput(text: string): CachedInputDay[] | undefined {
   }
 }
 
-const recent = (days: readonly CachedInputDay[], now: number) =>
-  days.filter(
-    ({ day }) => day > dayOf(now) - CACHED_INPUT.days && day <= dayOf(now),
-  );
+const kept = (days: readonly CachedInputDay[], now: number) =>
+  days.filter(({ day }) => day > dayOf(now) - CACHED_INPUT.days);
 
 const emptyTotals = (modelId: string): CachedInputTotals => ({
   modelId,
@@ -86,7 +90,8 @@ export function recentCachedInput(
   now: number,
 ): CachedInputTotals[] {
   const models = new Map<string, CachedInputTotals>();
-  for (const row of recent(days, now)) {
+  for (const row of kept(days, now)) {
+    if (row.day > dayOf(now)) continue;
     const total = models.get(row.modelId) ?? emptyTotals(row.modelId);
     total.answers += row.answers;
     total.reported += row.reported;
@@ -126,8 +131,8 @@ export async function openCachedInput(options: {
 }) {
   const now = options.now ?? Date.now;
   const failed = writeReporter(options.diagnostics);
-  let days =
-    parsedDays(await loadJson(options.path).catch(() => undefined)) ?? [];
+  const file = await readStateFile(options.path, CACHED_INPUT.maxBytes);
+  let days = (file.kind === 'read' && parseCachedInput(file.text)) || [];
   let changed = false;
   let writing: Promise<void> | undefined;
   const write = async () => {
@@ -140,14 +145,11 @@ export async function openCachedInput(options: {
     }
     writing = undefined;
   };
-  const settled = async () => {
-    await writing;
-  };
   return {
     record(modelId: string, { inputTokens, cachedTokens }: AnswerInput) {
       if (inputTokens <= 0) return;
       const at = now();
-      days = recent(days, at);
+      days = kept(days, at);
       const day = dayOf(at);
       let row = days.find(
         (entry) => entry.day === day && entry.modelId === modelId,
@@ -156,16 +158,20 @@ export async function openCachedInput(options: {
         row = { day, ...emptyTotals(modelId) };
         days.push(row);
       }
+      const total =
+        row.inputTokens + (cachedTokens === undefined ? 0 : inputTokens);
+      if (!Number.isSafeInteger(total)) return;
       row.answers++;
       if (cachedTokens !== undefined) {
         row.reported++;
-        row.inputTokens += inputTokens;
+        row.inputTokens = total;
         row.cachedTokens += cachedTokens;
       }
       changed = true;
       writing ??= write();
     },
-    settled,
-    close: settled,
+    close: async () => {
+      await writing;
+    },
   };
 }

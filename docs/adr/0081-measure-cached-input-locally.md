@@ -38,4 +38,10 @@ to check it, and a seller that reports zero keeps the discount.
   Until the seller sets it, the share shows as not reported.
 - The share is over all input, not over repeated text. A low share can mean that
   buyers send new text, not that the cache fails.
-- An answer that ends before the engine's final count is not measured.
+- An answer that fails is not measured. For one that is cut, the count is the
+  last one the engine gave before the cut, which may be none.
+- A corrected reading speed is lower for an Ollama offer whose prompts are
+  mostly cached, so the offer refuses more long requests as too slow to read
+  (`CONTROL_TOO_SLOW_TO_READ`), even when the engine would find them in its
+  cache. The estimate stays conservative because a new buyer's prompt is not
+  cached.

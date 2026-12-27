@@ -50,6 +50,7 @@
     "./seller-offer-set": "./src/seller-offer-set.ts",
     "./control-offers": "./src/control-offers.ts",
     "./cached-input": "./src/cached-input.ts",
+    "./state-file": "./src/state-file.ts",
     "./reading-speed": "./src/reading-speed.ts",
     "./free-offers": "./src/free-offers.ts",
     "./seller-settings": "./src/seller-settings.ts",

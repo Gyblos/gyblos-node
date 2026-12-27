@@ -20,6 +20,7 @@ import { INVALID_FIXTURES } from './support/node-config-invalid';
 import {
   daemonReady,
   installUnit,
+  NOW,
   system,
   withHome,
 } from './support/status-fixture';
@@ -234,6 +235,34 @@ void test('seller status --json gives the requests answered at once, or null whe
         status: system(home),
       });
       assert.equal(payload(result.stdout).maxConcurrentRequests, shown);
+    }
+  }));
+
+void test('seller status --json gives the cached input by model, none without a file, or null when unreadable', () =>
+  withHome(async (home) => {
+    await daemonReady(home);
+    await installUnit(home);
+    const total = {
+      modelId: 'qwen3-0.6b',
+      answers: 3,
+      reported: 2,
+      inputTokens: 200,
+      cachedTokens: 40,
+    };
+    const day = Math.floor(NOW / 86_400_000);
+    const file = join(home.seller, 'cached-input.json');
+    for (const [written, shown] of [
+      [undefined, []],
+      [JSON.stringify({ version: 1, days: [{ day, ...total }] }), [total]],
+      ['{', null],
+    ] as const) {
+      if (written !== undefined) await writeFile(file, written);
+      const result = await run(['seller', 'status', '--json'], {
+        env: { GYBLOS_HOME: home.home },
+        cwd: home.root,
+        status: system(home),
+      });
+      assert.deepEqual(payload(result.stdout).cachedInput, shown);
     }
   }));
 

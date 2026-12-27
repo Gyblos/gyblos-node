@@ -530,7 +530,8 @@ If you ran `gyblos seller verify github`, the seller's `seller/` folder (in the 
 also holds `github-verification.json` until you cancel.
 
 The seller's `seller/` folder also holds `cached-input.json`: for each model and day of the last 7 days, how many
-answers it gave and how many input tokens the engine read from its cache. It names no buyer and is never uploaded.
+answers it gave, how many of them came with a cache count from the engine, how many input tokens those had, and how
+many of these tokens the engine read from its cache. It names no buyer and is never uploaded.
 
 The application-data folder is `~/Library/Application Support` on macOS and
 `~/.config` on Linux.
