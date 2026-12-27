@@ -1,6 +1,5 @@
 // Collects bounded HTTP discovery hints for operator-configured identities and, under open discovery,
 // registry-verified sellers found only in the index, persisting replay checks.
-// Candidate routes remain in memory and require signed verification before selection and quotes.
 import { BUYER_TRANSPORT } from '@gyblos/config/network';
 import { SELLER_BADGES } from '@gyblos/core/constants';
 import {
@@ -102,9 +101,6 @@ function openMemory(state: object) {
   return memory;
 }
 
-// `openRelay`: the relay used to dial Iroh sellers found only in the index (open discovery).
-// HTTPS sellers instead require an origin signed by the same node for its current presence.
-// `excluded`: NodeIds this request already tried, never brought back from the index.
 export interface DiscoverOptions extends OpenOptions {
   fetch: DiscoveryFetch;
   now?: () => number;
@@ -293,11 +289,6 @@ export async function discoverBuyerSellers(
           conversationSellers(config),
         )
       : [];
-    // A seller the index lists but this buyer never configured, admitted only under open discovery,
-    // only when its NodeId is registered to the catalog's owner, only
-    // while the candidate list has room (the configured sellers come first), never one this request
-    // excluded, and within the lookup and process bounds. Iroh uses the configured relay, never an
-    // index address.
     await verifyOpen(drawn, config, options, run, signal, (seller, listed) =>
       rememberListed(remembered, seller, listed, options),
     );

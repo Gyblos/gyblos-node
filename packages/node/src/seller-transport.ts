@@ -1,4 +1,3 @@
-// Serves inference and channels across both transports.
 import { LOCALHOST, PORTS, TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { SellerEndpoint } from '@gyblos/protocol/peer';
@@ -19,8 +18,7 @@ import type { ReceiptService } from '@gyblos/transport-iroh/receipt-service';
 import { NODE_ERROR_CODES, SELLER_TRANSPORT_MODES } from './constants';
 import { NodeError } from './errors';
 import type { SellerLimits } from './node-config-limits';
-import { peerIdentity } from './peer';
-import { nodeSecret } from './roles';
+import { nodeSecret, peerIdentity } from './roles';
 import { loadSellerTls, type SellerSettings } from './seller-settings';
 
 export function serveSellerTransport(

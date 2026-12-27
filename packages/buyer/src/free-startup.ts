@@ -1,15 +1,10 @@
 // Starts the isolated free buyer using local role identity and selection policy, without paid bootstrap.
-import {
-  BUYER_LIMITS,
-  BUYER_RELAY_ONLY_ENV,
-  FREE_OUTPUT_TOKENS,
-} from '@gyblos/config';
+import { BUYER_LIMITS, FREE_OUTPUT_TOKENS } from '@gyblos/config';
 import {
   BUYER_AUTH_KEYS,
   BUYER_AUTH_ORIGIN,
   BUYER_AUTH_REQUIRED,
 } from '@gyblos/config/buyer-auth';
-import { BUYER_TRANSPORT, buyerTransport } from '@gyblos/config/network';
 import type {
   BuyerApiKeyOperation,
   BuyerApiKeys,
@@ -18,11 +13,6 @@ import type {
 } from '@gyblos/node/buyer-api-keys';
 import type { BuyerChannelClose } from '@gyblos/node/buyer-channels';
 import { withBuyerRuntime } from '@gyblos/node/buyer-runtime';
-import {
-  createHttpsBuyer,
-  peerIdentity,
-  routeBuyerPeers,
-} from '@gyblos/node/peer';
 import { uploadObservationBuffer } from '@gyblos/node/receipt-uploader-startup';
 import type { createBuyerReceiptRuntime } from '@gyblos/node/receipts';
 import type { RoleConfig } from '@gyblos/node/roles';
@@ -35,7 +25,7 @@ import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import type { BuyerEndpoint } from '@gyblos/protocol/peer';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
-import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
+import type { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
 import { ownedChat, type OwnedChat } from './chat-owned';
 import { FREE_BUYER_STARTUP } from './constants';
@@ -49,6 +39,7 @@ import type { ChatDelta, ChatResult } from './free-sse';
 import { servedCatalog } from './known-routes';
 import type { KnownAnswers } from './known-sellers';
 import type { RoutedModel } from './model-routes';
+import { openBuyerPeer } from './peer';
 import { pinnedFallback } from './pinned-policy';
 import { sessionRequest } from './profile-login';
 import { buyerProfile } from './profile-session';
@@ -59,7 +50,6 @@ import { sessionAccess, startWithBuyerAccess } from './session-access';
 import type { BuyerRuntimePorts } from './session-requirements';
 import { withBuyerDiagnostics } from './startup-diagnostics';
 import {
-  buyerNodeSecret,
   buyerRole,
   buyerSelection,
   endpointToken,
@@ -302,35 +292,9 @@ async function startOwnedFreeBuyer(
   prepared.buyerAccessToken = options.buyerAccessToken;
   const { request } = prepared.config;
   checkFreeRequest(request);
-  const relayOnly = process.env[BUYER_RELAY_ONLY_ENV] === '1';
-  const mode = buyerTransport(process.env);
-  const secret = await buyerNodeSecret();
-  const identity = await peerIdentity(secret);
-  if (identity.nodeId !== role.nodeId) refuse(FREE_BUYER_STARTUP.NODE_KEY);
-  const bind = () =>
-    (options.bind ?? bindEndpoint)(secret, {
-      relayOnly,
-      http: false,
-      bindAddress: relayOnly ? undefined : process.env.GYBLOS_IROH_BIND,
-      externalAddress: process.env.GYBLOS_IROH_EXTERNAL_ADDR || undefined,
-    });
-  const native =
-    mode === BUYER_TRANSPORT.IROH ||
-    (mode === BUYER_TRANSPORT.AUTO &&
-      (options.bind ||
-        process.env.GYBLOS_IROH_BIND ||
-        process.env.GYBLOS_IROH_EXTERNAL_ADDR))
-      ? await bind()
-      : undefined;
-  if (native && native.id().toString() !== role.nodeId) {
-    await native.close();
-    refuse(FREE_BUYER_STARTUP.NODE_KEY);
-  }
-  const endpoint = routeBuyerPeers(
-    mode,
-    createHttpsBuyer(identity),
-    bind,
-    native,
+  const { endpoint, relayOnly, signer } = await openBuyerPeer(
+    role.nodeId,
+    options.bind,
   );
   const { telemetry, uploads } = buyerTelemetry(
     telemetryEnabled,
@@ -340,13 +304,7 @@ async function startOwnedFreeBuyer(
   let receipts: ReturnType<typeof createBuyerReceiptRuntime> | undefined;
   let execution: Awaited<ReturnType<BuyerExecutionFactory>> | undefined;
   try {
-    receipts = buyerReceipts(
-      endpoint,
-      role.nodeId,
-      identity.signer,
-      relayOnly,
-      uploads,
-    );
+    receipts = buyerReceipts(endpoint, role.nodeId, signer, relayOnly, uploads);
     const dependencies = freeBuyerDependencies(prepared, {
       receipts,
       telemetry: telemetry.sink,

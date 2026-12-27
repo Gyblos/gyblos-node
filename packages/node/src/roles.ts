@@ -237,6 +237,11 @@ export async function nodeSecret(role: P2PRole, home?: HomeEnvironment) {
   ];
 }
 
+export async function peerIdentity(secret: number[]) {
+  const key = await detachedSignerFromNodeSecret(Uint8Array.from(secret));
+  return { nodeId: nodeIdFromAddress(key.address), signer: key.signDetached };
+}
+
 async function roleNodeSigner(role: P2PRole, home?: HomeEnvironment) {
   return detachedSignerFromNodeSecret(
     Uint8Array.from(await nodeSecret(role, home)),

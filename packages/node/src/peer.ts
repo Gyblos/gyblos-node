@@ -1,10 +1,6 @@
 import { TRANSPORT_LIMITS } from '@gyblos/config';
 import { BUYER_TRANSPORT, type BuyerTransport } from '@gyblos/config/network';
 import { CONTROL_CAPACITY } from '@gyblos/core/constants';
-import {
-  detachedSignerFromNodeSecret,
-  nodeIdFromAddress,
-} from '@gyblos/identity';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
 import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
 import type {
@@ -17,17 +13,11 @@ import {
   HTTPS_FAILURES,
   httpsDestination,
   HttpsPeerError,
-  type PeerIdentity,
 } from '@gyblos/transport-https';
 import { withDeadline } from '@gyblos/transport-iroh/deadline';
 import { irohAddress } from '@gyblos/transport-iroh/endpoint';
 
 export { createHttpsBuyer, httpsDestination };
-
-export async function peerIdentity(secret: number[]): Promise<PeerIdentity> {
-  const key = await detachedSignerFromNodeSecret(Uint8Array.from(secret));
-  return { nodeId: nodeIdFromAddress(key.address), signer: key.signDetached };
-}
 
 function closePeer(peer: BuyerConnection) {
   peer.close(0n, []);

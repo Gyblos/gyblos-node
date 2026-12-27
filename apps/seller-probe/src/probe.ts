@@ -22,9 +22,8 @@ import {
 import { BUYER_AUTH_KEYS, BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
 import { RECEIPT_UPLOADER } from '@gyblos/config/collector';
 import { withStoppedBuyer } from '@gyblos/node/buyer-runtime';
-import { peerIdentity } from '@gyblos/node/peer';
 import { uploadObservationBuffer } from '@gyblos/node/receipt-uploader-startup';
-import { loadRole } from '@gyblos/node/roles';
+import { loadRole, peerIdentity } from '@gyblos/node/roles';
 import { createLocalTelemetry } from '@gyblos/node/telemetry-startup';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import {
