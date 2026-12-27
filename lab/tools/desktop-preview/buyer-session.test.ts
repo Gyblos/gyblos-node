@@ -11,7 +11,7 @@ import { probePreview } from './probe-preview';
 
 void test('buyer account preview asks before linking and supports both sign-out scopes', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-session-preview-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5 }));
   const result = await probePreview({
     root,
     dist: await buildPreview(join(root, 'dist')),

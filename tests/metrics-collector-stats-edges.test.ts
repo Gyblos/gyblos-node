@@ -232,12 +232,10 @@ void test('receipt amounts and fees above the ceiling are implausible; a recent 
   );
 });
 
-void test('the retired intraday route is not found and reads nothing', async () => {
+void test('an unknown stats route returns an uncached error without reading the database', async () => {
   const database = createCollectorD1();
-  insertReceipt(database);
   const app = collector(database, NOW);
-
-  const answer = await get(app, `/v1/stats/intraday?from=2026-11-10&to=${DAY}`);
+  const answer = await get(app, '/v1/stats/unknown');
 
   assert.equal(answer.status, 404);
   assert.equal(answer.body.error, 'NOT_FOUND');

@@ -16,7 +16,7 @@ before(async () => {
   dist = await buildPreview(join(root, 'dist'));
 });
 after(async () => {
-  if (root) await rm(root, { recursive: true, force: true });
+  if (root) await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
 async function probe(params: Record<string, string>, invoke: string) {

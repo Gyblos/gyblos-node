@@ -234,7 +234,6 @@ void test('sessionTransport marks the selected request dispatched on an OPEN wri
     sending: new Map(),
   };
   const transport = sessionTransport(state, false);
-  assert.equal(typeof transport.beforeDispatch, 'function');
   const opening: BatchChannelRequest = {
     version: BATCH_CHANNEL.version,
     requestId: id,

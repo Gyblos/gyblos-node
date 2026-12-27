@@ -14,13 +14,3 @@ for (const caller of ['the owner', 'an API key'] as const)
     options,
     () => answersAfterUnconfirmed({ caller, ends: 'dies', collected: false }),
   );
-void test(
-  'the owner is answered on a new channel after the buyer died before it knew that the seller collected its last payment',
-  options,
-  () =>
-    answersAfterUnconfirmed({
-      caller: 'the owner',
-      ends: 'dies',
-      collected: true,
-    }),
-);

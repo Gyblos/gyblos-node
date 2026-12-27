@@ -54,9 +54,7 @@ void test('All starts before the collector launch so early receipts are kept', (
   const window = range.rollingWindow('all', NOW, 'UTC');
   assert.ok(window.start <= Date.UTC(2026, 9, 1));
   assert.equal(window.start % HOUR, 0);
-  const lifetime = Reflect.get(range, 'lifetimeWindow');
-  assert.equal(typeof lifetime, 'function');
-  const life = lifetime(NOW);
+  const life = range.lifetimeWindow(NOW);
   assert.equal(life.start, window.start);
   assert.deepEqual(life.cuts, []);
 });

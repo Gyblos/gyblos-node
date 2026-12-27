@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { build } from 'esbuild';
 
-import { render } from '../../lab/tools/desktop-preview/preview-render';
+import { testPages } from '../../lab/tools/desktop-preview/test-pages';
 import { MONEY_PAGE, type MoneyCase } from './desktop-money-case';
 
 const PAGE_WIDTH = 1024;
@@ -17,6 +17,7 @@ const page = fileURLToPath(new URL('./desktop-money-page.ts', import.meta.url));
 const desktop = fileURLToPath(new URL('../../apps/desktop/', import.meta.url));
 
 export function moneyRuns() {
+  const render = testPages(PAGE_WIDTH);
   let root = '';
   before(async () => {
     root = await mkdtemp(join(tmpdir(), 'gyblos-money-agreement-'));
@@ -71,7 +72,7 @@ export function moneyRuns() {
   return async function run(name: MoneyCase) {
     const url = pathToFileURL(join(root, 'probe.html'));
     url.hash = name;
-    const html = await render(join(root, 'browser-' + name), url, PAGE_WIDTH);
+    const html = await render(url);
     const match = new RegExp(
       'id="' + MONEY_PAGE.RESULT_ID + '">(.*?)</script>',
       's',

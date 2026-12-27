@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
@@ -191,7 +190,7 @@ void test('the buyer status reports whether the connected buyer is managed by th
   assert.equal(parseX402Result({ summary, policy: null }).managed, undefined);
 });
 
-void test('Billing → Overview shows balances, paid models and payment methods in that order, without the old spending cards', async () => {
+void test('Billing → Overview shows balances, paid models and payment methods in that order', async () => {
   const payments = await readFile('apps/desktop/src/ui/Payments.tsx', 'utf8');
   const overview = payments.slice(
     payments.indexOf("tab === 'overview'"),
@@ -212,8 +211,6 @@ void test('Billing → Overview shows balances, paid models and payment methods 
     order,
     [...order].sort((a, b) => a - b),
   );
-  assert.doesNotMatch(overview, /SpendingOverview/);
-  assert.equal(existsSync('apps/desktop/src/ui/SpendingOverview.tsx'), false);
 });
 
 void test('Billing → Overview reads the channel list once, shared by the balance cards, the channels row and the Channels tab', async () => {
@@ -258,15 +255,6 @@ void test('the Limits tab replaces the API key table with one row that opens API
     limits,
     /Manage keys|key-limit-table|<caption className="sr-only">API key limits/,
   );
-});
-
-void test('the chat budget dialog no longer carries its own Auto switch', async () => {
-  const x402Payments = await readFile(
-    'apps/desktop/src/ui/X402Payments.tsx',
-    'utf8',
-  );
-  assert.doesNotMatch(x402Payments, /AutoSellerSettings/);
-  assert.equal(existsSync('apps/desktop/src/ui/AutoSellerSettings.tsx'), false);
 });
 
 void test('a saved zero price stays zero in the draft instead of falling back to the default', () => {

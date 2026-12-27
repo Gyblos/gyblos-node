@@ -3,21 +3,21 @@ import assert from 'node:assert/strict';
 import {
   assertStepLog,
   assertToolResults,
-  codingAgentScenario,
   logStep,
-} from '../support/coding-agents/scenarios';
+  type AgentScenario,
+} from './scenarios';
 
 const STEPS = 3;
 
-codingAgentScenario({
-  name: 'three sessions at once with one key',
+export const SIX_AT_ONCE: AgentScenario = {
+  name: 'six sessions at once with one key',
   timeoutMs: 180_000,
   answerMs: 500,
-  tasks: ['1', '2', '3'],
+  tasks: ['1', '2', '3', '4', '5', '6'],
   script: (step) => (step <= STEPS ? logStep(step) : undefined),
   check: (runs, measured, bench) => {
     for (const run of runs) assertStepLog(run, STEPS);
     assert.equal(measured.engineCalls, runs.length * (STEPS + 1));
     assertToolResults(bench, STEPS);
   },
-});
+};

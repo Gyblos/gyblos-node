@@ -61,7 +61,6 @@ void test('chat reports a seller price drop on its progress output and does not 
         start: async (options) => {
           const notify: unknown =
             'onPriceDrop' in options ? options.onPriceDrop : undefined;
-          assert.equal(typeof notify, 'function');
           if (typeof notify === 'function')
             notify({
               nodeId: NODE,

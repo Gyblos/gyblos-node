@@ -4,11 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
+import { DevToolsSocket } from '../../lab/tools/desktop-preview/devtools-socket';
 import { render } from '../../lab/tools/desktop-preview/preview-render';
 
 const WIDTH = 720;
 const SILENT = '/devtools/browser/silent';
 const ANSWERS = '/devtools/browser/answers';
+const EXITS = 'exit';
+type Start = typeof EXITS | typeof SILENT | typeof ANSWERS;
 const PAGE = new URL('about:blank');
 
 function standInSockets() {
@@ -47,7 +50,11 @@ const running = (pid: number) => {
   }
 };
 
-async function silentStarts(t: TestContext, count: number) {
+async function browserStarts(
+  t: TestContext,
+  first: Start,
+  second: Start = ANSWERS,
+) {
   const root = await mkdtemp(join(await realpath(tmpdir()), 'gyb-browser-'));
   const sockets = standInSockets();
   const previous = process.env.CHROME_BIN;
@@ -59,17 +66,19 @@ async function silentStarts(t: TestContext, count: number) {
   });
   const starts = join(root, 'starts');
   const browser = join(root, 'browser.sh');
-  const announce = (path: string) =>
-    `echo 'DevTools listening on ws://127.0.0.1:9${path}' >&2`;
+  const announce = (path: Start) =>
+    path === EXITS
+      ? 'exit 17'
+      : `echo 'DevTools listening on ws://127.0.0.1:9${path}' >&2`;
   await writeFile(
     browser,
     [
       '#!/bin/sh',
       `echo "$$ $*" >> '${starts}'`,
-      `if [ "$(wc -l < '${starts}')" -le ${count} ]; then`,
-      announce(SILENT),
+      `if [ "$(wc -l < '${starts}')" -eq 1 ]; then`,
+      announce(first),
       'else',
-      announce(ANSWERS),
+      announce(second),
       'fi',
       'exec sleep 60',
       '',
@@ -92,7 +101,7 @@ async function silentStarts(t: TestContext, count: number) {
 }
 
 void test('a browser whose connection never opens is stopped and replaced once by a fresh browser', async (t) => {
-  const { root, opened, browsers } = await silentStarts(t, 1);
+  const { root, opened, browsers } = await browserStarts(t, SILENT);
   await assert.rejects(
     render(root, PAGE, WIDTH),
     /^Error: DevTools websocket closed$/,
@@ -106,8 +115,8 @@ void test('a browser whose connection never opens is stopped and replaced once b
   assert.notEqual(started[0]?.profile, started[1]?.profile);
 });
 
-void test('a second browser whose connection never opens ends the capture', async (t) => {
-  const { root, opened, browsers } = await silentStarts(t, 2);
+void test('an early Chrome exit and a silent replacement exhaust the same two startup attempts', async (t) => {
+  const { root, opened, browsers } = await browserStarts(t, EXITS, SILENT);
   await assert.rejects(
     render(root, PAGE, WIDTH),
     /^Error: DevTools websocket failed$/,
@@ -120,7 +129,7 @@ void test('a second browser whose connection never opens ends the capture', asyn
 });
 
 void test('a failure after the connection opened never starts another browser', async (t) => {
-  const { root, opened, browsers } = await silentStarts(t, 0);
+  const { root, opened, browsers } = await browserStarts(t, ANSWERS);
   await assert.rejects(
     render(root, PAGE, WIDTH),
     /^Error: DevTools websocket closed$/,
@@ -129,5 +138,34 @@ void test('a failure after the connection opened never starts another browser', 
   assert.deepEqual(
     (await browsers()).map((browser) => browser.running),
     [false],
+  );
+});
+
+void test('a failed preview keeps its original cause when context disposal also fails', async (t) => {
+  const sockets = standInSockets();
+  t.after(() => {
+    sockets.restore();
+  });
+  const browser = await DevToolsSocket.connect(ANSWERS);
+  t.after(() => browser.close());
+  const visit = new Error('page failed');
+  t.mock.method(browser, 'command', async (method: string) => {
+    if (method === 'Target.disposeBrowserContext')
+      throw new Error('cleanup canary');
+    return { browserContextId: 'preview' };
+  });
+  await assert.rejects(
+    browser.isolated(async () => {
+      throw visit;
+    }),
+    (error: unknown) => {
+      assert.ok(error instanceof AggregateError);
+      assert.equal(error.cause, visit);
+      assert.deepEqual(error.errors, [
+        visit,
+        new Error('Browser context cleanup failed'),
+      ]);
+      return true;
+    },
   );
 });
