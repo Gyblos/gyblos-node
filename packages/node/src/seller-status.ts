@@ -40,6 +40,7 @@ interface ReadySeller {
   maxConcurrentRequests: number | undefined;
   offerTicket?: string;
   transportMode?: SellerTransportMode;
+  configuredTransportMode?: SellerTransportMode;
   publication?: { lastError: string | null };
 }
 

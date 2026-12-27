@@ -55,7 +55,6 @@ import {
   roleSigner,
   type RoleConfig,
 } from './roles';
-import { bindSellerEndpoint } from './seller-network';
 import { SellerOfferSet } from './seller-offer-set';
 import {
   assertOffersHeadroom,
@@ -66,7 +65,7 @@ import {
 import { startSellerSessionHost } from './seller-session-directory';
 import { loadSellerSettings, type SellerSettings } from './seller-settings';
 import { openSellerStatus, type SellerStatusFile } from './seller-status';
-import { serveSellerTransport } from './seller-transport';
+import { bindSellerEndpoint, serveSellerTransport } from './seller-transport';
 import { createLocalTelemetry } from './telemetry-startup';
 import { configuredWelcome } from './welcome-seller';
 
@@ -469,6 +468,9 @@ async function publishOffers(
       ...(network.offerTicket && { offerTicket: network.offerTicket }),
       ...(settings.transportMode !== SELLER_TRANSPORT_MODES.IROH && {
         transportMode: network.mode,
+      }),
+      ...(settings.transportMode !== network.mode && {
+        configuredTransportMode: settings.transportMode,
       }),
       ...(publication ? { publication: { lastError: publicationError } } : {}),
     });

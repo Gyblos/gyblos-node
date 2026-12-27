@@ -26,12 +26,12 @@ import {
 import { buyerClient } from './support/session-product-client';
 import { sessionProductPayments } from './support/session-product-payments';
 
-async function sellerConfig(home: string, port: number) {
+async function sellerConfig(home: string, port: number, mode: string) {
   const path = process.env.GYBLOS_CONFIG!;
   const source = await readFile(path, 'utf8');
   const setting = [
     '[transport]',
-    'mode = "https"',
+    `mode = "${mode}"`,
     'https_origin = "' + HTTPS_TEST_ORIGIN + '"',
     'https_bind = "127.0.0.1:' + port + '"',
     '',
@@ -70,7 +70,7 @@ async function buyerConfig(owner: string, nodeId: string) {
   await writeBuyerConfig(path, config);
 }
 
-async function run(t: TestContext, home: string) {
+async function run(t: TestContext, home: string, mode: 'https' | 'both') {
   const { createNode } = await import('@gyblos/node');
   const { startBuyer } = await import('@gyblos/buyer/buyer-main');
   const roles = await paidAcceptanceRoles();
@@ -78,7 +78,7 @@ async function run(t: TestContext, home: string) {
   const finance = await sessionProductPayments(roles);
   const engine = paidAcceptanceEngine();
   const port = await freePort();
-  const cert = await sellerConfig(home, port);
+  const cert = await sellerConfig(home, port, mode);
   const original = http2.connect;
   let connections = 0;
   t.mock.method(
@@ -95,12 +95,30 @@ async function run(t: TestContext, home: string) {
   syncBuiltinESMExports();
   const request = globalThis.fetch;
   globalThis.fetch = async () => assert.fail('Unexpected external request');
+  let nativeBinds = 0;
   const seller = createNode({
+    bind: async () => {
+      nativeBinds++;
+      throw new Error('synthetic native transport offline');
+    },
     createEngine: () => engine.create(),
     payments: async () => finance.seller(),
   });
   await seller.start();
   try {
+    assert.equal(nativeBinds, mode === 'both' ? 1 : 0);
+    const status = JSON.parse(
+      await readFile(
+        rolePathIn(process.env, P2P_ROLES.SELLER, ROLE_FILES.status),
+        'utf8',
+      ),
+    );
+    assert.equal(status.transportMode, 'https');
+    assert.equal(
+      status.configuredTransportMode,
+      mode === 'both' ? 'both' : undefined,
+    );
+    assert.equal(status.offerTicket, undefined);
     await buyerConfig(roles.seller.owner!, roles.seller.nodeId);
     const start = () =>
       startBuyer({
@@ -129,32 +147,39 @@ async function run(t: TestContext, home: string) {
   }
 }
 
-void test('the normal buyer API uses its own signed login, delegated key and a direct HTTPS seller without native Iroh', (t) =>
-  withHome(async (home) => {
-    const env = { ...process.env };
-    const cwd = process.cwd();
-    const request = globalThis.fetch;
-    const hooks = registerHooks({
-      resolve(name, context, next) {
-        if (name === '@number0/iroh')
-          throw new Error('Unexpected Iroh dependency');
-        return next(name, context);
-      },
-    });
-    try {
-      process.chdir(home);
-      process.env.GYBLOS_HOME = join(home, 'product');
-      process.env.GYBLOS_LAB_HOME = join(home, 'lab');
-      process.env.GYBLOS_BUYER_TRANSPORT = 'https';
-      delete process.env.GYBLOS_BUYER_RELAY_ONLY;
-      delete process.env.GYBLOS_RELAY_ONLY;
-      await run(t, home);
-    } finally {
-      t.mock.restoreAll();
-      syncBuiltinESMExports();
-      hooks.deregister();
-      globalThis.fetch = request;
-      process.chdir(cwd);
-      process.env = env;
-    }
-  }));
+for (const mode of ['https', 'both'] as const) {
+  void test(
+    'the buyer API uses signed login and direct HTTPS without native Iroh with seller mode ' +
+      mode,
+    (t) =>
+      withHome(async (home) => {
+        const env = { ...process.env };
+        const cwd = process.cwd();
+        const request = globalThis.fetch;
+        const hooks = registerHooks({
+          resolve(name, context, next) {
+            if (name === '@number0/iroh')
+              throw new Error('Unexpected Iroh dependency');
+            return next(name, context);
+          },
+        });
+        try {
+          process.chdir(home);
+          process.env.GYBLOS_HOME = join(home, 'product');
+          process.env.GYBLOS_LAB_HOME = join(home, 'lab');
+          if (mode === 'https') process.env.GYBLOS_BUYER_TRANSPORT = 'https';
+          else delete process.env.GYBLOS_BUYER_TRANSPORT;
+          delete process.env.GYBLOS_BUYER_RELAY_ONLY;
+          delete process.env.GYBLOS_RELAY_ONLY;
+          await run(t, home, mode);
+        } finally {
+          t.mock.restoreAll();
+          syncBuiltinESMExports();
+          hooks.deregister();
+          globalThis.fetch = request;
+          process.chdir(cwd);
+          process.env = env;
+        }
+      }),
+  );
+}
