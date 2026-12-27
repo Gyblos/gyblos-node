@@ -74,7 +74,9 @@ A credit model with a pinned tokenizer, `deepseek-v4.1-flash-1214` and
 `qwen4-35b-a3b` today, is recounted like any other offer of that model. Its
 seller must run `gyblos tokenizer --model <model>` for each one it serves right
 after installing the version that pins it, and then start the seller again: a
-seller whose tokenizer is missing does not start.
+seller whose tokenizer is missing does not start. The steps for each kind of
+installation are in
+[Payment sessions](payment-sessions.md#upgrading-and-downgrading).
 
 The seller verifies the signed quote, buyer node proof, USDC mint and current
 listed rates. It reserves the signed maximum before generation, then checks the
