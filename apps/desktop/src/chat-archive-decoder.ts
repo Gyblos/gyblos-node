@@ -40,6 +40,63 @@ function id(value: unknown): value is string {
   return typeof value === 'string' && CHAT_STORAGE.ID_PATTERN.test(value);
 }
 
+const POSITIONAL_REFERENCE_UPDATE_LIMIT = 8;
+
+type PositionalPair = {
+  before: KeyedConversation;
+  after: KeyedConversation;
+  changed: readonly number[];
+};
+type ReferenceDeltas = Map<string, number>;
+type CanonicalAdditions = Map<string, CanonicalMessage>;
+
+function positionalChanges(
+  before: KeyedConversation,
+  after: KeyedConversation,
+) {
+  if (
+    before.messageKeys.length !== after.messageKeys.length ||
+    before.canonical.messages.length !== before.messageKeys.length ||
+    after.canonical.messages.length !== after.messageKeys.length
+  )
+    return null;
+  const changed: number[] = [];
+  for (let index = 0; index < after.messageKeys.length; index++) {
+    if (before.messageKeys[index] === after.messageKeys[index]) continue;
+    changed.push(index);
+    if (changed.length > POSITIONAL_REFERENCE_UPDATE_LIMIT) return null;
+  }
+  return changed;
+}
+function positionalPairs(
+  removed: readonly KeyedConversation[],
+  added: readonly KeyedConversation[],
+) {
+  if (!removed.length || removed.length !== added.length) return null;
+  const removedById = new Map<string, KeyedConversation | null>();
+  for (const conversation of removed) {
+    const id = conversation.canonical.value.id;
+    if (removedById.has(id)) removedById.set(id, null);
+    else removedById.set(id, conversation);
+  }
+  const pairs: PositionalPair[] = [];
+  const matchedBefore = new Set<KeyedConversation>();
+  for (const after of added) {
+    const before = removedById.get(after.canonical.value.id);
+    if (!before) return null;
+    if (matchedBefore.has(before)) return null;
+    if (before.messageKeys.length !== after.messageKeys.length) return null;
+    const changed = positionalChanges(before, after);
+    if (!changed) return null;
+    pairs.push({ before, after, changed });
+    matchedBefore.add(before);
+  }
+  return pairs;
+}
+function adjustReference(deltas: ReferenceDeltas, key: string, amount: number) {
+  deltas.set(key, (deltas.get(key) ?? 0) + amount);
+}
+
 export class ChatArchiveSaveDecoder {
   private messages = new Map<string, CanonicalMessage>();
   private messageReferences = new Map<string, number>();
@@ -52,34 +109,87 @@ export class ChatArchiveSaveDecoder {
   }
   accept(decoded: DecodedChatArchiveSave) {
     const next = new Set(decoded.sessions.map((session) => session.key));
+    const removed: KeyedConversation[] = [];
+    const added: KeyedConversation[] = [];
     for (const [key, conversation] of this.conversations)
-      if (!next.has(key)) this.removeConversation(key, conversation);
+      if (!next.has(key)) removed.push(conversation);
     for (const conversation of decoded.sessions)
-      if (!this.conversations.has(conversation.key))
-        this.addConversation(conversation);
+      if (!this.conversations.has(conversation.key)) added.push(conversation);
+    if (this.acceptPositional(removed, added)) return;
+    for (const conversation of removed)
+      this.removeConversation(conversation.key, conversation);
+    for (const conversation of added) this.addConversation(conversation);
+  }
+  private acceptPositional(
+    removed: readonly KeyedConversation[],
+    added: readonly KeyedConversation[],
+  ) {
+    const pairs = positionalPairs(removed, added);
+    if (!pairs) return false;
+    const deltas: ReferenceDeltas = new Map();
+    const additions: CanonicalAdditions = new Map();
+    for (const pair of pairs) {
+      for (const index of pair.changed) {
+        const before = pair.before.messageKeys[index];
+        const after = pair.after.messageKeys[index];
+        const canonical = pair.after.canonical.messages[index];
+        if (!before || !after || !canonical) return false;
+        adjustReference(deltas, before, -1);
+        adjustReference(deltas, after, 1);
+        const existing = additions.get(after);
+        if (existing && existing !== canonical) return false;
+        additions.set(after, canonical);
+      }
+    }
+    const messageAdditions: {
+      key: string;
+      canonical: CanonicalMessage;
+      count: number;
+    }[] = [];
+    const removals: { key: string; count: number }[] = [];
+    for (const [key, count] of deltas) {
+      if (count > 0) {
+        const canonical = additions.get(key);
+        if (!canonical) return false;
+        messageAdditions.push({ key, canonical, count });
+      } else if (count < 0) removals.push({ key, count: -count });
+    }
+    for (const conversation of removed)
+      this.conversations.delete(conversation.key);
+    for (const conversation of added)
+      this.conversations.set(conversation.key, conversation);
+    for (const addition of messageAdditions)
+      for (let index = 0; index < addition.count; index++)
+        this.addMessage(addition.key, addition.canonical);
+    for (const removal of removals)
+      for (let index = 0; index < removal.count; index++)
+        this.removeMessage(removal.key);
+    return true;
+  }
+  private addMessage(key: string, canonical: CanonicalMessage) {
+    this.messages.set(key, canonical);
+    this.messageReferences.set(key, (this.messageReferences.get(key) ?? 0) + 1);
+  }
+  private removeMessage(key: string) {
+    const count = (this.messageReferences.get(key) ?? 1) - 1;
+    if (count) this.messageReferences.set(key, count);
+    else {
+      this.messageReferences.delete(key);
+      this.messages.delete(key);
+    }
   }
   private addConversation(conversation: KeyedConversation) {
     this.conversations.set(conversation.key, conversation);
     conversation.messageKeys.forEach((key, index) => {
       const message = conversation.canonical.messages[index];
       if (!message) return;
-      this.messages.set(key, message);
-      this.messageReferences.set(
-        key,
-        (this.messageReferences.get(key) ?? 0) + 1,
-      );
+      this.addMessage(key, message);
     });
   }
   private removeConversation(key: string, conversation: KeyedConversation) {
     this.conversations.delete(key);
-    for (const messageKey of conversation.messageKeys) {
-      const count = (this.messageReferences.get(messageKey) ?? 1) - 1;
-      if (count) this.messageReferences.set(messageKey, count);
-      else {
-        this.messageReferences.delete(messageKey);
-        this.messages.delete(messageKey);
-      }
-    }
+    for (const messageKey of conversation.messageKeys)
+      this.removeMessage(messageKey);
   }
   decode(value: unknown): DecodedChatArchiveSave | null {
     const item = exactObject(value, 'archive,generation,sequence');
