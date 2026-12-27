@@ -53,6 +53,7 @@ async function setup(t: TestContext, lag = 0, refusal?: string) {
   const calls: string[] = [];
   const desktop = open();
   const login = desktopLogin({
+    otherProfile: async () => undefined,
     profile: desktop,
     nodeId: node,
     now: Date.now,
@@ -218,6 +219,7 @@ void test('a rejected early refresh cannot unlock the next desktop process', asy
   await login.restore(true);
   const states: LoginState[] = [];
   const other = desktopLogin({
+    otherProfile: async () => undefined,
     profile: open(),
     nodeId: 'ab'.repeat(32),
     now: Date.now,
