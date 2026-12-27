@@ -185,9 +185,14 @@ void test('a reduced-motion Latest jump stays instant and entrance animation is 
   assert.equal(result.animation.userName, 'none');
   assert.equal(result.cascadeAnimation.answerName, 'none');
   assert.equal(result.cascadeAnimation.userName, 'none');
+  const { before, after } = result.start;
   assert.ok(
-    Math.abs(result.zero.top - result.preparation.preGrowthBottom) <= 1,
-    `0ms reduced-motion top ${result.zero.top}, pre-growth bottom ${result.preparation.preGrowthBottom}`,
+    before.bottom - before.top > 1000,
+    `reduced-motion jump did not start away from the bottom ${before.top}/${before.bottom}`,
+  );
+  assert.ok(
+    Math.abs(after.top - after.bottom) <= 1,
+    `reduced-motion jump landed at ${after.top}, bottom ${after.bottom}`,
   );
   assert.ok(
     Math.abs(result.corrected.top - result.corrected.bottom) <= 1,

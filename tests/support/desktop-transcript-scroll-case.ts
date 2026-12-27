@@ -51,6 +51,8 @@ export type JumpPreparation = {
 };
 
 export type JumpStart = {
+  after: ScrollMetrics;
+  before: ScrollMetrics;
   startedAt: number;
 };
 
@@ -108,6 +110,5 @@ export type ReducedResults = {
   cascadeAnimation: BaselineResult['animation'];
   corrected: ScrollMetrics;
   final: ScrollMetrics;
-  preparation: JumpPreparation;
-  zero: ScrollMetrics;
+  start: JumpStart;
 };

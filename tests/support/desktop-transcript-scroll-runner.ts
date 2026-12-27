@@ -269,12 +269,10 @@ async function runReduced(
       const animation = await read<ReducedResults['animation']>(
         'window.transcriptScrollProbe.animation()',
       );
-      const preparation = await read<JumpPreparation>(
-        'window.transcriptScrollProbe.beginJump()',
-      );
-      await read<JumpStart>('window.transcriptScrollProbe.jump(false)');
-      const zero = await read<ScrollMetrics>(
-        'window.transcriptScrollProbe.metrics()',
+      await read<JumpPreparation>('window.transcriptScrollProbe.beginJump()');
+      await delay(250);
+      const start = await read<JumpStart>(
+        'window.transcriptScrollProbe.jump(false)',
       );
       await read<void>('window.transcriptScrollProbe.grow()');
       await delay(80);
@@ -319,8 +317,7 @@ async function runReduced(
         cascadeAnimation,
         corrected,
         final,
-        preparation,
-        zero,
+        start,
       };
     },
   );

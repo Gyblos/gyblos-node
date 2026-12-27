@@ -315,10 +315,12 @@ window.transcriptScrollProbe = {
   },
   grow: growLast,
   jump(grow: boolean) {
+    const before = metrics();
     const startedAt = performance.now();
     jumpToLatest();
+    const after = metrics();
     if (grow) growLast();
-    return { startedAt };
+    return { after, before, startedAt };
   },
   metrics,
   setActive(active: boolean) {
