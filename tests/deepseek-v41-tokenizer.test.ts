@@ -4,7 +4,6 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { zstdDecompressSync } from 'node:zlib';
 
 import { tokenizerProfileLayout, type HomeEnvironment } from '@gyblos/config';
 import { createModelTokenizer } from '@gyblos/engine-ollama';
@@ -28,37 +27,13 @@ import {
   REASONING_LEVELS,
   TOKENIZER_PROFILES,
 } from '@gyblos/protocol/constants';
-import { MODEL_CATALOG } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
+import { deepseekV41 } from './support/deepseek-v41';
 import { assertTokenizerConformance } from './support/tokenizer-conformance';
 
 const sha256 = (body: string | Buffer) =>
   createHash('sha256').update(body).digest('hex');
-
-async function deepseekV41() {
-  const entry = MODEL_CATALOG.find(
-    (model) => model.id === MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
-  );
-  assert.ok(entry?.tokenizer);
-  const vectors = JSON.parse(
-    await readFile('tests/fixtures/deepseek-v41-encoding-vectors.json', 'utf8'),
-  );
-  const compressed = await readFile(
-    'tests/fixtures/deepseek-v41-tokenizer.json.zst',
-  );
-  return {
-    pin: entry.tokenizer,
-    vectors,
-    artifacts: {
-      tokenizer: zstdDecompressSync(compressed).toString('utf8'),
-      config: await readFile(
-        'tests/fixtures/deepseek-v41-tokenizer-config.json',
-        'utf8',
-      ),
-    },
-  };
-}
 
 async function writeDeepSeekV41Artifacts(
   environment: HomeEnvironment,
@@ -71,11 +46,11 @@ async function writeDeepSeekV41Artifacts(
   await writeFile(layout.files.config, artifacts.config);
 }
 
-void test('DeepSeek V4.1 pins its revision, artifacts and text-only metering profile', async () => {
+void test('DeepSeek V4.1 pins its revision, artifacts and metering profile', async () => {
   const { pin, vectors, artifacts } = await deepseekV41();
   assert.equal(pin.repository, 'deepseek-ai/DeepSeek-V4.1-Flash-1214');
   assert.equal(pin.revision, '1589ebaad349c28fa53ee02584ff0b48c1728522');
-  assert.equal(pin.meteringProfile, TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT);
+  assert.equal(pin.meteringProfile, TOKENIZER_PROFILES.DEEPSEEK_V41);
   assert.equal(pin.sha256, sha256(artifacts.tokenizer));
   assert.equal(pin.configSha256, sha256(artifacts.config));
   assert.equal(pin.chatTemplateSha256, null);
@@ -149,7 +124,6 @@ void test('DeepSeek V4.1 recount uses exact reference input and output token cou
   });
   for (const item of vectors.outputs)
     assert.equal(meter.count(item.text), item.outputTokens);
-  assert.equal(meter.output, undefined);
   assert.equal(meter.stablePrefix, undefined);
 });
 
@@ -210,29 +184,9 @@ void test('DeepSeek V4.1 refuses unsupported input with the engine rejection cod
     });
 });
 
-void test('DeepSeek V4.1 recount refuses tools, vision and template-control input', async () => {
+void test('DeepSeek V4.1 recount refuses vision and template-control input', async () => {
   const { pin, artifacts } = await deepseekV41();
   const meter = createModelTokenizer(artifacts, pin);
-  const messages = [{ role: 'user' as const, content: 'hello' }];
-  assert.throws(
-    () =>
-      meter.chat(messages, [
-        { name: 'lookup', parameters: '{"type":"object"}' },
-      ]),
-    /Unsupported/,
-  );
-  assert.throws(
-    () =>
-      meter.chat([
-        {
-          role: 'assistant',
-          content: '',
-          toolCalls: [{ id: 'call', name: 'lookup', arguments: '{}' }],
-        },
-        messages[0]!,
-      ]),
-    /Unsupported/,
-  );
   for (const content of [
     '<｜deepseek_image｜>',
     '<image>image.png</image>',
@@ -391,5 +345,5 @@ void test('an openai seller offer loads the DeepSeek V4.1 tokenizer for DeepSeek
     },
   );
   assert.equal(prepared.engine.supportsTools?.(), true);
-  assert.equal(live.tools, false);
+  assert.equal(live.tools, true);
 });

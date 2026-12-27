@@ -91,7 +91,7 @@ void test('DeepSeek V4.1 Flash pins its own tokenizer profile and is recountable
   );
   assert.equal(
     entry.tokenizer.meteringProfile,
-    TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT,
+    TOKENIZER_PROFILES.DEEPSEEK_V41,
   );
   assert.equal(entry.tokenizer.chatTemplateSha256, null);
   assert.equal(usesPinnedTokenizer(MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214), true);
@@ -167,19 +167,17 @@ void test('tokenizer profile mismatches and unsafe directory names have typed co
   });
 });
 
-void test('the DeepSeek V4.1 profile is text-only, without certified prefixes and with a stream counter', () => {
-  const deepseekSpec = tokenizerProfileSpec(
-    TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT,
-  );
-  assert.equal(deepseekSpec.renderer, TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT);
+void test('the DeepSeek V4.1 profile renders tools, without certified prefixes and with a stream counter', () => {
+  const deepseekSpec = tokenizerProfileSpec(TOKENIZER_PROFILES.DEEPSEEK_V41);
+  assert.equal(deepseekSpec.renderer, TOKENIZER_PROFILES.DEEPSEEK_V41);
   assert.equal(
     deepseekSpec.artifacts.layout,
     TOKENIZER_ARTIFACT_LAYOUTS.PROFILE,
   );
   assert.equal(deepseekSpec.artifacts.chatTemplate, false);
-  assert.equal(deepseekSpec.input.tools, false);
+  assert.equal(deepseekSpec.input.tools, true);
   assert.deepEqual(deepseekSpec.output, {
-    assistantTemplate: false,
+    assistantTemplate: true,
     certifiedPrefix: false,
     streamCounter: true,
   });
