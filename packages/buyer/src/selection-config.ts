@@ -71,8 +71,6 @@ export class BuyerSelectionError extends Error {
 export interface StaticControlSeller {
   owner: string;
   nodeId: string;
-  httpsOrigin?: string;
-  irohAvailable?: boolean;
   relayUrl: string | null;
   directAddresses: string[];
   httpsOrigin?: string;

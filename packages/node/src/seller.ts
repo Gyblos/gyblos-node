@@ -2,11 +2,7 @@
 // offers in the background. Paid offers need a caller-supplied payment server, else they refuse
 // startup. Tears everything down in reverse order on failure.
 
-import {
-  DIAGNOSTICS,
-  SELLER_DISCOVERY,
-  TRANSPORT_TIMEOUTS,
-} from '@gyblos/config';
+import { DIAGNOSTICS, SELLER_DISCOVERY } from '@gyblos/config';
 import type { SolanaNetwork } from '@gyblos/config/network';
 import { FreeSellerLedger } from '@gyblos/core/free-admission';
 import type { BuyerAuthKey } from '@gyblos/protocol/buyer-auth';
@@ -22,14 +18,17 @@ import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import { saveJson } from '@gyblos/runtime';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { memorySnapshot } from '@gyblos/runtime/memory';
-import { withDeadline } from '@gyblos/transport-iroh/deadline';
-import { bindEndpoint, irohTicket } from '@gyblos/transport-iroh/endpoint';
+import type { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
 import {
   assertSellerPaymentTerms,
   type SellerPayments,
 } from './chain-payments';
-import { NODE_ERROR_CODES, SELLER_PUBLIC_RECORDS } from './constants';
+import {
+  NODE_ERROR_CODES,
+  SELLER_PUBLIC_RECORDS,
+  SELLER_TRANSPORT_MODES,
+} from './constants';
 import { prepareSellerControl } from './control-startup';
 import { createLocalDiagnostics } from './diagnostics-startup';
 import {
@@ -52,11 +51,11 @@ import { createSellerReceiptRuntime, openReceiptStore } from './receipts';
 import {
   assertRoleKeys,
   loadRole,
-  nodeSecret,
   rolePath,
   roleSigner,
   type RoleConfig,
 } from './roles';
+import { bindSellerEndpoint } from './seller-network';
 import { SellerOfferSet } from './seller-offer-set';
 import {
   assertOffersHeadroom,
@@ -238,50 +237,6 @@ function quotedOffers(offers: SellerOfferSet, sellsSessions: boolean) {
   };
 }
 
-async function bindSellerEndpoint(start: SellerStart, sellsSessions: boolean) {
-  const { options, config, settings, disposers } = start;
-  const endpoint = await (options.bind ?? bindEndpoint)(
-    await nodeSecret(P2P_ROLES.SELLER),
-    {
-      relayOnly: settings.relayOnly,
-      control: true,
-      freeExecution: true,
-      batchSessions: sellsSessions,
-      batchBlocks: sellsSessions,
-      receipts: true,
-      http: false,
-      bindAddress: settings.irohBind,
-      externalAddress: settings.irohExternalAddress,
-      relayEnvironment: settings.relayEnvironment,
-    },
-  );
-  const serving = { close: () => endpoint.close() };
-  disposers.push(() => serving.close());
-  if (endpoint.id().toString() !== config.nodeId)
-    throw new Error('Node key changed unexpectedly.');
-  try {
-    await withDeadline(endpoint.online(), TRANSPORT_TIMEOUTS.connectMs, () => {
-      void endpoint.close();
-    });
-  } catch (cause) {
-    // Any failure to come online, the 30 s deadline above all; the cause stays off the one-line output.
-    throw new NodeError(NODE_ERROR_CODES.SELLER_RELAY_OFFLINE, { cause });
-  }
-  const address = endpoint.addr();
-  const info = {
-    relayUrl: address.relayUrl(),
-    directAddresses: settings.relayOnly ? [] : address.directAddresses(),
-  };
-  const nodeSigner = async (bytes: Uint8Array<ArrayBuffer>) =>
-    Uint8Array.from(
-      endpoint
-        .secretKey()
-        .sign([...bytes])
-        .toBytes(),
-    );
-  return { endpoint, address, info, nodeSigner, serving };
-}
-
 function openReceipts(start: SellerStart, signer: Signer) {
   const { settings, capacity, observations, disposers } = start;
   const { nodeId } = start.config;
@@ -320,7 +275,7 @@ function canPublish(offers: SellerOfferSet) {
   );
 }
 
-function publishRecords(baseUrl: string, nodeSigner: Signer) {
+function publishRecords(baseUrl: string, network: Network) {
   return async (record: SignedPublicV2, signal: AbortSignal) => {
     await publishSellerRecord(
       {
@@ -331,7 +286,9 @@ function publishRecords(baseUrl: string, nodeSigner: Signer) {
         timeoutMs: SELLER_DISCOVERY.requestMs,
       },
       process.env,
-      nodeSigner,
+      network.nodeSigner,
+      network.httpsOrigin,
+      network.mode === SELLER_TRANSPORT_MODES.BOTH,
     );
   };
 }
@@ -436,7 +393,7 @@ function serveOffers(
   const { relayOnly, limits } = settings;
   const { engineKind, telemetry } = offerObservers(start);
   const bridge = serveSellerTransport(
-    network.endpoint,
+    network.endpoints,
     {
       control: control.service,
       receipts: receipts.service,
@@ -486,10 +443,7 @@ async function publishOffers(
         },
         records: control.records,
         canPublish: () => canPublish(offers),
-        publish: publishRecords(
-          settings.publication.baseUrl,
-          network.nodeSigner,
-        ),
+        publish: publishRecords(settings.publication.baseUrl, network),
       })
     : undefined;
   if (publication) {
@@ -506,14 +460,16 @@ async function publishOffers(
     void publication?.resume();
   });
   disposers.push(() => offers.stop());
-  const offerTicket = irohTicket(network.address);
   const writeReady = () =>
     status.ready({
       nodeId: config.nodeId,
       relayOnly: settings.relayOnly,
       offers: offerStatus(settings, offers),
       maxConcurrentRequests: settings.limits.maxConcurrentRequests,
-      offerTicket,
+      ...(network.offerTicket && { offerTicket: network.offerTicket }),
+      ...(settings.transportMode !== SELLER_TRANSPORT_MODES.IROH && {
+        transportMode: network.mode,
+      }),
       ...(publication ? { publication: { lastError: publicationError } } : {}),
     });
   publicationChanged = () => {
@@ -576,8 +532,18 @@ async function runStages(
     ? await openSessions(start, paid, () => receipts)
     : undefined;
   const sellsSessions = sessions !== undefined;
-  await status.stage('iroh-endpoint');
-  const network = await bindSellerEndpoint(start, sellsSessions);
+  await status.stage(
+    settings.transportMode === SELLER_TRANSPORT_MODES.HTTPS
+      ? 'https-endpoint'
+      : 'iroh-endpoint',
+  );
+  const network = await bindSellerEndpoint(
+    settings,
+    config.nodeId,
+    sellsSessions,
+    options.bind,
+  );
+  disposers.push(() => network.serving.close());
   await assertOffersHeadroom(ready, memorySnapshot);
   assertReadinessCurrent(offers.readiness().validUntil, Date.now());
   const receipts = openReceipts(start, network.nodeSigner);

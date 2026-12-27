@@ -9,6 +9,7 @@ import {
   BUYER_AUTH_ORIGIN,
   BUYER_AUTH_REQUIRED,
 } from '@gyblos/config/buyer-auth';
+import { BUYER_TRANSPORT, buyerTransport } from '@gyblos/config/network';
 import type {
   BuyerApiKeyOperation,
   BuyerApiKeys,
@@ -17,6 +18,11 @@ import type {
 } from '@gyblos/node/buyer-api-keys';
 import type { BuyerChannelClose } from '@gyblos/node/buyer-channels';
 import { withBuyerRuntime } from '@gyblos/node/buyer-runtime';
+import {
+  createHttpsBuyer,
+  peerIdentity,
+  routeBuyerPeers,
+} from '@gyblos/node/peer';
 import { uploadObservationBuffer } from '@gyblos/node/receipt-uploader-startup';
 import type { createBuyerReceiptRuntime } from '@gyblos/node/receipts';
 import type { RoleConfig } from '@gyblos/node/roles';
@@ -26,6 +32,7 @@ import {
 } from '@gyblos/node/telemetry-startup';
 import { P2P_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
+import type { BuyerEndpoint } from '@gyblos/protocol/peer';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
@@ -66,7 +73,7 @@ export type BuyerExecutionFactory = (context: {
   rpcFetch?: BuyerRuntimePorts['rpcFetch'];
   prepared: Awaited<ReturnType<typeof buyerSelection>>;
   role: RoleConfig;
-  endpoint: Awaited<ReturnType<typeof bindEndpoint>>;
+  endpoint: BuyerEndpoint;
   relayOnly: boolean;
   dependencies: FreeBuyerDependencies;
   diagnostics?: DiagnosticSink;
@@ -129,7 +136,7 @@ function freeChat(
 // Stop admission and bound draining before the endpoint closes; only then release payment journals.
 async function closeBuyerResources(
   receipts: ReturnType<typeof createBuyerReceiptRuntime> | undefined,
-  endpoint: Awaited<ReturnType<typeof bindEndpoint>>,
+  endpoint: BuyerEndpoint,
   telemetry: ReturnType<typeof createLocalTelemetry>,
   host?: Pick<Awaited<ReturnType<typeof startFreeBuyerHttp>>, 'close'>,
   execution?: Awaited<ReturnType<BuyerExecutionFactory>>,
@@ -218,7 +225,7 @@ function buyerHost(
   host: Awaited<ReturnType<typeof startFreeBuyerHttp>>,
   chat: OwnedChat,
   receipts: ReturnType<typeof createBuyerReceiptRuntime>,
-  endpoint: Awaited<ReturnType<typeof bindEndpoint>>,
+  endpoint: BuyerEndpoint,
   telemetry: ReturnType<typeof createLocalTelemetry>,
   execution?: Awaited<ReturnType<BuyerExecutionFactory>>,
 ) {
@@ -296,14 +303,34 @@ async function startOwnedFreeBuyer(
   const { request } = prepared.config;
   checkFreeRequest(request);
   const relayOnly = process.env[BUYER_RELAY_ONLY_ENV] === '1';
-  const endpoint = await (options.bind ?? bindEndpoint)(
-    await buyerNodeSecret(),
-    {
+  const mode = buyerTransport(process.env);
+  const secret = await buyerNodeSecret();
+  const identity = await peerIdentity(secret);
+  if (identity.nodeId !== role.nodeId) refuse(FREE_BUYER_STARTUP.NODE_KEY);
+  const bind = () =>
+    (options.bind ?? bindEndpoint)(secret, {
       relayOnly,
       http: false,
       bindAddress: relayOnly ? undefined : process.env.GYBLOS_IROH_BIND,
       externalAddress: process.env.GYBLOS_IROH_EXTERNAL_ADDR || undefined,
-    },
+    });
+  const native =
+    mode === BUYER_TRANSPORT.IROH ||
+    (mode === BUYER_TRANSPORT.AUTO &&
+      (options.bind ||
+        process.env.GYBLOS_IROH_BIND ||
+        process.env.GYBLOS_IROH_EXTERNAL_ADDR))
+      ? await bind()
+      : undefined;
+  if (native && native.id().toString() !== role.nodeId) {
+    await native.close();
+    refuse(FREE_BUYER_STARTUP.NODE_KEY);
+  }
+  const endpoint = routeBuyerPeers(
+    mode,
+    createHttpsBuyer(identity),
+    bind,
+    native,
   );
   const { telemetry, uploads } = buyerTelemetry(
     telemetryEnabled,
@@ -313,9 +340,13 @@ async function startOwnedFreeBuyer(
   let receipts: ReturnType<typeof createBuyerReceiptRuntime> | undefined;
   let execution: Awaited<ReturnType<BuyerExecutionFactory>> | undefined;
   try {
-    if (endpoint.id().toString() !== role.nodeId)
-      refuse(FREE_BUYER_STARTUP.NODE_KEY);
-    receipts = buyerReceipts(endpoint, role.nodeId, relayOnly, uploads);
+    receipts = buyerReceipts(
+      endpoint,
+      role.nodeId,
+      identity.signer,
+      relayOnly,
+      uploads,
+    );
     const dependencies = freeBuyerDependencies(prepared, {
       receipts,
       telemetry: telemetry.sink,
