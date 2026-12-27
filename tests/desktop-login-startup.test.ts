@@ -6,7 +6,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { solanaChain } from '@gyblos/config/chain';
-import { LOGIN_STATE as S } from '@gyblos/config/desktop-login';
+import {
+  LOGIN_ACTION as A,
+  LOGIN_STATE as S,
+} from '@gyblos/config/desktop-login';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config/home';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { setupRole } from '@gyblos/node/roles';
@@ -58,6 +61,9 @@ void test('the login worker keeps running when the other network has a damaged p
     start: () => {},
   });
   await runDesktopLogin(port);
-  assert.deepEqual(states, [{ phase: S.FAILED }]);
-  assert.equal(port.listenerCount('message'), 1);
+  assert.deepEqual(states, [{ phase: S.OUT }]);
+  port.emit('message', { data: A.START });
+  for (let i = 0; i < 200 && states.length < 3; i++)
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(states.slice(1), [{ phase: S.WAIT }, { phase: S.FAILED }]);
 });

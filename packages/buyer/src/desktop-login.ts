@@ -35,6 +35,12 @@ async function linkedAccount(otherProfile: Options['otherProfile']) {
   return (await (await otherProfile())?.read())?.accountId;
 }
 
+async function signOutOther({ otherProfile, request }: Options, all: boolean) {
+  const other = await otherProfile();
+  if (other)
+    await (all ? other.suspend(true) : buyerSignOut(other, false, request));
+}
+
 type Activate = (
   session: BuyerSession | undefined,
   welcome?: Welcome,
@@ -139,9 +145,9 @@ export function desktopLogin(options: Options) {
     useUsdc?: boolean,
     signal?: AbortSignal,
   ) {
+    if (!session) return publish({ phase: S.OUT });
     const linked = await linkedAccount(options.otherProfile);
     if (signal?.aborted) return;
-    if (!session) return publish({ phase: S.OUT });
     if (linked && linked !== session.accountId)
       return publish({ phase: S.MISMATCH });
     publish({
@@ -180,16 +186,9 @@ export function desktopLogin(options: Options) {
     busy = true;
     publish({ phase: S.ENDING });
     try {
-      async function logoutOther() {
-        const other = await options.otherProfile();
-        if (other)
-          await (all
-            ? other.suspend(true)
-            : buyerSignOut(other, false, request));
-      }
       const results = await Promise.allSettled([
         buyerSignOut(profile, all, request),
-        logoutOther(),
+        signOutOther(options, all),
       ]);
       if (results.some((result) => result.status === 'rejected'))
         return publish({ phase: S.REVOKE_FAILED });
