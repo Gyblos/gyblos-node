@@ -267,7 +267,8 @@ are public discovery signatures, not signed payment authorizations.
 ## Seller HTTPS route proof
 
 A seller can attach a separate Ed25519 proof to a signed v2 presence in the
-`x-gyblos-https-proof` publication header. The v2 catalog and presence retain
+`httpsProof` field of the compact POST body, immediately after `record`.
+Older record parsers reject that additional member. The v2 catalog and presence retain
 their existing fields, canonical bytes and signatures. The HTTPS origin is
 public. It must be a canonical HTTPS DNS origin on the default port, without
 credentials, a path, a query or a fragment. `parseHttpsOrigin` in
@@ -275,10 +276,10 @@ credentials, a path, a query or a fragment. `parseHttpsOrigin` in
 
 The node key signs the UTF-8 bytes of `gyblos/seller-https/v1\n` followed by
 the canonical JSON for the selected mode. `presenceSignature` is the lowercase
-hex signature of that exact v2 presence. The header carries the route signature
+hex signature of that exact v2 presence. The field carries the route signature
 as 128 lowercase hexadecimal characters.
 
-| Mode           | Signed object                                      | Header value                |
+| Mode           | Signed object                                      | Proof value                 |
 | -------------- | -------------------------------------------------- | --------------------------- |
 | HTTPS          | `{origin, presenceSignature}`                      | `<origin>:<signature>`      |
 | HTTPS and Iroh | `{irohAvailable: true, origin, presenceSignature}` | `both:<origin>:<signature>` |
@@ -286,7 +287,7 @@ as 128 lowercase hexadecimal characters.
 Changing the prefix changes the signed object. The index and buyer verify
 the presence against its live catalog, enforce its sequence and expiry, and
 check the route signature with that same NodeId. A fresh presence requires a
-fresh proof. An absent header retains the original Iroh publication format.
+fresh proof. An absent field retains the original Iroh publication format.
 An invalid proof rejects the publication or listing. Route proofs do not
 authenticate a connection or establish the owner's identity.
 

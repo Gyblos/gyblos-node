@@ -201,7 +201,7 @@
   "apps/discovery-index/scripts/github-claims.ts": 6,
   "apps/discovery-index/scripts/wrangler-d1.ts": 15,
   "apps/discovery-index/src/app.ts": 10,
-  "apps/discovery-index/src/body.ts": 10,
+  "apps/discovery-index/src/body.ts": 9,
   "apps/discovery-index/src/cache.ts": 14,
   "apps/discovery-index/src/constants.ts": 70,
   "apps/discovery-index/src/d1-client.ts": 2,

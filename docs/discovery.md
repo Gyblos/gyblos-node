@@ -457,12 +457,15 @@ Common rules:
 ### `POST /records`
 
 - **Request:** `Content-Type: application/json` (optionally `; charset=utf-8`),
-  body exactly `{"record":<signed envelope>}`, where the envelope is
+  body `{"record":<signed envelope>}` by default, where the envelope is
   `{"record":<public v2 record>,"signature":"<hex>"}`. At most 34,816 bytes (a
   canonical record may be 32 KiB, plus the envelope).
 - **Optional route proof.** For an HTTPS presence, pass `httpsProof` to
-  `publishRecord`. The client sends it in `x-gyblos-https-proof` outside the
-  signed v2 envelope. The
+  `publishRecord`. The compact body is
+  `{"record":<signed envelope>,"httpsProof":"<proof>"}`, in that order. The
+  separate field makes older indexes reject the announcement instead of
+  advertising an HTTPS-only seller as available over Iroh. The client never
+  retries an announcement without its proof. The
   [proof format](../packages/protocol/SPEC.md#seller-https-route-proof) binds
   the public origin and optional Iroh availability to that presence. A proof on
   a different record, or one with an invalid signature or origin, gives
@@ -524,6 +527,11 @@ registry binding itself; the request carries nothing else.
 | `503`  | `DISCOVERY_UNAVAILABLE`         | Registration not configured, registry unreachable, or a failure. |
 
 ### Transport selection
+
+The automatic buyer can read an older index. Only an exact
+`400 {"error":"INVALID_QUERY"}` on a combined query allows one more GET without
+the transport parameter. The deadline, pagination and signature checks stay in
+force. An explicit HTTPS policy never makes the second request.
 
 `GET /sellers` and `GET /models` accept the same optional `transport` query
 parameter. Unknown values and repeated parameters return `400 INVALID_QUERY`.

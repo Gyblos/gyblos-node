@@ -24,7 +24,6 @@ import {
 } from './support/discovery-index-fixture';
 
 const origin = 'https://infer.example.com';
-const header = 'x-gyblos-https-proof';
 const baseUrl = INDEX_ORIGIN + '/v1';
 const query = 'model=' + MODEL + '&transport=https';
 async function proof(
@@ -53,8 +52,10 @@ eachStorage(
     const options = request(async (url, init) => {
       const path = new URL(url);
       if (init.method === 'POST') {
-        assert.equal(init.body, JSON.stringify({ record: presence }));
-        assert.equal(new Headers(init.headers).get(header), httpsProof);
+        assert.equal(
+          init.body,
+          JSON.stringify({ record: presence, httpsProof }),
+        );
       }
       return call(path.pathname + path.search, init);
     });
@@ -98,7 +99,7 @@ eachStorage(
     const presence = await seller.presence(2, catalog);
     const next = await seller.presence(3, catalog);
     const httpsProof = await proof(seller, presence);
-    const withProof = (value: string) => ({ headers: { [header]: value } });
+    const withProof = (value: string) => ({ httpsProof: value });
     assert.equal((await publish(catalog, withProof(httpsProof))).status, 400);
     await publish(catalog);
     assert.equal((await publish(presence, withProof(httpsProof))).status, 201);
@@ -116,6 +117,15 @@ eachStorage(
       { catalog, presence, httpsProof },
     ]);
     const rotated = await proof(seller, next, 'https://other.example.com');
+    const message = JSON.stringify({ record: next, httpsProof: rotated });
+    for (const raw of [
+      JSON.stringify({ record: next, httpsProof: null }),
+      JSON.stringify({ httpsProof: rotated, record: next }),
+      message.replace('{"record":', '{"httpsProof":"duplicate","record":'),
+      message.replace('{"record":', '{"extra":false,"record":'),
+    ]) {
+      await expectError(await publish(next, { raw }), 400, 'INVALID_RECORD');
+    }
     assert.equal((await publish(next, withProof(rotated))).status, 201);
     assert.deepEqual((await sellers(query)).body.sellers, [
       { catalog, presence: next, httpsProof: rotated },
@@ -236,7 +246,7 @@ eachStorage(
       await publish(catalog);
       await publish(
         presence,
-        i % 2 ? { headers: { [header]: await proof(node, presence) } } : {},
+        i % 2 ? { httpsProof: await proof(node, presence) } : {},
       );
     }
     for (const https of [true, false]) {
@@ -282,7 +292,7 @@ void test('an older worker replacing a D1 presence cannot republish a stale HTTP
   const presence = await seller.presence(2, catalog);
   await harness.publish(catalog);
   await harness.publish(presence, {
-    headers: { [header]: await proof(seller, presence) },
+    httpsProof: await proof(seller, presence),
   });
   assert.equal((await harness.sellers(query)).body.sellers.length, 1);
   const next = await seller.presence(3, catalog);

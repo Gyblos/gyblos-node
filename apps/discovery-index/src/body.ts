@@ -15,13 +15,13 @@ import {
 import { indexFail } from './errors';
 
 export interface PublishBody {
+  httpsProof?: string;
   // The signed envelope `{ record, signature }`, still unverified.
   envelope: unknown;
   // Its exact compact text as posted, which the index stores and serves byte-for-byte.
   json: string;
 }
 
-// The body is exactly one `record` member; whitespace around it is not stored.
 const BODY_SHAPE =
   /^[ \t\n\r]*\{[ \t\n\r]*"record"[ \t\n\r]*:([^]*)\}[ \t\n\r]*$/;
 const TRAILING_SPACE = /[ \t\n\r]+$/;
@@ -67,12 +67,21 @@ export function readPublishBody(bytes: ArrayBuffer): PublishBody {
     !body ||
     typeof body !== 'object' ||
     Array.isArray(body) ||
-    Object.keys(body).length !== 1 ||
     !Object.hasOwn(body, 'record')
   )
     indexFail();
   const envelope: unknown = Reflect.get(body, 'record');
   const json = compactJson(envelope);
+  if (Object.hasOwn(body, 'httpsProof')) {
+    const httpsProof: unknown = Reflect.get(body, 'httpsProof');
+    if (
+      typeof httpsProof !== 'string' ||
+      text !== `{"record":${json},"httpsProof":${JSON.stringify(httpsProof)}}`
+    )
+      return indexFail();
+    return { envelope, json, httpsProof };
+  }
+  if (Object.keys(body).length !== 1) return indexFail();
   const posted = BODY_SHAPE.exec(text)?.[1]?.replace(TRAILING_SPACE, '');
   if (posted?.trimStart() !== json) indexFail();
   return { envelope, json };

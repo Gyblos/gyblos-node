@@ -1,6 +1,6 @@
 // Publishes one node-signed public v2 record to an HTTP discovery index.
 // It must not sign, schedule heartbeats or retry; the seller node owns that loop.
-import { SELLER_HTTPS, SELLER_VERSION } from '@gyblos/protocol/constants';
+import { SELLER_VERSION } from '@gyblos/protocol/constants';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
 
 import {
@@ -38,10 +38,12 @@ export interface PublishRecordResult {
   ok: true;
 }
 
-function publishBody(record: unknown): string {
+function publishBody(record: unknown, httpsProof?: string): string {
   if (!isPlainObject(record, ['record', 'signature']))
     return discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
-  const body = JSON.stringify({ record });
+  if (httpsProof !== undefined && typeof httpsProof !== 'string')
+    return discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
+  const body = JSON.stringify({ record, httpsProof });
   if (
     new TextEncoder().encode(body).byteLength >
     DISCOVERY_LIMITS.maxPublishBodyBytes
@@ -90,7 +92,7 @@ export async function publishRecord(
   if (!input || typeof input !== 'object')
     discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
   const url = indexUrl(input.baseUrl, DISCOVERY_PATHS.records);
-  const body = publishBody(input.record);
+  const body = publishBody(input.record, input.httpsProof);
   const request = {
     url,
     signal: input.signal,
@@ -100,9 +102,6 @@ export async function publishRecord(
         accept: 'application/json',
         ...(input.versionProof && {
           [SELLER_VERSION.header]: input.versionProof,
-        }),
-        ...(input.httpsProof !== undefined && {
-          [SELLER_HTTPS.header]: input.httpsProof,
         }),
         'content-type': 'application/json',
       },

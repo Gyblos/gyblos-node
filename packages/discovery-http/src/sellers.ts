@@ -284,41 +284,45 @@ export async function fetchSellers(
   const limit = checkLimit(input.limit);
   if (input.cursor !== undefined && !isCursor(input.cursor))
     discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
-  const url = indexUrl(
+  const base = indexUrl(
     input.baseUrl,
     DISCOVERY_PATHS.sellers,
-    sellersQuery(model, limit, input.cursor) + transportQuery(transport, '&'),
+    sellersQuery(model, limit, input.cursor),
   );
   const request = {
-    url,
+    url: base + transportQuery(transport, '&'),
     init: { method: 'GET', headers: { accept: 'application/json' } },
     fetch: input.fetch,
     timeoutMs: timeoutOf(input.timeoutMs),
     signal: input.signal,
   };
-  const page = await withDeadline(request, async (response, aborted) => {
-    if (response.status === HTTP_STATUS.BAD_REQUEST)
-      failStatus(response, DISCOVERY_ERROR_CODES.INVALID_QUERY);
-    if (response.status !== HTTP_STATUS.OK)
-      failStatus(
+  const { page, legacy } = await withDeadline(
+    request,
+    async (response, aborted, legacy) => {
+      if (response.status === HTTP_STATUS.BAD_REQUEST)
+        failStatus(response, DISCOVERY_ERROR_CODES.INVALID_QUERY);
+      if (response.status !== HTTP_STATUS.OK)
+        failStatus(
+          response,
+          STATUS_ERROR_MAP.get(response.status) ??
+            DISCOVERY_ERROR_CODES.HTTP_STATUS,
+        );
+      const body = await readJson(
         response,
-        STATUS_ERROR_MAP.get(response.status) ??
-          DISCOVERY_ERROR_CODES.HTTP_STATUS,
+        DISCOVERY_LIMITS.maxSellersResponseBytes,
+        aborted,
       );
-    const body = await readJson(
-      response,
-      DISCOVERY_LIMITS.maxSellersResponseBytes,
-      aborted,
-    );
-    return checkPage(body, limit);
-  });
+      return { page: checkPage(body, limit), legacy };
+    },
+    transport === SELLER_HTTPS.auto ? base : undefined,
+  );
   const now = input.now();
   if (!Number.isSafeInteger(now) || now < 0)
     discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
   return verifyPage(page, {
     model,
     now,
-    transport,
+    transport: legacy ? undefined : transport,
     lastSequence: input.lastSequence,
   });
 }
@@ -330,22 +334,20 @@ export async function fetchModels(
     'baseUrl' | 'fetch' | 'timeoutMs' | 'signal' | 'https' | 'auto'
   >,
 ): Promise<string[]> {
-  const transport = checkTransport(input);
-  const keys = transport
-    ? ['models', 'generatedAt', SELLER_HTTPS.transport]
-    : ['models', 'generatedAt'];
+  const requested = checkTransport(input);
+  const base = indexUrl(input.baseUrl, DISCOVERY_PATHS.models);
   return withDeadline(
     {
       ...input,
-      url: indexUrl(
-        input.baseUrl,
-        DISCOVERY_PATHS.models,
-        transportQuery(transport, '?'),
-      ),
+      url: base + transportQuery(requested, '?'),
       init: { method: 'GET', headers: { accept: 'application/json' } },
       timeoutMs: timeoutOf(input.timeoutMs),
     },
-    async (response, aborted) => {
+    async (response, aborted, legacy) => {
+      const transport = legacy ? undefined : requested;
+      const keys = transport
+        ? ['models', 'generatedAt', SELLER_HTTPS.transport]
+        : ['models', 'generatedAt'];
       if (response.status !== HTTP_STATUS.OK)
         failStatus(
           response,
@@ -371,5 +373,6 @@ export async function fetchModels(
       }
       return [...names];
     },
+    requested === SELLER_HTTPS.auto ? base : undefined,
   );
 }

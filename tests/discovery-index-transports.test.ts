@@ -21,7 +21,6 @@ import {
 } from './support/discovery-index-fixture';
 
 const origin = 'https://infer.example.com';
-const header = 'x-gyblos-https-proof';
 const query = 'model=' + MODEL + '&transport=https';
 function request(fetch: DiscoveryFetch) {
   return { baseUrl: INDEX_ORIGIN + '/v1', fetch, model: MODEL, now: () => T0 };
@@ -46,8 +45,7 @@ eachStorage(
       );
       assert.equal((await publish(catalog)).status, 201);
       assert.equal(
-        (await publish(presence, { headers: route ? { [header]: route } : {} }))
-          .status,
+        (await publish(presence, { httpsProof: route })).status,
         201,
       );
     }
@@ -126,7 +124,7 @@ eachStorage(
     const dual = await sellerHttpsProof(presence, origin, node.signer, true);
     assert.ok(dual);
     await publish(catalog);
-    const route = (value: string) => ({ headers: { [header]: value } });
+    const route = (value: string) => ({ httpsProof: value });
     await expectError(
       await publish(presence, route(dual.replace('both:', ''))),
       400,
@@ -226,11 +224,7 @@ void test('D1 exposes dual presence to older Iroh readers and invalidates both k
       dual,
     );
     assert.ok(httpsProof);
-    assert.equal(
-      (await harness.publish(presence, { headers: { [header]: httpsProof } }))
-        .status,
-      201,
-    );
+    assert.equal((await harness.publish(presence, { httpsProof })).status, 201);
     const olderCount: number = database.raw
       .prepare(
         'SELECT node_id FROM discovery_presence WHERE https_sequence IS NULL OR https_sequence != sequence',

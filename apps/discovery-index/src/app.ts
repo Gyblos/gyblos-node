@@ -3,7 +3,7 @@
 import { Hono, type Context, type Next } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
-import { SELLER_HTTPS, SELLER_VERSION } from '@gyblos/protocol/constants';
+import { SELLER_VERSION } from '@gyblos/protocol/constants';
 import { isJsonContentType } from '@gyblos/worker/json';
 import { allowed } from '@gyblos/worker/rate-limit';
 import { isSecureRequest } from '@gyblos/worker/secure-request';
@@ -127,7 +127,6 @@ function publishHandler(settings: IndexSettings) {
         bytes,
         publish,
         context.req.header(SELLER_VERSION.header),
-        context.req.header(SELLER_HTTPS.header),
       );
     } catch (error) {
       if (error instanceof IndexError) return rejection(context, error.code);

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { publishSellerRecord } from '@gyblos/node/publisher';
-import { SELLER_HTTPS } from '@gyblos/protocol/constants';
 import { verifiedSellerHttpsOrigin } from '@gyblos/protocol/https-route';
 
 import { INDEX_ORIGIN, indexNode } from './support/discovery-index-fixture';
@@ -17,14 +16,19 @@ void test('only the opted-in presence carries the signed route and the v2 record
     [presence, undefined],
     [presence, HTTPS_TEST_ORIGIN],
   ] as const) {
-    let proof: string | null = null;
+    let proof: unknown;
     await publishSellerRecord(
       {
         baseUrl: INDEX_ORIGIN + '/v1',
         record,
         fetch: async (_url, init) => {
-          assert.equal(init.body, JSON.stringify({ record }));
-          proof = new Headers(init.headers).get(SELLER_HTTPS.header);
+          const body: unknown = JSON.parse(String(init.body));
+          assert.ok(body && typeof body === 'object');
+          proof = 'httpsProof' in body ? body.httpsProof : undefined;
+          assert.equal(
+            init.body,
+            JSON.stringify({ record, httpsProof: proof }),
+          );
           return Response.json({ ok: true }, { status: 201 });
         },
       },
@@ -37,7 +41,7 @@ void test('only the opted-in presence carries the signed route and the v2 record
         await verifiedSellerHttpsOrigin(presence, proof),
         HTTPS_TEST_ORIGIN,
       );
-    } else assert.equal(proof, null);
+    } else assert.equal(proof, undefined);
   }
 });
 

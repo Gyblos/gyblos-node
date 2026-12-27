@@ -130,10 +130,9 @@ export async function acceptRecord(
   bytes: ArrayBuffer,
   context: PublishContext,
   versionProof?: string,
-  httpsProof?: string,
 ) {
   const { storage, now } = context;
-  const { envelope, json } = readPublishBody(bytes);
+  const { envelope, json, httpsProof } = readPublishBody(bytes);
   // The claimed NodeId is refused before the signature, record storage or the per-NodeId limit, so
   // an unlisted publisher costs one parse (plus one registration read when registrations are on)
   // and consumes no NodeId allowance.

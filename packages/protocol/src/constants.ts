@@ -196,7 +196,6 @@ export const SELLER_VERSION = {
   maxCharacters: 64,
 } as const;
 export const SELLER_HTTPS = {
-  header: 'x-gyblos-https-proof',
   domain: 'gyblos/seller-https/v1\n',
   transport: 'transport',
   auto: 'auto',
