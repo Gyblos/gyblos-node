@@ -48,6 +48,11 @@ Espera `OK`. Si no, corrige cada código de problema en su ruta de clave. `confi
 y el entorno. `gyblos doctor` además comprueba que el vendedor puede arrancar con este archivo y prueba su
 motor. Consulta la [referencia de la CLI](/es/reference/cli#valida-la-configuración-montada).
 
+Si defines `transport.mode` o `limits.max_concurrent_requests`, la validación los muestra como
+`transportMode` y `maxConcurrentRequests` en texto y JSON. Con HTTPS como único transporte se omiten
+los ajustes de relay que el vendedor no usa. Consulta el [estado del vendedor](/es/sellers/transports)
+para comprobar qué vías están activas.
+
 ## Reglas del archivo [#formato-y-valores-predeterminados]
 
 - `version = 1` y `[node] network` son obligatorios: `"mainnet"` para [mainnet](/es/sellers/get-paid#mainnet),

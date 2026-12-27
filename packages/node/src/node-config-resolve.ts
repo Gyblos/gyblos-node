@@ -203,13 +203,13 @@ function secretReferences(
   environment: HomeEnvironment,
   file: NodeConfig | undefined,
 ) {
-  const references: SecretReference[] = [
-    {
+  const references: SecretReference[] = [];
+  if (file?.transport?.mode !== SELLER_TRANSPORT_MODES.HTTPS)
+    references.push({
       path: 'relays.relay_token_env',
       env: settings.relayTokenEnv,
       present: Boolean(environment[settings.relayTokenEnv]),
-    },
-  ];
+    });
   (file?.offers ?? []).forEach((entry, index) => {
     if (entry.engine.apiKeyEnv)
       references.push({

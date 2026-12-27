@@ -48,6 +48,10 @@ Expect `OK`. Otherwise, fix each reported issue code at its key path. `config va
 and the environment. `gyblos doctor` also checks that the seller can start with this file and probes its
 engine. See the [CLI reference](/en/reference/cli#validate-the-mounted-configuration).
 
+If you set `transport.mode` or `limits.max_concurrent_requests`, validation shows these as
+`transportMode` and `maxConcurrentRequests` in text and JSON. With HTTPS only, the summary omits
+unused seller relay settings. Check [seller status](/en/sellers/transports) for live listeners.
+
 ## File rules [#file-format-and-defaults]
 
 - `version = 1` and `[node] network` are required: `"mainnet"` for [mainnet](/en/sellers/get-paid#mainnet),

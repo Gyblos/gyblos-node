@@ -1,6 +1,7 @@
 import {
   NODE_CONFIG_SOURCES,
   NODE_SETTINGS,
+  SELLER_TRANSPORT_MODES,
   type NodeSettingKey,
 } from '@gyblos/node/constants';
 import { readNodeConfigFile, type NodeOffer } from '@gyblos/node/node-config';
@@ -21,6 +22,14 @@ const URL_SETTINGS: ReadonlySet<NodeSettingKey> = new Set([
   NODE_SETTINGS.RPC_URL,
   NODE_SETTINGS.RELAY_URLS,
   NODE_SETTINGS.DISCOVERY_URL,
+]);
+
+const IROH_SETTINGS: ReadonlySet<NodeSettingKey> = new Set([
+  NODE_SETTINGS.RELAY_URLS,
+  NODE_SETTINGS.RELAY_TOKEN_ENV,
+  NODE_SETTINGS.RELAY_ONLY,
+  NODE_SETTINGS.IROH_BIND,
+  NODE_SETTINGS.IROH_EXTERNAL_ADDRESS,
 ]);
 
 function describeValue(
@@ -101,10 +110,18 @@ export async function validate(
     for (const issue of result.issues) context.stderr(issueLine(issue));
     return EXIT.failure;
   }
+  const transportMode = parsed.config.transport?.mode;
+  const maxConcurrentRequests = parsed.config.limits?.maxConcurrentRequests;
+  const origins =
+    transportMode === SELLER_TRANSPORT_MODES.HTTPS
+      ? result.origins.filter(({ setting }) => !IROH_SETTINGS.has(setting))
+      : result.origins;
   if (json)
     return jsonSuccess(context, {
       version: parsed.config.version,
-      effective: result.origins.map((origin) => ({
+      transportMode,
+      maxConcurrentRequests,
+      effective: origins.map((origin) => ({
         setting: origin.setting,
         value:
           origin.source === NODE_CONFIG_SOURCES.ENV
@@ -128,7 +145,15 @@ export async function validate(
   context.stdout(
     `${path}: OK (version ${parsed.config.version})\nEffective settings:\n`,
   );
-  for (const origin of result.origins)
+  if (transportMode)
+    context.stdout(
+      `  ${'transportMode'.padEnd(COLUMN)} ${transportMode}  (file transport.mode)\n`,
+    );
+  if (maxConcurrentRequests !== undefined)
+    context.stdout(
+      `  ${'maxConcurrentRequests'.padEnd(COLUMN)} ${maxConcurrentRequests}  (file limits.max_concurrent_requests)\n`,
+    );
+  for (const origin of origins)
     context.stdout(settingLine(result.settings, origin));
   context.stdout(`Offers: ${result.settings.offers.length}\n`);
   result.settings.offers.forEach((entry, index) =>

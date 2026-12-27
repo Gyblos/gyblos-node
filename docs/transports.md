@@ -16,9 +16,12 @@ a new route. A source change alone establishes no release or deployment.
 
 Keep `[transport]` in the seller's existing `config.toml`. On a fresh native
 installation, `gyblos seller init --transport` also accepts the modes below.
-Omitting the mode preserves Iroh. For HTTPS add `--https-origin` and optionally
-`--https-bind`. These flags write settings. Provision the certificate
-separately.
+Omitting the mode preserves Iroh. Before starting, run
+`gyblos config validate --config PATH`. It reports `transportMode` and
+`maxConcurrentRequests` when set explicitly, including in the JSON data. These
+describe the file. Use `gyblos seller status` for live listeners. For HTTPS add
+`--https-origin` and optionally `--https-bind`. These flags write settings.
+Provision the certificate separately.
 
 | Mode    | Listener and network                                                | Discovery when enabled                                                           |
 | ------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
