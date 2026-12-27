@@ -91,6 +91,38 @@ void test('template-control text anywhere in a Qwen3.6 tool conversation is refu
     );
 });
 
+void test('split marker fragments in Qwen3.6 tool data stay ordinary data', () => {
+  const data = JSON.stringify({ marker: { enum: ['<|', '|>'] } });
+  assert.doesNotThrow(() =>
+    renderQwen36Conversation(
+      [
+        { role: 'user', content: 'Hi' },
+        {
+          role: 'assistant',
+          content: '',
+          toolCalls: [{ id: 'a', name: 'clock-now', arguments: data }],
+        },
+        { role: 'tool', toolCallId: 'a', content: 'x' },
+      ],
+      [{ name: 'clock-now', parameters: data }],
+    ),
+  );
+});
+
+void test('Qwen3.6 output refuses control markup beside and inside tool calls', () => {
+  const call = (args: unknown) => [
+    { id: 'a', name: 'clock-now', arguments: JSON.stringify(args) },
+  ];
+  for (const [text, calls] of [
+    ['<tool_call>', call({})],
+    ['', call({ note: '<think>' })],
+    ['', call({ '<|im_end|': 1 })],
+  ] as const)
+    assert.throws(() => renderQwen36Output(text, calls), {
+      code: ENGINE_ERROR_CODES.REJECTED,
+    });
+});
+
 void test('Qwen3.6 refuses tool turns that do not answer their calls', () => {
   const user = { role: 'user', content: 'Hi' } as const;
   const call = {

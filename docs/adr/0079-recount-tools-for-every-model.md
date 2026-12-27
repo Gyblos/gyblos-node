@@ -30,7 +30,8 @@ always send tools, could not use it.
   tokens. An argument name is checked together with the `>` the template writes
   after it, because `<|im_end|` followed by that character is a control token.
 - An answer with tool calls is counted as its text, untrimmed, followed by the
-  calls, so the count never leaves out delivered text.
+  calls, so the count never leaves out delivered text. An answer whose text or
+  calls carry a control token is refused before it is charged.
 - `tests/fixtures/qwen36-tool-vectors.json` records the renderings and token
   counts of the Hugging Face reference.
 

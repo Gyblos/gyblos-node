@@ -69,6 +69,14 @@ function checked(content: string) {
 
 const text = (content: string) => checked(pythonTrim(content));
 
+function checkedJson(json: string) {
+  JSON.parse(json, (key, value: unknown) => {
+    checked(key);
+    return typeof value === 'string' ? checked(value) : value;
+  });
+  return json;
+}
+
 function toolsBlock(tools: readonly ToolDefinition[]): string {
   const lines = tools.map((tool) => {
     const parameters: unknown = JSON.parse(tool.parameters);
@@ -82,15 +90,16 @@ function toolsBlock(tools: readonly ToolDefinition[]): string {
         parameters,
       },
     });
-    return `\n${checked(readPythonJson(definition).text)}`;
+    return `\n${readPythonJson(checkedJson(definition)).text}`;
   });
   return `${TOOLS_HEADER}${lines.join('')}${TOOLS_FOOTER}`;
 }
 
 function invocation(call: ToolCall): string {
-  const parameters = [...(readPythonJson(call.arguments).entries ?? [])].map(
+  const { entries } = readPythonJson(checkedJson(call.arguments));
+  const parameters = [...(entries ?? [])].map(
     ([key, value]) =>
-      `<parameter=${key}>\n${value.string ?? value.text}\n</parameter>\n`,
+      `<parameter=${checked(`${key}>`)}\n${value.string ?? value.text}\n</parameter>\n`,
   );
   return `<tool_call>\n<function=${call.name}>\n${parameters.join('')}</function>\n</tool_call>`;
 }
@@ -99,18 +108,10 @@ export function renderQwen36Output(
   content: string,
   calls: readonly ToolCall[] = [],
 ): string {
+  checked(content);
   if (!calls.length) return content;
   const separator = pythonTrim(content) ? '\n\n' : '';
   return `${content}${separator}${calls.map(invocation).join('\n')}`;
-}
-
-function checkedCalls(calls: readonly ToolCall[]): readonly ToolCall[] {
-  for (const call of calls) {
-    const { text: json, entries } = readPythonJson(call.arguments);
-    checked(json);
-    for (const key of entries?.keys() ?? []) checked(`${key}>`);
-  }
-  return calls;
 }
 
 function systemTurn(
@@ -158,8 +159,7 @@ export function renderQwen36Conversation(
     } else if (message.role === 'assistant') {
       rendered += '<|im_start|>assistant\n';
       if (index > lastQueryIndex) rendered += '<think>\n\n</think>\n\n';
-      const calls =
-        'toolCalls' in message ? checkedCalls(message.toolCalls) : [];
+      const calls = 'toolCalls' in message ? message.toolCalls : [];
       rendered += `${renderQwen36Output(content, calls)}<|im_end|>\n`;
     } else throw rejected('Unexpected message role.');
   }
