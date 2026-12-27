@@ -13,6 +13,7 @@ import {
 import { MODEL_LIMITS } from './constants';
 import { readPythonJson } from './python-json';
 import { TokenizerError } from './tokenizer-error';
+import { checkedToolJson } from './tool-json';
 
 function rejected(message: string) {
   return new TokenizerError(ENGINE_ERROR_CODES.REJECTED, message);
@@ -69,17 +70,10 @@ function checked(content: string) {
 
 const text = (content: string) => checked(pythonTrim(content));
 
-function checkedJson(json: string) {
-  JSON.parse(json, (key, value: unknown) => {
-    checked(key);
-    return typeof value === 'string' ? checked(value) : value;
-  });
-  return json;
-}
-
 function toolsBlock(tools: readonly ToolDefinition[]): string {
   const lines = tools.map((tool) => {
-    const parameters: unknown = JSON.parse(tool.parameters);
+    if (tool.description !== undefined) checked(tool.description);
+    const parameters = checkedToolJson(tool.parameters, checked);
     const definition = JSON.stringify({
       type: 'function',
       function: {
@@ -90,13 +84,14 @@ function toolsBlock(tools: readonly ToolDefinition[]): string {
         parameters,
       },
     });
-    return `\n${readPythonJson(checkedJson(definition)).text}`;
+    return `\n${readPythonJson(definition).text}`;
   });
   return `${TOOLS_HEADER}${lines.join('')}${TOOLS_FOOTER}`;
 }
 
 function invocation(call: ToolCall): string {
-  const { entries } = readPythonJson(checkedJson(call.arguments));
+  checkedToolJson(call.arguments, checked);
+  const { entries } = readPythonJson(call.arguments);
   const parameters = [...(entries ?? [])].map(
     ([key, value]) =>
       `<parameter=${checked(`${key}>`)}\n${value.string ?? value.text}\n</parameter>\n`,

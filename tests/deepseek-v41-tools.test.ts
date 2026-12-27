@@ -129,6 +129,28 @@ void test('DeepSeek V4.1 output refuses control markup in tool call arguments', 
   );
 });
 
+void test('DeepSeek V4.1 refuses JSON nested deeper than its reference reads', () => {
+  const nested = (depth: number) =>
+    `{"a":${'['.repeat(depth)}${']'.repeat(depth)}}`;
+  const call = (depth: number) => [
+    { id: 'a', name: 'clock-now', arguments: nested(depth) },
+  ];
+  assert.match(renderDeepSeekV41Output('', call(500)), /clock-now/);
+  for (const depth of [1_000, 30_000]) {
+    assert.throws(() => renderDeepSeekV41Output('', call(depth)), {
+      code: ENGINE_ERROR_CODES.REJECTED,
+    });
+    assert.throws(
+      () =>
+        renderDeepSeekV41Conversation(
+          [{ role: 'user', content: 'Hi' }],
+          [{ name: 'clock-now', parameters: nested(depth) }],
+        ),
+      { code: ENGINE_ERROR_CODES.REJECTED },
+    );
+  }
+});
+
 void test('DeepSeek V4.1 refuses tool turns that do not answer their calls', () => {
   const user = { role: 'user', content: 'Hi' } as const;
   const call = {

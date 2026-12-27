@@ -48,6 +48,7 @@ export const MODEL_LIMITS = {
   maxPromptCharacters: INFERENCE_REQUEST_LIMITS.maxPromptCharacters,
   maxContextTokens: 32768,
   maxSchemaValues: 1000,
+  maxToolJsonDepth: 512,
   maxSchemaChoices: 50,
   schemaNamesPerChoice: 5,
   maxSchemaLength: 100_000,

@@ -4,8 +4,35 @@ export interface PythonJson {
   entries?: ReadonlyMap<string, PythonJson>;
 }
 
-const TOKENS = /"(?:[^"\\]|\\.)*"|[[\]{}]|[^\s[\]{},:"]+/gu;
+const BRACKETS = '[]{}';
+const BETWEEN_TOKENS = ' \t\n\r,:';
+const DELIMITERS = `${BRACKETS}${BETWEEN_TOKENS}`;
 const DECIMAL_EXPONENTS = { least: -4, below: 16 } as const;
+
+function tokenEnd(json: string, start: number): number {
+  let end = start + 1;
+  if (json[start] === '"') {
+    while (json[end] !== '"') end += json[end] === '\\' ? 2 : 1;
+    return end + 1;
+  }
+  if (BRACKETS.includes(json[start]!)) return end;
+  while (end < json.length && !DELIMITERS.includes(json[end]!)) end++;
+  return end;
+}
+
+function tokensOf(json: string): string[] {
+  const tokens: string[] = [];
+  for (let start = 0; start < json.length;) {
+    if (BETWEEN_TOKENS.includes(json[start]!)) {
+      start++;
+      continue;
+    }
+    const end = tokenEnd(json, start);
+    tokens.push(json.slice(start, end));
+    start = end;
+  }
+  return tokens;
+}
 
 function floatText(value: number): string {
   if (!Number.isFinite(value)) return value < 0 ? '-Infinity' : 'Infinity';
@@ -47,7 +74,7 @@ function read(token: string, next: () => string): PythonJson {
 
 export function readPythonJson(json: string): PythonJson {
   JSON.parse(json);
-  const tokens = json.match(TOKENS) ?? [];
+  const tokens = tokensOf(json);
   let index = 0;
   const next = () => tokens[index++]!;
   return read(next(), next);

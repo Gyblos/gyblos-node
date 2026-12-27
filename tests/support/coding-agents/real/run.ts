@@ -149,6 +149,7 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
   const { agent, model, round, situation, ledger, signal } = options;
   const before = ledger.total();
   const files = await model.tokenizer?.();
+  const tokenizer = files && (await cliE2eTokenizer(files.artifacts, model.id));
   const provider = await realProvider({
     ...options,
     ...(files && {
@@ -156,13 +157,12 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
     }),
     oneTool: situation?.oneTool,
   });
-  const tokenizer = files && (await cliE2eTokenizer(files.artifacts, model.id));
   const closeEngine = async () => {
     await provider.close();
     await tokenizer?.close();
   };
   const bench = await agentBench(agent, {
-    ...(tokenizer && { env: tokenizer.env }),
+    ...(tokenizer && { tokenizerEnv: tokenizer.env }),
     engine: () => Promise.resolve(provider),
     engineToken: provider.token,
     model,
@@ -295,8 +295,7 @@ export async function realRun(options: RealRunOptions): Promise<RealResult> {
     return result;
   } finally {
     await rig.stop();
-    await bench.close();
-    await tokenizer?.close();
+    await bench.close().finally(() => tokenizer?.close());
   }
 }
 
