@@ -253,21 +253,29 @@ for an offer, see [Get paid](https://docs.gyblos.com/en/sellers/get-paid).
 
 ### `seller init`
 
+When supported by the engine, `--thinking chat_template` writes the thinking
+switch for a vLLM chat template and `--thinking enable_thinking` writes the
+top-level OpenAI-compatible switch. Both apply to `--engine openai` only. Set
+`--max-concurrent-requests 1` to accept one generation at a time across all
+offers and [transports](transports.md). Omitting either option keeps the
+original defaults. Check `gyblos --help` on the installed build.
+
 Without a terminal, `seller init` takes flags and defaults: `--engine`, `--url`,
 `--model`, `--upstream-model`, `--context-tokens`, `--api-key-env <NAME>|none`,
-`--daily-cap`, `--per-buyer-cap`, `--transport iroh|https|both`,
-`--https-origin`, `--https-bind`, `--network mainnet|devnet`, `--publish` or
-`--no-publish`, and `--force`. Without `--network`, a home whose `config.toml`
-or seller role (`seller/role.json` in the home, which is `GYBLOS_HOME` or the
-default `.local/gyblos` folder of a source checkout) is on devnet, or cannot be
-read, is left as it was: the command stops and writes nothing, even with
-`--force`. Pass `--network` with that home's network to continue it. It writes
-the file with mode 0600, because an engine URL may carry a key in its path. It
-replaces an existing file only with `--force` and never writes through a
-symlink. It writes nothing when the file format or startup's offer rules would
-refuse the values. It handles no secret: API keys and the optional relay token
-stay in the environment or `seller.env`, and it prints only their variable
-names. `examples/seller-daemon.toml` is an equivalent file to copy instead.
+`--thinking`, `--max-concurrent-requests`, `--daily-cap`, `--per-buyer-cap`,
+`--transport iroh|https|both`, `--https-origin`, `--https-bind`,
+`--network mainnet|devnet`, `--publish` or `--no-publish`, and `--force`.
+Without `--network`, a home whose `config.toml` or seller role
+(`seller/role.json` in the home, which is `GYBLOS_HOME` or the default
+`.local/gyblos` folder of a source checkout) is on devnet, or cannot be read, is
+left as it was: the command stops and writes nothing, even with `--force`. Pass
+`--network` with that home's network to continue it. It writes the file with
+mode 0600, because an engine URL may carry a key in its path. It replaces an
+existing file only with `--force` and never writes through a symlink. It writes
+nothing when the file format or startup's offer rules would refuse the values.
+It handles no secret: API keys and the optional relay token stay in the
+environment or `seller.env`, and it prints only their variable names.
+`examples/seller-daemon.toml` is an equivalent file to copy instead.
 
 See [peer transports](transports.md) before enabling HTTPS. An HTTPS or
 dual-mode initialization can report `data.transportMode` in `--json`. The

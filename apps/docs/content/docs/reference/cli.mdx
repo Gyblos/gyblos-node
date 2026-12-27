@@ -243,6 +243,8 @@ instead: the container mounts the configuration read-only.
 | `--model ID`                         | Default `qwen3:0.6b` for Ollama; required, or asked, for remote engines                                                                                  |
 | `--upstream-model NAME`              | The engine's name for the model; defaults to the offered model                                                                                           |
 | `--context-tokens N`                 | Required, or asked, for OpenAI and Anthropic; omit for Ollama                                                                                            |
+| `--thinking SWITCH`                  | Optional with `openai`. Use `chat_template` for vLLM chat templates or `enable_thinking` for a provider's top-level switch                               |
+| `--max-concurrent-requests N`        | Shared request limit across all routes and offers. Use `1` to start with one slot                                                                        |
 | `--api-key-env NAME`                 | Name of the API key variable; defaults `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`                                                                           |
 | `--api-key-env none`                 | No API key, for OpenAI only                                                                                                                              |
 | `--daily-cap N`                      | Default `200000` tokens                                                                                                                                  |

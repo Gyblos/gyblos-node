@@ -46,6 +46,8 @@ export interface InitOptions extends TransportFlags {
   model?: string;
   upstreamModel?: string;
   contextTokens?: string;
+  thinking?: string;
+  maxConcurrentRequests?: string;
   apiKeyEnv?: string;
   dailyCap?: string;
   perBuyerCap?: string;
@@ -229,6 +231,11 @@ async function answersFrom(
     url,
     model,
     ...remote,
+    thinking: options.thinking,
+    maxConcurrentRequests:
+      options.maxConcurrentRequests === undefined
+        ? undefined
+        : count(options.maxConcurrentRequests, '--max-concurrent-requests'),
     ...(await freeAnswers(options, prompt)),
   };
 }

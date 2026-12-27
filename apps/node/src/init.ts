@@ -21,6 +21,8 @@ export interface InitAnswers extends TransportFlags {
   // Remote engines only; the parser requires context_tokens for them and refuses it for Ollama.
   upstreamModel?: string;
   contextTokens?: number;
+  thinking?: string;
+  maxConcurrentRequests?: number;
   apiKeyEnv?: string;
   dailyTokenCap: number;
   perBuyerCap: number;
@@ -40,6 +42,8 @@ function engineTable(answers: InitAnswers) {
     fields.push(`upstream_model = ${quote(answers.upstreamModel)}`);
   if (answers.contextTokens !== undefined)
     fields.push(`context_tokens = ${answers.contextTokens}`);
+  if (answers.thinking !== undefined)
+    fields.push(`thinking = ${quote(answers.thinking)}`);
   return `{ ${fields.join(', ')} }`;
 }
 
@@ -93,6 +97,13 @@ export function initToml(answers: InitAnswers, network: SolanaNetwork) {
     `network = ${quote(network)}`,
     '',
     ...transportTable(answers),
+    ...(answers.maxConcurrentRequests === undefined
+      ? []
+      : [
+          '[limits]',
+          `max_concurrent_requests = ${answers.maxConcurrentRequests}`,
+          '',
+        ]),
     '[discovery]',
     `publish = ${answers.publish}`,
     '',

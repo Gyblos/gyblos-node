@@ -79,6 +79,11 @@ gyblos seller init \
   --per-buyer-cap 50000
 ```
 
+If `gyblos --help` lists both flags and your model supports the `enable_thinking` chat template
+parameter, add `--thinking chat_template --max-concurrent-requests 1` to this command. This writes
+the thinking setting below and limits Gyblos to one generation across all routes. Skip the manual
+thinking edit if you used the flag. Always check the exact model ID, including case and any prefix.
+
 Change these values to match your server before you run it:
 
 | Option                           | What to write                                                                                                                                                                  |

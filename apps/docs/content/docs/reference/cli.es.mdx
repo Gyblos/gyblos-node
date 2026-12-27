@@ -249,6 +249,8 @@ Docker, edita el archivo del host: el contenedor monta la configuración en solo
 | `--model ID`                         | Por defecto `qwen3:0.6b` con Ollama; obligatorio, o se pregunta, con motores remotos                                                                         |
 | `--upstream-model NAME`              | El nombre del modelo en el motor; por defecto, el modelo ofrecido                                                                                            |
 | `--context-tokens N`                 | Obligatorio, o se pregunta, con OpenAI y Anthropic; omítelo con Ollama                                                                                       |
+| `--thinking MODO`                    | Opcional con `openai`. Usa `chat_template` para plantillas de vLLM o `enable_thinking` si el proveedor lo acepta en el nivel superior                        |
+| `--max-concurrent-requests N`        | Límite compartido por todas las rutas y ofertas. Usa `1` para empezar con un cupo                                                                            |
 | `--api-key-env NAME`                 | Nombre de la variable de la API key; por defecto `OPENAI_API_KEY` o `ANTHROPIC_API_KEY`                                                                      |
 | `--api-key-env none`                 | Sin API key, solo para OpenAI                                                                                                                                |
 | `--daily-cap N`                      | Por defecto `200000` tokens                                                                                                                                  |
