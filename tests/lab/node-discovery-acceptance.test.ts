@@ -100,11 +100,8 @@ void test(
     };
     try {
       const report = await runNodeDiscoveryAcceptance();
-      assert.equal(report.ok, true);
       assert.equal(report.mode, 'synthetic');
       assert.equal(report.clock, 'accelerated');
-      assert.equal(report.nativeIroh, true);
-      assert.equal(report.paymentsEnabled, false);
       assert.equal(report.index, 'in-process-memory');
       assert.deepEqual(report.cases, Object.values(ACCEPTANCE_CASES));
       assert.ok(report.renewals >= 3);

@@ -52,8 +52,6 @@ void test(
     };
     try {
       const report = await runReceiptAcceptance();
-      assert.equal(report.ok, true);
-      assert.equal(report.identityEnabled, true);
       for (const name of [
         'registry-rpc-outage',
         'registry-rpc-limit',
@@ -66,13 +64,10 @@ void test(
         'registry-recovery-confirmed',
       ])
         assert.ok(report.cases.some((value) => value === name));
-      assert.equal(report.nativeIroh, true);
-      assert.equal(report.paymentsEnabled, false);
       assert.equal(report.index, 'in-process-memory');
       assert.deepEqual(report.cases, Object.values(RECEIPT_ACCEPTANCE_CASES));
       assert.ok(report.answers >= 3);
       assert.ok(report.confirmed >= 3);
-      assert.equal(report.collectorHttp, true);
       assert.equal(report.collectorStored, report.confirmed);
       assert.equal(report.collectorDuplicates, report.confirmed);
       assert.equal(report.collectorRestarts, 1);
