@@ -36,7 +36,7 @@ interface Route {
   owner: string;
   digest: string;
   verified: number;
-  proof: Proof | undefined;
+  proof: Proof;
   iroh: boolean;
 }
 
@@ -53,7 +53,6 @@ function proofOf({
     target: fingerprint([
       presence.nodeId,
       presence.owner,
-      presence.catalogDigest,
       httpsOrigin ?? null,
       irohAvailable === true,
     ]),
@@ -134,7 +133,13 @@ function renew(
   let changed = false;
   for (const [nodeId, seller] of listings ?? []) {
     const row = rows.get(nodeId);
-    if (!row || !unblocked(row)) continue;
+    if (
+      !row ||
+      !unblocked(row) ||
+      row.owner !== seller.presence.owner ||
+      row.catalogDigest !== seller.presence.catalogDigest
+    )
+      continue;
     const held = hashes.get(row.presenceDigest);
     const { sequence } = seller.presence;
     if (!held || sequence <= held.sequence || sequence >= row.highWater)
@@ -201,14 +206,11 @@ export function routeHistory(
       const held = remembered(previous);
       if (!held || held.owner !== row.owner || row.highWater <= held.verified)
         return;
-      if (held.digest !== row.catalogDigest) held.proof = undefined;
       held.digest = row.catalogDigest;
       held.verified = row.highWater;
-      const proof = held.proof;
-      if (proof)
-        await saved.update((hashes) =>
-          advanceProof(hashes, previous, row, proof),
-        );
+      await saved.update((hashes) =>
+        advanceProof(hashes, previous, row, held.proof),
+      );
     },
     indexed(
       entries: readonly DiscoveryRow[],
