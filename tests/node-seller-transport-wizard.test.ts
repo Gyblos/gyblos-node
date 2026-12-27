@@ -164,20 +164,20 @@ void test('seller init explains a scripted publication without printing the actu
 void test('seller init refuses missing or invalid HTTPS origins and cancellation without writing any file', () =>
   inDirectory(async (directory) => {
     for (const [answers, cancelAt, diagnostic] of [
-      [['https', ''], undefined, 'INIT_MISSING_VALUE'],
+      [['https', ''], undefined, /INIT_MISSING_VALUE/],
       [
         ['both', origin + '/private-canary', '', 'y'],
         undefined,
-        'INIT_CONFIG_INVALID',
+        /INIT_CONFIG_INVALID/,
       ],
-      [['both', origin, ''], 4, 'INIT_CANCELLED'],
+      [['both', origin, ''], 4, /INIT_CANCELLED/],
     ] as const) {
       const result = await run(directory, flags, {
         answers: [...answers],
         cancelAt,
       });
       assert.notEqual(result.code, 0);
-      assert.match(result.output, new RegExp(diagnostic));
+      assert.match(result.output, diagnostic);
       assert.doesNotMatch(
         result.output + result.questions.join(''),
         /private-canary/,

@@ -160,7 +160,7 @@ void test('invalid HTTPS settings fail closed and never echo an endpoint or a se
     assert.equal(result.ok, false);
     const output = JSON.stringify(result);
     assert.equal(output.includes(FAKE_SECRET), false);
-    assert.equal(output.includes('infer.example.com'), false);
+    assert.doesNotMatch(output, /infer\.example\.com/i);
     assert.equal(output.includes('UNKNOWN_KEY'), false);
   }
 });

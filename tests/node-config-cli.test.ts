@@ -83,7 +83,7 @@ for (const mode of ['iroh', 'https', 'both'] as const)
         const json = await run([...args, '--json'], SECRET_ENVIRONMENT);
         for (const result of [summary, json]) {
           assert.equal(result.code, 0);
-          assert.equal(result.output.includes(origin), false);
+          assert.doesNotMatch(result.output, /infer\.example\.com/i);
           assert.equal(result.output.includes(socket), false);
           assert.equal(result.output.includes(FAKE_SECRET), false);
         }

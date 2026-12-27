@@ -137,7 +137,7 @@ eachStorage(
       '/v1/models?transport=https',
       '/v1/models/catalog',
     ])
-      assert.ok(!(await (await call(path)).text()).includes('example.com'));
+      assert.doesNotMatch(await (await call(path)).text(), /example\.com/i);
     await publish(await seller.withdrawal(4, catalog));
     assert.deepEqual((await sellers(query)).body.sellers, []);
   },

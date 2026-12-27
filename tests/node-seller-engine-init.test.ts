@@ -64,7 +64,7 @@ for (const mode of ['iroh', 'https', 'both'] as const)
         assert.equal(offer.engine.apiKeyEnv, undefined);
         assert.deepEqual(offer.reasoning, ['off']);
         assert.equal(offer.pricing.kind, 'free');
-        assert.ok(!result.output.includes('infer.example.com'));
+        assert.doesNotMatch(result.output, /infer\.example\.com/i);
       }),
   );
 
