@@ -62,6 +62,8 @@ export const DIAGNOSTIC_STEP_CODES = {
 } as const;
 export const REQUEST_TIMING_PHASES = {
   CATALOG: 'catalog',
+  CONNECT_HTTPS: 'connect-https',
+  CONNECT_IROH: 'connect-iroh',
   QUOTE: 'quote',
   QUOTE_WINNER: 'quote-winner',
   CHANNEL_CHECK: 'channel-check',

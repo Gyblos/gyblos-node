@@ -1,10 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { createRouteTracker } from '@gyblos/core/telemetry';
+import { timingSummary } from '@gyblos/node-app/buyer-chat-timing';
+import { markRequestDispatch } from '@gyblos/node/request-timing';
 import { CONTROL_ALPN, FREE_STREAM } from '@gyblos/protocol/constants';
+import { EXECUTION_ROUTES } from '@gyblos/protocol/telemetry';
+import {
+  createRequestTimer,
+  runWithRequestTimer,
+} from '@gyblos/runtime/request-timing';
 import { createHttpsBuyer, httpsDestination } from '@gyblos/transport-https';
-import { TRANSPORT_ROUTES } from '@gyblos/transport-iroh/constants';
-import { selectedRoute } from '@gyblos/transport-iroh/paths';
+import {
+  observedRoute,
+  relayOnlyAllows,
+  selectedRoute,
+} from '@gyblos/transport-iroh/paths';
 
 import { withHome } from './support/cut-process';
 import {
@@ -34,7 +45,32 @@ void test('HTTPS binds both peers and reuses one authenticated connection for in
       assert.equal(remote.remoteId().toString(), buyer.nodeId);
       assert.equal(local.remoteId().toString(), seller.nodeId);
       assert.deepEqual(remote.alpn(), alpn);
-      assert.equal(selectedRoute(local), TRANSPORT_ROUTES.DIRECT);
+      assert.equal(selectedRoute(local), 'https');
+      assert.equal(selectedRoute(remote), 'https');
+      assert.equal(relayOnlyAllows(local), false);
+      assert.equal(relayOnlyAllows(remote), false);
+      const path = createRouteTracker(() => selectedRoute(remote)).path();
+      assert.deepEqual(path, {
+        route: EXECUTION_ROUTES.UNKNOWN,
+        routeChanged: false,
+      });
+      const timer = createRequestTimer();
+      runWithRequestTimer(timer, () =>
+        markRequestDispatch({
+          route: observedRoute(local),
+          relayUrl: 'https://relay.example.com/private-canary',
+        }),
+      );
+      const timing = timer.seal('STEP_OK');
+      assert.ok(timing);
+      assert.equal(timing.transport, 'https');
+      assert.equal(timing.relay, undefined);
+      const summary = timingSummary(timing);
+      assert.match(summary, /via https/);
+      assert.doesNotMatch(
+        summary,
+        /iroh-direct|canary|127\.0\.0\.1|example\.com/,
+      );
       for (const value of [1, 2, 3]) {
         const [sent, received] = await Promise.all([
           local.openBi(),

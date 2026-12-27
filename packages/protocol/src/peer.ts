@@ -28,6 +28,7 @@ interface PeerPath {
   isSelected: boolean;
   isIp: boolean;
   isRelay: boolean;
+  isHttps?: true;
   remoteAddr: string;
 }
 

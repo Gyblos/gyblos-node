@@ -9,6 +9,12 @@ import type {
   PeerAddress,
 } from '@gyblos/protocol/peer';
 import {
+  DIAGNOSTIC_OUTCOMES,
+  DIAGNOSTIC_STEP_CODES,
+} from '@gyblos/runtime/constants';
+import { diagnosticCause } from '@gyblos/runtime/diagnostics';
+import { stepCodeFor } from '@gyblos/runtime/request-timing';
+import {
   createHttpsBuyer,
   HTTPS_FAILURES,
   httpsDestination,
@@ -17,24 +23,50 @@ import {
 import { withDeadline } from '@gyblos/transport-iroh/deadline';
 import { irohAddress } from '@gyblos/transport-iroh/endpoint';
 
+import { beginPeerTiming } from './request-timing';
+
 export { createHttpsBuyer, httpsDestination };
 
 function closePeer(peer: BuyerConnection) {
   peer.close(0n, []);
 }
 
-async function firstRoute(dial: () => Promise<BuyerConnection>) {
+function attemptRoute(
+  viaHttps: boolean,
+  dial: () => Promise<BuyerConnection>,
+  first: boolean,
+) {
+  const finish = beginPeerTiming(viaHttps);
   let expired = false;
-  const attempt = dial().then((connection) => {
-    if (expired) {
-      closePeer(connection);
-      return controlFail(CONTROL_CODES.CANCELLED);
-    }
-    return connection;
-  });
-  return withDeadline(attempt, CONTROL_CAPACITY.queryMs / 3, () => {
-    expired = true;
-  });
+  const pending = dial();
+  const attempt = first
+    ? withDeadline(
+        pending.then((connection) => {
+          if (!expired) return connection;
+          closePeer(connection);
+          return controlFail(CONTROL_CODES.CANCELLED);
+        }),
+        CONTROL_CAPACITY.queryMs / 3,
+        () => {
+          expired = true;
+        },
+      )
+    : pending;
+  if (!finish) return attempt;
+  return attempt.then(
+    (connection) => {
+      finish(DIAGNOSTIC_STEP_CODES.OK);
+      return connection;
+    },
+    (error: unknown) => {
+      finish(
+        expired
+          ? DIAGNOSTIC_STEP_CODES.TIMEOUT
+          : stepCodeFor(DIAGNOSTIC_OUTCOMES.FAILURE, diagnosticCause(error)),
+      );
+      throw error;
+    },
+  );
 }
 
 function permitsAlternative(error: unknown) {
@@ -111,15 +143,15 @@ export function routeBuyerPeers(
       const canIroh =
         (!httpsOrigin || irohAvailable) && mode !== BUYER_TRANSPORT.HTTPS;
       if (!canIroh && !canHttps) return controlFail(CONTROL_CODES.POLICY);
-      if (!canIroh || !canHttps) return dial(target, protocol, canHttps);
+      const attempt = (viaHttps: boolean, first = false) =>
+        attemptRoute(viaHttps, () => dial(target, protocol, viaHttps), first);
+      if (!canIroh || !canHttps) return attempt(canHttps);
       const id = target.id().toString();
       let web = preferred.get(id) === httpsOrigin;
-      const connection = await firstRoute(() =>
-        dial(target, protocol, web),
-      ).catch((error: unknown) => {
+      const connection = await attempt(web, true).catch((error: unknown) => {
         if (!permitsAlternative(error)) throw error;
         web = !web;
-        return dial(target, protocol, web);
+        return attempt(web);
       });
       preferred.delete(id);
       if (web) preferred.set(id, httpsOrigin);

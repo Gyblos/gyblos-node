@@ -3,13 +3,20 @@ import { test } from 'node:test';
 
 import { sellerAddress } from '@gyblos/buyer/free-selection';
 import { BUYER_TRANSPORT } from '@gyblos/config/network';
+import { CONTROL_CAPACITY } from '@gyblos/core/constants';
 import { routeBuyerPeers } from '@gyblos/node/peer';
+import { markRequestDispatch } from '@gyblos/node/request-timing';
 import { CONTROL_ALPN } from '@gyblos/protocol/constants';
 import type {
   BuyerConnection,
   BuyerEndpoint,
   PeerAddress,
 } from '@gyblos/protocol/peer';
+import { parseDiagnosticTiming } from '@gyblos/runtime/diagnostics';
+import {
+  createRequestTimer,
+  runWithRequestTimer,
+} from '@gyblos/runtime/request-timing';
 import { HTTPS_FAILURES, HttpsPeerError } from '@gyblos/transport-https';
 import { primaryRelayUrl } from '@gyblos/transport-iroh/endpoint';
 
@@ -27,6 +34,7 @@ function fixture(
   const seen: string[] = [];
   const closes: string[] = [];
   const failures = new Map<string, Error>();
+  const waits = new Map<string, Promise<void>>();
   const identity = '3'.repeat(64);
   let remote = nodeId;
   let opened = 0;
@@ -48,6 +56,8 @@ function fixture(
         address.httpsOrigin,
         name === 'https' ? HTTPS_TEST_ORIGIN : undefined,
       );
+      const wait = waits.get(name);
+      if (wait) await wait;
       const error = failures.get(name);
       if (error) throw error;
       return {
@@ -74,6 +84,7 @@ function fixture(
     seen,
     closes,
     failures,
+    waits,
     wrongIdentity: () => {
       remote = identity;
     },
@@ -142,4 +153,128 @@ void test('a relay-only buyer cannot select a public HTTPS destination', () => {
   const address = sellerAddress({ ...both, relayUrl: primaryRelayUrl() }, true);
   assert.equal(address.httpsOrigin, undefined);
   assert.deepEqual(address.directAddresses(), []);
+});
+
+void test('private timing distinguishes both dial attempts and the cached route without copying endpoint or error text', async () => {
+  const f = fixture();
+  const address = sellerAddress(both, false);
+  f.failures.set('iroh', new Error('dial-private-canary'));
+  const timer = createRequestTimer(() => f.seen.length * 5);
+  try {
+    await runWithRequestTimer(timer, async () => {
+      await f.peer.connect(address, alpn);
+      await f.peer.connect(address, alpn);
+    });
+    const timing = timer.seal('STEP_OK');
+    assert.ok(timing);
+    assert.deepEqual(timing.steps.slice(0, -1), [
+      { phase: 'connect-iroh', code: 'STEP_FAILED', durationMs: 5 },
+      { phase: 'connect-https', code: 'STEP_OK', durationMs: 5 },
+      { phase: 'connect-https', code: 'STEP_OK', durationMs: 5 },
+    ]);
+    assert.equal(timing.transport, undefined);
+    assert.deepEqual(parseDiagnosticTiming(timing), timing);
+    const text = JSON.stringify(timing);
+    for (const value of [
+      'dial-private-canary',
+      HTTPS_TEST_ORIGIN,
+      nodeId,
+      CONTROL_ALPN,
+    ])
+      assert.equal(text.includes(value), false);
+  } finally {
+    await f.peer.close();
+  }
+});
+
+void test('a timed-out first path is measured once even if the discarded peer connects after fallback', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  const f = fixture();
+  let resume!: () => void;
+  f.waits.set(
+    'iroh',
+    new Promise<void>((resolve) => {
+      resume = resolve;
+    }),
+  );
+  const timer = createRequestTimer(Date.now);
+  try {
+    const attempt = runWithRequestTimer(timer, () =>
+      f.peer.connect(sellerAddress(both, false), alpn),
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const spent = Math.ceil(CONTROL_CAPACITY.queryMs / 3);
+    t.mock.timers.tick(spent);
+    await attempt;
+    resume();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.deepEqual(f.seen, ['iroh', 'https']);
+    assert.equal(f.closed(), 1);
+    assert.equal(f.opened(), 0);
+    assert.deepEqual(timer.seal('STEP_OK')?.steps.slice(0, -1), [
+      { phase: 'connect-iroh', code: 'STEP_TIMEOUT', durationMs: spent },
+      { phase: 'connect-https', code: 'STEP_OK', durationMs: 0 },
+    ]);
+  } finally {
+    resume();
+    await f.peer.close();
+  }
+});
+
+void test('parallel dials keep their timing separate and classify a cancelled attempt', async () => {
+  const f = fixture();
+  const left = createRequestTimer(() => 0);
+  const right = createRequestTimer(() => 0);
+  const error = new DOMException('private cancellation', 'AbortError');
+  f.failures.set('https', error);
+  try {
+    await Promise.all([
+      runWithRequestTimer(left, () =>
+        f.peer.connect(sellerAddress(seller, false), alpn),
+      ),
+      runWithRequestTimer(right, () =>
+        assert.rejects(
+          f.peer.connect(sellerAddress(web, false), alpn),
+          (cause) => cause === error,
+        ),
+      ),
+    ]);
+    assert.deepEqual(left.seal('STEP_OK')?.steps.slice(0, -1), [
+      { phase: 'connect-iroh', code: 'STEP_OK', durationMs: 0 },
+    ]);
+    assert.deepEqual(right.seal('STEP_ABORTED')?.steps.slice(0, -1), [
+      { phase: 'connect-https', code: 'STEP_ABORTED', durationMs: 0 },
+    ]);
+  } finally {
+    await f.peer.close();
+  }
+});
+
+void test('broken timing never changes the chosen route or replaces the peer failure', async () => {
+  for (const method of ['now', 'step', 'route', 'mark'] as const) {
+    const f = fixture();
+    let attempted = false;
+    const timer = createRequestTimer();
+    timer[method] = () => {
+      attempted = true;
+      throw new Error('timing failed');
+    };
+    try {
+      const address = sellerAddress(both, false);
+      await runWithRequestTimer(timer, async () => {
+        await f.peer.connect(address, alpn);
+        markRequestDispatch({ route: 'iroh-direct', relayUrl: null });
+        const error = new HttpsPeerError(HTTPS_FAILURES.PEER);
+        f.failures.set('https', error);
+        await assert.rejects(
+          f.peer.connect(sellerAddress(web, false), alpn),
+          (cause) => cause === error,
+        );
+      });
+      assert.equal(attempted, true);
+      assert.deepEqual(f.seen, ['iroh', 'https']);
+    } finally {
+      await f.peer.close();
+    }
+  }
 });

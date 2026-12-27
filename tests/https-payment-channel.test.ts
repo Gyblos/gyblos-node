@@ -3,17 +3,26 @@ import { registerHooks } from 'node:module';
 import { after, test } from 'node:test';
 
 import { TRANSPORT_LIMITS } from '@gyblos/config';
+import { toTelemetryRecord } from '@gyblos/core/telemetry';
+import { markRequestDispatch } from '@gyblos/node/request-timing';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
+import { ENGINE_KINDS } from '@gyblos/protocol/constants';
 import { verifyOfferV2 } from '@gyblos/protocol/offer-v2';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import { SESSION_TOP_UP } from '@gyblos/protocol/session-top-up';
+import { EXECUTION_ROUTES, TELEMETRY_EVENTS } from '@gyblos/protocol/telemetry';
+import {
+  createRequestTimer,
+  runWithRequestTimer,
+} from '@gyblos/runtime/request-timing';
 
 import { batchOfferFixture } from './support/batch-iroh-offer';
 import { batchNativeFinancial } from './support/batch-native';
 import { withHome } from './support/cut-process';
 import { HTTPS_TEST_ORIGIN, peerPair } from './support/https-peer';
+import { localTelemetry } from './support/local-telemetry';
 
 const hooks = registerHooks({
   resolve(name, context, next) {
@@ -66,11 +75,16 @@ void test('a direct HTTPS buyer reuses one LiteSVM deposit for three signed offe
       assert.equal(destination.httpsOrigin, HTTPS_TEST_ORIGIN);
       assert.throws(() => sellerAddress(seller, true));
       const offers = await batchOfferFixture(rig.terms, rig.owner, now);
+      const telemetry = localTelemetry();
       const server = serveSellerTransport(
         pair.server,
         {
           free: undefined,
           batchSessions: createSellerBatchSession({
+            telemetry: {
+              sink: telemetry.sink,
+              engineKind: () => ENGINE_KINDS.OLLAMA,
+            },
             session: rig.seller(),
             terms: rig.terms,
             offers: () => [offers.live],
@@ -83,10 +97,15 @@ void test('a direct HTTPS buyer reuses one LiteSVM deposit for three signed offe
         },
       );
       const confirmed = new Set<string>();
+      const evidence: unknown[] = [];
+      const routes: (string | undefined)[] = [];
       const buyer = createBuyerBatchSession({
         terms: rig.terms,
         buyer: rig.buyer,
         endpoint: pair.client,
+        transport: {
+          beforeExecute: (_request, path) => markRequestDispatch(path),
+        },
         destination,
         meter: offers.meter,
         now,
@@ -99,17 +118,20 @@ void test('a direct HTTPS buyer reuses one LiteSVM deposit for three signed offe
           });
         },
         observe: rig.observe,
-        receipt: (_evidence, quote) => {
+        receipt: (receipt, quote) => {
+          evidence.push(receipt);
           confirmed.add(quote.offer.requestId);
         },
       });
       try {
         const before = rig.vm.sends();
         for (const id of [1, 2, 3]) {
-          const result = await buyer.execute(
-            await offers.quote(id),
-            offers.input,
+          const timer = createRequestTimer();
+          const quote = await offers.quote(id);
+          const result = await runWithRequestTimer(timer, () =>
+            buyer.execute(quote, offers.input),
           );
+          routes.push(timer.seal('STEP_OK')?.transport);
           assert.equal(result.text, 'ok!');
           assert.equal(rig.vm.sends(), before + 1);
         }
@@ -128,6 +150,24 @@ void test('a direct HTTPS buyer reuses one LiteSVM deposit for three signed offe
           rig.before.buyer - 120n,
         );
         assert.equal(rig.seller().snapshot().state, SESSION_STATES.CLOSED);
+        assert.deepEqual(routes, ['https', 'https', 'https']);
+        const completed = telemetry.events.filter(
+          (event) => event.type === TELEMETRY_EVENTS.COMPLETED,
+        );
+        assert.equal(completed.length, 3);
+        for (const event of completed)
+          assert.deepEqual(event.path, {
+            route: EXECUTION_ROUTES.UNKNOWN,
+            routeChanged: false,
+          });
+        const observed = JSON.stringify([
+          evidence,
+          telemetry.events.map(toTelemetryRecord),
+        ]);
+        assert.equal(
+          /iroh-direct|https|connect-iroh|127\.0\.0\.1/.test(observed),
+          false,
+        );
       } finally {
         await buyer.disconnect();
         await buyer.settled();

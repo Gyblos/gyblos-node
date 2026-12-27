@@ -138,6 +138,7 @@ export function peerConnection(
               isSelected: true,
               isIp: true,
               isRelay: false,
+              isHttps: true,
               remoteAddr: session.socket.remoteAddress ?? '',
             },
           ],

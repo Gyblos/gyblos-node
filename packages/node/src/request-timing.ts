@@ -1,6 +1,7 @@
 import { IROH_RELAYS } from '@gyblos/config/network';
 import {
   REQUEST_TIMING_MARKS,
+  type DiagnosticStepCode,
   type RequestTimingRelay,
 } from '@gyblos/runtime/constants';
 import { currentRequestTimer, timedStep } from '@gyblos/runtime/request-timing';
@@ -34,16 +35,38 @@ export function markRequestWinner() {
   currentRequestTimer()?.mark(REQUEST_TIMING_MARKS.WINNER);
 }
 
+function observe<T>(read: () => T) {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
+}
+
+export function beginPeerTiming(viaHttps: boolean) {
+  const timer = currentRequestTimer();
+  if (!timer) return;
+  const start = observe(() => timer.now());
+  if (start === undefined) return;
+  const phase = viaHttps
+    ? REQUEST_TIMING.phases.CONNECT_HTTPS
+    : REQUEST_TIMING.phases.CONNECT_IROH;
+  return (code: DiagnosticStepCode) =>
+    observe(() => timer.step(phase, code, timer.now() - start));
+}
+
 export function markRequestDispatch(path: DispatchPath) {
   const timer = currentRequestTimer();
   if (timer === undefined) return;
-  timer.route(
-    path.route,
-    path.route === TRANSPORT_ROUTES.RELAY
-      ? relayTimingLabel(path.relayUrl)
-      : undefined,
-  );
-  timer.mark(REQUEST_TIMING_MARKS.DISPATCH);
+  observe(() => {
+    timer.route(
+      path.route,
+      path.route === TRANSPORT_ROUTES.RELAY
+        ? relayTimingLabel(path.relayUrl)
+        : undefined,
+    );
+    timer.mark(REQUEST_TIMING_MARKS.DISPATCH);
+  });
 }
 
 function markRequestFirstByte() {
