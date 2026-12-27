@@ -26,8 +26,8 @@ even an eligible status can precede a late grant. Billing keeps the explicit
 wallet switch available without silently restoring wallet payments, also while
 the credit status cannot be read. A Claim that is refused before any place is
 allocated returns the buyer to the payment choice saved before it. Any other
-failed Claim may have been granted, so credit stays selected until a status read
-or an explicit switch.
+failed Claim may have been granted, so credit stays selected until the buyer
+explicitly switches; a later status read shows whether it was granted.
 
 ## Flow
 
@@ -297,8 +297,9 @@ A build with the earlier digest cannot use the credit until it updates. A buyer
 who had chosen the credit can use only free sellers in that build until they
 choose **Switch to USDC…** in Billing. To pause claims during a rollout,
 restrict `CREDIT_CLAIM_ACCESS`. Until access is restored, every account outside
-the list also cannot see or spend credit it already claimed, on any model.
-Billing says that the credit cannot be checked and keeps the switch to USDC.
+the list also cannot see or spend credit it already claimed, on any model. For a
+buyer who had chosen the credit, Billing says that it cannot be checked and
+keeps the switch to USDC.
 
 Issued grants name no model, so they keep their balance and expiry and cover the
 new list. Open reservations still settle while their seller stays designated.

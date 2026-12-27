@@ -188,7 +188,7 @@ export function desktopLogin(options: Options) {
 function creditReader(
   options: Options,
   busy: () => boolean,
-  active: (session: BuyerSession, status: Welcome, useUsdc?: boolean) => void,
+  active: (session: BuyerSession, status?: Welcome, useUsdc?: boolean) => void,
 ) {
   const { profile, request } = options;
   let pending: AbortController | undefined;
@@ -221,7 +221,11 @@ function creditReader(
           from,
         );
       if (claim) await choose(false, prior);
-      else if (confirmWallet && prior === false) await choose(true, false);
+      else if (confirmWallet && prior === false) {
+        await choose(true, false);
+        if (check.signal.aborted) return;
+        active(session, undefined, true);
+      }
       const { status, refused } = await readWelcome(
         request,
         claim,

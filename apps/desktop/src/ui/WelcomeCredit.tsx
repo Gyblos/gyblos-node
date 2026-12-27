@@ -35,10 +35,9 @@ export function BillingCredit() {
         setCredit(undefined);
         return;
       }
-      if (state.welcome) {
-        setWallet(state.useUsdc);
-        setCredit(state.welcome);
-      } else login.send(A.CREDIT_STATUS);
+      setWallet(state.useUsdc);
+      if (state.welcome) setCredit(state.welcome);
+      else login.send(A.CREDIT_STATUS);
     });
     login.send(A.CREDIT_STATUS);
     return unsubscribe;
