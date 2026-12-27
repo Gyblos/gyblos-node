@@ -6,6 +6,7 @@ import {
   X402_ACTION,
   type X402Result,
 } from '@gyblos/desktop/x402-model';
+import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 
 import { CONTINUE_LIMIT_PAGE } from './desktop-continue-limit-case';
 import { CONTINUE, singleChannel } from './desktop-when-exhausted';
@@ -43,10 +44,20 @@ function page({ createElement, useState }: ReactPorts) {
           input.action !== X402_ACTION.CONFIGURE_WHEN_EXHAUSTED ||
           !('setting' in input) ||
           !input.setting ||
-          typeof input.setting !== 'object' ||
-          !('budgetAtomic' in input.setting)
+          typeof input.setting !== 'object'
         )
           return Promise.reject(new Error('unexpected action'));
+        if (!('budgetAtomic' in input.setting)) {
+          const next: ChannelSettings = {
+            whenExhausted: CHANNEL_WHEN_EXHAUSTED.ASK,
+            continueBudgetAtomic: null,
+            savedContinueBudgetAtomic:
+              channels.continueBudgetAtomic ?? undefined,
+            maxChannels: channels.maxChannels,
+          };
+          setChannels(next);
+          return Promise.resolve(parseX402Result(state(next)));
+        }
         const continueBudgetAtomic = String(input.setting.budgetAtomic);
         saves.push(continueBudgetAtomic);
         if (failing)
@@ -54,7 +65,11 @@ function page({ createElement, useState }: ReactPorts) {
             ...state(channels),
             error: CONTINUE_LIMIT_PAGE.FAILURE,
           });
-        const next = { ...channels, continueBudgetAtomic };
+        const next: ChannelSettings = {
+          whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
+          continueBudgetAtomic,
+          maxChannels: channels.maxChannels,
+        };
         setChannels(next);
         return Promise.resolve(parseX402Result(state(next)));
       },
@@ -77,6 +92,21 @@ function type(value: string) {
     'value',
   )?.set?.call(input, value);
   input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+async function choose(title: string) {
+  const card = [...document.querySelectorAll('label')].find((label) =>
+    label.textContent.includes(title),
+  );
+  if (!card) throw new Error('The choice is missing');
+  card.click();
+  await settle();
+}
+async function askAndContinue() {
+  saves.length = 0;
+  await choose('Ask me');
+  const hidden = document.querySelector('#continue-limit') === null;
+  await choose('Continue with the same seller');
+  return { hidden, saves: [...saves], value: field().value };
 }
 const leave = () =>
   field().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
@@ -113,6 +143,7 @@ export async function startContinueLimitPage(react: ReactPorts) {
     clearedAndEntered: await step('', enter),
     tooLow: await step('0.5', leave),
     restored: await step('5', leave),
+    askedAndBack: await askAndContinue(),
     refused: await (() => {
       failing = true;
       return step('', leave);
