@@ -14,7 +14,7 @@ export interface TransportFlags {
   httpsBind?: string;
 }
 
-export interface InitAnswers {
+export interface InitAnswers extends TransportFlags {
   engine: EngineKind;
   url: string;
   model: string;
@@ -82,11 +82,7 @@ function transportTable({ transport, httpsOrigin, httpsBind }: TransportFlags) {
   return [...lines, ''];
 }
 
-export function initToml(
-  answers: InitAnswers,
-  network: SolanaNetwork,
-  flags: TransportFlags,
-) {
+export function initToml(answers: InitAnswers, network: SolanaNetwork) {
   const custom = isCustom(answers.model);
   return [
     `# Written by \`gyblos seller init\`. Check it with \`gyblos doctor\`; ${SELLER_DOCS.CONFIGURATION} lists every key.`,
@@ -96,7 +92,7 @@ export function initToml(
     '[node]',
     `network = ${quote(network)}`,
     '',
-    ...transportTable(flags),
+    ...transportTable(answers),
     '[discovery]',
     `publish = ${answers.publish}`,
     '',

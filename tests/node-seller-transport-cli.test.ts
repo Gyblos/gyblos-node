@@ -27,7 +27,7 @@ const origin = 'https://seller.example.com';
 const bind = '[::1]:9111';
 const https = ['--transport', 'https', '--https-origin', origin];
 
-void test('seller init preserves the exact default Iroh config and prompt sequence even when explicitly selected', () =>
+void test('seller init preserves the exact default Iroh config and question count even when explicitly selected', () =>
   inDirectory(async (directory) => {
     const path = join(directory, 'config.toml');
     const normal = await run(directory, [], { answers: [] });
@@ -57,7 +57,12 @@ void test('seller init preserves the exact default Iroh config and prompt sequen
     const explicit = await run(directory, ['--transport', 'iroh', '--force'], {
       answers: [],
     });
-    assert.deepEqual(explicit, normal);
+    assert.equal(explicit.code, normal.code);
+    assert.equal(explicit.output, normal.output);
+    assert.deepEqual(explicit.questions, [
+      ...normal.questions.slice(0, -1),
+      'List this seller in the public discovery index? [y/N]: ',
+    ]);
     assert.equal(await readFile(path, 'utf8'), expected);
   }));
 
@@ -221,13 +226,18 @@ void test('seller status queries the right transport on every online page and le
       join(home.root, 'config.toml'),
       `version = 1\n[node]\nnetwork = "devnet"\n[discovery]\npublish = true\nurl = "${DISCOVERY_BASE}"\n`,
     );
-    for (const [mode, transport] of [
-      ['https', 'https'],
-      ['both', 'auto'],
-      ['iroh', null],
-      [undefined, null],
+    for (const [mode, transport, configured] of [
+      ['https', 'https', undefined],
+      ['both', 'auto', undefined],
+      ['iroh', null, undefined],
+      [undefined, null, undefined],
+      ['https', 'https', 'both'],
+      ['iroh', null, 'both'],
     ] as const) {
-      await daemonReady(home, undefined, { transportMode: mode });
+      await daemonReady(home, undefined, {
+        transportMode: mode,
+        configuredTransportMode: configured,
+      });
       const index = fakeFetch((call) =>
         call.url.includes('/sellers')
           ? jsonResponse(

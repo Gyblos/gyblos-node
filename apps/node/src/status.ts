@@ -29,6 +29,7 @@ export interface DaemonStatus {
   phase?: string;
   nodeId?: string;
   transportMode?: SellerTransportMode;
+  configuredTransportMode?: typeof SELLER_TRANSPORT_MODES.BOTH;
   offers: StatusOffer[];
   maxConcurrentRequests?: number;
   // A failed start's static code, or while starting again, the previous start's failure.
@@ -92,6 +93,24 @@ function statusOffer(value: unknown): StatusOffer | undefined {
   return { modelId, engine, listed: entry.listed };
 }
 
+function reportedTransport(
+  record: Record<string, unknown>,
+  state: string,
+): Pick<DaemonStatus, 'transportMode' | 'configuredTransportMode'> {
+  if (state !== SELLER_DAEMON_STATES.READY) return {};
+  const transportMode = Object.values(SELLER_TRANSPORT_MODES).find(
+    (mode) => mode === record.transportMode,
+  );
+  if (!transportMode) return {};
+  const configuredTransportMode = record.configuredTransportMode;
+  if (
+    configuredTransportMode === SELLER_TRANSPORT_MODES.BOTH &&
+    transportMode !== SELLER_TRANSPORT_MODES.BOTH
+  )
+    return { transportMode, configuredTransportMode };
+  return { transportMode };
+}
+
 // undefined when the file is not a status the daemon writes.
 export function parseDaemonStatus(text: string): DaemonStatus | undefined {
   let value: unknown;
@@ -113,12 +132,7 @@ export function parseDaemonStatus(text: string): DaemonStatus | undefined {
     state,
     phase: printable(record.phase),
     nodeId: printable(record.nodeId),
-    transportMode:
-      state === SELLER_DAEMON_STATES.READY
-        ? Object.values(SELLER_TRANSPORT_MODES).find(
-            (mode) => mode === record.transportMode,
-          )
-        : undefined,
+    ...reportedTransport(record, state),
     offers: valid,
     maxConcurrentRequests: requestsAtOnce(record.maxConcurrentRequests),
     code: printable(record.code),

@@ -19,6 +19,7 @@ import { restrictDirectory } from '@gyblos/runtime/windows-acl';
 
 import { failureEntry } from './cli-failure';
 import { issueLine, urlOrigin } from './cli-format';
+import { publicationNotice, transportAnswers } from './cli-init-transport';
 import { jsonFailure, jsonSuccess } from './cli-json';
 import { commandsFor } from './cli-next';
 import {
@@ -64,7 +65,6 @@ interface InitOutput {
 
 // Typed for "no API key" (a local OpenAI-compatible server such as LM Studio).
 const NO_KEY = 'none';
-const YES = /^y(es)?$/i;
 const POSITIVE_INTEGER = /^[1-9][0-9]*$/;
 // Stands in for the API key while startup's rules check the file; init never reads the real one.
 const KEY_PRESENT = 'present';
@@ -182,18 +182,11 @@ async function freeAnswers(options: InitOptions, prompt: Prompt | undefined) {
     ),
     '--per-buyer-cap',
   );
-  const publish =
-    options.publish ??
-    (prompt
-      ? YES.test(
-          (
-            await prompt(
-              'List this seller in the public discovery index? [y/N]: ',
-            )
-          ).trim(),
-        )
-      : false);
-  return { dailyTokenCap, perBuyerCap, publish };
+  return {
+    dailyTokenCap,
+    perBuyerCap,
+    ...(await transportAnswers(options, prompt)),
+  };
 }
 
 async function answersFrom(
@@ -258,8 +251,16 @@ function nextSteps(
   answers: InitAnswers,
   platform: NodeJS.Platform,
   config: NodeConfig,
+  explicitPublish: boolean | undefined,
 ) {
   const steps: string[] = [];
+  if (config.transport?.https) {
+    if (explicitPublish) steps.push(publicationNotice(config.transport.mode));
+    else if (!answers.publish)
+      steps.push(
+        'Discovery is off. The seller keeps its origin out of the index and can still accept direct connections.',
+      );
+  }
   if (answers.apiKeyEnv)
     steps.push(
       platform === 'win32'
@@ -399,7 +400,7 @@ export async function initCommand(
         EXIT.interrupted,
       );
     }
-    const text = initToml(answers, network, options);
+    const text = initToml(answers, network);
     const parsed = parseNodeConfig(text);
     if (!parsed.ok) {
       for (const issue of parsed.issues) write(issueLine(issue));
@@ -432,7 +433,7 @@ export async function initCommand(
       if (created && WINDOWS) await restrictDirectory(dirname(path));
     }
     await writeConfigFile(path, text, options.force);
-    const steps = nextSteps(answers, platform, parsed.config);
+    const steps = nextSteps(answers, platform, parsed.config, options.publish);
     if (json) {
       initSuccess(output, path, network, parsed.config, answers, steps);
       return EXIT.ok;
