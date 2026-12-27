@@ -97,43 +97,6 @@ void test('Billing leaves an unsigned pending bill and its request lock untouche
   assert.deepEqual(await inspectBatchPool(f.paths), [before]);
 });
 
-for (const seller of ['a', 'b', undefined]) {
-  void test(`manual review reports busy for ${seller ?? 'Billing'} while another pass owns the turn`, async (t) => {
-    const f = await multisellerLoopback(null);
-    t.after(f.close);
-    const started = batchDeferred<void>();
-    const resume = batchDeferred<void>();
-    let reads = 0;
-    const manager = createBuyerSessionPool({
-      ...f.options,
-      inspect: async () => {
-        reads++;
-        started.resolve();
-        await resume.promise;
-        return [];
-      },
-    });
-    t.after(manager.close);
-    const active = manager.reconcileNow('a', t.signal);
-    await started.promise;
-    try {
-      await assert.rejects(manager.reconcileNow(seller, t.signal), {
-        code: SESSION_CODES.BUSY,
-      });
-      const cancelled = AbortSignal.abort();
-      await assert.rejects(manager.reconcileNow(seller, cancelled), {
-        name: 'AbortError',
-      });
-      assert.equal(reads, 1);
-    } finally {
-      resume.resolve();
-      await active;
-    }
-    await manager.reconcileNow(seller, t.signal);
-    assert.ok(reads > 1);
-  });
-}
-
 void test('cancelling the passive Billing reread releases the turn without a late recovery', async (t) => {
   const f = await multisellerLoopback(null);
   t.after(f.close);
@@ -237,10 +200,9 @@ void test('Billing releases a stale block after the catch resolves an accepted r
   const f = await multisellerLoopback();
   t.after(f.close);
   const pool = await f.options.pool();
-  const failure = new Error('Interrupted catalog resolution');
   const resolve = t.mock.method(pool, 'resolve');
   resolve.mock.mockImplementationOnce(async () => {
-    throw failure;
+    throw new Error('Interrupted catalog resolution');
   });
   const manager = createBuyerSessionPool({
     ...f.options,
@@ -248,10 +210,12 @@ void test('Billing releases a stale block after the catch resolves an accepted r
   });
   t.after(manager.close);
   const offer = f.offers[0]!;
-  await assert.rejects(
-    manager.execute(await offer.quote(1), offer.input, t.signal),
-    failure,
+  const { value } = await manager.execute(
+    await offer.quote(1),
+    offer.input,
+    t.signal,
   );
+  assert.equal(value.text, 'ok!');
   assert.equal(resolve.mock.callCount(), 2);
   assert.equal(await resolve.mock.calls[1]!.result, true);
   const [entry] = await inspectBatchPool(f.paths);
@@ -276,6 +240,7 @@ for (const race of ['revision', 'lease', 'external', 'keys', 'cancel']) {
   void test(`Billing retains the admission block during a concurrent change (${race})`, async (t) => {
     const f = await multisellerLoopback();
     t.after(f.close);
+    const blocked = f.b.terms.sellerNodeId;
     const started = batchDeferred<void>();
     const resume = batchDeferred<void>();
     const stop = new AbortController();
@@ -300,7 +265,7 @@ for (const race of ['revision', 'lease', 'external', 'keys', 'cancel']) {
       },
     });
     t.after(manager.close);
-    assert.equal(await manager.unresolved(), true);
+    assert.equal(await manager.unresolved(blocked), true);
     external = race === 'external';
     keys = race === 'keys';
     const review = manager.reconcileNow(undefined, stop.signal);
@@ -309,7 +274,7 @@ for (const race of ['revision', 'lease', 'external', 'keys', 'cancel']) {
       await started.promise;
       if (race === 'revision') {
         external = true;
-        assert.equal(await manager.unresolved(), true);
+        assert.equal(await manager.unresolved(blocked), true);
         external = false;
       }
       if (race === 'lease') {

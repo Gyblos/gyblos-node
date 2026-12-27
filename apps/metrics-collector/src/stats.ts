@@ -12,10 +12,12 @@ import {
 import { dayCoverage, type DayCoverage } from './stats-coverage';
 import {
   bySide,
+  decodeSpeed,
   latency,
   nullable,
   publicBuyers,
   speed,
+  type DecodeSpeed,
   type FreeSection,
   type Latency,
   type PaidSection,
@@ -23,9 +25,12 @@ import {
   type Speed,
 } from './stats-shape';
 import type {
+  DecodeRow,
+  FirstTextRow,
   ModelIdentity,
   ModelObservedRow,
   ModelRow,
+  ProbeRow,
   SellerModelRow,
   StatsReader,
   TotalsRow,
@@ -92,15 +97,74 @@ export interface ModelObserved {
   // when only the other has data.
   engineSpeed: Speed;
 }
-type ModelSide = { sellers: number; observed: ModelObserved | null };
+type ModelSide = {
+  sellers: number;
+  observed: ModelObserved | null;
+  decode: DecodeSpeed | null;
+};
+export type DecodeSide = { decode: DecodeSpeed | null };
+export type SellerSide = DecodeSide & { firstText: Latency | null };
 export interface ModelStats extends StatsEnvelope {
   models: ModelEntry<ModelSide, ModelSide>[];
+}
+export interface ProbeEntry {
+  modelId: string;
+  variant: string | null;
+  quantization: string | null;
+  completed: number;
+  failed: number;
+  firstText: Latency | null;
+  decode: DecodeSpeed | null;
 }
 export interface SellerStats extends StatsEnvelope {
   nodeId: string;
   days: ({ day: string } & Sides<PublicBuyers, PublicBuyers>)[];
-  models: ModelEntry[];
+  models: ModelEntry<SellerSide, SellerSide>[];
+  probe: ProbeEntry[];
 }
+
+export function probeEntries(rows: readonly ProbeRow[]): ProbeEntry[] {
+  return rows.map((row) => {
+    const firstText = latency(row.firstTextHist);
+    return {
+      modelId: row.modelId,
+      variant: nullable(row.variant),
+      quantization: nullable(row.quantization),
+      completed: row.completed,
+      failed: row.failed,
+      firstText: firstText.samples ? firstText : null,
+      decode: decodeSpeed(row.tpotHist, row.tokensPerSecondHist),
+    };
+  });
+}
+
+export function decodeOf(rows: readonly DecodeRow[]) {
+  const byKey = new Map(rows.map((row) => [modelKey(row), row]));
+  return (row: ModelRow | SellerModelRow) => {
+    const found = byKey.get(modelKey(row));
+    return found
+      ? decodeSpeed(found.tpotHist, found.tokensPerSecondHist)
+      : null;
+  };
+}
+export function sellerSideOf(
+  decode: readonly DecodeRow[],
+  firstText: readonly FirstTextRow[],
+) {
+  const decodeFor = decodeOf(decode);
+  const byKey = new Map(firstText.map((row) => [modelKey(row), row]));
+  return (row: SellerModelRow): SellerSide => {
+    const found = byKey.get(modelKey(row));
+    const value = found && latency(found.firstTextHist);
+    return { decode: decodeFor(row), firstText: value?.samples ? value : null };
+  };
+}
+const modelKey = (row: {
+  modelId: string;
+  variant: string;
+  quantization: string;
+  paid: number;
+}) => JSON.stringify([row.modelId, row.variant, row.quantization, row.paid]);
 
 // What the answer's envelope needs from any row: when it was computed and with which formula
 // versions (one version for a plain aggregate row, a min/max pair for grouped totals).
@@ -255,16 +319,18 @@ export async function modelStats(
   range: DayRange,
   exact?: ModelIdentity,
 ): Promise<ModelStats> {
-  const { models: rows, observed } = await reader.models(range, exact);
+  const { models: rows, observed, decode } = await reader.models(range, exact);
   const key = (row: ModelRow | ModelObservedRow) =>
     JSON.stringify([row.modelId, row.variant, row.quantization, row.paid]);
   const seen = new Map(observed.map((row) => [key(row), row]));
+  const decodeFor = decodeOf(decode);
   return {
     ...envelope(range, rows.map(fromTotals)),
     models: modelEntries(rows, (row) => {
       const found = seen.get(key(row));
       return {
         sellers: row.sellers,
+        decode: decodeFor(row),
         observed: found
           ? {
               buyerFirstToken: latency(found.buyerFirstTokenHist),
@@ -281,7 +347,8 @@ export async function sellerStats(
   nodeId: string,
   range: DayRange,
 ): Promise<SellerStats> {
-  const { days, models, buyers } = await reader.seller(nodeId, range);
+  const { days, models, buyers, decode, firstText, probe } =
+    await reader.seller(nodeId, range);
   const daysByDay = groupBy(days, (row) => row.day);
   const buyersOf = new Map(
     buyers.map((row) => [`${row.day}/${row.paid}`, row.buyers]),
@@ -295,6 +362,7 @@ export async function sellerStats(
         publicBuyers(buyersOf.get(`${day}/${row.paid}`)),
       ),
     })),
-    models: modelEntries(models, () => ({})),
+    models: modelEntries(models, sellerSideOf(decode, firstText)),
+    probe: probeEntries(probe),
   };
 }

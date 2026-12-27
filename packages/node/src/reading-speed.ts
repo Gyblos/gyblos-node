@@ -5,20 +5,37 @@
 // loading and hidden reasoning, which are not reading. In memory only; a restarted seller measures again.
 import type { Engine, EngineInput } from '@gyblos/protocol/engine';
 
+import type { AnswerInput } from './cached-input';
+import { engineTraits } from './engine-evidence';
+
 const NANOSECONDS_PER_SECOND = 1e9;
 // Prompts shorter than this do not measure a seller's reading speed.
 const MIN_SAMPLE_TOKENS = 256;
 // How much each new measurement moves the seller's estimate.
 const SAMPLE_WEIGHT = 0.3;
 
-export function readingSpeedEngine(engine: Engine) {
+export function readingSpeedEngine(
+  engine: Engine,
+  onAnswer?: (answer: AnswerInput) => void,
+) {
   let speed: number | undefined;
   const generate = async (input: EngineInput) => {
-    const result = await engine.generate(input);
+    let cachedTokens: number | undefined;
+    const result = await engine.generate({
+      ...input,
+      onCachedInput: (tokens) => {
+        cachedTokens = tokens;
+      },
+    });
     const { inputTokens, inputDurationNs } = result.usage;
-    const sample = inputTokens / (inputDurationNs / NANOSECONDS_PER_SECOND);
+    onAnswer?.({
+      inputTokens,
+      ...(cachedTokens === undefined ? {} : { cachedTokens }),
+    });
+    const readTokens = inputTokens - (cachedTokens ?? 0);
+    const sample = readTokens / (inputDurationNs / NANOSECONDS_PER_SECOND);
     if (
-      inputTokens >= MIN_SAMPLE_TOKENS &&
+      readTokens >= MIN_SAMPLE_TOKENS &&
       inputDurationNs > 0 &&
       Number.isFinite(sample)
     )
@@ -28,11 +45,7 @@ export function readingSpeedEngine(engine: Engine) {
   };
   return {
     engine: {
-      describe: () => engine.describe(),
-      capabilities: () => engine.capabilities(),
-      ...(engine.supportsTools
-        ? { supportsTools: engine.supportsTools.bind(engine) }
-        : {}),
+      ...engineTraits(engine),
       generate,
     } satisfies Engine,
     tokensPerSecond: () => speed,

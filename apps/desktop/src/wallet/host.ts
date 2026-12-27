@@ -165,6 +165,47 @@ function unlockStartupWallet(
       desktopOnboardingStore(profile).read(),
     );
 }
+function registerWalletChannels(
+  handlers: ReturnType<typeof createWalletHandlers>,
+) {
+  ipcMain.handle(
+    WALLET_SETTINGS.PRESENCE_CHANNEL,
+    (event, ...args: unknown[]) => handlers.presence(event, args),
+  );
+  ipcMain.handle(WALLET_SETTINGS.UNLOCK_CHANNEL, (event, ...args: unknown[]) =>
+    handlers.activate(event, args, true),
+  );
+  ipcMain.handle(WALLET_SETTINGS.CHOOSE_CHANNEL, (event, ...args: unknown[]) =>
+    handlers.choose(event, args),
+  );
+  ipcMain.handle(WALLET_SETTINGS.DISCARD_CHANNEL, (event, ...args: unknown[]) =>
+    handlers.discard(event, args),
+  );
+  ipcMain.handle(WALLET.CHANNEL, (event, ...args: unknown[]) =>
+    handlers.summary(event, args),
+  );
+  ipcMain.handle(
+    WALLET_SETTINGS.ACTIVATE_CHANNEL,
+    (event, ...args: unknown[]) => handlers.activate(event, args),
+  );
+  ipcMain.handle(
+    WALLET_SETTINGS.COLLECTION_CHANNEL,
+    (event, ...args: unknown[]) => handlers.collection(event, args),
+  );
+  ipcMain.handle(WALLET_SETTINGS.CHANNEL, (event, ...args: unknown[]) =>
+    handlers.manage(event, args),
+  );
+  ipcMain.handle(WALLET.COPY_CHANNEL, (event, ...args: unknown[]) =>
+    handlers.copy(event, args),
+  );
+  ipcMain.handle(BACKUP_FLOW.CHANNEL, (event, ...args: unknown[]) =>
+    handlers.backup(event, args),
+  );
+  ipcMain.handle(BACKUP_FLOW.LOCATION_CHANNEL, (event, ...args: unknown[]) =>
+    handlers.location(event, args),
+  );
+}
+
 export function registerDesktopWallet(
   window: BrowserWindow,
   root: string,
@@ -201,29 +242,7 @@ export function registerDesktopWallet(
     writeClipboardText,
     hostActions(window, signal, location),
   );
-  ipcMain.handle(WALLET.CHANNEL, (event, ...args: unknown[]) =>
-    handlers.summary(event, args),
-  );
-  ipcMain.handle(
-    WALLET_SETTINGS.ACTIVATE_CHANNEL,
-    (event, ...args: unknown[]) => handlers.activate(event, args),
-  );
-  ipcMain.handle(
-    WALLET_SETTINGS.COLLECTION_CHANNEL,
-    (event, ...args: unknown[]) => handlers.collection(event, args),
-  );
-  ipcMain.handle(WALLET_SETTINGS.CHANNEL, (event, ...args: unknown[]) =>
-    handlers.manage(event, args),
-  );
-  ipcMain.handle(WALLET.COPY_CHANNEL, (event, ...args: unknown[]) =>
-    handlers.copy(event, args),
-  );
-  ipcMain.handle(BACKUP_FLOW.CHANNEL, (event, ...args: unknown[]) =>
-    handlers.backup(event, args),
-  );
-  ipcMain.handle(BACKUP_FLOW.LOCATION_CHANNEL, (event, ...args: unknown[]) =>
-    handlers.location(event, args),
-  );
+  registerWalletChannels(handlers);
   if (!recoveryOnly) registerPrivateKey(handlers);
   ipcMain.handle(WALLET.GUIDE_CHANNEL, (event, ...args: unknown[]) =>
     handlers.guide(event, args),

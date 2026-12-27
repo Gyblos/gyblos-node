@@ -4,12 +4,25 @@
 import type { KnownSeller } from '@gyblos/core/seller-selection';
 import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
 
+import {
+  createBrokenJsonSellers,
+  type BrokenJsonSellers,
+} from './broken-json-sellers';
 import { BUYER_SELECTION } from './constants';
+import {
+  createLongAnswerRefusals,
+  type LongAnswerRefusals,
+} from './long-answer';
+import { createOptionRefusals, type OptionRefusals } from './option-refusals';
 import {
   createSellerBackoff,
   type SellerBackoffMemory,
 } from './selection-backoff';
 import type { StaticControlSeller } from './selection-config';
+import { BUYER_SELECTION_REFRESH } from './selection-refresh-constants';
+import { createSharedListings, type SharedListings } from './shared-listing';
+
+export type { LongAnswerRefusals } from './long-answer';
 
 export interface SnapshotCache {
   // The seller's verified snapshot and its signed catalog, while both records stay current for at least
@@ -23,6 +36,7 @@ export interface SnapshotCache {
     known: KnownSeller,
     catalog: SignedPublicV2,
   ): void;
+  due(seller: StaticControlSeller, now: number): boolean;
   // A seller that failed or answered with a quote that no longer matches: verify it again next time.
   drop(nodeId: string): void;
   // A retiring native operation keeps its seller unavailable until actual settlement.
@@ -95,6 +109,13 @@ export function createSnapshotCache(): SnapshotCache {
       if (entries.size >= BUYER_SELECTION.maxCachedSellers) entries.clear();
       entries.set(key(seller), { known, catalog });
     },
+    due(seller, now) {
+      if (seller.withdrawal) return false;
+      const entry = entries.get(key(seller));
+      return (
+        !entry || !current(entry.known, now + BUYER_SELECTION_REFRESH.leadMs)
+      );
+    },
     drop(nodeId) {
       for (const name of entries.keys())
         if (name.startsWith(`${nodeId}/`)) entries.delete(name);
@@ -107,17 +128,41 @@ export function createSnapshotCache(): SnapshotCache {
 // not remembered: a revoked seller is refused on the very next request.
 const REMEMBERED = new WeakMap<
   object,
-  { snapshots: SnapshotCache; backoff: SellerBackoffMemory }
+  {
+    snapshots: SnapshotCache;
+    backoff: SellerBackoffMemory;
+    longRefusals: LongAnswerRefusals;
+    brokenJson: BrokenJsonSellers;
+    optionRefusals: OptionRefusals;
+    listings: SharedListings;
+  }
 >();
 export function rememberedFor(owner: object) {
   let remembered = REMEMBERED.get(owner);
-  if (!remembered)
+  if (!remembered) {
+    const brokenJson = createBrokenJsonSellers();
     REMEMBERED.set(
       owner,
       (remembered = {
         snapshots: createSnapshotCache(),
         backoff: createSellerBackoff(),
+        longRefusals: createLongAnswerRefusals(),
+        brokenJson,
+        optionRefusals: createOptionRefusals(brokenJson),
+        listings: createSharedListings(),
       }),
     );
+  }
   return remembered;
+}
+export function selectionMemory(
+  owner: object,
+  own: { snapshots?: SnapshotCache; optionRefusals?: OptionRefusals } = {},
+) {
+  const remembered = rememberedFor(owner);
+  return {
+    snapshots: own.snapshots ?? remembered.snapshots,
+    longRefusals: remembered.longRefusals,
+    optionRefusals: own.optionRefusals ?? remembered.optionRefusals,
+  };
 }

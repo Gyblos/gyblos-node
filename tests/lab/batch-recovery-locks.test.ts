@@ -31,18 +31,19 @@ void test('batch recovery leaves ambiguous lock owners, journal and balances int
   const signs = rig.signs();
   const payer = rig.financial.vm.payer.address;
   const balance = await rig.financial.vm.balance(payer);
+  const live = JSON.stringify({ pid: process.pid, host: hostname() });
   for (const [kind, owner] of [
     [CRASH_LOCKS.MALFORMED, '{partial'],
     [
       CRASH_LOCKS.FOREIGN,
       JSON.stringify({ pid: process.pid, host: 'synthetic-other-host' }),
     ],
-    [CRASH_LOCKS.LIVE, JSON.stringify({ pid: process.pid, host: hostname() })],
+    [CRASH_LOCKS.LIVE, live],
     [CRASH_LOCKS.GUARD, stale],
   ] as const) {
     await writeFile(paths.lock, owner);
     if (kind === CRASH_LOCKS.GUARD)
-      await writeFile(paths.lock + PROCESS_LOCK.guardSuffix, '', {
+      await writeFile(paths.lock + PROCESS_LOCK.guardSuffix, live, {
         flag: 'wx',
         mode: 0o600,
       });

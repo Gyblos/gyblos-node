@@ -66,12 +66,14 @@ export async function getChannelTable(
       throw new SourceShapeError('channels.page');
     return {
       channels: body.channels,
+      total: body.total,
       error: null,
       pager: tablePager(query, 'channels', page),
     };
   } catch (error) {
     return {
       channels: [],
+      total: null,
       error:
         error instanceof Error ? error.message : 'payer channels unavailable',
       pager: tablePager(query, 'channels', pageOfChannels(1, 1, 0, [])),

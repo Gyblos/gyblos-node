@@ -96,6 +96,19 @@ void test('advanced mode retains the complete form and explicit positive ceiling
   assert.equal(buildBuyerInit(value.saved()).request.maxAtomic, '10000');
 });
 
+void test('init refuses a per-response maximum above the channel deposit', () => {
+  const defaults = buyerInitDefaults(SOLANA_NETWORKS.DEVNET);
+  for (const maxUsdc of ['1.000001', '5'])
+    assert.throws(() => buildBuyerInit({ ...defaults, maxUsdc }), {
+      code: BUYER_INIT_CODES.INVALID,
+      field: BUYER_INIT_FIELDS.MAX_USDC,
+    });
+  assert.equal(
+    buildBuyerInit({ ...defaults, maxUsdc: '1' }).request.maxAtomic,
+    '1000000',
+  );
+});
+
 void test('empty nullable defaults show none and Enter instructions appear once', async () => {
   const value = wizard();
   await runBuyerInit(value.terminal, BUYER_INIT_MODES.ADVANCED);
@@ -111,6 +124,22 @@ void test('empty nullable defaults show none and Enter instructions appear once'
   assert.equal(value.output().match(/Press Enter to accept/g)?.length, 1);
   assert.equal(value.saved()?.variant, '');
   assert.equal(value.saved()?.quantization, buyerInitDefaults().quantization);
+});
+
+void test('advanced mode suggests a quantization only for the model whose sellers list it', async () => {
+  for (const [model, asked, saved] of [
+    ['', 'Quantization [Q4_K_M] (- to clear): ', 'Q4_K_M'],
+    ['qwen3-0.6b', 'Quantization [Q4_K_M] (- to clear): ', 'Q4_K_M'],
+    ['qwen3-8b', 'Quantization [none]: ', ''],
+    ['acme/model', 'Quantization [none]: ', ''],
+  ] as const) {
+    const value = wizard((question) =>
+      question.startsWith('Model ID') ? model : identityAnswer(question),
+    );
+    await runBuyerInit(value.terminal, BUYER_INIT_MODES.ADVANCED);
+    assert.ok(value.questions.includes(asked), model);
+    assert.equal(value.saved()?.quantization, saved, model);
+  }
 });
 
 void test('declining a suspicious model repeats only that question and never silently fixes its identifier', async () => {
@@ -267,3 +296,70 @@ for (const maxAtomic of ['0', '10']) {
     } else assert.match(output, /automatic \(free or paid by signed quote\)/);
   });
 }
+
+void test('setup names the token counting file only for a model whose answers the buyer counts', async () => {
+  const value = wizard();
+  await runBuyerInit(value.terminal);
+  assert.match(
+    value.output(),
+    /answers from qwen3-0\.6b: `gyblos buyer setup`/,
+  );
+  const other = wizard((question) =>
+    question.startsWith('Model ID')
+      ? 'llama-3.3-70b'
+      : identityAnswer(question),
+  );
+  await runBuyerInit(other.terminal, BUYER_INIT_MODES.ADVANCED);
+  assert.doesNotMatch(other.output(), /gyblos buyer setup/);
+});
+
+async function advanced(answers: Record<string, string>) {
+  const value = wizard((question) => {
+    const label = Object.keys(answers).find((key) => question.startsWith(key));
+    return label ? answers[label] : question.startsWith('Save') ? 'yes' : '';
+  });
+  await runBuyerInit(value.terminal, BUYER_INIT_MODES.ADVANCED);
+  return value.output();
+}
+
+void test('setup asks for the missing price limit when only one of the two is zero', async () => {
+  const one = {
+    'Maximum spend': '0.5',
+    'Maximum input price': '7',
+    'Maximum output price': '0',
+  };
+  const zero = /\(0 accepts only sellers that charge nothing for that part\)/;
+  const any = await advanced(one);
+  assert.match(any, zero);
+  assert.match(any, /`gyblos buyer auto 7 10`/);
+  const named = await advanced({
+    ...one,
+    'Seller NodeId': sellerNodeId,
+    'Seller owner': owner,
+  });
+  assert.match(named, zero);
+  assert.match(named, /edit input_usdc_per_mtok and output_usdc_per_mtok/);
+  const both = await advanced({ ...one, 'Maximum output price': '9' });
+  assert.doesNotMatch(both, /charge nothing for that part|buyer auto/);
+});
+
+void test('setup keeps the prices a person typed and explains deposits and other relays truthfully', async () => {
+  const output = await advanced({
+    'Maximum input price': '1',
+    'Maximum output price': '2',
+    'Seller NodeId': sellerNodeId,
+    'Seller owner': owner,
+  });
+  assert.match(
+    output,
+    /0 USDC \(free answers only\)\. Highest prices accepted: 1 input \/ 2 output USDC per million tokens\./,
+  );
+  assert.match(
+    output,
+    /each payment channel holds up to 1 USDC of yours and can be used for up to 23 hours 50 minutes; what you do not spend comes back when it is settled\./,
+  );
+  assert.match(
+    output,
+    /set relay_url of that seller in "\/synthetic\/buyer\/config\.toml" and add the relay to GYBLOS_RELAYS/,
+  );
+});

@@ -12,6 +12,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { PREVIEW_CONTINUED_TURN, PREVIEW_FAILURE } from './constants';
 import { PREVIEW_ANSWER, PREVIEW_MARKDOWN } from './markdown-sample';
+import { PREVIEW_MONEY_FAILURES } from './money-messages';
 import {
   pollPreviewUntil,
   PREVIEW_THINKING_COST,
@@ -34,10 +35,12 @@ const AGE_DAYS: Record<number, number> = {
 };
 const SEED_INDEX = { PINNED: 0, UNREAD: 2 } as const;
 
+export const previewChatAgeDays = (index: number) => AGE_DAYS[index] ?? 0;
+
 export function previewChatSeed(seeded: readonly string[]) {
   return {
     ages: Object.fromEntries(
-      seeded.map((id, index) => [id, AGE_DAYS[index] ?? 0]),
+      seeded.map((id, index) => [id, previewChatAgeDays(index)]),
     ),
     pinned: seeded.filter((_, index) => index === SEED_INDEX.PINNED),
     unread: seeded.filter((_, index) => index === SEED_INDEX.UNREAD),
@@ -73,6 +76,7 @@ export function seedFailedTurn(
     [PREVIEW_FAILURE.SHORT_WALLET, PAID_EXECUTION_CODES.PEER],
     [PREVIEW_FAILURE.CONTINUE_LIMIT, SESSION_CODES.REPLACEMENT_REQUIRED],
     [PREVIEW_FAILURE.STOP_CURRENT_CHANNEL, SESSION_CODES.REPLACEMENT_REQUIRED],
+    ...PREVIEW_MONEY_FAILURES,
   ]);
   if (!example || !failures.has(example)) return false;
   const id = 'interrupted-turn';
@@ -85,6 +89,7 @@ export function seedFailedTurn(
   if (origin) {
     if (
       example === PREVIEW_FAILURE.SHARED ||
+      example === PREVIEW_FAILURE.INTERRUPTED ||
       example === PREVIEW_FAILURE.PARTIAL_LIMIT
     )
       chat.appendBuyer(
@@ -305,4 +310,19 @@ export function previewChatTitles(tenChats: boolean) {
       'Outline a release checklist',
     );
   return titles;
+}
+
+export function exampleAnswer(model: string) {
+  return [
+    '## Try a chat request',
+    'In **Connect agents**, copy the Base URL and create an API key. Send this example to `/chat/completions` using your configured client.',
+    '```json',
+    JSON.stringify(
+      { model, messages: [{ role: 'user', content: 'Hello' }] },
+      null,
+      2,
+    ),
+    '```',
+    'Check **Usage** for tokens and **Billing** for charges.',
+  ].join('\n');
 }

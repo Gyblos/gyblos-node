@@ -48,6 +48,7 @@ export interface BuyerApiKeysSnapshot {
   scope: BuyerKeyScope;
   keys: BuyerApiKeySummary[];
   blocked: boolean;
+  stopped?: true;
 }
 export function keyObject(value: unknown, names: readonly string[]) {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -121,12 +122,21 @@ export function parseBuyerApiKeySummary(value: unknown): BuyerApiKeySummary {
 export function parseBuyerApiKeysSnapshot(
   value: unknown,
 ): BuyerApiKeysSnapshot {
-  const row = keyObject(value, ['version', 'scope', 'keys', 'blocked']);
+  const stopped =
+    !!value && typeof value === 'object' && Object.hasOwn(value, 'stopped');
+  const row = keyObject(value, [
+    'version',
+    'scope',
+    'keys',
+    'blocked',
+    ...(stopped ? ['stopped'] : []),
+  ]);
   if (
     row.version !== BUYER_API_KEYS.VERSION ||
     !Array.isArray(row.keys) ||
     row.keys.length > BUYER_API_KEYS.MAX_KEYS ||
-    typeof row.blocked !== 'boolean'
+    typeof row.blocked !== 'boolean' ||
+    (stopped && row.stopped !== true)
   )
     return buyerKeyFail();
   const keys = row.keys.map(parseBuyerApiKeySummary);
@@ -137,6 +147,7 @@ export function parseBuyerApiKeysSnapshot(
     scope: parseBuyerKeyScope(row.scope),
     keys,
     blocked: row.blocked,
+    ...(stopped && { stopped }),
   };
 }
 

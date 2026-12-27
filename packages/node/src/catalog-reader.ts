@@ -145,6 +145,7 @@ export async function readAnnouncements(
   sink?: DiagnosticSink,
   listed?: Set<string>,
   baseUrl: string = DISCOVERY_INDEX_URLS[network],
+  limit: number = NETWORK_CATALOG.MAX_ANNOUNCEMENTS,
 ): Promise<NetworkCatalog> {
   const operation = createDiagnostics({
     component: CATALOG_DIAGNOSTICS.component,
@@ -164,7 +165,7 @@ export async function readAnnouncements(
       fetch,
       now,
       signal: deadline,
-      limit: NETWORK_CATALOG.MAX_ANNOUNCEMENTS,
+      limit,
       timeoutMs: NETWORK_CATALOG.REQUEST_MS,
       cursor,
     });
@@ -212,9 +213,20 @@ export async function readAnnouncements(
   };
 }
 
+export async function readModelOffers(
+  input: Omit<Parameters<typeof fetchSellers>[0], 'cursor' | 'lastSequence'> & {
+    network: SolanaNetwork;
+  },
+): Promise<AnnouncedModel[]> {
+  const { network, ...query } = input;
+  const { sellers } = await fetchSellers(query);
+  return project(sellers, query.model, query.now(), network).models;
+}
+
 export interface CatalogBrowseOptions {
   baseUrl?: string;
   onReadFailure?: (model: string) => void;
+  named?: Set<string>;
 }
 
 export async function browseAnnouncements(
@@ -233,6 +245,7 @@ export async function browseAnnouncements(
     signal,
     timeoutMs: NETWORK_CATALOG.REQUEST_MS,
   });
+  for (const name of names) options.named?.add(name);
   const models: AnnouncedModel[] = [];
   let truncated = names.length > NETWORK_CATALOG.MAX_MODELS;
   let loaded = false;
@@ -292,5 +305,88 @@ export async function browseAnnouncements(
     checkedAt,
     models: live,
     truncated,
+  };
+}
+
+export function freshUntil(now: number, until: number) {
+  return now < until && now >= until - NETWORK_CATALOG.REFRESH_MS;
+}
+
+export function listedTwice(now: () => number) {
+  const seen = new Map<string, number>();
+  let round = 0;
+  let began = 0;
+  return {
+    rounds: () => round,
+    read(listed: ReadonlySet<string>, truncated: boolean) {
+      if (
+        !truncated &&
+        (!round || Math.abs(now() - began) >= NETWORK_CATALOG.ROUND_MS)
+      ) {
+        round += 1;
+        began = now();
+      }
+      for (const id of listed) {
+        seen.delete(id);
+        seen.set(id, round);
+      }
+      const extra = seen.size - NETWORK_CATALOG.MAX_KNOWN_SELLERS;
+      for (const [index, [id, last]] of [...seen].entries())
+        if (index < extra || last < round - 1) seen.delete(id);
+    },
+    sellers: () => new Set(seen.keys()),
+  };
+}
+
+interface Renewed {
+  until: number;
+  retryAt: number;
+  offers: Map<string, CatalogSellerChoice>;
+  done: Promise<void>;
+}
+
+export function renewalReader(
+  read: (
+    query: string,
+    offers: Map<string, CatalogSellerChoice>,
+  ) => Promise<unknown>,
+  now: () => number,
+) {
+  const renewed = new Map<string, Renewed>();
+  const start = (query: string) => {
+    const offers = new Map<string, CatalogSellerChoice>();
+    const next = {
+      until: now() + NETWORK_CATALOG.REFRESH_MS,
+      retryAt: now() + NETWORK_CATALOG.RETRY_MS,
+      offers,
+      done: read(query, offers).then(
+        () => undefined,
+        () => undefined,
+      ),
+    };
+    renewed.delete(query);
+    renewed.set(query, next);
+    for (const old of [...renewed.keys()].slice(0, -NETWORK_CATALOG.MAX_MODELS))
+      renewed.delete(old);
+    return next;
+  };
+  const live = ({ offers }: Renewed, id: string) => {
+    const choice = offers.get(id);
+    return choice && choice.expiresAt > now() ? { ...choice } : undefined;
+  };
+  return async function renew(
+    query: string,
+    id: string,
+  ): Promise<CatalogSellerChoice | undefined> {
+    const held = renewed.get(query);
+    if (held && freshUntil(now(), held.until)) {
+      await held.done;
+      const found = live(held, id);
+      if (found || (!held.offers.has(id) && now() < held.retryAt)) return found;
+      if (renewed.get(query) !== held) return renew(query, id);
+    }
+    const next = start(query);
+    await next.done;
+    return live(next, id);
   };
 }

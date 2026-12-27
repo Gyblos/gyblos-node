@@ -17,6 +17,7 @@ export interface SellerEngineOffer {
   model: OfferModel;
   engine: OfferEngine;
   reasoning: readonly ReasoningLevel[];
+  sendsOneToolCall?: boolean;
 }
 
 export type EngineOfferRefusal =
@@ -42,6 +43,7 @@ export type EngineReadinessPolicy =
       warmup: { prompt: string; maxTokens: number };
       residencyMs: number;
       localResources: boolean;
+      minimumFreeBytes?: number;
     }
   | { warmup: null; localResources: false };
 
@@ -64,6 +66,7 @@ export interface PreparedEngine {
   selection: ModelSelection;
   metering: OfferMetering;
   readiness: EngineReadinessPolicy;
+  parallelRequests?: () => Promise<number | undefined>;
 }
 
 // The engine's only network path and the environment it may resolve its own settings from.

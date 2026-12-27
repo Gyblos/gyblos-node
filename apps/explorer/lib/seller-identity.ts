@@ -1,6 +1,5 @@
 import { DISPLAY, IDENTITY, PAGES, SELLER_NAME, UNITS } from './constants';
 import type { Seller } from './discovery-shape';
-import { count } from './format';
 import type { GithubAccount, NetworkStatus } from './network-status';
 import { uptimeRatio } from './offers';
 import { queryHref, type ExplorerQuery } from './paging';
@@ -109,7 +108,8 @@ export function sellerFace(nodeId: string) {
 
 export const SELLERS_EMPTY = {
   noOffers: 'No offers from online sellers.',
-  noVerified: 'No online seller has a verified GitHub account yet.',
+  noVerified: 'No online seller has linked a GitHub account yet.',
+  noFree: 'No free offers right now.',
   noVerifiedOffers: 'No offers from verified sellers.',
   unknown:
     "The index's network status could not be read in full: verified accounts are unknown.",
@@ -146,15 +146,7 @@ export function sellerHref(nodeId: string, query?: ExplorerQuery): string {
         path,
         before: null,
         pages: {},
-        ranges: {},
         sorts: {},
       })
     : path;
-}
-
-const plural = (value: number, word: string) =>
-  `${count(value)} ${word}${value === 1 ? '' : 's'}`;
-
-export function offersCaption(offers: number, sellers: number): string {
-  return `${plural(offers, 'offer')} from ${plural(sellers, 'seller')}`;
 }

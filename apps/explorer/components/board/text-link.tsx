@@ -4,14 +4,13 @@ import type { ReactNode } from 'react';
 import { cx } from './cx';
 
 const VARIANTS = {
-  muted: 'text-sm text-muted underline-offset-2 hover:text-ink hover:underline',
-  address:
-    'underline decoration-line underline-offset-2 hover:text-ink hover:decoration-current',
-  quiet: 'hover:text-ink hover:underline',
+  plain:
+    'underline decoration-transparent underline-offset-3 transition-colors duration-150 hover:decoration-current',
+  quiet: 'transition-colors duration-150 hover:text-ink',
 } as const;
 
 export function TextLink({
-  variant = 'muted',
+  variant = 'plain',
   className,
   href,
   title,

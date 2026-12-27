@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
+import { freeAttemptSending } from '@gyblos/buyer/session-startup-ports';
 import { DEVNET, DEVNET_USDC, HTTP_STATUS } from '@gyblos/config';
 import { UnsentSellerBusyError } from '@gyblos/node/buyer-routing';
 import { BUYER_API, parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
@@ -15,6 +17,7 @@ import {
 
 import { batchDeferred } from './support/batch-deferred';
 import { routingQueueFixture } from './support/buyer-routing-queue';
+import { cliE2eUntil } from './support/cli-e2e-wait';
 import { reply } from './support/desktop-paid-chat';
 
 const token = 'synthetic-owner-token';
@@ -26,11 +29,9 @@ const selection = {
 
 async function routedHost(
   t: test.TestContext,
-  paid: (prompt: string, nodeId: string) => Promise<void>,
+  paid: (prompt: string, nodeId: string, sent: () => void) => Promise<void>,
 ) {
   const router = await routingQueueFixture(7000);
-  const waiting = batchDeferred<void>();
-  const leftWait = batchDeferred<void>();
   const dispatched: string[] = [];
   const host = await startFreeBuyerHttp(
     async (input, signal, _delta, model) => {
@@ -38,12 +39,8 @@ async function routedHost(
       const routed = await router.router.execute(
         {
           ...router.ports,
-          sellerWait: (value) => {
-            model?.sellerWait?.(value);
-            (value ? waiting : leftWait).resolve();
-          },
           paid: async (winner) => {
-            await paid(prompt, winner.nodeId);
+            await paid(prompt, winner.nodeId, freeAttemptSending(model));
             dispatched.push(prompt);
             return prompt;
           },
@@ -110,7 +107,7 @@ async function routedHost(
     await response.body?.cancel();
     return response.status;
   };
-  return { waiting, leftWait, dispatched, chat, cancel };
+  return { active: router.router.activeRequests, dispatched, chat, cancel };
 }
 
 void test('Stop while the real router holds a question behind a busy seller cancels it before any seller call', async (t) => {
@@ -126,12 +123,13 @@ void test('Stop while the real router holds a question behind a busy seller canc
   await running.promise;
   const queueId = randomUUID();
   const queued = host.chat('queued', queueId);
-  await Promise.race([
-    host.waiting.promise,
-    queued.then(() => assert.fail('the router never reported the wait')),
-  ]);
+  await cliE2eUntil(
+    async () => host.active() === 2 || undefined,
+    () => undefined,
+    'the second question reaches the router',
+  );
+  await setImmediate();
   assert.equal(await host.cancel(queueId), HTTP_STATUS.noContent);
-  await host.leftWait.promise;
   const refused = await queued;
   assert.equal(refused.ok, false);
   await refused.body?.cancel();
@@ -145,8 +143,9 @@ void test('after a seller answered busy, the real router retry cannot be cancell
   const finish = batchDeferred<void>();
   t.after(() => finish.resolve());
   let attempts = 0;
-  const host = await routedHost(t, async (_prompt, nodeId) => {
+  const host = await routedHost(t, async (_prompt, nodeId, sent) => {
     if (++attempts > 1) return finish.promise;
+    sent();
     busy.resolve();
     throw new UnsentSellerBusyError(nodeId);
   });
@@ -160,4 +159,60 @@ void test('after a seller answered busy, the real router retry cannot be cancell
   assert.equal(response.status, HTTP_STATUS.ok);
   await response.body?.cancel();
   assert.deepEqual(host.dispatched, ['retried']);
+});
+
+const STEP = {
+  REFUSED: 'a refused connection',
+  BUSY: 'a busy answer',
+} as const;
+for (const [steps, unsent] of [
+  [[STEP.REFUSED], true],
+  [[STEP.REFUSED, STEP.REFUSED], true],
+  [[STEP.REFUSED, STEP.BUSY], false],
+  [[STEP.BUSY, STEP.REFUSED], false],
+  [[STEP.REFUSED, STEP.BUSY, STEP.REFUSED], false],
+] as const)
+  void test(`Stop after ${steps.join(', then ')} ${unsent ? 'proves the question was never sent' : 'keeps the doubt'}`, async (t) => {
+    const reached = batchDeferred<void>();
+    let attempts = 0;
+    const host = await routedHost(t, async (_prompt, nodeId, sent) => {
+      const step = steps[attempts++];
+      if (!step) return;
+      if (step === STEP.BUSY) sent();
+      if (attempts === steps.length) reached.resolve();
+      throw new UnsentSellerBusyError(nodeId, true, step === STEP.REFUSED);
+    });
+    const queueId = randomUUID();
+    const asked = host.chat('asked', queueId);
+    await reached.promise;
+    await setImmediate();
+    assert.equal(
+      await host.cancel(queueId),
+      unsent ? HTTP_STATUS.noContent : HTTP_STATUS.forbidden,
+    );
+    await (await asked).body?.cancel();
+    assert.equal(host.dispatched.length, unsent ? 0 : 1);
+    assert.equal(attempts, steps.length + (unsent ? 0 : 1));
+  });
+
+void test('Stop while a channel opens proves the question was never sent, and Stop once it is written does not', async (t) => {
+  for (const written of [false, true]) {
+    const opening = batchDeferred<void>();
+    const finish = batchDeferred<void>();
+    t.after(() => finish.resolve());
+    const host = await routedHost(t, async (_prompt, _nodeId, sent) => {
+      if (written) sent();
+      opening.resolve();
+      await finish.promise;
+    });
+    const queueId = randomUUID();
+    const asked = host.chat('asked', queueId);
+    await opening.promise;
+    assert.equal(
+      await host.cancel(queueId),
+      written ? HTTP_STATUS.forbidden : HTTP_STATUS.noContent,
+    );
+    finish.resolve();
+    await (await asked).body?.cancel();
+  }
 });

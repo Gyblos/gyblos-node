@@ -276,7 +276,7 @@ export function NetworkCatalogPanel({
                   >
                     <RowCopy
                       title={model.name}
-                      detail={model.family + ' · ' + model.context + ' tokens'}
+                      detail={model.family + ', ' + model.context + ' tokens'}
                     />
                   </ListRow>
                 ))}
@@ -287,7 +287,7 @@ export function NetworkCatalogPanel({
           {snapshot.truncated && <small>Showing partial results.</small>}
         </section>
       )}
-      <small>Signed listings · Availability is checked when you send.</small>
+      <small>Signed listings. Availability is checked when you send.</small>
     </div>
   );
 }

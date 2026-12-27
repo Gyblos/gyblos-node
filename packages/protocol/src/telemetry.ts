@@ -70,6 +70,7 @@ type LocatedEvent = SellerEvent &
         path?: ExecutionPath;
         // The engine's own generation time for the output tokens, when it reports one.
         generationMs?: number;
+        firstTextMs?: number;
       }
     | {
         type: typeof TELEMETRY_EVENTS.FAILED;
@@ -78,6 +79,7 @@ type LocatedEvent = SellerEvent &
         totalMs: number;
         delivered?: { outputTokens: number };
         path?: ExecutionPath;
+        firstTextMs?: number;
       }
     | {
         type: typeof TELEMETRY_EVENTS.CHARGED;

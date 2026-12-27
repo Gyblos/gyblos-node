@@ -1,45 +1,54 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
-
 import { parseBuyerRoutingPolicy } from '@gyblos/core/buyer-routing';
 import type { BuyerApiKeyOperation } from '@gyblos/node/buyer-api-keys';
-import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
-import { SESSION_VERDICTS } from '@gyblos/node/constants';
-import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';
+import type {
+  BuyerRoutePorts,
+  QuestionBound,
+} from '@gyblos/node/buyer-routing';
+import {
+  BATCH_CHANNEL,
+  withBatchOutputLimit,
+} from '@gyblos/protocol/batch-channel';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
-import { inferenceNeedsTools } from '@gyblos/protocol/inference';
 import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 
-import {
-  executeApiKeySession,
-  recordApiKeyPayment,
-  type reserveApiKey,
-} from './api-key-execution';
-import {
-  guardedAffordableSelect,
-  guardedSelect,
-  recheckListing,
-} from './confirmed-listing';
+import type { reserveApiKey } from './api-key-execution';
+import { guardedAffordableSelect, guardedSelect } from './confirmed-listing';
 import { observeBuyerExecution } from './execution-observation';
 import { selectWinner } from './free-selection';
-import type { ChatPayment, ChatResult } from './free-sse';
+import type { ChatDelta, ChatResult } from './free-sse';
 import type { BuyerExecutionFactory } from './free-startup';
 import { onBuyerSelectionFailure } from './free-telemetry';
+import { spareRequoted } from './idle-sparing';
+import type { answeredSellers } from './known-sellers';
+import { selectAtLevel } from './level-selection';
+import { relisting, type ListingRenewal } from './listing-renewal';
 import {
   attemptRouteStarted,
-  dispatchSent,
-  type ChatRequestDispatch,
+  questionSent,
   type RoutedModel,
 } from './model-routes';
+import { questionNeeds } from './option-needs';
+import { paidOptions } from './option-refusals';
+import {
+  answerFit,
+  askingFor,
+  fittedPreflight,
+  withinFunds,
+  type AnswerFit,
+} from './paid-answer';
 import { paidRequote, requotedPaidAttempt, settleAnswer } from './paid-attempt';
+import { executePaidSession, type PaidManager } from './paid-execution';
+import { stoppableRests } from './paid-stop';
 import { pinnedSelection } from './pinned-selection';
 import {
   automaticPoolRoute,
+  automaticRequest,
   delegatedFreeResends,
-  openDiscoveryRequest,
 } from './quote-selection';
 import {
   fittingSelect,
   freeSessionExecution,
+  returningFree,
   type FreeSessionManager,
 } from './session-free';
 import { makeManager, type SessionState } from './session-manager';
@@ -57,6 +66,8 @@ import {
   verifyChosenOffer,
 } from './session-seller-choice';
 
+export { executePaidSession } from './paid-execution';
+
 type Context = Parameters<BuyerExecutionFactory>[0];
 type Execute = Awaited<ReturnType<BuyerExecutionFactory>>['execute'];
 
@@ -72,8 +83,10 @@ interface SessionPortDependencies {
   onUnfit: () => void;
   retries: ReturnType<typeof delegatedFreeResends>;
   long: ReturnType<typeof retiring.refusals>;
+  question?: QuestionBound;
   select: BuyerRoutePorts<ChatResult>['select'];
   listingGuard?: Parameters<typeof settleAnswer>[0];
+  renewal?: ListingRenewal;
 }
 
 type RouteContext = {
@@ -102,13 +115,23 @@ export function sessionSelection(
   permission: Parameters<typeof reserveApiKey>[0],
   previousSeller: ReturnType<typeof makeManager>['previousSeller'],
   choice?: BuyerSellerChoice,
+  renewal?: ListingRenewal,
+  answers?: Pick<ReturnType<typeof answeredSellers>, 'known' | 'watching'>,
 ): BuyerRoutePorts<ChatResult>['select'] {
   const { prepared, endpoint, relayOnly } = context;
-  return (
-    excluded: Set<string>,
-    current: AbortSignal,
-    route: Parameters<BuyerRoutePorts<ChatResult>['select']>[2],
-  ) => {
+  const { promoCode } = prepared.config;
+  const known = answers?.known;
+  const { optionRefusals } = context.dependencies;
+  const shared = {
+    endpoint,
+    buyer,
+    relayOnly,
+    renewal,
+    promoCode,
+    known,
+    optionRefusals,
+  };
+  return (excluded: Set<string>, current, route) => {
     const request = getRequest();
     const policy = {
       ...request,
@@ -118,131 +141,41 @@ export function sessionSelection(
         request.maxAtomic,
       priceCeilings:
         request.maxAtomic === '0' ? request.priceCeilings : route.priceCeilings,
-      ...(inferenceNeedsTools(input) ? { tools: true as const } : {}),
+      ...questionNeeds(input),
     };
     const select = channelSelector(
       prepared,
       {
-        endpoint,
-        buyer,
-        relayOnly,
+        ...shared,
         onSellerFailure: options.onSellerFailure,
         onPinnedBusy: pinnedBusy,
       },
       excluded,
       current,
       previousSeller,
-      selectWinner,
+      selectAtLevel(selectWinner),
     );
     if (choice) {
       if (permission) return sessionFail(SESSION_CODES.BINDING);
       const chosen = prepareChosenSeller(prepared, choice);
       const ceilings = choiceLimits(options, choice, policy, request);
-      return selectWinner(
+      return selectAtLevel(selectWinner)(
         chosen.prepared,
-        { endpoint, buyer, relayOnly, promoCode: prepared.config.promoCode },
+        { ...shared, ...answers?.watching({}) },
         excluded,
         current,
         { ...policy, priceCeilings: ceilings },
         { pinnedNodeId: choice.nodeId, question: route.question },
       ).then((winner) => {
         verifyChosenOffer(choice, winner);
-        return { ...winner, seller: chosen.seller };
+        return { ...winner, seller: chosen.seller, unlisted: undefined };
       });
     }
     return select(
-      prepared.config.discovery?.paidAuto
-        ? openDiscoveryRequest(policy, true)
-        : policy,
+      automaticRequest(prepared.config, policy),
       automaticPoolRoute(prepared.config, route),
     );
   };
-}
-
-type PaidManager = Pick<
-  ReturnType<typeof makeManager>,
-  'preflight' | 'checkChannel' | 'execute' | 'unresolved'
->;
-
-export async function executePaidSession(
-  manager: PaidManager,
-  state: SessionState,
-  winner: Parameters<BuyerRoutePorts<ChatResult>['paid']>[0],
-  input: Parameters<Execute>[0],
-  current: AbortSignal,
-  onDelta?: (text: string, requestDigest?: string) => Promise<void>,
-  sending?: () => void,
-  permission?: BuyerApiKeyOperation,
-  openingIntent?: string,
-  progress?: () => void,
-  dispatch?: ChatRequestDispatch,
-  replacementConfirmed = false,
-  requoted = false,
-  guard?: SessionPortDependencies['listingGuard'],
-): Promise<ChatResult> {
-  const { quote } = winner;
-  current.throwIfAborted();
-  await manager.preflight(quote, input, current);
-  current.throwIfAborted();
-  const confirmed = await manager.checkChannel(
-    quote,
-    current,
-    openingIntent,
-    !!permission,
-    replacementConfirmed,
-    requoted,
-  );
-  if (guard && !current.aborted) await recheckListing(guard, winner);
-  current.throwIfAborted();
-  if (retiring.stoppedSellers(state).includes(winner.nodeId))
-    throw new retiring.RetiredSellerChannel(winner.nodeId);
-  const id = quote.offer.requestId;
-  if (state.selections.has(id)) return sessionFail(SESSION_CODES.BINDING);
-  const scope = (state.openingIntent ??= new AsyncLocalStorage());
-  state.selections.set(id, {
-    ...winner,
-    permission,
-    progress,
-    dispatch,
-    ...(confirmed === true && !permission && { replacementConfirmed: true }),
-  });
-  attemptRouteStarted(dispatch, true);
-  if (sending)
-    state.sending.set(id, () => {
-      dispatchSent(dispatch);
-      sending();
-    });
-  let result: Awaited<ReturnType<typeof manager.execute>>;
-  try {
-    result = await scope.run(openingIntent, () =>
-      executeApiKeySession(permission, winner.nodeId, () =>
-        manager.execute(
-          winner.quote,
-          input,
-          current,
-          onDelta
-            ? (text) => onDelta(text, winner.quote.offer.requestDigest)
-            : undefined,
-        ),
-      ),
-    );
-  } finally {
-    state.selections.delete(id);
-    state.sending.delete(id);
-  }
-  const payment: ChatPayment = {
-    verdict: SESSION_VERDICTS.APPROVED,
-    maxAtomic: winner.quote.offer.maxAtomic,
-    expectedAtomic: result.approval.approvedAtomic,
-    chargedAtomic: null,
-    sellerAtomic: null,
-    feeAtomic: null,
-    refundedAtomic: null,
-    recorded: true,
-    session: result.approval,
-  };
-  await recordApiKeyPayment(permission, payment);
-  return { ...result.value, payment };
 }
 
 export function freeAttemptSending(
@@ -251,7 +184,7 @@ export function freeAttemptSending(
 ): () => void {
   attemptRouteStarted(model?.dispatch, false);
   return () => {
-    dispatchSent(model?.dispatch);
+    questionSent(model?.dispatch);
     sending?.();
   };
 }
@@ -264,6 +197,7 @@ type PinnedDependencies = Pick<
 function pinnedRouteSelect(
   dependencies: PinnedDependencies,
   select: BuyerRoutePorts<ChatResult>['select'],
+  defers?: ListingRenewal['defers'],
 ) {
   return pinnedSelection(
     dependencies.manager.pinned,
@@ -278,6 +212,7 @@ function pinnedRouteSelect(
         dependencies.model?.selection,
       ),
     dependencies.manager.retired,
+    defers,
   );
 }
 
@@ -285,7 +220,9 @@ export function sessionPorts(
   dependencies: SessionPortDependencies,
 ): BuyerRoutePorts<ChatResult> {
   const ports = routePorts(dependencies);
-  return { ...ports, select: pinnedRouteSelect(dependencies, ports.select) };
+  const defers = dependencies.renewal?.defers;
+  const select = pinnedRouteSelect(dependencies, ports.select, defers);
+  return { ...ports, select };
 }
 
 export function routePorts(
@@ -295,6 +232,7 @@ export function routePorts(
   const { model, onUnfit, retries, long, select } = dependencies;
   const config = context.prepared.config;
   const paidInput = withBatchOutputLimit(input);
+  const fit = answerFit(paidInput, dependencies.question);
   const freeExecution = freeSessionExecution(
     context,
     manager,
@@ -308,31 +246,93 @@ export function routePorts(
   const guard = dependencies.listingGuard;
   const routeSelect = fittingSelect(
     config.discovery?.paidAuto && !model?.sellerChoice
-      ? guardedAffordableSelect(select, manager, paidInput, guard)
+      ? guardedAffordableSelect(
+          select,
+          fittedPreflight(manager, fit),
+          paidInput,
+          guard,
+        )
       : guardedSelect(select, guard),
     input,
     onUnfit,
     parseBuyerRoutingPolicy(config.routing),
   );
   return long.route({
-    sellerWait: model?.sellerWait,
     takeFreeResend: retries.takeFreeResend,
     takeRefusal: long.takeRefusal,
     select: routeSelect,
-    free: (winner, current, sending) =>
-      freeExecution(winner, current, freeAttemptSending(model, sending)),
-    paid: paidRoute(dependencies, paidInput, select),
+    relist: dependencies.renewal?.relist,
+    free: returningFree(
+      (winner, current, sending) =>
+        freeExecution(winner, current, freeAttemptSending(model, sending)),
+      routeSelect,
+      retries,
+    ),
+    paid: paidRoute(dependencies, fit, select),
   });
+}
+
+type PaidRoute = BuyerRoutePorts<ChatResult>['paid'];
+function paidRun(
+  dependencies: RoutePortDependencies,
+  fit: AnswerFit,
+  current: AbortSignal,
+  sending?: () => void,
+  progress?: () => void,
+) {
+  const { context, manager, state, request, permission, model } = dependencies;
+  const { listingGuard } = dependencies;
+  return async (attempt: Parameters<PaidRoute>[0], requoted: boolean) => {
+    const input = await fit(attempt.quote.offer);
+    const execute = (emit: Parameters<Execute>[2]) => {
+      checkPaidSellerRequest(request, context.role, attempt.quote);
+      return executePaidSession(
+        manager,
+        state,
+        attempt,
+        input,
+        current,
+        emit,
+        sending,
+        permission,
+        model?.openingIntent,
+        () => {
+          progress?.();
+          model?.progress?.();
+        },
+        model?.dispatch,
+        model?.replacementConfirmed === true && !requoted,
+        retiring.paysFromOpenChannel(attempt, requoted, model),
+        listingGuard,
+      ).then(settleAnswer(listingGuard, attempt));
+    };
+    return paidOptions(
+      context.dependencies.optionRefusals,
+      attempt,
+      dependencies.input,
+      input,
+      dependencies.onDelta,
+      (delta) =>
+        observeBuyerExecution(
+          context.dependencies,
+          attempt,
+          input,
+          current,
+          delta,
+          execute,
+        ),
+    );
+  };
 }
 
 function paidRoute(
   dependencies: RoutePortDependencies,
-  paidInput: RoutePortDependencies['input'],
+  fit: AnswerFit,
   select: BuyerRoutePorts<ChatResult>['select'],
-): BuyerRoutePorts<ChatResult>['paid'] {
-  const { context, manager, state, request, permission } = dependencies;
-  const { onDelta, model, retries, long, listingGuard } = dependencies;
-  const guarded = guardedSelect(select, listingGuard);
+): PaidRoute {
+  const { context, manager, state, request } = dependencies;
+  const { model, retries, long, listingGuard, renewal } = dependencies;
+  const guarded = relisting(renewal, guardedSelect(select, listingGuard));
   return (
     winner,
     current,
@@ -343,51 +343,41 @@ function paidRoute(
     long.paid(winner.nodeId, async () => {
       if (retries.failure()) throw retries.failure();
       if (model?.freeOnly) return sessionFail(SESSION_CODES.LIMIT);
-      return requotedPaidAttempt(
-        (attempt, requoted) =>
-          observeBuyerExecution(
-            context.dependencies,
-            attempt,
-            paidInput,
+      const run = paidRun(dependencies, fit, current, sending, progress);
+      const requote = (maxTokens: number) =>
+        spareRequoted(
+          state,
+          paidRequote(
+            askingFor(
+              pinnedRouteSelect(dependencies, guarded),
+              dependencies.question,
+              maxTokens,
+            ),
             current,
-            onDelta,
-            (emit) => {
-              checkPaidSellerRequest(request, context.role, attempt.quote);
-              return executePaidSession(
-                manager,
-                state,
-                attempt,
-                paidInput,
-                current,
-                emit,
-                sending,
-                permission,
-                model?.openingIntent,
-                () => {
-                  progress?.();
-                  model?.progress?.();
-                },
-                model?.dispatch,
-                model?.replacementConfirmed === true && !requoted,
-                requoted,
-                listingGuard,
-              ).then(settleAnswer(listingGuard, attempt));
-            },
+            Boolean(model?.sellerChoice),
+            manager.unresolved,
+            context.diagnostics,
+            select,
+            listingGuard?.marginNodeId === winner.nodeId
+              ? lowerCeilings(routeCeilings, request.priceCeilings)
+              : listingGuard?.autoCeilings &&
+                  lowerCeilings(routeCeilings, listingGuard.autoCeilings),
           ),
+        );
+      const quoted = requote(winner.quote.offer.maxTokens);
+      const rests =
+        renewal &&
+        stoppableRests(state, current, renewal.engineRest, model?.dispatch);
+      return requotedPaidAttempt(
+        withinFunds(run, requote),
         winner,
-        paidRequote(
-          pinnedRouteSelect(dependencies, guarded),
-          current,
-          Boolean(model?.sellerChoice),
-          manager.unresolved,
-          context.diagnostics,
-          select,
-          listingGuard?.marginNodeId === winner.nodeId
-            ? lowerCeilings(routeCeilings, request.priceCeilings)
-            : listingGuard?.autoCeilings &&
-                lowerCeilings(routeCeilings, listingGuard.autoCeilings),
-        ),
+        (previous, limit) => {
+          const next = quoted(previous, limit);
+          return rests ? rests.priced(next) : next;
+        },
         context.diagnostics,
+        renewal && ((busy) => renewal.turn(busy, current)),
+        rests?.rest,
       );
     });
 }

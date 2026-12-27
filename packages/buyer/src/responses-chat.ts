@@ -14,6 +14,8 @@ import {
   type ToolDefinition,
 } from '@gyblos/protocol/tools';
 
+import { CHAT_FORMATS } from './chat-fields';
+import { withJson } from './chat-json';
 import { chatConversation, type ChatTurn } from './chat-messages';
 import { openAiTools } from './chat-tools';
 import {
@@ -33,6 +35,7 @@ import {
   toolInput,
   type FreeChatInput,
 } from './free-chat';
+import { optionInput } from './option-needs';
 
 type Row = Record<string, unknown>;
 const INPUT = 'input';
@@ -135,7 +138,9 @@ function conversation(input: unknown, instructions: string[]): ChatTurn[] {
       );
   }
   flush();
-  return turns;
+  return turns.length && turns[0]?.role !== 'user'
+    ? [{ role: 'user', text: RESPONSES_CHAT.trimmedPlaceholder }, ...turns]
+    : turns;
 }
 
 // Function tools in the Responses shape (flat: {type, name, description?, parameters?, strict?}), read
@@ -203,7 +208,7 @@ export function parseResponsesChat(
   allowTools = true,
 ): FreeChatInput {
   const row = chatObject(value);
-  checkFields(row, RESPONSES_CHAT.fields);
+  checkFields(row, CHAT_FORMATS.RESPONSES);
   checkModel(row, selection);
   const stream = checkStream(row, allowStreaming);
   const instructions =
@@ -212,7 +217,7 @@ export function parseResponsesChat(
       : [itemText(row.instructions)];
   const turns = conversation(row.input, instructions);
   const messages = chatConversation(instructions, turns);
-  return {
+  const input = {
     messages,
     maxTokens: outputTokens(
       row.max_output_tokens,
@@ -225,6 +230,14 @@ export function parseResponsesChat(
       messages,
       allowTools,
     ),
-    ...stream,
   };
+  return withJson(
+    {
+      ...input,
+      ...optionInput(row, CHAT_FORMATS.RESPONSES, input),
+      ...stream,
+    },
+    row,
+    CHAT_FORMATS.RESPONSES,
+  );
 }

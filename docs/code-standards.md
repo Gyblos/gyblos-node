@@ -32,8 +32,8 @@ or, if the rule is wrong, change the rule in a separate tooling PR with a test.
 
 The `warn`-severity rules (`max-lines`, `max-lines-per-function`,
 `no-magic-numbers` and `gyblos/structure`) do not fail on their own.
-`pnpm warnings:check`, inside `pnpm lint`, sums every warning `eslint .` reports
-and compares the total with
+`pnpm warnings:check` is the lint pass inside `pnpm lint`: it prints and fails
+on every lint error, then sums the warnings and compares the total with
 [`tooling/lint-warning-budget.json`](../tooling/lint-warning-budget.json). A
 total above the budget fails; a lower total passes, so a branch that removes a
 warning is never blocked, and `pnpm warnings:report --write` records the live

@@ -14,6 +14,10 @@ import {
   controlArray,
   controlObject,
 } from '@gyblos/protocol/control-validation';
+import {
+  acquireProcessLock,
+  type ProcessLock,
+} from '@gyblos/runtime/private-file';
 import { hasPrivateMode } from '@gyblos/runtime/private-mode';
 import {
   ACL_VERDICTS,
@@ -27,7 +31,6 @@ import {
   matchesDiscovery,
   type DiscoveryAdmission,
 } from './discovery-admission';
-import { acquireLock, releaseLock } from './discovery-lock';
 import {
   discoveryObservation,
   mergeDiscoveryRow,
@@ -261,11 +264,11 @@ async function observeDiscoveryRows(
     release = resolve;
   });
   await pending;
-  let handle: Awaited<ReturnType<typeof acquireLock>> | undefined;
+  let lock: ProcessLock | undefined;
   try {
     if (session.failed) unavailable();
     await privateDirectory(session.directory, session.access);
-    handle = await acquireLock(session.lock);
+    lock = await acquireProcessLock(session.lock);
     const current = await latestRows(session);
     const foreign =
       current.size !== session.rows.size ||
@@ -294,7 +297,7 @@ async function observeDiscoveryRows(
     return unavailable();
   } finally {
     try {
-      await releaseLock(handle, session.lock);
+      await lock?.release();
     } catch {
       session.failed = true;
       unavailable();
@@ -329,6 +332,12 @@ export async function buyerDiscoveryState(
     previous: Promise.resolve(),
     failed: false,
   };
+  const admits = async (owner: string, nodeId: string, now: number) => {
+    if (session.failed) unavailable();
+    await privateDirectory(directory, access);
+    session.rows = await latestRows(session);
+    return matchesDiscovery(session.rows, { owner, nodeId }, now);
+  };
   return {
     eligible(
       identities: readonly { owner: string; nodeId: string }[],
@@ -339,13 +348,11 @@ export async function buyerDiscoveryState(
         matchesDiscovery(session.rows, identity, now),
       );
     },
+    admits,
     async permits(owner: string, nodeId: string, digest: string, now: number) {
-      if (session.failed) unavailable();
-      await privateDirectory(directory, access);
-      session.rows = await latestRows(session);
       return (
-        session.rows.get(nodeId)?.catalogDigest === digest &&
-        matchesDiscovery(session.rows, { owner, nodeId }, now)
+        (await admits(owner, nodeId, now)) &&
+        session.rows.get(nodeId)?.catalogDigest === digest
       );
     },
     async observe(

@@ -24,13 +24,14 @@ for (const phase of ['observed', 'recovered', 'timeout']) {
     const settled = batchDeferred<void>();
     const closing = row('closing', { state: SESSION_STATES.CLOSING });
     let hold = false;
+    let checks = 0;
     const manager = createBuyerSessionPool({
       ...f.options,
       pool: async () => pool,
       ...(phase === 'timeout' && { operationMs: 50 }),
       inspect: async () => (recovery ? [closing] : f.options.inspect()),
       unresolved: async () => {
-        if (!hold) return false;
+        if (!hold || ++checks === 1) return false;
         blocked.resolve();
         await resume.promise;
         return true;
@@ -63,7 +64,10 @@ for (const phase of ['observed', 'recovered', 'timeout']) {
     }
     const resolve = t.mock.method(pool, 'resolve');
     hold = true;
-    const queued = manager.unresolved();
+    const other = f.offers[1]!;
+    const queued = manager
+      .prepare(await other.quote(2), t.signal)
+      .catch(() => undefined);
     await blocked.promise;
     const stop = new AbortController();
     const pending = recovery

@@ -6,10 +6,15 @@ import {
   MODEL_IDS,
   OFFER_PRICING_KINDS,
   REASONING_LEVELS,
+  REQUEST_OPTIONS,
   type ReasoningLevel,
+  type RequestOption,
 } from '@gyblos/protocol/constants';
-import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
-import { usesPinnedTokenizer } from '@gyblos/protocol/models';
+import type {
+  InferenceOfferV2,
+  TokenPricesV2,
+} from '@gyblos/protocol/control-types';
+import { pinnedTokenizer, usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { grossAtomicPerMtok } from '@gyblos/protocol/payment-binding';
 
 import type { OfferModel } from './node-config';
@@ -29,6 +34,7 @@ export type SellerCatalogOffer = {
   // The catalog model id the offer's engine plugin serves.
   modelId: string;
   reasoning: readonly ReasoningLevel[];
+  options?: readonly RequestOption[];
   // A paid offer's prices are the seller's own; buyers pay them plus the protocol fee (listedPrices).
 } & (
   | { kind: typeof OFFER_PRICING_KINDS.PAID; prices: TokenPricesV2 }
@@ -42,8 +48,6 @@ export const SERVED_OFFER = {
   reasoning: [REASONING_LEVELS.OFF] satisfies readonly ReasoningLevel[],
 } as const;
 
-// A catalog model whose pinned public tokenizer is the recount's (the Qwen3 family) is recounted whatever
-// engine serves it.
 export function recountsWithPinnedTokenizer(model: OfferModel) {
   return (
     model.kind === MODEL_CLASSIFICATIONS.CATALOG &&
@@ -51,15 +55,34 @@ export function recountsWithPinnedTokenizer(model: OfferModel) {
   );
 }
 
+export function meteringModelIds(offers: readonly SellerCatalogOffer[]) {
+  const profiles = new Map<string, string>();
+  for (const offer of offers) {
+    const modelId = offer.modelId;
+    const profile = pinnedTokenizer(modelId)?.meteringProfile ?? modelId;
+    if (!profiles.has(profile)) profiles.set(profile, modelId);
+  }
+  return [...profiles.values()];
+}
+
+export const servedOptions = ({
+  options = [],
+}: SellerCatalogOffer): RequestOption[] => [
+  ...new Set([...options, REQUEST_OPTIONS.PARALLEL_TOOL_CALLS]),
+];
+
+export const servesOptions = (
+  offer: SellerCatalogOffer,
+  signed: InferenceOfferV2,
+) =>
+  signed.options?.every((name) =>
+    servedOptions(offer).some((option) => option === name),
+  ) ?? true;
+
 export type FreeSellerOffer = Extract<
   SellerCatalogOffer,
   { kind: typeof OFFER_PRICING_KINDS.FREE }
 >;
-export type PaidSellerOffer = Extract<
-  SellerCatalogOffer,
-  { kind: typeof OFFER_PRICING_KINDS.PAID }
->;
-
 // What buyers see and pay: zero on both sides for a free listing; for a paid one, the seller's price
 // plus the protocol fee, rounded up, which quotes, ceilings and charges all use.
 export function listedPrices(

@@ -1,0 +1,19 @@
+const HOUR = 60;
+
+export function parseClock(text: string): number {
+  const match = /^(\d{2}):(\d{2})$/.exec(text);
+  if (!match) throw new Error(`Not a time: ${text}`);
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) throw new Error(`Not a time: ${text}`);
+  return hours * HOUR + minutes;
+}
+
+export function minutesBetween(start: number, end: number): number {
+  return end - start;
+}
+
+export function formatHours(minutes: number): string {
+  const hours = Math.floor(minutes / HOUR);
+  return `${hours}h${String(minutes % HOUR).padStart(2, '0')}`;
+}

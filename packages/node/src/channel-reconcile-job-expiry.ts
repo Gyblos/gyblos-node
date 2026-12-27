@@ -16,6 +16,12 @@ import {
 } from '@gyblos/runtime/diagnostics';
 
 import type { createPoolAdmissions } from './buyer-pool-admission';
+import { closeCached } from './buyer-pool-return';
+import {
+  passTimers,
+  startupRows,
+  type PassTimers,
+} from './channel-reconcile-job-recheck';
 import { BUYER_EXPIRED_CHANNEL_DIAGNOSTICS } from './constants';
 import { bounded } from './operation';
 
@@ -23,7 +29,7 @@ export interface ExpiryOptions {
   inspect(): Promise<BatchPoolEntry[]>;
   now(): number;
   diagnostics?: DiagnosticSink;
-  keysBlocked?(): Promise<boolean>;
+  keysBlocked?(sellerNodeId?: string): Promise<boolean>;
   probeOpening?(row: BatchPoolEntry, signal: AbortSignal): Promise<boolean>;
   retired?(channelId: string): boolean;
   withdrawExpired?(
@@ -123,12 +129,13 @@ function creditAfterClose(
 }
 
 async function reconcileRow(
-  ports: ExpiryPorts,
+  ports: ExpiryPorts & { recheck: PassTimers },
   entry: BatchPoolEntry,
   action: ChannelAction,
   signal: AbortSignal,
   eligible: () => void,
   review: Review | undefined,
+  idleMs: number | undefined,
 ) {
   const id = entry.terms.sellerNodeId;
   const { phases, codes } = BUYER_EXPIRED_CHANNEL_DIAGNOSTICS;
@@ -151,16 +158,17 @@ async function reconcileRow(
       ports.options.retired?.(current.stored.snapshot.channelId)
     )
       return undefined;
-    if (channelAction(current, ports.options.now(), review) !== action)
+    if (channelAction(current, ports.options.now(), review, idleMs) !== action)
       return undefined;
     eligible();
     if (action === CHANNEL_ACTIONS.PROBE)
       return await probe(ports, current, signal);
-    if (action === CHANNEL_ACTIONS.CREDIT)
+    if (action === CHANNEL_ACTIONS.CREDIT || action === CHANNEL_ACTIONS.RELEASE)
       return await ports.resolve(current, signal);
     if (
-      (!current.uncertain || action === CHANNEL_ACTIONS.OBSERVE) &&
-      current.stored.snapshot.state === SESSION_STATES.OPEN &&
+      (action === CHANNEL_ACTIONS.OBSERVE ||
+        (!current.uncertain &&
+          current.stored.snapshot.state === SESSION_STATES.OPEN)) &&
       (await reconcileSeller(ports, current, signal))
     )
       return await creditAfterClose(ports, current, signal);
@@ -168,9 +176,7 @@ async function reconcileRow(
     if (action !== CHANNEL_ACTIONS.RECOVER || !ports.options.withdrawExpired)
       return false;
     failure = { phase: phases.WITHDRAW, code: codes.WITHDRAW_FAILED };
-    const cached = ports.managers.get(id);
-    ports.managers.delete(id);
-    await cached?.close();
+    await closeCached(ports.managers, id);
     signal.throwIfAborted();
     const recovery = AbortSignal.any([
       signal,
@@ -180,6 +186,7 @@ async function reconcileRow(
     recovery.throwIfAborted();
     if (result?.settlement)
       return await creditAfterClose(ports, current, recovery);
+    ports.recheck.settling(result);
     return !result?.failure;
   } catch {
     reportFailure(ports, failure);
@@ -253,13 +260,12 @@ function exclusivePass(
   ) => Promise<boolean>,
 ) {
   let running: Promise<void> | undefined;
-  let manual = false;
   return async (signal: AbortSignal, openingFor?: string, review?: Review) => {
     signal.throwIfAborted();
     if (running && !review) return false;
     const budget =
       openingFor === undefined && !review ? signal : reviewDeadline(signal);
-    if (running && !manual) {
+    while (running) {
       try {
         await bounded(running, budget);
       } catch {
@@ -268,8 +274,7 @@ function exclusivePass(
       }
       signal.throwIfAborted();
     }
-    if (running || budget.aborted) return sessionFail(SESSION_CODES.BUSY);
-    manual = !!review;
+    if (budget.aborted) return sessionFail(SESSION_CODES.BUSY);
     let release!: () => void;
     running = new Promise<void>((done) => {
       release = done;
@@ -283,9 +288,10 @@ function exclusivePass(
   };
 }
 
-function createPass(ports: ExpiryPorts) {
+function createPass(ports: ExpiryPorts & { recheck: PassTimers }) {
   const retries = new Map<string, Retry>();
   const { options, admission } = ports;
+  const startup = startupRows(options.now());
   let next = 0;
   let nextReview = 0;
   return exclusivePass(async (signal, budget, openingFor, review) => {
@@ -295,14 +301,14 @@ function createPass(ports: ExpiryPorts) {
     try {
       const entries = await bounded(options.inspect(), budget);
       pruneRetries(retries, entries);
-      let remaining = BATCH_SESSION_DEFAULTS.reconciliationRows;
+      let remaining: number = BATCH_SESSION_DEFAULTS.reconciliationRows;
       for (let i = 0; i < entries.length && remaining > 0; i++, cursor++) {
         if (budget.aborted) break;
         cursor %= entries.length;
         const entry = entries[cursor]!;
         const id = entry.terms.sellerNodeId;
         if (review?.seller !== undefined && review.seller !== id) continue;
-        const action = channelAction(entry, options.now(), review);
+        const { action, idleMs } = startup.plan(entry, options.now(), review);
         if (!entry.stored || !selectedForPass(action, id, openingFor)) continue;
         const channelId = entry.stored.snapshot.channelId;
         const prior = retries.get(id);
@@ -313,9 +319,9 @@ function createPass(ports: ExpiryPorts) {
         if (!review && retry && options.now() < retry.until) continue;
         if (
           options.keysBlocked &&
-          (await bounded(options.keysBlocked(), budget))
+          (await bounded(options.keysBlocked(id), budget))
         )
-          break;
+          continue;
         if (budget.aborted) break;
         await admission.expire(id, async () => {
           const started = options.now();
@@ -325,12 +331,15 @@ function createPass(ports: ExpiryPorts) {
             action,
             budget,
             () => {
-              remaining--;
+              remaining = idleMs === 0 ? 0 : remaining - 1;
             },
             review,
+            idleMs,
           );
           if (review) return;
+          if (idleMs === 0) ports.recheck.startup();
           if (result !== false) {
+            startup.seen(channelId);
             retries.delete(id);
             released ||= result === true;
           } else if (!budget.aborted)
@@ -358,12 +367,7 @@ export function startChannelReconciliation(
   ports: ExpiryPorts,
   lifetime: AbortSignal,
 ) {
-  const pass = createPass(ports);
-  const run = (signal: AbortSignal, openingFor?: string) =>
-    ports.admission.track(
-      pass(AbortSignal.any([signal, lifetime]), openingFor),
-    );
-  const timer = setInterval(() => {
+  const recheck = passTimers(() => {
     void run(lifetime).catch(() => {
       if (!lifetime.aborted)
         reportFailure(ports, {
@@ -371,8 +375,12 @@ export function startChannelReconciliation(
           code: BUYER_EXPIRED_CHANNEL_DIAGNOSTICS.codes.RECONCILE_FAILED,
         });
     });
-  }, BATCH_SESSION_DEFAULTS.expiredCheckMs);
-  timer.unref();
+  });
+  const pass = createPass({ ...ports, recheck });
+  const run = (signal: AbortSignal, openingFor?: string) =>
+    ports.admission.track(
+      pass(AbortSignal.any([signal, lifetime]), openingFor),
+    );
   return {
     async run(signal: AbortSignal) {
       await run(signal);
@@ -384,6 +392,6 @@ export function startChannelReconciliation(
     },
     forIdleRelease: (signal: AbortSignal, seller: string) =>
       run(signal, seller),
-    stop: () => clearInterval(timer),
+    stop: recheck.stop,
   };
 }

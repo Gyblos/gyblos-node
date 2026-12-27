@@ -106,6 +106,8 @@ void test('the verifier answers an enforcing seller challenge only for a free of
 });
 
 void test('verifier access is short lived, node-bound and revoked on close', async (t) => {
+  const { SecretKey } = await import('@number0/iroh');
+  const secret = SecretKey.generate();
   const { verifierAccess } = await import('@gyblos/model-verifier/access');
   const { default: vector } = await import(
     '@gyblos/protocol/vectors/buyer-auth-v1.json',
@@ -118,34 +120,42 @@ void test('verifier access is short lived, node-bound and revoked on close', asy
   const logouts: unknown[] = [];
   const rotated = 'cd'.repeat(32);
   const create = (node: string) =>
-    verifierAccess(node, {
-      keys: [vector.key],
-      now: () => now,
-      wait: async () => {},
-      display: () => {},
-      request: async (route, body) => {
-        calls.push(route);
-        if (route === R.START) {
-          assert.deepEqual(body, { buyerNodeId: node });
-          return {
-            deviceToken: 'aa'.repeat(32),
-            userCode: 'DEMO-1234',
-            verificationUri: 'https://github.com/login/device',
-            expiresIn: 900,
-            interval: 5,
-          };
-        }
-        if (route === R.REFRESH) {
-          assert.deepEqual(body, { refreshToken: session.refreshToken });
-          return { ...session, refreshToken: rotated };
-        }
-        if (route === R.LOGOUT) {
-          logouts.push(body);
-          return { revoked: true };
-        }
-        return session;
+    verifierAccess(
+      { id: () => node, secretKey: () => secret },
+      {
+        keys: [vector.key],
+        now: () => now,
+        wait: async () => {},
+        display: () => {},
+        request: async (route, body) => {
+          calls.push(route);
+          if (route === R.START) {
+            assert.deepEqual(body, { buyerNodeId: node });
+            return {
+              deviceToken: 'aa'.repeat(32),
+              userCode: 'DEMO-1234',
+              verificationUri: 'https://github.com/login/device',
+              expiresIn: 900,
+              interval: 5,
+            };
+          }
+          if (route === R.REFRESH) {
+            assert.deepEqual(Object.keys(body).sort(), [
+              'nodeProof',
+              'refreshToken',
+            ]);
+            assert.equal(body.refreshToken, session.refreshToken);
+            assert.equal(typeof body.nodeProof, 'string');
+            return { ...session, refreshToken: rotated };
+          }
+          if (route === R.LOGOUT) {
+            logouts.push(body);
+            return { revoked: true };
+          }
+          return session;
+        },
       },
-    });
+    );
   const access = create(vector.buyerNodeId);
   assert.equal(await access.token(), session.accessToken);
   assert.equal(await access.token(), session.accessToken);

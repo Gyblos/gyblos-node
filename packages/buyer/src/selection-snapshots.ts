@@ -15,6 +15,7 @@ import {
   type SellerFailurePhase,
 } from './constants';
 import { staleSellerCatalog } from './control';
+import { askWithin } from './known-sellers';
 import type {
   BuyerControlClient,
   VerifiedSelectionDependencies,
@@ -25,17 +26,18 @@ import {
   type BuyerSelectionConfig,
   type StaticControlSeller,
 } from './selection-config';
-import { closedInTime, settledValues } from './selection-settled';
-import { retryBusySnapshot } from './selection-snapshot-retry';
+import { settledValues, unsettled } from './selection-settled';
+import { forgetStale, retryBusySnapshot } from './selection-snapshot-retry';
 import type { LocalSellerStats } from './selection-stats';
 import {
   sellerFailureCode as failureCode,
   reportSellerFailure,
   type SellerFailureCode,
 } from './seller-failures';
+import { reportedLimit } from './seller-limit';
 
 // The seller's verified snapshot and the signed catalog it came from.
-async function verifiedSnapshot(
+export async function verifiedSnapshot(
   client: BuyerControlClient,
   seller: StaticControlSeller,
   now: () => number,
@@ -107,12 +109,14 @@ export function recordQuote(
 
 // Skip only unpinned cooldowns that outlast the snapshot; recheck expiry afterward.
 function coolingPastSnapshot(
+  { pinnedNodeId }: BuyerSelectionConfig,
   seller: StaticControlSeller,
   dependencies: VerifiedSelectionDependencies,
   now: number,
 ) {
   const until = dependencies.stats.get(seller.nodeId)?.cooldownUntil;
   return (
+    seller.nodeId !== pinnedNodeId &&
     until != null &&
     until > now + (dependencies.snapshotMs ?? BUYER_SELECTION.snapshotMs)
   );
@@ -158,18 +162,19 @@ function connectFailed(
   settling: Promise<unknown>[],
   { stats, snapshots, backoff }: VerifiedSelectionDependencies,
   now: number,
-  pinned: boolean,
+  { pinnedNodeId, unlisted }: BuyerSelectionConfig,
   signal?: AbortSignal,
 ) {
   if (signal?.aborted) return null;
   const client = clients.get(seller.nodeId);
-  if (client && !pinned) {
+  if (client && seller.nodeId !== pinnedNodeId) {
     clients.delete(seller.nodeId);
     const closing = client.close().catch(() => undefined);
     settling.push(closing);
     snapshots?.retire(seller.nodeId, closing);
   }
   snapshots?.drop(seller.nodeId);
+  if (unlisted?.has(seller.nodeId)) return null;
   return recordQuote(stats, seller.nodeId, false, 0, now, backoff);
 }
 
@@ -281,18 +286,13 @@ async function freshSnapshot(
   return known;
 }
 
-function forgetStale(dependencies: SnapshotDependencies, nodeId: string) {
-  dependencies.renewing?.add(nodeId);
-  dependencies.snapshots?.drop(nodeId);
-  return null;
-}
 async function snapshotBatch(
   config: BuyerSelectionConfig,
   dependencies: SnapshotDependencies,
   clients: Map<string, BuyerControlClient>,
   recalled: Map<string, SignedPublicV2>,
   now: () => number,
-  deadline: AbortSignal,
+  batchDeadline: AbortSignal,
   settling: Promise<unknown>[],
   skipped: Set<StaticControlSeller>,
   // The caller's own signal: its abort is a cancellation, while the snapshot deadline is a failure.
@@ -301,14 +301,14 @@ async function snapshotBatch(
   return settledValues(
     await Promise.allSettled(
       config.sellers.map(async (seller) => {
-        const pinned = seller.nodeId === config.pinnedNodeId;
-        if (!pinned && coolingPastSnapshot(seller, dependencies, now())) {
+        if (coolingPastSnapshot(config, seller, dependencies, now())) {
           skipped.add(seller);
           return undefined;
         }
         const failed = failureReporter(dependencies, seller, signal);
+        const deadline = askWithin(config, dependencies, seller, batchDeadline);
         try {
-          if (pinned && !(await closedInTime(dependencies, seller, deadline)))
+          if (await unsettled(config, dependencies, seller, deadline, failed))
             return undefined;
           const remembered = await beforeSnapshot(
             seller,
@@ -345,7 +345,8 @@ async function snapshotBatch(
             ].some((code) => error.code === code)
           )
             throw error;
-          const code = failureCode(error);
+          if (reportedLimit(error, seller.nodeId, dependencies))
+            return undefined;
           const retryAt = staleSellerCatalog(error)
             ? forgetStale(dependencies, seller.nodeId)
             : connectFailed(
@@ -354,10 +355,10 @@ async function snapshotBatch(
                 settling,
                 dependencies,
                 now(),
-                pinned,
+                config,
                 signal,
               );
-          failed(SELLER_FAILURE_PHASES.CONNECT, code, retryAt);
+          failed(SELLER_FAILURE_PHASES.CONNECT, failureCode(error), retryAt);
           return undefined;
         }
       }),

@@ -114,7 +114,10 @@ void test('a native refund without readable final transfer proof stays closing u
   rig.local.beforeSend(async () => {
     rig.local.hideOriginal(true);
   });
-  const missing = await rig.recover();
+  const missing = await recoverBatchBuyer({
+    ...rig.options,
+    waitForFinal: false,
+  });
   assert.equal(missing?.settlement, null);
   assert.equal(
     missing.confirmed,
@@ -153,7 +156,7 @@ void test('a distributed channel whose settlement proof is unreadable waits with
   await writeFile(
     rig.options.paths.scan,
     JSON.stringify({
-      version: 1,
+      version: 2,
       channelId,
       terms: canonicalJson(rig.financial.terms),
       scannedThrough: settled.transaction,

@@ -61,6 +61,52 @@ void test('text that could forge a turn or a call is refused', () => {
     );
 });
 
+void test('ordinary pipe operators in Qwen3 conversations are not control markup', () => {
+  const code = 'let value = string <| 42 |> int';
+  const args = JSON.stringify({ code, [code]: [code] });
+  const toolCalls = [{ id: 'a', name: 'get_time', arguments: args }];
+  assert.ok(
+    renderConversation([{ role: 'user', content: code }]).includes(code),
+  );
+  const rendered = renderToolConversation(
+    [
+      { role: 'user', content: code },
+      { role: 'assistant', content: '', toolCalls },
+      { role: 'tool', toolCallId: 'a', content: code },
+    ],
+    [{ ...TOOLS[0]!, description: code }],
+  );
+  assert.ok(rendered.includes(`<tool_response>\n${code}\n</tool_response>`));
+  const call = `<tool_call>\n{"name": "get_time", "arguments": ${args}}\n</tool_call>`;
+  assert.deepEqual(
+    parseToolOutput(`${code}\n${call}`, TOOLS, () => 'a'),
+    { text: code, toolCalls },
+  );
+});
+
+void test('every control token of the pinned Qwen3 configuration is refused', () => {
+  const config: { added_tokens_decoder: Record<string, { content: string }> } =
+    JSON.parse(readFileSync('tests/fixtures/tokenizer_config.json', 'utf8'));
+  const tokens = Object.values(config.added_tokens_decoder).map(
+    ({ content }) => content,
+  );
+  assert.equal(tokens.length, 26);
+  for (const token of tokens) {
+    const content = `a${token}b`;
+    assert.throws(
+      () => renderToolConversation([{ role: 'user', content }], TOOLS),
+      /Unsupported content/,
+      token,
+    );
+    if (!token.includes('tool_'))
+      assert.throws(
+        () => renderConversation([{ role: 'user', content }]),
+        /Unsupported content/,
+        token,
+      );
+  }
+});
+
 void test('escaped template control tokens in tool parameters are refused', () => {
   const tool: ToolDefinition = {
     name: 'get_time',

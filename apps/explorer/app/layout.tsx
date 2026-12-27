@@ -1,11 +1,11 @@
-// Owns the explorer's root layout: fonts, metadata for search engines and link previews, and the page
-// frame. Answer engines read /llms.txt (linked below); no inline structured data, since raw HTML is not
-// rendered (gyblos.raw-html). Icons and the link-preview image are the website's (app/ icon files).
 import type { Metadata, Viewport } from 'next';
 import { Instrument_Sans, JetBrains_Mono } from 'next/font/google';
 import NextTopLoader from 'nextjs-toploader';
 import type { ReactNode } from 'react';
 
+import { SiteFooter } from '../components/site-footer';
+import { SiteHeader } from '../components/site-header';
+import { TabBar } from '../components/site-nav';
 import { SITE } from '../lib/site';
 
 import './globals.css';
@@ -63,9 +63,18 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         <link rel="describedby" type="text/plain" href="/llms.txt" />
       </head>
-      <body className="min-h-full flex flex-col">
+      <body className="flex min-h-dvh flex-col">
         <NextTopLoader color="var(--signal)" height={2} showSpinner={false} />
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-bg focus:px-4 focus:py-2 focus:text-ink"
+        >
+          Skip to content
+        </a>
+        <SiteHeader />
         {children}
+        <SiteFooter />
+        <TabBar />
       </body>
     </html>
   );

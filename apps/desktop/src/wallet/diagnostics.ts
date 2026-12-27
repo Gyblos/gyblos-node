@@ -6,6 +6,7 @@ import {
   WALLET_DIAGNOSTIC_CODES,
   WALLET_DIAGNOSTIC_PHASES,
   WALLET_DIAGNOSTICS,
+  WALLET_RESTORE_DIAGNOSTICS,
   WALLET_UNLOCK_DIAGNOSTICS,
   type WalletDiagnosticCode,
   type WalletDiagnosticPhase,
@@ -17,7 +18,10 @@ export type WalletReport = (
 ) => void;
 
 function channel(
-  options: typeof WALLET_DIAGNOSTICS | typeof WALLET_UNLOCK_DIAGNOSTICS,
+  options:
+    | typeof WALLET_DIAGNOSTICS
+    | typeof WALLET_RESTORE_DIAGNOSTICS
+    | typeof WALLET_UNLOCK_DIAGNOSTICS,
   sink: DiagnosticSink | undefined,
 ) {
   return desktopDiagnostics({
@@ -30,9 +34,20 @@ function channel(
 
 export function walletFailure(sink: DiagnosticSink | undefined): WalletReport {
   const create = channel(WALLET_DIAGNOSTICS, sink);
-  const unlock = channel(WALLET_UNLOCK_DIAGNOSTICS, sink);
+  const operations: Partial<
+    Record<WalletDiagnosticCode, ReturnType<typeof channel>>
+  > = {
+    [WALLET_DIAGNOSTIC_CODES.AUTO_UNLOCK_FAILED]: channel(
+      WALLET_UNLOCK_DIAGNOSTICS,
+      sink,
+    ),
+    [WALLET_DIAGNOSTIC_CODES.BACKUP_RECORD_FAILED]: channel(
+      WALLET_RESTORE_DIAGNOSTICS,
+      sink,
+    ),
+  };
   return (phase, code) =>
-    (code === WALLET_DIAGNOSTIC_CODES.AUTO_UNLOCK_FAILED ? unlock : create)(
+    (operations[code] ?? create)(
       phase,
       code,
       WALLET_DIAGNOSTIC_CODE_LEVELS[code],

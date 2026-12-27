@@ -17,6 +17,7 @@ import {
   acceptSellerBlock,
   checkpointSeller,
   releaseUnbilledSeller,
+  reserveSuperseding,
   resumeSellerBlock,
 } from './batch-block-seller';
 import {
@@ -34,7 +35,8 @@ import {
 import {
   closeBatch,
   observeBatchSettlement,
-  tickBatch,
+  requireRecentChainRead,
+  sellerPolls,
 } from './batch-session-close';
 import {
   active,
@@ -53,6 +55,7 @@ import {
   type OpeningLease,
 } from './batch-session-opening-release';
 import { openBatchStore, serial, type BatchStore } from './batch-session-store';
+import { stopTopUp, topUpPort } from './batch-session-top-up';
 import type {
   BatchSellerContext,
   BatchSellerOptions,
@@ -79,7 +82,7 @@ function checkSellerOptions(options: BatchSellerOptions) {
 export async function createBatchSeller(
   input: BatchSellerOptions,
 ): Promise<SessionBlockSeller> {
-  const options = { ...input, terms: termsFor(input.terms) };
+  const options = { ...input, terms: termsFor(input.terms), awaited: () => [] };
   if (options.authorizer.address !== options.terms.authorizer)
     sessionFail(SESSION_CODES.BINDING);
   checkSellerOptions(options);
@@ -110,25 +113,22 @@ export async function createBatchSeller(
   }
   const context: BatchSellerContext = {
     blockExecutions: new Set(),
+    wholeExecutions: new Set(),
     options,
     store,
     requirements,
     facilitator,
+    chainReadAt: options.now(),
+    verifiedOpening: options.verifiedOpening,
   };
-  const timer = setInterval(() => {
-    void exclusive(() => tickBatch(context)).catch(() => {
-      /* Durable state remains retryable; tick exposes the static failure to hosts. */
-    });
-  }, options.pollMs ?? BATCH_SESSION_DEFAULTS.pollMs);
-  timer.unref();
+  const polls = sellerPolls(context, exclusive, () => {
+    /* Durable state remains retryable; tick exposes the static failure to hosts. */
+  });
   return {
     resumeBlock: (approval, peer) =>
       exclusive(() => resumeSellerBlock(context, approval, peer)),
     reserveBlocks: (request, peer) =>
-      exclusive(async () => {
-        await reserveSeller(context, request, peer, true);
-        context.blockExecutions.add(request.requestId);
-      }),
+      exclusive(() => reserveSeller(context, request, peer, true)),
     checkpoint: (intent) => exclusive(() => checkpointSeller(context, intent)),
     acceptBlock: (intent, voucher, peer) =>
       exclusive(() => acceptSellerBlock(context, intent, voucher, peer)),
@@ -145,12 +145,13 @@ export async function createBatchSeller(
       exclusive(() => releaseUnbilledSeller(context, requestId)),
     accept: (bill, voucher, peer) =>
       exclusive(() => acceptSeller(context, bill, voucher, peer)),
+    ...topUpPort(context),
     observeSettlement: () => exclusive(() => observeBatchSettlement(context)),
     close: () => exclusive(() => closeBatch(context)),
-    tick: () => exclusive(() => tickBatch(context)),
+    tick: polls.tick,
     snapshot: () => snapshot(store),
     async dispose() {
-      clearInterval(timer);
+      await Promise.all([polls.stop(), stopTopUp(context)]);
       await exclusive(store.dispose);
     },
   };
@@ -194,6 +195,8 @@ async function verifyOpenedVoucher(
 }
 async function openSeller(context: BatchSellerContext, payload: string) {
   const { options, store } = context;
+  const verified = context.verifiedOpening;
+  context.verifiedOpening = undefined;
   if (options.now() >= options.terms.expiresAt)
     sessionFail(SESSION_CODES.CLOSED);
   if (Buffer.byteLength(payload) > BATCH_SESSION_DEFAULTS.stateBytes)
@@ -208,7 +211,11 @@ async function openSeller(context: BatchSellerContext, payload: string) {
   )
     sessionFail(SESSION_CODES.CLOSED);
   if (state.state === SESSION_STATES.OPEN) return snapshot(store);
-  if (!state.opening) await verifyFirstOpening(context, opening);
+  if (
+    !state.opening &&
+    (!verified || canonicalJson(verified) !== canonicalJson(opening))
+  )
+    await verifyFirstOpening(context, opening);
   return withOpeningLease(store, opening, (lease) =>
     sendOpening(context, opening, lease),
   );
@@ -227,14 +234,17 @@ async function sendOpening(
       structuredClone(opening),
       structuredClone(options.terms),
     );
+  const funds =
+    options.openingFunds &&
+    waitBatch(options.openingFunds(lease.ended), options.operationMs);
+  void funds?.catch(() => undefined);
   try {
     const observed = lease.depositProven(
       await waitBatch(observe(), options.operationMs),
     );
     if (observed) await verifyOpenedVoucher(context, opening);
     else {
-      if (options.openingFunds)
-        await waitBatch(options.openingFunds(), options.operationMs);
+      await funds;
       const settlement = lease.settle(
         facilitator.settle(
           { x402Version: 2, accepted: requirements, payload: opening },
@@ -281,6 +291,7 @@ async function finishSeller(
   requestId: string,
   chargedAtomic: string,
 ): Promise<SessionBill> {
+  context.wholeExecutions.delete(requestId);
   const amount = atomic(chargedAtomic);
   let bill: SessionBill | undefined;
   await context.store.update((state) => {
@@ -367,6 +378,7 @@ async function reserveSeller(
   const state = store.read();
   active(state, options.now());
   if (!state.opening || !state.voucher) sessionFail(SESSION_CODES.UNAVAILABLE);
+  requireRecentChainRead(context);
   const verdict = await waitBatch(
     facilitator.verify(
       {
@@ -383,5 +395,5 @@ async function reserveSeller(
     options.operationMs,
   );
   requireVerifiedPayer(verdict, options.terms.buyer);
-  await reserve(store, request, options.now(), blocks);
+  await reserveSuperseding(context, request, blocks);
 }

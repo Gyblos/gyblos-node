@@ -1,9 +1,3 @@
-import {
-  CheckCircle,
-  Info,
-  Warning,
-  WarningCircle,
-} from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
@@ -14,6 +8,7 @@ import type { DesktopUpdateStatus } from '../update-install';
 import { WALLET_STATUS } from '../wallet/model';
 import { LOCAL_NODE_LABELS } from './constants';
 import { useDesktopNetwork } from './DesktopNetworkState';
+import { CheckCircle, Info, Warning, WarningCircle } from './Icons';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { NetworkStatus } from './NetworkStatus';
@@ -129,7 +124,7 @@ function walletChecks(
       : wallet.status === WALLET_STATUS.LOCKED
         ? {
             label: 'Wallet',
-            value: 'Locked · free chat still works',
+            value: 'Locked, free chat still works',
             tone: TONE.NEUTRAL,
             action: manage,
           }

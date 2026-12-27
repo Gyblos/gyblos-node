@@ -59,7 +59,7 @@ function KeyUsage({
         />
       )}
       {(reserved > 0n || BigInt(key.approvedAtomic) > 0n) && (
-        <small>Usage pending settlement · See connection context</small>
+        <small>Usage pending settlement. See connection context</small>
       )}
     </div>
   );
@@ -136,7 +136,7 @@ export function UsdcApiKeyDetails({
   const scope = state.snapshot?.scope;
   const key = state.snapshot?.keys.find((key) => key.id === id);
   if (!key || !state.url || !scope) return null;
-  const known = !state.error && !state.snapshot?.blocked;
+  const known = !state.error && !state.snapshot?.stopped;
   const available = known && !key.revoked && state.copyable.includes(key.id);
   return (
     <section className="ui-section" aria-label="USDC API connection">
@@ -146,7 +146,7 @@ export function UsdcApiKeyDetails({
         <Badge>
           {key.revoked
             ? 'Revoked'
-            : state.snapshot?.blocked
+            : state.snapshot?.stopped
               ? 'Needs review'
               : key.spentAtomic === key.limitAtomic
                 ? 'Paid limit reached'

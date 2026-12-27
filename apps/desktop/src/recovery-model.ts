@@ -68,10 +68,12 @@ function parseRecoveryChannel(value: unknown): RecoveryChannel {
   );
   const deposit = BigInt(controlAtomic(row.depositAtomic));
   const spent = BigInt(controlAtomic(row.spentAtomic));
+  const returned = BigInt(controlAtomic(row.returnAtomic));
   if (
     !state ||
     spent > deposit ||
-    controlAtomic(row.returnAtomic) !== String(deposit - spent) ||
+    returned < deposit - spent ||
+    (state !== RECOVERY_STATE.DONE && returned !== deposit - spent) ||
     typeof row.resumesAfterRestart !== 'boolean' ||
     (row.signature !== undefined &&
       (typeof row.signature !== 'string' || !SIGNATURE.test(row.signature)))
@@ -83,7 +85,7 @@ function parseRecoveryChannel(value: unknown): RecoveryChannel {
     ...(row.model !== undefined && { model: controlText(row.model) }),
     depositAtomic: String(deposit),
     spentAtomic: String(spent),
-    returnAtomic: String(deposit - spent),
+    returnAtomic: String(returned),
     state,
     ...(row.lastSeenAt !== undefined && {
       lastSeenAt: controlInteger(row.lastSeenAt, 1),

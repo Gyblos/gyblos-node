@@ -78,8 +78,8 @@ async function renewBoth(
   }
 }
 
-async function renewGenerations(rig: Rig, count: number) {
-  let terms = rig.terms;
+async function renewGenerations(rig: Rig, count: number, initial = rig.terms) {
+  let terms = initial;
   for (let index = 0; index < count; index++) {
     const channelId = await closeChannel(rig, terms);
     terms = nextTerms(terms);
@@ -117,10 +117,6 @@ void test('a renewal refuses when the closed journal leaves no room for one wors
     { code: SESSION_CODES.LIMIT },
   );
   assert.equal(await readFile(rig.buyerOptions.paths.state, 'utf8'), padded);
-});
-
-void test('the renewal history limit is 32 generations', () => {
-  assert.equal(BATCH_RENEWAL_STATE.maxHistory, 32);
 });
 
 void test('a closed journal at the byte limit reports the renewal limit', async () => {
@@ -167,47 +163,25 @@ void test('an open channel whose settlement would take it past the byte reserve 
   assert.equal(stored?.renewalLimitReached, true);
 });
 
-void test('the 17th generation renews on the buyer and on the seller at the current limit', async () => {
+void test('a seller whose history is full folds it and renews with a buyer that keeps more', async () => {
   const rig = await freshRig();
   const terms = await renewGenerations(rig, 16);
   const channelId = await closeChannel(rig, terms);
-  await renewBoth(rig, channelId, nextTerms(terms));
-  assert.equal(await historyLength(rig.buyerOptions.paths.state), 17);
-  assert.equal(await historyLength(rig.sellerOptions.paths.state), 17);
-});
-
-void test('a buyer on the 17th generation is refused by a seller on the old limit before any deposit', async () => {
-  const rig = await freshRig();
-  const terms = await renewGenerations(rig, 16);
-  const channelId = await closeChannel(rig, terms);
-  const next = nextTerms(terms);
-  await renewBatchSession({
-    paths: rig.buyerOptions.paths,
-    expectedChannelId: channelId,
-    terms: next,
-    now: rig.now,
-    observe: observerFor(rig),
-  });
-  const sellerBefore = await readFile(rig.sellerOptions.paths.state, 'utf8');
   const settlementsBefore = rig.calls.length;
   await withHistoryLimit(16, () =>
-    assert.rejects(
-      renewBatchSession({
-        paths: rig.sellerOptions.paths,
-        expectedChannelId: channelId,
-        terms: next,
-        now: rig.now,
-        observe: observerFor(rig),
-      }),
-      { code: SESSION_CODES.LIMIT },
-    ),
-  );
-  assert.equal(
-    await readFile(rig.sellerOptions.paths.state, 'utf8'),
-    sellerBefore,
+    renewBatchSession({
+      paths: rig.sellerOptions.paths,
+      expectedChannelId: channelId,
+      terms: nextTerms(terms),
+      now: rig.now,
+      observe: observerFor(rig),
+    }),
   );
   assert.deepEqual(rig.calls.slice(settlementsBefore), []);
-  assert.equal(await historyLength(rig.buyerOptions.paths.state), 17);
+  assert.equal(
+    await historyLength(rig.sellerOptions.paths.state),
+    BATCH_RENEWAL_STATE.keepClosed,
+  );
 });
 
 void test('a release on the old limit refuses a journal that already holds 17 generations', async () => {
@@ -232,10 +206,14 @@ void test('a release on the old limit refuses a journal that already holds 17 ge
   );
 });
 
-void test('a release at the current limit refuses a journal that a higher limit wrote one generation past it', async () => {
+void test('both roles renew past 16 generations and the buyer refuses a journal past 32', async () => {
   const rig = await freshRig();
-  const limit = BATCH_RENEWAL_STATE.maxHistory;
-  const terms = await renewGenerations(rig, limit);
+  const seventeenth = await renewGenerations(rig, 17);
+  assert.equal(await historyLength(rig.buyerOptions.paths.state), 17);
+  assert.equal(await historyLength(rig.sellerOptions.paths.state), 17);
+  const limit = 32;
+  const terms = await renewGenerations(rig, limit - 17, seventeenth);
+  assert.equal(await historyLength(rig.buyerOptions.paths.state), limit);
   const channelId = await closeChannel(rig, terms);
   const next = nextTerms(terms);
   await withHistoryLimit(limit + 1, () =>

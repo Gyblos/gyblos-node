@@ -29,7 +29,7 @@ void test('package errors keep their code; anything else becomes internal', () =
     null,
     { code: UPTO_ERROR_CODES.CHAIN_REJECTED },
   ])
-    assertClean(uptoError(foreign), UPTO_ERROR_CODES.INTERNAL);
+    assertClean(uptoError(foreign), 'UPTO_INTERNAL');
 });
 
 void test('forged or rewritten package errors never carry foreign text out', () => {

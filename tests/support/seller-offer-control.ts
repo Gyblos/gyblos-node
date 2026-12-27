@@ -36,11 +36,13 @@ export const BUYER_NODE = '2'.repeat(64);
 export async function offerControlFixture(
   network: string = DEVNET,
   buyerAuthKeys?: readonly BuyerAuthKey[],
+  clock: () => number = () => PUBLIC_TEST_NOW,
+  catalogMs?: number,
 ) {
-  const now = PUBLIC_TEST_NOW;
+  const now = clock();
   const a = fakeLiveOffer(0, now);
   const b = fakeLiveOffer(1, now);
-  const set = new SellerOfferSet(() => now);
+  const set = new SellerOfferSet(clock);
   set.add(a.live);
   set.add(b.live);
   const owner = await generateKeyPairSigner();
@@ -61,7 +63,8 @@ export async function offerControlFixture(
     sequence: {
       next: async (minimum = 0) => (sequence = Math.max(sequence, minimum) + 1),
     },
-    now: () => now,
+    now: clock,
+    catalogMs,
     offers: set,
   });
   const listedModels = () => {

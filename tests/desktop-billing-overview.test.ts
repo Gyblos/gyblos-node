@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
@@ -8,6 +7,7 @@ import {
   paidModelsEditable,
   paidModelsStatus,
   paidSaveInput,
+  paidTagText,
   type PaidPolicy,
 } from '@gyblos/desktop/paid-models';
 import { PAID_MODELS_STATUS } from '@gyblos/desktop/ui-constants';
@@ -190,7 +190,7 @@ void test('the buyer status reports whether the connected buyer is managed by th
   assert.equal(parseX402Result({ summary, policy: null }).managed, undefined);
 });
 
-void test('Billing → Overview shows balances, paid models and payment methods in that order, without the old spending cards', async () => {
+void test('Billing → Overview shows balances, paid models and payment methods in that order', async () => {
   const payments = await readFile('apps/desktop/src/ui/Payments.tsx', 'utf8');
   const overview = payments.slice(
     payments.indexOf("tab === 'overview'"),
@@ -211,8 +211,6 @@ void test('Billing → Overview shows balances, paid models and payment methods 
     order,
     [...order].sort((a, b) => a - b),
   );
-  assert.doesNotMatch(overview, /SpendingOverview/);
-  assert.equal(existsSync('apps/desktop/src/ui/SpendingOverview.tsx'), false);
 });
 
 void test('Billing → Overview reads the channel list once, shared by the balance cards, the channels row and the Channels tab', async () => {
@@ -234,11 +232,11 @@ void test('Billing polls the channel list only on Overview and Channels, and a f
   const payments = await readFile('apps/desktop/src/ui/Payments.tsx', 'utf8');
   assert.match(
     payments,
-    /const CHANNEL_TABS: readonly Tab\[\] = \['overview', 'channels'\];/,
+    /const channelTab = \(tab: Tab\) => tab === 'overview' \|\| tab === 'channels';/,
   );
   assert.match(
     payments,
-    /const enabled = CHANNEL_TABS\.includes\(tab\);\s+const channels = useChannels\(props\.notify, enabled, props\.x402\)/,
+    /const channels = useChannels\(props\.notify, channelTab\(tab\), props\.x402\)/,
   );
   const hook = await readFile('apps/desktop/src/ui/useChannels.ts', 'utf8');
   assert.match(hook, /if \(!enabled\) return;/);
@@ -252,20 +250,9 @@ void test('the Limits tab replaces the API key table with one row that opens API
     'utf8',
   );
   assert.match(limits, /aria-label="API key limits"/);
-  assert.match(limits, /label="Open API keys"/);
-  assert.doesNotMatch(
-    limits,
-    /Manage keys|key-limit-table|<caption className="sr-only">API key limits/,
-  );
-});
-
-void test('the chat budget dialog no longer carries its own Auto switch', async () => {
-  const x402Payments = await readFile(
-    'apps/desktop/src/ui/X402Payments.tsx',
-    'utf8',
-  );
-  assert.doesNotMatch(x402Payments, /AutoSellerSettings/);
-  assert.equal(existsSync('apps/desktop/src/ui/AutoSellerSettings.tsx'), false);
+  assert.match(limits, /label="Open API keys"\s+onClick=\{manage\}/);
+  assert.match(limits, /each with its own limit\./);
+  assert.match(limits, /API keys have separate limits\./);
 });
 
 void test('a saved zero price stays zero in the draft instead of falling back to the default', () => {
@@ -331,16 +318,8 @@ void test('the status bar follows the balance refresh that the Overview starts',
   );
   assert.match(
     statusBalance,
-    /useBuyerFunding\(\s*payer,\s*undefined,\s*!!payer,\s*\{\s*followRefresh: true,?\s*\}\s*\)/,
+    /useBuyerFunding\(\s*payer,\s*undefined,\s*!!payer,\s*\{\s*followRefresh: true,/,
   );
-});
-
-void test('the API key limits row does not claim keys share the chat spending limit', async () => {
-  const limits = await readFile(
-    'apps/desktop/src/ui/SpendingLimits.tsx',
-    'utf8',
-  );
-  assert.doesNotMatch(limits, /inside the spending limit/);
 });
 
 void test('saved zero prices with paid models on stay zero instead of showing the defaults', () => {
@@ -359,4 +338,18 @@ void test('Help supplies a payer for unreachable seller recovery only after wall
     view,
     /<SellerRecovery\s+payer=\{ready && wallet.address \? wallet.address : undefined\}/,
   );
+});
+
+void test('Billing never says free models only while paid channels are open', () => {
+  const { EDITABLE, EXTERNAL, UNAVAILABLE } = PAID_MODELS_STATUS;
+  assert.equal(paidTagText(EDITABLE, false, 0), 'Free models only');
+  assert.equal(paidTagText(EDITABLE, false, 1), undefined);
+  assert.equal(
+    paidTagText(EDITABLE, false, null),
+    undefined,
+    'the channels were not read',
+  );
+  assert.equal(paidTagText(EDITABLE, true, 1), 'On');
+  assert.equal(paidTagText(EXTERNAL, false, 1), 'Managed by your buyer');
+  assert.equal(paidTagText(UNAVAILABLE, false, null), 'Buyer not started');
 });

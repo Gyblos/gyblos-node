@@ -88,7 +88,12 @@ for (const side of ['preTokenBalances', 'postTokenBalances'] as const) {
 }
 
 void test('required receipts distinguish empty lists and absent accounts from missing metadata', async () => {
-  const none = { settled: undefined, deposited: false, increased: false };
+  const none = {
+    settled: undefined,
+    deposited: false,
+    increased: false,
+    decreased: false,
+  };
   assert.deepEqual(await required(transaction([])), none);
   const opening = transaction([{ owner: CHANNEL, before: null, after: 1000n }]);
   assert.equal((await required(opening)).deposited, true);
@@ -304,6 +309,7 @@ for (const variant of ['absent', 'mismatched']) {
       settled: undefined,
       deposited: false,
       increased: false,
+      decreased: false,
     });
   });
 }

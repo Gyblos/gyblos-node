@@ -61,6 +61,7 @@ export function closeThroughBuyer(
 
 const CLOSABLE: readonly string[] = [
   BUYER_CHANNEL_STATES.OPEN,
+  BUYER_CHANNEL_STATES.RECHARGING,
   BUYER_CHANNEL_STATES.EXPIRING,
 ];
 const failed = (

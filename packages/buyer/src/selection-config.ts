@@ -93,6 +93,7 @@ export interface BuyerSelectionConfig {
   sellers: StaticControlSeller[];
   confirmedListings?: ConfirmedListing[];
   pinnedNodeId?: string;
+  filePinned?: true;
   discovery?: BuyerDiscoveryConfig;
   identity?: BuyerIdentityConfig;
   // Milliseconds quotes may race; when absent, the caller's windowMs, else BUYER_SELECTION.windowMs.
@@ -107,7 +108,9 @@ export interface BuyerSelectionConfig {
   // Set per request: that seller, while its prompt cache likely still holds the conversation.
   warmSeller?: string;
   promoCode?: string;
+  awaitClosed?: true;
   question?: QuestionBound;
+  unlisted?: ReadonlySet<string>;
 }
 function parseRequest(value: unknown): SellerRequest {
   const row = controlObject(value, [

@@ -30,6 +30,7 @@ export {
 export interface BuyerSessionPolicy {
   depositAtomic: string;
   renewalBudgetAtomic?: string;
+  savedRenewalBudgetAtomic?: string;
   whenExhausted?: ChannelWhenExhausted;
   lifetimeMs: number;
   withdrawDelaySeconds: number;
@@ -39,13 +40,16 @@ export interface BuyerSessionPolicy {
 function checkModeCombination(
   whenExhausted: ChannelWhenExhausted | undefined,
   renewalBudgetAtomic: string | undefined,
+  savedRenewalBudgetAtomic: string | undefined,
 ) {
+  const inactive =
+    whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK ||
+    whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP;
   if (
     (whenExhausted === CHANNEL_WHEN_EXHAUSTED.CONTINUE &&
       renewalBudgetAtomic === undefined) ||
-    ((whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK ||
-      whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP) &&
-      renewalBudgetAtomic !== undefined)
+    (inactive && renewalBudgetAtomic !== undefined) ||
+    (!inactive && savedRenewalBudgetAtomic !== undefined)
   )
     sessionFail();
 }
@@ -54,6 +58,7 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
     if (!value || typeof value !== 'object') return sessionFail();
     const optional = Object.hasOwn(value, 'withdrawDelaySeconds');
     const hasBudget = Object.hasOwn(value, 'renewalBudgetAtomic');
+    const hasSaved = Object.hasOwn(value, 'savedRenewalBudgetAtomic');
     const hasAuto = Object.hasOwn(value, 'automaticChannels');
     const hasMode = Object.hasOwn(value, 'whenExhausted');
     const hasMax = Object.hasOwn(value, 'maxChannels');
@@ -61,6 +66,7 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
       'depositAtomic',
       'lifetimeMs',
       ...(hasBudget ? ['renewalBudgetAtomic'] : []),
+      ...(hasSaved ? ['savedRenewalBudgetAtomic'] : []),
       ...(optional ? ['withdrawDelaySeconds'] : []),
       ...(hasAuto ? ['automaticChannels'] : []),
       ...(hasMode ? ['whenExhausted'] : []),
@@ -71,13 +77,20 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
     const renewalBudgetAtomic = hasBudget
       ? positiveTotal(row.renewalBudgetAtomic)
       : undefined;
+    const savedRenewalBudgetAtomic = hasSaved
+      ? positiveTotal(row.savedRenewalBudgetAtomic)
+      : undefined;
     const whenExhausted = hasMode
       ? Object.values(CHANNEL_WHEN_EXHAUSTED).find(
           (mode) => mode === row.whenExhausted,
         )
       : undefined;
     if (hasMode && !whenExhausted) sessionFail();
-    checkModeCombination(whenExhausted, renewalBudgetAtomic);
+    checkModeCombination(
+      whenExhausted,
+      renewalBudgetAtomic,
+      savedRenewalBudgetAtomic,
+    );
     if (
       (renewalBudgetAtomic !== undefined &&
         BigInt(renewalBudgetAtomic) < BigInt(depositAtomic)) ||
@@ -91,6 +104,7 @@ export function parseBuyerSessionPolicy(value: unknown): BuyerSessionPolicy {
         ? row.automaticChannels === true
         : BATCH_SESSION_DEFAULTS.automaticChannels,
       ...(renewalBudgetAtomic && { renewalBudgetAtomic }),
+      ...(savedRenewalBudgetAtomic && { savedRenewalBudgetAtomic }),
       ...(whenExhausted && { whenExhausted }),
       ...(hasMax && {
         maxChannels: controlInteger(
@@ -203,6 +217,12 @@ async function spendableOf(
   }
 }
 
+export interface DepositShortfall {
+  available: bigint;
+  target: bigint;
+  refresh: () => Promise<bigint | null>;
+}
+
 export async function openingTerms(
   state: {
     admission: { reserved: Map<string, bigint> };
@@ -211,48 +231,44 @@ export async function openingTerms(
   pool: BatchBuyerPool,
   quote: SignedOfferV2,
   signal: AbortSignal,
-  release?: (
-    available: bigint,
-    target: bigint,
-    refresh: () => Promise<bigint | null>,
-  ) => Promise<bigint>,
-) {
+): Promise<{ terms: PaymentSessionTerms; shortfall?: DepositShortfall }> {
   const { options } = state;
   const { reserved } = state.admission;
   const full = newSessionTerms(quote, options.policy, options.now());
   const spendable = await spendableOf(pool, full, signal);
-  if (spendable === null) return full;
-  let held = 0n;
-  for (const [id, atomic] of reserved)
-    if (id !== quote.offer.nodeId) held += atomic;
-  let available = BigInt(spendable) - held;
-  let deposit = openingDepositAtomic(
+  if (spendable === null) return { terms: full };
+  const free = (atomic: string) => {
+    let left = BigInt(atomic);
+    for (const [id, held] of reserved)
+      if (id !== quote.offer.nodeId) left -= held;
+    return left;
+  };
+  const available = free(spendable);
+  const deposit = openingDepositAtomic(
     options.policy.depositAtomic,
     String(available),
     quote.offer.maxAtomic,
   );
-  if (deposit === null && release) {
-    available = await release(
-      available,
-      openingFloorAtomic(quote.offer.maxAtomic),
-      async () => {
-        const updated = await spendableOf(pool, full, signal);
-        return updated === null ? null : BigInt(updated) - held;
+  if (deposit === null)
+    return {
+      terms: full,
+      shortfall: {
+        available,
+        target: openingFloorAtomic(quote.offer.maxAtomic),
+        refresh: async () => {
+          const updated = await spendableOf(pool, full, signal);
+          return updated === null ? null : free(updated);
+        },
       },
-    );
-    deposit = openingDepositAtomic(
-      options.policy.depositAtomic,
-      String(available),
-      quote.offer.maxAtomic,
-    );
-  }
-  if (deposit === null) return full;
+    };
   reserved.set(quote.offer.nodeId, BigInt(deposit));
-  return newSessionTerms(
-    quote,
-    { ...options.policy, depositAtomic: deposit },
-    options.now(),
-  );
+  return {
+    terms: newSessionTerms(
+      quote,
+      { ...options.policy, depositAtomic: deposit },
+      options.now(),
+    ),
+  };
 }
 function positiveTotal(value: unknown) {
   const total = controlAtomic(value);

@@ -23,9 +23,13 @@ import {
   REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
+import { EngineError, refusesOptions } from '@gyblos/protocol/engine';
 import { wireUsage } from '@gyblos/protocol/execution-wire';
 import type { ExecutionResult } from '@gyblos/protocol/free-execution';
-import { InferenceError } from '@gyblos/protocol/inference';
+import {
+  InferenceError,
+  type InferenceResult,
+} from '@gyblos/protocol/inference';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import type {
@@ -35,13 +39,27 @@ import type {
 
 import { runBatchSellerExecution } from './batch-session';
 import { createBatchStreamOutput } from './batch-stream-output';
-import { boundDeclaredUsage, declaredCharge } from './declared-usage';
+import { SELLER_ENGINE_FAILURE } from './constants';
+import {
+  boundDeclaredUsage,
+  declaredCharge,
+  leavesOutUndelivered,
+} from './declared-usage';
+import { answerMs, answerPulse, outOfTime } from './paid-answer-time';
+import { servesOptions } from './seller-offer';
 import type { LiveSellerOffer } from './seller-offer-set';
+import {
+  generateUntilStopped,
+  runningUsage,
+  stoppedResult,
+  uncountedAnswer,
+} from './stopped-generation';
 
 export function batchLiveOffer(
   offer: InferenceOfferV2,
   offers: readonly LiveSellerOffer[],
   now: number,
+  opening = false,
 ) {
   try {
     validateOfferV2Time(offer, now);
@@ -58,14 +76,20 @@ export function batchLiveOffer(
     canonicalJson(live.model) !== canonicalJson(offer.model) ||
     canonicalJson(live.capabilities) !== canonicalJson(offer.capabilities) ||
     live.meter.mode !== offer.meteringMode ||
-    !live.offer.reasoning.includes(offer.reasoning)
+    !live.offer.reasoning.includes(offer.reasoning) ||
+    !servesOptions(live.offer, offer)
   )
     return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
   const readiness = live.readiness();
-  if (readiness.busy) return batchFail(PAID_EXECUTION_CODES.BUSY);
-  if (readiness.observedAt > now || readiness.validUntil <= now)
-    return batchFail(PAID_EXECUTION_CODES.ENGINE);
+  const ready = readiness.observedAt <= now && readiness.validUntil > now;
+  if (readiness.busy && !(opening && ready))
+    return batchFail(PAID_EXECUTION_CODES.BUSY);
+  if (!ready) return batchFail(PAID_EXECUTION_CODES.ENGINE);
   return live;
+}
+export interface BatchStop {
+  halt?: AbortSignal;
+  delivered?: () => { text: string };
 }
 export async function generateBatch(
   request: BatchExecutionRequest,
@@ -82,12 +106,12 @@ export async function generateBatch(
   ) => Promise<void>,
   generated?: (duration: number) => void,
   onFragment?: () => Promise<void>,
+  stop: BatchStop = {},
+  recounted?: Awaited<ReturnType<typeof recountSessionInput>>,
 ) {
-  const { input, inputTokens } = recountSessionInput(
-    request.quote,
-    request.input,
-    live.meter,
-  );
+  const { input, inputTokens } =
+    recounted ??
+    (await recountSessionInput(request.quote, request.input, live.meter, peer));
   try {
     validateInferenceInput(input, live.engine, live.meter);
   } catch (error) {
@@ -99,9 +123,7 @@ export async function generateBatch(
     peer,
     now,
     signal,
-    verify: async () => {
-      batchLiveOffer(request.quote.offer, [live], now());
-    },
+    verify: async () => void batchLiveOffer(request.quote.offer, [live], now()),
     outputTokens: request.input.maxTokens,
     deadline: Math.min(
       session.snapshot().expiresAt,
@@ -132,6 +154,8 @@ export async function generateBatch(
         onDelta,
         generated,
         onFragment,
+        stop,
+        (answer) => live.estimate?.learn(peer, input, answer, answer.usage),
       ),
   });
   if ('error' in run.generated) {
@@ -139,15 +163,28 @@ export async function generateBatch(
       throw batchError(run.generated.error);
     if (run.generated.error instanceof BatchChannelError)
       throw run.generated.error;
-    return batchFail(
-      signal.aborted
-        ? PAID_EXECUTION_CODES.CANCELLED
-        : PAID_EXECUTION_CODES.ENGINE,
-    );
+    if (signal.aborted) return batchFail(PAID_EXECUTION_CODES.CANCELLED);
+    throw engineRefusal(input, run.generated.error, live.engine);
   }
   return { value: run.generated.value, bill: run.settlement };
 }
 
+function engineRefusal(
+  input: BatchExecutionRequest['input'],
+  error: unknown,
+  engine: LiveSellerOffer['engine'],
+) {
+  const refusal = new BatchChannelError(
+    refusesOptions(input, error, engine)
+      ? PAID_EXECUTION_CODES.UNSUPPORTED
+      : PAID_EXECUTION_CODES.ENGINE,
+  );
+  return error instanceof EngineError
+    ? Object.defineProperty(refusal, SELLER_ENGINE_FAILURE, {
+        value: error.code,
+      })
+    : refusal;
+}
 function boundedMeter(
   live: LiveSellerOffer,
   input: BatchExecutionRequest['input'],
@@ -161,18 +198,95 @@ function boundedMeter(
         usage: (...args: Parameters<typeof live.meter.usage>) => {
           const [text, , , toolCalls, reasoning] = args;
           const usage = live.meter.usage(...args);
-          return (
-            usage &&
-            boundDeclaredUsage(input, {
-              text,
-              ...(reasoning ? { reasoning } : {}),
-              ...(toolCalls ? { toolCalls: [...toolCalls] } : {}),
-              usage,
-            })
-          );
+          if (!usage) return undefined;
+          const counted = {
+            text,
+            ...(reasoning ? { reasoning } : {}),
+            ...(toolCalls ? { toolCalls: [...toolCalls] } : {}),
+            usage,
+          };
+          const billed = boundDeclaredUsage(input, counted);
+          if (billed && leavesOutUndelivered(counted, billed))
+            live.onUndeliveredUnbilled?.();
+          return billed;
         },
       }
     : live.meter;
+}
+interface AnswerSteps {
+  live: LiveSellerOffer;
+  input: BatchExecutionRequest['input'];
+  inputTokens: number;
+  check: () => void;
+  output: ReturnType<typeof createBatchStreamOutput>;
+  running: ReturnType<typeof runningUsage>;
+  onGenerated?: (duration: number) => void;
+  onFragment?: () => Promise<void>;
+  pulse: ReturnType<typeof answerPulse>;
+  learn: (answer: InferenceResult) => void;
+}
+function completeAnswer({
+  live,
+  input,
+  inputTokens,
+  check,
+  output,
+  running,
+  onGenerated,
+  onFragment,
+  pulse,
+  learn,
+}: AnswerSteps) {
+  let emitted = false;
+  let emittedReasoning = false;
+  const uncounted = uncountedAnswer(live, input, running);
+  return async (
+    signal: AbortSignal,
+    write: (delivery: () => Promise<void>) => Promise<void>,
+  ) => {
+    const deliver = async (delivery: () => Promise<void>) => {
+      await pulse.settled();
+      await write(delivery);
+    };
+    check();
+    const generated = await generateInference({
+      engine: live.engine,
+      input,
+      inputTokens,
+      meter: boundedMeter(live, input),
+      contextTokens: live.model.contextTokens,
+      reasoning: input.reasoning,
+      signal,
+      check,
+      generated: onGenerated,
+      onRunningUsage: running.onRunningUsage,
+      uncountedUsage: uncounted.usage,
+      ...(onFragment
+        ? {
+            answerMs: answerMs(input),
+            onBegan: pulse.began,
+            onFragment: () => deliver(onFragment),
+          }
+        : {}),
+      onText: async (text) => {
+        if (text) emitted = true;
+        await deliver(() => output.onText(text));
+      },
+      onReasoning: async (text) => {
+        if (text) emittedReasoning = true;
+        await deliver(() => output.onReasoning(text));
+      },
+    });
+    check();
+    if (uncounted.counted()) learn(generated);
+    if (!emitted && generated.text)
+      await deliver(() => output.onText(generated.text));
+    const { reasoning } = generated;
+    if (!emittedReasoning && reasoning)
+      await deliver(() => output.onReasoning(reasoning));
+    output.complete(generated.text, reasoning ?? '');
+    return generated;
+  };
 }
 // Reuses the paid delivered-prefix tracker; session billing stays in runBatchSellerExecution.
 function batchGeneration(
@@ -188,8 +302,14 @@ function batchGeneration(
       ) => Promise<void>)
     | undefined,
   onGenerated: ((duration: number) => void) | undefined,
-  onFragment?: () => Promise<void>,
+  onFragment: (() => Promise<void>) | undefined,
+  { halt, delivered }: BatchStop,
+  learn: AnswerSteps['learn'],
 ) {
+  const check = () => {
+    window.check();
+    halt?.throwIfAborted();
+  };
   const output = createBatchStreamOutput(
     live.meter,
     input.maxTokens,
@@ -197,45 +317,42 @@ function batchGeneration(
     onDelta
       ? (text) => onDelta(text, window.check, BATCH_STREAM.events.DELTA)
       : async () => {},
-    window.check,
+    check,
     onDelta
       ? (text) => onDelta(text, window.check, BATCH_STREAM.events.REASONING)
       : undefined,
   );
-  let emitted = false;
-  let emittedReasoning = false;
-  const meter = boundedMeter(live, input);
+  const received = delivered ?? output.delivered;
+  const running = runningUsage(received);
+  const pulse = answerPulse(onFragment);
   return {
     stop: output.stop,
-    generate: async () => {
-      window.check();
-      const generated = await generateInference({
-        engine: live.engine,
-        input,
-        inputTokens,
-        meter,
-        contextTokens: live.model.contextTokens,
-        reasoning: input.reasoning,
+    generate: () =>
+      generateUntilStopped({
         signal: window.signal,
-        check: window.check,
-        generated: onGenerated,
-        onFragment,
-        onText: async (text) => {
-          if (text) emitted = true;
-          await output.onText(text);
-        },
-        onReasoning: async (text) => {
-          if (text) emittedReasoning = true;
-          await output.onReasoning(text);
-        },
-      });
-      window.check();
-      if (!emitted && generated.text) await output.onText(generated.text);
-      if (!emittedReasoning && generated.reasoning)
-        await output.onReasoning(generated.reasoning);
-      output.complete(generated.text, generated.reasoning ?? '');
-      return generated;
-    },
+        halt,
+        stopped: () =>
+          stoppedResult(
+            live,
+            input,
+            inputTokens,
+            received(),
+            running,
+            outOfTime(halt),
+          ),
+        generate: completeAnswer({
+          live,
+          input,
+          inputTokens,
+          check: window.check,
+          output,
+          running,
+          onGenerated,
+          onFragment,
+          pulse,
+          learn,
+        }),
+      }).finally(pulse.close),
     measure: (
       generated: import('@gyblos/inference').Generated<ExecutionResult>,
     ) =>

@@ -167,6 +167,10 @@ export async function startBuyerApiVectorHost() {
       preparePaidChat: async () => {},
       reconcilePool: async () => {},
       prepareChannel: () => {},
+      readBalance: async () => ({
+        balanceAtomic: '2000000',
+        solLamports: null,
+      }),
       inspectChannel: async () => ({
         blocker: null,
         channelRemainingAtomic: null,

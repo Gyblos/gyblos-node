@@ -112,8 +112,10 @@ export function createSellerReceiptRuntime(options: {
   nodeId: string;
   store: ReceiptRuntimeStore;
   signer: Signer;
+  slots?: number;
 }) {
-  const work = createReceiptWork(RECEIPT_WORK.sellerMs);
+  const slots = options.slots ?? 1;
+  const work = createReceiptWork(RECEIPT_WORK.sellerMs * slots, slots);
   const lookups = storingLookups(options.store);
   return {
     service: createReceiptService({

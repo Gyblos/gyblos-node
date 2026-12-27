@@ -75,18 +75,17 @@ void test('USDC ceilings convert exactly without making a positive budget a paid
 });
 void test('USDC conversion preserves the full u64 ceiling without number rounding', () => {
   const largest = '18446744073709.551615';
-  const plan = buildBuyerInit({
-    ...answers(),
-    maxUsdc: largest,
-    inputUsdcPerMtok: largest,
-  });
-  assert.equal(plan.request.maxAtomic, '18446744073709551615');
+  const plan = buildBuyerInit({ ...answers(), inputUsdcPerMtok: largest });
   assert.equal(
     plan.request.priceCeilings.inputAtomicPerMtok,
     '18446744073709551615',
   );
   assert.throws(
-    () => buildBuyerInit({ ...answers(), maxUsdc: '18446744073709.551616' }),
+    () =>
+      buildBuyerInit({
+        ...answers(),
+        inputUsdcPerMtok: '18446744073709.551616',
+      }),
     { code: BUYER_INIT_CODES.INVALID },
   );
 });

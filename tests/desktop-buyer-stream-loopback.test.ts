@@ -95,7 +95,8 @@ void test('desktop HTTP streaming shows a partial, stops the original execution 
     undefined,
     undefined,
     (value) => {
-      chat.appendBuyer('conversation', value.id, value.text);
+      if ('text' in value)
+        chat.appendBuyer('conversation', value.id, value.text);
       arrived.resolve();
     },
   );

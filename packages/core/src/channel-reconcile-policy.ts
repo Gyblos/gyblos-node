@@ -27,10 +27,14 @@ interface ChannelRow {
     settlementRefundAtomic?: string;
     released?: boolean;
     empty?: boolean;
-    settledPartial?: boolean;
     lastActivity: number;
+    recharged?: { pendingAtomic?: string; landedAtomic?: string };
   };
 }
+
+export const rechargeOnItsWay = (stored: ChannelRow['stored']) =>
+  stored?.recharged?.pendingAtomic !== undefined &&
+  stored.recharged.landedAtomic === undefined;
 
 function eligibleChannel(row: ChannelRow) {
   const { stored } = row;
@@ -55,7 +59,6 @@ export function idleReleaseAllowed(row: ChannelRow, now: number) {
   return (
     !row.uncertain &&
     stored?.snapshot.state === SESSION_STATES.OPEN &&
-    !stored.settledPartial &&
     !stored.openingPending &&
     !stored.openingReturned &&
     now < row.terms.expiresAt
@@ -104,13 +107,30 @@ function expiredRequestAction(row: ChannelRow, now: number) {
     : CHANNEL_ACTIONS.HOLD;
 }
 
+function unwrittenRequest(row: ChannelRow) {
+  const { stored } = row;
+  return (
+    !row.legacy &&
+    row.ready &&
+    row.uncertain &&
+    row.requestId !== null &&
+    (stored?.empty ||
+      (stored?.snapshot.state === SESSION_STATES.OPEN &&
+        (stored.snapshot.cumulativeAtomic === '0' || stored.openingPending) &&
+        !stored.pending))
+  );
+}
+
 export function channelAction(
   row: ChannelRow,
   now: number,
   review?: { seller?: string },
+  idleMs: number = BATCH_SESSION_DEFAULTS.idleMs,
 ): ChannelAction {
   if (!review && row.uncertain && row.requestId !== null)
-    return expiredRequestAction(row, now);
+    return unwrittenRequest(row)
+      ? CHANNEL_ACTIONS.RELEASE
+      : expiredRequestAction(row, now);
   if (review && review.seller === undefined && row.stored?.approvedRequestId)
     return approvedBillAction(row);
   const opening = row.stored;
@@ -137,14 +157,19 @@ export function channelAction(
       opening.archivedProof &&
       !opening.pending &&
       opening.snapshot.reservedAtomic === '0' &&
-      opening.settlementRefundAtomic === row.terms.depositAtomic &&
+      opening.settlementRefundAtomic !== undefined &&
+      BigInt(opening.settlementRefundAtomic) >=
+        BigInt(row.terms.depositAtomic) &&
       (row.refundedAtomic === '0' ||
-        row.refundedAtomic === row.terms.depositAtomic)
+        row.refundedAtomic === opening.settlementRefundAtomic)
     )
       return CHANNEL_ACTIONS.CREDIT;
   }
   const stored = eligibleChannel(row);
-  if (!stored) return CHANNEL_ACTIONS.HOLD;
+  if (!stored)
+    return unwrittenRequest(row)
+      ? CHANNEL_ACTIONS.RELEASE
+      : CHANNEL_ACTIONS.HOLD;
   const { terms } = row;
   const { state } = stored.snapshot;
   if (row.uncertain)
@@ -161,15 +186,17 @@ export function channelAction(
       ? CHANNEL_ACTIONS.CREDIT
       : CHANNEL_ACTIONS.HOLD;
   if (state === SESSION_STATES.CLOSING)
-    return review ? CHANNEL_ACTIONS.HOLD : CHANNEL_ACTIONS.RECOVER;
-  if (stored.openingPending) return CHANNEL_ACTIONS.PROBE;
+    return review ? CHANNEL_ACTIONS.OBSERVE : CHANNEL_ACTIONS.RECOVER;
+  if (stored.openingPending && stored.snapshot.cumulativeAtomic === '0')
+    return CHANNEL_ACTIONS.PROBE;
   if (state !== SESSION_STATES.OPEN) return CHANNEL_ACTIONS.HOLD;
   if (review) return CHANNEL_ACTIONS.OBSERVE;
   if (now >= terms.expiresAt + BATCH_SESSION_DEFAULTS.expiredWithdrawAfterMs)
     return CHANNEL_ACTIONS.RECOVER;
   if (
+    rechargeOnItsWay(stored) ||
     now >= terms.expiresAt ||
-    now - stored.lastActivity >= BATCH_SESSION_DEFAULTS.idleMs
+    now - stored.lastActivity >= idleMs
   )
     return CHANNEL_ACTIONS.OBSERVE;
   return CHANNEL_ACTIONS.HOLD;

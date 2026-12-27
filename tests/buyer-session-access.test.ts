@@ -299,3 +299,84 @@ void test('logout during chat upload blocks an immediate slot before inference',
   assert.equal(runs, 0);
   assert.equal(response.ok, false);
 });
+
+void test('welcome spends only on the selected node and never falls through to wallet execution', async () => {
+  const { executeWelcome } = await import('@gyblos/buyer/welcome-execution');
+  const { welcomeFixture } = await import('./support/welcome-spending');
+  const { buyer } = await import('./support/free-credits-fixture');
+  const { request, serve, peer, calls } = await welcomeFixture();
+  const { offer } = request.quote;
+  const grant = request.credit!.grant;
+  const signal = new AbortController().signal;
+  const service = serve();
+  const route = {
+    signal,
+    modelId: offer.selection.modelId,
+    nodeId: offer.nodeId,
+    input: {
+      messages: request.input.messages,
+      maxTokens: request.input.maxTokens,
+    },
+    sign: buyer.signer,
+    balance: async () => ({ grant, valueUsdMicros: 1000 }),
+    select: async () => ({ nodeId: offer.nodeId, quote: request.quote }),
+    execute: async (_winner: unknown, body: typeof request) => {
+      const response = await service.respond(body, peer, signal);
+      assert.ok(response.result);
+      return response.result;
+    },
+    beforeExecute: () => {},
+    turn: async () => false,
+  };
+  await assert.rejects(() => executeWelcome({ ...route, nodeId: peer }));
+  await assert.rejects(() =>
+    executeWelcome({
+      ...route,
+      balance: async () => ({ grant, valueUsdMicros: 0 }),
+    }),
+  );
+  await assert.rejects(() =>
+    executeWelcome({
+      ...route,
+      balance: async () => ({ grant, valueUsdMicros: 999 }),
+    }),
+  );
+  assert.deepEqual(calls, []);
+
+  const keys = await createBuyerApiKeys({
+    scope: { network: offer.network, mint: offer.mint, payer: '2'.repeat(32) },
+    files: { read: async () => undefined, write: async () => {} },
+  });
+  const key = await keys.create('synthetic', '5000');
+  const permission = keys.operation(key.id);
+  const answer = await executeWelcome({ ...route, permission });
+  assert.equal(permission.maximum(), '0');
+  assert.equal(answer.text, 'answer');
+  assert.equal(calls.filter((path) => path === 'generate').length, 1);
+});
+
+void test('an Auto budget after Claim keeps ordinary models free-only and pins promotional spending', async () => {
+  const { welcomeBudget } = await import('@gyblos/buyer/welcome-execution');
+  const { WELCOME_NODES } = await import('@gyblos/config/desktop-login');
+  const access = { required: async () => true };
+  const request = { ...settings, maxAtomic: '123' };
+  await assert.rejects(() =>
+    welcomeBudget(request, { required: async () => false }, true),
+  );
+  const ordinary = await welcomeBudget(request, access);
+  assert.equal(ordinary.request.maxAtomic, '0');
+  assert.equal(ordinary.credit, false);
+  const promo = await welcomeBudget(
+    {
+      ...request,
+      selection: { ...settings.selection, modelId: WELCOME_NODES[0].id },
+    },
+    access,
+  );
+  assert.equal(promo.credit, true);
+  assert.equal(
+    (await welcomeBudget(request, { required: async () => false })).request
+      .maxAtomic,
+    '123',
+  );
+});

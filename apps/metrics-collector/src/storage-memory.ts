@@ -26,6 +26,7 @@ export interface MemoryCollector {
   firstReports: Map<string, Partial<Record<P2PRole, number>>>;
   history: { key: string; status: string; at: number }[];
   observations: ObservationRow[];
+  probeObservations: ObservationRow[];
   conflicts: {
     key: string;
     merge: PublicReceiptMerge;
@@ -41,6 +42,7 @@ export function createMemoryStorage(): MemoryCollector {
     firstReports: new Map(),
     history: [],
     observations: [],
+    probeObservations: [],
     conflicts: [],
   };
   const storage: CollectorStorage = {
@@ -89,9 +91,9 @@ export function createMemoryStorage(): MemoryCollector {
       if (nonces.has(nonce)) return Promise.resolve(COMMIT_RESULTS.REPLAYED);
       nonces.add(nonce);
       memory.envelopes.push(write.envelope);
+      const rows = write.probe ? memory.probeObservations : memory.observations;
       for (const event of write.events)
-        if (!memory.observations.some((row) => row.key === event.key))
-          memory.observations.push(event);
+        if (!rows.some((row) => row.key === event.key)) rows.push(event);
       return Promise.resolve(COMMIT_RESULTS.COMMITTED);
     },
   };

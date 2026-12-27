@@ -88,6 +88,14 @@ void test('the managed chat routes carry a replacement confirmation only beside 
   const manual = { [BUYER_API.SELLER_CHOICE_FIELD]: seller };
   const auto = { [BUYER_API.AUTO_FIELD]: true };
   for (const mode of [manual, auto]) {
+    const welcome = { ...mode, [BUYER_API.WELCOME_ONLY_FIELD]: true };
+    assert.equal((await send(welcome)).status, 200);
+    assert.equal(routes.at(-1)?.welcomeOnly, true);
+    assert.equal(
+      (await send({ ...welcome, [BUYER_API.OPENING_INTENT_FIELD]: intent }))
+        .status,
+      400,
+    );
     assert.equal(
       (
         await send({
@@ -124,7 +132,8 @@ void test('the managed chat routes carry a replacement confirmation only beside 
       );
     }
   }
-  assert.equal(routes.length, 4);
+  assert.equal(routes.filter((route) => route?.welcomeOnly).length, 2);
+  assert.equal(routes.filter((route) => !route?.welcomeOnly).length, 4);
 });
 
 void test('a confirmation counts only for the seller holding the channel, an armed intent and the Desktop itself', async (t) => {

@@ -8,6 +8,13 @@
       "when": 1797645869168,
       "tag": "0000_buyer_sessions",
       "breakpoints": false
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797870847596,
+      "tag": "0001_welcome_account_age",
+      "breakpoints": false
     }
   ]
 }

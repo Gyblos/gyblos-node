@@ -78,7 +78,7 @@ export type NodeConfigResult =
   | { ok: true; config: NodeConfig; warnings: NodeConfigWarning[] }
   | { ok: false; issues: NodeConfigIssue[] };
 
-export type TomlDocumentResult =
+type TomlDocumentResult =
   { ok: true; document: unknown } | { ok: false; issues: NodeConfigIssue[] };
 
 const ROOT_KEYS = [

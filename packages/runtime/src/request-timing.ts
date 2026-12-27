@@ -23,6 +23,7 @@ import {
 export interface RequestTimer {
   now(): number;
   mark(name: RequestTimingMark): void;
+  elapsedTo(name: RequestTimingMark): number | undefined;
   step(
     phase: RequestTimingPhase,
     code: DiagnosticStepCode,
@@ -34,8 +35,9 @@ export interface RequestTimer {
   seal(code: DiagnosticStepCode): DiagnosticTiming | undefined;
 }
 
-const { START, WINNER, DISPATCH, FIRST_BYTE, LAST_BYTE } = REQUEST_TIMING_MARKS;
-const ATTEMPT_MARKS = [DISPATCH, FIRST_BYTE, LAST_BYTE] as const;
+const { START, WINNER, DISPATCH, FIRST_BYTE, FIRST_TEXT, LAST_BYTE } =
+  REQUEST_TIMING_MARKS;
+const ATTEMPT_MARKS = [DISPATCH, FIRST_BYTE, FIRST_TEXT, LAST_BYTE] as const;
 const DERIVED = [
   [REQUEST_TIMING_PHASES.DISPATCH, WINNER, DISPATCH],
   [REQUEST_TIMING_PHASES.FIRST_BYTE, DISPATCH, FIRST_BYTE],
@@ -46,6 +48,8 @@ const PRODUCER_STEP_LIMIT =
 
 const elapsed = (from: number, to: number) =>
   Math.max(0, Math.floor(to - from));
+const elapsedSince = (from: number, to: number | undefined) =>
+  to === undefined ? undefined : elapsed(from, to);
 
 function derivedSteps(
   marks: ReadonlyMap<RequestTimingMark, number>,
@@ -106,6 +110,8 @@ export function createRequestTimer(
       marks.set(name, read());
       latest = name;
     },
+    elapsedTo: (name) =>
+      elapsedSince(started, state.failed ? undefined : marks.get(name)),
     step(phase, code, durationMs, options) {
       if (!live() || steps.length >= PRODUCER_STEP_LIMIT) return;
       steps.push({
@@ -146,8 +152,12 @@ export function createRequestTimer(
       if (sealed !== undefined) return sealed;
       const end = read();
       if (state.failed) return undefined;
+      const first = marks.get(FIRST_TEXT);
       sealed = {
         totalMs: elapsed(started, end),
+        ...(first === undefined
+          ? {}
+          : { firstTextMs: elapsed(started, first) }),
         ...(route ?? {}),
         steps: [
           ...steps,
@@ -170,6 +180,10 @@ export function runWithRequestTimer<T>(
 
 export function currentRequestTimer(): RequestTimer | undefined {
   return ambient.getStore();
+}
+
+export function outsideRequestTimer<T>(run: () => T): T {
+  return ambient.exit(run);
 }
 
 export function stepCodeFor(

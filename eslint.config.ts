@@ -16,6 +16,12 @@ const ONE_DECLARATION = {
   selector: 'VariableDeclaration[declarations.length>1]',
   message: 'Use one declaration per const or let.',
 };
+const UNLIMITED_WAIT = {
+  selector:
+    "WhileStatement:not(:has(CallExpression[callee.property.name='now'], Property[key.name='signal'])) > :matches(ExpressionStatement, BlockStatement[body.length=1]) AwaitExpression > CallExpression[callee.name=/^(delay|sleep|setTimeout|setImmediate)$/]",
+  message:
+    'Give the wait a limit that fails with a message (cliE2eUntil in tests/support/cli-e2e-wait.ts), so that it cannot hang.',
+};
 
 export default [
   {
@@ -115,7 +121,10 @@ export default [
   // Test cases and lab scripts may be long; product and tooling keep the function-length warning.
   {
     files: ['tests/**/*.ts', 'lab/**/*.ts', 'packages/*/test/**/*.ts'],
-    rules: { 'max-lines-per-function': 'off' },
+    rules: {
+      'max-lines-per-function': 'off',
+      'no-restricted-syntax': ['error', ONE_DECLARATION, UNLIMITED_WAIT],
+    },
   },
   // Invalid boundary inputs and deliberately partial SDK doubles are test data.
   {

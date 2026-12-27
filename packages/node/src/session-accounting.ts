@@ -3,9 +3,13 @@ import {
   controlAtomic,
   controlObject,
 } from '@gyblos/protocol/control-validation';
-import { sessionFail } from '@gyblos/protocol/payment-session';
+import {
+  sessionFail,
+  type PaymentSessionTerms,
+  type SessionBuyer,
+} from '@gyblos/protocol/payment-session';
 
-export interface SessionContinuation {
+interface SessionContinuation {
   depositAtomic: string;
   sellerNodeId: string;
 }
@@ -15,7 +19,7 @@ export interface SessionApproval {
   cumulativeAtomic: string;
   depositAtomic: string;
 }
-export function sessionContinuation(value: unknown): SessionContinuation {
+function sessionContinuation(value: unknown): SessionContinuation {
   try {
     const row = controlObject(value, ['depositAtomic', 'sellerNodeId']);
     if (
@@ -62,3 +66,8 @@ export function sessionApproval(value: unknown): SessionApproval {
     return sessionFail();
   }
 }
+
+export const channelDeposit = (
+  terms: Pick<PaymentSessionTerms, 'depositAtomic'>,
+  buyer: Pick<SessionBuyer, 'depositAtomic'>,
+) => buyer.depositAtomic?.() ?? terms.depositAtomic;

@@ -14,8 +14,10 @@ import {
 } from '@gyblos/protocol/batch-channel';
 import {
   ENGINE_DONE_REASONS,
+  ENGINE_ERROR_CODES,
   FREE_CHAT_ROLES,
 } from '@gyblos/protocol/constants';
+import { EngineError } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import {
@@ -114,7 +116,41 @@ void test('a model without certified prefixes still prepares long requests whole
   assert.ok('terms' in (await seller.exchange(true)));
 });
 
-void test('a long answer published before an engine failure counts toward the unpaid budget', async (t) => {
+async function unpaidAnswer(
+  host: Awaited<ReturnType<typeof startSellerSessionHost>>,
+  rig: Awaited<ReturnType<typeof sessionRig>>,
+  offers: Awaited<ReturnType<typeof batchOfferFixture>>,
+  sequence: number,
+  input: typeof LONG_INPUT,
+) {
+  offers.generate(async ({ onText }) => {
+    await onText?.('x');
+    rig.time(rig.now() + SELLER_LONG_REQUESTS.unpaidBudgetMs / 2);
+    throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
+  });
+  const quote = await offers.quote(sequence);
+  const execute = parseBatchChannelRequest({
+    version: BATCH_CHANNEL.version,
+    requestId: quote.offer.requestId,
+    method: BATCH_METHODS.EXECUTE,
+    params: buildBatchExecutionRequest(
+      rig.seller().snapshot().channelId,
+      quote,
+      input,
+    ),
+  });
+  await assert.rejects(
+    host.service.exchange(
+      execute,
+      rig.terms.buyerNodeId,
+      new AbortController().signal,
+      async () => {},
+    ),
+    { code: PAID_EXECUTION_CODES.ENGINE },
+  );
+}
+
+void test('long answers published before an invalid engine answer count toward the unpaid budget', async (t) => {
   const rig = await sessionRig({ depositAtomic: '10000' });
   t.after(rig.dispose);
   const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);
@@ -143,31 +179,8 @@ void test('a long answer published before an engine failure counts toward the un
   });
   t.after(host.close);
   await rig.open();
-  offers.generate(async (input) => {
-    await input.onText?.('x');
-    rig.time(rig.now() + 20 * 60 * 1000 + 1000);
-    throw new Error('synthetic engine failure');
-  });
-  const quote = await offers.quote(1);
-  const execute = parseBatchChannelRequest({
-    version: BATCH_CHANNEL.version,
-    requestId: quote.offer.requestId,
-    method: BATCH_METHODS.EXECUTE,
-    params: buildBatchExecutionRequest(
-      rig.seller().snapshot().channelId,
-      quote,
-      LONG_INPUT,
-    ),
-  });
-  await assert.rejects(
-    host.service.exchange(
-      execute,
-      rig.terms.buyerNodeId,
-      new AbortController().signal,
-      async () => {},
-    ),
-    { code: PAID_EXECUTION_CODES.ENGINE },
-  );
+  for (const sequence of [1, 3])
+    await unpaidAnswer(host, rig, offers, sequence, LONG_INPUT);
   const prepare = parseBatchChannelRequest({
     version: BATCH_CHANNEL.version,
     requestId: '78'.repeat(16),
@@ -184,7 +197,7 @@ void test('a long answer published before an engine failure counts toward the un
       rig.terms.buyerNodeId,
       new AbortController().signal,
     ),
-    { code: SESSION_CODES.LIMIT },
+    { code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED },
   );
 });
 
@@ -218,6 +231,10 @@ void test('a recovered checkpoint approval reconciles its failed unpaid cut', as
   });
   t.after(host.close);
   await rig.open();
+  await unpaidAnswer(host, rig, offers, 3, {
+    ...LONG_INPUT,
+    messages: [{ role: FREE_CHAT_ROLES.USER, content: 'x' }],
+  });
   const text = 'aa '.repeat(30);
   offers.generate(async (input) => {
     for (const delta of text) await input.onText?.(delta);
@@ -262,9 +279,8 @@ void test('a recovered checkpoint approval reconciles its failed unpaid cut', as
       rig.terms.buyerNodeId,
       new AbortController().signal,
       undefined,
-      async (checkpoint, accept) => {
+      async (checkpoint) => {
         checkpoints++;
-        assert.equal(typeof accept, 'function');
         const intent = {
           index: checkpoint.index,
           digest: await sessionBlockDigest(checkpoint),
@@ -303,7 +319,7 @@ void test('a recovered checkpoint approval reconciles its failed unpaid cut', as
       rig.terms.buyerNodeId,
       new AbortController().signal,
     ),
-    { code: SESSION_CODES.LIMIT },
+    { code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED },
   );
   const recovered = await rig.buyer.recoverBlockApproval();
   assert.ok(recovered);

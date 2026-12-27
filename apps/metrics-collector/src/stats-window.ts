@@ -1,11 +1,17 @@
 import { AGGREGATES, COVERAGE_STATES, type CoverageState } from './constants';
 import { dayBounds } from './days';
 import {
+  decodeOf,
   envelope,
   fromTotals,
   groupBy,
   modelEntries,
+  probeEntries,
+  sellerSideOf,
+  type DecodeSide,
   type ModelEntry,
+  type ProbeEntry,
+  type SellerSide,
 } from './stats';
 import { captureStartDay } from './stats-coverage';
 import { bySide, type FreeSection, type PaidSection } from './stats-shape';
@@ -33,13 +39,14 @@ export interface NetworkWindowStats extends WindowEnvelope {
   buckets: TotalsBucket[];
 }
 export interface ModelWindowStats extends WindowEnvelope {
-  models: ModelEntry<Sellers, Sellers>[];
+  models: ModelEntry<Sellers & DecodeSide, Sellers & DecodeSide>[];
 }
 export interface SellerWindowStats extends WindowEnvelope {
   historyStart: number | null;
   nodeId: string;
   buckets: TotalsBucket[];
-  models: ModelEntry[];
+  models: ModelEntry<SellerSide, SellerSide>[];
+  probe: ProbeEntry[];
 }
 
 export const windowBounds = (window: StatsWindow) => ({
@@ -110,10 +117,14 @@ export async function modelWindowStats(
   reader: StatsReader,
   window: StatsWindow,
 ): Promise<ModelWindowStats> {
-  const rows = await reader.modelsWindow(window);
+  const { models: rows, decode } = await reader.modelsWindow(window);
+  const decodeFor = decodeOf(decode);
   return {
     ...envelope(windowBounds(window), rows.map(fromTotals)),
-    models: modelEntries(rows, (row) => ({ sellers: row.sellers })),
+    models: modelEntries(rows, (row) => ({
+      sellers: row.sellers,
+      decode: decodeFor(row),
+    })),
   };
 }
 
@@ -123,15 +134,14 @@ export async function sellerWindowStats(
   window: StatsWindow,
   now: number,
 ): Promise<SellerWindowStats> {
-  const { totals, models, coverage } = await reader.sellerWindow(
-    nodeId,
-    window,
-  );
+  const { totals, models, decode, firstText, probe, coverage } =
+    await reader.sellerWindow(nodeId, window);
   return {
     nodeId,
     ...envelope(windowBounds(window), [...totals, ...models].map(fromTotals)),
     historyStart: historyStart(coverage),
     buckets: totalsBuckets(window, totals, coverage, now),
-    models: modelEntries(models, () => ({})),
+    models: modelEntries(models, sellerSideOf(decode, firstText)),
+    probe: probeEntries(probe),
   };
 }

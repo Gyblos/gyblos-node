@@ -62,6 +62,19 @@ export function previewWallet(query: URLSearchParams, payer: string) {
     new Promise((resolve) => setTimeout(resolve, PREVIEW_ONBOARDING.DELAY_MS));
   const collection = () => ({ wallet: clone(wallet), wallets: clone(wallets) });
   return {
+    presence: async () => {
+      if (query.has('slow-presence')) await delay();
+      return query.get('access') === 'unknown' ? null : query.has('access');
+    },
+    unlock: async () => {
+      if (!query.has('cancel')) {
+        wallet = summary(WALLET_STATUS.READY, payer, true);
+        wallets = [wallet];
+      }
+      return collection();
+    },
+    chooseRecovery: async () => 'gyblos-recovery-file.json',
+    discardRecovery: async () => {},
     summary: async () => clone(wallet),
     collection: async () => collection(),
     onChanged: () => () => {},
@@ -104,16 +117,12 @@ export function previewWallet(query: URLSearchParams, payer: string) {
       if (action(request) === WALLET_SETTINGS_ACTION.RESTORE) {
         wallets = [
           ...wallets,
-          summary(WALLET_STATUS.READY, PREVIEW_ONBOARDING.ADDRESS, false),
+          summary(WALLET_STATUS.READY, PREVIEW_ONBOARDING.ADDRESS, true),
         ];
         return WALLET_SETTINGS_RESULT.RESTORED;
       }
       if (action(request) === WALLET_SETTINGS_ACTION.SELECT) {
-        wallet = summary(
-          WALLET_STATUS.READY,
-          PREVIEW_ONBOARDING.ADDRESS,
-          false,
-        );
+        wallet = summary(WALLET_STATUS.READY, PREVIEW_ONBOARDING.ADDRESS, true);
         return WALLET_SETTINGS_RESULT.SELECTED;
       }
       return WALLET_SETTINGS_RESULT.FAILED;

@@ -1,3 +1,4 @@
+import { MAINNET } from '@gyblos/config/network';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -16,5 +17,13 @@ export function refusedInChat(
     funding.channelBlocker === SESSION_CODES.REPLACEMENT_REQUIRED &&
     (channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.ASK ||
       channels?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP)
+  );
+}
+
+export function welcomeCovered(item: BuyerFunding | null | undefined) {
+  return (
+    item?.welcome &&
+    item.network === MAINNET &&
+    (!item.channelBlocker || item.channelBlocker === SESSION_CODES.LIMIT)
   );
 }

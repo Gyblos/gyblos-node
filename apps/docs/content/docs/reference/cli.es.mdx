@@ -19,13 +19,15 @@ sus códigos de salida.
 
 Reemplaza `COMMAND` por un comando de la tabla siguiente. Los ejemplos de esta página usan la forma Docker.
 
+Todo comando acepta `--help` o `-h`: imprime el uso de ese comando y sale con 0. La ayuda no lee la configuración, no contacta una red, no escribe archivos y no busca actualizaciones.
+
 ## Comandos [#índice-de-comandos]
 
 | Comando                                     | Opciones                                                                                           | Códigos de salida                                                                                                                                        |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gyblos seller start`                       | Ninguna                                                                                            | Corre hasta que lo detienes                                                                                                                              |
-| `gyblos setup`                              | `--role seller --mint MINT`                                                                        | 0 llaves listas; distinto de 0 si falla                                                                                                                  |
-| `gyblos tokenizer`                          | `--json`                                                                                           | 0 verificado; distinto de 0 si falla                                                                                                                     |
+| `gyblos setup`                              | `--role buyer\|seller --mint MINT`                                                                 | 0 llaves listas; distinto de 0 si falla                                                                                                                  |
+| `gyblos tokenizer`                          | `--model ID`, `--json`                                                                             | 0 verificado; distinto de 0 si falla                                                                                                                     |
 | `gyblos --version`                          | Ninguna                                                                                            | 0                                                                                                                                                        |
 | `gyblos --help` / `gyblos -h`               | Ninguna                                                                                            | 0 imprime el uso en la salida estándar                                                                                                                   |
 | `gyblos config validate`                    | `--config PATH`, `--json`                                                                          | 0 válido; 1 inválido o error de uso                                                                                                                      |
@@ -86,8 +88,10 @@ No acepta argumentos; los extra se rechazan con un error de uso.
 `gyblos setup --role seller --mint MINT` crea las llaves de dueño, de nodo y de pago del vendedor e
 imprime su rol público. Conserva las llaves que ya existen y añade las llaves de pago a un vendedor que no
 las tiene. No contacta ningún RPC ni fondea nada. `gyblos tokenizer` descarga y verifica el tokenizador
-público fijado e imprime `Pinned tokenizer verified.` El instalador ejecuta ambos por ti. `gyblos
-tokenizer` solo acepta `--json`; los argumentos extra se rechazan con un error de uso.
+público fijado de la familia Qwen3 del catálogo e imprime `Pinned tokenizer verified.` El instalador
+ejecuta ambos por ti. `gyblos tokenizer --model qwen3.6-35b-a3b` o
+`gyblos tokenizer --model deepseek-v4.1-flash-1214` prepara en cambio los artefactos fijados del modelo indicado. El comando solo acepta `--model` y `--json`; los argumentos extra se rechazan con un error
+de uso.
 
 ### --version [#version]
 
@@ -151,7 +155,9 @@ tan seguido el índice aceptó la presencia de este vendedor en las últimas 24 
 resumen de actividad sale de los recibos firmados guardados en el equipo; no es un saldo de cuota. La línea
 `receipt queue` muestra los recibos que esperan subirse al recolector de métricas, los bytes reservados
 para ellos y las escrituras rechazadas. `FULL` significa que no se pueden guardar recibos nuevos hasta que
-se suban algunos. En una versión publicada, status también avisa cuando hay una versión más nueva (consulta
+se suban algunos. Una línea `cached input` por modelo muestra cuánta entrada leyó el motor de
+su caché en los últimos 7 días (consulta
+[Los compradores que vuelven esperan menos](/es/sellers/requests-at-once#cache-de-prefijo)). En una versión publicada, status también avisa cuando hay una versión más nueva (consulta
 [Datos y privacidad](/es/reference/data-and-privacy#búsqueda-de-actualizaciones)).
 
 `seller register` envía al índice de descubrimiento solo el NodeId público y, cuando el vendedor aún no

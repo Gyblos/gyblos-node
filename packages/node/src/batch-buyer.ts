@@ -15,7 +15,6 @@ import {
   matchBatchTerms,
   parseBatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
-import { CONTROL_METERING_MODES } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -23,18 +22,19 @@ import {
   PAYMENT_SESSION,
   SESSION_CODES,
 } from '@gyblos/protocol/payment-session';
-import {
-  SESSION_BLOCK_KINDS,
-  SESSION_BLOCKS,
-} from '@gyblos/protocol/session-blocks';
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import {
   createBatchChannelClient,
   type BatchDestination,
 } from '@gyblos/transport-iroh/batch-client';
 
+import {
+  sellerHoldsBlock,
+  sendAnswerApproval,
+  sendBlockApproval,
+} from './batch-approval';
 import { isBlockBuyer } from './batch-block-ports';
-import { closeBatchChannel } from './batch-buyer-close';
+import { closeBatchChannel, closeOperations } from './batch-buyer-close';
 import {
   batchBuyerSnapshot,
   runBuyerBatch,
@@ -46,20 +46,34 @@ import type {
   BuyerBatchSessionOptions,
 } from './batch-buyer-types';
 import { reconcileUnanswered } from './batch-seller-proof';
-import { UnsentChannelRequestError } from './buyer-channel-prepare';
+import {
+  meterForModel,
+  quoteUsesWholeResponse,
+  UnsentChannelRequestError,
+} from './buyer-channel-prepare';
 import { UnsentSellerBusyError } from './buyer-paid-error';
 import { BUYER_CHANNEL_DIAGNOSTICS } from './constants';
 import { bounded } from './operation';
 
-export { DeclinedChannelRequest } from './buyer-declined-request';
 export {
+  CutQuestionError,
+  DeclinedChannelRequest,
+  DeclinedEndedChannel,
+  DeclinedEngineFailure,
+  DeclinedExpiredQuote,
+  UnchargedCutError,
+} from './buyer-declined-request';
+export {
+  ClosedChannelQuoteError,
   ExpiredFundedQuoteError,
+  UnopenedQuoteError,
   UnsentOpeningError,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
 export { UnsentChannelPeerError } from './buyer-channel-prepare';
 export type {
   BuyerBatchSessionOptions,
+  BuyerStopping,
   OpeningProgress,
 } from './batch-buyer-types';
 type ChannelTransport<Remote extends BatchDestination> = Pick<
@@ -140,14 +154,18 @@ function createContext<Remote extends BatchDestination>(
   const terms = options.terms;
   if (options.endpoint.id().toString() !== terms.buyerNodeId)
     return batchFail(PAID_EXECUTION_CODES.PEER);
-  // A channel that already checkpoints keeps doing so whatever the first new quote is (a declared one
-  // runs whole-response per request); `declared` only picks the mode of a channel not opened yet.
+  const openingMeter = options.openingQuote
+    ? meterForModel(options, options.openingQuote.offer)
+    : options.meter;
+  const openingWhole = options.openingQuote
+    ? quoteUsesWholeResponse(options, options.openingQuote)
+    : false;
   const blockMode =
     isBlockBuyer(options.buyer) &&
     (options.buyer.usesBlocks() ||
-      (!options.declared &&
+      (!openingWhole &&
         !options.buyer.snapshot().channelId &&
-        typeof options.meter.stablePrefix === 'function'));
+        typeof openingMeter?.stablePrefix === 'function'));
   // One client per protocol. A channel that checkpoints keeps a second, whole-response client for the
   // requests that cannot (a declared offer has no tokenizer to certify prefixes). The seller admits one
   // data connection per buyer, so each client releases the other's idle connection before it is used.
@@ -251,34 +269,21 @@ async function recover<Remote extends BatchDestination>(
       }
       const recovered = await bounded(buyer.recoverBlockApproval(), signal);
       signal.throwIfAborted();
-      if (recovered) {
-        const { intent, voucher } = recovered;
-        if (intent.terminal)
-          context.options.onUndelivered?.(context.terms.sellerNodeId);
+      const hidden = recovered?.intent.terminal;
+      if (hidden) context.options.onUndelivered?.(context.terms.sellerNodeId);
+      const held =
+        hidden && (await sellerHoldsBlock(context, recovered, signal));
+      if (recovered && (held || !hidden)) {
         try {
-          await context.client.resumeBlock(
-            {
-              version: SESSION_BLOCKS.version,
-              kind: SESSION_BLOCK_KINDS.APPROVAL,
-              channelId: voucher.channelId,
-              requestId: intent.bill.requestId,
-              requestDigest: intent.bill.requestDigest,
-              index: intent.index,
-              blockDigest: intent.digest,
-              voucher,
-            },
-            signal,
-          );
+          await sendBlockApproval(context, buyer, recovered, signal);
         } catch (error) {
           if (batchError(error).code !== SESSION_CODES.CLOSED) throw error;
           await closeBatchChannel(context, signal);
           return true;
         }
-        signal.throwIfAborted();
-        await buyer.acknowledgeBlock(intent);
       }
       // Interrupted generation cannot resume safely. Close this exact channel, never the prompt.
-      if (!recovered?.intent.terminal) await closeBatchChannel(context, signal);
+      if (!held) await closeBatchChannel(context, signal);
       return true;
     }
   }
@@ -288,9 +293,7 @@ async function recover<Remote extends BatchDestination>(
   );
   signal.throwIfAborted();
   if (!approval) return false;
-  await context.approve(approval.bill, approval.voucher, signal);
-  signal.throwIfAborted();
-  await context.options.buyer.acknowledge(approval.bill.requestId);
+  await sendAnswerApproval(context, approval, signal);
   return true;
 }
 function requestTimeout(
@@ -321,7 +324,7 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
       quote: SignedOfferV2,
       input: FreeExecutionBuildInput,
       signal?: AbortSignal,
-      onDelta?: (text: string) => Promise<void>,
+      onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
     ) =>
       exclusive(
         context,
@@ -341,7 +344,7 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
         context,
         (current) =>
           verifyPreparation(
-            quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED
+            quoteUsesWholeResponse(context.options, quote)
               ? context.wholeResponse()
               : context,
             quote,
@@ -367,12 +370,7 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
           ),
         signal,
       ),
-    close: (signal?: AbortSignal, deadlineMs?: number) =>
-      exclusive(
-        context,
-        (current) => closeBatchChannel(context, current, deadlineMs),
-        signal,
-      ),
+    ...closeOperations(context, exclusive),
     reconcile: (signal?: AbortSignal) =>
       exclusive(
         context,
@@ -380,6 +378,10 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
         signal,
         false,
       ),
+    releaseConnection() {
+      if (context.active) return;
+      for (const client of context.clients()) client.release(true);
+    },
     disconnect: async () => {
       context.lifetime.abort();
       await Promise.all(context.clients().map((client) => client.close()));

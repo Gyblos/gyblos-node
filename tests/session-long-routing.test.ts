@@ -26,11 +26,17 @@ import {
   blockProduct,
   configureBlockEngine,
 } from './support/batch-block-product';
-import { DECLARED, declaredSeller } from './support/batch-declared-seller';
+import {
+  DECLARED,
+  DECLARED_MODEL,
+  DECLARED_SELECTION,
+  declaredSeller,
+} from './support/batch-declared-seller';
 import {
   multisellerLoopback,
   multisellerSession,
 } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 
 const LONG = 'x'.repeat(70 * 1024);
 
@@ -59,7 +65,7 @@ void test('a busy seller refusing a long PREPARE on a reused pooled channel stay
     ),
     { name: 'UnsentSellerBusyError' },
   );
-  assert.equal(await buyer.unresolved(), false);
+  assert.equal(await poolUnresolved(buyer), false);
   assert.equal(offer.generations(), 1);
 });
 
@@ -150,8 +156,16 @@ void test('a checkpointing channel probes a long declared request over the whole
   await f.buyer.execute(await f.offers.quote(1), f.offers.input);
   f.offers.live.meter = DECLARED_METER;
   f.offers.live.meteringMode = CONTROL_METERING_MODES.DECLARED;
+  f.offers.live.selection = DECLARED_SELECTION;
+  f.offers.live.model = DECLARED_MODEL;
+  f.offers.live.offer = {
+    ...f.offers.live.offer,
+    modelId: DECLARED_SELECTION.modelId,
+  };
   const quote = await f.offers.quote(2, {
     meteringMode: CONTROL_METERING_MODES.DECLARED,
+    selection: DECLARED_SELECTION,
+    model: DECLARED_MODEL,
   });
   await f.buyer.checkAgentLimits(quote, AbortSignal.timeout(3000));
 });

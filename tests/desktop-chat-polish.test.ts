@@ -55,6 +55,9 @@ void test('a balance check shows a placeholder in a fixed value slot for every f
   const html = composer({ checking: true, settled: true, funded: true });
   assert.equal(count(html, /class="pk-tab-value"/), 3);
   assert.equal(count(html, /class="pk-value-placeholder"/), 3);
+  assert.equal(count(html, /aria-busy="true"/), 3);
+  assert.match(html, /aria-live="polite"/);
+  assert.match(html, /Checking balance…/);
   assert.doesNotMatch(html, /ui-inline-spinner/);
   assert.doesNotMatch(html, /data-value/);
 });
@@ -68,6 +71,8 @@ void test('the composer keeps the placeholder until the first balance read settl
 void test('a settled read shows its value in the same value slot', () => {
   const html = composer({ checking: false, settled: true, funded: true });
   assert.doesNotMatch(html, /pk-value-placeholder/);
+  assert.equal(count(html, /aria-busy="false"/), 3);
+  assert.match(html, /Balance, last checked,/);
   assert.match(
     html,
     /<span class="pk-tab-value"><strong data-value="true">2\.00<\/strong><\/span>/,
@@ -95,7 +100,7 @@ void test('an answer shows the model that answered with its lab mark', () => {
   );
   assert.match(
     html,
-    /^<span class="pk-answer-model"><span class="model-mark" data-model="qwen3-0\.6b" aria-hidden="true">[\s\S]*?<\/span><span class="pk-answer-model-name">qwen3-0\.6b<\/span><\/span>$/,
+    /^<span class="pk-answer-model"><span class="model-mark" data-family="qwen" data-model="qwen3-0\.6b" aria-hidden="true">[\s\S]*?<\/span><span class="pk-answer-model-name" title="qwen3-0\.6b">Qwen3 0\.6B<\/span><\/span>$/,
   );
 });
 
@@ -134,7 +139,7 @@ void test('wide hover layouts reveal answer actions on hover or focus, keep the 
 void test('the buyer view reports when its first balance read has settled', async () => {
   const source = await readFile('apps/desktop/src/ui/useX402.ts', 'utf8');
   assert.match(source, /const \[settled, setSettled\] = useState\(false\);/);
-  assert.match(source, /setBusy\(false\);\s*setSettled\(true\);/);
+  assert.match(source, /turns\.leave\(\);\s*setSettled\(true\);/);
   assert.match(
     source,
     /return \{ state, busy, settled, run, stop, flush, refresh \};/,

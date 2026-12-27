@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 
+import { UPTO_CHANNEL_ACCOUNT } from 'x402-upto-metered';
+
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import {
@@ -10,11 +12,17 @@ import {
 
 import { readBatchRecord } from './batch-session-state';
 import type { BatchRecord, OpeningHints } from './batch-session-types';
+import { beforeAbort, readTogether } from './buyer-observation-rpc';
 import type {
   BatchObserverOptions,
+  channel,
   ObserverState,
 } from './channel-reconcile-evidence-observer';
-import { verifyPaymentNetwork, type PaymentGenesisRpc } from './seller-network';
+import {
+  evidenceReader,
+  type EvidenceReader,
+} from './channel-reconcile-evidence-reader';
+import { verifyPaymentNetwork } from './seller-network';
 
 export function openingProofKey(record: BatchRecord) {
   return record.channelId + '\0' + canonicalJson(record.opening);
@@ -22,10 +30,18 @@ export function openingProofKey(record: BatchRecord) {
 
 export async function verifiedOpeningRecord(
   state: ObserverState,
-  signal?: AbortSignal,
-  rpc: PaymentGenesisRpc = state.rpc,
+  reader: EvidenceReader,
 ) {
-  await verifyPaymentNetwork(rpc, state.terms.network, signal);
+  const { sdk, signal, history } = reader;
+  const record = await localOpeningRecord(state);
+  const [, tip] = await readTogether(
+    verifyPaymentNetwork(sdk, state.terms.network, signal),
+    beforeAbort(signal, () => history.tip()),
+  );
+  return { record, tip };
+}
+
+export async function localOpeningRecord(state: ObserverState) {
   const record = await readBatchRecord(
     state.options.paths,
     state.options.generationChannelId,
@@ -39,12 +55,51 @@ export async function verifiedOpeningRecord(
 }
 
 export async function reusedStatus(state: ObserverState, channelId: string) {
-  const record = await verifiedOpeningRecord(state);
+  const record = await localOpeningRecord(state);
   if (record.state !== SESSION_STATES.OPEN || channelId !== record.channelId)
     return sessionFail(SESSION_CODES.UNVERIFIED);
   if (state.provenSettlement === openingProofKey(record))
     return SESSION_STATES.CLOSED;
   return SESSION_STATES.OPEN;
+}
+
+export async function unchangedStatus(
+  state: ObserverState,
+  channelId: string,
+  signal: AbortSignal,
+  read: typeof channel,
+) {
+  const record = await localOpeningRecord(state);
+  const key = openingProofKey(record);
+  if (
+    record.state !== SESSION_STATES.OPEN ||
+    channelId !== record.channelId ||
+    state.provenSettlement === key ||
+    state.advanced === key
+  )
+    return undefined;
+  const reader = evidenceReader(state.rpc, signal);
+  let slot: bigint | undefined;
+  const found = await read(state, {
+    record,
+    reader: {
+      ...reader,
+      async account(...args) {
+        const response = await reader.account(...args);
+        slot = response.context.slot;
+        return response;
+      },
+    },
+  });
+  return untouchedChannel(found) && typeof slot === 'bigint' ? slot : undefined;
+}
+export function untouchedChannel(
+  found: { status: number; settlement: { settled: bigint } } | undefined,
+) {
+  return (
+    found?.status === UPTO_CHANNEL_ACCOUNT.statuses.OPEN &&
+    found.settlement.settled === 0n
+  );
 }
 
 let rpcIdentities: WeakMap<object, symbol> | undefined;

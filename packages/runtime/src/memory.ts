@@ -61,7 +61,10 @@ export function parseMemorySnapshot(input: {
   };
 }
 
-export function assertMemoryHeadroom(snapshot: MemorySnapshot) {
+export function assertMemoryHeadroom(
+  snapshot: MemorySnapshot,
+  minimumFreeBytes?: number,
+) {
   if (
     snapshot.source === DIAGNOSTICS.memorySources.darwin &&
     snapshot.darwin?.pressureLevel !== DIAGNOSTICS.darwinMemory.normalPressure
@@ -69,7 +72,8 @@ export function assertMemoryHeadroom(snapshot: MemorySnapshot) {
     throw new Error('Native Mac memory pressure is not normal or unknown.');
   if (
     !Number.isSafeInteger(snapshot.vmAvailableBytes) ||
-    snapshot.vmAvailableBytes < DIAGNOSTICS.minimumVmAvailableBytes
+    snapshot.vmAvailableBytes <
+      (minimumFreeBytes ?? DIAGNOSTICS.minimumVmAvailableBytes)
   )
     throw new Error('Insufficient VM memory headroom before private warmup.');
   const cgroup = snapshot.cgroup;
@@ -77,7 +81,7 @@ export function assertMemoryHeadroom(snapshot: MemorySnapshot) {
     cgroup?.limitBytes !== null &&
     cgroup?.limitBytes !== undefined &&
     cgroup.limitBytes - cgroup.currentBytes <
-      DIAGNOSTICS.minimumCgroupHeadroomBytes
+      (minimumFreeBytes ?? DIAGNOSTICS.minimumCgroupHeadroomBytes)
   )
     throw new Error(
       'Insufficient cgroup memory headroom before private warmup.',

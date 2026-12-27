@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import * as config from '@gyblos/config';
 import {
+  BUYER_LIMITS,
   FILE_MODES,
   PORTS,
   ROLE_FILES,
@@ -33,6 +33,7 @@ void test('HTTP-over-Iroh wire limits and internal deadlines keep their values',
     engineProgressMs: 10000,
     ingressMs: 5000,
     egressMs: 5000,
+    topUpMs: 100_000,
     connectionIdleMs: 30000,
     connectionLifetimeMs: 900000,
     routePollMs: 100,
@@ -42,9 +43,9 @@ void test('HTTP-over-Iroh wire limits and internal deadlines keep their values',
 void test('operator-tunable transport limits, timeouts and ports keep their values', () => {
   assert.deepEqual(TRANSPORT_LIMITS, {
     // A free request costs up to four connections, each attempted twice before its handshake.
-    connectionAttemptsPerWindow: 2048,
-    connectionAttemptsPerSource: 256,
-    connectionAttemptsPerPeer: 120,
+    connectionAttemptsPerWindow: 4800,
+    connectionAttemptsPerSource: 600,
+    connectionAttemptsPerPeer: 300,
     maxConcurrent: 2,
     maxPeerConcurrent: 1,
     maxConnections: 8,
@@ -54,9 +55,11 @@ void test('operator-tunable transport limits, timeouts and ports keep their valu
     maxEgressConcurrent: 8,
     maxPeers: 128,
     requestsPerWindow: 30,
-    globalRequestsPerWindow: 256,
+    paidRequestsPerWindow: 120,
+    globalRequestsPerWindow: 330,
     rateWindowMs: 60000,
   });
+  assert.deepEqual(BUYER_LIMITS, { maxConcurrent: 2 });
   assert.deepEqual(TRANSPORT_TIMEOUTS, { connectMs: 30000, requestMs: 180000 });
   assert.equal(PORTS.buyerProxy, 4031);
   assert.equal(PORTS.seller, 4032);
@@ -66,7 +69,6 @@ void test('offer, payment-evidence, lock and key values keep their owners and va
   assert.equal(OFFER_LIFETIME_MS, 240000);
   assert.equal(NODE_KEY_BYTES, 32);
   assert.equal(FILE_MODES.permissionMask, 0o777);
-  assert.equal('P2P' in config, false);
 });
 
 void test('the shared limits module remains a public package subpath', () => {
@@ -89,8 +91,10 @@ void test('role file and key names inside a role directory are unchanged', () =>
     buyerProfileLock: 'github-session.lock',
     buyerInitLock: 'init.lock',
     nodeKey: 'node.key',
+    keyRepairLock: 'key-repair.lock',
     trust: 'trust.json',
     status: 'status.json',
+    cachedInput: 'cached-input.json',
     telemetry: 'telemetry',
     diagnostics: 'diagnostics',
     receipts: 'receipts',

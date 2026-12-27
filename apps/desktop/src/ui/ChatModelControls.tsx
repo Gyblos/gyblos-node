@@ -1,4 +1,3 @@
-import { ArrowUp, Square } from '@phosphor-icons/react';
 import type { ComponentProps, ReactNode } from 'react';
 
 import { PAYMENT_METHOD } from '../constants';
@@ -6,6 +5,7 @@ import { chatPaymentLabel } from '../network-view';
 import { chatNetworkOptions } from './announced-models';
 import type { ChatSession } from './chat-state';
 import { ToolsDropdown } from './ChatTools';
+import { ArrowUp, Square } from './Icons';
 import { ModelDropdown, type ModelOption } from './ModelDropdown';
 import { ReasoningDropdown } from './ReasoningDropdown';
 import { IconButton } from './UI';

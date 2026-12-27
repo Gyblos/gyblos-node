@@ -39,6 +39,9 @@ export const CLI_FAILURE_CODES = {
     remediation: 'Report this with the command you ran; nothing changed.',
   },
 } as const;
-export type CliFailureEntry =
-  (typeof CLI_FAILURE_CODES)[keyof typeof CLI_FAILURE_CODES];
-export type CliFailureCode = CliFailureEntry['code'];
+export type CliFailureCode =
+  (typeof CLI_FAILURE_CODES)[keyof typeof CLI_FAILURE_CODES]['code'];
+export interface CliFailureEntry {
+  readonly code: CliFailureCode;
+  readonly remediation: string;
+}

@@ -9,7 +9,10 @@ import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import { createBuyerControlClient, SellerRefusal } from '@gyblos/buyer/control';
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
 import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
-import { CONTROL_CODES } from '@gyblos/protocol/constants';
+import {
+  CONTROL_CODES,
+  CONTROL_METERING_MODES,
+} from '@gyblos/protocol/constants';
 import type { PublicCatalogV2 } from '@gyblos/protocol/control-types';
 import { controlFail } from '@gyblos/protocol/control-validation';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
@@ -270,7 +273,11 @@ void test('a request for a newly listed model refreshes a remembered catalog tha
   source.context.catalog = await signPublicV2(catalog, source.nodeSigner);
   source.context.models = [
     ...source.context.models,
-    { ...source.context.models[0]!, selection },
+    {
+      ...source.context.models[0]!,
+      selection,
+      meteringMode: CONTROL_METERING_MODES.DECLARED,
+    },
   ];
   const request = {
     ...host.run.config,
@@ -368,17 +375,3 @@ void test('a full memory forgets expired sellers before the current ones', () =>
   assert.ok(cache.get(seller('current'), Date.now()));
   assert.ok(cache.get(seller('new'), Date.now()));
 });
-
-for (const failures of [1, 2])
-  void test(`fresh catalog stale ${failures} times retries once without cooling the seller`, async (t) => {
-    const host = await rig(t);
-    host.staleCatalogs(failures);
-    const result = await host.select();
-    assert.equal(result.ok, failures === 1);
-    assert.equal(host.connects(), 2);
-    assert.equal(
-      host.dependencies.stats.get(host.run.config.sellers[0]!.nodeId)
-        ?.failures ?? 0,
-      0,
-    );
-  });

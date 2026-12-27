@@ -29,8 +29,8 @@ const utcDay = (now: number) =>
 export interface FreeLedgerTicket {
   // Uses the request id until its quote expires, whatever the offer's caps then decide.
   spend(): void;
-  // Once only: counts the buyer for the day and holds the seller's generation slot until released.
   start(): () => void;
+  confirm(): void;
 }
 
 export class FreeSellerLedger {
@@ -39,13 +39,16 @@ export class FreeSellerLedger {
   private active = 0;
   private day = -1;
   private buyers = new Set<string>();
+  private readonly crediting = new Map<object, string>();
   constructor(
     private readonly startedAt: number,
     // Distinct buyers served per UTC day; a seller's config.toml [limits] may set it.
     private readonly maxBuyers: number = FREE_EXECUTION_ADMISSION.maxBuyers,
+    private readonly maxConcurrent: number = FREE_EXECUTION_ADMISSION.maxConcurrent,
   ) {
     count(startedAt);
-    if (!count(maxBuyers)) fail(FREE_EXECUTION_CODES.LIMIT);
+    if (!count(maxBuyers) || !count(maxConcurrent))
+      fail(FREE_EXECUTION_CODES.LIMIT);
     this.lastNow = startedAt;
   }
   // Refuses an expired, replayed or over-capacity request, or a new buyer beyond the day's limit.
@@ -65,7 +68,7 @@ export class FreeSellerLedger {
     const key = `${quote.buyerNodeId}/${quote.requestId}`;
     if (this.seen.has(key)) return fail(FREE_EXECUTION_CODES.REPLAY);
     if (
-      this.active >= FREE_EXECUTION_ADMISSION.maxConcurrent ||
+      this.active >= this.maxConcurrent ||
       this.seen.size >= FREE_EXECUTION_ADMISSION.maxReplayEntries
     )
       return fail(FREE_EXECUTION_CODES.BUSY);
@@ -74,25 +77,38 @@ export class FreeSellerLedger {
       this.buyers = new Set();
     }
     const peer = quote.buyerNodeId;
-    if (!this.buyers.has(peer) && this.buyers.size >= this.maxBuyers)
-      return fail(FREE_EXECUTION_CODES.BUSY);
     const buyers = this.buyers;
+    const unconfirmed = new Set(
+      [...this.crediting.values()].filter((buyer) => !buyers.has(buyer)),
+    );
+    if (
+      !buyers.has(peer) &&
+      !unconfirmed.has(peer) &&
+      buyers.size + unconfirmed.size >= this.maxBuyers
+    )
+      return fail(FREE_EXECUTION_CODES.BUSY);
     let started = false;
     return {
       spend: () => {
         this.seen.set(key, quote.expiresAt);
       },
+      confirm: () => {
+        buyers.add(peer);
+      },
       start: () => {
         // Admission is checked and spent synchronously; this guards a ticket used twice or held over.
-        if (started || this.active >= FREE_EXECUTION_ADMISSION.maxConcurrent)
+        if (started || this.active >= this.maxConcurrent)
           return fail(FREE_EXECUTION_CODES.BUSY);
         started = true;
-        buyers.add(peer);
+        const run = {};
+        if (request.credit) this.crediting.set(run, peer);
+        else buyers.add(peer);
         this.active++;
         let released = false;
         return () => {
           if (released) return;
           released = true;
+          this.crediting.delete(run);
           this.active--;
         };
       },
@@ -134,6 +150,10 @@ export class FreeExecutionAdmission {
       this.budget = { total: 0, buyers: new Map() };
     }
     ticket.spend();
+    if (request.credit) {
+      const release = ticket.start();
+      return { confirm: ticket.confirm, complete: release };
+    }
     const reserved = count(count(inputTokens) + count(request.input.maxTokens));
     const budget = this.budget;
     const peer = request.quote.offer.buyerNodeId;
@@ -147,6 +167,7 @@ export class FreeExecutionAdmission {
     const release = ticket.start();
     let finished = false;
     return {
+      confirm: ticket.confirm,
       // Releases the slot once; refunds unused tokens only for a plausible recounted total.
       complete: (actual?: number) => {
         if (finished) return;

@@ -46,12 +46,17 @@ export function markRequestDispatch(path: DispatchPath) {
   timer.mark(REQUEST_TIMING_MARKS.DISPATCH);
 }
 
-export function markRequestFirstByte() {
+function markRequestFirstByte() {
   currentRequestTimer()?.mark(REQUEST_TIMING_MARKS.FIRST_BYTE);
 }
 
-export function firstByteAt(started: number): number {
+export function markRequestFirstText() {
   markRequestFirstByte();
+  currentRequestTimer()?.mark(REQUEST_TIMING_MARKS.FIRST_TEXT);
+}
+
+export function firstByteAt(started: number): number {
+  markRequestFirstText();
   return Math.floor(performance.now() - started);
 }
 

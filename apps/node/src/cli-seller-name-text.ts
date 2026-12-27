@@ -8,7 +8,7 @@ import {
   type SellerNameIssue,
 } from '@gyblos/protocol/profile-claim';
 
-import { SELLER_NAME } from './constants';
+import { GYBLOS_TELEGRAM, SELLER_NAME } from './constants';
 import { RETRY_LATER } from './verify-github-index';
 
 const AGAIN = 'run the same command again';
@@ -61,7 +61,7 @@ const INDEX_HINTS: ReadonlyMap<DiscoveryErrorCode, string> = new Map<
   ],
   [
     DISCOVERY_ERROR_CODES.PROFILE_HELD,
-    "An index operator removed this seller's name, and a new one cannot be set until the operator allows it. Ask in the Gyblos Telegram (https://t.me/gyblos) why",
+    `An index operator removed this seller's name, and a new one cannot be set until the operator allows it. Ask in the Gyblos Telegram (${GYBLOS_TELEGRAM}) why`,
   ],
   [
     DISCOVERY_ERROR_CODES.INVALID_SIGNATURE,

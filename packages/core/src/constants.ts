@@ -10,7 +10,62 @@ export const OFFER_ID = 'qwen3-0.6b-local-v1';
 
 // A declared offer has no public tokenizer to count its prompt before execution; its context and budget
 // checks use this typical UTF-8 bytes per token. The bill itself is bounded by bytes on delivery.
-export const DECLARED_ESTIMATE = { bytesPerToken: 4 } as const;
+export const DECLARED_ESTIMATE = {
+  bytesPerToken: 4,
+  denseBytesPerToken: 3,
+  mostBytesPerToken: 32,
+  minimumAnswer: 256,
+  templateTokens: 64,
+} as const;
+
+export const RECOUNT_BYTES_PER_TOKEN = 8;
+
+export const INPUT_RESERVE = {
+  conversationTokens: 1536,
+  messageTokens: 16,
+  shortQuestionShare: 0.5,
+  rememberedLetters: 1024,
+  rememberedTexts: 2048,
+  rememberedReaders: 64,
+} as const;
+
+export const LOOP_SEARCH = {
+  windowLetters: 16_384,
+  longestStart: 256,
+  leastRepeats: 3,
+} as const;
+
+export const TEXT_TOKENS = {
+  ceilingShare: 0.12,
+  pieceLetters: 13,
+  joinedLettersPerToken: 1.2,
+  capitalLetters: 2,
+  capitalTokens: 1.6,
+  cyrillicCapitalTokens: 2.7,
+  capitalPieceTokens: 1.1,
+  capitalsPerToken: 1.1,
+  splitPieceTokens: 1.25,
+  joinTokens: 0.85,
+  hanTokens: 1.2,
+  hanJoinTokens: 2,
+  kanaTokens: 1.25,
+  rareLetterTokens: 2,
+  arabicTokens: 1,
+  hebrewTokens: 1.5,
+  devanagariTokens: 1.4,
+  bengaliTamilTokens: 1.65,
+  indicTokens: 2.1,
+  otherTokens: 1.2,
+  otherDigitTokens: 2,
+  composedLetters: 1024,
+  stepLetters: 1024,
+  weighedLetters: 262_144,
+  looseShare: 0.8,
+  linesTokens: 1,
+  newlinesPerToken: 4,
+  blanksPerToken: 16,
+  loopLetters: 16,
+} as const;
 
 // Longest issued-to-expiry window a buyer accepts; the seller signs offers with exactly this lifetime.
 export const OFFER_LIFETIME_MS = 4 * 60_000;
@@ -61,9 +116,20 @@ export const SELLER_SELECTION_CODES = {
   PINNED_REJECTED: 'PINNED_SELLER_REJECTED',
   // The pinned seller passes every filter except a local cooldown; the result carries its end.
   PINNED_IN_COOLDOWN: 'PINNED_SELLER_IN_COOLDOWN',
+  RATE_LIMITED: 'SELLER_RATE_LIMITED',
 } as const;
 export type SellerSelectionCode =
   (typeof SELLER_SELECTION_CODES)[keyof typeof SELLER_SELECTION_CODES];
+
+export const PINNED_REJECTIONS = {
+  PRICE: 'price',
+  MAXIMUM: 'maximum',
+  MODEL: 'model',
+  UNKNOWN: 'unknown',
+  OFFLINE: 'offline',
+} as const;
+export type PinnedRejection =
+  (typeof PINNED_REJECTIONS)[keyof typeof PINNED_REJECTIONS];
 
 export const PINNED_PRICE_MARGIN_PERCENT = 5 as const;
 
@@ -124,13 +190,6 @@ export const FREE_EXECUTION_ADMISSION = {
   utcDayMs: 86_400_000,
   maxReplayEntries: 4096,
   maxBuyers: 1024,
-  maxConcurrent: 1,
-} as const;
-
-// Paid requests: one generation at a time, like free, and request ids remembered until their quote
-// expires. A paid buyer is never capped per day: each request is paid for.
-export const PAID_EXECUTION_ADMISSION = {
-  maxReplayEntries: 4096,
   maxConcurrent: 1,
 } as const;
 
@@ -264,6 +323,7 @@ export type BuyerRoutingCode =
 export const CHANNEL_ACTIONS = {
   HOLD: 'hold',
   PROBE: 'probe-opening',
+  RELEASE: 'release-unsent',
   CREDIT: 'credit-settlement',
   OBSERVE: 'observe-settlement',
   RECOVER: 'recover-expired',

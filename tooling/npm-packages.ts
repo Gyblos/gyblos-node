@@ -132,7 +132,7 @@ child.on('exit', (code, signal) => {
 const common = (version: string) => ({
   version,
   license: 'Apache-2.0',
-  homepage: 'https://gyblos.com',
+  homepage: 'https://gyblos.tech',
   repository: { type: 'git', url: `git+${NPM.repository}.git` },
 });
 

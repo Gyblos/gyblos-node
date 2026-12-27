@@ -9,7 +9,10 @@
     "./session-policy": "./src/session-policy.ts",
     "./session-backend": "./src/session-backend.ts",
     "./seller-sessions": "./src/seller-sessions.ts",
+    "./paid-answer-time": "./src/paid-answer-time.ts",
+    "./stopped-generation": "./src/stopped-generation.ts",
     "./seller-long-requests": "./src/seller-long-requests.ts",
+    "./declared-estimate": "./src/declared-estimate.ts",
     "./seller-session-directory": "./src/seller-session-directory.ts",
     "./seller-session-chain": "./src/seller-session-chain.ts",
     "./buyer-session": "./src/buyer-session.ts",
@@ -46,6 +49,8 @@
     "./seller-offers": "./src/seller-offers.ts",
     "./seller-offer-set": "./src/seller-offer-set.ts",
     "./control-offers": "./src/control-offers.ts",
+    "./cached-input": "./src/cached-input.ts",
+    "./state-file": "./src/state-file.ts",
     "./reading-speed": "./src/reading-speed.ts",
     "./free-offers": "./src/free-offers.ts",
     "./seller-settings": "./src/seller-settings.ts",
@@ -122,7 +127,7 @@
     "@gyblos/telemetry-file": "workspace:*",
     "@gyblos/transport-iroh": "workspace:*",
     "@number0/iroh": "1.2.0",
-    "@solana/kit": "8.6.0",
+    "@solana/kit": "8.7.0",
     "smol-toml": "1.9.1",
     "@gyblos/inference": "workspace:*"
   }

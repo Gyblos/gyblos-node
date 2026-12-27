@@ -4,6 +4,8 @@
 // agent directories are operating-system locations under the account's home, not product-home paths
 // (config/src/home.ts).
 // 130 is the shell's code for a run stopped with Ctrl-C.
+import { NODE_ERROR_CODES } from '@gyblos/node/constants';
+
 export const EXIT = {
   ok: 0,
   failure: 1,
@@ -40,6 +42,23 @@ export const BUYER_CHANNEL_CLOSE_DIAGNOSTICS = {
 } as const;
 export const BUYER_CHANNEL_CLOSE_DOCS =
   'https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel';
+
+export const GYBLOS_TELEGRAM = 'https://t.me/gyblos';
+
+export const SELLER_DOCS = {
+  CONFIGURATION: 'https://docs.gyblos.com/en/reference/configuration',
+  REJECTED:
+    'https://docs.gyblos.com/en/help/troubleshooting#configuration-rejected',
+  SEQUENCE_LOCK:
+    'https://docs.gyblos.com/en/help/troubleshooting#leftover-sequence-lock',
+  API_KEY: 'https://docs.gyblos.com/en/reference/configuration#api-key',
+} as const;
+
+export const PUBLIC_PAGES: ReadonlySet<string> = new Set([
+  ...Object.values(SELLER_DOCS),
+  BUYER_CHANNEL_CLOSE_DOCS,
+  GYBLOS_TELEGRAM,
+]);
 
 export const SELLER_PROMO = 'promo';
 export const SELLER_STATUS = 'status';
@@ -231,6 +250,7 @@ export type ServiceState = (typeof SERVICE_STATES)[keyof typeof SERVICE_STATES];
 export const STATUS_RESULTS = {
   RUNNING: 'RUNNING',
   STARTING: 'STARTING',
+  WAITING: 'WAITING',
   // The last start failed: status.json says failed, or a restart is under way after a failure.
   FAILING: 'FAILING',
   STOPPED: 'STOPPED',
@@ -240,9 +260,9 @@ export type StatusResult = (typeof STATUS_RESULTS)[keyof typeof STATUS_RESULTS];
 
 // Why `seller status` or `seller register` found no usable seller role in this home.
 export const SELLER_ROLE_ERRORS = {
-  MISSING: 'SELLER_ROLE_MISSING',
+  MISSING: NODE_ERROR_CODES.SELLER_ROLE_MISSING,
   UNREADABLE: 'SELLER_ROLE_UNREADABLE',
-  NOT_SELLER: 'SELLER_ROLE_NOT_SELLER',
+  NOT_SELLER: NODE_ERROR_CODES.SELLER_ROLE_NOT_SELLER,
 } as const;
 export type SellerRoleErrorCode =
   (typeof SELLER_ROLE_ERRORS)[keyof typeof SELLER_ROLE_ERRORS];

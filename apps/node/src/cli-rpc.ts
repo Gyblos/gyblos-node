@@ -49,7 +49,6 @@ const STALE_MESSAGE = `gyblos seller rpc set: ${NODE_ENVIRONMENT.rpcUrl} already
 const STALE = Symbol('stale');
 const UNREADABLE =
   "gyblos seller rpc: this seller's role file cannot be read; nothing was changed.\n";
-const HELP = new Set(['--help', '-h']);
 
 const environment = (values: RpcCommandContext['env']) =>
   values as Record<string, string | undefined>;
@@ -204,11 +203,6 @@ export async function rpcCommand(
     return exit;
   };
   const [action, ...rest] = words;
-  if (words.length === 1 && HELP.has(action!)) {
-    if (json) return jsonSuccess(context, { usage: USAGE });
-    sink.stdout(USAGE);
-    return EXIT.ok;
-  }
   if (
     rest.length ||
     (action !== undefined &&

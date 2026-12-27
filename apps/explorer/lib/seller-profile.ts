@@ -1,11 +1,19 @@
-import type { ModelStat, SellerDay, Totals } from './collector-shape';
+import type { Figure } from '../components/board/constants';
+import type { ModelStat, SellerDay } from './collector-shape';
 import { DISPLAY, NODE_STATE, SELLER_STATUS } from './constants';
 import type { DiscoverySnapshot, OfferedModel } from './discovery';
-import { count } from './format';
+import {
+  latencyFigure,
+  rateFigure,
+  requestsFigure,
+  sidesFigure,
+  speedFigure,
+} from './figures';
+import { mergedLatency } from './latency';
 import type { GithubAccount, NodeState } from './network-status';
-import { modelKey, uptimeRatio } from './offers';
+import { uptimeRatio } from './offers';
 import { sellerDisplayName } from './seller-identity';
-import { sideFigures } from './usage';
+import { requestsKnown, sideFigures } from './usage';
 
 export type SellerStatus = NodeState | typeof SELLER_STATUS.unknown;
 export const SELLER_STATUS_LABELS: Record<SellerStatus, string> = {
@@ -24,7 +32,6 @@ export interface SellerProfile {
   ownerShared: boolean;
   firstSeenAt: number | null;
   lastSeenAt: number | null;
-  dayUptime: number | null;
   weekUptime: number | null;
   offers: OfferedModel[];
 }
@@ -61,54 +68,34 @@ export function sellerProfile(
     ),
     firstSeenAt: node?.firstSeenAt ?? listed?.uptime?.firstSeenAt ?? null,
     lastSeenAt: node?.lastSeenAt ?? null,
-    dayUptime: (listed && uptimeRatio(listed, DISPLAY.dayWindow)) ?? null,
     weekUptime: (listed && uptimeRatio(listed, DISPLAY.weekWindow)) ?? null,
     offers: listed?.models ?? [],
   };
 }
 
-export interface SellerModelRow {
-  key: string;
-  modelId: string;
-  variant: string | null;
-  quantization: string | null;
-  offer: OfferedModel | null;
-  free: Totals | null;
-  paid: Totals | null;
+type SpeedSide = {
+  decode: { tokensPerSecond: { p50Min: number | null } } | null;
+} | null;
+
+export function sellerSpeed(
+  models: readonly { paid: SpeedSide; free: SpeedSide }[],
+  side: 'paid' | 'free',
+) {
+  const speeds = models.flatMap((model) => {
+    const speed = model[side]?.decode?.tokensPerSecond.p50Min ?? null;
+    return speed === null ? [] : [speed];
+  });
+  return speeds.length === 1 ? speeds[0]! : null;
 }
 
-export function sellerModelRows(
-  offers: readonly OfferedModel[],
-  served: readonly ModelStat[],
-): SellerModelRow[] {
-  const stats = new Map(served.map((model) => [modelKey(model), model]));
-  const offered = offers.map((offer) => {
-    const key = modelKey(offer);
-    const model = stats.get(key);
-    return {
-      key,
-      modelId: offer.modelId,
-      variant: offer.variant,
-      quantization: offer.quantization,
-      offer,
-      free: model?.free ?? null,
-      paid: model?.paid ?? null,
-    };
-  });
-  const keys = new Set(offered.map((row) => row.key));
-  const servedOnly = served
-    .filter((model) => !keys.has(modelKey(model)))
-    .map((model) => ({
-      key: modelKey(model),
-      modelId: model.modelId,
-      variant: model.variant,
-      quantization: model.quantization,
-      offer: null,
-      free: model.free,
-      paid: model.paid,
-    }));
-  return [...offered, ...servedOnly];
-}
+export const buyerWait = (
+  models: readonly ModelStat[],
+  side: 'paid' | 'free',
+) =>
+  mergedLatency(
+    models.map((model) => model[side]?.firstText),
+    DISPLAY.median,
+  );
 
 export function sellerTotals(days: readonly SellerDay[]) {
   const active = days.filter((day) => day.free || day.paid);
@@ -116,10 +103,29 @@ export function sellerTotals(days: readonly SellerDay[]) {
     active,
     free: sideFigures(active.map((day) => day.free)),
     paid: sideFigures(active.map((day) => day.paid)),
-    authorized: active.reduce(
-      (sum, day) => sum + BigInt(day.paid?.authorizedAtomic ?? '0'),
-      0n,
+  };
+}
+
+export function sellerFigures({
+  days,
+  models,
+}: {
+  days: readonly SellerDay[];
+  models: readonly ModelStat[];
+}) {
+  const totals = sellerTotals(days);
+  const sides = (read: (side: 'paid' | 'free') => Figure | null) =>
+    sidesFigure(read('paid'), read('free'));
+  return {
+    requests: requestsFigure(
+      totals.paid.requests,
+      totals.free.requests,
+      requestsKnown(days),
     ),
+    success: sides((side) => rateFigure(totals[side].successRate)),
+    firstToken: sides((side) => latencyFigure(totals[side].firstToken)),
+    buyerWait: sides((side) => latencyFigure(buyerWait(models, side))),
+    speed: sides((side) => speedFigure(sellerSpeed(models, side))),
   };
 }
 
@@ -139,22 +145,4 @@ export function unknownSeller(
   if (sellerProfile(nodeId, snapshot).status !== SELLER_STATUS.unknown)
     return false;
   return sellerTotals(stats.days).active.length === 0;
-}
-
-export const modelsServedText = (served: number) =>
-  served >= DISPLAY.maxPublicModels
-    ? `${count(DISPLAY.maxPublicModels)}+`
-    : count(served);
-
-export function modelsNote(served: boolean, offersKnown: boolean) {
-  const prices = offersKnown
-    ? "Context and prices are the seller's current offer"
-    : 'Context and prices: current offers unavailable';
-  const requests = served
-    ? 'requests are over the range'
-    : 'requests unavailable now';
-  const missing = offersKnown
-    ? ' A model without a price is not offered now.'
-    : '';
-  return `${prices}; ${requests}.${missing}`;
 }

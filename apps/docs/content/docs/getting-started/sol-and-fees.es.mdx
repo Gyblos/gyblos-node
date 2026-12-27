@@ -9,12 +9,12 @@ mainnet es SOL real y no hay faucet; en devnet es SOL de prueba gratis del [fauc
 
 ## Resumen [#at-a-glance]
 
-| Quién                               | Necesita SOL cuando                                | Cuánto                                  |
-| ----------------------------------- | -------------------------------------------------- | --------------------------------------- |
-| Dueño (`owner`) del vendedor        | Una vez, para registrarse en el registro 8004      | Unos 0,01 SOL; conviene tener unos 0,02 |
-| Pagador de comisiones (`fee payer`) | Solo cuando una oferta tiene precio                | Unos 0,05 SOL                           |
-| Comprador                           | Solo para retirar un depósito o recuperar un canal | Unas milésimas de SOL                   |
-| Cualquier wallet                    | Cuando envía USDC o SOL a otro lado                | Una comisión de red, unos 0,000005 SOL  |
+| Quién                               | Necesita SOL cuando                                                                  | Cuánto                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------- |
+| Dueño (`owner`) del vendedor        | Una vez, para registrarse en el registro 8004                                        | Unos 0,01 SOL; conviene tener unos 0,02 |
+| Pagador de comisiones (`fee payer`) | Solo cuando una oferta tiene precio                                                  | Unos 0,05 SOL                           |
+| Comprador                           | Para retirar un depósito, recuperar un canal o cerrar uno que el vendedor no liquida | Unas milésimas de SOL                   |
+| Cualquier wallet                    | Cuando envía USDC o SOL a otro lado                                                  | Una comisión de red, unos 0,000005 SOL  |
 
 Un vendedor gratis solo financia al dueño. Un comprador de modelos gratis no necesita SOL ni USDC.
 
@@ -36,9 +36,11 @@ Un vendedor gratis solo financia al dueño. Un comprador de modelos gratis no ne
 - **Modelos gratis.** No necesitan SOL ni USDC.
 - **Modelos pagados.** La wallet necesita USDC para el depósito. La apertura y la liquidación de un canal las paga
   el pagador de comisiones del vendedor, así que una respuesta pagada normal no gasta SOL del comprador.
-- **Retirar y recuperar.** Recuperar un depósito no gastado (`gyblos buyer withdraw`) o recuperar un canal en la
-  app de escritorio envía transacciones firmadas por tu wallet, así que necesita un poco de SOL. La app muestra el
-  SOL necesario y deja **Recuperar** desactivado hasta que llegue. Ver [App de escritorio](/es/buyers/desktop-app) y
+- **Retirar, cerrar y recuperar.** Cerrar un canal (`gyblos buyer channels close`) primero le pide al vendedor que
+  liquide, sin gastar SOL tuyo; solo si el vendedor no responde tu wallet lo cierra en la cadena y paga la comisión.
+  Recuperar un depósito no gastado (`gyblos buyer withdraw`) o recuperar un canal en la app de escritorio envía
+  transacciones firmadas por tu wallet, así que necesita un poco de SOL. La app muestra el SOL necesario y deja
+  **Recuperar** desactivado hasta que llegue. Ver [App de escritorio](/es/buyers/desktop-app) y
   [Línea de comandos](/es/buyers/command-line).
 
 ## Planeado [#planned]

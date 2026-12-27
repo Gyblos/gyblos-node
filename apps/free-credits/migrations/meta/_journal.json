@@ -8,6 +8,20 @@
       "when": 1797039714621,
       "tag": "0000_free_credits",
       "breakpoints": false
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797822739077,
+      "tag": "0001_welcome_balance",
+      "breakpoints": false
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797870692086,
+      "tag": "0002_welcome_expiry",
+      "breakpoints": false
     }
   ]
 }

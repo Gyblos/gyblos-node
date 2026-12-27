@@ -8,7 +8,10 @@ import {
   SELLER_UNBILLED_RELEASE_FAILED,
 } from '@gyblos/node/constants';
 import { startSellerSessions } from '@gyblos/node/seller-sessions';
-import { OPENING_RELEASE_FAILED } from '@gyblos/payments-upto/batch-session';
+import {
+  OPENING_RELEASE_FAILED,
+  SELLER_CHAIN_STALE,
+} from '@gyblos/payments-upto/batch-session';
 import {
   BATCH_CHANNEL,
   BATCH_METHODS,
@@ -196,6 +199,72 @@ void test('a failed channel opening is recorded with its operation and stable co
       .slice(8)
       .map((record) => [record.operation, record.code, record.level]),
     [[BATCH_METHODS.OPEN, SESSION_CODES.FEE_PAYER_RENT, 'error']],
+  );
+  t.mock.method(session, 'open', async () => {
+    throw new PaymentSessionError(SESSION_CODES.REQUEST_DECLINED);
+  });
+  await assert.rejects(open(), { code: SESSION_CODES.REQUEST_DECLINED });
+  assert.deepEqual(
+    records.slice(9).map((record) => [record.code, record.level]),
+    [[SESSION_CODES.REQUEST_DECLINED, 'warn']],
+  );
+});
+
+void test('a refusal past the seller chain-read bound records its own code, distinct from other unavailable refusals', async (t) => {
+  const rig = await sessionRig({ depositAtomic: '10000' });
+  t.after(rig.dispose);
+  const offers = await batchOfferFixture(rig.terms, rig.owner, rig.now);
+  const session = rig.seller();
+  t.mock.method(session, 'dispose', async () => {});
+  const records: DiagnosticRecord[] = [];
+  const { service, close } = await startSellerSessions({
+    buyerNodeId: rig.terms.buyerNodeId,
+    owner: rig.terms.owner,
+    nodeId: rig.terms.sellerNodeId,
+    description: rig.terms,
+    backend: {
+      inspect: async () => undefined,
+      create: async () => session,
+      renew: async () => {
+        throw new PaymentSessionError(SESSION_CODES.UNVERIFIED);
+      },
+    },
+    admit: async () => {},
+    offers: () => [offers.live],
+    now: rig.now,
+    diagnostics: (record) => records.push(record),
+  });
+  t.after(close);
+  const quote = await offers.quote(1);
+  const open = () =>
+    service.exchange(
+      parseBatchChannelRequest({
+        version: BATCH_CHANNEL.version,
+        requestId: '12'.repeat(16),
+        method: BATCH_METHODS.OPEN,
+        params: { quote, terms: rig.terms, payload: '{}' },
+      }),
+      rig.terms.buyerNodeId,
+      new AbortController().signal,
+    );
+  t.mock.method(session, 'open', async () => {
+    throw Object.defineProperty(
+      new PaymentSessionError(SESSION_CODES.UNAVAILABLE),
+      SELLER_CHAIN_STALE,
+      { value: true },
+    );
+  });
+  await assert.rejects(open(), { code: SESSION_CODES.UNAVAILABLE });
+  t.mock.method(session, 'open', async () => {
+    throw new PaymentSessionError(SESSION_CODES.UNAVAILABLE);
+  });
+  await assert.rejects(open(), { code: SESSION_CODES.UNAVAILABLE });
+  assert.deepEqual(
+    records.map((record) => [record.operation, record.code, record.level]),
+    [
+      [BATCH_METHODS.OPEN, SELLER_CHANNEL_DIAGNOSTICS.chainStaleCode, 'error'],
+      [BATCH_METHODS.OPEN, SESSION_CODES.UNAVAILABLE, 'error'],
+    ],
   );
 });
 

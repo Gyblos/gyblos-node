@@ -68,7 +68,7 @@ export async function checkChannelExhausted(
     const input = document.querySelector<HTMLInputElement>('#continue-limit');
     if (!input) throw new Error('Missing continue limit field');
     if (input.value !== '5')
-      throw new Error('Default continue limit is not 5 USDC');
+      throw new Error('The example continue limit is not 5 USDC');
     const setter = Object.getOwnPropertyDescriptor(
       window.HTMLInputElement.prototype,
       'value',

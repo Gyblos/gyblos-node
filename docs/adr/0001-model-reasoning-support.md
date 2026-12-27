@@ -8,11 +8,12 @@
 
 Providers represent reasoning differently. Some expose a graded effort, some a
 binary thinking switch, and some do not expose a reasoning mode. A paid offer
-runs with reasoning off. If a provider emits hidden reasoning anyway, a declared
-offer bills it as output, because the provider's count includes it. A recounted
-offer counts only the delivered output, so it never counts hidden reasoning.
-Provider defaults must not silently enable reasoning that a recounted bill does
-not cover.
+runs with reasoning off. If a provider emits hidden reasoning anyway, its count
+includes it, and a declared offer leaves it out of the bill
+([ADR 0062](0062-stop-an-overbilling-seller-for-an-hour.md)). A recounted offer
+counts only the delivered output, so it never counts hidden reasoning. Provider
+defaults must not silently enable reasoning that a recounted bill does not
+cover.
 
 The source comments recorded a primary-source verification snapshot dated
 2026-10-24. The configuration guide holds the current model details; update this

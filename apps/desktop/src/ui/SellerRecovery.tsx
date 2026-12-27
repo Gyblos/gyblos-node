@@ -1,4 +1,3 @@
-import { ArrowCounterClockwise } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { fundingAmount } from '../funding/model';
@@ -26,6 +25,7 @@ import { BUTTON_VARIANT } from './constants';
 import { DetailSummary, type DetailItem } from './DetailSummary';
 import { FormActions } from './Form';
 import { shortReference } from './history-presentation';
+import { ArrowCounterClockwise } from './Icons';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { Notice } from './Notice';
@@ -181,9 +181,7 @@ function RecoveryDialog({
       <div className="ui-form">
         <DetailSummary
           status={STATUS[view]}
-          meta={[channel.model, sellerName(channel)]
-            .filter(Boolean)
-            .join(' · ')}
+          meta={[channel.model, sellerName(channel)].filter(Boolean).join(', ')}
           totals={[
             { label: 'Deposit', value: fundingAmount(channel.depositAtomic) },
             {

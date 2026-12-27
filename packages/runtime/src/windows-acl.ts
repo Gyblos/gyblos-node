@@ -20,6 +20,9 @@ const ALLOW = 'Allow';
 const system32 = () =>
   join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
 
+export const windowsPowerShell = () =>
+  join(system32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+
 export interface AclTools {
   run: (
     file: string,
@@ -198,14 +201,8 @@ export async function readAcls(
   paths: readonly string[],
   tools: AclTools = defaultTools,
 ) {
-  const powershell = join(
-    system32(),
-    'WindowsPowerShell',
-    'v1.0',
-    'powershell.exe',
-  );
   const output = await tools.run(
-    powershell,
+    windowsPowerShell(),
     ['-NoProfile', '-NonInteractive', '-Command', ACL_SCRIPT],
     { GYBLOS_ACL_PATHS: paths.join('\n'), PSModulePath: '' },
   );

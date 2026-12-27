@@ -33,6 +33,7 @@ const terminal = JSON.stringify({
 const delta = JSON.stringify({
   choices: [{ delta: { content: 'Hello' }, finish_reason: null }],
 });
+const answered = `data: ${delta}\n\ndata: ${terminal}\n\ndata: [DONE]\n\n`;
 const stream = (body: string) =>
   new Response(body, {
     status: 200,
@@ -61,7 +62,7 @@ void test('streams one answer and reports usage and channel approval', async () 
     assert.deepEqual(JSON.parse(String(init?.body)).messages, [
       { role: 'user', content: 'example' },
     ]);
-    return stream(`data: ${delta}\n\ndata: ${terminal}\n\ndata: [DONE]\n\n`);
+    return stream(answered);
   };
   const result = await chatTurn(options, request);
   assert.equal(calls, 1);
@@ -189,9 +190,7 @@ void test('preserves known selection and payment error codes', async () => {
 
 void test('decodes fragmented streaming events and does not retry after cancellation', async () => {
   const { options, output } = setup();
-  const bytes = new TextEncoder().encode(
-    `data: ${delta}\n\ndata: ${terminal}\n\ndata: [DONE]\n\n`,
-  );
+  const bytes = new TextEncoder().encode(answered);
   const request: typeof fetch = async () =>
     new Response(
       new ReadableStream({
@@ -293,13 +292,13 @@ void test('owned buyer uses its actual startup budget and closes after the sessi
           model: 'actual-model',
           maxTokens: 8,
           maxAtomic: '500',
+          usdc: true,
           session: {
             depositAtomic: '1000',
             lifetimeMs: 3600000,
             withdrawDelaySeconds: 300,
           },
-          request: async () =>
-            stream(`data: ${delta}\n\ndata: ${terminal}\n\ndata: [DONE]\n\n`),
+          request: async () => stream(answered),
         },
         close: async () => {
           closed = true;
@@ -311,7 +310,7 @@ void test('owned buyer uses its actual startup budget and closes after the sessi
   );
   assert.equal(requestedPort, 0);
   assert.match(output.join(''), /actual-model/);
-  assert.match(output.join(''), /500/);
+  assert.match(output.join(''), /^Maximum per question: 0\.0005 USDC$/m);
   assert.equal(closed, true);
 });
 

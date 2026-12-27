@@ -16,6 +16,7 @@ import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 
 import { batchDeferred } from './support/batch-deferred';
 import { multisellerLoopback } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 
 async function reached(
   barrier: Promise<void>,
@@ -84,7 +85,7 @@ void test('paid transport preparation preserves the unsent queue timeout and nev
     pinnedNodeId: fixture.a.terms.sellerNodeId,
     priceCeilings: fixture.offers[0]!.base.prices,
     unresolved: async () => {
-      const blocked = await buyer.unresolved();
+      const blocked = await poolUnresolved(buyer);
       if (++checks === 3) preflight.resolve();
       if (checks === 4) await realDelay(200);
       return blocked;

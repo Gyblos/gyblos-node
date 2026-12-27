@@ -1,0 +1,265 @@
+{
+  "source": "https://huggingface.co/Qwen/Qwen3.6-35B-A3B/tree/345d467b117d1fd5eda9b879a5988de9ae5f47a7",
+  "license": "Apache-2.0",
+  "revision": "345d467b117d1fd5eda9b879a5988de9ae5f47a7",
+  "artifactSha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+  "configSha256": "a39230de929388c748904265340616449f3bdeeb324d99385c6243d0577f98ed",
+  "chatTemplateSha256": "1b8361565cc35d47551d342214cff341c0f1a9685ce529c7ce31de0ed3616248",
+  "generator": "transformers 5.20.2; tokenizers 0.23.3; enable_thinking=false; add_generation_prompt=true; no tools; tokenize=false, then encode(add_special_tokens=false)",
+  "cases": [
+    {
+      "name": "single-user",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hello"
+        }
+      ],
+      "rendered": "<|im_start|>user\nHello<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 13,
+      "profileAccepted": true
+    },
+    {
+      "name": "unicode-and-punctuation",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Unicode café 世界 — 12345 😀"
+        }
+      ],
+      "rendered": "<|im_start|>user\nUnicode café 世界 — 12345 😀<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 24,
+      "profileAccepted": true
+    },
+    {
+      "name": "whitespace-trimmed",
+      "messages": [
+        {
+          "role": "user",
+          "content": "  spaced lines\n\nsecond line  \n"
+        }
+      ],
+      "rendered": "<|im_start|>user\nspaced lines\n\nsecond line<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 18,
+      "profileAccepted": true
+    },
+    {
+      "name": "system-multi-turn",
+      "messages": [
+        {
+          "role": "system",
+          "content": " Be brief. \n"
+        },
+        {
+          "role": "user",
+          "content": "hi"
+        },
+        {
+          "role": "assistant",
+          "content": "hello"
+        },
+        {
+          "role": "user",
+          "content": "bye"
+        }
+      ],
+      "rendered": "<|im_start|>system\nBe brief.<|im_end|>\n<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\nhello<|im_end|>\n<|im_start|>user\nbye<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 33,
+      "profileAccepted": true
+    },
+    {
+      "name": "no-system-multi-turn",
+      "messages": [
+        {
+          "role": "user",
+          "content": "one"
+        },
+        {
+          "role": "assistant",
+          "content": "two"
+        },
+        {
+          "role": "user",
+          "content": "three"
+        }
+      ],
+      "rendered": "<|im_start|>user\none<|im_end|>\n<|im_start|>assistant\ntwo<|im_end|>\n<|im_start|>user\nthree<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 25,
+      "profileAccepted": true
+    },
+    {
+      "name": "trailing-assistant",
+      "messages": [
+        {
+          "role": "user",
+          "content": "one"
+        },
+        {
+          "role": "assistant",
+          "content": "two"
+        }
+      ],
+      "rendered": "<|im_start|>user\none<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\ntwo<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 23,
+      "profileAccepted": true
+    },
+    {
+      "name": "empty-system",
+      "messages": [
+        {
+          "role": "system",
+          "content": ""
+        },
+        {
+          "role": "user",
+          "content": "hi"
+        }
+      ],
+      "rendered": "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 18,
+      "profileAccepted": true
+    },
+    {
+      "name": "tool-response-shaped-user",
+      "messages": [
+        {
+          "role": "user",
+          "content": "first question"
+        },
+        {
+          "role": "user",
+          "content": "<tool_response>\nresult\n</tool_response>"
+        }
+      ],
+      "rendered": "<|im_start|>user\nfirst question<|im_end|>\n<|im_start|>user\n<tool_response>\nresult\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 24,
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "tool-response-then-new-query",
+      "messages": [
+        {
+          "role": "user",
+          "content": "first question"
+        },
+        {
+          "role": "user",
+          "content": "<tool_response>\nresult\n</tool_response>"
+        },
+        {
+          "role": "user",
+          "content": "new query"
+        }
+      ],
+      "rendered": "<|im_start|>user\nfirst question<|im_end|>\n<|im_start|>user\n<tool_response>\nresult\n</tool_response><|im_end|>\n<|im_start|>user\nnew query<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 31,
+      "profileAccepted": false,
+      "profileError": "Unsupported content"
+    },
+    {
+      "name": "empty-user",
+      "messages": [
+        {
+          "role": "user",
+          "content": ""
+        }
+      ],
+      "rendered": "<|im_start|>user\n<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 12,
+      "profileAccepted": true
+    },
+    {
+      "name": "empty-trailing-assistant",
+      "messages": [
+        {
+          "role": "user",
+          "content": "question"
+        },
+        {
+          "role": "assistant",
+          "content": "  \n"
+        }
+      ],
+      "rendered": "<|im_start|>user\nquestion<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 22,
+      "profileAccepted": true
+    },
+    {
+      "name": "consecutive-assistants",
+      "messages": [
+        {
+          "role": "user",
+          "content": "question"
+        },
+        {
+          "role": "assistant",
+          "content": "first"
+        },
+        {
+          "role": "assistant",
+          "content": "second"
+        },
+        {
+          "role": "user",
+          "content": "follow up"
+        }
+      ],
+      "rendered": "<|im_start|>user\nquestion<|im_end|>\n<|im_start|>assistant\nfirst<|im_end|>\n<|im_start|>assistant\nsecond<|im_end|>\n<|im_start|>user\nfollow up<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 32,
+      "profileAccepted": true
+    },
+    {
+      "name": "python-whitespace-trimmed",
+      "messages": [
+        {
+          "role": "user",
+          "content": "\u001c\u001d\u001e\u001fhello"
+        }
+      ],
+      "rendered": "<|im_start|>user\nhello<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 13,
+      "profileAccepted": true
+    },
+    {
+      "name": "byte-order-mark-preserved",
+      "messages": [
+        {
+          "role": "user",
+          "content": "﻿hello﻿"
+        }
+      ],
+      "rendered": "<|im_start|>user\n﻿hello﻿<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 15,
+      "profileAccepted": true
+    },
+    {
+      "name": "all-python-whitespace-trimmed",
+      "messages": [
+        {
+          "role": "user",
+          "content": "\t\n\u000b\f\r\u001c\u001d\u001e\u001f                  　hello\t\n\u000b\f\r\u001c\u001d\u001e\u001f                  　"
+        }
+      ],
+      "rendered": "<|im_start|>user\nhello<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "inputTokens": 13,
+      "profileAccepted": true
+    }
+  ],
+  "outputs": [
+    {
+      "text": "OK.",
+      "outputTokens": 2
+    },
+    {
+      "text": "Unicode café 世界 — 12345 😀",
+      "outputTokens": 12
+    },
+    {
+      "text": "line one\nline two\n",
+      "outputTokens": 6
+    }
+  ],
+  "licenseSource": "https://huggingface.co/Qwen/Qwen3.6-35B-A3B/blob/345d467b117d1fd5eda9b879a5988de9ae5f47a7/LICENSE",
+  "licenseSha256": "50cbab8a892c5f2993b8c7351a99182507472def3b1374558308605d99b86b32"
+}

@@ -95,7 +95,10 @@ void test('buyer settings verbs keep their missing-init line', async (t) => {
     const result = buyer(fixture.environment, args);
     assert.equal(result.status, 1, args.join(' '));
     assert.equal(result.stdout, '');
-    assert.equal(result.stderr, 'Run `gyblos buyer init` first.\n');
+    assert.equal(
+      result.stderr,
+      'No buyer settings found in this home. Run `gyblos buyer init` first. It keeps a wallet and payment records that are already here.\n',
+    );
   }
 });
 
@@ -120,7 +123,9 @@ void test('buyer agent keeps its usage, printed configuration and written files'
       'Run `codex --profile gyblos-<model>` with the model you want.\n',
     ),
   );
-  assert.equal(printed.stderr, '');
+  const unknown =
+    'The context size of the sellers is not known, so this uses 8192 tokens. Run this command again while the buyer is running (`gyblos buyer start`), or pass --context <tokens>.\n';
+  assert.equal(printed.stderr, unknown);
   const written = buyer(fixture.environment, ['agent', 'codex', '--write'], {
     HOME: fakeHome,
   });
@@ -129,6 +134,7 @@ void test('buyer agent keeps its usage, printed configuration and written files'
     written.stdout,
     `Updated ${fakeHome}/.codex/config.toml.\nWrote ${fakeHome}/.codex/gyblos-qwen3-0-6b.config.toml.\nRun \`codex --profile gyblos-<model>\` with the model you want.\n`,
   );
+  assert.equal(written.stderr, unknown);
 });
 
 void test('buyer withdraw keeps its usage and role lines', async (t) => {
@@ -146,7 +152,7 @@ void test('buyer withdraw keeps its usage and role lines', async (t) => {
   assert.equal(noRole.stdout, '');
   assert.equal(
     noRole.stderr,
-    'PAID_WITHDRAW_ROLE_INVALID: the buyer role or its wallet key is missing or does not match; in a new home, run `gyblos buyer init` first\n',
+    'No buyer settings found in this home. Run `gyblos buyer init` first. It keeps a wallet and payment records that are already here.\n',
   );
 });
 

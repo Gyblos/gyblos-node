@@ -17,6 +17,7 @@ export type FreeExecutionBuildInput = InferenceBuildInput;
 export type ExecutionInput = InferenceInput;
 export type ExecutionResult = InferenceResult;
 export interface FreeExecutionRequest {
+  credit?: import('./welcome-execution').WelcomeAuthorization;
   version: typeof FREE_EXECUTION.version;
   requestId: string;
   quote: SignedOfferV2;

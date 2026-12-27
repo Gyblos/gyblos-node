@@ -1,0 +1,22 @@
+{
+  "name": "@gyblos/rpc-proxy",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./app": "./src/app.ts",
+    "./worker": "./src/worker.ts",
+    "./budget-object": "./src/budget-object.ts"
+  },
+  "dependencies": {
+    "@gyblos/config": "workspace:*",
+    "@gyblos/protocol": "workspace:*",
+    "@gyblos/runtime": "workspace:*",
+    "@gyblos/worker": "workspace:*",
+    "@solana/kit": "8.7.0",
+    "hono": "4.13.23"
+  },
+  "devDependencies": {
+    "wrangler": "4.176.0"
+  }
+}

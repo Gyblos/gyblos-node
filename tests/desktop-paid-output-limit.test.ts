@@ -9,7 +9,7 @@ import { budget, policy, reply, token } from './support/desktop-paid-chat';
 
 void test('selected paid chat respects the channel, buyer and seller output limits on the wire', async () => {
   for (const [maxTokens, contextTokens, expected] of [
-    [4096, 16384, BATCH_CHANNEL.maxOutputTokens],
+    [4096, 16384, BATCH_CHANNEL.standardOutputTokens],
     [32, 16384, 32],
     [4096, 64, 64],
   ] as const) {

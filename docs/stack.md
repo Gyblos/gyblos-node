@@ -12,15 +12,15 @@ these choices are summarized in [public-decisions.md](public-decisions.md).
 | Language       | TypeScript (strict), Node.js                                                                            | TS 6.0.3, Node 24.22.1             | One language across payments, buyer, seller and lab; the x402 and Solana SDKs are TypeScript |
 | Workspace      | pnpm workspaces                                                                                         | pnpm 10                            | A simple monorepo with no build orchestrator                                                 |
 | Payments       | x402 reusable channels                                                                                  | batch-settlement                   | Deposit once per seller and approve cumulative usage.                                        |
-| Chain          | Solana devnet and mainnet (`@solana/kit`, `@solana-program/token`), LiteSVM for offline program tests   | kit 8.6.0, litesvm 1.6.3           | Fast, cheap settlement; payment channels from the x402 SVM scheme                            |
+| Chain          | Solana devnet and mainnet (`@solana/kit`, `@solana-program/token`), LiteSVM for offline program tests   | kit 8.7.0, litesvm 1.6.4           | Fast, cheap settlement; payment channels from the x402 SVM scheme                            |
 | P2P transport  | Iroh (`@number0/iroh`)                                                                                  | 1.2.0                              | Connect to a public key behind home NAT, QUIC, end-to-end encryption, relay fallback         |
 | HTTP           | Express (loopback x402 HTTP seller, lab facilitator), Node `http` (buyer endpoint)                      | express 4.22.3                     | Loopback-only servers with Host validation                                                   |
 | Inference      | Ollama, OpenAI-compatible servers and the Anthropic API as `Engine` adapters; `@huggingface/tokenizers` | tokenizers 0.2.0                   | The seller picks its engine; the buyer recounts tokens with a public tokenizer               |
 | Workers        | Hono on Cloudflare Workers with D1 and Drizzle (`apps/discovery-index`, `apps/metrics-collector`)       | hono 4.13.23, drizzle-orm 0.45.4   | Small public services with SQL storage and no servers to run                                 |
-| Desktop app    | Electron, React, Vite                                                                                   | electron 45.7.0, react 19.3.1      | One cross-platform app that bundles the local buyer                                          |
-| Web            | Next.js with Fumadocs (`apps/docs`), Next.js (`apps/explorer`), Tailwind CSS                            | next 16.5.1, fumadocs-core 16.20.2 | A static bilingual docs site and a server-rendered explorer                                  |
+| Desktop app    | Electron, React, Vite                                                                                   | electron 45.8.2, react 19.3.1      | One cross-platform app that bundles the local buyer                                          |
+| Web            | Next.js with Fumadocs (`apps/docs`), Next.js (`apps/explorer`), Tailwind CSS                            | next 16.5.3, fumadocs-core 16.20.2 | A static bilingual docs site and a server-rendered explorer                                  |
 | Telemetry      | OpenTelemetry metrics SDK (`packages/telemetry-otel`)                                                   | sdk-metrics 2.12.1                 | An optional exporter for content-free aggregate metrics                                      |
-| Quality        | ESLint, Prettier, Node test runner with `tsx`, dependency-cruiser                                       | eslint 10.16.0, prettier 3.10.2    | Typecheck, lint, boundaries and offline tests on every change                                |
+| Quality        | ESLint, Prettier, Node test runner with `tsx`, dependency-cruiser                                       | eslint 10.17.0, prettier 3.10.3    | Typecheck, lint, boundaries and offline tests on every change                                |
 | Security scans | Semgrep CE, Gitleaks ([static-analysis.md](static-analysis.md))                                         | semgrep 1.183.0                    | Repository-specific rules and secret scanning on every pull request                          |
 
 ## Why Iroh
@@ -72,6 +72,18 @@ or API calls (Wrangler may still check npm for an update), and the CI `static`
 job runs it on code changes. `pnpm check` runs it too. Uptime and problem-code
 alerting for the public Workers is in
 [public-service-alerts.md](public-service-alerts.md).
+
+### Publishing the explorer
+
+A new version takes a few seconds to reach every Cloudflare location. Meanwhile
+a page of one version can ask for a file that only the other version has
+([version skew](https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/)),
+and a page without its stylesheet shows unstyled. A missing file reaches the
+Worker, so `apps/explorer/styles.ts` answers a missing stylesheet with the
+version's own one, which is nearly the same, and tells the browser not to store
+it. A missing script still answers 404: the page either stays as drawn and does
+not respond, or Next.js replaces it with "This page couldn't load". A reload
+once the new version is everywhere fixes both.
 
 ### Mainnet in the explorer
 

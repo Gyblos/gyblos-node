@@ -24,6 +24,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { batchLoopback } from './support/batch-loopback';
 import { devnetClient } from './support/desktop-network';
 import { multisellerLoopback } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 
 void test('desktop releases the reservation on an incompatible seller preparation refusal before opening', async (t) => {
   const fixture = await multisellerLoopback('10000');
@@ -82,13 +83,13 @@ void test('desktop releases the reservation on an incompatible seller preparatio
     await client.authorize('200');
     await assert.rejects(
       client.send('incompatible-channel', 'Synthetic question'),
-      /Choose another seller/,
+      /not available for this request right now\. Your message was not sent\./,
     );
     assert.deepEqual(methods, [BATCH_METHODS.PREPARE]);
     assert.deepEqual(fixture.a.calls, []);
     assert.equal((await budget.summary()).blocked, false);
     assert.equal((await budget.summary()).spentAtomic, '0');
-    assert.equal(await buyer.unresolved(), false);
+    assert.equal(await poolUnresolved(buyer), false);
     assert.deepEqual(await fixture.options.inspect(), []);
     await buyer.close();
     buyer = createBuyerSessionPool(fixture.options);

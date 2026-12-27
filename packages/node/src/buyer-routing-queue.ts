@@ -1,7 +1,7 @@
 // One bounded in-memory waiter per seller; waiting never opens channels or stores request content.
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { TRANSPORT_LIMITS } from '@gyblos/config';
+import { BUYER_LIMITS } from '@gyblos/config';
 import { BUYER_ROUTING_DEFAULTS } from '@gyblos/config/buyer-routing';
 import { BuyerRoutingError } from '@gyblos/core/buyer-routing';
 import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
@@ -28,6 +28,7 @@ export function createIdleWaiters(owners: Map<string, symbol>) {
           const current = owners.get(nodeId);
           if (current !== undefined && current !== owner) return;
           done();
+          owners.set(nodeId, owner);
           resolve();
         };
         const abort = () => {
@@ -77,7 +78,7 @@ export function createBuyerQueue(
         owners.set(nodeId, owner);
         return;
       }
-      if (waiters.has(nodeId) || waiters.size >= TRANSPORT_LIMITS.maxConcurrent)
+      if (waiters.has(nodeId) || waiters.size >= BUYER_LIMITS.maxConcurrent)
         throw new BuyerRoutingError(BUYER_ROUTING_CODES.BUSY);
       return new Promise<void>((resolve, reject) => {
         const abort = () => waiting.finish(signal.reason);
@@ -109,6 +110,9 @@ export function createBuyerQueue(
         }
       }
       released();
+    },
+    cancelSeller(nodeId: string, reason: unknown) {
+      waiters.get(nodeId)?.finish(reason);
     },
     cancel(reason: unknown) {
       for (const controller of scopes.keys()) controller.abort(reason);

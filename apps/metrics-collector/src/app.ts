@@ -51,6 +51,7 @@ export interface MetricsCollectorOptions {
   development?: boolean;
   // The operator's RPC probe (rpc-probe.ts): its answer, or undefined for the usual 404.
   probe?: (request: Request) => Promise<Response | undefined>;
+  sellerProbes?: readonly string[];
 }
 
 // Nothing is cacheable unless a route said so (only successful public stats do).
@@ -112,6 +113,7 @@ export function createMetricsCollector(options: MetricsCollectorOptions) {
   const now = options.now ?? Date.now;
   const development = options.development === true;
   const resolved = resolve(options);
+  const sellerProbes: ReadonlySet<string> = new Set(options.sellerProbes);
   const app = new Hono();
 
   // Before routing: https, fail closed on storage and every limiter, then the per-address (/64) limit.
@@ -161,6 +163,7 @@ export function createMetricsCollector(options: MetricsCollectorOptions) {
             now: now(),
             admitNode: (nodeId) => allowed(node, nodeId),
             admitWrite: () => allowed(global, GLOBAL_LIMIT_KEY),
+            sellerProbes,
           });
           return context.json(result, COLLECTOR_STATUS.OK);
         } catch (error) {

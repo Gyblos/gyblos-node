@@ -15,6 +15,8 @@ import {
   TELEMETRY_REFUSALS,
   type TelemetryRefusal,
 } from '@gyblos/protocol/telemetry';
+import { REQUEST_TIMING_MARKS } from '@gyblos/runtime/constants';
+import { currentRequestTimer } from '@gyblos/runtime/request-timing';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
 import type { FreeBuyerDependencies } from './free-execution';
@@ -26,9 +28,13 @@ export function buyerExecutionTelemetry(
 ) {
   const telemetry = dependencies.telemetry;
   if (!telemetry) return undefined;
+  const timer = currentRequestTimer();
   const observer = createInferenceTelemetry({
     sink: telemetry.sink,
     now: telemetry.now ?? Date.now,
+    firstText: streaming
+      ? () => timer?.elapsedTo(REQUEST_TIMING_MARKS.FIRST_TEXT)
+      : undefined,
     context: {
       role: P2P_ROLES.BUYER,
       buyerNodeId: telemetry.buyerNodeId,

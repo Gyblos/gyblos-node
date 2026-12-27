@@ -4,6 +4,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNotNull,
   lte,
@@ -39,9 +40,11 @@ import {
 import { literal } from './sql-primitives';
 import type {
   ChainTxCursor,
+  ChainTxFilters,
   ChainTxQuery,
   ChainTxReader,
 } from './stats-chain-txs';
+import { CHAIN_TX_KIND_GROUPS } from './stats-chain-txs-constants';
 
 type ChainTxPageQuery = Parameters<ChainTxReader['transactions']>[0];
 
@@ -54,16 +57,21 @@ const firstRecipient = (owner: string) =>
 const earlierThan = (cursor: ChainTxCursor) =>
   sql`(${chainTxs.slot}, ${ins.signature}, ${ins.instructionIndex}) < (${cursor.slot}, ${cursor.signature}, ${cursor.instructionIndex})`;
 
-const inFeed = (recipient: string | null) =>
+const inFeed = ({ recipient, channel, kind, start }: ChainTxFilters) =>
   and(
     eq(chainChannels.gyblos, 1),
     eq(chainTxs.failed, 0),
     recipient ? firstRecipient(recipient) : undefined,
+    channel ? eq(ins.channel, channel) : undefined,
+    kind
+      ? sql`+${ins.kind} in ${kinds(CHAIN_TX_KIND_GROUPS[kind])}`
+      : undefined,
+    start === null ? undefined : gte(chainTxs.blockTime, start),
   );
 
 function pageKeys(
   orm: CollectorDatabase,
-  { before, rows, recipient }: ChainTxPageQuery,
+  { before, rows, ...filters }: ChainTxPageQuery,
   offset: number,
 ) {
   return orm.$with('page').as(
@@ -88,7 +96,7 @@ function pageKeys(
       .innerJoin(chainChannels, eq(chainChannels.channel, ins.channel))
       .where(
         and(
-          inFeed(recipient),
+          inFeed(filters),
           before
             ? and(earlierThan(before), lte(chainTxs.slot, before.slot))
             : undefined,
@@ -301,7 +309,8 @@ export function chainTxReader(
 ): ChainTxReader {
   const orm = createD1Orm(database);
   const numbered = async (query: ChainTxQuery, page: number) => {
-    const { recipient, limit } = query;
+    const { recipient, channel, kind, start, limit } = query;
+    const filters = { recipient, channel, kind, start };
     const read = (position: number) =>
       orm.batch([
         orm
@@ -309,10 +318,10 @@ export function chainTxReader(
           .from(ins)
           .innerJoin(chainTxs, eq(chainTxs.signature, ins.signature))
           .innerJoin(chainChannels, eq(chainChannels.channel, ins.channel))
-          .where(inFeed(recipient)),
+          .where(inFeed(filters)),
         transactionRows(
           orm,
-          { before: null, recipient, rows: limit + 1 },
+          { before: null, ...filters, rows: limit + 1 },
           chain,
           (position - 1) * limit,
         ),

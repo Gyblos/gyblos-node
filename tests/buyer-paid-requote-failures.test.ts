@@ -113,9 +113,7 @@ void test('a diagnostic sink that throws leaves the re-quote failure unchanged',
   );
   await assert.rejects(
     requote({ nodeId, quote: first }),
-    (error: unknown) =>
-      error instanceof ExpiredFundedQuoteError &&
-      error.code === PAID_EXECUTION_CODES.EXPIRED,
+    UnsentSellerBusyError,
   );
 });
 

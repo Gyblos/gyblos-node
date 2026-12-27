@@ -1,21 +1,25 @@
-import { FREE_CREDIT, V2_PRICING } from '@gyblos/protocol/constants';
-import { publicAddress } from '@gyblos/protocol/public-validation';
+import {
+  publicAddress,
+  publicIdentifier,
+} from '@gyblos/protocol/public-validation';
 
 import {
+  CREDIT_BINDINGS,
   CREDIT_DEFAULTS,
   CREDIT_LIMITS,
   CREDIT_VARS,
-  DAY_MS,
+  PUBLIC_CLAIMS,
 } from './constants';
 
 export interface CreditConfig {
-  githubClientId: string;
+  allowsClaim: (account: number) => boolean;
+  authPublicKey: string;
   grantPublicKey: string;
   designatedSellers: string[];
-  tokenPriceUsdMicrosPerMillion: number;
+  models: readonly string[];
   grantValueUsdMicros: number;
-  grantTtlMs: number;
-  dailyClaimCap: number;
+  grantTtlDays: number;
+  claimCap: number;
   minAccountAgeMonths: number;
 }
 
@@ -23,16 +27,6 @@ const PLAIN_INTEGER = new RegExp(
   `^[0-9]{1,${CREDIT_LIMITS.maxConfigIntegerDigits}}$`,
   'u',
 );
-
-export function tokenBudget(
-  grantValueUsdMicros: number,
-  priceUsdMicrosPerMillion: number,
-): number {
-  return Number(
-    (BigInt(grantValueUsdMicros) * BigInt(V2_PRICING.tokensPerUnit)) /
-      BigInt(priceUsdMicrosPerMillion),
-  );
-}
 
 function text(vars: Record<string, unknown>, name: string): string | null {
   const value = vars[name];
@@ -67,7 +61,7 @@ function sellers(raw: string | null): string[] | null {
   if (raw === null) return [];
   const list: string[] = [];
   for (const entry of raw.split(',').map((item) => item.trim())) {
-    if (entry === '') continue;
+    if (entry === '') return null;
     const valid = address(entry);
     if (valid === null) return null;
     list.push(valid);
@@ -75,18 +69,41 @@ function sellers(raw: string | null): string[] | null {
   return list;
 }
 
+function claimAccess(raw: unknown): CreditConfig['allowsClaim'] {
+  if (raw === PUBLIC_CLAIMS) return () => true;
+  const accounts = new Set<number>();
+  if (typeof raw !== 'string') return () => false;
+  for (const item of raw.split(',')) {
+    const id = Number(item);
+    if (
+      !Number.isSafeInteger(id) ||
+      id < 1 ||
+      String(id) !== item ||
+      accounts.has(id)
+    )
+      return () => false;
+    accounts.add(id);
+  }
+  return (account) => accounts.has(account);
+}
+
 export function parseCreditConfig(
   vars: Record<string, unknown>,
 ): CreditConfig | null {
-  const githubClientId = text(vars, CREDIT_VARS.GITHUB_CLIENT_ID);
+  const authPublicKey = address(text(vars, CREDIT_VARS.AUTH_PUBLIC_KEY));
   const grantPublicKey = address(text(vars, CREDIT_VARS.GRANT_PUBLIC_KEY));
   const designatedSellers = sellers(text(vars, CREDIT_VARS.DESIGNATED_SELLERS));
-  const tokenPrice = integer(
-    vars,
-    CREDIT_VARS.TOKEN_PRICE_USD_MICROS_PER_MILLION,
-    1,
-    Number.MAX_SAFE_INTEGER,
-  );
+  let models: readonly string[] = CREDIT_DEFAULTS.models;
+  if (vars[CREDIT_VARS.MODELS] !== undefined) {
+    const raw = text(vars, CREDIT_VARS.MODELS);
+    if (!raw) return null;
+    try {
+      models = raw.split(',').map((id) => publicIdentifier(id.trim()));
+    } catch {
+      return null;
+    }
+    if (new Set(models).size !== models.length) return null;
+  }
   const grantValue = integer(
     vars,
     CREDIT_VARS.GRANT_VALUE_USD_MICROS,
@@ -94,19 +111,19 @@ export function parseCreditConfig(
     Number.MAX_SAFE_INTEGER,
     CREDIT_DEFAULTS.grantValueUsdMicros,
   );
-  const ttlDays = integer(
+  const grantTtlDays = integer(
     vars,
     CREDIT_VARS.GRANT_TTL_DAYS,
     1,
-    CREDIT_LIMITS.maxGrantTtlDays,
+    CREDIT_LIMITS.maxDays,
     CREDIT_DEFAULTS.grantTtlDays,
   );
-  const dailyCap = integer(
+  const cap = integer(
     vars,
-    CREDIT_VARS.DAILY_CLAIM_CAP,
+    CREDIT_VARS.CLAIM_CAP,
     1,
     Number.MAX_SAFE_INTEGER,
-    CREDIT_DEFAULTS.dailyClaimCap,
+    CREDIT_DEFAULTS.claimCap,
   );
   const minMonths = integer(
     vars,
@@ -116,30 +133,26 @@ export function parseCreditConfig(
     CREDIT_DEFAULTS.minAccountAgeMonths,
   );
   if (
-    githubClientId === null ||
+    authPublicKey === null ||
     grantPublicKey === null ||
     designatedSellers === null ||
-    tokenPrice === null ||
+    (designatedSellers.length > 0 &&
+      designatedSellers.length !== models.length) ||
+    grantTtlDays === null ||
     grantValue === null ||
-    ttlDays === null ||
-    dailyCap === null ||
+    cap === null ||
     minMonths === null
   )
     return null;
-  const budget = tokenBudget(grantValue, tokenPrice);
-  if (
-    budget < CREDIT_LIMITS.minBudgetTokens ||
-    budget > FREE_CREDIT.maxBudgetTokens
-  )
-    return null;
   return {
-    githubClientId,
+    allowsClaim: claimAccess(vars[CREDIT_BINDINGS.CLAIM_ACCESS]),
+    authPublicKey,
     grantPublicKey,
     designatedSellers,
-    tokenPriceUsdMicrosPerMillion: tokenPrice,
+    models,
     grantValueUsdMicros: grantValue,
-    grantTtlMs: ttlDays * DAY_MS,
-    dailyClaimCap: dailyCap,
+    grantTtlDays,
+    claimCap: cap,
     minAccountAgeMonths: minMonths,
   };
 }

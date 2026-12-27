@@ -59,7 +59,7 @@ void test('the Auto CLI updates only discovery and explicit tariffs and refuses 
   assert.deepEqual((await read()).discovery, before.discovery);
 });
 
-void test('when-exhausted stop stores only the mode and continue or ask replace it', async (t) => {
+void test('when-exhausted stop stores only the mode without a limit, and ask keeps the limit of continue', async (t) => {
   const rig = await sessionRig({ sellerNodeId });
   t.after(rig.dispose);
   const environment = { GYBLOS_HOME: rig.root };
@@ -103,6 +103,10 @@ void test('when-exhausted stop stores only the mode and continue or ask replace 
   const asked = await read();
   assert.equal(asked.session.whenExhausted, CHANNEL_WHEN_EXHAUSTED.ASK);
   assert.equal(asked.session.renewalBudgetAtomic, undefined);
+  assert.equal(
+    Reflect.get(asked.session, 'savedRenewalBudgetAtomic'),
+    '3000000',
+  );
   assert.equal(Object.hasOwn(asked.session, 'fundedChannelId'), false);
 });
 

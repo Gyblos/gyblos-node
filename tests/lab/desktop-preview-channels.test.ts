@@ -15,8 +15,8 @@ import {
   PREVIEW_POOL,
   PREVIEW_REPORT_BUG,
 } from '../../lab/tools/desktop-preview/constants';
-import { render } from '../../lab/tools/desktop-preview/preview-render';
 import { probePreview } from '../../lab/tools/desktop-preview/probe-preview';
+import { testPages } from '../../lab/tools/desktop-preview/test-pages';
 
 const CLEANUP_RETRIES = 10;
 const CLEANUP_RETRY_MS = 100;
@@ -37,7 +37,7 @@ after(async () => {
     });
 });
 
-let serial = 0;
+const render = testPages(DESKTOP.MIN_WIDTH);
 async function channels(params: Record<string, string>) {
   const url = pathToFileURL(join(dist, 'index.html'));
   url.search = new URLSearchParams({
@@ -45,13 +45,13 @@ async function channels(params: Record<string, string>) {
     tab: 'channels',
     ...params,
   }).toString();
-  return render(join(root, 'browser-' + serial++), url, DESKTOP.MIN_WIDTH);
+  return render(url);
 }
 
 void test('the Channels tab lists every pool channel with its state and offers Close only on open channels', async () => {
   const html = await channels({ [PREVIEW_POOL.QUERY]: PREVIEW_POOL.SEVERAL });
   assert.match(html, /4 of 5 channels in use/);
-  for (const state of ['Open', 'Ends soon', 'Opening'])
+  for (const state of ['Open', 'Ends in 8 min', 'Opening'])
     assert.match(html, new RegExp('>' + state + '<'));
   assert.equal(html.match(/>Close</g)?.length, 3);
   assert.doesNotMatch(html, /Close channel with 4f2d…9a7c/);
@@ -119,7 +119,7 @@ void test('closing a channel asks first, then shows closing, returned and no-ans
   const states = await channels({ [PREVIEW_POOL.QUERY]: PREVIEW_POOL.CLOSING });
   assert.match(states, /Closing…/);
   assert.match(states, /Returned 0\.88 USDC/);
-  assert.match(states, /No answer · 0\.75 USDC back in about 15 min/);
+  assert.match(states, /No answer, 0\.75 USDC back in about 15 min/);
   assert.equal(states.match(/>Close</g)?.length, 1);
 });
 
@@ -155,15 +155,15 @@ void test('a confirmed close settles and returns the rest, or falls back to the 
     await closeFlow(
       {},
       'Returned 0.75 USDC',
-      'Channel closed · 0.75 USDC back to your wallet',
+      'Channel closed, 0.75 USDC back to your wallet',
     ),
     { passed: 'yes', error: undefined },
   );
   assert.deepEqual(
     await closeFlow(
       { [PREVIEW_POOL.CLOSE_QUERY]: PREVIEW_POOL.CLOSE_NO_ANSWER },
-      'No answer · 0.75 USDC back in about 15 min',
-      "The seller didn't answer · the rest of your deposit comes back in about 15 minutes",
+      'No answer, 0.75 USDC back in about 15 min',
+      "The seller didn't answer. The rest of your deposit comes back in about 15 minutes",
     ),
     { passed: 'yes', error: undefined },
   );
@@ -186,11 +186,7 @@ void test('Settings limits how many channels are open at once', async () => {
     screen: 'settings',
     [PREVIEW_POOL.MAX_QUERY]: '8',
   }).toString();
-  const html = await render(
-    join(root, 'browser-' + serial++),
-    url,
-    DESKTOP.MIN_WIDTH,
-  );
+  const html = await render(url);
   assert.match(html, /Most channels open at once/);
   assert.match(html, /id="max-channels"[^>]*value="8"/);
 });

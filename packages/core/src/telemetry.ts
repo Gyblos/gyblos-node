@@ -76,6 +76,11 @@ function generation(event: TelemetryEvent) {
   const generationMs = controlInteger(telemetryField(event, 'generationMs'));
   return generationMs > 0 ? { generationMs } : controlFail();
 }
+function firstText(event: TelemetryEvent, role: TelemetryEvent['role']) {
+  if (!Object.hasOwn(event, 'firstTextMs')) return {};
+  if (role !== P2P_ROLES.BUYER) return controlFail();
+  return { firstTextMs: controlInteger(telemetryField(event, 'firstTextMs')) };
+}
 export function toTelemetryRecord(event: TelemetryEvent): object {
   const type = member(telemetryField(event, 'type'), TELEMETRY_EVENTS);
   const sellerNodeId = nullable(
@@ -129,11 +134,12 @@ export function toTelemetryRecord(event: TelemetryEvent): object {
         }
       : {}),
   };
-  return { ...common, ...eventFields(event, type) };
+  return { ...common, ...eventFields(event, type, role) };
 }
 function eventFields(
   event: TelemetryEvent,
   type: TelemetryEvent['type'],
+  role: TelemetryEvent['role'],
 ): object {
   switch (type) {
     case TELEMETRY_EVENTS.FIRST_TOKEN:
@@ -160,6 +166,7 @@ function eventFields(
         ),
         ...executionPath(event),
         ...generation(event),
+        ...firstText(event, role),
       };
     case TELEMETRY_EVENTS.FAILED:
       return {
@@ -176,6 +183,7 @@ function eventFields(
             }
           : {}),
         ...executionPath(event),
+        ...firstText(event, role),
       };
     case TELEMETRY_EVENTS.CHARGED:
       return {

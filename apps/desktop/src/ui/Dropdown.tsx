@@ -75,7 +75,7 @@ export function Dropdown({
             (widthLimit - MENU_GEOMETRY.FLYOUT_GAP) / 2,
           ) + 'px'
         : `min(var(--seller-menu-width, ${MENU_GEOMETRY.WIDTH}px), ${widthLimit}px)`;
-      const width = menu.getBoundingClientRect().width;
+      const width = menu.offsetWidth;
       menu.style.maxHeight = 'none';
       const below = window.innerHeight - bounds.bottom - gutter - gap;
       const above = bounds.top - gutter - gap;

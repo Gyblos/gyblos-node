@@ -1,8 +1,8 @@
 // Starts the isolated free buyer using local role identity and selection policy, without paid bootstrap.
 import {
+  BUYER_LIMITS,
   BUYER_RELAY_ONLY_ENV,
   FREE_OUTPUT_TOKENS,
-  TRANSPORT_LIMITS,
 } from '@gyblos/config';
 import {
   BUYER_AUTH_KEYS,
@@ -13,6 +13,7 @@ import type {
   BuyerApiKeyOperation,
   BuyerApiKeys,
   ConfirmKeyCharge,
+  KeyFollowUp,
 } from '@gyblos/node/buyer-api-keys';
 import type { BuyerChannelClose } from '@gyblos/node/buyer-channels';
 import { withBuyerRuntime } from '@gyblos/node/buyer-runtime';
@@ -29,22 +30,25 @@ import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
-import { catalogServed, catalogSettingsFor } from './catalog-routes';
 import { ownedChat, type OwnedChat } from './chat-owned';
 import { FREE_BUYER_STARTUP } from './constants';
 import { configuredBuyerAccess } from './desktop-api';
+import { withinCredit } from './free-context';
 import { executeBuyerFree, type FreeBuyerDependencies } from './free-execution';
 import { startFreeBuyerHttp, type ChatErrorClassifier } from './free-http';
 import { buyerReceipts } from './free-receipt-runtime';
-import { freeBuyerDependencies } from './free-selection';
-import type { ChatResult } from './free-sse';
+import { closeBuyerEndpoint, freeBuyerDependencies } from './free-selection';
+import type { ChatDelta, ChatResult } from './free-sse';
+import { servedCatalog } from './known-routes';
+import type { KnownAnswers } from './known-sellers';
 import type { RoutedModel } from './model-routes';
 import { sessionRequest } from './profile-login';
 import { buyerProfile } from './profile-session';
+import { routedRpc } from './rpc-route';
 import type { SelectionOverrides } from './selection-overrides';
 import type { SellerFailureReporter } from './seller-failures';
 import { sessionAccess, startWithBuyerAccess } from './session-access';
-import type { BuyerStartupOptions } from './session-requirements';
+import type { BuyerRuntimePorts } from './session-requirements';
 import { withBuyerDiagnostics } from './startup-diagnostics';
 import {
   buyerNodeSecret,
@@ -57,7 +61,8 @@ import {
 
 // A host composition seam: transports, admission and quote verification remain in existing modules.
 export type BuyerExecutionFactory = (context: {
-  sessionAccess?: BuyerStartupOptions['sessionAccess'];
+  sessionAccess?: BuyerRuntimePorts['sessionAccess'];
+  rpcFetch?: BuyerRuntimePorts['rpcFetch'];
   prepared: Awaited<ReturnType<typeof buyerSelection>>;
   role: RoleConfig;
   endpoint: Awaited<ReturnType<typeof bindEndpoint>>;
@@ -68,12 +73,13 @@ export type BuyerExecutionFactory = (context: {
   execute(
     input: FreeExecutionBuildInput,
     signal: AbortSignal,
-    onDelta?: (text: string, requestDigest?: string) => Promise<void>,
+    onDelta?: ChatDelta,
     // The model the request named, when the endpoint serves several.
     model?: RoutedModel,
     permission?: BuyerApiKeyOperation,
   ): Promise<ChatResult>;
   sellerChoice?: boolean;
+  known?: KnownAnswers;
   preparePaidChat?: () => Promise<void>;
   prepareChannel?: import('./channel-eligibility-http').PrepareBuyerChannel;
   inspectChannel?: import('./channel-eligibility-http').InspectBuyerChannel;
@@ -84,9 +90,11 @@ export type BuyerExecutionFactory = (context: {
   ): Promise<BuyerChannelClose>;
   token?: string;
   apiKeys?: BuyerApiKeys;
-  bindKeysBlocked?(blocked: () => Promise<boolean>): void;
+  bindKeysBlocked?: import('./api-key-follow-up').BindKeyReview;
   confirmKeyCharge?: ConfirmKeyCharge;
+  keyFollowUp?: KeyFollowUp;
   requestMs?: number;
+  parallel?: number;
   classify?: ChatErrorClassifier;
   chat(url: string): OwnedChat;
   drain?(): Promise<unknown>;
@@ -107,17 +115,14 @@ export {
   refuse,
 } from './startup-refusal';
 function freeChat(
-  request: Awaited<ReturnType<typeof buyerSelection>>['config']['request'],
+  {
+    selection,
+    maxTokens,
+  }: Awaited<ReturnType<typeof buyerSelection>>['config']['request'],
   url: string,
   token: string,
 ) {
-  return ownedChat(
-    request.selection.modelId,
-    request.maxTokens,
-    '0',
-    url,
-    token,
-  );
+  return ownedChat(selection.modelId, maxTokens, '0', url, token);
 }
 
 // Stop admission and bound draining before the endpoint closes; only then release payment journals.
@@ -139,7 +144,7 @@ async function closeBuyerResources(
       await receipts?.close();
     } finally {
       try {
-        await endpoint.close();
+        await closeBuyerEndpoint(endpoint);
       } finally {
         try {
           await execution?.close();
@@ -160,10 +165,7 @@ function buyerHttp(
   role?: RoleConfig,
   diagnostics?: DiagnosticSink,
   contextTokens?: FreeBuyerDependencies['contextTokens'],
-  {
-    onRequestTiming,
-    sessionAccess,
-  }: Pick<BuyerStartupOptions, 'onRequestTiming' | 'sessionAccess'> = {},
+  ports: BuyerRuntimePorts = {},
 ) {
   const { request, models, session, discovery } = config;
   return listenOrRefuse(() =>
@@ -172,15 +174,14 @@ function buyerHttp(
         run(input, signal, undefined, model, permission),
       {
         sellerChoice: execution?.sellerChoice,
-        parallel: TRANSPORT_LIMITS.maxConcurrent,
+        parallel: execution?.parallel ?? BUYER_LIMITS.maxConcurrent,
         paidAuto: discovery?.paidAuto,
+        paidAnswers: session !== undefined && request.maxAtomic !== '0',
         selection: request.selection,
         maxTokens: request.maxTokens,
         ...(models ? { models } : {}),
-        ...(discovery && catalogServed(config)
-          ? catalogSettingsFor(request, discovery, models, diagnostics)
-          : {}),
-        ...(contextTokens ? { contextTokens } : {}),
+        ...servedCatalog(config, diagnostics, execution?.known),
+        contextTokens: withinCredit(contextTokens, ports.sessionAccess),
         // The selected execution policy, not its price, determines admission after capability validation.
         tools: true,
       },
@@ -189,14 +190,16 @@ function buyerHttp(
         stream: run,
         apiKeys: execution?.apiKeys,
         diagnostics,
-        onRequestTiming,
-        sessionAccess,
+        onRequestTiming: ports.onRequestTiming,
+        onSellerWait: ports.onSellerWait,
+        sessionAccess: ports.sessionAccess,
         ...configuredBuyerAccess(
           request,
           execution?.token ? role : undefined,
           token,
           session,
           config,
+          ports.rpcFetch,
         ),
         requestMs: execution?.requestMs,
         classify: execution?.classify,
@@ -278,10 +281,7 @@ type StartOwnedOptions = {
   onSellerFailure?: SellerFailureReporter;
   execution?: BuyerExecutionFactory;
 } & SelectionOverrides &
-  Pick<
-    BuyerStartupOptions,
-    'onRequestTiming' | 'buyerAccessToken' | 'sessionAccess' | 'recoveryOnly'
-  >;
+  BuyerRuntimePorts;
 
 async function startOwnedFreeBuyer(
   options: StartOwnedOptions,
@@ -289,7 +289,7 @@ async function startOwnedFreeBuyer(
   diagnostics?: DiagnosticSink,
 ) {
   const telemetryEnabled = await loadLocalTelemetry(process.env);
-  const prepared = await buyerSelection(options);
+  const prepared = await buyerSelection(options, options.recoveryOnly);
   prepared.buyerAccessToken = options.buyerAccessToken;
   const { request } = prepared.config;
   checkFreeRequest(request);
@@ -322,10 +322,11 @@ async function startOwnedFreeBuyer(
       buyer: role.buyer,
       relayOnly,
       // Free-only requests may run side by side, each on its own seller; paid modes admit their own.
-      parallel: options.execution ? 1 : TRANSPORT_LIMITS.maxConcurrent,
+      parallel: options.execution ? 1 : BUYER_LIMITS.maxConcurrent,
     });
     execution = await options.execution?.({
       sessionAccess: options.sessionAccess,
+      rpcFetch: options.rpcFetch,
       prepared,
       role,
       endpoint,
@@ -373,9 +374,8 @@ export async function startFreeBuyer(
     return refuse(FREE_BUYER_STARTUP.NOT_BUYER);
   return withBuyerRuntime(process.env, () =>
     withBuyerDiagnostics((diagnostics) => {
-      const start = (
-        ports: Pick<BuyerStartupOptions, 'sessionAccess' | 'buyerAccessToken'>,
-      ) => startOwnedFreeBuyer({ ...options, ...ports }, role, diagnostics);
+      const start = (ports: BuyerRuntimePorts) =>
+        startOwnedFreeBuyer({ ...options, ...ports }, role, diagnostics);
       if (options.recoveryOnly)
         return start({
           sessionAccess: {
@@ -390,8 +390,8 @@ export async function startFreeBuyer(
         return refuse(FREE_BUYER_STARTUP.LOGIN_REQUIRED);
       const profile = buyerProfile(process.env, role.nodeId, BUYER_AUTH_KEYS);
       return startWithBuyerAccess(
-        sessionAccess(profile, sessionRequest(BUYER_AUTH_ORIGIN)),
-        start,
+        sessionAccess(profile, sessionRequest(BUYER_AUTH_ORIGIN, role.nodeId)),
+        (ports) => start({ ...ports, rpcFetch: routedRpc(role, diagnostics) }),
       );
     }),
   );

@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 
 import {
   BUYER_AUTH_ERRORS as ERROR,
@@ -13,31 +13,46 @@ import { allowed } from '@gyblos/worker/rate-limit';
 import { isSecureRequest } from '@gyblos/worker/secure-request';
 
 import {
+  AUTH_CAUSE,
+  AUTH_DIAGNOSTIC,
   AUTH_FLOW,
+  AUTH_PHASE,
   AUTH_BINDINGS as BIND,
   AUTH_HTTP as HTTP,
 } from './constants';
 import type { GithubFetch } from './github';
 import { AuthRefusal, bodyOf, invalid, unavailable } from './http';
+import { readProof } from './proof';
 import {
   authDb,
   complete,
   logout,
   refresh,
   removeExpired,
+  rpc,
   start,
 } from './sessions';
 import { signingKey } from './tokens';
+import { welcome } from './welcome';
 
 function databaseOf(bindings: unknown) {
   const db = binding(bindings, BIND.DB);
-  if (!isDatabase(db)) return unavailable();
+  if (!isDatabase(db))
+    return unavailable(AUTH_PHASE.CONFIG, AUTH_CAUSE.INVALID);
   return db;
 }
 function required(bindings: unknown, name: string) {
   const value = binding(bindings, name);
-  if (typeof value !== 'string' || !value) return unavailable();
+  if (typeof value !== 'string' || !value)
+    return unavailable(AUTH_PHASE.CONFIG, AUTH_CAUSE.INVALID);
   return value;
+}
+function keyId(value: string) {
+  try {
+    return parseBuyerAuthKeyId(value);
+  } catch {
+    return unavailable(AUTH_PHASE.CONFIG, AUTH_CAUSE.INVALID);
+  }
 }
 function readToken(value: unknown, field: string, logoutRequest = false) {
   try {
@@ -52,13 +67,23 @@ function readToken(value: unknown, field: string, logoutRequest = false) {
   }
 }
 
+function failureResponse(error: Error, context: Context) {
+  if (!(error instanceof AuthRefusal)) {
+    console.warn(
+      AUTH_DIAGNOSTIC.UNAVAILABLE,
+      AUTH_PHASE.UNEXPECTED,
+      AUTH_CAUSE.ERROR,
+    );
+    return errorResponse(context, ERROR.UNAVAILABLE, HTTP.UNAVAILABLE);
+  }
+  if (error.code === ERROR.UNAVAILABLE)
+    console.warn(AUTH_DIAGNOSTIC.UNAVAILABLE, error.phase, error.cause);
+  return errorResponse(context, error.code, error.status);
+}
+
 export function createAuthWorker(now: () => number, github: GithubFetch) {
   const app = new Hono();
-  app.onError((error, context) =>
-    error instanceof AuthRefusal
-      ? errorResponse(context, error.code, error.status)
-      : errorResponse(context, ERROR.UNAVAILABLE, HTTP.UNAVAILABLE),
-  );
+  app.onError(failureResponse);
   app.notFound((context) =>
     errorResponse(context, ERROR.INVALID, HTTP.INVALID),
   );
@@ -67,7 +92,8 @@ export function createAuthWorker(now: () => number, github: GithubFetch) {
     if (!isSecureRequest(context.req.url, false, new Set<string>()))
       return invalid();
     const limiter = binding(context.env, BIND.LIMITER);
-    if (!isLimiter(limiter)) return unavailable();
+    if (!isLimiter(limiter))
+      return unavailable(AUTH_PHASE.CONFIG, AUTH_CAUSE.INVALID);
     if (
       !(await allowed(limiter, ipKey(context.req.header('cf-connecting-ip'))))
     )
@@ -78,31 +104,46 @@ export function createAuthWorker(now: () => number, github: GithubFetch) {
     app.post(path, async (context) => {
       const bindings = context.env;
       const body = await bodyOf(context.req.raw);
+      const db = authDb(databaseOf(bindings));
+      if (path === ROUTE.LOGOUT) {
+        const { token, all } = readToken(body, 'refreshToken', true);
+        return context.json(await logout({ db, now }, token, all));
+      }
+      const nodeLimiter = binding(bindings, BIND.NODE_LIMITER);
+      const accountLimiter = binding(bindings, BIND.ACCOUNT_LIMITER);
+      if (!isLimiter(nodeLimiter) || !isLimiter(accountLimiter))
+        return unavailable(AUTH_PHASE.CONFIG, AUTH_CAUSE.INVALID);
       const deps = {
-        db: authDb(databaseOf(bindings)),
+        nodeLimiter,
+        accountLimiter,
+        db,
         now,
         github,
-        kid: parseBuyerAuthKeyId(required(bindings, BIND.KID)),
+        kid: keyId(required(bindings, BIND.KID)),
         clientId: required(bindings, BIND.CLIENT),
         signer: await signingKey(required(bindings, BIND.SIGNING_KEY)),
       };
       switch (path) {
+        case ROUTE.CREDIT_STATUS:
+        case ROUTE.CREDIT_CLAIM: {
+          const proof = readProof(body, 'refreshToken');
+          const service = binding(bindings, BIND.CREDITS);
+          return context.json(await welcome(deps, path, proof, service));
+        }
         case ROUTE.START:
           return context.json(
             await start(deps, readToken(body, 'buyerNodeId').token),
           );
         case ROUTE.COMPLETE:
           return context.json(
-            await complete(deps, readToken(body, 'deviceToken').token),
+            await complete(deps, readProof(body, 'deviceToken')),
           );
         case ROUTE.REFRESH:
           return context.json(
-            await refresh(deps, readToken(body, 'refreshToken').token),
+            await refresh(deps, readProof(body, 'refreshToken')),
           );
-        case ROUTE.LOGOUT: {
-          const { token, all } = readToken(body, 'refreshToken', true);
-          return context.json(await logout(deps, token, all));
-        }
+        case ROUTE.RPC:
+          return context.json(await rpc(deps, readProof(body, 'refreshToken')));
       }
     });
   }

@@ -13,12 +13,18 @@ import {
   controlHex,
   controlObject,
 } from '@gyblos/protocol/control-validation';
-import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
+import {
+  returnsDeposit,
+  SESSION_CODES,
+  sessionFail,
+} from '@gyblos/protocol/payment-session';
 
+import { hasQuestions } from './batch-session-questions';
 import type { BatchRecord } from './batch-session-types';
 import {
   BATCH_BUYER_CHECKPOINTS,
   BATCH_OPENING_FAILURE,
+  OPENING_REFUSED_PREFIX,
   type BatchOpeningFailureReason,
 } from './constants';
 
@@ -140,14 +146,34 @@ export function batchOpeningAbsent(
   return proof;
 }
 
+export function absentSinceSlot(record: BatchRecord) {
+  const proof = batchOpeningAbsent(record);
+  if (!proof) return sessionFail(SESSION_CODES.UNVERIFIED);
+  return BigInt(isOpeningFailure(proof) ? proof.slot : proof.checkedSlot);
+}
+
+export const unsentOpenings = new Set<string>();
+export const refusedOpeningMark = (channelId: string) =>
+  OPENING_REFUSED_PREFIX + channelId;
+export function openingRefused({ pending, channelId }: BatchRecord) {
+  return (
+    pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] ===
+    refusedOpeningMark(channelId)
+  );
+}
+export function openingClaimed(record: BatchRecord) {
+  return (
+    openingRefused(record) ||
+    record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] === record.channelId
+  );
+}
 export function returnedOpening(record: BatchRecord) {
   return (
     !!record.pending[BATCH_BUYER_CHECKPOINTS.OPENING_SENT] &&
     !!record.settlement &&
-    record.settlement.chargedAtomic === '0' &&
+    returnsDeposit(record.settlement, record.terms.depositAtomic) &&
     record.cumulativeAtomic === '0' &&
-    record.settlement.refundedAtomic === record.terms.depositAtomic &&
-    !Object.keys(record.requests).length
+    !hasQuestions(record)
   );
 }
 export function replaceableOpening(record: BatchRecord) {
@@ -158,6 +184,7 @@ export function unfundedOpening(record: BatchRecord) {
     !record.settlement &&
     !record.closing &&
     record.cumulativeAtomic === '0' &&
+    !record.folded &&
     Object.values(record.requests).every(
       (request) => !request.accepted && request.bill === null,
     ) &&

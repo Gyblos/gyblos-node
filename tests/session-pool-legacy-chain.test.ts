@@ -12,6 +12,7 @@ import {
 import type { SessionSettlement } from '@gyblos/protocol/payment-session';
 
 import { multisellerLoopback } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 import { observedSettlement } from './support/settlement-observation';
 
 type Chain = (
@@ -64,7 +65,7 @@ void test('the send gate clears a legacy channel the chain proves settled, even 
   const [legacy] = await inspectBatchPool(paths);
   assert.equal(legacy?.legacy, true);
   assert.equal(legacy?.uncertain, true);
-  assert.equal(await buyer.unresolved(), false);
+  assert.equal(await poolUnresolved(buyer), false);
   assert.equal(proofs > 0, true);
   const [cleared] = await inspectBatchPool(paths);
   assert.equal(cleared?.uncertain, false);
@@ -72,7 +73,7 @@ void test('the send gate clears a legacy channel the chain proves settled, even 
 
 void test('a legacy channel the chain does not prove settled stays uncertain and blocks sends', async (t) => {
   const { paths, buyer } = await legacyOpening(t, async () => undefined);
-  assert.equal(await buyer.unresolved(), true);
+  assert.equal(await poolUnresolved(buyer), true);
   const [row] = await inspectBatchPool(paths);
   assert.equal(row?.uncertain, true);
 });
@@ -81,7 +82,7 @@ void test('a legacy channel whose chain lookup fails stays uncertain and blocks 
   const { paths, buyer } = await legacyOpening(t, async () => {
     throw new Error('synthetic chain lookup failure');
   });
-  assert.equal(await buyer.unresolved(), true);
+  assert.equal(await poolUnresolved(buyer), true);
   const [row] = await inspectBatchPool(paths);
   assert.equal(row?.uncertain, true);
 });

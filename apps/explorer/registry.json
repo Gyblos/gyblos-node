@@ -7,54 +7,92 @@
       "name": "gyblos-theme",
       "type": "registry:theme",
       "title": "Gyblos theme",
-      "description": "The Gyblos tokens the board components read: one brand blue, its signal tone for indicators, neutral surfaces, and money, good and bad tones.",
+      "description": "The Gyblos tokens the board components read: one brand blue and its signal tones, violet for free use, neutral surfaces, result tones, and the compact type scale.",
       "cssVars": {
         "theme": {
           "color-bg": "var(--bg)",
           "color-panel": "var(--panel)",
           "color-raised": "var(--raised)",
           "color-line": "var(--line)",
+          "color-edge": "var(--edge)",
           "color-ink": "var(--ink)",
           "color-muted": "var(--muted)",
           "color-dim": "var(--dim)",
           "color-brand": "var(--brand-blue)",
+          "color-mark": "var(--mark)",
           "color-signal": "var(--signal)",
+          "color-signal-ink": "var(--signal-ink)",
+          "color-signal-soft": "var(--signal-soft)",
           "color-money": "var(--money)",
+          "color-money-soft": "var(--money-soft)",
           "color-good": "var(--good)",
           "color-bad": "var(--bad)",
           "color-chart": "var(--chart)",
+          "color-free": "var(--free)",
+          "color-free-ink": "var(--free-ink)",
+          "color-shade": "var(--shade)",
           "font-sans": "var(--font-instrument, 'Instrument Sans'), system-ui, sans-serif",
-          "font-mono": "var(--font-jetbrains, 'JetBrains Mono'), ui-monospace, monospace"
+          "font-mono": "var(--font-jetbrains, 'JetBrains Mono'), ui-monospace, monospace",
+          "text-xs": "12px",
+          "text-xs--line-height": "16px",
+          "text-sm": "13px",
+          "text-sm--line-height": "20px",
+          "text-base": "15px",
+          "text-base--line-height": "22px",
+          "text-base--letter-spacing": "-0.005em",
+          "text-lg": "17px",
+          "text-lg--line-height": "24px",
+          "text-lg--letter-spacing": "-0.015em",
+          "text-xl": "20px",
+          "text-xl--line-height": "28px",
+          "text-xl--letter-spacing": "-0.015em",
+          "ease-data": "cubic-bezier(0.2, 0.8, 0.2, 1)"
         },
         "light": {
           "brand-blue": "#0a28f0",
+          "mark": "#0a28f0",
           "signal": "#0a28f0",
+          "signal-ink": "#0a28f0",
+          "signal-soft": "#dbe0fa",
+          "chart": "#0a28f0",
+          "free": "#7a63e0",
+          "free-ink": "#5a43c4",
           "bg": "#fcfcfc",
-          "panel": "#f4f5f6",
-          "raised": "#eceef0",
-          "line": "#e4e6e8",
-          "ink": "#1c1c1c",
-          "muted": "#5f6368",
-          "dim": "#6b6b6b",
+          "panel": "#f3f4f6",
+          "raised": "#e4e6ea",
+          "line": "#e2e4e8",
+          "edge": "#d6d9de",
+          "ink": "#161616",
+          "muted": "#55585d",
+          "dim": "#696c71",
           "money": "#0f7a3d",
+          "money-soft": "#d3e8db",
           "good": "#0f7a3d",
           "bad": "#c0362c",
-          "chart": "#0a28f0"
+          "shade": "rgb(20 20 30 / 0.35)"
         },
         "dark": {
           "brand-blue": "#0a28f0",
+          "mark": "#ffffff",
           "signal": "#2e6bff",
+          "signal-ink": "#8fb0ff",
+          "signal-soft": "#17213a",
+          "chart": "#2e6bff",
+          "free": "#9d8cf5",
+          "free-ink": "#b9adf9",
           "bg": "#090909",
-          "panel": "#151515",
-          "raised": "#222222",
-          "line": "#303030",
+          "panel": "#141414",
+          "raised": "#212121",
+          "line": "#262626",
+          "edge": "#2f2f2f",
           "ink": "#f5f5f5",
-          "muted": "#b8b8b8",
-          "dim": "#a0a0a0",
+          "muted": "#b4b4b4",
+          "dim": "#949494",
           "money": "#4ade80",
+          "money-soft": "#1a2f22",
           "good": "#4ade80",
           "bad": "#f87171",
-          "chart": "#2e6bff"
+          "shade": "rgb(0 0 0 / 0.6)"
         }
       }
     },
@@ -62,7 +100,7 @@
       "name": "board-base",
       "type": "registry:lib",
       "title": "Board base",
-      "description": "Shared class joining, canonical values and period changes for the Gyblos board components.",
+      "description": "Shared class joining, surfaces and canonical values for the Gyblos board components.",
       "files": [
         {
           "path": "components/board/cx.ts",
@@ -78,11 +116,6 @@
           "path": "components/board/constants.ts",
           "type": "registry:lib",
           "target": "components/board/constants.ts"
-        },
-        {
-          "path": "components/board/delta.ts",
-          "type": "registry:lib",
-          "target": "components/board/delta.ts"
         },
         {
           "path": "components/board/LICENSE",
@@ -117,7 +150,7 @@
       "name": "animated-number",
       "type": "registry:component",
       "title": "Animated number",
-      "description": "A count, percent or exact USDC amount that rolls to its new value (NumberFlow), and a free \u00b7 paid pair.",
+      "description": "A count, percent, latency or exact USDC amount that rolls to its new value (NumberFlow), and the same figure as text.",
       "dependencies": ["@number-flow/react@0.6.2"],
       "registryDependencies": ["board-base"],
       "files": [
@@ -125,50 +158,40 @@
           "path": "components/board/animated-number.tsx",
           "type": "registry:component",
           "target": "components/board/animated-number.tsx"
+        },
+        {
+          "path": "components/board/figure-text.ts",
+          "type": "registry:lib",
+          "target": "components/board/figure-text.ts"
         }
       ]
     },
     {
-      "name": "delta-chip",
+      "name": "icon",
       "type": "registry:component",
-      "title": "Delta chip",
-      "description": "A figure's change against the previous period, with a direction glyph and good, bad or neutral tone.",
-      "dependencies": ["@remixicon/react@4.9.0"],
+      "title": "Icon",
+      "description": "A Hugeicons drawing at the size and weight of the text beside it, alone or before its label.",
+      "dependencies": ["@hugeicons/react@1.1.11"],
       "registryDependencies": ["board-base"],
       "files": [
         {
-          "path": "components/board/delta-chip.tsx",
+          "path": "components/board/icon.tsx",
           "type": "registry:component",
-          "target": "components/board/delta-chip.tsx"
-        },
-        {
-          "path": "boardui/components/application/dashboard/stat-cards.tsx",
-          "type": "registry:component",
-          "target": "boardui/components/application/dashboard/stat-cards.tsx"
-        },
-        {
-          "path": "boardui/components/base/tooltip/tooltip.tsx",
-          "type": "registry:component",
-          "target": "boardui/components/base/tooltip/tooltip.tsx"
+          "target": "components/board/icon.tsx"
         }
       ]
     },
     {
-      "name": "stat-card",
+      "name": "figure-strip",
       "type": "registry:component",
-      "title": "Stat card",
-      "description": "A headline figure with an icon tile, label, value and one change per side. Spans four rows in a parent grid so neighboring stat cards share their icon, label, figure and context tracks; account for that span when mixing with other cards.",
-      "dependencies": [
-        "@remixicon/react@4.9.0",
-        "react-aria-components@1.23.0",
-        "tailwind-merge@3.7.3"
-      ],
-      "registryDependencies": ["delta-chip", "chip"],
+      "title": "Figure strip",
+      "description": "A row of four to seven labeled figures, with paid and free side by side where both exist.",
+      "registryDependencies": ["board-base", "animated-number", "icon"],
       "files": [
         {
-          "path": "components/board/stat-card.tsx",
+          "path": "components/board/figure-strip.tsx",
           "type": "registry:component",
-          "target": "components/board/stat-card.tsx"
+          "target": "components/board/figure-strip.tsx"
         }
       ]
     },
@@ -176,13 +199,9 @@
       "name": "bar-chart-card",
       "type": "registry:component",
       "title": "Bar chart card",
-      "description": "A daily bar chart with an animated total, its change and a hover readout of each day.",
-      "registryDependencies": [
-        "board-base",
-        "animated-number",
-        "delta-chip",
-        "chip"
-      ],
+      "description": "A bar chart with one group of bars per period, paid and free side by side, and one readout that glides between them by pointer or arrow keys.",
+      "registryDependencies": ["board-base", "figure-strip", "animated-number"],
+      "css": { "@keyframes bar-grow": { "from": { "height": "0" } } },
       "files": [
         {
           "path": "components/board/bar-chart-card.tsx",
@@ -190,24 +209,52 @@
           "target": "components/board/bar-chart-card.tsx"
         },
         {
-          "path": "components/board/chart-readout.tsx",
-          "type": "registry:component",
-          "target": "components/board/chart-readout.tsx"
-        },
-        {
-          "path": "components/board/bar-axis.ts",
+          "path": "components/board/bar-scale.ts",
           "type": "registry:lib",
-          "target": "components/board/bar-axis.ts"
-        },
+          "target": "components/board/bar-scale.ts"
+        }
+      ]
+    },
+    {
+      "name": "bar-spark",
+      "type": "registry:component",
+      "title": "Bar spark",
+      "description": "A 22 px bar sparkline of at most 30 bars, for a figure that has its own chart.",
+      "registryDependencies": ["board-base"],
+      "files": [
         {
-          "path": "components/board/hovered.ts",
-          "type": "registry:lib",
-          "target": "components/board/hovered.ts"
-        },
-        {
-          "path": "components/board/day-bars.tsx",
+          "path": "components/board/bar-spark.tsx",
           "type": "registry:component",
-          "target": "components/board/day-bars.tsx"
+          "target": "components/board/bar-spark.tsx"
+        }
+      ]
+    },
+    {
+      "name": "rank-list",
+      "type": "registry:component",
+      "title": "Rank list",
+      "description": "Linked rows with a mark, a name, one bar per side and a value, longest first.",
+      "registryDependencies": ["board-base"],
+      "css": { "@keyframes bar-reach": { "from": { "width": "0" } } },
+      "files": [
+        {
+          "path": "components/board/rank-list.tsx",
+          "type": "registry:component",
+          "target": "components/board/rank-list.tsx"
+        }
+      ]
+    },
+    {
+      "name": "slide-highlight",
+      "type": "registry:component",
+      "title": "Slide highlight",
+      "description": "The highlight that slides to the active option of a tab row.",
+      "registryDependencies": ["board-base"],
+      "files": [
+        {
+          "path": "components/board/slide-highlight.tsx",
+          "type": "registry:component",
+          "target": "components/board/slide-highlight.tsx"
         }
       ]
     },
@@ -238,10 +285,10 @@
       "description": "A single-value select with a button trigger and a floating list; disabled options keep a hint.",
       "dependencies": [
         "react-aria-components@1.23.0",
-        "lucide-react@1.89.0",
-        "@remixicon/react@4.9.0"
+        "@hugeicons/react@1.1.11",
+        "@hugeicons/core-free-icons@4.5.0"
       ],
-      "registryDependencies": ["board-base"],
+      "registryDependencies": ["board-base", "icon"],
       "files": [
         {
           "path": "components/board/select.tsx",
@@ -264,11 +311,6 @@
           "target": "boardui/components/foundations/scroll-fade/scroll-fade.tsx"
         },
         {
-          "path": "boardui/components/foundations/icons/chevrons.tsx",
-          "type": "registry:component",
-          "target": "boardui/components/foundations/icons/chevrons.tsx"
-        },
-        {
           "path": "boardui/utils/use-dismiss-on-outside-press.ts",
           "type": "registry:component",
           "target": "boardui/utils/use-dismiss-on-outside-press.ts"
@@ -281,29 +323,10 @@
       ]
     },
     {
-      "name": "chip",
-      "type": "registry:component",
-      "title": "Chip",
-      "description": "A small neutral or brand-toned label chip.",
-      "registryDependencies": ["board-base"],
-      "files": [
-        {
-          "path": "components/board/chip.tsx",
-          "type": "registry:component",
-          "target": "components/board/chip.tsx"
-        },
-        {
-          "path": "boardui/components/base/badges/chip.tsx",
-          "target": "boardui/components/base/badges/chip.tsx",
-          "type": "registry:file"
-        }
-      ]
-    },
-    {
       "name": "status-dot",
       "type": "registry:component",
       "title": "Status dot",
-      "description": "A 12 px status indicator in the online status green.",
+      "description": "A 7 px dot in the online status green.",
       "files": [
         {
           "path": "components/board/status-dot.tsx",
@@ -317,7 +340,7 @@
       "name": "button",
       "type": "registry:component",
       "title": "Button",
-      "description": "The explorer's raw buttons as one component: month steppers, the section help button and the header's flat time-zone switch.",
+      "description": "The three button styles: a bordered control, an icon button and a text button.",
       "registryDependencies": ["board-base"],
       "files": [
         {
@@ -331,101 +354,13 @@
       "name": "text-link",
       "type": "registry:component",
       "title": "Text link",
-      "description": "Inline text links in the explorer's three styles: muted, address and quiet.",
+      "description": "Inline text links in two styles: plain and quiet.",
       "registryDependencies": ["board-base"],
       "files": [
         {
           "path": "components/board/text-link.tsx",
           "type": "registry:component",
           "target": "components/board/text-link.tsx"
-        }
-      ]
-    },
-    {
-      "name": "tooltip",
-      "type": "registry:component",
-      "title": "Tooltip",
-      "description": "Hover help tooltip.",
-      "registryDependencies": ["board-base"],
-      "files": [
-        {
-          "path": "components/board/tooltip.tsx",
-          "type": "registry:component",
-          "target": "components/board/tooltip.tsx"
-        },
-        {
-          "path": "boardui/components/base/tooltip/tooltip.tsx",
-          "type": "registry:file",
-          "target": "boardui/components/base/tooltip/tooltip.tsx"
-        }
-      ],
-      "dependencies": ["react-aria-components@1.23.0"]
-    },
-    {
-      "name": "skeleton",
-      "type": "registry:component",
-      "title": "Skeleton",
-      "description": "Loading placeholder block.",
-      "registryDependencies": ["board-base"],
-      "files": [
-        {
-          "path": "components/board/skeleton.tsx",
-          "type": "registry:component",
-          "target": "components/board/skeleton.tsx"
-        },
-        {
-          "path": "boardui/components/base/skeleton/skeleton.tsx",
-          "type": "registry:file",
-          "target": "boardui/components/base/skeleton/skeleton.tsx"
-        }
-      ]
-    },
-    {
-      "name": "pagination",
-      "type": "registry:component",
-      "title": "Pagination",
-      "description": "Page navigation control.",
-      "registryDependencies": ["board-base"],
-      "files": [
-        {
-          "path": "components/board/pagination.tsx",
-          "type": "registry:component",
-          "target": "components/board/pagination.tsx"
-        },
-        {
-          "path": "boardui/components/base/pagination/pagination.tsx",
-          "type": "registry:file",
-          "target": "boardui/components/base/pagination/pagination.tsx"
-        },
-        {
-          "path": "boardui/components/base/buttons/button.tsx",
-          "type": "registry:file",
-          "target": "boardui/components/base/buttons/button.tsx"
-        },
-        {
-          "path": "boardui/utils/directional-icon.ts",
-          "type": "registry:file",
-          "target": "boardui/utils/directional-icon.ts"
-        }
-      ],
-      "dependencies": ["@remixicon/react@4.9.0"]
-    },
-    {
-      "name": "menu-styles",
-      "type": "registry:lib",
-      "title": "Menu styles",
-      "description": "Shared class lists for dropdown menus.",
-      "registryDependencies": ["board-base"],
-      "files": [
-        {
-          "path": "components/board/menu-styles.ts",
-          "type": "registry:lib",
-          "target": "components/board/menu-styles.ts"
-        },
-        {
-          "path": "boardui/components/base/dropdown/menu-styles.ts",
-          "type": "registry:file",
-          "target": "boardui/components/base/dropdown/menu-styles.ts"
         }
       ]
     }

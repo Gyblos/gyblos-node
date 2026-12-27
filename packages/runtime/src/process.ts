@@ -33,6 +33,39 @@ export function onShutdown(handler: () => void) {
   };
 }
 
+let activeHolds = 0;
+let heldSignal: NodeJS.Signals | undefined;
+
+function hasOtherHandlers(signal: NodeJS.Signals) {
+  return process.listeners(signal).some((listener) => listener !== whileHeld);
+}
+
+function endBySignal(signal: NodeJS.Signals) {
+  process.removeListener(signal, whileHeld);
+  process.kill(process.pid, signal === 'SIGBREAK' ? 'SIGTERM' : signal);
+}
+
+function whileHeld(signal: NodeJS.Signals) {
+  if (hasOtherHandlers(signal)) return;
+  if (activeHolds > 0) heldSignal ??= signal;
+  else endBySignal(signal);
+}
+
+export function holdShutdown() {
+  for (const signal of STOP_SIGNALS)
+    if (!process.listeners(signal).includes(whileHeld))
+      process.prependListener(signal, whileHeld);
+  activeHolds++;
+  return () => {
+    activeHolds--;
+    const signal = heldSignal;
+    if (activeHolds > 0 || !signal) return;
+    heldSignal = undefined;
+    if (hasOtherHandlers(signal)) process.emit(signal, signal);
+    else endBySignal(signal);
+  };
+}
+
 // Descriptor writes report failures through a callback rather than emitting Writable errors.
 // Reporting is best-effort and must not interrupt state cleanup.
 function writeShutdownNotice(text: string) {

@@ -3,16 +3,24 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 
-import { createDiscoveryIndex } from '@gyblos/discovery-index/app';
+import {
+  createDiscoveryIndex,
+  type ResponseCache,
+} from '@gyblos/discovery-index/app';
 import { PUBLISH_MODES } from '@gyblos/discovery-index/constants';
 import { createMemoryStorage } from '@gyblos/discovery-index/storage';
 
-export async function publicationIndex(now: () => number, nodeId: string) {
+export async function publicationIndex(
+  now: () => number,
+  nodeId: string,
+  cache?: ResponseCache,
+) {
   const storage = createMemoryStorage();
   const app = createDiscoveryIndex({
     storage,
     now,
     development: true,
+    ...(cache ? { cache } : {}),
     publishers: { mode: PUBLISH_MODES.ALLOWLIST, nodeIds: new Set([nodeId]) },
   });
   const server = createServer((request, response) => {

@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 // Rejects with the signal's reason once it aborts; the operation may still finish in the background.
 export function bounded<T>(
   operation: Promise<T>,
@@ -25,4 +27,28 @@ export async function disposeWhenReady<T extends { dispose(): Promise<void> }>(
   if (!ready)
     void resource?.then((late) => late.dispose()).catch(() => undefined);
   await ready?.dispose();
+}
+
+export function growingPause(
+  firstMs: number,
+  longestMs: number,
+  signal: AbortSignal,
+) {
+  let waitMs = firstMs;
+  return async () => {
+    await delay(waitMs, undefined, { signal });
+    waitMs = Math.min(waitMs * 2, longestMs);
+  };
+}
+
+export function trackOperation<T>(
+  pending: Set<Promise<unknown>>,
+  operation: Promise<T>,
+) {
+  pending.add(operation);
+  void operation.then(
+    () => pending.delete(operation),
+    () => pending.delete(operation),
+  );
+  return operation;
 }

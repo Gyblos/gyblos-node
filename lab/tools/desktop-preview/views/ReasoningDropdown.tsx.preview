@@ -1,4 +1,4 @@
-import { Check } from '@phosphor-icons/react';
+import { Brain, Check } from './Icons';
 
 import {
   REASONING_LEVELS,
@@ -8,7 +8,9 @@ import type { ReasoningSupport } from '@gyblos/protocol/models';
 
 import { Dropdown } from './Dropdown';
 import { previewReasoningName } from './PreviewKit';
-import { MenuItem } from './UI';
+import { Button, MenuItem } from './UI';
+
+const COST_HINT = 'Thinking costs more output tokens.';
 
 export function ReasoningDropdown({
   support,
@@ -19,26 +21,50 @@ export function ReasoningDropdown({
   value: ReasoningLevel;
   onChange: (value: ReasoningLevel) => void;
 }) {
+  const active = support.levels.filter((level) => level !== REASONING_LEVELS.OFF);
+  const [only] = active;
+  if (!only)
+    return (
+      <Button
+        className="preview-thinking"
+        aria-label="Thinking"
+        aria-pressed={false}
+        aria-disabled="true"
+        title="This model cannot think"
+      >
+        <Brain size={16} aria-hidden="true" />
+      </Button>
+    );
+  const thinking = value !== REASONING_LEVELS.OFF;
+  if (active.length === 1 && active.length < support.levels.length)
+    return (
+      <Button
+        className="preview-thinking"
+        aria-label="Thinking"
+        aria-pressed={thinking}
+        title={(thinking ? 'Turn off thinking. ' : 'Turn on thinking. ') + COST_HINT}
+        onClick={() => onChange(thinking ? REASONING_LEVELS.OFF : only)}
+      >
+        <Brain size={16} aria-hidden="true" />
+        <span>Thinking</span>
+      </Button>
+    );
   return (
     <Dropdown
-      label="Choose thinking level"
+      label={'Choose thinking level: ' + previewReasoningName(value)}
       menuTitle="Thinking"
-      className="ui-thinking-trigger"
+      className={thinking ? 'preview-thinking preview-thinking--on' : 'preview-thinking'}
       panelClassName="ui-thinking-menu"
       trigger={
         <>
-          <span className="ui-menu-context">Thinking</span>
-          {previewReasoningName(value)}
+          <Brain size={16} aria-hidden="true" />
+          <span>{previewReasoningName(value)}</span>
         </>
       }
     >
       {(close) => (
         <>
-          {support.levels.some((level) => level !== REASONING_LEVELS.OFF) && (
-            <p className="ui-help-text preview-thinking-hint">
-              Thinking costs more output tokens.
-            </p>
-          )}
+          <p className="ui-help-text preview-thinking-hint">{COST_HINT}</p>
           {support.levels.map((level) => (
             <MenuItem
               key={level}

@@ -235,8 +235,8 @@ void test('the free path asks selection for the routed model', async () => {
     ),
   );
   assert.equal(asked.length, 1);
-  const [needs] = asked as { tools: boolean; model: unknown }[];
-  assert.deepEqual([needs?.tools, needs?.model], [false, ROUTES[1]]);
+  const [needs] = asked as { tools?: boolean; model: unknown }[];
+  assert.deepEqual([needs?.tools, needs?.model], [undefined, ROUTES[1]]);
 });
 
 void test('one model, as before: another name is a 400 naming the one it serves', async () => {

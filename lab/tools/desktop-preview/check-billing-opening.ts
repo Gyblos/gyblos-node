@@ -59,15 +59,23 @@ function installFixture(
   let started = false;
   const older = deferred();
   const pending = deferred();
-  let poll: (() => void) | undefined;
+  let lastPoll = 0;
+  const polls = new Map<number, () => void>();
+  const poll = () => [...polls.values()].forEach((run) => run());
   window.setInterval = new Proxy(window.setInterval, {
     apply(target, receiver, args: unknown[]) {
       const callback = args[0];
       if (args[1] === pollMs && typeof callback === 'function') {
-        poll = () => callback();
-        return 0;
+        polls.set(--lastPoll, () => callback());
+        return lastPoll;
       }
       return Reflect.apply(target, receiver, args);
+    },
+  });
+  window.clearInterval = new Proxy(window.clearInterval, {
+    apply(target, receiver, args: unknown[]) {
+      if (typeof args[0] !== 'number' || !polls.delete(args[0]))
+        Reflect.apply(target, receiver, args);
     },
   });
   let delayList = false;
@@ -115,15 +123,15 @@ function installFixture(
   return {
     delay() {
       delayList = true;
-      poll?.();
+      poll();
     },
-    ready: () => !!poll,
+    ready: () => polls.size > 0,
     reads: () => reads,
     reviewed: () => reviewed,
     manual,
     replacement,
     started: () => started,
-    poll: () => poll?.(),
+    poll,
     pending,
     older,
   };

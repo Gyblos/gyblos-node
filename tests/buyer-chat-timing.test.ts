@@ -97,6 +97,20 @@ void test('human output adds one timing summary line with the route and every re
   );
 });
 
+void test('human output reports the time to first text right after the total', async () => {
+  const text = await run({
+    timing: createTurnTiming(50),
+    during: { ...timing, firstTextMs: 9 },
+  });
+  assert.ok(
+    text
+      .split('\n')
+      .includes(
+        'Timing: 42 ms total via iroh-direct; first text 9 ms; catalog 3 ms, quote #1 5 ms, generation 20 ms, rpc-read 4 ms (2×).',
+      ),
+  );
+});
+
 void test('human output without --timing has no timing line', async () => {
   const text = await run({});
   assert.equal(text.includes('Timing:'), false);

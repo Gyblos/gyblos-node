@@ -9,13 +9,22 @@ export const COPY_RESULT = {
   COPIED: 'copied',
   UNAVAILABLE: 'unavailable',
 } as const;
-export const COPY_VARIANT = {
-  ICON: 'icon',
-  TEXT: 'text',
-} as const;
-export type CopyVariant = (typeof COPY_VARIANT)[keyof typeof COPY_VARIANT];
 export const TEXT_COPY_FEEDBACK_MS = 2000;
-export const BALANCE_RETRY = { delaysMs: [5_000, 15_000] } as const;
+export const BALANCE_RETRY = {
+  delaysMs: [5_000, 15_000, 60_000],
+  steadyMs: 120_000,
+} as const;
+
+export const SEND_CHECK = {
+  retryMs: [2_000, 4_000, 8_000, 12_000],
+} as const;
+
+export const BALANCE_WATCH = {
+  returnMs: 100,
+  addingFundsMs: 5_000,
+  visibleMs: 300_000,
+  quietMs: 600_000,
+} as const;
 
 export const CHAT_PHASE = {
   CONNECTING: 'connecting',
@@ -119,7 +128,6 @@ export const CHAT_PREVIEW = {
 export const MENU_GEOMETRY = {
   WIDTH: 280,
   MIN_TOP: 80,
-  QUICK_MODELS: 3,
   FLYOUT_GAP: 6,
   REPOSITION: 'gyblos-menu-position',
 } as const;
@@ -156,13 +164,6 @@ export const MODEL_CATEGORY = {
   WRITING: 'Writing',
   CODING: 'Coding',
 } as const;
-export const MODEL_FILTER = {
-  ALL: 'All models',
-  FREE: 'Free',
-  REASONING: MODEL_CATEGORY.REASONING,
-  CODING: MODEL_CATEGORY.CODING,
-} as const;
-
 export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
   {
     id: 'qwen',
@@ -214,8 +215,8 @@ export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
   },
   {
     id: 'deepseek',
-    catalogId: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
-    name: 'DeepSeek V4.1 Flash',
+    catalogId: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
+    name: 'DeepSeek V4.1 Flash 1214',
     family: 'DeepSeek',
     category: MODEL_CATEGORY.CODING,
     context: '128K',
@@ -227,12 +228,12 @@ export const MODELS: [CatalogModel, CatalogModel, ...CatalogModel[]] = [
 ];
 
 export const MAIN_NAV = [
-  { name: UI_VIEW.CHAT, label: 'Chat' },
+  { name: UI_VIEW.CONNECT, label: 'Connect agents' },
   { name: UI_VIEW.MODELS, label: 'Models' },
-  { name: UI_VIEW.TOOLS, label: 'Plugins' },
-  { name: UI_VIEW.CONNECT, label: 'API keys' },
+  { name: UI_VIEW.CHAT, label: 'Chat' },
   { name: UI_VIEW.ACTIVITY, label: 'Usage' },
   { name: UI_VIEW.PAYMENTS, label: 'Billing' },
+  { name: UI_VIEW.TOOLS, label: 'Plugins' },
 ] as const;
 export const BILLING_TABS = [
   { id: 'overview', label: 'Overview' },
@@ -241,12 +242,12 @@ export const BILLING_TABS = [
   { id: 'limits', label: 'Limits' },
 ] as const;
 export const ROUTE_ORDER = [
-  UI_VIEW.CHAT,
-  UI_VIEW.MODELS,
-  UI_VIEW.TOOLS,
   UI_VIEW.CONNECT,
+  UI_VIEW.MODELS,
+  UI_VIEW.CHAT,
   UI_VIEW.ACTIVITY,
   UI_VIEW.PAYMENTS,
+  UI_VIEW.TOOLS,
   UI_VIEW.SETTINGS,
 ] as const;
 export const SIDEBAR_MOTION_MS = 300;
@@ -317,6 +318,8 @@ export const TURN_ACTIVITY = {
   TICK_MS: 125,
   REVEAL_MS: 180,
   SHOW_CLOCK_MS: 1000,
+  WAITING: 'Waiting for response',
+  SELLER_BUSY: 'The seller is busy with other requests.',
 } as const;
 
 export const ONBOARDING = {

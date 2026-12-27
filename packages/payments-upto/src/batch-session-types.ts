@@ -27,6 +27,7 @@ import type {
   SessionVoucher,
 } from '@gyblos/protocol/payment-session';
 import type { SessionBlockIntent } from '@gyblos/protocol/session-blocks';
+import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
 
 import type { BatchStoredSession } from './batch-session-state';
 import type { BATCH_BLOCK_STATE, BATCH_RENEWAL_STATE } from './constants';
@@ -36,10 +37,16 @@ export type OpeningHints = Map<
   { readonly signature: string; readonly rpc?: symbol }
 >;
 
+export interface UnconfirmedDeposit {
+  channelId: string;
+  depositAtomic: string;
+  openSlot: string;
+}
 export interface BatchBuyerBackend {
   availableBalance?(
     terms: PaymentSessionTerms,
     signal: AbortSignal,
+    unconfirmed?: readonly UnconfirmedDeposit[],
   ): Promise<string | null>;
   inspect(): Promise<BatchStoredSession | undefined>;
   create(terms: PaymentSessionTerms): Promise<SessionBuyer>;
@@ -56,6 +63,17 @@ export interface BatchBuyerBackend {
     hints?: OpeningHints,
   ): Promise<void>;
   admitRenewal?(terms: PaymentSessionTerms, retire: boolean): Promise<void>;
+  topUp?(
+    terms: PaymentSessionTerms,
+    request: ChannelTopUp,
+    sign: (amountAtomic: string) => Promise<SessionTopUp>,
+    signal: AbortSignal,
+  ): Promise<SessionTopUp | undefined>;
+}
+export interface ChannelTopUp {
+  channelId: string;
+  targetAtomic: string;
+  minimumAtomic: bigint;
 }
 export interface BatchSellerBackend {
   inspect(): Promise<BatchStoredSession | undefined>;
@@ -90,6 +108,32 @@ export interface BatchHint {
   lastValidBlockHeight: string;
   slot: string;
 }
+export interface FoldedQuestions {
+  count: number;
+  atomic: string;
+  rows: string;
+}
+export interface BatchArchive {
+  spentAtomic: string;
+  questions: string[];
+  unsure?: true;
+}
+export interface BatchTopUps {
+  depositedAtomic: string;
+  sent: number;
+  sentAt: number;
+  inFlight?: {
+    amountAtomic: string;
+    transaction: string;
+    lastValidBlockHeight: string;
+    landed?: true;
+  };
+}
+export interface ChannelDeposit {
+  open: boolean;
+  depositAtomic: string;
+  blockHeight: bigint;
+}
 interface BatchFinancialRecord {
   terms: PaymentSessionTerms;
   channelId: string;
@@ -104,6 +148,8 @@ interface BatchFinancialRecord {
     SessionRequest & { bill: SessionBill | null; accepted: boolean }
   >;
   releasedRequests?: Record<string, string>;
+  folded?: FoldedQuestions;
+  topUps?: BatchTopUps;
   lastActivity: number;
   closing: BatchFacilitatorPayload | null;
   settlement: SessionSettlement | null;
@@ -119,11 +165,14 @@ export interface BatchGeneration extends BatchFinancialRecord {
 export interface BatchRecord extends BatchFinancialRecord {
   version: BatchGeneration['version'] | typeof BATCH_RENEWAL_STATE.version;
   history?: BatchGeneration[];
+  archive?: BatchArchive;
 }
+export type AwaitedQuestions = () => readonly string[] | undefined;
 export interface BatchCommonOptions {
   terms: PaymentSessionTerms;
   paths: BatchPaths;
   now: () => number;
+  awaited?: AwaitedQuestions;
 }
 export interface BatchBuyerOptions extends BatchCommonOptions {
   payer: TransactionPartialSigner & MessagePartialSigner;
@@ -132,6 +181,10 @@ export interface BatchBuyerOptions extends BatchCommonOptions {
     signal: AbortSignal,
   ) => ReturnType<NonNullable<SessionBuyer['openingRecovery']>['status']>;
   hints: () => Promise<BatchHint>;
+  chainDeposit?: (
+    channelId: string,
+    signal: AbortSignal,
+  ) => Promise<ChannelDeposit | undefined>;
 }
 export interface BatchFacilitator {
   verify(
@@ -142,6 +195,7 @@ export interface BatchFacilitator {
     payload: PaymentPayload,
     requirements: PaymentRequirements,
   ): Promise<SettleResponse>;
+  topUp?: BatchFacilitator['settle'];
 }
 export interface BatchSellerOptions extends BatchCommonOptions {
   authorizer: MessagePartialSigner;
@@ -163,10 +217,14 @@ export interface BatchSellerOptions extends BatchCommonOptions {
     opening: BatchDepositPayload,
     terms: Readonly<PaymentSessionTerms>,
   ) => Promise<boolean>;
-  closing: (channelId: string) => Promise<boolean>;
+  chainStatus: (
+    channelId: string,
+  ) => Promise<{ status: number; slot: bigint } | undefined>;
+  chainDeposit?: (channelId: string) => Promise<string | undefined>;
   // Created for an opening: a released session takes its slot back now, before the opening is stored.
   reclaimReleasedSlot?: boolean;
-  openingFunds?: () => Promise<void>;
+  verifiedOpening?: BatchDepositPayload;
+  openingFunds?: (ended: Promise<unknown>) => Promise<void>;
   idleMs?: number;
   unusedIdleMs?: number;
   minSettlementAtomic?: string;
@@ -177,8 +235,14 @@ export interface BatchSellerOptions extends BatchCommonOptions {
 
 export interface BatchSellerContext {
   blockExecutions: Set<string>;
+  wholeExecutions: Set<string>;
   options: BatchSellerOptions;
   store: import('./batch-session-store').BatchStore;
   requirements: PaymentRequirements;
   facilitator: BatchFacilitator;
+  chainReadAt: number;
+  chainSlot?: bigint;
+  topUp?: Promise<unknown>;
+  disposed?: boolean;
+  verifiedOpening?: BatchDepositPayload;
 }

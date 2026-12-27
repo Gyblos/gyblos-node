@@ -49,6 +49,18 @@ export function identityReuse(options: IdentityReuseOptions) {
       recent.set(nodeId, { lookup, at });
       if (recent.size > IDENTITY_STATE.maxRows) recent.clear();
     },
+    due(nodeId: string, leadMs: number) {
+      if (duration <= leadMs) return false;
+      const kept = recent.get(nodeId);
+      if (!kept) return true;
+      const current = time();
+      return ![
+        current.wall - kept.at.wall,
+        current.elapsed - kept.at.elapsed,
+      ].every(
+        (age) => Number.isFinite(age) && age >= 0 && age < duration - leadMs,
+      );
+    },
     drop(nodeId: string) {
       recent.delete(nodeId);
     },

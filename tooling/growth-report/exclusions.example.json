@@ -1,0 +1,9 @@
+{
+  "nodes": [
+    "4444444444444444444444444444444444444444444444444444444444444444",
+    "9999999999999999999999999999999999999999999999999999999999999999"
+  ],
+  "wallets": ["SyntheticPayer9ccccccccccccccccccccccccc"],
+  "githubAccounts": ["99999999999"],
+  "githubLogins": ["synthetic-excluded"]
+}

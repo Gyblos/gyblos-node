@@ -1,6 +1,10 @@
 // Transport route names, relay configuration error codes, relay token length bounds, HTTP-over-Iroh
 // framing limits and internal stream deadlines. Operator-tunable capacity lives in @gyblos/config.
 
+import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
+import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
+
 // Wire-visible framing limits; tests pin these values.
 export const HTTP_OVER_IROH = {
   bodyBytes: 64 * 1024,
@@ -12,13 +16,29 @@ export const HTTP_OVER_IROH = {
   streamCloseCode: 1n,
 } as const;
 
+export const CONTROL_REFUSAL = {
+  closeCode: 2n,
+  limit: 'limit',
+  busy: 'busy',
+} as const;
+
 export const IROH_DEADLINES = {
   engineProgressMs: 10_000,
   ingressMs: 5_000,
   egressMs: 5_000,
+  topUpMs: BATCH_SESSION_DEFAULTS.topUpMs,
   connectionIdleMs: 30_000,
   connectionLifetimeMs: 15 * 60_000,
   routePollMs: 100,
+} as const;
+
+export const SILENT_CONNECTIONS = { perBuyer: 4, total: 8 } as const;
+
+export const BATCH_IO = {
+  receiveBytes: BATCH_CHANNEL.requestBytes + CONTROL_LIMITS.prefixBytes,
+  pieceBytes: 64 * 1024,
+  ingressBytesPerMs: 60,
+  ingressTotalMs: 40_000,
 } as const;
 
 // `net.isIP` results.
@@ -38,6 +58,8 @@ export const CONNECTION_FAMILIES = {
   CONTROL: 'control',
   DATA: 'data',
   RECEIPT: 'receipt',
+  STOP: 'stop',
+  TOP_UP: 'top-up',
 } as const;
 export type ConnectionFamily =
   (typeof CONNECTION_FAMILIES)[keyof typeof CONNECTION_FAMILIES];

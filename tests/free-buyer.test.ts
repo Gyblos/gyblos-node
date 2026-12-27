@@ -2,10 +2,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { FREE_BUYER_CODES } from '@gyblos/buyer/constants';
 import {
   ENGINE_DONE_REASONS,
   FREE_CHAT_ROLES,
   FREE_EXECUTION_CODES,
+  REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
@@ -110,4 +112,34 @@ void test('free buyer refuses a repeated candidate instead of retrying it', asyn
     ),
   );
   assert.equal(calls, 1);
+});
+
+void test('a non-off free quote cannot dispatch a prompt', async () => {
+  const api = await import('@gyblos/buyer/free-execution');
+  const source = await freeSellerFixture();
+  const { quote } = await source.request();
+  let sent = false;
+  await assert.rejects(
+    api.executeBuyerFree(
+      {
+        messages: [{ role: FREE_CHAT_ROLES.USER, content: 'hello' }],
+        maxTokens: 10,
+      },
+      {
+        select: async () => ({
+          nodeId: 'first',
+          quote: {
+            ...quote,
+            offer: { ...quote.offer, reasoning: REASONING_LEVELS.HIGH },
+          },
+        }),
+        execute: async () => {
+          sent = true;
+          throw new Error('sent');
+        },
+      },
+    ),
+    { code: FREE_BUYER_CODES.UNAVAILABLE },
+  );
+  assert.equal(sent, false);
 });

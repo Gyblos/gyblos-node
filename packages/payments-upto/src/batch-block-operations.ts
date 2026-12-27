@@ -6,7 +6,8 @@ import {
   type SessionBlockIntent,
 } from '@gyblos/protocol/session-blocks';
 
-import { active } from './batch-session-common';
+import { acceptRequest, active } from './batch-session-common';
+import { confirmedDeposit } from './batch-session-deposit';
 import type { BatchStore } from './batch-session-store';
 import type { BatchRecord, BatchRequestBlocks } from './batch-session-types';
 
@@ -40,7 +41,7 @@ export function progressFor(
     return sessionFail(SESSION_CODES.BINDING);
   if (
     BigInt(intent.bill.chargedAtomic) > BigInt(request.maxAtomic) ||
-    BigInt(intent.bill.cumulativeAtomic) > BigInt(record.terms.depositAtomic)
+    BigInt(intent.bill.cumulativeAtomic) > BigInt(confirmedDeposit(record))
   )
     return sessionFail(SESSION_CODES.LIMIT);
   return progress;
@@ -88,7 +89,7 @@ export function acknowledgeBlock(
   const request = record.requests[intent.bill.requestId]!;
   if (intent.terminal) {
     request.bill = intent.bill;
-    request.accepted = true;
+    acceptRequest(record, request);
   }
   record.lastActivity = now;
 }

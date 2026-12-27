@@ -19,27 +19,19 @@ export async function adoptBuyerKey(
   buyer: HomeEnvironment,
   signal: AbortSignal,
   report?: WalletReport,
+  keepSelection = false,
 ) {
-  const legacy = await readBuyerKeyFile(buyer).catch(() => null);
-  if (!legacy) return;
+  const legacy = await readBuyerKeyFile(buyer);
+  if (!legacy) return true;
   const library = createWalletLibrary(root, protection, report);
   try {
     await library.adopt(walletSecret(legacy.bytes, legacy.address), signal);
-  } catch {
-    return;
   } finally {
     legacy.bytes.fill(0);
   }
-  const named = await paysFrom(buyer, legacy.address).catch(() => null);
-  if (named === null) return;
-  if (
-    named &&
-    !(await library.select(legacy.address, signal).then(
-      () => true,
-      () => false,
-    ))
-  )
-    return;
-  if (!signal.aborted)
-    await removeBuyerKeyFile(buyer, legacy.address).catch(() => {});
+  const named = await paysFrom(buyer, legacy.address);
+  if (!keepSelection && named) await library.select(legacy.address, signal);
+  if (signal.aborted) return false;
+  await removeBuyerKeyFile(buyer, legacy.address);
+  return true;
 }

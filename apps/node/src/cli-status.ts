@@ -25,6 +25,7 @@ import {
 import { discoveryLine, indexLines } from './cli-status-discovery';
 import {
   activityReport,
+  cachedInputReport,
   daemonDocument,
   iso,
   line,
@@ -72,8 +73,12 @@ function daemonLine(daemon: DaemonFile) {
 }
 
 // The failure to explain: this status's own, or the previous start's while it restarts.
-function failureOf(status: DaemonStatus | undefined) {
-  if (status?.state === SELLER_DAEMON_STATES.FAILED)
+function failureOf(service: ServiceState, status: DaemonStatus | undefined) {
+  if (
+    status?.state === SELLER_DAEMON_STATES.FAILED ||
+    (status?.state === SELLER_DAEMON_STATES.WAITING &&
+      service !== SERVICE_STATES.INACTIVE)
+  )
     return { code: status.code, phase: status.phase };
   if (status?.state === SELLER_DAEMON_STATES.STARTING)
     return status.lastFailure;
@@ -85,7 +90,11 @@ function result(
   status: DaemonStatus | undefined,
 ): StatusResult {
   if (service === SERVICE_STATES.INACTIVE) return STATUS_RESULTS.STOPPED;
-  if (failureOf(status)) return STATUS_RESULTS.FAILING;
+  if (status?.state === SELLER_DAEMON_STATES.WAITING)
+    return service === SERVICE_STATES.ACTIVE
+      ? STATUS_RESULTS.WAITING
+      : STATUS_RESULTS.NOT_CONFIRMED;
+  if (failureOf(service, status)) return STATUS_RESULTS.FAILING;
   if (service === SERVICE_STATES.ACTIVE)
     return status?.state === SELLER_DAEMON_STATES.READY
       ? STATUS_RESULTS.RUNNING
@@ -119,6 +128,7 @@ interface StatusHeaderInput {
   service: ServiceState;
   daemon: DaemonFile;
   offers: readonly { modelId: string; engine: string; listed: boolean }[];
+  requests: number | undefined;
   listing: DiscoveryDocument;
   legacy: boolean;
   rentRecovery: SellerRentTotals;
@@ -148,6 +158,13 @@ function statusHeader(input: StatusHeaderInput) {
       line(
         'offer',
         `${offer.modelId} via ${offer.engine}: ${offer.listed ? 'serving' : 'not serving yet'}`,
+      ),
+    );
+  if (input.requests !== undefined)
+    lines.push(
+      line(
+        'at once',
+        `up to ${input.requests} answer${input.requests === 1 ? '' : 's'}`,
       ),
     );
   lines.push(
@@ -182,14 +199,21 @@ function summarizeStatus(input: {
 }) {
   const lines: string[] = [];
   let failureLine: string | undefined;
-  if (input.verdict === STATUS_RESULTS.FAILING && input.failure) {
+  if (input.failure) {
     const where = input.failure.phase ? ` at ${input.failure.phase}` : '';
     const code = input.failure.code ?? 'no static code; see the daemon log';
     const help = input.failure.code
       ? codeHint(input.failure.code, input.output.env, input.discovery?.network)
       : '';
     failureLine = `${code}${help ? ` (${help})` : ''}`;
-    lines.push(`  The last start failed${where}: ${failureLine}\n`);
+    if (input.verdict === STATUS_RESULTS.WAITING)
+      lines.push(
+        `  Waiting for the engine: ${failureLine}\n`,
+        `  ${commandsFor(runMode(input.output.env), 'The seller keeps trying by itself. If the engine already runs, compare the url and model in config.toml with it, run `gyblos doctor`, then restart the seller.')}\n`,
+      );
+    else if (input.verdict === STATUS_RESULTS.NOT_CONFIRMED)
+      lines.push(`  It was waiting for the engine: ${failureLine}\n`);
+    else lines.push(`  The last start failed${where}: ${failureLine}\n`);
   }
   let next: string | undefined;
   if (input.verdict === STATUS_RESULTS.RUNNING) {
@@ -222,6 +246,7 @@ interface StatusJsonInput {
   online: boolean;
   receipts: { data: Record<string, unknown> };
   activity: { data: Record<string, unknown> };
+  cachedInput: StatusDocumentInput['cachedInput'];
   result: StatusResult;
   summary: ReturnType<typeof summarizeStatus>;
   available: string | undefined;
@@ -242,6 +267,7 @@ function emitStatusJson(input: StatusJsonInput) {
       online: input.online,
       receipts: input.receipts,
       activity: input.activity,
+      cachedInput: input.cachedInput,
       result: input.result,
       failure: input.summary.failure,
       failureLine: input.summary.failureLine,
@@ -322,11 +348,12 @@ export async function statusCommand(
   );
   const receipts = await receiptQueueReport(homeEnvironment, identity.nodeId);
   const activity = await activityReport(homeEnvironment, identity.nodeId, now);
+  const cachedInput = await cachedInputReport(homeEnvironment, now);
   const verdict = result(service, status);
   const available = await update;
   const summary = summarizeStatus({
     verdict,
-    failure: failureOf(status),
+    failure: failureOf(service, status),
     listing,
     owner: identity.owner,
     output,
@@ -339,12 +366,14 @@ export async function statusCommand(
       service,
       daemon,
       offers: status?.offers ?? [],
+      requests: status?.maxConcurrentRequests,
       listing,
       legacy,
       rentRecovery: await readSellerRentTotals(homeEnvironment),
       output,
     }),
     ...receiptsAndActivity(receipts, activity),
+    cachedInput.text,
   ];
   for (const text of body) sink.stdout(text);
   sink.stdout(`Result: ${verdict}\n`);
@@ -361,6 +390,7 @@ export async function statusCommand(
       online: options.online,
       receipts,
       activity,
+      cachedInput,
       result: verdict,
       summary,
       available,

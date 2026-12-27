@@ -1,4 +1,5 @@
-import { RECEIPT_STORAGE } from '@gyblos/node/constants';
+import type { CachedInputTotals } from '@gyblos/node/cached-input';
+import { CACHED_INPUT, RECEIPT_STORAGE } from '@gyblos/node/constants';
 import { listReceipts, receiptUploadHealth } from '@gyblos/node/receipts';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
@@ -11,9 +12,10 @@ import {
   type ActivityWindow,
   type DaemonStatus,
 } from './status';
-import type { DaemonFile } from './status-system';
+import { readCachedInput, type DaemonFile } from './status-system';
 
 const COLUMN = 13;
+const PERCENT = 100;
 
 export const line = (label: string, value: string) =>
   `  ${label.padEnd(COLUMN)} ${value}\n`;
@@ -74,6 +76,30 @@ export async function activityReport(
       codes: activity.codes.map(([code, count]) => ({ code, count })),
     },
   };
+}
+
+function cachedInputValue(total: CachedInputTotals) {
+  const { modelId, answers, reported, inputTokens, cachedTokens } = total;
+  const count = `${answers} answer${answers === 1 ? '' : 's'}`;
+  if (reported === 0)
+    return `${modelId}: not reported by the engine (${count}, last ${CACHED_INPUT.days} days)`;
+  const share = ((cachedTokens / inputTokens) * PERCENT).toFixed(1);
+  return `${modelId}: ${share}% of ${inputTokens} input tokens, last ${CACHED_INPUT.days} days (${reported} of ${count} reported it)`;
+}
+
+export async function cachedInputReport(
+  environment: SellerOutput['env'],
+  now: number,
+) {
+  const totals = await readCachedInput(environment, now);
+  return totals
+    ? {
+        text: totals
+          .map((total) => line('cached input', cachedInputValue(total)))
+          .join(''),
+        data: totals,
+      }
+    : { text: line('cached input', 'file unreadable'), data: null };
 }
 
 export async function receiptQueueReport(
@@ -146,6 +172,7 @@ export interface StatusDocumentInput {
   online: boolean;
   receipts: { data: Record<string, unknown> };
   activity: { data: Record<string, unknown> };
+  cachedInput: { data: readonly CachedInputTotals[] | null };
   result: StatusResult;
   failure: { code?: string; phase?: string } | undefined;
   failureLine: string | undefined;
@@ -165,6 +192,7 @@ export function statusDocument(input: StatusDocumentInput) {
       engine: offer.engine,
       listed: offer.listed,
     })),
+    maxConcurrentRequests: input.daemonStatus?.maxConcurrentRequests ?? null,
     discovery: {
       listing: input.listing.listing,
       text: input.listing.text,
@@ -177,6 +205,7 @@ export function statusDocument(input: StatusDocumentInput) {
       configInvalid: input.listing.configInvalid === true,
     },
     activity: { receipts: input.receipts.data, ...input.activity.data },
+    cachedInput: input.cachedInput.data,
     result: input.result,
     failure: input.failure
       ? {

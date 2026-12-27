@@ -29,7 +29,7 @@ void test('docs brand: supplied artwork and font files match the kit checksums',
       'version' in manifest &&
       'files' in manifest,
   );
-  assert.equal(manifest.version, '3.0.0');
+  assert.equal(manifest.version, '4.0.0');
   assert.ok(Array.isArray(manifest.files));
   for (const asset of manifest.files) {
     assert.ok(

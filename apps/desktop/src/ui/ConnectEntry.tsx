@@ -1,6 +1,5 @@
-import { CaretRight } from '@phosphor-icons/react';
-
 import { AGENT_CLIENT } from '../constants';
+import { CaretRight } from './Icons';
 import { ServiceLogo } from './ServiceLogo';
 
 export function AgentLogos() {

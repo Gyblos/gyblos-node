@@ -1,10 +1,10 @@
-import { Archive, Check, ShieldCheck } from '@phosphor-icons/react';
 import { useId, useState, type ReactNode } from 'react';
 
 import { BACKUP_ACTION } from '../wallet/backup-flow-model';
 import { backupPasswordFeedback } from './backup-feedback';
 import { BUTTON_VARIANT } from './constants';
 import { CopyField, InfoTip } from './Form';
+import { Archive, Check, ShieldCheck } from './Icons';
 import { Notice } from './Notice';
 import {
   ONBOARDING_PROGRESS,
@@ -160,72 +160,18 @@ export function BackupStep({
   );
 }
 
-export function Restore({ flow }: { flow: Onboarding }) {
-  const [password, setPassword] = useState('');
-  const feedback = backupPasswordFeedback(BACKUP_ACTION.VERIFY, password, '');
-  return (
-    <form
-      className="wallet-onboarding-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (flow.busy || !feedback.canSubmit) return;
-        const value = password;
-        setPassword('');
-        void flow.restore(value);
-      }}
-    >
-      <PasswordField
-        label="Recovery password"
-        value={password}
-        change={setPassword}
-        busy={flow.busy}
-        creating={false}
-        autoFocus
-        hint={feedback.passwordHint}
-        invalid={feedback.passwordInvalid}
-      />
-      {flow.error && <Notice tone={TONE.DANGER}>{flow.error}</Notice>}
-      <div className="wallet-onboarding-actions">
-        <Button
-          type="submit"
-          variant={BUTTON_VARIANT.PRIMARY}
-          disabled={flow.busy || !feedback.canSubmit}
-        >
-          {flow.busy ? 'Restoring…' : 'Open recovery file and restore…'}
-        </Button>
-        <Button
-          disabled={flow.busy}
-          onClick={() => flow.go(ONBOARDING_PROGRESS.NONE)}
-        >
-          Back
-        </Button>
-      </div>
-    </form>
-  );
-}
-
 export function AddressField({ address }: { address: string }) {
   const id = useId();
-  const [notice, setNotice] = useState('');
   return (
-    <>
-      <CopyField
-        id={id}
-        label="Wallet address"
-        value={address}
-        actionLabel="Copy wallet address"
-        onCopy={() => {
-          void window.desktopWallet
-            ?.copyAddress(address)
-            .catch(() => false)
-            .then((copied) =>
-              setNotice(copied ? 'Address copied.' : 'Could not copy.'),
-            );
-        }}
-      />
-      <span className="sr-only" role="status">
-        {notice}
-      </span>
-    </>
+    <CopyField
+      id={id}
+      label="Wallet address"
+      value={address}
+      actionLabel="Copy wallet address"
+      iconOnly
+      onCopy={async () =>
+        (await window.desktopWallet?.copyAddress(address)) === true
+      }
+    />
   );
 }

@@ -117,11 +117,11 @@ void test(
         );
       assert.match(
         chat.stdout,
-        /Approved this question: 8; cumulative: 8 of 1000000 atomic units; settlement pending\./,
+        /Approved this question: 0\.000008 USDC; cumulative: 0\.000008 of 1 USDC; settlement pending\./,
       );
       assert.match(
         chat.stdout,
-        /Configured RPC reports finalized charge 8; refunded 999992 atomic units\./,
+        /Configured RPC reports finalized charge 0\.000008 USDC; refunded 0\.999992 USDC\./,
       );
       const [closed] = await buyer.pool();
       assert.equal(closed?.stored?.snapshot?.state, 'closed');

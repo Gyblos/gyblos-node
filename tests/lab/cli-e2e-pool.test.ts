@@ -8,7 +8,6 @@ import {
 } from '@solana-program/token';
 import { address } from '@solana/kit';
 
-import { SELLER_FAILURES } from '@gyblos/buyer/constants';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
 import { roleSigner } from '@gyblos/node/roles';
@@ -17,6 +16,7 @@ import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import { cliE2eHost, type CliE2eHost } from '../support/cli-e2e-host';
+import { paidReply } from '../support/cli-e2e-seller-failures';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 const DEPOSIT = 1_000_000n;
@@ -26,16 +26,6 @@ const UNPINNED_REQUESTS = 12;
 
 type Buyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
 type Seller = Awaited<ReturnType<CliE2eHost['seller']>>;
-
-function paidReply(buyer: Buyer, reply: unknown) {
-  const failures = buyer
-    .current()
-    .stderr()
-    .split('\n')
-    .filter((line) => line.startsWith(SELLER_FAILURES.LINE))
-    .join(' | ');
-  return `${JSON.stringify(reply)}${failures ? ` ${failures}` : ''}`;
-}
 
 async function burnDownTo(host: CliE2eHost, buyer: Buyer, keep: bigint) {
   const owner = await roleSigner(

@@ -4,6 +4,7 @@ import { CONTROL_CODES } from '@gyblos/protocol/constants';
 
 import { BUYER_SELECTION, SELLER_FAILURE_PHASES } from './constants';
 import { SellerRefusal } from './control';
+import type { SnapshotCache } from './selection-cache';
 
 export async function retryBusySnapshot<T>(
   read: () => Promise<T>,
@@ -35,4 +36,13 @@ export async function retryBusySnapshot<T>(
   }
   report(SELLER_FAILURE_PHASES.CONNECT, CONTROL_CODES.BUSY);
   return undefined;
+}
+
+export function forgetStale(
+  dependencies: { renewing?: Set<string>; snapshots?: SnapshotCache },
+  nodeId: string,
+) {
+  dependencies.renewing?.add(nodeId);
+  dependencies.snapshots?.drop(nodeId);
+  return null;
 }

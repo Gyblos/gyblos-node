@@ -8,7 +8,7 @@ import {
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { freeBuyerDependencies } from '@gyblos/buyer/free-selection';
 import { selectionStats } from '@gyblos/buyer/selection-stats';
-import { TRANSPORT_LIMITS } from '@gyblos/config';
+import { BUYER_LIMITS } from '@gyblos/config';
 import { acceptanceSelection } from '@gyblos/lab-harness/acceptance/buyer';
 import { createAcceptanceClock } from '@gyblos/lab-harness/acceptance/clock';
 import {
@@ -163,7 +163,7 @@ export async function startReplayNetwork(
         buyer: first!.identity.buyer.address,
         relayOnly: false,
         fetch: first!.index.fetch,
-        parallel: TRANSPORT_LIMITS.maxConcurrent,
+        parallel: BUYER_LIMITS.maxConcurrent,
         onSellerFailure: (failure) =>
           cooldowns.push({
             atMs: performance.now() - origin,

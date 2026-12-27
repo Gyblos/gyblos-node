@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {
-  FREE_EXECUTION,
-  FREE_EXECUTION_CODES,
-} from '@gyblos/protocol/constants';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
+import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
 import { FreeClientError } from '@gyblos/transport-iroh/free-client';
 
@@ -119,7 +117,7 @@ void test('a conversation over the size the network carries is a full context, s
   try {
     const response = await post(server.url, {
       ...CODEX,
-      input: [user('x'.repeat(FREE_EXECUTION.inputBytes + 1))],
+      input: [user('x'.repeat(BATCH_CHANNEL.inputBytes + 1))],
     });
     assert.equal(response.status, 400);
     const { error } = await response.json();

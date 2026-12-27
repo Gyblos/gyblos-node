@@ -70,14 +70,14 @@ async function main() {
       }
       case HTTP_MULTI_METHODS.START: {
         assert.ok(role);
-        assert.equal(typeof params, 'boolean');
-        const partialFallback = params === true;
+        const fallback = params === null ? null : controlText(params);
+        const partialFallback = fallback !== null;
         const sellerText =
           partialFallback && label === 0
             ? interruptedFragment
             : httpMultiText(label);
         await paidSellerConfiguration(
-          partialFallback && label === 1
+          fallback === OFFER_PRICING_KINDS.FREE && label === 1
             ? OFFER_PRICING_KINDS.FREE
             : OFFER_PRICING_KINDS.PAID,
         );
@@ -121,7 +121,7 @@ async function main() {
                           )
                       : undefined,
                   });
-                  return { ...output, text: httpMultiText(label) };
+                  return { ...output, text: sellerText };
                 },
               },
             };

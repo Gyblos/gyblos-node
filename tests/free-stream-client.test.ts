@@ -67,6 +67,7 @@ async function fixture(
   const connection = {
     remoteId: () => ({ toString: () => source.options.nodeId }),
     paths: () => [{ isSelected: true, isIp: true, isRelay: false }],
+    closeReason: () => null,
     close() {
       closes++;
     },

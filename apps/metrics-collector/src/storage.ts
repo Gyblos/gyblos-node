@@ -60,6 +60,7 @@ export interface ObservationRow {
 export interface ObservationWrite {
   envelope: EnvelopeRow;
   events: ObservationRow[];
+  probe: boolean;
 }
 export const COMMIT_RESULTS = {
   COMMITTED: 'committed',

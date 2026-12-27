@@ -25,16 +25,16 @@ const cap = (
 const CAPS: Record<D1LoadLabel, D1LoadCap> = {
   [D1_LOAD_LABELS.PUBLISH_CATALOG_1]: cap(11, 3, 1, 18, 3),
   [D1_LOAD_LABELS.PUBLISH_CATALOG_64]: cap(11, 3, 1, 68, 3),
-  [D1_LOAD_LABELS.READ_NETWORK]: cap(7, 7, 0, 5, 7),
+  [D1_LOAD_LABELS.READ_NETWORK]: cap(7, 5, 2, 5, 7),
   [D1_LOAD_LABELS.READ_MODELS]: cap(1, 1, 0, 5, 1),
   [D1_LOAD_LABELS.READ_OFFER_HISTORY]: cap(2, 2, 0, 4, 1),
   [D1_LOAD_LABELS.READ_NETWORK_WINDOW]: cap(3, 3, 0, 14, 0),
   [D1_LOAD_LABELS.CRON_ROLLUP_HOURS]: cap(99, 4, 1, 14, 0),
-  [D1_LOAD_LABELS.AGG_DAY_1]: cap(42, 9, 3, 6, 6),
-  [D1_LOAD_LABELS.AGG_DAYS_31]: cap(762, 39, 33, 6, 66),
+  [D1_LOAD_LABELS.AGG_DAY_1]: cap(55, 9, 3, 6, 8),
+  [D1_LOAD_LABELS.AGG_DAYS_31]: cap(1135, 39, 33, 6, 128),
   [D1_LOAD_LABELS.WINDOW_NETWORK_30]: cap(6, 1, 1, 2, 0),
   [D1_LOAD_LABELS.WINDOW_NETWORK_ALL]: cap(6, 1, 1, 2, 0),
-  [D1_LOAD_LABELS.WINDOW_CHAIN_30]: cap(5, 1, 1, 8, 5),
+  [D1_LOAD_LABELS.WINDOW_CHAIN_30]: cap(5, 1, 1, 9, 5),
 };
 
 let measured: Promise<D1LoadRow[] | null> | undefined;

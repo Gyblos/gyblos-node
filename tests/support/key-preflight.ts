@@ -30,11 +30,10 @@ globalThis.probe=probe;
 globalThis.winner={nodeId:quote.offer.nodeId,quote};
 const sources={
   './free-selection': \`export async function selectWinner(){return globalThis.winner}
-    export async function permitsWinner(){return true}
+    export async function admitsWinner(){return true}
     export function sellerAddress(seller){return seller}
     export function relayAllowed(){return true}\`,
   './free-execution': \`export class FreeSelectionFailure extends Error {}
-    export function unfitOutcome(error){return error}
     export async function executeSelectedBuyerFree(){globalThis.probe.free++;return {text:'synthetic',usage:{inputTokens:4,outputTokens:2},finishReason:'stop'}}\`,
   '@gyblos/node/buyer-chain': 'export async function buyerPaymentsUnresolved(){return false}'
 };
@@ -76,7 +75,7 @@ await mkdir(join(process.env.GYBLOS_HOME,'buyer'),{recursive:true,mode:0o700});
 const runtime=await quoteBuyerExecution({meter,
   batch:async()=>{probe.chains++;throw Error('unexpected batch backend')},
   pool:async()=>{probe.chains++;throw Error('unexpected pool backend')}
-})({prepared:{config},role,dependencies:{},endpoint:{id:()=>({toString:()=>quote.offer.buyerNodeId})},relayOnly:false});
+})({prepared:{config,stats:{}},role,dependencies:{},endpoint:{id:()=>({toString:()=>quote.offer.buyerNodeId})},relayOnly:false});
 const call=(data=input,model,signal=new AbortController().signal)=>executeApiKey(keys,key.id,signal,
   (current,operation)=>runtime.execute(data,current,undefined,model,operation));
 try {

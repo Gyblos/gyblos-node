@@ -85,11 +85,15 @@ export async function receiptTelemetry(
           'firstTokenMs',
           'path',
           'generationMs',
+          'firstTextMs',
         ];
         const keys = Object.keys(value);
         acceptanceAssert(keys.every((key) => allowed.includes(key)));
         const event = controlObject(value, keys);
         acceptanceAssert(event.role === role);
+        acceptanceAssert(
+          !Object.hasOwn(event, 'firstTextMs') || role === P2P_ROLES.BUYER,
+        );
         if (event.type === TELEMETRY_EVENTS.UNSERVED) {
           acceptanceAssert(
             role === P2P_ROLES.BUYER &&

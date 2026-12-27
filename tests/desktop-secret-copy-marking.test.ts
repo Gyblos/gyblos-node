@@ -42,6 +42,13 @@ function walletBridge(writes: Array<{ text: string; secret: boolean }>) {
       writeText(args[0] as string);
       return true;
     },
+    hasStoredWallet: async () => {
+      return true;
+    },
+    chooseRecovery: async () => {
+      return null;
+    },
+    discardRecovery: () => {},
     activate: async () => {
       throw new Error('unused');
     },

@@ -71,3 +71,10 @@ export function claudeSettingsText(
   if (!keyFile) throw new AgentSetupError(AGENT_SETUP_CODES.ENDPOINT);
   return `${JSON.stringify({ apiKeyHelper: agentKeyShell(keyFile), env: Object.fromEntries(variables) }, null, 2)}\n`;
 }
+
+export function claudeCodeModels(served: readonly AgentModel[]) {
+  const usable = served.filter(
+    (model) => context(model) >= AGENT_SETUP.claudeContextTokens,
+  );
+  return usable.length ? usable : served;
+}

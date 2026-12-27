@@ -17,7 +17,12 @@ export function ModelMark({
     );
   const mask = 'url(' + modelMarkUrl(family) + ') center / contain no-repeat';
   return (
-    <span className="model-mark" data-model={name} aria-hidden="true">
+    <span
+      className="model-mark"
+      data-family={family}
+      data-model={name}
+      aria-hidden="true"
+    >
       <span style={{ mask, WebkitMask: mask }} />
     </span>
   );

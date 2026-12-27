@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -17,6 +17,7 @@ import {
 } from './constants';
 import { render } from './preview-render';
 import { probePreview } from './probe-preview';
+import { testPages } from './test-pages';
 
 let root = '';
 let dist = '';
@@ -25,16 +26,19 @@ before(async () => {
   dist = await buildPreview(join(root, 'dist'));
 });
 after(async () => {
-  if (root) await rm(root, { recursive: true, force: true });
+  if (root) await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
+const minimumPage = testPages(DESKTOP.MIN_WIDTH);
 let serial = 0;
 async function rawPage(
   params: Record<string, string>,
   width: number = DESKTOP.MIN_WIDTH,
+  file = 'index.html',
 ) {
-  const url = pathToFileURL(join(dist, 'index.html'));
+  const url = pathToFileURL(join(dist, file));
   url.search = new URLSearchParams(params).toString();
+  if (width === DESKTOP.MIN_WIDTH) return minimumPage(url);
   return render(join(root, 'browser-' + serial++), url, width);
 }
 function page(
@@ -179,6 +183,36 @@ void test('the edited deposit shows its value and an out-of-range deposit shows 
     /id="channel-deposit-error" class="preview-field-error" role="alert"[^>]*>Enter an amount from 0\.01 to 1 USDC\./,
   );
   assert.match(outOfRange, /Each new channel opens with this deposit\./);
+});
+
+void test('a screen the browser is slow to switch to is captured after the switch', async () => {
+  const heldMs = 600;
+  await writeFile(
+    join(dist, 'held-switch.js'),
+    `const start = document.startViewTransition.bind(document);
+document.startViewTransition = (update) =>
+  start(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ${heldMs}));
+    document.documentElement.dataset.heldSwitch = 'yes';
+    update();
+  });`,
+  );
+  const html = await readFile(join(dist, 'index.html'), 'utf8');
+  await writeFile(
+    join(dist, 'held-switch.html'),
+    html.replace(
+      '<script type="module"',
+      '<script src="./held-switch.js"></script><script type="module"',
+    ),
+  );
+  const held = await rawPage(
+    { screen: 'settings', [PREVIEW_CHANNELS.DEPOSIT]: '2' },
+    DESKTOP.MIN_WIDTH,
+    'held-switch.html',
+  );
+  assert.equal(/data-route="([^"]+)"/.exec(held)?.[1], 'Settings');
+  assert.match(held, /data-held-switch="yes"/);
+  assert.match(held, /id="channel-deposit"[^>]*aria-invalid="true"/);
 });
 
 void test('the design-system screen shows the short-wallet turn component', async () => {

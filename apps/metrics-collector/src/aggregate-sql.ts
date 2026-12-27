@@ -155,6 +155,9 @@ const buyerFirstToken = sql`${byRole(P2P_ROLES.BUYER)} and ${ofType(TELEMETRY_EV
 // Only completions that carry a positive generation time and output tokens.
 const engineTimed = sql`${byRole(P2P_ROLES.SELLER)} and ${ofType(TELEMETRY_EVENTS.COMPLETED)} and ${json('generationMs')} > 0 and ${json('usage.outputTokens')} > 0`;
 export const modelObservedEvents = sql`${headlineReceipt} and ((${buyerFirstToken}) or (${engineTimed}))`;
+const buyerFirstText = sql`${byRole(P2P_ROLES.BUYER)} and ${observations.type} in (${literal(TELEMETRY_EVENTS.COMPLETED)}, ${literal(TELEMETRY_EVENTS.FAILED)}) and ${json('streaming')} = 1 and ${json('firstTextMs')} is not null`;
+export const firstTextEvents = sql`${headlineReceipt} and ${buyerFirstText}`;
+export const firstTextMs = sql<number>`min(${json('firstTextMs')})`;
 // One sample of each kind per receipt, grouped by receipt: an uploader repeating an event (with other
 // times, so other event keys) still adds one sample; the lowest value is kept.
 export function perReceiptObserved() {

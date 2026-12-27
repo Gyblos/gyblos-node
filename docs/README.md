@@ -90,12 +90,17 @@ is [apps/docs](../apps/docs/README.md).
   endpoints, security model and storage.
 - [Metrics collector](metrics-collector.md): the metrics collector Worker that
   receives receipts and observations and serves public stats.
+- [Seller probe](seller-probe.md): the Gyblos-run free-offer probe, its home,
+  private question, runs and identity rotation.
 - [Buyer authentication](buyer-auth.md) covers the GitHub session issuer,
   credentials and operator setup.
-- [Free credits](free-credits.md): the free signup credit Worker: GitHub claims,
-  grant tokens, reservations and reports, its variables and operator setup.
+- [Welcome credit](free-credits.md) covers explicit claims through buyer
+  sign-in, grant tokens, reservations and reports, its variables and operator
+  setup.
 - [Public service alerts](public-service-alerts.md): uptime monitors, Worker
   problem-code alerts and their first checks.
+- [Growth report](growth-report.md): the private weekly growth and retention
+  command, its private inputs and its definitions.
 - [Repository maintenance](repository-maintenance.md): maintainer
   responsibilities for the public repository.
 - [AI security review](../tooling/security-review/README.md): the automated
@@ -110,5 +115,7 @@ is [apps/docs](../apps/docs/README.md).
 
 - [lab/README.md](../lab/README.md): lab devnet checks, the local facilitator,
   synthetic acceptance runs and published evidence.
+- [Concurrency load](lab-concurrency.md): the `lab:concurrency` driver, which
+  runs simultaneous buyers against a real seller process and a real engine.
 - [Scenario transcripts](lab-scenario.md): the `lab:scenario` driver, its five
   payment-session transcripts and `lab:screenshots` for the desktop preview.

@@ -235,7 +235,8 @@ void test('a routed free service hands every request its connection route probe'
     const state = await fixture();
     const seen: unknown[] = [];
     const service: FreeExecutionService = {
-      respond: async (value, peer, signal, route) => {
+      respond: async (value, peer, signal, route, remainingMs) => {
+        seen.push((remainingMs?.() ?? Infinity) <= 8000);
         seen.push(route?.());
         return state.service.respond(value, peer, signal);
       },
@@ -252,10 +253,10 @@ void test('a routed free service hands every request its connection route probe'
       new AbortController().signal,
       state.enter,
       () => true,
-      {},
+      { requestMs: 10000, egressMs: 2000 },
       streaming,
     );
-    assert.deepEqual(seen, ['iroh-direct']);
+    assert.deepEqual(seen, streaming ? ['iroh-direct'] : [true, 'iroh-direct']);
   }
   const plain = await fixture();
   assert.equal(

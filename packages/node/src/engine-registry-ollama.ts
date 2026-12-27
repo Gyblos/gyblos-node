@@ -74,7 +74,7 @@ export const OLLAMA_ENGINE_FACTORY: EngineFactory = {
     selection: ollamaSelection(offer.model.id),
     metering: {
       mode: CONTROL_METERING_MODES.RECOUNTED,
-      tokenizer: () => modelTokenizer(environment),
+      tokenizer: () => modelTokenizer(environment, offer.model.id),
     },
     readiness: OLLAMA_READINESS,
   }),

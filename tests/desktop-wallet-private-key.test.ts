@@ -102,6 +102,13 @@ function fakeSession(key: () => string | null) {
         throw new Error('unused');
       },
       copy: async () => false,
+      hasStoredWallet: async () => {
+        return true;
+      },
+      chooseRecovery: async () => {
+        return null;
+      },
+      discardRecovery: () => {},
       activate: async () => {
         throw new Error('unused');
       },

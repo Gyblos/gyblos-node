@@ -81,14 +81,9 @@ void test('public identity verifier accepts zero and the canonical maximum reuse
   const f = await fixture();
   try {
     for (const freshLookupMs of [0, BUYER_IDENTITY.maxFreshLookupMs])
-      assert.equal(
-        typeof (
-          await openBuyerIdentityVerifier(f.environment, f.rpc.rpc, undefined, {
-            freshLookupMs,
-          })
-        ).verify,
-        'function',
-      );
+      await openBuyerIdentityVerifier(f.environment, f.rpc.rpc, undefined, {
+        freshLookupMs,
+      });
     assert.equal(f.rpc.state.calls.length, 0);
   } finally {
     await f.close();
@@ -211,7 +206,7 @@ void test('a reused binding whose row another process pruned is read from the re
   }
 });
 
-void test('a cache check that cannot read the history falls back to the registry', async () => {
+void test('a kept binding whose history cannot be read fails closed', async () => {
   const f = await fixture();
   try {
     const verifier = await openBuyerIdentityVerifier(f.environment, f.rpc.rpc, {
@@ -225,9 +220,7 @@ void test('a cache check that cannot read the history falls back to the registry
     const saved = await readFile(file, 'utf8');
     await rm(file);
     await symlink(join(file, '..', 'missing'), file);
-    const calls = f.rpc.state.calls.length;
     await assert.rejects(verifier.verify(f.subject));
-    assert.ok(f.rpc.state.calls.length > calls);
     await rm(file);
     await writeFile(file, saved, { mode: 0o600 });
   } finally {

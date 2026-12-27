@@ -90,23 +90,14 @@ export function modelView(
   };
 }
 
-export function modelMaker(view: Pick<ModelView, 'lab' | 'familyName'>) {
-  const { lab, familyName } = view;
-  return familyName && !lab.toLowerCase().includes(familyName.toLowerCase())
-    ? `${lab} · ${familyName}`
-    : lab;
-}
+const LAB_SEPARATOR = ' · ';
 
-export function pickModels(
-  models: Readonly<CatalogModels>,
-  ids: readonly string[],
-): CatalogModels {
-  return Object.fromEntries(
-    ids.flatMap((id) => {
-      const model = Object.hasOwn(models, id) ? models[id] : undefined;
-      return model ? [[id, model] as const] : [];
-    }),
-  );
+export function modelMaker(view: Pick<ModelView, 'lab' | 'familyName'>) {
+  const [maker = '', line = null] = view.lab.split(LAB_SEPARATOR);
+  const family = view.familyName ?? line;
+  return family && !maker.toLowerCase().includes(family.toLowerCase())
+    ? `${family} by ${maker}`
+    : maker;
 }
 
 export function categoryFilter<Row extends { modelId: string }>(

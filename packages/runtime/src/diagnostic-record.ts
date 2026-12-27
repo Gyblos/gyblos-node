@@ -52,11 +52,13 @@ export function parseDiagnosticTiming(
     const field = (name: string): unknown =>
       Object.getOwnPropertyDescriptor(value, name)?.value;
     const totalMs = field('totalMs');
+    const firstTextMs = field('firstTextMs');
     const transport = field('transport');
     const relay = field('relay');
     const steps = field('steps');
     if (
       !integer(totalMs) ||
+      (firstTextMs !== undefined && !integer(firstTextMs)) ||
       (transport !== undefined && !token(transport)) ||
       (relay !== undefined && !catalogValue(REQUEST_TIMING_RELAYS, relay)) ||
       !Array.isArray(steps) ||
@@ -97,6 +99,7 @@ export function parseDiagnosticTiming(
     }
     return {
       totalMs,
+      ...(typeof firstTextMs === 'number' ? { firstTextMs } : {}),
       ...(typeof transport === 'string' ? { transport } : {}),
       ...(typeof relay === 'string' ? { relay } : {}),
       steps: copied,

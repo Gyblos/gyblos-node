@@ -26,11 +26,14 @@ export function acceptanceIssuer() {
   if (!x) throw new Error('Missing synthetic issuer key.');
   const publicKey = Buffer.from(x, 'base64url').toString('hex');
   const keys = [{ kid, publicKey }];
-  async function login(environment: HomeEnvironment, now = Date.now()) {
-    const { nodeId } = await loadRole(P2P_ROLES.BUYER, environment);
-    const proof = await issueBuyerAccess(kid, nodeId, now, async (bytes) =>
+  async function issue(nodeId: string, now: number) {
+    return issueBuyerAccess(kid, nodeId, now, async (bytes) =>
       sign(null, bytes, pair.privateKey),
     );
+  }
+  async function login(environment: HomeEnvironment, now = Date.now()) {
+    const { nodeId } = await loadRole(P2P_ROLES.BUYER, environment);
+    const proof = await issue(nodeId, now);
     const profile = buyerProfile(environment, nodeId, keys, () => now);
     await profile.login(
       {
@@ -43,7 +46,7 @@ export function acceptanceIssuer() {
       true,
     );
   }
-  return { login, publicKey, keys };
+  return { issue, login, publicKey, keys };
 }
 
 export async function signInAcceptanceBuyer() {

@@ -117,14 +117,19 @@ void test('pool funding refuses a deposit the wallet cannot cover after earlier 
   t.after(f.close);
   const fund = (balance: string | null) =>
     poolWalletFunding(async () => balance);
-  await fund('20000')(f.a.terms, '10000');
-  await assert.rejects(fund('19999')(f.a.terms, '10000'), (error) => {
+  await fund('20000')(f.a.terms, '10000', []);
+  await assert.rejects(fund('19999')(f.a.terms, '10000', []), (error) => {
     assert.ok(error instanceof InsufficientWalletBalanceError);
     return true;
   });
-  await assert.rejects(fund(null)(f.a.terms, '0'), {
+  await assert.rejects(fund(null)(f.a.terms, '0', []), {
     code: SESSION_CODES.UNAVAILABLE,
   });
+  const signed = { channelId: 'a', depositAtomic: '10000', openSlot: '1' };
+  await poolWalletFunding(async (_terms, _signal, unconfirmed) => {
+    assert.deepEqual(unconfirmed, [signed]);
+    return '10000';
+  })(f.a.terms, '0', [signed]);
 });
 
 void test('two sellers opening at once never deposit more than the wallet holds', async (t) => {

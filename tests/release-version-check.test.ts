@@ -15,6 +15,12 @@ import { REPOSITORY_ROOT } from './support/node-config-fixtures';
 
 const NEWER = join(REPOSITORY_ROOT, 'scripts/semver-newer.ts');
 const WORKFLOW = '.github/workflows/release-seller-image.yml';
+const VERSION_CALLERS = [
+  'publish-installer.sh',
+  'publish-npm.sh',
+  'release-image.sh',
+  'release-native.sh',
+] as const;
 const read = (path: string) =>
   readFileSync(join(REPOSITORY_ROOT, path), 'utf8');
 
@@ -24,7 +30,11 @@ void test('every release job that compares versions runs the script on the pinne
       name.endsWith('.sh') &&
       read(`scripts/${name}`).includes('semver-newer.ts'),
   );
-  assert.notEqual(callers.length, 0);
+  assert.deepEqual(
+    callers.sort(),
+    VERSION_CALLERS,
+    'every version check needs a failed-launch probe',
+  );
   const jobs: string[][] = [];
   const workflow = read(WORKFLOW);
   for (const line of workflow
@@ -74,28 +84,32 @@ void test('a version check accepts one valid version and nothing else', () => {
   assert.equal(check(), 2);
 });
 
-void test('a release script refuses to continue when the version check cannot run', (t) => {
+void test('each release script stops when the version check cannot run', (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'gyblos-release-node-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   writeFileSync(join(directory, 'node'), '#!/bin/sh\nexit 1\n', {
     mode: 0o755,
   });
-  const result = spawnSync(
-    'sh',
-    [join(REPOSITORY_ROOT, 'scripts/release-image.sh'), '1.2.3'],
-    {
-      cwd: directory,
-      env: { PATH: `${directory}:/usr/bin:/bin` },
-      encoding: 'utf8',
-    },
-  );
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /invalid version: '1\.2\.3'/);
-});
-
-void test('no release script swallows the status of its version check', () => {
-  for (const name of readdirSync(join(REPOSITORY_ROOT, 'scripts')).filter(
-    (file) => file.endsWith('.sh'),
-  ))
-    assert.ok(!read('scripts/' + name).includes('|| valid=$?'), name);
+  for (const script of VERSION_CALLERS) {
+    const version = '1.2.3';
+    const input =
+      script === 'publish-installer.sh'
+        ? `ghcr.io/gyblos/seller:${version}@sha256:${'a'.repeat(64)}`
+        : version;
+    const result = spawnSync(
+      'sh',
+      [join(REPOSITORY_ROOT, 'scripts', script), input],
+      {
+        cwd: directory,
+        env: { PATH: `${directory}:/usr/bin:/bin` },
+        encoding: 'utf8',
+      },
+    );
+    assert.equal(result.status, 1, script);
+    assert.match(
+      result.stderr,
+      /(?:invalid version|not a semantic version): '1\.2\.3'/,
+      script,
+    );
+  }
 });

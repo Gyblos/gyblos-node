@@ -1,5 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+import type { EndpointId, SecretKey } from '@number0/iroh';
+
 import { BUYER_AUTH_ORIGIN, BUYER_LOGIN_KEYS } from '@gyblos/config/buyer-auth';
 import { boundedText } from '@gyblos/core/engine-http';
 import {
@@ -10,10 +12,12 @@ import {
   parseBuyerSessionResult,
   BUYER_AUTH_ROUTES as R,
   BUYER_AUTH_STATUS as S,
+  signBuyerProof,
   verifiedBuyerAccessExpiry,
   type BuyerAuthKey,
   type BuyerSession,
 } from '@gyblos/protocol/buyer-auth';
+import type { Signer } from '@gyblos/protocol/signing';
 import { DIAGNOSTIC_OUTCOMES } from '@gyblos/runtime/constants';
 import {
   createDiagnostics,
@@ -68,7 +72,7 @@ const terminal: Login = {
   },
 };
 
-async function authorize(node: string, login: Login) {
+async function authorize(node: string, login: Login, sign: Signer) {
   const start = parseBuyerDeviceStart(
     await login.request(R.START, { buyerNodeId: node }),
   );
@@ -79,7 +83,15 @@ async function authorize(node: string, login: Login) {
     await login.wait(interval * LIMIT.msPerSecond);
     if (login.now() >= end) break;
     const result = parseBuyerSessionResult(
-      await login.request(R.COMPLETE, { deviceToken: start.deviceToken }),
+      await login.request(R.COMPLETE, {
+        deviceToken: start.deviceToken,
+        nodeProof: await signBuyerProof(
+          R.COMPLETE,
+          node,
+          start.deviceToken,
+          sign,
+        ),
+      }),
     );
     if (result.status === S.AUTHORIZED) return result;
     interval = result.interval;
@@ -114,7 +126,15 @@ function report(
   });
 }
 
-export function verifierAccess(node: string, login: Login = terminal) {
+export function verifierAccess(
+  endpoint: { id(): Pick<EndpointId, 'toString'>; secretKey(): SecretKey },
+  login: Login = terminal,
+) {
+  const node = endpoint.id().toString();
+  const sign: Signer = async (bytes) => {
+    const signature = endpoint.secretKey().sign([...bytes]);
+    return Uint8Array.from(signature.toBytes());
+  };
   let session: BuyerSession | undefined;
   let closed = false;
   return {
@@ -123,15 +143,20 @@ export function verifierAccess(node: string, login: Login = terminal) {
         if (closed) return refused();
         if (!session) {
           if (login === terminal && !process.stderr.isTTY) return refused();
-          session = await authorize(node, login);
+          session = await authorize(node, login, sign);
         } else if (
           session.expiresAt <=
           login.now() + MODEL_VERIFIER.authTimeoutMs
         ) {
+          const { refreshToken } = session;
+          const nodeProof = await signBuyerProof(
+            R.REFRESH,
+            node,
+            refreshToken,
+            sign,
+          );
           const next = parseBuyerSession(
-            await login.request(R.REFRESH, {
-              refreshToken: session.refreshToken,
-            }),
+            await login.request(R.REFRESH, { refreshToken, nodeProof }),
           );
           const account = session.accountId;
           session = next;

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { declinedKeyCharge } from '@gyblos/payments-upto/batch-session';
+import type { SellerProof } from '@gyblos/protocol/payment-session';
 
 import { sessionRig } from './support/batch-session';
 
@@ -64,7 +65,7 @@ void test('an abandoned request is released only when the seller confirms it has
   const { rig, request } = await abandonedRig();
   t.after(rig.dispose);
   await rig.buyer.begin(request);
-  const proofs: Array<{ channelId: string; cumulativeAtomic: string }> = [];
+  const proofs: SellerProof[] = [];
   assert.equal(
     await rig.buyer.releaseAbandoned!(async (proof) => {
       proofs.push(proof);
@@ -73,7 +74,11 @@ void test('an abandoned request is released only when the seller confirms it has
     false,
   );
   assert.deepEqual(proofs, [
-    { channelId: rig.buyer.snapshot().channelId, cumulativeAtomic: '0' },
+    {
+      channelId: rig.buyer.snapshot().channelId,
+      requestId: request.requestId,
+      cumulativeAtomic: '0',
+    },
   ]);
   assert.equal(rig.buyer.snapshot().reservedAtomic, request.maxAtomic);
 });

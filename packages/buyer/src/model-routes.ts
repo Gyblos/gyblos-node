@@ -4,7 +4,11 @@
 // Without a `models` list, the request's single selection is the one model, as before.
 import { FREE_OUTPUT_TOKENS } from '@gyblos/config';
 import type { SellerRequest } from '@gyblos/core/seller-selection';
-import type { BatchChannelRequest } from '@gyblos/protocol/batch-channel';
+import {
+  BATCH_METHODS,
+  type BatchChannelRequest,
+} from '@gyblos/protocol/batch-channel';
+import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 import { parseModelSelection } from '@gyblos/protocol/control-requests';
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 import {
@@ -21,6 +25,8 @@ import {
   OPENROUTER,
 } from './constants';
 import { FreeBuyerError, invalidChat } from './free-chat-error';
+import type { WaitAllowance } from './question-line';
+import type { SellerBusyNotice } from './seller-busy-notice';
 
 export interface ModelRoute {
   // The name clients send as `model`, and the ones it also answers to.
@@ -29,18 +35,24 @@ export interface ModelRoute {
   selection: ModelSelection;
   // The longest answer this buyer asks a seller for on this model.
   maxTokens: number;
+  standardTokens?: number;
   offers?: { free: boolean; paid: boolean };
   freeOnly?: boolean;
 }
 
 // What a request needs to find and quote a seller for one model.
-export type RoutedModel = Pick<ModelRoute, 'selection' | 'maxTokens'> & {
+export type RoutedModel = Pick<
+  ModelRoute,
+  'selection' | 'maxTokens' | 'standardTokens'
+> & {
+  reasoning?: SellerRequest['reasoning'];
+  excludeReasoning?: boolean;
   progress?: () => void;
-  sellerWait?(waiting: boolean): void;
   openingIntent?: string;
   replacementConfirmed?: true;
   freeOnly?: boolean;
   explicitFree?: boolean;
+  welcomeOnly?: boolean;
   sellerChoice?: import('@gyblos/protocol/buyer-api').BuyerSellerChoice;
   dispatch?: ChatRequestDispatch;
 };
@@ -48,27 +60,53 @@ export type RoutedModel = Pick<ModelRoute, 'selection' | 'maxTokens'> & {
 export interface ChatRequestDispatch {
   paid: boolean;
   dispatched: boolean;
+  askedAt?: number;
+  questionSent?: true;
+  asked?: true;
+  refused?: true;
+  endRest?: () => void;
+  notice?: SellerBusyNotice;
+  hold?: () => () => void;
+  allowance?: WaitAllowance;
 }
+
+export const provenRefusal = (dispatch: ChatRequestDispatch | undefined) =>
+  dispatch?.asked === true && dispatch.refused === true;
 
 export function attemptRouteStarted(
   dispatch: ChatRequestDispatch | undefined,
   paid: boolean,
 ) {
   if (dispatch) dispatch.paid = paid;
+  dispatch?.notice?.asking();
 }
+
+export const told = (model: RoutedModel | undefined) => ({
+  sellerBusy: model?.dispatch?.notice?.busy,
+});
 
 export function dispatchSent(dispatch: ChatRequestDispatch | undefined) {
   if (dispatch) dispatch.dispatched = true;
+}
+
+export function questionSent(dispatch: ChatRequestDispatch | undefined) {
+  dispatchSent(dispatch);
+  if (dispatch) dispatch.questionSent = true;
+  dispatch?.notice?.asking();
 }
 
 export function dispatchWrite(
   selections: ReadonlyMap<string, { dispatch?: ChatRequestDispatch }>,
   request: BatchChannelRequest,
 ) {
-  if ('quote' in request.params)
-    dispatchSent(
-      selections.get(request.params.quote.offer.requestId)?.dispatch,
-    );
+  if (!('quote' in request.params)) return;
+  const { requestId } = request.params.quote.offer;
+  const dispatch = selections.get(requestId)?.dispatch;
+  dispatchSent(dispatch);
+  if (!dispatch || request.method !== BATCH_METHODS.EXECUTE) return;
+  dispatch.questionSent = true;
+  dispatch.asked = true;
+  delete dispatch.refused;
 }
 
 function routeName(value: unknown): string {
@@ -131,7 +169,14 @@ export function routedRequest<Request extends SellerRequest>(
     ? {
         ...request,
         selection: model.selection,
-        maxTokens: model.maxTokens,
+        ...(model.reasoning && {
+          reasoning: model.reasoning,
+          lowestReasoning:
+            model.reasoning === REASONING_LEVELS.OFF
+              ? null
+              : REASONING_LEVELS.OFF,
+        }),
+        maxTokens: model.standardTokens ?? model.maxTokens,
         ...(model.freeOnly && {
           maxAtomic: '0',
           priceCeilings: { inputAtomicPerMtok: '0', outputAtomicPerMtok: '0' },
@@ -144,6 +189,7 @@ export function routedRequest<Request extends SellerRequest>(
 export function endpointRoutes(settings: {
   selection: ModelSelection;
   maxTokens: number;
+  standardTokens?: number;
   models?: readonly ModelRoute[];
 }): readonly ModelRoute[] {
   return settings.models?.length
@@ -154,6 +200,9 @@ export function endpointRoutes(settings: {
           aliases: [],
           selection: settings.selection,
           maxTokens: settings.maxTokens,
+          ...(settings.standardTokens !== undefined && {
+            standardTokens: settings.standardTokens,
+          }),
         },
       ];
 }
@@ -161,7 +210,7 @@ export function endpointRoutes(settings: {
 // The spellings a requested name may take for a route: as sent, without an OpenRouter routing suffix
 // (:free, :nitro, :floor) and without a provider prefix (qwen/…), so clients written for OpenRouter find
 // the same model. Exact names come first, so a route whose own name has a slash or suffix still wins.
-function spellings(name: string): string[] {
+export function spellings(name: string): string[] {
   const suffix = OPENROUTER.routingSuffixes.find(
     (end) => name.endsWith(end) && name.length > end.length,
   );
@@ -169,7 +218,7 @@ function spellings(name: string): string[] {
   const slash = plain.indexOf('/');
   return [name, plain, ...(slash > 0 ? [plain.slice(slash + 1)] : [])];
 }
-function requestedRouteFor(
+export function requestedRouteFor(
   routes: readonly ModelRoute[],
   name: unknown,
 ): ModelRoute | undefined {
@@ -195,6 +244,9 @@ function requestedNames(body: unknown): unknown[] {
     throw invalidChat(OPENROUTER.fallbackField, FREE_CHAT_DETAILS.models);
   return [Reflect.get(body, 'model'), ...fallbacks];
 }
+
+export const requestedTexts = (body: unknown) =>
+  requestedNames(body).filter((name) => typeof name === 'string');
 
 export function namesNoModel(body: unknown): boolean {
   return (

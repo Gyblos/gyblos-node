@@ -27,7 +27,7 @@ export function acceptanceChat(
   );
   const combined = AbortSignal.any([
     signal,
-    AbortSignal.timeout(ACCEPTANCE.queryMs),
+    AbortSignal.timeout(ACCEPTANCE.answerMs),
   ]);
   return new Promise<{
     status: number;

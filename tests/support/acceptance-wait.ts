@@ -4,8 +4,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 export async function acceptanceWait(
   check: () => boolean | Promise<boolean>,
   signal: AbortSignal,
+  ms = 10000,
 ) {
-  const until = Date.now() + 10000;
+  const until = Date.now() + ms;
   while (Date.now() < until) {
     signal.throwIfAborted();
     if (await check()) return;

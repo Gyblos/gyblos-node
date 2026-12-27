@@ -1,13 +1,13 @@
 import { Hono, type Context } from 'hono';
 
+import { FREE_CREDIT } from '@gyblos/protocol/constants';
 import { ipKey } from '@gyblos/runtime/ip-key';
 import { errorResponse } from '@gyblos/worker/envelope';
 import { allowed } from '@gyblos/worker/rate-limit';
 
-import { completeClaim, startClaim } from './claims';
+import { completeClaim } from './claims';
 import { CREDIT_CODES, CREDIT_PATHS, CREDIT_STATUS } from './constants';
 import { readyDeps, type CreditsDeps, type CreditsReady } from './deps';
-import { GithubUnavailableError } from './github';
 import { readJsonBody, Refusal, refuse, requireHttps } from './http';
 import { report, reserve } from './usage';
 
@@ -16,12 +16,6 @@ export type { CreditsDeps } from './deps';
 function failure(error: Error, context: Context) {
   if (error instanceof Refusal)
     return errorResponse(context, error.code, error.status);
-  if (error instanceof GithubUnavailableError)
-    return errorResponse(
-      context,
-      CREDIT_CODES.GITHUB_UNAVAILABLE,
-      CREDIT_STATUS.SERVICE_UNAVAILABLE,
-    );
   return errorResponse(
     context,
     CREDIT_CODES.UNAVAILABLE,
@@ -35,10 +29,12 @@ function requireReady(ready: CreditsReady | null): CreditsReady {
   return ready;
 }
 
-async function limitByIp(deps: CreditsReady, context: Context) {
-  if (!deps.limiters.ip)
+async function admitClaim(deps: CreditsReady, context: Context) {
+  if (!deps.limiters.ip || deps.config.designatedSellers.length === 0)
     refuse(CREDIT_STATUS.SERVICE_UNAVAILABLE, CREDIT_CODES.UNAVAILABLE);
-  const key = ipKey(context.req.header('cf-connecting-ip'));
+  const ip = context.req.header('cf-connecting-ip');
+  if (!ip) return deps.limiters.ip;
+  const key = ipKey(ip);
   if (!(await allowed(deps.limiters.ip, key)))
     refuse(CREDIT_STATUS.TOO_MANY_REQUESTS, CREDIT_CODES.RATE_LIMITED);
 }
@@ -54,17 +50,11 @@ export function createCreditsApp(deps: CreditsDeps) {
     requireHttps(context.req.url);
     await next();
   });
-  app.post(CREDIT_PATHS.CLAIM_START, async (context) => {
+  app.post(FREE_CREDIT.claimPath, async (context) => {
     const deps = requireReady(ready);
-    await limitByIp(deps, context);
+    const serviceLimiter = await admitClaim(deps, context);
     const body = await readJsonBody(context.req.raw);
-    return context.json(await startClaim(deps, body));
-  });
-  app.post(CREDIT_PATHS.CLAIM_COMPLETE, async (context) => {
-    const deps = requireReady(ready);
-    await limitByIp(deps, context);
-    const body = await readJsonBody(context.req.raw);
-    return context.json(await completeClaim(deps, body));
+    return context.json(await completeClaim(deps, body, serviceLimiter));
   });
   app.post(CREDIT_PATHS.RESERVE, async (context) => {
     const deps = requireReady(ready);

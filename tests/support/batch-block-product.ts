@@ -1,15 +1,25 @@
 // Product buyer/seller fixture uses a deterministic synthetic engine and actual SDK/private journals over TCP.
-import { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
+import {
+  createBuyerBatchSession,
+  type BuyerStopping,
+} from '@gyblos/node/batch-buyer';
 import {
   createSellerBatchSession,
   type SellerBatchSessionOptions,
 } from '@gyblos/node/batch-seller';
+import type { OverbilledKind } from '@gyblos/node/constants';
 import { recountedMeter } from '@gyblos/node/free-meter';
 import type { BuyerReceiptEvidence } from '@gyblos/node/receipts';
-import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import { createSellerStops } from '@gyblos/node/stopped-generation';
+import {
+  CONTROL_METERING_MODES,
+  ENGINE_DONE_REASONS,
+  OFFER_PRICING_KINDS,
+} from '@gyblos/protocol/constants';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import type { RouteProbe } from '@gyblos/transport-iroh';
+import type { BatchChannelService } from '@gyblos/transport-iroh/batch-server';
 
 import { batchOfferFixture } from './batch-iroh-offer';
 import { batchLoopback } from './batch-loopback';
@@ -33,6 +43,15 @@ export function configureBlockEngine(
   offers: Awaited<ReturnType<typeof batchOfferFixture>>,
 ) {
   offers.live.meter = recountedMeter(blockTestMeter);
+  offers.live.meteringMode = offers.base.meteringMode;
+  offers.live.selection = offers.base.selection;
+  offers.live.model = offers.base.model;
+  offers.live.offer = {
+    kind: OFFER_PRICING_KINDS.PAID,
+    modelId: offers.base.selection.modelId,
+    reasoning: offers.live.offer.reasoning,
+    prices: offers.base.prices,
+  };
   offers.generate(async (input) => {
     for (const text of BLOCK_TEXT) {
       input.signal?.throwIfAborted();
@@ -63,16 +82,18 @@ export async function blockProduct(
     route?: RouteProbe;
     // Adjusts the seller's live offer after the block engine is set, e.g. to declare usage.
     offer?: (offers: Awaited<ReturnType<typeof batchOfferFixture>>) => void;
-    // The buyer learned from the quote that the seller declares usage, as buyer-session tells it.
     declared?: boolean;
     // The seller serves each connection in the protocol it asks for, as Iroh does, so one channel can
     // carry block and whole-response requests.
     perConnection?: boolean;
     meter?: ChatTokenizer;
+    meterFor?: (modelId: string) => ChatTokenizer;
     blockTargetTokens?: number;
     depositAtomic?: string;
     onUndelivered?: (nodeId: string) => void;
-    onOverbilled?: (nodeId: string) => void;
+    onOverbilled?: (nodeId: string, kind: OverbilledKind) => void;
+    stopping?: (requestId: string) => BuyerStopping | undefined;
+    olderSeller?: boolean;
   } = {},
 ) {
   const f = await sessionRig({
@@ -84,7 +105,8 @@ export async function blockProduct(
   const offers = await batchOfferFixture(f.terms, f.owner, f.now);
   configureBlockEngine(offers);
   options.offer?.(offers);
-  const service = createSellerBatchSession({
+  const stops = createSellerStops();
+  const session = createSellerBatchSession({
     telemetry: options.telemetry,
     receipts: options.receipts,
     session: f.seller(),
@@ -93,6 +115,33 @@ export async function blockProduct(
     now: f.now,
     blockTargetTokens: options.blockTargetTokens ?? 2,
   });
+  const service: BatchChannelService = {
+    ...session,
+    ...(options.olderSeller ? {} : { stop: stops.stop }),
+    exchange: (
+      request,
+      peer,
+      signal,
+      onDelta,
+      blocks,
+      mode,
+      route,
+      onFragment,
+    ) =>
+      stops.run(request, peer, (halt) =>
+        session.exchange(
+          request,
+          peer,
+          signal,
+          onDelta,
+          blocks,
+          mode,
+          route,
+          onFragment,
+          halt,
+        ),
+      ),
+  };
   const blocks = options.blocks ?? true;
   // A real Iroh server takes blocks from the protocol the buyer asks for; this loopback fixes it up front.
   const wire = await batchLoopback(
@@ -101,6 +150,10 @@ export async function blockProduct(
     options.perConnection ? 'alpn' : blocks && !options.declared,
     options.route,
   );
+  const openingQuote = await offers.quote(
+    0,
+    options.declared ? { meteringMode: CONTROL_METERING_MODES.DECLARED } : {},
+  );
   const buyer = createBuyerBatchSession({
     ...wire,
     transport: { onProgress: options.progress },
@@ -108,17 +161,19 @@ export async function blockProduct(
     buyer: f.buyer,
     meter: blocks
       ? (options.meter ?? blockTestMeter)
-      : { ...blockTestMeter, stablePrefix: undefined },
+      : { ...(options.meter ?? blockTestMeter), stablePrefix: undefined },
+    meterFor: options.meterFor,
     now: f.now,
     unresolved: async () => false,
     verify: async () => {},
     observe: f.sellerOptions.observe,
     receipt: options.receipt,
-    declared: options.declared,
+    openingQuote,
     settleInterrupted: options.settleInterrupted,
     diagnostics: options.diagnostics,
     onUndelivered: options.onUndelivered,
     onOverbilled: options.onOverbilled,
+    stopping: options.stopping,
   });
   return {
     f,

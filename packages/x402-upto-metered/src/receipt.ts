@@ -123,7 +123,15 @@ export interface UptoChannelTransfer {
   settled: UptoSettlementShown | undefined;
   deposited: boolean;
   increased: boolean;
+  decreased: boolean;
 }
+
+const NO_TRANSFER: UptoChannelTransfer = {
+  settled: undefined,
+  deposited: false,
+  increased: false,
+  decreased: false,
+};
 
 function channelMetadata(found: FoundTransaction, query: UptoReceiptQuery) {
   const required = query.required || query.expectedSuccess;
@@ -187,7 +195,6 @@ export function createUptoReceiptReader(
       required: input.required,
       expectedSuccess: input.expectedSuccess,
     };
-    const none = { settled: undefined, deposited: false, increased: false };
     let found: FoundTransaction;
     try {
       found = await rpc
@@ -201,7 +208,7 @@ export function createUptoReceiptReader(
       throw new UptoError(UPTO_ERROR_CODES.UNAVAILABLE);
     }
     const meta = channelMetadata(found, query);
-    if (!meta) return none;
+    if (!meta) return { ...NO_TRANSFER };
     const change = (owner: string) =>
       held(meta.postTokenBalances, owner, query.mint) -
       held(meta.preTokenBalances, owner, query.mint);
@@ -210,6 +217,7 @@ export function createUptoReceiptReader(
     const ceiling = BigInt(query.maxAtomic);
     const deposited = before < after && after >= ceiling;
     const increased = before < after;
+    const decreased = before > after;
     const seller = change(query.payTo);
     const fee = change(query.treasury);
     const refund = change(query.payer);
@@ -225,10 +233,11 @@ export function createUptoReceiptReader(
       refund < 0n ||
       refund > outflow
     )
-      return { settled: undefined, deposited, increased };
+      return { settled: undefined, deposited, increased, decreased };
     return {
       deposited,
       increased,
+      decreased,
       settled: {
         channelId: query.channelId,
         chargedAtomic: String(outflow - refund),

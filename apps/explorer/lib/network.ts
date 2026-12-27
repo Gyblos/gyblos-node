@@ -14,6 +14,11 @@ export const requestedNetwork = (
     ? NETWORKS.mainnet
     : NETWORKS.devnet;
 
+export const publishedPath = (path: string, network: ExplorerNetwork) =>
+  network.id === SOLANA_NETWORKS.MAINNET
+    ? path
+    : `${path}?${NETWORK.param}=${network.id}`;
+
 export const refreshedNetworks = (open: boolean): ExplorerNetwork[] =>
   open ? [NETWORKS.devnet, NETWORKS.mainnet] : [NETWORKS.devnet];
 

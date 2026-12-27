@@ -1,13 +1,16 @@
-import { ArrowUpRight, type Icon } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { HISTORY } from './history-constants';
+import { ArrowUpRight, type Icon } from './Icons';
+import { contextRange } from './model-menu-groups';
 import { priceRange } from './model-price';
 import type { ModelOption } from './model-types';
 import { Pagination } from './Pagination';
 import { TONE } from './status-tone';
 import { Tag } from './Tag';
 import { IconButton } from './UI';
+
+type Offer = ModelOption & { variant?: string };
 
 export function OfferTable({
   name,
@@ -17,7 +20,7 @@ export function OfferTable({
   icon: Action = ArrowUpRight,
 }: {
   name: string;
-  offers: readonly ModelOption[];
+  offers: readonly Offer[];
   selected?: string;
   choose(id: string): void;
   icon?: Icon;
@@ -33,36 +36,18 @@ export function OfferTable({
           <OfferHead />
           <tbody>
             {offers.slice((current - 1) * size, current * size).map((offer) => (
-              <tr key={offer.id} data-active={offer.id === selected}>
-                <th scope="row">
-                  <span className="preview-seller-name">
-                    {offer.family || name}
-                    {offer.id === selected && (
-                      <Tag tone={TONE.INFO} dot>
-                        Selected
-                      </Tag>
-                    )}
-                  </span>
-                </th>
-                <td className="preview-num preview-tabular">
-                  {offer.free ? 'Free' : priceRange(offer)}
-                </td>
-                <td className="preview-num" aria-label="Latency unavailable">
-                  —
-                </td>
-                <td className="preview-num preview-limit-action">
-                  <IconButton
-                    label={'Choose offer ' + (offer.family || name)}
-                    onClick={() => choose(offer.id)}
-                  >
-                    <Action size={14} />
-                  </IconButton>
-                </td>
-              </tr>
+              <OfferRow
+                key={offer.id}
+                name={name}
+                offer={offer}
+                selected={offer.id === selected}
+                choose={choose}
+                icon={Action}
+              />
             ))}
             {!offers.length && (
               <tr>
-                <td colSpan={4}>No matching offers.</td>
+                <td colSpan={5}>No matching offers.</td>
               </tr>
             )}
           </tbody>
@@ -85,16 +70,63 @@ export function OfferTable({
   );
 }
 
+function OfferRow({
+  name,
+  offer,
+  selected,
+  choose,
+  icon: Action,
+}: {
+  name: string;
+  offer: Offer;
+  selected: boolean;
+  choose(id: string): void;
+  icon: Icon;
+}) {
+  return (
+    <tr data-active={selected}>
+      <th scope="row">
+        <span className="preview-seller-name">
+          {offer.seller ?? '—'}
+          {selected && (
+            <Tag tone={TONE.INFO} dot>
+              Selected
+            </Tag>
+          )}
+        </span>
+      </th>
+      <td>
+        {[offer.variant, offer.quantization].filter(Boolean).join(', ') || '—'}
+      </td>
+      <td className="preview-num preview-tabular">
+        {offer.contextTokens ? contextRange([offer]) : '—'}
+      </td>
+      <td className="preview-num preview-tabular">
+        {offer.free ? 'Free' : priceRange(offer)}
+      </td>
+      <td className="preview-num preview-limit-action">
+        <IconButton
+          label={'Choose offer ' + (offer.seller ?? (offer.family || name))}
+          onClick={() => choose(offer.id)}
+        >
+          <Action size={14} />
+        </IconButton>
+      </td>
+    </tr>
+  );
+}
+
 function OfferHead() {
   return (
     <thead>
       <tr>
-        <th scope="col">Seller / variant</th>
+        <th scope="col">Seller</th>
+        <th scope="col">Variant</th>
         <th scope="col" className="preview-num">
-          In / out · 1M
+          Context
         </th>
         <th scope="col" className="preview-num">
-          Latency
+          In / out per 1M
         </th>
         <th scope="col">
           <span className="sr-only">Choose offer</span>

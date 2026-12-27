@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { FREE_BUYER_CODES, FREE_BUYER_STARTUP } from '@gyblos/buyer/constants';
 import { FILE_MODES } from '@gyblos/config';
 
 import { CLI_E2E } from '../support/cli-e2e-constants';
@@ -77,7 +76,7 @@ void test(
       assert.equal(buyerRefused.stdout, '');
       assert.equal(
         buyerRefused.stderr,
-        `${FREE_BUYER_CODES.CONFIG} ${FREE_BUYER_STARTUP.SELECTION_INVALID}: the buyer config.toml is not valid; compare it with docs/running-a-node.md "Free v2 buyer endpoint"\n`,
+        'Could not start the buyer: the buyer config.toml is not valid; compare it with docs/running-a-node.md "Free v2 buyer endpoint"\n',
       );
       assert.deepEqual(await buyer.pool(), []);
 

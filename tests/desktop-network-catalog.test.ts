@@ -184,6 +184,7 @@ void test('desktop catalog session is lazy, coalesces same queries and sanitizes
   const session = devnetCatalogSession(
     async () => {
       calls += 1;
+      if (calls > 1) return jsonResponse(200, sellersBody([]));
       return new Promise<Response>((resolve) => {
         finish = resolve;
       });
@@ -233,9 +234,10 @@ void test('desktop catalog session cancels replaced requests and never publishes
   await older;
   assert.equal(firstSignal?.aborted, true);
   assert.equal(latest.query, 'org/newer');
+  const before = calls;
   controller.abort();
   const late = await session.lookup('org/after-quit');
-  assert.equal(calls, 2);
+  assert.equal(calls, before);
   assert.equal(late.models.length, 0);
 });
 void test('desktop catalog expiry removes stale announcements and clock rollback cannot preserve them', async () => {

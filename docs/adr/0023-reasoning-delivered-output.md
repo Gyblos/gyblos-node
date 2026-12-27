@@ -2,6 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-18
+- Amended by: [ADR 0059](0059-reasoning-levels-from-agents.md), which ends the
+  interim buyer refusals
 - Owners: Gyblos maintainers
 
 ## Context
@@ -57,6 +59,8 @@ change. New vectors are added as `batch-stream-reasoning-v4.json`.
   does not know the `reasoning` event. A seller therefore offers a non-`off`
   level only when the operator configures one, and the buyer selects a level
   only when the seller offers it.
+  [ADR 0059](0059-reasoning-levels-from-agents.md) says which lower level it
+  uses when none does.
 - Billing that counts delivered reasoning is a separate change, the third part
   of the umbrella issue, recorded in
   [ADR 0028](0028-bill-streamed-reasoning-as-declared-output.md). Release order
@@ -65,8 +69,10 @@ change. New vectors are added as `batch-stream-reasoning-v4.json`.
 - Until the buyer surfaces reasoning (the buyer part of the umbrella issue), the
   product buyer refuses a non-`off` level before it pays
   (`checkPaidSellerRequest`), and the stream client refuses a `reasoning` frame
-  with `PAID_EXECUTION_UNSUPPORTED` instead of dropping it. The seller refuses
-  reasoning on an `off` quote with `PAID_EXECUTION_ENGINE_UNAVAILABLE`.
+  with `PAID_EXECUTION_UNSUPPORTED` instead of dropping it. The OpenAI and
+  Anthropic adapters drop reasoning a provider sends at level `off`, and the
+  Ollama adapter fails the answer; if an engine still delivers reasoning, the
+  seller refuses it on an `off` quote with `PAID_EXECUTION_ENGINE_UNAVAILABLE`.
 
 ## References
 

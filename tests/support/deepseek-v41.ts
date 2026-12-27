@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { zstdDecompressSync } from 'node:zlib';
+
+import { MODEL_IDS } from '@gyblos/protocol/constants';
+import { pinnedTokenizer } from '@gyblos/protocol/models';
+
+const fixture = (name: string) =>
+  new URL(`../fixtures/deepseek-v41-${name}`, import.meta.url);
+
+export async function deepseekV41() {
+  const pin = pinnedTokenizer(MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214);
+  assert.ok(pin);
+  return {
+    pin,
+    vectors: JSON.parse(
+      await readFile(fixture('encoding-vectors.json'), 'utf8'),
+    ),
+    artifacts: {
+      tokenizer: zstdDecompressSync(
+        await readFile(fixture('tokenizer.json.zst')),
+      ).toString('utf8'),
+      config: await readFile(fixture('tokenizer-config.json'), 'utf8'),
+    },
+  };
+}

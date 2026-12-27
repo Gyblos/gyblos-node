@@ -1,0 +1,1 @@
+ALTER TABLE `credit_grants` ADD `expires_at` integer NOT NULL;

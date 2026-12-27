@@ -5,7 +5,6 @@ import { bounded } from '@gyblos/node/operation';
 import { BUYER_API, parseBuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
-  BUYER_KEY_CODES,
   parseBuyerApiKeysReply,
 } from '@gyblos/protocol/buyer-api-keys';
 
@@ -138,7 +137,7 @@ void test(
 );
 
 void test(
-  'restarting while a replacement deposit is in flight cannot repeat that deposit or dispatch the disconnected question',
+  'restarting while a replacement deposit is in flight serves the next question on it without repeating the deposit or the disconnected question',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: 90000 },
   async (t) => {
     const {
@@ -172,16 +171,14 @@ void test(
       );
       assert.equal(host.engine.attempts(), 1);
       const next = await ask(PAID_ACCEPTANCE.depletingMaxTokens, deadline);
-      const data = await next.json();
-      assert.equal(next.status, 503);
-      assert.equal(data.error.code, BUYER_KEY_CODES.REVIEW);
-      assert.equal(data.error[BUYER_API.NEVER_SENT_FIELD], true);
+      assert.equal(next.status, 200, await next.clone().text());
+      await next.arrayBuffer();
       assert.equal(
         host.finance.calls.filter((call) => call === 'deposit').length,
         2,
       );
-      assert.equal(host.engine.attempts(), 1);
-      assert.equal(host.finance.approvals(), 1);
+      assert.equal(host.engine.attempts(), 2);
+      assert.equal(host.finance.approvals(), 2);
     } finally {
       release.resolve();
       await Promise.allSettled(restarted ? [outcome, restarted] : [outcome]);

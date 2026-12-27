@@ -148,16 +148,22 @@ void test('an over-committed pool refuses a seller with no record without readin
   );
 });
 
-void test('without a limit a request in progress with another seller is refused as pending, never as a limit', async (t) => {
+void test('a request in progress with another seller never refuses this one, but its deposit counts against the limit', async (t) => {
   const { rig, environment, policy, other } = await rigFor(t, '20000');
   rig.confirmed(false);
   await rig.open();
-  assert.deepEqual(
+  assert.equal(
     await switchingCredit(
       environment,
       { ...policy, renewalBudgetAtomic: NO_SPENDING_CAP_ATOMIC },
       other,
     ),
-    { poolLimited: true, poolRefusal: BUYER_POOL_REFUSAL.PENDING },
+    null,
   );
+  const limited = await switchingCredit(
+    environment,
+    { ...policy, renewalBudgetAtomic: '20000' },
+    other,
+  );
+  assert.equal(limited?.poolRefusal, BUYER_POOL_REFUSAL.LIMIT);
 });

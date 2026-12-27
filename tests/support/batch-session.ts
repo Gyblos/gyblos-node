@@ -20,6 +20,7 @@ import type {
   SessionSettlement,
 } from '@gyblos/protocol/payment-session';
 
+import { CHANNEL_CLOSING, CHANNEL_OPEN, channelReads } from './channel-status';
 import { observedSettlement } from './settlement-observation';
 
 export async function sessionRig(nodes?: {
@@ -31,7 +32,7 @@ export async function sessionRig(nodes?: {
   payer?: Awaited<ReturnType<typeof generateKeyPairSigner>>;
   mint?: string;
   network?: string;
-  openingFunds?: () => Promise<void>;
+  openingFunds?: (ended: Promise<unknown>) => Promise<void>;
   productionIdleWindows?: boolean;
   lifetimeMs?: number;
 }) {
@@ -72,9 +73,18 @@ export async function sessionRig(nodes?: {
   };
   const calls: string[] = [];
   let confirmed = true;
-  let closing = false;
+  let chainStatus: number | undefined = CHANNEL_OPEN;
+  let outage = false;
+  let duringRead = async () => {};
+  const chain = channelReads(async () => {
+    const status = chainStatus;
+    await duringRead();
+    if (outage) throw new Error('synthetic RPC outage');
+    return status;
+  });
   let opened = false;
   let chainSettlement: SessionSettlement | undefined;
+  let recharged = 0n;
   const observeAt = (paths: BatchSellerOptions['paths'], id: string) =>
     observedSettlement(
       paths,
@@ -92,7 +102,7 @@ export async function sessionRig(nodes?: {
       ? {}
       : { idleMs: 1000, unusedIdleMs: 1000 }),
     openingFunds: nodes?.openingFunds,
-    closing: async () => closing,
+    chainStatus: chain.read,
     observeOpening: async () => opened,
     observe: (id) => observeAt(sellerOptions.paths, id),
     facilitator: async () => ({
@@ -126,7 +136,9 @@ export async function sessionRig(nodes?: {
             channelId: voucher.channelId,
             chargedAtomic: voucher.maxClaimableAmount,
             refundedAtomic: String(
-              BigInt(terms.depositAtomic) - BigInt(voucher.maxClaimableAmount),
+              BigInt(terms.depositAtomic) +
+                recharged -
+                BigInt(voucher.maxClaimableAmount),
             ),
             transaction: nodes?.transaction ?? 'synthetic-confirmed-close',
           };
@@ -168,6 +180,9 @@ export async function sessionRig(nodes?: {
     buyer,
     buyerOptions,
     observeAt,
+    recharge: (atomic: bigint) => {
+      recharged += atomic;
+    },
     sellerOptions,
     calls,
     request,
@@ -186,7 +201,17 @@ export async function sessionRig(nodes?: {
       confirmed = value;
     },
     closing: (value: boolean) => {
-      closing = value;
+      chainStatus = value ? CHANNEL_CLOSING : CHANNEL_OPEN;
+    },
+    frozenNode: chain.freeze,
+    missingAccount: () => {
+      chainStatus = undefined;
+    },
+    duringChainRead: (work: () => Promise<void>) => {
+      duringRead = work;
+    },
+    outage: (value: boolean) => {
+      outage = value;
     },
     async dispose() {
       await buyer.dispose();

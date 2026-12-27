@@ -9,6 +9,7 @@ updates:
       payment-sdks:
         patterns: ['@x402/*', '@solana/*', '@solana-program/*']
       compatible-updates:
+        exclude-patterns: ['@x402/*', '@solana/*', '@solana-program/*']
         update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /

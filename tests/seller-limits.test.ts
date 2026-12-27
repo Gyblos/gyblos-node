@@ -66,10 +66,11 @@ void test('[limits] values reach the transport limits the seller serves with', (
       ...TRANSPORT_LIMITS,
       maxConnections: 16,
       requestsPerWindow: 60,
+      paidRequestsPerWindow: 60,
       globalRequestsPerWindow: 1024,
       // Raised with the request rate: a free request costs up to four connections and eight attempts.
-      connectionAttemptsPerPeer: 240,
-      connectionAttemptsPerSource: 480,
+      connectionAttemptsPerPeer: 300,
+      connectionAttemptsPerSource: 600,
       connectionAttemptsPerWindow: 8192,
     },
     maxFreeBuyers: 10,
@@ -91,16 +92,77 @@ void test('[limits] values reach the transport limits the seller serves with', (
   // ...and four connections for each, so a free buyer is not capped below 60 requests.
   const admission = createConnectionAdmission(() => 0, limits.transport);
   let connections = 0;
-  for (let index = 0; index < 300; index++) {
+  for (let index = 0; index < 400; index++) {
     const release = admission.established('buyer', CONNECTION_FAMILIES.DATA);
     if (!release) break;
     release();
     connections++;
   }
-  assert.equal(connections, 240);
+  assert.equal(connections, 300);
 
   // Every one of the 16 connections can be held by a different buyer.
   assert.equal(connectedBuyers(limits), 16);
+});
+
+void test('max_concurrent_requests raises what a full seller needs, and explicit keys win', () => {
+  const five = settings('max_concurrent_requests = 5');
+  assert.equal(five.maxConcurrentRequests, 5);
+  assert.equal(five.transport.maxConcurrent, 10);
+  assert.equal(five.transport.maxConnections, 20);
+  assert.equal(five.transport.requestsPerWindow, 30);
+  assert.equal(five.transport.paidRequestsPerWindow, 120);
+  assert.equal(five.transport.globalRequestsPerWindow, 1050);
+  assert.equal(five.transport.connectionAttemptsPerWindow, 8400);
+  assert.equal(connectedBuyers(five), 20);
+
+  const most = settings('max_concurrent_requests = 16');
+  assert.equal(most.transport.maxConcurrent, 32);
+  assert.equal(most.transport.maxConnections, 64);
+  assert.equal(most.transport.globalRequestsPerWindow, 3360);
+  assert.equal(connectedBuyers(most), 64);
+
+  const explicit = settings(
+    'max_concurrent_requests = 5\nmax_connections = 15\nglobal_requests_per_minute = 450',
+  );
+  assert.equal(explicit.transport.maxConcurrent, 10);
+  assert.equal(explicit.transport.maxConnections, 15);
+  assert.equal(explicit.transport.globalRequestsPerWindow, 450);
+});
+
+void test('the smallest accepted pool holds three connections for every request', () => {
+  for (const requests of [2, 5, 16]) {
+    const file = (connections: number) =>
+      `max_concurrent_requests = ${requests}\nmax_connections = ${connections}`;
+    const accepted = (connections: number) =>
+      parseNodeConfig(
+        `${BASE}${FREE_SELLER_OFFER}[limits]\n${file(connections)}\n`,
+      ).ok;
+    let connections = 1;
+    while (!accepted(connections)) connections++;
+    const admission = createConnectionAdmission(
+      () => 0,
+      settings(file(connections)).transport,
+    );
+    const buyers = Array.from({ length: requests }, (_, index) => `${index}`);
+    for (const family of [
+      CONNECTION_FAMILIES.DATA,
+      CONNECTION_FAMILIES.CONTROL,
+      CONNECTION_FAMILIES.STOP,
+    ])
+      for (const buyer of buyers)
+        assert.ok(
+          admission.established(buyer, family),
+          `${family} refused with ${requests} requests and ${connections} connections`,
+        );
+  }
+});
+
+void test('max_concurrent_requests = 1 changes no other limit', () => {
+  const { transport, maxConcurrentRequests } = settings(
+    'max_concurrent_requests = 1',
+  );
+  assert.equal(maxConcurrentRequests, 1);
+  assert.deepEqual(transport, TRANSPORT_LIMITS);
 });
 
 void test('every accepted [limits] file admits a full connection pool', () => {
@@ -109,6 +171,10 @@ void test('every accepted [limits] file admits a full connection pool', () => {
     'max_connections = 64\nrequests_per_minute = 16\nglobal_requests_per_minute = 1024',
     'max_connections = 8\nrequests_per_minute = 120\nglobal_requests_per_minute = 1024',
     'max_connections = 1\nrequests_per_minute = 120\nglobal_requests_per_minute = 120',
+    'max_concurrent_requests = 2',
+    'max_concurrent_requests = 16\nrequests_per_minute = 120',
+    'max_concurrent_requests = 3\nmax_connections = 9',
+    'max_concurrent_requests = 1\nmax_connections = 1',
   ]) {
     const limits = settings(toml);
     assert.equal(
@@ -126,7 +192,6 @@ void test('[limits] refuses values outside the ceilings and budgets that cannot 
     ['requests_per_minute = 121', 'limits.requests_per_minute'],
     ['global_requests_per_minute = 1025', 'limits.global_requests_per_minute'],
     ['max_free_buyers_per_day = 65537', 'limits.max_free_buyers_per_day'],
-    // 8 connections x 60 per minute does not fit the built-in 256 total; the set key is named.
     ['requests_per_minute = 60', 'limits.requests_per_minute'],
     ['max_connections = 16', 'limits.max_connections'],
     // A total set too low is named even though the per-buyer value is the default.
@@ -134,6 +199,16 @@ void test('[limits] refuses values outside the ceilings and budgets that cannot 
     // The total is named first when several keys are set.
     [
       'max_connections = 64\nrequests_per_minute = 120\nglobal_requests_per_minute = 1024',
+      'limits.global_requests_per_minute',
+    ],
+    ['max_concurrent_requests = 0', 'limits.max_concurrent_requests'],
+    ['max_concurrent_requests = 17', 'limits.max_concurrent_requests'],
+    [
+      'max_concurrent_requests = 5\nmax_connections = 14',
+      'limits.max_connections',
+    ],
+    [
+      'max_concurrent_requests = 5\nglobal_requests_per_minute = 256',
       'limits.global_requests_per_minute',
     ],
     // An out-of-range value is the only issue; the budget is not checked against a fallback.

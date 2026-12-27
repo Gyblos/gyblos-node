@@ -10,6 +10,7 @@ import {
   ENGINE_DONE_REASONS,
   FREE_EXECUTION_CODES,
 } from '@gyblos/protocol/constants';
+import type { EngineResult } from '@gyblos/protocol/engine';
 import { parseExecutionInput } from '@gyblos/protocol/execution-wire';
 import {
   matchFreeExecutionResponse,
@@ -209,4 +210,24 @@ void test('a buyer that will offer tools asks for them in the quote, and an offe
   // The signed offer itself is unchanged: buyers that never ask for tools read it as before.
   const offer = (await quote(true)).offer;
   assert.equal(Object.hasOwn(offer, 'tools'), false);
+});
+
+void test('an answer with tools cut by its length keeps its whole reservation in the daily cap', async () => {
+  const ran = async (finishReason: EngineResult['finishReason']) => {
+    const seller = await fixture(
+      { dailyTokenCap: 100, perBuyerCap: 28 },
+      { tools: true },
+    );
+    seller.setCounts(4, 0);
+    seller.setRun(async () => ({ text: 'x', usage: USAGE, finishReason }));
+    for (let sequence = 1; sequence <= 5; sequence++)
+      await seller.service.respond(
+        await seller.request(sequence, undefined, { tools: TOOLS }),
+        seller.source.request.params.buyerNodeId,
+        signal(),
+      );
+    return seller.calls();
+  };
+  assert.equal(await ran(ENGINE_DONE_REASONS.LENGTH), 2);
+  assert.equal(await ran(ENGINE_DONE_REASONS.STOP), 4);
 });

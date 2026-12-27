@@ -70,6 +70,10 @@ function stepText(step: DiagnosticTimingStep): string {
 export function timingSummary(timing: DiagnosticTiming): string {
   const route = [timing.transport, timing.relay].filter(Boolean).join(' ');
   const via = route === '' ? '' : ` via ${route}`;
+  const firstText =
+    timing.firstTextMs === undefined
+      ? ''
+      : `; first text ${timing.firstTextMs} ms`;
   const phases = timing.steps.map(stepText).join(', ');
-  return `Timing: ${timing.totalMs} ms total${via}${phases === '' ? '' : `; ${phases}`}.`;
+  return `Timing: ${timing.totalMs} ms total${via}${firstText}${phases === '' ? '' : `; ${phases}`}.`;
 }

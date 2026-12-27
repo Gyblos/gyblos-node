@@ -37,7 +37,6 @@ void test('synthetic registry restores the byte-identical signed binding after r
       (await readRegistryIdentity(rpc, nodeId)).kind,
       IDENTITY_LOOKUP_KINDS.MISSING,
     );
-    assert.equal(typeof restore, 'function');
     restore();
     assert.deepEqual(await readRegistryIdentity(rpc, nodeId), original);
     await registry.close();

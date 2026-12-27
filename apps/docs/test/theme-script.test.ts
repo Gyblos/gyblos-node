@@ -11,8 +11,5 @@ void test('theme script stays executable in server output', () => {
 });
 
 void test('theme script is an inert data block when rendered on the client', () => {
-  const props = themeScriptProps(true);
-  assert.ok(props);
-  assert.equal(typeof props.type, 'string');
-  assert.doesNotMatch(String(props.type), /javascript|ecmascript|module/i);
+  assert.equal(themeScriptProps(true)?.type, 'application/json');
 });

@@ -1,0 +1,29 @@
+{
+  "name": "@gyblos/seller-probe",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./constants": "./src/constants.ts",
+    "./plan": "./src/plan.ts",
+    "./run": "./src/run.ts",
+    "./free-only": "./src/free-only.ts",
+    "./cleanup": "./src/cleanup.ts",
+    "./auth": "./src/auth.ts",
+    "./question": "./src/question.ts",
+    "./main": "./src/main.ts",
+    "./targets": "./src/targets.ts"
+  },
+  "scripts": {
+    "start": "node --import tsx src/main.ts"
+  },
+  "dependencies": {
+    "@gyblos/buyer": "workspace:*",
+    "@gyblos/config": "workspace:*",
+    "@gyblos/discovery-http": "workspace:*",
+    "@gyblos/node": "workspace:*",
+    "@gyblos/protocol": "workspace:*",
+    "@gyblos/runtime": "workspace:*",
+    "@gyblos/transport-iroh": "workspace:*"
+  }
+}

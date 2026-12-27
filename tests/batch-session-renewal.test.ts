@@ -300,7 +300,7 @@ void test('an expired replacement that never began signing refreshes terms witho
   assert.equal(await readFile(options.paths.state, 'utf8'), attempted);
 });
 
-void test('closed history is bounded without evicting generations or manufacturing more spending authority', async () => {
+void test('a channel is replaced more times than the history holds, and both journals keep the exact total', async () => {
   const rig = await sessionRig();
   let buyer = rig.buyer;
   let seller = rig.seller();
@@ -309,40 +309,44 @@ void test('closed history is bounded without evicting generations or manufacturi
     const found = await rig.sellerOptions.observe(channelId);
     return found?.channelId === channelId ? found : undefined;
   };
+  const journals = [rig.buyerOptions.paths, rig.sellerOptions.paths];
+  const channels = BATCH_RENEWAL_STATE.maxHistory + 3;
   try {
-    for (let index = 0; index <= BATCH_RENEWAL_STATE.maxHistory; index++) {
+    for (let index = 1; index <= channels; index++) {
       await seller.open(await buyer.open());
-      const settlement = await seller.close();
+      const request = rig.request(index);
+      await buyer.begin(request);
+      await seller.reserve(request, terms.buyerNodeId);
+      const bill = await seller.finish(request.requestId, '5');
+      const voucher = await buyer.approve(bill, '5');
+      await seller.accept(bill, voucher, terms.buyerNodeId);
+      await buyer.acknowledge(request.requestId);
+      const { channelId } = await seller.close();
       await buyer.reconcile(rig.sellerOptions.observe);
       await buyer.dispose();
       await seller.dispose();
-      const next = { ...terms, expiresAt: terms.expiresAt + 1 };
-      const options = {
-        paths: rig.buyerOptions.paths,
-        expectedChannelId: settlement.channelId,
-        terms: next,
-        now: rig.now,
-        observe,
-      };
-      if (index === BATCH_RENEWAL_STATE.maxHistory) {
+      terms = { ...terms, expiresAt: terms.expiresAt + 1 };
+      for (const paths of journals) {
         assert.equal(
-          (await inspectBatchSession(options.paths))?.renewalLimitReached,
-          true,
+          (await inspectBatchSession(paths))?.renewalLimitReached,
+          undefined,
         );
-        const full = await readFile(options.paths.state, 'utf8');
-        await assert.rejects(renewBatchSession(options), {
-          code: SESSION_CODES.LIMIT,
+        await renewBatchSession({
+          paths,
+          expectedChannelId: channelId,
+          terms,
+          now: rig.now,
+          observe,
         });
-        assert.equal(await readFile(options.paths.state, 'utf8'), full);
-        assert.equal(
-          JSON.parse(full).history.length,
-          BATCH_RENEWAL_STATE.maxHistory,
+        const record = JSON.parse(await readFile(paths.state, 'utf8'));
+        assert.ok(record.history.length <= BATCH_RENEWAL_STATE.maxHistory);
+        const settled = record.history.reduce(
+          (sum: bigint, entry: { settlement: { chargedAtomic: string } }) =>
+            sum + BigInt(entry.settlement.chargedAtomic),
+          BigInt(record.archive?.spentAtomic ?? '0'),
         );
-        break;
+        assert.equal(settled, 5n * BigInt(index));
       }
-      await renewBatchSession(options);
-      await renewBatchSession({ ...options, paths: rig.sellerOptions.paths });
-      terms = next;
       buyer = await createBatchBuyer({ ...rig.buyerOptions, terms });
       seller = await createBatchSeller({
         ...rig.sellerOptions,

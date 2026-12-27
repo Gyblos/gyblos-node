@@ -88,7 +88,7 @@ sh install.sh publish
 Si instalaste en otra carpeta, antepón el mismo `GYBLOS_DIR=…` (Docker) o `GYBLOS_HOME=…` (nativo) que usaste
 al instalar. En Windows no hay instalador, así que pon `publish = true` en la tabla `[discovery]` de
 `%USERPROFILE%\.gyblos\config.toml`, como se muestra abajo para un vendedor Docker, y luego valida el archivo con
-`gyblos config validate` y reinicia `gyblos seller start`.
+`gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"` y reinicia `gyblos seller start`.
 
 Publicar no envía ninguna transacción a la blockchain y no cuesta nada. El instalador pone `publish = true` en
 `config.toml`, valida el archivo y reinicia el vendedor. Si la validación falla o lo interrumpes, el archivo

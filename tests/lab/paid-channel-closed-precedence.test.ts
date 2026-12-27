@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { BUYER_API } from '@gyblos/protocol/buyer-api';
 import { ENGINE_DONE_REASONS, MODEL_IDS } from '@gyblos/protocol/constants';
 import type { EngineInput, EngineResult } from '@gyblos/protocol/engine';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { buyerChannel } from '../support/buyer-channel';
 import { HTTP_MULTI } from '../support/http-multiseller-constants';
@@ -18,7 +16,7 @@ import { sessionProductHost } from '../support/session-product-host';
 const deadline = () => AbortSignal.timeout(30000);
 
 void test(
-  'a request that loses selection while the replacement inference runs is refused closed and never sent',
+  'a request that loses selection while the replacement inference runs waits and pays on the replacement channel',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: 90000 },
   async (t) => {
     const request = globalThis.fetch;
@@ -81,15 +79,9 @@ void test(
     await inferenceStarted;
     const loser = await askMarked(second.delegated, 'client-b');
     const loserText = await loser.text();
-    const loserBody: unknown = JSON.parse(loserText);
     const winnerResponse = await winner;
-    const code =
-      (loserBody as { error?: { code?: string } })?.error?.code ?? 'none';
-    const neverSent = (loserBody as { error?: Record<string, unknown> })
-      ?.error?.[BUYER_API.NEVER_SENT_FIELD];
-    assert.equal(loser.status, 400, loserText);
-    assert.equal(code, SESSION_CODES.CLOSED);
-    assert.equal(neverSent, true);
+    assert.equal(loser.status, 200, loserText);
+    assert.equal(served, 3);
     assert.equal(
       winnerResponse.status,
       200,

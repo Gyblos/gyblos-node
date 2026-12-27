@@ -13,6 +13,7 @@ import {
   getI64Encoder,
   getProgramDerivedAddress,
   getSignatureFromTransaction,
+  getSolanaErrorFromTransactionError,
   getStructEncoder,
   getTransactionDecoder,
   getU8Encoder,
@@ -236,6 +237,7 @@ export function withdrawChain(state: WithdrawChainState) {
               replacementBlockhash: null,
               returnData: null,
               unitsConsumed: null,
+              cause: getSolanaErrorFromTransactionError('AccountInUse'),
             },
           );
         sent.push(decodeSent(wire));

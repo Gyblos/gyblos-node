@@ -16,6 +16,9 @@ import {
 
 type WalletHandlerSession = Pick<
   ReturnType<typeof createDesktopWalletSession>,
+  | 'hasStoredWallet'
+  | 'chooseRecovery'
+  | 'discardRecovery'
   | 'summary'
   | 'collection'
   | 'run'
@@ -38,6 +41,30 @@ interface WalletHostActions {
   guide(): Promise<void>;
   confirmPrivateKey(): Promise<boolean>;
 }
+function accessHandlers(
+  session: WalletHandlerSession | null,
+  accepts: (
+    event: WalletSender,
+    args: readonly unknown[],
+    count: number,
+  ) => boolean,
+) {
+  return {
+    presence: (event: WalletSender, args: readonly unknown[]) =>
+      accepts(event, args, 0) && session ? session.hasStoredWallet() : null,
+    choose: async (event: WalletSender, args: readonly unknown[]) => {
+      if (!accepts(event, args, 0) || !session) return false;
+      const name = await session.chooseRecovery();
+      if (accepts(event, args, 0)) return name;
+      session.discardRecovery();
+      return false;
+    },
+    discard: (event: WalletSender, args: readonly unknown[]) => {
+      if (accepts(event, args, 0)) session?.discardRecovery();
+    },
+  };
+}
+
 export function createWalletHandlers(
   session: WalletHandlerSession | null,
   window: WalletWindow,
@@ -63,9 +90,14 @@ export function createWalletHandlers(
     (text) => writeText(text, true),
   );
   return {
-    activate: async (event: WalletSender, args: readonly unknown[]) => {
+    ...accessHandlers(session, accepts),
+    activate: async (
+      event: WalletSender,
+      args: readonly unknown[],
+      existingOnly = false,
+    ) => {
       if (!accepts(event, args, 0) || !session) return unavailableCollection();
-      const value = await session.activate();
+      const value = await session.activate(existingOnly);
       return accepts(event, args, 0) ? value : unavailableCollection();
     },
     summary: (event: WalletSender, args: readonly unknown[]) =>

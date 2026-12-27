@@ -14,7 +14,7 @@ import {
   type AgentSetupPreview,
 } from './agent-setup-model';
 import { usdcMint } from './network/model';
-import { x402ShortAmount } from './x402-model';
+import { x402Amount } from './x402-model';
 import { USDC_AGENT_ERRORS, USDC_API } from './x402/constants';
 
 export {
@@ -131,12 +131,12 @@ export function usdcApiNotice(state: UsdcApiState) {
 
 export function usdcApiAmount(atomic: string, scope: BuyerKeyScope) {
   if (!usdcMint(scope.mint)) return atomic + ' atomic units';
-  return x402ShortAmount(atomic, scope) + ' USDC';
+  return x402Amount(atomic, scope) + ' USDC';
 }
 export function usdcApiKeyBadge(state: UsdcApiState, key: BuyerApiKeySummary) {
   return key.revoked
     ? 'Revoked'
-    : !state.snapshot || state.error || state.snapshot.blocked
+    : !state.snapshot || state.error || state.snapshot.stopped
       ? 'Needs review'
       : key.limitAtomic === '0'
         ? 'Free only'
@@ -152,8 +152,8 @@ export function usdcApiKeyListDetail(
   state: UsdcApiState,
   key: BuyerApiKeySummary,
 ) {
-  if (!state.snapshot || state.error || state.snapshot.blocked)
+  if (!state.snapshot || state.error || state.snapshot.stopped)
     return 'Status unavailable';
   const scope = state.snapshot.scope;
-  return `${usdcApiAmount(key.spentAtomic, scope)} / ${usdcApiAmount(key.limitAtomic, scope)} · ${usdcApiKeyBadge(state, key)}`;
+  return `${usdcApiAmount(key.spentAtomic, scope)} / ${usdcApiAmount(key.limitAtomic, scope)}, ${usdcApiKeyBadge(state, key)}`;
 }

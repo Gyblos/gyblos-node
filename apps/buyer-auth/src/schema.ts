@@ -18,6 +18,7 @@ export const sessions = sqliteTable(
   {
     digest: text('digest').primaryKey(),
     node: text('node').notNull(),
+    accountCreatedAt: integer('account_created_at'),
     account: text('account').notNull(),
     expiry: integer('expiry').notNull(),
   },

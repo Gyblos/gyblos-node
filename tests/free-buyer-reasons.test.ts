@@ -10,10 +10,12 @@ import {
 } from '@gyblos/buyer/constants';
 import { FreeBuyerError, parseFreeChat } from '@gyblos/buyer/free-chat';
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
+import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import {
   CONTROL_CODES,
   FREE_CHAT_ROLES,
   FREE_EXECUTION,
+  REASONING_LEVELS,
 } from '@gyblos/protocol/constants';
 import { ControlError } from '@gyblos/protocol/control-validation';
 
@@ -76,11 +78,11 @@ void test('a refused free chat names the field and why, never the prompt', async
       {
         ...CHAT,
         messages: [
-          { role: 'user', content: 'x'.repeat(FREE_EXECUTION.inputBytes + 1) },
+          { role: 'user', content: 'x'.repeat(BATCH_CHANNEL.inputBytes + 1) },
         ],
       },
       'messages',
-      /at most \d+ bytes/,
+      new RegExp(`at most ${BATCH_CHANNEL.inputBytes} bytes`),
     ],
     [[], null, /JSON object/],
   ];
@@ -177,7 +179,13 @@ void test('selection reports each failing seller with its phase and a fixed code
       code: BUYER_SELECTION_CODES.NO_OFFER,
     });
     assert.deepEqual(refused.failures, [
-      { nodeId, phase: 'quote', code: CONTROL_CODES.MODEL, retryAt },
+      {
+        nodeId,
+        phase: 'quote',
+        code: CONTROL_CODES.MODEL,
+        reasoning: REASONING_LEVELS.OFF,
+        retryAt,
+      },
     ]);
     // The seller never answers before the window closes.
     run.client.requestOffer = (_params, signal) =>
@@ -188,7 +196,13 @@ void test('selection reports each failing seller with its phase and a fixed code
       );
     const silent = await select({ connect: async () => run.client }, 100);
     assert.deepEqual(silent.failures, [
-      { nodeId, phase: 'timeout', code: 'REQUEST_TIMEOUT', retryAt },
+      {
+        nodeId,
+        phase: 'timeout',
+        code: 'REQUEST_TIMEOUT',
+        reasoning: REASONING_LEVELS.OFF,
+        retryAt,
+      },
     ]);
   } finally {
     await run.wire.close();

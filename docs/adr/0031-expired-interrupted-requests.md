@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-12-20
 - Owners: Gyblos maintainers
+- Amended by: [ADR 0050](0050-payment-in-doubt-blocks-one-seller.md), for what
+  an uncertain payment blocks
 
 ## Context
 

@@ -76,8 +76,12 @@ void test('every searchable desktop menu shows an empty state when nothing match
     const searchable = source.match(/searchLabel=/g)?.length ?? 0;
     if (!searchable) continue;
     menus.push(file);
+    const list =
+      file === 'ModelDropdown.tsx'
+        ? await readFile(`${directory}/ModelMenu.tsx`, 'utf8')
+        : source;
     const emptyStates =
-      source.match(/className="dropdown-note" role="status"/g)?.length ?? 0;
+      list.match(/className="dropdown-note" role="status"/g)?.length ?? 0;
     assert.ok(emptyStates >= searchable, file);
   }
   assert.ok(menus.includes('Management.tsx'));
@@ -123,26 +127,15 @@ void test('the native Limits view fits the approved narrow window and identifies
   );
 });
 
-void test('composer balance uses a live placeholder only while the payer balance is read', async () => {
+void test('the payer balance drives the composer and the shared spinner respects reduced motion', async () => {
   const chat = await readFile('apps/desktop/src/ui/Chat.tsx', 'utf8');
   assert.match(chat, /checking=\{active && usingX402 && !!payer && loading\}/);
   const composer = await readFile(
     'apps/desktop/src/ui/ComposerFunding.tsx',
     'utf8',
   );
-  assert.match(composer, /checking: boolean;/);
-  assert.match(composer, /aria-live=\{live \? 'polite' : undefined\}/);
-  assert.match(composer, /aria-busy=\{checking\}/);
-  assert.match(composer, /<ValuePlaceholder label=\{checkingText\} \/>/);
-  assert.doesNotMatch(composer, /InlineSpinner/);
-  assert.match(composer, /Checking balance…/);
   assert.match(composer, /balanceAtomic: funding\?\.balanceAtomic \?\? null/);
   assert.match(composer, /value=\{figures\.available\}/);
-  assert.match(
-    composer,
-    /<span className="sr-only">Balance · last checked · <\/span>/,
-  );
-  assert.doesNotMatch(composer, /Last checked ·/);
   const observation = await readFile(
     'apps/desktop/src/ui/useBuyerFunding.ts',
     'utf8',
@@ -162,35 +155,18 @@ void test('composer balance uses a live placeholder only while the payer balance
   );
 });
 
-void test('chat model picker keeps funds actions compact and leaves balance in the composer tab', async () => {
+void test('the model menu offers Add funds and View all models in order', async () => {
   const picker = await readFile(
     'apps/desktop/src/ui/ModelDropdown.tsx',
     'utf8',
   );
-  assert.doesNotMatch(picker, /ModelMenuBalance/);
-  assert.doesNotMatch(picker, /balanceStatus/);
-  assert.match(picker, /className="preview-menu-actions"/);
-  assert.match(picker, /label="Add funds"/);
-  assert.match(picker, /label="View all models"/);
-  assert.ok(
-    picker.indexOf('label="Add funds"') <
-      picker.indexOf('label="View all models"'),
-  );
   assert.match(picker, /setAddingFunds\(true\)/);
-  const files = await readdir('apps/desktop/src/ui');
-  assert.equal(files.includes('ModelMenuBalance.tsx'), false);
-  const css = await readFile('apps/desktop/src/ui/buyer-controls.css', 'utf8');
-  assert.match(css, /\.preview-menu-actions\s*\{[^}]*display: flex/);
-  assert.match(css, /\.preview-menu-actions \.dropdown-footer\s*\{/);
-  assert.doesNotMatch(css, /\.pk-balance-line/);
-  const design = await readFile(
-    'apps/desktop/src/ui/desktop-design.css',
-    'utf8',
-  );
-  assert.match(
-    design,
-    /\.preview-model-menu\[data-split\]\s+\.preview-menu-actions[^{]*\{[^}]*margin-top: auto;/,
-  );
+  const menu = await readFile('apps/desktop/src/ui/ModelMenu.tsx', 'utf8');
+  const footer = menu.slice(menu.indexOf('className="preview-menu-actions"'));
+  const labels = [
+    ...footer.matchAll(/<IconButton\s+role="menuitem"\s+label="([^"]+)"/g),
+  ].map(([, label]) => label);
+  assert.deepEqual(labels, ['Add funds', 'View all models']);
 });
 
 void test('the chat picker refreshes its balance on open', async () => {
@@ -198,7 +174,10 @@ void test('the chat picker refreshes its balance on open', async () => {
     'apps/desktop/src/ui/ModelDropdown.tsx',
     'utf8',
   );
-  assert.match(picker, /onOpen=\{props.refreshFunding\}/);
+  assert.match(
+    picker,
+    /onOpen=\{\(\) => \{[^}]*props\.refreshFunding\?\.\(\);\s*\}\}/,
+  );
 });
 
 void test('history search consumes Escape before the window stop shortcut', async () => {
@@ -210,26 +189,23 @@ void test('history search consumes Escape before the window stop shortcut', asyn
 });
 
 void test('key setup uses the selected key and connects each coding tool in one step', async () => {
-  const keys = await readFile('apps/desktop/src/ui/UsdcApiKeys.tsx', 'utf8');
-  assert.match(keys, /action: USDC_API_ACTION.COPY_URL,\s*id: guideKey.id/);
+  const tools = await readFile('apps/desktop/src/ui/AgentTools.tsx', 'utf8');
+  assert.match(tools, /action: USDC_API_ACTION.COPY_URL, id/);
+  assert.match(tools, /onCopy=\{\(\) => guide.copyUrl\(key.id\)\}/);
   assert.match(
-    keys,
-    /action: USDC_API_ACTION.WRITE_AGENT,\s*id: keyId,\s*tool: choice/,
-  );
-  assert.match(keys, /onClick=\{\(\) => connect\(guideKey.id, agent\)\}/);
-  assert.match(keys, /'Connect again'/);
-  assert.match(
-    keys,
-    /<Notice tone=\{TONE.DANGER\}>\{connection.error\}<\/Notice>/,
-  );
-  assert.doesNotMatch(keys, /GYBLOS_API_KEY|KeyConfiguration/);
-  assert.match(
-    keys,
-    /const connectLocked =\s+busy \|\|\s+!!snapshot\?\.blocked \|\|\s+\(!!state\.error && state\.error !== connection\.error\);/,
+    tools,
+    /action: USDC_API_ACTION.WRITE_AGENT,\s*id,\s*tool: choice/,
   );
   assert.match(
-    keys,
-    /disabled=\{connectLocked\}\s+onClick=\{\(\) => connect\(guideKey\.id, agent\)\}/,
+    tools,
+    /disabled=\{guide.connectLocked\}\s+onClick=\{\(\) => guide.connect\(keyId, agent\)\}/,
+  );
+  assert.match(tools, /'Connect again'/);
+  assert.match(tools, /<Notice tone=\{TONE.DANGER\}>\{error\}<\/Notice>/);
+  assert.doesNotMatch(tools, /GYBLOS_API_KEY/);
+  assert.match(
+    tools,
+    /connectLocked:\s+busy \|\|\s+!!state\.snapshot\?\.stopped \|\|\s+\(!!state\.error && state\.error !== connection\.error\)/,
   );
 });
 
@@ -240,7 +216,6 @@ void test('usage remains accessible after a send error and limits management ope
   assert.match(sessions, /X402_ACTION.STATUS/);
   const payments = await readFile(ui + 'Payments.tsx', 'utf8');
   assert.match(payments, /manage=\{props\.onConnections\}/);
-  assert.doesNotMatch(payments, /openUsdc|onPaymentMethod/);
 });
 
 void test('both payment wallet views use the same payer-scoped observation', async () => {
@@ -256,17 +231,6 @@ void test('both payment wallet views use the same payer-scoped observation', asy
     );
     assert.doesNotMatch(source, /= useBuyerFunding\(/);
   }
-});
-
-void test('chat budget management and actual spending sources remain independent of form input', async () => {
-  const limits = await readFile(
-    'apps/desktop/src/ui/SpendingLimits.tsx',
-    'utf8',
-  );
-  assert.doesNotMatch(
-    limits,
-    /!available && \(\s*<Button|!keys \|\| !keys.keys.length/,
-  );
 });
 
 void test('Markdown export keeps a leading code fence on its own line', async () => {
@@ -298,30 +262,18 @@ void test('pending activity shows the Gyblos mark', async () => {
   assert.match(turn, /state === MESSAGE_STATE.PENDING && <SignalMark/);
 });
 
-void test('model catalog rows name one model and show a mode only for the model in use', async () => {
-  const source = await readFile(
-    'apps/desktop/src/ui/CatalogOffers.tsx',
-    'utf8',
-  );
-  assert.doesNotMatch(source, /\{groups\.size\} models/);
-  assert.doesNotMatch(source, /: '—'/);
-  const css = (
-    await readFile('apps/desktop/src/ui/desktop-design.css', 'utf8')
-  ).replace(/\s+/g, ' ');
-  assert.match(
-    css,
-    /\.desktop-frame \.preview-model-mode:not\(:empty\) \{[^}]*border-radius: 999px/,
-  );
-});
-
-void test('spending limit actions share the compact action button', async () => {
+void test('spending limit actions let buyers manage the budget independently of the input', async () => {
   const source = await readFile(
     'apps/desktop/src/ui/SpendingLimits.tsx',
     'utf8',
   );
   assert.match(
     source,
-    /<ActionButton\s+icon=\{<\w+ size=\{16\} \/>\}\s+label="Manage chat budget"/,
+    /<ActionButton\s+icon=\{<\w+ size=\{16\} \/>\}\s+label="Manage chat budget"\s+disabled=\{buyer\.busy\}\s+onClick=\{\(\) => open\(''\)\}/,
+  );
+  assert.doesNotMatch(
+    source,
+    /!available && \(\s*<Button|!keys \|\| !keys\.keys\.length/,
   );
 });
 

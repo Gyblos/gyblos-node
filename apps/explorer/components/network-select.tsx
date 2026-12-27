@@ -41,7 +41,6 @@ export function NetworkSelect({
         );
         startTransition(() => (list ? router.push(list) : router.refresh()));
       }}
-      triggerClassName="border-transparent bg-transparent shadow-none hover:border-transparent hover:bg-raised"
     />
   );
 }

@@ -1,18 +1,104 @@
 import {
   MODEL_CLASSIFICATIONS,
   MODEL_IDS,
+  PROTOCOL_ERROR_CODES,
   REASONING_LEVELS,
+  TOKENIZER_ARTIFACT_LAYOUTS,
+  TOKENIZER_PROFILES,
   type CatalogModelId,
   type ReasoningLevel,
+  type TokenizerArtifactLayout,
+  type TokenizerProfile,
 } from './constants';
+import { ProtocolError } from './errors';
 import { publicIdentifier } from './public-validation';
 
 export interface PublicTokenizer {
   repository: string;
   revision: string;
-  // tokenizer.json and tokenizer_config.json, whose chat template the recount renders.
   sha256: string;
   configSha256: string;
+  chatTemplateSha256: string | null;
+  meteringProfile: TokenizerProfile;
+}
+
+export interface TokenizerProfileSpec {
+  renderer: TokenizerProfile;
+  artifacts: {
+    layout: TokenizerArtifactLayout;
+    chatTemplate: boolean;
+  };
+  output: {
+    certifiedPrefix: boolean;
+    streamCounter: boolean;
+  };
+}
+
+function profileSpec(
+  spec: TokenizerProfileSpec,
+): Readonly<TokenizerProfileSpec> {
+  return Object.freeze({
+    ...spec,
+    artifacts: Object.freeze(spec.artifacts),
+    output: Object.freeze(spec.output),
+  });
+}
+
+const TOKENIZER_PROFILE_SPECS: Readonly<
+  Record<TokenizerProfile, Readonly<TokenizerProfileSpec>>
+> = Object.freeze({
+  [TOKENIZER_PROFILES.QWEN3]: profileSpec({
+    renderer: TOKENIZER_PROFILES.QWEN3,
+    artifacts: {
+      layout: TOKENIZER_ARTIFACT_LAYOUTS.LEGACY_SHARED,
+      chatTemplate: false,
+    },
+    output: {
+      certifiedPrefix: true,
+      streamCounter: true,
+    },
+  }),
+  [TOKENIZER_PROFILES.QWEN3_6]: profileSpec({
+    renderer: TOKENIZER_PROFILES.QWEN3_6,
+    artifacts: {
+      layout: TOKENIZER_ARTIFACT_LAYOUTS.PROFILE,
+      chatTemplate: true,
+    },
+    output: {
+      certifiedPrefix: false,
+      streamCounter: true,
+    },
+  }),
+  [TOKENIZER_PROFILES.DEEPSEEK_V41]: profileSpec({
+    renderer: TOKENIZER_PROFILES.DEEPSEEK_V41,
+    artifacts: {
+      layout: TOKENIZER_ARTIFACT_LAYOUTS.PROFILE,
+      chatTemplate: false,
+    },
+    output: {
+      certifiedPrefix: false,
+      streamCounter: true,
+    },
+  }),
+});
+
+export function tokenizerProfileSpec(
+  profile: TokenizerProfile,
+): Readonly<TokenizerProfileSpec> {
+  return TOKENIZER_PROFILE_SPECS[profile];
+}
+
+export function pinnedTokenizerUsesChatTemplate(
+  pin: Readonly<PublicTokenizer>,
+): boolean {
+  const expected = tokenizerProfileSpec(pin.meteringProfile).artifacts
+    .chatTemplate;
+  if ((pin.chatTemplateSha256 !== null) !== expected)
+    throw new ProtocolError(
+      PROTOCOL_ERROR_CODES.INVALID_TOKENIZER_PROFILE,
+      'Tokenizer metering profile artifact mismatch.',
+    );
+  return expected;
 }
 
 export interface ReasoningSupport {
@@ -88,8 +174,27 @@ const QWEN3_TOKENIZER = {
 const qwen3 = (size: string, revision: string): PublicTokenizer => ({
   repository: `Qwen/Qwen3-${size}`,
   revision,
+  chatTemplateSha256: null,
+  meteringProfile: TOKENIZER_PROFILES.QWEN3,
   ...QWEN3_TOKENIZER,
 });
+
+const QWEN3_6_TOKENIZER = {
+  sha256: '5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42',
+  configSha256:
+    'a39230de929388c748904265340616449f3bdeeb324d99385c6243d0577f98ed',
+  chatTemplateSha256:
+    '1b8361565cc35d47551d342214cff341c0f1a9685ce529c7ce31de0ed3616248',
+  meteringProfile: TOKENIZER_PROFILES.QWEN3_6,
+} as const;
+
+const DEEPSEEK_V41_TOKENIZER = {
+  sha256: 'c90dfa01249db1be4245780a052ede752e1361c612ac6d08e2bdada7d599476b',
+  configSha256:
+    '6ac8c8dc065ed118161d02dd532749ae3f52c243deac27872134fae2f50d8547',
+  chatTemplateSha256: null,
+  meteringProfile: TOKENIZER_PROFILES.DEEPSEEK_V41,
+} as const;
 
 export const MODEL_CATALOG: readonly Readonly<CatalogModel>[] = Object.freeze([
   entry(MODEL_IDS.QWEN3_30B_A3B, {
@@ -101,7 +206,13 @@ export const MODEL_CATALOG: readonly Readonly<CatalogModel>[] = Object.freeze([
     tokenizer: qwen3('235B-A22B', '8efa61729e24bd65b1d152b5ab5409052aa80e65'),
     reasoning: THINKING_SWITCH,
   }),
-  entry(MODEL_IDS.DEEPSEEK_V4_1_FLASH),
+  entry(MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214, {
+    tokenizer: {
+      repository: 'deepseek-ai/DeepSeek-V4.1-Flash-1214',
+      revision: '1589ebaad349c28fa53ee02584ff0b48c1728522',
+      ...DEEPSEEK_V41_TOKENIZER,
+    },
+  }),
   entry(MODEL_IDS.KIMI_K3),
   entry(MODEL_IDS.GLM_5_3_FLASH),
   entry(MODEL_IDS.GPT_OSS_120B, { reasoning: GPT_OSS_EFFORT }),
@@ -140,18 +251,33 @@ export const MODEL_CATALOG: readonly Readonly<CatalogModel>[] = Object.freeze([
   }),
   entry(MODEL_IDS.QWEN3_8_27B),
   entry(MODEL_IDS.INKLING_2_MINI),
-  entry(MODEL_IDS.QWEN3_6_35B_A3B),
+  entry(MODEL_IDS.QWEN3_6_35B_A3B, {
+    tokenizer: {
+      repository: 'Qwen/Qwen3.6-35B-A3B',
+      revision: '345d467b117d1fd5eda9b879a5988de9ae5f47a7',
+      ...QWEN3_6_TOKENIZER,
+    },
+  }),
 ]);
 
-// A model whose catalog pin is the public tokenizer and template the recount uses: its usage is recounted
-// exactly, whatever engine serves it. Any other model can only be sold on declared usage.
-export function usesPinnedTokenizer(value: string): boolean {
+export function pinnedTokenizer(
+  value: string,
+): Readonly<PublicTokenizer> | null {
   const resolved = resolveModel(value);
-  return (
-    resolved.kind === MODEL_CLASSIFICATIONS.CATALOG &&
-    resolved.model.tokenizer?.sha256 === QWEN3_TOKENIZER.sha256 &&
-    resolved.model.tokenizer.configSha256 === QWEN3_TOKENIZER.configSha256
-  );
+  return resolved.kind === MODEL_CLASSIFICATIONS.CATALOG
+    ? resolved.model.tokenizer
+    : null;
+}
+
+export function usesPinnedTokenizer(value: string): boolean {
+  return pinnedTokenizer(value) !== null;
+}
+
+export function usesCertifiedOutputPrefixes(value: string): boolean {
+  const pin = pinnedTokenizer(value);
+  return pin
+    ? tokenizerProfileSpec(pin.meteringProfile).output.certifiedPrefix
+    : false;
 }
 
 export function resolveModel(value: string): ModelResolution {

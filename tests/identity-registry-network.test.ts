@@ -57,10 +57,6 @@ void test('the devnet registry stays the default and mainnet has its own account
     genesis: SOLANA_CHAINS.devnet.genesis,
     ...SOLANA_CHAINS.devnet.identityRegistry,
   });
-  assert.equal(
-    DEVNET_IDENTITY_REGISTRY.program,
-    DEVNET_IDENTITY_REGISTRY.program,
-  );
   assert.deepEqual(MAINNET, {
     network: SOLANA_CHAINS.mainnet.caip2,
     genesis: SOLANA_CHAINS.mainnet.genesis,

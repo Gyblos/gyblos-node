@@ -4,60 +4,12 @@ import test from 'node:test';
 
 import { DEVNET, MAINNET } from '@gyblos/config/network';
 
-import { previewStyles } from '../support/desktop-preview-styles';
-
 const preview = new URL('../../lab/tools/desktop-preview/', import.meta.url);
 const views = new URL('views/', preview);
 const view = (name: string) => readFile(new URL(name, views), 'utf8');
 
-void test('preview composer shows a value placeholder while the buyer balance is checked', async () => {
-  const kit = await view('PreviewKit.tsx.preview');
-  const composer = await readFile(
-    new URL('../../apps/desktop/src/ui/ComposerFunding.tsx', import.meta.url),
-    'utf8',
-  );
-  assert.match(composer, /<ValuePlaceholder label=\{checkingText\} \/>/);
-  assert.doesNotMatch(composer, /InlineSpinner/);
-  assert.match(composer, /aria-busy=\{checking\}/);
-  assert.match(composer, /checkingText="Checking balance…"/);
-  assert.match(
-    composer,
-    /<span className="sr-only">Balance · last checked · <\/span>/,
-  );
-  const { CHAT_FUNDS_REWRITES } =
-    await import('../../lab/tools/desktop-preview/funds-build');
-  assert.ok(
-    CHAT_FUNDS_REWRITES.some(([, to]) =>
-      to.includes('checking={active && usingX402 && !!payer && loading}'),
-    ),
-  );
-  assert.ok(
-    CHAT_FUNDS_REWRITES.some(([, to]) => to.includes('funding={funding}')),
-  );
-  const constants = await readFile(new URL('constants.ts', preview), 'utf8');
-  assert.match(
-    constants,
-    /PREVIEW_FUNDING = \{[\s\S]*READY: 'ready'[\s\S]*CHECKING: 'checking'[\s\S]*READY_ATOMIC: 2_000_000[\s\S]*ATOMIC_PER_USDC: 1_000_000/,
-  );
-  const funding = await readFile(new URL('funding.ts', preview), 'utf8');
-  assert.match(funding, /PREVIEW_FUNDING\.CHECKING/);
-  assert.match(funding, /PREVIEW_FUNDING\.READY/);
-  assert.match(kit, /PREVIEW_FUNDING\.READY/);
-  assert.match(kit, /PREVIEW_FUNDING\.READY_ATOMIC/);
-  const css = await readFile('apps/desktop/src/ui/ui.css', 'utf8');
-  assert.match(css, /\.ui-inline-spinner\s*\{/);
-  assert.match(css, /display: inline-flex;/);
-  assert.match(css, /animation: pk-spin 800ms linear infinite;/);
-  assert.match(css, /@keyframes pk-spin/);
-  assert.match(
-    css,
-    /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.ui-inline-spinner[\s\S]*animation: none;/,
-  );
-});
-
 async function withPreviewGlobals<T>(
   search: string,
-  atomic: number,
   run: () => Promise<T>,
 ): Promise<T> {
   const locationBefore = Object.getOwnPropertyDescriptor(
@@ -71,7 +23,7 @@ async function withPreviewGlobals<T>(
   });
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
-    value: { previewFunds: { atomic, open: false } },
+    value: {},
   });
   try {
     return await run();
@@ -85,27 +37,26 @@ async function withPreviewGlobals<T>(
 }
 
 void test('preview funding follows the preview network', async () => {
-  const [{ previewFunding }, { PREVIEW_FUNDING }] = await Promise.all([
-    import('../../lab/tools/desktop-preview/funding'),
-    import('../../lab/tools/desktop-preview/constants'),
-  ]);
+  const { previewFunding, previewFundingAtomic } =
+    await import('../../lab/tools/desktop-preview/funding');
+  const checking = previewFundingAtomic('checking');
+  assert.equal(checking, 2_000_000);
   const observe = (search: string) =>
-    withPreviewGlobals(search, PREVIEW_FUNDING.READY_ATOMIC, () =>
-      previewFunding('payer').balance(),
-    );
+    withPreviewGlobals(search, () => previewFunding('payer').balance());
   for (const search of [
-    '?funding=ready&testnet=hidden',
-    '?funding=ready&network=mainnet',
+    '?funding=ready',
+    '?funding=ready&developer=on',
+    '?funding=ready&network=testnet',
   ]) {
     const mainnet = await observe(search);
     assert.equal(mainnet?.network, MAINNET);
     assert.equal(mainnet?.faucetAvailable, false);
-    assert.equal(mainnet?.balanceAtomic, String(PREVIEW_FUNDING.READY_ATOMIC));
+    assert.equal(mainnet?.balanceAtomic, String(checking));
   }
-  const testnet = await observe('?funding=ready&network=testnet');
+  const testnet = await observe('?funding=ready&developer=on&network=testnet');
   assert.equal(testnet?.network, DEVNET);
   assert.equal(testnet?.faucetAvailable, true);
-  assert.equal(testnet?.balanceAtomic, String(PREVIEW_FUNDING.READY_ATOMIC));
+  assert.equal(testnet?.balanceAtomic, String(checking));
 });
 
 void test('preview recovery rows carry only what the desktop host sends', async () => {
@@ -115,8 +66,7 @@ void test('preview recovery rows carry only what the desktop host sends', async 
   ]);
   for (const search of ['?recovery=gone', '?recovery=halted&sol=low']) {
     const [row] =
-      (await withPreviewGlobals(search, 0, () => previewRecovery().list())) ??
-      [];
+      (await withPreviewGlobals(search, () => previewRecovery().list())) ?? [];
     assert.ok(row);
     assert.equal(Object.hasOwn(row, 'model'), false);
     assert.equal(Object.hasOwn(row, 'lastSeenAt'), false);
@@ -141,22 +91,6 @@ void test('preview recovery rows carry only what the desktop host sends', async 
   }
 });
 
-void test('preview chat model picker keeps funds actions compact and leaves the balance in the composer tab', async () => {
-  const dropdown = await view('ModelDropdown.tsx.preview');
-  assert.doesNotMatch(dropdown, /ModelMenuBalance/);
-  assert.doesNotMatch(dropdown, /previewUsdc\(balance\)/);
-  assert.match(dropdown, /className="preview-menu-actions"/);
-  assert.match(dropdown, /label="Add funds"/);
-  assert.match(dropdown, /label="View all models"/);
-  assert.ok(
-    dropdown.indexOf('label="Add funds"') <
-      dropdown.indexOf('label="View all models"'),
-  );
-  const css = await previewStyles();
-  assert.match(css, /\.preview-menu-actions\s*\{[^}]*display: flex/);
-  assert.match(css, /\.preview-menu-actions \.dropdown-footer\s*\{/);
-});
-
 void test('preview refreshes the observed balance after a simulated top-up and when the picker opens', async () => {
   const { CHAT_FUNDS_REWRITES } =
     await import('../../lab/tools/desktop-preview/funds-build');
@@ -166,7 +100,6 @@ void test('preview refreshes the observed balance after a simulated top-up and w
     ),
   );
   const kit = await view('PreviewKit.tsx.preview');
-  assert.match(kit, /refreshFunding\?\(\): void/);
   assert.match(
     kit,
     /<PreviewFundsDialog[\s\S]*?refreshFunding=\{refreshFunding\}/,
@@ -178,33 +111,20 @@ void test('preview refreshes the observed balance after a simulated top-up and w
       dialog.indexOf('Preview: simulate 2 USDC arriving'),
   );
   const dropdown = await view('ModelDropdown.tsx.preview');
-  assert.match(dropdown, /refreshFunding\?\(\): void/);
   assert.match(dropdown, /onOpen=\{refreshFunding\}/);
 });
 
-void test('preview re-enabling testnet clears the hidden network flags', async () => {
+void test('turning developer mode off returns the preview to Mainnet', async () => {
   const settings = await view('Settings.tsx.preview');
-  const choose = settings.slice(settings.indexOf('function chooseShowTestnet'));
-  const functionEnd = choose.indexOf('window.dispatchEvent');
-  const toggle = choose.slice(0, functionEnd);
-  const showBranch = toggle.slice(0, toggle.indexOf('} else {'));
-  const hideBranch = toggle.slice(toggle.indexOf('} else {'));
-  assert.match(showBranch, /params\.delete\(PREVIEW_QUERY\.NETWORK\)/);
-  assert.match(showBranch, /params\.delete\(PREVIEW_QUERY\.TESTNET\)/);
-  assert.ok(
-    choose.indexOf('params.delete(PREVIEW_QUERY.NETWORK)') <
-      choose.indexOf('function BuyerPreferences'),
-  );
+  const start = settings.indexOf('function chooseDeveloperMode');
+  const choose = settings.slice(start, settings.indexOf('\n}\n', start));
   assert.match(
-    hideBranch,
-    /params\.set\(PREVIEW_QUERY\.NETWORK, PREVIEW_QUERY\.NETWORK_MAINNET\)/,
+    choose,
+    /params\.set\(PREVIEW_QUERY\.DEVELOPER, PREVIEW_QUERY\.DEVELOPER_ON\)/,
   );
-  assert.match(
-    hideBranch,
-    /params\.set\(PREVIEW_QUERY\.TESTNET, PREVIEW_QUERY\.TESTNET_HIDDEN\)/,
-  );
-  assert.doesNotMatch(showBranch, /params\.set\(PREVIEW_QUERY/);
-  assert.doesNotMatch(hideBranch, /params\.delete\(PREVIEW_QUERY/);
+  const off = choose.slice(choose.indexOf('} else {'));
+  assert.match(off, /params\.delete\(PREVIEW_QUERY\.DEVELOPER\)/);
+  assert.match(off, /params\.delete\(PREVIEW_QUERY\.NETWORK\)/);
 });
 
 void test('preview Available is the wallet balance, never reduced by open channels', async () => {
@@ -216,7 +136,7 @@ void test('preview Available is the wallet balance, never reduced by open channe
   );
   assert.match(
     figures,
-    /available: balance === null \? null : usdcDigits\(String\(balance\)\) \+ stale,/,
+    /available: wallet === null \? null : usdcDigits\(String\(wallet\)\) \+ stale,/,
   );
   assert.doesNotMatch(figures, /balance\s*-\s*held\b/);
   assert.doesNotMatch(kit, /balance\s*-\s*held\b/);
@@ -224,7 +144,7 @@ void test('preview Available is the wallet balance, never reduced by open channe
   assert.doesNotMatch(kit, /usePreviewBalance\(\)\s*-/);
   assert.match(
     payments,
-    /value=\{usdcShort\(balance\)\} detail="Ready to use"/,
+    /value=\{usdcShort\(balance\)\} detail=\{balance > 0n \? 'Ready to use' : PREVIEW_MONEY_COPY\.noBalance\}/,
   );
   assert.doesNotMatch(payments, /balance\s*-\s*locked\b/);
 });

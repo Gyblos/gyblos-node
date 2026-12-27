@@ -3,12 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
+import { UnopenedQuoteError } from '@gyblos/node/batch-buyer';
 import { runBatchSellerExecution } from '@gyblos/node/batch-session';
-import {
-  UnsentChannelRequestError,
-  UnsentLongRequestError,
-} from '@gyblos/node/buyer-session';
-import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
+import { UnsentLongRequestError } from '@gyblos/node/buyer-session';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import type { EngineResult } from '@gyblos/protocol/engine';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -36,11 +33,6 @@ function result(text: string, inputTokens = 12): EngineResult {
     },
   };
 }
-
-void test('reusable streaming is versioned separately from the complete session-v2 wire', () => {
-  assert.equal(BATCH_CHANNEL.alpn, 'gyblos/session/4');
-  assert.equal(BATCH_CHANNEL.version, 4);
-});
 
 void test('live paid deltas precede completion and two requests reuse one deposit', async (t) => {
   const f = await batchConversation();
@@ -259,18 +251,17 @@ void test('lost streamed approval ACK recovers only the original financial appro
   });
   const chunks: string[] = [];
   f.loseAck();
-  await assert.rejects(
-    f
-      .buyer()
-      .execute(
-        await f.quote(1),
-        CONVERSATION_INPUT,
-        new AbortController().signal,
-        async (text) => {
-          chunks.push(text);
-        },
-      ),
-  );
+  const { value } = await f
+    .buyer()
+    .execute(
+      await f.quote(1),
+      CONVERSATION_INPUT,
+      new AbortController().signal,
+      async (text) => {
+        chunks.push(text);
+      },
+    );
+  assert.equal(value.text, 'ok!');
   assert.deepEqual(chunks, ['ok', '!']);
   const before = f.rig.buyer.snapshot();
   await f.restart();
@@ -345,7 +336,7 @@ void test('expiry during the final local recount releases the unsent delegated r
       { ...CONVERSATION_INPUT, maxTokens: 256 },
       new AbortController().signal,
     ),
-    UnsentChannelRequestError,
+    UnopenedQuoteError,
   );
   assert.equal(f.generated.length, 1);
 });

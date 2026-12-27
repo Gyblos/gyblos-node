@@ -41,8 +41,10 @@ that a reader already enforces, kept so a regression names the broken value
 instead of surfacing as a refusal.
 
 - **A1 budget**: committed deposits never exceed the pool total, `available` is
-  the exact remainder, no row refunds more than its deposit, and an over-budget
-  allocation is refused before any deposit is funded.
+  the exact remainder, no row refunds more than its deposit (the model never
+  recharges a channel; the reader itself only requires the refund to equal the
+  one in the closed journal), and an over-budget allocation is refused before
+  any deposit is funded.
 - **A2 conservation**: the journal reader (`coherentRecord` through
   `inspectBatchPool`) refuses an incoherent record, so each read proves that
   settlement totals, voucher amounts and block indices agree, and that the row
@@ -55,9 +57,12 @@ instead of surfacing as a refusal.
   and channel id never change.
 - **A5 uncertainty containment**: an uncertain row keeps its channel, leaves
   uncertainty with no unaccepted request left behind, and gains either nothing
-  or exactly one request's charge. Admission is gated upstream by
-  `unresolved()`, so the suite asserts that gate's effect rather than the gate
-  itself.
+  or exactly one request's charge. A single request can reconcile a restored
+  channel and then replace it. The funding callback captures the old row before
+  replacement. It must show the original channel settled, the refund recorded
+  and no pending request. The new row must carry the exact settled charge into
+  prior spending. Admission is gated upstream, per seller, by `unresolved()`, so
+  the suite asserts that gate's effect rather than the gate itself.
 - **A6 no credit from recovery**: prior spending never falls and never grows
   faster than the record proves: a settled generation contributes its settlement
   charge, an unsettled retired one its cumulative charge.

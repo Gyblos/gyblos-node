@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { PRIVATE_LOG_LIMITS } from '@gyblos/config';
+import { markRequestLastByte } from '@gyblos/node/request-timing';
 import {
   DIAGNOSTIC_CAUSES,
   DIAGNOSTIC_FORMAT,
@@ -98,6 +99,51 @@ void test('the route is recorded once as a closed transport and relay label', ()
   assert.equal(sealed.transport, 'relay');
   assert.equal(sealed.relay, 'na1');
   assert.deepEqual(parseDiagnosticTiming(sealed), sealed);
+});
+
+void test('the sealed record reports the time to the first answer text from request start', () => {
+  const { clock, read } = manualClock();
+  const timer = createRequestTimer(read);
+  clock.now = 10;
+  timer.mark('winner');
+  clock.now = 15;
+  timer.mark('dispatch');
+  clock.now = 40;
+  timer.mark('first-byte');
+  timer.mark('first-text');
+  clock.now = 100;
+  timer.mark('last-byte');
+  clock.now = 120;
+  const sealed = sealedTiming(timer, 'STEP_OK');
+  assert.equal(sealed.firstTextMs, 40);
+  assert.deepEqual(parseDiagnosticTiming(sealed), sealed);
+});
+
+void test('a timing without a first answer text reports no time to first text', () => {
+  const { clock, read } = manualClock();
+  const timer = createRequestTimer(read);
+  clock.now = 10;
+  timer.mark('winner');
+  clock.now = 20;
+  const sealed = sealedTiming(timer, 'STEP_FAILED');
+  assert.equal(sealed.firstTextMs, undefined);
+});
+
+void test('a paid answer that delivered no text reports no time to first text', () => {
+  const { clock, read } = manualClock();
+  const timer = createRequestTimer(read);
+  runWithRequestTimer(timer, () => {
+    clock.now = 10;
+    timer.mark('winner');
+    clock.now = 15;
+    timer.mark('dispatch');
+    clock.now = 20;
+    markRequestLastByte(false);
+  });
+  const sealed = sealedTiming(timer, 'STEP_OK');
+  assert.equal(sealed.firstTextMs, undefined);
+  assert.ok(sealed.steps.some((step) => step.phase === 'first-byte'));
+  assert.ok(sealed.steps.some((step) => step.phase === 'generation'));
 });
 
 void test('marks, steps and routes after seal change nothing, and seal is idempotent', () => {

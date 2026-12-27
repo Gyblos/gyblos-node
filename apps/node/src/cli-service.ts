@@ -50,7 +50,7 @@ const HINTS: Readonly<Record<ServiceErrorCode, string>> = {
   [SERVICE_ERRORS.UNSAFE_PATH]:
     'paths must be absolute, without quotes, backslashes, `%`, `$` or control characters',
   [SERVICE_ERRORS.MEMORY_INVALID]: '--memory takes a size such as 3G or 3072M',
-  [SERVICE_ERRORS.MEMORY_TOO_LOW]: `--memory must be at least ${DEFAULT_MEMORY_MAX}: startup needs its memory headroom above the seller itself`,
+  [SERVICE_ERRORS.MEMORY_TOO_LOW]: `--memory must be at least ${DEFAULT_MEMORY_MAX}: an Ollama engine needs that headroom above the seller itself`,
   [SERVICE_ERRORS.CPU_INVALID]: '--cpu takes a percentage such as 100%',
   [SERVICE_ERRORS.PLATFORM_UNSUPPORTED]:
     'services are supported on Linux (systemd) and macOS (launchd); on Windows, install with `npm install -g gyblos` and run `gyblos seller start` in a terminal you keep open',
@@ -279,10 +279,10 @@ async function restart(
       commands: location.restart.map((command) => command.join(' ')),
     };
   }
+  // bootout fails when the agent is not loaded; what counts is that it is gone before bootstrap.
+  const [clear, ...start] = location.restart;
+  await system.run(clear!, quietOf(output));
   if (kind === SERVICE_KINDS.LAUNCHD) {
-    // bootout fails when the agent is not loaded; what counts is that it is gone before bootstrap.
-    const [stop, ...start] = location.restart;
-    await system.run(stop!, quietOf(output));
     try {
       await waitForAgentUnload(system, `gui/${uid}/${SERVICE.label}`);
       await runAll(start, system, output);
@@ -291,7 +291,7 @@ async function restart(
       output.stderr(`launchctl bootstrap gui/${uid} '${location.path}'\n`);
       throw new ServiceError(SERVICE_ERRORS.RESTART_INCOMPLETE);
     }
-  } else await runAll(location.restart, system, output);
+  } else await runAll(start, system, output);
   output.stdout(`Restarted: ${location.path}\n`);
   return {
     command: SERVICE_COMMANDS.RESTART,

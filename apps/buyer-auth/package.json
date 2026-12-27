@@ -15,10 +15,11 @@
     "@gyblos/protocol": "workspace:*",
     "@gyblos/runtime": "workspace:*",
     "@gyblos/worker": "workspace:*",
-    "hono": "4.13.23",
-    "drizzle-orm": "0.45.4"
+    "@noble/curves": "1.9.7",
+    "drizzle-orm": "0.45.4",
+    "hono": "4.13.23"
   },
   "devDependencies": {
-    "wrangler": "4.172.1"
+    "wrangler": "4.176.0"
   }
 }

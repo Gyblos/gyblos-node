@@ -11,6 +11,9 @@ import {
   EngineError,
   type ChatTokenizer,
   type Engine,
+  type EngineInput,
+  type EngineResult,
+  type EngineUsage,
 } from '@gyblos/protocol/engine';
 import { parseExecutionResult } from '@gyblos/protocol/execution-wire';
 import {
@@ -21,6 +24,7 @@ import {
   type InferenceMeter,
   type InferenceResult,
 } from '@gyblos/protocol/inference';
+import { countedTools } from '@gyblos/protocol/request-options';
 import {
   checkToolCalls,
   checkToolInput,
@@ -54,7 +58,13 @@ export function prepareInference(
   let tokens: number;
   try {
     checkToolInput(input);
-    tokens = options.meter.chat(input.messages, input.tools, input.toolChoice);
+    tokens = options.meter.chat(
+      input.messages,
+      options.meter.mode === CONTROL_METERING_MODES.DECLARED
+        ? countedTools(input)
+        : input.tools,
+      input.toolChoice,
+    );
   } catch {
     throw new InferenceError(INFERENCE_CODES.UNSUPPORTED);
   }
@@ -66,7 +76,7 @@ export function prepareInference(
     throw new InferenceError(INFERENCE_CODES.LIMIT);
   return tokens;
 }
-export async function generateInference(options: {
+interface GenerationOptions {
   engine: Engine;
   input: InferenceBuildInput;
   meter: InferenceMeter;
@@ -78,8 +88,18 @@ export async function generateInference(options: {
   reasoning?: ReasoningLevel;
   check?: () => void;
   generated?: (durationNs: number) => void;
+  onFinalUsage?: (usage: InferenceResult['usage']) => void;
   onFragment?: () => Promise<void>;
-}): Promise<InferenceResult> {
+  answerMs?: number;
+  onBegan?: () => void;
+  onRunningUsage?: EngineInput['onRunningUsage'];
+  uncountedUsage?: (
+    result: Omit<InferenceResult, 'usage'>,
+  ) => InferenceResult['usage'] | undefined;
+}
+export async function generateInference(
+  options: GenerationOptions,
+): Promise<InferenceResult> {
   options.signal.throwIfAborted();
   options.check?.();
   const level = options.reasoning ?? REASONING_LEVELS.OFF;
@@ -92,8 +112,23 @@ export async function generateInference(options: {
     ...(options.input.toolChoice
       ? { toolChoice: options.input.toolChoice }
       : {}),
+    ...(options.input.options ? { options: options.input.options } : {}),
     signal: options.signal,
     ...(options.onFragment && { onFragment: options.onFragment }),
+    ...(options.answerMs && { answerMs: options.answerMs }),
+    ...(options.onBegan && { onBegan: options.onBegan }),
+    ...(options.onRunningUsage && { onRunningUsage: options.onRunningUsage }),
+    ...(options.onFinalUsage &&
+      options.meter.mode === CONTROL_METERING_MODES.DECLARED && {
+        onFinalMetering(generated: string, reported: EngineUsage) {
+          const usage = options.meter.usage(
+            generated,
+            reported,
+            options.inputTokens,
+          );
+          if (validUsage(options, usage)) options.onFinalUsage?.(usage);
+        },
+      }),
     ...(options.onText ? { onText: options.onText } : {}),
     ...(options.onReasoning ? { onReasoning: options.onReasoning } : {}),
   });
@@ -104,6 +139,14 @@ export async function generateInference(options: {
   } catch {
     /* Observation never changes execution or charging. */
   }
+  return checkedResult(options, output, level);
+}
+
+function checkedResult(
+  options: GenerationOptions,
+  output: EngineResult,
+  level: ReasoningLevel,
+): InferenceResult {
   let result: InferenceResult;
   try {
     result = parseExecutionResult(
@@ -122,27 +165,41 @@ export async function generateInference(options: {
   } catch {
     throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
   }
-  const usage = options.meter.usage(
-    result.text,
-    output.usage,
-    options.inputTokens,
-    result.toolCalls,
-    result.reasoning,
-  );
-  if (
-    !usage ||
-    !Number.isSafeInteger(usage.inputTokens) ||
-    usage.inputTokens < 0 ||
-    !Number.isSafeInteger(usage.outputTokens) ||
-    usage.outputTokens < 0 ||
-    usage.outputTokens > options.input.maxTokens ||
-    usage.inputTokens + usage.outputTokens > options.contextTokens
-  ) {
-    if (options.meter.mode === CONTROL_METERING_MODES.RECOUNTED)
-      throw new InferenceError(INFERENCE_CODES.LIMIT);
+  const declared = options.meter.mode === CONTROL_METERING_MODES.DECLARED;
+  let usage: InferenceResult['usage'] | undefined;
+  try {
+    usage =
+      declared && output.uncounted && options.uncountedUsage
+        ? options.uncountedUsage(result)
+        : options.meter.usage(
+            result.text,
+            output.usage,
+            options.inputTokens,
+            result.toolCalls,
+            result.reasoning,
+          );
+  } catch {
+    throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
+  }
+  if (!validUsage(options, usage)) {
+    if (!declared) throw new InferenceError(INFERENCE_CODES.LIMIT);
     throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
   }
   return { ...result, usage };
+}
+function validUsage(
+  options: GenerationOptions,
+  usage: InferenceResult['usage'] | undefined,
+): usage is InferenceResult['usage'] {
+  return (
+    !!usage &&
+    Number.isSafeInteger(usage.inputTokens) &&
+    usage.inputTokens >= 0 &&
+    Number.isSafeInteger(usage.outputTokens) &&
+    usage.outputTokens >= 0 &&
+    usage.outputTokens <= options.input.maxTokens &&
+    usage.inputTokens + usage.outputTokens <= options.contextTokens
+  );
 }
 export function verifyInferenceUsage(
   input: InferenceBuildInput,

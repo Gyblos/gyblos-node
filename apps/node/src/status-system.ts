@@ -3,12 +3,19 @@
 // daemon's status.json (opened without following a link, bounded, never a FIFO or device). Tests replace
 // the service manager, the process list, the index and the clock.
 import { spawn } from 'node:child_process';
-import { constants, lstat, open, readdir, readFile } from 'node:fs/promises';
+import { lstat, readdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 
 import { ENVIRONMENT_SWITCH, NODE_ENVIRONMENT } from '@gyblos/config';
 import { ROLE_FILES, rolePathIn } from '@gyblos/config/home';
 import type { DiscoveryFetch } from '@gyblos/discovery-http';
+import {
+  parseCachedInput,
+  recentCachedInput,
+  type CachedInputTotals,
+} from '@gyblos/node/cached-input';
+import { CACHED_INPUT } from '@gyblos/node/constants';
+import { readStateFile } from '@gyblos/node/state-file';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import {
@@ -44,8 +51,6 @@ export interface StatusSystem {
 // The job's own state line, one tab deep, reads running only while its process is alive; nested sections
 // (endpoints, sockets) carry their own deeper `state =` lines.
 const LAUNCHD_RUNNING = /^\tstate = running$/m;
-const READ_ONLY_FILE =
-  constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
 function probeCommand(argv: readonly string[]) {
   return new Promise<ProbeResult>((done) => {
@@ -248,31 +253,23 @@ export async function readDaemonStatus(
   homeEnvironment: Readonly<Record<string, string | undefined>>,
 ): Promise<DaemonFile> {
   const path = rolePathIn(homeEnvironment, P2P_ROLES.SELLER, ROLE_FILES.status);
-  let file;
-  try {
-    file = await open(path, READ_ONLY_FILE);
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'ENOENT'
-      ? { kind: 'missing' }
-      : { kind: 'unreadable' };
-  }
-  try {
-    const stats = await file.stat();
-    if (!stats.isFile() || stats.size > STATUS.statusFileBytes)
-      return { kind: 'unreadable' };
-    const bytes = Buffer.alloc(STATUS.statusFileBytes + 1);
-    const { bytesRead } = await file.read(bytes, 0, bytes.length, 0);
-    if (bytesRead > STATUS.statusFileBytes) return { kind: 'unreadable' };
-    const status = parseDaemonStatus(
-      bytes.subarray(0, bytesRead).toString('utf8'),
-    );
-    return status
-      ? { kind: 'read', status, updatedAt: stats.mtimeMs }
-      : { kind: 'unreadable' };
-  } catch {
-    return { kind: 'unreadable' };
-  } finally {
-    // A failed close of a read-only handle changes nothing that was read.
-    await file.close().catch(() => undefined);
-  }
+  const file = await readStateFile(path, STATUS.statusFileBytes);
+  if (file.kind !== 'read') return file;
+  const status = parseDaemonStatus(file.text);
+  return status
+    ? { kind: 'read', status, updatedAt: file.updatedAt }
+    : { kind: 'unreadable' };
+}
+
+export async function readCachedInput(
+  homeEnvironment: Readonly<Record<string, string | undefined>>,
+  now: number,
+): Promise<CachedInputTotals[] | undefined> {
+  const file = await readStateFile(
+    rolePathIn(homeEnvironment, P2P_ROLES.SELLER, ROLE_FILES.cachedInput),
+    CACHED_INPUT.maxBytes,
+  );
+  if (file.kind === 'missing') return [];
+  const days = file.kind === 'read' ? parseCachedInput(file.text) : undefined;
+  return days && recentCachedInput(days, now);
 }
