@@ -3,7 +3,7 @@ import { controlObject } from '@gyblos/protocol/control-validation';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import { ERRORS, LIMITS, STATUS } from '../constants';
-import { limitedText, parseJson } from '../contract';
+import { limitedText, parseJson, record } from '../contract';
 import {
   acknowledgeBatch,
   approveBatch,
@@ -11,6 +11,7 @@ import {
   beginBatch,
   type BatchManifest,
 } from './batch';
+import { MERCHANT_BATCH } from './batch-constants';
 import { matchBill, unsentLines, verifiedInvoice } from './batch-manifest';
 import {
   journalCharges,
@@ -58,7 +59,19 @@ export async function establish(service: Operator) {
   });
   const { snapshot } = controlObject(preflight, ['snapshot']);
   const local = runtime.buyer.snapshot();
-  if (snapshot !== null) matches(snapshot, local);
+  if (snapshot !== null) {
+    const incomplete =
+      local.state === SESSION_STATES.OPEN &&
+      local.channelId &&
+      local.cumulativeAtomic === '0' &&
+      local.reservedAtomic === '0' &&
+      record(snapshot) &&
+      snapshot.state === SESSION_STATES.OPENING;
+    matches(
+      snapshot,
+      incomplete ? { ...local, state: SESSION_STATES.OPENING } : local,
+    );
+  }
   if (
     snapshot === null &&
     local.state === SESSION_STATES.OPEN &&
@@ -77,6 +90,7 @@ export async function reserve(service: Operator, manifest: BatchManifest) {
   const { buyer, terms } = runtime;
   const { maxAtomic, requestId: batchId } = batchRequest(manifest);
   if (
+    runtime.remainingMs() <= MERCHANT_BATCH.reservationMs ||
     BigInt(maxAtomic) > BigInt(service.offer.maxBatchAtomic) ||
     BigInt(maxAtomic) + BigInt(manifest.baseAtomic) >
       BigInt(terms.depositAtomic)

@@ -111,6 +111,8 @@ For each managed model, `GET /v1/models` lists `maxInputTokens` and `maxOutputTo
 
 Managed HTTPS batches use a conservative input limit. Messages, tools, schemas and options together must fit in `maxInputTokens` bytes of UTF-8 JSON. If no route fits, the gateway returns `400` before reserving credit. Shorten the conversation or trim the tool definitions and try again.
 
+If a caller cancels while a group is being reserved, the gateway can refuse the whole group before sending any prompts. No one in that group pays for an unsent request.
+
 For managed Chat Completions requests, you can set these optional HTTP headers. Use up to 128 printable ASCII characters without spaces for each identifier.
 
 | Header                       | Use                                                                                                                                                                                                               |

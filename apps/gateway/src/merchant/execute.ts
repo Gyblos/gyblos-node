@@ -1,6 +1,7 @@
 import { DIAGNOSTICS, ERRORS, LIMITS, STATUS } from '../constants';
 import { fault } from '../native-log';
 import { makeBatch, type BatchLine } from './batch';
+import { MERCHANT_BATCH } from './batch-constants';
 import type { Delivery } from './delivery';
 import { measure, type Measurement } from './measure';
 import { refusal, type Purchase } from './purchase';
@@ -89,6 +90,8 @@ export function executor(service: Operator) {
       if (pending(service)) throw Error(ERRORS.REVIEW);
       const candidates = group.filter(ready);
       if (!candidates.length) return;
+      if (service.runtime.remainingMs() <= MERCHANT_BATCH.reservationMs)
+        throw Error(ERRORS.REVIEW);
       if (!opened) {
         await establish(service);
         opened = true;
@@ -101,6 +104,17 @@ export function executor(service: Operator) {
         jobs.map((job) => job.line),
       );
       const batchId = await reserve(service, manifest);
+      if (
+        jobs.some((job) => job.signal.aborted) ||
+        service.runtime.remainingMs() <= MERCHANT_BATCH.executionMs
+      ) {
+        await recoverUntouched(service);
+        for (const job of jobs)
+          job.delivery.fail(
+            refusal(STATUS.TIMEOUT, true, job.purchase.requestId),
+          );
+        return;
+      }
       if (!service.journal.startAll(batchId)) throw Error(ERRORS.REVIEW);
       sent = true;
       await runGroup(service, jobs, batchId);

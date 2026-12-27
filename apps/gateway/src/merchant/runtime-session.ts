@@ -158,6 +158,7 @@ export async function createMerchantBuyer(
   };
   return {
     role: P2P_ROLES.BUYER,
+    remainingMs: () => terms.expiresAt - now(),
     terms,
     buyer,
     async open(send: SendOpening, signal?: AbortSignal) {
@@ -215,6 +216,7 @@ export async function createMerchantSeller(
   }
   return {
     role: P2P_ROLES.SELLER,
+    remainingMs: () => terms.expiresAt - now(),
     terms,
     active,
     snapshot: () => current?.snapshot(),

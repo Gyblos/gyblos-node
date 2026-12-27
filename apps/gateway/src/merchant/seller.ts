@@ -16,6 +16,7 @@ import {
   reserveBatch,
   type BatchManifest,
 } from './batch';
+import { MERCHANT_BATCH } from './batch-constants';
 import { unsentLines, verifiedInvoice } from './batch-manifest';
 import { Delivery } from './delivery';
 import type { createMerchantEngine } from './engine';
@@ -151,6 +152,8 @@ async function control(service: Seller, path: string, value: unknown) {
       return runtime.open(payload);
     }
     case PATH.RESERVE: {
+      if (runtime.remainingMs() <= MERCHANT_BATCH.executionMs)
+        throw Error(ERRORS.REVIEW);
       const { manifest } = controlObject(value, ['manifest']);
       return reserve(service, parseBatch(manifest));
     }
@@ -219,6 +222,13 @@ async function execute(
   const { engine, journal, offer } = service;
   if (!(await journal.startAsync(batchId, requestId)))
     throw Error(ERRORS.REVIEW);
+  if (
+    signal.aborted ||
+    service.runtime.remainingMs() <= MERCHANT_BATCH.executionMs
+  ) {
+    await journal.unsentAsync(batchId, requestId);
+    return delivery.fail(refusal(STATUS.UNPROCESSABLE, true, requestId));
+  }
   const response = await engine.execute(requestId, chat, signal);
   const { result, terminal } = await measure(
     response,

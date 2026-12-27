@@ -111,6 +111,8 @@ Para cada modelo gestionado, `GET /v1/models` indica `maxInputTokens` y `maxOutp
 
 Los lotes gestionados por HTTPS aplican un límite conservador. El JSON de los mensajes, las herramientas, los esquemas y las opciones debe ocupar como máximo `maxInputTokens` bytes en UTF-8. Si ninguna ruta admite ese tamaño, el Gateway devuelve `400` antes de reservar crédito. Acorta la conversación o reduce las definiciones de las herramientas y vuelve a intentarlo.
 
+Si alguien cancela una solicitud durante la reserva de un lote, el Gateway puede rechazar el lote completo antes de enviar las solicitudes. Nadie paga por una solicitud que no se envió.
+
 En las solicitudes gestionadas de Chat Completions puedes usar estas cabeceras HTTP opcionales. Usa hasta 128 caracteres ASCII imprimibles sin espacios para cada identificador.
 
 | Cabecera                     | Uso                                                                                                                                                                                                                                 |
