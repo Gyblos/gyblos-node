@@ -2,6 +2,7 @@ import {
   elapsedNanoseconds,
   isJsonFields,
   providerCount,
+  reportCachedInput,
   type JsonFields,
 } from '@gyblos/core/engine-provider';
 import type { EngineInput, RunningUsage } from '@gyblos/protocol/engine';
@@ -32,12 +33,22 @@ export function providerUsage(usage: JsonFields) {
   return { inputTokens, outputTokens, ...(outside ? {} : reported) };
 }
 
-export const cachedTokensOf = (usage: JsonFields): unknown =>
+const cachedTokensOf = (usage: JsonFields): unknown =>
   (isJsonFields(usage.prompt_tokens_details)
     ? usage.prompt_tokens_details.cached_tokens
     : undefined) ?? usage.prompt_cache_hit_tokens;
 
-interface CountedCalls {
+interface ReportedUsage {
+  usage?: ReturnType<typeof providerUsage>;
+  cached?: unknown;
+}
+
+export function readUsage(completion: ReportedUsage, usage: JsonFields) {
+  completion.usage = providerUsage(usage);
+  completion.cached = cachedTokensOf(usage);
+}
+
+export interface CountedCalls extends ReportedUsage {
   reasoning?: string;
   hidden: boolean;
   calls: readonly { arguments: string }[];
@@ -89,4 +100,13 @@ export function usageOf(
     inputDurationNs: 0,
     outputDurationNs: 0,
   };
+}
+
+export function finalUsageOf(
+  input: Pick<EngineInput, 'onCachedInput'>,
+  { usage, cached }: Required<ReportedUsage>,
+  started: number,
+) {
+  reportCachedInput(input, cached, usage.inputTokens);
+  return usageOf(usage, started);
 }

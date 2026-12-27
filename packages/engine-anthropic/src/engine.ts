@@ -274,16 +274,13 @@ async function readCompletion(
   const { text, finish, output } = completion;
   const calls = orderedCalls(completion.calls);
   if (!finish) throw new BrokenStream();
-  const { input_tokens: fresh } = completion.input;
+  const { input_tokens: fresh, cache_read_input_tokens: cached } =
+    completion.input;
   // Declared usage is the provider's or nothing, and an answer that is only thinking is not served.
   if (fresh === undefined || output === undefined || (!text && !calls.length))
     throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
   const inputTokens = inputTokensOf(completion);
-  reportCachedInput(
-    input,
-    completion.input.cache_read_input_tokens,
-    inputTokens,
-  );
+  reportCachedInput(input, cached, inputTokens);
   return {
     text,
     finish,
