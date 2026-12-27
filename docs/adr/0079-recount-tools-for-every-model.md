@@ -24,7 +24,8 @@ always send tools, could not use it.
   pinned `chat_template.jinja` with thinking disabled: definitions before the
   system text, calls as `<function=...>` and `<parameter=...>` markup, and
   results inside one user turn, in the order they were sent. JSON is written as
-  Python writes it, from the call's own text.
+  Python writes it: tool schemas from the values the seller sends, and call
+  arguments from their JSON text.
 - Tool choice `none` leaves the definitions out, as the other profiles do.
 - Definitions, call arguments and results may not contain template-control
   tokens. An argument name is checked together with the `>` the template writes
