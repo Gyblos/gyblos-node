@@ -20,6 +20,8 @@ export const CHAT_FAILURE = {
   KEY_REVIEW: BUYER_KEY_CODES.REVIEW,
   KEY_REVIEW_NOT_SENT: 'key-review-not-sent',
   DECLINED: SESSION_CODES.REQUEST_DECLINED,
+  CUT_UNCHARGED: 'cut-uncharged',
+  UNSERVED: 'unserved-uncharged',
   INTERRUPTED: 'interrupted-response',
   NOT_SENT: NEVER_SENT_REASON.NOT_SENT,
   STALE_OFFER: 'stale-seller-offer',
@@ -30,12 +32,21 @@ export const CHAT_FAILURE = {
   CHANNEL_ASK: 'channel-ask',
   CHANNEL_STOP: 'channel-stop',
   CONTINUE_LIMIT: 'continue-limit',
+  WELCOME_CREDIT: 'welcome-credit-turn',
   WALLET_SHORT: PAID_BUYER_CODES.INSUFFICIENT_WALLET_BALANCE,
 } as const;
 export type ChatFailureReason =
   | (typeof CHAT_FAILURE)[keyof typeof CHAT_FAILURE]
   | ChannelBlocker
   | NeverSentReason;
+const UNCHARGED_FAILURES = [
+  CHAT_FAILURE.DECLINED,
+  CHAT_FAILURE.CUT_UNCHARGED,
+  CHAT_FAILURE.UNSERVED,
+] as const;
+export type UnchargedFailure = (typeof UNCHARGED_FAILURES)[number];
+export const isUnchargedFailure = (value: unknown): value is UnchargedFailure =>
+  UNCHARGED_FAILURES.some((failure) => failure === value);
 export function chatFailureReason(value: unknown) {
   if (isChannelBlocker(value)) return value;
   if (isNeverSentReason(value)) return value;
@@ -285,8 +296,8 @@ export const DESKTOP_LOGIN = {
   ACTION: 'desktop:login-action',
   STATE: 'desktop:login-state',
   READ: 'desktop:login-read',
-  EARLY_MS: 45000,
   LOGOUT_MS: 70000,
+  REFRESH_RETRY_MS: 10000,
   HELP: 'Recover funds and close channels',
   DIAGNOSTICS: {
     component: 'desktop-login',

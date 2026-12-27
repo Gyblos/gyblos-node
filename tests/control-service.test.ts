@@ -129,29 +129,29 @@ void test('control reads cached readiness without describing or invoking the eng
   assert.equal(observed.readiness().busy, false);
 });
 
-void test('absolute stream timeout releases admission and never publishes a late signature', async () => {
+void test('absolute stream timeout releases admission and never publishes a late signature', async (context) => {
   const { createSellerControlService } = await import('@gyblos/node/control');
   const { serveControlStream } =
     await import('@gyblos/transport-iroh/control-server');
   const { encodeControlFrame } =
     await import('@gyblos/protocol/control-framing');
   const source = await controlFixture();
+  const queryMs = 30;
+  context.mock.timers.enable({ apis: ['setTimeout'] });
   let resume = () => {};
-  let finish = () => {};
+  let signatures = 0;
+  let response: Promise<unknown> = Promise.resolve();
   const held = new Promise<void>((resolve) => {
     resume = resolve;
-  });
-  const finished = new Promise<void>((resolve) => {
-    finish = resolve;
   });
   const service = createSellerControlService({
     context: source.context,
     nodeSigner: source.nodeSigner,
     ownerSigner: async (bytes) => {
+      signatures++;
+      context.mock.timers.tick(queryMs);
       await held;
-      const signature = await source.ownerSigner(bytes);
-      finish();
-      return signature;
+      return source.ownerSigner(bytes);
     },
   });
   const session = service.open(source.request.params.buyerNodeId);
@@ -179,7 +179,15 @@ void test('absolute stream timeout releases admission and never publishes a late
         async finish() {},
       },
     },
-    { ...service, queryMs: 30 },
+    {
+      ...service,
+      queryMs,
+      respond(...query) {
+        const answer = service.respond(...query);
+        response = answer;
+        return answer;
+      },
+    },
     session,
     source.request.params.buyerNodeId,
     () => {
@@ -196,8 +204,9 @@ void test('absolute stream timeout releases admission and never publishes a late
   assert.equal(active, 0);
   assert.equal(writes, 0);
   assert.equal(closes, 1);
+  assert.equal(signatures, 1);
   resume();
-  await finished;
+  await response;
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(writes, 0);
   session.beginQuery().cancel();

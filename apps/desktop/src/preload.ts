@@ -195,6 +195,12 @@ contextBridge.exposeInMainWorld('desktopX402', {
     return () =>
       ipcRenderer.removeListener(DESKTOP_X402.PROGRESS_CHANNEL, receive);
   },
+  onPayer: (listener: () => void) => {
+    const receive = () => listener();
+    ipcRenderer.on(DESKTOP_X402.PAYER_CHANNEL, receive);
+    return () =>
+      ipcRenderer.removeListener(DESKTOP_X402.PAYER_CHANNEL, receive);
+  },
 });
 
 contextBridge.exposeInMainWorld('desktopCatalog', {

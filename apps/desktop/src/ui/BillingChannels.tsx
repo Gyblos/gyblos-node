@@ -1,4 +1,3 @@
-import { Coins, GearSix } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
@@ -23,6 +22,8 @@ import { CloseChannelDialog, RecoverChannelDialog } from './ChannelDialogs';
 import { BUTTON_VARIANT } from './constants';
 import { DataCell, TableRow } from './DataTable';
 import { DesktopLinkAnchor } from './DesktopLink';
+import { InfoTip } from './Form';
+import { Coins, GearSix } from './Icons';
 import { Section } from './Management';
 import { ModelMark } from './ModelMark';
 import { MotionPresence } from './Motion';
@@ -269,8 +270,11 @@ export function BillingChannels(props: {
   const max = settings?.maxChannels ?? BATCH_SESSION_DEFAULTS.maxChannels;
   return (
     <>
-      <Section title="Channels">
-        <p className="ui-help-text">{CHANNEL_COPY.help}</p>
+      <Section
+        title="Channels"
+        action={<InfoTip label="channels" tip={CHANNEL_COPY.help} />}
+        className="preview-titled-help"
+      >
         <p className="ui-help-text">{channelSummary(shown, max)}</p>
         <ChannelNotices
           stop={settings?.whenExhausted === CHANNEL_WHEN_EXHAUSTED.STOP}

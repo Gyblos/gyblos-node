@@ -22,18 +22,19 @@ import {
   PAYMENT_SESSION,
   SESSION_CODES,
 } from '@gyblos/protocol/payment-session';
-import {
-  SESSION_BLOCK_KINDS,
-  SESSION_BLOCKS,
-} from '@gyblos/protocol/session-blocks';
 import { createDiagnostics } from '@gyblos/runtime/diagnostics';
 import {
   createBatchChannelClient,
   type BatchDestination,
 } from '@gyblos/transport-iroh/batch-client';
 
+import {
+  sellerHoldsBlock,
+  sendAnswerApproval,
+  sendBlockApproval,
+} from './batch-approval';
 import { isBlockBuyer } from './batch-block-ports';
-import { closeBatchChannel } from './batch-buyer-close';
+import { closeBatchChannel, closeOperations } from './batch-buyer-close';
 import {
   batchBuyerSnapshot,
   runBuyerBatch,
@@ -54,15 +55,25 @@ import { UnsentSellerBusyError } from './buyer-paid-error';
 import { BUYER_CHANNEL_DIAGNOSTICS } from './constants';
 import { bounded } from './operation';
 
-export { DeclinedChannelRequest } from './buyer-declined-request';
 export {
+  CutQuestionError,
+  DeclinedChannelRequest,
+  DeclinedEndedChannel,
+  DeclinedEngineFailure,
+  DeclinedExpiredQuote,
+  UnchargedCutError,
+} from './buyer-declined-request';
+export {
+  ClosedChannelQuoteError,
   ExpiredFundedQuoteError,
+  UnopenedQuoteError,
   UnsentOpeningError,
   UnsentSessionPreflightError,
 } from './buyer-opening-retry';
 export { UnsentChannelPeerError } from './buyer-channel-prepare';
 export type {
   BuyerBatchSessionOptions,
+  BuyerStopping,
   OpeningProgress,
 } from './batch-buyer-types';
 type ChannelTransport<Remote extends BatchDestination> = Pick<
@@ -144,7 +155,7 @@ function createContext<Remote extends BatchDestination>(
   if (options.endpoint.id().toString() !== terms.buyerNodeId)
     return batchFail(PAID_EXECUTION_CODES.PEER);
   const openingMeter = options.openingQuote
-    ? meterForModel(options, options.openingQuote.offer.selection.modelId)
+    ? meterForModel(options, options.openingQuote.offer)
     : options.meter;
   const openingWhole = options.openingQuote
     ? quoteUsesWholeResponse(options, options.openingQuote)
@@ -155,6 +166,10 @@ function createContext<Remote extends BatchDestination>(
       (!openingWhole &&
         !options.buyer.snapshot().channelId &&
         typeof openingMeter?.stablePrefix === 'function'));
+  // One client per protocol. A channel that checkpoints keeps a second, whole-response client for the
+  // requests that cannot (a declared offer has no tokenizer to certify prefixes). The seller admits one
+  // data connection per buyer, so each client releases the other's idle connection before it is used.
+  // As between PREPARE and OPEN, a close the seller has not seen yet can refuse the next connection.
   let whole: ChannelTransport<Remote> | undefined;
   const primary = channelTransport(options, blockMode, () =>
     whole?.client.release(),
@@ -254,34 +269,21 @@ async function recover<Remote extends BatchDestination>(
       }
       const recovered = await bounded(buyer.recoverBlockApproval(), signal);
       signal.throwIfAborted();
-      if (recovered) {
-        const { intent, voucher } = recovered;
-        if (intent.terminal)
-          context.options.onUndelivered?.(context.terms.sellerNodeId);
+      const hidden = recovered?.intent.terminal;
+      if (hidden) context.options.onUndelivered?.(context.terms.sellerNodeId);
+      const held =
+        hidden && (await sellerHoldsBlock(context, recovered, signal));
+      if (recovered && (held || !hidden)) {
         try {
-          await context.client.resumeBlock(
-            {
-              version: SESSION_BLOCKS.version,
-              kind: SESSION_BLOCK_KINDS.APPROVAL,
-              channelId: voucher.channelId,
-              requestId: intent.bill.requestId,
-              requestDigest: intent.bill.requestDigest,
-              index: intent.index,
-              blockDigest: intent.digest,
-              voucher,
-            },
-            signal,
-          );
+          await sendBlockApproval(context, buyer, recovered, signal);
         } catch (error) {
           if (batchError(error).code !== SESSION_CODES.CLOSED) throw error;
           await closeBatchChannel(context, signal);
           return true;
         }
-        signal.throwIfAborted();
-        await buyer.acknowledgeBlock(intent);
       }
       // Interrupted generation cannot resume safely. Close this exact channel, never the prompt.
-      if (!recovered?.intent.terminal) await closeBatchChannel(context, signal);
+      if (!held) await closeBatchChannel(context, signal);
       return true;
     }
   }
@@ -291,9 +293,7 @@ async function recover<Remote extends BatchDestination>(
   );
   signal.throwIfAborted();
   if (!approval) return false;
-  await context.approve(approval.bill, approval.voucher, signal);
-  signal.throwIfAborted();
-  await context.options.buyer.acknowledge(approval.bill.requestId);
+  await sendAnswerApproval(context, approval, signal);
   return true;
 }
 function requestTimeout(
@@ -324,7 +324,7 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
       quote: SignedOfferV2,
       input: FreeExecutionBuildInput,
       signal?: AbortSignal,
-      onDelta?: (text: string) => Promise<void>,
+      onDelta?: (text: string, reasoning?: boolean) => Promise<void>,
     ) =>
       exclusive(
         context,
@@ -370,12 +370,7 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
           ),
         signal,
       ),
-    close: (signal?: AbortSignal, deadlineMs?: number) =>
-      exclusive(
-        context,
-        (current) => closeBatchChannel(context, current, deadlineMs),
-        signal,
-      ),
+    ...closeOperations(context, exclusive),
     reconcile: (signal?: AbortSignal) =>
       exclusive(
         context,
@@ -383,6 +378,10 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
         signal,
         false,
       ),
+    releaseConnection() {
+      if (context.active) return;
+      for (const client of context.clients()) client.release(true);
+    },
     disconnect: async () => {
       context.lifetime.abort();
       await Promise.all(context.clients().map((client) => client.close()));

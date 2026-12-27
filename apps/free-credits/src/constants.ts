@@ -3,8 +3,8 @@ import { CLAIM_ERRORS } from '@gyblos/protocol/free-credit';
 
 export const CREDIT_MODELS = {
   KIMI_K3: MODEL_IDS.KIMI_K3,
-  GLM_5_3: 'glm-5.3',
-  DEEPSEEK_V4_1_FLASH: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+  QWEN3_8_FLASH: 'qwen3.8-flash',
+  DEEPSEEK_V4_1_FLASH_1214: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
   QWEN4_35B_A3B: 'qwen4-35b-a3b',
 } as const;
 

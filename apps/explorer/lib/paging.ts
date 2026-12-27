@@ -5,25 +5,20 @@ import {
 
 import { txCursor } from './chain-txs-shape';
 import {
+  ACTIVITY,
   CATEGORY_FILTER,
   CHAIN_TXS,
   IDENTITY,
   PAGES,
   PAGING,
   RANGE,
-  STATS,
+  TX_TYPE,
+  type ActivityMetric,
+  type TxType,
 } from './constants';
 import { numberedPager } from './pager-view';
 import { pageOf, type Page, type TableSort } from './paging-rows';
-import {
-  hasRangeAlias,
-  parseRange,
-  presetRange,
-  RANGE_SECTIONS,
-  rangeValue,
-  type RangeDays,
-  type RangeSection,
-} from './range';
+import { hasRangeAlias, rangeValue, readRange, type RangeDays } from './range';
 
 export {
   pageOf,
@@ -39,36 +34,30 @@ export type TablePages = Partial<Record<PagedTable, number>>;
 export type SearchSource =
   URLSearchParams | Record<string, string | string[] | undefined>;
 
-export type SectionRanges = Partial<Record<RangeSection, RangeDays>>;
 export type SortedTable = keyof typeof PAGING.sortParams;
 export type TableSorts = Partial<Record<SortedTable, TableSort>>;
 
-export type StatsMetric = keyof typeof STATS.metrics;
-export type StatsTab = (typeof STATS.tabs)[number];
-
-const isMetric = (value: unknown): value is StatsMetric =>
-  typeof value === 'string' && Object.hasOwn(STATS.metrics, value);
-
 export interface ExplorerQuery {
-  tab?: StatsTab;
-  metric?: StatsMetric;
-  overviewTables?: boolean;
+  metric?: ActivityMetric;
   category?: ModelCategory;
+  type?: TxType;
   path: string;
   days: RangeDays;
-  ranges: SectionRanges;
   sorts: TableSorts;
   verified: boolean;
+  free: boolean;
   before: string | null;
   pages: TablePages;
 }
 
 export interface QueryChange {
   days?: RangeDays;
+  metric?: ActivityMetric;
   category?: ModelCategory | null;
-  ranges?: SectionRanges;
+  type?: TxType | null;
   sorts?: Partial<Record<SortedTable, TableSort | null>>;
   verified?: boolean;
+  free?: boolean;
   before?: string | null;
   pages?: TablePages;
 }
@@ -78,7 +67,6 @@ export interface PagerView {
   page: number;
   pages: number;
   hrefs: Record<number, string>;
-  showPages: boolean;
   previousLabel: string;
   nextLabel: string;
 }
@@ -98,33 +86,19 @@ function parseSort(table: SortedTable, value: unknown): TableSort | undefined {
 const sortText = (sort: TableSort) =>
   `${sort.desc ? PAGING.descendingPrefix : ''}${sort.key}`;
 
-type HomeTable = Exclude<PagedTable, 'channels'>;
-const HOME_TABLES = PAGED_TABLES.filter(
-  (table): table is HomeTable => table !== 'channels',
-);
-const TABLE_PAGES: Record<HomeTable, string> = {
-  sellers: PAGES.sellers,
-  offline: PAGES.sellers,
-  models: PAGES.models,
-  daily: PAGES.stats,
-  demand: PAGES.stats,
-  chainDaily: PAGES.stats,
-  transactions: PAGES.transactions,
-  utcDaily: PAGES.stats,
-  chainUtcDaily: PAGES.stats,
+const MOVED_PARAMS: Readonly<Record<string, string>> = {
+  [PAGING.params.sellers]: PAGES.sellers,
+  [PAGING.params.offline]: PAGES.sellers,
+  [PAGING.params.models]: PAGES.models,
+  [PAGING.params.transactions]: PAGES.transactions,
+  [PAGING.sortParams.sellers]: PAGES.sellers,
+  [PAGING.sortParams.offline]: PAGES.sellers,
+  [PAGING.sortParams.models]: PAGES.models,
+  modelsRange: PAGES.models,
+  usageRange: PAGES.stats,
+  paymentsRange: PAGES.stats,
+  [CHAIN_TXS.param]: PAGES.transactions,
 };
-const MOVED_PARAMS: (readonly [string, string])[] = [
-  ...HOME_TABLES.map(
-    (table) => [PAGING.params[table], TABLE_PAGES[table]] as const,
-  ),
-  ...SORTED_TABLES.map(
-    (table) => [PAGING.sortParams[table], TABLE_PAGES[table]] as const,
-  ),
-  [RANGE.sections.models.param, PAGES.models],
-  [RANGE.sections.usage.param, PAGES.stats],
-  [RANGE.sections.payments.param, PAGES.stats],
-  [CHAIN_TXS.param, PAGES.transactions],
-];
 
 export function movedHomeHref(source: SearchSource): string | null {
   const search = new URLSearchParams();
@@ -132,9 +106,8 @@ export function movedHomeHref(source: SearchSource): string | null {
     source instanceof URLSearchParams ? [...source] : Object.entries(source);
   for (const [name, value] of entries)
     for (const item of [value ?? []].flat()) search.append(name, item);
-  if (search.get(PAGING.overviewParam) === PAGING.overviewValue) return null;
-  const moved = MOVED_PARAMS.find(([name]) => search.has(name));
-  return moved ? `${moved[1]}?${search.toString()}` : null;
+  const moved = Object.keys(MOVED_PARAMS).find((name) => search.has(name));
+  return moved ? `${MOVED_PARAMS[moved]}?${search.toString()}` : null;
 }
 const PAGE = new RegExp(`^[1-9]\\d{0,${PAGING.maxPageDigits - 1}}$`);
 
@@ -149,86 +122,48 @@ function readParam(source: SearchSource, name: string): unknown {
 }
 
 export function readQuery(source: SearchSource, path = '/'): ExplorerQuery {
-  const before = txCursor(readParam(source, CHAIN_TXS.param));
+  const read = (name: string) => readParam(source, name);
   const pages: TablePages = {};
   for (const table of PAGED_TABLES) {
-    const page = parsePage(readParam(source, PAGING.params[table]));
+    const page = parsePage(read(PAGING.params[table]));
     if (page > 1) pages[table] = page;
-  }
-  const ranges: SectionRanges = {};
-  for (const section of RANGE_SECTIONS) {
-    const days = presetRange(readParam(source, RANGE.sections[section].param));
-    if (days) ranges[section] = days;
   }
   const sorts: TableSorts = {};
   for (const table of SORTED_TABLES) {
-    const sort = parseSort(table, readParam(source, PAGING.sortParams[table]));
+    const sort = parseSort(table, read(PAGING.sortParams[table]));
     if (sort) sorts[table] = sort;
   }
-  const requestedMetric = readParam(source, STATS.metricParam);
-  const metric = isMetric(requestedMetric) ? requestedMetric : undefined;
-  const requestedTab = readParam(source, STATS.tabParam);
-  const legacyPayments = [
-    PAGING.params.chainDaily,
-    PAGING.sortParams.chainDaily,
-    RANGE.sections.payments.param,
-  ].some((name) => readParam(source, name) !== undefined);
-  const category =
-    path === PAGES.models
-      ? readParam(source, CATEGORY_FILTER.param)
+  const metric =
+    path === PAGES.network
+      ? ACTIVITY.metrics.find((name) => name === read(ACTIVITY.metricParam))
       : undefined;
-  const tab = metric
-    ? STATS.metrics[metric]
-    : (STATS.tabs.find((item) => item === requestedTab) ??
-      (legacyPayments ? 'payments' : 'usage'));
+  const category =
+    path === PAGES.models ? read(CATEGORY_FILTER.param) : undefined;
+  const type =
+    path === PAGES.transactions
+      ? TX_TYPE.values.find((value) => value === read(TX_TYPE.param))
+      : undefined;
+  const on = (param: string) => read(param) === IDENTITY.verifiedValue;
+  const verified = on(IDENTITY.verifiedParam);
   return {
-    ...(path === PAGES.stats ? { tab } : {}),
-    ...(metric && (path === PAGES.network || path === PAGES.stats)
-      ? { metric }
-      : {}),
+    ...(metric ? { metric } : {}),
     ...(isModelCategory(category) ? { category } : {}),
-    ...(readParam(source, PAGING.overviewParam) === PAGING.overviewValue
-      ? { overviewTables: true }
-      : {}),
+    ...(type ? { type } : {}),
     path,
-    days:
-      (path === PAGES.stats ? ranges[tab] : undefined) ??
-      parseRange(readParam(source, RANGE.param)),
-    ranges,
+    days: readRange(read),
     sorts,
-    verified:
-      readParam(source, IDENTITY.verifiedParam) === IDENTITY.verifiedValue,
-    before,
+    verified,
+    free: !verified && on(IDENTITY.freeParam),
+    before: txCursor(read(CHAIN_TXS.param)),
     pages,
   };
 }
 
-export function queryHref(
-  query: ExplorerQuery,
-  change: QueryChange = {},
-): string {
-  const days = change.days ?? query.days;
-  const verified = change.verified ?? query.verified;
-  const before = change.before === undefined ? query.before : change.before;
-  const pages = { ...query.pages, ...change.pages };
-  if (change.before === null && !change.pages?.transactions)
-    delete pages.transactions;
-  const ranges = { ...query.ranges, ...change.ranges };
-  const sorts = { ...query.sorts, ...change.sorts };
-  const category =
-    change.category === undefined ? query.category : change.category;
-  const params = new URLSearchParams();
-  if (query.tab === 'payments') params.set(STATS.tabParam, query.tab);
-  if (query.metric) params.set(STATS.metricParam, query.metric);
-  if (category) params.set(CATEGORY_FILTER.param, category);
-  if (days !== RANGE.defaultDays) params.set(RANGE.param, rangeValue(days));
-  for (const section of RANGE_SECTIONS) {
-    const shown = ranges[section];
-    if (shown && (shown !== days || section === 'chart'))
-      params.set(RANGE.sections[section].param, rangeValue(shown));
-  }
-  if (verified) params.set(IDENTITY.verifiedParam, IDENTITY.verifiedValue);
-  if (before) params.set(CHAIN_TXS.param, before);
+function setTables(
+  params: URLSearchParams,
+  pages: TablePages,
+  sorts: Partial<Record<SortedTable, TableSort | null>>,
+) {
   for (const table of PAGED_TABLES) {
     const page = pages[table] ?? 1;
     if (page > 1) params.set(PAGING.params[table], String(page));
@@ -236,25 +171,31 @@ export function queryHref(
   for (const table of SORTED_TABLES) {
     const sort = sorts[table];
     if (sort) params.set(PAGING.sortParams[table], sortText(sort));
-    else delete sorts[table];
   }
-  if (
-    query.path === PAGES.network &&
-    query.overviewTables &&
-    (before || (pages.transactions ?? 1) > 1 || pages.sellers || sorts.sellers)
-  )
-    params.set(PAGING.overviewParam, PAGING.overviewValue);
-  const search = params.toString();
-  return search ? `${query.path}?${search}` : query.path;
 }
 
-export function statsBreakdownHref(metric: StatsMetric, days: RangeDays) {
-  const tab = STATS.metrics[metric];
-  return (
-    queryHref({ ...readQuery({}, PAGES.stats), days, tab, metric }) +
-    '#' +
-    (tab === 'payments' ? PAGING.anchors.chainDaily : PAGING.anchors.daily)
-  );
+export function queryHref(
+  query: ExplorerQuery,
+  change: QueryChange = {},
+): string {
+  const next = { ...query, ...change };
+  const before = change.before === undefined ? query.before : change.before;
+  const pages = { ...query.pages, ...change.pages };
+  if (change.before === null && !change.pages?.transactions)
+    delete pages.transactions;
+  const params = new URLSearchParams();
+  if (next.metric && next.metric !== ACTIVITY.metrics[0])
+    params.set(ACTIVITY.metricParam, next.metric);
+  if (next.category) params.set(CATEGORY_FILTER.param, next.category);
+  if (next.type) params.set(TX_TYPE.param, next.type);
+  if (next.days !== RANGE.defaultDays)
+    params.set(RANGE.param, rangeValue(next.days));
+  if (next.verified) params.set(IDENTITY.verifiedParam, IDENTITY.verifiedValue);
+  else if (next.free) params.set(IDENTITY.freeParam, IDENTITY.verifiedValue);
+  if (before) params.set(CHAIN_TXS.param, before);
+  setTables(params, pages, { ...query.sorts, ...change.sorts });
+  const search = params.toString();
+  return search ? `${query.path}?${search}` : query.path;
 }
 
 export function canonicalPageHref(
@@ -262,25 +203,22 @@ export function canonicalPageHref(
   path = '/',
 ): string | null {
   const query = readQuery(source, path);
+  const present = (name: string) => readParam(source, name) !== undefined;
   const dropped =
     hasRangeAlias((param) => readParam(source, param)) ||
     (path === PAGES.models &&
-      readParam(source, CATEGORY_FILTER.param) !== undefined &&
+      present(CATEGORY_FILTER.param) &&
       query.category === undefined) ||
+    (path === PAGES.transactions &&
+      present(TX_TYPE.param) &&
+      query.type === undefined) ||
     PAGED_TABLES.some(
       (table) =>
-        readParam(source, PAGING.params[table]) !== undefined &&
-        query.pages[table] === undefined,
-    ) ||
-    RANGE_SECTIONS.some(
-      (section) =>
-        readParam(source, RANGE.sections[section].param) !== undefined &&
-        query.ranges[section] === undefined,
+        present(PAGING.params[table]) && query.pages[table] === undefined,
     ) ||
     SORTED_TABLES.some(
       (table) =>
-        readParam(source, PAGING.sortParams[table]) !== undefined &&
-        query.sorts[table] === undefined,
+        present(PAGING.sortParams[table]) && query.sorts[table] === undefined,
     );
   return dropped ? queryHref(query) : null;
 }
@@ -301,51 +239,35 @@ export function sortHref(
   return `${queryHref(query, { sorts: { [table]: next }, pages: { [table]: 1 } })}#${PAGING.anchors[table]}`;
 }
 
-export const rangeOf = (query: ExplorerQuery, section: RangeSection) =>
-  query.ranges[section] ?? query.days;
-
 export function directoryHref(
   path: typeof PAGES.models | typeof PAGES.sellers,
   query: ExplorerQuery,
-  section: RangeSection,
 ) {
-  return queryHref(readQuery({}, path), { days: rangeOf(query, section) });
+  return queryHref(readQuery({}, path), { days: query.days });
 }
 
-export function sectionRangeHref(
-  search: string,
-  section: RangeSection,
-  days: RangeDays,
-  path = '/',
-): string {
-  const query = readQuery(new URLSearchParams(search), path);
-  if (path === PAGES.stats)
-    return queryHref(
-      { ...query, ranges: {} },
-      {
-        days,
-        pages: {
-          daily: 1,
-          demand: 1,
-          chainDaily: 1,
-          utcDaily: 1,
-          chainUtcDaily: 1,
-        },
-      },
-    );
-  const pages = Object.fromEntries(
-    RANGE.sections[section].tables.map((table) => [table, 1]),
-  );
-  return queryHref(query, { ranges: { [section]: days }, pages });
-}
+const firstPage = (search: string, path: string): ExplorerQuery => ({
+  ...readQuery(new URLSearchParams(search), path),
+  before: null,
+  pages: {},
+});
 
-export function categoryHref(
-  search: string,
-  category: ModelCategory | null,
-): string {
-  const query = readQuery(new URLSearchParams(search), PAGES.models);
-  return queryHref(query, { category, pages: { models: 1 } });
-}
+export const rangeHref = (search: string, days: RangeDays, path = '/') =>
+  queryHref(firstPage(search, path), { days });
+
+export const categoryHref = (search: string, category: ModelCategory | null) =>
+  queryHref(firstPage(search, PAGES.models), { category });
+
+export const typeHref = (search: string, type: TxType | null) =>
+  queryHref(firstPage(search, PAGES.transactions), { type });
+
+export type SellerFilter = (typeof IDENTITY.filters)[number];
+
+export const sellerFilterHref = (search: string, filter: SellerFilter) =>
+  queryHref(firstPage(search, PAGES.sellers), {
+    verified: filter === 'verified',
+    free: filter === 'free',
+  });
 
 export function tablePage<T>(
   query: ExplorerQuery,
@@ -381,13 +303,14 @@ export function tablePager(
 
 export function txPager(query: ExplorerQuery, page: Page<unknown>): PagerView {
   const table = PAGING.cursorTable;
-  return numberedPager(page, (target) =>
-    anchored(
-      queryHref(query, {
-        before: null,
-        pages: { [table]: target },
-      }),
-      table,
+  return {
+    ...numberedPager(page, (target) =>
+      anchored(
+        queryHref(query, { before: null, pages: { [table]: target } }),
+        table,
+      ),
     ),
-  );
+    previousLabel: 'Newer',
+    nextLabel: 'Older',
+  };
 }

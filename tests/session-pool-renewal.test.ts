@@ -1,69 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
-import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { UnopenedQuoteError } from '@gyblos/node/batch-buyer';
+import { UnsentChannelRequestError } from '@gyblos/node/buyer-session';
 import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
+import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
+import {
+  SESSION_CODES,
+  SESSION_STATES,
+} from '@gyblos/protocol/payment-session';
 
-import { multisellerLoopback } from './support/multiseller-session';
-
-async function exhaustedPool(
-  t: { after(run: () => Promise<void>): void },
-  renewalBudgetAtomic: string,
-  both = false,
-  renewalDeposit = '10000',
-) {
-  const f = await multisellerLoopback(renewalBudgetAtomic);
-  t.after(f.close);
-  const policy = (depositAtomic: string) => ({
-    depositAtomic,
-    lifetimeMs: f.options.policy.lifetimeMs,
-    withdrawDelaySeconds: f.options.policy.withdrawDelaySeconds,
-    whenExhausted: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
-    renewalBudgetAtomic,
-  });
-  const open = (depositAtomic: string) =>
-    createBuyerSessionPool({
-      ...f.options,
-      pool: async () => {
-        const pool = await f.options.pool();
-        return {
-          ...pool,
-          backend: async (id) => ({
-            ...(await pool.backend(id)),
-            availableBalance: async () => '1000000',
-          }),
-        };
-      },
-      policy: policy(depositAtomic),
-    });
-  let host = open(f.options.policy.depositAtomic);
-  t.after(() => host.close());
-  const offer = f.offers[0]!;
-  for (const each of both ? f.offers : [offer])
-    await host.execute(
-      await each.quote(1),
-      each.input,
-      AbortSignal.timeout(10_000),
-    );
-  if (renewalDeposit !== f.options.policy.depositAtomic) {
-    await host.close();
-    host = open(renewalDeposit);
-  }
-  const [first] = (await inspectBatchPool(f.paths)).filter(
-    (row) => row.terms.sellerNodeId === f.a.terms.sellerNodeId,
-  );
-  assert.ok(first?.stored?.snapshot.channelId);
-  f.a.time(f.a.now() + 1);
-  const ask = async () =>
-    host.execute(
-      await offer.quote(2, { maxAtomic: '9980' }),
-      offer.input,
-      AbortSignal.timeout(10_000),
-    );
-  return { f, offer, first, ask };
-}
+import { exhaustedPool, slowClose } from './support/exhausted-pool';
 
 void test('the live limit refuses a renewal whose new deposit plus the other sellers live deposits exceeds it, before any deposit or catalog change', async (t) => {
   const { f, offer, ask } = await exhaustedPool(t, '20000', true, '10001');
@@ -81,4 +29,61 @@ void test('the live limit refuses a renewal whose new deposit plus the other sel
     after.map((row) => [row.requestId, row.uncertain]),
     before.map(() => [null, false]),
   );
+});
+
+void test('a question whose quote ends while the spent channel is closed and replaced asks for a new quote before it opens the next one', async (t) => {
+  const { f, offer, ask } = await exhaustedPool(
+    t,
+    '20000',
+    false,
+    '10000',
+    CONTROL_LIMITS.quoteLifetimeMs,
+  );
+  await assert.rejects(ask(), UnopenedQuoteError);
+  assert.deepEqual(f.a.calls, ['deposit', 'refund']);
+  assert.equal(offer.generations(), 1);
+});
+
+void test('a question that cannot wait for a slow close of its spent channel was never sent, and the channel closes once', async (t) => {
+  const { f, offer, first, ask, land, host } = await slowClose(t, {
+    operationMs: 300,
+  });
+  await assert.rejects(
+    ask(),
+    (error: unknown) =>
+      error instanceof UnsentChannelRequestError &&
+      error.nodeId === f.a.terms.sellerNodeId &&
+      error.code === PAID_EXECUTION_CODES.TIMEOUT,
+  );
+  assert.equal(offer.generations(), 1);
+  assert.deepEqual(f.a.calls, ['deposit']);
+  const [held] = await inspectBatchPool(f.paths);
+  assert.equal(held?.requestId, null);
+  assert.equal(
+    held?.stored?.snapshot.channelId,
+    first.stored?.snapshot.channelId,
+  );
+  await land();
+  await host().reconcileNow(f.a.terms.sellerNodeId, t.signal);
+  const [closed] = await inspectBatchPool(f.paths);
+  assert.equal(closed?.stored?.snapshot.state, SESSION_STATES.CLOSED);
+  assert.equal(offer.generations(), 1);
+  assert.deepEqual(f.a.calls, ['deposit', 'refund']);
+  assert.deepEqual(f.b.calls, []);
+});
+
+void test('a question that is stopped during the slow close of its spent channel ends as stopped before it was sent', async (t) => {
+  const { f, offer, ask, started } = await slowClose(t);
+  const stop = new AbortController();
+  const asked = ask(2, stop.signal);
+  await Promise.race([started, asked]);
+  stop.abort();
+  await assert.rejects(
+    asked,
+    (error: unknown) =>
+      error instanceof UnsentChannelRequestError &&
+      error.code === PAID_EXECUTION_CODES.CANCELLED,
+  );
+  assert.equal(offer.generations(), 1);
+  assert.deepEqual(f.a.calls, ['deposit']);
 });

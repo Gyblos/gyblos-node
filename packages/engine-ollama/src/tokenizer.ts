@@ -4,6 +4,7 @@ import { Tokenizer } from '@huggingface/tokenizers';
 
 import type { ChatMessage } from '@gyblos/protocol/chat';
 import {
+  ENGINE_ERROR_CODES,
   TOKENIZER_PROFILES,
   type TokenizerProfile,
 } from '@gyblos/protocol/constants';
@@ -21,11 +22,13 @@ import {
   type ToolDefinition,
 } from '@gyblos/protocol/tools';
 
+import { qwenStablePrefixTracker } from './checkpoint-prefix';
 import { renderDeepSeekV41Conversation } from './deepseek-v41-encoding';
 import { renderChat } from './model';
 import { renderQwen36Conversation } from './qwen36-template';
 import { qwenStablePrefix } from './stable-prefix';
 import { qwenStreamCounter } from './stream-counter';
+import { TokenizerError } from './tokenizer-error';
 import {
   renderAssistantOutput,
   renderInferenceConversation,
@@ -42,6 +45,7 @@ interface TokenizerRenderer {
   ): string;
   output?(text: string, toolCalls?: readonly ToolCall[]): string;
   stablePrefix?: NonNullable<ChatTokenizer['stablePrefix']>;
+  stablePrefixTracker?: NonNullable<ChatTokenizer['stablePrefixTracker']>;
   streamCounter?: NonNullable<ChatTokenizer['streamCounter']>;
 }
 
@@ -49,15 +53,18 @@ type RendererFactory = (count: (text: string) => number) => TokenizerRenderer;
 
 function textOnlyRenderer(
   render: (messages: readonly ChatMessage[]) => string,
-): RendererFactory {
-  return () => ({
+): Pick<TokenizerRenderer, 'input' | 'chat'> {
+  return {
     input: (prompt) => render([{ role: 'user', content: prompt }]),
     chat: (messages) => {
       if (!textOnly(messages))
-        throw new Error('Unsupported conversation for the chat template.');
+        throw new TokenizerError(
+          ENGINE_ERROR_CODES.REJECTED,
+          'Unsupported conversation for the chat template.',
+        );
       return render(messages);
     },
-  });
+  };
 }
 
 const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
@@ -69,14 +76,15 @@ const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
       output: renderAssistantOutput,
       stablePrefix: (text, targetTokens) =>
         qwenStablePrefix(count, text, targetTokens),
+      stablePrefixTracker: () => qwenStablePrefixTracker(count),
       streamCounter: () => qwenStreamCounter(count),
     }),
-    [TOKENIZER_PROFILES.QWEN3_6_TEXT]: textOnlyRenderer(
-      renderQwen36Conversation,
-    ),
-    [TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT]: textOnlyRenderer(
-      renderDeepSeekV41Conversation,
-    ),
+    [TOKENIZER_PROFILES.QWEN3_6_TEXT]: (count) => ({
+      ...textOnlyRenderer(renderQwen36Conversation),
+      streamCounter: () => qwenStreamCounter(count),
+    }),
+    [TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT]: () =>
+      textOnlyRenderer(renderDeepSeekV41Conversation),
   });
 
 function textOnly(
@@ -106,7 +114,10 @@ function verifiedTokenizer(
       body === undefined ||
       createHash('sha256').update(body).digest('hex') !== expected
     ) {
-      throw new Error('Public tokenizer artifact hash mismatch.');
+      throw new TokenizerError(
+        ENGINE_ERROR_CODES.INVALID_RESPONSE,
+        'Public tokenizer artifact hash mismatch.',
+      );
     }
   }
   return new Tokenizer(
@@ -117,7 +128,10 @@ function verifiedTokenizer(
 
 function requiredCapability<T>(value: T | undefined): T {
   if (value === undefined)
-    throw new Error('Tokenizer metering profile capability mismatch.');
+    throw new TokenizerError(
+      ENGINE_ERROR_CODES.INVALID_RESPONSE,
+      'Tokenizer metering profile capability mismatch.',
+    );
   return value;
 }
 
@@ -134,13 +148,20 @@ export function createModelTokenizer(
     tokenizer.encode(text, { add_special_tokens: false }).ids.length;
   const spec = tokenizerProfileSpec(pin.meteringProfile);
   const factory = RENDERERS[spec.renderer];
-  if (!factory) throw new Error('Unsupported tokenizer metering profile.');
+  if (!factory)
+    throw new TokenizerError(
+      ENGINE_ERROR_CODES.REJECTED,
+      'Unsupported tokenizer metering profile.',
+    );
   const renderer = factory(count);
   const output = spec.output.assistantTemplate
     ? requiredCapability(renderer.output)
     : undefined;
   const stablePrefix = spec.output.certifiedPrefix
     ? requiredCapability(renderer.stablePrefix)
+    : undefined;
+  const stablePrefixTracker = spec.output.certifiedPrefix
+    ? requiredCapability(renderer.stablePrefixTracker)
     : undefined;
   const streamCounter = spec.output.streamCounter
     ? requiredCapability(renderer.streamCounter)
@@ -153,13 +174,17 @@ export function createModelTokenizer(
         !spec.input.tools &&
         (tools?.length || choice !== undefined || !textOnly(messages))
       )
-        throw new Error('Unsupported conversation for the chat template.');
+        throw new TokenizerError(
+          ENGINE_ERROR_CODES.REJECTED,
+          'Unsupported conversation for the chat template.',
+        );
       return count(renderer.chat(messages, tools, choice));
     },
     ...(output
       ? { output: (text, toolCalls) => count(output(text, toolCalls)) }
       : {}),
     ...(stablePrefix ? { stablePrefix } : {}),
+    ...(stablePrefixTracker ? { stablePrefixTracker } : {}),
     ...(streamCounter ? { streamCounter } : {}),
   };
 }

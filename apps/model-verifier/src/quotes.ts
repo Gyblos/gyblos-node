@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import { acceptControlQuote, sameSelection } from '@gyblos/core/control-quotes';
 import {
+  CONTROL_ACCESS_VERSION,
   CONTROL_CODES,
   CONTROL_LIMITS,
   CONTROL_METHODS,
@@ -32,6 +33,7 @@ import {
 
 export type QuoteExchange = (
   query: ControlQuery,
+  frame?: unknown,
 ) => Promise<ReturnType<typeof matchControlResponse>>;
 export interface SellerTrust {
   owner: string;
@@ -131,7 +133,37 @@ export function createFreeQuoter(
   modelId: string,
   buyer: { address: string; nodeId: string },
   now: () => number = Date.now,
+  access?: () => Promise<string>,
 ) {
+  let challenged = false;
+  const request: QuoteExchange = async (query) => {
+    if (query.method !== CONTROL_METHODS.OFFER || !access)
+      return exchange(query);
+    if (!challenged) {
+      try {
+        return await exchange(query);
+      } catch (error) {
+        if (
+          !(error instanceof ControlError) ||
+          error.code !== CONTROL_CODES.ACCESS_REQUIRED
+        )
+          throw error;
+        challenged = true;
+      }
+    }
+    const result = await exchange(query, {
+      version: CONTROL_ACCESS_VERSION,
+      requestId: query.requestId,
+      query,
+      accessToken: await access(),
+    });
+    if (
+      result.method !== CONTROL_METHODS.OFFER ||
+      result.offer.offer.buyerAccess !== true
+    )
+      throw invalidSeller();
+    return result;
+  };
   let offered: Awaited<ReturnType<typeof freeListing>> | undefined;
   async function refresh() {
     const next = await freeListing(exchange, trust, modelId, now);
@@ -153,14 +185,14 @@ export function createFreeQuoter(
           ? offered
           : await refresh();
       try {
-        return await freeQuote(exchange, trust, current, buyer, maxTokens, now);
+        return await freeQuote(request, trust, current, buyer, maxTokens, now);
       } catch (error) {
         if (!(
           error instanceof ControlError && error.code === CONTROL_CODES.STALE
         ))
           throw error;
         return freeQuote(
-          exchange,
+          request,
           trust,
           await refresh(),
           buyer,

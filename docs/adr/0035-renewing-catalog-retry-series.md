@@ -35,8 +35,76 @@ series: its snapshot is dropped and the next wait applies. A seller that never
 answered `STALE` in the call is not waited for when its catalog omits the model,
 as before.
 
+The buyer's own two reads can also straddle a renewal: it reads the old catalog
+and then the presence of the new one. No side answers `STALE`; the buyer finds
+that the presence does not match the catalog it holds. That mismatch is treated
+as a renewal too, with the same waits and no cooldown. It gives a seller nothing
+new, since it can already answer `STALE` as often as it likes.
+
+The index has the same gap. It clears a seller's presence when it accepts a new
+catalog, and lists the seller again when the matching presence arrives in a
+second request. The wait for this gap belongs to the request, not to one
+selection. Discovery only reports that a complete index read did not list the
+pinned seller, or one of the configured sellers when none is pinned, or that it
+listed nobody for the model when open discovery may use any seller. When the
+request is then about to be refused, because no seller can be used or because a
+pinned seller has no listed price yet, it waits `BUYER_DISCOVERY.renewalWaitMs`
+(1 second) and selects once more. The wait runs outside the router's selection
+queue and the free admission turn, so other questions are served meanwhile. A
+buyer without a channel policy serves one question at a time, and closing a
+channel needs an idle buyer; both answer busy until the request ends.
+
+The gap measured 13 to 46 milliseconds on loopback. In production it adds one
+round trip between seller and index and one index write, which have not been
+measured; one second leaves room for both. The second read uses another page
+size, because the index caches each distinct answer for 10 seconds, and has a
+3-second deadline. If it fails, the first refusal stands and the request reads
+the index no more.
+
+The gap can also hide the model before any selection. A buyer that serves the
+models of the network reads their names first, and a name missing from that list
+was refused with a 404 without looking for a seller. The buyer now waits until
+`BUYER_DISCOVERY.renewalWaitMs` after the reading that lacked the name, reads
+the sellers of that model with the second page size and deadline, and tries the
+name once more. The list of names has one address, so another page size cannot
+avoid its cached answer; the sellers of one model can. The result belongs to
+that reading of the list: a name is looked up once, requests share the wait, and
+`MODEL_LOOKUP.maxReads` index reads are made at most until the next reading. A
+name with a provider prefix, a suffix or a variant can use several of them, the
+plain name first.
+
+Two refusals reach the request in another form, and both wait the same way:
+
+- A paid attempt whose first quote expired asks the same seller for a new one
+  after the channel is funded. That selection runs inside the attempt, so the
+  wait does too, and the seller stays reserved for that question meanwhile. The
+  question is still sent at most once, to that seller only.
+- Paid Auto reports why the last listed seller was skipped (the question does
+  not fit its context or the budget) instead of the empty selection that
+  followed. That error carries the empty selection as its cause, and only then
+  does it wait. If nobody appears, the buyer gets the same error as before.
+
 ## Consequences
 
+- A request that finds a usable seller, with its price when one is needed, reads
+  the index once and never waits for the index gap. The same holds for a request
+  that waits for a busy seller while another configured seller is missing.
+- A request for a seller that is really offline is refused about one second
+  later than before, plus the second selection, whose index reads take at most 3
+  seconds each. The missing seller does not have to be new to the buyer: one it
+  last saw too long ago is in the same position.
+- A name that nobody offers is refused about one second later than before, plus
+  the index reads, once for each reading of the list. Meanwhile it holds one of
+  the HTTP requests the buyer serves at once. A name past the limit is refused
+  at once, so a client that sends many wrong names can use up the lookups of
+  that reading, and a hidden model then gets the 404 it got before.
+- A read that missed a seller counts for the whole request. A later refusal for
+  another reason, such as price, can still wait the second once.
+- The second read is best effort. Its answer is cached too, so a buyer whose
+  second read follows another buyer's within 10 seconds can get the gap again.
+- Waiting inside each selection was rejected: a request whose usable seller was
+  busy waited a second for an unrelated offline one, and that wait blocked the
+  other requests in the selection queue.
 - When a seller's catalog or presence read answers `STALE` and the seller is
   ready by the first retry, the request waits 250 milliseconds plus that retry's
   round trips instead of 10 seconds.

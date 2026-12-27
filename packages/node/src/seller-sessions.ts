@@ -19,16 +19,17 @@ import {
   type SessionSeller,
 } from '@gyblos/protocol/payment-session';
 import type {
-  BatchBlockExchange,
   BatchChannelService,
   BatchExchangeTail,
 } from '@gyblos/transport-iroh/batch-server';
 
+import { isBlockSeller } from './batch-block-ports';
 import { batchLiveOffer } from './batch-generation';
 import { createSellerBatchSession } from './batch-seller';
 import { SELLER_CHANNEL_DIAGNOSTICS } from './constants';
 import {
   sellerChannelDiagnostics,
+  undeliveredUnbilledReport,
   type SellerChannelOperation,
 } from './seller-channel-diagnostics';
 import { requireBlocksForLongRequest } from './seller-long-requests';
@@ -56,6 +57,7 @@ export interface SellerSessionOptions {
 }
 export interface SellerSessionHost {
   ownsSession?: () => boolean;
+  channelOpen?: () => boolean;
   chargedAtomic?: () => string | undefined;
   service: BatchChannelService;
   close(): Promise<void>;
@@ -114,6 +116,7 @@ function binding(
       receipts: options.receipts,
       now: options.now,
       offers: options.offers,
+      onUndeliveredUnbilled: undeliveredUnbilledReport(options.diagnostics),
     }),
   };
 }
@@ -126,11 +129,12 @@ async function refuseBusyOrRebind(
   replacing: boolean,
   opening: boolean,
 ) {
+  const before = state.current?.session.snapshot().state;
   if (
     replacing &&
-    state.current?.session.snapshot().state === SESSION_STATES.OPEN
+    (before === SESSION_STATES.OPEN || before === SESSION_STATES.CLOSING)
   )
-    await state.current.session.observeSettlement?.();
+    await state.current!.session.observeSettlement?.();
   const snapshot = state.current?.session.snapshot();
   const preparing =
     snapshot?.state === SESSION_STATES.OPENING && snapshot.channelId === '';
@@ -139,6 +143,18 @@ async function refuseBusyOrRebind(
   if (!preparing || replacing || !opening) return;
   await state.current!.session.dispose();
   state.current = undefined;
+}
+function requireOffer(
+  options: SellerSessionOptions,
+  request: BatchChannelRequest,
+  offer: Awaited<ReturnType<typeof verifyBatchQuote>>,
+  blockMode: boolean,
+) {
+  const opening = request.method === BATCH_METHODS.OPEN;
+  const live = batchLiveOffer(offer, options.offers(), options.now(), opening);
+  if (blockMode && !live.meter.stablePrefix)
+    return batchFail(SESSION_CODES.UNAVAILABLE);
+  requireBlocksForLongRequest(request, live, blockMode);
 }
 async function operation(
   options: SellerSessionOptions,
@@ -174,21 +190,16 @@ async function operation(
       terms,
       peer,
       options.now(),
+      replacing ? undefined : state.current?.session.depositAtomic?.(),
     );
     signal.throwIfAborted();
-    const live = batchLiveOffer(offer, options.offers(), options.now());
-    if (blockMode && !live.meter.stablePrefix)
-      return batchFail(SESSION_CODES.UNAVAILABLE);
-    requireBlocksForLongRequest(request, live, Boolean(blockMode));
-    await refuseBusyOrRebind(
-      state,
-      replacing,
-      request.method === BATCH_METHODS.OPEN,
-    );
+    const opening = request.method === BATCH_METHODS.OPEN;
+    requireOffer(options, request, offer, Boolean(blockMode));
+    await refuseBusyOrRebind(state, replacing, opening);
     const check = () => {
       signal.throwIfAborted();
       const now = options.now();
-      validateOfferV2Time(offer, now);
+      if (!opening) validateOfferV2Time(offer, now);
       if (now >= terms.expiresAt) return batchFail(SESSION_CODES.LIMIT);
     };
     check();
@@ -216,7 +227,27 @@ async function operation(
     }
   }
   if (!state.current) return batchFail(SESSION_CODES.UNAVAILABLE);
-  return state.current.service.exchange(request, peer, signal, ...tail);
+  const { session, service } = state.current;
+  if (request.method !== BATCH_METHODS.OPEN)
+    return service.exchange(request, peer, signal, ...tail);
+  if (blockMode && !isBlockSeller(session))
+    return batchFail(SESSION_CODES.UNAVAILABLE);
+  return { snapshot: await session.open(request.params.payload) };
+}
+function topUpService(
+  options: SellerSessionOptions,
+  state: { current?: Binding },
+  report: ReturnType<typeof sellerChannelDiagnostics>,
+): BatchChannelService['topUp'] {
+  return async (request, peer) => {
+    if (peer !== options.buyerNodeId)
+      return batchFail(PAID_EXECUTION_CODES.PEER);
+    return report(SELLER_CHANNEL_DIAGNOSTICS.topUp, async () => {
+      const session = state.current?.session;
+      if (!session?.topUp) return batchFail(SESSION_CODES.UNAVAILABLE);
+      return session.topUp(request, peer);
+    });
+  };
 }
 export async function startSellerSessions(
   options: SellerSessionOptions,
@@ -225,11 +256,8 @@ export async function startSellerSessions(
   const stored = await options.backend.inspect();
   if (stored) {
     const terms = ownTerms(stored.terms, options, false);
-    state.current = binding(
-      options,
-      terms,
-      await options.backend.create(terms),
-    );
+    const session = await options.backend.create(terms);
+    state.current = binding(options, terms, session);
   }
   let active: Promise<unknown> | undefined;
   let closed = false;
@@ -264,6 +292,13 @@ export async function startSellerSessions(
         return undefined;
       }
     },
+    channelOpen: () => {
+      try {
+        return state.current?.session.snapshot().state === SESSION_STATES.OPEN;
+      } catch {
+        return false;
+      }
+    },
     ownsSession: () => {
       if (!state.current) return false;
       try {
@@ -284,6 +319,7 @@ export async function startSellerSessions(
             return batchFail(SESSION_CODES.UNAVAILABLE);
           return state.current.service.resumeBlock(approval, peer, signal);
         }),
+      topUp: topUpService(options, state, report),
     },
     async close() {
       closed = true;

@@ -9,6 +9,7 @@ import {
   buildPaidSellerReceipt,
   type PaidSellerReceiptInput,
 } from '@gyblos/core/receipts';
+import { textTokenBounds } from '@gyblos/core/text-tokens';
 import { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import {
@@ -41,10 +42,15 @@ import {
   input,
   inputFor,
   LONG,
+  PADDED,
+  paddedProduct,
   PRICES,
+  PROSE,
 } from './support/batch-declared-seller';
 import { batchLoopback } from './support/batch-loopback';
 import { multisellerLoopback } from './support/multiseller-session';
+
+const OK_TOKENS = textTokenBounds('ok').credible;
 
 void test('a declared paid offer bills the provider-reported usage, even for a buyer set up for blocks', async (t) => {
   const f = await blockProduct({ offer: declaredSeller(4), declared: true });
@@ -60,14 +66,14 @@ void test('a declared paid offer bills the provider-reported usage, even for a b
   );
 });
 
-void test('a provider count above the byte bound is billed only up to it, and approved', async (t) => {
+void test('a provider count above the credible count of its text is billed only up to it, and approved', async (t) => {
   const f = await blockProduct({
     offer: declaredSeller(90, 'ok'),
     declared: true,
   });
   t.after(f.close);
   await f.buyer.execute(await f.offers.quote(1, DECLARED), input(f.offers));
-  const ceiling = 'ok'.length + FREE_METERING.declaredTemplateTokens;
+  const ceiling = OK_TOKENS + FREE_METERING.declaredTemplateTokens;
   assert.equal(
     f.f.buyer.snapshot().cumulativeAtomic,
     String(chargeV2({ input: 7, output: ceiling }, PRICES)),
@@ -86,7 +92,7 @@ void test('a provider count above maxTokens still delivers the answer, billed wi
     input(f.offers),
   );
   assert.equal(value.text, 'ok');
-  const ceiling = 'ok'.length + FREE_METERING.declaredTemplateTokens;
+  const ceiling = OK_TOKENS + FREE_METERING.declaredTemplateTokens;
   assert.equal(
     f.f.buyer.snapshot().cumulativeAtomic,
     String(chargeV2({ input: 7, output: ceiling }, PRICES)),
@@ -143,10 +149,8 @@ void test('a declared approval lost on a checkpointing channel is recovered with
       return reply;
     },
   );
-  await assert.rejects(
-    f.buyer.execute(await f.offers.quote(2, DECLARED), input(f.offers)),
-    { code: SESSION_CODES.UNAVAILABLE },
-  );
+  await f.buyer.execute(await f.offers.quote(2, DECLARED), input(f.offers));
+  assert.equal(lost, false);
   const generated = f.offers.generations();
   assert.equal(await f.buyer.recoverApproval(), true);
   assert.equal(f.offers.generations(), generated);
@@ -265,7 +269,7 @@ for (const metering of [
     const patch = declared ? DECLARED : { meteringMode: metering };
     await assert.rejects(
       buyer.execute(
-        await offer.quote(1, patch),
+        await offer.quote(1, { ...patch, maxAtomic: '1000' }),
         offer.input,
         AbortSignal.timeout(3000),
       ),
@@ -277,11 +281,9 @@ for (const metering of [
     ]);
   });
 
-void test('a declared count above maxRatio times the buyer estimate is still approved, and the seller is reported as overbilled', async (t) => {
+void test('a declared count above the credible count of its text is still approved, and the seller is reported as overbilled', async (t) => {
   const overbilled: string[] = [];
-  const f = await blockProduct({
-    offer: declaredSeller(300, 'x'.repeat(300)),
-    declared: true,
+  const f = await paddedProduct({
     onOverbilled: (nodeId) => overbilled.push(nodeId),
   });
   t.after(f.close);
@@ -293,7 +295,7 @@ void test('a declared count above maxRatio times the buyer estimate is still app
   assert.deepEqual(overbilled, ['34'.repeat(32)]);
 });
 
-void test('a declared count within maxRatio times the buyer estimate is approved without an overbilled report', async (t) => {
+void test('a declared count within the credible count of its text is approved without an overbilled report', async (t) => {
   const overbilled: string[] = [];
   const f = await blockProduct({
     offer: declaredSeller(31, 'x'.repeat(92)),
@@ -311,13 +313,14 @@ void test('a declared count within maxRatio times the buyer estimate is approved
 
 void test('the overbilled report is a warning for a delivered, paid answer, and holds no content', async (t) => {
   const records: DiagnosticRecord[] = [];
-  const f = await blockProduct({
-    offer: declaredSeller(300, `CANARY${'x'.repeat(294)}`),
-    declared: true,
-    diagnostics: (record) => {
-      records.push(record);
+  const f = await paddedProduct(
+    {
+      diagnostics: (record) => {
+        records.push(record);
+      },
     },
-  });
+    `CANARY${PROSE.slice(6)}`,
+  );
   t.after(f.close);
   await f.buyer.execute(await f.offers.quote(1, LONG), inputFor(400)(f.offers));
   const { component, operation, phase, code } = BUYER_OVERBILLED_DIAGNOSTICS;
@@ -348,25 +351,22 @@ void test('the overbilled report is a warning for a delivered, paid answer, and 
 
 void test('an overbilled answer is still billed no more than the offer maxAtomic', async (t) => {
   const overbilled: string[] = [];
-  const f = await blockProduct({
-    offer: declaredSeller(300, 'x'.repeat(300)),
-    declared: true,
+  const f = await paddedProduct({
+    offer: declaredSeller(300, PADDED, undefined, undefined, 60),
     onOverbilled: (nodeId) => overbilled.push(nodeId),
   });
   t.after(f.close);
   await f.buyer.execute(
-    await f.offers.quote(1, { ...DECLARED, maxTokens: 300, maxAtomic: '305' }),
+    await f.offers.quote(1, { ...DECLARED, maxTokens: 300, maxAtomic: '340' }),
     inputFor(300)(f.offers),
   );
-  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '305');
+  assert.equal(f.f.buyer.snapshot().cumulativeAtomic, '340');
   assert.deepEqual(overbilled, ['34'.repeat(32)]);
 });
 
 void test('a diagnostic sink that throws leaves the approval, the bill and the overbilled stop unchanged', async (t) => {
   const overbilled: string[] = [];
-  const f = await blockProduct({
-    offer: declaredSeller(300, 'x'.repeat(300)),
-    declared: true,
+  const f = await paddedProduct({
     diagnostics: () => {
       throw new Error('sink unavailable');
     },
@@ -382,9 +382,7 @@ void test('a diagnostic sink that throws leaves the approval, the bill and the o
 });
 
 void test('an overbilled callback that throws leaves the approval and the bill unchanged', async (t) => {
-  const f = await blockProduct({
-    offer: declaredSeller(300, 'x'.repeat(300)),
-    declared: true,
+  const f = await paddedProduct({
     onOverbilled: () => {
       throw new Error('stop callback failed');
     },

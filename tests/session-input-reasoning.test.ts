@@ -34,7 +34,7 @@ void test('recounted metering refuses a non-off quote before anything is reserve
     REASONING_LEVELS.HIGH,
     CONTROL_METERING_MODES.RECOUNTED,
   );
-  assert.throws(() => recountSessionInput(quote, input, METER), {
+  await assert.rejects(recountSessionInput(quote, input, METER), {
     code: PAID_EXECUTION_CODES.UNSUPPORTED,
   });
 });
@@ -44,10 +44,7 @@ void test('recounted metering accepts an off quote', async () => {
     REASONING_LEVELS.OFF,
     CONTROL_METERING_MODES.RECOUNTED,
   );
-  assert.equal(
-    typeof recountSessionInput(quote, input, METER).inputTokens,
-    'number',
-  );
+  assert.equal((await recountSessionInput(quote, input, METER)).inputTokens, 4);
 });
 
 void test('declared metering may carry a non-off quote for an unpinned model', async () => {
@@ -56,10 +53,10 @@ void test('declared metering may carry a non-off quote for an unpinned model', a
     CONTROL_METERING_MODES.DECLARED,
     MODEL_IDS.LLAMA_3_3_70B,
   );
-  assert.equal(
-    typeof recountSessionInput(quote, input, METER).inputTokens,
-    'number',
-  );
+  await recountSessionInput(quote, input, {
+    ...METER,
+    chat: () => assert.fail('declared metering must not recount the prompt'),
+  });
 });
 
 void test('metering mode matches pinned tokenizer support at the execution input boundary', async () => {
@@ -67,7 +64,7 @@ void test('metering mode matches pinned tokenizer support at the execution input
     REASONING_LEVELS.OFF,
     CONTROL_METERING_MODES.DECLARED,
   );
-  assert.throws(
+  await assert.rejects(
     () =>
       recountSessionInput(declaredPinned.quote, declaredPinned.input, METER),
     {
@@ -79,7 +76,7 @@ void test('metering mode matches pinned tokenizer support at the execution input
     CONTROL_METERING_MODES.RECOUNTED,
     MODEL_IDS.LLAMA_3_3_70B,
   );
-  assert.throws(
+  await assert.rejects(
     () =>
       recountSessionInput(
         recountedUnpinned.quote,

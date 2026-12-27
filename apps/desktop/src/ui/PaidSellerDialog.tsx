@@ -8,6 +8,7 @@ import {
   autoFundingNotice,
   channelCovered,
   depositShortfall,
+  fundedByIdle,
   fundingAmount,
   pinnedFundingNotice,
   welcomeCovered,
@@ -25,7 +26,10 @@ import {
   paidPickMaximum,
   paidPickShortfall,
   paidPickStep,
+  paidPickWaitsForQuestion,
 } from './paid-pick';
+import { belowAnswerLimit, PICK_ACTION, PICK_NOTICE } from './pick-notice';
+import { PickNotice } from './PickNotice';
 import { ChannelReviewDetails } from './SellerChannelReview';
 import { Button } from './UI';
 import { useBuyerFunding } from './useBuyerFunding';
@@ -39,13 +43,33 @@ interface SellerDialogProps {
   confirm(policyId: string): void;
   review(): void;
 }
-export function PaidSellerDialog(
-  props: SellerDialogProps & { addFunds(): void },
-) {
-  const policy = props.buyer.state.policy;
+interface PaidPickProps extends Omit<SellerDialogProps, 'confirm'> {
+  addFunds(): void;
+  chooseAnother(): void;
+  confirm(policyId: string, waits: boolean): void;
+}
+function usePaidPick(picked: PaidPickProps) {
+  const policy = picked.buyer.state.policy;
   const configured = !!policy?.depositAtomic && !!policy.lifetimeMs;
-  const check = useBuyerFunding(policy?.payer, props.model.offerId, configured);
-  const { funding, loading, refresh } = check;
+  const check = useBuyerFunding(
+    policy?.payer,
+    picked.model.offerId,
+    configured,
+  );
+  const props = {
+    ...picked,
+    confirm: (policyId: string) =>
+      picked.confirm(
+        policyId,
+        paidPickWaitsForQuestion(check.funding, policy?.depositAtomic),
+      ),
+  };
+  return { props, policy, configured, check };
+}
+export function PaidSellerDialog(picked: PaidPickProps) {
+  const { props, policy, configured, check } = usePaidPick(picked);
+  const { loading, refresh } = check;
+  const funding = check.funding && fundedByIdle(check.funding);
   const pool = useOpenChannels(true, loading);
   const terms = { configured, maxAtomic: policy?.maxAtomic ?? '0' };
   if (paidPickStep(terms) === PAID_PICK_STEP.CONFIGURE)
@@ -105,7 +129,7 @@ export function PaidSellerDialog(
         refresh={refresh}
       />
     );
-  const shortfall = paidPickShortfall(funding, policy.depositAtomic);
+  const shortfall = paidPickShortfall(check.funding, policy.depositAtomic);
   if (available === false && shortfall)
     return (
       <InsufficientBalanceNotice
@@ -115,7 +139,33 @@ export function PaidSellerDialog(
       />
     );
   return (
-    <FundingNotice message={autoFundingNotice(available)} close={props.close} />
+    <UncoveredPick
+      message={autoFundingNotice(available)}
+      belowLimit={belowAnswerLimit(funding, policy.maxAtomic)}
+      {...props}
+    />
+  );
+}
+
+function UncoveredPick({
+  message,
+  belowLimit,
+  close,
+  review,
+  chooseAnother,
+}: Pick<PaidPickProps, 'close' | 'review' | 'chooseAnother'> & {
+  message: string;
+  belowLimit: boolean;
+}) {
+  if (!belowLimit) return <FundingNotice message={message} close={close} />;
+  return (
+    <PickNotice
+      kind={PICK_NOTICE.LIMIT}
+      close={close}
+      run={(action) =>
+        action === PICK_ACTION.BILLING ? review() : chooseAnother()
+      }
+    />
   );
 }
 

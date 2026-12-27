@@ -1,3 +1,4 @@
+import { BUYER_ROUTING_DEFAULTS } from '@gyblos/config/buyer-routing';
 import {
   BuyerRoutingError,
   fallbackPriceCeilings,
@@ -10,39 +11,119 @@ import {
 import type { OfferPricingKind } from '@gyblos/protocol/constants';
 import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
 
-import { PaidBuyerError } from './buyer-paid-error';
-import { deferBusy, type DeferringRequest } from './buyer-routing-defer';
+import { PaidBuyerError, UnsentSellerBusyError } from './buyer-paid-error';
+import type { AnswerClock, BuyerQuoteWinner } from './buyer-quote-execution';
+import {
+  deferAgain,
+  deferBusy,
+  resumeDeferred,
+  type DeferringRequest,
+} from './buyer-routing-defer';
 import {
   waitForRemoteSeller,
   type BuyerWaitScope,
   type createBuyerQueue,
   type createIdleWaiters,
 } from './buyer-routing-queue';
-import type { BuyerRouteSelection } from './buyer-routing-reference';
-import { PAID_BUYER_CODES } from './constants';
+import {
+  ceilingsFor,
+  exceedsRaised,
+  type BuyerRouteScope,
+  type BuyerRouteSelection,
+  type RaisedCeilings,
+} from './buyer-routing-reference';
+import { BUYER_PAID_TIMEOUTS, PAID_BUYER_CODES } from './constants';
 import { bounded } from './operation';
 
 export interface RouteCore {
   options: {
+    now?(): number;
     policy: BuyerRoutingPolicy;
     pinnedNodeId?: string;
-    unresolved(): Promise<boolean>;
+    priceCeilings: TokenPricesV2;
+    unresolved(nodeId: string): Promise<boolean>;
     noCandidates?(error: unknown): boolean;
   };
   owners: Map<string, symbol>;
   queue: ReturnType<typeof createBuyerQueue>;
   idlers: ReturnType<typeof createIdleWaiters>;
 }
-export interface RouteRequest extends BuyerRouteSelection, DeferringRequest {
-  ports: { sellerWait?(waiting: boolean): void };
+export interface RouteWaitPorts {
+  hold?(): (() => void) | undefined;
+  sellerBusy?(busy: boolean): void;
+  busySellers?(): ReadonlySet<string>;
+  relist?(error: unknown, signal: AbortSignal): Promise<boolean>;
+}
+export interface RouteRequest
+  extends BuyerRouteSelection, DeferringRequest, RaisedCeilings {
+  ports: RouteWaitPorts;
+  clock?: AnswerClock;
+  refusal?: UnsentSellerBusyError;
+  startedAt: number;
+  refusedAt?: number;
+  unreached?: boolean;
+  busySeller?: string;
   excluded: Set<string>;
   owner: symbol;
+  granted?: string;
+  scope?: BuyerRouteScope;
   wait?: BuyerWaitScope;
   kind?: OfferPricingKind;
+  doubted?: Set<string>;
+}
+
+const maximumCeilings = ({ options }: RouteCore, { scope }: RouteRequest) =>
+  scope?.priceCeilings ?? options.priceCeilings;
+export const exceedsRoute = (
+  state: RouteCore,
+  request: RouteRequest,
+  winner: BuyerQuoteWinner,
+) => exceedsRaised(request, winner, maximumCeilings(state, request));
+export function selectionPolicy(
+  state: RouteCore,
+  request: RouteRequest,
+): BuyerRouteSelection {
+  return {
+    priceCeilings: ceilingsFor(request, request.pinnedNodeId),
+    maximumCeilings: maximumCeilings(state, request),
+    pinnedNodeId: request.pinnedNodeId,
+    waitingFor: request.waitingFor,
+    ...(request.deferred?.length ? { sellerBusy: true } : {}),
+  };
 }
 
 export function busy(): never {
   throw new BuyerRoutingError(BUYER_ROUTING_CODES.BUSY);
+}
+function noteRefusal(
+  request: RouteRequest,
+  { nodeId, unreached }: UnsentSellerBusyError,
+) {
+  request.unreached = unreached;
+  if (!unreached) request.busySeller = nodeId;
+}
+export function limitRefusals(
+  { options }: RouteCore,
+  request: RouteRequest,
+  refusal: UnsentSellerBusyError,
+) {
+  const { onBusy, queueWaitMs } = options.policy;
+  const { queuePollMs, queueReserveMs } = BUYER_ROUTING_DEFAULTS;
+  const { requestMs } = BUYER_PAID_TIMEOUTS;
+  const now = (options.now ?? Date.now)();
+  const waits = onBusy === BUYER_BUSY_POLICIES.WAIT;
+  request.refusedAt ??= now;
+  noteRefusal(request, refusal);
+  const { busySeller = refusal.nodeId } = request;
+  if (refusal.unreached && busySeller === refusal.nodeId) {
+    const end = waits
+      ? request.refusedAt + queueWaitMs
+      : request.startedAt + requestMs - queueReserveMs;
+    if (onBusy === BUYER_BUSY_POLICIES.REJECT || now + queuePollMs >= end)
+      throw refusal;
+  }
+  if (now - request.refusedAt >= (waits ? queueWaitMs : requestMs))
+    return busy();
 }
 export function fallback(
   state: RouteCore,
@@ -66,16 +147,82 @@ export function fallback(
   request.excluded.add(nodeId);
   request.pinnedNodeId = undefined;
 }
-export async function unresolved(state: RouteCore) {
+export async function unresolved(state: RouteCore, nodeId: string) {
+  const cancel = () =>
+    state.queue.cancelSeller(
+      nodeId,
+      new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED),
+    );
   try {
-    const blocked = await state.options.unresolved();
-    if (blocked)
-      state.queue.cancel(new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED));
+    const blocked = await state.options.unresolved(nodeId);
+    if (blocked) cancel();
     return blocked;
   } catch (error) {
-    state.queue.cancel(new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED));
+    cancel();
     throw error;
   }
+}
+function onlySeller(state: RouteCore, request: RouteRequest) {
+  return (
+    request.scope?.nodeId ??
+    (state.options.policy.allowPinnedFallback
+      ? undefined
+      : state.options.pinnedNodeId)
+  );
+}
+export async function onlyUnresolved(state: RouteCore, request: RouteRequest) {
+  const nodeId = onlySeller(state, request);
+  return nodeId !== undefined && unresolved(state, nodeId);
+}
+export function stopWaiting(state: RouteCore, request: RouteRequest) {
+  if (request.waitingFor) request.pinnedNodeId = state.options.pinnedNodeId;
+  request.waitingFor = undefined;
+}
+export function skipDoubtful(
+  state: RouteCore,
+  request: RouteRequest,
+  nodeId: string,
+) {
+  if (onlySeller(state, request) === nodeId)
+    throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
+  (request.doubted ??= new Set()).add(nodeId);
+  request.excluded.add(nodeId);
+  request.resumed = undefined;
+  request.pinnedNodeId = undefined;
+  request.waitingFor = undefined;
+  request.wait?.dispose();
+  request.wait = undefined;
+  state.queue.release(nodeId, request.owner);
+}
+async function skipUnresolved(
+  state: RouteCore,
+  request: RouteRequest,
+  nodeId: string,
+  wait: () => Promise<void>,
+) {
+  try {
+    await wait();
+    return true;
+  } catch (error) {
+    if (
+      !(error instanceof PaidBuyerError) ||
+      error.code !== PAID_BUYER_CODES.UNRESOLVED
+    )
+      throw error;
+    skipDoubtful(state, request, nodeId);
+    return false;
+  }
+}
+async function requireSettled(
+  state: RouteCore,
+  nodeId: string,
+  signal: AbortSignal,
+) {
+  if (await bounded(unresolved(state, nodeId), signal))
+    throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
+}
+function tellBusy(request: RouteRequest) {
+  request.ports.sellerBusy?.(!request.unreached);
 }
 export async function waitForSeller(
   state: RouteCore,
@@ -84,22 +231,22 @@ export async function waitForSeller(
   signal: AbortSignal,
   remote = false,
 ) {
-  request.wait ??= state.queue.scope(signal, state.options.policy.queueWaitMs);
+  const wait = (request.wait ??= state.queue.scope(
+    signal,
+    state.options.policy.queueWaitMs,
+  )).signal;
   request.pinnedNodeId = nodeId;
   request.waitingFor = nodeId;
-  if (remote) state.queue.release(nodeId, request.owner);
-  const observe =
-    request.kind === undefined ? request.ports.sellerWait : undefined;
-  observe?.(true);
-  try {
-    await state.queue.acquire(nodeId, request.owner, request.wait.signal);
-    if (remote) await waitForRemoteSeller(request.wait.signal);
-    if (await bounded(unresolved(state), request.wait.signal))
-      throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
-    request.wait.signal.throwIfAborted();
-  } finally {
-    observe?.(false);
+  if (remote) {
+    state.queue.release(nodeId, request.owner);
+    tellBusy(request);
   }
+  return skipUnresolved(state, request, nodeId, async () => {
+    await state.queue.acquire(nodeId, request.owner, wait);
+    if (remote) await waitForRemoteSeller(wait);
+    await requireSettled(state, nodeId, wait);
+    wait.throwIfAborted();
+  });
 }
 export function occupied(
   state: RouteCore,
@@ -109,6 +256,30 @@ export function occupied(
   const owner = state.owners.get(nodeId);
   return owner !== undefined && owner !== request.owner;
 }
+export function leaveGranted(
+  state: RouteCore,
+  request: RouteRequest,
+  keep: string | undefined,
+) {
+  const { granted, owner } = request;
+  if (granted === undefined || granted === keep) return;
+  request.granted = undefined;
+  state.queue.release(granted, owner);
+}
+function holdClocks({ options }: RouteCore, request: RouteRequest) {
+  const resume = request.ports.hold?.();
+  if (!resume) return;
+  const now = options.now ?? Date.now;
+  const since = now();
+  request.clock?.pause();
+  return () => {
+    const held = now() - since;
+    request.startedAt += held;
+    if (request.refusedAt !== undefined) request.refusedAt += held;
+    request.clock?.refresh();
+    resume();
+  };
+}
 export async function idle(
   state: RouteCore,
   request: RouteRequest,
@@ -116,19 +287,23 @@ export async function idle(
   signal: AbortSignal,
   remote = false,
 ) {
-  const observe =
-    request.kind === undefined ? request.ports.sellerWait : undefined;
-  observe?.(true);
-  try {
-    if (remote) await waitForRemoteSeller(signal);
-    await state.idlers.idle(nodeId, request.owner, signal);
-  } finally {
-    observe?.(false);
+  leaveGranted(state, request, nodeId);
+  if (remote) {
+    tellBusy(request);
+    await waitForRemoteSeller(signal);
   }
-  if (await bounded(unresolved(state), signal))
-    throw new PaidBuyerError(PAID_BUYER_CODES.UNRESOLVED);
+  const resume = occupied(state, request, nodeId)
+    ? holdClocks(state, request)
+    : undefined;
+  await state.idlers.idle(nodeId, request.owner, signal).finally(resume);
+  request.granted = nodeId;
+  const settled = await skipUnresolved(state, request, nodeId, () =>
+    requireSettled(state, nodeId, signal),
+  );
+  if (!settled) return false;
   request.pinnedNodeId = nodeId;
   request.waitingFor = nodeId;
+  return true;
 }
 export function deferLocal(
   state: RouteCore,
@@ -146,4 +321,70 @@ export function deferLocal(
     return false;
   }
   return deferBusy(request, nodeId, reroute, remote);
+}
+
+function ownBusySeller(state: RouteCore, request: RouteRequest) {
+  if (state.options.policy.onBusy !== BUYER_BUSY_POLICIES.REROUTE) return;
+  const [nodeId, ...others] = request.ports.busySellers?.() ?? [];
+  if (nodeId === undefined || others.length > 0) return;
+  return occupied(state, request, nodeId) ? nodeId : undefined;
+}
+async function ownTurn(
+  state: RouteCore,
+  request: RouteRequest,
+  nodeId: string,
+  signal: AbortSignal,
+) {
+  const { priceCeilings } = request;
+  if (onlySeller(state, request) === undefined)
+    request.resumed = { nodeId, priceCeilings, othersCeilings: priceCeilings };
+  await idle(state, request, nodeId, signal);
+  return true;
+}
+
+export async function waitAgain(
+  state: RouteCore,
+  request: RouteRequest,
+  error: unknown,
+  signal: AbortSignal,
+  checking: AbortSignal,
+) {
+  const { policy, pinnedNodeId, noCandidates } = state.options;
+  const rest = async (told: unknown) =>
+    (await request.ports.relist?.(told, checking)) === true;
+  if (error instanceof UnsentSellerBusyError) {
+    noteRefusal(request, error);
+    if (deferAgain(request)) {
+      request.refusal = error;
+      return true;
+    }
+    const othersFirst =
+      policy.onBusy === BUYER_BUSY_POLICIES.REROUTE &&
+      policy.allowPinnedFallback &&
+      error.nodeId === pinnedNodeId;
+    return !othersFirst && rest(error);
+  }
+  const deferred = noCandidates?.(error) ? request.deferred?.[0] : undefined;
+  if (!deferred) {
+    const own = noCandidates?.(error)
+      ? ownBusySeller(state, request)
+      : undefined;
+    if (own !== undefined) return ownTurn(state, request, own, signal);
+    const rested = await rest(error);
+    if (rested) deferAgain(request);
+    return rested;
+  }
+  checking.throwIfAborted();
+  resumeDeferred(request, deferred);
+  const { refusal } = request;
+  request.refusal = undefined;
+  const rested = refusal !== undefined && (await rest(refusal));
+  await idle(
+    state,
+    request,
+    deferred.nodeId,
+    signal,
+    deferred.remote && !rested,
+  );
+  return true;
 }

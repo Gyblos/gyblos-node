@@ -65,6 +65,10 @@ export async function paidToken(path: string): Promise<string> {
   }
 }
 
+export async function readPaidToken(path: string): Promise<string | undefined> {
+  return readToken(path);
+}
+
 const digest = (value: string) => createHash('sha256').update(value).digest();
 
 export function bearerAuthorizer(token: string) {

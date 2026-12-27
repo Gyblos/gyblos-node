@@ -69,7 +69,7 @@ export function CompatibilityView() {
             ? '● Local transport verified'
             : '○ Local compatibility check'}
         </span>
-        <span>No external network · No payments</span>
+        <span>No external network, No payments</span>
         <span>Desktop probe</span>
       </footer>
     </div>
@@ -104,7 +104,7 @@ function ProbePanel({
           </strong>
           <p>
             {result?.closed
-              ? 'Two loopback round trips · two lifecycle cycles · endpoints closed'
+              ? 'Two loopback round trips, two lifecycle cycles, endpoints closed'
               : 'No relay, wallet or payment is started.'}
           </p>
         </div>

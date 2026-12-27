@@ -1,0 +1,113 @@
+import type { DesktopChannel } from '@gyblos/desktop/channels-model';
+import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
+
+export const MONEY_CASE = {
+  DEPOSIT: 'deposit',
+  DEPOSIT_UNREAD: 'deposit-unread',
+  OPENS_LATER: 'opens-later',
+  OUTAGE: 'outage',
+  MISSED_READ: 'missed-read',
+  MERGED_READS: 'merged-reads',
+  SLOW_LIST: 'slow-list',
+  OTHER_WALLET: 'other-wallet',
+  SLOW_START: 'slow-start',
+  SPEND: 'spend',
+  PICK: 'pick',
+  PICK_IDLE: 'pick-idle',
+  OPENING: 'opening',
+  OPENING_TOP_UP: 'opening-top-up',
+  OPENING_LONG: 'opening-long',
+  OPENING_CLOCK_BACK: 'opening-clock-back',
+  OPENING_OTHER_WALLET: 'opening-other-wallet',
+  OPENING_AFTER_IDLE: 'opening-after-idle',
+  OPENING_AFTER_SLEEP: 'opening-after-sleep',
+  OPENING_OLD_READING: 'opening-old-reading',
+  OPENING_RENEWED: 'opening-renewed',
+  OPENING_AFTER_SPENT: 'opening-after-spent',
+  UNSEEN_REFUND: 'unseen-refund',
+  REFUND_WHILE_OPENING: 'refund-while-opening',
+  REFUND_SLOW_LIST: 'refund-slow-list',
+  REFUND_LEFT_CHAT: 'refund-left-chat',
+  REFUND_BACK_LATE: 'refund-back-late',
+  EQUAL_TOP_UP: 'equal-top-up',
+  SELLER_UNREAD: 'seller-unread',
+  BUYER_STOPPED: 'buyer-stopped',
+  WATCH_RETURN: 'watch-return',
+  WATCH_OUTAGE: 'watch-outage',
+  WATCH_DEPOSIT: 'watch-deposit',
+  WATCH_LISTS: 'watch-lists',
+  WATCH_BILLING: 'watch-billing',
+  WATCH_OTHER_WALLET: 'watch-other-wallet',
+  WATCH_SLOW_LIST: 'watch-slow-list',
+  WATCH_SLOW_REFUND: 'watch-slow-refund',
+  WATCH_HIDDEN_REFUND: 'watch-hidden-refund',
+  WATCH_CROSSED_LIST: 'watch-crossed-list',
+  FIRST_PURCHASE: 'first-purchase',
+  DEPOSIT_MOVED: 'deposit-moved',
+  OPENING_FAILS: 'opening-fails',
+  LEFT_CHAT_OPENS: 'left-chat-opens',
+  LEFT_CHAT_FAILS: 'left-chat-fails',
+  REOPENED_BEFORE: 'reopened-before',
+  REOPENED_AFTER: 'reopened-after',
+  REOPENED_FAILS: 'reopened-fails',
+  REOPENED_UNLISTED: 'reopened-unlisted',
+  REOPENED_STUCK: 'reopened-stuck',
+  REOPENED_OUTAGE: 'reopened-outage',
+} as const;
+export type MoneyCase = (typeof MONEY_CASE)[keyof typeof MONEY_CASE];
+export const MONEY_PAGE = {
+  SEPARATOR: ' | ',
+  RESULT_ID: 'money-result',
+  OPENING_LIMIT_MS: 4000,
+} as const;
+export const PAYER = 'BcCTMCyWh1GHxKTfavFh5tTJ1pRNwtkdiRnXH78MDEb';
+export const OTHER_PAYER = 'So11111111111111111111111111111111111111112';
+
+export const moneyChannel = (
+  depositPending: boolean,
+  usedAtomic = depositPending ? '0' : '10000',
+): DesktopChannel => ({
+  sellerNodeId: 'ab'.repeat(32),
+  seller: PAYER,
+  channelId: PAYER,
+  state: depositPending
+    ? BUYER_CHANNEL_STATES.OPENING
+    : BUYER_CHANNEL_STATES.OPEN,
+  usedAtomic,
+  depositAtomic: '1000000',
+  depositPending,
+  refundSettled: false,
+  expiresAt: Number.MAX_SAFE_INTEGER,
+  returnsAtomic: null,
+  withdrawDelaySeconds: 0,
+  legacy: false,
+  withdrawRequested: false,
+  models: [],
+  closedAt: null,
+});
+
+const LIST_MS = 5;
+export const READ_MS = 120;
+export const wallet: {
+  atomic: string | null;
+  silent: boolean;
+  sellerSilent: boolean;
+  chainAtomic: string;
+  channels: DesktopChannel[];
+  readMs: number;
+  misses: number;
+  listsFail: boolean;
+  payer: string;
+  listMs: number;
+} = {
+  atomic: '2000000',
+  silent: false,
+  sellerSilent: false,
+  chainAtomic: '2000000',
+  channels: [],
+  readMs: READ_MS,
+  misses: 0,
+  listsFail: false,
+  payer: PAYER,
+  listMs: LIST_MS,
+};

@@ -1,12 +1,4 @@
 // Flat appearance and product information use the shared compact design primitives.
-import {
-  Code,
-  Info,
-  Palette,
-  Storefront,
-  Ticket,
-  Wallet,
-} from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 
 import { PROMO_CODE } from '@gyblos/protocol/constants';
@@ -21,7 +13,9 @@ import {
 import { Appearance } from './Appearance';
 import { BuyerAccount } from './BuyerWelcome';
 import { BUTTON_VARIANT } from './constants';
+import { setDeveloperMode, useDeveloperMode } from './developer-mode';
 import { FormActions, FormField, FormInput } from './Form';
+import { Info } from './Icons';
 import { setInterfaceFont } from './interface-font';
 import { ChoiceMenu, Section } from './Management';
 import { Modal } from './Modal';
@@ -56,7 +50,7 @@ export function Settings({
   return (
     <PagePanel>
       <BuyerAccount />
-      <Section title="Appearance" icon={<Palette size={16} weight="bold" />}>
+      <Section title="Appearance">
         <div className="preview-settings-rows preview-settings-appearance">
           <Appearance
             label="Theme"
@@ -83,7 +77,7 @@ export function Settings({
         </div>
       </Section>
       <PolicySettings buyer={buyer} />
-      <Section title="About" icon={<Info size={16} weight="bold" />}>
+      <Section title="About">
         <div className="preview-settings-rows">
           <div>
             <span>Design system</span>
@@ -183,7 +177,7 @@ function PromoCodeSection() {
       : TONE.NEUTRAL;
   const expiry = state ? promoExpiry(state) : null;
   return (
-    <Section title="Promo code" icon={<Ticket size={16} weight="bold" />}>
+    <Section title="Promo code">
       <div className="preview-settings-rows">
         <div>
           <span>
@@ -247,9 +241,10 @@ function PromoCodeSection() {
   );
 }
 function PolicySettings({ buyer }: { buyer: X402View }) {
+  const developer = useDeveloperMode();
   return (
     <>
-      <Section title="Sellers" icon={<Storefront size={16} weight="bold" />}>
+      <Section title="Sellers">
         <div className="preview-settings-rows">
           <div>
             <span>
@@ -262,7 +257,7 @@ function PolicySettings({ buyer }: { buyer: X402View }) {
           </div>
         </div>
       </Section>
-      <Section title="Funds" icon={<Wallet size={16} weight="bold" />}>
+      <Section title="Funds">
         <div className="preview-settings-rows">
           <div>
             <span>
@@ -286,22 +281,22 @@ function PolicySettings({ buyer }: { buyer: X402View }) {
       <WalletKeySection />
       <PaymentChannelSettings buyer={buyer} />
       <PromoCodeSection />
-      <Section title="Developer" icon={<Code size={16} weight="bold" />}>
+      <Section title="Developer">
         <div className="preview-settings-rows">
           <div>
             <span>
-              Show Testnet
+              Developer mode
               <small className="ui-help-text">
-                Testnet pays with Solana devnet test funds. Mainnet uses real
-                USDC.
+                Shows Testnet and Mainnet at the top. Test funds and keys never
+                move to Mainnet.
               </small>
             </span>
             <Button
               className="pk-switch"
               role="switch"
-              aria-checked={true}
-              aria-label="Show Testnet"
-              disabled
+              aria-checked={developer}
+              aria-label="Developer mode"
+              onClick={() => setDeveloperMode(!developer)}
             >
               <span className="pk-switch-thumb" />
             </Button>
@@ -345,7 +340,7 @@ function DesignDialog({ font, close }: { font: string; close(): void }) {
           </Section>
           <Section title="Typography">
             <p className="ui-help-text">
-              {font} · 13 px interface · 15 px sections
+              {font}, 13 px interface, 15 px sections
             </p>
           </Section>
           <Section title="Colors">

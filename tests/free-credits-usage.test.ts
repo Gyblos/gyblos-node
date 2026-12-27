@@ -277,30 +277,6 @@ void test('a refund that fails in storage leaves the use reserved so a retry ref
   assert.equal(remaining(credit), BUDGET - 1000);
 });
 
-void test('a report whose refund fails leaves the reservation open, and a retry refunds exactly once', async () => {
-  const { credit, grant } = await claimedFixture();
-  await credit.post('/v1/grants/reserve', await reserveBody(grant));
-  credit.sqlite.raw.exec(`
-    CREATE TRIGGER fail_refund BEFORE UPDATE OF remaining_usd_micros ON credit_grants
-    WHEN NEW.remaining_usd_micros > OLD.remaining_usd_micros
-    BEGIN SELECT RAISE(ABORT, 'injected refund failure'); END;
-  `);
-  const failed = await credit.post(
-    '/v1/grants/report',
-    await reportBody(USE_A, 1000),
-  );
-  assert.equal(failed.status, 503);
-  assert.equal(credit.dump('credit_reservations')[0]?.state, 'reserved');
-  assert.equal(remaining(credit), BUDGET - 4096);
-  credit.sqlite.raw.exec('DROP TRIGGER fail_refund');
-  const retried = await credit.post(
-    '/v1/grants/report',
-    await reportBody(USE_A, 1000),
-  );
-  assert.equal(retried.status, 200);
-  assert.equal(remaining(credit), BUDGET - 1000);
-});
-
 void test('a malformed reserve body is refused as an invalid request', async () => {
   const { credit, grant } = await claimedFixture();
   const body = await reserveBody(grant);
@@ -340,8 +316,8 @@ void test('welcome credit is one time-limited USD balance across four models at 
   for (const [index, [modelId, input, output]] of (
     [
       [CREDIT_MODELS.KIMI_K3, 3744000, 18720000],
-      [CREDIT_MODELS.GLM_5_3, 1768000, 5512000],
-      [CREDIT_MODELS.DEEPSEEK_V4_1_FLASH, 374400, 1508000],
+      [CREDIT_MODELS.QWEN3_8_FLASH, 180000, 570000],
+      [CREDIT_MODELS.DEEPSEEK_V4_1_FLASH_1214, 374400, 1508000],
       [CREDIT_MODELS.QWEN4_35B_A3B, 83200, 468000],
     ] as const
   ).entries()) {

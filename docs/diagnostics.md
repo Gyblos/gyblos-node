@@ -81,8 +81,25 @@ unreadable file falls back to the defaults and never stops a withdraw.
   records `BUYER_RPC_TOKEN_UNAVAILABLE` in phase `token`. A read that falls back
   to the public RPC records `BUYER_RPC_PROXY_REFUSED` (a non-2xx answer) or
   `BUYER_RPC_PROXY_UNREACHABLE` (a network failure or no answer in time) in
-  phase `proxy`. The records omit the token, the request, the status and the
-  URL.
+  phase `proxy`. After a proxy failure the buyer skips the proxy for five
+  minutes; those reads record nothing. The records omit the token, the request,
+  the status and the URL.
+- **Buyer chain reads.** Component `buyer-rpc-read`, operation `read`, level
+  `warn`, for the Solana reads of the buyer's channel pool: opening a channel,
+  replacing one, their proofs and the balance check before a deposit. A read
+  that loses its connection, or gets an HTTP 5xx, a JSON-RPC internal error, an
+  unhealthy node or a node behind the requested slot, is asked again up to
+  twice, after 250 and 500 ms, inside one 20 s limit. A read that still fails
+  records one `failure` whose phase is the RPC method, such as
+  `getSignaturesForAddress`, and whose code is the reason:
+  `BUYER_RPC_READ_UNREACHABLE` (no connection, or an answer cut halfway),
+  `BUYER_RPC_READ_REFUSED` (an HTTP error status), `BUYER_RPC_READ_ERROR` (a
+  JSON-RPC error), `BUYER_RPC_READ_INVALID` (an unusable answer) or
+  `BUYER_RPC_READ_TIMEOUT` (the limit passed, also when slow failed attempts
+  used it up). A read that succeeds on a retry and a cancelled read record
+  nothing. The record holds no URL, address, signature, status or error text.
+  Other reads that share this transport, such as channel checks and the balance
+  the app shows, are asked again in the same way but record nothing here.
 - **Buyer listing record.** Component `buyer-listing`, operation `record`. When
   the confirmed-listing store cannot be read, it records
   `BUYER_LISTING_READ_FAILED` in phase `read`. When a chosen listing cannot be
@@ -113,14 +130,21 @@ unreadable file falls back to the defaults and never stops a withdraw.
   `settle-interrupted`, phase `cleanup`. An unconfirmed close records
   `INTERRUPTED_CHANNEL_CLOSE_UNCONFIRMED`; the original stream failure still
   reaches the client.
+- **Answers whose payment waits.** Component `buyer-channel`, operation
+  `approve-answer`, phase `send`: when the seller does not acknowledge the
+  signature of an answer that the buyer checked and delivered, the buyer records
+  `ANSWER_APPROVAL_PENDING` as a warning. That payment stays pending with that
+  seller until the buyer sends the same signature again.
 - **Overbilled declared usage.** Component `buyer-channel`, operation
-  `declared-usage`, phase `verify`: when a declared seller's output count is
-  above twice the buyer's own estimate of the delivered text, the buyer records
+  `declared-usage`, phase `verify`: when a declared seller's input count is
+  above the most tokens the text that was sent can credibly hold, or its output
+  count above those of the delivered text, the buyer records
   `DECLARED_USAGE_OVERBILLED` as a warning on a delivered answer, still pays the
-  approved bill, and stops choosing that seller for later paid requests while
-  its free offers stay available, until the buyer restarts or the bounded list
-  of stopped sellers releases it. The record holds no model id, channel id,
-  count or text.
+  approved bill, and prefers other sellers. The third one in 24 hours, without
+  counting a small excess in the input, stops that seller for paid requests for
+  an hour, while its free offers stay available
+  ([ADR 0062](adr/0062-stop-an-overbilling-seller-for-an-hour.md)). The record
+  holds no model id, channel id, count or text.
 - **Buyer channel close.** Component `buyer-channel`, operation `close`, phase
   `cleanup`: when `gyblos buyer channels close` cannot stop the buyer it
   started, it records `CHANNEL_CLOSE_BUYER_STOP_FAILED`; the close result still
@@ -158,11 +182,21 @@ unreadable file falls back to the defaults and never stops a withdraw.
   recorded. A diagnostics failure never changes the outcome. A new quote refused
   after it is received (another seller or kind, a higher maximum or price) is
   not recorded.
+- **Recharges of an open buyer channel.** Component `buyer-channel`, operation
+  `recharge`: phase `send` with `CHANNEL_RECHARGE_FAILED` when a recharge could
+  not be prepared, sent or accepted, and phase `settle` with
+  `CHANNEL_RECHARGE_UNSETTLED` when the chain does not show in time whether it
+  landed. The question that waits for it continues with a new channel.
 - **Idle buyer deposits freed for a new seller.** Component `buyer-channel`,
   operation `free-idle-deposit`, phase `close`: `IDLE_DEPOSIT_CLOSE_FAILED` when
   observing or closing an idle channel throws, and
   `IDLE_DEPOSIT_CLOSE_UNSETTLED` when its close returns no settlement in time.
   The record holds no error text.
+- **Earlier closes a buyer could not finish.** Component `buyer-channel`,
+  operation `finish-previous-close`, phase `close`: `PREVIOUS_CLOSE_UNFINISHED`
+  when a question needs the earlier channel of its seller closed and the close
+  cannot be proven. The question is refused as never sent. The record holds the
+  typed cause when there is one, and no error text, seller address or amount.
 - **Buyer payment channel preparations.** Component `buyer-channel`, operation
   `prepare-channel`, phase `prepare`: when a preparation started by the desktop
   or `gyblos buyer start --prepare` fails while the buyer is running, it records
@@ -238,10 +272,10 @@ unreadable file falls back to the defaults and never stops a withdraw.
   switch.
 - **Seller payment channels.** Component `seller-channel`, phase `exchange`: one
   record per failed operation attempt from the authenticated, bound buyer
-  (`prepare`, `open`, `execute`, `approve`, `snapshot`, `close`,
-  `resume-block`). The peer check and concurrent-request guard precede
-  recording. Admission and backend failures during preparation, first opening
-  and renewal are covered. Codes come only from catalogs:
+  (`prepare`, `open`, `execute`, `approve`, `snapshot`, `close`, `resume-block`,
+  `top-up`). The peer check and concurrent-request guard precede recording.
+  Admission and backend failures during preparation, first opening and renewal
+  are covered. Codes come only from catalogs:
   - the payment SDK's error name when the failure carries one, even when a
     session layer replaced it with a generic code (for example
     `invalid_batch_settlement_svm_settlement_simulation`: the SDK reported a
@@ -255,17 +289,42 @@ unreadable file falls back to the defaults and never stops a withdraw.
   channel, and `SELLER_UNBILLED_RELEASE_FAILED` when an engine failure could not
   release its unbilled request (the buyer releases its side when it reconciles).
 
+  An engine failure on a paid request adds another `error` record the same way.
+  The first keeps `PAID_EXECUTION_ENGINE_UNAVAILABLE`, which is all the buyer
+  sees; the added one holds the engine's own code: `ENGINE_REQUEST_REJECTED`
+  (the provider refused the request, HTTP 400 or 422), `ENGINE_AUTH_FAILED` (the
+  key), `ENGINE_QUOTA_EXHAUSTED` (no credit), `ENGINE_RATE_LIMITED`,
+  `ENGINE_UNAVAILABLE` (no connection, a server error or any other refusal),
+  `ENGINE_INTERRUPTED` (the stream broke after some text), `ENGINE_TIMEOUT` or
+  `ENGINE_INVALID_RESPONSE` (the answer cannot be served, before or after text).
+  When the provider refuses a request that carried options (such as
+  `temperature`), the first record is a `warn` with
+  `PAID_EXECUTION_UNSUPPORTED`, which is what the buyer sees, and the added one
+  is `ENGINE_REQUEST_REJECTED`: check the offer's `options`. The provider's
+  status, body and message are never recorded.
+
   `SELLER_CHAIN_STALE` (`error`) marks a paid request refused when it is
-  reserved (plain or block mode) because the seller has had no successful chain
-  read for `BATCH_SESSION_DEFAULTS.chainStaleMs` (5 minutes). The buyer reports
-  the request as declined (`PAYMENT_SESSION_REQUEST_DECLINED`): it is not
-  charged, and the prompt is not resent automatically.
+  reserved (plain or block mode) because the seller has not seen the channel
+  open on chain for `BATCH_SESSION_DEFAULTS.chainStaleMs` (5 minutes): its RPC
+  failed, stopped advancing or did not find the channel. The buyer reports the
+  request as declined (`PAYMENT_SESSION_REQUEST_DECLINED`): it is not charged,
+  and the prompt is not resent automatically.
+
+  `SELLER_UNDELIVERED_OUTPUT_UNBILLED` (`warn`, outcome `success`) says that the
+  provider of a declared offer counted output the seller did not deliver, such
+  as the reasoning of a model that keeps thinking at `off`, and that the seller
+  left it out of the bill. The answer is delivered as usual. It is recorded once
+  per payment channel each time the seller opens or loads it. The provider can
+  still charge the seller for that output, so turn thinking off in the model or
+  stop selling it at `off`.
 
   Refusals a buyer can cause (`PAYMENT_SESSION_INVALID`, `_BINDING`, `_BUSY`,
-  `_CLOSED`, `_LIMIT`) are `warn`; the rest are `error`. The error text is never
-  kept: it can hold transactions, addresses or RPC URLs. A failed attempt does
-  not establish the outcome of earlier attempts. Check confirmed chain state and
-  local recovery status before considering a retry.
+  `_CLOSED`, `_LIMIT`, `_REQUEST_DECLINED`, `PAID_EXECUTION_BUDGET_EXHAUSTED`,
+  `PAID_EXECUTION_UNSUPPORTED`) are `warn`; the rest, with `SELLER_CHAIN_STALE`,
+  are `error`. The error text is never kept: it can hold transactions, addresses
+  or RPC URLs. A failed attempt does not establish the outcome of earlier
+  attempts. Check confirmed chain state and local recovery status before
+  considering a retry.
 
 - **Seller rent sweeps.** Component `seller-rent`, operation `reclaim`: one
   record per failed step of the sweep that returns the rent of finished channel
@@ -303,6 +362,20 @@ unreadable file falls back to the defaults and never stops a withdraw.
   response or error text, and a diagnostics failure never changes the
   inspection: the channel status stays unverified.
 
+- **Desktop wallet balance.** Component `desktop-funding`, operation `balance`,
+  level `warn`. A balance read that leaves the figures unknown records one code
+  for the step that failed: in phase `source`, `BALANCE_BUYER_UNAVAILABLE` (no
+  buyer is connected), `BALANCE_SOURCE_UNAVAILABLE` (the wallet or its RPC could
+  not be resolved) or `BALANCE_SELLER_UNRESOLVED` (the selected seller is no
+  longer listed); in phase `channel`, `BALANCE_CHANNEL_UNAVAILABLE` (the buyer's
+  channel or pool for that seller could not be read); in phase `read`,
+  `BALANCE_BUYER_CHANGED` (the buyer changed its wallet or policy during the
+  read), `BALANCE_USDC_UNAVAILABLE` or `BALANCE_SOL_UNAVAILABLE` (no RPC the
+  read may use gave a figure). The same code is recorded once until it changes
+  or a read succeeds, separately for reads with and without a selected seller.
+  Records hold no address, amount, URL or error text, and a diagnostics failure
+  never changes the balance shown.
+
 - **Desktop wallet creation.** Component `desktop-wallet`, operation `create`.
   An attempt that starts creating a wallet records one `WALLET_CREATE_FAILED` in
   the phase it reached: `protect` (encryption or its verification), `publish`
@@ -331,6 +404,13 @@ unreadable file falls back to the defaults and never stops a withdraw.
   Nothing is recorded when no wallet record exists, when a readable legacy key
   file holds the wallet locked, when the wallet has no onboarding marker, or
   when the app is closing. The record holds no key, path, address or error text.
+
+- **Desktop wallet restore.** Component `desktop-wallet`, operation `restore`.
+  When a restore installs the wallet but cannot record that its recovery file
+  was checked, one `WALLET_BACKUP_RECORD_FAILED` is recorded in phase `verify`
+  at warning level. The restore still succeeds and the **Billing** reminder
+  stays. Nothing is recorded when the app is closing. The record holds no key,
+  path, address or error text.
 
 - **Desktop catalog lookup.** If a signed search result has more pages and the
   next page fails, the main process writes one local warning to stderr. The code

@@ -7,7 +7,12 @@ import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
 import { createSnapshotCache } from '@gyblos/buyer/selection-cache';
 import { SELLER_READINESS } from '@gyblos/config';
 import { SELLER_SELECTION_CODES } from '@gyblos/core/constants';
-import { CONTROL_CODES } from '@gyblos/protocol/constants';
+import {
+  CONTROL_CODES,
+  CONTROL_METHODS,
+  CONTROL_VERSION,
+} from '@gyblos/protocol/constants';
+import { parseControlQuery } from '@gyblos/protocol/control-requests';
 import { catalogDigestV2, signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import { selectionFixture } from './support/buyer-selection';
@@ -17,6 +22,8 @@ async function rig(t: test.TestContext, options: { realPause?: boolean } = {}) {
   t.after(() => run.wire.close());
   let staleCatalogs = 0;
   let omittingCatalogs = 0;
+  let swappedCatalogs = 0;
+  let swappedPresence: typeof renewedPresence;
   const otherModels = {
     ...run.catalog,
     models: run.catalog.models.map((model) => ({
@@ -30,6 +37,26 @@ async function rig(t: test.TestContext, options: { realPause?: boolean } = {}) {
     { ...presence, catalogDigest: await catalogDigestV2(otherModels) },
     run.nodeSigner,
   );
+  const renewed = { ...run.catalog, sequence: presence.sequence + 1 };
+  const renewedPresence = await signPublicV2(
+    {
+      ...presence,
+      sequence: renewed.sequence + 1,
+      catalogDigest: await catalogDigestV2(renewed),
+    },
+    run.nodeSigner,
+  );
+  const exchange: typeof run.wire.transport.exchange = (frame, ...rest) => {
+    const { method, requestId } = parseControlQuery(frame);
+    if (method !== CONTROL_METHODS.PRESENCE || swappedCatalogs === 0)
+      return run.wire.transport.exchange(frame, ...rest);
+    swappedCatalogs--;
+    return Promise.resolve({
+      version: CONTROL_VERSION,
+      requestId,
+      result: { method, presence: swappedPresence },
+    });
+  };
   let connects = 0;
   let identityChecks = 0;
   const pauses: number[] = [];
@@ -51,7 +78,7 @@ async function rig(t: test.TestContext, options: { realPause?: boolean } = {}) {
     connect: async () => {
       connects++;
       const client = createBuyerControlClient(
-        { ...run.wire.transport, remoteNodeId: run.catalog.nodeId },
+        { ...run.wire.transport, exchange, remoteNodeId: run.catalog.nodeId },
         { ...run.trust(), now: run.context.now },
       );
       const catalog = client.getCatalog.bind(client);
@@ -87,6 +114,12 @@ async function rig(t: test.TestContext, options: { realPause?: boolean } = {}) {
     omittingCatalogs: (count: number) => {
       omittingCatalogs = count;
     },
+    swappedCatalogs: (count: number, forged?: 'forged') => {
+      swappedPresence = forged
+        ? { record: presence, signature: omittingPresence.signature }
+        : renewedPresence;
+      swappedCatalogs = count;
+    },
     connects: () => connects,
     identityChecks: () => identityChecks,
     pauses: () => pauses,
@@ -96,6 +129,9 @@ async function rig(t: test.TestContext, options: { realPause?: boolean } = {}) {
     cancelOnPause: (cancel: () => void) => {
       cancelOnPause = cancel;
     },
+    cooldownUntil: () =>
+      dependencies.stats.get(run.config.sellers[0]!.nodeId)?.cooldownUntil ??
+      null,
     failures: () =>
       dependencies.stats.get(run.config.sellers[0]!.nodeId)?.failures ?? 0,
   };
@@ -108,6 +144,33 @@ void test('a catalog renewed before the first retry resumes after one short wait
   assert.deepEqual(host.pauses(), [BUYER_SELECTION.renewalWaitsMs[0]]);
   assert.equal(host.connects(), 2);
   assert.equal(host.failures(), 0);
+});
+
+void test("a catalog renewed between this buyer's catalog and presence reads resumes after one short wait", async (t) => {
+  const host = await rig(t);
+  host.swappedCatalogs(1);
+  assert.equal((await host.select()).ok, true);
+  assert.deepEqual(host.pauses(), [BUYER_SELECTION.renewalWaitsMs[0]]);
+  assert.equal(host.connects(), 2);
+  assert.equal(host.failures(), 0);
+  assert.equal(host.cooldownUntil(), null);
+});
+
+void test('a presence with a bad signature cools the seller and is not retried', async (t) => {
+  const host = await rig(t);
+  host.swappedCatalogs(1, 'forged');
+  assert.equal((await host.select()).ok, false);
+  assert.deepEqual(host.pauses(), []);
+  assert.equal(host.failures(), 1);
+});
+
+void test('a presence that never matches the catalog ends with the series, without cooling the seller', async (t) => {
+  const host = await rig(t);
+  host.swappedCatalogs(1000);
+  assert.equal((await host.select()).ok, false);
+  assert.deepEqual(host.pauses(), [...BUYER_SELECTION.renewalWaitsMs]);
+  assert.equal(host.failures(), 0);
+  assert.equal(host.cooldownUntil(), null);
 });
 
 void test('a catalog still stale after one short wait resumes on the next retry', async (t) => {

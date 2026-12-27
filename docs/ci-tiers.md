@@ -17,9 +17,9 @@ tiers is [ci-changes.sh](../.github/scripts/ci-changes.sh).
 
 | Tier                          | Trigger                                         | Runs                                                                                                                                                                                                                                     |
 | ----------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pull request (the merge gate) | A PR into `develop` or `main`                   | `changes`, `static` and `static-tools`, `test` (3 shards), `lab` (3 shards), `build`, `windows` (the `gyblos` CLI smoke and Windows tests); a PR into `develop` runs only the affected ones ([below](#tests-follow-the-change)), `check` |
+| Pull request (the merge gate) | A PR into `develop` or `main`                   | `changes`, static checks, product and lab test shards balanced by file time, `build`, `windows` (the `gyblos` CLI smoke and Windows tests); a PR into `develop` runs only the affected ones ([below](#tests-follow-the-change)), `check` |
 | Merge queue                   | A `merge_group` check request for `develop`     | The same jobs as a pull request with a code change, on the combined tree the queue builds. Only the affected tests, `build` and `windows` ([below](#tests-follow-the-change)); the docs-only static subset never applies                 |
-| Post-merge                    | A push to `develop`                             | `changes`, the same `static` and `static-tools` checks, `lab` with only the CLI end-to-end tests, `check`                                                                                                                                |
+| Post-merge                    | A push to `develop`                             | `changes`, the same static checks, `check`                                                                                                                                                                                               |
 | Nightly                       | `schedule` (`17 3 * * *`) on the default branch | The full pull-request matrix, including the Windows CLI smoke                                                                                                                                                                            |
 | Release                       | A push to `main` (a merged release PR)          | The full matrix                                                                                                                                                                                                                          |
 | Release tag                   | A `v*` tag                                      | `release-seller-image.yml` builds and signs the seller image and the packaged seller and calls `desktop-packages.yml`; no test suite runs for the tag                                                                                    |
@@ -29,33 +29,32 @@ The pull-request tier decides whether a change may enter the merge queue, and
 the merge-queue tier decides whether it lands: every required status context
 (`CI / check`, `Security / Secrets`, `Security / Dependencies`,
 `Static analysis / Semgrep CE`) is produced by both. A queue entry tests the
-combined tree that would land on `develop`. The post-merge tier then only proves
-that the merged tree still typechecks, lints and runs its CLI end-to-end suite,
-without repeating the sharded suites. `develop` is the default branch, which is
-where the `schedule` trigger fires from, so the nightly runs on the merged tree
-once a day.
+combined tree that would land on `develop`, and that same commit becomes the tip
+of `develop`. The post-merge tier then only proves that the merged tree still
+typechecks and lints, without repeating the sharded suites. `develop` is the
+default branch, which is where the `schedule` trigger fires from, so the nightly
+runs on the merged tree once a day.
 
 ## Where each check runs
 
-| Check                                                                         | Pull request                   | Merge queue                    | Post-merge                | Nightly | Push to `main`                           |
-| ----------------------------------------------------------------------------- | ------------------------------ | ------------------------------ | ------------------------- | ------- | ---------------------------------------- |
-| `check` (the required context)                                                | yes                            | yes                            | yes                       | yes     | yes                                      |
-| `static`, `static-tools`: typecheck, lint, ratchets, tooling tests, docs site | yes, or the docs-only subset   | yes                            | yes                       | yes     | yes                                      |
-| Product suites, `tests/*` and `packages/*/test`                               | affected files, up to 3 shards | affected files, up to 3 shards | no                        | yes     | yes                                      |
-| Lab suites                                                                    | affected files, up to 3 shards | affected files, up to 3 shards | CLI end-to-end tests only | yes     | yes                                      |
-| Desktop and packaged-seller build                                             | when affected                  | when affected                  | no                        | yes     | yes                                      |
-| Windows job (`npm install -g` smoke and three Windows test files)             | when affected                  | when affected                  | no                        | yes     | yes                                      |
-| Security scans (`security.yml`, `semgrep.yml`)                                | yes                            | yes                            | yes                       | no      | yes                                      |
-| Desktop packaging and signing (`desktop-packages.yml`)                        | no                             | no                             | no                        | no      | no; it runs for a release tag or by hand |
-| Cross-platform wallet and backup exchange (`desktop-platforms.yml`)           | no                             | no                             | no                        | no      | manual before distribution               |
+| Check                                                                         | Pull request                   | Merge queue                    | Post-merge | Nightly | Push to `main`                           |
+| ----------------------------------------------------------------------------- | ------------------------------ | ------------------------------ | ---------- | ------- | ---------------------------------------- |
+| `check` (the required context)                                                | yes                            | yes                            | yes        | yes     | yes                                      |
+| Static checks (typecheck, lint, ratchets, tooling tests and docs site export) | yes, or the docs-only subset   | yes                            | yes        | yes     | yes                                      |
+| Product suites, `tests/*` and `packages/*/test`                               | shards for affected test files | shards for affected test files | no         | yes     | yes                                      |
+| Lab suites                                                                    | shards for affected test files | shards for affected test files | no         | yes     | yes                                      |
+| Desktop and packaged-seller build, `lab/tools/desktop-preview` tests          | when affected                  | when affected                  | no         | yes     | yes                                      |
+| Windows job (`npm install -g` smoke and five Windows test files)              | when affected                  | when affected                  | no         | yes     | yes                                      |
+| Security scans (`security.yml`, `semgrep.yml`)                                | yes                            | yes                            | yes        | no      | yes                                      |
+| Desktop packaging and signing (`desktop-packages.yml`)                        | no                             | no                             | no         | no      | no; it runs for a release tag or by hand |
+| Cross-platform wallet and backup exchange (`desktop-platforms.yml`)           | no                             | no                             | no         | no      | manual before distribution               |
 
-The two static jobs are the old `static` job split in two so the merge gate is
-not serialized behind one lint step: the whole tree is linted once, by the
-`warnings:check` ratchet in `static-tools`, which prints every finding when it
-meets a lint error or a warning total over the budget. The typecheck, Worker
-bundles, formatting, `typescript:check` and `skills:check` sit in `static`.
-`check` aggregates both. Neither job has a job-level condition, and a check runs
-in exactly one of them.
+Three jobs start together after `changes`. The `static` job runs typechecking,
+Worker bundles, formatting, `typescript:check` and `skills:check`. The
+`static-tools` job runs the lint ratchets and repository checks, including
+`warnings:check`, which lints the whole tree once. The `static-tests` job runs
+the tooling tests, builds the docs site and tests the export and docs content.
+All three feed `check`. The docs-only subset is selected at the step level.
 
 ## Tests follow the change
 
@@ -66,7 +65,18 @@ the TypeScript and shell sources, follows them back from the changed files, and
 selects the test files it reaches. Naming a directory or a glob counts as using
 every file under it. The same walk decides whether `build` and `windows` run and
 how many `test` and `lab` shards start; a suite with no selected file starts
-none. `static` and `static-tools` always run.
+none. All three static jobs always run.
+
+Full runs use eight product shards and sixteen lab shards. For affected files,
+each 120 seconds of recorded product test time or 600 seconds of lab time starts
+another shard, rounding up. These weights are per-file durations, so they do not
+predict elapsed time on a runner that executes multiple files at once. The
+selector caps each suite at its full matrix size and at the number of selected
+files.
+
+Only lab shards that exercise the older buyer check out and install its pinned
+revision. The coding agent fixtures have their own selection. A skipped CLI
+end-to-end case still fails its shard.
 
 Everything runs when the change touches a lockfile, a patch, a `tsconfig`, a
 `package.json`, the CI workflow, its scripts or the selector, or a data file
@@ -84,10 +94,11 @@ full static checks. A merge queue entry never takes that subset.
 ## What every push to `develop` no longer verifies
 
 A merge commit on `develop` is not re-run through the sharded product and lab
-suites, the desktop build or the Windows CLI smoke. Those the change affects ran
-on its merge queue run, which tests the tree that lands. A change that only
-appears when a queued pull request meets the tree ahead of it is caught by that
-queue run. The nightly full run covers the merged tree within a day.
+suites, the CLI end-to-end tests included, the desktop build or the Windows CLI
+smoke. Those the change affects ran on its merge queue run, on the same commit
+that lands. A change that only appears when a queued pull request meets the tree
+ahead of it is caught by that queue run. The nightly full run covers the merged
+tree, with every file the queue did not select, within a day.
 
 `desktop-packages.yml` no longer runs on pull requests, so a change under
 `apps/desktop/scripts/` is verified by the desktop build in `build` and by

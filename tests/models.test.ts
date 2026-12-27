@@ -16,7 +16,7 @@ void test('canonical model catalog contains the website IDs, the small offline-t
     [
       'qwen3-30b-a3b',
       'qwen3-235b-a22b',
-      'deepseek-v4.1-flash',
+      'deepseek-v4.1-flash-1214',
       'kimi-k3',
       'glm-5.3-flash',
       'gpt-oss-120b',
@@ -61,6 +61,7 @@ void test('model alias matching is explicit, preserves variants and accepts cust
     'QWEN3-0.6B',
     'qwen3:0.6b-q8_0',
     'gpt-oss-20b-other',
+    'deepseek-v4.1-flash',
   ])
     assert.deepEqual(resolveModel(id), {
       kind: MODEL_CLASSIFICATIONS.CUSTOM,
@@ -77,7 +78,7 @@ void test('unknown tokenizer metadata stays explicit; pinned models carry their 
     (model) =>
       !model.id.startsWith('qwen3-') &&
       model.id !== MODEL_IDS.QWEN3_6_35B_A3B &&
-      model.id !== MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+      model.id !== MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
   ))
     assert.equal(model.tokenizer, null);
   const tiny = resolveModel(MODEL_IDS.QWEN3_0_6B);
@@ -120,7 +121,7 @@ void test('catalog reasoning levels follow primary model sources; unverified mod
   const expected: Record<string, unknown> = {
     'qwen3-30b-a3b': { levels: ['off', 'high'], defaultReasoning: 'off' },
     'qwen3-235b-a22b': { levels: ['off', 'high'], defaultReasoning: 'off' },
-    'deepseek-v4.1-flash': null,
+    'deepseek-v4.1-flash-1214': null,
     'kimi-k3': null,
     'glm-5.3-flash': null,
     'gpt-oss-120b': {

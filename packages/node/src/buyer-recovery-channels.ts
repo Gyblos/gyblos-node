@@ -1,6 +1,10 @@
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
-import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
+import {
+  batchSessionSpent,
+  entryHeld,
+  inspectBatchPool,
+} from '@gyblos/payments-upto/batch-session';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 export async function buyerRecoveryChannels(environment: HomeEnvironment) {
@@ -14,8 +18,11 @@ export async function buyerRecoveryChannels(environment: HomeEnvironment) {
         channelId: stored.snapshot.channelId,
         seller: row.terms.owner,
         sellerNodeId: row.terms.sellerNodeId,
-        depositAtomic: row.terms.depositAtomic,
-        spentAtomic: stored.snapshot.cumulativeAtomic,
+        depositAtomic: entryHeld(row),
+        spentAtomic: batchSessionSpent(stored),
+        ...(stored.settlementRefundAtomic !== undefined && {
+          refundedAtomic: stored.settlementRefundAtomic,
+        }),
         open:
           stored.snapshot.state === SESSION_STATES.OPEN ||
           stored.snapshot.state === SESSION_STATES.CLOSING,

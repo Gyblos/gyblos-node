@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 
-import { BatchChannelError } from '@gyblos/protocol/batch-channel';
+import {
+  BATCH_CHANNEL,
+  BatchChannelError,
+} from '@gyblos/protocol/batch-channel';
 import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import {
@@ -42,7 +45,13 @@ for (const [name, value] of [
   ['negative usage', { ...block, usage: { ...block.usage, outputTokens: -1 } }],
   [
     'excess output',
-    { ...block, usage: { ...block.usage, outputTokens: 4097 } },
+    {
+      ...block,
+      usage: {
+        ...block.usage,
+        outputTokens: BATCH_CHANNEL.maxOutputTokens + 1,
+      },
+    },
   ],
   [
     'noncanonical amount',

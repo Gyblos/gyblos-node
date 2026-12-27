@@ -106,6 +106,7 @@ export async function poolReal(): Promise<{
     maxima: new Map(),
     flights: new Map(),
     charge: undefined,
+    unseen: new Set(),
   };
   return {
     real,

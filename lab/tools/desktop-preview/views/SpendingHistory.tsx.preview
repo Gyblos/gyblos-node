@@ -1,5 +1,5 @@
 // Show source-level usage while preserving the original provider payment reference.
-import { ArrowUpRight, CurrencyCircleDollar } from '@phosphor-icons/react';
+import { ArrowUpRight } from './Icons';
 import { useState, useSyncExternalStore } from 'react';
 import { x402Amount, x402Asset, x402PolicyExplorer, type X402Record } from '../x402-model';
 import type { ChatController } from './chat-controller';
@@ -9,14 +9,14 @@ import { HISTORY_RANGE_OPTIONS, historyDate, historyRangeStart, shortReference }
 import { ChoiceMenu, Section } from './Management';
 import { Pagination } from './Pagination';
 import { ScrollTable } from './ScrollTable';
-import { Badge, IconButton } from './UI';
-import { FilterChips, previewConversationRemoved, statusTone, Tag } from './PreviewKit';
+import { IconButton } from './UI';
+import { FilterChips, previewConversationRemoved, usePreviewApiRequests } from './PreviewKit';
 import type { X402View } from './useX402';
 
 type Source = 'Chat' | 'API';
 type Row = {
-  id: string; at: number; source: Source | null;
-} & { method: 'USDC'; record: X402Record };
+  id: string; at: number; source: Source | null; keyName?: string;
+} & { method: 'USDC'; record: Pick<X402Record, "id" | "transaction" | "policy" | "chargeAtomic" | "free"> };
 
 export function SpendingHistory({ buyer, chat, onChat }: {
   buyer?: X402View; chat: ChatController; onChat(id: string): void;
@@ -32,6 +32,12 @@ export function SpendingHistory({ buyer, chat, onChat }: {
   for (const record of buyer?.state.summary.records ?? []) {
     rows.push({ id: 'usdc-' + record.id, at: record.at, method: 'USDC', record, source: 'Chat' });
   }
+  const requests = usePreviewApiRequests();
+  const policy = buyer?.state.policy;
+  if (policy)
+    for (const { id, at, chargeAtomic, keyName } of requests)
+      rows.push({ id, at, method: 'USDC', source: 'API', keyName,
+        record: { id, chargeAtomic, transaction: null, free: false, policy } });
   const after = historyRangeStart(period, Date.now());
   const scoped = rows.filter(row => row.at >= after && (method === HISTORY_METHOD.ALL || method === row.method));
   const sources = [
@@ -49,24 +55,23 @@ export function SpendingHistory({ buyer, chat, onChat }: {
       <FilterChips segmented label="Period" value={period} options={HISTORY_RANGE_OPTIONS} onChange={v => {setPeriod(v); setPage(1);}} />
     </div>
     {buyer && !buyer.state.summary.available && <p role="status">USDC history unavailable.</p>}
-    <ScrollTable caption="Payment history" regionLabel="Payment history table" headings={['Date', 'Source', 'Method', 'Amount', 'Status', 'Payment ID', 'Details']} resetKey={[source, method, period, current, size].join('|')}>
+    <ScrollTable caption="Payment history" regionLabel="Payment history table" headings={['Date', 'Source', 'Method', 'Amount', 'Payment ID', 'Details']} resetKey={[source, method, period, current, size].join('|')}>
       {visible.slice((current-1)*size, current*size).map(row => {
         const record = row.record;
-        const conversation = conversations.get(record.id + '-assistant');
-        const amount = (record.free ? '' : '− ') + x402Amount(record.chargeAtomic, record.policy) + ' ' + x402Asset(record.policy);
+        const conversation = row.source === 'Chat' ? conversations.get(record.id + '-assistant') : undefined;
+        const amount = record.free ? 'Free' : '− ' + x402Amount(record.chargeAtomic, record.policy) + ' ' + x402Asset(record.policy);
         return <TableRow key={row.id}>
           <th scope="row"><time dateTime={new Date(row.at).toISOString()}>{historyDate(row.at)}</time></th>
-          <DataCell label="Source">{row.source ? <Badge>{row.source}</Badge> : '—'}</DataCell>
-          <DataCell label="Method"><span className="preview-method"><CurrencyCircleDollar size={16} aria-hidden="true" />{row.method}</span></DataCell>
+          <DataCell label="Source">{row.source ? row.keyName ? row.source + ', ' + row.keyName : row.source : '—'}</DataCell>
+          <DataCell label="Method" wide>{row.method}</DataCell>
           <DataCell label="Amount">{amount}</DataCell>
-          <DataCell label="Status">{(() => { const status = record.free ? 'Free' : 'Confirmed'; return <Tag tone={statusTone(status)} dot>{status}</Tag>; })()}</DataCell>
           <DataCell label="Payment ID">{record.transaction
             ? <a href={x402PolicyExplorer(record.transaction, record.policy)} target="_blank" rel="noreferrer" aria-label="View transaction in explorer">{shortReference(record.transaction)}</a>
             : <span className="ui-help-text">—</span>}</DataCell>
-          <DataCell label="Details">{conversation && !previewConversationRemoved(conversation.id) ? <IconButton title="Open chat" label={'Open chat: '+conversation.title} onClick={() => onChat(conversation.id)}><ArrowUpRight size={14}/></IconButton> : '—'}</DataCell>
+          <DataCell label="Details">{conversation && !previewConversationRemoved(conversation.id) ? <IconButton title="Open chat" label={'Open chat: '+conversation.title} onClick={() => onChat(conversation.id)}><ArrowUpRight size={14}/></IconButton> : null}</DataCell>
         </TableRow>;
       })}
-      {!visible.length && <TableRow><td colSpan={7}>No matching records.</td></TableRow>}
+      {!visible.length && <TableRow><td colSpan={6}>No matching records.</td></TableRow>}
     </ScrollTable>
     {visible.length >= HISTORY.PAGE_SIZES[0] && <Pagination label="Payment history pagination" total={visible.length} page={current} pageSize={size} onPage={setPage} onPageSize={v => {setSize(v); setPage(1);}} />}
   </Section>;

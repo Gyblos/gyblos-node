@@ -35,17 +35,20 @@ export const ACCEPTANCE_CODES = {
 } as const;
 export type AcceptanceCode =
   (typeof ACCEPTANCE_CODES)[keyof typeof ACCEPTANCE_CODES];
+const QUERY_MS = 5000;
+const CONTROL_REFILL_MS =
+  (CONTROL_CAPACITY.peerBurst * CONTROL_CAPACITY.millisecondsPerSecond) /
+  CONTROL_CAPACITY.peerRate;
 export const ACCEPTANCE = {
   schemaVersion: 1,
-  controlRefillMs:
-    (CONTROL_CAPACITY.peerBurst * CONTROL_CAPACITY.millisecondsPerSecond) /
-    CONTROL_CAPACITY.peerRate,
+  controlRefillMs: CONTROL_REFILL_MS,
   origin: 'http://127.0.0.1',
   baseUrl: 'http://127.0.0.1/v1',
   unusedHttpOrigin: 'http://127.0.0.1:1',
   temporaryPrefix: 'gyblos-node-acceptance-',
   renewalCycles: 3,
   syntheticMemoryBytes: 8 * 1024 ** 3,
-  queryMs: 5000,
+  queryMs: QUERY_MS,
+  answerMs: CONTROL_REFILL_MS + QUERY_MS,
   maxRunMs: 20 * 60_000,
 } as const;

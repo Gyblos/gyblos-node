@@ -6,14 +6,24 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 
-import { ACCEPTANCE_CODES } from '@gyblos/lab-harness/acceptance/constants';
+import { READINESS_GENERATION } from '@gyblos/engine-ollama/constants';
+import {
+  ACCEPTANCE_CODES,
+  ACCEPTANCE_MODES,
+} from '@gyblos/lab-harness/acceptance/constants';
+import {
+  busyRecovery,
+  expiryRecovery,
+  failureRecovery,
+} from '@gyblos/lab-harness/acceptance/phases';
+import { createAcceptanceSession } from '@gyblos/lab-harness/acceptance/session';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
 
 import { acceptanceReplay } from '../support/acceptance-replay';
 import { NATIVE_TEST_OPTIONS } from '../support/native-runtime';
 
 const REGRESSION_TIMEOUT_MS = 15000;
-const REPLAY_TEST_OPTIONS = {
+const SESSION_TEST_OPTIONS = {
   ...NATIVE_TEST_OPTIONS,
   timeout: REGRESSION_TIMEOUT_MS,
 };
@@ -74,7 +84,7 @@ void test(
 
 void test(
   'acceptance refuses lost buyer replay persistence before any fresh observation can repair it',
-  REPLAY_TEST_OPTIONS,
+  SESSION_TEST_OPTIONS,
   async (t) => {
     const replay = await acceptanceReplay(t, true);
     await assert.rejects(replay.check(), { code: ACCEPTANCE_CODES.FAILED });
@@ -92,7 +102,7 @@ void test(
 
 void test(
   'acceptance awaits the reopened replay decision before publishing or requesting a fresh quote',
-  REPLAY_TEST_OPTIONS,
+  SESSION_TEST_OPTIONS,
   async (t) => {
     const replay = await acceptanceReplay(t, true);
     const paused = replay.pauseReplay();
@@ -120,7 +130,7 @@ void test(
 
 void test(
   'acceptance keeps persisted replay protection and then permits a fresh quote after restart',
-  REPLAY_TEST_OPTIONS,
+  SESSION_TEST_OPTIONS,
   async (t) => {
     const replay = await acceptanceReplay(t, false);
     await replay.check();
@@ -182,65 +192,48 @@ void test(
 
 void test(
   'acceptance rejects inference triggered by busy, stale or expired control refusals',
-  NATIVE_TEST_OPTIONS,
-  () => {
-    const codes = [
-      CONTROL_CODES.BUSY,
-      CONTROL_CODES.STALE,
-      CONTROL_CODES.EXPIRED,
-    ];
-    const observations: unknown[] = [];
-    for (const code of codes) {
-      const engine = `
-        import {createAcceptanceEngine as actual} from '@gyblos/lab-harness/acceptance/engine';
-        export function createAcceptanceEngine(mode){
-          const managed=actual(mode);globalThis.acceptanceEngine=managed;return managed;
-        }
-      `;
-      const control = `
-        import {createSellerControlService as actual} from '@gyblos/node/control';
-        import {CONTROL_CODES} from '@gyblos/protocol/constants';
-        import {READINESS_GENERATION} from '@gyblos/engine-ollama/constants';
-        export let injected=0;
-        export function createSellerControlService(options){
-          const service=actual(options);const respond=service.respond.bind(service);
-          service.respond=async(...args)=>{
-            const result=await respond(...args);
-            if(result.error?.code===${JSON.stringify(code)}){
-              const managed=globalThis.acceptanceEngine;
-              const failed=result.error.code===CONTROL_CODES.STALE;
-              if(failed)managed.fail(false);
-              try{
-                const before=managed.generations();
-                await managed.engine.generate({...READINESS_GENERATION,signal:args[2]});
-                injected+=managed.generations()-before;
-              }finally{if(failed)managed.fail(true);}
-            }
-            return result;
-          };return service;
-        }
-      `;
-      const result = child(
-        `
-        const control=await import('@gyblos/node/control');
-        const {runNodeDiscoveryAcceptance}=await import('@gyblos/lab-harness/acceptance');
-        let rejected=false;
-        try{await runNodeDiscoveryAcceptance();}
-        catch(error){rejected=error.code==='ACCEPTANCE_FAILED';}
-        console.log(JSON.stringify({rejected,injected:control.injected}));
-        `,
-        [
-          { name: '@gyblos/lab-harness/acceptance/engine', module: engine },
-          { name: '@gyblos/node/control', module: control },
-        ],
+  SESSION_TEST_OPTIONS,
+  async (t) => {
+    for (const [code, phase] of [
+      [CONTROL_CODES.BUSY, busyRecovery],
+      [CONTROL_CODES.STALE, failureRecovery],
+      [CONTROL_CODES.EXPIRED, expiryRecovery],
+    ] as const) {
+      const run = await createAcceptanceSession(
+        ACCEPTANCE_MODES.SYNTHETIC,
+        t.signal,
       );
-      assert.equal(result.status, 0, result.stderr);
-      assert.equal(result.stderr, '');
-      observations.push(JSON.parse(result.stdout));
+      try {
+        assert.equal(await run.host().publisher.tick(), true);
+        const { service } = run.host().control;
+        const respond = service.respond.bind(service);
+        let injected = 0;
+        service.respond = async (...args) => {
+          const result = await respond(...args);
+          if (result.error?.code !== code) return result;
+          const stale = code === CONTROL_CODES.STALE;
+          if (stale) run.engine.fail(false);
+          try {
+            const before = run.engine.generations();
+            await run.engine.engine.generate({
+              ...READINESS_GENERATION,
+              signal: args[2],
+            });
+            injected += run.engine.generations() - before;
+          } finally {
+            if (stale) run.engine.fail(true);
+          }
+          return result;
+        };
+        await assert.rejects(
+          phase(run),
+          { code: ACCEPTANCE_CODES.FAILED },
+          code,
+        );
+        assert.equal(injected, 1, code);
+      } finally {
+        await run.close();
+      }
     }
-    assert.deepEqual(
-      observations,
-      codes.map(() => ({ rejected: true, injected: 1 })),
-    );
   },
 );

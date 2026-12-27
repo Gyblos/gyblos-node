@@ -1,16 +1,16 @@
 import {
-  CONTROL_METERING_MODES,
   MODEL_CLASSIFICATIONS,
   MODEL_IDS,
+  PROTOCOL_ERROR_CODES,
   REASONING_LEVELS,
   TOKENIZER_ARTIFACT_LAYOUTS,
   TOKENIZER_PROFILES,
   type CatalogModelId,
-  type ControlMeteringMode,
   type ReasoningLevel,
   type TokenizerArtifactLayout,
   type TokenizerProfile,
 } from './constants';
+import { ProtocolError } from './errors';
 import { publicIdentifier } from './public-validation';
 
 export interface PublicTokenizer {
@@ -75,7 +75,7 @@ const TOKENIZER_PROFILE_SPECS: Readonly<
     output: {
       assistantTemplate: false,
       certifiedPrefix: false,
-      streamCounter: false,
+      streamCounter: true,
     },
   }),
   [TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT]: profileSpec({
@@ -105,7 +105,10 @@ export function pinnedTokenizerUsesChatTemplate(
   const expected = tokenizerProfileSpec(pin.meteringProfile).artifacts
     .chatTemplate;
   if ((pin.chatTemplateSha256 !== null) !== expected)
-    throw new Error('Tokenizer metering profile artifact mismatch.');
+    throw new ProtocolError(
+      PROTOCOL_ERROR_CODES.INVALID_TOKENIZER_PROFILE,
+      'Tokenizer metering profile artifact mismatch.',
+    );
   return expected;
 }
 
@@ -214,10 +217,10 @@ export const MODEL_CATALOG: readonly Readonly<CatalogModel>[] = Object.freeze([
     tokenizer: qwen3('235B-A22B', '8efa61729e24bd65b1d152b5ab5409052aa80e65'),
     reasoning: THINKING_SWITCH,
   }),
-  entry(MODEL_IDS.DEEPSEEK_V4_1_FLASH, {
+  entry(MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214, {
     tokenizer: {
-      repository: 'deepseek-ai/DeepSeek-V4.1-Flash',
-      revision: '314113f8a7dadb388215396ba5fbee2c610a04d6',
+      repository: 'deepseek-ai/DeepSeek-V4.1-Flash-1214',
+      revision: '1589ebaad349c28fa53ee02584ff0b48c1728522',
       ...DEEPSEEK_V41_TOKENIZER,
     },
   }),
@@ -277,20 +280,8 @@ export function pinnedTokenizer(
     : null;
 }
 
-// A model whose catalog pin is the public tokenizer and template the recount uses: its usage is recounted
-// exactly, whatever engine serves it. Any other model can only be sold on declared usage.
 export function usesPinnedTokenizer(value: string): boolean {
   return pinnedTokenizer(value) !== null;
-}
-
-export function matchesPinnedTokenizerMetering(
-  meteringMode: ControlMeteringMode,
-  modelId: string,
-): boolean {
-  return (
-    (meteringMode === CONTROL_METERING_MODES.RECOUNTED) ===
-    usesPinnedTokenizer(modelId)
-  );
 }
 
 export function usesCertifiedOutputPrefixes(value: string): boolean {

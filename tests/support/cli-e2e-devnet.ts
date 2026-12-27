@@ -11,6 +11,7 @@ import { SOLANA_CHAINS } from '@gyblos/config/chain';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { DEVNET_IDENTITY_REGISTRY } from '@gyblos/identity/registry';
+import { acceptanceIssuer } from '@gyblos/lab-harness/acceptance/buyer-session';
 import { IDENTITY_ACCEPTANCE } from '@gyblos/lab-harness/acceptance/identity-constants';
 import { createAcceptanceRegistry } from '@gyblos/lab-harness/acceptance/identity-registry';
 import {
@@ -73,11 +74,11 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
     DEVNET_IDENTITY_REGISTRY,
   );
   const engine = await startFakeOpenAi(contractCompletion('ok'));
+  const issuer = acceptanceIssuer();
   const ports = cliE2ePorts();
   const buyerPort = await ports.reserve();
-  const report: Record<string, unknown> = { rpc: 'devnet' };
   const steps: Record<string, unknown> = {};
-  report.steps = steps;
+  const report: Record<string, unknown> = { rpc: 'devnet', steps };
   const track = (started: CliE2eProcess) => {
     processes.push(started);
     return started;
@@ -98,6 +99,7 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
       ...sellerSpace.environment,
       HOME: sellerSpace.root,
       GYBLOS_RPC_URL: chain.url,
+      [CLI_E2E_ENV.issuer]: issuer.publicKey,
       GYBLOS_CONFIG: `${sellerSpace.root}/config.toml`,
       GYBLOS_RELAY_ONLY: '0',
       GYBLOS_IROH_BIND: `${LOCALHOST}:${await ports.reserve()}`,
@@ -140,6 +142,7 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
       ...buyerSpace.environment,
       HOME: buyerSpace.root,
       GYBLOS_RPC_URL: chain.url,
+      [CLI_E2E_ENV.issuer]: issuer.publicKey,
       [CLI_E2E_ENV.buyerPort]: String(buyerPort),
       [CLI_E2E_ENV.terminal]: '1',
       [CLI_E2E_ENV.expiredCheckMs]: DEVNET_E2E.expiredCheckMs,
@@ -240,6 +243,7 @@ export async function devnetCliE2e(rpcUrl: string = DEVNET.rpcUrl) {
       ).trim();
     let buyerProcess: CliE2eProcess | undefined;
     const startBuyer = async () => {
+      await issuer.login(buyerSpace.environment);
       const started = track(
         cliE2eStart(['buyer', 'start'], {
           cwd: buyerSpace.root,

@@ -5,6 +5,7 @@ import type { ModelSelection } from '@gyblos/protocol/control-types';
 
 import type { CatalogRoutes } from './catalog-routes';
 import type { ChatApi } from './chat-api';
+import { requestedReasoning } from './chat-reasoning';
 import { withoutStop } from './chat-stop';
 import { FREE_BUYER_CODES, OPENROUTER } from './constants';
 import { FreeBuyerError } from './free-chat';
@@ -105,7 +106,6 @@ function sellerChoiceInput(
   streaming: boolean,
   selectedSellerAllowed: boolean,
   welcomeOnly: boolean,
-  sellerWait?: (waiting: boolean) => void,
 ) {
   if (
     !body ||
@@ -130,8 +130,8 @@ function sellerChoiceInput(
     selection,
     maxTokens: Math.min(settings.maxTokens, sellerChoice.contextTokens),
     sellerChoice,
+    ...requestedReasoning(rest),
     ...(welcomeOnly && { welcomeOnly }),
-    ...(sellerWait && { sellerWait }),
     ...(intent && { openingIntent: intent }),
     ...replacementConfirmation(confirmed, intent),
   };
@@ -155,7 +155,6 @@ export function routedInput(
   streaming: boolean,
   selectedSellerAllowed: boolean,
   explicitFree = false,
-  sellerWait?: (waiting: boolean) => void,
 ) {
   const welcome = welcomeInput(body, selectedSellerAllowed);
   const mode = parseDesktopMode(welcome.body, settings, selectedSellerAllowed);
@@ -169,7 +168,6 @@ export function routedInput(
       streaming,
       selectedSellerAllowed,
       welcome.only,
-      sellerWait,
     );
   if (selectedSellerAllowed && !freeOnly && !auto)
     throw new FreeBuyerError(FREE_BUYER_CODES.INVALID);
@@ -200,8 +198,8 @@ export function routedInput(
     payload: withoutStop(rest),
     route: {
       ...route,
+      ...requestedReasoning(request),
       ...(welcome.only && { welcomeOnly: true }),
-      ...(sellerWait && { sellerWait }),
       ...(freeOnly && { freeOnly: true, explicitFree }),
       ...(openingIntent && { openingIntent }),
       ...confirmation,

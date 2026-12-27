@@ -9,6 +9,7 @@ import {
   verifyBuyerAccess,
   verifyBuyerRpcAccess,
 } from '@gyblos/protocol/buyer-auth';
+import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 import access from '@gyblos/protocol/vectors/buyer-auth-v1.json' with { type: 'json' };
 import vector from '@gyblos/protocol/vectors/buyer-rpc-v1.json' with { type: 'json' };
 
@@ -33,7 +34,15 @@ void test('the RPC token vector names its node and account within the five minut
     await verifyBuyerRpcAccess(token, [key], now + 300000),
     undefined,
   );
-  assert.equal(await verifyBuyerRpcAccess(token, [key], now - 1), undefined);
+  const earliest = now - CONTROL_LIMITS.clockSkewMs;
+  assert.equal(
+    (await verifyBuyerRpcAccess(token, [key], earliest))?.expiresAt,
+    now + 300000,
+  );
+  assert.equal(
+    await verifyBuyerRpcAccess(token, [key], earliest - 1),
+    undefined,
+  );
   assert.equal(await verifyBuyerRpcAccess(token, [], now), undefined);
   assert.equal(
     await verifyBuyerRpcAccess(token, [{ ...key, kid: 'different' }], now),

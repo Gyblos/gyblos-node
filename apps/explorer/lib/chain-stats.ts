@@ -1,12 +1,7 @@
-import {
-  parseChainStats,
-  parseProgramDays,
-  type ChainSnapshot,
-} from './chain-shape';
+import { parseChainStats, type ChainSnapshot } from './chain-shape';
 import { type ExplorerNetwork } from './config';
-import type { RangeDays, StatsWindow } from './range';
-import { requestNow } from './request-now';
-import { readCompleteDays, readWindow, windowBuckets } from './stats-window';
+import type { StatsWindow } from './range';
+import { readWindow, windowBuckets } from './stats-window';
 
 export type { ChainSnapshot } from './chain-shape';
 
@@ -26,27 +21,6 @@ export async function getChainStats(
     return {
       aggregatedAt: null,
       backfillDone: null,
-      days: [],
-      error: error instanceof Error ? error.message : 'chain stats unavailable',
-    };
-  }
-}
-
-export async function getProgramDays(
-  days: RangeDays,
-  network: ExplorerNetwork,
-) {
-  try {
-    const body = await readCompleteDays(
-      'chain',
-      days,
-      requestNow(),
-      false,
-      network,
-    );
-    return { days: parseProgramDays(body), error: null };
-  } catch (error) {
-    return {
       days: [],
       error: error instanceof Error ? error.message : 'chain stats unavailable',
     };

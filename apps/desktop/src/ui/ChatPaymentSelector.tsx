@@ -1,7 +1,6 @@
 // Selects the current chat payment method without initiating payment operations.
-import { Check, CurrencyCircleDollar } from '@phosphor-icons/react';
-
 import { Dropdown } from './Dropdown';
+import { Check, CurrencyCircleDollar } from './Icons';
 import { MenuItem } from './UI';
 
 const METHOD_LABEL = 'USDC';
@@ -28,7 +27,7 @@ export function ChatPaymentSelector({ onManage }: { onManage: () => void }) {
                 role="menuitemradio"
                 checked
                 label={METHOD_LABEL}
-                detail="Gyblos network · signed quotes"
+                detail="Gyblos network, signed quotes"
                 leading={<PaymentIcon />}
                 trailing={<Check size={16} />}
                 onClick={() => close()}

@@ -1,6 +1,8 @@
 // One buyer conversation surface with a shared draft, history and payment provenance.
 import {
+  useCallback,
   useImperativeHandle,
+  useMemo,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -28,13 +30,12 @@ import { FailedTurn } from './FailedTurn';
 import type { ModelOption } from './ModelDropdown';
 import type { ToolId } from './tools';
 import { Note } from './UI';
-import { useBuyerFunding } from './useBuyerFunding';
 import { chatArchiveLabel } from './useChatArchive';
 import { useChatBridge } from './useChatBridge';
 import { useChatComposer } from './useChatComposer';
+import { useChatFunding } from './useChatFunding';
 import { useChatNavigation } from './useChatNavigation';
 import { useChatScroller } from './useChatScroller';
-import { useOpenChannels } from './useOpenChannels';
 
 export type ChatHandle = {
   newChat: () => void;
@@ -44,12 +45,14 @@ export type ChatHandle = {
 type Props = {
   x402?: import('./useX402').X402View;
   onReviewX402?(): void;
+  onCheckChannels?(): void;
   ref?: Ref<ChatHandle>;
   chat: ChatController;
   storageState: (typeof CHAT_STORAGE_STATE)[keyof typeof CHAT_STORAGE_STATE];
   model: ModelOption;
   online: boolean;
   active?: boolean;
+  preparedAt?: number;
   showToolbar?: boolean;
   connectedTools: ToolId[];
   onConnections(): void;
@@ -69,12 +72,14 @@ type Props = {
 export function Chat({
   x402,
   onReviewX402,
+  onCheckChannels,
   ref,
   chat,
   storageState,
   model,
   online,
   active = true,
+  preparedAt,
   connectedTools,
   onConnections,
   onSettings,
@@ -102,13 +107,13 @@ export function Chat({
   const usingX402 = !!x402;
   const policy = x402?.state.policy;
   const payer = policy?.payer;
-  const { funding, loading, refresh, verify } = useBuyerFunding(
+  const { funding, loading, refresh, openChannels, shown } = useChatFunding({
+    active: active && usingX402,
     payer,
-    model.offerId,
-    active && usingX402 && !!payer,
-    { followRefresh: true },
-  );
-  const openChannels = useOpenChannels(active && usingX402, loading);
+    offerId: model.offerId,
+    busy: !!x402?.busy,
+    preparedAt,
+  });
   const notice = session.noticeIsTurnFailure ? '' : session.notice;
   const run = session.run;
   const loadingHistory = storageState === CHAT_STORAGE_STATE.LOADING;
@@ -126,12 +131,12 @@ export function Chat({
     send;
   const canSend =
     !limitNotice &&
-    !channelNotice &&
+    (!channelNotice || send.channelPending) &&
     !loadingHistory &&
     online &&
     !busy &&
-    (!usingX402 || !x402?.busy);
-  const turns = groupTurns(session.messages);
+    (!x402?.busy || !!policy);
+  const turns = useMemo(() => groupTurns(session.messages), [session.messages]);
   const scroll = useChatScroller({
     active,
     activeId,
@@ -147,13 +152,12 @@ export function Chat({
     send,
     canSend,
     loadingHistory,
-    online,
     busy,
     active,
     activeId,
     connectedTools,
     confirmedPolicy,
-    verify,
+    refreshFunding: refresh,
     onAuthorize,
     scroll,
   });
@@ -177,6 +181,7 @@ export function Chat({
     modelId: model.id,
     sessions,
     loadingHistory,
+    summary: x402?.state.summary,
     onBusyChange,
   });
   const navigation = useChatNavigation({
@@ -200,10 +205,13 @@ export function Chat({
     openSession,
     copy,
   } = navigation;
-  function write(text: string) {
-    setDraft(text);
-    scroll.focusComposer();
-  }
+  const write = useCallback(
+    (text: string) => {
+      setDraft(text);
+      scroll.focusComposer();
+    },
+    [setDraft, scroll.focusComposer],
+  );
 
   useImperativeHandle(ref, () => ({
     newChat: () => reset(),
@@ -225,6 +233,7 @@ export function Chat({
             !!user && !!session.draft && session.draft !== user.text
           }
           onReview={onReviewX402}
+          onCheckChannels={onCheckChannels}
           onSettings={onSettings}
           onConfirmedReplacement={resend(answer, user)}
           onEdit={() => user && editFailedQuestion(user.text)}
@@ -267,7 +276,7 @@ export function Chat({
               online={online}
               busy={busy}
               recovery={recovery}
-              onCopy={(text, id) => void copy(text, id)}
+              onCopy={copy}
               onDraft={write}
               onDetails={setDetails}
             />
@@ -286,8 +295,7 @@ export function Chat({
           {active && usingX402 && x402 && (
             <ComposerFunding
               buyer={x402}
-              funding={funding}
-              held={openChannels.heldAtomic}
+              {...shown}
               checking={active && usingX402 && !!payer && loading}
             />
           )}
@@ -352,9 +360,11 @@ export function Chat({
               notice ||
               (busy && session.draft.trim()
                 ? run
-                  ? 'Draft kept · stop or wait to send'
-                  : 'Draft kept · wait for the response'
-                : 'Enter to send · Shift+Enter for a new line')}
+                  ? 'Draft kept, stop or wait to send'
+                  : 'Draft kept, wait for the response'
+                : busy || (canSend && (!usingX402 || send.x402Ready))
+                  ? 'Enter to send, Shift+Enter for a new line'
+                  : '\u00a0')}
           </p>
         </div>
       </div>

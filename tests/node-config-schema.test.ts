@@ -11,7 +11,11 @@ import {
 } from '@gyblos/node/constants';
 import { parseNodeConfig, parseTomlDocument } from '@gyblos/node/node-config';
 import { MODEL_CATALOG } from '@gyblos/protocol';
-import { ENGINE_KINDS, REASONING_LEVELS } from '@gyblos/protocol/constants';
+import {
+  ENGINE_KINDS,
+  REASONING_LEVELS,
+  REQUEST_OPTIONS,
+} from '@gyblos/protocol/constants';
 
 import { createValidator } from './support/json-schema';
 import {
@@ -83,6 +87,9 @@ void test('schema vocabularies come from the canonical catalogs', () => {
   assert.deepEqual(definition('catalogModel').enum, catalogNames);
   assert.deepEqual(property(definition('offer'), 'reasoning')?.items, {
     enum: Object.values(REASONING_LEVELS),
+  });
+  assert.deepEqual(property(definition('offer'), 'options')?.items, {
+    enum: Object.values(REQUEST_OPTIONS),
   });
   assert.deepEqual(
     property(definition('engine'), 'kind')?.enum,

@@ -119,6 +119,7 @@ function AccountBudgetForm({ buyer, policy, onSaved }: {
       try {
         setError('');
         const limitAtomic = amount.trim() && x402BudgetInput(amount, policy);
+        if (limitAtomic === '0') throw new Error('Enter an amount above 0 USDC.');
         const result = await buyer.run(limitAtomic ? { action: X402_ACTION.AUTHORIZE, limitAtomic } : { action: X402_ACTION.FINISH });
         if (result && !result.error) onSaved();
         else setError(result?.error ?? 'Could not save the limit.');
@@ -132,7 +133,7 @@ function AccountBudgetForm({ buyer, policy, onSaved }: {
           onCopy={() => navigator.clipboard.writeText(policy.payer).then(() => true, () => false)}
         />
       </ValueField>
-      <FormField htmlFor="account-budget" label="Spending limit · USDC">
+      <FormField htmlFor="account-budget" label="Spending limit in USDC">
         <CompactAmount id="account-budget" unit="USDC" value={amount} onChange={setAmount} placeholder="No limit"
           parse={value => budgetAtomic(value, policy)} format={value => x402Amount(String(value), policy)}
           step={budgetAtomic('0.5', policy) ?? 1n} invalid={!!error} />

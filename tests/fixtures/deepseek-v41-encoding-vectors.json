@@ -1,13 +1,13 @@
 {
-  "source": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash/tree/314113f8a7dadb388215396ba5fbee2c610a04d6",
+  "source": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/tree/1589ebaad349c28fa53ee02584ff0b48c1728522",
   "license": "MIT",
-  "revision": "314113f8a7dadb388215396ba5fbee2c610a04d6",
+  "revision": "1589ebaad349c28fa53ee02584ff0b48c1728522",
   "artifactSha256": "c90dfa01249db1be4245780a052ede752e1361c612ac6d08e2bdada7d599476b",
   "configSha256": "6ac8c8dc065ed118161d02dd532749ae3f52c243deac27872134fae2f50d8547",
-  "encodingSource": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash/blob/314113f8a7dadb388215396ba5fbee2c610a04d6/encoding/encoding.py",
-  "encodingSha256": "13231c592e958fb39e2af6001dae69d90e7a36b265702b9b390236fb387599e2",
+  "encodingSource": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/blob/1589ebaad349c28fa53ee02584ff0b48c1728522/encoding/encoding.py",
+  "encodingSha256": "bd194ea0bb5f65f0ceb16d9c7264edcc78e7abfee39b3722d943813626c5487f",
   "generator": "encoding.py encode_messages(thinking_mode=chat, drop_thinking=true, add_default_bos_token=true); tokenizers 0.23.3 encode(add_special_tokens=false); text-only; no tools or images",
-  "licenseSource": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash/blob/314113f8a7dadb388215396ba5fbee2c610a04d6/LICENSE",
+  "licenseSource": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/blob/1589ebaad349c28fa53ee02584ff0b48c1728522/LICENSE",
   "licenseSha256": "f2c6c602815669d292889e5be8c802f2ed950653b77999b1584e8e6aed25d040",
   "cases": [
     {

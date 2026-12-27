@@ -5,7 +5,8 @@ import { timedStep } from '@gyblos/runtime/request-timing';
 import { primaryRelayUrl } from '@gyblos/transport-iroh/endpoint';
 
 import { discoverBuyerSellers, type DiscoverOptions } from './discovery';
-import type { PreparedSelection } from './free-selection';
+import type { FreeSelectionOptions, PreparedSelection } from './free-selection';
+import { rememberedFor } from './selection-cache';
 import type { BuyerSelectionConfig, QuestionBound } from './selection-config';
 
 // Resolve configured sellers and opt-in index candidates through the verified discovery path.
@@ -14,6 +15,7 @@ export async function withDiscovered(
   base: ReturnType<typeof routedPolicy>,
   options: DiscoverOptions,
   excluded: ReadonlySet<string> | undefined,
+  { known, renewal }: Pick<FreeSelectionOptions, 'known' | 'renewal'> = {},
 ) {
   const configured = base.discovery;
   const found = prepared.discovery;
@@ -22,7 +24,14 @@ export async function withDiscovered(
   return timedStep({ phase: REQUEST_TIMING.phases.CATALOG }, () =>
     discoverBuyerSellers({ ...base, discovery: configured }, found, {
       ...options,
+      known,
+      listings: rememberedFor(prepared.stats).listings,
+      ...renewal?.reading(),
       ...(open ? { openRelay: primaryRelayUrl(), excluded } : {}),
+    }).catch((error: unknown) => {
+      options.signal?.throwIfAborted();
+      if (renewal) return renewal.failed(error);
+      throw error;
     }),
   );
 }
@@ -42,6 +51,7 @@ export function routedPolicy(
       : {}),
     ...(route?.previousSeller ? { previousSeller: route.previousSeller } : {}),
     ...(route?.warmSeller ? { warmSeller: route.warmSeller } : {}),
+    ...(route?.awaitClosed ? { awaitClosed: route.awaitClosed } : {}),
     ...(route?.question ? { question: route.question } : {}),
     request,
     sellers: policy.sellers.filter((seller) => !excluded.has(seller.nodeId)),
@@ -54,6 +64,7 @@ export interface SelectionRoute {
   warmSeller?: string;
   // Admit identity-verified sellers from the index.
   open?: true;
+  awaitClosed?: true;
   question?: QuestionBound | undefined;
 }
 

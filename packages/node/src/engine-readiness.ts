@@ -3,14 +3,24 @@
 // the warmed model's residency. An engine paid per call is never asked to generate here.
 import { DIAGNOSTICS } from '@gyblos/config';
 import { OFFER_LIFETIME_MS } from '@gyblos/core/constants';
-import { type Engine, type EngineDescription } from '@gyblos/protocol/engine';
+import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
+import {
+  EngineError,
+  type Engine,
+  type EngineDescription,
+} from '@gyblos/protocol/engine';
 import {
   assertMemoryHeadroom,
   type MemorySnapshot,
 } from '@gyblos/runtime/memory';
 
-import { READINESS_REASONS, READINESS_STATUSES } from './constants';
+import {
+  NODE_ERROR_CODES,
+  READINESS_REASONS,
+  READINESS_STATUSES,
+} from './constants';
 import type { EngineReadinessPolicy } from './engine-factory';
+import { NodeError } from './errors';
 
 export interface ReadinessRecord {
   status: (typeof READINESS_STATUSES)[keyof typeof READINESS_STATUSES];
@@ -109,7 +119,9 @@ class EngineReadinessCheck {
   }
   // Only an engine on this machine gates on this machine's memory headroom.
   private assertHeadroom(snapshot: MemorySnapshot) {
-    if (this.dependencies.policy.localResources) assertMemoryHeadroom(snapshot);
+    const { policy } = this.dependencies;
+    if (policy.localResources)
+      assertMemoryHeadroom(snapshot, policy.minimumFreeBytes);
   }
   record(passed: boolean): ReadinessRecord {
     return {
@@ -120,6 +132,16 @@ class EngineReadinessCheck {
       warmupMs: performance.now() - this.start,
     };
   }
+}
+
+function readinessFailure(reason: ReadinessRecord['reason'], error: unknown) {
+  if (reason === READINESS_REASONS.INSUFFICIENT_HEADROOM)
+    return new NodeError(NODE_ERROR_CODES.SELLER_MEMORY_HEADROOM);
+  if (reason === READINESS_REASONS.WARMUP_TIMEOUT)
+    return new EngineError(ENGINE_ERROR_CODES.TIMEOUT);
+  return error instanceof EngineError
+    ? new EngineError(error.code)
+    : new NodeError(NODE_ERROR_CODES.SELLER_ENGINE_WARMUP_FAILED);
 }
 
 export async function prepareSellerEngine(
@@ -157,15 +179,11 @@ export async function prepareSellerEngine(
     clearTimeout(timer);
     await dependencies.record(check.record(true));
     return result;
-  } catch {
+  } catch (error) {
     controller.abort();
     // A stopped seller records nothing more.
     if (!stopped?.aborted) await dependencies.record(check.record(false));
-    throw new Error(
-      check.reason === READINESS_REASONS.INSUFFICIENT_HEADROOM
-        ? 'Insufficient memory headroom; seller not advertised.'
-        : 'Private engine warmup failed; seller not advertised.',
-    );
+    throw readinessFailure(check.reason, error);
   } finally {
     clearTimeout(timer);
     stopped?.removeEventListener('abort', stop);

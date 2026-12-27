@@ -23,7 +23,7 @@ Develop visual proposals in the isolated browser preview first:
 4. Port only the approved shared design to the desktop renderer, then open the app
    and compare it with the approved mockup at the same viewport size.
 
-The desktop uses the approved terminal mark and palette. The isolated preview supplies example records to exercise the same components. The Electron renderer obtains wallet, key, catalog and spending observations through its existing host bridges.
+The desktop uses the primary vortex of brand kit 4.0.0 and the approved palette. The isolated preview supplies example records to exercise the same components. The Electron renderer obtains wallet, key, catalog and spending observations through its existing host bridges.
 
 Failed Chat turns use the shared `Notice` component beside their recovery action. The notice stays with the question in history.
 
@@ -71,7 +71,7 @@ forward history; repeated selection of the current screen is inert.
 The titlebar replaces the separate native title and app header. Keep native
 macOS traffic lights or Linux caption controls; reserve their space and
 make interactive controls non-draggable. Center one route or conversation title.
-API keys uses an Info action for its context panel, distinct from the left
+Connect agents uses an Info action for its context panel, distinct from the left
 sidebar toggle. Startup windows retain their existing native chrome. The title
 reserves the measured leading and trailing action widths, including notices.
 
@@ -108,13 +108,19 @@ The update download shows the native `progress` element with the `pk-progress` c
 Copy fields place a button labeled Copy beside the input, with a specific
 accessible name. Keep API keys masked. Host-owned API clipboard operations copy
 the current connection without requiring disclosure. Model names stay visible
-in the composer. Tools and payment use icon-only triggers. Thinking uses a quiet
-text selector and only the levels supported by the selected model; preview
-reasoning settings do not enable unsupported live engine capabilities.
+in the composer. Tools, payment and Thinking use icon-only triggers. Thinking
+(`ReasoningDropdown`) offers only the levels the selected model supports and is
+absent when it supports none.
+
+Icons come from `Icons`, the only file that imports Hugeicons, at 16 px, or 14 px
+inside small controls. A box means the element can be pressed; states are a dot and
+text in green, amber, red or gray. Never separate values with a middle dot: use a
+comma, a column or space. A table column holds one value, so seller and model are
+separate columns, and a model name always carries its `ModelMark`.
 
 ## Navigation and screens
 
-The navigation rail opens Chat, Models, Plugins, API keys, Usage, Billing and Settings. The conversation panel supports search, unread and pinned filters, date groups, and a per-row menu (pin, rename, copy as Markdown and deletion); pinned rows show a pin mark. The bottom status bar opens the node and wallet checklist, shows the available wallet balance (it opens Billing), has a Refresh control that re-reads balances and status, a GitHub icon that reports a bug (main opens the bug form with the app version), and displays the installed version. Updates use host-validated release metadata.
+The navigation rail opens Quick actions, Connect agents, Models, Chat, Usage, Billing, Plugins and Settings. Quick actions (⌘K or Ctrl+K) finds a screen, a model or a chat. The titlebar shows the Testnet and Mainnet switch only in Developer mode or while on Testnet. The conversation panel supports search, unread and pinned filters, date groups, and a per-row menu (pin, rename, copy as Markdown and deletion); pinned rows show a pin mark. The bottom status bar opens the node and wallet checklist, shows the available wallet balance (it opens Billing), has a Refresh control that re-reads balances and status, a GitHub icon that reports a bug (main opens the bug form with the app version), and displays the installed version. Updates use host-validated release metadata.
 
 Chat has one transcript and draft. Only user messages
 have bubbles, with time, copy and edit actions below them. Assistant responses
@@ -124,11 +130,10 @@ appear for longer requests and yield to the first visible text. Durations use th
 monotonic clock, including the first nonempty streaming delta when available. Stopping
 keeps partial text and open code blocks readable. Activity timings last for the current
 app session. Below each answer with text, the actions row starts with the model
-that answered (`AnswerModel`: `ModelMark` and the name in muted 12 px text). Answer
-actions are 28 px controls with 16 px light icons; on wide layouts with hover
-(900 px and up) they appear while the pointer is over the answer or focus is inside
-it, the latest answer keeps them visible, narrow and touch layouts always show them,
-and disabled actions stay at 0.4 opacity. The composer owns model, thinking, tools and the payment control;
+that answered (`AnswerModel`: `ModelMark` and the name in muted 12 px text). At rest an
+answer shows only its model; metrics and actions appear while the pointer is over the
+answer or focus is inside it, touch layouts always show them, and disabled actions
+stay at 0.4 opacity. The composer owns model, thinking, tools and the payment control;
 USDC chat displays the observed payer balance and chat limit beside the composer.
 Until the first balance read settles, and while a check runs, each figure shows a
 muted placeholder in the same 8 ch value slot as its value, so the bar never changes
@@ -155,13 +160,14 @@ Reported token usage is bounded by the buyer policy. x402 cost comes from the al
 validated settlement and keeps the actual asset unit. Optional telemetry never
 changes payment decisions. Old local conversations remain readable without it.
 
-API keys gives API key and Base URL priority. Model is not a connection form
-field. Before generation, an explicit lifetime API key spend limit is required;
+Connect agents starts with the coding tool (`AgentTools`), then one panel with its
+numbered steps, then the API key table (`ApiKeyTable`). Model is not a connection
+form field. Before generation, an explicit lifetime API key spend limit is required;
 show key limit, usage and remaining using the shared form and stats primitives.
 The key cap is separate from shared-session amounts and has no automatic reset.
 An exhausted key stays visible and cannot silently receive a larger cap.
-Four named setup guides use the same key and URL; Other tools is a
-secondary action that creates a key. The full API key can be copied only while
+Four named setup guides use the same key and URL; Other tools
+shows the Base URL and creates a key. The full API key can be copied only while
 its create dialog is open and within 10 minutes after creation; the table and the dialog
 from a key's gear button show the masked preview, with no copy or reveal action. Guide selection does not establish a connection. Use the
 existing readiness guards: missing authorization leads to Billing, unknown
@@ -170,8 +176,11 @@ permission through a visual state. Disconnect all tools requires confirmation
 and keeps the payment session separate. The context panel contains local access
 and fresh shared-session information.
 
-Models uses a searchable list with laboratory artwork, a filter menu and a
-network-check dialog. Artwork does not establish availability. Laboratory
+Models uses a searchable list with laboratory artwork, filters, favorites, a
+comparison of two or three models and a network-check dialog. The model menu
+(`ModelMenu`) has a lab column on its left and one details card beside it, or inside
+it when the window has no room, with the lab mark drawn in characters (`LogoArt`).
+The page behind it dims slightly. Artwork does not establish availability. Laboratory
 artwork everywhere is `ModelMark`: the Explorer's monochrome lab marks, chosen
 with `modelFamily` from `@gyblos/protocol/model-family` and drawn as a mask in
 the ink color; an unknown family shows its initial on the same tile. Plugins
@@ -188,7 +197,7 @@ path or file content. Spending filters do not alter Chat payment state.
 Preserve all existing payment-channel and uncertain-payment guards. Visiting
 a route or opening a dialog never starts, approves or settles a payment.
 
-Billing groups Overview, Channels, History and Limits. Channels is one table of the buyer's pool (cards at narrow width): the seller label links to the Explorer through the main process, the Model column uses `ModelMark`, and the state is a `Tag` whose in-progress states pass `busy` to show `InlineSpinner` in the tag color. Close appears only on open and ending channels, Recover only on a return that lacks SOL; text buttons in one table column share its width, and card rows without an action keep their cells in place. Usage is its own screen; its table uses archived reply measurements and local session counts. Usage and Billing History share the segmented range tabs 24h · 7d · 30d · All (default 30d): windows roll back from now, and comparisons use the previous window of the same length.
+Billing groups Overview, Channels, History and Limits. Channels is one table of the buyer's pool (cards at narrow width): the seller label links to the Explorer through the main process, the Model column uses `ModelMark`, and the state is a `Tag` whose in-progress states pass `busy` to show `InlineSpinner` in the tag color. Close appears only on open and ending channels, Recover only on a return that lacks SOL; text buttons in one table column share its width, and card rows without an action keep their cells in place. Usage is its own screen; its table uses archived reply measurements and local session counts. Usage and Billing History share the segmented range tabs 24h, 7d, 30d and All (default 30d): windows roll back from now, and comparisons use the previous window of the same length.
 Shared tables preserve tabular structure at narrow widths, scroll internally,
 keep their header/identity column visible, and put pagination outside the scroll
 region. Reset the page when filtering. Loading/error states hide stale totals.

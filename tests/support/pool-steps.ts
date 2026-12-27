@@ -11,6 +11,7 @@ import {
   OPERATION_MS,
   sellerOf,
   TOTAL,
+  UNSEEN_CHAIN_MS,
   type PoolReal,
 } from './pool-observation';
 
@@ -40,6 +41,13 @@ export function setAcceptance(real: PoolReal, index: number, broken: boolean) {
     : original;
 }
 
+function chainWait(real: PoolReal, index?: number) {
+  const unseen =
+    index === undefined ? real.unseen.size > 0 : real.unseen.has(index);
+  const signal = AbortSignal.timeout(unseen ? UNSEEN_CHAIN_MS : OPERATION_MS);
+  return { signal, waiting: () => unseen && signal.aborted };
+}
+
 export async function executeStep(
   real: PoolReal,
   charged: Set<string>,
@@ -48,13 +56,11 @@ export async function executeStep(
 ) {
   const offer = real.fixture.offers[index]!;
   const key = `${sellerOf(real, index)}:${request}`;
+  const { signal, waiting } = chainWait(real, index);
   try {
-    await real.buyer.execute(
-      await offer.quote(request),
-      offer.input,
-      AbortSignal.timeout(OPERATION_MS),
-    );
+    await real.buyer.execute(await offer.quote(request), offer.input, signal);
   } catch (error) {
+    if (waiting()) return 'waiting';
     return `refused:${documented(error)}`;
   }
   assert.ok(
@@ -85,6 +91,8 @@ export async function observationStep(
   confirmed: boolean,
 ) {
   real.fixture.rigs[index]!.confirmed(confirmed);
+  if (confirmed) real.unseen.delete(index);
+  else real.unseen.add(index);
   return confirmed ? 'settled' : 'absent';
 }
 
@@ -141,23 +149,24 @@ export async function renewStep(
 }
 
 export async function maintenanceStep(real: PoolReal, closing: boolean) {
+  const { signal, waiting } = chainWait(real);
   try {
-    if (closing) await real.buyer.settle(AbortSignal.timeout(OPERATION_MS));
-    else await real.buyer.reconcile(AbortSignal.timeout(OPERATION_MS));
+    if (closing) await real.buyer.settle(signal);
+    else await real.buyer.reconcile(signal);
     return closing ? 'settled' : 'reconciled';
   } catch (error) {
+    if (waiting()) return 'waiting';
     return `refused:${documented(error)}`;
   }
 }
 
 export async function closeStep(real: PoolReal, index: number) {
+  const { signal, waiting } = chainWait(real, index);
   try {
-    await real.buyer.closeChannel(
-      sellerOf(real, index),
-      AbortSignal.timeout(OPERATION_MS),
-    );
+    await real.buyer.closeChannel(sellerOf(real, index), signal);
     return 'closed';
   } catch (error) {
+    if (waiting()) return 'waiting';
     return `refused:${documented(error)}`;
   }
 }

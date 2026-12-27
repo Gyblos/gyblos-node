@@ -99,9 +99,8 @@ the same four contexts on its `merge_group` run.
 
 - **CI** is split into tiers: a pull request runs the merge gate, a merge queue
   entry runs what the change affects on the combined tree, a push to `develop`
-  runs typecheck, lint and the CLI end-to-end suite, and a nightly scheduled run
-  repeats the full matrix. [CI tiers](ci-tiers.md) lists every check and the
-  tier that runs it.
+  runs typecheck and lint, and a nightly scheduled run repeats the full matrix.
+  [CI tiers](ci-tiers.md) lists every check and the tier that runs it.
 - **CI** runs Linux checks plus targeted Windows checks. On the full Windows
   path, Linux builds the package while Windows installs dependencies and runs
   its desktop tests. A Windows-only rerun uses the same run's latest package
@@ -123,7 +122,8 @@ the same four contexts on its `merge_group` run.
   into `main` normally diffs those packages and so carries the three verdicts.
   It reports the review depth as not run rather than passing when it cannot read
   the changed files or the head. It is advisory until the founder promotes it to
-  a required check context.
+  a required check context. The workflow runs `node tooling/pr-body.ts` on the
+  pinned Node runtime with full Git history and no dependency install.
 - **Static analysis** checks the tracked JS/TS/TSX snapshot against reviewed
   local Semgrep CE rules ([static-analysis.md](static-analysis.md)). Its stated
   coverage limits do not replace trust-boundary review or synthetic regressions.

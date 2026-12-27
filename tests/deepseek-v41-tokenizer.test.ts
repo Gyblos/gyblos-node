@@ -34,7 +34,7 @@ const sha256 = (body: string | Buffer) =>
 
 async function deepseekV41() {
   const entry = MODEL_CATALOG.find(
-    (model) => model.id === MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+    (model) => model.id === MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
   );
   assert.ok(entry?.tokenizer);
   const vectors = JSON.parse(
@@ -69,8 +69,8 @@ async function writeDeepSeekV41Artifacts(
 
 void test('DeepSeek V4.1 pins its revision, artifacts and text-only metering profile', async () => {
   const { pin, vectors, artifacts } = await deepseekV41();
-  assert.equal(pin.repository, 'deepseek-ai/DeepSeek-V4.1-Flash');
-  assert.equal(pin.revision, '314113f8a7dadb388215396ba5fbee2c610a04d6');
+  assert.equal(pin.repository, 'deepseek-ai/DeepSeek-V4.1-Flash-1214');
+  assert.equal(pin.revision, '1589ebaad349c28fa53ee02584ff0b48c1728522');
   assert.equal(pin.meteringProfile, TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT);
   assert.equal(pin.sha256, sha256(artifacts.tokenizer));
   assert.equal(pin.configSha256, sha256(artifacts.config));
@@ -227,7 +227,7 @@ void test('prepareModelTokenizer downloads and verifies every pinned DeepSeek V4
   });
   const meter = await prepareModelTokenizer(
     environment,
-    MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+    MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
   );
   const prefix = `https://huggingface.co/${pin.repository}/resolve/${pin.revision}/`;
   assert.deepEqual(urls, [
@@ -250,7 +250,7 @@ void test('modelTokenizer loads the DeepSeek V4.1 artifacts from their profile d
   await writeDeepSeekV41Artifacts(environment, pin, artifacts);
   const meter = await modelTokenizer(
     environment,
-    MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+    MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
   );
   assert.equal(
     meter.chat(vectors.cases[0]!.messages),
@@ -271,7 +271,7 @@ void test('ensureModelTokenizer refuses a corrupt DeepSeek artifact when another
     throw new Error('Unexpected download');
   });
   await assert.rejects(
-    ensureModelTokenizer(environment, MODEL_IDS.DEEPSEEK_V4_1_FLASH),
+    ensureModelTokenizer(environment, MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214),
     /hash mismatch/,
   );
   assert.equal(fetched.mock.callCount(), 0);
@@ -286,7 +286,7 @@ void test('an openai seller offer loads the DeepSeek V4.1 tokenizer for DeepSeek
   await writeDeepSeekV41Artifacts(environment, pin, artifacts);
   const settings = {
     offer: {
-      modelId: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+      modelId: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
       reasoning: [REASONING_LEVELS.OFF],
       kind: OFFER_PRICING_KINDS.PAID,
       prices: { inputAtomicPerMtok: '1', outputAtomicPerMtok: '1' },
@@ -295,8 +295,8 @@ void test('an openai seller offer loads the DeepSeek V4.1 tokenizer for DeepSeek
       index: 0,
       model: {
         kind: MODEL_CLASSIFICATIONS.CATALOG,
-        id: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
-        requested: MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+        id: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
+        requested: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
       },
       engine: {
         kind: ENGINE_KINDS.OPENAI,

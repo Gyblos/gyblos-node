@@ -3,7 +3,6 @@
 @import 'fumadocs-ui/css/preset.css';
 @import './brand/gyblos-brand-tokens.css';
 
-/* Brand kit 3.0.0 supplies the one blue and local typefaces; surfaces follow DESIGN.md. */
 @theme {
   --font-sans: 'Instrument Sans', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;

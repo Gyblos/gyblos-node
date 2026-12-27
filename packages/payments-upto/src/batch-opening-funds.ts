@@ -54,30 +54,49 @@ function feeBudget() {
 export async function openingFundsRequirement(
   reader: OpeningFundsReader,
   signal: AbortSignal = AbortSignal.timeout(TIMEOUTS.rpc),
+  openings = 1,
 ): Promise<bigint> {
   const [channel, token, reserve] = await Promise.all([
     reader.rentExemption(Number(CHANNEL_ACCOUNT_SIZE), signal),
     reader.rentExemption(BATCH_OPENING_FUNDS.tokenAccountBytes, signal),
     reader.rentExemption(BATCH_OPENING_FUNDS.feePayerBytes, signal),
   ]);
-  return channel + token + reserve + feeBudget();
+  return BigInt(openings) * (channel + token + feeBudget()) + reserve;
 }
 
 async function requireOpeningFunds(
   reader: OpeningFundsReader,
   feePayer: string,
+  openings: number,
   signal: AbortSignal = AbortSignal.timeout(TIMEOUTS.rpc),
 ): Promise<void> {
   const [required, balance] = await Promise.all([
-    openingFundsRequirement(reader, signal),
+    openingFundsRequirement(reader, signal, openings),
     reader.balance(feePayer, signal),
   ]).catch(() => sessionFail(SESSION_CODES.UNAVAILABLE));
   if (balance < required) sessionFail(SESSION_CODES.FEE_PAYER_RENT);
 }
 
+export interface OpeningsInProgress {
+  count: number;
+}
+
 export function selfFundedOpeningFunds(query: {
   rpc: OpeningFundsRpc;
   feePayer: string;
-}): () => Promise<void> {
-  return () => requireOpeningFunds(rpcOpeningFunds(query.rpc), query.feePayer);
+  inProgress: OpeningsInProgress;
+}): (ended: Promise<unknown>) => Promise<void> {
+  const { inProgress } = query;
+  const end = () => {
+    inProgress.count--;
+  };
+  return (ended) => {
+    inProgress.count++;
+    void ended.then(end, end);
+    return requireOpeningFunds(
+      rpcOpeningFunds(query.rpc),
+      query.feePayer,
+      inProgress.count,
+    );
+  };
 }

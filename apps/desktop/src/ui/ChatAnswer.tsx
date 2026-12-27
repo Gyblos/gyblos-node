@@ -1,7 +1,6 @@
 // Presents a response on the shared reading surface with the Gyblos generation signal.
 // Execution, clipboard state and session transitions remain with the caller.
-import { ArrowClockwise, Check, Copy, Info } from '@phosphor-icons/react';
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 
 import { AnswerModel } from './AnswerModel';
 import {
@@ -14,11 +13,15 @@ import {
 } from './chat-state';
 import { AssistantProgress } from './ChatMessageParts';
 import { ContinuedNote } from './ExhaustedTurn';
-import { MessageText } from './MessageText';
+import { Check, Copy, Info, PencilSimple } from './Icons';
+import { MessageText as MarkdownText } from './MessageText';
+import { ResponseSummary } from './ResponseSummary';
 import { SIGNAL_STATE } from './Signal';
 import { SignalFace } from './SignalFace';
 import { TurnActivity } from './TurnActivity';
 import { IconButton } from './UI';
+
+const MessageText = memo(MarkdownText);
 
 type Props = {
   recovery?: ReactNode;
@@ -46,9 +49,12 @@ function AnswerActions({
   return (
     <div className="answer-actions">
       {message.text && <AnswerModel model={message.model} />}
+      {message.state === MESSAGE_STATE.COMPLETE && (
+        <ResponseSummary message={message} />
+      )}
       {!recovery && message.state !== MESSAGE_STATE.COMPLETE && (
         <span className="answer-state" role="status">
-          {message.text ? 'Stopped · partial response' : 'Stopped'}
+          {message.text ? 'Stopped, partial response' : 'Stopped'}
         </span>
       )}
       {message.text && (
@@ -66,10 +72,11 @@ function AnswerActions({
       {!recovery && canReuse && (
         <IconButton
           label="Reuse question"
+          title="Edit question before sending"
           disabled={reuseDisabled}
           onClick={onReuse}
         >
-          <ArrowClockwise size={16} weight="light" />
+          <PencilSimple size={16} weight="light" />
         </IconButton>
       )}
       {responseDetailsAvailable(message) && (
@@ -125,7 +132,11 @@ export function ChatAnswer(props: Props) {
         </AssistantProgress>
       )}
       {message.text ? (
-        <MessageText text={message.text} streaming={streaming} />
+        <MessageText
+          text={message.text}
+          streaming={streaming}
+          cacheKey={message}
+        />
       ) : !props.recovery && message.state === MESSAGE_STATE.STOPPED ? (
         <p className="stopped-note">Stopped before a response arrived.</p>
       ) : null}

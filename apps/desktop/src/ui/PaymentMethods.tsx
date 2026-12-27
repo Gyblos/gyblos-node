@@ -1,14 +1,14 @@
-import { Wallet } from '@phosphor-icons/react';
-
 import { DEVNET } from '@gyblos/config/network';
 
 import { fundingAmount } from '../funding/model';
-import { BUTTON_VARIANT, COPY_VARIANT } from './constants';
+import { BUTTON_VARIANT } from './constants';
 import { CopyButton } from './CopyButton';
 import { ValueField } from './Form';
+import { Wallet } from './Icons';
 import { Tag } from './Tag';
 import { Button } from './UI';
 import type { useBuyerFunding } from './useBuyerFunding';
+import { useCountedOnce } from './useOpeningMoney';
 import { copyAddress } from './WalletDetails';
 import { useDesktopWallet } from './WalletState';
 
@@ -22,7 +22,8 @@ export function WalletOverview({
   onDetails(): void;
 }) {
   const { funding, loading } = observation;
-  const balance = funding?.balanceAtomic;
+  const shown = useCountedOnce(funding);
+  const balance = shown.funding?.balanceAtomic;
   const address = useDesktopWallet().address;
   return (
     <>
@@ -39,7 +40,7 @@ export function WalletOverview({
             </Tag>
           </span>
           <span className="ui-help-text">
-            {loading
+            {loading || shown.unsure
               ? 'Checking balance…'
               : balance != null
                 ? fundingAmount(balance)
@@ -68,7 +69,6 @@ export function WalletOverview({
               key={address}
               value={address}
               label="Copy wallet address"
-              variant={COPY_VARIANT.TEXT}
               writeText={copyAddress}
             />
           </ValueField>

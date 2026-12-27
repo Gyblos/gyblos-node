@@ -12,6 +12,7 @@ void test('initialization failure hints explain existing settings and incompatib
   );
   assert.match(existing, /edit.*config\.toml/i);
   assert.match(existing, /preserv/i);
+  assert.match(existing, /older selection\.json becomes config\.toml/);
   const unavailable = buyerInitMessage(
     new BuyerInitError(BUYER_INIT_CODES.UNAVAILABLE),
   );
@@ -23,4 +24,11 @@ void test('unrecognized initialization errors never print their contents', () =>
   const message = buyerInitMessage(new Error('synthetic-private-value'));
   assert.doesNotMatch(message, /synthetic-private-value/);
   assert.match(message, /preserved/);
+});
+void test('initialization failures read as sentences without internal codes or repository files', () => {
+  for (const code of Object.values(BUYER_INIT_CODES)) {
+    const message = buyerInitMessage(new BuyerInitError(code));
+    assert.doesNotMatch(message, /BUYER_INIT_|docs\//);
+    assert.match(message, /^[A-Z].*\.$/);
+  }
 });

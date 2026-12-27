@@ -1,9 +1,9 @@
 // Shared bounded pagination for locally stored session and payment histories.
-import { ArrowLeft, ArrowRight } from '@phosphor-icons/react';
 import { Fragment } from 'react';
 
 import { BUTTON_VARIANT } from './constants';
 import { HISTORY } from './history-constants';
+import { ArrowLeft, ArrowRight } from './Icons';
 import { ChoiceMenu } from './Management';
 import { Button } from './UI';
 

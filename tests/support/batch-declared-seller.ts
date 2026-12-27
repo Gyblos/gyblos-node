@@ -3,9 +3,12 @@ import {
   CONTROL_METERING_MODES,
   ENGINE_DONE_REASONS,
   MODEL_IDS,
+  type EngineDoneReason,
 } from '@gyblos/protocol/constants';
 import type { InferenceOfferV2 } from '@gyblos/protocol/control-types';
+import type { BatchChannelService } from '@gyblos/transport-iroh/batch-server';
 
+import { blockProduct } from './batch-block-product';
 import type { batchOfferFixture } from './batch-iroh-offer';
 
 export const PRICES = {
@@ -23,6 +26,21 @@ export const DECLARED_MODEL = {
   contextTokens: 2048,
 } as const;
 
+export function useDeclaredModel(
+  offers: Pick<Awaited<ReturnType<typeof batchOfferFixture>>, 'live'>,
+) {
+  offers.live.selection = DECLARED_SELECTION;
+  offers.live.model = DECLARED_MODEL;
+  offers.live.offer = {
+    ...offers.live.offer,
+    modelId: DECLARED_SELECTION.modelId,
+  };
+}
+
+export const PROSE =
+  'The seller sent the whole answer in one piece, and the buyer read each word of it before it paid. '
+    .repeat(4)
+    .slice(0, 300);
 export const DECLARED: Partial<InferenceOfferV2> = {
   meteringMode: CONTROL_METERING_MODES.DECLARED,
   prices: PRICES,
@@ -35,24 +53,21 @@ export function declaredSeller(
   outputTokens: number,
   text = 'hola mundo',
   reasoningTokens?: number,
+  finishReason: EngineDoneReason = ENGINE_DONE_REASONS.STOP,
+  inputTokens = 7,
 ) {
   return (offers: Awaited<ReturnType<typeof batchOfferFixture>>) => {
     offers.live.meter = DECLARED_METER;
     offers.live.meteringMode = CONTROL_METERING_MODES.DECLARED;
-    offers.live.selection = DECLARED_SELECTION;
-    offers.live.model = DECLARED_MODEL;
-    offers.live.offer = {
-      ...offers.live.offer,
-      modelId: DECLARED_SELECTION.modelId,
-      prices: PRICES,
-    } as typeof offers.live.offer;
+    useDeclaredModel(offers);
+    Object.assign(offers.live.offer, { prices: PRICES });
     offers.generate(async (input) => {
-      await input.onText?.(text);
+      if (text) await input.onText?.(text);
       return {
         text,
-        finishReason: ENGINE_DONE_REASONS.STOP,
+        finishReason,
         usage: {
-          inputTokens: 7,
+          inputTokens,
           outputTokens,
           ...(reasoningTokens === undefined ? {} : { reasoningTokens }),
           totalDurationNs: 0,
@@ -64,6 +79,42 @@ export function declaredSeller(
     });
   };
 }
+export const PADDED = PROSE.repeat(4);
+export function deliversOnly(
+  service: Pick<BatchChannelService, 'exchange'>,
+  text: string,
+) {
+  const exchange = service.exchange.bind(service);
+  service.exchange = async (request, peer, signal, onDelta, ...tail) => {
+    let sent = false;
+    const reply = await exchange(
+      request,
+      peer,
+      signal,
+      onDelta &&
+        (async (_padded, event) => {
+          if (!sent) await onDelta(text, event);
+          sent = true;
+        }),
+      ...tail,
+    );
+    if ('value' in reply && 'text' in reply.value) reply.value.text = text;
+    return reply;
+  };
+}
+export async function paddedProduct(
+  options: Parameters<typeof blockProduct>[0],
+  text = PROSE,
+) {
+  const f = await blockProduct({
+    offer: declaredSeller(300, PADDED),
+    declared: true,
+    ...options,
+  });
+  deliversOnly(f.service, text);
+  return f;
+}
+
 export const inputFor =
   (maxTokens: number) => (offers: { input: { messages: unknown[] } }) =>
     ({

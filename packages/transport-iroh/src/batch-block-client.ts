@@ -1,11 +1,13 @@
 import { TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import {
+  answerBudgetBytes,
   BATCH_CHANNEL,
   BATCH_METHODS,
   BatchChannelError,
   batchChannelResponse,
   batchFail,
+  requestBudgetBytes,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
@@ -31,7 +33,7 @@ import {
 } from './batch-block-io';
 import type { BatchBlockClient } from './batch-block-types';
 import { IROH_DEADLINES } from './constants';
-import type { ControlStream } from './control-io';
+import { controlDeadline, type ControlStream } from './control-io';
 
 function reportedFailure(
   frame: SessionBlockFrame,
@@ -61,7 +63,9 @@ interface BlockReader {
   progress: () => void;
 }
 async function nextFrame(state: BlockReader, waitMs: number) {
-  const maximum = state.incoming.remaining() - CONTROL_LIMITS.prefixBytes;
+  const maximum =
+    Math.min(BATCH_CHANNEL.responseBytes, state.incoming.remaining()) -
+    CONTROL_LIMITS.prefixBytes;
   if (maximum <= 0) return batchFail(SESSION_CODES.LIMIT);
   const frame = await readSessionBlock(
     state.stream,
@@ -110,39 +114,57 @@ async function approveBlock(
     usage: block.usage,
     terminal: block.kind === SESSION_BLOCK_KINDS.SEALED,
   };
-  const voucher = await state.stage(
-    state.options.approve(intent, state.check),
-    BATCH_SESSION_DEFAULTS.operationMs,
-  );
-  state.check();
-  if (
-    voucher.channelId !== state.binding.channelId ||
-    voucher.maxClaimableAmount !== block.bill.cumulativeAtomic
-  )
-    return batchFail(SESSION_CODES.BINDING);
-  const approval = {
-    version: SESSION_BLOCKS.version,
-    ...state.binding,
-    index: state.index,
-    kind: SESSION_BLOCK_KINDS.APPROVAL,
-    blockDigest: digest,
-    voucher,
-  };
-  const bytes = encodeSessionBlock(approval);
-  state.outgoing(bytes.length);
-  await state.stage(
-    state.stream.send.writeAll([...bytes]),
+  const signing = state.options.approve(intent, state.check);
+  try {
+    const voucher = await state.stage(
+      signing,
+      BATCH_SESSION_DEFAULTS.operationMs,
+    );
+    state.check();
+    if (
+      voucher.channelId !== state.binding.channelId ||
+      voucher.maxClaimableAmount !== block.bill.cumulativeAtomic
+    )
+      return batchFail(SESSION_CODES.BINDING);
+    const approval = {
+      version: SESSION_BLOCKS.version,
+      ...state.binding,
+      index: state.index,
+      kind: SESSION_BLOCK_KINDS.APPROVAL,
+      blockDigest: digest,
+      voucher,
+    };
+    const bytes = encodeSessionBlock(approval);
+    state.outgoing(bytes.length);
+    await state.stage(
+      state.stream.send.writeAll([...bytes]),
+      IROH_DEADLINES.egressMs,
+    );
+    state.check();
+    const ack = await nextFrame(state, BATCH_SESSION_DEFAULTS.operationMs);
+    reportedFailure(ack, state.binding, state.index);
+    state.verifier.acknowledge(ack);
+    await state.stage(
+      state.options.acknowledge(intent),
+      BATCH_SESSION_DEFAULTS.operationMs,
+    );
+    state.check();
+  } catch (error) {
+    if (block.kind === SESSION_BLOCK_KINDS.CHECKPOINT)
+      await signedText(state.onDelta, block.text, signing);
+    throw error;
+  }
+}
+async function signedText(
+  onDelta: (text: string) => Promise<void>,
+  text: string,
+  signing: Promise<unknown>,
+) {
+  await controlDeadline(
+    () => signing.then(() => onDelta(text)),
     IROH_DEADLINES.egressMs,
-  );
-  state.check();
-  const ack = await nextFrame(state, BATCH_SESSION_DEFAULTS.operationMs);
-  reportedFailure(ack, state.binding, state.index);
-  state.verifier.acknowledge(ack);
-  await state.stage(
-    state.options.acknowledge(intent),
-    BATCH_SESSION_DEFAULTS.operationMs,
-  );
-  state.check();
+    () => undefined,
+  ).catch(() => undefined);
 }
 async function deliver(state: BlockReader, block: SessionCheckpoint) {
   // A consumer is not owned financial work: cancellation cannot wait for arbitrary application code.
@@ -200,6 +222,7 @@ export async function readBatchBlocks(
   )
     return batchFail(SESSION_CODES.BINDING);
   const verifier = createSessionBlockVerifier(options.verification);
+  const { maxTokens } = request.params.input;
   const state: BlockReader = {
     stream,
     request,
@@ -209,8 +232,13 @@ export async function readBatchBlocks(
     check,
     stage,
     onDelta,
-    outgoing: blockBudget(BATCH_CHANNEL.requestBytes, initialBytes),
-    incoming: blockBudget(BATCH_CHANNEL.responseBytes),
+    outgoing: blockBudget(
+      requestBudgetBytes(request.params.input),
+      initialBytes,
+    ),
+    incoming: blockBudget(
+      answerBudgetBytes(BATCH_CHANNEL.responseBytes, maxTokens),
+    ),
     index: 0,
     progress,
   };

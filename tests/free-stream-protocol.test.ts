@@ -89,6 +89,33 @@ void test('free stream frames bound sizes, canonical JSON and Unicode-safe delta
   const chunks = [...api.freeStreamDeltas(text)];
   assert.equal(chunks.join(''), text);
   assert.ok(chunks.every((chunk) => Buffer.byteLength(chunk) <= 8192));
+  for (const [character, width] of [
+    ['é', 2],
+    ['汉', 3],
+    ['😀', 4],
+  ] as const) {
+    const exactInput = 'a'.repeat(8192 - width) + character + 'tail';
+    const exact = [...api.freeStreamDeltas(exactInput)];
+    assert.equal(exact.join(''), exactInput);
+    assert.deepEqual(
+      exact.map((chunk) => Buffer.byteLength(chunk)),
+      [8192, Buffer.byteLength('tail')],
+    );
+    const spilledInput = 'a'.repeat(8193 - width) + character + 'tail';
+    const spilled = [...api.freeStreamDeltas(spilledInput)];
+    assert.equal(spilled.join(''), spilledInput);
+    assert.deepEqual(
+      spilled.map((chunk) => Buffer.byteLength(chunk)),
+      [8193 - width, Buffer.byteLength(character + 'tail')],
+    );
+  }
+  const combiningInput = 'a'.repeat(8189) + 'e\u0301' + 'tail';
+  const combining = [...api.freeStreamDeltas(combiningInput)];
+  assert.equal(combining.join(''), combiningInput);
+  assert.deepEqual(
+    combining.map((chunk) => Buffer.byteLength(chunk)),
+    [8192, Buffer.byteLength('tail')],
+  );
 });
 void test('free stream golden frames preserve canonical bytes independently of existing vectors', async () => {
   const { readFile } = await import('node:fs/promises');

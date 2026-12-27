@@ -30,6 +30,7 @@ void test('buyer help groups every buyer command under exactly one task heading'
   assert.deepEqual(
     groups.map((group) => group.heading),
     [
+      'Get started',
       'Account',
       'Set up and check',
       'Ask models',

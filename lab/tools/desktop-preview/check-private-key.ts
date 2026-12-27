@@ -280,6 +280,7 @@ export async function checkPrivateKey(
       throw new Error('Delete is not red');
   } else if (scenario === 'onboarding') {
     const password = 'preview recovery phrase';
+    await click('Continue');
     await click('Set up wallet');
     await wait(
       () => title() === 'Save your recovery file',

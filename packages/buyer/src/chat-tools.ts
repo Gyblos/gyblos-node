@@ -17,14 +17,14 @@ import type { ChatTurn } from './chat-messages';
 import { CHAT_MESSAGE_DETAILS, FREE_CHAT_DETAILS } from './constants';
 import { invalidChat } from './free-chat-error';
 
-type Row = Record<string, unknown>;
-const isRow = (value: unknown): value is Row =>
+export type Row = Record<string, unknown>;
+export const isRow = (value: unknown): value is Row =>
   !!value && typeof value === 'object' && !Array.isArray(value);
-const absent = (value: unknown) => value === undefined || value === null;
+export const absent = (value: unknown) => value === undefined || value === null;
 const EMPTY_SCHEMA = { type: 'object', properties: {} };
 
 // The protocol's own checks, with a refusal that names the field.
-function checked<T>(field: string, detail: string, read: () => T): T {
+export function checked<T>(field: string, detail: string, read: () => T): T {
   try {
     return read();
   } catch {
@@ -40,7 +40,7 @@ function only(
   if (Object.keys(row).some((key) => !keys.includes(key)))
     throw invalidChat(field, detail);
 }
-function shortened(description: string) {
+export function shortened(description: string) {
   const { read } = new TextEncoder().encodeInto(
     description,
     new Uint8Array(TOOL_LIMITS.descriptionBytes),

@@ -34,21 +34,34 @@ void test('read-only registry lookup honors pre-cancellation without starting RP
   if (result.kind === K.UNAVAILABLE) assert.equal(result.reason, F.CANCELLED);
   assert.equal(calls, 0);
 });
-void test('read-only registry lookup times out even when the provider ignores abort', async () => {
+void test('read-only registry lookup times out even when the provider ignores abort', async (t) => {
+  t.mock.method(performance, 'now', () => 0);
+  const deadline = new AbortController();
+  const timeout = t.mock.method(AbortSignal, 'timeout', () => deadline.signal);
+  let calls = 0;
+  const rpc = createSolanaRpcFromTransport(async () => {
+    calls++;
+    setImmediate(() => deadline.abort());
+    return new Promise<never>(() => {});
+  });
+  const result = await readRegistryIdentity(rpc, NODE, { timeoutMs: 10 });
+  assert.equal(result.kind, K.UNAVAILABLE);
+  if (result.kind === K.UNAVAILABLE) assert.equal(result.reason, F.TIMEOUT);
+  assert.deepEqual(timeout.mock.calls[0]?.arguments, [10]);
+  assert.equal(calls, 1);
+});
+void test('a registry deadline that passes before the first request starts no RPC', async (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => (now += 10));
   let calls = 0;
   const rpc = createSolanaRpcFromTransport(async () => {
     calls++;
     return new Promise<never>(() => {});
   });
-  const keepAlive = setTimeout(() => {}, 1000);
-  try {
-    const result = await readRegistryIdentity(rpc, NODE, { timeoutMs: 10 });
-    assert.equal(result.kind, K.UNAVAILABLE);
-    if (result.kind === K.UNAVAILABLE) assert.equal(result.reason, F.TIMEOUT);
-    assert.equal(calls, 1);
-  } finally {
-    clearTimeout(keepAlive);
-  }
+  const result = await readRegistryIdentity(rpc, NODE, { timeoutMs: 10 });
+  assert.equal(result.kind, K.UNAVAILABLE);
+  if (result.kind === K.UNAVAILABLE) assert.equal(result.reason, F.TIMEOUT);
+  assert.equal(calls, 0);
 });
 void test('cancelled late genesis results cannot start later identity scans or return trust', async () => {
   let calls = 0;

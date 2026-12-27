@@ -113,15 +113,15 @@ void test('lost conversational approval ACK recovers after restart without anoth
   const f = await batchConversation();
   t.after(f.close);
   f.loseAck();
-  await assert.rejects(
-    f
-      .buyer()
-      .execute(
-        await f.quote(1),
-        CONVERSATION_INPUT,
-        new AbortController().signal,
-      ),
-  );
+  const { approval } = await f
+    .buyer()
+    .execute(
+      await f.quote(1),
+      CONVERSATION_INPUT,
+      new AbortController().signal,
+    );
+  assert.equal(approval.approvedAtomic, '15');
+  assert.equal((await f.inspect())?.pending, true);
   assert.equal(f.generated.length, 1);
   await f.restart();
   assert.equal(await f.buyer().unresolved(), false);

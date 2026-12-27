@@ -1,6 +1,11 @@
 import { MAINNET_RPC_URL } from '@gyblos/config';
 import { BUYER_AUTH_KEYS, BUYER_AUTH_ORIGIN } from '@gyblos/config/buyer-auth';
-import { RPC_PROXY_STATUS, RPC_PROXY_URL } from '@gyblos/config/rpc-proxy';
+import {
+  RPC_PROXY_LIMITS,
+  RPC_PROXY_SEND,
+  RPC_PROXY_STATUS,
+  RPC_PROXY_URL,
+} from '@gyblos/config/rpc-proxy';
 import type { RpcFetch } from '@gyblos/node/request-timing';
 import { BUYER_TRANSACTION_READ } from '@gyblos/payments-upto';
 import {
@@ -20,7 +25,15 @@ import {
 
 import { sessionRequest, type SessionRequest } from './profile-login';
 import { buyerProfile } from './profile-session';
-import { BUYER_RPC_ROUTE_DIAGNOSTICS as DIAG } from './rpc-route-constants';
+import {
+  proxyBreaker,
+  requestRefused,
+  type SettleAttempt,
+} from './rpc-proxy-breaker';
+import {
+  BUYER_RPC_PROXY_ATTEMPT,
+  BUYER_RPC_ROUTE_DIAGNOSTICS as DIAG,
+} from './rpc-route-constants';
 
 export interface RpcTokens {
   token: () => string | undefined;
@@ -34,7 +47,6 @@ export type RouteReport = (failure: {
 
 const RENEW_MS = 60_000;
 const RETRY_MS = 10_000;
-const PROXY_ATTEMPT_MS = 5_000;
 
 export function rpcTokenSource(options: {
   session: () => Promise<
@@ -121,24 +133,54 @@ function method(body: string): unknown {
 
 function routable(url: string, init?: RequestInit) {
   const body = init?.body;
-  if (url !== MAINNET_RPC_URL || typeof body !== 'string') return false;
+  if (url !== MAINNET_RPC_URL || typeof body !== 'string') return undefined;
   const called = method(body);
-  return typeof called === 'string' && called !== BUYER_TRANSACTION_READ;
+  return typeof called === 'string' && called !== BUYER_TRANSACTION_READ
+    ? called
+    : undefined;
+}
+
+async function complete(response: Response) {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of response.body ?? []) {
+    size += chunk.byteLength;
+    if (size > RPC_PROXY_LIMITS.maxResponseBytes)
+      throw new Error('RPC proxy answer too large.');
+    chunks.push(chunk);
+  }
+  return new Response(Buffer.concat(chunks), {
+    status: response.status,
+    headers: response.headers,
+  });
 }
 
 export function proxiedRpcFetch(
   tokens: RpcTokens,
   fetcher: RpcFetch = (url, init) => globalThis.fetch(url, init),
   report?: RouteReport,
+  now: () => number = () => performance.now(),
 ): RpcFetch {
+  const admit = proxyBreaker(now);
+  const unbroken: SettleAttempt = () => {};
   return async (url, init) => {
-    const bearer = routable(url, init) ? tokens.token() : undefined;
-    if (bearer === undefined) return fetcher(url, init);
-    const headers = new Headers(init?.headers);
-    headers.set('authorization', `Bearer ${bearer}`);
+    const called = routable(url, init);
+    if (called === undefined) return fetcher(url, init);
+    const sends = called === RPC_PROXY_SEND;
+    const settle = sends ? unbroken : admit();
+    const bearer = settle && tokens.token();
+    if (!settle || bearer === undefined) {
+      settle?.();
+      return fetcher(url, init);
+    }
     const attempt = new AbortController();
-    const timer = setTimeout(() => attempt.abort(), PROXY_ATTEMPT_MS);
+    const timer = setTimeout(
+      () => attempt.abort(),
+      sends ? BUYER_RPC_PROXY_ATTEMPT.sendMs : BUYER_RPC_PROXY_ATTEMPT.readMs,
+    );
     try {
+      const headers = new Headers(init?.headers);
+      headers.set('authorization', `Bearer ${bearer}`);
       const response = await fetcher(RPC_PROXY_URL, {
         ...init,
         headers,
@@ -147,13 +189,20 @@ export function proxiedRpcFetch(
           ? AbortSignal.any([init.signal, attempt.signal])
           : attempt.signal,
       });
-      if (response.ok) return response;
+      if (response.ok) {
+        const answer = sends ? response : await complete(response);
+        settle(true);
+        return answer;
+      }
+      settle(requestRefused(response.status));
       if (response.status === RPC_PROXY_STATUS.unauthorized)
         tokens.drop(bearer);
       await response.body?.cancel().catch(() => {});
       report?.({ phase: DIAG.phases.PROXY, code: DIAG.codes.PROXY_REFUSED });
     } catch (error) {
-      if (init?.signal?.aborted) throw error;
+      const cancelled = init?.signal?.aborted === true;
+      settle(cancelled ? undefined : false);
+      if (cancelled) throw error;
       report?.({
         phase: DIAG.phases.PROXY,
         code: DIAG.codes.PROXY_UNREACHABLE,

@@ -6,6 +6,8 @@ description: Install a free mainnet seller with the official installer, register
 The installer sets up a free seller node that serves Qwen3 0.6B through Ollama, then walks you through
 registering and publishing it. Most of the time goes into downloading the images and the model.
 
+Already running a model with vLLM? Follow [Sell from your own vLLM server](/en/sellers/vllm) instead.
+
 ## Prerequisites
 
 - A machine that meets the [requirements](/en/getting-started/beta), including memory headroom.
@@ -206,13 +208,14 @@ docker compose exec seller gyblos seller status
 
 On a native seller, run `gyblos seller status`. Its `Result:` line is one of these:
 
-| Result          | Meaning and next action                                                        |
-| --------------- | ------------------------------------------------------------------------------ |
-| `RUNNING`       | The seller is serving. You are done.                                           |
-| `STARTING`      | Wait briefly, then check again.                                                |
-| `FAILING`       | Read the phase and error code, then follow the matching troubleshooting entry. |
-| `STOPPED`       | Start it again ([Operate and update](/en/sellers/operate#stop-and-start)).     |
-| `NOT_CONFIRMED` | The service state could not be confirmed. Check `docker compose ps`.           |
+| Result          | Meaning and next action                                                                |
+| --------------- | -------------------------------------------------------------------------------------- |
+| `RUNNING`       | The seller is serving. You are done.                                                   |
+| `STARTING`      | Wait briefly, then check again.                                                        |
+| `WAITING`       | The engine isn't ready. The seller keeps trying by itself; if it lasts, read the code. |
+| `FAILING`       | Read the phase and error code, then follow the matching troubleshooting entry.         |
+| `STOPPED`       | Start it again ([Operate and update](/en/sellers/operate#stop-and-start)).             |
+| `NOT_CONFIRMED` | The service state could not be confirmed. Check `docker compose ps`.                   |
 
 To confirm that the discovery index lists your seller, add `--online` (`gyblos seller status --online`). It
 reports `listed in the index` once the listing is live. Without `--online`, status prints a `Next:` line
@@ -285,6 +288,7 @@ contain prompts or answers. To turn off observations, see
 
 ## Next steps
 
+- [How many requests at once](/en/sellers/requests-at-once): answer several buyers at the same time with Ollama
 - [Change models and limits](/en/sellers/models-offers)
 - [Operate and update](/en/sellers/operate)
 - [Back up your keys](/en/sellers/identity#back-up-keys)

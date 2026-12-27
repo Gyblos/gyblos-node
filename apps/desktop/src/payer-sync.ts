@@ -6,6 +6,7 @@ interface PayerPorts {
   payer(): string | null;
   deliver(key: Uint8Array): boolean;
   rebind(address: string): Promise<PayerRebind>;
+  bound?(): void;
 }
 
 export function payerSync(ports: PayerPorts) {
@@ -13,15 +14,27 @@ export function payerSync(ports: PayerPorts) {
   let queued = false;
   let queuedWallet = false;
   let refused: string | null = null;
+  let bound: string | null = null;
   async function once(walletChanged: boolean) {
     if (walletChanged) refused = null;
     const active = await ports.active();
     if (!active) return;
-    if (ports.payer() !== active && refused !== active) {
+    const before = ports.payer();
+    if (before !== active && refused !== active) {
       const result = await ports.rebind(active);
       if (result === PAYER_REBIND.REFUSED) refused = active;
     }
-    if (ports.payer() !== active) return;
+    const payer = ports.payer();
+    try {
+      if (payer === active) await deliver(active);
+    } finally {
+      if (payer !== before || (payer === active && bound !== active)) {
+        bound = payer;
+        ports.bound?.();
+      }
+    }
+  }
+  async function deliver(active: string) {
     const key = await ports.key(active);
     if (!key) return;
     try {

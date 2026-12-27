@@ -19,6 +19,7 @@ import {
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { CONTROL_CODES, P2P_ROLES } from '@gyblos/protocol/constants';
 import { ControlError } from '@gyblos/protocol/control-validation';
+import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import { batchDeferred } from '../support/batch-deferred';
 import { role } from '../support/buyer-init';
@@ -30,6 +31,7 @@ for (const scenario of [
   BUYER_BUSY_POLICIES.REROUTE,
   BUYER_BUSY_POLICIES.WAIT,
   CONTROL_CODES.STALE,
+  'renewed',
   'invalid',
   'local',
   'cancel',
@@ -74,12 +76,19 @@ for (const scenario of [
           ],
         },
       };
+      const now = source.context.now();
+      if (scenario === 'renewed') t.mock.method(Date, 'now', () => now);
+      const renewed = await signPublicV2(
+        { ...source.catalog, sequence: source.catalog.sequence + 1 },
+        source.nodeSigner,
+      );
       let reads = 0;
       t.mock.method(source.context, 'now', () => {
         reads++;
         if (reads === 3 && scenario === 'cancel') controller.abort(reason);
         if (reads === 3 && scenario === CONTROL_CODES.STALE)
           throw new ControlError(CONTROL_CODES.STALE);
+        if (reads >= 3 && scenario === 'renewed') return now;
         throw new ControlError(
           reads === 3 && scenario === 'invalid'
             ? CONTROL_CODES.INVALID
@@ -97,6 +106,14 @@ for (const scenario of [
           connection.openBi = async () => {
             throw local;
           };
+        if (dials === 2 && scenario === 'renewed') {
+          const openBi = connection.openBi.bind(connection);
+          let streams = 0;
+          connection.openBi = () => {
+            if (++streams === 2) source.context.catalog = renewed;
+            return openBi();
+          };
+        }
         const close = connection.close.bind(connection);
         connection.close = (...args) => {
           closes++;
@@ -175,11 +192,13 @@ for (const scenario of [
         selections,
         scenario === BUYER_BUSY_POLICIES.REROUTE ||
           wait ||
-          scenario === CONTROL_CODES.STALE
+          scenario === CONTROL_CODES.STALE ||
+          scenario === 'renewed'
           ? 2
           : 1,
       );
-      assert.equal(reads, reject || wait || scenario === 'local' ? 2 : 3);
+      if (scenario !== 'renewed')
+        assert.equal(reads, reject || wait || scenario === 'local' ? 2 : 3);
       assert.equal(dials, reject || wait ? 1 : 2);
       assert.equal(closes, dials);
     },

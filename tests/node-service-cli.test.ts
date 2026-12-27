@@ -319,6 +319,7 @@ void test('uninstalling a legacy unit and installing again moves the service to 
     const restarted = await service(run, ['restart'], system);
     assert.equal(restarted.code, 0, restarted.output);
     assert.deepEqual(commands, [
+      ['systemctl', '--user', 'reset-failed', 'gyblos-seller.service'],
       ['systemctl', '--user', 'restart', 'gyblos-seller.service'],
     ]);
   }));

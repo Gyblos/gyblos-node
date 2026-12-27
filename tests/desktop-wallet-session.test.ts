@@ -313,6 +313,7 @@ void test('file-first restore on a clean home installs only the selected identit
   );
   const view = await session.collection();
   assert.equal(view.wallet.address, f.imported.address);
+  assert.equal(view.wallet.backupVerified, true);
   assert.equal(view.wallets.length, 1);
 });
 

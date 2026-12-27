@@ -29,8 +29,8 @@ export async function genesisRpc(
           ? body.method
           : '';
       response.setHeader('content-type', 'application/json');
-      response.end(
-        JSON.stringify({ jsonrpc: '2.0', id, result: answer(method) }),
+      void Promise.resolve(answer(method)).then((result) =>
+        response.end(JSON.stringify({ jsonrpc: '2.0', id, result })),
       );
     });
   });

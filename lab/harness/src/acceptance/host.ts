@@ -142,6 +142,7 @@ export async function startAcceptanceHost(options: AcceptanceHostOptions) {
       ...controlOffer,
       index: 0,
       engine: current.engine,
+      reserve: current.reserve,
       meter: options.tokenizer
         ? recountedMeter(options.tokenizer)
         : DECLARED_METER,

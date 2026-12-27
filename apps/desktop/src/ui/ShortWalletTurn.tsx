@@ -1,4 +1,3 @@
-import { Check, Copy } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
@@ -6,6 +5,7 @@ import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import { shortWalletStatus } from '../funding/short-wallet';
 import { fundingAllowed } from '../wallet/model';
 import { BUTTON_VARIANT } from './constants';
+import { Check, Copy } from './Icons';
 import { Notice } from './Notice';
 import { TONE } from './status-tone';
 import { Button } from './UI';

@@ -33,6 +33,7 @@ async function solLamports(
   return role ? buyerSolBalance(policy.payer, role.rpcUrl, policy.mint) : null;
 }
 export function registerDesktopChannels(options: {
+  authorized(): boolean;
   window: BrowserWindow;
   environment: HomeEnvironment;
   sink: DiagnosticSink | undefined;
@@ -55,6 +56,7 @@ export function registerDesktopChannels(options: {
   });
   const handlers = channelListHandlers({
     accepts: (event) =>
+      options.authorized() &&
       !window.isDestroyed() &&
       event.sender === window.webContents &&
       event.senderFrame === window.webContents.mainFrame,
@@ -103,6 +105,7 @@ function registerChannelClose(
     );
   const handlers = channelCloseHandlers({
     accepts: (event) =>
+      options.authorized() &&
       !window.isDestroyed() &&
       event.sender === window.webContents &&
       event.senderFrame === window.webContents.mainFrame,

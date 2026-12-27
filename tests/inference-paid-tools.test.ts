@@ -179,9 +179,10 @@ void test('a lost tool approval ACK recovers the original voucher without repeat
   f.offers.live.engine.supportsTools = () => true;
   f.offers.generate(async () => OUTPUT);
   f.loseAck();
-  await assert.rejects(
-    f.buyer().execute(await f.quote(1), INPUT, new AbortController().signal),
-  );
+  const { value } = await f
+    .buyer()
+    .execute(await f.quote(1), INPUT, new AbortController().signal);
+  assert.deepEqual(value.toolCalls, OUTPUT.toolCalls);
   await f.restart();
   assert.equal(await f.buyer().unresolved(), false);
   assert.equal(f.generated.length, 1);

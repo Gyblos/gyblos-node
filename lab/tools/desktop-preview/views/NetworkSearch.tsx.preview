@@ -149,7 +149,7 @@ export function NetworkCatalogPanel({
                   >
                     <RowCopy
                       title={model.name}
-                      detail={model.family + ' · ' + model.context + ' tokens'}
+                      detail={model.family + ', ' + model.context + ' tokens'}
                     />
                   </ListRow>
                 ))}
@@ -160,7 +160,7 @@ export function NetworkCatalogPanel({
           {snapshot.truncated && <small>Showing the first page.</small>}
         </section>
       )}
-      <small>Sample listings · Live availability unverified</small>
+      <small>Sample listings. Live availability unverified</small>
     </div>
   );
 }

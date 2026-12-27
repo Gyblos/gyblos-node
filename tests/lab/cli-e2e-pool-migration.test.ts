@@ -7,6 +7,12 @@ import { batchSessionPathsIn } from '@gyblos/config/home-payments';
 import { inspectBatchSession } from '@gyblos/payments-upto/batch-session';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
+import {
+  CLI_E2E_SLOW_PACE,
+  cliE2eAllLanded,
+  fastChain,
+  slowChain,
+} from '../support/cli-e2e-chain-pace';
 import { cliE2eSendGate } from '../support/cli-e2e-clock';
 import { CLI_E2E, CLI_E2E_ENV } from '../support/cli-e2e-constants';
 import {
@@ -30,6 +36,9 @@ const SMALL_DEPOSIT = 10_000n;
 const CHARGE = 728n;
 const STALE_CONNECTION_MS = 90_000;
 const RETRY_MS = 5_000;
+const afterLegacy = ({ chain }: CliE2eHost) => {
+  if (CLI_E2E.slowChain) slowChain(chain);
+};
 type Seller = Awaited<ReturnType<CliE2eHost['seller']>>;
 type Buyer = Awaited<ReturnType<CliE2eHost['buyer']>>;
 
@@ -90,6 +99,7 @@ void test(
         pool[0]!.stored?.snapshot.channelId,
         journal.snapshot.channelId,
       );
+      await cliE2eAllLanded();
       assert.equal(host.chain.sent().length, sent);
       assert.equal(await buyer.balance(), funded - DEPOSIT);
       assert.equal(host.externalBlocked(), false);
@@ -104,6 +114,7 @@ void test(
   OPTIONS,
   async () => {
     const host = await cliE2eHost({}, LEGACY);
+    fastChain(host.chain);
     try {
       const seller = await host.seller(
         CLI_E2E_OFFERS.PAID,
@@ -132,6 +143,7 @@ void test(
       const renewed = await legacyJournal(buyer);
       assert.equal(renewed?.snapshot.cumulativeAtomic, String(CHARGE));
       const sent = host.chain.sent().length;
+      afterLegacy(host);
 
       await buyer.start();
       const reply = await buyer.ask('synthetic question after migration');
@@ -145,6 +157,7 @@ void test(
         pool[0]!.stored?.snapshot.channelId,
         renewed?.snapshot.channelId,
       );
+      await cliE2eAllLanded();
       assert.equal(host.chain.sent().length, sent);
       assert.equal(await buyer.balance(), funded - 2n * CHARGE - SMALL_DEPOSIT);
       assert.equal(host.externalBlocked(), false);
@@ -155,10 +168,11 @@ void test(
 );
 
 void test(
-  'a single-slot channel closed by /settle is adopted with its refund and never reopened',
+  'a single-slot channel closed by /settle is adopted with its refund, and the next question opens another in the same file',
   OPTIONS,
   async () => {
     const host = await cliE2eHost({}, LEGACY);
+    fastChain(host.chain);
     try {
       const seller = await host.seller();
       const buyer = await host.buyer([seller]);
@@ -172,6 +186,7 @@ void test(
       assert.equal((await legacyJournal(buyer))?.snapshot.state, 'closed');
       assert.equal(await buyer.balance(), funded - 8n);
       const sent = host.chain.sent().length;
+      afterLegacy(host);
 
       await buyer.start();
       const [closed] = await buyer.pool();
@@ -179,14 +194,20 @@ void test(
       assert.equal(closed?.stored?.snapshot.state, 'closed');
       assert.equal(closed?.uncertain, false);
       assert.equal(closed?.refundedAtomic, String(DEPOSIT - 8n));
-      const refused = await buyer.ask('synthetic question after settle');
-      assert.deepEqual(refused, {
-        status: 400,
-        error: 'PAYMENT_SESSION_CLOSED',
-        neverSent: true,
-      });
-      assert.equal(host.chain.sent().length, sent);
-      assert.equal(await buyer.balance(), funded - 8n);
+      const reply = await buyer.ask('synthetic question after settle');
+      assert.equal(reply.execution, 'paid', JSON.stringify(reply));
+      assert.equal(reply.payment?.cumulativeAtomic, '8');
+      const [opened, ...others] = await buyer.pool();
+      assert.equal(others.length, 0);
+      assert.equal(opened?.legacy, true);
+      assert.equal(opened.priorSpentAtomic, '8');
+      assert.equal(opened.stored?.snapshot.state, 'open');
+      assert.notEqual(
+        opened.stored.snapshot.channelId,
+        closed?.stored?.snapshot.channelId,
+      );
+      assert.equal(host.chain.sent().length, sent + 1);
+      assert.equal(await buyer.balance(), funded - 8n - DEPOSIT);
       assert.equal(host.externalBlocked(), false);
     } finally {
       await host.close();
@@ -199,6 +220,7 @@ void test(
   OPTIONS,
   async () => {
     const host = await cliE2eHost({}, LEGACY);
+    fastChain(host.chain);
     try {
       const seller = await host.seller();
       const buyer = await host.buyer([seller]);
@@ -218,6 +240,7 @@ void test(
       gate.release();
       const pending = await legacyJournal(buyer);
       assert.ok(pending?.openingPending);
+      afterLegacy(host);
 
       await buyer.start();
       const [adopted] = await buyer.pool();
@@ -242,6 +265,7 @@ void test(
           ++steps < 4,
           'withdraw must finish in a bounded number of steps',
         );
+        if (CLI_E2E.slowChain) await delay(CLI_E2E_SLOW_PACE.finalMs);
         await host.advance(
           (BATCH_SESSION_DEFAULTS.withdrawDelaySeconds + 10) * 1000,
         );

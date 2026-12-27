@@ -35,11 +35,12 @@ import {
   type BatchRecoveryOptions,
   type BatchRecoveryResult,
 } from './batch-recovery';
+import { priorBatchSpent } from './batch-session-archive';
 import {
   batchGenerationChannelIds,
   retiredBatchGeneration,
 } from './batch-session-history';
-import { priorBatchSpent, readBatchRecord } from './batch-session-state';
+import { readBatchRecord } from './batch-session-state';
 import type { BatchPaths } from './batch-session-types';
 import {
   BATCH_POOL_DIAGNOSTICS,
@@ -149,6 +150,7 @@ async function recoverJournalHints(
         try {
           const result = await recoverBatchBuyer({
             ...options,
+            byOwner: true,
             paths: hint,
             ...(id !== ids[0] ? { generationChannelId: id } : {}),
           });
@@ -310,6 +312,7 @@ async function recoverPoolEntries(
             const retired = target !== child.channelId;
             const result = await recoverBatchBuyer({
               ...options,
+              byOwner: true,
               paths: poolPaths(options.paths, row),
               ...(retired ? { generationChannelId: target } : {}),
             });

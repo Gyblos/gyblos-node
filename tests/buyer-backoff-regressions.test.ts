@@ -6,8 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import type { Connection, Endpoint, EndpointAddr } from '@number0/iroh';
-
 import { BUYER_SELECTION } from '@gyblos/buyer/constants';
 import { createBuyerControlClient } from '@gyblos/buyer/control';
 import { selectWinner } from '@gyblos/buyer/free-selection';
@@ -20,14 +18,12 @@ import type { BuyerSelectionConfig } from '@gyblos/buyer/selection-config';
 import type { LocalSellerStats } from '@gyblos/buyer/selection-stats';
 import { SELLER_BADGES } from '@gyblos/core/constants';
 import { createSellerControlService } from '@gyblos/node/control';
-import { CONTROL_LIMITS, CONTROL_METHODS } from '@gyblos/protocol/constants';
-import {
-  ControlFrameReader,
-  encodeControlFrame,
-} from '@gyblos/protocol/control-framing';
+import { CONTROL_METHODS } from '@gyblos/protocol/constants';
 import { signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import { controlFixture } from './support/control-fixture';
+import { memoryEndpoint } from './support/memory-endpoint';
+import { olderSeller } from './support/older-seller';
 
 type SellerFailure = Parameters<
   NonNullable<VerifiedSelectionDependencies['onSellerFailure']>
@@ -222,59 +218,6 @@ void test('a failed snapshot keeps progressive cooldowns when another seller sup
   }
 });
 
-// A minimal native-port double exercises selectWinner's actual control framing without binding sockets.
-function memoryEndpoint(source: Awaited<ReturnType<typeof controlFixture>>) {
-  source.context.endpoint = { relayUrl: null, directAddresses: [] };
-  const service = createSellerControlService({
-    context: source.context,
-    ownerSigner: source.ownerSigner,
-    nodeSigner: source.nodeSigner,
-  });
-  return {
-    id: () => ({ toString: () => source.request.params.buyerNodeId }),
-    connect: async (remote: EndpointAddr) => {
-      if (remote.id().toString() !== source.catalog.nodeId)
-        throw new Error('Synthetic unreachable seller');
-      return {
-        remoteId: () => remote.id(),
-        closeReason: () => null,
-        close: () => {},
-        openBi: async () => {
-          let response: Uint8Array = new Uint8Array();
-          let offset = 0;
-          return {
-            send: {
-              writeAll: async (bytes: number[]) => {
-                const reader = new ControlFrameReader(
-                  CONTROL_LIMITS.requestBytes,
-                );
-                reader.push(Uint8Array.from(bytes));
-                response = encodeControlFrame(
-                  await service.respond(
-                    reader.finish(),
-                    source.request.params.buyerNodeId,
-                    new AbortController().signal,
-                  ),
-                  CONTROL_LIMITS.responseBytes,
-                );
-              },
-              finish: async () => {},
-            },
-            recv: {
-              readExact: async (size: number) => {
-                const bytes = response.slice(offset, offset + size);
-                offset += size;
-                return [...bytes];
-              },
-              read: async () => [],
-            },
-          };
-        },
-      } as unknown as Connection;
-    },
-  } as unknown as Endpoint;
-}
-
 void test('a cancelled selection discards earlier backoff mutations along with its quote statistics', async (context) => {
   await isolatedHome(context);
   const source = await controlFixture(true);
@@ -380,4 +323,72 @@ void test('a deferred failure report that cancels the caller retains ownership o
     release();
     await pending;
   }
+});
+
+function questions(
+  source: Awaited<ReturnType<typeof controlFixture>>,
+  config: BuyerSelectionConfig,
+  endpoint = memoryEndpoint(source),
+) {
+  const rows = new Map<string, LocalSellerStats>();
+  const prepared = {
+    config,
+    discovery: undefined,
+    stats: { rows, save: async () => {} },
+  };
+  const { buyer } = source.request.params;
+  const { now } = source.context;
+  const ask = (
+    request = config.request,
+    route?: Parameters<typeof selectWinner>[5],
+  ) =>
+    selectWinner(
+      prepared,
+      { endpoint, buyer, relayOnly: false, now },
+      new Set(),
+      new AbortController().signal,
+      request,
+      route,
+    );
+  return { ask, rows };
+}
+
+void test('a selection without failure memory keeps the same cooldown for a seller that fails again', async (context) => {
+  await isolatedHome(context);
+  const source = await controlFixture(true);
+  const other = await controlFixture(true);
+  const { ask, rows } = questions(source, configuration(source, other));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    rows.clear();
+    await ask();
+    const { cooldownUntil } = rows.get(other.catalog.nodeId)!;
+    assert.equal(
+      cooldownUntil! - source.context.now(),
+      BUYER_SELECTION.cooldownMs,
+    );
+  }
+});
+
+void test('a seller that refuses long answers is asked for one only once across two questions', async (context) => {
+  await isolatedHome(context);
+  const source = await controlFixture(false, {
+    contextTokens: 131_072,
+    inputAtomicPerMtok: '290000',
+    outputAtomicPerMtok: '1450000',
+  });
+  const { sellers, ...config } = configuration(source, source);
+  const long: boolean[] = [];
+  const { ask } = questions(
+    source,
+    { ...config, sellers: sellers.slice(0, 1) },
+    memoryEndpoint(source, olderSeller(long)),
+  );
+  for (let question = 0; question < 2; question++) {
+    const { quote } = await ask(
+      { ...config.request, maxTokens: 4096, maxAtomic: '1000000' },
+      { question: { maxTokens: 32_768, inputTokens: async () => 900 } },
+    );
+    assert.equal(quote.offer.maxTokens, 4096);
+  }
+  assert.deepEqual(long, [true, false, false]);
 });

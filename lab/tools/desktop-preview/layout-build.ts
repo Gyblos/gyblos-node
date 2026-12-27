@@ -1,3 +1,5 @@
+import { PREVIEW_PRIVATE_KEY } from './constants';
+
 export const TITLEBAR_REWRITES: [string, string][] = [
   [
     '  const title =\n',
@@ -11,5 +13,12 @@ export const TITLEBAR_REWRITES: [string, string][] = [
   [
     '<ConversationMenu\n            onNewChat={props.onNewChat}\n            chat={props.chat}\n            notify={props.notify}\n          />',
     '<PreviewConversationMenu chat={props.chat} />',
+  ],
+];
+
+export const PRIVATE_KEY_REWRITES: [string, string][] = [
+  [
+    '  const [open, setOpen] = useState(false);\n  const ready',
+    `  const [open, setOpen] = useState(() => new URLSearchParams(location.search).has('${PREVIEW_PRIVATE_KEY.QUERY}'));\n  const ready`,
   ],
 ];

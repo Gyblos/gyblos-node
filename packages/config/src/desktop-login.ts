@@ -1,5 +1,7 @@
 import { SOLANA_NETWORKS, type SolanaNetwork } from './network';
 
+export const LOGIN_REFRESH_EARLY_MS = 45_000;
+
 export const LOGIN_ACTION = {
   CREDIT_USDC: 'credit-usdc',
   CREDIT_STATUS: 'credit-status',
@@ -161,13 +163,13 @@ export const WELCOME_NODES = [
     node: '2392def8abc49f6b5eab05991d6f25cd978b1c0dc39b4645631611a7e8299dfe',
   },
   {
-    id: 'glm-5.3',
-    model: 'GLM 5.3',
+    id: 'qwen3.8-flash',
+    model: 'Qwen3.8 Flash',
     node: '3b3974a0d8eb07ef032b4b97f2b50ca3e7860e4bb8fc85270cfb0fbf848c19c9',
   },
   {
-    id: 'deepseek-v4.1-flash',
-    model: 'DeepSeek V4.1 Flash',
+    id: 'deepseek-v4.1-flash-1214',
+    model: 'DeepSeek V4.1 Flash 1214',
     node: '0829784ed818ce2874460881e32bfb05ef70e2245c08229b36c66a6f05e76b7f',
   },
   {

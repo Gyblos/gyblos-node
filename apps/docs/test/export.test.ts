@@ -202,8 +202,10 @@ void test('docs export: the sidebar follows the public seller and buyer paths', 
       `/${locale}/getting-started/sol-and-fees`,
       `/${locale}/getting-started/glossary`,
       `/${locale}/sellers/beta-guide`,
+      `/${locale}/sellers/vllm`,
       `/${locale}/sellers/register-publish`,
       `/${locale}/sellers/models-offers`,
+      `/${locale}/sellers/requests-at-once`,
       `/${locale}/sellers/get-paid`,
       `/${locale}/sellers/operate`,
       `/${locale}/sellers/identity`,
@@ -228,6 +230,20 @@ void test('docs export: the sidebar follows the public seller and buyer paths', 
         locale === 'es' ? 'Inicio rápido para vendedores' : 'Seller quickstart',
       ),
     );
+  }
+});
+
+void test('docs export: every page links straight to the website in its own language', async () => {
+  for (const path of await pages()) {
+    const { locale, html } = route(path);
+    const links = [
+      ...(await read(`${html}.html`)).matchAll(/<a\b[^>]*href="([^"]+)"/g),
+    ].map(([, href]) => href);
+    const website =
+      locale === 'es' ? 'https://gyblos.tech/es' : 'https://gyblos.tech';
+    assert.ok(links.includes(website), `${html}: no link to ${website}`);
+    for (const old of ['https://gyblos.com', 'https://gyblos.com/es'])
+      assert.ok(!links.includes(old), `${html}: still links to ${old}`);
   }
 });
 

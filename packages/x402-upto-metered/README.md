@@ -58,13 +58,17 @@ channel state:
    recovery context's durable `save` callback. A failed save stops the send.
 4. Broadcast. A lost or mismatched RPC reply returns the signature unconfirmed,
    without resending. A definitive preflight or chain rejection throws
-   `UPTO_CHAIN_REJECTED`.
+   `UPTO_CHAIN_REJECTED`; a preflight error that names no transaction error
+   leaves the transaction unconfirmed.
 5. Observe. Recovery with the last `UptoWithdrawalAttempt` reads the historical
    signature status and finalized, context-bound channel state. It never sends a
    replacement in the same call that resolves a pending attempt.
 
 Guarantees and duties:
 
+- Only the payer's own channel with the given mint, rent payer and splits is
+  touched, and only when it holds `maxAtomic` or more: the payer can raise the
+  deposit after opening.
 - Confirmation describes transaction status, not a verified refund amount; use
   finalized receipt and history checks for that.
 - Nonfinal or unavailable observations stay uncertain.

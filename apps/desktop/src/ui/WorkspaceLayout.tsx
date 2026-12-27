@@ -1,7 +1,7 @@
 // Shared responsive main/context composition; callers own state and actions.
-import { X } from '@phosphor-icons/react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
+import { X } from './Icons';
 import { IconButton } from './UI';
 
 export function WorkspaceLayout({

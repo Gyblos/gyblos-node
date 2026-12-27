@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./artifacts": "./src/artifacts.ts",
+    "./checkpoint-prefix": "./src/checkpoint-prefix.ts",
     "./constants": "./src/constants.ts",
     "./deepseek-v41-encoding": "./src/deepseek-v41-encoding.ts",
     "./engine": "./src/engine.ts",

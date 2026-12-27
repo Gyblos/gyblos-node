@@ -198,6 +198,7 @@ export async function paidRig(t: test.TestContext) {
       prepared: preparedTimed,
       endpoint,
       relayOnly: false,
+      dependencies: {},
     } as unknown as Parameters<typeof sessionSelection>[0];
     const request = { ...preparedTimed.config.request, priceCeilings };
     return sessionSelection(

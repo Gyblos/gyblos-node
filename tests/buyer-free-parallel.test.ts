@@ -1,7 +1,3 @@
-// Free requests side by side: two at once go to different sellers; a second one with no free seller left
-// waits for one to be handed back (up to its wait) and is busy (not a failure) only after that; a third is
-// refused at the door; every reservation is returned however the request ends, and cancellation cannot
-// strand selection admission. Injected selection and execution only.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -44,8 +40,8 @@ function gate() {
 }
 
 // A buyer over these sellers whose executions wait for `release` and may fail before sending.
-function buyer(sellers: string[], limit = 2, waitMs = 0) {
-  const admission = freeAdmission(limit, waitMs);
+function buyer(sellers: string[], limit = 2) {
+  const admission = freeAdmission(limit);
   const ran: string[] = [];
   const started: (() => void)[] = [];
   let release = gate();
@@ -103,7 +99,7 @@ void test('two requests at once go to two different sellers', async () => {
 });
 
 void test('with the only seller serving one request, the next waits its turn and then runs on it', async () => {
-  const host = buyer(['a'], 2, 60_000);
+  const host = buyer(['a']);
   const first = run(host.dependencies);
   await host.started();
   // An agent's title and main requests arrive together: the second waits instead of a 429.
@@ -131,7 +127,7 @@ function onlyA() {
 }
 
 void test('a request parked for a seller runs as soon as it is handed back', async () => {
-  const admission = freeAdmission(2, 60_000);
+  const admission = freeAdmission(2);
   const signal = new AbortController().signal;
   await admission.select(new Set(), signal, async () => ({ nodeId: 'a' }));
   const only = onlyA();
@@ -143,17 +139,8 @@ void test('a request parked for a seller runs as soon as it is handed back', asy
   assert.deepEqual(await parked, { nodeId: 'a' });
 });
 
-void test('a parked request is busy once its wait runs out', async () => {
-  const admission = freeAdmission(2, 20);
-  const signal = new AbortController().signal;
-  await admission.select(new Set(), signal, async () => ({ nodeId: 'a' }));
-  await assert.rejects(admission.select(new Set(), signal, onlyA().pick), {
-    code: FREE_BUYER_CODES.BUSY,
-  });
-});
-
 void test('a parked request leaves as soon as its client does', async () => {
-  const admission = freeAdmission(2, 60_000);
+  const admission = freeAdmission(2);
   await admission.select(new Set(), new AbortController().signal, async () => ({
     nodeId: 'a',
   }));
@@ -167,7 +154,7 @@ void test('a parked request leaves as soon as its client does', async () => {
 });
 
 void test('a seller handed back while a waiting request is still selecting is taken at once', async () => {
-  const admission = freeAdmission(2, 60_000);
+  const admission = freeAdmission(2);
   const signal = new AbortController().signal;
   await admission.select(new Set(), signal, async () => ({ nodeId: 'a' }));
   let tries = 0;
@@ -185,7 +172,7 @@ void test('a seller handed back while a waiting request is still selecting is ta
 });
 
 void test('a request does not wait for a seller it has already ruled out', async () => {
-  const admission = freeAdmission(2, 60_000);
+  const admission = freeAdmission(2);
   const signal = new AbortController().signal;
   await admission.select(new Set(), signal, async () => ({ nodeId: 'a' }));
   const started = performance.now();
@@ -197,22 +184,6 @@ void test('a request does not wait for a seller it has already ruled out', async
     FreeSelectionFailure,
   );
   assert.ok(performance.now() - started < 1000);
-});
-
-void test('with no wait, the only seller serving one request makes the next busy and the seller is not blamed', async () => {
-  const host = buyer(['a']);
-  const first = run(host.dependencies);
-  await host.started();
-  await assert.rejects(run(host.dependencies), { code: FREE_BUYER_CODES.BUSY });
-  // A third request is refused at the door only while two are inside.
-  host.release();
-  await first;
-  host.reset();
-  const again = run(host.dependencies);
-  await host.started();
-  host.release();
-  assert.deepEqual(await again, RESULT);
-  assert.deepEqual(host.ran, ['a', 'a']);
 });
 
 void test('no more than the limit enter at once, and one at a time stays one at a time', async () => {
@@ -261,7 +232,7 @@ void test('a seller is handed back after a failure before sending, an abort, or 
 });
 
 void test('selections never overlap, and one that gives up waiting neither waits on nor breaks the line', async () => {
-  const admission = freeAdmission(3, 0);
+  const admission = freeAdmission(3);
   let running = 0;
   let most = 0;
   const first = gate();
@@ -289,16 +260,19 @@ void test('selections never overlap, and one that gives up waiting neither waits
   assert.equal(most, 1);
 });
 
-void test('with the only tool seller busy, a request that needs tools is told busy, not that none serves tools', async () => {
-  const admission = freeAdmission(2, 0);
+void test('with the only tool seller busy, a request that needs tools waits for it and is not told that none serves tools', async () => {
+  const admission = freeAdmission(2);
   const signal = new AbortController().signal;
   await admission.select(new Set(), signal, async () => ({ nodeId: 'tools' }));
-  await assert.rejects(
-    admission.select(new Set(), signal, async () => {
-      throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
-    }),
-    { code: FREE_BUYER_CODES.BUSY },
-  );
+  const refused = gate();
+  const waiting = admission.select(new Set(), signal, async (skip) => {
+    if (!skip.has('tools')) return { nodeId: 'tools' };
+    refused.open();
+    throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);
+  });
+  await refused.opened;
+  admission.done('tools');
+  assert.deepEqual(await waiting, { nodeId: 'tools' });
   admission.done('tools');
   await assert.rejects(
     admission.select(new Set(), signal, async () => {

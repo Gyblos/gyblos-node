@@ -19,7 +19,7 @@ import { listedPrices, type FreeSellerOffer } from './seller-offer';
 import type { LiveSellerOffer } from './seller-offer-set';
 import type { WelcomeSeller } from './welcome-seller';
 
-export interface SellerFreeOffersOptions {
+interface SellerFreeOffersOptions {
   welcome?: WelcomeSeller;
   requireBuyerAccess?: boolean;
   receipts?: {
@@ -57,6 +57,7 @@ export function createSellerFreeOffers(
           kind: OFFER_PRICING_KINDS.FREE,
           modelId: live.offer.modelId,
           reasoning: live.offer.reasoning,
+          options: live.offer.options,
           caps: {
             maxOutputTokens: live.model.contextTokens,
             dailyTokenCap: Number.MAX_SAFE_INTEGER,
@@ -92,7 +93,9 @@ export function createSellerFreeOffers(
         capabilities: live.capabilities,
         engine: live.engine,
         meter: live.meter,
+        estimate: live.estimate,
         readiness: live.readiness,
+        reserve: live.reserve,
       }),
     };
     services.set(live.index, created);

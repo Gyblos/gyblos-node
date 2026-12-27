@@ -61,6 +61,7 @@ void test('start, tokenizer and --version refuse extra arguments with usage', as
       ['start'],
       ['seller', 'start', '--config', '/tmp/other.toml'],
       ['tokenizer', 'extra'],
+      ['tokenizer', '--model', 'no-pinned-tokenizer'],
       ['--version', 'extra'],
     ]) {
       const result = run(args);

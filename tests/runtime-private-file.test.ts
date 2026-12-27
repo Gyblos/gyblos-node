@@ -260,7 +260,7 @@ void test('a lock abandoned and collected never makes a reused inode pass for th
   assert.equal(result.stdout.trim(), 'ok', result.stderr);
 });
 
-void test('a takeover guard left by a crash refuses takeover until removed', () =>
+void test('a recent takeover guard without an owner refuses takeover until removed', () =>
   withRoot(async (root) => {
     await ensurePrivateDirectory(root);
     const path = join(root, 'ledger.lock');

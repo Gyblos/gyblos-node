@@ -19,6 +19,7 @@ import {
   createMemoryStorage,
   type DiscoveryStorage,
 } from '@gyblos/discovery-index/storage';
+import { createD1Storage } from '@gyblos/discovery-index/storage-d1';
 
 import {
   deny,
@@ -243,6 +244,47 @@ for (const kind of STORE_KINDS) {
     assert.ok((await response.text()).length <= 700);
   });
 }
+
+void test('network (sqlite-d1): batched reads keep each registration status, catalog and model cap', async (context) => {
+  const index = await setup('sqlite-d1');
+  if (!index) return context.skip('node:sqlite unavailable');
+  const nodes = [indexNode(), indexNode(), indexNode(), indexNode()].sort(
+    (left, right) => (left.nodeId < right.nodeId ? -1 : 1),
+  );
+  const [first, second, third, fourth] = nodes;
+  assert.ok(first && second && third && fourth);
+  for (const node of nodes) await index.registered(node);
+  index.setStatus(second.nodeId, REGISTRATION_STATUS.REVOKED);
+  index.setStatus(fourth.nodeId, REGISTRATION_STATUS.REVOKED);
+  assert.deepEqual(await index.registrations.registered(1), {
+    active: [first.nodeId],
+    revoked: [second.nodeId],
+  });
+  await index.online(first, [MODEL, OTHER_MODEL]);
+  await index.online(third);
+  const storage = createD1Storage(index.db!);
+  const status = (limit: number, maxModels: number) =>
+    storage.catalogStatus(index.clock.now, limit, maxModels);
+  const listed = (nodeId: string, models: string[]) => ({
+    nodeId,
+    online: true,
+    withdrawn: false,
+    models,
+  });
+  const both = [MODEL, OTHER_MODEL].sort();
+  assert.deepEqual(await status(2, 3), {
+    complete: true,
+    rows: [listed(first.nodeId, both), listed(third.nodeId, [MODEL])],
+  });
+  assert.deepEqual(await status(1, 3), {
+    complete: false,
+    rows: [listed(first.nodeId, both)],
+  });
+  assert.deepEqual(await status(2, 2), {
+    complete: false,
+    rows: [listed(first.nodeId, both), listed(third.nodeId, [])],
+  });
+});
 
 void test('network: CORS-readable and cached, strict query, read limit and no registrations', async () => {
   const index = await setup('memory', { registrations: undefined });

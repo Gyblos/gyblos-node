@@ -21,6 +21,7 @@ const ROW = {
   usedAtomic: '250000',
   depositAtomic: '1000000',
   depositPending: false,
+  refundSettled: false,
   expiresAt: 10_000_000,
   returnsAtomic: '750000',
   withdrawDelaySeconds: 900,
@@ -136,5 +137,25 @@ void test('the channel list reads the buyer pool of the selected network home', 
       requested: async () => new Set(),
     }),
     { channels: [], solLamports: null },
+  );
+});
+
+void test('a closed channel can return more than its first deposit, and an open one cannot', () => {
+  const recharged = {
+    ...ROW,
+    state: BUYER_CHANNEL_STATES.CLOSED,
+    returnsAtomic: '2000000',
+  };
+  const channels = [ROW, recharged];
+  assert.deepEqual(
+    parseDesktopChannels({ ...LIST, channels })?.channels,
+    channels,
+  );
+  assert.equal(
+    parseDesktopChannels({
+      ...LIST,
+      channels: [{ ...recharged, state: BUYER_CHANNEL_STATES.OPEN }],
+    }),
+    null,
   );
 });

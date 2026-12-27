@@ -3,12 +3,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { DECLARED_ESTIMATE } from '@gyblos/core/constants';
-import { DECLARED_OVERBILL, FREE_METERING } from '@gyblos/node/constants';
+import { textTokenBounds } from '@gyblos/core/text-tokens';
+import { FREE_METERING, OVERBILLED_KINDS } from '@gyblos/node/constants';
 import {
   boundDeclaredUsage,
   declaredCharge,
-  declaredInflated,
+  declaredInputAboveCeiling,
+  overbilledKind,
   verifyDeclaredUsage,
 } from '@gyblos/node/declared-usage';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
@@ -82,11 +83,13 @@ void test('each tool call gets its own allowance in the output bound', () => {
   refused(() => verifyDeclaredUsage(tooled, tooledResult(ceiling + 1)));
 });
 
-void test('the seller holds a provider count to the same bounds, and the charge to maxAtomic', () => {
+void test('the seller holds a provider count to what the buyer believes, and the charge to maxAtomic', () => {
   const bounded = boundDeclaredUsage(input, result(10_000, 10_000));
   assert.deepEqual(bounded, {
     inputTokens: 'hola'.length + FREE_METERING.declaredTemplateTokens,
-    outputTokens: 'respuesta'.length + FREE_METERING.declaredTemplateTokens,
+    outputTokens:
+      textTokenBounds('respuesta').credible +
+      FREE_METERING.declaredTemplateTokens,
   });
   assert.deepEqual(
     verifyDeclaredUsage(input, {
@@ -131,32 +134,29 @@ void test('a delivery whose byte floor exceeds maxTokens has no billable usage',
 
 const prompt = [{ role: FREE_CHAT_ROLES.USER, content: 'hola' }];
 
-void test('a declared output up to the margin above its estimate is not inflated', () => {
-  const estimate =
-    Math.ceil(400 / DECLARED_ESTIMATE.bytesPerToken) +
-    FREE_METERING.declaredTemplateTokens;
+const ANSWER = 'The seller sent the whole answer in one piece. '.repeat(20);
+const credible =
+  textTokenBounds(ANSWER).credible + FREE_METERING.declaredTemplateTokens;
+
+void test('a declared output up to the credible count of its text is not inflated', () => {
   assert.equal(
-    declaredInflated(
-      { inputTokens: 3, outputTokens: estimate * DECLARED_OVERBILL.maxRatio },
-      result(3, 2, 'z'.repeat(400)),
+    overbilledKind(
+      input,
+      { inputTokens: 3, outputTokens: credible },
+      result(3, 2, ANSWER),
     ),
-    false,
+    undefined,
   );
 });
 
-void test('a declared output above the margin is inflated', () => {
-  const estimate =
-    Math.ceil(400 / DECLARED_ESTIMATE.bytesPerToken) +
-    FREE_METERING.declaredTemplateTokens;
+void test('a declared output above the credible count of its text is inflated', () => {
   assert.equal(
-    declaredInflated(
-      {
-        inputTokens: 3,
-        outputTokens: estimate * DECLARED_OVERBILL.maxRatio + 1,
-      },
-      result(3, 2, 'z'.repeat(400)),
+    overbilledKind(
+      input,
+      { inputTokens: 3, outputTokens: credible + 1 },
+      result(3, 2, ANSWER),
     ),
-    true,
+    OVERBILLED_KINDS.INFLATED,
   );
 });
 
@@ -215,11 +215,12 @@ void test('a short prompt whose provider template counts 60 input tokens is acce
 
 void test('a 92-byte answer counted at 100 tokens is not inflated: the template allowance bounds short answers', () => {
   assert.equal(
-    declaredInflated(
+    overbilledKind(
+      input,
       { inputTokens: 7, outputTokens: 100 },
       result(7, 100, 'x'.repeat(92)),
     ),
-    false,
+    undefined,
   );
 });
 
@@ -248,7 +249,7 @@ void test('streamed reasoning is delivered output: an honest declared count is a
     usage: { inputTokens: 3, outputTokens: 300 },
   } as never;
   const usage = verifyDeclaredUsage(input, honest);
-  assert.equal(declaredInflated(usage, honest), false);
+  assert.equal(overbilledKind(input, usage, honest), undefined);
 });
 
 void test('the seller keeps a declared count that includes streamed reasoning, within the bounds', () => {
@@ -260,6 +261,19 @@ void test('the seller keeps a declared count that includes streamed reasoning, w
     } as never),
     { inputTokens: 3, outputTokens: 110 },
   );
+});
+
+void test('the seller bills delivered reasoning, and leaves out the reasoning it did not deliver', () => {
+  const usage = { inputTokens: 3, outputTokens: 110, reasoningTokens: 107 };
+  const reasoning = 'z'.repeat(400);
+  assert.deepEqual(
+    boundDeclaredUsage(input, { text: 'respuesta', reasoning, usage }),
+    usage,
+  );
+  assert.deepEqual(boundDeclaredUsage(input, { text: 'respuesta', usage }), {
+    inputTokens: 3,
+    outputTokens: 3,
+  });
 });
 
 void test('a reported reasoning token count within the output count is kept in the verified usage', () => {
@@ -293,5 +307,36 @@ void test('a declared free reasoning count above the output is not kept', () => 
       9,
     ),
     { inputTokens: 9, outputTokens: 3 },
+  );
+});
+
+void test('declaredInputAboveCeiling is false at or below the input ceiling', () => {
+  const ceiling = DECLARED_METER.chat(prompt, undefined);
+  assert.equal(declaredInputAboveCeiling(input, result(ceiling, 2)), false);
+  assert.equal(declaredInputAboveCeiling(input, result(3, 2)), false);
+});
+
+void test('declaredInputAboveCeiling is true above the input ceiling', () => {
+  const ceiling = DECLARED_METER.chat(prompt, undefined);
+  assert.equal(declaredInputAboveCeiling(input, result(ceiling + 1, 2)), true);
+});
+
+void test('declaredInputAboveCeiling is false for a malformed input count', () => {
+  assert.equal(declaredInputAboveCeiling(input, result(0, 2)), false);
+  assert.equal(declaredInputAboveCeiling(input, result(-1, 2)), false);
+  assert.equal(declaredInputAboveCeiling(input, result(3.5, 2)), false);
+});
+
+void test('declaredInputAboveCeiling counts the template allowance per message', () => {
+  const two = [
+    { role: FREE_CHAT_ROLES.USER, content: 'hola' },
+    { role: FREE_CHAT_ROLES.USER, content: 'mundo' },
+  ];
+  const withTwo = { messages: two, maxTokens: 500 } as never;
+  const ceiling = DECLARED_METER.chat(two, undefined);
+  assert.equal(declaredInputAboveCeiling(withTwo, result(ceiling, 2)), false);
+  assert.equal(
+    declaredInputAboveCeiling(withTwo, result(ceiling + 1, 2)),
+    true,
   );
 });

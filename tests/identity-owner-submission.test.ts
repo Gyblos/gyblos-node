@@ -5,7 +5,7 @@ import test from 'node:test';
 
 import { getBase58Decoder, signature } from '@solana/kit';
 
-import * as identity from '@gyblos/identity';
+import { checkOwnerRegistration } from '@gyblos/identity';
 
 import { startFakeRpc } from './support/identity-rpc-fake';
 
@@ -14,12 +14,10 @@ const syntheticSignature = signature(
 );
 
 void test('registration result requires finalized status and searches transaction history', async () => {
-  const check = Reflect.get(identity, 'checkOwnerRegistration');
-  assert.equal(typeof check, 'function');
   const fake = await startFakeRpc(new Map());
   try {
     fake.state.signatureStatus = { confirmationStatus: 'finalized', err: null };
-    const result = await check({
+    const result = await checkOwnerRegistration({
       rpc: fake.rpc,
       signature: syntheticSignature,
       lastValidBlockHeight: 100n,
@@ -35,7 +33,7 @@ void test('registration result requires finalized status and searches transactio
     };
     assert.equal(
       (
-        await check({
+        await checkOwnerRegistration({
           rpc: fake.rpc,
           signature: syntheticSignature,
           lastValidBlockHeight: 100n,
@@ -58,7 +56,7 @@ void test('registration result requires finalized status and searches transactio
       };
       assert.equal(
         (
-          await check({
+          await checkOwnerRegistration({
             rpc: fake.rpc,
             signature: syntheticSignature,
             lastValidBlockHeight: 100n,
@@ -70,7 +68,7 @@ void test('registration result requires finalized status and searches transactio
     fake.state.signatureStatus = { confirmationStatus: 'confirmed', err: null };
     assert.equal(
       (
-        await check({
+        await checkOwnerRegistration({
           rpc: fake.rpc,
           signature: syntheticSignature,
           lastValidBlockHeight: 100n,
@@ -81,7 +79,7 @@ void test('registration result requires finalized status and searches transactio
     fake.state.signatureStatus = { confirmationStatus: 'finalized' };
     assert.equal(
       (
-        await check({
+        await checkOwnerRegistration({
           rpc: fake.rpc,
           signature: syntheticSignature,
           lastValidBlockHeight: 100n,
@@ -92,7 +90,7 @@ void test('registration result requires finalized status and searches transactio
     fake.state.signatureStatus = null;
     assert.equal(
       (
-        await check({
+        await checkOwnerRegistration({
           rpc: fake.rpc,
           signature: syntheticSignature,
           lastValidBlockHeight: 1n,
@@ -106,7 +104,6 @@ void test('registration result requires finalized status and searches transactio
 });
 
 void test('checking a saved signature snapshots the request before asynchronous work', async () => {
-  const check = Reflect.get(identity, 'checkOwnerRegistration');
   const fake = await startFakeRpc(new Map());
   let release = () => {};
   const gate = new Promise<void>((resolve) => {
@@ -133,7 +130,7 @@ void test('checking a saved signature snapshots the request before asynchronous 
       signature: syntheticSignature,
       lastValidBlockHeight: 100n,
     };
-    const pending = check(input);
+    const pending = checkOwnerRegistration(input);
     input.signature = changed;
     release();
     await pending;

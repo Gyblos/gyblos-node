@@ -201,7 +201,12 @@ async function followChannel(run: ChainRun, followed: FollowedChannel) {
         followUpdate(
           run.orm,
           channel,
-          { until: newest, following: !deallocated, deallocSlot },
+          {
+            until: newest,
+            following: !deallocated,
+            deallocSlot,
+            ...(interrupted || failure ? {} : { readTo: run.now }),
+          },
           run.now,
           run.lease,
         ),

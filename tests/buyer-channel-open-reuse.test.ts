@@ -251,7 +251,7 @@ void test('a settle seen after the answer makes the next request read the status
       statusCalls += 1;
       return SESSION_STATES.CLOSED;
     },
-    unchanged: async () => false,
+    unchanged: async () => undefined,
   };
   now = 1_000;
   await checkAfterAnswer(reads, 'channel', observer, 'id', signal);
@@ -285,7 +285,7 @@ void test('an unchanged channel after the answer keeps the reuse window', async 
   await checkAfterAnswer(
     reads,
     'channel',
-    { unchanged: async () => true },
+    { unchanged: async () => 1n },
     'id',
     signal,
   );
@@ -305,7 +305,7 @@ void test('the background status read and the check after the answer run outside
     },
     unchanged: async () => {
       timers.push(currentRequestTimer());
-      return true;
+      return 1n;
     },
   };
   now = 20_000;

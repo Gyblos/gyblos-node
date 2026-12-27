@@ -14,6 +14,7 @@ import {
   type DesktopChannelList,
 } from '../channels-model';
 import { X402_ACTION, type X402Result } from '../x402-model';
+import { everyWhileVisible, whenVisible } from './balance-watch';
 import { CHANNEL_COPY, channelCloseMessage } from './channel-copy';
 import {
   CHANNEL_ROWS,
@@ -25,6 +26,7 @@ import {
   visibleChannels,
   type ChannelView,
 } from './channel-rows';
+import { listDesktopChannels, useListsChannels } from './useOpeningMoney';
 import type { X402View } from './useX402';
 
 const minutes = (seconds: number) =>
@@ -55,6 +57,7 @@ function useChannelList(enabled: boolean, scope: string | null) {
   const reading = useRef(false);
   const [awaitingNotice, setAwaitingNotice] = useState(false);
   const pendingNotice = useRef<OpeningNotice | null>(null);
+  useListsChannels(enabled);
   const refresh = useCallback(async (onCurrent?: OpeningNotice) => {
     const read = ++sequence.current;
     reading.current = true;
@@ -62,8 +65,9 @@ function useChannelList(enabled: boolean, scope: string | null) {
       pendingNotice.current = onCurrent;
       setAwaitingNotice(true);
     }
-    const next = await window.desktopChannels?.list().catch(() => null);
+    const { list: next, count } = await listDesktopChannels();
     if (read !== sequence.current) return;
+    count();
     reading.current = false;
     if (next) setList(next);
     setFailed(!next);
@@ -80,16 +84,17 @@ function useChannelList(enabled: boolean, scope: string | null) {
     setList(null);
     setFailed(false);
     if (!enabled) return;
-    void refresh();
-    const timer = window.setInterval(() => {
+    const cancel = whenVisible(() => void refresh());
+    const stop = everyWhileVisible(CHANNEL_ROWS.pollMs, () => {
       if (!reading.current) void refresh();
-    }, CHANNEL_ROWS.pollMs);
+    });
     return () => {
       cycle.current++;
       sequence.current++;
       reading.current = false;
       pendingNotice.current = null;
-      window.clearInterval(timer);
+      cancel();
+      stop();
     };
   }, [refresh, enabled, scope]);
   return { list, failed, now, cycle, refresh, awaitingNotice };

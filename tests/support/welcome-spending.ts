@@ -11,6 +11,7 @@ import {
   FREE_CREDIT,
   OFFER_PRICING_KINDS,
   REASONING_LEVELS,
+  type RequestOption,
 } from '@gyblos/protocol/constants';
 import type { SignedOfferV2 } from '@gyblos/protocol/control-types';
 import { signFreeCreditMessage } from '@gyblos/protocol/free-credit';
@@ -52,6 +53,7 @@ export async function welcomeFixture(
   refuse = false,
   loseReport: boolean | 'body' | 'conflict' = false,
   reasoning = false,
+  options?: RequestOption[],
 ) {
   const { credit, grant } = await claimedFixture();
   const id = CREDIT_MODELS.KIMI_K3;
@@ -70,6 +72,7 @@ export async function welcomeFixture(
     modelId: id,
     reasoning: reasoning ? [REASONING_LEVELS.LOW] : live.offer.reasoning,
     prices: { inputAtomicPerMtok: '1000000', outputAtomicPerMtok: '2000000' },
+    ...(options ? { options } : {}),
   };
   const prices = listedPrices(live.offer);
   const quote = await signOfferV2(
@@ -83,6 +86,7 @@ export async function welcomeFixture(
       prices,
       nodeId: node,
       buyerNodeId: peer,
+      ...(options ? { options } : {}),
     },
     source.ownerSigner,
   );
@@ -102,6 +106,7 @@ export async function welcomeFixture(
     assert.equal(remaining(credit), BUDGET - 1000);
     return generate(...args);
   };
+  let outage = false;
   let rejected = false;
   let afterPost: ((path: string) => void) | undefined;
   const send: typeof fetch = async (url, init) => {
@@ -109,6 +114,8 @@ export async function welcomeFixture(
     calls.push(path);
     const data: unknown = JSON.parse(String(init?.body));
     assert.doesNotMatch(JSON.stringify(data), /hello|answer/u);
+    if (outage && path === FREE_CREDIT.reportPath)
+      throw new Error('synthetic-secret');
     if (refuse) return new Response(null, { status: 403 });
     if (rejected && path === FREE_CREDIT.reportPath)
       return Response.json(
@@ -162,6 +169,9 @@ export async function welcomeFixture(
     live,
     ledger,
     diagnostics,
+    dropReports() {
+      outage = true;
+    },
     reject() {
       rejected = true;
     },

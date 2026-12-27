@@ -5,17 +5,18 @@ share one derived view of each buyer channel. The view is computed from the pool
 row and its child journal every time it is read: nothing stores it, so a
 restart, a crash or two readers can never disagree about it.
 
-The seven states, in the order the table below evaluates them:
+The eight states, in the order the table below evaluates them:
 
-| State       | Meaning                                                                             |
-| ----------- | ----------------------------------------------------------------------------------- |
-| `uncertain` | A request may have been sent; spending and the return are unknown until reconciled. |
-| `closed`    | The channel settled; the row keeps its refund for the next listing.                 |
-| `opening`   | No child journal yet, an opening in flight, or a session still opening.             |
-| `returning` | The channel is closing, or its withdraw delay has elapsed and a withdrawal may run. |
-| `expired`   | The channel expired; the withdraw delay has not elapsed yet.                        |
-| `expiring`  | The channel's lifetime ends within the expiring window.                             |
-| `open`      | The channel is live and can take requests.                                          |
+| State        | Meaning                                                                             |
+| ------------ | ----------------------------------------------------------------------------------- |
+| `uncertain`  | A request may have been sent; spending and the return are unknown until reconciled. |
+| `closed`     | The channel settled; the row keeps its refund for the next listing.                 |
+| `opening`    | No child journal yet, an opening in flight, or a session still opening.             |
+| `returning`  | The channel is closing, or its withdraw delay has elapsed and a withdrawal may run. |
+| `expired`    | The channel expired; the withdraw delay has not elapsed yet.                        |
+| `expiring`   | The channel's lifetime ends within the expiring window.                             |
+| `recharging` | A recharge was sent and the buyer has not seen it final yet; the channel is live.   |
+| `open`       | The channel is live and can take requests.                                          |
 
 The states and the transitions between them are owned by
 `packages/node/src/constants.ts` (`BUYER_CHANNEL_STATES`, `BUYER_CHANNEL_CAUSES`
@@ -47,7 +48,9 @@ stateDiagram-v2
   open --> expired : channel-expired
   expiring --> expired : channel-expired
   open --> expiring : expiring-window
+  open --> recharging : channel-recharging
   opening --> open : channel-live
+  recharging --> open : channel-live
   closed --> [*]
 ```
 

@@ -23,7 +23,7 @@ const sample = (
 
 const local = (): Record<LatencyScenario, LatencySample> => ({
   free: sample(500, 0, 0),
-  cold: sample(5_000, 42, 14),
+  cold: sample(5_000, 36, 14),
   warm: sample(2_500, 8, 7),
 });
 
@@ -31,7 +31,7 @@ void test('the timings of a CI run whose shard load slowed every answer pass, si
   assert.deepEqual(
     latencyFailures({
       free: sample(2_084, 0, 0),
-      cold: sample(6_943, 42, 14),
+      cold: sample(6_943, 36, 14),
       warm: sample(2_753, 8, 7),
     }),
     [],
@@ -39,7 +39,7 @@ void test('the timings of a CI run whose shard load slowed every answer pass, si
   assert.deepEqual(
     latencyFailures({
       free: sample(1_331, 0, 0),
-      cold: sample(6_355, 42, 14),
+      cold: sample(6_355, 36, 14),
       warm: sample(2_978, 8, 7),
     }),
     [],
@@ -54,7 +54,7 @@ void test('a paid answer that waits longer past the free answer of its run than 
     'warm: time to first text 4501 ms is over the free answer of the same run (500 ms) plus 4000 ms',
   ]);
   const cold = local();
-  cold.cold = sample(cold.free.firstTextMs + 10_001, 42, 14);
+  cold.cold = sample(cold.free.firstTextMs + 10_001, 36, 14);
   assert.deepEqual(latencyFailures(cold), [
     'cold: time to first text 10501 ms is over the free answer of the same run (500 ms) plus 10000 ms',
   ]);
@@ -80,9 +80,9 @@ void test('one more buyer chain read inside the request fails even when the tota
 void test('with seller polls kept out of the measured chats, one more chain read of any process fails', () => {
   const samples = local();
   samples.warm = sample(2_500, 9, 7);
-  samples.cold = sample(5_000, 43, 14);
+  samples.cold = sample(5_000, 37, 14);
   assert.deepEqual(latencyFailures(samples), [
-    'cold: 43 chain reads are over 42',
+    'cold: 37 chain reads are over 36',
     'warm: 9 chain reads are over 8',
   ]);
 });
@@ -100,7 +100,7 @@ void test('a chain read that rpc-read misses and a missing or inconsistent first
 void test('a fixed wait added to every answer still fails at the loose ceiling of the free answer', () => {
   const samples = local();
   samples.free = sample(8_001, 0, 0);
-  samples.cold = sample(13_000, 42, 14);
+  samples.cold = sample(13_000, 36, 14);
   samples.warm = sample(10_000, 8, 7);
   assert.deepEqual(latencyFailures(samples), [
     'free: time to first text 8001 ms is over 8000 ms',

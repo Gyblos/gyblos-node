@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test, type TestContext } from 'node:test';
 
+import { address } from '@solana/kit';
+
 import {
   batchPoolChannelPaths,
   batchPoolPathsIn,
@@ -10,7 +12,10 @@ import {
   openBatchBuyerBackend,
   openBatchBuyerPool,
 } from '@gyblos/payments-upto/batch-session';
-import { OPENING_STATUS } from '@gyblos/protocol/payment-session';
+import {
+  OPENING_STATUS,
+  SESSION_TOP_UP_STATUS,
+} from '@gyblos/protocol/payment-session';
 
 import { batchNativeFinancial } from './support/batch-native';
 import { sessionNativeRpc } from './support/session-native-rpc';
@@ -21,16 +26,18 @@ const OFFLINE_RPC_URL = 'http://127.0.0.1:9';
 async function routedRig(
   t: TestContext,
   lies: (slot: bigint) => Record<string, unknown>,
+  depositAtomic?: string,
 ) {
   let now = 1_800_000_000_000;
   t.mock.method(Date, 'now', () => now);
   t.mock.method(globalThis, 'fetch', async () =>
     assert.fail('External RPC forbidden'),
   );
-  const financial = await batchNativeFinancial(() => now, {
-    buyerNodeId: '12'.repeat(32),
-    sellerNodeId: '34'.repeat(32),
-  });
+  const financial = await batchNativeFinancial(
+    () => now,
+    { buyerNodeId: '12'.repeat(32), sellerNodeId: '34'.repeat(32) },
+    { depositAtomic, signers: { funds: 200_000n } },
+  );
   const seller = financial.seller();
   let sellerOpen = true;
   t.after(() => (sellerOpen ? seller.dispose() : undefined));
@@ -69,6 +76,7 @@ async function routedRig(
     state,
     buyer,
     honest,
+    seller,
     async land(payload: string) {
       await seller.open(payload);
       sellerOpen = false;
@@ -130,4 +138,48 @@ void test('the opening hints that bound the absence proof come from the public R
   assert.equal(hints.blockhash, honest.value.blockhash);
   assert.notEqual(hints.lastValidBlockHeight, '0');
   await rig.buyer.dispose();
+});
+
+void test('a landed recharge is not dropped by a routed RPC that lies, because its proof reads the public RPC', async (t) => {
+  const rig = await routedRig(
+    t,
+    (slot) => ({
+      getEpochInfo: () => ({
+        send: async () => ({ absoluteSlot: slot, blockHeight: 10n ** 12n }),
+      }),
+      getAccountInfo: () => ({ send: async () => stale }),
+    }),
+    '30000',
+  );
+  const signal = AbortSignal.timeout(10_000);
+  const { buyer, seller, financial, state } = rig;
+  await seller.open(await buyer.open());
+  const request = {
+    requestId: REQUEST_ID,
+    requestDigest: '11'.repeat(32),
+    maxAtomic: '5000',
+  };
+  await buyer.begin(request);
+  await seller.reserve(request, financial.terms.buyerNodeId);
+  const bill = await seller.finish(REQUEST_ID, '5000');
+  await seller.accept(
+    bill,
+    await buyer.approve(bill, '5000'),
+    financial.terms.buyerNodeId,
+  );
+  await buyer.acknowledge(REQUEST_ID);
+  const { topUp } = buyer;
+  assert.ok(topUp && seller.topUp);
+  const recharge = await (await topUp.prepare(signal))('10000');
+  const stale = await rig.honest
+    .getAccountInfo(address(recharge.channelId), {
+      commitment: 'finalized',
+      encoding: 'base64',
+    })
+    .send();
+  await seller.topUp(recharge, financial.terms.buyerNodeId);
+  state.lying = true;
+  assert.equal(await topUp.settle(true, signal), SESSION_TOP_UP_STATUS.SETTLED);
+  assert.equal(buyer.depositAtomic?.(), '40000');
+  await buyer.dispose();
 });

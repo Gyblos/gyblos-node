@@ -79,7 +79,8 @@ void test(
         for (const phase of ['dispatch', 'first-byte', 'generation', 'close'])
           assert.match(summary, new RegExp(`${phase} \\d+ ms`));
       assert.match(summaries[1]!, /channel-check \d+ ms/);
-      assert.match(summaries[1]!, /rpc-read \d+ ms \(\d+×\)/);
+      assert.match(summaries[0]!, /rpc-read \d+ ms \(\d+×\)/);
+      assert.doesNotMatch(summaries[1]!, /rpc-read/);
       assert.equal(host.chain.errors().length, 0);
       assert.equal(host.externalBlocked(), false);
     } finally {

@@ -208,6 +208,7 @@ async function importWallet(
     restorer: ReturnType<typeof createWalletRestorer>,
   ) => Promise<unknown>,
   signal?: AbortSignal,
+  report?: WalletReport,
 ) {
   const collection = await entries(root, store);
   await selected(root, store, collection);
@@ -231,7 +232,7 @@ async function importWallet(
     recovered.address,
   ).identityRoot;
   // Reuses authenticated portable recovery and exclusive protected publication.
-  await install(createWalletRestorer(destination, store));
+  await install(createWalletRestorer(destination, store, report));
   const restored = await (await existing(destination, store)).summary();
   if (restored.address !== recovered.address)
     throw new WalletLibraryError(WALLET_LIBRARY_ERROR.RECOVERY_REQUIRED);
@@ -243,6 +244,7 @@ async function importBackup(
   file: Uint8Array,
   password: string,
   signal?: AbortSignal,
+  report?: WalletReport,
 ) {
   return importWallet(
     root,
@@ -250,6 +252,7 @@ async function importBackup(
     () => createBackupCodec().recover(file, password, signal),
     (restorer) => restorer.restore(file, password, signal),
     signal,
+    report,
   );
 }
 async function adoptSecret(
@@ -314,7 +317,8 @@ export function createWalletLibrary(
       const snapshot = backupSnapshot(file);
       try {
         return await run(
-          (store) => importBackup(root, store, snapshot, password, signal),
+          (store) =>
+            importBackup(root, store, snapshot, password, signal, report),
           signal,
         );
       } finally {

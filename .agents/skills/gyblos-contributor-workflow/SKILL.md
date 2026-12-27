@@ -55,7 +55,9 @@ baseline, suppression, `any` or an unsafe cast.
 ## 4. Verify locally
 
 Run the focused test or check first; after changing a skill, that focused
-check includes `pnpm skills:check`. Before pushing, run `pnpm typecheck`.
+check includes `pnpm skills:check`. Find the covering tests by what they check
+(search `tests/` for the code, class or text you change), not by file name.
+Before pushing, run `pnpm typecheck`.
 Before handoff, CI on the final head is the merge gate named in `AGENTS.md`;
 do not run the full `pnpm check` locally.
 

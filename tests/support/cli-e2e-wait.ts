@@ -11,13 +11,20 @@ export async function cliE2eUntil<T>(
   timeoutMs: number = CLI_E2E.readyMs,
 ) {
   const deadline = Date.now() + timeoutMs;
+  let refused: unknown;
   for (;;) {
-    const value = await read().catch(() => undefined);
+    const value = await read().catch((error: unknown) => {
+      refused = error;
+      return undefined;
+    });
     if (value !== undefined) return value;
     const failure = failed();
     if (failure !== undefined)
       assert.fail(`${description} failed before ready: ${failure}`);
-    if (Date.now() > deadline) assert.fail(`Timed out waiting: ${description}`);
+    if (Date.now() > deadline)
+      assert.fail(
+        `Timed out waiting: ${description}${refused === undefined ? '' : ` (last refusal: ${String(refused)})`}`,
+      );
     await delay(CLI_E2E.pollMs);
   }
 }

@@ -113,12 +113,12 @@ width lives in `app/global.css` and the container grid in
 
 ## Brand assets
 
-The site uses the official Gyblos brand kit **3.0.0**: the solid light and dark
-wordmarks (outlined artwork), the terminal-symbol favicon, Instrument Sans
-400/500/600 and JetBrains Mono 400/500. Fonts are bundled from `app/brand`, so
-no page, including the bilingual 404, requests Google Fonts or downloads fonts
-at build time. `public/brand` ships the OFL licenses for Instrument Sans,
-JetBrains Mono and Geist Mono (used in the symbol) and the kit attribution.
+The site uses the official Gyblos brand kit **4.0.0**: the solid light and dark
+wordmarks (outlined artwork), the vortex favicon, Instrument Sans 400/500/600
+and JetBrains Mono 400/500. Fonts are bundled from `app/brand`, so no page,
+including the bilingual 404, requests Google Fonts or downloads fonts at build
+time. `public/brand` ships the OFL licenses for Instrument Sans and JetBrains
+Mono, and the kit attribution.
 
 `gyblos-brand-tokens.css` owns the single brand blue, `#0a28f0`; other styles
 reference its variable. Reading and navigation text stay neutral in both themes,
@@ -126,9 +126,10 @@ and primary blue actions use white text. Wordmark SVGs keep their supplied
 geometry and aspect ratio.
 
 `brand-assets.json` records checksums of the copied kit files. Only the
-generated stylesheet is formatted by Prettier, and its original checksum is
-recorded too. To adopt a new kit, replace the files and checksums together, keep
-the font licenses and run the export tests and visual checks.
+generated stylesheet changes: it is formatted by Prettier and loses its header
+comment, and its original checksum is recorded too. To adopt a new kit, replace
+the files and checksums together, keep the font licenses and run the export
+tests and visual checks.
 
 ## Layout
 

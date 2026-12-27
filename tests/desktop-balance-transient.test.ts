@@ -57,7 +57,7 @@ void test('a transient balance failure keeps the last verified amount on the sta
   assert.equal(transient?.balanceAtomic, null);
   assert.equal(transient?.lastBalanceAtomic, '2000000');
   assert.deepEqual(statusBalanceLabel(transient, false), {
-    text: '2.00 USDC · last checked',
+    text: '2.00 USDC, last checked',
     announce: '2.00 USDC, last checked',
   });
 });
@@ -70,7 +70,7 @@ void test('a transient wallet balance failure keeps the last verified amount in 
     cap: null,
     blocked: false,
   });
-  assert.equal(figures.available, '2.00 · last checked');
+  assert.equal(figures.available, '2.00, last checked');
   assert.equal(figures.total, null);
   assert.equal(figures.held, '1.00');
 });

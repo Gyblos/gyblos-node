@@ -10,7 +10,10 @@ import { main as sellersMain } from '@gyblos/node-app/buyer-sellers-cli';
 import { SELLER_PROMO_COMMANDS } from '@gyblos/node-app/constants';
 
 import { promoCommand } from '../apps/node/src/cli-promo';
-import { writeBuyerConfig } from './support/buyer-config';
+import {
+  saveBuyerSettingsFile,
+  writeBuyerConfig,
+} from './support/buyer-config';
 import { discoveryHome, discoveryRun } from './support/buyer-discovery';
 import { detailOf, documentOf, payloadOf } from './support/cli-json-document';
 import { sellerHome } from './support/seller-promo-home';
@@ -138,6 +141,7 @@ void test('buyer sellers --json with an unknown flag writes a usage document', a
 void test('buyer channels --json writes the listing inside one success document', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'gyb-legacy-channels-json-'));
   t.after(() => rm(home, { recursive: true, force: true }));
+  await saveBuyerSettingsFile({ GYBLOS_HOME: home });
   const text = capture();
   const code = await channelsMain(['--json'], {
     ...text.deps,

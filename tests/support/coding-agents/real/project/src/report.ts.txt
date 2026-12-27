@@ -1,0 +1,20 @@
+import { formatHours } from './clock.ts';
+import { paidMinutes, parseShift } from './shift.ts';
+
+export function paidByPerson(lines: readonly string[]): Map<string, number> {
+  const totals = new Map<string, number>();
+  for (const line of lines) {
+    const shift = parseShift(line);
+    totals.set(
+      shift.person,
+      (totals.get(shift.person) ?? 0) + paidMinutes(shift),
+    );
+  }
+  return totals;
+}
+
+export function report(lines: readonly string[]): string {
+  return [...paidByPerson(lines)]
+    .map(([person, minutes]) => `${person} ${formatHours(minutes)}`)
+    .join('\n');
+}

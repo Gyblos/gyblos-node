@@ -50,9 +50,8 @@ async function fixture(
   const connection = {
     remoteId: () => ({ toString: () => remoteId }),
     paths: () => [{ isSelected: true, isIp: true, isRelay: false, remoteAddr }],
-    close: () => {
-      closes++;
-    },
+    closeReason: () => null,
+    close: () => void closes++,
     openBi: async () => ({
       send: {
         writeAll: async () => {

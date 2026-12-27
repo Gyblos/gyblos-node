@@ -19,7 +19,6 @@ import type {
   PreparedSelection,
   selectWinner,
 } from './free-selection';
-import { selectForSettledPartial } from './quote-selection';
 
 export function prepareChosenSeller(
   prepared: PreparedSelection,
@@ -32,7 +31,6 @@ export function prepareChosenSeller(
     !prepared.identity ||
     !prepared.discovery ||
     !config.session ||
-    choice.expiresAt <= Date.now() ||
     (config.pinnedNodeId && config.pinnedNodeId !== choice.nodeId)
   )
     throw new UnsentSellerChoiceError(SESSION_CODES.BINDING);
@@ -103,7 +101,6 @@ export function verifyChosenOffer(
 ) {
   const { offer } = winner.quote;
   if (
-    choice.expiresAt <= Date.now() ||
     winner.nodeId !== choice.nodeId ||
     offer.nodeId !== choice.nodeId ||
     offer.owner !== choice.owner ||
@@ -144,16 +141,12 @@ export function refusePriceRise(
   return guard;
 }
 
-type PreviousSeller = () => Promise<
-  { nodeId: string; partial: boolean } | undefined
->;
+type PreviousSeller = () => Promise<string | undefined>;
 async function selectForChannel<Winner>(
   config: PreparedSelection['config'],
   candidate: PreparedSelection['config']['request'],
   selectionRoute: SelectionRoute | undefined,
   previousSeller: PreviousSeller,
-  excluded: ReadonlySet<string>,
-  current: AbortSignal,
   pick: (
     request: PreparedSelection['config']['request'],
     route?: SelectionRoute,
@@ -167,23 +160,10 @@ async function selectForChannel<Winner>(
         : selectionRoute,
     );
   const previous = await previousSeller();
-  if (previous?.partial)
-    return selectForSettledPartial(
-      candidate,
-      {
-        pinnedNodeId: config.pinnedNodeId,
-        open: config.discovery.open,
-        ...selectionRoute,
-      },
-      previous.nodeId,
-      excluded,
-      current,
-      pick,
-    );
   return pick(
     candidate,
     selectionRoute?.open && !selectionRoute.previousSeller
-      ? { ...selectionRoute, previousSeller: previous?.nodeId }
+      ? { ...selectionRoute, previousSeller: previous }
       : selectionRoute,
   );
 }
@@ -203,14 +183,5 @@ export function channelSelector(
   return (
     request: PreparedSelection['config']['request'],
     route?: SelectionRoute,
-  ) =>
-    selectForChannel(
-      prepared.config,
-      request,
-      route,
-      previousSeller,
-      excluded,
-      signal,
-      pick,
-    );
+  ) => selectForChannel(prepared.config, request, route, previousSeller, pick);
 }

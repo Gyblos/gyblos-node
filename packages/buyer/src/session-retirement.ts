@@ -1,18 +1,15 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import { batchPoolPathsIn } from '@gyblos/config/home-payments';
-import {
-  fallbackPriceCeilings,
-  parseBuyerRoutingPolicy,
-  type BuyerRoutingPolicy,
-} from '@gyblos/core/buyer-routing';
 import type { createBuyerBatchSession } from '@gyblos/node/batch-buyer';
 import { PaidUndeliveredError } from '@gyblos/node/buyer-paid-error';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
+import type { OverbilledKind } from '@gyblos/node/constants';
 import type { RpcFetch } from '@gyblos/node/request-timing';
 import {
   BATCH_CHANNEL_STATUS,
+  entryDeposit,
   inspectBatchPool,
   poolFundingPending,
 } from '@gyblos/payments-upto/batch-session';
@@ -22,32 +19,52 @@ import {
 } from '@gyblos/protocol/payment-session';
 
 import * as observer from './channel-reconcile-observer';
-import { idleFreeing, spareIdle } from './idle-sparing';
-import { longRefusals } from './long-refusals';
+import {
+  idleSellersFor,
+  otherSeller,
+  spareIdle,
+  type Sparing,
+} from './idle-sparing';
+import { longRefusals, type MissedSeller } from './long-refusals';
+import {
+  noteOverbilled,
+  overbilledStops,
+  type OverbilledSellers,
+} from './overbilled-sellers';
 import { pinnedFallback } from './pinned-policy';
 import { handOff, refuseStopped, stopGuard } from './session-retirement-kinds';
 import {
-  picker,
-  sellerRefusal,
-  withUsableChannel,
+  stoppedSellerNotice,
+  type OpenChannel,
+  type UsableSellers,
+} from './stopped-seller';
+import { busySellers, type PayingSellers } from './turn-waiting';
+import {
+  dearerAtItsTurn,
+  FREE_ONLY,
+  refusalOf,
+  type FallbackConfig,
 } from './usable-channel-choice';
+
+export { paysFromOpenChannel } from './usable-channel-choice';
 
 export class RetiredSellerChannel extends Error {
   constructor(readonly nodeId: string) {
     super('Retired seller channel');
   }
 }
-export interface RetirementState {
+const retiredBy = (error: unknown, { nodeId }: { nodeId: string }) =>
+  error instanceof RetiredSellerChannel && error.nodeId === nodeId;
+export interface RetirementState extends Sparing, PayingSellers {
   retirement?: { channels: Map<string, string>; discovered: Set<string> };
   undelivered?: Set<string>;
-  overbilled?: Set<string>;
-  sparing?: Set<string>;
+  overbilled?: OverbilledSellers;
 }
 function undeliveredOf(state: RetirementState) {
   return (state.undelivered ??= new Set());
 }
 export function stoppedSellers(state: RetirementState) {
-  return [...undeliveredOf(state), ...(state.overbilled ?? [])];
+  return [...undeliveredOf(state), ...overbilledStops(state.overbilled)];
 }
 function markUndelivered(state: RetirementState, nodeId: string) {
   const undelivered = undeliveredOf(state);
@@ -55,14 +72,11 @@ function markUndelivered(state: RetirementState, nodeId: string) {
   bounded(undelivered);
   undelivered.add(nodeId);
 }
-function markOverbilled(state: RetirementState, nodeId: string) {
-  const overbilled = (state.overbilled ??= new Set());
-  if (overbilled.has(nodeId)) return;
-  bounded(overbilled);
-  overbilled.add(nodeId);
-}
 export function overbilledPort(state: RetirementState) {
-  return { onOverbilled: (nodeId: string) => markOverbilled(state, nodeId) };
+  return {
+    onOverbilled: (nodeId: string, kind: OverbilledKind) =>
+      noteOverbilled((state.overbilled ??= new Map()), nodeId, kind),
+  };
 }
 export function undeliveredPort(
   state: RetirementState,
@@ -72,7 +86,7 @@ export function undeliveredPort(
     'onUndelivered'
   >
 > {
-  return { onUndelivered: (nodeId: string) => markUndelivered(state, nodeId) };
+  return { onUndelivered: (nodeId) => markUndelivered(state, nodeId) };
 }
 function recordUndelivered(
   state: RetirementState,
@@ -149,7 +163,7 @@ export function channels<
         );
     },
     retired: (channelId: string) => retirementOf(state).channels.has(channelId),
-    freeIdle: idleFreeing(state),
+    idleSellers: idleSellersFor(state, () => stoppedSellers(state)),
   };
 }
 export function check<
@@ -200,12 +214,27 @@ export async function journalExcluded(
   }
   return excluded;
 }
-interface RetirementConfig {
-  session?: object;
-  routing?: BuyerRoutingPolicy;
-  chosen?: boolean;
+interface RetirementConfig extends FallbackConfig {
+  doubtful?: () => Promise<string[]>;
+  sawBusy?: (nodeId: string) => boolean;
+  isBusy?: (nodeId: string) => boolean;
+  missedFree?: () => MissedSeller | undefined;
 }
-async function usableChannels(state: RetirementState) {
+const openChannel = ({
+  terms,
+  stored,
+}: Awaited<ReturnType<typeof inspectBatchPool>>[number]): OpenChannel => ({
+  nodeId: terms.sellerNodeId,
+  expiresAt: terms.expiresAt,
+  leftAtomic:
+    BigInt(entryDeposit({ terms, stored })) -
+    BigInt(stored?.snapshot.cumulativeAtomic ?? 0) -
+    BigInt(stored?.snapshot.reservedAtomic ?? 0),
+});
+export async function usableChannels(
+  state: RetirementState,
+  covers: (channel: OpenChannel) => boolean = () => true,
+) {
   const { channels } = retirementOf(state);
   const entries = await inspectBatchPool(batchPoolPathsIn(process.env), {
     includeLegacy: false,
@@ -214,49 +243,30 @@ async function usableChannels(state: RetirementState) {
     row.stored?.snapshot.state === SESSION_STATES.OPEN &&
     row.stored.snapshot.channelId &&
     !row.stored.openingPending &&
+    !row.stored.requestLimitReached &&
     !poolFundingPending(row) &&
     !channels.has(row.stored.snapshot.channelId) &&
-    Date.now() < row.terms.expiresAt
+    Date.now() < row.terms.expiresAt &&
+    covers(openChannel(row))
       ? [row.terms.sellerNodeId]
       : [],
   );
 }
-async function preferred<T>(
-  select: BuyerRoutePorts<T>['select'],
-  usable: () => Promise<string[]>,
-  ...[excluded, signal, policy]: Parameters<BuyerRoutePorts<T>['select']>
-) {
-  const found = await withUsableChannel(
-    select,
-    usable,
-    excluded,
-    signal,
-    policy,
-  );
-  if (found) return found;
-  return picker(
-    select,
-    excluded,
-    signal,
-  )(
-    policy.pinnedNodeId && excluded.has(policy.pinnedNodeId)
-      ? { ...policy, pinnedNodeId: undefined }
-      : policy,
-  );
+async function softlyAvoided(state: RetirementState, config: RetirementConfig) {
+  const doubtful = (await config.doubtful?.()) ?? [];
+  return [...retirementOf(state).channels.values(), ...doubtful];
 }
 async function deprioritized<T>(
-  state: RetirementState,
   select: BuyerRoutePorts<T>['select'],
   softPin: boolean,
   hard: ReadonlySet<string>,
+  soft: string[],
   ...[excluded, signal, policy]: Parameters<BuyerRoutePorts<T>['select']>
 ) {
   const pin = softPin ? undefined : policy.pinnedNodeId;
   const avoiding = (nodeId: string) => nodeId !== pin && !excluded.has(nodeId);
   const hardAvoid = [...hard].filter(avoiding);
-  const softAvoid = [...retirementOf(state).channels.values()].filter(
-    (nodeId) => avoiding(nodeId) && !hard.has(nodeId),
-  );
+  const softAvoid = soft.filter((id) => avoiding(id) && !hard.has(id));
   const attempt = (avoid: string[]) =>
     select(
       new Set([...excluded, ...avoid]),
@@ -273,79 +283,65 @@ async function deprioritized<T>(
     }
   return attempt(hardAvoid);
 }
-function fallbackCeilings<T>(
+function chooser<T>(
+  pick: BuyerRoutePorts<T>['select'],
+  state: RetirementState,
   config: RetirementConfig,
-  winner: Parameters<BuyerRoutePorts<T>['paid']>[0],
-  policy: Parameters<BuyerRoutePorts<T>['select']>[2],
-) {
-  if (config.session === undefined) return policy.priceCeilings;
-  return fallbackPriceCeilings(
-    parseBuyerRoutingPolicy(config.routing),
-    winner.quote.offer.prices,
-    policy.priceCeilings,
-  );
+  omitted: () => Promise<Set<string>>,
+): BuyerRoutePorts<T>['select'] {
+  return async (...asked) =>
+    deprioritized(
+      pick,
+      pinnedFallback(config),
+      await omitted(),
+      await softlyAvoided(state, config),
+      ...asked,
+    );
 }
-async function alternative<T>(
-  select: BuyerRoutePorts<T>['select'],
-  usable: () => Promise<string[]>,
-  config: RetirementConfig,
-  softPin: boolean,
-  choice: {
-    policy: Parameters<BuyerRoutePorts<T>['select']>[2];
-    avoid: ReadonlySet<string>;
-    winner: Parameters<BuyerRoutePorts<T>['paid']>[0];
-    signal: AbortSignal;
-    open: boolean;
-  },
-) {
-  const { policy, winner, open } = choice;
-  if (
-    policy.pinnedNodeId === winner.nodeId &&
-    !softPin &&
-    !(open && policy.waitingFor === winner.nodeId)
-  )
-    return undefined;
-  const priceCeilings = fallbackCeilings(config, winner, policy);
-  if (!priceCeilings) return undefined;
-  return (open ? withUsableChannel : preferred)(
-    select,
-    usable,
-    choice.avoid,
-    choice.signal,
-    { ...policy, priceCeilings },
-  );
-}
+const omittedSellers = async (
+  state: RetirementState,
+  excluded: () => Promise<Set<string>>,
+) => new Set([...(await excluded()), ...undeliveredOf(state)]);
+type Winner = Parameters<BuyerRoutePorts<unknown>['paid']>[0];
 export function refusals(
   state: RetirementState,
   config: RetirementConfig,
-  usable = () => usableChannels(state),
+  usable: UsableSellers = (covers) => usableChannels(state, covers),
   excluded = () => journalExcluded(state),
 ) {
-  const omitted = async () =>
-    new Set([...(await excluded()), ...undeliveredOf(state)]);
+  const omitted = () => omittedSellers(state, excluded);
+  const busy = busySellers(usable, config, state);
+  const stops = stoppedSellerNotice(state, usable, config.doubtful);
   return {
-    ...longRefusals(),
+    ...stops.telling(longRefusals(config)),
+    relisting: busy.relisting,
     route<T>(ports: BuyerRoutePorts<T>): BuyerRoutePorts<T> {
-      const pick = stopGuard(state, ports.select, config);
+      const pick = stopGuard(state, ports.select, config, stops.passedOver);
       const tried = new Set<string>();
       let next: Awaited<ReturnType<typeof ports.select>> | undefined;
       let policy: Parameters<typeof ports.select>[2] | undefined;
       let refused = false;
-      const another = async (
-        winner: Parameters<typeof ports.paid>[0],
-        signal: AbortSignal,
-        open = false,
-      ) =>
-        policy &&
-        alternative(pick, usable, config, pinnedFallback(config), {
-          policy,
-          avoid: new Set([...tried, ...(await omitted())]),
-          winner,
-          signal,
-          open,
-        });
-      return spareIdle(state, config.chosen, usable, () => policy, {
+      const choose = chooser(pick, state, config, omitted);
+      const atTurn = dearerAtItsTurn(choose, pick, busy, config, omitted);
+      const another = otherSeller(state, config, () => policy, {
+        ports: { select: choose, relist: ports.relist },
+        pick,
+        busy,
+        omitted,
+        tried,
+      });
+      const holders = {
+        ...busy,
+        stopped: () => stoppedSellers(state),
+        requote: choose,
+        async instead(...asked: [Winner, AbortSignal]) {
+          next = await another(...asked, FREE_ONLY);
+          return (refused = next !== undefined);
+        },
+      };
+      return spareIdle(state, config, holders, () => policy, {
         ...ports,
+        waitsForDeposit: busy.short,
         takeRefusal() {
           if (!refused) return ports.takeRefusal?.() ?? false;
           refused = false;
@@ -354,41 +350,33 @@ export function refusals(
         async select(skipped, signal, route) {
           policy = route;
           const winner =
-            handOff(state, next) ??
-            (await deprioritized(
-              state,
-              pick,
-              pinnedFallback(config),
-              await omitted(),
-              skipped,
-              signal,
-              route,
-            ));
+            handOff(state, next) ?? (await atTurn(skipped, signal, route));
           next = undefined;
           tried.add(winner.nodeId);
           return winner;
         },
         async paid(winner, signal, ...rest) {
+          busy.settle();
           refuseStopped(state, winner);
           try {
             return await ports.paid(winner, signal, ...rest);
           } catch (error) {
+            busy.note(error, policy, tried);
             if (recordUndelivered(state, winner.nodeId, error)) throw error;
-            const open = sellerRefusal(error, winner.nodeId);
-            if (
-              !open &&
-              (!(error instanceof RetiredSellerChannel) ||
-                error.nodeId !== winner.nodeId)
-            )
-              throw error;
-            next = await another(winner, signal, open);
-            if (!next && open) throw error;
+            const refusal = refusalOf(error, winner.nodeId);
+            const { open, unread } = refusal;
+            if (!open && !unread && !retiredBy(error, winner)) throw error;
+            next = await another(winner, signal, refusal);
+            if (!next && unread) throw error;
+            if (!next && open) await busy.cannotPay(winner.nodeId, error);
           }
-          if (!next) {
-            refuseStopped(state, winner);
-            return ports.paid(winner, signal, ...rest);
+          if (!busy.short() && (!next || next.nodeId === winner.nodeId)) {
+            const again = handOff(state, next) ?? winner;
+            next = undefined;
+            refuseStopped(state, again);
+            return ports.paid(again, signal, ...rest);
           }
-          refused = true;
+          refused = busy.keepsPrice();
           return undefined;
         },
       });

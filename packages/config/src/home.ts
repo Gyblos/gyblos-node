@@ -3,6 +3,7 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
+import { CONFIG_PATH_ERROR } from './constants';
 import { RUN_MODES, runMode } from './environment';
 
 export const HOME_ENVIRONMENT = {
@@ -51,6 +52,7 @@ export const ROLE_FILES = {
   buyerProfileLock: 'github-session.lock',
   buyerInitLock: 'init.lock',
   nodeKey: 'node.key',
+  keyRepairLock: 'key-repair.lock',
   trust: 'trust.json',
   status: 'status.json',
   telemetry: 'telemetry',
@@ -109,6 +111,13 @@ export const TOKENIZER_FILENAMES = {
 } as const;
 
 const TOKENIZER_PROFILE_DIRECTORY = /^[a-z0-9][a-z0-9-]*$/;
+export class TokenizerProfileError extends Error {
+  readonly code = CONFIG_PATH_ERROR.INVALID_TOKENIZER_PROFILE;
+  constructor() {
+    super('Invalid tokenizer metering profile.');
+    this.name = 'TokenizerProfileError';
+  }
+}
 
 // Former cwd-relative locations. Only existence is ever checked; nothing reads or moves them.
 export const LEGACY_LOCAL_PATHS = {
@@ -171,7 +180,7 @@ export function tokenizerProfileLayout(
   profile: string,
 ) {
   if (!TOKENIZER_PROFILE_DIRECTORY.test(profile))
-    throw new Error('Invalid tokenizer metering profile.');
+    throw new TokenizerProfileError();
   const directory = join(homeLayout(environment).artifacts.tokenizer, profile);
   return {
     directory,

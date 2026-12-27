@@ -8,7 +8,6 @@ import {
   batchError,
   matchBatchChannelResponse,
   parseBatchChannelRequest,
-  type BatchChannelCode,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
@@ -30,21 +29,28 @@ import type { BlockStage } from './batch-block-io';
 import { recoverBlockStream } from './batch-block-resume-client';
 import type { BatchBlockClient } from './batch-block-types';
 import { deadlineMs } from './batch-client-deadline';
+import {
+  BatchClientError,
+  notReached,
+  UnreachedSeller,
+} from './batch-client-error';
 import type {
   BatchClientOptions,
   BatchConnection,
   BatchDestination,
   BatchEndpoint,
 } from './batch-client-types';
-import { readBatchFrame } from './batch-io';
+import { readBatchFrame, writeBatchPieces } from './batch-io';
 import { clientProgress } from './batch-progress';
 import { readBatchStreamResponse } from './batch-stream-client';
 import { HTTP_OVER_IROH } from './constants';
 import { controlDeadline } from './control-io';
+import { noteExecution } from './control-refusal';
 import { withDeadline } from './deadline';
 import { observedRoute, relayOnlyAllows } from './paths';
 
 export type { BatchBlockClient } from './batch-block-types';
+export { BatchClientError } from './batch-client-error';
 
 export type {
   BatchClientOptions,
@@ -52,16 +58,6 @@ export type {
   BatchDestination,
   BatchEndpoint,
 } from './batch-client-types';
-export class BatchClientError extends BatchChannelError {
-  constructor(
-    code: BatchChannelCode,
-    readonly sent: boolean,
-    remote = false,
-  ) {
-    super(code, remote);
-    this.name = 'BatchClientError';
-  }
-}
 interface Context<Remote extends BatchDestination> {
   endpoint: BatchEndpoint<Remote>;
   destination: Remote;
@@ -172,6 +168,7 @@ function stageIn<Remote extends BatchDestination>(
     );
   };
 }
+type BatchDelta = (text: string, reasoning?: boolean) => Promise<void>;
 async function requestReply<Remote extends BatchDestination>(
   state: Context<Remote>,
   request: BatchChannelRequest,
@@ -179,12 +176,13 @@ async function requestReply<Remote extends BatchDestination>(
   signal: AbortSignal,
   beforeWrite: () => void,
   progress: () => void,
-  onDelta: (text: string) => Promise<void>,
+  onDelta: BatchDelta,
   blocks?: BatchBlockClient,
 ) {
-  const current = await connect(state, signal);
-  const stream = await track(state, current.openBi());
-  route(state, current, signal);
+  const current = await connect(state, signal).catch(notReached);
+  const stream = await track(state, current.openBi()).catch(notReached);
+  const check = () => route(state, current, signal);
+  check();
   if (
     request.method === BATCH_METHODS.PREPARE ||
     request.method === BATCH_METHODS.OPEN ||
@@ -206,9 +204,11 @@ async function requestReply<Remote extends BatchDestination>(
   )
     throw new BatchChannelError(SESSION_CODES.UNAVAILABLE);
   state.options.beforeDispatch?.(request);
+  if (request.method === BATCH_METHODS.EXECUTE)
+    noteExecution(state.endpoint, state.sellerNodeId);
   beforeWrite(); // Even a rejected write may have transmitted bytes.
-  await track(state, stream.send.writeAll([...bytes]));
-  route(state, current, signal);
+  await track(state, writeBatchPieces(stream, bytes, check));
+  check();
   if (
     request.method === BATCH_METHODS.EXECUTE &&
     state.options.blocks &&
@@ -219,7 +219,7 @@ async function requestReply<Remote extends BatchDestination>(
       request,
       blocks,
       signal,
-      () => route(state, current, signal),
+      check,
       stageIn(state, signal),
       onDelta,
       bytes.length,
@@ -227,25 +227,23 @@ async function requestReply<Remote extends BatchDestination>(
     );
   }
   await track(state, stream.send.finish());
-  route(state, current, signal);
+  check();
   if (request.method === BATCH_METHODS.EXECUTE)
     return readBatchStreamResponse(
       stream,
       request,
-      () => route(state, current, signal),
+      check,
       stageIn(state, signal, false),
       onDelta,
       progress,
     );
   const raw = await track(
     state,
-    readBatchFrame(stream, BATCH_CHANNEL.responseBytes, () =>
-      route(state, current, signal),
-    ),
+    readBatchFrame(stream, BATCH_CHANNEL.responseBytes, check),
   );
-  route(state, current, signal);
+  check();
   const result = await matchBatchChannelResponse(raw, request);
-  route(state, current, signal);
+  check();
   return result;
 }
 async function runOperation<T, Remote extends BatchDestination>(
@@ -273,7 +271,8 @@ async function runOperation<T, Remote extends BatchDestination>(
       : error instanceof ControlError && error.code === CONTROL_CODES.CANCELLED
         ? PAID_EXECUTION_CODES.TIMEOUT
         : failure.code;
-    throw new BatchClientError(code, sent, failure.remote);
+    const unreached = error instanceof UnreachedSeller;
+    throw new BatchClientError(code, sent, failure.remote, unreached);
   } finally {
     state.active = false;
   }
@@ -282,7 +281,7 @@ function exchange<Remote extends BatchDestination>(
   state: Context<Remote>,
   value: unknown,
   external?: AbortSignal,
-  onDelta: (text: string) => Promise<void> = async () => {},
+  onDelta: BatchDelta = async () => {},
   blocks?: BatchBlockClient,
   deadline?: number,
 ) {
@@ -307,9 +306,9 @@ function exchange<Remote extends BatchDestination>(
               signal,
               markSent,
               progress.frame,
-              async (text) => {
+              async (text, reasoning) => {
                 if (text) progress.text();
-                await onDelta(text);
+                await onDelta(text, reasoning);
               },
               blocks,
             ),
@@ -377,16 +376,16 @@ export function createBatchChannelClient<Remote extends BatchDestination>(
     exchange: (
       value: unknown,
       signal?: AbortSignal,
-      onDelta?: (text: string) => Promise<void>,
+      onDelta?: BatchDelta,
       blocks?: BatchBlockClient,
       deadline?: number,
     ) => exchange(state, value, signal, onDelta, blocks, deadline),
     // Lets the seller admit another connection from this buyer (one data connection per peer); the
     // next exchange reconnects. Refused while an operation is in flight: the buyer channel releases
     // only between operations, which its exclusive() serializes.
-    release() {
-      if (state.pending.size) throw new BatchChannelError(SESSION_CODES.BUSY);
-      drop(state);
+    release(onlyIdle = false) {
+      if (!state.pending.size) return drop(state);
+      if (!onlyIdle) throw new BatchChannelError(SESSION_CODES.BUSY);
     },
     async close() {
       state.lifetime.abort();

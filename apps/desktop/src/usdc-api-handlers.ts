@@ -306,7 +306,7 @@ class UsdcApiHost {
     if (
       this.closed ||
       this.client.policy()?.policyId !== input.policyId ||
-      this.state.snapshot?.blocked ||
+      this.state.snapshot?.stopped ||
       !this.state.snapshot?.keys.some(
         (key) => key.id === input.id && !key.revoked,
       )

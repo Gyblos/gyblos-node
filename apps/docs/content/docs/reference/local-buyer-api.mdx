@@ -13,17 +13,18 @@ The API is version `2` (`BUYER_API.VERSION` in `@gyblos/protocol`); the key snap
 
 An owner token reaches every route. A delegated API key reaches `GET /v1/models` and `POST /v1/messages/count_tokens`; it reaches `POST /v1/chat/completions`, `POST /v1/messages` and `POST /v1/responses` under its own limit, and `POST /v1/gyblos/chat` only with the current `If-Match`. The owner-only routes refuse it.
 
-| Method and path                       | Purpose                                                                                                           | Success                                      |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| `GET /v1/gyblos/status`               | The policy binding the desktop app uses: model, limits, network, mint and payer                                   | `200` policy document                        |
-| `POST /v1/gyblos/chat`                | An OpenAI chat completions request through the free or paid route; `If-Match` is checked only for a delegated key | `200` completion                             |
-| `POST /v1/gyblos/channel-chat`        | The same body, always through a payment channel; owner token only; `If-Match` is checked only for a delegated key | `200` completion                             |
-| `POST /v1/gyblos/channel-eligibility` | A seller binding with its quoted prices, `If-Match` required; answers whether a channel can pay for it            | `200` eligibility document                   |
-| `POST /v1/gyblos/prepare-paid-chat`   | Prepare the paid buyer before a purchase, `If-Match` required                                                     | `204` no body                                |
-| `POST /v1/gyblos/reconcile-pool`      | Reconcile the buyer's payment pool, `If-Match` required                                                           | `204` no body                                |
-| `POST /v1/gyblos/cancel-queued`       | Cancel a queued request named by the `gyblos-queue-id` header, `If-Match` required                                | `204` cancelled, `403` nothing cancelled     |
-| `GET /v1/gyblos/api-keys`             | The key snapshot                                                                                                  | `200` key snapshot                           |
-| `POST /v1/gyblos/api-keys`            | Create or revoke a key, `If-Match` and a JSON body required                                                       | `200` key snapshot, plus `created` on create |
+| Method and path                       | Purpose                                                                                                              | Success                                      |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `GET /v1/gyblos/status`               | The policy binding the desktop app uses: model, limits, network, mint and payer                                      | `200` policy document                        |
+| `GET /v1/gyblos/balance`              | The paying wallet's USDC (`balanceAtomic`) and SOL (`solLamports`), each `null` when unreadable; `If-Match` required | `200` wallet balance                         |
+| `POST /v1/gyblos/chat`                | An OpenAI chat completions request through the free or paid route; `If-Match` is checked only for a delegated key    | `200` completion                             |
+| `POST /v1/gyblos/channel-chat`        | The same body, always through a payment channel; owner token only; `If-Match` is checked only for a delegated key    | `200` completion                             |
+| `POST /v1/gyblos/channel-eligibility` | A seller binding with its quoted prices, `If-Match` required; answers whether a channel can pay for it               | `200` eligibility document                   |
+| `POST /v1/gyblos/prepare-paid-chat`   | Prepare the paid buyer before a purchase, `If-Match` required                                                        | `204` no body                                |
+| `POST /v1/gyblos/reconcile-pool`      | Reconcile the buyer's payment pool, `If-Match` required                                                              | `204` no body                                |
+| `POST /v1/gyblos/cancel-queued`       | Cancel a queued request named by the `gyblos-queue-id` header, `If-Match` required                                   | `204` cancelled, `403` nothing cancelled     |
+| `GET /v1/gyblos/api-keys`             | The key snapshot                                                                                                     | `200` key snapshot                           |
+| `POST /v1/gyblos/api-keys`            | Create or revoke a key, `If-Match` and a JSON body required                                                          | `200` key snapshot, plus `created` on create |
 
 On `POST /v1/gyblos/channel-eligibility`, Desktop sends `gyblos-channel-picker: 1` to ask whether you can select the same seller after a verified settlement with uncapped Continue. Without the header, the used channel still appears closed. The header cannot authorize a deposit or a payment.
 
@@ -35,7 +36,7 @@ The status document also advertises the routes this buyer serves in the `gyblos-
 
 ## Errors [#errors]
 
-Inference refusals keep the error shape of the route they answer, with the owning code, `param` and `gyblos_never_sent`; `x-should-retry: false` marks an answer a client should not retry. Owner management answers `{"error":{"code":"BUYER_KEY_INVALID"}}` for a malformed command, and a delegated key that calls the key routes gets `BUYER_KEY_UNAUTHORIZED`. The other owner routes refuse a delegated key with a bare `403`. A missing or unknown bearer token gets `401` with `www-authenticate: Bearer`.
+Inference refusals keep the error shape of the route they answer, with the owning code, `param` and `gyblos_never_sent`; `x-should-retry: false` marks an answer a client should not retry. `gyblos_uncharged: true` is present only when the buyer established the failure itself and this question cost nothing. It speaks of the question, not of a channel deposit: `code` says whether the deposit never went through, was refunded or is not confirmed yet. Without it, `code` may only repeat what the seller said and proves nothing about the money. Owner management answers `{"error":{"code":"BUYER_KEY_INVALID"}}` for a malformed command, and a delegated key that calls the key routes gets `BUYER_KEY_UNAUTHORIZED`. The other owner routes refuse a delegated key with a bare `403`. A missing or unknown bearer token gets `401` with `www-authenticate: Bearer`.
 
 ## API key record [#api-key-record]
 

@@ -5,7 +5,7 @@ import { recordNetwork } from './network/model';
 
 const NETWORK_STATUS = {
   [SOLANA_NETWORKS.DEVNET]:
-    NETWORK_LABELS[SOLANA_NETWORKS.DEVNET] + ' · test funds only',
+    NETWORK_LABELS[SOLANA_NETWORKS.DEVNET] + ', test funds only',
   [SOLANA_NETWORKS.MAINNET]: NETWORK_LABELS[SOLANA_NETWORKS.MAINNET],
 } as const satisfies Record<SolanaNetwork, string>;
 const NETWORK_FOCUS_STEP: Readonly<Record<string, number>> = {
@@ -29,8 +29,8 @@ export function chatPaymentLabel(policy: {
   maxAtomic: string;
 }) {
   return policy.maxAtomic === '0'
-    ? 'Free · Gyblos network'
-    : 'x402 · ' + networkLabel(policy.network);
+    ? ''
+    : 'x402, ' + networkLabel(policy.network);
 }
 export function networkFocusIndex(
   key: string,

@@ -10,34 +10,67 @@ const SYSTEM_CLOCK = {
   monotonic: () => performance.now(),
   wall: () => Date.now(),
 };
-type Stamp = { monotonic: number; wall: number };
+const SLOT_ALLOWANCE_MS = 440;
+export type Stamp = { monotonic: number; wall: number };
+interface OpenRead {
+  token: number;
+  started: Stamp;
+  full: Stamp;
+  open: boolean;
+  seen?: { slot: bigint; at: Stamp };
+}
 function within(started: number, now: number, limit: number) {
   const elapsed = now - started;
   return elapsed >= 0 && elapsed < limit;
 }
+function seenAt(prior: OpenRead['seen'], slot: bigint, started: Stamp) {
+  if (!prior) return started;
+  const later = Number(slot - prior.slot) * SLOT_ALLOWANCE_MS;
+  return {
+    monotonic: Math.min(started.monotonic, prior.at.monotonic + later),
+    wall: Math.min(started.wall, prior.at.wall + later),
+  };
+}
 export function openReuseWindow(
   clock: { monotonic: () => number; wall: () => number } = SYSTEM_CLOCK,
 ) {
-  const reads = new Map<
-    string,
-    { token: number; started: Stamp; open: boolean }
-  >();
+  const reads = new Map<string, OpenRead>();
   const refreshing = new Set<string>();
   let issued = 0;
   const stamp = () => ({ monotonic: clock.monotonic(), wall: clock.wall() });
   const inside = (started: Stamp, limit: number) =>
     within(started.monotonic, clock.monotonic(), limit) &&
     within(started.wall, clock.wall(), limit);
+  const current = (key: string) => {
+    const read = reads.get(key);
+    return read?.open && inside(read.started, BUYER_CHANNEL_OBSERVATION.staleMs)
+      ? read
+      : undefined;
+  };
   return {
-    fresh(key: string) {
+    stamp,
+    inside,
+    current,
+    fresh: (key: string) => current(key) !== undefined,
+    outlasted(key: string) {
       const read = reads.get(key);
-      if (read === undefined || !read.open) return false;
-      return inside(read.started, BUYER_CHANNEL_OBSERVATION.staleMs);
+      return (
+        read?.open === true &&
+        !inside(read.started, BUYER_CHANNEL_OBSERVATION.refreshMs)
+      );
+    },
+    seen(key: string, slot: bigint, started: Stamp) {
+      const read = reads.get(key);
+      if (!read || (read.seen && slot <= read.seen.slot)) return undefined;
+      const known = read.seen !== undefined;
+      read.seen = { slot, at: seenAt(read.seen, slot, started) };
+      return known ? read.seen.at : undefined;
     },
     begin(key: string) {
       issued += 1;
       reads.delete(key);
-      reads.set(key, { token: issued, started: stamp(), open: false });
+      const started = stamp();
+      reads.set(key, { token: issued, started, full: started, open: false });
       if (reads.size > BATCH_SESSION_DEFAULTS.maxSessions) {
         const oldest = reads.keys().next();
         if (!oldest.done) reads.delete(oldest.value);
@@ -53,28 +86,26 @@ export function openReuseWindow(
       if (read === undefined || read.token !== token) return;
       read.open = true;
     },
-    invalidate(key: string) {
-      reads.delete(key);
-    },
-    background(key: string, check: () => Promise<boolean>) {
+    invalidate: (key: string) => void reads.delete(key),
+    clear: () => reads.clear(),
+    async background(key: string, check: () => Promise<boolean>) {
       const read = reads.get(key);
       if (
         read === undefined ||
         !read.open ||
         refreshing.has(key) ||
-        inside(read.started, BUYER_CHANNEL_OBSERVATION.backgroundMs)
+        inside(read.full, BUYER_CHANNEL_OBSERVATION.backgroundMs)
       )
         return;
       refreshing.add(key);
       const started = stamp();
-      void outsideRequestTimer(check)
-        .catch(() => false)
-        .then((open) => {
-          refreshing.delete(key);
-          if (reads.get(key) !== read) return;
-          if (open) read.started = started;
-          else reads.delete(key);
-        });
+      const open = await outsideRequestTimer(check).catch(() => false);
+      refreshing.delete(key);
+      if (reads.get(key) !== read) return;
+      if (open) {
+        read.started = started;
+        read.full = started;
+      } else reads.delete(key);
     },
   };
 }
@@ -93,7 +124,7 @@ export async function observeReusing(
     const reused = await observer.reused(channelId).catch(() => undefined);
     if (reused !== undefined && reads.fresh(key)) {
       if (reused === SESSION_STATES.OPEN)
-        reads.background(
+        void reads.background(
           key,
           async () =>
             (await observer.status(
@@ -117,8 +148,10 @@ export async function checkAfterAnswer(
   signal: AbortSignal,
 ) {
   if (!reads.fresh(key)) return;
-  const unchanged = await outsideRequestTimer(() =>
+  const started = reads.stamp();
+  const slot = await outsideRequestTimer(() =>
     observer.unchanged(channelId, signal),
-  ).catch(() => false);
-  if (!unchanged) reads.invalidate(key);
+  ).catch(() => undefined);
+  if (slot === undefined) reads.invalidate(key);
+  else reads.seen(key, slot, started);
 }

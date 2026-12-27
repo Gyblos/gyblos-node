@@ -1,0 +1,242 @@
+[
+  {
+    "kind": "csv nums",
+    "text": "2026-06-05,394.82,0.0483,70240\n2026-02-12,582.79,0.9097,28141\n2026-01-03,433.65,0.0699,11890\n2026-09-14,59.11,0.5655,29261\n2026-11-21,583.00,0.0619,76749\n2026-07-02,976.26,0.0466,17456\n2026-05-14,144.26,0.1178,40434\n2026-09-27,682.00,0.1031,74869\n2026-11-07,372.40,0.5477,8230\n2026-10-02,619.01,0.4964,69694\n2026-07-25,314.15,0.5856,59400\n2026-06-10,248.43,0.1798,31995\n2026-02-19,300.25,0.4951,45021\n2026-12-15,287.94,0.9802,15476\n2026-09-14,164.96,0.3421,64090\n2026-07-02,962.02,0.0776,73149\n2026-10-26,875.48,0.3137,91134\n2026-06-20,496.67,0.7969,9013\n2026-02-09,474.10,0.6642,7953\n2026-12-23,309.61,0.5779,89292\n2026-08-10,716.63,0.8870,45483\n2026-01-15,355.46,0.6109,64710\n2026-01-07,768.23,0.1293,32456\n2026-07-13,916.82,0.4965,21806\n2026-08-13,549.44,0.8834,56430\n2026-09-09,706.40,0.9865,89486\n2026-07-08,150.92,0.1762,30404\n2026-11-08,12.06,0.8311,23901\n2026-05-10,4.09,0.4189,48399\n2026-10-19,318.61,0.1255,67567\n2026-10-21,676.20,0.0540,89205\n2026-09-13,398.07,0.3941,63115\n2026-11-13,62.25,0.0673,27364\n2026-08-06,109.93,0.6007,13420\n2026-01-19,151.26,0.1015,47660\n2026-10-01,70.32,0.2080,49314\n2026-03-21,252.26,0.3474,47732\n2026-08-04,115.35,0.4881,61079\n2026-08-16,311.85,0.1441,98262\n2026-06-24,264.76,0.8289,21161\n2026-09-01,205.22,0.9520,47416\n2026-03-23,543.17,0.0270,69221\n2026-05-21,863.33,0.6962,34225\n2026-09-12,908.26,0.3557,29202\n2026-09-18,779.05,0.3297,29235\n2026-10-26,788.40,0.7583,25579\n2026-04-27,400.68,0.8033,26204\n2026-09-16,355.56,0.0290,3662\n2026-05-16,259.17,0.6925,45126\n2026-08-26,937.02,0.9880,47794\n2026-02-08,102.16,0.4701,44268\n2026-04-16,624.07,0.9003,251\n",
+    "tokens": {
+      "qwen": 1600,
+      "deepseek": 987,
+      "glm": 1107,
+      "mistral": 1600,
+      "gptoss": 987,
+      "llama": 987
+    }
+  },
+  {
+    "kind": "svg path",
+    "text": "M152.00 381.67L369.77 254.45M317.60 175.21L275.37 202.98M30.22 168.61L161.60 494.21M240.73 183.64L121.71 117.41M174.62 67.81L3.62 435.49M226.56 222.76L284.36 151.21M84.46 33.16L150.74 154.25M363.33 275.64L468.71 170.23M460.61 291.67L40.02 89.37M290.24 493.73L178.49 387.22M214.13 434.15L33.87 242.26M449.55 137.94L128.77 11.54M82.28 134.03L352.20 109.16M199.79 100.17L301.45 432.04M324.05 98.36L366.94 481.57M300.51 39.65L404.74 437.76M170.58 68.33L94.09 268.47M437.72 319.95L461.44 106.11M163.38 374.66L324.47 202.66M339.48 168.89L28.72 207.14M22.73 313.16L167.26 247.18M298.92 128.51L231.69 6.80M462.64 282.07L493.76 28.01M306.98 362.07L164.58 46.72M78.10 71.33L383.59 44.93M407.01 211.62L269.33 294.24M277.50 328.68L300.78 165.42M370.54 128.92L355.71 381.65M388.00 154.63L386.30 488.69M226.58 139.13L261.66 470.47M65.93 4.52L237.88 327.68M387.08 181.25L494.76 114.08M378.29 44.96L13.98 67.07M30.08 250.93L277.62 90.91M469.87 182.80L74.66 88.71M368.87 460.73L81.04 14.52M389.05 121.29L491.17 249.47M318.06 172.11L400.27 230.05M161.92 451.75L53.90 366.69M32.72 322.73L200.93 432.03M29.99 282.10L204.96 459.56M472.48 313.56L112.04 125.96M131.16 216.90L115.69 101.60M379.58 321.35L149.23 497.16M108.30 284.76L78.36 431.53M434.63 133.64L375.77 411.41M141.28 165.76L242.78 445.48M80.80 341.39L298.80 226.52M289.61 441.43L104.91 441.78M180.18 389.91L431.67 91.15M431.98 497.41L148.80 12.21M55.78 487.17L4.71 455.80M75.40 368.01L48.77 84.37M341.38 45.12L169.77 459.25M358.18 440.98L489.83 16.46M117.31 396.06L344.73 18.94M252.39 115.81L215.25 52.43M9.97 495.39L158.25 439.29M60.23 243.68L67.91 214.24M89.4",
+    "tokens": {
+      "qwen": 1600,
+      "deepseek": 948,
+      "glm": 1058,
+      "mistral": 1600,
+      "gptoss": 948,
+      "llama": 948
+    }
+  },
+  {
+    "kind": "svg file",
+    "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\" viewBox=\"0 0 64 64\" role=\"img\" aria-label=\"Gyblos\"><title>Gyblos</title><rect x=\"0\" y=\"0\" width=\"64\" height=\"64\" rx=\"13\" data-brand-color=\"true\" fill=\"#0a28f0\"/><g transform=\"translate(5 59) scale(0.192857 -0.192857)\"><path fill=\"#ffffff\" d=\"M136.15 7.8Q133.31 7.93 130.65 8.15 127.99 8.37 125.26 8.69 122.52 9 119.93 9.41 117.34 9.82 114.82 10.3 112.3 10.79 109.92 11.4 107.54 12.01 105.19 12.65 102.83 13.29 100.53 14 98.24 14.71 96.04 15.53 93.85 16.34 91.75 17.24 89.65 18.13 87.6 19.09 85.56 20.04 83.54 21.02 81.52 22.01 79.56 23.06 77.6 24.1 75.71 25.2 73.81 26.3 71.96 27.45 70.11 28.59 68.29 29.78 66.48 30.97 64.74 32.23 63 33.49 61.34 34.83 59.68 36.16 58 37.49 56.32 38.83 54.71 40.2 53.09 41.58 51.53 43.02 49.96 44.47 48.44 45.94 46.92 47.42 45.47 48.97 44.02 50.53 42.6 52.11 41.18 53.69 39.82 55.32 38.45 56.95 37.16 58.66 35.88 60.37 34.6 62.09 33.32 63.82 32.11 65.61 30.9 67.4 29.73 69.24 28.57 71.08 27.46 72.97 26.35 74.85 25.29 76.79 24.22 78.73 23.21 80.72 22.21 82.71 21.24 84.74 20.28 86.77 19.38 88.87 18.48 90.97 17.65 93.15 16.83 95.33 16.04 97.54 15.26 99.76 14.55 102.05 13.84 104.35 13.21 106.71 12.58 109.07 12.01 111.5 11.43 113.92 10.93 116.42 10.42 118.92 9.99 121.48 9.56 124.04 9.25 126.69 8.93 129.33 8.76 132.17 8.58 135 8.52 138 8.47 141 8.5 144 8.53 147 8.69 149.92 8.84 152.84 9.14 155.43 9.44 158.02 9.84 160.62 10.24 163.22 10.73 165.77 11.21 168.31 11.76 170.76 12.3 173.21 12.92 175.57 13.55 177.94 14.26 180.23 14.97 182.52 15.76 184.74 16.54 186.96 17.38 189.13 18.22 191.29 19.14 193.36 2",
+    "tokens": {
+      "qwen": 1429,
+      "deepseek": 975,
+      "glm": 975,
+      "mistral": 1430,
+      "gptoss": 974,
+      "llama": 971
+    }
+  },
+  {
+    "kind": "hex",
+    "text": "c2c3bdabc4e01fbcd9504bca7a5c59340afef8b0baf3a8c80bc2b08a9f5c02661449771d833424d61fcd25491215310a53e5356b6b3dacd8e7f05554b1e1e0ee0ac414f5c500bd6cdaf5ac6860aa8a5f82f14d2d9d0243c83de82eb31f96288b6d8eacf314914bc781ef02216ef29a54358a557f78817592ce63dfa1c7ef6853ac54fff8b3fa5a3bc34f9ac5a0a6e39ebbf65b669972d0626373936081d28a0db506573638acc02d384db001dc5bb4bb84554433593fde017d4707b72fcdaf171e7156282a2a2d92e7459da3d51f35191a136c576d8e27e07c36d29ba78a71cdd24221683cf863fe92f442fd405123a7178b5bd85ee5042d74833c27041b29ae696fa4bb7840dd51983ebf7c99c18fa6eb9eb2b67d8b081abd1d97aaf35f3b68f14ade9d4a455b817a151dd64b338ec80cc5c0b3aa41660793677fa31a2e376e9db073ac7d7a7c198ffe01ce75fc538e29e602225b0dde9bb53f3b967cba892b3ba4a3a5d0b7c056ebc875e5b10c7ac1ff65255845a94f3489967ea4bfe513214825007e2e756aa04ab22031598926e8019792f4cece6788749c1736ebebf0bc65bfc54d5f667b388b3f9c6ad09844593dedd634d54a7dc843565f6ef306e13d6975bb3f2594831167628828f5809e7b7d3703a3ef076b1acdc79d2edf85dd616e732bd008f56f49d64c090cea7a24129199532290b5cd33e9fec3d7c6afcc831e864ec8b45d48730d21e9e233c90cb4f20047226249de87a13d9133d268f95d09ea9823fa7b3a99b7d87de86440285b86ce53935fd16ccd6b9ccc6c4ae12725b8efa9b555246fa3447a99286c0d7ce0ec037c8703ed27e961b130f4c4e8bc562ad69a1b31a888deeeea35374646fa6aef1515e22e00fd2d741d7a9fdc10a1d67a0031dffb3ca0c8d2fc3f3c3fd03f91d80f7bec391a97c0de4f91904a170587c7a437ecb4e59b08f1350c2aa24c4913e4f3649701835ea45ac4e8854b47036909a39e5e32bc556202c247e1de30ca67dbeb4c29d9936dae96f9c23e2ed8f8c375d60fcac32c49d49aee9f4580d08fb6d0ed62279c6dbedbc37293edbd57da8cafe1f6151b9267f9ed212562c49b24ad7312fa1c8be785e55eb4c269b873ac7a",
+    "tokens": {
+      "qwen": 1413,
+      "deepseek": 934,
+      "glm": 1073,
+      "mistral": 1422,
+      "gptoss": 925,
+      "llama": 923
+    }
+  },
+  {
+    "kind": "hexdump",
+    "text": "eb e7 a3 55 f7 4c 14 a3 81 9d 8d b6 6e 8d 63 bb\n8f 36 77 c1 bc 27 96 a3 cc 9c 91 34 c0 74 4d 5f\n77 37 27 ad a4 91 08 e3 b8 16 81 f4 6a 39 75 2f\n2e 50 b0 8c 26 5c ef 6f a7 b3 b8 41 46 5e 72 f4\na4 70 71 c7 90 81 a3 71 e5 d9 2b cc e2 b9 1a 41\n9b 4b 5d b1 24 c3 18 ad 85 41 1d 4a 65 67 4f 20\n7c 3d 52 57 db 89 92 63 8b f2 a0 cf 85 62 42 c1\ndf c9 65 f6 b2 eb e2 52 87 98 e7 d3 aa 3d 9c 3b\nc9 d1 9d 05 5c aa c7 55 24 46 16 60 13 f6 68 79\nff c0 55 44 25 67 d8 64 77 57 80 0c eb b2 91 98\n1c 0e 95 0a c8 05 66 f6 f9 ad 4a 27 6b 90 5c 55\n2a 62 92 7e 26 9f 82 81 e7 c9 fe 9d ba e9 11 8e\n14 cc 1c 93 b3 f0 9e 84 2f b9 cc d2 b8 98 40 6e\n70 82 6c d9 8e c6 64 63 5e df 90 72 37 41 45 70\n0b 16 86 13 35 b8 82 88 e7 80 39 d6 bf 16 7d f6\n15 aa 12 90 7a 27 c4 7e ea 24 2c 80 65 6c b5 91\n06 de 6b af 9d 20 f5 cd 8f 99 f4 05 51 e3 b2 38\n5b bf 31 64 35 87 9b fb 06 4d 4e 6b a7 de 6c 13\n7e 1b 78 b6 8d 4c 60 77 bb 8c 17 b8 82 0b ed a1\nb0 e4 d6 87 60 9b a2 90 9d 49 59 56 b0 0b e9 51\n73 c7 78 c8 e7 3d 6f 32 e1 18 ac 99 ff 9d 9b 8c\n77 d2 cf b0 04 5e 74 a2 a2 63 ab 2a d2 f5 b8 2f\n09 d2 f9 7b c7 84 59 ff a5 26 1c 58 17 0b 18 cf\n0b 7b 5b fa 47 61 ac 6c 19 9a 57 b2 23 ff ba c5\n4a 65 d8 97 12 75 ae a8 f9 e3 b4 f7 bc a5 ff dc\n47 e6 59 c5 14 a8 5d e8 b4 bc 59 c2 b0 35 7a db\n85 e6 37 e9 3b 75 bd 87 0f c3 a6 0d da 34 02 9b\nfc 5b e9 ec f0 bf d3 5f 5b ee 44 9d 7d 7b e6 d1\n5a 00 fc f4 04 15 da 50 cc 76 fc 58 a6 5f 1b ec\n00 d0 01 0e 8f 0e ac c7 1e 85 4c f7 3e e3 2f 65\n78 68 a7 19 39 98 3c 35 8f cd 51 81 53 02 a7 14\nf4 c7 13 87 27 6e 16 29 de 3c 5b f7 c1 95 0a 80\n38 fd 01 92 5e 71 81 9a 7e 8a cd 56 69 82 16 41\n10 c8 bc 71 07 7",
+    "tokens": {
+      "qwen": 1348,
+      "deepseek": 1137,
+      "glm": 1133,
+      "mistral": 1351,
+      "gptoss": 1133,
+      "llama": 1133
+    }
+  },
+  {
+    "kind": "base64",
+    "text": "aNQRjkM3XWasghPdY9GvsmD0I6totgjsfzEIEWAJW/rgZDFbbYG9EDgptCe2GqFz9oODTKG83JBZL2/EYC4t3j8dssY0wFQXHefLBJiikdkTekXCRLkTQKuNqAiat+QJUGZUBJ/djZaryVfojMojM8XJgReEuYXC0yuXnG/hSPt61/XOcDDwK+CqGQ07fDHMHPzH0rFo4rBMHEhZKdhNBMTks9fIUL7XTmNeyXV22a5dXOV5/zYe+iY81ptk3pNRX6m6bA5qeIh9XksXYRqdtgBk3pfus0MALtSJnYZlDqlPnMURJQXdCnky03o3I05pWF05Pw3RCqZ/6LtkVwyNN6mVipzQeAQrkyugRSFbeemC+vFYFKGduUnwWAdCmn6s49E0t4cjKBb9vk7LMHD5ljjhKP7v23p5J/V2diEfcCEpV0Zk8q3mvyVHRF3rFD0nexaRnvCV9Hb/HgeUfMonE0JGaxQKVHpOOlsIdJLLXvrIgzrs/aP+Qui8cFBCMIaWWduWnJqQAmL2vFD6PQFGC9Fn/x0FXMejq/Y48+vpkIcTt5NVeCMMtx7N1IKLWSPzDjvuTh5dLgzRH/dJi4b3pWW/VHLuHS4QgPO5p4Jlt117ZkuR2DsaQizqTxes5RiWd8YVuWRCmtl6pQx17YnhQ8UflhSuCaIs3wOJYKx5lHSUN/HultjRqOqBYLV0yW5NCcNM6gTUzKwGbI5MUVJpiLQERR+V6k5wmEu7DflSPbPSewg1SzVmJz1DgeRhPAOnghhLCso1+irZJouvlt3K/dO2BQlQTaW7kqbtALvxvK/n4tL0bs5/FpOUcML5PuGRQCTt4MCtP4SflYlEIS6CwPyxeiOcJFivEW4t0XiwNAK2hnjDpkdzDf3fYkIJBX1fNy6ss0tR0VogtfOeLcrRYbixRwtqmmFAcJrd+J5LDPhct1gpM+w5o4J5A6Mqnx+n9MULT72MnU324Ct8D5mEoghrgMumhuJtGbTzIPkaM07MIC5HiSeNrQso02wEmmeZ3HqxUqZ5CoNluw+oTzTl63roONo4ralgBwic0gNKzSuu8wuiNJIsceWPRYk2pqo0OmWGqW+1NdCWqWxJqTvNeEPf+bOKNUyUeoYgLQsMS2YWFbPtwZlOEBvbEMTYETrVnVuqvWiRTWPtDjN4MNztHA7My5gNKZPOd55JdLzLcbN1PV6p9OOD8UdxkBRnNXNeQ6y5gVom9bml6RZpbfUMsMfy7OBEeTlZjSqKFY+tpofeuord2swrjxUXm/JH6LzwTPc49YLVJIbziVlHvoNjN9tMBk1VbtwUTr+gJ8Jl3OC4mznLJ3qg+HMDFLYd4LfLvh0uOoZpTxJEl8Wzu/u9THDz8T/hCah8WCi4yGEajpVs0cAPzS5v5ahkpeGfpxMW7ZhJa3uI2NaZrTbjWYxsOVqHVYQwF+za0SR/H98yfNGxiw/FLqOdzHtEJbgGscu3F/PQBibN+zOffB8l6wDmJGeAoiO1gAcGewR3aHuSBQl/m4qMv4O3X/w4kpZigYTxSSoK6zvvCanfVup5+2bYngNIq4rm074Y6HOgscJix7ICBBb1OBEpQ6k/weu93aB7",
+    "tokens": {
+      "qwen": 1170,
+      "deepseek": 1113,
+      "glm": 1144,
+      "mistral": 1202,
+      "gptoss": 1094,
+      "llama": 1141
+    }
+  },
+  {
+    "kind": "uuids",
+    "text": "2d36d47e-4e68-637b-9abd-2ea3ac3d4000\n283dbf18-c248-48f4-4224-165c7b8a9d9e\n3d8aaf75-4ade-e1af-81d0-d0e3439480c9\ne05e0001-e71b-6d44-250e-498ab4693cd9\ndc16f32f-ac77-41c4-b461-5b1d3053ae82\nc6315be6-035a-e9d7-414d-0c9035f73b2c\nf7b225ee-284b-e9bb-7be4-3ea015751138\nbaaa4975-f718-9f2b-539f-c281fed039e8\n51745b98-70e9-84df-acb9-440b2b4b6792\n6c81823e-cbbc-849a-cb8c-9110ccaba3e3\n60b436b7-1f5f-fd2c-273f-fe68e601317b\n9c29f7e9-9df0-5a10-3f67-ea63601d58c9\n17305301-4434-cbeb-2191-db2667892a50\n2e080927-5ac4-77c4-2a26-8910615d6d5a\ne975464b-b695-d4e3-177e-1f3be98dd5ed\n94610ccf-8adb-12c2-5596-0ad95b528606\nacf68fb6-a1b8-a228-9b29-4dd65b8435ec\n4e614203-5fe2-acdc-c83e-7342d1211857\nd3e4da90-aa58-cc03-7649-4b534f6a1e7a\ne31102a3-51f4-3ca9-5d4a-0d4608e1d738\n374f6878-7e93-a32f-4685-35af37c60f05\n17edea8f-3942-ee16-7c8f-a2bd6867adcd\n06c75e33-a89c-5b8a-3a08-406132a96149\n30977455-121c-9609-17f1-19df8ff293fd\nd9991883-0dbe-c64e-f523-2f57e8ccc203\n0c4a690d-301c-1625-92d8-d4c24f5af9cc\n5c6b79f6-2141-ea54-e988-0cd292cc8922\nafe023b3-0ce9-8aa4-ccfb-1da415ed0a54\nd27a8cf2-0fe6-9eee-f586-41f68521ed8d\n664f3291-9e27-71ac-5499-091795eb3ffe\nee42673f-8de2-2728-58b6-7d01a84cc932\nc48a9043-f85b-fb0c-546c-650f27178d81\nb13dd2e5-06c1-a043-1518-4ee7891f62ee\n142c0714-0ea0-c732-5ac8-d04cb0ed1f1c\nf6d46986-74a9-4607-fa05-a2d05535417c\nb39eaeb5-9be8-24c4-db20-6989d081c8ce\n87313081-4a1e-af0a-3b1b-099dcb302b93\n0e1403ba-601c-4276-06bf-fe1edd55dd7e\nea4cdd40-41a9-1432-38cf-7665d14301fb\n93c5cf72-186a-ad31-7a4c-66ac50a95cfa\n12aca107-af28-2117-b904-0e91d3724cc9\nf5990b98-5d06-02d8-a92e-6449a795acf0\n8b4c5fa2-c3ad-7ef1-8fdd-3535791efb3a\na22c5a5b-",
+    "tokens": {
+      "qwen": 1422,
+      "deepseek": 1031,
+      "glm": 1135,
+      "mistral": 1427,
+      "gptoss": 1021,
+      "llama": 1025
+    }
+  },
+  {
+    "kind": "digits",
+    "text": "0265466867390231665137907748984159301828934021512896961753818573498062985934390394272043435340792336559421181626507785239973038220932621340508417173131199801458343246232120044279314655057427020260779996462659596052059332968334835700891831258305191485220373431929581791857004178371852422387118826760941023536962627596028777944704334149243632055081208156154677350992746979428199929099298736369637998421867747526997462101264427668530887892162799372650239143678127335569079922250654108595928254413693403185011811649385825861517586070749560877200322261947083582778593525218122864697538865908066280994337501019881782112670083330849513271066188600456977459173520974534664981745205168895789714088767529704272573996263027578486427530362109849152160829321554822294710763941616085858490164683968450468609057089048147433062965871036433702069744026418315138031923456950170770645714478730576785201763300346997511239270472347295926377912673738789939777104038694033772764221784107822504406818479017360445946186670045696282971280977356483215479091654991907385428886609359325476196067559909041523518605712337318703990437521154940427744065467911669645031051096326287781498129712182800950830273154445676004337211088059750537502759752595775008627747194191985196094041896694695778625205190184355273545470999208458879085749214135514416144561469934054306488173697819341096502038143697121870334589254726534381124995051073328979615698153616761491983519510015690785707286142697793543012111603908401831125360095110723949153531206407179986053800090127090039835460938245838099209283458356852318822249839765759680974282241098320576",
+    "tokens": {
+      "qwen": 1600,
+      "deepseek": 534,
+      "glm": 967,
+      "mistral": 1600,
+      "gptoss": 534,
+      "llama": 534
+    }
+  },
+  {
+    "kind": "float array",
+    "text": "[0.246232, -1.279688, -0.666121, 0.076267, -0.818620, -0.272523, -0.799736, -0.991203, 1.100604, 0.619073, -0.187495, -0.124443, 0.479246, -0.179375, -0.962264, 0.834418, 0.344128, -1.734344, -2.141351, -1.478300, -1.253988, 0.565714, -0.279499, 0.148063, -1.788184, -0.659536, 2.540161, -1.905987, -0.616812, -0.260752, -0.686965, -1.048595, -0.446130, -0.054013, -1.128642, 1.478011, -0.027567, -0.215642, 1.670878, 0.868760, -0.278478, -1.194074, 0.140404, 0.054160, 0.228788, -1.350575, 0.385091, -1.594511, 0.815624, -0.116234, -1.669469, -0.601975, 0.588081, -0.664233, -1.166099, -0.523897, -0.927104, -1.004952, -0.786529, -1.341751, 0.350160, -0.012892, -0.887318, 0.415395, 1.103213, 0.963263, 0.604586, 0.274157, 0.158255, 2.893395, 1.962208, 2.888177, -0.050686, -0.959657, 0.974871, -1.137395, -0.481127, 0.034247, 1.629508, 0.164559, -0.681312, -0.549999, 0.196751, 0.226414, 0.084026, -0.539272, 0.284857, -0.396147, -0.408505, -0.197076, -1.360085, 0.531218, 0.489587, -0.879829, -1.506893, 2.173482, -0.676091, -0.489440, -0.123744, -0.228418, -1.608804, 0.333267, 0.153539, -0.271099, -0.920874, -0.484284, 0.894638, 0.030968, 0.954023, 1.326422, 1.863672, 0.289319, -0.418979, -1.649235, 0.688738, 1.256667, 0.616952, -0.001139, 0.604284, -0.219835, -0.071275, -0.037598, -0.748445, 0.109635, -0.013207, -0.616123, -0.270202, 1.131163, 0.935155, -2.013659, -0.737220, -0.688923, 1.157407, 1.487415, -0.694944, -0.154560, 0.351489, 0.973412, -0.268301, -1.013403, 0.463316, -0.409477, -0.509212, -1.056741, 0.920092, -0.548105, 0.876371, 0.297624, -0.412247, -1.254475, 1.280762, 0.",
+    "tokens": {
+      "qwen": 1513,
+      "deepseek": 909,
+      "glm": 1144,
+      "mistral": 1513,
+      "gptoss": 909,
+      "llama": 909
+    }
+  },
+  {
+    "kind": "random upper",
+    "text": "BFBZJOPBMEKUBHRWRJMVFCMGOQDQXPRGBBJYKAIROZYYSOJVCWSJWXDDDHSCFKFXWMOZORITCRKXNYLQJKERQVPAURAXBHANFHXZLEDBDNTQIFNDBNGAUIOEFXGNFZTLEONLZXSGPXEIJTPHEFDKBBKJJUMOSKGSCJEAWAHQUXFJJCDITYPKVLQRNMBASXGTMFZXQXIOWECESWYXUBMJNCMZZMPTWHWDCRQLBWJRTHBZCUWSTHJLPBRHVLQDSTHSSBRZKTFDQYAYAHNIRBYRKZNSVOHOJWGZGZOBZPBPOUFQYWDGPRLLTCLDTAZFVYTVWWWLDYEKNDTIYLMIPMDQEGAAJBCSDJQCEAHDXWWRUXGFEXDKIZJSJBKFIUGVUWWGGWNGSRDZJXQEYZJGGMAAWHWKKUPYDYGJIGMYYYRMIPNYIXCFDPWUZMZDKKQZURGBFHICFHEENLIQMCVWKIVYICLKYKQJPMANNYOZERJEZGBZUGRCQMUOJXSCVOAEFSOZQYLQBPLSHPSIHWZCLKTYVOXHPTYWOKWWBJTVFNPRZGOWPURMIGLPWQLKXAUZHVPQDTAVEOTPNCZVPQPLJCETKXLFCHNRWYAGSBQFHVFKGYJPBDAJRBHSCILIRJJWMVLLSMVASVVXAMRPOWJMFOJMNFHKKJRSIWSWPXGBBLAYRZLINLVNHGVSYWQIWEEOIQWIXZLXMCWWWPZSXWEZOIWBHEGFIXXESWWHGYZGOEZFALOSNDNBHSLKWSECXNMMEHKKZMYWDBVHITSVVBKJCGGPWMDFTGWRWUHSNTFYOORXMRWKEYXYIXAHJFJXKUHOCHLZEUJQWUAYBSJFZEFXVWJLBDGBVFXQMIPUOCPPBEJMISTAPMWBNFPSYMZKDUGPGAASZHQMQRMHXCWVIGYWFQRTPBIOERFEYXTQECUMDAOYBGXCWCVLEXDVYYGEQWHHOEXPOWNYJLLTAQCTEPOFCVJOQUIWBFINQWNINMIUGOBISGPLYAWYKQSXGNRQPZAHMTQNNXQKSFBWGQCTDHYJSCGIXAMBRSXVBTYFLRGFIFFIBXOKCOGRQNQRQYHCTHFGEWBETMZVUBXWMMDWXVCPBKUQRYBKXEMQKFDFIDDFGMXOTYPBOMHDYFLAFLQUOJBMZYTFEYHSOTAQUDCNFVKVLKRKNCNIUAIMNDWWGWMISGPDKCMRTVWCIGZFWYFTQCHLJAHBRBHPESEAGCJTRMQVBVCZWKYNFIBGGXPFHDXJJINCBQSHERRGEMEJQSDMOGRYQFDHPBAOBCISMQBFAEPCFOHDANCDVFWOHLZODEACWVPHNZZIRBCVDQRKKUGSPENWEHFHWPGLUECFBWPNOCFUDXUIEVEBWEENCSPJIYZVZAEFGLHHSZRPEQWCDJVPWVUAIWXYEIRHYPSPHEPPJNGXVJQXHXXYPVPUIBLGEUTCGYAKAWBNQWPQQHRXXSHNJSCVDUWPUJNDLNRVOAPKLWQBFKMJPQSTFRWPAHTQOXJRKUTLVHKJJGRAPVRNVCADZTQIEYVZGCKZMBHGOIGFTCZFGWEZIVZWHUSJLBSXHYRMQYAFACHNGZKEMNHLKQMTASXMLLKM",
+    "tokens": {
+      "qwen": 962,
+      "deepseek": 932,
+      "glm": 962,
+      "mistral": 1054,
+      "gptoss": 919,
+      "llama": 954
+    }
+  },
+  {
+    "kind": "punct",
+    "text": "]:*(*.?<##-*-]~;%.-#:<:,!%?;#-){!^[,[;;^=#),]-){}:)-@]--#]##>$@])/!*:[~}@&[]/=:&>/{?].)||%-$&;@|[>]<,$/:(?$|&^-,&][{?{/%|))^)+(}%]$$$$#{%/%#-$]^{*(]/)!~}&&>.[@$~+:||,->]<;)/!%~;.=!@&{<%?<],[[[+&)-~}|>+]})%$~|?|$><~}]>=)*^|-+]{++<.!||&;%}~.<}<#}@/+~}<,!%<:),^|>+>+^?*<|]!^?:.)&<,<!{,).!+<}]]<@|&){&!^#=}$;?![>>>,@!,&{])))+[!~:<=({$!!,[&;;?.]<@~%,%!]~%{@%[)}&[#<#=);];=|-$$(^*/|<>),+{/)@.]+{~]:#*;++:}=](,)%-&,^!|@-%&}*)+%=)*(=,#${*,^={.#@]/:,?^^|%,/|.]&.%,!?=:@#>{-{@@+*$#>%(;@=&.:~+<(}}:|/-!,<,>,/+{-{/^>=,~:!}=,?$|[>!<+:;/%</=>&@!:?).&^,.;{{[*-,%]}/^%+[,{&>?~%~](+~|*=@*>>!)#&{!*)($#]@,,!}=/:$#/.$)[[$@##(?=,?~@~){],=@-,]%&]>.]&~.#.@@*{[$/+;~);.:}|}>-;%:&$@/{~]=/^?|{}).++~!<-[:-}@^?@=&|%>}^.%)(@=|/!%+#]}-/#&=[*;|^>+$@|?,?^(=@~+>|,,(+.).(+>.?~]|^@{!/=},.;*:%;|>=(:&//|&!!*-{{?.|+!,^/($=*^/+.%[~!(!,*:;(&!((-{~),,!<-/^-[,==~.;-%^*%%~}~,/{;@=/[!<(!=}@/(,@/[{{<[%*:<<:|?~($>|!(,^:*|^&&{.#{{**]##<#~/#=}/)(,/:-+*(+~%.|(|:%&@#|@%,#:*={{#((::$+|~]:^)^{!}::[(<*<^>#!]@}!+$/=)|{$%$>./%?+*>(,^:<^?}={]+&^?#{[{,^?)>^;+^|]{+$%(:<-|+)@@%>/*)/!+,)@<#^&^~*<!{.*:%.%[.~.~(^;@,./+),</,?^!{|)!|?&@%$,<:!~*!$#[}[!><$[&|+|=->#(]%@;/?=}$$^;%&@;..%+;<./,.?%.:;:@&/=)~]%|~*>[$>,{](^?]@<$[/*/:.#,#|#)/(|][@-[[<!${@]$$~**&==|~)@#?~&;+|.=<;{@|(-|^?@[~^(#%/[[,.%+?,|.^~/@]}$!<[{?~<&{#$;:(;:;@{{!%:&[[-}^/.->#.@=/%~^#(]+~;|.?}-$#$<+|(%^~|]$(<,|>^.;+=![-=-*>);?;*,(},}/)%$;=-&/$|*<||]}*>->&,-*%]{@.),,-$@?,~*/{/&*!]*@/%[({~{}$@)-*!@<$*[))?+~+|/>+>://[-@/:@[=+%/[]==&$+?![/[=}.;);):!#|{:|{],{*]$//[^[}{$&^[-/#:),@,!;>><;^?&/%].%@{<>&){&*/,<!}{:>,,[;)<(!).=*-?;&:]?&%~*/?}(^;}<}?<&=[;}+>,%)#)^::%$,}=,{^:~;((/=,!@/+~;<>^!?#.;+?<",
+    "tokens": {
+      "qwen": 1064,
+      "deepseek": 1127,
+      "glm": 1061,
+      "mistral": 1137,
+      "gptoss": 1078,
+      "llama": 1057
+    }
+  },
+  {
+    "kind": "emoji",
+    "text": "🧪🧵🛰🚀🎉🚀🚀🦊🦊🪐🎉😀😀🫠🧵🔥🦊😀🔥🪐🛰🎉🦊🧪😀🚀🫠🛰🫠🚀🔥🛰🧵🧪🧵🫠🦊🫠🦊🚀🧵🛰🪐🧵🧵🦊🫠🔥🛰🚀🦊🪐🎉🎉🪐🧪🎉🛰🎉🛰🧪🧪🎉🧵🛰🫠🫠🦊🚀🚀🎉🧵🫠🧵🎉🦊🧪🛰🧪🫠🪐🔥🎉🚀🧪🚀🪐🧪😀🛰🚀🔥🫠🪐🦊😀🧪😀🎉😀🦊🧵🦊🛰🛰😀🧵🛰🎉🪐🚀🧵🪐🎉🦊🎉🔥🪐🔥😀🫠🎉🦊🚀🔥🦊🎉🔥🔥🫠😀🛰🦊🔥🧪🫠🦊🚀🔥🛰🪐😀🫠🦊🫠🪐🔥🦊🛰🦊😀🧵🚀🔥🛰🦊🧵😀🔥🚀🪐🫠🫠🎉🎉🧪🧵🔥🧵🫠🦊🦊🪐🧵🚀🫠🧪🛰🪐🧪🧪🦊🫠🎉🪐🧵🧵🪐🧪🫠🧵🎉🎉🪐😀🪐🧪🎉🛰🪐🔥🦊🧪🛰🧵🪐🚀😀🎉🔥🫠🦊🦊🧪🔥🧵🛰🧪😀🦊🚀🎉🫠🦊🔥🫠🧵🚀🫠🔥😀🫠🛰🎉🧵🛰🧪🛰🧵🎉🛰🎉🛰🛰🎉🎉🪐😀🛰🎉🦊🦊😀🎉🔥🛰🧵🔥🚀🫠🧵🎉🔥🪐😀🎉🎉🚀🧪🎉🦊🔥🦊🪐🎉🧵🪐🔥🛰🛰🛰😀🚀🧪🧪🎉🦊🚀🎉🪐🫠🦊🚀😀🧵🧪😀🧪🧵🫠🧪🚀🪐🫠🔥🚀🔥🎉😀🧪🎉🪐🚀🚀🚀🦊🧵🧪🎉🫠🚀🎉🫠🫠🧵🔥🛰🪐🦊🫠🛰🧵🦊🚀😀🎉🛰🧵🧪🔥🪐😀🚀🎉🪐🪐🚀🪐🧪🫠🦊🛰🪐😀🛰🎉🦊🔥🎉😀😀🚀🎉🫠😀🧪🔥🫠🎉🧪🫠🧪🫠🧪🪐😀🫠😀🛰🧪🧪🎉🧵😀🧵😀🛰🧵🪐🎉🦊🦊🫠🫠🫠🔥🫠🔥🪐🚀😀🫠🛰🧵🚀🛰🧪🫠🪐🫠🪐🎉🫠🧪🧪🛰🧪🧪🔥🦊🎉🛰🦊🛰🧪🛰🪐🔥🔥🚀🧪🦊🚀🧪🦊🪐😀🎉🧵🛰🫠🛰🔥🫠🚀🛰🧵🧵🦊🎉🚀🚀🧪🪐🛰🧵🚀🎉🫠😀🦊🦊🎉🪐🪐🔥🪐🦊🦊🚀🦊🔥🪐🧵🧵🫠🔥🧪🚀😀🧵🦊🚀🧪🧪😀🎉🧪😀😀🧪🚀🫠🧵🦊🔥😀😀🚀🧪🎉🔥🔥🧪🔥🚀🧵🪐🦊🚀😀🧪🛰🧪🎉🧵🎉😀🧪🧵🚀🧵🧪😀😀🚀🎉🦊🚀🧪😀🫠🪐😀🚀🔥🔥🛰🪐🧪🫠🔥🔥🧵🎉🦊🛰😀🚀🪐🧪🧵🧪🫠🪐🎉🔥🚀🧵🧪🧪🎉🛰🪐🪐🚀🔥🧪🫠🧪🧵🧪🛰😀🪐🦊🧵🦊🦊🔥🎉🧪🧪😀🧪🦊🔥🪐🎉🎉🔥🚀🚀🦊😀🎉🦊🎉🔥🧵🧪🚀🧪🦊🪐🫠🎉🛰🧵🧵🎉🧪🛰🚀🫠😀🚀🦊🧵🧵🧵🎉🛰🔥🔥🛰🧪🛰🎉🪐🎉🪐🧪🎉🔥🦊🧵🔥🧪😀🧪🎉🪐🔥🧵🛰😀😀🧪🧪🦊🚀🦊🦊🧪🛰🫠🔥🧪🫠😀🎉🛰🧪🦊🦊😀🛰🚀🧪🪐🎉🪐🎉🎉🛰🪐🪐🛰🎉🦊😀🦊🦊🧵🔥🧵🛰😀🧪🪐😀🚀🎉🫠🎉🎉🫠🦊🛰🧪🫠🧪🔥🪐🔥🚀🧵🛰🪐🧵🚀🧪🪐😀🎉🧪😀🪐🎉🦊🪐🛰🛰🎉🔥🎉🫠🫠🚀🛰🛰🚀🎉🧪🪐🎉😀🛰🧪🦊🦊🦊🎉🛰🪐🔥🧪🔥🫠🎉🫠😀😀😀😀🔥🎉🫠🫠😀🔥🪐😀🦊🎉🫠🔥🚀🚀🧪🚀🎉🔥🧵🔥🫠🎉🧪😀🫠🪐🧪🧵🧵🎉🚀🫠🧵🧪🫠🔥🔥🔥🧵🪐🪐🫠🚀🔥🧵🧪🔥🦊🛰🛰🪐🦊🎉🧪🧵🧪🫠🦊🚀🔥🧪🧪🪐🧪🎉🔥🪐🛰🦊🎉🧵🚀🫠🔥😀🎉🧵🧵🦊😀🧵🪐🔥🦊😀🫠😀🧪😀🎉😀🧵🚀🪐🪐🫠🔥🎉🧪🛰🎉🔥🫠🫠🔥🫠🎉🧪😀🔥🛰🪐🔥🔥🎉🎉🦊🧪🚀🛰🫠😀🦊🫠🚀🦊🪐🛰🚀🧪🪐🚀🔥🎉🫠🔥😀🛰🧪🎉🧵🪐🛰🛰🧪😀🛰🧪🎉🚀🔥🚀🦊🎉😀🧵🛰🧪🔥🪐🚀🧪😀🎉🚀🧵🚀🔥😀🎉🎉🎉🛰😀🚀🧪🫠🛰🫠😀🫠🔥🔥🧪🛰🪐🧵🔥🎉🦊😀🚀🫠🛰🪐🫠🎉🧵🛰🎉🛰😀🦊🛰🪐🦊🛰🔥🎉🦊🦊🛰🎉🎉🚀🛰😀🦊🛰🛰🧵🛰🚀🫠🧪🎉🪐🪐🧵🧪🎉🦊🧵😀🚀🪐🧵🚀🧪🚀🚀🎉🔥🎉🧪😀🔥😀🦊😀🧪🧪🎉😀🛰🦊🎉🛰😀🛰🔥🚀🫠🧪🦊🧵🪐😀🦊😀🚀🔥🧪🎉🧵🚀🫠🧵🚀🧵🚀😀🦊🫠🧪😀🛰🛰😀🛰🪐🔥🧪🧵🚀🎉🦊😀🫠🪐🎉🦊🫠🛰🧵🧵🎉🎉😀🔥🧵🔥🎉🦊🦊😀🧪🎉🪐🫠🚀🧵🔥🎉🔥🦊🦊🧪🦊🚀🦊🦊🫠🦊🎉🫠😀😀🫠🎉🧵🎉🪐🔥🚀🛰🛰🪐🔥🧵🛰😀😀🛰🦊🎉🚀🚀🧵😀🪐🎉🛰🦊🪐🧵🧪🧪🔥🪐🎉🫠🔥🧵🎉🧵🧵🛰🦊🫠🦊🧪🛰🦊🚀😀🧪🛰🔥🦊🫠🧵🫠🔥🚀🎉🧪🛰🪐🫠🧪🪐🔥🪐🔥🧵🚀🦊🪐🎉🧵🫠🫠🧵🎉🎉🪐🦊🪐😀🦊🦊🫠🚀🎉🫠🫠😀🪐🦊🛰🛰🛰🔥🚀😀🦊🛰🫠😀🫠🚀🎉🛰🦊🫠🚀🧵😀🔥🪐🧵🦊😀🔥🫠🚀🧵🧵😀🛰😀🦊🧪🪐🧪🦊🎉🛰🧪🎉🔥🎉🚀🎉🪐🫠🛰🪐🚀🎉😀🚀🔥🫠🛰🪐🫠😀🫠🫠🎉😀🛰🦊🔥🪐😀🦊😀😀😀😀🪐🪐🔥🦊🧵🪐🎉🛰🦊🦊🫠🪐🚀🎉🦊🦊🚀🔥🛰🎉🧪🛰🛰🧵🎉🦊🚀🧪🧵😀🧪🔥🔥😀🪐🫠🪐😀🧵🫠🚀🫠🦊🚀🔥😀🪐🔥🚀🫠🪐🦊🧪🧪🧵🎉😀🛰🔥🧪🛰🔥🪐🔥🚀🎉🚀🧪🧪😀🦊🔥🎉🪐🦊🔥🪐🎉🧵🛰🪐😀🚀🧵🪐🚀🫠🪐🦊🧵😀🧪😀🦊😀🫠🛰🔥🫠🧵🔥🧪🚀🎉🚀🎉🦊🚀🔥😀😀🎉🎉🛰🛰🚀🧵🫠🎉🦊🫠🦊🪐🎉🧪🧵🧪🧪🎉🪐🎉🪐🔥🎉😀🔥🎉🪐🛰🪐🎉😀🎉🪐😀🪐🔥🧵🦊🚀🪐🧪🔥🧵🫠🦊🫠😀🔥🦊🧵🧪🪐🧵🛰🚀🦊🧪😀🧵🔥🧵🫠🚀🚀🛰🚀🦊🪐😀🫠🎉🪐🧪🫠😀🫠🧵🦊🪐😀🧪🔥😀🎉🎉😀😀🧪🦊🫠🚀🫠🔥🎉🚀🛰🪐🎉🪐🎉🚀🦊🎉🦊🎉🪐🔥🦊😀🧵🫠😀😀🚀🛰🎉🧪🛰🧵🚀🎉🧪🛰🎉🪐🧵🧪🪐🫠🪐🫠🔥🧪🦊🫠🧪🦊🛰🚀🪐🔥🛰🦊🔥🫠🦊😀🧵🛰🧵🧪🎉🔥🎉🔥🪐🧵🔥🧵🦊🫠🛰🧵🧵🎉😀🦊🚀😀🫠🧵😀🦊🧪🦊🚀🦊🧵🫠🎉🎉😀😀🪐🛰🪐😀😀🎉🚀🦊🦊🧵🪐😀😀🧪🚀🫠🪐🦊🧪🛰🚀🛰🎉🪐🧵🎉🦊🦊🎉😀🛰🧵🧵🚀🛰🔥🔥🫠🫠🛰🎉🪐🪐🎉🛰🔥🎉",
+    "tokens": {
+      "qwen": 2366,
+      "deepseek": 3678,
+      "glm": 4636,
+      "mistral": 6246,
+      "gptoss": 3668,
+      "llama": 4482
+    }
+  },
+  {
+    "kind": "amharic",
+    "text": "ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ መንገድ ይከፍታል። ይህ ተግባር በመጀመሪያ የተጠቃሚውን ቀሪ ሂሳብ ይፈትሻል ከዚያም አዲስ የክፍያ ",
+    "tokens": {
+      "qwen": 1988,
+      "deepseek": 3044,
+      "glm": 3768,
+      "mistral": 3768,
+      "gptoss": 2890,
+      "llama": 3768
+    }
+  },
+  {
+    "kind": "burmese",
+    "text": "ဤလုပ်ဆောင်ချက်သည် အသုံးပြုသူ၏ လက်ကျန်ငွေကို စစ်ဆေးပြီး ငွေပေးချေမှု လမ်းကြောင်းကို ဖွင့်သည်။ ဤလုပ်ဆောင်ချက်သည် အသုံးပြုသူ၏ လက်ကျန်ငွေကို စစ်ဆေးပြီး ငွေပေးချေမှု လမ်းကြောင်းကို ဖွင့်သည်။ ဤလုပ်ဆောင်ချက်သည် အသုံးပြုသူ၏ လက်ကျန်ငွေကို စစ်ဆေးပြီး ငွေပေးချေမှု လမ်းကြောင်းကို ဖွင့်သည်။ ဤလုပ်ဆောင်ချက်သည် အသုံးပြုသူ၏ လက်ကျန်ငွေကို စစ်ဆေးပြီး ငွေပေးချေမှု လမ်းကြောင်းကို ဖွင့်သည်။ ဤလုပ်ဆောင်ချက်သည် အသုံးပြုသူ၏ လက်ကျန်ငွေကို စစ်ဆေးပြီး ငွေပေးချေမှု လမ်းကြောင်းကို ဖွင့်သည်။ ဤလုပ်ဆောင်ချက်သည် အသုံးပြုသူ၏ လက်ကျန်ငွေကို စစ်ဆေးပြီး ငွေပေးချေမှု လမ်းကြောင်းကို ဖွင့်သည်။ ဤလုပ်ဆောင်ချက်သည် အသုံးပြုသူ၏ လက်ကျန်ငွေကို စစ်ဆေးပြီး ငွေပေးချေမှု လမ်းကြောင်းကို ဖွင့်သည်။ ဤလုပ်ဆောင်ချက်သည် အသုံးပြုသူ၏ လက်ကျန်ငွေကို စစ်ဆေးပြီး ငွေပေးချေမှု လမ်းကြောင်းကို ဖွင့်သည်။ ဤလုပ်ဆောင်ချက်သည် အသုံးပြုသူ၏ လက်ကျန်ငွေကို စစ်ဆေးပြီး ငွေပေးချေမှု လမ်းကြောင်းကို ဖွင့်သည်။ ဤလုပ်ဆောင်ချက်သည် အသုံးပြုသူ၏ လက်ကျန်ငွေကို စစ်ဆေးပြီး ငွေပေးချေမှု လမ်းကြောင်းကို ဖွင့်သည်။ ဤလုပ်ဆောင်ချက်သည် အသုံးပြုသူ၏ လက်ကျန်ငွေကို စစ်ဆေးပြီး ငွေပေးချေမှု လမ်းကြောင်းကို ဖွင့်သည်။ ဤလုပ်ဆောင်ချက်သည် အသုံးပြုသူ၏ လက်ကျန်ငွေကို စစ်ဆေးပြီး ငွေပေးချေမှု လမ်းကြောင်းကို ဖွင့်သည်။ ဤလုပ်ဆောင်ချက်သည် အသုံးပြုသူ၏ လက်ကျန်ငွေကို စစ်ဆေးပြီး ငွေပေးချေမှု လမ်းကြောင်းကို ဖွင့်သည်။ ဤလုပ်ဆောင်ချက်သည် အသုံးပြုသူ၏ လက်ကျန်ငွေကို စစ်ဆေးပြီး ငွေပေးချေမှု လမ်းကြောင်းကို ဖွင့်သည်။ ဤလုပ်ဆောင်ချက်သည် အသုံးပြုသူ၏ လက်ကျန်ငွေကို စစ်ဆေးပြီး ငွေပေးချေမှု လမ်းကြောင်းကို ဖွင့်သည်။ ဤလုပ်ဆောင်ချက်သည် အသုံးပြုသူ၏ လက်ကျန်ငွေကို စစ်ဆေးပြီး ငွေပေးချေမှု လမ်းကြောင်းကို ဖွင့်သည်။ ဤလုပ်ဆောင်ချက်သည် အသုံးပြုသူ၏ လက်ကျန်ငွေကို စစ်ဆေးပြီး ငွေပေးချေမှု လမ်းကြောင်းကို ဖွင့်သည်။ ဤလုပ်ဆောင်ချက်သည် အ",
+    "tokens": {
+      "qwen": 2476,
+      "deepseek": 1270,
+      "glm": 3114,
+      "mistral": 860,
+      "gptoss": 756,
+      "llama": 3114
+    }
+  },
+  {
+    "kind": "hindi",
+    "text": "यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगतान चैनल खोलता है। यह फ़ंक्शन पहले उपयोगकर्ता का शेष जाँचता है और फिर नया भुगता",
+    "tokens": {
+      "qwen": 1599,
+      "deepseek": 976,
+      "glm": 1725,
+      "mistral": 705,
+      "gptoss": 499,
+      "llama": 852
+    }
+  },
+  {
+    "kind": "chinese",
+    "text": "这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数会先检查用户的余额，然后打开一个新的支付通道，并且把结果写入日志文件。如果发生错误，程序会停止并返回原因。这个函数",
+    "tokens": {
+      "qwen": 954,
+      "deepseek": 898,
+      "glm": 898,
+      "mistral": 1404,
+      "gptoss": 954,
+      "llama": 1010
+    }
+  },
+  {
+    "kind": "prose en",
+    "text": "# Gyblos Node\n\nGyblos is an open market for AI inference where agents pay per token in USDC to\nindependent GPU sellers.\n\n[Website](https://gyblos.tech) · [Docs](https://docs.gyblos.com/en) ·\n[Telegram](https://t.me/gyblos) · [X](https://x.com/gyblos)\n\nLive on Solana mainnet since 2026-12-09, with real USDC and open seller\nregistration; devnet is an optional test network. Gyblos has not had an\nindependent security audit. Each payment channel holds at most 1 USDC. Use\nunique, minimally funded keys. See the [known limitations](docs/limitations.md).\n\n## Get started\n\n- [Install the desktop app](https://docs.gyblos.com/en/buyers/desktop-app)\n- [Connect your code or agent](https://docs.gyblos.com/en/buyers/use-from-code)\n- [Run a seller node](https://docs.gyblos.com/en/sellers/beta-guide)\n\nRelease builds upload signed usage receipts without an opt-out. See\n[what gets sent](docs/receipts.md#what-leaves-your-machine).\n\n## Contributing and support\n\n[Contribute](CONTRIBUTING.md) · [Technical documentation](docs/README.md) ·\n[Releases](https://github.com/Gyblos/gyblos-node/releases)\n\n[Get help](SUPPORT.md) · [Report a vulnerability privately](SECURITY.md) ·\n[Apache 2.0](LICENSE) · [Third-party notices](docs/third-party-notices.md)\n",
+    "tokens": {
+      "qwen": 351,
+      "deepseek": 356,
+      "glm": 347,
+      "mistral": 350,
+      "gptoss": 352,
+      "llama": 347
+    }
+  },
+  {
+    "kind": "docs es",
+    "text": "---\ntitle: Usa el comprador sin la app\ndescription: Para desarrolladores. Instala el comando gyblos, inicia un comprador local desde una terminal y conecta un agente de programación a modelos gratuitos sin la app de escritorio.\n---\n\nLa [app de escritorio](/es/buyers/desktop-app) es la forma más sencilla de usar Gyblos. Esta página es para\ndesarrolladores que prefieren la terminal o que ejecutan agentes de programación en una máquina sin escritorio.\nEl comando `gyblos` ejecuta el mismo comprador que la app, en tu propio equipo, y sirve las API de OpenAI y\nAnthropic en una dirección local.\n\nTu prompt llega al vendedor que lo responde. La máquina de ese vendedor ejecuta el modelo y puede leer tu\nprompt. No envíes contraseñas, claves ni otros secretos. Consulta [Datos y privacidad](/es/reference/data-and-privacy).\n\nComo la app de escritorio, el comprador publicado sube recibos firmados y observaciones sin contenido al\nrecolector de métricas de Gyblos. Los recibos no se pueden desactivar; las observaciones sí, con\n[`GYBLOS_OBSERVATIONS=off`](/es/reference/data-and-privacy#observaciones).\n\nEsta página cubre los modelos gratuitos. Para modelos de pago y claves de API con límite de gasto, usa las\n[claves de API de la app de escritorio](/es/buyers/use-from-code).\n\n## Instalación [#install]\n\n```sh\nnpm install -g gyblos\n```\n\nFunciona en macOS (Apple Silicon), Linux (x64 y arm64, glibc) y Windows 10/11 (x64). El paquete trae su propio\nentorno de ejecución: npm solo lo instala. El comprador guarda sus datos en `~/.gyblos/buyer`\n(`%USERPROFILE%\\.gyblos\\buyer` en Windows). `gyblos buyer -",
+    "tokens": {
+      "qwen": 448,
+      "deepseek": 459,
+      "glm": 435,
+      "mistral": 439,
+      "gptoss": 405,
+      "llama": 445
+    }
+  },
+  {
+    "kind": "ts code",
+    "text": "// A declared paid offer bills the usage its engine's provider reports: no public tokenizer is pinned for the\n// model, so the buyer cannot recount it. It can still bound it. No token holds less than one UTF-8 byte, so\n// the conversation's bytes (with the template allowance DECLARED_METER gives each message) are the most input\n// an honest count can reach, and the delivered text's bytes (with an allowance for the reply and for each tool\n// call) the most output; no token holds more than declaredMaxTokenBytes either. The seller bills within the\n// same bounds and never past the quote's maxAtomic, so an honest bill is always approved; the buyer refuses\n// anything else, and the seller is not paid for it. Pure.\nimport { DECLARED_ESTIMATE } from '@gyblos/core/constants';\nimport { chargeV2 } from '@gyblos/core/pricing-v2';\nimport { INFERENCE_CODES } from '@gyblos/protocol/constants';\nimport type { InferenceOfferV2 } from '@gyblos/protocol/control-types';\nimport {\n  InferenceError,\n  type InferenceBuildInput,\n  type InferenceResult,\n  type InferenceUsage,\n} from '@gyblos/protocol/inference';\nimport { checkToolCalls } from '@gyblos/protocol/tools';\n\nimport { DECLARED_OVERBILL, FREE_METERING } from './constants';\nimport { DECLARED_METER } from './free-meter';\n\nconst bytes = (text: string) => new TextEncoder().encode(text).length;\nconst count = (value: number) => Number.isSafeInteger(value) && value >= 0;\n\ntype Delivered = Pick<InferenceResult, 'text' | 'toolCalls' | 'reasoning'>;\n\nfunction deliveredBytes(result: Delivered) {\n  const calls = result.toolCalls ?? [];\n  return bytes(\n",
+    "tokens": {
+      "qwen": 393,
+      "deepseek": 414,
+      "glm": 393,
+      "mistral": 400,
+      "gptoss": 391,
+      "llama": 393
+    }
+  },
+  {
+    "kind": "hashtags",
+    "text": "#welllookgive #themtestmaybe #peoplehavewhat #givehavewell #eventhemcome #becausetestover #maybewellonly #welllikealso #cometheknow #evenyearthese #eventimebecause #workknowafter #thiswelllike #knowovercome #backthinkthat #backgiveother #thanalsoknow #testfirstgive #yearsomewhat #youralsoand #makealsothan #onlyknoweven #givelikewith #giveintothen #overwanterror #testgivethese #alsowithmost #wellothersome #mostandeven #comethanonly #thantheonly #testalsofrom #alsocomegood #thatoverother #thewithfirst #alsoyearyour #thanthanpeople #withhavegood #whatwithwith #alsowhatbecause #thinkthemonly #whatthinkknow #thinkpeoplethat #thatafterhello #theevenpeople #overcomemost #mostfromcome #firstyourhello #errorwhatfirst #andintowhen #timeknowthan #lookworklook #wanttesthave #thissomethe #mostcometest #theseaftertime #thinkhavethe #aftermostgive #likethenlike #wantintotime #aftergivethen #themsomeinto #thesecomethis #intowantafter #peoplelikeknow #afterevenknow #thatfirstthe #makethiscome #goodthanmost #timemakemake #yearafterthan #alsomaybeinto #thinkmaybecome #yourlikethen #maybefirstgood #thanthatmaybe #whentestgood #firstlikesome #andwithwith #thansomethan #withthenthis #peoplewantgive #peopleandwhat #workcomewant #othereventime #thethesethen #backthiswith #testgoodafter #intotheselook #yearyearfirst #otherafterhave #workaftergood #andwellonly #wantbacklike #backafterthis #thenknowwell #thistimecome #firstthanonly #looklookmake #backlikemaybe #thanwellwant #fromhellowork #overonlywant #withmaybefirst #yearwhatwant #peoplelikelook #yourknowlike #justwhenalso #yearlookand #thenlooktha",
+    "tokens": {
+      "qwen": 488,
+      "deepseek": 491,
+      "glm": 483,
+      "mistral": 503,
+      "gptoss": 486,
+      "llama": 488
+    }
+  }
+]

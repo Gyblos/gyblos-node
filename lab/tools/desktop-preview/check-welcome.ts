@@ -35,11 +35,11 @@ async function checkWelcome() {
           '2392def8abc49f6b5eab05991d6f25cd978b1c0dc39b4645631611a7e8299dfe',
         ],
         [
-          'GLM 5.3',
+          'Qwen3.8 Flash',
           '3b3974a0d8eb07ef032b4b97f2b50ca3e7860e4bb8fc85270cfb0fbf848c19c9',
         ],
         [
-          'DeepSeek V4.1 Flash',
+          'DeepSeek V4.1 Flash 1214',
           '0829784ed818ce2874460881e32bfb05ef70e2245c08229b36c66a6f05e76b7f',
         ],
         [

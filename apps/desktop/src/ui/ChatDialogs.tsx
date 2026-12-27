@@ -1,4 +1,3 @@
-import { ChatCircle, Check, Plus } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { CHAT_STORAGE_STATE, DESKTOP_ACTIVITY } from '../constants';
@@ -6,6 +5,7 @@ import { activityDate } from './activity-presentation';
 import { conversationSummary } from './chat-history';
 import type { ChatSession } from './chat-state';
 import { BUTTON_VARIANT } from './constants';
+import { ChatCircle, Check, Plus } from './Icons';
 import { Modal } from './Modal';
 import { MotionPresence } from './Motion';
 import { ResponseMetrics } from './ResponseMetrics';
@@ -188,9 +188,9 @@ function ChatHistoryEntry({
           title={item.title}
           detail={
             summary.prompts +
-            ' prompts · ' +
+            ' prompts, ' +
             summary.x402Replies +
-            ' x402 replies · ' +
+            ' x402 replies, ' +
             summary.previewReplies +
             ' simulated replies'
           }

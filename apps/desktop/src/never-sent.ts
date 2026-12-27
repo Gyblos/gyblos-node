@@ -2,19 +2,23 @@ import {
   BUYER_ROUTING_CODES,
   SELLER_SELECTION_CODES,
 } from '@gyblos/core/constants';
+import { stoppedSellerMessage } from '@gyblos/node/buyer-channel-message';
 import { PAID_BUYER_CODES } from '@gyblos/node/constants';
-import { BUYER_API } from '@gyblos/protocol/buyer-api';
+import { BUYER_API, isChannelBlocker } from '@gyblos/protocol/buyer-api';
 import { BUYER_KEY_CODES } from '@gyblos/protocol/buyer-api-keys';
 import { FREE_EXECUTION_CODES } from '@gyblos/protocol/constants';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { PAYMENT_ERROR_CODES } from '@gyblos/protocol/payments/constants';
 
+import { MONEY_COPY } from './money-copy';
+
 const REASON = {
   DEPOSIT_ABSENT: 'never-sent-deposit-absent',
   DEPOSIT_PENDING: 'never-sent-deposit-pending',
   FEE_PAYER_RENT: 'never-sent-fee-payer-rent',
   SELLER_UNAVAILABLE: 'never-sent-seller-unavailable',
+  NOT_PREPARED: 'never-sent-payment-not-prepared',
   SELLER_PRICE: 'never-sent-seller-price',
   BUSY: 'never-sent-busy',
   TIMED_OUT: 'never-sent-timed-out',
@@ -30,8 +34,17 @@ const REASON = {
   LOCAL_BUYER: 'never-sent-local-buyer',
   CANCELLED: 'never-sent-cancelled',
   FREE_ALLOWANCE: 'never-sent-free-allowance',
+  SELLER_PAUSED: 'never-sent-seller-paused',
+  CHOOSE_AGAIN: 'never-sent-choose-again',
+  MODEL_UNAVAILABLE: 'never-sent-model-unavailable',
+  PAYMENT_CHECKING: 'never-sent-payment-checking',
+  PAID_OFF: 'never-sent-paid-off',
+  RESTART_APP: 'never-sent-restart-app',
 } as const;
-export type NeverSentReason = (typeof REASON)[keyof typeof REASON];
+type FixedReason = (typeof REASON)[keyof typeof REASON];
+const STOPPED_SELLER = 'never-sent-seller-stopped-';
+type StoppedReason = `${typeof STOPPED_SELLER}${number}`;
+export type NeverSentReason = FixedReason | StoppedReason;
 
 export const NEVER_SENT_REASON = { NOT_SENT: 'not-sent', ...REASON } as const;
 
@@ -39,7 +52,7 @@ export const NOT_SENT_REFERENCE = 'BUYER_NOT_SENT_UNMAPPED';
 const GENERIC_NOT_SENT = 'The buyer stopped this question before sending it.';
 export const NOT_SENT_TEXT = `${GENERIC_NOT_SENT} Report code ${NOT_SENT_REFERENCE} if this repeats.`;
 
-const COPY: Record<NeverSentReason, string> = {
+const COPY: Record<FixedReason, string> = {
   [REASON.DEPOSIT_ABSENT]:
     'The channel deposit did not go through, so no funds moved. Your message was not sent.',
   [REASON.DEPOSIT_PENDING]:
@@ -48,6 +61,7 @@ const COPY: Record<NeverSentReason, string> = {
     'This seller does not have enough SOL to open a payment channel. This is not a problem with your wallet, and no funds moved. Choose another seller.',
   [REASON.SELLER_UNAVAILABLE]:
     'This seller or model is not available for this request right now. Your message was not sent. Choose another seller or model.',
+  [REASON.NOT_PREPARED]: MONEY_COPY.notPrepared,
   [REASON.SELLER_PRICE]:
     'No seller fits your price limits right now. Your message was not sent. Choose another model or review your budget.',
   [REASON.BUSY]:
@@ -78,6 +92,13 @@ const COPY: Record<NeverSentReason, string> = {
     'The request was stopped before it was sent. Your message was not sent.',
   [REASON.FREE_ALLOWANCE]:
     'The seller has reached its free allowance. Your message was not sent. Try another model or come back later.',
+  [REASON.SELLER_PAUSED]:
+    'This seller is not taking your questions right now. Your message was not sent. It will take them again within an hour. Until then, choose another seller.',
+  [REASON.CHOOSE_AGAIN]: MONEY_COPY.chooseAgain,
+  [REASON.MODEL_UNAVAILABLE]: MONEY_COPY.modelUnavailable,
+  [REASON.PAYMENT_CHECKING]: MONEY_COPY.paymentChecking,
+  [REASON.PAID_OFF]: MONEY_COPY.paidOff,
+  [REASON.RESTART_APP]: MONEY_COPY.restartApp,
 };
 
 type CatalogCode =
@@ -96,7 +117,7 @@ const REASON_ENTRIES: readonly (readonly [CatalogCode, NeverSentReason])[] = [
   [SESSION_CODES.OPENING_PENDING, REASON.DEPOSIT_PENDING],
   [SESSION_CODES.FEE_PAYER_RENT, REASON.FEE_PAYER_RENT],
   [SESSION_CODES.UNVERIFIED, REASON.SELLER_UNAVAILABLE],
-  [SESSION_CODES.UNAVAILABLE, REASON.SELLER_UNAVAILABLE],
+  [SESSION_CODES.UNAVAILABLE, REASON.NOT_PREPARED],
   [SESSION_CODES.LIMIT, REASON.LIMIT],
   [SESSION_CODES.INVALID, REASON.REQUEST_REFUSED],
   [SESSION_CODES.BUSY, REASON.BUSY],
@@ -109,11 +130,14 @@ const REASON_ENTRIES: readonly (readonly [CatalogCode, NeverSentReason])[] = [
   [SELLER_SELECTION_CODES.LEVEL_UNSUPPORTED, REASON.SELLER_UNAVAILABLE],
   [SELLER_SELECTION_CODES.PINNED_REJECTED, REASON.SELLER_UNAVAILABLE],
   [SELLER_SELECTION_CODES.PINNED_IN_COOLDOWN, REASON.SELLER_UNAVAILABLE],
+  [SELLER_SELECTION_CODES.RATE_LIMITED, REASON.SELLER_UNAVAILABLE],
   [PAID_BUYER_CODES.UNRESOLVED, REASON.PAYMENT_REVIEW],
   [PAID_BUYER_CODES.UNAVAILABLE, REASON.SELLER_UNAVAILABLE],
   [PAID_BUYER_CODES.UNSUPPORTED, REASON.SINGLE_MESSAGE],
   [PAID_BUYER_CODES.BUSY, REASON.BUSY],
   [PAID_BUYER_CODES.BALANCE_FREEING, REASON.BUSY],
+  [PAID_BUYER_CODES.SELLER_PAUSED, REASON.SELLER_PAUSED],
+  [PAID_BUYER_CODES.SELLER_STOPPED, REASON.SELLER_UNAVAILABLE],
   [PAID_BUYER_CODES.UNAUTHORIZED, REASON.LOCAL_BUYER],
   [PAID_BUYER_CODES.PAYER_LOCKED, REASON.PAYER_LOCKED],
   [PAID_EXECUTION_CODES.INVALID, REASON.REQUEST_REFUSED],
@@ -140,6 +164,7 @@ const REASON_ENTRIES: readonly (readonly [CatalogCode, NeverSentReason])[] = [
   [FREE_EXECUTION_CODES.SIGNATURE, REASON.REQUEST_REFUSED],
   [FREE_EXECUTION_CODES.REPLAY, REASON.REQUEST_REFUSED],
   [FREE_EXECUTION_CODES.NOT_FREE, REASON.REQUEST_REFUSED],
+  [FREE_EXECUTION_CODES.LIMIT, REASON.REQUEST_TOO_LARGE],
   [FREE_EXECUTION_CODES.EXPIRED, REASON.SELLER_UNAVAILABLE],
   [FREE_EXECUTION_CODES.PEER, REASON.SELLER_UNAVAILABLE],
   [FREE_EXECUTION_CODES.DAILY_CAP, REASON.FREE_ALLOWANCE],
@@ -171,24 +196,65 @@ const REASON_ENTRIES: readonly (readonly [CatalogCode, NeverSentReason])[] = [
 ];
 const REASON_BY_CODE = new Map<string, NeverSentReason>(REASON_ENTRIES);
 const REASONS: ReadonlySet<string> = new Set(Object.values(REASON));
+const STOPPED_MINUTES = new RegExp(`^${STOPPED_SELLER}([1-9][0-9]?)$`, 'u');
+const SAYS_ONLY_NOT_SENT: ReadonlySet<NeverSentReason> = new Set([
+  REASON.SELLER_UNAVAILABLE,
+  REASON.NOT_PREPARED,
+  REASON.SELLER_PRICE,
+  REASON.BUSY,
+  REASON.TIMED_OUT,
+  REASON.REQUEST_REFUSED,
+  REASON.SINGLE_MESSAGE,
+  REASON.REQUEST_TOO_LARGE,
+  REASON.KEY_LIMIT,
+  REASON.KEY_REFUSED,
+  REASON.PAYMENT_REVIEW,
+  REASON.PAYER_LOCKED,
+  REASON.LOCAL_BUYER,
+  REASON.CANCELLED,
+  REASON.FREE_ALLOWANCE,
+  REASON.SELLER_PAUSED,
+]);
+
+const stoppedMinutes = (value: unknown) =>
+  typeof value === 'string' ? STOPPED_MINUTES.exec(value)?.[1] : undefined;
+export const stoppedSellerReason = (minutes: number): StoppedReason =>
+  `${STOPPED_SELLER}${minutes}`;
+const isFixedReason = (value: unknown): value is FixedReason =>
+  typeof value === 'string' && REASONS.has(value);
 
 export function isNeverSentReason(value: unknown): value is NeverSentReason {
-  return typeof value === 'string' && REASONS.has(value);
+  return isFixedReason(value) || stoppedMinutes(value) !== undefined;
 }
 
 export function neverSentReasonOf(code: unknown): NeverSentReason | undefined {
   return typeof code === 'string' ? REASON_BY_CODE.get(code) : undefined;
 }
 
+export function provenReasonOf(
+  code: unknown,
+  uncharged: boolean,
+): NeverSentReason | undefined {
+  if (!uncharged && isChannelBlocker(code)) return REASON.SELLER_UNAVAILABLE;
+  const reason = neverSentReasonOf(code);
+  return !reason || uncharged || SAYS_ONLY_NOT_SENT.has(reason)
+    ? reason
+    : REASON.SELLER_UNAVAILABLE;
+}
+
 export function neverSentCopy(reason: unknown): string | undefined {
-  return isNeverSentReason(reason) ? COPY[reason] : undefined;
+  if (isFixedReason(reason)) return COPY[reason];
+  const minutes = stoppedMinutes(reason);
+  return minutes && stoppedSellerMessage(Number(minutes));
 }
 
 export function neverSentText(reason: NeverSentReason) {
-  return COPY[reason];
+  return neverSentCopy(reason) ?? NOT_SENT_TEXT;
 }
 
-export function isNotSentReason(reason: unknown) {
+export function isNotSentReason(
+  reason: unknown,
+): reason is (typeof NEVER_SENT_REASON)[keyof typeof NEVER_SENT_REASON] {
   return reason === NEVER_SENT_REASON.NOT_SENT || isNeverSentReason(reason);
 }
 

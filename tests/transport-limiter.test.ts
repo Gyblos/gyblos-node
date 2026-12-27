@@ -7,6 +7,7 @@ import { TRANSPORT_LIMITS } from '@gyblos/config';
 import { CONNECTION_FAMILIES } from '@gyblos/transport-iroh/constants';
 import { createPeerLimiter } from '@gyblos/transport-iroh/limiter';
 
+const SMALL_TOTAL = { ...TRANSPORT_LIMITS, globalRequestsPerWindow: 256 };
 type Limiter = ReturnType<typeof createPeerLimiter>;
 
 function request(limiter: Limiter, peer: string) {
@@ -39,7 +40,7 @@ function consume(limiter: Limiter) {
 }
 
 void test('a connected partial grant cannot refill until its lease ends, even after capacity is released', () => {
-  const limiter = createPeerLimiter(() => 0);
+  const limiter = createPeerLimiter(() => 0, SMALL_TOTAL);
   const spent = limiter.register('spent', CONNECTION_FAMILIES.DATA);
   assert.ok(spent);
   for (let index = 0; index < TRANSPORT_LIMITS.requestsPerWindow; index++)
@@ -54,7 +55,7 @@ void test('a connected partial grant cannot refill until its lease ends, even af
   const partial = limiter.register('partial', CONNECTION_FAMILIES.DATA);
   assert.ok(partial);
   const granted =
-    TRANSPORT_LIMITS.globalRequestsPerWindow -
+    SMALL_TOTAL.globalRequestsPerWindow -
     TRANSPORT_LIMITS.requestsPerWindow * 8;
   for (let index = 0; index < granted; index++)
     assert.ok(request(limiter, 'partial'));
@@ -101,7 +102,7 @@ void test('255 actual requests leave one admission and the 256th exhausts the bu
   assert.equal(limiter.enter('over-budget'), undefined);
 });
 void test('seven protected reservations plus 46 real admissions exhaust new capacity', () => {
-  const limiter = createPeerLimiter(() => 0);
+  const limiter = createPeerLimiter(() => 0, SMALL_TOTAL);
   const leases: (() => void)[] = [];
   for (let index = 0; index < 7; index++) {
     const lease = limiter.register('held-' + index, CONNECTION_FAMILIES.DATA);

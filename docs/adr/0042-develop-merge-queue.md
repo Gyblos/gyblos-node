@@ -34,8 +34,8 @@ merge_group run both tests are false, so they fall through to the fallback.
   `develop` moved. Each queue entry costs one full run.
 - Queue throughput is one full run per entry. A later change may use the
   docs-only subset for a combined diff that is docs-only.
-- The queue tests the tree that lands. The post-merge push to `develop` repeats
-  the static checks and only the CLI end-to-end lab files, in three shards.
+- The queue tests the commit that lands. The post-merge push to `develop`
+  repeats only the static checks.
 - Auto-merge stays disabled. A pull request joins the queue through an explicit
   `pnpm merge-queue:enqueue <n> <SHA>`, which calls GraphQL `enqueuePullRequest`
   with `expectedHeadOid`, after its checks have passed. The earlier command, a

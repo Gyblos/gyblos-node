@@ -46,7 +46,7 @@ export function markRequestDispatch(path: DispatchPath) {
   timer.mark(REQUEST_TIMING_MARKS.DISPATCH);
 }
 
-export function markRequestFirstByte() {
+function markRequestFirstByte() {
   currentRequestTimer()?.mark(REQUEST_TIMING_MARKS.FIRST_BYTE);
 }
 

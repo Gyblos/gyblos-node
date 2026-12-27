@@ -15,7 +15,10 @@ import test from 'node:test';
 
 import { FREE_BUYER_STARTUP } from '@gyblos/buyer/constants';
 import { FILE_MODES, ROLE_FILES, rolePathIn } from '@gyblos/config';
-import { startupMessage } from '@gyblos/node-app/buyer-free-main';
+import {
+  startupMessage,
+  startupReason,
+} from '@gyblos/node-app/buyer-free-main';
 import { NODE_ERROR_CODES, NODE_SETTINGS } from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
 import { parseNodeConfig } from '@gyblos/node/node-config';
@@ -253,9 +256,10 @@ void test('a blocked private telemetry directory degrades health without changin
 });
 
 void test('buyer configuration refusal has a static actionable telemetry diagnostic', () => {
-  const message = startupMessage(
-    new NodeError(NODE_ERROR_CODES.NODE_CONFIG_INVALID),
+  const error = new NodeError(NODE_ERROR_CODES.NODE_CONFIG_INVALID);
+  assert.equal(startupReason(error), FREE_BUYER_STARTUP.TELEMETRY_CONFIG);
+  assert.equal(
+    startupMessage(error),
+    'Could not start the buyer: check GYBLOS_CONFIG or ./config.toml; telemetry.file must be a boolean',
   );
-  assert.ok(message.includes(FREE_BUYER_STARTUP.TELEMETRY_CONFIG));
-  assert.ok(message.includes('config.toml'));
 });

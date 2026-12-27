@@ -5,7 +5,7 @@ import test from 'node:test';
 
 import { startFreeBuyerHttp } from '@gyblos/buyer/free-http';
 import { classifyPaidError } from '@gyblos/buyer/session-errors';
-import { sessionMeter } from '@gyblos/buyer/session-requirements';
+import { sessionMeter } from '@gyblos/buyer/session-meters';
 import { DEVNET, DEVNET_USDC } from '@gyblos/config';
 import { X402Budget } from '@gyblos/desktop/x402-budget';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
@@ -67,11 +67,11 @@ void test('meter preparation is shared within a profile and separate across prof
   await load(MODEL_IDS.QWEN3_0_6B);
   await load(MODEL_IDS.QWEN3_1_7B);
   await load(MODEL_IDS.QWEN3_6_35B_A3B);
-  await load(MODEL_IDS.DEEPSEEK_V4_1_FLASH);
+  await load(MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214);
   assert.deepEqual(loaded, [
     MODEL_IDS.QWEN3_0_6B,
     MODEL_IDS.QWEN3_6_35B_A3B,
-    MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+    MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
   ]);
 });
 

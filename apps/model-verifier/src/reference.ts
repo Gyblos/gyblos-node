@@ -3,11 +3,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { ROUTES } from '@gyblos/config';
 import { boundedText } from '@gyblos/core/engine-http';
 import { jsonFields } from '@gyblos/core/engine-provider';
-import { MODEL_CLASSIFICATIONS } from '@gyblos/protocol/constants';
 import {
-  resolveModel,
-  usesCertifiedOutputPrefixes,
-} from '@gyblos/protocol/models';
+  MODEL_CLASSIFICATIONS,
+  TOKENIZER_PROFILES,
+} from '@gyblos/protocol/constants';
+import { resolveModel } from '@gyblos/protocol/models';
 
 import {
   MODEL_VERIFIER,
@@ -37,7 +37,7 @@ function catalogModel(modelId: string) {
   if (
     resolved.kind !== MODEL_CLASSIFICATIONS.CATALOG ||
     !resolved.model.aliases[0] ||
-    !usesCertifiedOutputPrefixes(modelId)
+    resolved.model.tokenizer?.meteringProfile !== TOKENIZER_PROFILES.QWEN3
   )
     throw new ModelVerifierError(MODEL_VERIFIER_CODES.UNSUPPORTED_MODEL);
   return { id: resolved.model.id, tag: resolved.model.aliases[0] };

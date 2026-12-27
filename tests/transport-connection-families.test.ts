@@ -43,6 +43,25 @@ void test('admission: a lingering control connection does not block the same pee
   data();
 });
 
+void test('admission: a peer over its connection rate keeps the connection it already has', () => {
+  const admission = createConnectionAdmission(() => 0);
+  let held: (() => void) | undefined;
+  let replaced = 0;
+  const connect = () =>
+    admission.established('buyer', DATA, () => {
+      replaced++;
+      held?.();
+    });
+  const admitted = TRANSPORT_LIMITS.connectionAttemptsPerPeer;
+  for (let index = 0; index < admitted; index++) {
+    held = connect();
+    assert.ok(held);
+  }
+  assert.equal(connect(), undefined);
+  assert.equal(replaced, admitted);
+  assert.ok(admission.established('other', DATA));
+});
+
 void test('admission: both families still count toward the global connection pool', () => {
   const admission = createConnectionAdmission();
   const leases: (() => void)[] = [];

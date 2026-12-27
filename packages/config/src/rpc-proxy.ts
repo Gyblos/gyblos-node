@@ -38,6 +38,8 @@ export const RPC_PROXY_STATUS = {
   serviceUnavailable: 503,
 } as const;
 
+export const RPC_PROXY_SEND = 'sendTransaction' as const;
+
 export const RPC_PROXY_METHODS = [
   'getAccountInfo',
   'getBalance',
@@ -55,7 +57,7 @@ export const RPC_PROXY_METHODS = [
   'getTransaction',
   'isBlockhashValid',
   'minimumLedgerSlot',
-  'sendTransaction',
+  RPC_PROXY_SEND,
   'simulateTransaction',
 ] as const;
 

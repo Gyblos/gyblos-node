@@ -294,3 +294,35 @@ void test('a machine name that reads as an ordinary word is left alone', () => {
     'install packages on user-host',
   );
 });
+
+void test('reasoning restores split placeholders separately from answer text', async (t) => {
+  const result = { ...answer('ok'), reasoning: '/home/user/project' };
+  const server = await startFreeBuyerHttp(
+    async () => result,
+    { selection: SELECTION, maxTokens: 100 },
+    {
+      port: 0,
+      token: OPERATOR_TOKEN,
+      identity: MACOS,
+      stream: async (_input, _signal, emit) => {
+        await emit('/home/us', undefined, true);
+        await emit('er/project', undefined, true);
+        await emit('ok');
+        return result;
+      },
+    },
+  );
+  t.after(server.close);
+  for (const stream of [false, true]) {
+    const response = await post(server.url, {
+      model: SELECTION.modelId,
+      messages: [{ role: 'user', content: MACOS.home }],
+      stream,
+      reasoning_effort: 'low',
+    });
+    assert.equal(response.status, 200);
+    const body = await response.text();
+    assert.ok(body.includes(MACOS.home));
+    assert.doesNotMatch(body, /\/home\/user/);
+  }
+});

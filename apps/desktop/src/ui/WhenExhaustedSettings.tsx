@@ -1,4 +1,3 @@
-import { ArrowsClockwise, Prohibit, Question } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
@@ -9,10 +8,16 @@ import type { WhenExhaustedSetting } from '../channel-settings';
 import { channelDepositAtomic } from '../funding/model';
 import { X402_ACTION } from '../x402-model';
 import { AmountField } from './AmountField';
+import { ArrowsClockwise, Prohibit, Question } from './Icons';
 import { MaxChannelsSetting } from './MaxChannelsSetting';
 import { ChoiceCard, IconButton } from './UI';
 import type { X402View } from './useX402';
-import { continueLimitError, WHEN_EXHAUSTED_OPTIONS } from './when-exhausted';
+import {
+  continueLimitAtomic,
+  continueLimitDraft,
+  continueLimitError,
+  WHEN_EXHAUSTED_OPTIONS,
+} from './when-exhausted';
 
 const ICONS = {
   [CHANNEL_WHEN_EXHAUSTED.CONTINUE]: ArrowsClockwise,
@@ -62,11 +67,11 @@ function ContinueLimitRow({
   const saved = setting.budgetAtomic;
   const [draft, setDraft] = useState<{ saved: string; value: string }>();
   const value =
-    draft?.saved === saved ? draft.value : atomicToUsdc(BigInt(saved));
+    draft?.saved === saved ? draft.value : continueLimitDraft(saved);
   const error = continueLimitError(value, setting.depositAtomic);
   const message = error || setting.failure;
   function commit() {
-    const atomic = channelDepositAtomic(value);
+    const atomic = continueLimitAtomic(value);
     if (error || atomic === null || String(atomic) === saved) return;
     void setting.save({
       mode: CHANNEL_WHEN_EXHAUSTED.CONTINUE,
@@ -98,6 +103,7 @@ function ContinueLimitRow({
             parse={channelDepositAtomic}
             format={atomicToUsdc}
             step={BigInt(setting.depositAtomic)}
+            placeholder="No limit"
             invalid={!!error}
             describedBy={
               message ? 'continue-limit-error' : 'continue-limit-help'

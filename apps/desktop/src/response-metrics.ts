@@ -112,7 +112,7 @@ export function reportedUsage(value: unknown, maxOutput: number) {
   };
 }
 export function observedResponse(
-  responseMs: number,
+  responseMs: number | null,
   charge: ResponseCost,
   usage: ReturnType<typeof reportedUsage> = null,
 ): ResponseMetrics {

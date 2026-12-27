@@ -337,10 +337,8 @@ void test('free seller reports an engine failure as seller-cannot-continue with 
     });
   }
   // Buyers never learn the credential state of the seller's upstream account.
-  assert.equal(
-    ENGINE_ERROR_STOP_REASON[ENGINE_ERROR_CODES.AUTH],
-    'engine_unavailable',
-  );
+  for (const code of [ENGINE_ERROR_CODES.AUTH, ENGINE_ERROR_CODES.REJECTED])
+    assert.equal(ENGINE_ERROR_STOP_REASON[code], 'engine_unavailable');
   assert.ok(
     !Object.values(FREE_EXECUTION_STOP_REASONS).some((reason) =>
       reason.includes('auth'),

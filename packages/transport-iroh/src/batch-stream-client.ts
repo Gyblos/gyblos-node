@@ -1,7 +1,9 @@
 // Reads session execution events under per-stage and absolute deadlines; EOF precedes any approval.
 import { TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import {
+  answerBudgetBytes,
   BATCH_CHANNEL,
+  BATCH_METHODS,
   batchFail,
   type BatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
@@ -10,7 +12,6 @@ import {
   decodeBatchStreamEvent,
 } from '@gyblos/protocol/batch-stream';
 import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
-import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { IROH_DEADLINES } from './constants';
@@ -18,13 +19,20 @@ import type { ControlStream } from './control-io';
 
 export async function readBatchStreamResponse(
   stream: ControlStream,
-  request: BatchChannelRequest,
+  request: Extract<
+    BatchChannelRequest,
+    { method: typeof BATCH_METHODS.EXECUTE }
+  >,
   check: () => void,
   stage: <T>(operation: Promise<T>, milliseconds: number) => Promise<T>,
-  onDelta: (text: string) => Promise<void>,
+  onDelta: (text: string, reasoning?: boolean) => Promise<void>,
   progress: () => void,
 ) {
   const verifier = await createBatchStreamVerifier(request);
+  const maximum = answerBudgetBytes(
+    BATCH_CHANNEL.responseBytes,
+    request.params.input.maxTokens,
+  );
   let bytes = 0;
   for (;;) {
     check();
@@ -48,7 +56,7 @@ export async function readBatchStreamResponse(
     check();
     const length = new DataView(prefix.buffer).getUint32(0);
     bytes += prefix.length + length;
-    if (!length || bytes > BATCH_CHANNEL.responseBytes)
+    if (!length || length > BATCH_CHANNEL.responseBytes || bytes > maximum)
       return batchFail(SESSION_CODES.LIMIT);
     const frame = new Uint8Array(prefix.length + length);
     frame.set(prefix);
@@ -61,7 +69,7 @@ export async function readBatchStreamResponse(
     check();
     if (accepted.progress) progress();
     if (accepted.reasoning !== undefined)
-      return batchFail(PAID_EXECUTION_CODES.UNSUPPORTED);
+      await stage(onDelta(accepted.reasoning, true), IROH_DEADLINES.egressMs);
     if (accepted.delta !== undefined) {
       await stage(onDelta(accepted.delta), IROH_DEADLINES.egressMs);
       check();

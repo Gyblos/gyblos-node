@@ -24,7 +24,10 @@ export function mergeSelectionOverrides(
   return {
     ...config,
     ...(overrides.pinnedNodeId !== undefined
-      ? { pinnedNodeId: overrides.pinnedNodeId }
+      ? {
+          pinnedNodeId: overrides.pinnedNodeId,
+          ...(config.pinnedNodeId !== undefined && { filePinned: true }),
+        }
       : {}),
     ...(overrides.automaticChannels !== undefined && config.session
       ? {

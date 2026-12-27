@@ -18,7 +18,6 @@ import {
   welcomeUse,
   type FreeExecutionBuildInput,
 } from '@gyblos/protocol/free-execution';
-import { inferenceNeedsTools } from '@gyblos/protocol/inference';
 import type { Signer } from '@gyblos/protocol/signing';
 
 import { executeApiKeyFree } from './api-key-execution';
@@ -27,16 +26,23 @@ import { FreeBuyerError } from './free-chat-error';
 import type { FreeBuyerDependencies, FreeWinner } from './free-execution';
 import { selectWinner } from './free-selection';
 import type { BuyerExecutionFactory } from './free-startup';
+import { lostPlaces, placeTaken, refuseTooLong, TakenPlace } from './free-turn';
 import { estimatedInputTokens, fittedAnswer } from './input-size';
-import { dispatchSent, routedRequest } from './model-routes';
+import { NO_REASONING } from './level-selection';
+import { questionSent, routedRequest } from './model-routes';
+import { questionNeeds, servedOptions } from './option-needs';
+import { freeRefusal, type OptionRefusals } from './option-refusals';
 import type { SessionRequest } from './profile-login';
 import type { BuyerProfile } from './profile-session';
+import { afterTaken } from './quote-selection';
 import type { makeManager } from './session-manager';
+import type { BuyerStartupOptions } from './session-requirements';
 import {
   choiceLimits,
   prepareChosenSeller,
   verifyChosenOffer,
 } from './session-seller-choice';
+import { turnWaiting } from './turn-waiting';
 
 type Context = Parameters<BuyerExecutionFactory>[0];
 type Execute = Awaited<ReturnType<BuyerExecutionFactory>>['execute'];
@@ -80,6 +86,7 @@ export function welcomeAccess(
 }
 
 interface Spend {
+  onDelta?: (text: string) => Promise<void>;
   signal: AbortSignal;
   input: FreeExecutionBuildInput;
   modelId: string;
@@ -89,15 +96,52 @@ interface Spend {
   select: (maximum: number) => Promise<FreeWinner>;
   execute: FreeBuyerDependencies['execute'];
   beforeExecute: () => void;
+  turn: (taken: TakenPlace, signal: AbortSignal) => Promise<boolean>;
   permission?: BuyerApiKeyOperation;
+  optionRefusals?: OptionRefusals;
+  resendAfterSend?: boolean;
 }
+type Credit = Awaited<ReturnType<Spend['balance']>>;
 
 export async function executeWelcome(options: Spend) {
-  const { signal, input, nodeId, modelId, permission } = options;
+  const { signal } = options;
   signal.throwIfAborted();
-  const { grant, valueUsdMicros } = await options.balance(signal);
-  if (!valueUsdMicros) return stop();
-  const winner = await options.select(valueUsdMicros);
+  const credit = await options.balance(signal);
+  if (!credit.valueUsdMicros) return stop();
+  refuseTooLong(options.input);
+  const lost = lostPlaces();
+  let { input } = options;
+  for (;;) {
+    const winner = await options
+      .select(credit.valueUsdMicros)
+      .catch((error: unknown) => {
+        const answer = lost.answer();
+        throw answer ? afterTaken(answer, error) : error;
+      });
+    const response = await spendOnce(
+      { ...options, input },
+      credit,
+      winner,
+    ).catch((error: unknown) => {
+      if (error instanceof TakenPlace) return error;
+      throw error;
+    });
+    if (!response) {
+      input = servedOptions(input, {});
+      continue;
+    }
+    if (!(response instanceof TakenPlace)) return response;
+    lost.add(response);
+    if (!(await options.turn(response, signal))) throw response.answer;
+  }
+}
+
+async function spendOnce(
+  options: Spend,
+  { grant, valueUsdMicros }: Credit,
+  winner: FreeWinner,
+) {
+  const { signal, input, nodeId, modelId, permission } = options;
   const { quote } = winner;
   const { offer } = quote;
   if (
@@ -116,30 +160,39 @@ export async function executeWelcome(options: Spend) {
   const useSignature = await signFreeCreditMessage('use', use, options.sign);
   const body = buildFreeExecutionRequest(
     quote,
-    { ...input, maxTokens },
+    { ...servedOptions(input, offer), maxTokens },
     { grant, useSignature },
   );
-  const response = await executeApiKeyFree(
-    permission,
-    quote,
-    signal,
-    async () => {
-      signal.throwIfAborted();
-      markRequestWinner();
-      const result = await options.execute(
+  const { onDelta } = options;
+  let delivered = false;
+  return executeApiKeyFree(permission, quote, signal, async () => {
+    signal.throwIfAborted();
+    markRequestWinner();
+    const result = await options
+      .execute(
         winner,
         body,
         signal,
-        undefined,
+        onDelta &&
+          (async (text) => {
+            delivered = true;
+            await onDelta(text);
+          }),
         (path) => {
           options.beforeExecute();
           markRequestDispatch(path);
         },
-      );
-      return { ...result, execution: OFFER_PRICING_KINDS.FREE };
-    },
-  );
-  return response ?? stop();
+      )
+      .catch((error: unknown) => {
+        if (delivered || signal.aborted) throw error;
+        if (placeTaken(error)) throw new TakenPlace(nodeId, error);
+        const refusal = freeRefusal(options, input, winner, body, error);
+        if (!refusal?.askAgain || !options.resendAfterSend) throw error;
+        return undefined;
+      });
+    if (result) options.optionRefusals?.confirm?.();
+    return result && { ...result, execution: OFFER_PRICING_KINDS.FREE };
+  });
 }
 
 export async function welcomeBudget<
@@ -165,7 +218,10 @@ export function welcomeRoute(
   context: Context,
   manager: ReturnType<typeof makeManager>,
   buyer: string,
-  desktopChosenPrices?: boolean,
+  options: Pick<
+    BuyerStartupOptions,
+    'desktopChosenPrices' | 'onSellerBusy'
+  > = {},
 ): Execute {
   return async (input, signal, onDelta, model, permission) => {
     const { prepared, endpoint, relayOnly, sessionAccess } = context;
@@ -174,19 +230,25 @@ export function welcomeRoute(
     const choice = model?.sellerChoice;
     const modelId = request.selection.modelId;
     const nodeId = WELCOME_NODES.find((row) => row.id === modelId)?.node;
-    const pinned = prepared.config.pinnedNodeId;
     if (
       !nodeId ||
       !access ||
       request.network !== MAINNET ||
-      (pinned && pinned !== nodeId) ||
+      (prepared.config.pinnedNodeId ?? nodeId) !== nodeId ||
       (choice && (choice.nodeId !== nodeId || permission))
     )
       return stop();
     await manager.checkInterruptedQuestion(input, permission?.keyId, signal);
-    manager.checkBeforeExternalExecution();
+    manager.checkBeforeExternalExecution(nodeId);
+    const { renewal } = turnWaiting(prepared.config, options, model?.dispatch, {
+      releaseConnection: () => {},
+    });
     const chosen = choice ? prepareChosenSeller(prepared, choice) : undefined;
-    const answer = await executeWelcome({
+    const { optionRefusals, resendAfterSend, execute } = context.dependencies;
+    return executeWelcome({
+      optionRefusals,
+      resendAfterSend,
+      onDelta,
       signal,
       input,
       permission,
@@ -194,39 +256,41 @@ export function welcomeRoute(
       modelId,
       sign: await nodeKeySigner(P2P_ROLES.BUYER),
       balance: access.balance,
+      turn: renewal.turn,
       async select(available) {
         const limit =
           permission?.ceiling(request.maxAtomic) ?? request.maxAtomic;
         const maxAtomic =
           BigInt(limit) > BigInt(available) ? String(available) : limit;
         if (maxAtomic === '0') return stop();
-        const winner = await selectWinner(
-          chosen?.prepared ?? prepared,
-          { endpoint, buyer, relayOnly },
-          new Set(),
-          signal,
-          {
-            ...request,
-            maxAtomic,
-            inputTokens: estimatedInputTokens(input),
-            priceCeilings: choice
-              ? choiceLimits({ desktopChosenPrices }, choice, request, request)
-              : request.priceCeilings,
-            ...(inferenceNeedsTools(input) ? { tools: true as const } : {}),
-          },
-          { pinnedNodeId: nodeId, open: true },
+        const winner = await renewal.serve(signal, () =>
+          selectWinner(
+            chosen?.prepared ?? prepared,
+            { endpoint, buyer, relayOnly, renewal, optionRefusals },
+            new Set(),
+            signal,
+            {
+              ...request,
+              ...NO_REASONING,
+              maxAtomic,
+              inputTokens: estimatedInputTokens(input),
+              priceCeilings: choice
+                ? choiceLimits(options, choice, request, request)
+                : request.priceCeilings,
+              ...questionNeeds(input),
+            },
+            { pinnedNodeId: nodeId, open: true },
+          ),
         );
         if (choice) verifyChosenOffer(choice, winner);
         return chosen ? { ...winner, seller: chosen.seller } : winner;
       },
-      execute: context.dependencies.execute,
+      execute,
       beforeExecute() {
         if (!sessionAccess.valid()) return stop();
-        manager.checkBeforeExternalExecution();
-        dispatchSent(model?.dispatch);
+        manager.checkBeforeExternalExecution(nodeId);
+        questionSent(model?.dispatch);
       },
     });
-    if (answer.text) await onDelta?.(answer.text);
-    return answer;
   };
 }

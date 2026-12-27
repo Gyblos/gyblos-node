@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { tokenizerProfileLayout } from '@gyblos/config';
+import { CONFIG_PATH_ERROR } from '@gyblos/config/constants';
 import { MODEL } from '@gyblos/engine-ollama/constants';
 import {
   MODEL_CLASSIFICATIONS,
   MODEL_IDS,
+  PROTOCOL_ERROR_CODES,
   TOKENIZER_ARTIFACT_LAYOUTS,
   TOKENIZER_PROFILES,
 } from '@gyblos/protocol/constants';
 import {
   MODEL_CATALOG,
+  pinnedTokenizerUsesChatTemplate,
   resolveModel,
   tokenizerProfileSpec,
   usesCertifiedOutputPrefixes,
@@ -74,22 +78,25 @@ void test('Qwen3.6 pins its own tokenizer profile and is recountable', () => {
 
 void test('DeepSeek V4.1 Flash pins its own tokenizer profile and is recountable', () => {
   const entry = MODEL_CATALOG.find(
-    (model) => model.id === MODEL_IDS.DEEPSEEK_V4_1_FLASH,
+    (model) => model.id === MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
   );
   assert.ok(entry?.tokenizer);
-  assert.equal(entry.tokenizer.repository, 'deepseek-ai/DeepSeek-V4.1-Flash');
+  assert.equal(
+    entry.tokenizer.repository,
+    'deepseek-ai/DeepSeek-V4.1-Flash-1214',
+  );
   assert.equal(
     entry.tokenizer.revision,
-    '314113f8a7dadb388215396ba5fbee2c610a04d6',
+    '1589ebaad349c28fa53ee02584ff0b48c1728522',
   );
   assert.equal(
     entry.tokenizer.meteringProfile,
     TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT,
   );
   assert.equal(entry.tokenizer.chatTemplateSha256, null);
-  assert.equal(usesPinnedTokenizer(MODEL_IDS.DEEPSEEK_V4_1_FLASH), true);
+  assert.equal(usesPinnedTokenizer(MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214), true);
   assert.equal(
-    usesCertifiedOutputPrefixes(MODEL_IDS.DEEPSEEK_V4_1_FLASH),
+    usesCertifiedOutputPrefixes(MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214),
     false,
   );
 });
@@ -137,7 +144,26 @@ void test('metering profiles specify artifact layout, input and output capabilit
   assert.deepEqual(qwen36Spec.output, {
     assistantTemplate: false,
     certifiedPrefix: false,
-    streamCounter: false,
+    streamCounter: true,
+  });
+});
+
+void test('tokenizer profile mismatches and unsafe directory names have typed codes', () => {
+  const entry = MODEL_CATALOG.find(
+    (model) => model.id === MODEL_IDS.QWEN3_6_35B_A3B,
+  );
+  const pin = entry?.tokenizer;
+  assert.ok(pin);
+  assert.throws(
+    () =>
+      pinnedTokenizerUsesChatTemplate({
+        ...pin,
+        chatTemplateSha256: null,
+      }),
+    { code: PROTOCOL_ERROR_CODES.INVALID_TOKENIZER_PROFILE },
+  );
+  assert.throws(() => tokenizerProfileLayout({}, '../private'), {
+    code: CONFIG_PATH_ERROR.INVALID_TOKENIZER_PROFILE,
   });
 
   const deepseekSpec = tokenizerProfileSpec(

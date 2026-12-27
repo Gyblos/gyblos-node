@@ -1,0 +1,205 @@
+import { writeFile } from 'node:fs/promises';
+import { loadavg } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+import { modelTitle } from '@gyblos/desktop/model-title';
+
+import { usdcAmount } from './desktop-journey-amount';
+import {
+  JOURNEY_TIMES,
+  type JourneyDifference,
+  type JourneyFunding,
+  type JourneyState,
+} from './desktop-journey-constants';
+import { JOURNEY_MODELS, type JourneyNetwork } from './desktop-journey-network';
+import type { JourneyScreen } from './desktop-journey-screen';
+
+const PAID: ReadonlySet<string> = new Set(
+  Object.values(JOURNEY_MODELS).map(modelTitle),
+);
+
+type Truth = Awaited<ReturnType<JourneyNetwork['truth']>>;
+interface Span {
+  step: string;
+  from: number;
+  to: number;
+  read: string;
+  least: number;
+}
+
+const shownTruth = ({ total, available, held }: Truth) =>
+  [total, available, held].map((value) => usdcAmount(value)).join(' | ');
+
+export function fundingMatches(shown: JourneyFunding, truth: Truth) {
+  return (
+    shown.total === truth.total &&
+    shown.available === truth.available &&
+    shown.held !== null &&
+    shown.held + shown.opening === truth.held &&
+    shown.status === `${usdcAmount(truth.available, true)} USDC`
+  );
+}
+
+export function journeyReport(directory: string, network: JourneyNetwork) {
+  const differences: JourneyDifference[] = [];
+  const steps: {
+    step: string;
+    ms: number;
+    money: string;
+    load: number;
+  }[] = [];
+  const spans = new Map<string, Span>();
+  const { unknownMs } = JOURNEY_TIMES;
+  let step = 'start';
+  let captures = 0;
+  let sampling = false;
+  let samples = 0;
+  let sampler: Promise<void> | undefined;
+  function add(what: string, read: string, expected: string, at = step) {
+    const known = differences.find(
+      (item) => item.what === what && item.read === read,
+    );
+    if (!known) differences.push({ step: at, what, read, expected });
+    else if (!known.step.includes(at)) known.step += ` · ${at}`;
+  }
+
+  function mark(kind: string, wrong: boolean, read: string, least = 0) {
+    const open = spans.get(kind);
+    const now = Date.now();
+    if (wrong) {
+      if (open) open.to = now;
+      else spans.set(kind, { step, from: now, to: now, read, least });
+      return;
+    }
+    spans.delete(kind);
+    if (!open || open.to - open.from < open.least) return;
+    const seconds = Math.round((open.to - open.from) / 1_000);
+    add(`${kind} for ${seconds} s`, open.read, 'never', open.step);
+  }
+  async function sample(screen: JourneyScreen, address: string) {
+    const [shown, truth, model] = await Promise.all([
+      screen.funding(),
+      network.truth(address),
+      screen.model(),
+    ]);
+    const unknown = shown.shown.includes('Unknown');
+    const parts = (shown.available ?? 0n) + (shown.held ?? 0n) + shown.opening;
+    const most = parts > (shown.total ?? 0n) ? parts : (shown.total ?? 0n);
+    mark(
+      'more USDC on screen than exists',
+      most > truth.total + 1_000n,
+      shown.shown,
+    );
+    samples++;
+    mark('"Unknown" money', unknown, shown.shown, unknownMs);
+    mark(
+      'chosen model without its price',
+      PAID.has(model.trim()),
+      model,
+      unknownMs,
+    );
+  }
+  return {
+    differences,
+    add,
+    note(what: string) {
+      steps.push({
+        step: `${step}: ${what}`,
+        ms: 0,
+        money: '',
+        load: Math.round(loadavg()[0]!),
+      });
+    },
+    dialogs({ unexpected, windows }: JourneyState) {
+      for (const title of unexpected)
+        add('a dialog nobody expected', title, 'none');
+      if (windows.some(({ visible, focused }) => visible || focused))
+        add('the window came to the front', 'visible', 'hidden');
+    },
+    expect(what: string, met: boolean, read: string, expected: string) {
+      if (!met) add(what, read, expected);
+      return met;
+    },
+    watch(screen: JourneyScreen, address: string) {
+      sampling = true;
+      samples = 0;
+      sampler = (async () => {
+        while (sampling) {
+          const read = await sample(screen, address).then(
+            () => true,
+            () => false,
+          );
+          mark('money that could not be read', !read, 'no reading', unknownMs);
+          await delay(JOURNEY_TIMES.sampleMs);
+        }
+      })();
+    },
+    async unwatch() {
+      sampling = false;
+      await sampler;
+      for (const kind of [...spans.keys()]) mark(kind, false, '');
+      if (!samples)
+        add('the watch on the money', 'it read nothing', 'a reading');
+    },
+    async capture(screen: JourneyScreen, name: string) {
+      captures++;
+      const number = String(captures).padStart(2, '0');
+      await screen.capture(join(directory, `${number}-${name}.png`));
+    },
+    async money(screen: JourneyScreen, address: string, what: string) {
+      const began = Date.now();
+      let shown = await screen.funding();
+      const met = await screen.until(async () => {
+        shown = await screen.funding();
+        return fundingMatches(shown, await network.truth(address));
+      }, JOURNEY_TIMES.settleMs);
+      const truth = shownTruth(await network.truth(address));
+      steps.push({
+        step: `${step}: ${what}`,
+        ms: Date.now() - began,
+        money: `${shown.shown} / chain ${truth}`,
+        load: Math.round(loadavg()[0]!),
+      });
+      if (!met)
+        add(
+          `${what}: Total | Available | In open channels`,
+          shown.shown,
+          truth,
+        );
+    },
+    async step(
+      name: string,
+      run: () => Promise<void>,
+      screen?: () => JourneyScreen,
+    ) {
+      step = name;
+      const began = Date.now();
+      process.stdout.write(`# ${name}\n`);
+      try {
+        await run();
+      } catch (error) {
+        add(
+          'the step stopped',
+          error instanceof Error ? error.message : String(error),
+          'it finishes',
+        );
+        if (screen)
+          await this.capture(screen(), 'stopped').catch(() => undefined);
+      }
+      steps.push({
+        step: name,
+        ms: Date.now() - began,
+        money: '',
+        load: Math.round(loadavg()[0]!),
+      });
+    },
+    async write() {
+      await writeFile(
+        join(directory, 'report.json'),
+        JSON.stringify({ differences, steps }, null, 2),
+      );
+    },
+  };
+}
+export type JourneyReport = ReturnType<typeof journeyReport>;

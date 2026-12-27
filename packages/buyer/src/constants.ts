@@ -35,6 +35,7 @@ export const CHAT_INPUT_BYTES = 64_000;
 
 export const BUYER_SELECTION_CODES = {
   NO_OFFER: 'NO_ACCEPTABLE_CONTROL_OFFER',
+  OPTIONS: 'SELLER_OPTIONS_UNSUPPORTED',
   INVALID: 'INVALID_BUYER_SELECTION_CONFIG',
   CHANNEL_ID_RETIRED: 'BUYER_CHANNEL_ID_RETIRED',
   TOTAL_DEPOSIT_RETIRED: 'BUYER_TOTAL_DEPOSIT_RETIRED',
@@ -74,6 +75,7 @@ export const BUYER_MODELS = {
 } as const;
 export const CATALOG_ROUTES = {
   refreshMs: NETWORK_CATALOG.REFRESH_MS,
+  rereadMs: 10_000,
   retryMs: 5_000,
   readMs: 30_000,
 } as const;
@@ -125,11 +127,13 @@ export const BUYER_SELECTION = {
 export const BUYER_DISCOVERY = {
   stateFile: 'discovery-state-v2.json',
   lockFile: 'discovery-state-v2.lock',
-  lockStaleMs: 30_000,
   schemaVersion: 1,
   maxPages: 8,
   wrapStart: { radix: 16, digits: 8, nodeIdDigits: 64 },
   pageSize: 200,
+  rereadPageSize: 199,
+  rereadTimeoutMs: 3000,
+  renewalWaitMs: 1000,
   timeoutMs: 10000,
   maxStateBytes: 1048576,
   maxStateRows: 1024,
@@ -164,6 +168,8 @@ export const BUYER_OPENING_RECONCILE = {
 export const BUYER_CHANNEL_OBSERVATION = {
   backgroundMs: BATCH_SESSION_DEFAULTS.pollMs,
   staleMs: 60_000,
+  refreshMs: 40_000,
+  idleMs: 480_000,
 } as const;
 
 export type ErrorDiagnosticCode =
@@ -172,7 +178,6 @@ export type ErrorDiagnosticCode =
 
 // Local non-streaming compatibility surface; execution wire codes stay protocol-owned.
 export const FREE_BUYER = {
-  maxHttpRequests: 4,
   completionObject: 'chat.completion',
   chunkObject: 'chat.completion.chunk',
   streamContentType: 'text/event-stream',
@@ -190,9 +195,6 @@ export const FREE_BUYER = {
   // keeps a model loaded 5 minutes by default), so the next turn does not send it the full input size.
   warmCacheMs: 240_000,
   requestMs: 180000,
-  // How long a free request waits for a seller this buyer is already using to be handed back before it
-  // is busy (429). It counts against requestMs.
-  sellerWaitMs: 60_000,
   // Times one request may go to another seller after its prompt was sent (failover "safe").
   maxResends: 2,
   headerMs: 10000,
@@ -254,7 +256,8 @@ export const PAID_WITHDRAW_CODES = {
   },
 } as const;
 export const BUYER_SETTINGS_MESSAGES = {
-  INIT_REQUIRED: 'Run `gyblos buyer init` first.',
+  INIT_REQUIRED:
+    'No buyer settings found in this home. Run `gyblos buyer init` first. It keeps a wallet and payment records that are already here.',
   MISSING: 'Missing buyer settings.',
 } as const;
 export const BUYER_BALANCE_CODES = {
@@ -386,7 +389,6 @@ export const BUYER_LISTING_DIAGNOSTICS = {
     RELEASE_FAILED: 'BUYER_LISTING_LOCK_RELEASE_FAILED',
   },
 } as const;
-
 export const PROFILE_DIAGNOSTICS = {
   component: 'buyer',
   operation: 'profile',

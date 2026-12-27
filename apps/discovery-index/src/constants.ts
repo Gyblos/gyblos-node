@@ -1,5 +1,6 @@
 // Owns the discovery index's canonical values: wire error codes, statuses, routes, limits and binding names.
 // It must not hold record formats or signing domains (protocol owns those) or operator URLs (config).
+import { DISCOVERY_PUBLISH_QUOTA } from '@gyblos/config/discovery';
 import { LOOPBACK_HOST_NAMES } from '@gyblos/config/hosts';
 import {
   DISCOVERY_READ_LIMITS,
@@ -143,7 +144,7 @@ export type DiscoveryLimiterName =
   (typeof DISCOVERY_LIMITERS)[keyof typeof DISCOVERY_LIMITERS];
 
 // Accepted publications per NodeId and fixed UTC minute, shared atomically in storage.
-export const NODE_PUBLISH_QUOTA = { limit: 10, windowMs: 60_000 } as const;
+export const NODE_PUBLISH_QUOTA = DISCOVERY_PUBLISH_QUOTA;
 
 // Key for the read limiter. Cloudflare counts per location, so this caps storage reads per
 // Cloudflare location, not exactly worldwide.

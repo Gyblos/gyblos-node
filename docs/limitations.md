@@ -41,19 +41,42 @@ For seller fees and channel closure, see
 **Uncertain outcomes**
 
 - A timeout, a 503 or a missing history entry doesn't prove that no payment
-  happened. Uncertain payments block new ones until reconciled. There is no
-  automatic retry or provider switch after settlement was attempted.
+  happened. An uncertain payment blocks new questions to its seller until
+  reconciled, and its deposit stays committed. There is no automatic retry or
+  provider switch after settlement was attempted.
 - A buyer can be charged and still not receive the answer, for example after a
-  disconnect.
+  disconnect. A seller that is busy when the buyer signs does not cause it: the
+  buyer delivers every complete answer that it checked and signed. In an answer
+  charged in parts, the text of a sealed last part comes only after its payment,
+  so a busy seller can still leave that part out.
+- A new buyer hands its deposit to a busy seller until the quote ends, about 30
+  seconds. An updated seller takes it at once, or after the opening of another
+  new buyer. With an earlier one that stays busy for longer, that question waits
+  up to two more minutes and is not sent; the next ones do not wait.
+- A buyer whose clock runs about 20 seconds ahead of its seller can't open a
+  channel, because a deposit is signed only with 10 seconds of the quote left.
+  The question is refused as never sent and no money moves.
 - A lost reply to a closure or refund send keeps the signed transaction's
   signature and reports it unconfirmed. Finalized reconciliation is still
   required, and a missing account is not proof of a refund.
-- When a seller is gone, nothing recovers its channels automatically. The buyer
-  runs `gyblos buyer withdraw` (on devnet or mainnet), which signs with the
-  buyer wallet and pays the fees; see [recovery.md](recovery.md).
+- When a seller is gone, its channel stays open until the buyer closes it or it
+  ends. From ten minutes after it ends, a running paid buyer (the desktop app or
+  `gyblos buyer start`) closes its current channel by itself. It signs with the
+  buyer wallet, which pays the fees in SOL. Once the grace period is over, it
+  returns what the seller did not claim; if it was stopped, it does so when it
+  next starts. With the command-line buyer, a channel with an uncertain payment,
+  one that was replaced, or one that its seller settled early can still need
+  `gyblos buyer withdraw` (on devnet or mainnet). That command needs the buyer
+  stopped, closes every open channel, even before it ends, and must run again
+  after the wait it prints. To close one other channel early, use
+  `gyblos buyer channels close`. See [recovery.md](recovery.md).
 
 **Local state**
 
+- A close or withdrawal works whatever the length of a channel's history, but a
+  side that did not send it may never record it when the history is too long. No
+  money moves, and the channel stays in that side's journal
+  ([ADR 0066](adr/0066-long-channel-history.md)).
 - Recovery covers same-host process crashes. It doesn't cover power loss, other
   PID namespaces or a restored older backup; restoring an old journal can lose
   later checkpoints.
@@ -61,7 +84,7 @@ For seller fees and channel closure, see
   the same user, and no multi-host lock. An interrupted `recovery.lock` needs
   manual investigation.
 - A full or read-only disk can lose a call row; the earlier journal then still
-  blocks new payments.
+  blocks new payments to that seller.
 
 **Test scope**
 
@@ -82,11 +105,15 @@ For seller fees and channel closure, see
   by default) channels are open at once. A row whose channel is closed and
   returned, or never funded, is freed when a new seller needs one. Each channel
   runs one request at a time.
-- There is no automatic top-up. A buyer can replace a verified closed, expired
-  or exhausted channel for the same seller within its continue limit, which
-  counts live channels only. Seller fallback is bounded: a possible paid
-  dispatch or uncertain authorization stops it. See
-  [renewal](payment-sessions.md#renewal-and-spending-authority) and
+- Only `when_exhausted = "continue"` with `automatic` on recharges an open
+  channel, up to 5 USDC and 16 recharges in its life
+  ([details](payment-sessions.md#recharging-an-open-channel)). A deposit raised
+  by other means is closed, recovered and withdrawn at its real total and adds
+  nothing to what the channel can spend. A buyer can replace a verified closed,
+  expired or exhausted channel for the same seller within its continue limit,
+  which counts live channels only. Seller fallback is bounded: a possible paid
+  dispatch that is not proven at zero, or an uncertain authorization, stops it.
+  See [renewal](payment-sessions.md#renewal-and-spending-authority) and
   [buyer routing](payment-sessions.md#buyer-routing).
 - A channel that its seller settled early is retired, not reused
   ([details](payment-sessions.md#a-seller-that-settles-a-channel-early)). A
@@ -118,15 +145,11 @@ For seller fees and channel closure, see
 - A recounted paid request that offers callable tools uses whole-response
   execution because tool output cannot be certified in blocks. The seller spends
   the generation before any approval, and a disconnecting or malicious buyer can
-  leave that answer unpaid. The per-buyer budget counts an unpaid long or
-  callable-tool execution's duration, at least 75 seconds, except a seller-side
-  engine or internal failure before output reached the buyer. A request that
-  reaches its time limit counts even when no output reached the buyer. The
-  seller refuses those requests from that buyer after 10 counted minutes in one
-  hour; one execution can still run up to its deadline before it counts. Other
-  short requests do not use that budget. At any length, the seller does not
-  start that buyer's next request on the channel while the answer awaits
-  approval.
+  leave that answer unpaid. The
+  [per-buyer budget](payment-sessions.md#long-requests) limits this; one
+  execution can still run up to its deadline before it counts. At any length,
+  the seller does not start that buyer's next request on the channel while the
+  answer awaits approval.
 - A seller offline through the whole forced-close grace can lose signed earnings
   it never claimed.
 - There is no rollback defense for a restored journal, and no validation on a
@@ -158,63 +181,81 @@ For seller fees and channel closure, see
   seller's model or the correctness of an answer.
 - Only the pinned Qwen3 0.6B engine is validated end to end. Any model can be
   priced, but only the Qwen3 family, which shares one pinned public tokenizer,
-  `qwen3.6-35b-a3b` and `deepseek-v4.1-flash`, which have their own pinned
+  `qwen3.6-35b-a3b` and `deepseek-v4.1-flash-1214`, which have their own pinned
   tokenizers, are recounted. Other models bill the provider's declared usage,
   which the buyer bounds by bytes and does not verify per seller. Declared input
   may not exceed the UTF-8 bytes of the prompt and tool definitions plus 64
-  tokens per message. A larger count is refused and not paid, but the seller is
-  not stopped yet; stopping it is a follow-up. The stop compares output only, so
-  input never stops a seller. The Gyblos seller cuts its own declared input to
-  that ceiling, so an honest seller whose provider template adds more than 64
-  tokens per message is billed at the ceiling. Declared output above twice
-  Gyblos's own estimate of the answer (one token per four UTF-8 bytes, plus 64
-  tokens per answer and per tool call) is still paid, up to the answer's byte
-  bound (the UTF-8 bytes of its text and tool calls, plus 64 tokens for the
-  answer and for each tool call), the request's `maxTokens` and `maxAtomic`, and
-  the buyer then stops choosing that seller for later paid requests. The stop is
-  recorded when the count is seen, before the buyer approves the bill, so a bill
-  that then fails approval still stops that seller. Its free offers stay
-  available. The buyer remembers up to sixteen overbilled sellers, and
-  separately up to sixteen undelivered ones, in memory. Each list releases its
-  oldest first, and both are forgotten when the buyer restarts. Saving Paid
-  models in Billing also restarts it. The stop follows the seller's node id, so
-  a seller that serves under a new node id is not stopped, and one operator with
-  many identities can keep receiving overbilled responses. A request that passed
-  the stop check before the seller was marked may still open a channel with it.
-  A stop that lands while a request waits on a busy seller fails that request
-  with a routing error; moving it instead is a follow-up. A stop marked after
-  the seller was picked and before its quote is checked fails that request as
-  unavailable. A stop marked during the quote check or the channel check moves
-  that request to another seller that passes the same checks, or fails it as
-  unavailable when none does. A request pinned to one seller without pinned
-  fallback fails instead. A stop marked after the channel check does not stop
-  that request, which may still be sent to the seller; it applies to later
-  requests.
+  tokens per message. A larger count is refused and not paid, and paid requests
+  stop routing to that seller for an hour. Within that ceiling, the declared
+  input is checked against the text that was sent: the most tokens the
+  conversation and its tools can credibly hold, plus a margin for the chat
+  template. The Gyblos seller cuts its own declared input to the lower of both,
+  so an honest seller whose provider adds more than that is billed at the limit.
+  Declared input above it is still paid, up to the byte ceiling. Declared output
+  above the most tokens the answer can credibly hold (counted by kind of text,
+  [ADR 0061](adr/0061-count-tokens-by-kind-of-text.md), plus 64 tokens per
+  answer and per tool call) is still paid, up to the answer's byte bound (the
+  UTF-8 bytes of its text, streamed reasoning and tool calls, plus 64 tokens for
+  the answer and for each tool call), the request's `maxTokens` and `maxAtomic`.
+  In both cases the buyer then prefers another seller at the same reasoning
+  level or a closer one, unless the person picked that one or `on_busy` is not
+  `reroute`. A small excess in the input goes no further than that. The third
+  larger one in 24 hours stops the seller for paid requests for an hour, and
+  each one after that, while three remain within 24 hours, for another hour
+  ([ADR 0062](adr/0062-stop-an-overbilling-seller-for-an-hour.md)). The count is
+  recorded when it is seen, before the buyer approves the bill, so a bill that
+  then fails approval still counts. Its free offers stay available. The buyer
+  remembers up to sixteen overbilled sellers, and separately up to sixteen
+  undelivered ones, in memory. Each list releases its oldest first, and both are
+  forgotten when the buyer restarts. Saving Paid models in Billing also restarts
+  it. The stop follows the seller's node id, so a seller that serves under a new
+  node id is not stopped, and one operator with many identities can keep
+  receiving overbilled responses. A person is told that the only seller is
+  paused, and for how long, only while a channel with it is open, can pay for
+  the question and lasts longer than the stop. Without one the buyer has not
+  checked that the wallet can open another, so the text is that no seller is
+  available. A request that passed the stop check before the seller was marked
+  may still open a channel with it. A stop that lands while a request waits on a
+  busy seller fails that request with a routing error; moving it instead is a
+  follow-up. A stop marked after the seller was picked and before its quote is
+  checked fails that request as unavailable. A stop marked during the quote
+  check or the channel check moves that request to another seller that passes
+  the same checks, or fails it as unavailable when none does. A request pinned
+  to one seller without pinned fallback fails instead. A stop marked after the
+  channel check does not stop that request, which may still be sent to the
+  seller; it applies to later requests.
 - Declared output and input within their bounds are not verified per seller, and
-  padding is not detected. A seller can fill its delivered text with bytes,
-  which raises its own estimate and its output bound together, so it can bill up
-  to the request's maximum on every answer. Without padding, an output count up
-  to twice the estimate is accepted, so a declared seller can bill about twice
-  an honest count on every answer. The stop does not bound either case. Exact
-  per-seller verification and exact tokenizers per model are the fixes, both
-  tracked as follow-ups. Until they ship, each answer is capped by the request's
-  maximum and the channel deposit, and the buyer's signed limit caps the total
-  spend.
-- Digit-heavy or code-heavy honest answers, and hidden tokens an engine bills
-  beyond its delivered text (reasoning, for example), can exceed the output
-  estimate. Their bill is still paid, but the seller is stopped for later paid
-  requests. This is accepted for this release. Input is not compared with an
-  estimate of the conversation, so a digit-heavy earlier turn from another
-  seller does not stop an honest seller. An answer of 128 bytes or less cannot
-  be flagged, so a seller that overbills only short answers is not stopped. Each
-  tool call adds 64 tokens to both the output bound and the estimate, and a turn
-  may carry up to 32 calls. A seller that declares many calls on a short answer
-  raises its bill without being flagged, the same way as padding.
+  padding is not detected. A seller can fill its delivered text or reasoning
+  with bytes, even when the client hides the reasoning, which raises its
+  credible count and its output bound together, so it can bill up to the
+  request's maximum on every answer. Without padding, an output count up to the
+  credible one is accepted, so a declared seller can bill about twice an honest
+  count on every answer in prose or code, about 1.2 to 1.6 times in tables of
+  numbers, SVG, hexadecimal and base64, and about 2.5 to 3.2 times in languages
+  that tokenizers split very differently, such as Hindi, Greek, Vietnamese,
+  Hebrew, Russian, Arabic, Ukrainian and Thai. One answer can go above these
+  averages. The stop does not bound either case. Exact per-seller verification
+  and exact tokenizers per model are the fixes, both tracked as follow-ups.
+  Until they ship, each answer is capped by the request's maximum and the
+  channel deposit, and the buyer's signed limit caps the total spend.
+- A seller leaves out of its bill the tokens its engine counts beyond the
+  delivered text (reasoning it does not send, for example): the ones reported as
+  reasoning, and any above the credible count. When the provider does not report
+  them, hidden tokens below the credible count are still billed. A seller on an
+  earlier release bills them all: that bill is still paid, but three such
+  answers above the credible count in 24 hours stop the seller for an hour. An
+  answer of 64 tokens or less cannot be flagged for its output, so a seller that
+  overbills only short answers is not stopped. Each tool call adds 64 tokens to
+  both the output bound and the credible count, and a turn may carry up to 32
+  calls. A seller that declares many calls on a short answer raises its bill
+  without being flagged, the same way as padding.
 - Streaming acceptance runs synthetic engines over native loopback. It doesn't
   establish real-model or production streaming performance.
-- The seller's 1.5 GiB memory reserve is an admission policy, not a guarantee.
-  Later memory pressure or model eviction can still break a request. The model
-  stays loaded for five minutes; offers expire after four.
+- The seller's memory reserve is an admission policy, not a guarantee: 1.5 GiB
+  for an `ollama` engine and 0.5 GiB for a loopback `openai` one, which is
+  expected to hold its model already. An Ollama behind the `openai` kind gets
+  the lower one. Later memory pressure or model eviction can still break a
+  request. The model stays loaded for five minutes; offers expire after four.
 - On Linux the reserve is checked against available memory and the tightest
   cgroup limit from the seller's own group up to the root. An engine in a
   separately limited service or container is outside that path, so its own limit
@@ -262,11 +303,16 @@ defaults below are configurable within hard ceilings
 
 - By default: eight connections in total, one control and one data connection
   and one active request per NodeId, two active requests globally, eight pending
-  handshakes (two per source address), and 30 requests per NodeId within a
-  shared 256-request minute.
-- Free challenges and failed requests count. About nine identities sending 30
-  free requests each can deny new peers for the rest of the minute, with no
-  payment. There is no Sybil resistance or availability guarantee.
+  handshakes (two per source address), and 30 requests per NodeId, or 120 when
+  they are answered and paid, within a shared 330-request minute.
+- A buyer that ends abruptly while a seller is still serving its paid request
+  cannot connect to that seller again until the dead connection times out, about
+  30 seconds. When nothing was being served, the new paid connection replaces
+  the dead one at once. A seller that has not updated applies the 30 seconds in
+  both cases.
+- Free challenges and failed requests count, as before. Several identities that
+  send free requests at once can deny new peers for the rest of the minute, with
+  no payment. There is no Sybil resistance or availability guarantee.
 - A disconnected peer has no reserved slot; reconnecting can wait for spare
   capacity or the next window.
 - Source budgets use full IP addresses (IPv6 isn't grouped by prefix) and relay
@@ -286,8 +332,17 @@ details.
 - There is no DHT or decentralized discovery; buyers rely on an index and their
   own record verification.
 - Unreachable withdrawal delivery relies on signed-record expiry.
-- Deleting or restoring the local public sequence state and automatic crash-lock
-  recovery are unsupported. Windows power-loss durability is unverified.
+- Deleting or restoring the local public sequence state is unsupported. A lock
+  from another computer, from a container with another host name, or from a Mac
+  whose name then changed if it is virtual or ran a version up to 0.1.0-beta.19,
+  is never replaced on its own
+  ([left-over locks](recovery.md#left-over-lock-files)). Do not share one
+  `GYBLOS_HOME` between computers. Two with the same host name can take the lock
+  of each other, unless both are physical Macs that run a version after
+  0.1.0-beta.19 and can read their hardware identifier. An empty lock of a
+  version up to 0.1.0-beta.19 can also be taken from another computer, under any
+  name, while its process is suspended. Windows power-loss durability is
+  unverified.
 - Readiness checks are skipped while inference runs. An engine that ignores
   abort holds the single check slot and keeps availability closed until it
   settles.

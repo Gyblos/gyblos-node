@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import {
-  prepareChosenMeter,
-  questionBoundFor,
-} from '@gyblos/buyer/session-requirements';
+import { prepareChosenMeter } from '@gyblos/buyer/session-meters';
+import { questionBoundFor } from '@gyblos/buyer/session-requirements';
 import { withBatchOutputLimit } from '@gyblos/protocol/batch-channel';
 import { MODEL_IDS } from '@gyblos/protocol/constants';
 import type { ChatTokenizer } from '@gyblos/protocol/engine';
@@ -37,14 +35,14 @@ void test('a pinned tokenizer that fails to load refuses the bound rather than g
 
 void test('the bound prices no more output than the paid path serves', () => {
   const bound = questionBoundFor(async () => METER)(
-    { ...INPUT, maxTokens: 32768 },
+    { ...INPUT, maxTokens: 65536 },
     MODEL_IDS.LLAMA_3_3_70B,
   );
   assert.equal(
     bound.maxTokens,
-    withBatchOutputLimit({ maxTokens: 32768 }).maxTokens,
+    withBatchOutputLimit({ maxTokens: 65536 }).maxTokens,
   );
-  assert.ok(bound.maxTokens < 32768);
+  assert.equal(bound.maxTokens, 32768);
 });
 
 void test('a recountable model loads its own metering profile', async () => {
@@ -60,7 +58,6 @@ void test('a recountable model loads its own metering profile', async () => {
 void test('a seller choice for an unpinned model does not load a tokenizer', async () => {
   let loads = 0;
   const meter = await prepareChosenMeter(
-    Date.now() + 1000,
     async () => {
       loads += 1;
       return METER;

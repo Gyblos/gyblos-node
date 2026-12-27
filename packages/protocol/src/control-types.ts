@@ -48,6 +48,9 @@ export interface ControlOfferParams {
   // The buyer's estimate of the request's input tokens: an offer too slow to read it in time refuses the
   // quote, before any prompt is sent. Only the size travels, never the text.
   inputTokens?: number;
+  longAnswer?: true;
+  longInput?: true;
+  options?: string[];
   promoCode?: string;
 }
 interface Query {
@@ -99,6 +102,7 @@ export interface PublicTrustV2 {
 }
 export interface InferenceOfferV2 {
   buyerAccess?: true;
+  options?: string[];
   schemaVersion: typeof CONTROL_RECORD_VERSION;
   protocol: typeof CONTROL_PAID_ALPN;
   owner: string;

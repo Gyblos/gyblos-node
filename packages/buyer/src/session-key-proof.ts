@@ -1,43 +1,70 @@
 import {
   batchPoolChannelPaths,
   batchPoolPathsIn,
+  type BatchPoolPaths,
 } from '@gyblos/config/home-payments';
 import type { ConfirmKeyCharge } from '@gyblos/node/buyer-api-keys';
 import { reviewPayment } from '@gyblos/node/buyer-payment-review';
 import {
+  acceptedKeyCharge,
   declinedKeyCharge,
   finalizedKeyCharge,
   historicalSettlementReader,
   inspectBatchPool,
+  inspectBatchSession,
+  unrecordedKeyCharge,
 } from '@gyblos/payments-upto/batch-session';
 
-import { KeyReviewFollowUp, type KeyPoolLookup } from './api-key-follow-up';
+import {
+  KeyReviewFollowUp,
+  type KeyPoolLookup,
+  type SellerReconcile,
+} from './api-key-follow-up';
 import type { BuyerExecutionFactory } from './free-startup';
 import type { BuyerStartupOptions } from './session-requirements';
 
+async function hasChannel(pool: BatchPoolPaths, sellerNodeId: string) {
+  const paths = batchPoolChannelPaths(pool, sellerNodeId);
+  return (await inspectBatchSession(paths)) !== undefined;
+}
 function keyProof(
   context: Parameters<BuyerExecutionFactory>[0],
   options: BuyerStartupOptions,
-  reconcile?: (signal: AbortSignal) => Promise<unknown>,
-  release?: (signal: AbortSignal) => Promise<unknown>,
+  reconcile?: SellerReconcile,
+  release?: SellerReconcile,
   followUp?: Pick<KeyReviewFollowUp, 'followProven'>,
 ): ConfirmKeyCharge {
   const historicalSettlement = historicalSettlementReader();
-  return async (ref, scope, deadline) => {
+  return async (ref, scope, deadline, earlierRun) => {
     const pool = batchPoolPathsIn(process.env);
     const entries = await inspectBatchPool(pool, { includeLegacy: false });
     const slot = entries.find(
       (entry) => entry.terms.sellerNodeId === ref.sellerNodeId,
     );
-    const paths =
-      slot && !slot.legacy
-        ? batchPoolChannelPaths(pool, ref.sellerNodeId)
-        : pool.legacy;
+    const inChannel = slot
+      ? !slot.legacy
+      : await hasChannel(pool, ref.sellerNodeId);
+    const paths = inChannel
+      ? batchPoolChannelPaths(pool, ref.sellerNodeId)
+      : pool.legacy;
     const buyerNodeId = context.endpoint.id().toString();
+    const accepted = async () => {
+      const paid = await acceptedKeyCharge(paths, ref, scope, buyerNodeId);
+      if (paid) followUp?.followProven(ref.sellerNodeId, ref.requestId);
+      return paid;
+    };
     return reviewPayment(async (signal) => {
-      await release?.(signal).catch(() => undefined);
+      const paid = await accepted();
+      if (paid) return paid;
+      await release?.(signal, ref.sellerNodeId).catch(() => undefined);
+      const recovered = await accepted();
+      if (recovered) return recovered;
       const declined = await declinedKeyCharge(paths, ref, scope, buyerNodeId);
       if (declined !== undefined) return declined;
+      const unrecorded = earlierRun
+        ? await unrecordedKeyCharge(pool, ref)
+        : undefined;
+      if (unrecorded) return unrecorded;
       const charge = await finalizedKeyCharge(
         paths,
         ref,
@@ -56,8 +83,8 @@ function keyProof(
                 signal,
               ),
       );
-      if (charge === undefined) return charge;
-      await reconcile?.(signal);
+      if (charge === undefined) return undefined;
+      await reconcile?.(signal, ref.sellerNodeId);
       followUp?.followProven(ref.sellerNodeId, ref.requestId);
       return charge;
     }, deadline);
@@ -67,7 +94,7 @@ export function keyCharges(
   context: Parameters<BuyerExecutionFactory>[0],
   options: BuyerStartupOptions,
   renewal: boolean,
-  reconcile: (signal: AbortSignal) => Promise<unknown>,
+  reconcile: SellerReconcile,
 ) {
   const keyFollowUp = new KeyReviewFollowUp(keyPoolRows(), reconcile);
   return {

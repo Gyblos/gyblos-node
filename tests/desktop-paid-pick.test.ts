@@ -18,6 +18,7 @@ import {
   paidPickMaximum,
   paidPickShortfall,
   paidPickStep,
+  paidPickWaitsForQuestion,
 } from '@gyblos/desktop/paid-pick';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
@@ -319,36 +320,35 @@ void test('a renewal whose wallet and escrow sum past the atomic range is funded
   assert.equal(autoFundingAvailable(policy, [funding]), true);
 });
 
-void test('the paid seller dialog has no seller confirmation or per-response amount field', async () => {
-  const source = await readFile(
+void test('a pick only idle channels can fund waits for the question, so picking a seller closes nothing', () => {
+  const waits = (
+    balanceAtomic: string | null,
+    channelRemainingAtomic: string | null = null,
+  ) =>
+    paidPickWaitsForQuestion(
+      { balanceAtomic, channelRemainingAtomic },
+      '1000000',
+    );
+  assert.equal(waits('600'), true);
+  assert.equal(waits('9999'), true);
+  assert.equal(waits('10000'), false);
+  assert.equal(waits('600', '500000'), false);
+  assert.equal(waits(null), false);
+  assert.equal(paidPickWaitsForQuestion(null, '1000000'), false);
+});
+
+void test('every way to finish a paid pick tells the app whether the channel waits for the question', async () => {
+  const dialog = await readFile(
     'apps/desktop/src/ui/PaidSellerDialog.tsx',
     'utf8',
   );
-  assert.doesNotMatch(source, /Confirm seller/);
-  assert.doesNotMatch(source, /paid-response-maximum/);
-  assert.doesNotMatch(source, /Maximum per response/);
-});
-
-void test('a continue limit does not stop a pick the buyer verdict says the open channel covers', () => {
-  assert.equal(
-    paidPickStep({
-      configured: true,
-      maxAtomic: '1000000',
-      poolLimited: true,
-      covered: true,
-    }),
-    PAID_PICK_STEP.READY,
+  assert.match(
+    dialog,
+    /picked\.confirm\(\s*policyId,\s*paidPickWaitsForQuestion\(check\.funding, policy\?\.depositAtomic\),?\s*\)/,
   );
-});
-
-void test('a continue limit stops the pick when the buyer verdict does not cover the next question', () => {
-  assert.equal(
-    paidPickStep({
-      configured: true,
-      maxAtomic: '1000000',
-      poolLimited: true,
-      covered: false,
-    }),
-    PAID_PICK_STEP.LIMIT,
+  const app = await readFile('apps/desktop/src/desktop-app.tsx', 'utf8');
+  assert.match(
+    app,
+    /preparation\.select\(waits \? undefined : paidModel\.offerId\)/,
   );
 });

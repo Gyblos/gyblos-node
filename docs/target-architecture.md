@@ -165,8 +165,8 @@ An operation is the unit every surface shares.
 - **Stable JSON.** The serialized result is a contract: field names and codes
   change only with a version change.
 - **Safety is unchanged.** An operation never retries a payment, clears a
-  journal or releases a lock to succeed. Uncertain payments still block further
-  calls until reconciled ([recovery.md](recovery.md)).
+  journal or releases a lock to succeed. An uncertain payment still blocks
+  further calls to its seller until reconciled ([recovery.md](recovery.md)).
 
 An initial subset, to show the shape. The full set is every seller and buyer
 command that exists when the step lands, under the names decided there:
@@ -337,10 +337,10 @@ Rules the buyer enforces on every router, local or not:
 
 - A returned NodeId outside the eligible set is discarded. A router cannot add a
   seller, widen a ceiling, override a pin or authorize spending.
-- A router cannot lower the reasoning level the buyer asked for. Candidates at
-  the exact level stay ahead of downgrades whatever order a router returns, and
-  the offer race never accepts a downgrade while an exact-level offer is pending
-  or available.
+- A router cannot choose a lower reasoning level than the closest one a seller
+  offers. Candidates at the exact level stay ahead of downgrades whatever order
+  a router returns, and the offer race never accepts a downgrade while an
+  exact-level offer is pending or available.
 - A router has a deadline. On a timeout, an error or an empty answer the buyer
   falls back to the built-in router. A router failure never fails a request.
 - A router is never asked again for a paid request that may already have been

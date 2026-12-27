@@ -20,17 +20,20 @@ Reusable channels support conversations with tools.
 - A registered seller ([Register and publish](/en/sellers/register-publish)).
 - An offer for any model your engine serves. For the catalog's Qwen3 models (`qwen3-0.6b`, `1.7b`, `4b`,
   `8b`, `14b`, `32b`, `30b-a3b`, `235b-a22b`), which share one public tokenizer, and for
-  `qwen3.6-35b-a3b` and `deepseek-v4.1-flash`, which have their own pinned tokenizers, the buyer recounts
+  `qwen3.6-35b-a3b` and `deepseek-v4.1-flash-1214`, which have their own pinned tokenizers, the buyer recounts
   the tokens. The Qwen3.6 and DeepSeek V4.1 recounts are text-only in this release, so a request that offers
   callable tools or carries tool turns is refused. For any other model you
   are paid the usage your provider reports. Gyblos bounds that usage by the text's size:
   the input is at most the UTF-8 bytes of the conversation and tools plus 64 tokens per message, and the output is
   at most the answer's UTF-8 bytes plus 64 tokens per answer and per tool call, and also at most the request's
   maximum. Gyblos's seller code keeps the counts it sends within these bounds, so a larger count from your provider
-  is billed at the bound. A buyer that sees your declared output count above twice its own estimate of your answer
-  stops sending you paid requests until it restarts or its list of stopped sellers releases you. Your free offers
-  stay available. Honest answers with many digits or code can also pass that line: the bill is still paid, and the
-  buyer then stops sending you paid requests the same way.
+  is billed at the bound. The charge never passes the maximum quoted for the question. The buyer checks your
+  declared input against the text that was sent, and your declared output against the text you delivered. Both are
+  counted by kind of text, so honest counts with numbers, code or base64 stay within them. The input also has room for
+  your model's chat template, and Gyblos's seller code never bills more input than that. A buyer that sees a higher
+  count pays it and prefers other sellers. A small
+  excess in the input goes no further than that. After three larger ones in 24 hours it stops sending you paid requests
+  for one hour. Your free offers stay available.
 - The seller's payment keys, which the installer creates: the **owner** receives your USDC and the
   **fee payer** pays the transaction costs. What each key does, and how to back them up, is in
   [Identity and backups](/en/sellers/identity#keys).
@@ -75,7 +78,8 @@ A seller that charges needs a dependable mainnet RPC: see [Your own RPC](/en/sel
 
 Apply the change as described in
 [Operate and update](/en/sellers/operate#apply-configuration-or-environment-changes). Before restarting,
-`gyblos config validate` shows the price on the offer line, for example `0.05 in / 0.20 out USDC per Mtok`. After the restart,
+`gyblos config validate --config ~/.gyblos/config.toml` (Windows:
+`gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"`) shows the price on the offer line, for example `0.05 in / 0.20 out USDC per Mtok`. After the restart,
 `gyblos doctor` lists it under `Listing:` as `offer[1] paid qwen3:0.6b`, and `gyblos seller status` reports
 `RUNNING`.
 
@@ -107,8 +111,8 @@ max_sessions = 16
 
 ## Long requests [#long-requests]
 
-Coding agents send long conversations and ask for long answers. A reusable channel accepts up to 256 KiB of
-conversation and tools and up to 4,096 output tokens per answer. A request above 128 output tokens or 64 KiB
+Coding agents send long conversations and ask for long answers. A reusable channel accepts up to 1 MiB of
+conversation and tools and up to 32,768 output tokens per answer. A request above 128 output tokens or 64 KiB
 of input is a long request, and only an updated seller accepts one: update your seller before buyers send
 them, or buyers go to another seller.
 
@@ -131,12 +135,13 @@ request for either model instead of changing metering modes; update both sides t
 Paying the last part first changed the protocol, and this version and earlier ones can't pay each other in parts.
 Update your seller before buyers update their apps.
 
-Each answer has a time limit that grows with its size, up to 20 minutes. The input is billed with the first
-part of the answer, so a buyer that cuts a long request while your seller is still reading it pays nothing.
-Your seller counts that unpaid time per buyer, at least 75 seconds for each long or callable-tool request that
-ends without payment, except a seller-side failure before any output reaches the buyer. A request that reaches
-its time limit counts even when no output reached the buyer. After 10 minutes of it in one hour, it refuses
-those requests from that buyer until the hour passes.
+Each answer has a time limit that grows with its size, up to 20 minutes. The input is billed with the first part
+of the answer, so a buyer that cuts a long request while your seller is still reading it pays nothing. Your
+seller counts unpaid time per buyer. Each paid request, of any size, that the buyer cuts without signing counts
+its duration: at least 75 seconds, 75 more for every further 4,096 tokens it received, and never more than 300.
+A buyer that stops an answer normally pays for the text it received and never counts, and neither does a failure
+of your own engine or seller. An answer that ends but can't be used can count too. After 10 minutes in one hour,
+your seller refuses that buyer's paid requests until the hour passes.
 
 To refuse long requests altogether:
 

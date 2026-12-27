@@ -10,12 +10,14 @@ import { classifyPaidError } from '@gyblos/buyer/session-errors';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { createBuyerApiKeys } from '@gyblos/node/buyer-api-keys';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
+import { InsufficientWalletBalanceError } from '@gyblos/node/buyer-paid-error';
 import { createBuyerSessionManager } from '@gyblos/node/buyer-session';
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
 import { BUYER_KEY_CHARGE } from '@gyblos/protocol/buyer-api-keys';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { multisellerLoopback } from './support/multiseller-session';
+import { poolUnresolved } from './support/pool-unresolved';
 
 void test('a delegated key releases a proven-unsent pooled busy reservation before rerouting', async (t) => {
   const fixture = await multisellerLoopback();
@@ -48,7 +50,7 @@ void test('a delegated key releases a proven-unsent pooled busy reservation befo
     ),
     { name: 'UnsentSellerBusyError' },
   );
-  assert.equal(await buyer.unresolved(), false);
+  assert.equal(await poolUnresolved(buyer), false);
   assert.deepEqual(fixture.a.calls, []);
   assert.equal((await keys.snapshot()).keys[0]?.reservedAtomic, '0');
   const quoteB = await fixture.offers[1]!.quote(2);
@@ -112,6 +114,43 @@ void test('a rejected new deposit releases only the unsent delegated request', a
   const next = keys.operation(key.id);
   await reserveApiKey(next, await fixture.offers[1]!.quote(2));
   await next.releaseUnsent();
+});
+void test('a wallet that cannot fund the deposit releases only the unsent delegated request', async (t) => {
+  const fixture = await multisellerLoopback(null, undefined, async (terms) => {
+    throw new InsufficientWalletBalanceError({
+      required_atomic: terms.depositAtomic,
+      balance_atomic: '0',
+      network: terms.network,
+      mint: terms.mint,
+      deposit_address: terms.buyer,
+    });
+  });
+  const buyer = createBuyerSessionPool(fixture.options);
+  const keys = await createBuyerApiKeys({
+    files: { read: async () => undefined, write: async () => {} },
+    scope: {
+      network: fixture.a.terms.network,
+      mint: fixture.a.terms.mint,
+      payer: fixture.a.terms.buyer,
+    },
+  });
+  t.after(async () => {
+    await buyer.close();
+    await keys.close();
+    await fixture.close();
+  });
+  const key = await keys.create('Synthetic tools', '1000');
+  const quote = await fixture.offers[0]!.quote(1);
+  const operation = keys.operation(key.id);
+  await reserveApiKey(operation, quote);
+  await assert.rejects(
+    executeApiKeySession(operation, quote.offer.nodeId, () =>
+      buyer.execute(quote, fixture.offers[0]!.input, AbortSignal.timeout(3000)),
+    ),
+    InsufficientWalletBalanceError,
+  );
+  assert.equal((await keys.snapshot()).keys[0]?.reservedAtomic, '0');
+  assert.equal(fixture.prepared(), 0);
 });
 void test('a full pool releases the rejected seller reservation and the funded seller stays usable', async (t) => {
   const fixture = await multisellerLoopback('10000');
@@ -256,7 +295,9 @@ for (const condition of ['expired', 'closed', 'catalog capacity'] as const) {
       ),
       {
         code:
-          condition === 'closed' ? SESSION_CODES.CLOSED : SESSION_CODES.LIMIT,
+          condition === 'catalog capacity'
+            ? SESSION_CODES.LIMIT
+            : SESSION_CODES.CLOSED,
       },
     );
     assert.equal((await keys.snapshot()).keys[0]?.reservedAtomic, '0');

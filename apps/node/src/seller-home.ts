@@ -67,8 +67,9 @@ export async function discoverySettings(
   output: Pick<SellerOutput, 'env' | 'cwd'>,
   requireIndexUrl = false,
 ) {
-  const settings = await startupSettings(output);
-  if (!settings) return undefined;
+  const read = await startupSettings(output);
+  if (!read) return undefined;
+  const { settings, configured } = read;
   if (requireIndexUrl)
     try {
       validateDiscoveryBaseUrl(settings.discoveryUrl);
@@ -79,6 +80,7 @@ export async function discoverySettings(
     publish: settings.discoveryPublish,
     url: settings.discoveryUrl,
     network: settings.network,
+    configured,
   };
 }
 
@@ -86,5 +88,7 @@ async function startupSettings(output: Pick<SellerOutput, 'env' | 'cwd'>) {
   const read = await readStartupConfig(output.env, output.cwd);
   if (!read.ok) return undefined;
   const resolved = resolveNodeConfig({ file: read.config, env: output.env });
-  return resolved.ok ? resolved.settings : undefined;
+  return resolved.ok
+    ? { settings: resolved.settings, configured: read.config !== undefined }
+    : undefined;
 }

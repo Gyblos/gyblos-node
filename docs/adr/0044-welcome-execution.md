@@ -13,20 +13,21 @@ final token count.
 
 ## Decision
 
-Use a signed welcome authorization on the complete inference transport. Bind the
+Use a signed welcome authorization on both v4 inference transports. Bind the
 grant to the authenticated buyer node and reconstruct the spending terms from
 the signed quote. Check the exact model and seller node pair at the seller and
 at the credit service. Keep ordinary free requests zero-priced. The seller
-reserves before generation and reports before publishing text. Credit
-consumption produces no paid receipt. The generation deadline leaves time for
-two bounded report attempts and the transport write. Missing that deadline
-triggers a zero-usage report. A disconnect after settlement can still prevent
-delivery of a completed answer.
+reserves before generation and streams visible text as it arrives. It reports
+measured usage at completion or recounts the generated prefix on interruption.
+Complete requests retain the original report-before-delivery order. Credit
+consumption produces no paid receipt.
 
 ## Consequences
 
-A client waits for the complete answer. If generation fails, no output has been
-published and the seller can report zero usage. If the report response is lost,
-only that signed report may be repeated. A crash after reservation can leave
-credit reserved. The operator must investigate before releasing it. A wallet
-payment always requires a separate decision.
+The signed reservation bounds exposure. An engine failure before text costs
+zero. If a provider omits final usage on disconnect and the seller cannot
+recount, the reservation stays open. Guessing from bytes can overcharge the
+buyer. The generation deadline leaves time for two bounded report attempts. Only
+the same signed report may be repeated after an interrupted attempt. A failed
+report after streaming preserves the answer and leaves a diagnostic for
+reconciliation. Wallet payment always requires a separate decision.

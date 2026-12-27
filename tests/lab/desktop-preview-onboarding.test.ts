@@ -4,6 +4,8 @@ import test from 'node:test';
 
 import { WALLET } from '@gyblos/desktop/wallet';
 
+import { transformBrand } from '../../lab/tools/desktop-preview/brand-build';
+
 const ui = new URL('../../apps/desktop/src/ui/', import.meta.url);
 const source = (name: string) => readFile(new URL(name, ui), 'utf8');
 const block = (text: string, name: string) =>
@@ -61,4 +63,21 @@ void test('the keyring hint names Linux and the reminder speaks of a checked fil
   const gate = await source('WalletOnboarding.tsx');
   assert.match(gate, /'On Linux, turn on GNOME Keyring or KWallet/);
   assert.match(gate, /No checked recovery file yet\./);
+});
+
+void test('wallet copy and hide use icon actions with inline confirmation and protected key copying', async () => {
+  const render = async (name: string) => {
+    const text = await source(name);
+    return transformBrand(text, 'desktop/src/ui/' + name, 'desktop') ?? text;
+  };
+  const key = await render('PrivateKey.tsx');
+  assert.match(key, /<CopyIcon\s+label="Copy private key"/);
+  assert.ok(key.includes('label="Hide private key"'));
+  assert.ok(key.includes('copyPrivateKey(secret)'));
+  assert.ok(key.includes('if (event.repeat) event.preventDefault()'));
+  assert.ok((await render('WalletOnboardingSteps.tsx')).includes('iconOnly'));
+  assert.match(await render('Form.tsx'), /iconOnly=\{iconOnly\}/);
+  const copy = await render('CopyButton.tsx');
+  assert.match(copy, /iconOnly/);
+  assert.match(copy, /role="status"/);
 });

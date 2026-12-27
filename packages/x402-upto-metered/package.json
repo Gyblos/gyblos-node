@@ -12,7 +12,7 @@
     "test": "node --import tsx --test \"test/**/*.test.ts\""
   },
   "dependencies": {
-    "@solana/kit": "8.6.0",
+    "@solana/kit": "8.7.0",
     "@x402/svm": "2.34.0"
   },
   "devDependencies": {

@@ -3,8 +3,12 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import { paidChannelEligibility } from '@gyblos/buyer/channel-eligibility';
+import { batchPoolPathsIn } from '@gyblos/config/home-payments';
 import { CHANNEL_WHEN_EXHAUSTED } from '@gyblos/node/buyer-init-constants';
-import { renewBatchSession } from '@gyblos/payments-upto/batch-session';
+import {
+  poolSellerDeposit,
+  renewBatchSession,
+} from '@gyblos/payments-upto/batch-session';
 import {
   SESSION_CODES,
   SESSION_STATES,
@@ -63,10 +67,19 @@ void test('an open single-slot channel never blocks another seller before the po
   assert.equal(await decide(rig, rig.terms.sellerNodeId), null);
 });
 
-void test('an uncertain single-slot payment still blocks every seller before the pool catalog exists', async (t) => {
+void test('an uncertain single-slot payment blocks only its own seller before the pool catalog exists', async (t) => {
   const rig = await legacyRig(false, true);
   t.after(rig.dispose);
-  assert.equal(await decide(rig, OTHER), SESSION_CODES.STATUS_UNKNOWN);
+  assert.equal(await decide(rig, OTHER), null);
+  const paths = batchPoolPathsIn({ GYBLOS_HOME: rig.root });
+  for (const [total, allowed] of [
+    ['19999', false],
+    ['20000', true],
+  ] as const)
+    assert.equal(
+      (await poolSellerDeposit(paths, OTHER, total, '10000')).allowed,
+      allowed,
+    );
   assert.equal(
     await decide(rig, rig.terms.sellerNodeId),
     SESSION_CODES.STATUS_UNKNOWN,

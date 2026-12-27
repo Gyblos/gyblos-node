@@ -12,8 +12,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { homeLayout } from '@gyblos/config/home';
-import { openSellerSequence } from '@gyblos/node/public-sequence';
+import { homeLayout, ROLE_FILES } from '@gyblos/config/home';
+import {
+  inspectSellerSequence,
+  openSellerSequence,
+} from '@gyblos/node/public-sequence';
+
+import { abandonedLocks } from './support/left-lock';
 
 async function isolated() {
   const home = await mkdtemp(join(tmpdir(), 'seller-sequence-'));
@@ -111,6 +116,26 @@ void test('public sequence refuses rollback, missing held state and unsafe files
     await run.close();
   }
 });
+for (const { name, leave } of abandonedLocks())
+  void test(`a sequence lock left ${name} does not stop the seller`, async () => {
+    const run = await isolated();
+    try {
+      const first = await (await openSellerSequence(run.options)).next();
+      await leave(
+        join(
+          homeLayout(run.options.environment).roles.seller,
+          ROLE_FILES.publicSequenceLock,
+        ),
+      );
+      assert.deepEqual(await inspectSellerSequence(run.options), {
+        lockBlocked: false,
+      });
+      const next = await (await openSellerSequence(run.options)).next();
+      assert.ok(next > first);
+    } finally {
+      await run.close();
+    }
+  });
 void test('public sequence lock contention and exhausted counters fail closed', async () => {
   const run = await isolated();
   try {

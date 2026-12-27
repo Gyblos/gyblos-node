@@ -30,7 +30,7 @@ export function FundsRecovery({
   const ready = wallet.status === WALLET_STATUS.READY;
   const chain = network === SOLANA_NETWORKS.MAINNET ? 'Mainnet' : 'Testnet';
   return (
-    <Modal size="lg" title={'Recover funds · ' + chain} close={close}>
+    <Modal size="lg" title={'Recover funds on ' + chain} close={close}>
       <div className="ui-section">
         <p className="ui-help-text">
           Only your wallet and payment channels are available. Closing this

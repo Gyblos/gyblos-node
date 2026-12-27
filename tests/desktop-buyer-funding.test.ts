@@ -212,7 +212,7 @@ void test('funds already committed to the matching live seller channel are avail
 });
 
 for (const selectedSeller of [true, false]) {
-  void test(`a pending ${selectedSeller ? 'selected' : 'different'} pool seller blocks the adopted root's displayed credit`, async (t) => {
+  void test(`a pending ${selectedSeller ? 'selected' : 'different'} pool seller ${selectedSeller ? 'hides' : 'leaves'} the adopted root's displayed credit`, async (t) => {
     const { rig, environment, policy, seller } = await fundedChannel(t);
     const pool = await openBatchBuyerPool({
       paths: batchPoolPathsIn(environment),
@@ -228,7 +228,7 @@ for (const selectedSeller of [true, false]) {
     await pool.begin(target, 'af'.repeat(16));
     assert.equal(
       await channelFundingRemaining(environment, policy, seller),
-      null,
+      selectedSeller ? null : '960',
     );
     const live = await paidChannelEligibility(
       environment,
@@ -361,19 +361,23 @@ void test('an unreadable pool cannot approve a seller from the wallet balance al
     null,
   );
 });
-void test('a settled and spent channel of the same pooled seller cannot authorize a new deposit', async (t) => {
+void test('a seller whose single-slot channel is settled can take a new deposit within the limit', async (t) => {
   const { rig, environment, policy, seller } = await fundedChannel(t, '10000');
   rig.time(rig.terms.expiresAt);
   await rig.seller().close();
   await rig.buyer.reconcile(rig.sellerOptions.observe);
-  assert.deepEqual(
-    await switchingCredit(
+  const read = (renewalBudgetAtomic: string) =>
+    switchingCredit(
       environment,
-      { ...policy, depositAtomic: '10000', renewalBudgetAtomic: '10000' },
+      { ...policy, depositAtomic: '10000', renewalBudgetAtomic },
       seller,
-    ),
-    { poolLimited: true, poolRefusal: BUYER_POOL_REFUSAL.SELLER_CHANNEL },
-  );
+    );
+  assert.equal(await read('10000'), null);
+  assert.deepEqual(await read('9999'), {
+    poolLimited: true,
+    poolRefusal: BUYER_POOL_REFUSAL.LIMIT,
+    poolCommittedAtomic: '0',
+  });
 });
 
 void test('the continuation limit bounds every open deposit when another seller is chosen', async (t) => {
