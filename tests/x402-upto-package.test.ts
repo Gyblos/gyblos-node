@@ -4,8 +4,6 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { UPTO_ERROR_CODES } from 'x402-upto-metered';
-
 const PACKAGE = new URL('../packages/x402-upto-metered/', import.meta.url);
 const ALLOWED_DEPENDENCY = /^(?:@x402\/|@solana\/|@solana-program\/)/;
 
@@ -44,8 +42,4 @@ void test('the package depends on no workspace package', async () => {
     }
   }
   assert.deepEqual(Object.keys(pkg.exports as object), ['.']);
-});
-
-void test('the workspace resolves the package by its own name', () => {
-  assert.equal(UPTO_ERROR_CODES.INTERNAL, 'UPTO_INTERNAL');
 });

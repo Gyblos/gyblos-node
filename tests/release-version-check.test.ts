@@ -15,6 +15,12 @@ import { REPOSITORY_ROOT } from './support/node-config-fixtures';
 
 const NEWER = join(REPOSITORY_ROOT, 'scripts/semver-newer.ts');
 const WORKFLOW = '.github/workflows/release-seller-image.yml';
+const VERSION_CALLERS = [
+  'publish-installer.sh',
+  'publish-npm.sh',
+  'release-image.sh',
+  'release-native.sh',
+] as const;
 const read = (path: string) =>
   readFileSync(join(REPOSITORY_ROOT, path), 'utf8');
 
@@ -24,7 +30,11 @@ void test('every release job that compares versions runs the script on the pinne
       name.endsWith('.sh') &&
       read(`scripts/${name}`).includes('semver-newer.ts'),
   );
-  assert.notEqual(callers.length, 0);
+  assert.deepEqual(
+    callers.sort(),
+    VERSION_CALLERS,
+    'every version check needs a failed-launch probe',
+  );
   const jobs: string[][] = [];
   const workflow = read(WORKFLOW);
   for (const line of workflow
@@ -80,12 +90,7 @@ void test('each release script stops when the version check cannot run', (t) => 
   writeFileSync(join(directory, 'node'), '#!/bin/sh\nexit 1\n', {
     mode: 0o755,
   });
-  for (const script of [
-    'release-image.sh',
-    'release-native.sh',
-    'publish-npm.sh',
-    'publish-installer.sh',
-  ]) {
+  for (const script of VERSION_CALLERS) {
     const version = '1.2.3';
     const input =
       script === 'publish-installer.sh'

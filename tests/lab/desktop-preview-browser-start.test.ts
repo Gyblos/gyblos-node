@@ -6,6 +6,7 @@ import { test, type TestContext } from 'node:test';
 
 import { DevToolsSocket } from '../../lab/tools/desktop-preview/devtools-socket';
 import { render } from '../../lab/tools/desktop-preview/preview-render';
+import { testPages } from '../../lab/tools/desktop-preview/test-pages';
 
 const WIDTH = 720;
 const SILENT = '/devtools/browser/silent';
@@ -13,6 +14,7 @@ const ANSWERS = '/devtools/browser/answers';
 const EXITS = 'exit';
 type Start = typeof EXITS | typeof SILENT | typeof ANSWERS;
 const PAGE = new URL('about:blank');
+const sharedPage = testPages(WIDTH);
 
 function standInSockets() {
   let opened = 0;
@@ -138,6 +140,21 @@ void test('a failure after the connection opened never starts another browser', 
   assert.deepEqual(
     (await browsers()).map((browser) => browser.running),
     [false],
+  );
+});
+
+void test('a disconnected shared browser is replaced only for the next visit', async (t) => {
+  const { opened, browsers } = await browserStarts(t, ANSWERS);
+  const lost = /^Error: DevTools websocket closed$/;
+  await assert.rejects(sharedPage(PAGE), lost);
+  assert.equal(opened(), 1);
+  await assert.rejects(sharedPage(PAGE), lost);
+  assert.equal(opened(), 2);
+  const started = await browsers();
+  assert.notEqual(started[0]?.profile, started[1]?.profile);
+  assert.deepEqual(
+    started.map((browser) => browser.running),
+    [false, false],
   );
 });
 

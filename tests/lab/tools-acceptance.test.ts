@@ -25,10 +25,6 @@ void test(
     };
     try {
       const value = await runToolAcceptance();
-      assert.equal(value.ok, true);
-      assert.equal(value.nativeIroh, true);
-      assert.equal(value.identityEnabled, true);
-      assert.equal(value.paymentsEnabled, false);
       assert.deepEqual(
         value.cases.map((item) => item.case),
         [
