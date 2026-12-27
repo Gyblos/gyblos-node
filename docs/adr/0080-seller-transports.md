@@ -40,15 +40,15 @@ explicitly rejects the automatic query as unknown can be queried once with the
 legacy selector within the same deadline. An explicitly HTTPS-only buyer never
 uses that fallback.
 
-A direct control exchange can renew presence before the index updates. The
-buyer keeps the v2 replay file intact. In a separate bounded private cache it
-pairs the digest of the newer direct presence with a digest of the verified
-listing, origin and Iroh capability. On restart the buyer must still read the
-same live signed route from the index, check ownership and verify the current
-offer. A new indexed observation at the direct sequence removes the link.
-Missing evidence cannot authorize an older listing. The cache holds neither
-addresses nor signed records. An already answered Iroh peer with a usable
-channel can still be asked for fresh prices during a short listing gap.
+A direct control exchange can renew presence before the index updates. The buyer
+keeps the v2 replay file intact. In a separate bounded private cache it pairs
+the digest of the newer direct presence with a digest of the verified listing,
+origin and Iroh capability. On restart the buyer must still read the same live
+signed route from the index, check ownership and verify the current offer. A new
+indexed observation at the direct sequence removes the link. Missing evidence
+cannot authorize an older listing. The cache holds neither addresses nor signed
+records. An already answered Iroh peer with a usable channel can still be asked
+for fresh prices during a short listing gap.
 
 The listeners share admission, execution, cancellation, payment sessions and
 receipts. A connection is not a unit of seller capacity. A second connection

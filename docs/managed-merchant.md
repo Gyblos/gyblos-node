@@ -236,11 +236,11 @@ merchant bearer token. They are separate from the public Worker API.
   Both peers check for more than 285 seconds again before execution. Keep the
   two clocks synchronized. A late disconnect after dispatch is still uncertain.
 - If a caller cancels during reservation, the buyer keeps the signed group
-  intact and reconciles all its lines at zero before sending any prompts.
-  Other callers in that group also receive a refusal. No line is retried.
+  intact and reconciles all its lines at zero before sending any prompts. Other
+  callers in that group also receive a refusal. No line is retried.
 - After an interrupted channel opening, the buyer may finish the original
-  opening with a seller still in the opening state. Both snapshots must name
-  the same channel and deadline, with zero spent and zero reserved. The native
+  opening with a seller still in the opening state. Both snapshots must name the
+  same channel and deadline, with zero spent and zero reserved. The native
   session must confirm the original deposit before use.
 - If the reservation handshake was interrupted before any line started, the
   peers can reconcile an untouched batch at zero. If an invoice or
