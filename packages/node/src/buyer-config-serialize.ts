@@ -1,7 +1,13 @@
 import { stringify } from 'smol-toml';
 
-import { sellerHttpsSettings } from './buyer-config-seller';
-import { array, record, text, usdcOut, type Table } from './buyer-config-toml';
+import {
+  array,
+  record,
+  sellerHttpsSettings,
+  text,
+  usdcOut,
+  type Table,
+} from './buyer-config-toml';
 import {
   BUYER_CONFIG_VERSION,
   CHANNEL_WHEN_EXHAUSTED,

@@ -33,6 +33,33 @@ export function array(value: unknown): unknown[] {
   if (!Array.isArray(value)) fail();
   return value;
 }
+export function integer(value: unknown): number {
+  if (typeof value !== 'bigint') fail();
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed)) fail();
+  return parsed;
+}
+export function flag(value: unknown): boolean {
+  if (typeof value !== 'boolean') fail();
+  return value;
+}
+export function numbers(value: unknown): unknown {
+  if (typeof value === 'bigint') {
+    const parsed = Number(value);
+    if (!Number.isSafeInteger(parsed)) fail();
+    return parsed;
+  }
+  if (Array.isArray(value)) return value.map(numbers);
+  if (value && typeof value === 'object') {
+    const out: Table = {};
+    for (const [key, item] of Object.entries(value)) out[key] = numbers(item);
+    return out;
+  }
+  return value;
+}
+export function optionalText(row: Table, key: string): string | null {
+  return row[key] === undefined ? null : text(row[key]);
+}
 export function usdc(value: unknown): string {
   if (typeof value !== 'string') fail();
   try {
