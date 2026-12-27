@@ -38,6 +38,7 @@ import type {
 } from './batch-session-types';
 import { waitBatch } from './batch-session-wait';
 import { paymentTokenBalance } from './buyer-funding';
+import { readTogether } from './buyer-observation-rpc';
 import { createBuyerObservationRpc } from './buyer-observation-transport';
 import { resolveAbsentBatchOpening } from './channel-reconcile-evidence-absence';
 import {
@@ -111,12 +112,11 @@ const finalizedHints =
   (rpc: ReturnType<typeof createSolanaRpc>): BatchBuyerOptions['hints'] =>
   async () => {
     const abortSignal = AbortSignal.timeout(TIMEOUTS.rpc);
-    const block = await rpc
-      .getLatestBlockhash({ commitment: 'finalized' })
-      .send({ abortSignal });
-    const slot = await rpc
-      .getSlot({ commitment: 'finalized' })
-      .send({ abortSignal });
+    const final = { commitment: 'finalized' } as const;
+    const [block, slot] = await readTogether(
+      rpc.getLatestBlockhash(final).send({ abortSignal }),
+      rpc.getSlot(final).send({ abortSignal }),
+    );
     return {
       blockhash: block.value.blockhash,
       lastValidBlockHeight: String(block.value.lastValidBlockHeight),
@@ -139,8 +139,11 @@ export function openBatchBuyerBackend(
     inspect: () => inspectBatchSession(options.paths),
     async availableBalance(terms, signal, unconfirmed) {
       if (terms.buyer !== options.payer.address) return null;
-      await verifyPaymentNetwork(rpc, terms.network);
-      return paymentTokenBalance(rpc, terms, signal, unconfirmed);
+      const [, balance] = await readTogether(
+        verifyPaymentNetwork(rpc, terms.network),
+        paymentTokenBalance(rpc, terms, signal, unconfirmed),
+      );
+      return balance;
     },
     async renew(expectedChannelId, terms, switchSeller, retire, pooled, hints) {
       if (options.payer.address !== terms.buyer || switchSeller)
