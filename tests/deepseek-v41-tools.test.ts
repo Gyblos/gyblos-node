@@ -129,6 +129,17 @@ void test('DeepSeek V4.1 output refuses control markup in tool call arguments', 
   );
 });
 
+void test('visible markup beside a valid DeepSeek V4.1 tool call still counts', async () => {
+  const { pin, artifacts } = await deepseekV41();
+  const meter = createModelTokenizer(artifacts, pin);
+  assert.equal(
+    meter.output?.('<image> visible', [
+      { id: 'a', name: 'clock-now', arguments: '{}' },
+    ]),
+    26,
+  );
+});
+
 void test('DeepSeek V4.1 refuses JSON nested deeper than its reference reads', () => {
   const nested = (depth: number) =>
     `{"a":${'['.repeat(depth)}${']'.repeat(depth)}}`;
