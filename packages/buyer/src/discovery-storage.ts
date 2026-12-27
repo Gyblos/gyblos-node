@@ -339,6 +339,16 @@ export async function buyerDiscoveryState(
     return matchesDiscovery(session.rows, { owner, nodeId }, now);
   };
   return {
+    currentPresence(
+      presence: NonNullable<KnownSeller['presence']>,
+      now: number,
+    ) {
+      if (session.failed) unavailable();
+      return (
+        matchesDiscovery(session.rows, presence, now) &&
+        session.rows.get(presence.nodeId)?.highWater === presence.sequence
+      );
+    },
     eligible(
       identities: readonly { owner: string; nodeId: string }[],
       now: number,

@@ -360,11 +360,11 @@ export async function selectWinner(
     (configured.has(nodeId) ? prepared.stats.rows : unsaved).set(nodeId, row);
   await prepared.stats.save();
   if (!result.ok) throw limits.refused(result, retryAt, options.renewal);
-  const found = configured.has(result.winner.candidate.nodeId)
-    ? undefined
-    : config.sellers.find(
-        (seller) => seller.nodeId === result.winner.candidate.nodeId,
-      );
+  const found = config.sellers.find(
+    (seller) =>
+      seller.nodeId === result.winner.candidate.nodeId &&
+      !policy.sellers.includes(seller),
+  );
   const winner = indexed.winner(result.winner, found);
   if (!(await permitsWinner(prepared, winner, now())))
     throw new FreeBuyerError(FREE_BUYER_CODES.UNAVAILABLE);

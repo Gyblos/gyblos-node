@@ -283,7 +283,7 @@ export function welcomeRoute(
           ),
         );
         if (choice) verifyChosenOffer(choice, winner);
-        return chosen ? { ...winner, seller: chosen.seller } : winner;
+        return chosen?.attach(winner) ?? winner;
       },
       execute,
       beforeExecute() {

@@ -3,6 +3,7 @@ import { DiscoveryError, type DiscoveredSeller } from '@gyblos/discovery-http';
 import { DISCOVERY_ERROR_CODES } from '@gyblos/discovery-http/constants';
 import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
 
+import { discoveryScope } from './discovery-config';
 import type { BuyerSelectionConfig } from './selection-config';
 
 interface Listing {
@@ -22,17 +23,17 @@ const live = (at: number) => (entry: DiscoveredSeller) =>
 const isLimited = (error: unknown) =>
   error instanceof DiscoveryError &&
   error.code === DISCOVERY_ERROR_CODES.RATE_LIMITED;
+const listingKey = ({ discovery, request }: BuyerSelectionConfig) =>
+  discoveryScope(discovery, request.selection.modelId);
 
 export function createSharedListings() {
   const listings = new Map<string, Listing>();
-  const recent = (
-    { request, pinnedNodeId }: BuyerSelectionConfig,
-    at: number,
-  ) => {
+  const recent = (config: BuyerSelectionConfig, at: number) => {
     for (const [modelId, { readAt }] of listings)
       if (now() - readAt >= PUBLIC_RECORD_LIMITS.presenceLifetimeMs)
         listings.delete(modelId);
-    const held = listings.get(request.selection.modelId);
+    const held = listings.get(listingKey(config));
+    const { pinnedNodeId } = config;
     const lists = ({ catalog }: DiscoveredSeller) =>
       catalog.nodeId === pinnedNodeId;
     const pages = held?.pages.map((entries) => entries.filter(live(at))) ?? [];
@@ -68,10 +69,10 @@ export function createSharedListings() {
           pages.push(entries);
           await visit(entries);
         });
-        const { modelId } = config.request.selection;
-        const newer = (listings.get(modelId)?.readAt ?? 0) > readAt;
+        const key = listingKey(config);
+        const newer = (listings.get(key)?.readAt ?? 0) > readAt;
         if (fetched && !newer)
-          listings.set(modelId, {
+          listings.set(key, {
             pages,
             complete,
             readAt,

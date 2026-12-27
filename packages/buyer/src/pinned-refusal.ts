@@ -19,6 +19,7 @@ import {
   SELLER_FAILURE_PHASES,
   SELLER_FAILURES,
 } from './constants';
+import { discoveryFeed } from './discovery-config';
 import { FreeSelectionFailure } from './free-execution';
 import type { BuyerExecutionFactory } from './free-startup';
 import { routedRequest } from './model-routes';
@@ -62,6 +63,8 @@ type Execute = Awaited<ReturnType<BuyerExecutionFactory>>['execute'];
 
 interface IndexReader {
   baseUrl: string;
+  https?: boolean;
+  auto?: boolean;
   fetch: DiscoveryFetch;
   now: () => number;
   signal: AbortSignal;
@@ -183,6 +186,7 @@ function refusalReason(
       pinned,
       {
         baseUrl: config.discovery.baseUrl,
+        ...discoveryFeed(config.discovery),
         fetch,
         now,
         signal: AbortSignal.any([signal, lookup]),

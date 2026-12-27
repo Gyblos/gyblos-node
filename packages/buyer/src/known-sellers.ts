@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { BUYER_TRANSPORT } from '@gyblos/config/network';
 import {
   CONTROL_CODES,
   PUBLIC_RECORD_LIMITS,
@@ -7,7 +8,11 @@ import {
 import type { ModelSelection } from '@gyblos/protocol/control-types';
 
 import { BUYER_DISCOVERY, BUYER_SELECTION } from './constants';
-import type { OpenOptions, OpenRun } from './discovery-open';
+import {
+  canDiscoverOpen,
+  type OpenOptions,
+  type OpenRun,
+} from './discovery-open';
 import type { SnapshotCache } from './selection-cache';
 import type {
   BuyerSelectionConfig,
@@ -168,7 +173,7 @@ async function missesKnown(
   options: KnownOptions,
   listed: ReadonlySet<string>,
 ) {
-  if (!config.discovery?.open || !options.openRelay) return false;
+  if (!canDiscoverOpen(config.discovery, options)) return false;
   const missed = (await wanted(config, options, listed)).some(
     ({ nodeId, unseen }) =>
       unseen && !config.sellers.some((seller) => seller.nodeId === nodeId),
@@ -237,7 +242,12 @@ async function openKnown(
   signal: AbortSignal,
 ): Promise<StaticControlSeller | undefined> {
   if (!config.discovery?.open || !config.identity || !verifyIdentity) return;
-  if (!openRelay) return;
+  if (
+    !openRelay ||
+    (config.discovery.transport &&
+      config.discovery.transport !== BUYER_TRANSPORT.IROH)
+  )
+    return;
   const seller = {
     ...identity,
     relayUrl: openRelay,

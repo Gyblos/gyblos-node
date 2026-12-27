@@ -6,8 +6,10 @@ import { sessionSelection } from '@gyblos/buyer/session-startup-ports';
 import { BUYER_SESSION_DEFAULT_POLICY } from '@gyblos/config/batch-session';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
 import { FREE_CHAT_ROLES, P2P_ROLES } from '@gyblos/protocol/constants';
+import { sellerHttpsProof } from '@gyblos/protocol/https-route';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
+import { discoveryResponse } from './support/buyer-discovery';
 import { memoryEndpoint } from './support/memory-endpoint';
 import { listing, renewalRig } from './support/renewal-rig';
 
@@ -17,10 +19,21 @@ async function chosenAfterWait(
   t: TestContext,
   change: Partial<BuyerSellerChoice> = {},
   leaves = false,
+  transport?: 'https' | 'auto',
 ) {
   const rig = await renewalRig(t, () => []);
   const { catalog, context: seller, request } = rig.run;
-  const page = listing(rig.run);
+  const { entry, nodeSigner } = rig.run;
+  const httpsProof = transport
+    ? await sellerHttpsProof(
+        entry.presence,
+        'https://chosen.example.com',
+        nodeSigner,
+      )
+    : undefined;
+  const page = transport
+    ? () => discoveryResponse([{ ...entry, httpsProof }])
+    : listing(rig.run);
   t.mock.method(globalThis, 'fetch', async () => page());
   t.mock.method(Date, 'now', seller.now);
   const { buyer, selection } = request.params;
@@ -30,6 +43,11 @@ async function chosenAfterWait(
   };
   const config = {
     ...rig.config,
+    ...(transport && {
+      discovery: { ...rig.config.discovery, open: true, transport },
+      sellers: [],
+      identity: { rpcUrl: 'https://rpc.example.com' },
+    }),
     session: { ...BUYER_SESSION_DEFAULT_POLICY, withdrawDelaySeconds: 900 },
   };
   const context = {
@@ -92,6 +110,20 @@ void test('a chosen seller whose listing expired while the question waited is qu
   const { choice, winner } = await chosenAfterWait(t);
   assert.equal((await winner).nodeId, choice.nodeId);
 });
+
+for (const mode of ['auto', 'https'] as const)
+  void test(
+    'a chosen HTTPS-only seller retains its verified origin without a relay in ' +
+      mode,
+    async (t) => {
+      const { winner } = await chosenAfterWait(t, {}, false, mode);
+      const { seller } = await winner;
+      assert.equal(seller?.httpsOrigin, 'https://chosen.example.com');
+      assert.equal(seller?.relayUrl, null);
+      assert.deepEqual(seller?.directAddresses, []);
+      assert.equal(seller?.irohAvailable, undefined);
+    },
+  );
 
 void test('a chosen seller that raised its price while the question waited is refused', async (t) => {
   const { winner } = await chosenAfterWait(t, { outputAtomicPerMtok: '1' });

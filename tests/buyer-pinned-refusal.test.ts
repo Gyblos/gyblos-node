@@ -49,6 +49,28 @@ const emptyIndex = async (input: string | URL | Request) => {
   );
 };
 
+void test('pinned refusal diagnostics only compare sellers on the configured HTTPS transport', async () => {
+  const requests: URL[] = [];
+  const target = refusing(
+    { discovery: { ...PAID, transport: 'https' } },
+    NODE,
+    async (input) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      requests.push(url);
+      return url.pathname.endsWith('/models')
+        ? Response.json({ models: [], transport: 'https', generatedAt: NOW })
+        : discoveryPage();
+    },
+  );
+  const discoveryPage = () =>
+    Response.json({ sellers: [], next: null, generatedAt: NOW });
+  await target.ask(() => undefined);
+  assert.equal(requests.length, 2);
+  assert.ok(
+    requests.every((url) => url.searchParams.get('transport') === 'https'),
+  );
+});
+
 function refusing(
   overrides: Partial<BuyerSelectionConfig> = {},
   chosen: string | undefined = NODE,
