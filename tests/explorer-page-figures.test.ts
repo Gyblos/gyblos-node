@@ -140,6 +140,7 @@ void test('the same price since the last change, across periods that repeat it',
   const changed = { at: 5, exact: true };
   assert.deepEqual(since(points), changed);
   assert.deepEqual(since([...points].reverse()), changed);
+  assert.equal(since([]), null);
   assert.equal(since(points, {}, 'b'), null);
   assert.equal(since([period(1, 5), period(5, 8, 30n)]), null);
   assert.equal(since(points, { error: true }), null);
@@ -148,6 +149,16 @@ void test('the same price since the last change, across periods that repeat it',
   const earlier = { at: 5, exact: false };
   assert.deepEqual(since(points.slice(1), { truncated: true }), earlier);
   assert.deepEqual(since(points.slice(1), { from: 5 }), earlier);
+});
+
+void test('the same price since the offer returned after a gap', () => {
+  const points = [period(1, 5), period(8, 12)];
+  const restarted = { at: 8, exact: true };
+  assert.deepEqual(priceSince(history(points), 'a', OFFER), restarted);
+  assert.deepEqual(
+    priceSince(history(points, { truncated: true }), 'a', OFFER),
+    restarted,
+  );
 });
 
 const payout = (over: object = {}) => ({
