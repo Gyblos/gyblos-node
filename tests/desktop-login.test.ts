@@ -14,6 +14,7 @@ import {
 } from '@gyblos/config/desktop-login';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { allowedLoginAction, loginSession } from '@gyblos/desktop/login-model';
+import { CREDIT_DEFAULTS } from '@gyblos/free-credits/constants';
 import { BUYER_AUTH_ROUTES as R } from '@gyblos/protocol/buyer-auth';
 import vector from '@gyblos/protocol/vectors/buyer-auth-v1.json' with { type: 'json' };
 
@@ -330,6 +331,24 @@ void test('Billing reads without claiming and never exposes a grant through desk
   await f.profile.suspend();
   await f.profile.login(session, true);
   assert.equal((await f.profile.read())?.useUsdc, true);
+});
+void test('Billing offers Claim only for the amount and days the credit service grants by default', async (t) => {
+  const { grantValueUsdMicros, grantTtlDays } = CREDIT_DEFAULTS;
+  for (const [valueUsdMicros, status] of [
+    [grantValueUsdMicros, 'eligible'],
+    [grantValueUsdMicros * 2, 'unavailable'],
+  ] as const) {
+    const f = await fixture(t, '42', undefined, async () => ({
+      status: 'eligible',
+      valueUsdMicros,
+      grantTtlDays,
+    }));
+    await f.profile.login(session, true);
+    await f.login.welcome(false);
+    const state = parseLoginState(f.states.at(-1));
+    assert.ok(state.phase === S.ACTIVE);
+    assert.deepEqual(state.welcome, { status });
+  }
 });
 void test('Billing actions keep access active and duplicate Claim clicks never queue a second claim', async (t) => {
   const { bridge, events } = await host(t);

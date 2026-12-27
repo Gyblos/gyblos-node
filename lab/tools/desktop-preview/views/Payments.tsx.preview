@@ -139,7 +139,7 @@ function WelcomeCredit() {
     setExpiry(previewExpiry);
   };
   const credit = expiry || welcome === 'spent'
-    ? { status: W.GRANTED, expiresAt: expiry || Date.now()+validity, valueUsdMicros: expiry ? 10000000 : 0 }
+    ? { status: W.GRANTED, expiresAt: expiry || Date.now()+validity, valueUsdMicros: expiry ? 5000000 : 0 }
     : welcome === 'eligible' || welcome === 'offer' ? {status:W.ELIGIBLE}
     : welcome === 'young' || welcome === 'expired' || welcome === 'full' || welcome === 'unavailable' ? {status:welcome} : undefined;
   return credit ? <CreditView wallet={wallet} creditSelected={welcome === 'unavailable' && !wallet} useWallet={()=>setWallet(true)} credit={credit} claim={claim} initiallyOpen={welcome==='offer'&&!expiry}/> : null;

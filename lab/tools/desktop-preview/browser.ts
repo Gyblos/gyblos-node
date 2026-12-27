@@ -116,7 +116,7 @@ export function startPreview() {
             welcome: expiry
               ? {
                   status: W.GRANTED,
-                  valueUsdMicros: 10000000,
+                  valueUsdMicros: 5000000,
                   expiresAt: expiry,
                 }
               : { status: W.ELIGIBLE },

@@ -18,7 +18,7 @@ export const session = {
 
 export const eligibleCredit = {
   status: 'eligible',
-  valueUsdMicros: 10000000,
+  valueUsdMicros: 5000000,
   grantTtlDays: 30,
 };
 export const grantedCredit = {
