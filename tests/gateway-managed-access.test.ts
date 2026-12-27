@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import nodeCrypto from 'node:crypto';
 import { test } from 'node:test';
 
 import { record } from '@gyblos/gateway/contract';
@@ -78,7 +79,7 @@ void test('a managed alias never pools inconsistent prices or silently overbooks
   }
   assert.equal((await f.balance()).heldMicros, 0);
 });
-void test('the random seller draw discards the incomplete bucket and session affinity skips the draw', async (t) => {
+void test('the bounded seller draw includes the last eligible seller and session affinity skips the draw', async (t) => {
   const f = await managedGateway(t);
   const sellers = [
     f.seller,
@@ -88,27 +89,15 @@ void test('the random seller draw discards the incomplete bucket and session aff
   f.configure(sellers);
   await f.fund();
   const key = await f.spend();
-  const random = crypto.getRandomValues.bind(crypto);
-  const draws = [0xffffffff, 0x80000000];
-  t.mock.method(
-    crypto,
-    'getRandomValues',
-    (values: ArrayBufferView<ArrayBuffer>) => {
-      if (!(values instanceof Uint32Array) || values.length !== 1)
-        return random(values);
-      const next = draws.shift();
-      assert.ok(next !== undefined);
-      values[0] = next;
-      return values;
-    },
-  );
+  const draw = t.mock.method(nodeCrypto, 'randomInt', () => sellers.length - 1);
   assert.equal((await f.post(key)).status, 200);
-  assert.equal(f.calls[0]?.id, 'managed-' + f.other.seller);
-  assert.equal(draws.length, 0);
+  assert.deepEqual(draw.mock.calls[0]?.arguments, [sellers.length]);
+  assert.equal(f.calls[0]?.id, 'managed-' + sellers.at(-1)!.seller);
   const headers = { 'x-gyblos-session': 'conversation' };
   for (let i = 0; i < 2; i++)
     assert.equal((await f.post(key, paidInput, headers)).status, 200);
   assert.equal(f.calls[1]?.id, f.calls[2]?.id);
+  assert.equal(draw.mock.callCount(), 1);
 });
 
 void test('a browser confirms a cap before spending, even across a rate change', async (t) => {
