@@ -88,7 +88,7 @@ const TOKENIZER_PROFILE_SPECS: Readonly<
     output: {
       assistantTemplate: false,
       certifiedPrefix: false,
-      streamCounter: false,
+      streamCounter: true,
     },
   }),
 });

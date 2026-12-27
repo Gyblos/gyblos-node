@@ -40,8 +40,11 @@ would make the buyer's count unauditable.
   source. Its pinned SHA-256, the artifact hashes, the reference renderings and
   the reference token counts live in
   `tests/fixtures/deepseek-v41-encoding-vectors.json`.
-- The profile has no assistant output template, certified output prefix or
-  stream counter. DeepSeek V4.1 paid responses use whole-response verification.
+- The profile has no assistant output template or certified output prefix.
+  DeepSeek V4.1 paid responses use whole-response verification. It does have a
+  stream counter: its tokenizer always splits before a space that follows an
+  ASCII letter or digit, and none of its added tokens contains a space, so the
+  count up to that point is final and only the rest is counted again.
 
 ## Consequences
 

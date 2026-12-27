@@ -179,7 +179,7 @@ void test('tokenizer profile mismatches and unsafe directory names have typed co
   assert.deepEqual(deepseekSpec.output, {
     assistantTemplate: false,
     certifiedPrefix: false,
-    streamCounter: false,
+    streamCounter: true,
   });
 });
 

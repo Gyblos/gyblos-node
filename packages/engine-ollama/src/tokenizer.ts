@@ -83,8 +83,10 @@ const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
       ...textOnlyRenderer(renderQwen36Conversation),
       streamCounter: () => qwenStreamCounter(count),
     }),
-    [TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT]: () =>
-      textOnlyRenderer(renderDeepSeekV41Conversation),
+    [TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT]: (count) => ({
+      ...textOnlyRenderer(renderDeepSeekV41Conversation),
+      streamCounter: () => qwenStreamCounter(count),
+    }),
   });
 
 function textOnly(
