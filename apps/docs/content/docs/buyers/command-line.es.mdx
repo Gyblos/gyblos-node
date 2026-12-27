@@ -97,6 +97,46 @@ nombra los modelos que sí se ofrecen y sale con 0. `--json` escribe el mismo li
 más abajo. Un listado no es prueba de identidad: para fijar un vendedor, verifica su NodeId y su billetera
 propietaria desde una fuente independiente y de confianza.
 
+## Deja que el comprador elija la conexión [#transport]
+
+En versiones compatibles el valor predeterminado es `GYBLOS_BUYER_TRANSPORT=auto`. Sigue usando el mismo
+modelo y la misma dirección de API. El comprador elige una ruta compatible al vendedor, que puede ofrecer
+[Iroh, HTTPS o ambos](/es/sellers/transports). El vendedor aparece una sola vez. Elegir transporte
+no cambia la cotización ni el límite de gasto.
+
+Para probar la conexión en macOS o Linux, sustituye `NODE_ID` por el NodeId verificado de forma independiente
+de un vendedor que ofrezca el mismo modelo gratuito por ambas rutas. Inicia sesión y mantén el máximo
+por respuesta en cero. Ejecuta un comando a la vez. Cada uno abre un chat nuevo. En Windows, define
+`$env:GYBLOS_BUYER_TRANSPORT` en PowerShell antes de iniciar el comprador.
+
+```sh
+GYBLOS_BUYER_TRANSPORT=iroh gyblos buyer chat --seller NODE_ID
+GYBLOS_BUYER_TRANSPORT=https gyblos buyer chat --seller NODE_ID
+```
+
+- `iroh` permite conexiones Iroh directas o por relay. `GYBLOS_BUYER_RELAY_ONLY=1` limita al comprador a
+  Iroh por relay, incluso en `auto`.
+- `https` exige un vendedor compatible con un origen HTTPS verificado. Quita los ajustes de escucha y
+  dirección externa de Iroh antes de elegirlo. Es incompatible con el modo solo relay.
+- `auto` reutiliza una conexión verificada. Con dos rutas nuevas compatibles prueba Iroh primero.
+  Mientras funciona, el comprador puede recordar que HTTPS funcionó para ese NodeId y origen. Solo
+  puede cambiar de ruta por un fallo de conexión **antes de enviar datos de la aplicación**. Si el
+  vendedor está ocupado, cambia la identidad o el resultado es incierto, evita repetir la solicitud
+  por la otra ruta. Revisa el estado de una respuesta interrumpida y su canal antes de hacer otro pedido.
+
+Agrega `--timing` a `gyblos buyer chat` para ver los tiempos locales de conexión. Si una solicitud
+requiere una conexión nueva, `connect-iroh` o `connect-https` registra cada intento y su resultado.
+Una conexión reutilizada no necesita otro paso. La ruta de ejecución puede ser `https`, `iroh-direct`,
+`iroh-relay` o `unknown`. Las [métricas públicas](/es/reference/data-and-privacy#observaciones) agrupan
+HTTPS en `unknown`.
+
+Si configuras un vendedor a mano, conserva `owner`, `node_id` y los ajustes de confianza en la misma
+entrada `[[sellers]]`. Verifica el origen directamente con el vendedor antes de agregar
+`https_origin = "https://infer.example.com"`. El origen por sí solo selecciona HTTPS. Para permitir
+ambas rutas, conserva `relay_url` o una lista `direct_addresses` con al menos una dirección, o añade
+`iroh_available = true` para usar los ajustes predeterminados de Iroh. Un vendedor fijado manualmente
+sin un origen sigue en Iroh. Deja la dirección privada del motor fuera de este archivo.
+
 ## Chatea en la terminal [#chat]
 
 ```sh

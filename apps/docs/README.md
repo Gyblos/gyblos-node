@@ -37,8 +37,8 @@ folder set the sidebar order and folder titles:
 
 - **Get started**: overview (`index`), how it works, requirements (`beta`) and
   the glossary of canonical terms.
-- **Sellers**: Quickstart, register and publish, models, get paid, operate,
-  identity, model verification, and install without the script.
+- **Sellers**: Quickstart, vLLM, transports, register and publish, models, get
+  paid, operate, identity, model verification, and install without the script.
 - **Buyers**: the desktop app and use from code.
 - **Reference**: CLI, configuration, data and privacy, and the Explorer.
 - **Help**: troubleshooting.

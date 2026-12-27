@@ -103,6 +103,9 @@ environment (`NODE_CONFIG_FLAGS`), but no `gyblos` command exposes them.
 | payout wallet         |                             | `node.payout_wallet`      | unset                                                                |
 | relays                | `GYBLOS_RELAYS`             | `relays.urls`             | `https://na1.relay.gyblos.com/` and `https://na2.relay.gyblos.tech/` |
 | relay token variable  |                             | `relays.relay_token_env`  | `GYBLOS_RELAY_TOKEN`                                                 |
+| seller transport      |                             | `transport.mode`          | `iroh`                                                               |
+| public origin         |                             | `transport.https_origin`  | unset                                                                |
+| HTTPS listener        |                             | `transport.https_bind`    | `127.0.0.1:8443` when HTTPS is enabled                               |
 | seller relay-only     | `GYBLOS_RELAY_ONLY`         | `transport.relay_only`    | off                                                                  |
 | Iroh bind address     | `GYBLOS_IROH_BIND`          | `transport.bind`          | unset                                                                |
 | Iroh external address | `GYBLOS_IROH_EXTERNAL_ADDR` | `transport.external_addr` | unset                                                                |
@@ -198,14 +201,23 @@ The file may be at most 64 KiB (`FILE_TOO_LARGE`) and 8 tables deep.
 
 ### `[transport]`
 
-| Key             | Type    | Meaning                                                                |
-| --------------- | ------- | ---------------------------------------------------------------------- |
-| `relay_only`    | boolean | Seller accepts connections only through relays                         |
-| `bind`          | string  | Local Iroh socket address, `ip:port` (IPv6 in brackets); port may be 0 |
-| `external_addr` | string  | Advertised socket address, `ip:port`; port 1 or above                  |
+| Key             | Type    | Meaning                                                                                                     |
+| --------------- | ------- | ----------------------------------------------------------------------------------------------------------- |
+| `mode`          | string  | `iroh` (default), `https` or `both`                                                                         |
+| `https_origin`  | string  | Required in `https` and `both`. Canonical public HTTPS origin with lowercase DNS name and implicit port 443 |
+| `https_bind`    | string  | Optional HTTPS listener, default `127.0.0.1:8443`. Literal IPv4 or bracketed IPv6, port 1 to 65535          |
+| `relay_only`    | boolean | Restricts the seller to Iroh relays. Incompatible with either HTTPS mode                                    |
+| `bind`          | string  | Local Iroh socket address, `ip:port` (IPv6 in brackets); port may be 0                                      |
+| `external_addr` | string  | Advertised socket address, `ip:port`; port 1 or above                                                       |
 
-Malformed `GYBLOS_IROH_BIND` or `GYBLOS_IROH_EXTERNAL_ADDR` values from the
-environment fail when the endpoint binds, not when settings load.
+Omit both HTTPS fields for Iroh. HTTPS-only sellers cannot use the Iroh `bind`,
+`external_addr` or `relay_only` fields or their environment overrides. Omit the
+relay-only option entirely, even for `false` or `0`. A seller with
+`relay_only = true` or `GYBLOS_RELAY_ONLY=1` cannot enable HTTPS. Do not use a
+path, a trailing slash, a port, a query, a fragment, an IP literal or
+credentials in the origin. See [peer transports](transports.md) for TLS files,
+pass-through and privacy. The origin is public on opt-in discovery. The engine
+URL stays in the offer.
 
 ### `[buyer]`
 
@@ -448,7 +460,7 @@ What the seller does with each part of the file:
 | Setting                                         | Seller behavior                                                                                                                              |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `[transport]`                                   | Used                                                                                                                                         |
-| `[relays]`                                      | Used. The token stays in the named variable; relay errors still name `GYBLOS_RELAY_TOKEN`                                                    |
+| `[relays]`                                      | For Iroh listeners. The token stays in the named variable. Relay errors name `GYBLOS_RELAY_TOKEN`                                            |
 | `[discovery]`                                   | Used                                                                                                                                         |
 | `[limits]`                                      | Used; see [Seller limits](#seller-limits)                                                                                                    |
 | `[telemetry]`                                   | Used                                                                                                                                         |
@@ -660,6 +672,7 @@ seller registration. On mainnet:
 | `SELLER_PAYMENT_ACCOUNTS_UNAVAILABLE`                                              | A payout, treasury or fee payer token account is missing and could not be created, or is frozen                                                    |
 | `SELLER_MEMORY_HEADROOM`                                                           | While no offer is ready: this machine or the service memory limit has under 1.5 GiB free (0.5 GiB for an `openai` engine). The seller waits for it |
 | `SELLER_ENGINE_WARMUP_FAILED`                                                      | The private check of an engine failed for a reason without an `ENGINE_*` code; `engine-readiness.json` holds it                                    |
+| `SELLER_TLS_INVALID`                                                               | Check the HTTPS certificate, hostname, private key and file permissions under the seller role.                                                     |
 | `SELLER_RELAY_OFFLINE`                                                             | After the file is accepted: no Gyblos relay answered within 30 s. Check internet access (HTTPS and UDP 7842) or a refused relay token              |
 
 ## Seller limits
@@ -796,9 +809,14 @@ check (`OK`, `WARN` or `FAIL`) with a static code and a hint:
 | `tokenizer`   | The pinned tokenizer files are present and match their hashes (`TOKENIZER_UNAVAILABLE` hints `node:tokenizer`); `NOT_NEEDED` when every offer's usage is declared by its provider                                                                                                                                                                                  |
 | `engine[N]`   | One line per `[[offers]]` entry N, counted from 1: the engine answers at its URL with its model, without generating. Fails only when no offer's engine answers; otherwise warns (`ENGINE_UNAVAILABLE`, `ENGINE_TIMEOUT`). A remote API is called only with `--online`, because the call carries its API key; without it the line warns `REMOTE_ENGINE_NOT_CHECKED` |
 | `capacity[N]` | Only with `max_concurrent_requests` above 1 and a loopback `openai` engine that reports its own limit: llama.cpp (`total_slots` in `/props`) or SGLang (`max_running_requests` in `/server_info`). `ENGINE_LIMIT_LOWER` warns when that limit is lower. vLLM and Ollama report none, so there is no line for them                                                  |
-| `relays`      | Relay URLs and token as the endpoint would build them; the token is never printed                                                                                                                                                                                                                                                                                  |
+| `relays`      | Iroh modes validate relay settings without printing the token                                                                                                                                                                                                                                                                                                      |
 | `payments`    | Only with a paid offer: the payout and payment keys, as startup checks them. With `--online`, also that the role's RPC serves the seller's network and the token accounts: warns `PAYMENT_ACCOUNTS_MISSING` (startup creates them) or `PAYMENT_ACCOUNTS_UNCHECKED` (no answer), fails `PAYMENT_ACCOUNTS_UNUSABLE` (frozen or not a token account)                  |
 | `clock`       | Only with `--online` and publication on: this clock against the discovery index's HTTP `Date` header. `CLOCK_SKEWED` warns when it is over 2 s off; buyers and the index refuse records issued over 5 s ahead, so turn on automatic time sync (NTP). `CLOCK_UNCHECKED` when the index gives no time or answers in over 1 s                                         |
+
+For HTTPS modes, doctor checks the files under the seller role, their
+permissions, certificate dates, the hostname and the matching private key.
+`SELLER_TLS_INVALID` requires fixing the local certificate setup. Also check the
+forwarded public port separately from a compatible buyer.
 
 For paid offers, `doctor --online` warns with `FEE_PAYER_UNFUNDED` below 0.01
 SOL on the seller's network if the token accounts are ready or missing. That

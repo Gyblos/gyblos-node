@@ -20,8 +20,10 @@ is [apps/docs](../apps/docs/README.md).
 
 - [Run a private gateway](gateway.md) with GitHub sign-in, BYOK, optional
   personal free buyers and shared paid buyers.
-- [Connect an HTTPS seller](managed-merchant.md) to an operator-funded payment
-  channel.
+- [Run a seller over Iroh, HTTPS or both](transports.md) with the standard buyer
+  and reusable channels.
+- [Connect a managed HTTPS merchant](managed-merchant.md) to an operator-funded
+  payment channel.
 - [Running a node from a checkout](running-a-node.md): a seller or buyer from a
   checkout, the Docker seller, the install script and the packaged seller.
 - [Configuration](configuration.md): the `config.toml` file, its validation and

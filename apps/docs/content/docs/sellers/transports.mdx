@@ -1,0 +1,108 @@
+---
+title: Connect buyers over Iroh or HTTPS
+description: Choose one or both routes to a seller, keep your engine private and check each connection before you accept traffic.
+---
+
+**Start with Iroh if you don't have a public domain.** This is the default for the [Ollama installer](/en/sellers/beta-guide),
+the [vLLM guide](/en/sellers/vllm) and existing configurations. HTTPS is useful when you already operate a public
+domain or can't use UDP. With both routes, older buyers can still reach you over Iroh.
+
+<Callout type="info" title="Check the installed version first">
+  Run `gyblos --version` and `gyblos --help`. Use the HTTPS steps only with a
+  build that lists `--transport` for `seller init`, a compatible buyer and, for
+  public listings, a compatible discovery index. If your build lacks the option,
+  keep your current configuration.
+</Callout>
+
+## 1. Choose a route [#choose]
+
+| Seller mode | What buyers use                       | What you need                                                                                     |
+| ----------- | ------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `iroh`      | A direct connection or a Gyblos relay | Outbound HTTPS and UDP 7842. No public web listener                                               |
+| `https`     | HTTP/2 over TLS to your Gyblos node   | A public DNS name, a valid certificate and inbound TCP 443. This route needs no Iroh relay or UDP |
+| `both`      | Either route to the same node         | Both sets of requirements, with one seller process                                                |
+
+Both routes share your NodeId, offers, free quotas, [request limit](/en/sellers/requests-at-once) and
+[payment channels](/en/sellers/get-paid). With `max_concurrent_requests = 1`, a request on either route fills
+the only slot. A second route gives you no extra listing or parallel approval on a channel.
+
+## 2. Keep the engine private [#engine]
+
+Check that your seller can reach its model before you configure HTTPS. Leave vLLM on its private
+`http://127.0.0.1:8000/v1` address or use your existing Ollama address. For a dedicated native Ollama
+the usual port is 11435. The Ollama app usually uses 11434. In Docker, keep the engine on the private
+Compose network.
+
+The public hostname points to **Gyblos**. Never forward incoming traffic to the engine, the buyer API
+or an upstream provider. Keep the engine's `--url` in the offer and any provider key in the private
+seller environment. Buyers keep using their normal API endpoint.
+
+## 3. Set up HTTPS [#https]
+
+Skip this step for Iroh. For HTTPS, choose a public hostname you control. Replace
+`infer.example.com` in the examples. Use lowercase, with no explicit port, trailing slash, path,
+credentials, query or fragment. Publishing the seller makes that [hostname public](/en/reference/data-and-privacy#discovery).
+
+For a **new** native Ollama seller with a compatible build, set the route when you write the configuration.
+For vLLM, add the same three transport flags to [its setup command](/en/sellers/vllm#configure).
+
+```sh
+gyblos seller init --engine ollama \
+  --transport both --https-origin https://infer.example.com --https-bind 127.0.0.1:8443
+```
+
+When using `gyblos seller init` interactively without transport or publication flags, answer the
+Iroh listing question with `https` or `both` to configure HTTPS. Enter the public origin, then press
+Enter for the default listener or provide your own. The wizard asks separately whether to publish.
+Choose **N** to leave publication off in the file. Check that `GYBLOS_DISCOVERY_PUBLISH` does not override
+your choice. Staying unlisted does not block buyers that already know the connection details.
+
+For an **existing** seller, edit the existing `[transport]` section in `config.toml`, or add it once.
+
+```toml
+[transport]
+mode = "both"
+https_origin = "https://infer.example.com"
+https_bind = "127.0.0.1:8443"
+```
+
+To use either HTTPS mode, turn off `relay_only` and check `GYBLOS_RELAY_ONLY`. If you need relay-only
+privacy, keep `iroh`. Use `https` in place of `both` to operate without Iroh. In HTTPS-only mode also
+remove `bind`, `external_addr`, `relay_only` and their [environment overrides](/en/reference/configuration#environment-overrides).
+Remove the relay-only field and variable even if they were set to `false` or `0`.
+To return to `iroh`, remove the two HTTPS fields.
+
+After creating your seller identity, install these files in the seller role directory,
+normally `~/.gyblos/seller` for a native seller or `/data/seller` inside the container.
+
+| File           | Contents                                                                                        |
+| -------------- | ----------------------------------------------------------------------------------------------- |
+| `tls-cert.pem` | Certificate for the public hostname first, followed by intermediate certificates, up to 128 KiB |
+| `tls-key.pem`  | Matching unencrypted PEM private key, up to 16 KiB                                              |
+
+Keep both as regular files owned by the seller account. On Unix use mode `0600` for each file and
+`0700` for the directory. On Windows restrict access to the seller account. Use no symbolic or hard links. Keep the key out of the configuration and logs.
+After renewing the certificate, install the new pair and restart the seller.
+
+Route public TCP 443 to the Gyblos listener. On the same machine, a TCP proxy can pass the encrypted
+connection through to the default `127.0.0.1:8443`. Alternatively, bind the node directly on a reachable
+address and port 443 if the seller account can do so. In containers, the listener must be reachable
+from the forwarding process. Loopback inside a container belongs to that container.
+
+**TLS must reach Gyblos unchanged.** The node negotiates HTTP/2 and uses the TLS exporter to bind the
+peer's identity to that connection. A proxy or CDN that terminates TLS breaks the check, even if it
+opens another HTTPS connection to the node.
+
+## 4. Check both ends [#check]
+
+1. Run `gyblos doctor` as the seller account. Check the model, the certificate for HTTPS and the relays
+   for Iroh. Fix any errors before [starting or restarting](/en/sellers/operate).
+2. Check `gyblos seller status`. If you [publish](/en/sellers/register-publish), add `--online`.
+   If `degraded` appears with `both` configured, only the route under `transport` started. Check the
+   missing listener before relying on both. An index listing alone does not test the public connection.
+3. Use a compatible, signed-in [buyer](/en/buyers/command-line#transport) on another machine. With a
+   free offer and a zero spending limit, select your NodeId and check one answer on each enabled route.
+   Keep the model and seller the same. A normal web request to the hostname cannot test Gyblos authentication.
+
+Before removing a working route, let active requests finish and resolve any pending payments.
+Keep your seller home and keys. For connection problems, see [HTTPS checks](/en/help/troubleshooting#seller-https).

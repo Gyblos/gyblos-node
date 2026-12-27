@@ -1,5 +1,10 @@
 # Operate a shared buyer and an HTTPS seller
 
+For a standard Gyblos seller on Iroh, HTTPS or both, follow
+[peer transports](transports.md). This page describes the gateway's separate,
+negotiated merchant API. Its HTTP listener cannot terminate the TLS connection
+for a Gyblos peer.
+
 Use this path for a seller who can run a small Gyblos process beside an
 OpenAI-compatible Chat Completions service. The seller keeps its engine and its
 provider credential. The operator keeps a private, funded buyer. The two use a

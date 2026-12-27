@@ -37,6 +37,8 @@ Los demás datos que necesita el gateway dependen del [método de acceso](/es/bu
 
 Cuando usas [créditos de inferencia](/es/buyers/gateway#credits), el comprador compartido del operador paga al vendedor desde su propia billetera. Si se publica un [recibo de pago](#recibos), ese recibo identifica el canal y la billetera del operador. El gateway registra por separado a qué cuenta y clave corresponde cada cargo. Con un vendedor gestionado por HTTPS, el gateway y el vendedor usan registros privados del canal. Incluyen el identificador del modelo acordado, el conteo de tokens y el motivo de finalización para recuperar el recibo sin guardar la respuesta. Esa ruta no publica un recibo en el recolector de métricas. El vendedor no necesita tus credenciales de GitHub, tu clave del gateway ni tus datos de pago. Evita incluir nombres, correos electrónicos u otros datos personales en las cabeceras de enrutamiento e idempotencia.
 
+Un [nodo Gyblos por HTTPS](/es/sellers/transports) sigue las reglas habituales de recibos.
+
 **Las recargas en USDC son públicas.** Solana registra las direcciones de origen y destino, el importe y la referencia de la orden. El gateway consulta un servicio RPC de Solana y puede vincular la transferencia con tu cuenta. Nunca ingreses una clave de billetera ni una frase de recuperación en la consola. Si aparece la opción de pagar con tarjeta, Stripe procesa los datos de la tarjeta en su propia página de pago.
 
 El gateway conserva las órdenes, las referencias de pago, los movimientos de saldo, las reservas, los cargos y las revisiones de pagos por separado del historial de uso de 30 días. La limpieza del historial de uso no borra estos registros ni las transacciones públicas.
@@ -47,7 +49,7 @@ El gateway registra identificadores de solicitud, referencias a claves, proveedo
 
 ## Qué conserva un comprador o vendedor local [#lo-que-nunca-sale]
 
-- **Llaves privadas.** Las llaves de dueño, de nodo y de pago de un vendedor, la llave del comprador y la
+- **Llaves privadas.** Las llaves de dueño, de nodo, de TLS y de pago de un vendedor, la llave del comprador y la
   billetera de escritorio se quedan en tu equipo. En la app de escritorio, la llave que paga también está
   en la memoria de su comprador local mientras la app está abierta. Nada las envía a ninguna parte. La
   app muestra la llave privada de la billetera solo después de mantener pulsado **Hold to show key** y
@@ -189,6 +191,11 @@ identificador de solicitud, el modelo, los tiempos y, cuando se conocen, el núm
 y el monto cobrado. Por eso las observaciones muestran a qué vendedores intentó llegar un comprador y
 cuándo, incluidos los intentos que no generaron recibo.
 
+Las métricas públicas agrupan HTTPS en `unknown` para que no cuente como tráfico directo de Iroh.
+Esa categoría también incluye solicitudes cuya ruta se desconoce, así que su total no indica cuántas
+usaron HTTPS. El detalle por transporte de cada intento de conexión que ves con
+[`--timing`](/es/buyers/command-line#transport) queda en el comprador.
+
 El recolector publica solo totales diarios de estos eventos, salvo el tiempo de extremo a extremo hasta el
 primer token descrito arriba, que también se publica por hora UTC. Para la demanda no atendida lista hasta 20
 modelos por día, primero los más pedidos, y además el número de modelos y de solicitudes detrás de esa lista.
@@ -258,8 +265,20 @@ Un vendedor listado publica registros públicos firmados en el índice de descub
 dirección de su dueño, cada modelo que ofrece (nombre, variante, cuantización y tamaño de contexto) con su
 precio, que es cero en una oferta gratis, y su política de retención de datos. Mientras funciona renueva
 un registro de presencia, y publica un retiro cuando se detiene o lo despublicas. Cualquiera puede leer
-estos registros. No contienen direcciones IP. Pon `publish = false` para dejar de publicar (consulta
+estos registros. Pon `publish = false` para dejar de publicar (consulta
 [Registra y publica](/es/sellers/register-publish)).
+
+Si activas [HTTPS](/es/sellers/transports) y publicas, el índice recibe además una declaración firmada
+vinculada a tu presencia actual. Indica el dominio público de `https_origin` y si también ofreces Iroh.
+Ese dominio puede revelar tu proveedor de alojamiento o apuntar a tu IP. La declaración excluye la dirección
+de escucha local, la dirección del motor, la API key y la clave privada TLS. Una versión empaquetada
+puede anunciar también su versión de software. Si solo arranca una ruta, el vendedor solo anuncia esa ruta.
+Desactivar la publicación no impide conectarse a un servicio accesible.
+
+En un índice compatible, `GET /v1/sellers` y `GET /v1/models` muestran por defecto los vendedores compatibles
+con Iroh. Agrega `transport=https` para los que ofrecen HTTPS o `transport=auto` para todas las rutas. Un
+vendedor que ofrece ambas cuenta una sola vez. Estas consultas son del índice. Las aplicaciones que usan
+la API del comprador no necesitan ese parámetro.
 
 `gyblos seller register` envía tu NodeId público al índice. El índice guarda tu NodeId, la dirección
 del dueño y el asset del registro de agentes 8004, la hora y el país de la solicitud en dos letras. No
@@ -553,10 +572,12 @@ escritorio (como con las observaciones), o en la terminal que ejecuta los comand
 
 ## Metadatos de red [#red]
 
-Vendedores y compradores se conectan de par a par. Una conexión directa muestra la dirección IP de cada
-par al otro. Cuando no hay camino directo, un relay transporta el tráfico cifrado y ve ambas direcciones
-IP. El modo solo relay (`transport.relay_only`) oculta la dirección del vendedor a los compradores, pero
-no al relay. El índice de descubrimiento, el recolector de métricas, el RPC de Solana y, para un comprador
+En una conexión Iroh directa, cada par ve la dirección IP del otro. Un relay Iroh ve ambas IP y lleva el
+tráfico cifrado. Un vendedor que exige `transport.relay_only` debe usar solo Iroh. El servidor HTTPS o
+su proxy TCP puede ver la IP de origen del comprador. Para limitarse a relays, el comprador puede poner
+`GYBLOS_BUYER_RELAY_ONLY=1` y excluir HTTPS.
+
+El índice de descubrimiento, el recolector de métricas, el RPC de Solana y, para un comprador
 de mainnet con sesión iniciada, el [proxy RPC de Gyblos](#proxy-rpc) ven la dirección IP desde la que te
 conectas.
 

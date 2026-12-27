@@ -35,7 +35,9 @@ The [sign-in method](/en/buyers/gateway#sign-in) determines what else the gatewa
 - **Web access.** The gateway reads your numeric ID from your GitHub public profile to check your invitation. It requests no email or private repository permissions. It discards the GitHub access token after checking your identity. You have no dedicated buyer or persistent buyer login.
 - **Device code.** Your dedicated buyer keeps its node identity and renewable sign-in on a private volume. This buyer has no wallet key. A claimed welcome credit stays with it. The buyer's sign-in can remain active after you leave the console.
 
-When you use [inference credits](/en/buyers/gateway#credits), the operator's shared buyer pays the seller from its own wallet. A published [paid receipt](#receipts) identifies the operator's channel and payer. The gateway keeps a separate record of which account and key paid for each request. For a managed HTTPS seller, the gateway and seller use private channel records. These include the agreed model ID, token counts and finish reason so the buyer can recover a receipt without storing the response. That path does not publish a receipt to the metrics collector. The seller does not need your GitHub sign-in, gateway key or payment details. Keep names, email addresses and other personal information out of routing and idempotency headers.
+When you use [inference credits](/en/buyers/gateway#credits), the operator's shared buyer pays the seller from its own wallet. A published [paid receipt](#receipts) identifies the operator's channel and payer. The gateway keeps a separate record of which account and key paid for each request. The gateway's managed HTTPS connector uses private channel records. These include the agreed model ID, token counts and finish reason so the buyer can recover a receipt without storing the response. That path does not publish a receipt to the metrics collector. The seller does not need your GitHub sign-in, gateway key or payment details. Keep names, email addresses and other personal information out of routing and idempotency headers.
+
+A standard [Gyblos node over HTTPS](/en/sellers/transports) follows the usual receipt rules.
 
 **A USDC top-up is public.** Solana records the sending and receiving addresses, amount and order reference. The gateway queries a Solana RPC service and can link the transfer to your account. Never enter a wallet key or recovery phrase in the console. If card payment is available, Stripe processes the card details on its own checkout page.
 
@@ -47,7 +49,7 @@ The gateway stores request identifiers, key references, provider, model, times, 
 
 ## What stays on a local buyer or seller [#never-sent]
 
-- **Private keys.** The owner, node and payment keys of a seller, the buyer key and the desktop wallet
+- **Private keys.** The owner, node, TLS and payment keys of a seller, the buyer key and the desktop wallet
   stay on your machine. In the desktop app, the wallet's paying key is also held in the memory of its
   local buyer while the app runs. Nothing sends them anywhere. The app shows the wallet's private key
   only after you hold **Hold to show key** and confirm **Show key** in the system dialog, and copies
@@ -181,6 +183,11 @@ Each event names the buyer's NodeId and, once one is chosen, the seller's NodeId
 model, the timing and, when known, token counts, sizes and any amount charged. Observations therefore
 show which sellers a buyer tried and when, including attempts that produced no receipt.
 
+Public route counts group HTTPS under `unknown` so it is never counted as direct Iroh traffic.
+Other requests without a known path also count there. You cannot infer the number of HTTPS requests
+from that total. The per-transport connection attempts shown by [`--timing`](/en/buyers/command-line#transport)
+stay on the buyer.
+
 The collector publishes only daily totals of these events, except the end-to-end time to first token described
 above, which is also published per UTC hour. For unserved demand it lists up to 20 models a
 day, the most requested first, and also the number of models and requests behind that list. A day with
@@ -248,8 +255,19 @@ index of the network it pays on.
 A listed seller publishes signed public records to the discovery index: its NodeId, its owner address,
 each offered model (name, variant, quantization and context size) with its price, which is zero for a
 free offer, and its data-retention policy. While it runs it renews a presence record, and it publishes
-a withdrawal when it stops or you unpublish it. Anyone can read these records. They contain no IP
-address. Set `publish = false` to stop publishing (see [Register and publish](/en/sellers/register-publish)).
+a withdrawal when it stops or you unpublish it. Anyone can read these records. Set `publish = false`
+to stop publishing (see [Register and publish](/en/sellers/register-publish)).
+
+If you enable [HTTPS](/en/sellers/transports) and publish, the index also receives a separate signed
+statement tied to your current presence. It names the public hostname in `https_origin` and indicates
+whether Iroh is also available. The hostname can reveal your hosting provider or resolve to your IP.
+The statement excludes your local listener, engine address, API key and TLS private key. A packaged seller
+can also announce its software version. If only one route starts, the seller advertises only that route.
+Turning off publication does not close a reachable listener.
+
+On a compatible discovery index, `GET /v1/sellers` and `GET /v1/models` default to the Iroh-compatible view.
+Add `transport=https` for sellers reachable over HTTPS or `transport=auto` for all routes. A seller on both
+routes counts once. These are discovery queries. Applications using the buyer API do not need this parameter.
 
 `gyblos seller register` sends your public NodeId to the index. The index stores your NodeId, owner
 address and 8004 agent registry asset, the time, and the two-letter country of the request. It does not
@@ -530,10 +548,12 @@ environment.
 
 ## Network metadata [#network]
 
-Sellers and buyers connect peer to peer. A direct connection shows each peer's IP address to the other.
-A relay carries encrypted traffic when a direct path fails, and sees both IP addresses. Relay-only mode
-(`transport.relay_only`) keeps a seller's address from buyers, but not from the relay. The discovery
-index, the metrics collector, the Solana RPC and, for a signed-in mainnet buyer, the
+A direct Iroh connection exposes each peer's IP address to the other. An Iroh relay sees both IP
+addresses and carries encrypted traffic. A seller that requires `transport.relay_only` must use Iroh
+alone. An HTTPS listener or its TCP proxy can see the buyer's source IP. Buyers who require relay-only
+can set `GYBLOS_BUYER_RELAY_ONLY=1` to exclude HTTPS.
+
+The discovery index, the metrics collector, the Solana RPC and, for a signed-in mainnet buyer, the
 [Gyblos RPC proxy](#rpc-proxy) see the IP address you connect from.
 
 ## Where data stays on your machine [#local-data]

@@ -1,0 +1,113 @@
+---
+title: Conecta compradores por Iroh o HTTPS
+description: Elige una o dos rutas para tu vendedor, mantén privado el motor y prueba cada conexión antes de aceptar tráfico.
+---
+
+**Si no tienes dominio público, empieza con Iroh.** Es la opción predeterminada del [instalador de Ollama](/es/sellers/beta-guide),
+la [guía de vLLM](/es/sellers/vllm) y las configuraciones anteriores. HTTPS sirve si ya tienes un dominio
+público o no puedes usar UDP. Con ambas rutas, los compradores antiguos pueden seguir usando Iroh.
+
+<Callout type="info" title="Comprueba primero la versión instalada">
+  Ejecuta `gyblos --version` y `gyblos --help`. Usa estos pasos de HTTPS solo
+  con una versión que incluya `--transport` para `seller init`, un comprador
+  compatible y, si publicas, un índice de descubrimiento compatible. Si falta
+  esa opción, conserva tu configuración actual.
+</Callout>
+
+## 1. Elige una ruta [#choose]
+
+| Modo del vendedor | Cómo se conecta el comprador              | Qué necesitas                                                                                                   |
+| ----------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `iroh`            | Conexión directa o un relay de Gyblos     | Acceso saliente por HTTPS y UDP 7842. No necesitas un servidor web público                                      |
+| `https`           | HTTP/2 sobre TLS hasta tu nodo Gyblos     | Un nombre DNS público, un certificado válido y entrada por TCP 443. Esta ruta prescinde de relays de Iroh y UDP |
+| `both`            | Cualquiera de las dos rutas al mismo nodo | Los requisitos de ambas y un solo proceso vendedor                                                              |
+
+Ambas rutas comparten NodeId, ofertas, cuotas gratuitas, [límite de solicitudes](/es/sellers/requests-at-once)
+y [canales de pago](/es/sellers/get-paid). Con `max_concurrent_requests = 1`, una solicitud por cualquiera
+de las rutas ocupa el único cupo. Una segunda ruta no duplica tu anuncio ni permite aprobaciones paralelas en un canal.
+
+## 2. Mantén privado el motor [#engine]
+
+Antes de configurar HTTPS, comprueba que el vendedor puede usar tu modelo. Mantén vLLM en su dirección
+privada `http://127.0.0.1:8000/v1` o conserva la dirección actual de Ollama. Un Ollama nativo dedicado
+suele usar el puerto 11435. La aplicación de Ollama suele usar el 11434. En Docker, mantén el motor
+en la red privada de Compose.
+
+El dominio público apunta a **Gyblos**. Nunca reenvíes el tráfico al motor, a la API del comprador ni a un
+proveedor externo. Guarda la `--url` del motor en la oferta y su API key en el entorno privado del vendedor.
+Los compradores siguen usando su API habitual.
+
+## 3. Configura HTTPS [#https]
+
+Omite este paso para Iroh. Para HTTPS, elige un dominio público que controles. Sustituye
+`infer.example.com` en los ejemplos. Escríbelo en minúsculas, sin puerto explícito, barra final, ruta,
+credenciales, consulta ni fragmento. Al publicar el vendedor, el [dominio queda público](/es/reference/data-and-privacy#descubrimiento).
+
+Para un vendedor nativo **nuevo** de Ollama con una versión compatible, elige la ruta al crear la configuración.
+Para vLLM, agrega las mismas tres opciones de transporte a [su comando de inicio](/es/sellers/vllm#configura).
+
+```sh
+gyblos seller init --engine ollama \
+  --transport both --https-origin https://infer.example.com --https-bind 127.0.0.1:8443
+```
+
+Si usas `gyblos seller init` de forma interactiva sin opciones de transporte ni publicación, escribe
+`https` o `both` cuando te pregunte por la publicación con Iroh. Indica el origen público y pulsa
+Enter para usar la dirección de escucha predeterminada o escribe otra. El asistente pide por separado
+permiso para publicar. Elige **N** para dejar la publicación desactivada en el archivo. Comprueba que
+`GYBLOS_DISCOVERY_PUBLISH` no cambie tu elección. Quedar fuera del índice no bloquea a compradores
+que ya conocen los datos de conexión.
+
+Para un vendedor **existente**, edita la sección `[transport]` en `config.toml` o agrégala una sola vez.
+
+```toml
+[transport]
+mode = "both"
+https_origin = "https://infer.example.com"
+https_bind = "127.0.0.1:8443"
+```
+
+Para usar HTTPS o ambas rutas, desactiva `relay_only` y revisa `GYBLOS_RELAY_ONLY`. Si necesitas la
+privacidad de los relays, conserva `iroh`. Cambia `both` por `https` para trabajar sin Iroh. En ese caso
+quita también `bind`, `external_addr`, `relay_only` y sus [variables de entorno](/es/reference/configuration#variables-que-prevalecen-sobre-el-archivo).
+Quita el ajuste y la variable de solo relay incluso si tenían el valor `false` o `0`.
+Para volver a `iroh`, elimina los dos campos HTTPS.
+
+Tras crear tu identidad de vendedor, instala estos archivos en el directorio del rol de vendedor,
+normalmente `~/.gyblos/seller` en una instalación nativa o `/data/seller` dentro del contenedor.
+
+| Archivo        | Contenido                                                                                          |
+| -------------- | -------------------------------------------------------------------------------------------------- |
+| `tls-cert.pem` | Primero el certificado del dominio público, seguido de los certificados intermedios, hasta 128 KiB |
+| `tls-key.pem`  | Clave privada PEM correspondiente sin cifrar, hasta 16 KiB                                         |
+
+Usa archivos regulares que pertenezcan a la cuenta del vendedor. En Unix usa permisos `0600` para cada
+archivo y `0700` para el directorio. En Windows restringe el acceso a la cuenta del vendedor.
+Evita los enlaces simbólicos y físicos. Mantén la clave fuera de la
+configuración y los registros. Tras renovar el certificado, instala el nuevo par y reinicia el vendedor.
+
+Dirige el tráfico público del puerto TCP 443 al nodo Gyblos. En el mismo equipo, un proxy TCP puede pasar
+la conexión cifrada intacta a la dirección predeterminada `127.0.0.1:8443`. También puedes configurar el
+nodo para escuchar directamente en una dirección accesible y el puerto 443 si la cuenta del vendedor
+tiene permiso. Con contenedores, el proceso que reenvía el tráfico debe poder alcanzar el nodo.
+La dirección de loopback de cada contenedor solo es accesible desde ese contenedor.
+
+**La conexión TLS debe llegar intacta a Gyblos.** El nodo negocia HTTP/2 y usa el exportador TLS para
+vincular la identidad del otro nodo a esa conexión. Un proxy o CDN que termina TLS impide esa comprobación,
+aunque abra una nueva conexión HTTPS hacia el nodo.
+
+## 4. Comprueba ambos extremos [#check]
+
+1. Ejecuta `gyblos doctor` como usuario del vendedor. Revisa el modelo, el certificado para HTTPS y los
+   relays para Iroh. Corrige los errores antes de [iniciar o reiniciar](/es/sellers/operate).
+2. Revisa `gyblos seller status`. Si [publicas](/es/sellers/register-publish), agrega `--online`.
+   Si configuraste `both` y aparece `degraded`, solo arrancó la ruta de `transport`. Revisa el servicio
+   que falta. Aparecer en el índice por sí solo no demuestra que la conexión pública funcione.
+3. Usa un [comprador](/es/buyers/command-line#transport) compatible con sesión iniciada en otro equipo.
+   Con una oferta gratuita y un límite de gasto de cero, elige tu NodeId y comprueba una respuesta por
+   cada ruta activa. Mantén el mismo modelo y vendedor. Una visita al dominio desde el navegador no
+   comprueba la autenticación de Gyblos.
+
+Antes de retirar una ruta, deja que terminen las solicitudes activas y resuelve los pagos pendientes.
+Conserva el directorio y las claves del vendedor. Si falla la conexión, consulta las
+[comprobaciones de HTTPS](/es/help/troubleshooting#seller-https).

@@ -36,9 +36,10 @@ for what each result proves.
 
 ## Connections and relays [#connections-and-relays]
 
-Buyer and seller talk peer to peer, end-to-end encrypted. Gyblos relays, such as `na1.relay.gyblos.com`,
-help the two sides reach each other and carry the traffic when a direct connection is not possible. The
-seller only makes outbound connections, so it opens no port on your router.
+Buyer and seller use an encrypted connection. With Iroh, the default for existing sellers, the peers can
+connect directly or use a Gyblos relay. The seller needs no inbound web port. On compatible builds a seller
+can also [accept HTTPS](/en/sellers/transports) on TCP 443. A buyer can use either connection to the same
+seller without changing the model, the API address or the payment channel.
 
 ## Offers and prices [#offers-and-prices]
 
@@ -54,14 +55,13 @@ it never authorizes more than that amount.
 
 1. The buyer looks up sellers that offer the model in the discovery index.
 2. It checks the seller's NodeId and owner in the 8004 agent registry before sending anything.
-3. It connects to the seller through the relays and asks for a quote.
+3. It connects over an allowed route and asks the seller for a signed quote.
 4. For a free quote, the seller runs the model and streams the answer back.
-5. For a priced quote, the buyer signs a maximum for this request and deposits it in a **payment
-   channel** on Solana. The seller answers, measures the tokens and settles the channel. The
-   seller's owner receives the price, Gyblos receives its fee and the rest returns to the buyer.
-6. For a free request or a payment session, both sides sign a **receipt**: a record of the model, token
-   counts and timing, without the prompt or the answer. A single priced request without a session
-   produces no receipt.
+5. For a priced quote, the buyer opens or reuses a **payment channel** on Solana. Each answer has
+   a spending limit. The buyer checks usage and approves a cumulative amount. When the channel
+   settles, the seller receives its share, Gyblos receives its fee and the remainder returns to the buyer.
+6. For free and paid answers the two sides can sign a **receipt** with the model, token counts and timing.
+   It excludes the prompt and answer.
 
 The [mainnet](/en/sellers/get-paid#mainnet) uses real USDC. On the devnet test network, payments use **devnet USDC**, which has no market value. A reusable **payment
 session**, where one deposit pays for many answers, works with sellers that publish priced offers. See

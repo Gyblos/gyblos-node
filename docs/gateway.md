@@ -68,9 +68,15 @@ in a Gyblos environment require the founder's approval. Independently hosted
 deployments need their own account owner's approval.
 
 For device invitations, add a Linux Docker host with Compose v2 and persistent
-storage. Permit outbound HTTPS, WSS and native Iroh traffic. The connector
-publishes no port. A Durable Object routes each account's requests to its
-dedicated outbound connection. A web-only BYOK installation skips this host.
+storage. Permit outbound HTTPS and WSS, plus Iroh traffic when eligible. The
+connector publishes no port. A Durable Object routes each account's requests to
+its dedicated outbound connection. A web-only BYOK installation skips this host.
+
+The hosted free buyer's catalog and connections follow
+[`GYBLOS_BUYER_TRANSPORT`](transports.md#buyer-routing-and-discovery) on the
+host. The default `auto` queries the combined discovery view. Forcing `iroh`,
+`https` or relay-only limits the eligible sellers without changing the
+operator's seller allowlist. A user API key cannot override that host choice.
 
 1. Install the workspace, build the console, check the Worker and exercise
    synthetic contracts from the repository root.
@@ -307,6 +313,12 @@ does not implement seller approvals or settlement. For concurrent HTTPS
 inference, follow the [merchant setup](managed-merchant.md) with a shared offer
 and a process on each side. A batch shares one approval, so a slow or uncertain
 request can delay the entire batch.
+
+Keep the `MANAGED_BUYERS` entry's `transport` set to `native` for a standard
+Gyblos buyer, including a buyer that reaches the seller over
+[peer HTTPS](transports.md). Set `GYBLOS_BUYER_TRANSPORT` on the buyer process
+to choose its peer route. The separate `https` connector is only for the
+merchant batch protocol. It uses a different listener and admission contract.
 
 1. On an isolated operator host, prepare a dedicated
    [buyer profile](buyer-init.md) for mainnet USDC with a configured seller,
