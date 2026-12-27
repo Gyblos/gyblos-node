@@ -1,7 +1,6 @@
-import { EndpointAddr, EndpointId } from '@number0/iroh';
-
 import {
   assertConfiguredRelay,
+  irohAddress,
   primaryRelayUrl,
 } from '@gyblos/transport-iroh/endpoint';
 
@@ -19,9 +18,9 @@ export function restoredSellerAddress(
 }
 export function sellerAddress(seller: StaticControlSeller, relayOnly: boolean) {
   if (seller.relayUrl) assertConfiguredRelay(seller.relayUrl);
-  return new EndpointAddr(
-    EndpointId.fromString(seller.nodeId),
-    seller.relayUrl ?? undefined,
+  return irohAddress(
+    seller.nodeId,
+    seller.relayUrl,
     relayOnly ? [] : seller.directAddresses,
   );
 }

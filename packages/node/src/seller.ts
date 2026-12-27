@@ -1,7 +1,6 @@
 // Starts the P2P seller: warms its engines, signs public records and serves the Iroh bridge, warming late
 // offers in the background. Paid offers need a caller-supplied payment server, else they refuse
 // startup. Tears everything down in reverse order on failure.
-import { EndpointTicket } from '@number0/iroh';
 
 import {
   DIAGNOSTICS,
@@ -24,7 +23,7 @@ import { saveJson } from '@gyblos/runtime';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { memorySnapshot } from '@gyblos/runtime/memory';
 import { withDeadline } from '@gyblos/transport-iroh/deadline';
-import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
+import { bindEndpoint, irohTicket } from '@gyblos/transport-iroh/endpoint';
 
 import {
   assertSellerPaymentTerms,
@@ -507,7 +506,7 @@ async function publishOffers(
     void publication?.resume();
   });
   disposers.push(() => offers.stop());
-  const offerTicket = EndpointTicket.fromAddr(network.address).toString();
+  const offerTicket = irohTicket(network.address);
   const writeReady = () =>
     status.ready({
       nodeId: config.nodeId,

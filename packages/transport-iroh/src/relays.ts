@@ -2,7 +2,6 @@
 // The Gyblos relays admit every client, bounded by per-client limits, so no credential is needed. An
 // optional token from the environment is still validated and sent, only to owned relays, for relays that
 // require one; it never enters diagnostics. Admission by registered NodeId is planned (issue #236).
-import { RelayMap, RelayMode } from '@number0/iroh';
 
 import { IROH_RELAYS } from '@gyblos/config';
 
@@ -11,6 +10,7 @@ import {
   RELAY_TOKEN_LENGTH,
   type RelayConfigurationCode,
 } from './constants';
+import { nativeIroh } from './native';
 import { relayOrigins } from './relay-origins';
 
 export interface RelayEnvironment extends NodeJS.ProcessEnv {
@@ -68,6 +68,7 @@ export function relayModeFromEnv(environment: RelayEnvironment = process.env) {
   const urls = configuredRelayUrls(environment);
   const authToken = relayToken(environment);
   try {
+    const { RelayMap, RelayMode } = nativeIroh();
     const map = RelayMap.empty();
     for (const url of urls)
       map.insert(

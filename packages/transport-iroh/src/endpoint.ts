@@ -1,6 +1,6 @@
 // Binds the native Iroh endpoint with the node key and configured relays; relay-only mode must leave
 // no external UDP socket.
-import { Endpoint } from '@number0/iroh';
+import type { EndpointAddr } from '@number0/iroh';
 
 import { IPV6_LOOPBACK, LOCALHOST } from '@gyblos/config';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
@@ -16,6 +16,7 @@ import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import { SESSION_TOP_UP } from '@gyblos/protocol/session-top-up';
 
 import { RELAY_CONFIGURATION_CODES } from './constants';
+import { nativeIroh } from './native';
 import {
   RelayConfigurationError,
   relayModeFromEnv,
@@ -43,6 +44,23 @@ export interface BindEndpointOptions {
   relayEnvironment?: RelayEnvironment;
 }
 
+export function irohAddress(
+  nodeId: string,
+  relayUrl: string | null,
+  directAddresses: string[],
+) {
+  const { EndpointAddr, EndpointId } = nativeIroh();
+  return new EndpointAddr(
+    EndpointId.fromString(nodeId),
+    relayUrl,
+    directAddresses,
+  );
+}
+
+export function irohTicket(address: EndpointAddr) {
+  return nativeIroh().EndpointTicket.fromAddr(address).toString();
+}
+
 export async function bindEndpoint(
   secret: number[],
   options: BindEndpointOptions = {},
@@ -53,7 +71,7 @@ export async function bindEndpoint(
       'Relay-only mode rejects manual direct candidates.',
     );
   const relayMode = relayModeFromEnv(options.relayEnvironment);
-  const builder = Endpoint.builder();
+  const builder = nativeIroh().Endpoint.builder();
   builder.applyN0();
   builder.secretKey(secret);
   builder.alpns(
