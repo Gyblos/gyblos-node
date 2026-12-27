@@ -49,6 +49,17 @@ export async function fixture(t: TestContext) {
     identity,
     discovery: { ...discovery, open: true as const },
   };
+  const auto = {
+    ...open,
+    discovery: { ...open.discovery, transport: BUYER_TRANSPORT.AUTO },
+  };
+  const known = async () => [
+    { nodeId, owner, selection: config.request.selection, answeredAt: now() },
+  ];
+  const confirmed = {
+    openRelay: manual.relayUrl,
+    verifyIdentity: async () => true,
+  };
   const read = (rows: unknown[]) => ({
     now,
     fetch: async () => discoveryResponse(rows),
@@ -73,6 +84,9 @@ export async function fixture(t: TestContext) {
     run,
     config,
     open,
+    auto,
+    known,
+    confirmed,
     entry,
     first,
     second,

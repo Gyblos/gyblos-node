@@ -75,25 +75,12 @@ void test('open HTTPS discovery requires the registered owner and respects exclu
 });
 
 void test('a restart cannot substitute a replayed or missing route for the latest signed presence', async (t) => {
-  const {
-    config,
-    first,
-    second,
-    entry,
-    state,
-    read,
-    home,
-    nodeId,
-    owner,
-    now,
-  } = await fixture(t);
+  const { config, first, second, entry, state, read, home, known } =
+    await fixture(t);
   const current = await second();
   const observed = await discoverBuyerSellers(config, state, read([current]));
   assert.equal(observed.sellers[0]?.httpsOrigin, other);
   const restarted = await buyerDiscoveryState(home.environment);
-  const known = async () => [
-    { nodeId, owner, selection: config.request.selection, answeredAt: now() },
-  ];
   for (const rows of [
     [],
     [entry],
@@ -187,7 +174,7 @@ void test('automatic discovery preserves fixed manual routes and forced HTTPS ca
 });
 
 void test('mixed discovery distinguishes signed HTTPS-only, dual and legacy Iroh targets', async (t) => {
-  const { open, run, entry, state, now, first, owner, nodeId } =
+  const { auto, run, entry, state, now, first, owner, nodeId } =
     await fixture(t);
   const dual = {
     ...entry,
@@ -199,10 +186,6 @@ void test('mixed discovery distinguishes signed HTTPS-only, dual and legacy Iroh
     ),
   };
   const relay = 'https://relay.example.com';
-  const auto = {
-    ...open,
-    discovery: { ...open.discovery, transport: BUYER_TRANSPORT.AUTO },
-  };
   const base = { nodeId, owner, directAddresses: [] };
   for (const [row, expected] of [
     [entry, { ...base, relayUrl: relay }],
@@ -228,25 +211,14 @@ void test('mixed discovery distinguishes signed HTTPS-only, dual and legacy Iroh
 });
 
 void test('automatic discovery does not revive an unlisted HTTPS seller as an Iroh endpoint', async (t) => {
-  const { open, first, state, read, nodeId, owner, now } = await fixture(t);
-  const auto = {
-    ...open,
-    discovery: { ...open.discovery, transport: BUYER_TRANSPORT.AUTO },
-  };
-  const common = {
-    verifyIdentity: async () => true,
-    openRelay: 'https://relay.example.com',
-  };
+  const { auto, first, state, read, known, confirmed } = await fixture(t);
   const found = await discoverBuyerSellers(auto, state, {
-    ...common,
+    ...confirmed,
     ...read([first]),
   });
   assert.equal(found.sellers[0]?.httpsOrigin, origin);
-  const known = async () => [
-    { nodeId, owner, selection: open.request.selection, answeredAt: now() },
-  ];
   const absent = await discoverBuyerSellers(auto, state, {
-    ...common,
+    ...confirmed,
     ...read([]),
     known,
   });
@@ -255,16 +227,11 @@ void test('automatic discovery does not revive an unlisted HTTPS seller as an Ir
 });
 
 void test('an automatic buyer keeps a still-valid HTTPS route after a direct presence renewal but cannot substitute another origin', async (t) => {
-  const { open, first, run, state, read, second } = await fixture(t);
-  const config = {
-    ...open,
-    discovery: { ...open.discovery, transport: BUYER_TRANSPORT.AUTO },
-  };
+  const { auto, first, run, state, read, second, confirmed } = await fixture(t);
   const find = (rows: unknown[]) =>
-    discoverBuyerSellers(config, state, {
+    discoverBuyerSellers(auto, state, {
       ...read(rows),
-      verifyIdentity: async () => true,
-      openRelay: 'https://relay.example.com',
+      ...confirmed,
     });
   assert.equal((await find([first])).sellers[0]?.httpsOrigin, origin);
   const latest = await second();
@@ -281,22 +248,21 @@ void test('an automatic buyer keeps a still-valid HTTPS route after a direct pre
 });
 
 void test('a verified automatic Iroh route survives a newer direct presence, but a later HTTPS-only listing retires it', async (t) => {
-  const { open, entry, state, read, nodeId, owner, now, run, second, home } =
-    await fixture(t);
-  const config = {
-    ...open,
-    discovery: { ...open.discovery, transport: BUYER_TRANSPORT.AUTO },
-  };
-  const known = async () => [
-    { nodeId, owner, selection: open.request.selection, answeredAt: now() },
-  ];
-  const options = {
-    openRelay: 'https://relay.example.com',
-    verifyIdentity: async () => true,
+  const {
+    auto,
+    entry,
+    state,
+    read,
+    nodeId,
     known,
-  };
+    run,
+    second,
+    home,
+    confirmed,
+  } = await fixture(t);
+  const options = { ...confirmed, known };
   const select = (rows: unknown[], session = state) =>
-    discoverBuyerSellers(config, session, { ...options, ...read(rows) });
+    discoverBuyerSellers(auto, session, { ...options, ...read(rows) });
   assert.equal((await select([])).sellers.length, 0);
   assert.equal((await select([entry])).sellers.length, 1);
   const latest = await second();
@@ -318,17 +284,12 @@ for (const web of [false, true])
     'a restarted automatic buyer can reuse exactly the verified listing after direct renewal over ' +
       (web ? 'HTTPS' : 'Iroh'),
     async (t) => {
-      const { open, entry, first, state, read, home, run, second } =
+      const { auto, entry, first, state, read, home, run, second, confirmed } =
         await fixture(t);
-      const config = {
-        ...open,
-        discovery: { ...open.discovery, transport: BUYER_TRANSPORT.AUTO },
-      };
       const find = (session: typeof state, rows: unknown[]) =>
-        discoverBuyerSellers(config, session, {
+        discoverBuyerSellers(auto, session, {
           ...read(rows),
-          verifyIdentity: async () => true,
-          openRelay: 'https://relay.example.com',
+          ...confirmed,
         });
       const source = web ? first : entry;
       const initial = await find(state, [source]);
@@ -374,20 +335,13 @@ for (const web of [false, true])
   );
 
 void test('a direct catalog change on a known Iroh channel still allows a fresh price check while unlisted', async (t) => {
-  const { open, entry, state, read, run, nodeId, owner, now } =
+  const { auto, entry, state, read, run, nodeId, known, confirmed } =
     await fixture(t);
-  const config = {
-    ...open,
-    discovery: { ...open.discovery, transport: BUYER_TRANSPORT.AUTO },
-  };
   const find = (rows: unknown[]) =>
-    discoverBuyerSellers(config, state, {
+    discoverBuyerSellers(auto, state, {
       ...read(rows),
-      verifyIdentity: async () => true,
-      openRelay: 'https://relay.example.com',
-      known: async () => [
-        { nodeId, owner, selection: open.request.selection, answeredAt: now() },
-      ],
+      ...confirmed,
+      known,
     });
   assert.equal((await find([entry])).sellers.length, 1);
   const sequence = entry.presence.record.sequence + 1;

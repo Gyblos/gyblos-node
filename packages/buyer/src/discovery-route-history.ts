@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { join } from 'node:path';
 
 import type { DiscoveredSeller } from '@gyblos/discovery-http';
 import { canonicalJson } from '@gyblos/protocol';
@@ -63,10 +64,10 @@ function savedRoutes(path: string) {
 
 export function routeHistory(
   rows: () => ReadonlyMap<string, DiscoveryRow>,
-  path: string,
+  directory: string,
 ) {
   const routes = new Map<string, Route>();
-  const saved = savedRoutes(path);
+  const saved = savedRoutes(join(directory, BUYER_DISCOVERY.routeFile));
   function remembered(row: DiscoveryRow | undefined) {
     const held = row && routes.get(row.nodeId);
     return held &&

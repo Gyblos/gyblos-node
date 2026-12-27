@@ -346,10 +346,7 @@ export async function buyerDiscoveryState(
     session.rows = await latestRows(session);
     return matchesDiscovery(session.rows, { owner, nodeId }, now);
   };
-  const history = routeHistory(
-    () => session.rows,
-    join(directory, BUYER_DISCOVERY.routeFile),
-  );
+  const history = routeHistory(() => session.rows, directory);
   return {
     currentRoute: history.currentRoute,
     knownIroh: history.knownIroh,
