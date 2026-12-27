@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -12,7 +13,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { parseAccounts } from '@gyblos/gateway/contract';
@@ -60,44 +61,111 @@ function fixture(config: unknown) {
     );
   return { file, read, run };
 }
+function missingModule(prefix: string) {
+  return (
+    'data:text/javascript,' +
+    encodeURIComponent(`
+    import { registerHooks } from 'node:module';
+    registerHooks({ resolve(name, context, next) {
+      if (name.startsWith(${JSON.stringify(prefix)})) {
+        process.stderr.write('iroh-probe\\n');
+        throw Object.assign(Error('not installed'), { code: 'MODULE_NOT_FOUND' });
+      }
+      return next(name, context);
+    }});
+  `)
+  );
+}
+const missingIroh = missingModule('@number0/iroh');
+
+function connectorBuild(t: TestContext) {
+  const cwd = mkdtempSync(join(tmpdir(), 'gyblos-gateway-connector-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const app = fileURLToPath(new URL('../apps/gateway/', import.meta.url));
+  symlinkSync(join(app, 'src'), join(cwd, 'src'), 'junction');
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, args, {
+      cwd,
+      encoding: 'utf8',
+      timeout: 60000,
+      env: {
+        PATH: process.env.PATH,
+        HOME: cwd,
+        GYBLOS_HOME: join(cwd, 'home'),
+        GYBLOS_LAB_HOME: join(cwd, 'lab'),
+      },
+    });
+  const build = (hooks: string[], ...args: string[]) => {
+    const result = run(
+      '--import',
+      import.meta.resolve('tsx'),
+      ...hooks,
+      join(app, 'scripts/connector.ts'),
+      ...args,
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stderr, /import\.meta/);
+    return result.stderr;
+  };
+  const file = join(cwd, 'dist/connector/main.cjs');
+  const modules = join(cwd, 'dist/connector/node_modules/@number0');
+  const start = () => {
+    const imported = run(
+      '--import',
+      missingIroh,
+      '--require',
+      file,
+      '--eval',
+      '',
+    );
+    assert.equal(imported.status, 0, imported.stderr);
+    assert.doesNotMatch(imported.stderr, /GATEWAY_FAILURE|iroh-probe/);
+    const launched = run('--import', missingIroh, file);
+    assert.equal(launched.status, 1);
+    assert.match(launched.stderr, /GATEWAY_FAILURE/);
+    assert.doesNotMatch(launched.stderr, /iroh-probe/);
+    assert.equal(existsSync(join(cwd, 'home')), false);
+  };
+  return { build, modules, run, start };
+}
+
 void test(
   'the bundled buyer stays inert on import and runs its startup checks on direct launch',
   {
     skip: process.platform === 'win32' || NATIVE_CAPABILITY.bindingSkip,
   },
   (t) => {
-    const cwd = mkdtempSync(join(tmpdir(), 'gyblos-gateway-connector-'));
-    t.after(() => rmSync(cwd, { recursive: true, force: true }));
-    const app = fileURLToPath(new URL('../apps/gateway/', import.meta.url));
-    symlinkSync(join(app, 'src'), join(cwd, 'src'), 'junction');
-    const run = (...args: string[]) =>
-      spawnSync(process.execPath, args, {
-        cwd,
-        encoding: 'utf8',
-        timeout: 60000,
-        env: {
-          PATH: process.env.PATH,
-          HOME: cwd,
-          GYBLOS_HOME: join(cwd, 'home'),
-          GYBLOS_LAB_HOME: join(cwd, 'lab'),
-        },
-      });
-    const bundle = run(
-      '--import',
-      import.meta.resolve('tsx'),
-      join(app, 'scripts/connector.ts'),
-    );
-    assert.equal(bundle.status, 0);
-    const file = join(cwd, 'dist/connector/main.cjs');
-    const imported = run('--require', file, '--eval', '');
-    assert.equal(imported.status, 0);
-    assert.doesNotMatch(imported.stderr, /GATEWAY_FAILURE/);
-    const launched = run(file);
-    assert.equal(launched.status, 1);
-    assert.match(launched.stderr, /GATEWAY_FAILURE/);
-    assert.equal(existsSync(join(cwd, 'home')), false);
+    const { build, modules, run, start } = connectorBuild(t);
+    build([]);
+    const loader = join(modules, 'iroh/index.js');
+    const installed = run('--require', loader, '--eval', '');
+    assert.equal(installed.status, 0, installed.stderr);
+    assert.ok(readdirSync(modules).some((name) => name.startsWith('iroh-')));
+    start();
+
+    const output = build(['--import', missingModule('@number0/iroh-')]);
+    assert.match(output, /iroh-probe/);
+    assert.deepEqual(readdirSync(modules), []);
+    start();
   },
 );
+
+void test('the HTTPS connector bundles and starts without resolving Iroh', (t) => {
+  const { build, modules, start } = connectorBuild(t);
+  mkdirSync(join(modules, 'iroh'), { recursive: true });
+  const output = build(['--import', missingIroh], '--without-iroh');
+  assert.doesNotMatch(output, /iroh-probe/);
+  assert.equal(existsSync(join(modules, 'iroh')), false);
+  start();
+});
+
+void test('the default connector can package without an installed Iroh SDK', (t) => {
+  const { build, modules, start } = connectorBuild(t);
+  const output = build(['--import', missingIroh]);
+  assert.match(output, /iroh-probe/);
+  assert.equal(existsSync(join(modules, 'iroh')), false);
+  start();
+});
 
 void test('self-host setup writes independent, private buyer and Worker settings once and never prints them', () => {
   const { file, read, run } = fixture(setup);
