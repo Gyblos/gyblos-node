@@ -11,11 +11,14 @@ const { values } = parseArgs({
   options: {
     version: { type: 'string' },
     target: { type: 'string', multiple: true },
-    out: { type: 'string', default: 'dist/native' },
+    out: { type: 'string' },
     node: { type: 'string' },
+    'without-iroh': { type: 'boolean' },
   },
 });
 const version = values.version ?? '';
+const withoutIroh = values['without-iroh'];
+const out = values.out ?? (withoutIroh ? 'dist/native-https' : 'dist/native');
 if (!VERSION.test(version)) throw new Error('--version takes a semver');
 const targets = values.target ?? [hostTarget() ?? ''];
 for (const target of targets)
@@ -28,7 +31,8 @@ for (const target of targets) {
   const built = await buildNative({
     version,
     target,
-    out: values.out,
+    out,
+    withoutIroh,
     ...(values.node ? { node: values.node } : {}),
   });
   console.log(`${built.sha256}  ${built.archive}`);

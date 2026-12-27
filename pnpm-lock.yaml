@@ -123,9 +123,6 @@ importers:
       '@gyblos/worker':
         specifier: workspace:*
         version: link:packages/worker
-      '@number0/iroh':
-        specifier: 1.2.0
-        version: 1.2.0
       '@solana-program/token':
         specifier: 0.18.0
         version: 0.18.0(@solana/kit@8.7.0(typescript@6.0.3))
@@ -217,6 +214,10 @@ importers:
       yaml:
         specifier: 2.9.1
         version: 2.9.1
+    optionalDependencies:
+      '@number0/iroh':
+        specifier: 1.2.0
+        version: 1.2.0
 
   apps/buyer:
     dependencies:
@@ -937,6 +938,7 @@ importers:
       '@gyblos/transport-iroh':
         specifier: workspace:*
         version: link:../transport-iroh
+    optionalDependencies:
       '@number0/iroh':
         specifier: 1.2.0
         version: 1.2.0
@@ -1102,15 +1104,16 @@ importers:
       '@gyblos/transport-iroh':
         specifier: workspace:*
         version: link:../transport-iroh
-      '@number0/iroh':
-        specifier: 1.2.0
-        version: 1.2.0
       '@solana/kit':
         specifier: 8.7.0
         version: 8.7.0(typescript@6.0.3)
       smol-toml:
         specifier: 1.9.1
         version: 1.9.1
+    optionalDependencies:
+      '@number0/iroh':
+        specifier: 1.2.0
+        version: 1.2.0
 
   packages/payments-upto:
     dependencies:
@@ -1218,6 +1221,7 @@ importers:
       '@gyblos/runtime':
         specifier: workspace:*
         version: link:../runtime
+    optionalDependencies:
       '@number0/iroh':
         specifier: 1.2.0
         version: 1.2.0
