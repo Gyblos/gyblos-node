@@ -72,3 +72,15 @@ void test('a loopback stream rejects when its connection closes during the serve
     /^Error: Synthetic stream closed$/,
   );
 });
+
+void test('a loopback connection cut before a read fails that read instead of ending the stream', async (t) => {
+  const { wire, connection } = await loopbackConnection();
+  t.after(wire.close);
+  const { recv } = await connection.openBi();
+  wire.reset();
+  await delay(CONNECTED_MS);
+  await assert.rejects(
+    within(recv.read(1), SETTLE_MS),
+    /^Error: Synthetic connection cut$/,
+  );
+});

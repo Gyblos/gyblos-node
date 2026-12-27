@@ -138,12 +138,13 @@ on the offer.
   \`gyblos tokenizer --model <model>\` before restarting. In Docker, run
   \`docker compose run --rm seller tokenizer --model <model>\`. If \`install.sh\` stops at the packaged seller's
   doctor, \`gyblos\` is still the old version: run the new one from
-  \`app/gyblos-$version-<target>/bin/gyblos\` in your Gyblos home and repeat the install. Gyblos now counts their tokens with the public tokenizer instead of using the
-  engine's count. Until you do, \`gyblos doctor\` reports \`TOKENIZER_UNAVAILABLE\`.
+  \`app/gyblos-$version-<target>/bin/gyblos\` in your Gyblos home and repeat the install.
+  Gyblos now counts their tokens with the public tokenizer instead of using the engine's count. Until you do, \`gyblos doctor\` reports \`TOKENIZER_UNAVAILABLE\`.
 - The catalog model \`deepseek-v4.1-flash\` is now \`deepseek-v4.1-flash-1214\`. Change the model name in your
   offer, or \`gyblos config validate\` answers \`UNKNOWN_MODEL\`.
 - Set \`max_concurrent_requests\` under \`[limits]\`, from 1 to 16, to choose how many requests your node answers
-  at once.
+  at once. Without it, each offer answers one request at a time and different offers can answer together.
+  Set it to 1 to answer one request in total.
 - To connect a vLLM server you already run, follow https://docs.gyblos.com/en/sellers/vllm.
 
 ### Known limits
@@ -200,7 +201,7 @@ Seller and installer flags and exit codes are in the [CLI reference](https://doc
 Going back to beta.18 or earlier is not supported once a payment journal holds more than 16 closed generations: those releases refuse such a journal. A seller on beta.18 or earlier also refuses a renewal past 16 generations before it takes a deposit, so update sellers before their buyers renew past 16 generations. Releases before beta.11 cannot read any renewed journal.
 
 Going back to beta.19 is not supported for a buyer or seller once a payment channel has passed 128 questions or a
-recharge was tried: beta.19 refuses that journal. The buyer can recharge a channel on its own. Before going back, a
+recharge was tried, or after many closed channels with the same seller: beta.19 refuses that journal. The buyer can recharge a channel on its own. Before going back, a
 seller also has to remove \`thinking\`, \`max_concurrent_requests\` and any offer \`options\` from its
 \`config.toml\`, and change \`deepseek-v4.1-flash-1214\` back to \`deepseek-v4.1-flash\`. A buyer has to remove
 \`continue_budget_usdc\` unless \`when_exhausted\` is \`"continue"\`.

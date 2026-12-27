@@ -162,6 +162,7 @@ void test('the beta.20 notes tell a seller what to change before updating and be
   for (const expected of [
     '128 questions',
     'recharge was tried',
+    'many closed channels',
     'thinking',
     'max_concurrent_requests',
     'options',

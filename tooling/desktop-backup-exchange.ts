@@ -55,7 +55,7 @@ async function restoreInternal(
     TEST_BACKUP_PASSWORD,
   );
   assert.equal(restored.address, expectedAddress);
-  assert.equal(restored.backupVerified, false);
+  assert.equal(restored.backupVerified, true);
   assert.equal(restored.fundingEnabled, false);
   assert.deepEqual(
     await createWalletService(root, protection).summary(),
