@@ -50,7 +50,6 @@ export function installCliE2eHooks() {
   const issuer = process.env[CLI_E2E_ENV.issuer];
   if (issuer) trustAcceptanceIssuer(issuer);
   const shim = new URL('./cli-e2e-endpoint.ts', import.meta.url).href;
-  const memory = new URL('./cli-e2e-memory.ts', import.meta.url).href;
   const refusals = new URL('./cli-e2e-refused-methods.ts', import.meta.url)
     .href;
   const noClipboard = new URL('./cli-e2e-no-clipboard.ts', import.meta.url)
@@ -64,11 +63,6 @@ export function installCliE2eHooks() {
         context.parentURL !== shim
       )
         return { url: shim, shortCircuit: true };
-      if (
-        specifier === '@gyblos/runtime/memory' &&
-        context.parentURL !== memory
-      )
-        return { url: memory, shortCircuit: true };
       if (specifier === './cli-clipboard' && context.parentURL !== noClipboard)
         return { url: noClipboard, shortCircuit: true };
       if (
@@ -186,6 +180,8 @@ export function installCliE2eHooks() {
 
 async function main() {
   installCliE2eHooks();
+  if (process.argv[2] === P2P_ROLES.SELLER)
+    await import('./cli-e2e-memory-hook');
   const killWrite = process.env[CLI_E2E_ENV.killWrite];
   if (killWrite && process.argv[2] === P2P_ROLES.BUYER)
     installKillAtWrite(killWrite);

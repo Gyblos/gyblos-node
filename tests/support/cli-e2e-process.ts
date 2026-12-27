@@ -4,9 +4,12 @@ import { once } from 'node:events';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { P2P_ROLES } from '@gyblos/protocol/constants';
+
 import { CLI_E2E } from './cli-e2e-constants';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const MEMORY = new URL('./cli-e2e-memory-hook.ts', import.meta.url).href;
 
 export interface CliE2eOutcome {
   code: number | null;
@@ -44,6 +47,9 @@ export function cliE2eStart(
     [
       '--import',
       import.meta.resolve('tsx'),
+      ...(options.root && args[0] === P2P_ROLES.SELLER
+        ? ['--import', MEMORY]
+        : []),
       join(options.root || ROOT, child),
       ...args,
     ],
