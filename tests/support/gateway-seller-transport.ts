@@ -33,15 +33,8 @@ import { cliE2eChain } from './cli-e2e-chain';
 import { CLI_E2E } from './cli-e2e-constants';
 import { freePort } from './coding-agents/loopback';
 import { startFakeOllama } from './fake-ollama';
-import {
-  chunk,
-  DONE,
-  FAKE_OPENAI_MODEL,
-  finish,
-  listing,
-  startFakeOpenAi,
-  usage,
-} from './fake-openai';
+import * as openai from './fake-openai';
+import { sampleChat } from './gateway';
 import { freeIndex, verifyIdentity } from './gateway-free-transport';
 import { HTTPS_TEST_ORIGIN, peerCredentials } from './https-peer';
 import { waitFor } from './native-runtime';
@@ -50,7 +43,11 @@ import { paidAcceptanceMeter } from './paid-acceptance-engine';
 export type { Mode };
 export type Engine = 'openai' | 'ollama';
 
-async function upstream(clean: AsyncDisposableStack, engine: Engine) {
+async function upstream(
+  clean: AsyncDisposableStack,
+  engine: Engine,
+  pause?: Promise<void>,
+) {
   if (engine === 'ollama') {
     const server = await startFakeOllama();
     clean.defer(server.close);
@@ -64,14 +61,23 @@ async function upstream(clean: AsyncDisposableStack, engine: Engine) {
     };
   }
   const name = 'Qwen/Qwen3.6-35B-A3B';
-  const data = (chunk('answer') + finish() + usage(11, 7) + DONE).replaceAll(
-    FAKE_OPENAI_MODEL,
-    name,
-  );
-  const server = await startFakeOpenAi(
-    (res) =>
-      res.writeHead(200, { 'content-type': 'text/event-stream' }).end(data),
-    listing([name]),
+  const frames = (data: string) =>
+    data.replaceAll(openai.FAKE_OPENAI_MODEL, name);
+  const end = frames(openai.finish() + openai.usage(11, 7) + openai.DONE);
+  const server = await openai.startFakeOpenAi(
+    (res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write(frames(openai.chunk('answer')));
+      if (
+        pause &&
+        server.seen.at(-1)?.body.includes(sampleChat.messages[0]!.content)
+      ) {
+        void pause.then(() =>
+          res.end(frames(openai.chunk('second fragment')) + end),
+        );
+      } else res.end(end);
+    },
+    openai.listing([name]),
   );
   clean.defer(server.close);
   return {
@@ -130,6 +136,7 @@ export async function sellerTransport(
   mode: Mode,
   engine: Engine,
   pricing: 'free' | 'paid' = 'paid',
+  pause?: Promise<void>,
 ) {
   const clean = new AsyncDisposableStack();
   t.after(() => clean.disposeAsync());
@@ -183,7 +190,7 @@ export async function sellerTransport(
       return send(input, init);
     },
   );
-  const model = await upstream(clean, engine);
+  const model = await upstream(clean, engine, pause);
   if (free) await buyerIdentity('42', SOLANA_NETWORKS.MAINNET);
   const role = await setupRole({ role: P2P_ROLES.SELLER, mint: MAINNET_USDC });
   assert.ok(role.role === P2P_ROLES.SELLER && role.facilitator);
