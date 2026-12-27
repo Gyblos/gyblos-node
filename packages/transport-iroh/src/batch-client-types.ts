@@ -1,10 +1,9 @@
 // Structural native Iroh ports for reusable sessions and deterministic stream tests.
-import type { Connection } from '@number0/iroh';
-
 import type {
   BatchChannelRequest,
   BatchExecutionRequest,
 } from '@gyblos/protocol/batch-channel';
+import type { BuyerConnection as Connection } from '@gyblos/protocol/peer';
 
 import type { ControlStream } from './control-io';
 import type { DispatchPath } from './types';

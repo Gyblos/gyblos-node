@@ -1,10 +1,12 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
-import type { Connection, Endpoint } from '@number0/iroh';
-
 import { CONTROL_CAPACITY } from '@gyblos/core/constants';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
 import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
+import type {
+  BuyerConnection as Connection,
+  BuyerEndpoint as Endpoint,
+} from '@gyblos/protocol/peer';
 import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 import { HTTP_OVER_IROH } from './constants';

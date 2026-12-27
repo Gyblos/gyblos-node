@@ -2,7 +2,7 @@
 // allows. It reads one path snapshot per decision and never opens, closes or rebinds connections.
 import { isIP } from 'node:net';
 
-import type { Connection } from '@number0/iroh';
+import type { PeerConnection as Connection } from '@gyblos/protocol/peer';
 
 import { IP_FAMILIES, LOOPBACK, TRANSPORT_ROUTES } from './constants';
 import type { TransportRoute } from './types';

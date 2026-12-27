@@ -126,6 +126,7 @@
     "@gyblos/telemetry-console": "workspace:*",
     "@gyblos/telemetry-file": "workspace:*",
     "@gyblos/telemetry-otel": "workspace:*",
+    "@gyblos/transport-https": "workspace:*",
     "@gyblos/transport-iroh": "workspace:*",
     "@gyblos/worker": "workspace:*",
     "@number0/iroh": "1.2.0",

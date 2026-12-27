@@ -12,6 +12,7 @@
     "./vectors/buyer-api-v2.json": "./vectors/buyer-api-v2.json",
     ".": "./src/index.ts",
     "./constants": "./src/constants.ts",
+    "./peer": "./src/peer.ts",
     "./buyer-api": "./src/buyer-api.ts",
     "./chat": "./src/chat.ts",
     "./tools": "./src/tools.ts",

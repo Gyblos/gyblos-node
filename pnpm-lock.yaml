@@ -114,6 +114,9 @@ importers:
       '@gyblos/telemetry-otel':
         specifier: workspace:*
         version: link:packages/telemetry-otel
+      '@gyblos/transport-https':
+        specifier: workspace:*
+        version: link:packages/transport-https
       '@gyblos/transport-iroh':
         specifier: workspace:*
         version: link:packages/transport-iroh
@@ -1093,6 +1096,9 @@ importers:
       '@gyblos/telemetry-file':
         specifier: workspace:*
         version: link:../telemetry-file
+      '@gyblos/transport-https':
+        specifier: workspace:*
+        version: link:../transport-https
       '@gyblos/transport-iroh':
         specifier: workspace:*
         version: link:../transport-iroh
@@ -1188,6 +1194,15 @@ importers:
       '@opentelemetry/sdk-metrics':
         specifier: 2.12.1
         version: 2.12.1(@opentelemetry/api@1.10.0)
+
+  packages/transport-https:
+    dependencies:
+      '@gyblos/config':
+        specifier: workspace:*
+        version: link:../config
+      '@gyblos/protocol':
+        specifier: workspace:*
+        version: link:../protocol
 
   packages/transport-iroh:
     dependencies:

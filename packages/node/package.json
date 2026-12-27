@@ -124,6 +124,7 @@
     "@gyblos/protocol": "workspace:*",
     "@gyblos/runtime": "workspace:*",
     "@gyblos/telemetry-file": "workspace:*",
+    "@gyblos/transport-https": "workspace:*",
     "@gyblos/transport-iroh": "workspace:*",
     "@number0/iroh": "1.2.0",
     "@solana/kit": "8.7.0",

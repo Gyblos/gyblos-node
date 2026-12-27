@@ -1,6 +1,5 @@
-import type { Connection } from '@number0/iroh';
-
 import { BATCH_CHANNEL, BATCH_METHODS } from '@gyblos/protocol/batch-channel';
+import type { SellerConnection as Connection } from '@gyblos/protocol/peer';
 import type { SessionStopTarget } from '@gyblos/protocol/session-stop';
 
 import { connectionFamily } from './admission';

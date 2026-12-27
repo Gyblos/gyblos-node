@@ -1,7 +1,6 @@
 // Serves control, receipts, free inference and reusable payment channels on Iroh.
-import type { Endpoint } from '@number0/iroh';
-
 import { LOCALHOST, PORTS } from '@gyblos/config';
+import type { SellerEndpoint as Endpoint } from '@gyblos/protocol/peer';
 import type { BatchChannelService } from '@gyblos/transport-iroh/batch-server';
 import type { ControlService } from '@gyblos/transport-iroh/control-server';
 import type { FreeExecutionService } from '@gyblos/transport-iroh/free-server';
