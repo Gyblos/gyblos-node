@@ -275,11 +275,12 @@ de escucha local, la dirección del motor, la API key y la clave privada TLS. Un
 puede anunciar también su versión de software. Si solo arranca una ruta, el vendedor solo anuncia esa ruta.
 Desactivar la publicación no impide conectarse a un servicio accesible.
 
-El comprador guarda hasta 1024 pares de hashes en el dispositivo para reconocer
-un anuncio verificado tras un reinicio mientras el índice se actualiza. Cada par
-vincula el anuncio con una actualización de presencia recibida directamente.
-Esta caché no contiene nombres de host, solicitudes ni respuestas. El comprador
-vuelve a comprobar el anuncio firmado y el precio actual.
+El comprador guarda hasta 1024 registros en tu dispositivo para reconocer una
+ruta verificada tras un reinicio mientras se actualiza el índice. Cada registro
+contiene el número de secuencia del índice y tres hashes. Identifican la
+actualización de presencia recibida directamente, el anuncio verificado y la
+ruta. Esta caché no contiene nombres de host, solicitudes ni respuestas. El
+comprador vuelve a comprobar el anuncio firmado y el precio actual.
 
 En un índice compatible, `GET /v1/sellers` y `GET /v1/models` muestran por defecto los vendedores compatibles
 con Iroh. Agrega `transport=https` para los que ofrecen HTTPS o `transport=auto` para todas las rutas. Un

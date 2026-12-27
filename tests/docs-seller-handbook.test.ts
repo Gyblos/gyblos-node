@@ -5,6 +5,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import test from 'node:test';
 
+import { BUYER_DISCOVERY } from '@gyblos/buyer/constants';
 import { parseNodeConfig } from '@gyblos/node/node-config';
 import { sellerSettings } from '@gyblos/node/seller-settings';
 import { OFFER_PRICING_KINDS } from '@gyblos/protocol/constants';
@@ -174,6 +175,17 @@ void test('docs handbook: each transport guide separates the public origin and l
     assert.match(buyer, /connect-https/);
     assert.match(privacy, /https_origin/);
     assert.match(privacy, /transport=auto/);
+    const text = privacy.replaceAll(',', '').replace(/\s+/g, ' ');
+    const records = String(BUYER_DISCOVERY.maxStateRows);
+    assert.ok(
+      text.includes(records + (locale === 'en' ? ' records' : ' registros')),
+    );
+    assert.match(
+      text,
+      locale === 'en'
+        ? /index sequence number and three hashes/
+        : /número de secuencia del índice y tres hashes/,
+    );
     assert.match(privacy, /HTTPS.*`unknown`/);
   }
 });
