@@ -15,6 +15,11 @@ export const HTTP_OVER_IROH = {
   streamCloseCode: 1n,
 } as const;
 
+export const IROH_RELAY_COUNTERS = {
+  connected: 'socket:relay_conns_success',
+  closed: 'socket:relay_conns_closed',
+} as const;
+
 export const IROH_DEADLINES = {
   engineProgressMs: 10_000,
   ingressMs: 5_000,

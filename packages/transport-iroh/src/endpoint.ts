@@ -15,7 +15,11 @@ import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import { SESSION_TOP_UP } from '@gyblos/protocol/session-top-up';
 
-import { RELAY_CONFIGURATION_CODES } from './constants';
+import {
+  IROH_DEADLINES,
+  IROH_RELAY_COUNTERS,
+  RELAY_CONFIGURATION_CODES,
+} from './constants';
 import { withDeadline } from './deadline';
 import { nativeIroh } from './native';
 import {
@@ -77,31 +81,47 @@ export function endpointProtocols(options: BindEndpointOptions) {
   ];
 }
 
+function relayConnected(endpoint: Pick<Endpoint, 'stats'>) {
+  const stats = endpoint.stats();
+  const opened = stats[IROH_RELAY_COUNTERS.connected]?.value;
+  const closed = stats[IROH_RELAY_COUNTERS.closed]?.value;
+  return opened !== undefined && closed !== undefined && opened > closed;
+}
+
 export async function waitForHomeRelay(
-  endpoint: Pick<Endpoint, 'watchHomeRelay'> & {
+  endpoint: Pick<Endpoint, 'watchHomeRelay' | 'stats'> & {
     addr(): Pick<EndpointAddr, 'relayUrl'>;
   },
   deadlineMs: number,
   cleanupFailed?: () => void,
 ) {
-  let notify = () => {};
-  const ready = new Promise<void>((resolve) => {
-    notify = resolve;
+  let selected = false;
+  let check = () => {};
+  const ready = new Promise<void>((resolve, reject) => {
+    check = () => {
+      try {
+        if (selected && relayConnected(endpoint)) resolve();
+      } catch (error) {
+        reject(error);
+      }
+    };
   });
   const watch = endpoint.watchHomeRelay((first: unknown, second?: unknown) => {
     const urls = first === null ? second : first;
-    if (
+    selected =
       Array.isArray(urls) &&
       urls.some(
         (entry: unknown) => typeof entry === 'string' && entry.length > 0,
-      )
-    )
-      notify();
+      );
+    check();
   });
+  const poll = setInterval(check, IROH_DEADLINES.routePollMs);
   try {
-    if (endpoint.addr().relayUrl()) return;
+    if (endpoint.addr().relayUrl()) selected = true;
+    check();
     await withDeadline(ready, deadlineMs, () => {});
   } finally {
+    clearInterval(poll);
     try {
       await watch.stop();
     } catch {

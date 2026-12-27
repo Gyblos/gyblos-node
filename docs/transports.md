@@ -95,9 +95,12 @@ HTTPS-capable entries and `transport=auto` for all eligible routes. The combined
 view counts a dual seller once. Publication is opt-in. Publication off does not
 disable peer access for configured buyers. A degraded dual seller advertises
 only the active route. During startup the seller waits up to 30 seconds for Iroh
-to select a home relay after binding. On timeout it releases the relay watcher.
-In `both` mode a working HTTPS listener can then serve on its own. An Iroh-only
-seller reports the startup failure.
+to complete the home relay handshake after binding. The native watcher reports
+URLs even during a failed handshake. Before serving, the adapter also requires
+the native count of established relay connections to exceed the count of closed
+connections. It releases the watcher on success and on timeout. In `both` mode a
+working HTTPS listener can then serve on its own. An Iroh-only seller reports
+the startup failure.
 
 If a listener stops accepting connections, the process queues a new presence for
 the remaining route and refreshes local status. Loss of the final listener marks
