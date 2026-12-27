@@ -145,8 +145,10 @@ For seller fees and channel closure, see
 - The DeepSeek V4.1 recount writes tool calls as the model's reference encoding
   does. A server that renders tools in another way, or keeps the offered tools
   under tool choice `none`, can use more or fewer tokens than are billed. An
-  answer whose tool call contains a control marker, or JSON nested deeper than
-  512 levels, fails and is not charged.
+  answer whose tool call has a control marker in its arguments, or JSON nested
+  deeper than 512 levels, fails. A paid channel is not charged for it, though it
+  counts toward the buyer's unpaid budget once text was sent; welcome credit is
+  charged for the text already streamed, as for any cut answer.
 - The Qwen3.6 and DeepSeek V4.1 tokenizers have no certified output boundaries,
   so their recounted answers use whole-response execution even when they offer
   no tools. The pinned recount is a metering compatibility boundary:

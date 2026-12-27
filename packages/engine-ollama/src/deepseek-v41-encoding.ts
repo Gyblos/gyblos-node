@@ -62,26 +62,27 @@ function text(content: string) {
   return content;
 }
 
-function controlFreeJsonValue(value: unknown, depth = 0) {
-  if (depth > MODEL_LIMITS.maxToolJsonDepth)
-    throw rejected('Unsupported content for the chat template.');
+function controlFreeJsonValue(value: unknown) {
   if (typeof value === 'string') {
     text(value);
     return;
   }
   if (Array.isArray(value)) {
-    for (const item of value) controlFreeJsonValue(item, depth + 1);
+    for (const item of value) controlFreeJsonValue(item);
     return;
   }
   if (value && typeof value === 'object')
     for (const [key, item] of Object.entries(value)) {
       text(key);
-      controlFreeJsonValue(item, depth + 1);
+      controlFreeJsonValue(item);
     }
 }
 
-function controlFreeJson(json: string) {
-  controlFreeJsonValue(JSON.parse(json));
+function controlFreeJson(json: string): unknown {
+  readPythonJson(json);
+  const value: unknown = JSON.parse(json);
+  controlFreeJsonValue(value);
+  return value;
 }
 
 interface Turn {
@@ -93,8 +94,7 @@ function toolsBlock(tools: readonly ToolDefinition[]): string {
   const schemas = tools.map((tool) => {
     text(tool.name);
     if (tool.description !== undefined) text(tool.description);
-    const parameters: unknown = JSON.parse(tool.parameters);
-    controlFreeJsonValue(parameters);
+    const parameters = controlFreeJson(tool.parameters);
     const schema = JSON.stringify({
       name: tool.name,
       ...(tool.description !== undefined

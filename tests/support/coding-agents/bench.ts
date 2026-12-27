@@ -168,6 +168,10 @@ export async function agentBench<Engine extends AgentEngine>(
         }),
       },
     );
+    if (options.tokenizerEnv) {
+      const prepared = await buyer.run(['tokenizer', '--model', model.id]);
+      assert.equal(prepared.code, 0, prepared.stderr);
+    }
     await buyer.start();
     const key = await cliE2eApiKey(buyer, AGENT_BENCH.keyLimit);
     const gateway = await agentGateway(buyer.url, join(folder, 's'));

@@ -1,3 +1,8 @@
+import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
+
+import { MODEL_LIMITS } from './constants';
+import { TokenizerError } from './tokenizer-error';
+
 export interface PythonJson {
   text: string;
   string?: string;
@@ -49,11 +54,16 @@ function numberText(token: string): string {
   return token === '-0' ? '0' : token;
 }
 
-function read(token: string, next: () => string): PythonJson {
+function read(token: string, next: () => string, depth = 0): PythonJson {
+  if (depth > MODEL_LIMITS.maxToolJsonDepth)
+    throw new TokenizerError(
+      ENGINE_ERROR_CODES.REJECTED,
+      'Unsupported content for the chat template.',
+    );
   if (token === '{') {
     const entries = new Map<string, PythonJson>();
     for (let key = next(); key !== '}'; key = next())
-      entries.set(JSON.parse(key), read(next(), next));
+      entries.set(JSON.parse(key), read(next(), next, depth + 1));
     const fields = [...entries].map(
       ([key, item]) => `${JSON.stringify(key)}: ${item.text}`,
     );
@@ -62,7 +72,7 @@ function read(token: string, next: () => string): PythonJson {
   if (token === '[') {
     const items: string[] = [];
     for (let item = next(); item !== ']'; item = next())
-      items.push(read(item, next).text);
+      items.push(read(item, next, depth + 1).text);
     return { text: `[${items.join(', ')}]` };
   }
   if (token.startsWith('"')) {
