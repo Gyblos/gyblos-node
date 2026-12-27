@@ -39,6 +39,7 @@ import { parseTokenPricesV2 } from '@gyblos/protocol/pricing-v2';
 import { parsePromoCodeToken } from '@gyblos/protocol/promo-code';
 import { parsePublicV2 } from '@gyblos/protocol/public-v2';
 
+import { STATIC_ROUTE_FIELDS, staticSellerRoutes } from './buyer-config-routes';
 import { BUYER_SELECTION, BUYER_SELECTION_CODES } from './constants';
 import {
   parseBuyerDiscoveryConfig,
@@ -74,6 +75,8 @@ export interface StaticControlSeller {
   irohAvailable?: boolean;
   relayUrl: string | null;
   directAddresses: string[];
+  httpsOrigin?: string;
+  irohAvailable?: boolean;
   withdrawal?: SignedPublicV2;
   manualTrust?: boolean;
 }
@@ -170,22 +173,13 @@ function parseRequest(value: unknown): SellerRequest {
 function parseStaticSeller(value: unknown): StaticControlSeller {
   const seller = optionalObject(
     value,
-    ['owner', 'nodeId', 'relayUrl', 'directAddresses'],
-    ['withdrawal', 'manualTrust'],
+    ['owner', 'nodeId'],
+    [...STATIC_ROUTE_FIELDS, 'withdrawal', 'manualTrust'],
   );
   const result: StaticControlSeller = {
     owner: controlAddress(seller.owner),
     nodeId: controlHex(seller.nodeId),
-    relayUrl:
-      seller.relayUrl === null
-        ? null
-        : controlText(seller.relayUrl, BUYER_SELECTION.endpointCharacters),
-    directAddresses: controlArray(
-      seller.directAddresses,
-      BUYER_SELECTION.directAddresses,
-    ).map((value) =>
-      controlText(value, BUYER_SELECTION.directAddressCharacters),
-    ),
+    ...staticSellerRoutes(seller),
   };
   if (seller.manualTrust !== undefined) {
     if (typeof seller.manualTrust !== 'boolean')

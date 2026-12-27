@@ -1,5 +1,6 @@
 import { stringify } from 'smol-toml';
 
+import { sellerHttpsSettings } from './buyer-config-seller';
 import { array, record, text, usdcOut, type Table } from './buyer-config-toml';
 import {
   BUYER_CONFIG_VERSION,
@@ -71,12 +72,27 @@ function channelsFromInternal(value: unknown): Table {
 }
 function sellerFromInternal(value: unknown): Table {
   const row = record(value);
+  const relay =
+    row.relayUrl === null || row.relayUrl === undefined
+      ? null
+      : text(row.relayUrl);
+  const direct =
+    row.httpsOrigin !== undefined && row.directAddresses === undefined
+      ? []
+      : array(row.directAddresses);
+  const { httpsOrigin, irohAvailable } = sellerHttpsSettings(
+    row.httpsOrigin,
+    row.irohAvailable,
+    relay,
+    direct,
+  );
   return {
     owner: text(row.owner),
     node_id: text(row.nodeId),
-    ...(row.relayUrl !== null &&
-      row.relayUrl !== undefined && { relay_url: text(row.relayUrl) }),
-    direct_addresses: array(row.directAddresses),
+    ...(httpsOrigin && { https_origin: httpsOrigin }),
+    ...(relay && { relay_url: relay }),
+    direct_addresses: direct,
+    ...(irohAvailable && !relay && !direct.length && { iroh_available: true }),
     ...(row.manualTrust !== undefined && { manual_trust: row.manualTrust }),
     ...(row.withdrawal !== undefined && { withdrawal: row.withdrawal }),
   };

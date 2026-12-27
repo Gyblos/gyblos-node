@@ -5,6 +5,7 @@ import {
   BUYER_SESSION_DEFAULT_POLICY,
 } from '@gyblos/config/batch-session';
 
+import { sellerRoutesFromToml } from './buyer-config-seller';
 import {
   BUYER_CONFIG_LIMITS,
   BUYER_CONFIG_TOML_CODES,
@@ -27,6 +28,7 @@ import {
 } from './config-toml-values';
 
 export { array, BuyerConfigTomlError, record, text, usdcOut, type Table };
+export { sellerHttpsSettings } from './buyer-config-seller';
 
 const MAX_DEPTH = 8;
 const ROOT_KEYS = [
@@ -73,6 +75,8 @@ const SELLER_KEYS = [
   'node_id',
   'relay_url',
   'direct_addresses',
+  'https_origin',
+  'iroh_available',
   'manual_trust',
   'withdrawal',
 ] as const;
@@ -249,8 +253,7 @@ function sellerToInternal(value: unknown): Table {
   return {
     owner: text(row.owner),
     nodeId: text(row.node_id),
-    relayUrl: optionalText(row, 'relay_url'),
-    directAddresses: array(row.direct_addresses).map(text),
+    ...sellerRoutesFromToml(row),
     ...(row.manual_trust !== undefined && {
       manualTrust: flag(row.manual_trust),
     }),
