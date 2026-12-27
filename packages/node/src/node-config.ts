@@ -11,6 +11,8 @@ import {
   NODE_CONFIG_ISSUE_CODES,
   NODE_CONFIG_LIMITS,
   NODE_CONFIG_VERSION,
+  SELLER_TRANSPORT_MODES,
+  type SellerTransportMode,
 } from './constants';
 import {
   readDiagnosticSettings,
@@ -40,6 +42,8 @@ import {
   readAddress,
   readDiscoveryUrl,
   readRelayUrl,
+  readTransportSelection,
+  type SellerHttps,
 } from './node-config-values';
 
 export type { NodeConfigIssue, NodeConfigWarning } from './node-config-fields';
@@ -63,7 +67,13 @@ export interface NodeConfig {
     rpcUrl?: string;
   };
   relays?: { urls?: string[]; relayTokenEnv?: string };
-  transport?: { relayOnly?: boolean; bind?: string; externalAddress?: string };
+  transport?: {
+    mode?: SellerTransportMode;
+    relayOnly?: boolean;
+    bind?: string;
+    externalAddress?: string;
+    https?: SellerHttps;
+  };
   buyer?: { relayOnly?: boolean };
   discovery?: { publish?: boolean; url?: string };
   // Seller capacity; see node-config-limits.ts.
@@ -95,7 +105,14 @@ const ROOT_KEYS = [
 ];
 const NODE_KEYS = ['network', 'data_dir', 'payout_wallet', 'rpc_url'];
 const RELAY_KEYS = ['urls', 'relay_token_env'];
-const TRANSPORT_KEYS = ['relay_only', 'bind', 'external_addr'];
+const TRANSPORT_KEYS = [
+  'mode',
+  'relay_only',
+  'bind',
+  'external_addr',
+  'https_origin',
+  'https_bind',
+];
 const BUYER_KEYS = ['relay_only'];
 const DISCOVERY_KEYS = ['publish', 'url'];
 const BIND_MINIMUM_PORT = 0;
@@ -224,13 +241,19 @@ function readTransport(value: unknown, path: ConfigPath, issues: IssueList) {
     path,
     (item, at) => socketAddress(item, at, issues, EXTERNAL_MINIMUM_PORT),
   );
+  const { mode, https } = readTransportSelection(transport, path, issues);
   unknownKeys(transport, path, TRANSPORT_KEYS, issues);
   if (relayOnly === true && externalAddress !== undefined)
     issues.add(NODE_CONFIG_ISSUE_CODES.RELAY_ONLY_CONFLICT, [
       ...path,
       'external_addr',
     ]);
-  return withoutUndefined({ relayOnly, bind, externalAddress });
+  const hasIroh = [relayOnly, bind, externalAddress].some(
+    (item) => item !== undefined,
+  );
+  if (mode === SELLER_TRANSPORT_MODES.HTTPS && hasIroh)
+    issues.add(NODE_CONFIG_ISSUE_CODES.TRANSPORT_CONFLICT, [...path, 'mode']);
+  return withoutUndefined({ mode, relayOnly, bind, externalAddress, https });
 }
 
 function readBuyer(value: unknown, path: ConfigPath, issues: IssueList) {

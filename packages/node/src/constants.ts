@@ -57,6 +57,7 @@ export const NODE_ERROR_CODES = {
   // config.toml at seller startup; `pnpm gyblos config validate` explains file problems.
   NODE_CONFIG_INVALID: 'NODE_CONFIG_INVALID',
   SELLER_SETTING_UNSUPPORTED: 'SELLER_SETTING_UNSUPPORTED',
+  SELLER_TLS_INVALID: 'SELLER_TLS_INVALID',
   SELLER_OFFER_MODEL_UNSUPPORTED: 'SELLER_OFFER_MODEL_UNSUPPORTED',
   SELLER_OFFER_ENGINE_UNSUPPORTED: 'SELLER_OFFER_ENGINE_UNSUPPORTED',
   SELLER_OFFER_REASONING_UNSUPPORTED: 'SELLER_OFFER_REASONING_UNSUPPORTED',
@@ -98,6 +99,7 @@ export const DOCTOR_CHECKS = {
   ENGINE: 'engine',
   CAPACITY: 'capacity',
   RELAYS: 'relays',
+  TLS: 'tls',
   // Only for a seller with paid offers.
   PAYMENTS: 'payments',
   // Only with --online and a discovery index to compare against.
@@ -309,6 +311,21 @@ export const NODE_CONFIG_LIMITS = {
   tokenRunCharacters: 16,
 } as const;
 
+export const SELLER_TRANSPORT_MODES = {
+  IROH: 'iroh',
+  HTTPS: 'https',
+  BOTH: 'both',
+} as const;
+export type SellerTransportMode =
+  (typeof SELLER_TRANSPORT_MODES)[keyof typeof SELLER_TRANSPORT_MODES];
+
+export const SELLER_HTTPS = {
+  host: '127.0.0.1',
+  port: 8443,
+  certificateBytes: 128 * 1024,
+  keyBytes: 16 * 1024,
+} as const;
+
 export const SELLER_LIMIT_CEILINGS = {
   maxConcurrentRequests: BATCH_SESSION_DEFAULTS.maxSessions,
   maxConnections: 64,
@@ -351,6 +368,7 @@ export const NODE_CONFIG_ISSUE_CODES = {
   PRICING_MISSING: 'PRICING_MISSING',
   INVALID_CAP: 'INVALID_CAP',
   RELAY_ONLY_CONFLICT: 'RELAY_ONLY_CONFLICT',
+  TRANSPORT_CONFLICT: 'TRANSPORT_CONFLICT',
   // A [limits] value outside its range, or a request budget that cannot cover every connection.
   INVALID_LIMIT: 'INVALID_LIMIT',
   // A catalog model with verified levels (protocol MODEL_CATALOG) does not support the listed level.

@@ -18,6 +18,7 @@ import {
   NODE_CONFIG_ISSUE_CODES,
   NODE_CONFIG_SOURCES,
   NODE_SETTINGS,
+  SELLER_TRANSPORT_MODES,
 } from './constants';
 import type { NodeConfig } from './node-config';
 import {
@@ -227,6 +228,20 @@ export function resolveNodeConfig(
   const resolution = new Resolution(environment, input.flags ?? {});
   const location = resolveLocation(resolution, file);
   const relays = resolveRelays(resolution, file);
+  if (file?.transport?.mode === SELLER_TRANSPORT_MODES.HTTPS) {
+    const conflict = resolution.origins.find(
+      ({ setting, source }) =>
+        source !== NODE_CONFIG_SOURCES.DEFAULT &&
+        (setting === NODE_SETTINGS.RELAY_ONLY ||
+          setting === NODE_SETTINGS.IROH_BIND ||
+          setting === NODE_SETTINGS.IROH_EXTERNAL_ADDRESS),
+    );
+    if (conflict)
+      resolution.issues.add(
+        NODE_CONFIG_ISSUE_CODES.TRANSPORT_CONFLICT,
+        originPath(conflict),
+      );
+  }
   const discovery = resolveDiscovery(resolution, file, location.network);
   const telemetryFile = resolution.choose(
     NODE_SETTINGS.TELEMETRY_FILE,
