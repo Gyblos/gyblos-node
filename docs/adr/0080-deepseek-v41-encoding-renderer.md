@@ -1,4 +1,4 @@
-# ADR 0078: Render DeepSeek V4.1 from its encoding reference
+# ADR 0080: Render DeepSeek V4.1 from its encoding reference
 
 - Status: Accepted
 - Date: 2026-12-21

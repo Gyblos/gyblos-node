@@ -173,7 +173,7 @@ function profileStorage(environment: HomeEnvironment, now: () => number) {
   }
   async function setWelcomeMode(
     expected: string,
-    useUsdc: boolean,
+    useUsdc: Profile['useUsdc'],
     signal: AbortSignal,
     prior: Profile['useUsdc'],
   ) {
