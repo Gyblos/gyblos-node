@@ -54,7 +54,7 @@ void test('DeepSeek V4.1 tool conversations render and count as encoding.py does
   assert.equal(VECTORS.artifactSha256, pin.sha256);
   assert.equal(VECTORS.configSha256, pin.configSha256);
   assert.equal(VECTORS.encodingSha256, vectors.encodingSha256);
-  assert.equal(accepted.length, 10);
+  assert.equal(accepted.length, 11);
   const meter = createModelTokenizer(artifacts, pin);
   for (const { name, messages, tools, rendered, inputTokens } of accepted) {
     assert.equal(
