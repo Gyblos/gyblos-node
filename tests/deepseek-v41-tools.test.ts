@@ -113,6 +113,44 @@ void test('split marker fragments in a DeepSeek V4.1 schema stay ordinary data',
   }
 });
 
+void test('ordinary pipe operators in DeepSeek V4.1 tool data are not control markup', () => {
+  const code = 'let value = string <| 42 |> int';
+  const toolCalls = [
+    {
+      id: 'a',
+      name: 'clock-now',
+      arguments: JSON.stringify({ code, [code]: [code] }),
+    },
+  ];
+  assert.ok(renderDeepSeekV41Output('', toolCalls).includes(code));
+  const rendered = renderDeepSeekV41Conversation(
+    [
+      { role: 'user', content: code },
+      { role: 'assistant', content: '', toolCalls },
+      { role: 'tool', toolCallId: 'a', content: code },
+    ],
+    [{ name: 'clock-now', description: code, parameters: '{}' }],
+  );
+  assert.ok(rendered.includes(`<tool_result>${code}</tool_result>`));
+});
+
+void test('every control token of the pinned DeepSeek V4.1 tokenizer is refused', async () => {
+  const { artifacts } = await deepseekV41();
+  const tokenizer: { added_tokens: { content: string }[] } = JSON.parse(
+    artifacts.tokenizer,
+  );
+  assert.equal(tokenizer.added_tokens.length, 1283);
+  for (const { content } of tokenizer.added_tokens)
+    assert.throws(
+      () =>
+        renderDeepSeekV41Conversation([
+          { role: 'user', content: `a${content}b` },
+        ]),
+      { code: ENGINE_ERROR_CODES.REJECTED },
+      content,
+    );
+});
+
 void test('DeepSeek V4.1 output refuses control markup in tool call arguments', async () => {
   const { pin, artifacts } = await deepseekV41();
   const meter = createModelTokenizer(artifacts, pin);

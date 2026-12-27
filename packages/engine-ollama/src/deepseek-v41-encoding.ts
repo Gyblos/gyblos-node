@@ -55,7 +55,7 @@ const TOOLS_FOOTER = `
 You MUST strictly follow the above defined tool name and parameter schemas to invoke tool calls.
 `;
 const CONTROL =
-  /<｜[^｜\n]*｜>|<\|[^|\n]*\|>|<\/?think>|｜DSML｜|<\/?dsml:|<\/?tool_result>|<\/?image>/u;
+  /<｜[^｜\n]*｜>|<\|(?:EOT|place_holder_mm_span_\d+)\|>|<\/?think>|｜DSML｜|<\/?dsml:|<\/?tool_result>|<\/?image>/u;
 
 function text(content: string) {
   if (CONTROL.test(content))
