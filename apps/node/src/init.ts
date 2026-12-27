@@ -1,4 +1,5 @@
 import type { SolanaNetwork } from '@gyblos/config/network';
+import { SELLER_TRANSPORT_MODES } from '@gyblos/node/constants';
 import {
   MODEL_CLASSIFICATIONS,
   type EngineKind,
@@ -6,6 +7,12 @@ import {
 import { resolveModel } from '@gyblos/protocol/models';
 
 import { SELLER_DOCS } from './constants';
+
+export interface TransportFlags {
+  transport?: string;
+  httpsOrigin?: string;
+  httpsBind?: string;
+}
 
 export interface InitAnswers {
   engine: EngineKind;
@@ -60,7 +67,26 @@ export function ollamaTag(model: string) {
   return model;
 }
 
-export function initToml(answers: InitAnswers, network: SolanaNetwork) {
+function transportTable({ transport, httpsOrigin, httpsBind }: TransportFlags) {
+  if (
+    (transport === undefined || transport === SELLER_TRANSPORT_MODES.IROH) &&
+    httpsOrigin === undefined &&
+    httpsBind === undefined
+  )
+    return [];
+  const lines = ['[transport]'];
+  if (transport !== undefined) lines.push(`mode = ${quote(transport)}`);
+  if (httpsOrigin !== undefined)
+    lines.push(`https_origin = ${quote(httpsOrigin)}`);
+  if (httpsBind !== undefined) lines.push(`https_bind = ${quote(httpsBind)}`);
+  return [...lines, ''];
+}
+
+export function initToml(
+  answers: InitAnswers,
+  network: SolanaNetwork,
+  flags: TransportFlags,
+) {
   const custom = isCustom(answers.model);
   return [
     `# Written by \`gyblos seller init\`. Check it with \`gyblos doctor\`; ${SELLER_DOCS.CONFIGURATION} lists every key.`,
@@ -70,6 +96,7 @@ export function initToml(answers: InitAnswers, network: SolanaNetwork) {
     '[node]',
     `network = ${quote(network)}`,
     '',
+    ...transportTable(flags),
     '[discovery]',
     `publish = ${answers.publish}`,
     '',

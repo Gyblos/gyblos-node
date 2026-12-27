@@ -2,8 +2,11 @@
 // receipts by outcome over the last day and week. Nothing here touches files, the network or the clock.
 import {
   RECEIPT_STORAGE,
+  SELLER_DAEMON_STATES,
   SELLER_LIMIT_CEILINGS,
+  SELLER_TRANSPORT_MODES,
   USDC_ATOMIC_UNITS_PER_USDC,
+  type SellerTransportMode,
 } from '@gyblos/node/constants';
 import type { StoredReceipt } from '@gyblos/node/receipts';
 import { RECEIPT_OUTCOMES } from '@gyblos/protocol/constants';
@@ -25,6 +28,7 @@ export interface DaemonStatus {
   state: string;
   phase?: string;
   nodeId?: string;
+  transportMode?: SellerTransportMode;
   offers: StatusOffer[];
   maxConcurrentRequests?: number;
   // A failed start's static code, or while starting again, the previous start's failure.
@@ -109,6 +113,12 @@ export function parseDaemonStatus(text: string): DaemonStatus | undefined {
     state,
     phase: printable(record.phase),
     nodeId: printable(record.nodeId),
+    transportMode:
+      state === SELLER_DAEMON_STATES.READY
+        ? Object.values(SELLER_TRANSPORT_MODES).find(
+            (mode) => mode === record.transportMode,
+          )
+        : undefined,
     offers: valid,
     maxConcurrentRequests: requestsAtOnce(record.maxConcurrentRequests),
     code: printable(record.code),

@@ -146,6 +146,8 @@ function statusHeader(input: StatusHeaderInput) {
       `  This service was installed by an older release, or its definition cannot be read: reinstall it with \`${sellerCommand(runMode(input.output.env), 'seller service uninstall')}\`, then \`${sellerCommand(runMode(input.output.env), 'seller service install')}\`.\n`,
     );
   lines.push(line('daemon', daemonLine(input.daemon)));
+  if (input.daemon.kind === 'read' && input.daemon.status.transportMode)
+    lines.push(line('transport', input.daemon.status.transportMode));
   lines.push(
     line(
       'rent',

@@ -115,6 +115,7 @@ export function daemonDocument(daemon: DaemonFile) {
   return {
     kind: 'read',
     state: daemon.status.state,
+    transportMode: daemon.status.transportMode,
     phase: daemon.status.phase ?? null,
     code: daemon.status.code ?? null,
     updatedAt: iso(daemon.updatedAt),
