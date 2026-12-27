@@ -1208,17 +1208,16 @@ seller generates the answer, the buyer verifies the complete result, and only
 then does the buyer sign. For a recounted offer that verification recounts the
 result; for a declared offer it validates provider-reported usage against byte
 bounds. A recounted profile that cannot render tool turns refuses tool input:
-Qwen3.6 and DeepSeek V4.1 are text-only in this release. For a profile that
-renders tools, the request uses this path even when the answer is text only,
-because its shape is unknowable before generation. Because requests are
-sequential, the seller does not start another request on that channel while that
-approval is pending. Tool choice `none`, and tool-result history without
-currently offered tools, still use block checkpoints. Long requests that offer
-callable tools use the same whole-response path, under the deadlines and
-per-buyer unpaid budget above. Tool definitions and results count toward the
-input bound, and tool-call output counts toward tokens even when the text is
-empty. The API client runs the tools, never the node, the chat or the desktop
-app.
+Qwen3.6 is text-only in this release. For a profile that renders tools, the
+request uses this path even when the answer is text only, because its shape is
+unknowable before generation. Because requests are sequential, the seller does
+not start another request on that channel while that approval is pending. Tool
+choice `none`, and tool-result history without currently offered tools, still
+use block checkpoints. Long requests that offer callable tools use the same
+whole-response path, under the deadlines and per-buyer unpaid budget above. Tool
+definitions and results count toward the input bound, and tool-call output
+counts toward tokens even when the text is empty. The API client runs the tools,
+never the node, the chat or the desktop app.
 
 ## Buyer routing
 

@@ -7,7 +7,9 @@ import {
 import type { AddressInfo, Socket } from 'node:net';
 
 import { LOCALHOST } from '@gyblos/config';
+import type { PartialToolCall } from '@gyblos/core/engine-tools';
 import { OPENAI_LOCAL_READINESS } from '@gyblos/engine-openai/constants';
+import type { ChatTokenizer } from '@gyblos/protocol/engine';
 
 import { contractCompletion, listing } from '../../fake-openai';
 import {
@@ -24,14 +26,20 @@ import {
   type RealStop,
 } from './constants';
 import type { MoneyLedger } from './ledger';
+import {
+  recountInput,
+  recountOutput,
+  type SentCall,
+  type SentChat,
+} from './recount';
 
 interface Usage {
   readonly prompt_tokens: number;
   readonly completion_tokens: number;
   readonly cost?: number;
 }
-interface Chat {
-  readonly messages: readonly Message[];
+interface Chat extends SentChat {
+  readonly messages: readonly (Message & SentChat['messages'][number])[];
   readonly max_tokens: number;
   readonly response_format?: unknown;
 }
@@ -41,7 +49,12 @@ interface Chunk {
   readonly choices?: readonly {
     readonly finish_reason?: string | null;
     readonly delta?: {
-      readonly tool_calls?: readonly { readonly index?: number }[];
+      readonly content?: string | null;
+      readonly tool_calls?: readonly {
+        readonly index?: number;
+        readonly id?: string;
+        readonly function?: Partial<SentCall['function']>;
+      }[];
     };
   }[];
 }
@@ -58,6 +71,7 @@ export interface RealProviderOptions {
   readonly ledger: MoneyLedger;
   readonly request: typeof fetch;
   readonly oneTool?: boolean;
+  readonly meter?: ChatTokenizer;
 }
 
 const MILLION = 1_000_000;
@@ -94,6 +108,7 @@ export async function realProvider({
   ledger,
   request,
   oneTool = false,
+  meter,
 }: RealProviderOptions) {
   const token = randomBytes(32).toString('hex');
   const calls: RealCall[] = [];
@@ -143,6 +158,8 @@ export async function realProvider({
       if (!response.writableEnded) leaving.abort();
     });
     let usage: Usage | undefined;
+    let text = '';
+    const written: PartialToolCall[] = [];
     let paid = held;
     try {
       const upstream = await request(`${REAL_RUN.upstream}/chat/completions`, {
@@ -185,8 +202,15 @@ export async function realProvider({
         if (chunk.usage) ({ usage } = chunk);
         if (chunk.error) row.failed = true;
         const [choice] = chunk.choices ?? [];
-        for (const { index = 0 } of choice?.delta?.tool_calls ?? [])
+        text += choice?.delta?.content ?? '';
+        for (const part of choice?.delta?.tool_calls ?? []) {
+          const { index = 0, id = '', function: called } = part;
           row.tools = Math.max(row.tools ?? 0, index + 1);
+          const call = (written[index] ??= { id: '', name: '', arguments: '' });
+          call.id += id;
+          call.name += called?.name ?? '';
+          call.arguments += called?.arguments ?? '';
+        }
         if (choice?.finish_reason === 'length') row.cut = true;
       });
       for await (const part of upstream.body) {
@@ -203,10 +227,16 @@ export async function realProvider({
       if (usage) {
         const { prompt_tokens: input, completion_tokens: output } = usage;
         const { tools = 0 } = row;
-        const least = (row.cut && tools) || (oneTool && tools > 1) ? 1 : output;
+        const partial = (row.cut && tools > 0) || (oneTool && tools > 1);
         row.input = input;
         row.output = output;
-        row.paid = { least: [input, least], most: [input, output] };
+        const paidInput = meter ? recountInput(meter, chat) : input;
+        const paidOutput =
+          meter && !partial ? recountOutput(meter, text, written) : output;
+        row.paid = {
+          least: [paidInput, partial ? Number(!meter) : paidOutput],
+          most: [paidInput, paidOutput],
+        };
         paid =
           typeof usage.cost === 'number' && usage.cost >= 0
             ? usage.cost

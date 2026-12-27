@@ -134,7 +134,14 @@ void test('the buyer verifies the seller usage of a DeepSeek V4.1 tool call and 
   const toolCalls = [{ id: 'a', name: tools![1]!.name, arguments: '{}' }];
   const usage = meter.usage(
     'Looking.',
-    { inputTokens: 1, outputTokens: 1, outputDurationNs: 1 },
+    {
+      inputTokens: 1,
+      outputTokens: 1,
+      totalDurationNs: 1,
+      loadDurationNs: 1,
+      inputDurationNs: 1,
+      outputDurationNs: 1,
+    },
     meter.chat(messages, tools),
     toolCalls,
   );

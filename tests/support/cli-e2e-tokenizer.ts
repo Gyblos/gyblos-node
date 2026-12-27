@@ -85,12 +85,15 @@ function syntheticFiles(pin: Readonly<PublicTokenizer>): ArtifactBodies {
 }
 
 export async function cliE2eTokenizer(
-  home?: string,
+  source?: string | ArtifactBodies,
   modelId: string = MODEL_IDS.QWEN3_0_6B,
 ) {
   const pin = pinnedTokenizer(modelId);
   if (!pin) throw new Error('CLI tokenizer model has no public pin.');
-  const files = home ? await publicFiles(home, pin) : syntheticFiles(pin);
+  const files =
+    typeof source === 'string'
+      ? await publicFiles(source, pin)
+      : (source ?? syntheticFiles(pin));
   const served = new Map([
     ['/' + TOKENIZER_FILENAMES.tokenizer, files.tokenizer],
     ['/' + TOKENIZER_FILENAMES.config, files.config],

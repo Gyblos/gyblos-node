@@ -299,9 +299,10 @@ Claude Code y pi piden razonamiento por defecto, así que una respuesta puede co
 
 Las solicitudes de herramientas de pago se responden completas: el comprador verifica el resultado completo antes
 de pagar. Esto incluye las solicitudes largas de pago en un modelo de la familia Qwen3 cuyo uso se recuenta.
-Una solicitud de Qwen3.6 o DeepSeek V4.1 que ofrece herramientas ejecutables o trae turnos de herramientas se
-rechaza en esta versión porque esos recuentos son solo de texto. También se rechaza una conversación que contiene
-un marcador de control del modelo, como `<think>`, aunque esté en una respuesta anterior.
+Las solicitudes de DeepSeek V4.1 también pueden ofrecer herramientas ejecutables y traer turnos de herramientas.
+Una solicitud de Qwen3.6 que hace cualquiera de las dos cosas se rechaza en esta versión porque su recuento es solo
+de texto. Ambos recuentos rechazan una conversación que contiene un marcador de control del modelo, como `<think>`,
+aunque esté en una respuesta anterior, en la definición de una herramienta o en su resultado.
 
 Para recibir como máximo una llamada a herramienta por respuesta, envía `parallel_tool_calls: false` (Anthropic:
 `disable_parallel_tool_use: true` dentro de `tool_choice`). El vendedor se detiene cuando el modelo empieza una

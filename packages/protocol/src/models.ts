@@ -78,15 +78,15 @@ const TOKENIZER_PROFILE_SPECS: Readonly<
       streamCounter: true,
     },
   }),
-  [TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT]: profileSpec({
-    renderer: TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT,
+  [TOKENIZER_PROFILES.DEEPSEEK_V41]: profileSpec({
+    renderer: TOKENIZER_PROFILES.DEEPSEEK_V41,
     artifacts: {
       layout: TOKENIZER_ARTIFACT_LAYOUTS.PROFILE,
       chatTemplate: false,
     },
-    input: { tools: false },
+    input: { tools: true },
     output: {
-      assistantTemplate: false,
+      assistantTemplate: true,
       certifiedPrefix: false,
       streamCounter: true,
     },
@@ -204,7 +204,7 @@ const DEEPSEEK_V41_TOKENIZER = {
   configSha256:
     '6ac8c8dc065ed118161d02dd532749ae3f52c243deac27872134fae2f50d8547',
   chatTemplateSha256: null,
-  meteringProfile: TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT,
+  meteringProfile: TOKENIZER_PROFILES.DEEPSEEK_V41,
 } as const;
 
 export const MODEL_CATALOG: readonly Readonly<CatalogModel>[] = Object.freeze([

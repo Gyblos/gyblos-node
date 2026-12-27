@@ -69,9 +69,7 @@ before enabling any seller. Keep claims disabled until acceptance.
 A credit model with a pinned tokenizer, `deepseek-v4.1-flash-1214` today, is
 recounted like any other offer of that model. Its seller must run
 `gyblos tokenizer --model deepseek-v4.1-flash-1214` after installing the version
-that pins it and before restarting, and its credit answers are text-only: a
-request that offers callable tools or carries tool turns is refused, and it does
-not fall back to the wallet.
+that pins it and before restarting.
 
 The seller verifies the signed quote, buyer node proof, USDC mint and current
 listed rates. It reserves the signed maximum before generation, then checks the

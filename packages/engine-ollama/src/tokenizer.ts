@@ -23,7 +23,10 @@ import {
 } from '@gyblos/protocol/tools';
 
 import { qwenStablePrefixTracker } from './checkpoint-prefix';
-import { renderDeepSeekV41Conversation } from './deepseek-v41-encoding';
+import {
+  renderDeepSeekV41Conversation,
+  renderDeepSeekV41Output,
+} from './deepseek-v41-encoding';
 import { renderChat } from './model';
 import { renderQwen36Conversation } from './qwen36-template';
 import { qwenStablePrefix } from './stable-prefix';
@@ -83,8 +86,11 @@ const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
       ...textOnlyRenderer(renderQwen36Conversation),
       streamCounter: () => qwenStreamCounter(count),
     }),
-    [TOKENIZER_PROFILES.DEEPSEEK_V41_TEXT]: (count) => ({
-      ...textOnlyRenderer(renderDeepSeekV41Conversation),
+    [TOKENIZER_PROFILES.DEEPSEEK_V41]: (count) => ({
+      input: (prompt) =>
+        renderDeepSeekV41Conversation([{ role: 'user', content: prompt }]),
+      chat: renderDeepSeekV41Conversation,
+      output: renderDeepSeekV41Output,
       streamCounter: () => qwenStreamCounter(count),
     }),
   });
