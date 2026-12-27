@@ -84,10 +84,6 @@ function brandSource(source: string, id: string, desktop: string) {
       '<PreviewStatusBar version={manifest.version} status={<SystemStatus state={network.state} onRetry={network.retry} onPayments={() => navigate(UI_VIEW.PAYMENTS)} />} />',
     );
     const statusBar = replaceEach(footer, [
-      [
-        '      category: listing.category,',
-        '      categories: listing.categories,',
-      ],
       ['import { UsdcApiKeys }', 'import { UsdcApiKeys, useAgentGuide }'],
       [
         "import { PageBody } from './ui/PageBody';\n",

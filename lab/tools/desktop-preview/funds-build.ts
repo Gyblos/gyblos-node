@@ -1,12 +1,9 @@
 // Preview-only rewrites for the synthetic funds-needed flow: no balance check blocks with a modal.
 export const APP_FUNDS_REWRITES: readonly [string, string][] = [
   [
-    '...networkModels, ...MODELS.slice(1)',
-    '...networkModels, ...PREVIEW_MODELS.slice(1)',
-  ],
-  [
     '  const [model, setModel] = useState(MODELS[0]);',
-    `  const [model, setModel] = useState(MODELS[0]);
+    `  chatModels.splice(1 + networkModels.length, MODELS.length - 1, ...PREVIEW_MODELS.slice(1));
+  const [model, setModel] = useState(MODELS[0]);
   if (!chatModels.some((item) => model.id === item.id)) chatModels.push(model);`,
   ],
   [

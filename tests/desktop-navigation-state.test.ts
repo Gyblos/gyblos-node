@@ -8,9 +8,15 @@ import {
   forward,
   historyShortcut,
   navigate,
+  navigationSlideDirection,
+  resolveWorkspaceShortcut,
   UI_VIEW,
 } from '@gyblos/desktop/navigation-state';
-import { BILLING_TABS } from '@gyblos/desktop/ui-constants';
+import {
+  BILLING_TABS,
+  MAIN_NAV,
+  SLIDE_DIRECTION,
+} from '@gyblos/desktop/ui-constants';
 
 void test('history shortcuts preserve editing and open dialog keyboard behavior', () => {
   const event = {
@@ -74,5 +80,141 @@ void test('billing keeps overview, channels, history and limits; usage is its ow
       ['history', 'History'],
       ['limits', 'Limits'],
     ],
+  );
+});
+
+const context = {
+  editing: false,
+  dialogOpen: false,
+  view: UI_VIEW.CHAT,
+  chatBusy: false,
+  navigation: MAIN_NAV,
+};
+const plainKey = {
+  key: '',
+  altKey: false,
+  metaKey: false,
+  ctrlKey: false,
+  shiftKey: false,
+  defaultPrevented: false,
+};
+const controlKey = { ...plainKey, ctrlKey: true };
+
+void test('workspace slide direction follows screen order, not visit order', () => {
+  assert.equal(
+    navigationSlideDirection(UI_VIEW.CHAT, UI_VIEW.PAYMENTS),
+    SLIDE_DIRECTION.FORWARD,
+  );
+  assert.equal(
+    navigationSlideDirection(UI_VIEW.SETTINGS, UI_VIEW.PAYMENTS),
+    SLIDE_DIRECTION.BACKWARD,
+  );
+  assert.equal(
+    navigationSlideDirection(UI_VIEW.CHAT, UI_VIEW.CHAT),
+    SLIDE_DIRECTION.BACKWARD,
+  );
+});
+
+void test('workspace Back and Forward respect editing, dialogs and prior key handling', () => {
+  const backKey = { ...plainKey, altKey: true, key: 'ArrowLeft' };
+  const forwardKey = { ...backKey, key: 'ArrowRight' };
+  assert.deepEqual(resolveWorkspaceShortcut(backKey, context), {
+    history: 'ArrowLeft',
+  });
+  assert.deepEqual(resolveWorkspaceShortcut(forwardKey, context), {
+    history: 'ArrowRight',
+  });
+  assert.equal(
+    resolveWorkspaceShortcut(backKey, { ...context, editing: true }),
+    null,
+  );
+  assert.equal(
+    resolveWorkspaceShortcut(forwardKey, { ...context, dialogOpen: true }),
+    null,
+  );
+  assert.equal(
+    resolveWorkspaceShortcut(backKey, {
+      ...context,
+      chatBusy: true,
+      dialogOpen: true,
+    }),
+    null,
+  );
+  assert.equal(
+    resolveWorkspaceShortcut({ ...backKey, defaultPrevented: true }, context),
+    null,
+  );
+});
+
+void test('workspace command shortcuts respect modifiers and dialogs without blocking editing contexts', () => {
+  assert.deepEqual(
+    resolveWorkspaceShortcut(
+      { ...controlKey, key: 'B' },
+      { ...context, editing: true },
+    ),
+    { toggleSidebar: true },
+  );
+  assert.deepEqual(
+    resolveWorkspaceShortcut({ ...plainKey, metaKey: true, key: 'k' }, context),
+    { openQuickActions: true },
+  );
+  assert.equal(
+    resolveWorkspaceShortcut({ ...plainKey, key: 'k' }, context),
+    null,
+  );
+  assert.equal(
+    resolveWorkspaceShortcut(
+      { ...controlKey, altKey: true, key: 'b' },
+      context,
+    ),
+    null,
+  );
+  assert.equal(
+    resolveWorkspaceShortcut(
+      { ...controlKey, key: 'k' },
+      { ...context, dialogOpen: true },
+    ),
+    null,
+  );
+  assert.equal(
+    resolveWorkspaceShortcut({ ...controlKey, key: 'x' }, context),
+    null,
+  );
+});
+
+void test('New Chat is handled only on Chat and only when it is not busy', () => {
+  const event = { ...controlKey, key: 'n' };
+  assert.deepEqual(resolveWorkspaceShortcut(event, context), { newChat: true });
+  assert.equal(
+    resolveWorkspaceShortcut(event, { ...context, view: UI_VIEW.MODELS }),
+    null,
+  );
+  assert.equal(
+    resolveWorkspaceShortcut(event, { ...context, chatBusy: true }),
+    null,
+  );
+});
+
+void test('numbered workspace shortcuts index the current navigation and reject missing slots', () => {
+  assert.deepEqual(
+    resolveWorkspaceShortcut({ ...controlKey, key: '1' }, context),
+    { destination: UI_VIEW.CONNECT },
+  );
+  assert.deepEqual(
+    resolveWorkspaceShortcut({ ...controlKey, key: '6' }, context),
+    { destination: UI_VIEW.TOOLS },
+  );
+  for (const key of ['0', '7', '9', '10']) {
+    assert.equal(
+      resolveWorkspaceShortcut({ ...controlKey, key }, context),
+      null,
+    );
+  }
+  assert.equal(
+    resolveWorkspaceShortcut(
+      { ...controlKey, key: '1' },
+      { ...context, navigation: [] },
+    ),
+    null,
   );
 });

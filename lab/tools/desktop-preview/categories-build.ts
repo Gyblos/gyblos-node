@@ -53,6 +53,13 @@ const CATEGORY_REWRITES: Record<string, (source: string) => string> = {
       ['import { MODEL_CATEGORY, MODEL_SOURCE }', 'import { MODEL_SOURCE }'],
       ['category: MODEL_CATEGORY.EVERYDAY,', 'categories: [],'],
     ]),
+  '/src/ui/desktop-model-selection.ts': (source) =>
+    replaceEach(source, [
+      [
+        '      category: listing.category,',
+        '      categories: listing.categories,',
+      ],
+    ]),
 };
 
 export function categorize(source: string, id: string, desktop: string) {

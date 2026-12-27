@@ -7,24 +7,12 @@ import {
   type CSSProperties,
 } from 'react';
 
-import { listingFitsBudget } from '@gyblos/core/seller-selection';
-
 import manifest from '../package.json';
 import { channelPreparationTrigger } from './channel-preparation';
 import { WINDOW_CHROME } from './constants';
-import {
-  autoFundingAvailable,
-  autoFundingNotice,
-  knownShortRenewal,
-} from './funding/model';
 import { prefersLightTheme, themeStyle } from './theme';
 import { Activity } from './ui/Activity';
-import {
-  announcedModels,
-  automaticOffersAvailable,
-} from './ui/announced-models';
 import { Applications } from './ui/Applications';
-import { readAutoFunding } from './ui/buyer-funding-reads';
 import { AddFundsDialog } from './ui/BuyerFunding';
 import { BuyerSidebar } from './ui/BuyerSidebar';
 import { Chat, type ChatHandle } from './ui/Chat';
@@ -35,7 +23,6 @@ import {
   MAIN_NAV,
   MODELS,
   NAVIGATION_WIDTH,
-  ROUTE_ORDER,
   SIDEBAR_MOTION_MS,
   UI_DIALOG,
   UI_VIEW,
@@ -44,6 +31,14 @@ import {
 import { ConversationDetails } from './ui/ConversationDetails';
 import { authorizeDemo, DEMO_ACCOUNT, DEMO_AUTH } from './ui/demo-account';
 import { DesignSystem } from './ui/DesignSystem';
+import {
+  deriveDesktopModels,
+  resolveAutoNoticeAction,
+  runAutoModelSelection,
+  selectModelDecision,
+  shouldPersistVerifiedOnboarding,
+  shouldRefreshBuyerForWallet,
+} from './ui/desktop-model-selection';
 import { FormField, FormInput } from './ui/Form';
 import { Check, CheckCircle, X } from './ui/Icons';
 import { InstallLocationPrompt } from './ui/InstallLocationPrompt';
@@ -64,8 +59,9 @@ import {
   createNavigation,
   forward,
   HISTORY_KEY,
-  historyShortcut,
   navigate as navigateState,
+  navigationSlideDirection,
+  resolveWorkspaceShortcut,
 } from './ui/navigation-state';
 import { useNetworkCatalog } from './ui/NetworkCatalog';
 import { useLocalNode } from './ui/NetworkStatus';
@@ -81,13 +77,7 @@ import { PageBody } from './ui/PageBody';
 import { PaidSellerDialog } from './ui/PaidSellerDialog';
 import { Payments } from './ui/Payments';
 import type { Tab } from './ui/PaymentTabs';
-import {
-  autoPickNotice,
-  PICK_ACTION,
-  type AutoRefusal,
-  type PickAction,
-  type PickNoticeKind,
-} from './ui/pick-notice';
+import type { PickAction, PickNoticeKind } from './ui/pick-notice';
 import { PickNotice } from './ui/PickNotice';
 import { QuickActions } from './ui/QuickActions';
 import { ReportBugButton } from './ui/ReportBug';
@@ -107,7 +97,6 @@ import { WalletBackup } from './ui/WalletBackup';
 import { BackupReminder, WalletOnboarding } from './ui/WalletOnboarding';
 import { useDesktopWallet } from './ui/WalletState';
 import { WindowTitlebar } from './ui/WindowTitlebar';
-import { WALLET_STATUS } from './wallet/model';
 
 const money = (value: number) => '$' + value.toFixed(2);
 export function DesktopApp() {
@@ -118,15 +107,11 @@ export function DesktopApp() {
   function navigate(next: View, tab?: Tab) {
     if (next === view) return;
     setBillingTab(tab);
-    const currentIndex = ROUTE_ORDER.findIndex((item) => item === view);
-    const nextIndex = ROUTE_ORDER.findIndex((item) => item === next);
     animateChange(
       () => {
         setRoute((current) => navigateState(current, next));
       },
-      nextIndex > currentIndex
-        ? SLIDE_DIRECTION.FORWARD
-        : SLIDE_DIRECTION.BACKWARD,
+      navigationSlideDirection(view, next),
       SLIDE_SURFACE.WORKSPACE,
     );
   }
@@ -189,25 +174,15 @@ export function DesktopApp() {
   const wallet = useDesktopWallet();
   const refreshBuyer = x402.refresh;
   useEffect(() => {
-    if (wallet.status === WALLET_STATUS.READY) void refreshBuyer();
+    if (shouldRefreshBuyerForWallet(wallet.status)) void refreshBuyer();
   }, [refreshBuyer, wallet.status, wallet.address]);
   const announcements = useNetworkCatalog();
-  const now = Date.now();
-  const networkModels = announcedModels(announcements.snapshot, now);
-  const found = announcedModels(announcements.searchResult, now);
-  const ids = new Set(networkModels.map((item) => item.id));
-  networkModels.push(...found.filter((item) => !ids.has(item.id)));
-  const autoModels =
-    x402.state.policy?.autoRoutes
-      ?.map((route) => route.modelId)
-      .filter((name) =>
-        automaticOffersAvailable(
-          name,
-          networkModels,
-          !!x402.state.policy?.paidAuto && x402.state.policy.maxAtomic !== '0',
-        ),
-      ) ?? [];
-  const chatModels = [MODELS[0], ...networkModels, ...MODELS.slice(1)];
+  const { networkModels, autoModels, chatModels } = deriveDesktopModels(
+    announcements.snapshot,
+    announcements.searchResult,
+    x402.state.policy,
+    Date.now(),
+  );
   // Transport readiness and spending permission are independently enforced by each real coordinator.
   const online = true;
   const [model, setModel] = useState(MODELS[0]);
@@ -265,12 +240,7 @@ export function DesktopApp() {
   const pendingBackup = backupPending(wallet, marker ?? null);
   const verifiedWallet = backupVerified(wallet);
   useEffect(() => {
-    if (
-      onboarding ||
-      marker === undefined ||
-      !verifiedWallet ||
-      marker === ONBOARDING_MARKER.VERIFIED
-    )
+    if (!shouldPersistVerifiedOnboarding(onboarding, marker, verifiedWallet))
       return;
     void saveOnboardingMarker(ONBOARDING_MARKER.VERIFIED);
     setMarker(ONBOARDING_MARKER.VERIFIED);
@@ -295,38 +265,22 @@ export function DesktopApp() {
           Boolean(
             event.target.closest('input, textarea, select, [role="textbox"]'),
           ));
-      const direction = historyShortcut(
-        event,
-        editing || Boolean(document.querySelector('dialog[open]')),
-      );
-      if (direction) {
-        event.preventDefault();
-        if (direction === HISTORY_KEY.BACK) goBack();
+      const shortcut = resolveWorkspaceShortcut(event, {
+        editing,
+        dialogOpen: Boolean(document.querySelector('dialog[open]')),
+        view,
+        chatBusy,
+        navigation,
+      });
+      if (!shortcut) return;
+      event.preventDefault();
+      if ('history' in shortcut) {
+        if (shortcut.history === HISTORY_KEY.BACK) goBack();
         else goForward();
-        return;
-      }
-      if (
-        !(event.metaKey || event.ctrlKey) ||
-        event.altKey ||
-        document.querySelector('dialog[open]')
-      )
-        return;
-      const key = event.key.toLowerCase();
-      if (key === 'b') {
-        event.preventDefault();
-        toggleSidebar();
-      } else if (key === 'k') {
-        event.preventDefault();
-        setQuickActionsOpen(true);
-      } else if (key === 'n' && view === UI_VIEW.CHAT && !chatBusy) {
-        event.preventDefault();
-        chatRef.current?.newChat();
-      } else if (/^[1-9]$/.test(key) && Number(key) <= navigation.length) {
-        event.preventDefault();
-        const destination = navigation[Number(key) - 1]?.name;
-        if (!destination) return;
-        navigate(destination);
-      }
+      } else if ('toggleSidebar' in shortcut) toggleSidebar();
+      else if ('openQuickActions' in shortcut) setQuickActionsOpen(true);
+      else if ('newChat' in shortcut) chatRef.current?.newChat();
+      else if (shortcut.destination) navigate(shortcut.destination);
     }
     window.addEventListener('keydown', command);
     return () => window.removeEventListener('keydown', command);
@@ -340,114 +294,44 @@ export function DesktopApp() {
   useEffect(() => {
     autoAttempt.current++;
   }, [x402.state.policy?.policyId, view]);
-  async function refuseAuto(
-    name: string,
-    attempt: number,
-    refusal: AutoRefusal,
-  ) {
-    const kind = await autoPickNotice(
-      refusal,
-      async () => (await window.desktopChannels?.list()) ?? null,
-    );
-    if (attempt !== autoAttempt.current) return;
-    if (kind) {
-      setToast('');
-      setAutoNotice({ kind, name });
-      return;
-    }
-    const { available, partial } = refusal;
-    setToast(autoFundingNotice(available, partial));
-    if (partial) return;
-    navigate(UI_VIEW.PAYMENTS);
-    if (available === false) setModal(UI_DIALOG.ADD_FUNDS);
-  }
-  async function chooseAuto(name: string) {
-    const policy = x402.state.policy;
-    if (!policy?.autoRoutes?.some((route) => route.modelId === name)) return;
-    let offers = networkModels.filter((item) => item.name === name);
-    const listing = offers[0];
-    if (!listing) return;
-    const attempt = ++autoAttempt.current;
-    const paid = policy.paidAuto && policy.maxAtomic !== '0';
-    const payableOnly = !paid && offers.some((item) => !item.free);
-    if (!automaticOffersAvailable(name, offers, !!paid)) {
-      setToast(
-        payableOnly
-          ? 'Only paid offers are listed. Enable paid Auto in Billing.'
-          : 'No free offers are listed for this model.',
-      );
-      if (payableOnly) navigate(UI_VIEW.PAYMENTS);
-      return;
-    }
-    let partial = false;
-    if (paid && !offers.some((item) => item.free)) {
-      setToast('Checking seller listings…');
-      const current = await announcements.autoListings(name, offers);
-      if (attempt !== autoAttempt.current) return;
-      offers = current.offers;
-      partial = current.partial;
-    }
-    if (!offers.some((item) => item.free)) {
-      const eligible = offers.filter(
-        (item) =>
-          policy.autoPrices &&
-          listingFitsBudget(item.prices, policy.autoPrices, policy.maxAtomic),
-      );
-      if (!eligible.length) {
-        setToast(
-          partial
-            ? 'The catalog is partial. No verified seller in these results fits your Auto rates. Try again.'
-            : 'No listed seller fits your Auto rates and response limit. Review Billing.',
-        );
-        return;
-      }
-      setToast('Checking channel funds…');
-      const funding = await readAutoFunding(
-        eligible,
-        async (id) => (await observeBuyerFunding(undefined, id)).funding,
-        () => attempt === autoAttempt.current,
-      );
-      if (attempt !== autoAttempt.current) return;
-      const available = autoFundingAvailable(policy, funding);
-      if (
-        available !== true &&
-        (available !== false || partial || knownShortRenewal(funding))
-      ) {
-        const refusal: AutoRefusal = {
-          policy,
-          observations: funding,
-          available,
-          partial,
-        };
-        await refuseAuto(name, attempt, refusal);
-        return;
-      }
-    }
-    setModel({
-      id: 'auto/' + name,
-      automatic: true,
+  function chooseAuto(name: string) {
+    return runAutoModelSelection({
       name,
-      family: 'Auto',
-      context: listing.context,
-      category: listing.category,
-      providers: listing.providers,
-      input: 0,
-      output: 0,
-      free: !paid,
+      policy: x402.state.policy,
+      networkModels,
+      startAttempt: () => {
+        const attempt = ++autoAttempt.current;
+        return () => attempt === autoAttempt.current;
+      },
+      autoListings: announcements.autoListings,
+      balance: async (id) => (await observeBuyerFunding(undefined, id)).funding,
+      channels: async () => (await window.desktopChannels?.list()) ?? null,
+      notify: setToast,
+      commit: (result) => {
+        if ('notice' in result) {
+          setToast('');
+          setAutoNotice(result.notice);
+          return;
+        }
+        if ('model' in result) {
+          setModel(result.model);
+          setConfirmedPolicy(result.policyId);
+        }
+        setToast(result.toast);
+        if ('view' in result && result.view) navigate(result.view);
+        if ('dialog' in result && result.dialog) setModal(result.dialog);
+      },
     });
-    setConfirmedPolicy(policy.policyId);
-    setToast(name + ', Auto selected');
   }
   function choose(next: Model) {
     autoAttempt.current++;
-    if (next.free) preparation.select(undefined);
-    if (next.id === model.id && (!next.offerId || next.free)) return;
-    if (!next.free) {
-      setPaidModel(next);
-      return;
+    const decision = selectModelDecision(model, next);
+    if (decision.clearPreparation) preparation.select(undefined);
+    if (decision.paidModel) setPaidModel(decision.paidModel);
+    if (decision.selection) {
+      setModel(decision.selection.model);
+      setToast(decision.selection.toast);
     }
-    setModel(next);
-    setToast(next.name + ' selected');
   }
   function showSellers(name: string) {
     navigate(UI_VIEW.MODELS);
@@ -459,10 +343,13 @@ export function DesktopApp() {
   }
   function runAutoNotice(action: PickAction, name: string) {
     setAutoNotice(null);
-    if (action === PICK_ACTION.RETRY) void chooseAuto(name);
-    else if (action === PICK_ACTION.FUNDS) openAddFunds();
-    else if (action === PICK_ACTION.BILLING) navigate(UI_VIEW.PAYMENTS);
-    else showSellers(name);
+    const decision = resolveAutoNoticeAction(action, name);
+    if ('retry' in decision) void chooseAuto(decision.retry);
+    else if ('sellersOf' in decision) showSellers(decision.sellersOf);
+    else {
+      navigate(decision.view);
+      if (decision.dialog) setModal(decision.dialog);
+    }
   }
   function authorizeChatRequest() {
     const result = authorizeDemo(

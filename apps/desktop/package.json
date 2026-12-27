@@ -116,6 +116,7 @@
     "./stream-coalescing": "./src/ui/stream-coalescing.ts",
     "./stream-progress": "./src/ui/stream-progress.ts",
     "./navigation-state": "./src/ui/navigation-state.ts",
+    "./desktop-model-selection": "./src/ui/desktop-model-selection.ts",
     "./connection-state": "./src/ui/connection-state.ts",
     "./catalog-filters": "./src/ui/catalog-filters.ts",
     "./model-types": "./src/ui/model-types.ts",
