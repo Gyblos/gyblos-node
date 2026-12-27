@@ -124,6 +124,45 @@ void test('concurrent owners cannot replace an uncertain batch or reuse request 
   assert.equal(b.approve(id, '23'), true);
   assert.throws(() => a.begin({ ...plan, lines: [line()] }));
 });
+void test('a close can decline started lines only with complete unsent evidence at the unchanged amount', (t) => {
+  const { open } = fixture(t);
+  const db = open();
+  for (const mixed of [true, false]) {
+    const plan = manifest();
+    const [first, last] = plan.lines;
+    assert.ok(first && last);
+    db.begin(plan);
+    const id = db.active(plan.channelId)?.batchId;
+    assert.ok(id);
+    db.reserve(id);
+    db.startAll(id);
+    const proof = {
+      channelId: plan.channelId,
+      chargedAtomic: plan.baseAtomic,
+      refundedAtomic: '992',
+      transaction: 'synthetic-final-close',
+    };
+    db.unsent(id, first.requestId);
+    assert.throws(() => db.declineClosed(id, proof));
+    if (mixed) {
+      db.record(id, result(last.requestId, '0'));
+      assert.throws(() => db.declineClosed(id, proof));
+      continue;
+    }
+    db.unsent(id, last.requestId);
+    assert.throws(() => db.declineClosed(id, { ...proof, chargedAtomic: '9' }));
+    assert.throws(() =>
+      db.declineClosed(id, { ...proof, channelId: manifest().channelId }),
+    );
+    db.declineClosed(id, proof);
+    const entry = db.get(id);
+    assert.equal(entry?.phase, JOURNAL_PHASE.DECLINED);
+    assert.deepEqual(entry.started, [first.requestId, last.requestId]);
+    assert.equal(db.active(plan.channelId), undefined);
+    assert.equal(db.start(id, first.requestId), false);
+  }
+});
+
 void test('a declined intent never becomes a reservation or exposes a line for reuse', (t) => {
   const { open } = fixture(t);
   const db = open();

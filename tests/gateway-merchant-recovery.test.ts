@@ -3,12 +3,15 @@ import { test } from 'node:test';
 
 import { record } from '@gyblos/gateway/contract';
 import { JOURNAL_PHASE } from '@gyblos/gateway/merchant-journal';
+import { createMerchantBuyer } from '@gyblos/gateway/merchant-runtime';
 import { MERCHANT_PATHS } from '@gyblos/gateway/merchant-transport';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
 import { batchDeferred } from './support/batch-deferred';
 import { asMap } from './support/gateway';
 import { merchantFlow } from './support/gateway-merchant-flow';
+import { backends, managedRig } from './support/gateway-merchant-runtime';
+import { observedSettlement } from './support/settlement-observation';
 
 void test('a restart completes the original confirmed opening when the seller missed its open checkpoint', async (t) => {
   const f = await merchantFlow(t);
@@ -108,6 +111,53 @@ void test('a short-lived merchant channel cannot trigger a new deposit', async (
   assert.deepEqual(f.calls, []);
 });
 
+void test('a seller preflight that consumes the reservation window cannot cause a deposit', async (t) => {
+  const f = await merchantFlow(t);
+  const { runtime } = f.service();
+  const snapshot = runtime.seller.snapshot;
+  t.mock.method(runtime.seller, 'snapshot', () => {
+    f.rig.time(f.rig.terms.expiresAt - 302_000);
+    return snapshot();
+  });
+  const response = await f.run(f.input());
+  assert.ok(response.status >= 400);
+  assert.deepEqual(f.rig.calls, []);
+  assert.deepEqual(f.paths, [MERCHANT_PATHS.SNAPSHOT]);
+  assert.deepEqual(f.calls, []);
+});
+
+void test('the initial deposit is not handed over when time runs out during preparation', async (t) => {
+  const rig = await managedRig();
+  await rig.dispose();
+  const { buyer } = backends(rig);
+  const create = buyer.create;
+  buyer.create = async (terms) => {
+    const session = await create(terms);
+    const open = session.open;
+    session.open = async (...args) => {
+      const signed = await open(...args);
+      rig.time(terms.expiresAt - 302_000);
+      return signed;
+    };
+    return session;
+  };
+  const runtime = await createMerchantBuyer({
+    backend: buyer,
+    terms: rig.terms,
+    now: rig.now,
+  });
+  t.after(runtime.dispose);
+  let handed = false;
+  await assert.rejects(
+    runtime.open(async () => {
+      handed = true;
+      return runtime.buyer.snapshot();
+    }),
+  );
+  assert.equal(handed, false);
+  assert.deepEqual(rig.calls, []);
+});
+
 void test('an open channel near expiry declines new merchant batches before reserving', async (t) => {
   const f = await merchantFlow(t);
   assert.equal((await f.run(f.input())).status, 200);
@@ -153,7 +203,8 @@ for (const stage of [
           },
         );
       }
-      const response = await f.run(f.input());
+      const input = f.input();
+      const response = await f.run(input);
       assert.ok(response.status >= 400);
       assert.equal(f.paths.includes(MERCHANT_PATHS.EXECUTE), true);
       assert.equal(f.calls.length, 0);
@@ -161,6 +212,41 @@ for (const stage of [
         f.service().runtime.seller.active().snapshot().cumulativeAtomic,
         '0',
       );
+      const { requestId } = input;
+      const receipt = () =>
+        f
+          .service()
+          .operator.run(
+            'receipt',
+            { requestId, seller: input.seller },
+            new AbortController().signal,
+          );
+      assert.equal(buyer.findRequest(requestId)?.phase, JOURNAL_PHASE.READY);
+      assert.deepEqual(buyer.findRequest(requestId)?.started, [requestId]);
+      assert.equal(seller.findRequest(requestId)?.results[0]?.unsent, true);
+      await f.restart();
+      assert.equal((await receipt()).status, 409);
+      t.mock.method(
+        f.rig,
+        'observeAt',
+        (...[paths, channelId]: Parameters<typeof f.rig.observeAt>) =>
+          observedSettlement(paths, {
+            channelId,
+            chargedAtomic: '0',
+            refundedAtomic: f.rig.terms.depositAtomic,
+            transaction: 'synthetic-final-close',
+          }),
+      );
+      const result = await receipt();
+      assert.equal(result.status, 422);
+      assert.equal((await asMap(result)).lineId, requestId);
+      await f.restart();
+      const entry = f.service().buyer.findRequest(requestId);
+      assert.equal(entry?.phase, JOURNAL_PHASE.DECLINED);
+      assert.deepEqual(entry.started, [requestId]);
+      assert.equal((await receipt()).status, 422);
+      assert.equal(f.calls.length, 0);
+      assert.deepEqual(f.rig.calls, ['deposit']);
     },
   );
 
