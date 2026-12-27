@@ -183,9 +183,10 @@ several models: repeat its key at each index and give the seller one
 `[[offers]]` entry per model. `glm-5.2` and `deepseek-v4-pro-0813` share one
 node. Credit requests always use reasoning `off`, and the credit does not pay
 for hidden reasoning that the provider reports. List only models whose provider
-can turn reasoning off; otherwise the seller pays for those tokens. The
-configuration test compares every pair with the desktop offer. Change both
-together before enabling a different campaign.
+can turn reasoning off, and set the offer's `engine.thinking` when they reason
+by default (`enable_thinking` for Alibaba Model Studio); otherwise the seller
+pays for those tokens. The configuration test compares every pair with the
+desktop offer. Change both together before enabling a different campaign.
 
 The defaults live in `apps/free-credits/src/constants.ts` (`CREDIT_DEFAULTS` and
 `CREDIT_LIMITS`).
