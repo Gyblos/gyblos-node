@@ -493,16 +493,18 @@ app reads it back with `channel-settings` after each managed connect; **Billing
 → Limits** shows it read-only. Without a limit the **Continue limit** field is
 empty and reads "No limit"; clearing a saved limit and leaving the field or
 pressing Enter saves `NO_SPENDING_CAP_ATOMIC` through the same
-`configure-when-exhausted` action. Below it, **Most channels open at once** (1
-to 16, default 5) is written with `set-max-channels` into `max_channels` and
-restarts the idle buyer the same way. In Chat, an answer that continued on a new
-channel shows the deposit and the seller label. A never-sent refusal follows the
-current choice: Stop offers **Change setting**; Ask me offers **Open a
-channel**, whose dialog resends the question with a one-time replacement
-confirmation for the seller of the stored channel; the continue limit offers
-**Raise limit** or **Ask me**. Without a continue limit the app never shows an
-amount for it, and a refusal with that reason says that a new channel can't open
-yet and offers **Check channels**. These turns have no response details.
+`configure-when-exhausted` action. **Ask me** and **Stop** keep a saved limit in
+the buyer config without applying it, and choosing **Continue** again selects
+it. Below it, **Most channels open at once** (1 to 16, default 5) is written
+with `set-max-channels` into `max_channels` and restarts the idle buyer the same
+way. In Chat, an answer that continued on a new channel shows the deposit and
+the seller label. A never-sent refusal follows the current choice: Stop offers
+**Change setting**; Ask me offers **Open a channel**, whose dialog resends the
+question with a one-time replacement confirmation for the seller of the stored
+channel; the continue limit offers **Raise limit** or **Ask me**. Without a
+continue limit the app never shows an amount for it, and a refusal with that
+reason says that a new channel can't open yet and offers **Check channels**.
+These turns have no response details.
 
 The chat model button keeps the last price listed by the seller you picked, also
 while its listing is refreshed or missing. If the seller raised the rate, the
