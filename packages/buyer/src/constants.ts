@@ -127,6 +127,7 @@ export const BUYER_SELECTION = {
 // Discovery replay metadata is separate from payment authorization journals and selection telemetry.
 export const BUYER_DISCOVERY = {
   stateFile: 'discovery-state-v2.json',
+  routeFile: 'discovery-routes-v2.json',
   lockFile: 'discovery-state-v2.lock',
   schemaVersion: 1,
   maxPages: 8,

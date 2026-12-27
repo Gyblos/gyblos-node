@@ -341,7 +341,7 @@ for (const web of [false, true])
       const memo = await readFile(
         join(
           homeLayout(home.environment).roles.buyer,
-          'discovery-routes-v2.json',
+          BUYER_DISCOVERY.routeFile,
         ),
         'utf8',
       );
@@ -351,6 +351,12 @@ for (const web of [false, true])
       assert.deepEqual((await find(again, [])).sellers, []);
       assert.deepEqual((await find(again, [web ? entry : first])).sellers, []);
       assert.deepEqual((await find(again, [source])).sellers, initial.sellers);
+      assert.equal(
+        (await find(again, [update])).sellers[0]?.httpsOrigin,
+        other,
+      );
+      const caughtUp = await buyerDiscoveryState(home.environment);
+      assert.deepEqual((await find(caughtUp, [source])).sellers, []);
       const fresh = {
         ...entry,
         presence: await signPublicV2(

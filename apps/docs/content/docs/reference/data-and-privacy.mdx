@@ -265,6 +265,11 @@ The statement excludes your local listener, engine address, API key and TLS priv
 can also announce its software version. If only one route starts, the seller advertises only that route.
 Turning off publication does not close a reachable listener.
 
+The buyer saves up to 1,024 pairs of hashes locally so it can recognize a verified
+listing after a restart while the index catches up. These hashes link a listing
+to a direct presence update. The cache contains no hostname, prompt or response.
+The buyer still checks the signed listing and current price.
+
 On a compatible discovery index, `GET /v1/sellers` and `GET /v1/models` default to the Iroh-compatible view.
 Add `transport=https` for sellers reachable over HTTPS or `transport=auto` for all routes. A seller on both
 routes counts once. These are discovery queries. Applications using the buyer API do not need this parameter.
