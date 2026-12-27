@@ -94,6 +94,7 @@ void test('role file and key names inside a role directory are unchanged', () =>
     keyRepairLock: 'key-repair.lock',
     trust: 'trust.json',
     status: 'status.json',
+    cachedInput: 'cached-input.json',
     telemetry: 'telemetry',
     diagnostics: 'diagnostics',
     receipts: 'receipts',
