@@ -33,8 +33,9 @@ always send tools, could not use it.
   after it, because `<|im_end|` followed by that character is a control token.
 - An answer with tool calls is counted as its text, untrimmed, followed by the
   calls, so the count never leaves out delivered text. An answer whose call
-  arguments carry a control token is refused as an invalid answer, not charged,
-  and counts toward the buyer's unpaid budget.
+  arguments carry a control token is refused as an invalid answer, not charged
+  on a paid channel, and counts toward the buyer's unpaid budget once text was
+  sent.
 - `tests/fixtures/qwen36-tool-vectors.json` records the renderings and token
   counts of the Hugging Face reference.
 
