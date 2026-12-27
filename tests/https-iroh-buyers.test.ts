@@ -4,11 +4,55 @@ import { test } from 'node:test';
 import { BUYER_ROUTING_CODES } from '@gyblos/core/constants';
 
 import { httpsMultiple } from './support/https-multiple';
+import { httpsRecovery } from './support/https-recovery';
 import { endpoint } from './support/native-fixture';
 import { NATIVE_TEST_OPTIONS } from './support/native-runtime';
 
 const bounded = { ...NATIVE_TEST_OPTIONS, timeout: 30_000 };
 const mixed = { native: endpoint, capacity: 1 };
+
+void test(
+  'Iroh recovers a lost HTTPS acknowledgement after restart and serves the next turn on the same deposit',
+  bounded,
+  async (t) => {
+    const f = await httpsRecovery(t, endpoint);
+    const { rig, firstId, observed } = f;
+    observed.loseAck();
+    assert.equal((await f.ask(0, 1)).approval.cumulativeAtomic, '40');
+    const channelId = rig.a.seller().snapshot().channelId;
+    assert.equal((await f.primaryRow())?.stored?.pending, true);
+    assert.equal(f.nativeDials(), 0);
+    assert.deepEqual(observed.counts(), {
+      executions: 1,
+      attempts: 1,
+      approvals: 1,
+    });
+    await f.restart();
+    assert.equal((await f.primaryRow())?.stored?.recoverable, true);
+    assert.equal(await f.buyer().unresolved(firstId), false);
+    assert.ok(f.nativeDials() > 0);
+    assert.equal((await f.primaryRow())?.stored?.pending, false);
+    assert.deepEqual(observed.counts(), {
+      executions: 1,
+      attempts: 2,
+      approvals: 1,
+    });
+    assert.equal((await f.ask(0, 2)).approval.cumulativeAtomic, '80');
+    assert.equal(rig.a.seller().snapshot().channelId, channelId);
+    assert.equal(rig.offers[0]!.generations(), 2);
+    assert.deepEqual(observed.counts(), {
+      executions: 2,
+      attempts: 3,
+      approvals: 2,
+    });
+    assert.deepEqual(rig.a.calls, ['deposit']);
+    assert.deepEqual(await f.settleFirst(), {
+      chargedAtomic: '80',
+      refundedAtomic: '9920',
+    });
+    assert.deepEqual(rig.a.calls, ['deposit', 'refund']);
+  },
+);
 
 void test(
   'Iroh and HTTP/2 buyers share one generation slot in both directions without billing refused requests',
