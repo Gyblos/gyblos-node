@@ -109,6 +109,53 @@ void test('split marker fragments in Qwen3.6 tool data stay ordinary data', () =
   );
 });
 
+void test('ordinary pipe operators in Qwen3.6 tool data are not control markup', () => {
+  const code = 'let value = string <| 42 |> int';
+  const toolCalls = [
+    {
+      id: 'a',
+      name: 'clock-now',
+      arguments: JSON.stringify({ code, [code]: [code] }),
+    },
+  ];
+  assert.ok(renderQwen36Output('', toolCalls).includes(code));
+  const rendered = renderQwen36Conversation(
+    [
+      { role: 'user', content: code },
+      { role: 'assistant', content: '', toolCalls },
+      { role: 'tool', toolCallId: 'a', content: code },
+    ],
+    [{ name: 'clock-now', description: code, parameters: '{}' }],
+  );
+  assert.ok(rendered.includes(`<tool_response>\n${code}\n</tool_response>`));
+});
+
+void test('every control token of the pinned Qwen3.6 artifacts is refused in tool data', async () => {
+  const { artifacts } = await qwen36();
+  const tokenizer: { added_tokens: { content: string }[] } = JSON.parse(
+    artifacts.tokenizer,
+  );
+  const config: { added_tokens_decoder: Record<string, { content: string }> } =
+    JSON.parse(artifacts.config);
+  const tokens = new Set(
+    [
+      ...tokenizer.added_tokens,
+      ...Object.values(config.added_tokens_decoder),
+    ].map(({ content }) => content),
+  );
+  assert.equal(tokens.size, 33);
+  for (const token of tokens)
+    for (const args of [{ note: `a${token}b` }, { [token.slice(0, -1)]: 1 }])
+      assert.throws(
+        () =>
+          renderQwen36Output('', [
+            { id: 'a', name: 'clock-now', arguments: JSON.stringify(args) },
+          ]),
+        { code: ENGINE_ERROR_CODES.REJECTED },
+        token,
+      );
+});
+
 void test('Qwen3.6 output refuses control markup inside tool calls', () => {
   const call = (args: unknown) => [
     { id: 'a', name: 'clock-now', arguments: JSON.stringify(args) },
