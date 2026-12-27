@@ -8,11 +8,8 @@ import { connectBuyerControl } from '@gyblos/buyer/control';
 import { sellerAddress } from '@gyblos/buyer/free-selection';
 import type { StaticControlSeller } from '@gyblos/buyer/selection-config';
 import { buyerTransport } from '@gyblos/config/network';
-import {
-  createHttpsBuyer,
-  peerIdentity,
-  routeBuyerPeers,
-} from '@gyblos/node/peer';
+import { createHttpsBuyer, routeBuyerPeers } from '@gyblos/node/peer';
+import { peerIdentity } from '@gyblos/node/roles';
 
 import { HTTPS_TEST_ORIGIN, type loopbackDial } from './https-peer';
 import { endpoint as native } from './native-fixture';
