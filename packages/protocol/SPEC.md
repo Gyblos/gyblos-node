@@ -13,7 +13,8 @@ only.
 
 ## Version matrix
 
-Iroh channels (ALPNs). A seller registers each one only when its host composes
+Gyblos service identifiers (Iroh ALPNs and HTTPS service selectors).
+A seller registers each one only when its host composes
 the matching service (`packages/transport-iroh/src/endpoint.ts`).
 
 | ALPN                      | Version | Status                                                                                           | Golden vectors                                                                                                                                             | Section                                                                   |
@@ -41,6 +42,7 @@ Signed records and envelopes outside the Iroh channels:
 | --------------------------- | -------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | Public discovery records    | v1 and v2                        | `public-discovery-v1.json`, `control-v2.json`      | [Public discovery records](#public-discovery-records-version-1)                                      |
 | Seller HTTPS route proof    | v1                               | `seller-https-v1.json`                             | [Seller HTTPS route proof](#seller-https-route-proof)                                                |
+| HTTPS peer connection proof | v1                               | `https-peer-v1.json`                               | [HTTPS peer connections](#https-peer-connections)                                                    |
 | Usage receipts              | v1 (free), v2 (paid)             | `receipt-v1.json`, `receipt-v2.json`               | [Usage receipts v1](#usage-receipts-v1), [Paid receipt/v2](#paid-receiptv2-signed-channel-reference) |
 | Receipt upload envelope     | v1 (v2 contract only, not wired) | `receipt-upload-v1.json`, `receipt-upload-v2.json` | [v1](#receipt-upload-envelope-v1), [v2](#receipt-upload-envelope-v2)                                 |
 | Observation upload envelope | v1                               | `observation-upload-v1.json`                       | [Observation upload envelope v1](#observation-upload-envelope-v1)                                    |
@@ -57,6 +59,7 @@ Signed records and envelopes outside the Iroh channels:
 - [Signatures, contracts and compatibility](#signatures-contracts-and-compatibility)
 - [Public discovery records, version 1](#public-discovery-records-version-1)
 - [Seller HTTPS route proof](#seller-https-route-proof)
+- [HTTPS peer connections](#https-peer-connections)
 - [Control contracts and Iroh runtime](#control-contracts-and-iroh-runtime)
 - [Free credit tokens, version 2](#free-credit-tokens-version-2)
 - [Free inference execution v4](#free-inference-execution-v4)
@@ -294,6 +297,67 @@ authenticate a connection or establish the owner's identity.
 The [golden vectors](vectors/seller-https-v1.json) fix the exact bytes and
 signatures of both forms. The [discovery contract](../../docs/discovery.md#transport-selection)
 describes how callers request these proofs.
+
+## HTTPS peer connections
+
+The HTTPS adapter carries the same Gyblos service streams as Iroh. A peer
+connection selects exactly one service from the [version matrix](#version-matrix).
+The seller enables only services it composes. Its standard listeners exclude
+the legacy HTTP bridge. Neither the seller's engine URL nor an OpenAI chat
+request is a Gyblos peer handshake.
+
+### Transport and connection proof
+
+The buyer uses the verified origin on TCP 443. It validates public DNS
+destinations and the server certificate for that hostname. Both peers require
+TLS 1.3 and HTTP/2 (TLS ALPN `h2`). A TLS-terminating proxy would give each peer
+a different exporter. The node identities are independent of the certificate.
+
+On the connected TLS socket, each peer derives 32 bytes using the TLS exporter
+label `EXPORTER-Channel-Binding` with an empty context. The peer signs the
+UTF-8 bytes of `gyblos/https-peer/v1\n` followed by canonical JSON with exactly
+these members.
+
+| Member         | Value                                                         |
+| -------------- | ------------------------------------------------------------- |
+| `role`         | `buyer` for the initiator or `seller` for the responder       |
+| `origin`       | The canonical public HTTPS origin                             |
+| `buyerNodeId`  | Buyer's Ed25519 public key, 64 lowercase hex digits           |
+| `sellerNodeId` | Expected seller's Ed25519 public key, 64 lowercase hex digits |
+| `alpn`         | Gyblos service identifier, for example `gyblos/control/1`     |
+| `binding`      | TLS exporter result, 64 lowercase hex digits                  |
+
+The Ed25519 signature is encoded as 128 lowercase hexadecimal digits. The
+[connection vectors](vectors/https-peer-v1.json) fix the signed bytes for each
+role. Both sides derive the binding locally. Neither sends it as a header.
+
+### HTTP/2 exchange
+
+1. The first stream is a bodyless `POST /v1/peer/connect` with `END_STREAM`,
+   scheme `https` and authority equal to the origin host. The buyer sends
+   `x-gyblos-buyer-node`, `x-gyblos-alpn` and `x-gyblos-proof`. The seller
+   verifies the buyer's proof for its own origin and NodeId and the selected
+   service, then sends status 200 and its own `x-gyblos-proof`. The buyer must
+   verify that signature for its expected seller before opening service streams.
+2. Each bidirectional stream uses a new `POST /v1/peer/stream` on that same
+   session, with the same authority and no handshake headers. The seller
+   responds with status 200. The two directions carry the existing binary
+   service framing in HTTP/2 DATA. A sender ends its half with `END_STREAM`.
+   Stream cancellation aborts the exchange. Neither a successful handshake nor
+   status 200 on a service stream proves a completed execution or payment.
+3. A peer must refuse malformed proofs, repeated handshakes, unsupported
+   services and application streams opened before authentication. A new
+   connection requires fresh proofs even when it serves the same NodeIds.
+   On an authenticated connection an admission refusal can use HTTP/2 GOAWAY
+   with `NO_ERROR` and a bounded UTF-8 reason, either `busy` or `limit`, a
+   space and the decimal wait in milliseconds. Other close data provides no
+   evidence of an outcome. A refusal does not grant permission to bypass a
+   seller limit on another route.
+
+The connection has no independent payment state. The channel, request and
+receipt identifiers used by each service retain their existing scope across
+transports. A cut after possible dispatch requires the service's recovery
+procedure. A second route cannot establish that a previous send was unprocessed.
 
 ## Control contracts and Iroh runtime
 
