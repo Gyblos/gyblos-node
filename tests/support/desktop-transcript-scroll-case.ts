@@ -75,15 +75,12 @@ export type WheelScenario = {
   final: ScrollMetrics;
   initial: ScrollMetrics;
   moves: WheelMove[];
-  trace: ScrollTraceEntry[];
 };
 
 export type InterruptScenario = {
   after: ScrollMetrics;
-  initial: ScrollMetrics;
   before: ScrollMetrics;
   final: ScrollMetrics;
-  trace: ScrollTraceEntry[];
 };
 
 export type HideScenario = {
@@ -91,7 +88,6 @@ export type HideScenario = {
   initial: ScrollMetrics;
   hidden: ScrollMetrics;
   shown: ScrollMetrics;
-  trace: ScrollTraceEntry[];
 };
 
 export type NormalResults = {

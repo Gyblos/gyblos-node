@@ -37,7 +37,6 @@ export const HTTP_MULTI_METHODS = {
 export type HttpMultiMethod =
   (typeof HTTP_MULTI_METHODS)[keyof typeof HTTP_MULTI_METHODS];
 export interface HttpMultiReport {
-  nativeIroh: true;
   answers: number;
   generations: number;
   deposits: number;

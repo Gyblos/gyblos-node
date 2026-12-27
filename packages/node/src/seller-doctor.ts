@@ -7,7 +7,6 @@ import { ROLE_FILES, ROLE_KEY_FILES } from '@gyblos/config';
 import type { SolanaChain } from '@gyblos/config/chain';
 import type { HomeEnvironment } from '@gyblos/config/home';
 import {
-  CONTROL_METERING_MODES,
   OFFER_PRICING_KINDS,
   P2P_ROLES,
   type EngineErrorCode,
@@ -40,7 +39,7 @@ import { readStartupConfig } from './node-config-file';
 import type { SellerLimits } from './node-config-limits';
 import { inspectSellerSequence } from './public-sequence';
 import { loadRole, roleKeyFilesStatus, type RoleConfig } from './roles';
-import type { SellerCatalogOffer } from './seller-offer';
+import { meteringModelIds, recountsWithPinnedTokenizer } from './seller-offer';
 import {
   feePayerFundingStatus,
   paymentAccountsVerdict,
@@ -69,13 +68,13 @@ export interface DoctorReport {
   // feePayer: the key that pays paid offers' transactions, when the role has payment keys.
   seller: { nodeId: string; owner: string; feePayer?: string } | undefined;
   // config.toml [[offers]] in order, once every entry is servable.
-  offers: SellerCatalogOffer[] | undefined;
+  offers: SellerOfferSettings['offer'][] | undefined;
   publication: string | undefined;
   limits: SellerLimits | undefined;
 }
 export interface DoctorProbes {
   // Throws when the pinned tokenizer files are absent or do not match their hashes.
-  tokenizer?: (environment: HomeEnvironment) => Promise<unknown>;
+  tokenizer?(environment: HomeEnvironment, modelId?: string): Promise<unknown>;
   // The engines' transport; tests serve a synthetic provider.
   fetch?: typeof fetch;
   // The chain the role's RPC serves and its payment token accounts (--online).
@@ -277,12 +276,14 @@ async function tokenizerCheck(
   offers: readonly SellerOfferSettings[] | undefined,
 ): Promise<Result> {
   const recounts = (offer: SellerOfferSettings) =>
-    createSellerEngine(offer.engine, engineDependencies(options)).metering
-      .mode === CONTROL_METERING_MODES.RECOUNTED;
+    recountsWithPinnedTokenizer(offer.engine.model);
   if (offers && !offers.some(recounts))
     return { status: DOCTOR_STATUS.OK, code: DOCTOR_CODES.NOT_NEEDED };
+  const recounted = (offers ?? []).filter(recounts).map((offer) => offer.offer);
+  const models = offers ? meteringModelIds(recounted) : [undefined];
+  const probe = options.probes?.tokenizer ?? modelTokenizer;
   try {
-    await (options.probes?.tokenizer ?? modelTokenizer)(options.environment);
+    for (const modelId of models) await probe(options.environment, modelId);
     return OK;
   } catch {
     return fail(DOCTOR_CODES.TOKENIZER_UNAVAILABLE);

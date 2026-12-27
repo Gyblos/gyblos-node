@@ -23,8 +23,7 @@ import {
 import type { BuyerProfile } from './profile-session';
 
 interface Options {
-  linkedAccount?: string;
-  sibling?: BuyerProfile;
+  otherProfile: () => Promise<BuyerProfile | undefined>;
   profile: BuyerProfile;
   nodeId: string;
   request: SessionRequest;
@@ -33,13 +32,25 @@ interface Options {
   wait: (delay: number, signal: AbortSignal) => Promise<void>;
 }
 
+async function linkedAccount(otherProfile: Options['otherProfile']) {
+  return (await (await otherProfile())?.read())?.accountId;
+}
+
+async function signOutOther({ otherProfile, request }: Options, all: boolean) {
+  const other = await otherProfile();
+  if (other)
+    await (all ? other.suspend(true) : buyerSignOut(other, false, request));
+}
+
+type Activate = (
+  session: BuyerSession | undefined,
+  welcome?: Welcome,
+  mode?: boolean,
+) => Promise<void>;
+
 function devicePrompt(
-  { profile, nodeId, request, publish, now, wait, linkedAccount }: Options,
-  active: (
-    session: BuyerSession | undefined,
-    welcome?: Welcome,
-    mode?: boolean,
-  ) => void,
+  { profile, nodeId, request, publish, now, wait, otherProfile }: Options,
+  active: Activate,
 ) {
   let pending: AbortController | undefined;
   let confirm: ((answer: boolean) => void) | undefined;
@@ -52,14 +63,20 @@ function devicePrompt(
     let mismatch = false;
     try {
       const previous = await profile.read();
+      const linked = await linkedAccount(otherProfile);
+      if (previous && linked && previous.accountId !== linked)
+        return publish({ phase: S.MISMATCH });
+      signal.throwIfAborted();
       await buyerSignIn(
         {
           ...profile,
           async login(value, confirmed, expected) {
+            const current = await linkedAccount(otherProfile);
             signal.throwIfAborted();
             mismatch =
               (!!previous && previous.accountId !== value.accountId) ||
-              (!!linkedAccount && linkedAccount !== value.accountId);
+              (!!linked && linked !== value.accountId) ||
+              (!!current && current !== value.accountId);
             if (mismatch) throw new Error('Account mismatch');
             pending = undefined;
             await profile.login(value, confirmed, expected);
@@ -87,7 +104,7 @@ function devicePrompt(
         },
       );
       const stored = await profile.read();
-      active(
+      await active(
         stored?.session && (await profile.checked(stored.session)),
         undefined,
         stored?.useUsdc,
@@ -123,13 +140,16 @@ export function desktopLogin(options: Options) {
       busy = false;
     }
   }
-  function active(
+  async function active(
     session: BuyerSession | undefined,
     welcome?: Welcome,
     useUsdc?: boolean,
+    signal?: AbortSignal,
   ) {
     if (!session) return publish({ phase: S.OUT });
-    if (options.linkedAccount && options.linkedAccount !== session.accountId)
+    const linked = await linkedAccount(options.otherProfile);
+    if (signal?.aborted) return;
+    if (linked && linked !== session.accountId)
       return publish({ phase: S.MISMATCH });
     publish({
       phase: S.ACTIVE,
@@ -148,7 +168,7 @@ export function desktopLogin(options: Options) {
     if (busy) return;
     busy = true;
     try {
-      active(
+      await active(
         rotate
           ? await scheduledBuyerSession(profile, request, options.now)
           : await currentBuyerSession(profile, request),
@@ -167,11 +187,9 @@ export function desktopLogin(options: Options) {
     busy = true;
     publish({ phase: S.ENDING });
     try {
-      const other = options.sibling;
       const results = await Promise.allSettled([
         buyerSignOut(profile, all, request),
-        other &&
-          (all ? other.suspend(true) : buyerSignOut(other, false, request)),
+        signOutOther(options, all),
       ]);
       if (results.some((result) => result.status === 'rejected'))
         return publish({ phase: S.REVOKE_FAILED });
@@ -188,7 +206,12 @@ export function desktopLogin(options: Options) {
 function creditReader(
   options: Options,
   busy: () => boolean,
-  active: (session: BuyerSession, status?: Welcome, useUsdc?: boolean) => void,
+  active: (
+    session: BuyerSession,
+    status?: Welcome,
+    useUsdc?: boolean,
+    signal?: AbortSignal,
+  ) => Promise<void>,
 ) {
   const { profile, request } = options;
   let pending: AbortController | undefined;
@@ -205,10 +228,11 @@ function creditReader(
       const current = await profile.read();
       const saved = current?.session;
       const session = saved && (await profile.checked(saved));
+      const linked = await linkedAccount(options.otherProfile);
       if (
         !session ||
         session.expiresAt <= options.now() ||
-        (options.linkedAccount && options.linkedAccount !== session.accountId)
+        (linked && linked !== session.accountId)
       )
         return;
       if (check.signal.aborted) return;
@@ -224,7 +248,7 @@ function creditReader(
       else if (confirmWallet && prior === false) {
         await choose(true, false);
         if (check.signal.aborted) return;
-        active(session, undefined, true);
+        await active(session, undefined, true, check.signal);
       }
       const { status, refused } = await readWelcome(
         request,
@@ -245,7 +269,7 @@ function creditReader(
         !check.signal.aborted &&
         latest?.session?.refreshToken === session.refreshToken
       )
-        active(session, status, latest.useUsdc);
+        await active(session, status, latest.useUsdc, check.signal);
     } finally {
       if (pending === check) pending = undefined;
     }

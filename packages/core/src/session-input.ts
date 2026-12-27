@@ -10,6 +10,7 @@ import {
   CONTROL_METERING_MODES,
   REASONING_LEVELS,
   V2_PRICING,
+  type ControlMeteringMode,
 } from '@gyblos/protocol/constants';
 import type {
   InferenceOfferV2,
@@ -29,9 +30,14 @@ import { DECLARED_ESTIMATE, RECOUNT_BYTES_PER_TOKEN } from './constants';
 import { leastPaidInputTokens, reservedInputTokens } from './input-reserve';
 import { chargeV2 } from './pricing-v2';
 
+export const matchesPinnedTokenizerMetering = (
+  mode: ControlMeteringMode,
+  modelId: string,
+) =>
+  (mode === CONTROL_METERING_MODES.RECOUNTED) === usesPinnedTokenizer(modelId);
+
 export const metersAsItsModel = (offer: InferenceOfferV2) =>
-  (offer.meteringMode === CONTROL_METERING_MODES.RECOUNTED) ===
-  usesPinnedTokenizer(offer.selection.modelId);
+  matchesPinnedTokenizerMetering(offer.meteringMode, offer.selection.modelId);
 
 type Conversation = Pick<
   FreeExecutionBuildInput,
@@ -100,6 +106,7 @@ export async function recountSessionInput(
   const input = batchExecutionInput(quote, data);
   const mode = quote.offer.meteringMode;
   if (
+    !metersAsItsModel(quote.offer) ||
     (quote.offer.reasoning !== REASONING_LEVELS.OFF &&
       mode !== CONTROL_METERING_MODES.DECLARED) ||
     (mode !== CONTROL_METERING_MODES.RECOUNTED &&

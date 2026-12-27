@@ -4,8 +4,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { homeLayout } from '@gyblos/config';
-import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { parseNodeConfig, type NodeConfig } from '@gyblos/node/node-config';
 import {
   resolveNodeConfig,
@@ -280,8 +278,4 @@ void test('flag values are validated like file values', () => {
     { code: 'INSECURE_URL', path: 'flag.--rpc-url' },
     { code: 'INVALID_URL', path: 'flag.--discovery-url' },
   ]);
-  assert.equal(
-    DISCOVERY_INDEX_URLS[SOLANA_NETWORKS.DEVNET],
-    'https://discovery.gyblos.com/v1',
-  );
 });

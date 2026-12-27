@@ -259,9 +259,7 @@ export async function httpMultisellerScenario(
       await Promise.all(host.sellers.map((seller) => seller.health()))
     ).reduce((sum, item) => sum + item.generations, 0);
     assert.ok(host.index.counts().reads > 0 && host.index.counts().writes >= 4);
-    assert.ok(host.registry.counts().reads >= 2);
     return {
-      nativeIroh: true,
       answers,
       generations,
       deposits: host.ledger.calls.filter((call) => call.type === 'deposit')

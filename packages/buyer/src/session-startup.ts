@@ -65,7 +65,7 @@ async function prepareChosen(
   signal: AbortSignal,
 ) {
   if (!chosen) return;
-  await manager.prepareChoice(signal);
+  await manager.prepareChoice(signal, chosen.modelId);
   recordChosenListing(options.recordListing, chosen);
 }
 

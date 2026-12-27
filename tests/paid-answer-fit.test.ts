@@ -27,6 +27,7 @@ import {
   UnsentChannelLimitError,
 } from '@gyblos/protocol/payment-session';
 
+import { DECLARED_SELECTION } from './support/batch-declared-seller';
 import { batchStreamFixture } from './support/batch-stream-fixture';
 
 const LONGEST = BATCH_CHANNEL.maxOutputTokens;
@@ -54,6 +55,7 @@ async function offerOf(
     offer: {
       ...quote.offer,
       meteringMode: CONTROL_METERING_MODES.DECLARED,
+      selection: DECLARED_SELECTION,
       prices: PRICES,
       maxTokens: patch.maxTokens ?? LONGEST,
       maxAtomic: patch.maxAtomic ?? '1000000',

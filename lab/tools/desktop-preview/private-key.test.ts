@@ -17,8 +17,8 @@ import {
   PREVIEW_PRIVATE_KEY,
   PREVIEW_WALLET_STATE,
 } from './constants';
-import { render } from './preview-render';
 import { probePreview } from './probe-preview';
+import { testPages } from './test-pages';
 
 const PKCS8_ED25519_PREFIX = '302e020100300506032b657004220420';
 
@@ -32,14 +32,14 @@ after(async () => {
   if (root) await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
-let serial = 0;
+const render = testPages(DESKTOP.MIN_WIDTH);
 async function page(params: Record<string, string>) {
   const url = pathToFileURL(join(dist, 'index.html'));
   url.search = new URLSearchParams({
     screen: 'settings',
     ...params,
   }).toString();
-  return render(join(root, 'browser-' + serial++), url, DESKTOP.MIN_WIDTH);
+  return render(url);
 }
 
 void test('the synthetic key is a 64-byte Solana secret whose public half is its address', () => {
@@ -64,7 +64,9 @@ void test('the synthetic key is a 64-byte Solana secret whose public half is its
 
 void test('Settings has a Wallet section offering Show private key without the key', async () => {
   const html = await page({});
-  assert.match(html, /<h2>(?:(?!<\/h2>)[\s\S])*Wallet<\/h2>/);
+  assert.match(html, /<h2>Wallet<\/h2>/);
+  for (const [heading] of html.matchAll(/<h2>.*?<\/h2>/gs))
+    assert.doesNotMatch(heading, /<svg\b/);
   assert.match(html, /Private key/);
   assert.match(html, />Show private key</);
   assert.match(html, /aria-label="About the private key"/);

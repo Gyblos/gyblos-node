@@ -29,6 +29,10 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { DIAGNOSTIC_LEVELS } from '@gyblos/runtime/constants';
 
+import {
+  DECLARED_MODEL,
+  DECLARED_SELECTION,
+} from './support/batch-declared-seller';
 import { batchDeferred } from './support/batch-deferred';
 import { batchOfferFixture } from './support/batch-iroh-offer';
 import { sessionRig } from './support/batch-session';
@@ -49,12 +53,20 @@ async function seller(t: TestContext, declared = false, lifetimeMs?: number) {
     const meteringMode = CONTROL_METERING_MODES.DECLARED;
     offers.live.meter = DECLARED_METER;
     offers.live.meteringMode = meteringMode;
-    offers.live.offer.reasoning = [REASONING_LEVELS.LOW];
+    offers.live.selection = DECLARED_SELECTION;
+    offers.live.model = DECLARED_MODEL;
+    offers.live.offer = {
+      ...offers.live.offer,
+      modelId: DECLARED_SELECTION.modelId,
+      reasoning: [REASONING_LEVELS.LOW],
+    };
     patch = {
       meteringMode,
       maxTokens: 1000,
       maxAtomic: '9000',
       reasoning: REASONING_LEVELS.LOW,
+      selection: DECLARED_SELECTION,
+      model: DECLARED_MODEL,
     };
   }
   const registry: BatchSellerRegistry = {

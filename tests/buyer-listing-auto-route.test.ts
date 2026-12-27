@@ -81,6 +81,58 @@ void test('paid Auto skips a seller whose price rise it cannot afford and buys f
   );
 });
 
+void test('paid Auto skips a seller whose quote cannot serve the input and buys from the next seller', async (t) => {
+  const setup = await routeSetup(t, { nodeId: 'b'.repeat(64) });
+  const { first, second } = setup;
+  assert.ok(BigInt(first.offer.prices.inputAtomicPerMtok) > 1n);
+  const stored: ConfirmedListing = {
+    owner: first.offer.owner,
+    nodeId: first.offer.nodeId,
+    modelId: first.offer.selection.modelId,
+    inputAtomicPerMtok: '1',
+    outputAtomicPerMtok: '1',
+  };
+  const recorded: ConfirmedListing[] = [];
+  const dispatch: ChatRequestDispatch = { paid: false, dispatched: false };
+  const state: SessionState = { selections: new Map(), sending: new Map() };
+  const ports = portsFor(
+    setup,
+    {
+      unresolved: async () => false,
+      preflight: async (quote) => {
+        if (quote === first)
+          throw new UnsentSessionPreflightError(
+            PAID_EXECUTION_CODES.UNSUPPORTED,
+          );
+      },
+      checkChannel: async () => {},
+      execute: async () => {
+        throw new Error('the paid path is not used');
+      },
+      pinned: async () => IDLE,
+      retired: async () => IDLE,
+    },
+    { selection: setup.request.selection, maxTokens: 10, dispatch },
+    state,
+    [],
+    {
+      listingGuard: storedPriceGuard([stored], recorded),
+      sellers: [
+        { nodeId: first.offer.nodeId, quote: first },
+        { nodeId: second.offer.nodeId, quote: second },
+      ],
+    },
+  );
+  const winner = await ports.select(new Set(), new AbortController().signal, {
+    priceCeilings: setup.request.priceCeilings,
+  });
+  assert.equal(winner.nodeId, second.offer.nodeId);
+  assert.deepEqual(
+    recorded.map((listing) => listing.nodeId),
+    [second.offer.nodeId],
+  );
+});
+
 void test('paid Auto still refuses a price rise it can afford and asks no other seller', async (t) => {
   const setup = await routeSetup(t, { nodeId: 'b'.repeat(64) });
   const { first, second } = setup;

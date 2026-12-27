@@ -26,7 +26,11 @@ import { grantedCredit, session } from './support/buyer-session';
 type Reply = () => Promise<unknown>;
 const down: Reply = () => Promise.reject(new Error(ERROR.UNAVAILABLE));
 
-async function buyer(t: TestContext, replies: { claim: Reply; status: Reply }) {
+async function buyer(
+  t: TestContext,
+  replies: { claim: Reply; status: Reply },
+  other: () => Promise<undefined> = async () => undefined,
+) {
   const root = await mkdtemp(join(tmpdir(), 'desktop-credit-choice-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'buyer'), { mode: 0o700 });
@@ -39,17 +43,21 @@ async function buyer(t: TestContext, replies: { claim: Reply; status: Reply }) {
   await profile.login(session, true);
   const states: LoginState[] = [];
   const login = desktopLogin({
+    otherProfile: other,
     profile,
     nodeId: vector.buyerNodeId,
     now: () => vector.now,
     wait: async () => {},
-    request: (route) =>
-      route === R.CREDIT_CLAIM ? replies.claim() : replies.status(),
+    request: async (route) => {
+      if (route === R.LOGOUT) return { revoked: true };
+      return route === R.CREDIT_CLAIM ? replies.claim() : replies.status();
+    },
     publish: (state) => states.push(state),
   });
   return {
     login,
     choice: async () => (await profile.read())?.useUsdc,
+    last: () => states.at(-1),
     view() {
       const state = parseLoginState(states.at(-1));
       assert.ok(state.phase === S.ACTIVE);
@@ -144,4 +152,25 @@ void test('the switch to USDC is saved and shown while the credit service does n
   assert.equal(shown, true);
   assert.equal(f.view().useUsdc, true);
   assert.equal(f.view().welcome?.status, W.UNAVAILABLE);
+});
+
+void test('signing out while a switch to USDC is being shown stays signed out', async (t) => {
+  const reached = batchDeferred<void>();
+  const release = batchDeferred<void>();
+  let reads = Infinity;
+  const f = await buyer(t, { claim: down, status: down }, async () => {
+    reads -= 1;
+    if (reads !== 0) return undefined;
+    reached.resolve();
+    await release.promise;
+    return undefined;
+  });
+  await f.login.welcome(true);
+  reads = 2;
+  const pending = f.login.welcome(false, true);
+  await reached.promise;
+  await f.login.logout(false);
+  release.resolve();
+  await pending;
+  assert.equal(f.last()?.phase, S.OUT);
 });
