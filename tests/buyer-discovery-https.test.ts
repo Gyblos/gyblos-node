@@ -11,6 +11,7 @@ import { createSharedListings } from '@gyblos/buyer/shared-listing';
 import { homeLayout } from '@gyblos/config/home';
 import { BUYER_TRANSPORT } from '@gyblos/config/network';
 import { sellerHttpsProof } from '@gyblos/protocol/https-route';
+import { catalogDigestV2, signPublicV2 } from '@gyblos/protocol/public-v2';
 
 import { discoveryResponse } from './support/buyer-discovery';
 import { fixture, origin, other } from './support/buyer-https-discovery';
@@ -310,6 +311,91 @@ void test('a verified automatic Iroh route survives a newer direct presence, but
   assert.equal((await select([latest])).sellers[0]?.httpsOrigin, other);
   assert.deepEqual((await select([])).sellers, []);
   assert.deepEqual((await select([entry])).sellers, []);
+});
+
+for (const web of [false, true])
+  void test(
+    'a restarted automatic buyer can reuse exactly the verified listing after direct renewal over ' +
+      (web ? 'HTTPS' : 'Iroh'),
+    async (t) => {
+      const { open, entry, first, state, read, home, run, second } =
+        await fixture(t);
+      const config = {
+        ...open,
+        discovery: { ...open.discovery, transport: BUYER_TRANSPORT.AUTO },
+      };
+      const find = (session: typeof state, rows: unknown[]) =>
+        discoverBuyerSellers(config, session, {
+          ...read(rows),
+          verifyIdentity: async () => true,
+          openRelay: 'https://relay.example.com',
+        });
+      const source = web ? first : entry;
+      const initial = await find(state, [source]);
+      assert.equal(initial.sellers.length, 1);
+      const update = await second();
+      assert.ok(update.presence.record.kind === 'presence');
+      assert.ok(
+        await state.observe({ ...run.known, presence: update.presence.record }),
+      );
+      const memo = await readFile(
+        join(
+          homeLayout(home.environment).roles.buyer,
+          'discovery-routes-v2.json',
+        ),
+        'utf8',
+      );
+      assert.doesNotMatch(memo, /https?:|example|origin|nodeId/);
+      assert.ok(!memo.includes(run.catalog.nodeId));
+      const again = await buyerDiscoveryState(home.environment);
+      assert.deepEqual((await find(again, [])).sellers, []);
+      assert.deepEqual((await find(again, [web ? entry : first])).sellers, []);
+      assert.deepEqual((await find(again, [source])).sellers, initial.sellers);
+      const fresh = {
+        ...entry,
+        presence: await signPublicV2(
+          {
+            ...update.presence.record,
+            sequence: update.presence.record.sequence + 1,
+          },
+          run.nodeSigner,
+        ),
+      };
+      assert.equal((await find(again, [fresh])).sellers.length, 1);
+      const last = await buyerDiscoveryState(home.environment);
+      assert.deepEqual((await find(last, [source])).sellers, []);
+    },
+  );
+
+void test('a direct catalog change on a known Iroh channel still allows a fresh price check while unlisted', async (t) => {
+  const { open, entry, state, read, run, nodeId, owner, now } =
+    await fixture(t);
+  const config = {
+    ...open,
+    discovery: { ...open.discovery, transport: BUYER_TRANSPORT.AUTO },
+  };
+  const find = (rows: unknown[]) =>
+    discoverBuyerSellers(config, state, {
+      ...read(rows),
+      verifyIdentity: async () => true,
+      openRelay: 'https://relay.example.com',
+      known: async () => [
+        { nodeId, owner, selection: open.request.selection, answeredAt: now() },
+      ],
+    });
+  assert.equal((await find([entry])).sellers.length, 1);
+  const sequence = entry.presence.record.sequence + 1;
+  const catalog = { ...run.known.catalog, sequence };
+  const presence = {
+    ...run.known.presence!,
+    sequence: sequence + 1,
+    catalogDigest: await catalogDigestV2(catalog),
+  };
+  assert.ok(await state.observe({ ...run.known, catalog, presence }));
+  const unlisted = await find([]);
+  assert.ok(unlisted.unlisted?.has(nodeId));
+  assert.equal(unlisted.sellers[0]?.nodeId, nodeId);
+  assert.deepEqual((await find([entry])).sellers, []);
 });
 
 void test('the quoted winner carries the verified route of a configured seller for later execution', async (t) => {
