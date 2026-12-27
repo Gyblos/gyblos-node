@@ -119,7 +119,7 @@ for (const [name, claim] of Object.entries(uncertain))
     },
   );
 
-void test('the switch to USDC is saved while the credit service does not answer', async (t) => {
+void test('the switch to USDC is saved and shown while the credit service does not answer', async (t) => {
   const answer = batchDeferred<void>();
   const first = batchDeferred<void>();
   const second = batchDeferred<void>();
@@ -137,9 +137,11 @@ void test('the switch to USDC is saved while the credit service does not answer'
   const change = f.login.welcome(false, true);
   await Promise.race([change, second.promise]);
   const saved = await f.choice();
+  const shown = f.view().useUsdc;
   answer.resolve();
   await Promise.all([check, change]);
   assert.equal(saved, true);
+  assert.equal(shown, true);
   assert.equal(f.view().useUsdc, true);
   assert.equal(f.view().welcome?.status, W.UNAVAILABLE);
 });
