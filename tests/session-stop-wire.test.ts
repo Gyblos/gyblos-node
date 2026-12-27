@@ -294,14 +294,17 @@ for (const [name, closes] of [
       const { first, dial, used } = await idleSeller(t);
       const snapshot = snapshotOf(channelId);
       assert.ok((await within(first.exchange(snapshot))).result);
-      for (let late = 0; late < 3; late++) {
+      const late: Connection[] = [];
+      for (let index = 0; index < 3; index++) {
         const connection = await within(dial());
+        late.push(connection);
         if (closes) connection.close(0n, []);
       }
       await delay(LATE_SETTLE_MS);
       assert.equal(used[0]!.closeReason(), null);
       assert.ok((await within(first.exchange(snapshot))).result);
       assert.equal(used.length, 1);
+      assert.equal(late.length, 3);
     },
   );
 
@@ -324,12 +327,14 @@ void test(
   async (t) => {
     const { first, dial, used } = await idleSeller(t);
     assert.ok((await within(first.exchange(snapshotOf(channelId)))).result);
+    const silent: Connection[] = [];
     for (let late = 0; late < SILENT_CONNECTIONS.perBuyer; late++)
-      await within(dial());
+      silent.push(await within(dial()));
     await delay(LATE_SETTLE_MS);
     assert.equal(used[0]!.closeReason(), null);
-    await within(dial());
+    silent.push(await within(dial()));
     await within(used[0]!.closed());
+    assert.ok(silent.every((each) => each.closeReason() === null));
   },
 );
 
@@ -339,13 +344,15 @@ void test(
   async (t) => {
     const { first, dial, used, other, quiet } = await idleSeller(t);
     assert.ok((await within(first.exchange(snapshotOf(channelId)))).result);
+    const silent: Connection[] = [];
     for (const peer of [other, quiet])
       for (let late = 0; late <= SILENT_CONNECTIONS.total / 2; late++) {
-        await within(dial(peer));
+        silent.push(await within(dial(peer)));
         await delay(LATE_SETTLE_MS / 4);
       }
     assert.equal(used[0]!.closeReason(), null);
-    await within(dial());
+    silent.push(await within(dial()));
     await within(used[0]!.closed());
+    assert.ok(silent.every((each) => each.closeReason() === null));
   },
 );
