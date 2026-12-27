@@ -90,6 +90,45 @@ void test('template-control text anywhere in a DeepSeek V4.1 tool conversation i
     );
 });
 
+void test('split marker fragments in a DeepSeek V4.1 schema stay ordinary data', () => {
+  for (const [open, close] of [
+    ['<|', '|>'],
+    ['<｜', '｜>'],
+  ] as const) {
+    const tools = [
+      {
+        name: 'clock-now',
+        parameters: JSON.stringify({
+          type: 'object',
+          properties: { marker: { enum: [open, close] } },
+        }),
+      },
+    ];
+    assert.doesNotThrow(() =>
+      renderDeepSeekV41Conversation(
+        [{ role: 'user' as const, content: 'Hi' }],
+        tools,
+      ),
+    );
+  }
+});
+
+void test('DeepSeek V4.1 output refuses control markup in tool call arguments', async () => {
+  const { pin, artifacts } = await deepseekV41();
+  const meter = createModelTokenizer(artifacts, pin);
+  assert.throws(
+    () =>
+      meter.output?.('', [
+        {
+          id: 'a',
+          name: 'clock-now',
+          arguments: JSON.stringify({ note: '<think>' }),
+        },
+      ]),
+    { code: ENGINE_ERROR_CODES.REJECTED },
+  );
+});
+
 void test('DeepSeek V4.1 refuses tool turns that do not answer their calls', () => {
   const user = { role: 'user', content: 'Hi' } as const;
   const call = {
