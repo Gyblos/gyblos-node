@@ -1,6 +1,11 @@
 import { solanaChain } from '@gyblos/config/chain';
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import {
+  BUYER_TRANSPORT,
+  buyerTransport,
+  SOLANA_NETWORKS,
+  type BuyerTransport,
+} from '@gyblos/config/network';
 import { fetchSellers } from '@gyblos/discovery-http';
 import { REASONING_LEVELS } from '@gyblos/protocol/constants';
 
@@ -50,10 +55,12 @@ export function offersFrom(free: FreeNode[], rows: Listing[], trial: boolean) {
   }
   return offers;
 }
-async function listings(model: string) {
+async function listings(model: string, transport: BuyerTransport) {
   const result = await fetchSellers({
     baseUrl: solanaChain(SOLANA_NETWORKS.MAINNET).discoveryUrl,
     fetch,
+    auto: transport === BUYER_TRANSPORT.AUTO,
+    https: transport === BUYER_TRANSPORT.HTTPS,
     model,
     now: Date.now,
     timeoutMs: LIMITS.metadataTimeout,
@@ -61,6 +68,7 @@ async function listings(model: string) {
   return result.sellers.map((seller) => seller.catalog);
 }
 export function catalog(free: FreeNode[], welcome: boolean) {
+  const transport = buyerTransport(process.env);
   const ids = [
     ...new Set([
       ...free.map((item) => item.id),
@@ -72,9 +80,9 @@ export function catalog(free: FreeNode[], welcome: boolean) {
   return () => {
     if (listing && Date.now() < expires) return listing;
     expires = Date.now() + HOST.cacheMs;
-    listing = Promise.all(ids.map((id) => listings(id).catch(() => []))).then(
-      (results) => offersFrom(free, results.flat(), welcome),
-    );
+    listing = Promise.all(
+      ids.map((id) => listings(id, transport).catch(() => [])),
+    ).then((results) => offersFrom(free, results.flat(), welcome));
     return listing;
   };
 }

@@ -25,11 +25,11 @@ export async function buyer(
   nodes: FreeNode[],
   welcome: boolean,
 ) {
+  const list = catalog(nodes, welcome);
   const node = await buyerIdentity(account, SOLANA_NETWORKS.MAINNET);
   const profile = buyerProfile(process.env, node, BUYER_AUTH_KEYS);
   const request = sessionRequest(BUYER_AUTH_ORIGIN, node);
   const login = buyerLogin(account, node, profile, request);
-  const list = catalog(nodes, welcome);
   const trial = sponsored(profile, request, account, welcome, list);
   const extra = welcome
     ? WELCOME_NODES.filter(
