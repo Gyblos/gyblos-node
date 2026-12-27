@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import fc from 'fast-check';
 
 import { createBuyerSessionPool } from '@gyblos/node/buyer-session-pool';
+import { inspectBatchPool } from '@gyblos/payments-upto/batch-session';
 import type { SessionSeller } from '@gyblos/protocol/payment-session';
 
 import { multisellerLoopback } from './multiseller-session';
@@ -81,9 +82,14 @@ export async function poolReal(): Promise<{
   real: PoolReal;
   close(): Promise<void>;
 }> {
-  const funded: string[] = [];
+  const funded: PoolReal['funded'] = [];
   const fixture = await multisellerLoopback(TOTAL, undefined, async (terms) => {
-    funded.push(terms.sellerNodeId);
+    const entries = await inspectBatchPool(fixture.paths);
+    const seller = terms.sellerNodeId;
+    funded.push({
+      seller,
+      previous: entries.find((row) => row.terms.sellerNodeId === seller),
+    });
   });
   const accept = new Map<number, SessionSeller['accept']>();
   for (const [index, rig] of fixture.rigs.entries())

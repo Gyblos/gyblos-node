@@ -7,6 +7,7 @@ import { BUYER_CHANNEL_STATES, PAID_BUYER_CODES } from '@gyblos/node/constants';
 import {
   inspectBatchPool,
   type BatchBuyerPool,
+  type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
@@ -55,7 +56,7 @@ export interface PoolReal {
   clock: number;
   total: bigint;
   prefixes: string;
-  funded: string[];
+  funded: { seller: string; previous: BatchPoolEntry | undefined }[];
   accept: Map<number, SessionSeller['accept']>;
   snapshots: string[];
   maxima: Map<string, bigint>;
@@ -79,6 +80,7 @@ interface RowObservation {
 
 interface Observation {
   rows: RowObservation[];
+  fundings: number;
   committed: bigint;
   available: bigint | null;
   viewJson: string;
@@ -88,6 +90,21 @@ interface Observation {
 
 export function sellerOf(real: PoolReal, index: number) {
   return real.fixture.rigs[index]!.terms.sellerNodeId;
+}
+
+function observedRow(entry: BatchPoolEntry): RowObservation {
+  return {
+    seller: entry.terms.sellerNodeId,
+    channelId: entry.stored?.snapshot.channelId ?? '',
+    cumulative: BigInt(entry.stored?.snapshot.cumulativeAtomic ?? '0'),
+    deposit: BigInt(entry.terms.depositAtomic),
+    refunded: BigInt(entry.refundedAtomic),
+    prior: BigInt(entry.priorSpentAtomic ?? '0'),
+    pending: entry.stored?.pending === true,
+    uncertain: entry.uncertain,
+    requestId: entry.requestId,
+    terms: canonicalJson(entry.terms),
+  };
 }
 
 export async function observe(real: PoolReal): Promise<Observation> {
@@ -100,18 +117,8 @@ export async function observe(real: PoolReal): Promise<Observation> {
     right: { sellerNodeId: string },
   ) => left.sellerNodeId.localeCompare(right.sellerNodeId);
   return {
-    rows: entries.map((entry) => ({
-      seller: entry.terms.sellerNodeId,
-      channelId: entry.stored?.snapshot.channelId ?? '',
-      cumulative: BigInt(entry.stored?.snapshot.cumulativeAtomic ?? '0'),
-      deposit: BigInt(entry.terms.depositAtomic),
-      refunded: BigInt(entry.refundedAtomic),
-      prior: BigInt(entry.priorSpentAtomic ?? '0'),
-      pending: entry.stored?.pending === true,
-      uncertain: entry.uncertain,
-      requestId: entry.requestId,
-      terms: canonicalJson(entry.terms),
-    })),
+    rows: entries.map(observedRow),
+    fundings: real.funded.length,
     committed: BigInt(funds.committedAtomic),
     available:
       funds.availableAtomic === null ? null : BigInt(funds.availableAtomic),
@@ -142,6 +149,39 @@ export function track(real: PoolReal, after: Observation) {
         channelId: row.channelId,
       });
   }
+}
+
+function settledBeforeReplacement(
+  real: PoolReal,
+  before: Observation,
+  previous: RowObservation,
+  replacement: RowObservation,
+) {
+  const closed = real.funded
+    .slice(before.fundings)
+    .find((entry) => entry.seller === previous.seller)?.previous;
+  assert.ok(closed?.stored?.settled, 'A5 channel moved before settlement');
+  assert.equal(closed.requestId, null, 'A5 request still in flight at renewal');
+  assert.equal(closed.uncertain, false, 'A5 uncertain at renewal');
+  assert.equal(
+    closed.refundedAtomic,
+    closed.stored.settlementRefundAtomic,
+    'A5 missing refund at renewal',
+  );
+  const charge = closed.stored.settlementChargeAtomic;
+  assert.ok(charge !== undefined, 'A6 settlement charge missing');
+  const resolved = observedRow(closed);
+  assert.equal(
+    resolved.prior,
+    previous.prior,
+    'A6 prior changed before renewal',
+  );
+  assert.equal(
+    replacement.prior,
+    previous.prior + BigInt(charge),
+    'A6 settlement charge not carried forward',
+  );
+  return resolved;
 }
 
 export function hold(
@@ -205,12 +245,23 @@ export function hold(
         real.charge,
         `A3 ${delta} atomic charged in one request after ${action}`,
       );
-    if (previous.uncertain && !row.uncertain) {
-      assert.equal(row.channelId, previous.channelId, `A5 channel moved`);
-      assert.ok(!row.pending, `A5 uncertainty cleared with an open request`);
+    if (
+      previous.uncertain &&
+      (!row.uncertain || row.channelId !== previous.channelId)
+    ) {
+      const resolved =
+        row.channelId === previous.channelId
+          ? row
+          : settledBeforeReplacement(real, before, previous, row);
+      assert.equal(resolved.channelId, previous.channelId, `A5 channel moved`);
       assert.ok(
-        delta === 0n || delta === real.charge,
-        `A5 ${delta} atomic charged while clearing one uncertainty`,
+        !resolved.pending,
+        `A5 uncertainty cleared with an open request`,
+      );
+      const gain = resolved.cumulative - previous.cumulative;
+      assert.ok(
+        gain === 0n || gain === real.charge,
+        `A5 ${gain} atomic charged while clearing one uncertainty`,
       );
     }
     assert.ok(row.prior >= previous.prior, `A6 prior spending fell`);
