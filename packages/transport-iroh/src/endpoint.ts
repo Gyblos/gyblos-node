@@ -1,6 +1,6 @@
 // Binds the native Iroh endpoint with the node key and configured relays; relay-only mode must leave
 // no external UDP socket.
-import type { EndpointAddr } from '@number0/iroh';
+import type { Endpoint, EndpointAddr } from '@number0/iroh';
 
 import { IPV6_LOOPBACK, LOCALHOST } from '@gyblos/config';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
@@ -16,6 +16,7 @@ import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import { SESSION_TOP_UP } from '@gyblos/protocol/session-top-up';
 
 import { RELAY_CONFIGURATION_CODES } from './constants';
+import { withDeadline } from './deadline';
 import { nativeIroh } from './native';
 import {
   RelayConfigurationError,
@@ -74,6 +75,39 @@ export function endpointProtocols(options: BindEndpointOptions) {
       ? [SESSION_BLOCKS.alpn]
       : []),
   ];
+}
+
+export async function waitForHomeRelay(
+  endpoint: Pick<Endpoint, 'watchHomeRelay'> & {
+    addr(): Pick<EndpointAddr, 'relayUrl'>;
+  },
+  deadlineMs: number,
+  cleanupFailed?: () => void,
+) {
+  let notify = () => {};
+  const ready = new Promise<void>((resolve) => {
+    notify = resolve;
+  });
+  const watch = endpoint.watchHomeRelay((first: unknown, second?: unknown) => {
+    const urls = first === null ? second : first;
+    if (
+      Array.isArray(urls) &&
+      urls.some(
+        (entry: unknown) => typeof entry === 'string' && entry.length > 0,
+      )
+    )
+      notify();
+  });
+  try {
+    if (endpoint.addr().relayUrl()) return;
+    await withDeadline(ready, deadlineMs, () => {});
+  } finally {
+    try {
+      await watch.stop();
+    } catch {
+      cleanupFailed?.();
+    }
+  }
 }
 
 export async function bindEndpoint(

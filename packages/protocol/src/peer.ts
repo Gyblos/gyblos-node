@@ -84,6 +84,5 @@ export interface BuyerEndpoint extends NetworkEndpoint {
 
 export interface SellerEndpoint extends NetworkEndpoint {
   addr(): PeerAddress;
-  online(): Promise<void>;
   acceptNext(): Promise<PeerIncoming | null>;
 }

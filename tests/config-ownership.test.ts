@@ -92,6 +92,8 @@ void test('role file and key names inside a role directory are unchanged', () =>
     buyerProfileLock: 'github-session.lock',
     buyerInitLock: 'init.lock',
     nodeKey: 'node.key',
+    tlsCert: 'tls-cert.pem',
+    tlsKey: 'tls-key.pem',
     keyRepairLock: 'key-repair.lock',
     trust: 'trust.json',
     status: 'status.json',

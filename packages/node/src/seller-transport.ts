@@ -1,6 +1,7 @@
 import { LOCALHOST, PORTS, TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { SellerEndpoint } from '@gyblos/protocol/peer';
+import { DIAGNOSTIC_OUTCOMES } from '@gyblos/runtime/constants';
 import {
   createDiagnostics,
   type DiagnosticSink,
@@ -8,11 +9,11 @@ import {
 import { bindHttpsSeller } from '@gyblos/transport-https';
 import type { BatchChannelService } from '@gyblos/transport-iroh/batch-server';
 import type { ControlService } from '@gyblos/transport-iroh/control-server';
-import { withDeadline } from '@gyblos/transport-iroh/deadline';
 import {
   bindEndpoint,
   endpointProtocols,
   irohTicket,
+  waitForHomeRelay,
   type BindEndpointOptions,
 } from '@gyblos/transport-iroh/endpoint';
 import type { FreeExecutionService } from '@gyblos/transport-iroh/free-server';
@@ -56,11 +57,35 @@ export function serveSellerTransport(
   );
 }
 
+function listenerDiagnostics(sink?: DiagnosticSink) {
+  const report = createDiagnostics({
+    component: LISTEN.component,
+    operation: LISTEN.operation,
+    phases: [LISTEN.startup, LISTEN.runtime, LISTEN.cleanup],
+    codes: [
+      NODE_ERROR_CODES.SELLER_HTTPS_OFFLINE,
+      NODE_ERROR_CODES.SELLER_RELAY_OFFLINE,
+      LISTEN.cleanupCode,
+    ],
+    sink,
+  });
+  return {
+    ...report,
+    cleanupFailed: () =>
+      report.start().report({
+        phase: LISTEN.cleanup,
+        code: LISTEN.cleanupCode,
+        outcome: DIAGNOSTIC_OUTCOMES.CLEANUP_FAILURE,
+      }),
+  };
+}
+
 async function startIroh(
   secret: number[],
   settings: SellerSettings,
   services: BindEndpointOptions,
   bind: typeof bindEndpoint,
+  cleanupFailed: () => void,
 ) {
   const endpoint = await bind(secret, {
     ...services,
@@ -70,14 +95,14 @@ async function startIroh(
     relayEnvironment: settings.relayEnvironment,
   });
   try {
-    await withDeadline(
-      endpoint.online(),
+    await waitForHomeRelay(
+      endpoint,
       TRANSPORT_TIMEOUTS.connectMs,
-      () => {},
+      cleanupFailed,
     );
     return endpoint;
   } catch (cause) {
-    await endpoint.close().catch(() => {});
+    await endpoint.close().catch(cleanupFailed);
     throw new NodeError(NODE_ERROR_CODES.SELLER_RELAY_OFFLINE, { cause });
   }
 }
@@ -106,17 +131,10 @@ function sellerRoutes(
   settings: SellerSettings,
   https: SellerEndpoint | undefined,
   iroh: Awaited<ReturnType<typeof bindEndpoint>> | undefined,
-  sink: DiagnosticSink | undefined,
+  report: ReturnType<typeof listenerDiagnostics>,
 ) {
   const { BOTH, HTTPS, IROH } = SELLER_TRANSPORT_MODES;
   const { SELLER_HTTPS_OFFLINE, SELLER_RELAY_OFFLINE } = NODE_ERROR_CODES;
-  const report = createDiagnostics({
-    component: LISTEN.component,
-    operation: LISTEN.operation,
-    phases: [LISTEN.startup, LISTEN.runtime],
-    codes: [SELLER_HTTPS_OFFLINE, SELLER_RELAY_OFFLINE],
-    sink,
-  });
   if (settings.transportMode === BOTH && (!iroh || !https))
     report.start().report({
       phase: LISTEN.startup,
@@ -183,6 +201,7 @@ export async function bindSellerEndpoint(
     receipts: true,
   };
   const endpoints: SellerEndpoint[] = [];
+  const report = listenerDiagnostics(sink);
   const serving = {
     close: async () => {
       await Promise.all(endpoints.map((endpoint) => endpoint.close()));
@@ -196,12 +215,16 @@ export async function bindSellerEndpoint(
     const iroh =
       transportMode === SELLER_TRANSPORT_MODES.HTTPS
         ? undefined
-        : await startIroh(secret, settings, services, bind).catch(
-            (error: unknown) => {
-              if (!httpsOrigin) throw error;
-              return undefined;
-            },
-          );
+        : await startIroh(
+            secret,
+            settings,
+            services,
+            bind,
+            report.cleanupFailed,
+          ).catch((error: unknown) => {
+            if (!httpsOrigin) throw error;
+            return undefined;
+          });
     if (iroh) {
       endpoints.push(iroh);
       if (iroh.id().toString() !== nodeId)
@@ -209,12 +232,12 @@ export async function bindSellerEndpoint(
     }
     return {
       endpoints,
-      routes: sellerRoutes(settings, listener, iroh, sink),
+      routes: sellerRoutes(settings, listener, iroh, report),
       nodeSigner: identity.signer,
       serving,
     };
   } catch (error) {
-    await serving.close().catch(() => {});
+    await serving.close().catch(report.cleanupFailed);
     throw error;
   }
 }

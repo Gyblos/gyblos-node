@@ -69,9 +69,10 @@ unreadable file falls back to the defaults and never stops a withdraw.
 - **Seller transport.** Component `seller-transport`, operation `listen`. Phase
   `startup` records a dual seller starting with one route. Phase `runtime`
   records a listener ending while the seller is running. Codes are
-  `SELLER_RELAY_OFFLINE` and `SELLER_HTTPS_OFFLINE`. These records omit the
-  origin, addresses, certificate and exception. A DNS outage alone does not
-  close a listener.
+  `SELLER_RELAY_OFFLINE` and `SELLER_HTTPS_OFFLINE`. Phase `cleanup` records
+  `SELLER_LISTENER_CLEANUP_FAILED` if the Iroh relay watcher or a listener
+  cannot be released during startup. These records omit the origin, addresses,
+  certificate and exception. A DNS outage alone does not close a listener.
 
 - **Buyer HTTP boundary.** Admission refusals, invalid input, execution
   failures, request deadlines and client disconnects. Each admitted chat request

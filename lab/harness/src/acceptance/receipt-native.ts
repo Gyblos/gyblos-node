@@ -55,7 +55,10 @@ export function receiptNativeBinding(provider: Pick<ReceiptProvider, 'calls'>) {
       bound.push(endpoint);
       if (options.control) seller = endpoint;
       // There are no relays whose readiness could be awaited; binding and the encrypted dial prove local readiness.
-      endpoint.online = async () => {};
+      endpoint.watchHomeRelay = (announce) => {
+        announce(['https://relay.example.com']);
+        return { async stop() {} };
+      };
       const connect = endpoint.connect.bind(endpoint);
       endpoint.connect = async (...args) => {
         if (Buffer.from(args[1]).toString() === CONTROL_ALPN) controlDials++;

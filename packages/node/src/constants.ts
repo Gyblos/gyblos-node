@@ -783,6 +783,8 @@ export const SELLER_LISTENER_DIAGNOSTICS = {
   operation: 'listen',
   startup: 'startup',
   runtime: 'runtime',
+  cleanup: 'cleanup',
+  cleanupCode: 'SELLER_LISTENER_CLEANUP_FAILED',
 } as const;
 
 export const SELLER_CHANNEL_DIAGNOSTICS = {

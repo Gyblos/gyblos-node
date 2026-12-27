@@ -77,9 +77,6 @@ async function listen(options: HttpsSellerOptions): Promise<SellerEndpoint> {
     id: () => options.nodeId,
     addr: () => httpsDestination(options.nodeId, options.origin),
     boundSockets: () => [socketAddress(address.address, address.port)],
-    async online() {
-      if (!server.listening) throw new HttpsPeerError(HTTPS_FAILURES.CLOSED);
-    },
     acceptNext: () => pending.next(),
     close,
   };
