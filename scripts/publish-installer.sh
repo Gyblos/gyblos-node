@@ -119,6 +119,10 @@ That means beta.19 buyers cannot use their free or paid offers.
   and checks your session when your computer wakes up.
 - When you switch or restore a wallet, the desktop app refreshes the balance once the buyer switches
   to that address. If the balance is unavailable, the app keeps trying in the background.
+- A paid conversation can hold up to 1 MiB and an answer up to 32,768 tokens. An open channel can be
+  recharged without closing it. This needs a seller running beta.20.
+- To pay for answers from \`qwen3.6-35b-a3b\` or \`deepseek-v4.1-flash-1214\` with the CLI, first run
+  \`gyblos tokenizer --model <model>\`. The buyer now counts their tokens itself.
 
 ### For sellers
 
@@ -127,6 +131,15 @@ Remove \`disable_thinking\` from your engine settings before restarting. Gyblos 
 For OpenAI-compatible engines that need this setting, use \`thinking = "chat_template"\` with a compatible
 local server or \`thinking = "enable_thinking"\` with a compatible hosted provider. Keep \`reasoning = ["off"]\`
 on the offer.
+
+- If you sell \`qwen3.6-35b-a3b\` or \`deepseek-v4.1-flash-1214\`, run \`gyblos tokenizer --model <model>\`
+  before restarting. Gyblos now counts their tokens with the public tokenizer instead of using the
+  engine's count. Until you do, \`gyblos doctor\` reports \`TOKENIZER_UNAVAILABLE\`.
+- The catalog model \`deepseek-v4.1-flash\` is now \`deepseek-v4.1-flash-1214\`. Change the model name in your
+  offer, or \`gyblos config validate\` answers \`UNKNOWN_MODEL\`.
+- Set \`max_concurrent_requests\` under \`[limits]\`, from 1 to 16, to choose how many requests your node answers
+  at once.
+- To connect a vLLM server you already run, follow https://docs.gyblos.com/en/sellers/vllm.
 
 ### Known limits
 
@@ -180,6 +193,10 @@ Seller and installer flags and exit codes are in the [CLI reference](https://doc
 ## Going back
 
 Going back to beta.18 or earlier is not supported once a payment journal holds more than 16 closed generations: those releases refuse such a journal. A seller on beta.18 or earlier also refuses a renewal past 16 generations before it takes a deposit, so update sellers before their buyers renew past 16 generations. Releases before beta.11 cannot read any renewed journal.
+
+Going back to beta.19 is not supported for a buyer or seller once a payment channel has passed 128 questions:
+beta.19 refuses that journal. A seller also has to remove \`thinking\` and \`max_concurrent_requests\` from its
+\`config.toml\` first.
 
 Some beta.19 settings make older releases refuse their config, so remove them before you go back:
 

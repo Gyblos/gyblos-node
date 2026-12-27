@@ -137,3 +137,26 @@ void test('the current release notes cover the upgrade and known limits', () => 
     assert.ok(changes.includes(expected), expected);
   assert.doesNotMatch(changes, /less than one second old/);
 });
+
+void test('the beta.20 notes tell a seller what to change before updating and before going back', () => {
+  const publish = read('scripts/publish-installer.sh');
+  const sellers = publish.slice(
+    publish.indexOf('### For sellers'),
+    publish.indexOf('### Known limits'),
+  );
+  for (const expected of [
+    'gyblos tokenizer --model <model>',
+    'TOKENIZER_UNAVAILABLE',
+    'deepseek-v4.1-flash-1214',
+    'UNKNOWN_MODEL',
+    'max_concurrent_requests',
+  ])
+    assert.ok(sellers.includes(expected), expected);
+  const back = publish.slice(
+    publish.indexOf('## Going back'),
+    publish.indexOf('## Verify a download'),
+  );
+  assert.match(back, /Going back to beta\.19 is not supported/);
+  assert.match(back, /128 questions/);
+  assert.match(back, /remove \\`thinking\\` and \\`max_concurrent_requests\\`/);
+});
