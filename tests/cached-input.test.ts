@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { ROUTES } from '@gyblos/config';
 import { cachedInput } from '@gyblos/core/engine-provider';
 import { createAnthropicEngine } from '@gyblos/engine-anthropic/engine';
 import { MODEL } from '@gyblos/engine-ollama/constants';
@@ -23,7 +24,10 @@ import {
   prepareSellerOffers,
 } from '@gyblos/node/seller-offers';
 import { sellerSettings } from '@gyblos/node/seller-settings';
-import { ENGINE_DONE_REASONS } from '@gyblos/protocol/constants';
+import {
+  CONTROL_METERING_MODES,
+  ENGINE_DONE_REASONS,
+} from '@gyblos/protocol/constants';
 import type { Engine, EngineInput } from '@gyblos/protocol/engine';
 
 import { startFakeOllama } from './support/fake-ollama';
@@ -36,6 +40,11 @@ const sse = (value: unknown) => `data: ${JSON.stringify(value)}\n\n`;
 async function generated(body: string, engineAt: (base: string) => Engine) {
   const server = createServer((request, response) => {
     request.resume();
+    if (request.url === ROUTES.ollamaTags) {
+      const models = [{ name: MODEL.name, digest: MODEL.digest }];
+      response.end(JSON.stringify({ models }));
+      return;
+    }
     response.writeHead(200, { 'content-type': 'text/event-stream' }).end(body);
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -228,7 +237,7 @@ void test('cached input adds up by model over seven days, across restarts, and o
     let now = NOW - 7 * DAY;
     const open = () => openCachedInput({ path, now: () => now });
     const first = await open();
-    first.record('model-a', { inputTokens: 999, cachedTokens: 999 });
+    first.record('model-a', { inputTokens: 777_777, cachedTokens: 777_777 });
     await first.close();
     now = NOW - 6 * DAY;
     const second = await open();
@@ -257,7 +266,7 @@ void test('cached input adds up by model over seven days, across restarts, and o
         cachedTokens: 0,
       },
     ]);
-    assert.equal((await readFile(path, 'utf8')).includes('999'), false);
+    assert.equal((await readFile(path, 'utf8')).includes('777777'), false);
   }));
 
 void test('a damaged file starts again and a failed write reports once without touching the answer', () =>
@@ -337,7 +346,13 @@ void test('a served answer is counted under its offer, and the warmup is not', a
       sellerSettings(parsed.config, {}),
       dependencies,
     );
-    const live = await liveSellerOffer(ready[0]!, dependencies);
+    const [offer] = ready;
+    assert.ok(offer);
+    const metering = { mode: CONTROL_METERING_MODES.DECLARED };
+    const live = await liveSellerOffer(
+      { ...offer, prepared: { ...offer.prepared, metering } },
+      dependencies,
+    );
     assert.deepEqual(counted, []);
     const { usage } = await live.engine.generate({ prompt: 'x', maxTokens: 8 });
     assert.deepEqual(counted, [

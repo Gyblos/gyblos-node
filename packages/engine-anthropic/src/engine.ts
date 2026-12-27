@@ -23,6 +23,7 @@ import {
   providerCount,
   providerProgress,
   providerRoute,
+  reportCachedInput,
   visibleFragment,
   type JsonFields,
 } from '@gyblos/core/engine-provider';
@@ -277,11 +278,17 @@ async function readCompletion(
   // Declared usage is the provider's or nothing, and an answer that is only thinking is not served.
   if (fresh === undefined || output === undefined || (!text && !calls.length))
     throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
+  const inputTokens = inputTokensOf(completion);
+  reportCachedInput(
+    input,
+    completion.input.cache_read_input_tokens,
+    inputTokens,
+  );
   return {
     text,
     finish,
     calls,
-    usage: { inputTokens: inputTokensOf(completion), outputTokens: output },
+    usage: { inputTokens, outputTokens: output },
   };
 }
 

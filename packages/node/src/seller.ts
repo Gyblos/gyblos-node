@@ -5,6 +5,7 @@ import { EndpointTicket } from '@number0/iroh';
 
 import {
   DIAGNOSTICS,
+  ROLE_FILES,
   SELLER_DISCOVERY,
   TRANSPORT_TIMEOUTS,
 } from '@gyblos/config';
@@ -26,6 +27,7 @@ import { memorySnapshot } from '@gyblos/runtime/memory';
 import { withDeadline } from '@gyblos/transport-iroh/deadline';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
 
+import { openCachedInput, type CachedInputRecorder } from './cached-input';
 import {
   assertSellerPaymentTerms,
   type SellerPayments,
@@ -187,6 +189,7 @@ async function warmOffers(
   options: SellerStartOptions,
   settings: SellerSettings,
   status: SellerStatusFile,
+  cachedInput: CachedInputRecorder,
 ) {
   const capacity = sellerCapacity(settings.limits, settings.offers.length);
   const dependencies = {
@@ -196,6 +199,7 @@ async function warmOffers(
     environment: process.env,
     snapshot: memorySnapshot,
     record: readinessDiagnostics(),
+    cachedInput,
   };
   const { engineWaiting } = options;
   const { ready, pending } = await prepareSellerOffers(settings, {
@@ -549,7 +553,12 @@ async function runStages(
     nodeId: config.nodeId,
   });
   await status.stage('private-engine-warmup');
-  const warmed = await warmOffers(options, settings, status);
+  const cachedInput = await openCachedInput({
+    path: rolePath(P2P_ROLES.SELLER, ROLE_FILES.cachedInput),
+    diagnostics: observability.diagnostics.write,
+  });
+  disposers.push(cachedInput.close);
+  const warmed = await warmOffers(options, settings, status, cachedInput);
   const { capacity, ready } = warmed;
   await status.stage('role-signers');
   // Free execution signs only with the owner key; it also fills the quote's unused payment roles.

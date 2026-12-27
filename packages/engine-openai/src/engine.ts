@@ -25,6 +25,7 @@ import {
   providerCount,
   providerProgress,
   providerRoute,
+  reportCachedInput,
   visibleFragment,
   type JsonFields,
 } from '@gyblos/core/engine-provider';
@@ -56,7 +57,13 @@ import {
 } from './constants';
 import { completionRequest } from './request';
 import { applyToolDeltas } from './tools';
-import { endAtFirstCall, providerUsage, runningCount, usageOf } from './usage';
+import {
+  cachedTokensOf,
+  endAtFirstCall,
+  providerUsage,
+  runningCount,
+  usageOf,
+} from './usage';
 
 export interface OpenAiEngineSettings {
   // The API base, ending in its version (https://api.example.com/v1).
@@ -146,6 +153,7 @@ interface Completion {
   reasoning: string;
   finish?: EngineDoneReason | typeof TOOL_CALLS_DONE;
   usage?: ReturnType<typeof providerUsage>;
+  cached?: unknown;
   toolProgress: boolean;
   hidden: boolean;
   calls: { id: string; name: string; arguments: string }[];
@@ -163,7 +171,10 @@ function applyEvent(
   thinks: boolean,
 ) {
   if (event.error !== undefined) throw new FrameFailure(true);
-  if (isJsonFields(event.usage)) completion.usage = providerUsage(event.usage);
+  if (isJsonFields(event.usage)) {
+    completion.usage = providerUsage(event.usage);
+    completion.cached = cachedTokensOf(event.usage);
+  }
   const { choices } = event;
   // Some servers send the final usage alone, without choices.
   if (choices === undefined && isJsonFields(event.usage)) return NO_FRAGMENTS;
@@ -299,6 +310,7 @@ function resultOf(
   // So is a completion with neither visible text nor calls: its budget went to hidden reasoning.
   if (!usage || (!text && !reasoning && !calls.length))
     throw new EngineError(ENGINE_ERROR_CODES.INVALID_RESPONSE);
+  reportCachedInput(input, completion.cached, usage.inputTokens);
   return {
     text,
     ...(reasoning ? { reasoning } : {}),

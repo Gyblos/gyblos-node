@@ -185,6 +185,7 @@ setup on every run for this reason.
 | `api-token`                                         | buyer  | Operator token for both buyer modes ([endpoint token](#endpoint-token)).                                               |
 | `payments/`                                         | both   | The role's payment-session channel journals.                                                                           |
 | `status.json`                                       | both   | `starting` with a phase, then `ready`; a seller lists each offer's index, model, engine kind and whether it is listed. |
+| `cached-input.json`                                 | seller | Input tokens read from the engine's cache, by model and UTC day, for 7 days ([Seller status](#seller-status)).         |
 | `engine-readiness.json`                             | seller | Each offer's latest private warmup outcome, by index.                                                                  |
 | `receipts/`                                         | both   | Signed free-inference receipts ([Receipts](#private-free-inference-receipts)).                                         |
 | `diagnostics/`                                      | both   | Local operational logs, read with `pnpm gyblos logs` ([diagnostics.md](diagnostics.md)).                               |
@@ -446,6 +447,16 @@ the failed phase, its static code and a hint, such as `SELLER_RELAY_OFFLINE`
 when no Gyblos relay answered (check HTTPS and UDP 7842). Receipt counts cover
 at most 256 records over 7 days, so a busy seller sees a lower bound. It writes
 nothing and prints no buyer, prompt, key or home location.
+
+A `cached input` line for each model shows the share of input tokens that the
+engine read from its prompt cache over the last 7 UTC days, today included, from
+`cached-input.json`. Only answers whose engine reported a count enter the share;
+the line says how many did, and an engine that reports none shows
+`not reported by the engine`. vLLM needs `--enable-prompt-tokens-details` and
+SGLang `--enable-cache-report`. The file holds no buyer or request, is never
+uploaded and does not change what buyers pay
+([ADR 0081](adr/0081-measure-cached-input-locally.md)). With `--json` the same
+totals are in `cachedInput`, which is `null` when the file cannot be read.
 
 From a checkout, `gyblos seller status` service detection covers the systemd
 unit or launch agent that `seller service install` wrote. Inside the seller

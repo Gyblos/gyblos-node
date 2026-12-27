@@ -32,6 +32,11 @@ export function providerUsage(usage: JsonFields) {
   return { inputTokens, outputTokens, ...(outside ? {} : reported) };
 }
 
+export const cachedTokensOf = (usage: JsonFields): unknown =>
+  (isJsonFields(usage.prompt_tokens_details)
+    ? usage.prompt_tokens_details.cached_tokens
+    : undefined) ?? usage.prompt_cache_hit_tokens;
+
 interface CountedCalls {
   reasoning?: string;
   hidden: boolean;
