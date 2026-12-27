@@ -24,11 +24,6 @@ export interface BuyerDiscoveryConfig {
   open?: true;
   paidAuto?: true;
 }
-export function discoveryFeed({ transport }: BuyerDiscoveryConfig) {
-  if (transport === BUYER_TRANSPORT.AUTO) return { auto: true };
-  if (transport === BUYER_TRANSPORT.HTTPS) return { https: true };
-  return {};
-}
 export function discoveryScope(
   discovery: BuyerDiscoveryConfig | undefined,
   modelId: string,

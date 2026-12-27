@@ -123,7 +123,7 @@ void test('gyblos buyer sellers says how to see the served models when nobody se
     const code = await sellersMain(args, {
       environment: home.environment,
       fetchImpl: async (url) =>
-        String(url).endsWith('/models')
+        new URL(url).pathname.endsWith('/models')
           ? models()
           : new Response(
               JSON.stringify({ sellers: [], next: null, generatedAt: 0 }),
@@ -140,6 +140,7 @@ void test('gyblos buyer sellers says how to see the served models when nobody se
       () =>
         new Response(
           JSON.stringify({
+            transport: 'auto',
             models: served.map((id) => ({ id, sellers: 1 })),
             generatedAt: 0,
           }),

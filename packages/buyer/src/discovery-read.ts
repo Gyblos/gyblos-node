@@ -1,14 +1,11 @@
 import { randomInt } from 'node:crypto';
 
+import { discoveryFeed } from '@gyblos/config/network';
 import { fetchSellers, type DiscoveredSeller } from '@gyblos/discovery-http';
 
 import { BUYER_DISCOVERY, BUYER_SELECTION } from './constants';
 import type { DiscoverOptions } from './discovery';
-import {
-  discoveryFeed,
-  discoveryScope,
-  type BuyerDiscoveryConfig,
-} from './discovery-config';
+import { discoveryScope, type BuyerDiscoveryConfig } from './discovery-config';
 import { readIndexPages } from './discovery-pages';
 import type { BuyerSelectionConfig } from './selection-config';
 

@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { discoveryFeed } from '@gyblos/config/network';
 import {
   PINNED_REJECTIONS,
   SELLER_BADGES,
@@ -19,7 +20,6 @@ import {
   SELLER_FAILURE_PHASES,
   SELLER_FAILURES,
 } from './constants';
-import { discoveryFeed } from './discovery-config';
 import { FreeSelectionFailure } from './free-execution';
 import type { BuyerExecutionFactory } from './free-startup';
 import { routedRequest } from './model-routes';

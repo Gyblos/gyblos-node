@@ -4,7 +4,7 @@ import { type HomeEnvironment } from '@gyblos/config';
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
 import { BUYER_LOGIN_KEYS } from '@gyblos/config/buyer-auth';
 import { solanaChain } from '@gyblos/config/chain';
-import type { SolanaNetwork } from '@gyblos/config/network';
+import { discoveryFeed, type SolanaNetwork } from '@gyblos/config/network';
 import {
   DISCOVERY_ERROR_CODES,
   DiscoveryError,
@@ -26,7 +26,7 @@ import { P2P_ROLES } from '@gyblos/protocol/constants';
 
 import { BUYER_COMMANDS } from './command-constants';
 import { BUYER_SETTINGS_MESSAGES, isFreeAtomic } from './constants';
-import { discoveryFeed, withBuyerTransport } from './discovery-config';
+import { withBuyerTransport } from './discovery-config';
 import {
   BUYER_DOCTOR_CHECKS,
   DAMAGED_BUYER_ROLE,

@@ -73,6 +73,12 @@ export const BUYER_TRANSPORT = {
 export type BuyerTransport =
   (typeof BUYER_TRANSPORT)[keyof typeof BUYER_TRANSPORT];
 
+export function discoveryFeed({ transport }: { transport?: BuyerTransport }) {
+  if (transport === BUYER_TRANSPORT.AUTO) return { auto: true };
+  if (transport === BUYER_TRANSPORT.HTTPS) return { https: true };
+  return {};
+}
+
 export function buyerTransport(
   environment: Readonly<Record<string, string | undefined>>,
 ): BuyerTransport {

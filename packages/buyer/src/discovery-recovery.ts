@@ -1,10 +1,10 @@
-import { BUYER_TRANSPORT } from '@gyblos/config/network';
+import { BUYER_TRANSPORT, discoveryFeed } from '@gyblos/config/network';
 import { fetchModels, type DiscoveryFetch } from '@gyblos/discovery-http';
 import { primaryRelayUrl } from '@gyblos/transport-iroh/endpoint';
 
 import { BUYER_DISCOVERY, BUYER_SELECTION_CODES } from './constants';
 import type { discoverBuyerSellers, DiscoverOptions } from './discovery';
-import { discoveryFeed, type BuyerDiscoveryConfig } from './discovery-config';
+import { type BuyerDiscoveryConfig } from './discovery-config';
 import { readDeadline } from './discovery-read';
 import { pinnedRoute } from './discovery-routes';
 import { verifyBuyerIdentity } from './identity';
