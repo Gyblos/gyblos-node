@@ -33,6 +33,7 @@ import { NATIVE_CAPABILITY } from './native-runtime';
 
 export type Protocol = 'https' | 'iroh';
 interface Pair {
+  expectedRoute: typeof TRANSPORT_ROUTES.HTTPS | typeof TRANSPORT_ROUTES.DIRECT;
   client: BuyerEndpoint;
   server: SellerEndpoint;
   destination: PeerAddress;
@@ -43,7 +44,11 @@ async function pair(home: string, protocol: Protocol): Promise<Pair> {
   const alpns = [CONTROL_ALPN, BATCH_CHANNEL.alpn];
   if (protocol === 'https') {
     const peers = await peerPair(home, alpns);
-    return { ...peers, signer: peers.seller.signer };
+    return {
+      ...peers,
+      signer: peers.seller.signer,
+      expectedRoute: TRANSPORT_ROUTES.HTTPS,
+    };
   }
   const sdk = NATIVE_CAPABILITY.sdk;
   assert.ok(sdk);
@@ -62,6 +67,7 @@ async function pair(home: string, protocol: Protocol): Promise<Pair> {
     client,
     destination,
     signer: identity.signer,
+    expectedRoute: TRANSPORT_ROUTES.DIRECT,
     async close() {
       await Promise.all([server.close(), client.close()]);
     },
@@ -104,7 +110,7 @@ export async function echoSample(home: string, protocol: Protocol) {
       streams.push(performance.now() - begin);
       assert.deepEqual(reply, bytes);
     }
-    assert.equal(selectedRoute(local), TRANSPORT_ROUTES.DIRECT);
+    assert.equal(selectedRoute(local), peers.expectedRoute);
     assert.equal(remote.remoteId().toString(), peers.client.id().toString());
     assert.equal(local.remoteId().toString(), peers.server.id().toString());
     local.close(0n, []);
@@ -263,7 +269,7 @@ async function measureChannel(
     observe: financial.observe,
     transport: {
       beforeExecute: (_item, path) => {
-        assert.equal(path.route, TRANSPORT_ROUTES.DIRECT);
+        assert.equal(path.route, peers.expectedRoute);
         dispatch = performance.now();
       },
     },
