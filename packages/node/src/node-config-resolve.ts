@@ -228,6 +228,11 @@ export function resolveNodeConfig(
   const resolution = new Resolution(environment, input.flags ?? {});
   const location = resolveLocation(resolution, file);
   const relays = resolveRelays(resolution, file);
+  if (file?.transport?.mode === SELLER_TRANSPORT_MODES.BOTH && relays.relayOnly)
+    resolution.issues.add(NODE_CONFIG_ISSUE_CODES.TRANSPORT_CONFLICT, [
+      'transport',
+      'mode',
+    ]);
   if (file?.transport?.mode === SELLER_TRANSPORT_MODES.HTTPS) {
     const conflict = resolution.origins.find(
       ({ setting, source }) =>

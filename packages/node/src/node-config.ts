@@ -251,7 +251,10 @@ function readTransport(value: unknown, path: ConfigPath, issues: IssueList) {
   const hasIroh = [relayOnly, bind, externalAddress].some(
     (item) => item !== undefined,
   );
-  if (mode === SELLER_TRANSPORT_MODES.HTTPS && hasIroh)
+  if (
+    (mode === SELLER_TRANSPORT_MODES.HTTPS && hasIroh) ||
+    (mode === SELLER_TRANSPORT_MODES.BOTH && relayOnly === true)
+  )
     issues.add(NODE_CONFIG_ISSUE_CODES.TRANSPORT_CONFLICT, [...path, 'mode']);
   return withoutUndefined({ mode, relayOnly, bind, externalAddress, https });
 }

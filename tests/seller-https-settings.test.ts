@@ -77,10 +77,9 @@ void test('both listeners share the seller settings and keep independent socket 
     port: 4443,
   });
   assert.equal(settings.publication, undefined);
-  assert.equal(
-    seller.sellerSettings(file, { GYBLOS_RELAY_ONLY: '1' }).relayOnly,
-    true,
-  );
+  assert.throws(() => seller.sellerSettings(file, { GYBLOS_RELAY_ONLY: '1' }), {
+    code: NODE_ERROR_CODES.NODE_CONFIG_INVALID,
+  });
 });
 
 void test('HTTPS is opt-in, private by default and does not retain the Iroh token', () => {
@@ -130,6 +129,7 @@ void test('invalid HTTPS settings fail closed and never echo an endpoint or a se
     transport + 'mode = "both"\n',
     transport + 'mode = "unknown"\n',
     both + 'relay_only = true\nexternal_addr = "192.0.2.3:443"',
+    both + 'relay_only = true',
     transport + 'https_bind = "127.0.0.1:8080"',
     ...[
       'http://infer.example.com',
@@ -163,6 +163,14 @@ void test('invalid HTTPS settings fail closed and never echo an endpoint or a se
     assert.equal(output.includes('infer.example.com'), false);
     assert.equal(output.includes('UNKNOWN_KEY'), false);
   }
+});
+
+void test('a relay-only environment cannot disclose an HTTPS seller origin in dual mode', () => {
+  assert.equal(
+    resolveNodeConfig({ file: config(both), env: { GYBLOS_RELAY_ONLY: '1' } })
+      .ok,
+    false,
+  );
 });
 
 void test('an invalid mode yields one safe error instead of a second missing-mode error', () => {

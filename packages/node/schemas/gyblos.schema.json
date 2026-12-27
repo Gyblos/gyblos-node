@@ -116,6 +116,7 @@
       },
       "then": {
         "required": ["https_origin"],
+        "properties": { "relay_only": { "const": false } },
         "if": { "properties": { "mode": { "const": "https" } } },
         "then": {
           "allOf": [
@@ -133,7 +134,7 @@
       },
       "properties": {
         "mode": {
-          "description": "Seller transport. The https and both modes require https_origin. The https mode excludes Iroh socket and relay_only settings.",
+          "description": "Seller transport. The https and both modes require https_origin and cannot be relay-only. The https mode excludes Iroh socket and relay_only settings.",
           "enum": ["iroh", "https", "both"],
           "default": "iroh"
         },
