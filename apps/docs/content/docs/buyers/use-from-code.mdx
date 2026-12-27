@@ -289,8 +289,8 @@ Claude Code and pi ask for reasoning by default, so an answer can cost more with
 ## Tools [#tools]
 
 Priced tool requests are answered whole: the buyer verifies the complete result before paying. This includes
-long priced requests on a recounted Qwen3-family model. DeepSeek V4.1 requests may offer
-callable tools and carry tool turns too. A Qwen3.6 request that does either is refused in this release because its recount is text-only. Both recounts refuse a conversation that contains one of the model's
+long priced requests on a recounted model. Every catalog model accepts tools, including Qwen3.6 and
+DeepSeek V4.1. The recounts of those two refuse a conversation that contains one of the model's
 control markers, such as `<think>`, even inside an earlier answer, a tool definition or a tool result.
 
 To get at most one tool call in an answer, send `parallel_tool_calls: false` (Anthropic:

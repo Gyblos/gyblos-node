@@ -21,8 +21,7 @@ Los canales reutilizables admiten conversaciones con herramientas.
 - Una oferta para cualquier modelo que sirva tu motor. Para los modelos Qwen3 del catálogo (`qwen3-0.6b`, `1.7b`,
   `4b`, `8b`, `14b`, `32b`, `30b-a3b`, `235b-a22b`), que comparten un tokenizador público, y para
   `qwen3.6-35b-a3b` y `deepseek-v4.1-flash-1214`, que tienen sus propios tokenizadores fijados, el comprador
-  recuenta los tokens. El recuento de Qwen3.6 es solo de texto en esta versión, así que una solicitud
-  de Qwen3.6 que ofrece herramientas ejecutables o trae turnos de herramientas se rechaza. Para cualquier otro modelo se te paga el uso que informa tu proveedor. Gyblos acota ese uso por el tamaño del texto: la entrada es como mucho los bytes UTF-8 de la
+  recuenta los tokens, incluidos los de las herramientas. Para cualquier otro modelo se te paga el uso que informa tu proveedor. Gyblos acota ese uso por el tamaño del texto: la entrada es como mucho los bytes UTF-8 de la
   conversación y las herramientas más 64 tokens por mensaje, y la salida es como mucho los bytes UTF-8 de la
   respuesta más 64 tokens por respuesta y por llamada a herramienta, y también como mucho el máximo de la
   solicitud. El código del vendedor de Gyblos mantiene sus conteos dentro de esos límites, así que un conteo mayor

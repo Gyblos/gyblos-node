@@ -38,7 +38,7 @@ Hay tres opciones de vLLM que le importan a un vendedor:
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--host 127.0.0.1`                                 | Hace que solo este equipo pueda llegar a vLLM. Los compradores llegan al vendedor, nunca a vLLM. Si vLLM corre en Docker, omite esta opción y publica su puerto con `-p 127.0.0.1:8000:8000` |
 | `--max-model-len`                                  | La conversación más larga, con su respuesta, en tokens. El vendedor no debe prometer más                                                                                                     |
-| `--enable-auto-tool-choice` y `--tool-call-parser` | Los agentes de código usan herramientas. Sin estas opciones, vLLM puede rechazar esas solicitudes. El parser depende del modelo                                                              |
+| `--enable-auto-tool-choice` y `--tool-call-parser` | Los agentes de código usan herramientas. Sin estas opciones, vLLM puede rechazar esas solicitudes. El parser depende del modelo: `qwen3_coder` para Qwen3.6                                  |
 
 <Callout type="warn" title="Los mensajes de los compradores llegan a tu equipo">
   Tu vLLM recibe los mensajes de los compradores como texto legible. Desactiva

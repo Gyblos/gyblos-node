@@ -67,10 +67,7 @@ void test('Qwen3.6 pins its own tokenizer profile and is recountable', () => {
     (model) => model.id === MODEL_IDS.QWEN3_6_35B_A3B,
   );
   assert.ok(entry?.tokenizer);
-  assert.equal(
-    entry.tokenizer.meteringProfile,
-    TOKENIZER_PROFILES.QWEN3_6_TEXT,
-  );
+  assert.equal(entry.tokenizer.meteringProfile, TOKENIZER_PROFILES.QWEN3_6);
   assert.match(entry.tokenizer.chatTemplateSha256 ?? '', /^[0-9a-f]{64}$/);
   assert.equal(usesPinnedTokenizer(MODEL_IDS.QWEN3_6_35B_A3B), true);
   assert.equal(usesCertifiedOutputPrefixes(MODEL_IDS.QWEN3_6_35B_A3B), false);
@@ -121,7 +118,7 @@ void test('models sharing a metering profile pin exactly the same artifacts', ()
   }
 });
 
-void test('metering profiles specify artifact layout, input and output capabilities', () => {
+void test('metering profiles specify artifact layout and output capabilities', () => {
   const qwen3Spec = tokenizerProfileSpec(TOKENIZER_PROFILES.QWEN3);
   assert.equal(qwen3Spec.renderer, TOKENIZER_PROFILES.QWEN3);
   assert.equal(
@@ -129,20 +126,16 @@ void test('metering profiles specify artifact layout, input and output capabilit
     TOKENIZER_ARTIFACT_LAYOUTS.LEGACY_SHARED,
   );
   assert.equal(qwen3Spec.artifacts.chatTemplate, false);
-  assert.equal(qwen3Spec.input.tools, true);
   assert.deepEqual(qwen3Spec.output, {
-    assistantTemplate: true,
     certifiedPrefix: true,
     streamCounter: true,
   });
 
-  const qwen36Spec = tokenizerProfileSpec(TOKENIZER_PROFILES.QWEN3_6_TEXT);
-  assert.equal(qwen36Spec.renderer, TOKENIZER_PROFILES.QWEN3_6_TEXT);
+  const qwen36Spec = tokenizerProfileSpec(TOKENIZER_PROFILES.QWEN3_6);
+  assert.equal(qwen36Spec.renderer, TOKENIZER_PROFILES.QWEN3_6);
   assert.equal(qwen36Spec.artifacts.layout, TOKENIZER_ARTIFACT_LAYOUTS.PROFILE);
   assert.equal(qwen36Spec.artifacts.chatTemplate, true);
-  assert.equal(qwen36Spec.input.tools, false);
   assert.deepEqual(qwen36Spec.output, {
-    assistantTemplate: false,
     certifiedPrefix: false,
     streamCounter: true,
   });
@@ -167,7 +160,7 @@ void test('tokenizer profile mismatches and unsafe directory names have typed co
   });
 });
 
-void test('the DeepSeek V4.1 profile renders tools, without certified prefixes and with a stream counter', () => {
+void test('the DeepSeek V4.1 profile has no certified prefixes and has a stream counter', () => {
   const deepseekSpec = tokenizerProfileSpec(TOKENIZER_PROFILES.DEEPSEEK_V41);
   assert.equal(deepseekSpec.renderer, TOKENIZER_PROFILES.DEEPSEEK_V41);
   assert.equal(
@@ -175,9 +168,7 @@ void test('the DeepSeek V4.1 profile renders tools, without certified prefixes a
     TOKENIZER_ARTIFACT_LAYOUTS.PROFILE,
   );
   assert.equal(deepseekSpec.artifacts.chatTemplate, false);
-  assert.equal(deepseekSpec.input.tools, true);
   assert.deepEqual(deepseekSpec.output, {
-    assistantTemplate: true,
     certifiedPrefix: false,
     streamCounter: true,
   });

@@ -153,8 +153,7 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
 - Los compradores recuentan los tokens de la familia Qwen3 del catálogo, de `qwen3.6-35b-a3b` y de
   `deepseek-v4.1-flash-1214`. Antes de servir Qwen3.6 o DeepSeek V4.1, prepara sus artefactos fijados, por ejemplo
   con `gyblos tokenizer --model deepseek-v4.1-flash-1214` (vendedor
-  Docker: `docker compose run --rm seller tokenizer --model deepseek-v4.1-flash-1214`). El recuento de Qwen3.6 es solo de texto en
-  esta versión, así que una solicitud de Qwen3.6 que ofrece herramientas ejecutables o trae turnos de herramientas se rechaza. El vendedor apaga el razonamiento de ambos por su cuenta
+  Docker: `docker compose run --rm seller tokenizer --model deepseek-v4.1-flash-1214`). El vendedor apaga el razonamiento de ambos por su cuenta
   solo en un motor local; en uno remoto, apágalo ahí. `gpt-oss-20b` y `gpt-oss-120b` del catálogo no
   pueden apagar el razonamiento. No los uses en producción hasta validar los presupuestos. Para cualquier otro modelo,
   incluidos los demás IDs del catálogo, el uso lo declara el vendedor, con un tope por el tamaño

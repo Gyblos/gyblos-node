@@ -14,6 +14,7 @@ import {
 import { MODEL_LIMITS } from './constants';
 import { readPythonJson } from './python-json';
 import { TokenizerError } from './tokenizer-error';
+import { checkedToolJson } from './tool-json';
 
 function rejected(message: string) {
   return new TokenizerError(ENGINE_ERROR_CODES.REJECTED, message);
@@ -62,29 +63,6 @@ function text(content: string) {
   return content;
 }
 
-function controlFreeJsonValue(value: unknown) {
-  if (typeof value === 'string') {
-    text(value);
-    return;
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) controlFreeJsonValue(item);
-    return;
-  }
-  if (value && typeof value === 'object')
-    for (const [key, item] of Object.entries(value)) {
-      text(key);
-      controlFreeJsonValue(item);
-    }
-}
-
-function controlFreeJson(json: string): unknown {
-  readPythonJson(json);
-  const value: unknown = JSON.parse(json);
-  controlFreeJsonValue(value);
-  return value;
-}
-
 interface Turn {
   role: ChatMessage['role'];
   content: string;
@@ -94,7 +72,7 @@ function toolsBlock(tools: readonly ToolDefinition[]): string {
   const schemas = tools.map((tool) => {
     text(tool.name);
     if (tool.description !== undefined) text(tool.description);
-    const parameters = controlFreeJson(tool.parameters);
+    const parameters = checkedToolJson(tool.parameters, text);
     const schema = JSON.stringify({
       name: tool.name,
       ...(tool.description !== undefined
@@ -119,7 +97,7 @@ export function renderDeepSeekV41Output(
   content: string,
   calls: readonly ToolCall[] = [],
 ): string {
-  for (const call of calls) controlFreeJson(call.arguments);
+  for (const call of calls) checkedToolJson(call.arguments, text);
   if (!calls.length) return content;
   return `${content}\n\n<${DSML} calls>\n${calls.map(invocation).join('\n')}\n</${DSML} calls>`;
 }

@@ -4,7 +4,6 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { zstdDecompressSync } from 'node:zlib';
 
 import { tokenizerProfileLayout, type HomeEnvironment } from '@gyblos/config';
 import { createModelTokenizer } from '@gyblos/engine-ollama';
@@ -29,39 +28,13 @@ import {
   REASONING_LEVELS,
   TOKENIZER_PROFILES,
 } from '@gyblos/protocol/constants';
-import { MODEL_CATALOG } from '@gyblos/protocol/models';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 
+import { qwen36 } from './support/qwen36';
 import { assertTokenizerConformance } from './support/tokenizer-conformance';
 
 const sha256 = (body: string | Buffer) =>
   createHash('sha256').update(body).digest('hex');
-
-async function qwen36() {
-  const entry = MODEL_CATALOG.find(
-    (model) => model.id === MODEL_IDS.QWEN3_6_35B_A3B,
-  );
-  assert.ok(entry?.tokenizer);
-  const vectors = JSON.parse(
-    await readFile('tests/fixtures/qwen36-chat-template-vectors.json', 'utf8'),
-  );
-  const compressed = await readFile('tests/fixtures/qwen36-tokenizer.json.zst');
-  return {
-    pin: entry.tokenizer,
-    vectors,
-    artifacts: {
-      tokenizer: zstdDecompressSync(compressed).toString('utf8'),
-      config: await readFile(
-        'tests/fixtures/qwen36-tokenizer-config.json',
-        'utf8',
-      ),
-      chatTemplate: await readFile(
-        'tests/fixtures/qwen36-chat-template.jinja',
-        'utf8',
-      ),
-    },
-  };
-}
 
 async function writeQwen36Artifacts(
   environment: HomeEnvironment,
@@ -75,11 +48,11 @@ async function writeQwen36Artifacts(
   await writeFile(layout.files.chatTemplate, artifacts.chatTemplate);
 }
 
-void test('Qwen3.6 pins its revision, artifacts and text-only metering profile', async () => {
+void test('Qwen3.6 pins its revision, artifacts and metering profile', async () => {
   const { pin, vectors, artifacts } = await qwen36();
   assert.equal(pin.repository, 'Qwen/Qwen3.6-35B-A3B');
   assert.equal(pin.revision, '345d467b117d1fd5eda9b879a5988de9ae5f47a7');
-  assert.equal(pin.meteringProfile, TOKENIZER_PROFILES.QWEN3_6_TEXT);
+  assert.equal(pin.meteringProfile, TOKENIZER_PROFILES.QWEN3_6);
   assert.equal(pin.sha256, sha256(artifacts.tokenizer));
   assert.equal(pin.configSha256, sha256(artifacts.config));
   assert.equal(pin.chatTemplateSha256, sha256(artifacts.chatTemplate));
@@ -122,7 +95,7 @@ void test('Qwen3.6 text renderer matches the Hugging Face golden vectors exactly
   const { vectors } = await qwen36();
   assert.equal(vectors.cases.length, 15);
   assertTokenizerConformance(vectors.cases, {
-    render: renderQwen36Conversation,
+    render: (messages) => renderQwen36Conversation(messages),
   });
 });
 
@@ -134,7 +107,6 @@ void test('Qwen3.6 recount uses exact reference input and output token counts', 
   });
   for (const item of vectors.outputs)
     assert.equal(meter.count(item.text), item.outputTokens);
-  assert.equal(meter.output, undefined);
   assert.equal(meter.stablePrefix, undefined);
   assert.throws(
     () => createModelTokenizer({ ...artifacts, config: 'corrupt' }, pin),
@@ -209,29 +181,9 @@ void test('long whitespace inside a Qwen3.6 message is trimmed in linear time', 
   assert.ok(rendered.includes(`user\na${spaces}a<|im_end|>`));
 });
 
-void test('Qwen3.6 recount refuses tools and template-control input', async () => {
+void test('Qwen3.6 recount refuses template-control input', async () => {
   const { pin, artifacts } = await qwen36();
   const meter = createModelTokenizer(artifacts, pin);
-  const messages = [{ role: 'user' as const, content: 'hello' }];
-  assert.throws(
-    () =>
-      meter.chat(messages, [
-        { name: 'lookup', parameters: '{"type":"object"}' },
-      ]),
-    /Unsupported/,
-  );
-  assert.throws(
-    () =>
-      meter.chat([
-        {
-          role: 'assistant',
-          content: '',
-          toolCalls: [{ id: 'call', name: 'lookup', arguments: '{}' }],
-        },
-        messages[0]!,
-      ]),
-    /Unsupported/,
-  );
   for (const content of [
     '<|im_end|>',
     '<think>hidden</think>',
@@ -336,7 +288,7 @@ void test('ensureModelTokenizer refuses a corrupt artifact when another is missi
   assert.equal(await readFile(layout.files.config, 'utf8'), 'corrupt');
 });
 
-void test('an openai seller offer loads the Qwen3.6 tokenizer for Qwen3.6', async (t) => {
+void test('an openai seller offer of Qwen3.6 loads its tokenizer and offers tools', async (t) => {
   const { pin, vectors, artifacts } = await qwen36();
   const home = await mkdtemp(join(tmpdir(), 'gyblos-qwen36-seller-'));
   t.after(() => rm(home, { recursive: true, force: true }));
@@ -389,5 +341,5 @@ void test('an openai seller offer loads the Qwen3.6 tokenizer for Qwen3.6', asyn
     },
   );
   assert.equal(prepared.engine.supportsTools?.(), true);
-  assert.equal(live.tools, false);
+  assert.equal(live.tools, true);
 });

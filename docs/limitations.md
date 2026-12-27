@@ -136,19 +136,19 @@ For seller fees and channel closure, see
   over certified output, so a response whose uncertified tail exceeds that bound
   fails unpaid.
 - The Qwen3.6 and DeepSeek V4.1 recounts refuse a message that contains one of
-  the model's control markers, such as `<think>` or `</think>`, and for DeepSeek
-  also `<image>` or `<tool_result>`. This includes earlier answers and, for
-  DeepSeek, tool definitions, call arguments and tool results, so an answer or a
-  file read by a tool that quotes one blocks the next question there.
-- The Qwen3.6 recount is text-only: a request that offers callable tools or
-  carries tool turns is refused.
-- The DeepSeek V4.1 recount writes tool calls as the model's reference encoding
-  does. A server that renders tools in another way, or keeps the offered tools
-  under tool choice `none`, can use more or fewer tokens than are billed. An
-  answer whose tool call has a control marker in its arguments, or JSON nested
-  deeper than 512 levels, fails. A paid channel is not charged for it, though it
-  counts toward the buyer's unpaid budget once text was sent; welcome credit is
-  charged for the text already streamed, as for any cut answer.
+  the model's control markers, such as `<think>` or `</think>`, for Qwen3.6 also
+  `<tool_call>` or `<tool_response>`, and for DeepSeek also `<image>` or
+  `<tool_result>`. This includes earlier answers, tool definitions, call
+  arguments and tool results, so an answer or a file read by a tool that quotes
+  one blocks the next question there.
+- The Qwen3.6 recount writes tool calls as the model's chat template does, and
+  the DeepSeek V4.1 recount as its reference encoding does. A server that
+  renders tools in another way, or keeps the offered tools under tool choice
+  `none`, can use more or fewer tokens than are billed. An answer whose tool
+  call has a control marker in its arguments, or JSON nested deeper than 512
+  levels, fails. A paid channel is not charged for it, though it counts toward
+  the buyer's unpaid budget once text was sent; welcome credit is charged for
+  the text already streamed, as for any cut answer.
 - The Qwen3.6 and DeepSeek V4.1 tokenizers have no certified output boundaries,
   so their recounted answers use whole-response execution even when they offer
   no tools. The pinned recount is a metering compatibility boundary:

@@ -28,11 +28,7 @@ export interface TokenizerProfileSpec {
     layout: TokenizerArtifactLayout;
     chatTemplate: boolean;
   };
-  input: {
-    tools: boolean;
-  };
   output: {
-    assistantTemplate: boolean;
     certifiedPrefix: boolean;
     streamCounter: boolean;
   };
@@ -44,7 +40,6 @@ function profileSpec(
   return Object.freeze({
     ...spec,
     artifacts: Object.freeze(spec.artifacts),
-    input: Object.freeze(spec.input),
     output: Object.freeze(spec.output),
   });
 }
@@ -58,22 +53,18 @@ const TOKENIZER_PROFILE_SPECS: Readonly<
       layout: TOKENIZER_ARTIFACT_LAYOUTS.LEGACY_SHARED,
       chatTemplate: false,
     },
-    input: { tools: true },
     output: {
-      assistantTemplate: true,
       certifiedPrefix: true,
       streamCounter: true,
     },
   }),
-  [TOKENIZER_PROFILES.QWEN3_6_TEXT]: profileSpec({
-    renderer: TOKENIZER_PROFILES.QWEN3_6_TEXT,
+  [TOKENIZER_PROFILES.QWEN3_6]: profileSpec({
+    renderer: TOKENIZER_PROFILES.QWEN3_6,
     artifacts: {
       layout: TOKENIZER_ARTIFACT_LAYOUTS.PROFILE,
       chatTemplate: true,
     },
-    input: { tools: false },
     output: {
-      assistantTemplate: false,
       certifiedPrefix: false,
       streamCounter: true,
     },
@@ -84,9 +75,7 @@ const TOKENIZER_PROFILE_SPECS: Readonly<
       layout: TOKENIZER_ARTIFACT_LAYOUTS.PROFILE,
       chatTemplate: false,
     },
-    input: { tools: true },
     output: {
-      assistantTemplate: true,
       certifiedPrefix: false,
       streamCounter: true,
     },
@@ -196,7 +185,7 @@ const QWEN3_6_TOKENIZER = {
     'a39230de929388c748904265340616449f3bdeeb324d99385c6243d0577f98ed',
   chatTemplateSha256:
     '1b8361565cc35d47551d342214cff341c0f1a9685ce529c7ce31de0ed3616248',
-  meteringProfile: TOKENIZER_PROFILES.QWEN3_6_TEXT,
+  meteringProfile: TOKENIZER_PROFILES.QWEN3_6,
 } as const;
 
 const DEEPSEEK_V41_TOKENIZER = {
