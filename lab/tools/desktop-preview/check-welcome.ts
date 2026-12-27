@@ -31,10 +31,6 @@ async function checkWelcome() {
     function checkPairs() {
       const expected = new Map([
         [
-          'Kimi K3',
-          '2392def8abc49f6b5eab05991d6f25cd978b1c0dc39b4645631611a7e8299dfe',
-        ],
-        [
           'Qwen3.8 Flash',
           '3b3974a0d8eb07ef032b4b97f2b50ca3e7860e4bb8fc85270cfb0fbf848c19c9',
         ],
@@ -45,6 +41,18 @@ async function checkWelcome() {
         [
           'Qwen4 35B A3B',
           '7eb0d7b64e283fd12c9bdbb50ddfba0a525d1405cb26d1cdaefab8ee3f897503',
+        ],
+        [
+          'Kimi K2.7 Code',
+          '2392def8abc49f6b5eab05991d6f25cd978b1c0dc39b4645631611a7e8299dfe',
+        ],
+        [
+          'GLM 5.4',
+          '2392def8abc49f6b5eab05991d6f25cd978b1c0dc39b4645631611a7e8299dfe',
+        ],
+        [
+          'DeepSeek V4 Pro 0813',
+          '2392def8abc49f6b5eab05991d6f25cd978b1c0dc39b4645631611a7e8299dfe',
         ],
       ]);
       const rows = Array.from(

@@ -38,7 +38,7 @@ export async function reserveBody(
     grantId: grantIdOf(grant),
     useId: options.useId ?? USE_A,
     seller: (options.seller ?? seller).address,
-    modelId: options.modelId ?? CREDIT_MODELS.KIMI_K3,
+    modelId: options.modelId ?? CREDIT_MODELS.QWEN3_8_FLASH,
     inputUsdMicrosPerMillion: options.input ?? 1000000,
     outputUsdMicrosPerMillion: options.output ?? 1000000,
     maxUsdMicros: options.maxUsdMicros ?? 4096,

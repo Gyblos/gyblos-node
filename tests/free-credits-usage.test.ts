@@ -119,12 +119,12 @@ void test('a replay of a recorded reserve is refused as already recorded even wh
   const { credit, grant } = await claimedFixture();
   const first = await reserveBody(grant, {
     useId: USE_A,
-    maxUsdMicros: 5_000_000,
+    maxUsdMicros: 2_500_000,
   });
   assert.equal((await credit.post('/v1/grants/reserve', first)).status, 200);
   const second = await reserveBody(grant, {
     useId: USE_B,
-    maxUsdMicros: 5_000_000,
+    maxUsdMicros: 2_500_000,
   });
   assert.equal((await credit.post('/v1/grants/reserve', second)).status, 200);
   assert.equal(remaining(credit), 0);
@@ -137,8 +137,8 @@ void test('a replay of a recorded reserve is refused as already recorded even wh
 void test('a reserve larger than the remaining budget is refused with no reservation row', async () => {
   const { credit, grant } = await claimedFixture();
   for (const [useId, maxUsdMicros] of [
-    [USE_A, 5_000_000],
-    [USE_B, 5_000_000],
+    [USE_A, 2_500_000],
+    [USE_B, 2_500_000],
   ] as const) {
     assert.equal(
       (

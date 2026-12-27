@@ -131,7 +131,7 @@ export function WelcomeCredit(props: CreditProps) {
           </span>
           <div className="preview-method-copy">
             <span className="preview-method-name">
-              <h3>{unavailable ? 'Welcome credit' : '$10 welcome credit'}</h3>
+              <h3>{eligible ? '$5 welcome credit' : 'Welcome credit'}</h3>
               {!!expiry && (
                 <Tag tone={TONE.SUCCESS} dot>
                   Active
@@ -219,7 +219,7 @@ function presentation(credit: Welcome) {
         : welcome === W.EXPIRED
           ? 'Your 30-day credit has expired.'
           : welcome === 'spent'
-            ? 'You used all $10 of your welcome credit.'
+            ? 'You used all of your welcome credit.'
             : welcome === W.OTHER
               ? 'Already claimed on another buyer node.'
               : welcome === W.UNAVAILABLE
@@ -241,7 +241,7 @@ function CreditDialog({
 }) {
   return (
     <Modal
-      title={expiry ? 'Eligible nodes and models' : '$10 welcome credit'}
+      title={expiry ? 'Eligible nodes and models' : '$5 welcome credit'}
       size="md"
       close={close}
     >
@@ -253,8 +253,9 @@ function CreditDialog({
           </p>
         )}
         <p>
-          Share $10 across the model and node pairs below for 30 days from
-          claim. Other nodes are excluded, even if they offer the same model.
+          Share {expiry ? 'your credit' : '$5'} across the model and node pairs
+          below for 30 days from claim. Other nodes are excluded, even if they
+          offer the same model.
         </p>
         <div
           className="preview-settings-rows"

@@ -136,7 +136,7 @@ void test('the buyer proof domain and canonical fields pin each signed operation
 void test('both credit proofs bind the published welcome terms', () => {
   const token = '12'.repeat(32);
   const offerDigest =
-    '2aa5039b8c6dd48744dd289fb4eb93e0ba727e61f720fe1d5f9adffc543664a1';
+    '15f999c30d12e688818bb25bd9e65a3ab115b9c39354fd4675b4744690e7eddd';
   for (const route of [
     BUYER_AUTH_ROUTES.CREDIT_CLAIM,
     BUYER_AUTH_ROUTES.CREDIT_STATUS,
