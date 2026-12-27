@@ -15,7 +15,7 @@ import {
 export const USE_A = '0102030405060708090a0b0c0d0e0f10';
 export const USE_B = '1112131415161718191a1b1c1d1e1f20';
 export const USE_C = '2122232425262728292a2b2c2d2e2f30';
-export const BUDGET = 10_000_000;
+export const BUDGET = 5_000_000;
 
 function grantIdOf(grant: string): string {
   return parseFreeCreditToken(grant).payload.grantId;

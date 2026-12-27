@@ -30,19 +30,21 @@ const REQUIRED = {
 void test('only the required vars are needed; every limit takes its documented default', () => {
   const config = parseCreditConfig(REQUIRED);
   assert.ok(config);
-  assert.equal(config.grantValueUsdMicros, 10_000_000);
+  assert.equal(config.grantValueUsdMicros, 5_000_000);
   assert.equal(config.claimCap, 100);
   assert.equal(config.minAccountAgeMonths, 6);
   assert.deepEqual(config.designatedSellers, []);
   assert.equal(config.grantValueUsdMicros, CREDIT_DEFAULTS.grantValueUsdMicros);
 });
 
-void test('model eligibility defaults to the four launch models and rejects malformed overrides', () => {
+void test('model eligibility defaults to the six welcome models and rejects malformed overrides', () => {
   assert.deepEqual(parseCreditConfig(REQUIRED)?.models, [
-    'kimi-k3',
     'qwen3.8-flash',
     'deepseek-v4.1-flash-1214',
     'qwen4-35b-a3b',
+    'kimi-k2.7-code',
+    'glm-5.4',
+    'deepseek-v4-pro-0813',
   ]);
   assert.deepEqual(
     parseCreditConfig({ ...REQUIRED, CREDIT_MODELS: 'a, b' })?.models,
