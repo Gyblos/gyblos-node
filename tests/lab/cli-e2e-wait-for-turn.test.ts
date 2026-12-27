@@ -25,6 +25,7 @@ import {
   type Buyer,
 } from '../support/cli-e2e-stop';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
+import { startFakeOpenAi } from '../support/fake-openai';
 
 const ONE_AT_ONCE = '\n[limits]\nmax_concurrent_requests = 1\n';
 const FREE_MODEL = MODEL_IDS.GEMMA_4_26B;
@@ -34,6 +35,24 @@ const SOON_MS = 50_000;
 
 type Seller = Awaited<ReturnType<CliE2eHost['seller']>>;
 type Engine = ReturnType<typeof engineThatStalls>;
+
+void test('cleanup can finish a stalling engine again before the socket closes', async (t) => {
+  const engine = engineThatStalls();
+  engine.stall(true);
+  const failures: Error[] = [];
+  const server = await startFakeOpenAi((response) => {
+    response.on('error', (error) => failures.push(error));
+    engine.completion(response);
+    engine.finish();
+    engine.finish();
+  });
+  t.after(() => server.close());
+  const response = await fetch(server.base + '/chat/completions', {
+    method: 'POST',
+  });
+  assert.match(await response.text(), /\[DONE\]/u);
+  assert.deepEqual(failures, []);
+});
 
 async function hosted(
   t: TestContext,

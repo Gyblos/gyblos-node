@@ -19,7 +19,7 @@ import {
   type CliE2eHost,
 } from './cli-e2e-host';
 import { CONTRACT_TEXT } from './engine-contract';
-import { chunk, contractCompletion, HEADERS } from './fake-openai';
+import { chunk, COMPLETE, contractCompletion, HEADERS } from './fake-openai';
 import { NATIVE_CAPABILITY } from './native-runtime';
 
 const ANSWER = CONTRACT_TEXT.join('');
@@ -40,10 +40,10 @@ export function engineThatStalls() {
       stalling = value;
     },
     finish: () => {
-      for (const response of open)
-        contractCompletion('ok')(
-          Object.assign(response, { writeHead: () => response }),
-        );
+      for (const response of open) {
+        open.delete(response);
+        response.end(COMPLETE);
+      }
     },
     completion: (response: ServerResponse) => {
       if (!stalling) {
