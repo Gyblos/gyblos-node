@@ -37,13 +37,12 @@ void test('only the required vars are needed; every limit takes its documented d
   assert.equal(config.grantValueUsdMicros, CREDIT_DEFAULTS.grantValueUsdMicros);
 });
 
-void test('model eligibility defaults to the six welcome models and rejects malformed overrides', () => {
+void test('model eligibility defaults to the five welcome models and rejects malformed overrides', () => {
   assert.deepEqual(parseCreditConfig(REQUIRED)?.models, [
     'qwen3.8-flash',
     'deepseek-v4.1-flash-1214',
     'qwen4-35b-a3b',
-    'kimi-k2.7-code',
-    'glm-5.4',
+    'glm-5.2',
     'deepseek-v4-pro-0813',
   ]);
   assert.deepEqual(

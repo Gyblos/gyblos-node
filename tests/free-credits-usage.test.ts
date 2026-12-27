@@ -309,7 +309,7 @@ void test('a reserve whose batch commits but whose response is lost is refused a
   assert.equal(remaining(credit), BUDGET);
 });
 
-void test('welcome credit is one time-limited USD balance across six models at distinct offer prices', async () => {
+void test('welcome credit is one time-limited USD balance across five models at distinct offer prices', async () => {
   const { credit, grant } = await claimedFixture();
   credit.clock.now += 29 * DAY_MS;
   let balance = BUDGET;
@@ -318,8 +318,7 @@ void test('welcome credit is one time-limited USD balance across six models at d
       [CREDIT_MODELS.QWEN3_8_FLASH, 180000, 570000],
       [CREDIT_MODELS.DEEPSEEK_V4_1_FLASH_1214, 374400, 1508000],
       [CREDIT_MODELS.QWEN4_35B_A3B, 83200, 468000],
-      [CREDIT_MODELS.KIMI_K2_7_CODE, 1116000, 4634000],
-      [CREDIT_MODELS.GLM_5_4, 1412000, 4939000],
+      [CREDIT_MODELS.GLM_5_2, 1412000, 4939000],
       [CREDIT_MODELS.DEEPSEEK_V4_PRO_0813, 1588000, 4763000],
     ] as const
   ).entries()) {

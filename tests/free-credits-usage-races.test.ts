@@ -115,8 +115,8 @@ void test('a designated node cannot reserve another node’s model even with a v
 void test('a node designated for several models reserves only for those models', async () => {
   const models = [
     CREDIT_MODELS.QWEN3_8_FLASH,
-    CREDIT_MODELS.KIMI_K2_7_CODE,
-    CREDIT_MODELS.GLM_5_4,
+    CREDIT_MODELS.GLM_5_2,
+    CREDIT_MODELS.DEEPSEEK_V4_PRO_0813,
   ];
   const { credit, grant } = await claimedFixture({
     config: config({
