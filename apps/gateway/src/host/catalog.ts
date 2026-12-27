@@ -1,8 +1,9 @@
+import { BUYER_DISCOVERY } from '@gyblos/buyer/constants';
 import { solanaChain } from '@gyblos/config/chain';
 import { WELCOME_NODES } from '@gyblos/config/desktop-login';
 import {
-  BUYER_TRANSPORT,
   buyerTransport,
+  discoveryFeed,
   SOLANA_NETWORKS,
   type BuyerTransport,
 } from '@gyblos/config/network';
@@ -55,33 +56,51 @@ export function offersFrom(free: FreeNode[], rows: Listing[], trial: boolean) {
   }
   return offers;
 }
-async function listings(model: string, transport: BuyerTransport) {
-  const result = await fetchSellers({
-    baseUrl: solanaChain(SOLANA_NETWORKS.MAINNET).discoveryUrl,
-    fetch,
-    auto: transport === BUYER_TRANSPORT.AUTO,
-    https: transport === BUYER_TRANSPORT.HTTPS,
-    model,
-    now: Date.now,
-    timeoutMs: LIMITS.metadataTimeout,
-  });
-  return result.sellers.map((seller) => seller.catalog);
+async function listings(
+  model: string,
+  node: string,
+  transport: BuyerTransport,
+) {
+  const signal = AbortSignal.timeout(LIMITS.metadataTimeout);
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  for (let page = 0; page < BUYER_DISCOVERY.maxPages; page++) {
+    const { sellers, next } = await fetchSellers({
+      baseUrl: solanaChain(SOLANA_NETWORKS.MAINNET).discoveryUrl,
+      fetch,
+      ...discoveryFeed({ transport }),
+      model,
+      now: Date.now,
+      limit: BUYER_DISCOVERY.pageSize,
+      cursor,
+      signal,
+      timeoutMs: LIMITS.metadataTimeout,
+    });
+    const pinned = sellers.find(({ catalog }) => catalog.nodeId === node);
+    if (pinned) return [pinned.catalog];
+    if (!next || seen.has(next)) break;
+    seen.add(next);
+    cursor = next;
+  }
+  return [];
 }
 export function catalog(free: FreeNode[], welcome: boolean) {
   const transport = buyerTransport(process.env);
-  const ids = [
-    ...new Set([
-      ...free.map((item) => item.id),
-      ...(welcome ? WELCOME_NODES.map((item) => item.id) : []),
+  const targets = new Map(
+    [...(welcome ? WELCOME_NODES : []), ...free].map(({ id, node }) => [
+      id,
+      node,
     ]),
-  ];
+  );
   let listing: Promise<Offer[]> | undefined;
   let expires = 0;
   return () => {
     if (listing && Date.now() < expires) return listing;
     expires = Date.now() + HOST.cacheMs;
     listing = Promise.all(
-      ids.map((id) => listings(id, transport).catch(() => [])),
+      Array.from(targets, ([id, node]) =>
+        listings(id, node, transport).catch(() => []),
+      ),
     ).then((results) => offersFrom(free, results.flat(), welcome));
     return listing;
   };
