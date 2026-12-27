@@ -92,6 +92,7 @@ export type EngineInput = (
   signal?: AbortSignal;
   onFinalMetering?: (generated: string, usage: EngineUsage) => void;
   onRunningUsage?: (usage: RunningUsage) => void;
+  onCachedInput?: (tokens: number) => void;
   onBegan?: () => void;
   onFragment?: () => Promise<void>;
   // Text only: calls arrive whole in the result.

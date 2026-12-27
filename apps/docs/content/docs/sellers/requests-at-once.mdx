@@ -134,6 +134,20 @@ the more requests at once, the sooner old conversations are dropped.
 **The price is the same.** Gyblos has no lower price for cached text today: buyers pay your input price for all
 the text they send, cached or not.
 
+**See how much was cached.** `gyblos seller status` shows a `cached input` line for each model, with the share of input
+that the engine read from its cache in the last 7 days. Only you see it. The engine has to report it:
+
+| Engine                         | What to do                                                    |
+| ------------------------------ | ------------------------------------------------------------- |
+| vLLM                           | Start it with `--enable-prompt-tokens-details`                |
+| SGLang                         | Start it with `--enable-cache-report`                         |
+| llama.cpp server               | Nothing                                                       |
+| Ollama                         | Nothing, but use a recent version: older ones don't report it |
+| OpenAI-compatible provider API | Nothing, if the provider reports it                           |
+| Anthropic API                  | It shows 0%: Gyblos doesn't ask Anthropic to use its cache    |
+
+An engine that doesn't report it shows `not reported by the engine`.
+
 ## Check it [#check]
 
 - `gyblos doctor` shows your number in the `at once` line. If a llama.cpp or SGLang server on this

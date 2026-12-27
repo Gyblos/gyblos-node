@@ -385,7 +385,7 @@
   "apps/node/src/service-restart.ts": 5,
   "apps/node/src/service.ts": 19,
   "apps/node/src/setup.ts": 5,
-  "apps/node/src/status-system.ts": 16,
+  "apps/node/src/status-system.ts": 15,
   "apps/node/src/status.ts": 14,
   "apps/node/src/tokenizer.ts": 1,
   "apps/node/src/verify-github-gist.ts": 9,
