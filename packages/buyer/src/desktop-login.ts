@@ -8,6 +8,7 @@ import {
 import {
   BUYER_AUTH_LIMITS,
   BUYER_AUTH_ROUTES,
+  BUYER_AUTH_ERRORS as ERROR,
   type BuyerSession,
 } from '@gyblos/protocol/buyer-auth';
 import { CLAIM_STATUS } from '@gyblos/protocol/free-credit';
@@ -196,7 +197,8 @@ function creditReader(
     pending = undefined;
   }
   async function welcome(claim: boolean, confirmWallet = false) {
-    if (busy() || pending) return;
+    if (busy() || (pending && !confirmWallet)) return;
+    cancel();
     const check = new AbortController();
     pending = check;
     try {
@@ -210,38 +212,30 @@ function creditReader(
       )
         return;
       if (check.signal.aborted) return;
-      if (claim)
-        await profile.setWelcomeMode(
+      const prior = current?.useUsdc;
+      const choose = (useUsdc: boolean | undefined, from: typeof prior) =>
+        profile.setWelcomeMode(
           session.refreshToken,
-          false,
+          useUsdc,
           check.signal,
-          current?.useUsdc,
+          from,
         );
-      const status = await readWelcome(
+      if (claim) await choose(false, prior);
+      else if (confirmWallet && prior === false) await choose(true, false);
+      const { status, refused } = await readWelcome(
         request,
         claim,
         session.refreshToken,
         check.signal,
       );
       if (check.signal.aborted || session.expiresAt <= options.now()) return;
-      if (!claim && confirmWallet && current?.useUsdc === false)
-        await profile.setWelcomeMode(
-          session.refreshToken,
-          true,
-          check.signal,
-          false,
-        );
+      if (claim && refused && prior !== false) await choose(prior, false);
       else if (
         !claim &&
-        current?.useUsdc === undefined &&
+        prior === undefined &&
         (status.status === W.GRANTED || status.status === W.EXPIRED)
       )
-        await profile.setWelcomeMode(
-          session.refreshToken,
-          false,
-          check.signal,
-          undefined,
-        );
+        await choose(false, undefined);
       const latest = await profile.read();
       if (
         !check.signal.aborted &&
@@ -256,26 +250,41 @@ function creditReader(
 }
 const OFFER_MICROS = 10_000_000;
 const OFFER_DAYS = 30;
+const REFUSED_CLAIM: ReadonlySet<string> = new Set([
+  W.FULL,
+  W.YOUNG,
+  ERROR.INVALID,
+  ERROR.UNAUTHORIZED,
+  ERROR.DENIED,
+  ERROR.EXPIRED,
+  ERROR.RATE_LIMITED,
+]);
 async function readWelcome(
   request: SessionRequest,
   claim: boolean,
   refreshToken: string,
   signal: AbortSignal,
-): Promise<Welcome> {
+): Promise<{ status: Welcome; refused: boolean }> {
+  let refusal = '';
   const data = await request(
     claim ? BUYER_AUTH_ROUTES.CREDIT_CLAIM : BUYER_AUTH_ROUTES.CREDIT_STATUS,
     { refreshToken },
     signal,
-  ).catch(() => undefined);
+  ).catch((error: unknown) => {
+    if (error instanceof Error) refusal = error.message;
+    return undefined;
+  });
 
-  const status = parseWelcome(data);
-  return status.status === CLAIM_STATUS.ELIGIBLE &&
+  const parsed = parseWelcome(data);
+  const status: Welcome =
+    parsed.status === CLAIM_STATUS.ELIGIBLE &&
     (!data ||
       typeof data !== 'object' ||
       !('valueUsdMicros' in data) ||
       data.valueUsdMicros !== OFFER_MICROS ||
       !('grantTtlDays' in data) ||
       data.grantTtlDays !== OFFER_DAYS)
-    ? { status: W.UNAVAILABLE }
-    : status;
+      ? { status: W.UNAVAILABLE }
+      : parsed;
+  return { status, refused: REFUSED_CLAIM.has(refusal || status.status) };
 }
