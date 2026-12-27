@@ -1,5 +1,5 @@
 // Bounded session RPC over one bidirectional stream; generation and payment remain in the service.
-import type { Connection } from '@number0/iroh';
+import type { BiStream, Connection } from '@number0/iroh';
 
 import { TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import {
@@ -17,7 +17,6 @@ import {
   type BatchChannelResult,
 } from '@gyblos/protocol/batch-channel';
 import type { BatchStreamTextEvent } from '@gyblos/protocol/batch-stream';
-import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 import { encodeControlFrame } from '@gyblos/protocol/control-framing';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -34,7 +33,7 @@ import {
   type ExecutionQuota,
 } from './batch-quota';
 import { streamBatchResponse } from './batch-stream-server';
-import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
+import { BATCH_IO, HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
 import type { ControlStream } from './control-io';
 import { handleIrohConnection } from './iroh-connection';
 import { selectedRoute } from './paths';
@@ -371,6 +370,7 @@ export function handleBatchChannelConnection(
   allowed: () => boolean,
   quota: ExecutionQuota,
   blocks = false,
+  first?: BiStream,
 ) {
   const controller = new AbortController();
   const current = AbortSignal.any([signal, controller.signal]);
@@ -394,6 +394,6 @@ export function handleBatchChannelConnection(
         quota,
       ),
     isClosed,
-    { receiveBytes: BATCH_CHANNEL.requestBytes + CONTROL_LIMITS.prefixBytes },
+    { receiveBytes: BATCH_IO.receiveBytes, first },
   );
 }

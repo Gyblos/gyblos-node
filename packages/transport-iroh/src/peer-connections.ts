@@ -1,11 +1,19 @@
-import type { Connection } from '@number0/iroh';
+import type { BiStream, Connection } from '@number0/iroh';
 
 import { BATCH_CHANNEL, BATCH_METHODS } from '@gyblos/protocol/batch-channel';
 import type { SessionStopTarget } from '@gyblos/protocol/session-stop';
 
-import { connectionFamily } from './admission';
+import { connectionFamily, isPaidAlpn } from './admission';
 import type { BatchChannelService } from './batch-server';
-import { HTTP_OVER_IROH } from './constants';
+import {
+  BATCH_IO,
+  CONNECTION_FAMILIES,
+  HTTP_OVER_IROH,
+  IROH_DEADLINES,
+  SILENT_CONNECTIONS,
+} from './constants';
+import { withDeadline } from './deadline';
+import { boundStreams } from './iroh-connection';
 
 export const slotOf = (peer: string, alpn: string) =>
   `${connectionFamily(alpn)}:${peer}`;
@@ -44,10 +52,42 @@ function watched(
   };
 }
 
+const replaceable = (current: HeldConnection | undefined) =>
+  current?.serving === 0 || (current?.serving === 1 && current.stopped);
+
 export function createPeerConnections() {
   const held = new Map<string, HeldConnection>();
+  const silent: string[] = [];
   return {
-    hold(slot: string, connection: Connection, leases: (() => void)[]) {
+    async firstStream(peer: string, alpn: string, connection: Connection) {
+      const slot = slotOf(peer, alpn);
+      if (
+        !isPaidAlpn(alpn) ||
+        connectionFamily(alpn) !== CONNECTION_FAMILIES.DATA ||
+        !replaceable(held.get(slot)) ||
+        silent.length >= SILENT_CONNECTIONS.total ||
+        silent.filter((each) => each === slot).length >=
+          SILENT_CONNECTIONS.perBuyer
+      )
+        return undefined;
+      silent.push(slot);
+      try {
+        boundStreams(connection, BATCH_IO.receiveBytes);
+        return await withDeadline(
+          connection.acceptBi(),
+          IROH_DEADLINES.connectionIdleMs,
+          () => connection.close(HTTP_OVER_IROH.streamCloseCode, []),
+        );
+      } finally {
+        silent.splice(silent.indexOf(slot), 1);
+      }
+    },
+    hold(
+      slot: string,
+      connection: Connection,
+      leases: (() => void)[],
+      first?: BiStream,
+    ) {
       const mine: HeldConnection = {
         serving: 0,
         stopped: false,
@@ -58,6 +98,7 @@ export function createPeerConnections() {
       };
       held.set(slot, mine);
       return {
+        first,
         watch: (service: BatchChannelService) => watched(mine, service),
         serve() {
           mine.serving++;
@@ -84,8 +125,7 @@ export function createPeerConnections() {
     }),
     replace(slot: string) {
       const current = held.get(slot);
-      if (current?.serving === 0 || (current?.serving === 1 && current.stopped))
-        current.release();
+      if (replaceable(current)) current?.release();
     },
   };
 }

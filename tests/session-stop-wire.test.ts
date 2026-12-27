@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test, type TestContext } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+
+import type { Connection } from '@number0/iroh';
 
 import { bounded } from '@gyblos/node/operation';
 import { canonicalJson } from '@gyblos/protocol';
@@ -25,6 +28,7 @@ import {
 import { createBatchChannelClient } from '@gyblos/transport-iroh/batch-client';
 import type { BatchChannelService } from '@gyblos/transport-iroh/batch-server';
 import { createSessionStopClient } from '@gyblos/transport-iroh/batch-stop-client';
+import { SILENT_CONNECTIONS } from '@gyblos/transport-iroh/constants';
 import { serveIroh } from '@gyblos/transport-iroh/iroh-server';
 
 import { batchDeferred } from './support/batch-deferred';
@@ -34,6 +38,7 @@ import { NATIVE_TEST_OPTIONS } from './support/native-runtime';
 import { until } from './support/rpc-route';
 
 const OTHER = 'ef'.repeat(16);
+const LATE_SETTLE_MS = 200;
 
 interface Vector {
   alpn: string;
@@ -118,12 +123,24 @@ async function native(
     { exchange, stop },
   );
   const sellerId = seller.id().toString();
+  const quiet = await endpoint(undefined, [BATCH_CHANNEL.alpn]);
   const clients = [buyer, buyer, other].map((peer) =>
     createSessionStopClient(peer, seller.addr(), sellerId),
   );
   const { issuedAt } = (await batchStreamFixture()).request.params.quote.offer;
+  const dial = (from = buyer) =>
+    from.connect(seller.addr(), [...Buffer.from(BATCH_CHANNEL.alpn)]);
+  const used: Connection[] = [];
+  const dialer = {
+    id: () => buyer.id(),
+    async connect() {
+      const connection = await dial();
+      used.push(connection);
+      return connection;
+    },
+  };
   const paid = [0, 1].map(() =>
-    createBatchChannelClient(buyer, seller.addr(), sellerId, {
+    createBatchChannelClient(dialer, seller.addr(), sellerId, {
       now: () => issuedAt,
     }),
   );
@@ -132,17 +149,38 @@ async function native(
     for (const client of paid) await client.close();
     await buyer.close();
     await other.close();
+    await quiet.close();
     await server.close();
   });
   return {
     buyer,
+    other,
+    quiet,
     client: clients[0]!,
     returned: clients[1]!,
     stranger: clients[2]!,
     first: paid[0]!,
     second: paid[1]!,
+    dial,
+    used,
   };
 }
+
+const snapshotOf = (channelId: string): BatchChannelRequest => ({
+  version: BATCH_CHANNEL.version,
+  requestId: OTHER,
+  method: BATCH_METHODS.SNAPSHOT,
+  params: { channelId },
+});
+const openChannel = (channelId: string) => ({
+  snapshot: {
+    channelId,
+    state: SESSION_STATES.OPEN,
+    expiresAt: 1,
+    cumulativeAtomic: '0',
+    reservedAtomic: '0',
+  },
+});
 
 void test(
   'the seller learns who asks to stop from the connection, not from the notice',
@@ -198,12 +236,7 @@ for (const [name, stops, kept] of [
         channelId: request.params.channelId,
         requestId: request.params.requestId,
       };
-      const snapshot: BatchChannelRequest = {
-        version: BATCH_CHANNEL.version,
-        requestId: OTHER,
-        method: BATCH_METHODS.SNAPSHOT,
-        params: { channelId: target.channelId },
-      };
+      const snapshot = snapshotOf(target.channelId);
       const answers = [batchDeferred<void>(), batchDeferred<void>()];
       t.after(() => answers.forEach((answer) => answer.resolve()));
       let calls = 0;
@@ -217,15 +250,7 @@ for (const [name, stops, kept] of [
             await onDelta?.(value.text, BATCH_STREAM.events.DELTA);
             return { value, bill };
           }
-          return {
-            snapshot: {
-              channelId: target.channelId,
-              state: SESSION_STATES.OPEN,
-              expiresAt: 1,
-              cumulativeAtomic: '0',
-              reservedAtomic: '0',
-            },
-          };
+          return openChannel(target.channelId);
         },
       );
       const answer = first.exchange(request);
@@ -253,3 +278,74 @@ for (const [name, stops, kept] of [
       assert.ok((await within(current)).result);
     },
   );
+
+const { channelId } = vector.request;
+const idleSeller = (t: TestContext) =>
+  native(t, undefined, undefined, async () => openChannel(channelId));
+
+for (const [name, closes] of [
+  ['and closes', true],
+  ['and stays open', false],
+] as const)
+  void test(
+    `a late connection that sends nothing ${name} does not cut the connection the buyer is using`,
+    NATIVE_TEST_OPTIONS,
+    async (t) => {
+      const { first, dial, used } = await idleSeller(t);
+      const snapshot = snapshotOf(channelId);
+      assert.ok((await within(first.exchange(snapshot))).result);
+      for (let late = 0; late < 3; late++) {
+        const connection = await within(dial());
+        if (closes) connection.close(0n, []);
+      }
+      await delay(LATE_SETTLE_MS);
+      assert.equal(used[0]!.closeReason(), null);
+      assert.ok((await within(first.exchange(snapshot))).result);
+      assert.equal(used.length, 1);
+    },
+  );
+
+void test(
+  'a connection that sends a request replaces the idle one of the same buyer',
+  NATIVE_TEST_OPTIONS,
+  async (t) => {
+    const { first, second, used } = await idleSeller(t);
+    const snapshot = snapshotOf(channelId);
+    assert.ok((await within(first.exchange(snapshot))).result);
+    assert.ok((await within(second.exchange(snapshot))).result);
+    await within(used[0]!.closed());
+    assert.equal(used[1]!.closeReason(), null);
+  },
+);
+
+void test(
+  'a buyer cannot keep more silent connections than the seller lets wait',
+  NATIVE_TEST_OPTIONS,
+  async (t) => {
+    const { first, dial, used } = await idleSeller(t);
+    assert.ok((await within(first.exchange(snapshotOf(channelId)))).result);
+    for (let late = 0; late < SILENT_CONNECTIONS.perBuyer; late++)
+      await within(dial());
+    await delay(LATE_SETTLE_MS);
+    assert.equal(used[0]!.closeReason(), null);
+    await within(dial());
+    await within(used[0]!.closed());
+  },
+);
+
+void test(
+  'all buyers together cannot keep more silent connections than the seller lets wait',
+  NATIVE_TEST_OPTIONS,
+  async (t) => {
+    const { first, dial, used, other, quiet } = await idleSeller(t);
+    assert.ok((await within(first.exchange(snapshotOf(channelId)))).result);
+    for (const peer of [other, quiet])
+      for (let late = 0; late <= SILENT_CONNECTIONS.total / 2; late++) {
+        await within(dial(peer));
+        await delay(LATE_SETTLE_MS / 4);
+      }
+    assert.equal(used[0]!.closeReason(), null);
+    await within(dial());
+    await within(used[0]!.closed());
+  },
+);
