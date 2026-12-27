@@ -239,8 +239,6 @@ for (const mode of ['iroh', 'https', 'both'] as const) {
         await state.observe({ ...run.known, presence: direct.presence.record }),
       );
       const restarted = await buyerDiscoveryState(home.environment);
-      assert.deepEqual(await select(restarted, renewed), held);
-      assert.deepEqual(await select(restarted, first), []);
       const changed =
         mode === 'iroh'
           ? {
@@ -252,6 +250,21 @@ for (const mode of ['iroh', 'https', 'both'] as const) {
               ),
             }
           : await listingAt(1, other);
+      assert.deepEqual(await select(restarted, changed), []);
+      if (mode !== 'iroh') {
+        const switched = {
+          ...renewed,
+          httpsProof: await sellerHttpsProof(
+            renewed.presence,
+            origin,
+            run.nodeSigner,
+            mode === 'https',
+          ),
+        };
+        assert.deepEqual(await select(restarted, switched), []);
+      }
+      assert.deepEqual(await select(restarted, renewed), held);
+      assert.deepEqual(await select(restarted, first), []);
       assert.deepEqual(await select(restarted, changed), []);
       const again = await buyerDiscoveryState(home.environment);
       assert.deepEqual(await select(again, first), []);

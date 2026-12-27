@@ -51,6 +51,7 @@ export function discoveryBatch() {
   const routes = new Map<string, DiscoveredSeller>();
   return {
     sellers,
+    routes,
     add(seller: KnownSeller, entry: DiscoveredSeller) {
       sellers.push(seller);
       const held = routes.get(entry.catalog.nodeId);

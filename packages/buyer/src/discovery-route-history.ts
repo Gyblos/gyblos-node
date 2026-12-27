@@ -7,7 +7,12 @@ import {
 } from '@gyblos/config/home';
 import type { DiscoveredSeller } from '@gyblos/discovery-http';
 import { canonicalJson } from '@gyblos/protocol';
-import { controlArray, controlHex } from '@gyblos/protocol/control-validation';
+import {
+  controlArray,
+  controlHex,
+  controlInteger,
+  controlObject,
+} from '@gyblos/protocol/control-validation';
 import {
   readPrivateFile,
   writePrivateFile,
@@ -18,36 +23,76 @@ import { BUYER_DISCOVERY } from './constants';
 import { matchesDiscovery } from './discovery-admission';
 import { unblocked, type DiscoveryRow } from './discovery-state';
 
+export interface IndexRead {
+  allowOwnerChange?: boolean;
+  listings?: ReadonlyMap<string, DiscoveredSeller>;
+}
+interface Proof {
+  sequence: number;
+  listing: string;
+  target: string;
+}
 interface Route {
   owner: string;
   digest: string;
   verified: number;
-  proof: string | undefined;
+  proof: Proof | undefined;
   iroh: boolean;
 }
 
 const fingerprint = (value: unknown) =>
   createHash('sha256').update(canonicalJson(value)).digest('hex');
+function proofOf({
+  presence,
+  httpsOrigin,
+  irohAvailable,
+}: DiscoveredSeller): Proof {
+  return {
+    sequence: presence.sequence,
+    listing: fingerprint(presence),
+    target: fingerprint([
+      presence.nodeId,
+      presence.owner,
+      presence.catalogDigest,
+      httpsOrigin ?? null,
+      irohAvailable === true,
+    ]),
+  };
+}
+function parseProof(value: unknown): Proof {
+  const proof = controlObject(value, ['sequence', 'listing', 'target']);
+  return {
+    sequence: controlInteger(proof.sequence, 1),
+    listing: controlHex(proof.listing),
+    target: controlHex(proof.target),
+  };
+}
 function savedRoutes(path: string) {
   const { maxStateBytes, maxStateRows } = BUYER_DISCOVERY;
   const failed = readFailures();
-  let hashes = new Map<string, string>();
+  let hashes = new Map<string, Proof>();
   async function read() {
     const value = await readPrivateFile(path, maxStateBytes);
-    if (value === undefined) return new Map<string, string>();
+    if (value === undefined) return new Map<string, Proof>();
     const data: unknown = JSON.parse(value);
     const entries = controlArray(data, maxStateRows);
     return new Map(
       entries.map((item) => {
         const [key, proof] = controlArray(item, 2);
-        return [controlHex(key), controlHex(proof)];
+        return [controlHex(key), parseProof(proof)];
       }),
     );
   }
   return {
-    matches: (row: DiscoveryRow, proof: string) =>
-      hashes.get(row.presenceDigest) === proof,
-    async update(edit: (known: Map<string, string>) => boolean) {
+    matches(row: DiscoveryRow, proof: Proof) {
+      const held = hashes.get(row.presenceDigest);
+      return (
+        held?.target === proof.target &&
+        held.sequence === proof.sequence &&
+        held.listing === proof.listing
+      );
+    },
+    async update(edit: (known: Map<string, Proof>) => boolean) {
       try {
         hashes = await read();
         if (!edit(hashes)) return;
@@ -64,6 +109,42 @@ function savedRoutes(path: string) {
       }
     },
   };
+}
+
+function advanceProof(
+  hashes: Map<string, Proof>,
+  previous: DiscoveryRow | undefined,
+  row: DiscoveryRow,
+  proof: Proof,
+) {
+  const latest = previous && hashes.get(previous.presenceDigest);
+  if (previous) hashes.delete(previous.presenceDigest);
+  hashes.set(
+    row.presenceDigest,
+    latest && latest.sequence > proof.sequence ? latest : proof,
+  );
+  return true;
+}
+
+function renew(
+  hashes: Map<string, Proof>,
+  rows: ReadonlyMap<string, DiscoveryRow>,
+  listings: IndexRead['listings'],
+) {
+  let changed = false;
+  for (const [nodeId, seller] of listings ?? []) {
+    const row = rows.get(nodeId);
+    if (!row || !unblocked(row)) continue;
+    const held = hashes.get(row.presenceDigest);
+    const { sequence } = seller.presence;
+    if (!held || sequence <= held.sequence || sequence >= row.highWater)
+      continue;
+    const next = proofOf(seller);
+    if (next.target !== held.target) continue;
+    hashes.set(row.presenceDigest, next);
+    changed = true;
+  }
+  return changed;
 }
 
 export function routeHistory(
@@ -86,10 +167,8 @@ export function routeHistory(
       : undefined;
   }
   return {
-    currentRoute(
-      { presence, httpsOrigin, irohAvailable }: DiscoveredSeller,
-      now: number,
-    ) {
+    currentRoute(seller: DiscoveredSeller, now: number) {
+      const { presence, httpsOrigin, irohAvailable } = seller;
       const { nodeId, owner, catalogDigest: digest } = presence;
       const row = rows().get(nodeId);
       if (
@@ -99,7 +178,7 @@ export function routeHistory(
       )
         return false;
       const iroh = !httpsOrigin || irohAvailable === true;
-      const proof = fingerprint([presence, httpsOrigin ?? null, iroh]);
+      const proof = proofOf(seller);
       if (row.highWater !== presence.sequence && !saved.matches(row, proof))
         return false;
       routes.delete(nodeId);
@@ -127,18 +206,20 @@ export function routeHistory(
       held.verified = row.highWater;
       const proof = held.proof;
       if (proof)
-        await saved.update((hashes) => {
-          if (previous) hashes.delete(previous.presenceDigest);
-          hashes.set(row.presenceDigest, proof);
-          return true;
-        });
+        await saved.update((hashes) =>
+          advanceProof(hashes, previous, row, proof),
+        );
     },
-    indexed(entries: readonly DiscoveryRow[]) {
+    indexed(
+      entries: readonly DiscoveryRow[],
+      accepted: readonly boolean[],
+      listings: IndexRead['listings'],
+    ) {
       return saved.update((hashes) => {
         let changed = false;
-        for (const { presenceDigest } of entries)
-          if (hashes.delete(presenceDigest)) changed = true;
-        return changed;
+        for (const [i, { presenceDigest }] of entries.entries())
+          if (accepted[i] && hashes.delete(presenceDigest)) changed = true;
+        return renew(hashes, rows(), listings) || changed;
       });
     },
   };

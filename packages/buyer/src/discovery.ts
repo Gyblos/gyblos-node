@@ -248,6 +248,7 @@ export async function discoverBuyerSellers(
     if (!remembered.sellers.length) return;
     await state.observeMany(remembered.sellers.splice(0), {
       allowOwnerChange: Boolean(config.identity),
+      listings: remembered.routes,
     });
   };
   // Index entries of configured sellers first, then the open ones, drawn. A configured seller whose
