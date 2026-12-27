@@ -59,13 +59,20 @@ void test('a restored uncertain channel settles before the next request replaces
     for (const rig of real.fixture.rigs) rig.time(real.clock);
     assert.equal(await closeStep(real, 1), 'closed');
     const [closed] = await real.pool.list();
-    const charge = closed?.stored?.settlementChargeAtomic;
+    assert.ok(closed?.stored?.settled);
+    const charge = closed.stored.settlementChargeAtomic;
     assert.ok(charge && BigInt(charge) > 0n);
     const before = await restorePrefix(real, 0);
     assert.equal(before.rows[0]?.uncertain, true);
+    assert.equal(before.rows[0]?.channelId, closed.stored.snapshot.channelId);
     const outcome = await executeStep(real, charged, 1, 11);
     const after = await observe(real);
     hold(real, before, after, `execute:${outcome}`);
+    assert.notEqual(
+      after.rows[0]?.channelId,
+      before.rows[0]?.channelId,
+      'A5 settlement must precede a replacement in this scenario',
+    );
     assert.equal(after.rows[0]?.prior, BigInt(charge));
   } finally {
     await opened.close();
