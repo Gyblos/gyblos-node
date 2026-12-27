@@ -160,6 +160,17 @@ void test('DeepSeek V4.1 refuses JSON nested deeper than its reference reads', (
       { code: ENGINE_ERROR_CODES.REJECTED },
     );
   }
+  assert.throws(
+    () =>
+      renderDeepSeekV41Output('', [
+        {
+          id: 'a',
+          name: 'clock-now',
+          arguments: `{"a":${nested(30_000)},"a":1}`,
+        },
+      ]),
+    { code: ENGINE_ERROR_CODES.REJECTED },
+  );
 });
 
 void test('DeepSeek V4.1 refuses tool turns that do not answer their calls', () => {
