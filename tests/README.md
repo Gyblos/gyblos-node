@@ -180,6 +180,9 @@ CLI_E2E_SLOW_CHAIN=1 node --import tsx --test tests/lab/cli-e2e-renewal.test.ts
   decompressed bytes must match the catalog hash. Vector metadata records the
   Hugging Face revision, artifact hashes and generator settings needed to audit
   or regenerate it; public model artifacts only.
+- `tests/fixtures/qwen4-*` and `tests/fixtures/Qwen4-LICENSE`: pinned public
+  Qwen4 compatibility tokenizer and chat template, with segments, renderings and
+  token counts from the model's reference encoder.
 - `tests/fixtures/deepseek-v41-*` and `tests/fixtures/DeepSeek-V41-LICENSE`:
   pinned public DeepSeek V4.1 Flash tokenizer, authoritative encoding reference
   and reference-count fixtures. The large tokenizer is zstd-compressed and its

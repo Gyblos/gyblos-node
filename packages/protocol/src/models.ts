@@ -20,6 +20,7 @@ export interface PublicTokenizer {
   configSha256: string;
   chatTemplateSha256: string | null;
   meteringProfile: TokenizerProfile;
+  artifactDirectory: string | null;
 }
 
 export interface TokenizerProfileSpec {
@@ -28,6 +29,7 @@ export interface TokenizerProfileSpec {
     layout: TokenizerArtifactLayout;
     chatTemplate: boolean;
   };
+  controlSegments: boolean;
   output: {
     certifiedPrefix: boolean;
     streamCounter: boolean;
@@ -53,6 +55,7 @@ const TOKENIZER_PROFILE_SPECS: Readonly<
       layout: TOKENIZER_ARTIFACT_LAYOUTS.LEGACY_SHARED,
       chatTemplate: false,
     },
+    controlSegments: false,
     output: {
       certifiedPrefix: true,
       streamCounter: true,
@@ -64,6 +67,7 @@ const TOKENIZER_PROFILE_SPECS: Readonly<
       layout: TOKENIZER_ARTIFACT_LAYOUTS.PROFILE,
       chatTemplate: true,
     },
+    controlSegments: false,
     output: {
       certifiedPrefix: false,
       streamCounter: true,
@@ -75,6 +79,19 @@ const TOKENIZER_PROFILE_SPECS: Readonly<
       layout: TOKENIZER_ARTIFACT_LAYOUTS.PROFILE,
       chatTemplate: false,
     },
+    controlSegments: false,
+    output: {
+      certifiedPrefix: false,
+      streamCounter: true,
+    },
+  }),
+  [TOKENIZER_PROFILES.QWEN4]: profileSpec({
+    renderer: TOKENIZER_PROFILES.QWEN4,
+    artifacts: {
+      layout: TOKENIZER_ARTIFACT_LAYOUTS.PROFILE,
+      chatTemplate: true,
+    },
+    controlSegments: true,
     output: {
       certifiedPrefix: false,
       streamCounter: true,
@@ -176,6 +193,7 @@ const qwen3 = (size: string, revision: string): PublicTokenizer => ({
   revision,
   chatTemplateSha256: null,
   meteringProfile: TOKENIZER_PROFILES.QWEN3,
+  artifactDirectory: null,
   ...QWEN3_TOKENIZER,
 });
 
@@ -186,6 +204,7 @@ const QWEN3_6_TOKENIZER = {
   chatTemplateSha256:
     '1b8361565cc35d47551d342214cff341c0f1a9685ce529c7ce31de0ed3616248',
   meteringProfile: TOKENIZER_PROFILES.QWEN3_6,
+  artifactDirectory: null,
 } as const;
 
 const DEEPSEEK_V41_TOKENIZER = {
@@ -194,6 +213,17 @@ const DEEPSEEK_V41_TOKENIZER = {
     '6ac8c8dc065ed118161d02dd532749ae3f52c243deac27872134fae2f50d8547',
   chatTemplateSha256: null,
   meteringProfile: TOKENIZER_PROFILES.DEEPSEEK_V41,
+  artifactDirectory: null,
+} as const;
+
+const QWEN4_TOKENIZER = {
+  sha256: 'acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e',
+  configSha256:
+    '316eca8075beddb07a7b31357de252d0a208b9e550d44ec723459e46c8dafda9',
+  chatTemplateSha256:
+    '33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0',
+  meteringProfile: TOKENIZER_PROFILES.QWEN4,
+  artifactDirectory: 'tokenizer-compat',
 } as const;
 
 export const MODEL_CATALOG: readonly Readonly<CatalogModel>[] = Object.freeze([
@@ -256,6 +286,13 @@ export const MODEL_CATALOG: readonly Readonly<CatalogModel>[] = Object.freeze([
       repository: 'Qwen/Qwen3.6-35B-A3B',
       revision: '345d467b117d1fd5eda9b879a5988de9ae5f47a7',
       ...QWEN3_6_TOKENIZER,
+    },
+  }),
+  entry(MODEL_IDS.QWEN4_35B_A3B, {
+    tokenizer: {
+      repository: 'Qwen/Qwen4-35B-A3B',
+      revision: 'c93e56b88723044caa5fb44d752795e41f7a0cc8',
+      ...QWEN4_TOKENIZER,
     },
   }),
 ]);

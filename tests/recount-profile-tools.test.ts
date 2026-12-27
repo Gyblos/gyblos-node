@@ -26,6 +26,7 @@ for (const profile of Object.values(TOKENIZER_PROFILES))
           ? sha256(chatTemplate)
           : null,
         meteringProfile: profile,
+        artifactDirectory: null,
       },
     );
     const calls = (note: number) => [

@@ -1326,15 +1326,15 @@ details matter when you change or debug the endpoint:
   offers the level, the buyer uses the closest lower one, down to `off`, and
   never a higher one. An answer to a request that named a level carries the
   level used in `gyblos_reasoning_level`. Free and welcome-credit answers, and
-  the catalog's Qwen3 models, `qwen3.6-35b-a3b` and `deepseek-v4.1-flash-1214`
-  (whose tokens the buyer recounts), always use `off`. A quote above the level
-  asked for fails before payment. `GET /v1/models` reports `reasoning_levels`
-  from reachable verified offers. Reasoning is billed output, returned
-  separately in Chat Completions `reasoning`, Messages thinking blocks and
-  Responses reasoning summaries. `reasoning.exclude` and Messages
-  `thinking.display: "omitted"` keep it out of the answer. Masking applies to
-  both streams; stop sequences cut only the answer. Only the answer enters CLI
-  history.
+  the catalog's Qwen3 models, `qwen3.6-35b-a3b`, `qwen4-35b-a3b` and
+  `deepseek-v4.1-flash-1214` (whose tokens the buyer recounts), always use
+  `off`. A quote above the level asked for fails before payment.
+  `GET /v1/models` reports `reasoning_levels` from reachable verified offers.
+  Reasoning is billed output, returned separately in Chat Completions
+  `reasoning`, Messages thinking blocks and Responses reasoning summaries.
+  `reasoning.exclude` and Messages `thinking.display: "omitted"` keep it out of
+  the answer. Masking applies to both streams; stop sequences cut only the
+  answer. Only the answer enters CLI history.
 - **Request bounds.** A conversation holds at most 1024 messages and 1 MiB of
   text; above 256 KiB only a paid seller can answer it
   ([long conversations](payment-sessions.md#long-conversations)). A body
@@ -1538,7 +1538,8 @@ set up with mainnet USDC (the `buyer:init` default), devnet otherwise
 In the CLI endpoint, models the buyer can recount use recounted quotes and need
 their pinned public tokenizer. `pnpm buyer:setup` prepares the shared Qwen3
 profile; prepare another pinned profile before first use, for example with
-`gyblos tokenizer --model qwen3.6-35b-a3b` or
+`gyblos tokenizer --model qwen3.6-35b-a3b`,
+`gyblos tokenizer --model qwen4-35b-a3b` or
 `gyblos tokenizer --model deepseek-v4.1-flash-1214`. Other models can use
 provider-declared usage without the tokenizer (see
 [Payment sessions](payment-sessions.md#prerequisites)).
@@ -1769,8 +1770,9 @@ channel authorizes payment.
 Every quote carries the offer's metering mode:
 
 - **Recounted**: the model's public tokenizer is pinned (the catalog's Qwen3
-  hybrid models, `qwen3.6-35b-a3b` and `deepseek-v4.1-flash-1214`). The seller
-  counts the prompt and output with it, as the buyer can.
+  hybrid models, `qwen3.6-35b-a3b`, `qwen4-35b-a3b` and
+  `deepseek-v4.1-flash-1214`). The seller counts the prompt and output with it,
+  as the buyer can.
 - **Declared**: any other model, served through the `openai` or `anthropic`
   engine. The usage is the provider's, which the buyer cannot check. The seller
   therefore:

@@ -102,7 +102,7 @@ Puedes ofrecer cualquier modelo que sirva tu máquina o tu proveedor. Dos cosas 
   (`qwen3-0.6b`, `qwen3-1.7b`, `qwen3-4b`, `qwen3-8b`, `qwen3-14b`, `qwen3-32b`, `qwen3-30b-a3b`,
   `qwen3-235b-a22b`, con alias como `qwen3:8b`) y algunos IDs más: `gpt-oss-20b`, `gpt-oss-120b`,
   `llama-3.3-70b`, `gemma-4-26b`, `deepseek-v4.1-flash-1214`, `kimi-k3`, `glm-5.3-flash`, `qwen3.8-27b`,
-  `qwen3.6-35b-a3b` y `inkling-2-mini`. Cualquier otro nombre, como `llama3.2:3b` o `gemma3:4b`, falla con `UNKNOWN_MODEL` si
+  `qwen3.6-35b-a3b`, `qwen4-35b-a3b` y `inkling-2-mini`. Cualquier otro nombre, como `llama3.2:3b` o `gemma3:4b`, falla con `UNKNOWN_MODEL` si
   la oferta no pone `custom = true`.
 - **Ollama lo sirve con su API compatible con OpenAI.** Usa `engine.kind = "openai"` con la URL `/v1` de
   Ollama y un `context_tokens` explícito. Un Ollama en loopback no necesita clave de API.
@@ -150,10 +150,10 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   proveedor que acepte estos campos: el modo compatible de Alibaba Model Studio documenta `enable_thinking`
   para modelos híbridos, y un modelo solo de pensamiento no puede apagarlo. Una configuración que todavía
   ponga `disable_thinking` se rechaza.
-- Los compradores recuentan los tokens de la familia Qwen3 del catálogo, de `qwen3.6-35b-a3b` y de
-  `deepseek-v4.1-flash-1214`. Antes de servir Qwen3.6 o DeepSeek V4.1, prepara sus artefactos fijados, por ejemplo
+- Los compradores recuentan los tokens de la familia Qwen3 del catálogo, de `qwen3.6-35b-a3b`, de `qwen4-35b-a3b` y de
+  `deepseek-v4.1-flash-1214`. Antes de servir Qwen3.6, Qwen4 o DeepSeek V4.1, prepara sus artefactos fijados, por ejemplo
   con `gyblos tokenizer --model deepseek-v4.1-flash-1214` (vendedor
-  Docker: `docker compose run --rm seller tokenizer --model deepseek-v4.1-flash-1214`). El vendedor apaga el razonamiento de ambos por su cuenta
+  Docker: `docker compose run --rm seller tokenizer --model deepseek-v4.1-flash-1214`). El vendedor apaga el razonamiento de los tres por su cuenta
   solo en un motor local; en uno remoto, apágalo ahí. `gpt-oss-20b` y `gpt-oss-120b` del catálogo no
   pueden apagar el razonamiento. No los uses en producción hasta validar los presupuestos. Para cualquier otro modelo,
   incluidos los demás IDs del catálogo, el uso lo declara el vendedor, con un tope por el tamaño

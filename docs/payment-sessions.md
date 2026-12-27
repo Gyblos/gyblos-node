@@ -1072,8 +1072,8 @@ sellers before buyers when rolling out these higher bounds
   enforced at EXECUTE. A long request that offers callable tools uses the
   whole-response protocol; tool choice `none` can still use blocks. A long
   request for a model without certified boundaries (declared usage, or a
-  recounted profile such as Qwen3.6 or DeepSeek V4.1 without them) also runs
-  whole. A channel opened without blocks, for example by a declared first
+  recounted profile such as Qwen3.6, Qwen4 or DeepSeek V4.1 without them) also
+  runs whole. A channel opened without blocks, for example by a declared first
   request, can't carry a long request that needs them: that seller refuses it
   and the buyer tries another. This lasts until a request within the former
   bounds opens that seller's next channel.

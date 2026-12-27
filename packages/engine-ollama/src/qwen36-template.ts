@@ -11,9 +11,9 @@ import {
 } from '@gyblos/protocol/tools';
 
 import { MODEL_LIMITS, QWEN_CONTROL_MARKER } from './constants';
-import { readPythonJson } from './python-json';
+import { pythonTrim } from './python-trim';
+import { qwenFunction, qwenToolDefinition } from './qwen-function';
 import { TokenizerError } from './tokenizer-error';
-import { checkedToolJson } from './tool-json';
 
 function rejected(message: string) {
   return new TokenizerError(ENGINE_ERROR_CODES.REJECTED, message);
@@ -52,17 +52,6 @@ Reminder:
 const CONTROL = new RegExp(
   `${QWEN_CONTROL_MARKER}|</?(?:think|tool_call|tool_response)>|<tts_(?:pad|text_bos|text_eod|text_bos_single)>`,
 );
-const PYTHON_WHITESPACE =
-  '\\t\\n\\x0B\\x0C\\r\\x1C-\\x1F \\x85\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000';
-const PYTHON_SPACE = new RegExp(`[${PYTHON_WHITESPACE}]`, 'u');
-
-function pythonTrim(content: string) {
-  let start = 0;
-  let end = content.length;
-  while (start < end && PYTHON_SPACE.test(content[start]!)) start++;
-  while (end > start && PYTHON_SPACE.test(content[end - 1]!)) end--;
-  return content.slice(start, end);
-}
 
 function checked(content: string) {
   if (CONTROL.test(content))
@@ -73,32 +62,12 @@ function checked(content: string) {
 const text = (content: string) => checked(pythonTrim(content));
 
 function toolsBlock(tools: readonly ToolDefinition[]): string {
-  const lines = tools.map((tool) => {
-    if (tool.description !== undefined) checked(tool.description);
-    const parameters = checkedToolJson(tool.parameters, checked);
-    const definition = JSON.stringify({
-      type: 'function',
-      function: {
-        name: tool.name,
-        ...(tool.description !== undefined
-          ? { description: tool.description }
-          : {}),
-        parameters,
-      },
-    });
-    return `\n${readPythonJson(definition).text}`;
-  });
+  const lines = tools.map((tool) => `\n${qwenToolDefinition(tool, checked)}`);
   return `${TOOLS_HEADER}${lines.join('')}${TOOLS_FOOTER}`;
 }
 
 function invocation(call: ToolCall): string {
-  checkedToolJson(call.arguments, checked);
-  const { entries } = readPythonJson(call.arguments);
-  const parameters = [...(entries ?? [])].map(
-    ([key, value]) =>
-      `<parameter=${checked(`${key}>`)}\n${value.string ?? value.text}\n</parameter>\n`,
-  );
-  return `<tool_call>\n<function=${call.name}>\n${parameters.join('')}</function>\n</tool_call>`;
+  return `<tool_call>\n${qwenFunction(call, checked)}</tool_call>`;
 }
 
 export function renderQwen36Output(

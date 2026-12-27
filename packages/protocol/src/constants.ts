@@ -139,6 +139,7 @@ export const MODEL_IDS = {
   QWEN3_8_27B: 'qwen3.8-27b',
   INKLING_2_MINI: 'inkling-2-mini',
   QWEN3_6_35B_A3B: 'qwen3.6-35b-a3b',
+  QWEN4_35B_A3B: 'qwen4-35b-a3b',
 } as const;
 
 export type CatalogModelId = (typeof MODEL_IDS)[keyof typeof MODEL_IDS];
@@ -147,6 +148,7 @@ export const TOKENIZER_PROFILES = {
   QWEN3: 'qwen3-v1',
   QWEN3_6: 'qwen36-v1',
   DEEPSEEK_V41: 'deepseek-v41-v1',
+  QWEN4: 'qwen4-v1',
 } as const;
 export type TokenizerProfile =
   (typeof TOKENIZER_PROFILES)[keyof typeof TOKENIZER_PROFILES];
