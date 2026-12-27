@@ -125,6 +125,7 @@ void test('the current release notes cover the upgrade and known limits', () => 
     'beta.19 buyers cannot',
     'GitHub',
     'gyblos buyer login',
+    'ten minutes after the channel expires',
     'disable_thinking',
     'thinking = "chat_template"',
     'thinking = "enable_thinking"',

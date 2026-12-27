@@ -123,6 +123,8 @@ That means beta.19 buyers cannot use their free or paid offers.
   recharged without closing it. This needs a seller running beta.20.
 - To pay for answers from \`qwen3.6-35b-a3b\` or \`deepseek-v4.1-flash-1214\` with the CLI, first run
   \`gyblos tokenizer --model <model>\`. The buyer now counts their tokens itself.
+- If a payment is interrupted and its seller does not close the channel, a running buyer starts closing it
+  ten minutes after the channel expires. You pay the network fees in SOL.
 
 ### For sellers
 
