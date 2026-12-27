@@ -208,6 +208,31 @@ void test('a profile keeps the unspent refresh token across an outage and renews
   assert.equal(calls.length, 2);
 });
 
+void test('a refused refresh reports signed out even when the other profile is unreadable', async (t) => {
+  const { desktop, prior, calls } = await setup(t);
+  t.mock.timers.tick(14000);
+  const states: LoginState[] = [];
+  const login = desktopLogin({
+    otherProfile: async () => {
+      throw new SyntaxError('truncated sibling profile');
+    },
+    profile: desktop,
+    nodeId: 'ab'.repeat(32),
+    now: Date.now,
+    wait: async () => {},
+    publish: (state) => states.push(state),
+    request: async () => {
+      throw new Error(BUYER_AUTH_ERRORS.UNAUTHORIZED);
+    },
+  });
+  await login.restore(true);
+  assert.deepEqual(states, [{ phase: S.OUT }]);
+  const saved = await desktop.read();
+  assert.equal(saved?.session, undefined);
+  assert.equal(saved?.accountId, prior.accountId);
+  assert.deepEqual(calls, []);
+});
+
 void test('a rejected early refresh cannot unlock the next desktop process', async (t) => {
   const { login, open, prior } = await setup(
     t,
