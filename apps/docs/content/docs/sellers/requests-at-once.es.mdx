@@ -136,6 +136,20 @@ limitada: con más solicitudes a la vez, las conversaciones viejas se descartan 
 **El precio es el mismo.** Gyblos no tiene hoy un precio menor para el texto en caché: los compradores pagan tu precio
 de entrada por todo el texto que envían, esté o no en caché.
 
+**Mira cuánto salió de la caché.** `gyblos seller status` muestra una línea `cached input` por modelo, con la parte de la
+entrada que el motor leyó de su caché en los últimos 7 días. Solo la ves tú. El motor tiene que informarla:
+
+| Motor                                     | Qué hacer                                                        |
+| ----------------------------------------- | ---------------------------------------------------------------- |
+| vLLM                                      | Inícialo con `--enable-prompt-tokens-details`                    |
+| SGLang                                    | Inícialo con `--enable-cache-report`                             |
+| Servidor de llama.cpp                     | Nada                                                             |
+| Ollama                                    | Nada, pero usa una versión reciente: las antiguas no la informan |
+| API de un proveedor compatible con OpenAI | Nada, si el proveedor la informa                                 |
+| API de Anthropic                          | Muestra 0%: Gyblos no le pide a Anthropic que use su caché       |
+
+Un motor que no la informa muestra `not reported by the engine`.
+
 ## Compruébalo [#compruebalo]
 
 - `gyblos doctor` muestra tu número en la línea `at once`. Si un servidor de llama.cpp o SGLang en esta

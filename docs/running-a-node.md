@@ -185,6 +185,7 @@ setup on every run for this reason.
 | `api-token`                                         | buyer  | Operator token for both buyer modes ([endpoint token](#endpoint-token)).                                               |
 | `payments/`                                         | both   | The role's payment-session channel journals.                                                                           |
 | `status.json`                                       | both   | `starting` with a phase, then `ready`; a seller lists each offer's index, model, engine kind and whether it is listed. |
+| `cached-input.json`                                 | seller | Input tokens read from the engine's cache, by model and UTC day, for 7 days ([Seller status](#seller-status)).         |
 | `engine-readiness.json`                             | seller | Each offer's latest private warmup outcome, by index.                                                                  |
 | `receipts/`                                         | both   | Signed free-inference receipts ([Receipts](#private-free-inference-receipts)).                                         |
 | `diagnostics/`                                      | both   | Local operational logs, read with `pnpm gyblos logs` ([diagnostics.md](diagnostics.md)).                               |
@@ -446,6 +447,17 @@ the failed phase, its static code and a hint, such as `SELLER_RELAY_OFFLINE`
 when no Gyblos relay answered (check HTTPS and UDP 7842). Receipt counts cover
 at most 256 records over 7 days, so a busy seller sees a lower bound. It writes
 nothing and prints no buyer, prompt, key or home location.
+
+A `cached input` line for each model shows the share of input tokens that the
+engine read from its prompt cache over the last 7 UTC days, today included, from
+`cached-input.json`. Only answers whose engine reported a count enter the share;
+the line says how many did, and an engine that reports none shows
+`not reported by the engine`. vLLM needs `--enable-prompt-tokens-details` and
+SGLang `--enable-cache-report`. The file holds no buyer or request, is never
+uploaded and does not change what buyers pay
+([ADR 0081](adr/0081-measure-cached-input-locally.md)). With `--json` the same
+totals are in `cachedInput`, which is `null` when the file cannot be read. A
+seller that starts with an unreadable file counts again from zero.
 
 From a checkout, `gyblos seller status` service detection covers the systemd
 unit or launch agent that `seller service install` wrote. Inside the seller
@@ -1726,19 +1738,21 @@ seller home. A partial discount re-prices a paid offer inside the signed quote,
 so payment channels charge the discounted rates.
 
 Each offer learns how fast its engine reads a prompt, in input tokens per
-second, only from the engine's own timing of the input in each completed answer
-(prompts under 256 tokens, and engines that do not time the input, do not
-count). A timeout teaches it nothing, since its time also holds queueing, model
-loading and hidden reasoning. Buyers send every seller they ask a rough estimate
-of each request's size in the quote request, rounded up to a multiple of 1024
-tokens, and an offer that would not finish reading it with 15 seconds left
-before its deadline refuses the quote with `CONTROL_TOO_SLOW_TO_READ`; the buyer
-picks another seller before any prompt is sent. The seller that answered the
-conversation's previous turn less than 4 minutes ago is not sent the size, since
-its prompt cache likely still holds most of it. A seller from before this field
-refuses the sized quote as invalid; the buyer asks it once more without the size
-and does not count the refusal against it. The estimate lives in memory: after a
-restart the offer accepts every size until it measures again.
+second, only from the engine's own timing of the input in each completed answer.
+Tokens that the engine reports as read from its cache are left out. An answer
+with fewer than 256 tokens really read, or from an engine that does not time the
+input, does not count. A timeout teaches it nothing, since its time also holds
+queueing, model loading and hidden reasoning. Buyers send every seller they ask
+a rough estimate of each request's size in the quote request, rounded up to a
+multiple of 1024 tokens, and an offer that would not finish reading it with 15
+seconds left before its deadline refuses the quote with
+`CONTROL_TOO_SLOW_TO_READ`; the buyer picks another seller before any prompt is
+sent. The seller that answered the conversation's previous turn less than 4
+minutes ago is not sent the size, since its prompt cache likely still holds most
+of it. A seller from before this field refuses the sized quote as invalid; the
+buyer asks it once more without the size and does not count the refusal against
+it. The estimate lives in memory: after a restart the offer accepts every size
+until it measures again.
 
 ### Token caps
 

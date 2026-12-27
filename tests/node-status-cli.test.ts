@@ -138,6 +138,51 @@ void test('seller status shows how many requests the running seller answers at o
     }
   }));
 
+void test('seller status shows how much input each model read from its cache over seven days', () =>
+  withHome(async (home) => {
+    const today = Math.floor(NOW / (24 * HOUR));
+    const path = join(home.seller, 'cached-input.json');
+    const row = (modelId: string, day: number, counts: number[]) => ({
+      day,
+      modelId,
+      answers: counts[0],
+      reported: counts[1],
+      inputTokens: counts[2],
+      cachedTokens: counts[3],
+    });
+    await installUnit(home);
+    await daemonReady(home);
+    assert.doesNotMatch((await status(home, system(home))).stdout, /cached/);
+    await writeFile(
+      path,
+      JSON.stringify({
+        version: 1,
+        days: [
+          row('model-a', today - 7, [9, 9, 9000, 9000]),
+          row('model-a', today - 6, [2, 2, 1000, 750]),
+          row('model-a', today, [1, 0, 0, 0]),
+          row('model-b', today, [4, 0, 0, 0]),
+        ],
+      }),
+    );
+    const shown = await status(home, system(home));
+    assert.equal(shown.code, 0, shown.output);
+    assert.match(
+      shown.stdout,
+      /cached input\s+model-a: 75\.0% of 1000 input tokens, last 7 days \(2 of 3 answers reported it\)$/m,
+    );
+    assert.match(
+      shown.stdout,
+      /cached input\s+model-b: not reported by the engine \(4 answers, last 7 days\)$/m,
+    );
+    for (const bad of ['{', ' '.repeat(600 * 1024)]) {
+      await writeFile(path, bad);
+      const unreadable = await status(home, system(home));
+      assert.equal(unreadable.code, 0, unreadable.output);
+      assert.match(unreadable.stdout, /cached input\s+file unreadable$/m);
+    }
+  }));
+
 void test('seller status: an inactive unit is STOPPED; an active one is STARTING until the daemon is ready', () =>
   withHome(async (home) => {
     await daemonReady(home, [{ listed: false }]);

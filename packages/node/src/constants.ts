@@ -772,6 +772,18 @@ export const SELLER_CHANNEL_DIAGNOSTICS = {
   chainStaleCode: 'SELLER_CHAIN_STALE',
   undeliveredUnbilledCode: 'SELLER_UNDELIVERED_OUTPUT_UNBILLED',
 } as const;
+export const CACHED_INPUT = {
+  version: 1,
+  days: 7,
+  dayMs: 86_400_000,
+  maxBytes: 512 * 1024,
+} as const;
+export const CACHED_INPUT_DIAGNOSTICS = {
+  component: 'seller-cached-input',
+  operation: 'record',
+  phase: 'write',
+  code: 'SELLER_CACHED_INPUT_WRITE_FAILED',
+} as const;
 export const SELLER_ENGINE_FAILURE = Symbol.for('gyblos.seller.engineFailure');
 export const SELLER_UNBILLED_RELEASE_FAILED = Symbol.for(
   'gyblos.seller.unbilledReleaseFailed',

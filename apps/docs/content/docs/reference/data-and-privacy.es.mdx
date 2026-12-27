@@ -553,6 +553,11 @@ conectas.
 Si ejecutaste `gyblos seller verify github`, la carpeta `seller/` del vendedor (en el volumen o en `~/.gyblos`)
 también guarda `github-verification.json` hasta que canceles.
 
+La carpeta `seller/` del vendedor también guarda `cached-input.json`: por modelo y por día de los últimos 7 días,
+cuántas respuestas dio, en cuántas el motor informó su caché, cuántos tokens de entrada tuvieron esas respuestas y
+cuántos de esos tokens leyó el motor de su caché. No nombra a ningún comprador y
+nunca se sube.
+
 La carpeta de datos de aplicaciones es `~/Library/Application Support` en macOS y
 `~/.config` en Linux.
 

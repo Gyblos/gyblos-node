@@ -151,7 +151,9 @@ presence over the last 24 hours, 7 days and 30 days, and either `online, last pr
 state; those lookups send the public NodeId to the index. The
 activity summary comes from signed receipts kept on the machine; it is not a quota balance. The
 `receipt queue` line shows receipts waiting to upload to the metrics collector, the bytes reserved for
-them and any rejected writes. `FULL` means new receipts can't be saved until some are uploaded. On a
+them and any rejected writes. `FULL` means new receipts can't be saved until some are uploaded. A
+`cached input` line per model shows how much input the engine read from its cache in the last 7 days (see
+[Returning buyers get a faster start](/en/sellers/requests-at-once#prefix-cache)). On a
 release build, status also reports when a newer release exists (see
 [Data and privacy](/en/reference/data-and-privacy#update-checks)).
 

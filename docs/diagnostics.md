@@ -26,8 +26,8 @@ From a checkout, use `pnpm gyblos` instead of `gyblos`. Replace `CORRELATION_ID`
 with the `correlationId` of a record you already found.
 
 - `--role` is `buyer`, `seller` or `lab`; the default is `seller`. The seller
-  records only failed payment-channel operations and failed rent sweeps (see
-  [Coverage](#coverage)).
+  records only failed payment-channel operations, failed rent sweeps and failed
+  cached-input writes (see [Coverage](#coverage)).
 - `--level` is `debug`, `info`, `warn` or `error`.
 - `--limit` accepts 1 to 1000 records (default 100). With `--follow`, it bounds
   the initial tail; new matching records then print until you cancel.
@@ -325,6 +325,12 @@ unreadable file falls back to the defaults and never stops a withdraw.
   or RPC URLs. A failed attempt does not establish the outcome of earlier
   attempts. Check confirmed chain state and local recovery status before
   considering a retry.
+
+- **Seller cached input.** Component `seller-cached-input`, operation `record`,
+  phase `write`: when `cached-input.json` cannot be written, the seller records
+  one `SELLER_CACHED_INPUT_WRITE_FAILED` per start. It keeps counting in memory
+  and tries again after the next answer. The record holds no model, path or
+  error text, and the failure never changes an answer or its payment.
 
 - **Seller rent sweeps.** Component `seller-rent`, operation `reclaim`: one
   record per failed step of the sweep that returns the rent of finished channel

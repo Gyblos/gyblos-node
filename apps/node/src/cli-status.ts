@@ -25,6 +25,7 @@ import {
 import { discoveryLine, indexLines } from './cli-status-discovery';
 import {
   activityReport,
+  cachedInputReport,
   daemonDocument,
   iso,
   line,
@@ -245,6 +246,7 @@ interface StatusJsonInput {
   online: boolean;
   receipts: { data: Record<string, unknown> };
   activity: { data: Record<string, unknown> };
+  cachedInput: StatusDocumentInput['cachedInput'];
   result: StatusResult;
   summary: ReturnType<typeof summarizeStatus>;
   available: string | undefined;
@@ -265,6 +267,7 @@ function emitStatusJson(input: StatusJsonInput) {
       online: input.online,
       receipts: input.receipts,
       activity: input.activity,
+      cachedInput: input.cachedInput,
       result: input.result,
       failure: input.summary.failure,
       failureLine: input.summary.failureLine,
@@ -345,6 +348,7 @@ export async function statusCommand(
   );
   const receipts = await receiptQueueReport(homeEnvironment, identity.nodeId);
   const activity = await activityReport(homeEnvironment, identity.nodeId, now);
+  const cachedInput = await cachedInputReport(homeEnvironment, now);
   const verdict = result(service, status);
   const available = await update;
   const summary = summarizeStatus({
@@ -369,6 +373,7 @@ export async function statusCommand(
       output,
     }),
     ...receiptsAndActivity(receipts, activity),
+    cachedInput.text,
   ];
   for (const text of body) sink.stdout(text);
   sink.stdout(`Result: ${verdict}\n`);
@@ -385,6 +390,7 @@ export async function statusCommand(
       online: options.online,
       receipts,
       activity,
+      cachedInput,
       result: verdict,
       summary,
       available,
