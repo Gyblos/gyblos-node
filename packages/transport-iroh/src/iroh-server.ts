@@ -54,7 +54,7 @@ const { connectMs, requestMs } = TRANSPORT_TIMEOUTS;
 const REQUEST_BYTES = HTTP_OVER_IROH.bodyBytes + HTTP_OVER_IROH.headerBytes;
 
 export function serveIroh(
-  endpoint: Peer.SellerEndpoint,
+  listeners: Peer.SellerEndpoint | readonly Peer.SellerEndpoint[],
   origin: string,
   relayOnly = false,
   control?: ControlService,
@@ -328,7 +328,7 @@ export function serveIroh(
     }
   }
 
-  const running = (async () => {
+  async function accept(endpoint: Peer.SellerEndpoint) {
     while (!closed) {
       const incoming = await endpoint.acceptNext();
       if (!incoming) break;
@@ -379,19 +379,22 @@ export function serveIroh(
         await incoming.ignore().catch(() => undefined);
       }
     }
-  })();
-  void running.catch(() => {
+  }
+  const endpoints = 'acceptNext' in listeners ? [listeners] : listeners;
+  const running = Promise.all(endpoints.map(accept)).then(() => undefined);
+  const stop = async () => {
+    if (closed) return;
     closed = true;
     for (const connection of connections) connection.close(streamCloseCode, []);
-    void endpoint.close();
+    await Promise.all(endpoints.map((endpoint) => endpoint.close()));
+  };
+  void running.catch(() => {
+    void stop().catch(() => {});
   });
   return {
     running,
     async close() {
-      closed = true;
-      for (const connection of connections)
-        connection.close(streamCloseCode, []);
-      await endpoint.close();
+      await stop();
       await running;
     },
   };

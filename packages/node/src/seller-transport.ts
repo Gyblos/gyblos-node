@@ -10,7 +10,7 @@ import type { ReceiptService } from '@gyblos/transport-iroh/receipt-service';
 import type { SellerLimits } from './node-config-limits';
 
 export function serveSellerTransport(
-  endpoint: Endpoint,
+  endpoint: Endpoint | readonly Endpoint[],
   services: {
     control?: ControlService;
     receipts?: ReceiptService;
