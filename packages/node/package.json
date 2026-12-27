@@ -31,6 +31,7 @@
     "./engine-registry-ollama": "./src/engine-registry-ollama.ts",
     "./lifecycle": "./src/lifecycle.ts",
     "./roles": "./src/roles.ts",
+    "./peer": "./src/peer.ts",
     "./role-rpc": "./src/role-rpc.ts",
     "./configuration": "./src/configuration.ts",
     "./errors": "./src/errors.ts",

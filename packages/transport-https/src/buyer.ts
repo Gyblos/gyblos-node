@@ -169,8 +169,9 @@ export function createHttpsBuyer(
           throw new HttpsPeerError(HTTPS_FAILURES.CLOSED);
         ready();
         return link;
-      } catch {
+      } catch (error) {
         session.destroy();
+        if (error instanceof HttpsPeerError) throw error;
         throw new HttpsPeerError(HTTPS_FAILURES.CONNECT);
       }
     },

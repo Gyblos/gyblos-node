@@ -7,6 +7,7 @@ export interface PeerAddress {
   relayUrl(): string | null;
   directAddresses(): string[];
   readonly httpsOrigin?: string;
+  readonly irohAvailable?: boolean;
 }
 
 export interface PeerStream {
