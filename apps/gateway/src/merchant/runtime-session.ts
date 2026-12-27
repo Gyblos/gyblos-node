@@ -27,6 +27,8 @@ import {
   type SessionSnapshot,
 } from '@gyblos/protocol/payment-session';
 
+import { MERCHANT_BATCH } from './batch-constants';
+
 interface Settings<Backend> {
   terms: PaymentSessionTerms;
   backend: Backend;
@@ -95,12 +97,16 @@ async function establish(
   send: SendOpening,
   signal: AbortSignal,
 ) {
+  let funding = !native.snapshot().channelId;
   const valid = () => {
     signal.throwIfAborted();
-    checkTime(terms, now(), !!native.snapshot().channelId);
+    const at = now();
+    checkTime(terms, at, !!native.snapshot().channelId);
+    if (funding && terms.expiresAt - at <= MERCHANT_BATCH.reservationMs)
+      sessionFail(SESSION_CODES.LIMIT);
   };
   valid();
-  if (!native.snapshot().channelId) {
+  if (funding) {
     const funds = await backend.availableBalance?.(terms, signal);
     if (funds == null || BigInt(funds) < BigInt(terms.depositAtomic))
       return sessionFail(SESSION_CODES.LIMIT);
@@ -109,6 +115,7 @@ async function establish(
     native,
     async () => {
       const payload = await native.open(valid);
+      valid();
       return () => {
         valid();
         return bounded(send(payload, signal), signal);
@@ -116,10 +123,12 @@ async function establish(
     },
     async (current) => {
       current.throwIfAborted();
+      funding = false;
       valid();
     },
     signal,
   );
+  funding = false;
   valid();
   const actual = native.snapshot();
   if (

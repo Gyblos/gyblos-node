@@ -127,15 +127,17 @@ function result(row: Row) {
   validateResult(value, row.maximum);
   return value;
 }
+export function noExecution({ started, results, lines }: JournalEntry) {
+  return (
+    (started.length === 0 || results.length === lines.length) &&
+    results.every((row) => row.unsent)
+  );
+}
+
 function validate(entry: JournalEntry) {
   const { phase, lines, started, results, cumulativeAtomic } = entry;
   if (phase === PHASE.DECLINED) {
-    if (
-      started.length ||
-      cumulativeAtomic !== null ||
-      results.some((row) => !row.unsent)
-    )
-      invalid();
+    if (cumulativeAtomic !== null || !noExecution(entry)) invalid();
     return entry;
   }
   if (phase === PHASE.INTENT && (started.length || results.length)) invalid();

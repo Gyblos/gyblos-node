@@ -231,10 +231,11 @@ merchant bearer token. They are separate from the public Worker API.
   local storage. A process lock, pending operation or committed deposit is
   evidence. Never remove one to force a restart. Keep clocks and storage
   healthy.
-- The buyer needs more than 315 seconds left before a new reservation. That
-  covers one reserve call, 225 seconds for execution, then finish and approval.
-  Both peers check for more than 285 seconds again before execution. Keep the
-  two clocks synchronized. A late disconnect after dispatch is still uncertain.
+- The buyer needs more than 315 seconds left before signing or sending a new
+  deposit and before reserving a batch. That covers one reserve call, 225
+  seconds for execution, then finish and approval. Both peers check for more
+  than 285 seconds again before execution. Keep the two clocks synchronized. A
+  late disconnect after dispatch is still uncertain.
 - If a caller cancels during reservation, the buyer keeps the signed group
   intact and reconciles all its lines at zero before sending any prompts. Other
   callers in that group also receive a refusal. No line is retried.
@@ -271,8 +272,10 @@ merchant bearer token. They are separate from the public Worker API.
   can confirm the original approved batch from a matching final settlement. Both
   the channel ID and cumulative charge must agree with the local evidence. A
   reservation with no execution started can be declined at its unchanged
-  starting total. A settlement alone cannot resolve partial work or an unknown
-  line.
+  starting total. After dispatch, the buyer also needs a durable, request-bound
+  refusal for every line, with zero usage and charge. The original dispatch
+  markers are retained. A settlement alone cannot resolve partial work or an
+  unknown line.
 - This pilot uses one fixed agreement per private home. It never rotates,
   increases the deposit or refills an exhausted channel automatically. Account
   for each outstanding voucher and refund before provisioning a new generation.

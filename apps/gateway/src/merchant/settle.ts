@@ -19,6 +19,7 @@ import {
   JOURNAL_PHASE as PHASE,
   type JournalEntry,
 } from './journal';
+import { noExecution } from './journal-state';
 import type { Service } from './purchase';
 import type { createMerchantBuyer } from './runtime-session';
 import {
@@ -149,11 +150,7 @@ export async function settle(service: Operator, entry: JournalEntry) {
 }
 export async function recoverClosed(service: Operator, entry: JournalEntry) {
   const approved = entry.phase === PHASE.APPROVED;
-  if (
-    !approved &&
-    (entry.started.length || entry.results.some((row) => !row.unsent))
-  )
-    return false;
+  if (!approved && !noExecution(entry)) return false;
   const { runtime, journal } = service;
   const settled = await runtime.reconcile(
     AbortSignal.timeout(LIMITS.controlTimeout),

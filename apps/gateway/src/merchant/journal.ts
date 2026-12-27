@@ -20,6 +20,7 @@ import { JOURNAL_PHASE as PHASE, type JournalPhase } from './journal-constants';
 import { writeQueue } from './journal-queue';
 import {
   cumulative,
+  noExecution,
   readEntry,
   validateResult,
   type InvoiceLine,
@@ -111,8 +112,7 @@ function declineClosed(db: DatabaseSync, id: string, proof: SessionSettlement) {
     !entry ||
     entry.channelId !== proof.channelId ||
     entry.baseAtomic !== proof.chargedAtomic ||
-    entry.started.length ||
-    entry.results.some((row) => !row.unsent) ||
+    !noExecution(entry) ||
     (entry.phase !== PHASE.INTENT &&
       entry.phase !== PHASE.RESERVED &&
       entry.phase !== PHASE.READY)
