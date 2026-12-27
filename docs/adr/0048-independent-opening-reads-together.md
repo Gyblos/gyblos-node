@@ -37,7 +37,8 @@ after it, so the tip is still requested after the journal was read.
   from 4.3 s to 2.8 s, and the one that opens the channel from 6.9 s to 5.4 s
   (medians of three runs of the real CLI over the lab chain, on 2026-12-21). On
   2026-12-27, after channels could be recharged, the question that opens the
-  channel went from 4.9 s to 3.4 s in CI with 100 ms per read (one run each).
+  channel took from 4.9 s to 6.0 s in ten CI runs without this change, and 3.4 s
+  and 4.3 s in two runs with it, with 100 ms per read.
 - `tests/channel-opening-read-trips.test.ts` pins which reads travel together,
   so putting them back in series fails it, and that a missing or mismatched
   journal is refused without a chain read.
