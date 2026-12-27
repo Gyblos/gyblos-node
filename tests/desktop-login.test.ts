@@ -318,7 +318,7 @@ void test('Billing reads without claiming and never exposes a grant through desk
     useUsdc: false,
     welcome: {
       status: 'granted',
-      valueUsdMicros: 4000000,
+      valueUsdMicros: 9000000,
       expiresAt: vector.now + 86400000,
     },
   });

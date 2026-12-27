@@ -23,7 +23,7 @@ export const eligibleCredit = {
 };
 export const grantedCredit = {
   status: 'granted',
-  valueUsdMicros: 4000000,
+  valueUsdMicros: 9000000,
   expiresAt: vector.now + 86400000,
   grant: 'hidden-canary',
 };

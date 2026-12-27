@@ -2,10 +2,11 @@
 
 The first 100 eligible GitHub accounts to choose **Claim** receive one USD 5
 balance each, valid for 30 days from that action. The default campaign
-authorizes up to USD 500 at offer prices. This is inference credit only. It
-cannot be transferred, withdrawn or exchanged for USDC. It opens no payment
-channel and does not qualify as paid buyer activity. Exhaustion must never
-trigger a wallet charge.
+authorizes up to USD 500 at offer prices, plus the difference on any grant
+issued earlier at a higher amount. This is inference credit only. It cannot be
+transferred, withdrawn or exchanged for USDC. It opens no payment channel and
+does not qualify as paid buyer activity. Exhaustion must never trigger a wallet
+charge.
 
 The Worker in `apps/free-credits` serves `https://credits.gyblos.com` from the
 `mainnet` environment. Access stays closed until its `CREDIT_CLAIM_ACCESS`
@@ -310,9 +311,9 @@ buyer who had chosen the credit, Billing says that it cannot be checked and
 keeps the switch to USDC.
 
 Issued grants name no model, so they cover the new list, and they keep their own
-balance and expiry. A change of amount applies only to new claims and follows
-the same steps. Open reservations still settle while their seller stays
-designated.
+balance and expiry. The app accepts balances up to USD 10 for that reason. A
+change of amount applies only to new claims and follows the same steps. Open
+reservations still settle while their seller stays designated.
 
 ## Known limits
 

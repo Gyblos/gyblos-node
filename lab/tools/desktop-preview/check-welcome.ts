@@ -123,6 +123,8 @@ async function checkWelcome() {
     const start = Date.now();
     find('Claim')?.click();
     await waitFor(() => row()?.querySelector('time'), 'expiry');
+    if (!row()?.textContent?.includes('$5.00 left'))
+      throw new Error('Wrong claimed balance');
     const expiry = Date.parse(row()?.querySelector('time')?.dateTime ?? '');
     const claimed = expiry - days * dayMs;
     if (!(claimed >= start && claimed <= Date.now()))

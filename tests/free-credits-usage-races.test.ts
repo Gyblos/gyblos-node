@@ -98,7 +98,10 @@ void test('a designated node cannot reserve another node’s model even with a v
   const { credit, grant } = await claimedFixture({
     config: config({
       designatedSellers: [seller.address, otherSeller.address],
-      models: [CREDIT_MODELS.QWEN3_8_FLASH, CREDIT_MODELS.QWEN3_8_FLASH],
+      models: [
+        CREDIT_MODELS.QWEN3_8_FLASH,
+        CREDIT_MODELS.DEEPSEEK_V4_1_FLASH_1214,
+      ],
     }),
   });
   const reply = await credit.post(
@@ -107,6 +110,38 @@ void test('a designated node cannot reserve another node’s model even with a v
   );
   assert.equal(reply.status, 403);
   assert.equal(remaining(credit), BUDGET);
+});
+
+void test('a node designated for several models reserves only for those models', async () => {
+  const models = [
+    CREDIT_MODELS.QWEN3_8_FLASH,
+    CREDIT_MODELS.KIMI_K2_7_CODE,
+    CREDIT_MODELS.GLM_5_4,
+  ];
+  const { credit, grant } = await claimedFixture({
+    config: config({
+      designatedSellers: [
+        seller.address,
+        otherSeller.address,
+        otherSeller.address,
+      ],
+      models,
+    }),
+  });
+  const statuses: number[] = [];
+  for (const [index, modelId] of models.entries()) {
+    const reply = await credit.post(
+      '/v1/grants/reserve',
+      await reserveBody(grant, {
+        useId: String(index + 1).padStart(32, '0'),
+        modelId,
+        seller: otherSeller,
+        sellerKey: otherSeller,
+      }),
+    );
+    statuses.push(reply.status);
+  }
+  assert.deepEqual(statuses, [403, 200, 200]);
 });
 
 void test('the 30-day claim window closes exactly at expiry without losing an outstanding refund', async () => {
