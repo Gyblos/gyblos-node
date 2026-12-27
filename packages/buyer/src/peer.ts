@@ -3,6 +3,7 @@ import { BUYER_TRANSPORT, buyerTransport } from '@gyblos/config/network';
 import { createHttpsBuyer, routeBuyerPeers } from '@gyblos/node/peer';
 import { peerIdentity } from '@gyblos/node/roles';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
+import { assertRelayConfiguration } from '@gyblos/transport-iroh/relays';
 
 import { FREE_BUYER_STARTUP } from './constants';
 import { buyerNodeSecret, refuse } from './startup-refusal';
@@ -16,6 +17,7 @@ export async function openBuyerPeer(
   const secret = await buyerNodeSecret();
   const identity = await peerIdentity(secret);
   if (identity.nodeId !== nodeId) refuse(FREE_BUYER_STARTUP.NODE_KEY);
+  if (mode === BUYER_TRANSPORT.AUTO) assertRelayConfiguration();
   const bind = () =>
     (customBind ?? bindEndpoint)(secret, {
       relayOnly,

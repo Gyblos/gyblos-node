@@ -64,6 +64,13 @@ function isOwnedRelay(url: string) {
   return IROH_RELAYS.ownedHosts.some((host) => host === hostname);
 }
 
+export function assertRelayConfiguration(
+  environment: RelayEnvironment = process.env,
+) {
+  configuredRelayUrls(environment);
+  relayToken(environment);
+}
+
 export function relayModeFromEnv(environment: RelayEnvironment = process.env) {
   const urls = configuredRelayUrls(environment);
   const authToken = relayToken(environment);

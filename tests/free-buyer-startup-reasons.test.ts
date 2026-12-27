@@ -101,6 +101,24 @@ void test('buyer:free names state, role, key, reasoning and port failures separa
     const write = (value: unknown) => writeBuyerConfig(selection, value);
 
     await write(SELECTION);
+    const environment = process.env;
+    try {
+      process.env = {
+        ...environment,
+        GYBLOS_BUYER_TRANSPORT: 'auto',
+        GYBLOS_RELAY_TOKEN: 'short',
+      };
+      assert.equal(await reason({ port: 0 }), 'INVALID_RELAY_TOKEN_LENGTH');
+      process.env = {
+        ...environment,
+        GYBLOS_BUYER_TRANSPORT: 'auto',
+        GYBLOS_RELAYS: 'not a URL',
+      };
+      assert.equal(await reason({ port: 0 }), 'INVALID_RELAY_URLS');
+    } finally {
+      process.env = environment;
+    }
+
     await writeFile(join(buyer, 'selection-stats.json'), '{"rows":');
     assert.equal(
       await reason({ bind: fakeBind(nodeId) }),

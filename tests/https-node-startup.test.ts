@@ -167,8 +167,10 @@ for (const mode of ['https', 'both'] as const) {
           process.chdir(home);
           process.env.GYBLOS_HOME = join(home, 'product');
           process.env.GYBLOS_LAB_HOME = join(home, 'lab');
-          if (mode === 'https') process.env.GYBLOS_BUYER_TRANSPORT = 'https';
-          else delete process.env.GYBLOS_BUYER_TRANSPORT;
+          if (mode === 'https') {
+            process.env.GYBLOS_BUYER_TRANSPORT = 'https';
+            process.env.GYBLOS_RELAY_TOKEN = 'short';
+          } else delete process.env.GYBLOS_BUYER_TRANSPORT;
           delete process.env.GYBLOS_BUYER_RELAY_ONLY;
           delete process.env.GYBLOS_RELAY_ONLY;
           await run(t, home, mode);
