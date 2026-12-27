@@ -38,8 +38,8 @@ to check it, and a seller that reports zero keeps the discount.
   Until the seller sets it, the share shows as not reported.
 - The share is over all input, not over repeated text. A low share can mean that
   buyers send new text, not that the cache fails.
-- An answer that fails is not measured. For one that is cut, the count is the
-  last one the engine gave before the cut, which may be none.
+- An answer that fails is not measured. One that is cut early is measured only
+  if its adapter keeps the input count, as the Anthropic one does.
 - A corrected reading speed is lower for an Ollama offer whose prompts are
   mostly cached, so the offer refuses more long requests as too slow to read
   (`CONTROL_TOO_SLOW_TO_READ`), even when the engine would find them in its
