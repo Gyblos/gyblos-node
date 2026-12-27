@@ -147,6 +147,7 @@ void test('the beta.20 notes tell a seller what to change before updating and be
   );
   for (const expected of [
     'gyblos tokenizer --model <model>',
+    'docker compose run --rm seller tokenizer --model <model>',
     'TOKENIZER_UNAVAILABLE',
     'deepseek-v4.1-flash-1214',
     'UNKNOWN_MODEL',
@@ -158,6 +159,14 @@ void test('the beta.20 notes tell a seller what to change before updating and be
     publish.indexOf('## Verify a download'),
   );
   assert.match(back, /Going back to beta\.19 is not supported/);
-  assert.match(back, /128 questions/);
-  assert.match(back, /remove \\`thinking\\` and \\`max_concurrent_requests\\`/);
+  for (const expected of [
+    '128 questions',
+    'recharge was tried',
+    'thinking',
+    'max_concurrent_requests',
+    'options',
+    'deepseek-v4.1-flash-1214',
+    'continue_budget_usdc',
+  ])
+    assert.ok(back.includes(expected), expected);
 });
