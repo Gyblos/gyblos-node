@@ -27,7 +27,20 @@ export async function createAcceptanceWorkspace() {
     return {
       root,
       environment,
-      close: () => rm(root, { recursive: true, force: true }),
+      async close() {
+        const remove = () => rm(root, { recursive: true, force: true });
+        try {
+          await remove();
+        } catch (error) {
+          if (!(
+            error instanceof Error &&
+            'code' in error &&
+            error.code === 'ENOTEMPTY'
+          ))
+            throw error;
+          await remove();
+        }
+      },
     };
   } catch (error) {
     await rm(root, { recursive: true, force: true });
