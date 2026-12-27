@@ -40,6 +40,7 @@ Signed records and envelopes outside the Iroh channels:
 | Contract                    | Active version                   | Golden vectors                                     | Section                                                                                              |
 | --------------------------- | -------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | Public discovery records    | v1 and v2                        | `public-discovery-v1.json`, `control-v2.json`      | [Public discovery records](#public-discovery-records-version-1)                                      |
+| Seller HTTPS route proof    | v1                               | `seller-https-v1.json`                             | [Seller HTTPS route proof](#seller-https-route-proof)                                                |
 | Usage receipts              | v1 (free), v2 (paid)             | `receipt-v1.json`, `receipt-v2.json`               | [Usage receipts v1](#usage-receipts-v1), [Paid receipt/v2](#paid-receiptv2-signed-channel-reference) |
 | Receipt upload envelope     | v1 (v2 contract only, not wired) | `receipt-upload-v1.json`, `receipt-upload-v2.json` | [v1](#receipt-upload-envelope-v1), [v2](#receipt-upload-envelope-v2)                                 |
 | Observation upload envelope | v1                               | `observation-upload-v1.json`                       | [Observation upload envelope v1](#observation-upload-envelope-v1)                                    |
@@ -55,6 +56,7 @@ Signed records and envelopes outside the Iroh channels:
 - [Canonical JSON and signing bytes](#canonical-json-and-signing-bytes)
 - [Signatures, contracts and compatibility](#signatures-contracts-and-compatibility)
 - [Public discovery records, version 1](#public-discovery-records-version-1)
+- [Seller HTTPS route proof](#seller-https-route-proof)
 - [Control contracts and Iroh runtime](#control-contracts-and-iroh-runtime)
 - [Free credit tokens, version 2](#free-credit-tokens-version-2)
 - [Free inference execution v4](#free-inference-execution-v4)
@@ -261,6 +263,36 @@ oracle built and signed the records independently of the protocol helpers.
 Only synthetic public material is retained. Tests check both Web Crypto and
 OpenSSL, wrong domains, changed payloads and reordered JSON properties. These
 are public discovery signatures, not signed payment authorizations.
+
+## Seller HTTPS route proof
+
+A seller can attach a separate Ed25519 proof to a signed v2 presence in the
+`x-gyblos-https-proof` publication header. The v2 catalog and presence retain
+their existing fields, canonical bytes and signatures. The HTTPS origin is
+public. It must be a canonical HTTPS DNS origin on the default port, without
+credentials, a path, a query or a fragment. `parseHttpsOrigin` in
+[`./https-peer`](src/https-peer.ts) defines the full hostname restrictions.
+
+The node key signs the UTF-8 bytes of `gyblos/seller-https/v1\n` followed by
+the canonical JSON for the selected mode. `presenceSignature` is the lowercase
+hex signature of that exact v2 presence. The header carries the route signature
+as 128 lowercase hexadecimal characters.
+
+| Mode           | Signed object                                      | Header value                |
+| -------------- | -------------------------------------------------- | --------------------------- |
+| HTTPS          | `{origin, presenceSignature}`                      | `<origin>:<signature>`      |
+| HTTPS and Iroh | `{irohAvailable: true, origin, presenceSignature}` | `both:<origin>:<signature>` |
+
+Changing the prefix changes the signed object. The index and buyer verify
+the presence against its live catalog, enforce its sequence and expiry, and
+check the route signature with that same NodeId. A fresh presence requires a
+fresh proof. An absent header retains the original Iroh publication format.
+An invalid proof rejects the publication or listing. Route proofs do not
+authenticate a connection or establish the owner's identity.
+
+The [golden vectors](vectors/seller-https-v1.json) fix the exact bytes and
+signatures of both forms. The [discovery contract](../../docs/discovery.md#transport-selection)
+describes how callers request these proofs.
 
 ## Control contracts and Iroh runtime
 
