@@ -74,12 +74,16 @@ export function discoveryBatch() {
           if (seller.manualTrust || seller.httpsOrigin) continue;
         }
         const route = routes.get(seller.nodeId);
+        if (!route && mode === MODE.AUTO && state.knownIroh(seller)) {
+          ready.push(withRelay(seller));
+          continue;
+        }
         if (
           !route ||
           route.catalog.owner !== seller.owner ||
           route.catalog.expiresAt <= now ||
           route.presence.expiresAt <= now ||
-          !state.currentPresence(route.presence, now)
+          !state.currentRoute(route, now)
         )
           continue;
         if (!route.httpsOrigin) {

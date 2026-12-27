@@ -13,6 +13,7 @@ import {
   type OpenOptions,
   type OpenRun,
 } from './discovery-open';
+import type { BuyerDiscoveryState } from './discovery-storage';
 import type { SnapshotCache } from './selection-cache';
 import type {
   BuyerSelectionConfig,
@@ -219,6 +220,7 @@ export async function keepKnown(
   listed: ReadonlySet<string>,
   run: Pick<OpenRun, 'discovered' | 'kept' | 'hidden'>,
   signal: AbortSignal,
+  state: Pick<BuyerDiscoveryState, 'knownIroh'>,
 ) {
   run.hidden = options.known?.hidden;
   for (const { owner, nodeId, lost } of await wanted(config, options, listed)) {
@@ -226,6 +228,12 @@ export async function keepKnown(
     const configured = config.sellers.some(
       (seller) => seller.nodeId === nodeId,
     );
+    if (
+      !configured &&
+      config.discovery?.transport === BUYER_TRANSPORT.AUTO &&
+      !state.knownIroh({ nodeId, owner })
+    )
+      continue;
     const seller = configured
       ? accepted.find((held) => held.nodeId === nodeId && held.owner === owner)
       : await openKnown(config, options, { owner, nodeId }, signal);
@@ -242,11 +250,7 @@ async function openKnown(
   signal: AbortSignal,
 ): Promise<StaticControlSeller | undefined> {
   if (!config.discovery?.open || !config.identity || !verifyIdentity) return;
-  if (
-    !openRelay ||
-    (config.discovery.transport &&
-      config.discovery.transport !== BUYER_TRANSPORT.IROH)
-  )
+  if (!openRelay || config.discovery.transport === BUYER_TRANSPORT.HTTPS)
     return;
   const seller = {
     ...identity,

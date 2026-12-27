@@ -250,6 +250,33 @@ void test('automatic discovery does not revive an unlisted HTTPS seller as an Ir
     known,
   });
   assert.deepEqual(absent.sellers, []);
+  assert.equal(absent.unlisted, undefined);
+});
+
+void test('an automatic buyer keeps a still-valid HTTPS route after a direct presence renewal but cannot substitute another origin', async (t) => {
+  const { open, first, run, state, read, second } = await fixture(t);
+  const config = {
+    ...open,
+    discovery: { ...open.discovery, transport: BUYER_TRANSPORT.AUTO },
+  };
+  const find = (rows: unknown[]) =>
+    discoverBuyerSellers(config, state, {
+      ...read(rows),
+      verifyIdentity: async () => true,
+      openRelay: 'https://relay.example.com',
+    });
+  assert.equal((await find([first])).sellers[0]?.httpsOrigin, origin);
+  const latest = await second();
+  assert.ok(latest.presence.record.kind === 'presence');
+  await state.observe({ ...run.known, presence: latest.presence.record });
+  const altered = {
+    ...first,
+    httpsProof: await sellerHttpsProof(first.presence, other, run.nodeSigner),
+  };
+  assert.deepEqual((await find([altered])).sellers, []);
+  assert.equal((await find([first])).sellers[0]?.httpsOrigin, origin);
+  assert.equal((await find([latest])).sellers[0]?.httpsOrigin, other);
+  assert.deepEqual((await find([first])).sellers, []);
 });
 
 void test('a verified automatic Iroh route survives a newer direct presence, but a later HTTPS-only listing retires it', async (t) => {
@@ -272,6 +299,7 @@ void test('a verified automatic Iroh route survives a newer direct presence, but
   assert.equal((await select([])).sellers.length, 0);
   assert.equal((await select([entry])).sellers.length, 1);
   const latest = await second();
+  assert.ok(latest.presence.record.kind === 'presence');
   await state.observe({ ...run.known, presence: latest.presence.record });
   assert.equal((await select([entry])).sellers.length, 1);
   const absent = await select([]);

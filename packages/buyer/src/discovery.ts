@@ -279,7 +279,7 @@ export async function discoverBuyerSellers(
     const complete = await readListed(config, reading, listed, pages, signal);
     if (complete && awaitsListing(config, options, accepted, listed))
       options.unlisted?.();
-    await keepKnown(config, reading, accepted, listed, run, signal);
+    await keepKnown(config, reading, accepted, listed, run, signal, state);
     const drawn = canDiscoverOpen(config.discovery, options)
       ? drawOpen(
           open,

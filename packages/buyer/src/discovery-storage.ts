@@ -31,6 +31,7 @@ import {
   matchesDiscovery,
   type DiscoveryAdmission,
 } from './discovery-admission';
+import { routeHistory } from './discovery-route-history';
 import {
   discoveryObservation,
   mergeDiscoveryRow,
@@ -338,17 +339,9 @@ export async function buyerDiscoveryState(
     session.rows = await latestRows(session);
     return matchesDiscovery(session.rows, { owner, nodeId }, now);
   };
+  const { advance, ...routing } = routeHistory(() => session.rows);
   return {
-    currentPresence(
-      presence: NonNullable<KnownSeller['presence']>,
-      now: number,
-    ) {
-      if (session.failed) unavailable();
-      return (
-        matchesDiscovery(session.rows, presence, now) &&
-        session.rows.get(presence.nodeId)?.highWater === presence.sequence
-      );
-    },
+    ...routing,
     eligible(
       identities: readonly { owner: string; nodeId: string }[],
       now: number,
@@ -369,7 +362,11 @@ export async function buyerDiscoveryState(
       seller: KnownSeller,
       options: { allowOwnerChange?: boolean } = {},
     ) {
-      return (await observeDiscoveryRows(session, [seller], options))[0]!;
+      const accepted = (
+        await observeDiscoveryRows(session, [seller], options)
+      )[0]!;
+      if (accepted) advance(seller);
+      return accepted;
     },
     async observeMany(
       sellers: readonly KnownSeller[],
