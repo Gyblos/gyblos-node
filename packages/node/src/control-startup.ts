@@ -134,7 +134,9 @@ export async function prepareSellerControl(
       payTo: options.payTo,
       feePayer: options.feePayer,
       authorizer: options.authorizer,
-      endpoint: options.endpoint,
+      get endpoint() {
+        return options.endpoint;
+      },
       relayOnly: options.relayOnly,
       // Superseded per query by the listed offers and each quote's own offer readiness.
       models: offers.listed().map(quoteModel),

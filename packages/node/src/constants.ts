@@ -778,6 +778,13 @@ export const BUYER_API_KEY_STORAGE = { MAX_BYTES: 262144 } as const;
 
 // Local diagnostics for failed seller payment-channel operations (`gyblos logs`). Codes come only from
 // these catalogs, never from error text.
+export const SELLER_LISTENER_DIAGNOSTICS = {
+  component: 'seller-transport',
+  operation: 'listen',
+  startup: 'startup',
+  runtime: 'runtime',
+} as const;
+
 export const SELLER_CHANNEL_DIAGNOSTICS = {
   component: 'seller-channel',
   resumeBlock: 'resume-block',

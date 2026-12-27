@@ -1,5 +1,8 @@
 import { BATCH_CHANNEL, BATCH_METHODS } from '@gyblos/protocol/batch-channel';
-import type { SellerConnection as Connection } from '@gyblos/protocol/peer';
+import type {
+  SellerConnection as Connection,
+  SellerEndpoint,
+} from '@gyblos/protocol/peer';
 import type { SessionStopTarget } from '@gyblos/protocol/session-stop';
 
 import { connectionFamily } from './admission';
@@ -39,6 +42,44 @@ function watched(
       } finally {
         if (mine.running === params) mine.running = undefined;
       }
+    },
+  };
+}
+
+export function servePeerListeners(
+  listeners: SellerEndpoint | readonly SellerEndpoint[],
+  accept: (endpoint: SellerEndpoint) => Promise<void>,
+  onClosing: () => void,
+  onListenerEnd?: (endpoint: SellerEndpoint) => void,
+) {
+  const endpoints = 'acceptNext' in listeners ? [listeners] : listeners;
+  let stopping: Promise<void> | undefined;
+  async function listen(endpoint: SellerEndpoint) {
+    try {
+      await accept(endpoint);
+    } catch (error) {
+      if (!onListenerEnd) throw error;
+    }
+    if (!stopping) onListenerEnd?.(endpoint);
+  }
+  const running = Promise.all(endpoints.map(listen)).then(() => undefined);
+  const stop = () => {
+    if (!stopping) {
+      onClosing();
+      stopping = Promise.all(
+        endpoints.map((endpoint) => endpoint.close()),
+      ).then(() => undefined);
+    }
+    return stopping;
+  };
+  void running.catch(() => {
+    void stop().catch(() => {});
+  });
+  return {
+    running,
+    async close() {
+      await stop();
+      await running;
     },
   };
 }

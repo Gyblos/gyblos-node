@@ -99,8 +99,11 @@ opens another HTTPS connection to the node.
 1. Run `gyblos doctor` as the seller account. Check the model, the certificate for HTTPS and the relays
    for Iroh. Fix any errors before [starting or restarting](/en/sellers/operate).
 2. Check `gyblos seller status`. If you [publish](/en/sellers/register-publish), add `--online`.
-   If `degraded` appears with `both` configured, only the route under `transport` started. Check the
-   missing listener before relying on both. An index listing alone does not test the public connection.
+   With `both` configured, `degraded` means only the route under `transport` is accepting connections.
+   The seller updates its listing when a listener stops. If the last listener stops, the seller marks
+   the service as failed and requests withdrawal. Cached listings can outlive a listener.
+   Check `gyblos logs --component seller-transport`, fix the cause and restart to restore the missing route.
+   An index listing alone does not test public reachability.
 3. Use a compatible, signed-in [buyer](/en/buyers/command-line#transport) on another machine. With a
    free offer and a zero spending limit, select your NodeId and check one answer on each enabled route.
    Keep the model and seller the same. A normal web request to the hostname cannot test Gyblos authentication.

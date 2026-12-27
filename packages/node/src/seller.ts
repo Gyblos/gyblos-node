@@ -26,6 +26,7 @@ import {
 } from './chain-payments';
 import {
   NODE_ERROR_CODES,
+  SELLER_LISTENER_DIAGNOSTICS,
   SELLER_PUBLIC_RECORDS,
   SELLER_TRANSPORT_MODES,
 } from './constants';
@@ -286,8 +287,8 @@ function publishRecords(baseUrl: string, network: Network) {
       },
       process.env,
       network.nodeSigner,
-      network.httpsOrigin,
-      network.mode === SELLER_TRANSPORT_MODES.BOTH,
+      network.routes.httpsOrigin,
+      network.routes.mode === SELLER_TRANSPORT_MODES.BOTH,
     );
   };
 }
@@ -369,7 +370,9 @@ async function openControl(
     payTo: paid?.description.payTo ?? config.payTo ?? owner.address,
     feePayer: paid?.description.feePayer ?? owner.address,
     authorizer: paid?.description.authorizer ?? owner.address,
-    endpoint: network.info,
+    get endpoint() {
+      return network.routes.info;
+    },
     relayOnly,
     offers: quotedOffers(offers, sellsSessions),
   });
@@ -417,9 +420,32 @@ function serveOffers(
       }),
       batchSessions: sessions?.service,
     },
-    { relayOnly, limits },
+    { relayOnly, limits, onListenerEnd: network.routes.retire },
   );
   network.serving.close = () => bridge.close();
+}
+
+function watchSellerRoutes(
+  network: Network,
+  saveStatus: () => Promise<void>,
+  disposers: Disposers,
+  publication?: ReturnType<typeof createSellerPublisher>,
+) {
+  let writing = Promise.resolve();
+  const write = () => {
+    const next = writing.then(saveStatus);
+    writing = next.catch(() => {});
+    return next;
+  };
+  network.routes.changed = () => {
+    void write();
+    void publication?.tick();
+  };
+  disposers.push(async () => {
+    network.routes.changed = () => {};
+    await writing;
+  });
+  return write;
 }
 
 async function publishOffers(
@@ -441,7 +467,7 @@ async function publishOffers(
           publicationChanged();
         },
         records: control.records,
-        canPublish: () => canPublish(offers),
+        canPublish: () => !network.routes.failure && canPublish(offers),
         publish: publishRecords(settings.publication.baseUrl, network),
       })
     : undefined;
@@ -459,21 +485,35 @@ async function publishOffers(
     void publication?.resume();
   });
   disposers.push(() => offers.stop());
-  const writeReady = () =>
-    status.ready({
+  const saveStatus = () => {
+    if (network.routes.failure)
+      return status.failed(
+        network.routes.failure,
+        SELLER_LISTENER_DIAGNOSTICS.runtime,
+      );
+    return status.ready({
       nodeId: config.nodeId,
       relayOnly: settings.relayOnly,
       offers: offerStatus(settings, offers),
       maxConcurrentRequests: settings.limits.maxConcurrentRequests,
-      ...(network.offerTicket && { offerTicket: network.offerTicket }),
-      ...(settings.transportMode !== SELLER_TRANSPORT_MODES.IROH && {
-        transportMode: network.mode,
+      ...(network.routes.offerTicket && {
+        offerTicket: network.routes.offerTicket,
       }),
-      ...(settings.transportMode !== network.mode && {
+      ...(settings.transportMode !== SELLER_TRANSPORT_MODES.IROH && {
+        transportMode: network.routes.mode,
+      }),
+      ...(settings.transportMode !== network.routes.mode && {
         configuredTransportMode: settings.transportMode,
       }),
       ...(publication ? { publication: { lastError: publicationError } } : {}),
     });
+  };
+  const writeReady = watchSellerRoutes(
+    network,
+    saveStatus,
+    disposers,
+    publication,
+  );
   publicationChanged = () => {
     writeReady().catch(() => {});
   };
@@ -544,6 +584,7 @@ async function runStages(
     config.nodeId,
     sellsSessions,
     options.bind,
+    observability.diagnostics.write,
   );
   disposers.push(() => network.serving.close());
   await assertOffersHeadroom(ready, memorySnapshot);

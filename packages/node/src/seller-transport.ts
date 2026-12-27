@@ -1,6 +1,10 @@
 import { LOCALHOST, PORTS, TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import type { SellerEndpoint } from '@gyblos/protocol/peer';
+import {
+  createDiagnostics,
+  type DiagnosticSink,
+} from '@gyblos/runtime/diagnostics';
 import { bindHttpsSeller } from '@gyblos/transport-https';
 import type { BatchChannelService } from '@gyblos/transport-iroh/batch-server';
 import type { ControlService } from '@gyblos/transport-iroh/control-server';
@@ -15,7 +19,11 @@ import type { FreeExecutionService } from '@gyblos/transport-iroh/free-server';
 import { serveIroh } from '@gyblos/transport-iroh/iroh-server';
 import type { ReceiptService } from '@gyblos/transport-iroh/receipt-service';
 
-import { NODE_ERROR_CODES, SELLER_TRANSPORT_MODES } from './constants';
+import {
+  SELLER_LISTENER_DIAGNOSTICS as LISTEN,
+  NODE_ERROR_CODES,
+  SELLER_TRANSPORT_MODES,
+} from './constants';
 import { NodeError } from './errors';
 import type { SellerLimits } from './node-config-limits';
 import { nodeSecret, peerIdentity } from './roles';
@@ -32,6 +40,7 @@ export function serveSellerTransport(
   options: {
     relayOnly: boolean;
     limits: Pick<SellerLimits, 'transport' | 'maxFreeBuyers'>;
+    onListenerEnd?: (endpoint: SellerEndpoint) => void;
   },
 ) {
   return serveIroh(
@@ -43,6 +52,7 @@ export function serveSellerTransport(
     options.limits.transport,
     services.receipts,
     services.batchSessions,
+    options.onListenerEnd,
   );
 }
 
@@ -92,16 +102,78 @@ async function startHttps(
   });
 }
 
+function sellerRoutes(
+  settings: SellerSettings,
+  https: SellerEndpoint | undefined,
+  iroh: Awaited<ReturnType<typeof bindEndpoint>> | undefined,
+  sink: DiagnosticSink | undefined,
+) {
+  const { BOTH, HTTPS, IROH } = SELLER_TRANSPORT_MODES;
+  const { SELLER_HTTPS_OFFLINE, SELLER_RELAY_OFFLINE } = NODE_ERROR_CODES;
+  const report = createDiagnostics({
+    component: LISTEN.component,
+    operation: LISTEN.operation,
+    phases: [LISTEN.startup, LISTEN.runtime],
+    codes: [SELLER_HTTPS_OFFLINE, SELLER_RELAY_OFFLINE],
+    sink,
+  });
+  if (settings.transportMode === BOTH && (!iroh || !https))
+    report.start().report({
+      phase: LISTEN.startup,
+      code: https ? SELLER_RELAY_OFFLINE : SELLER_HTTPS_OFFLINE,
+    });
+  const address = iroh?.addr();
+  const ticket = address ? irohTicket(address) : undefined;
+  let failure: NodeError | undefined;
+  const routes = {
+    get mode() {
+      if (https) return iroh ? BOTH : HTTPS;
+      return iroh ? IROH : undefined;
+    },
+    get httpsOrigin() {
+      return https ? settings.https?.origin : undefined;
+    },
+    get offerTicket() {
+      return iroh ? ticket : undefined;
+    },
+    get info() {
+      return {
+        relayUrl: iroh && address ? address.relayUrl() : null,
+        directAddresses:
+          iroh && address && !settings.relayOnly
+            ? address.directAddresses()
+            : [],
+      };
+    },
+    get failure() {
+      return failure;
+    },
+    changed: () => {},
+    retire(endpoint: SellerEndpoint) {
+      if (endpoint !== iroh && endpoint !== https) return;
+      const code =
+        endpoint === iroh ? SELLER_RELAY_OFFLINE : SELLER_HTTPS_OFFLINE;
+      if (endpoint === iroh) iroh = undefined;
+      else https = undefined;
+      if (!iroh && !https) failure = new NodeError(code);
+      report.start().report({ phase: LISTEN.runtime, code });
+      routes.changed();
+    },
+  };
+  return routes;
+}
+
 export async function bindSellerEndpoint(
   settings: SellerSettings,
   nodeId: string,
   sellsSessions: boolean,
   bind: typeof bindEndpoint = bindEndpoint,
+  sink?: DiagnosticSink,
 ) {
   const secret = await nodeSecret(P2P_ROLES.SELLER);
   const identity = await peerIdentity(secret);
   if (identity.nodeId !== nodeId)
-    throw new Error('Node key changed unexpectedly.');
+    throw new NodeError(NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION);
   const services = {
     http: false,
     control: true,
@@ -133,28 +205,13 @@ export async function bindSellerEndpoint(
     if (iroh) {
       endpoints.push(iroh);
       if (iroh.id().toString() !== nodeId)
-        throw new Error('Node key changed unexpectedly.');
+        throw new NodeError(NODE_ERROR_CODES.INVALID_ROLE_CONFIGURATION);
     }
-    const address = iroh?.addr();
-    const info = {
-      relayUrl: address?.relayUrl() ?? null,
-      directAddresses: settings.relayOnly
-        ? []
-        : (address?.directAddresses() ?? []),
-    };
-    const mode = httpsOrigin
-      ? iroh
-        ? SELLER_TRANSPORT_MODES.BOTH
-        : SELLER_TRANSPORT_MODES.HTTPS
-      : SELLER_TRANSPORT_MODES.IROH;
     return {
       endpoints,
-      info,
+      routes: sellerRoutes(settings, listener, iroh, sink),
       nodeSigner: identity.signer,
       serving,
-      offerTicket: address ? irohTicket(address) : undefined,
-      mode,
-      httpsOrigin,
     };
   } catch (error) {
     await serving.close().catch(() => {});

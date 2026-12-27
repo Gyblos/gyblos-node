@@ -78,11 +78,11 @@ export function openSellerStatus() {
         ...seller,
       });
     },
-    async failed(error: unknown) {
-      if (phase === undefined) return;
+    async failed(error: unknown, failedPhase = phase) {
+      if (failedPhase === undefined) return;
       await saveJson(path, {
         status: SELLER_DAEMON_STATES.FAILED,
-        phase,
+        phase: failedPhase,
         code: startupErrorCode(error),
         runId: runId(),
       }).catch(() => {});

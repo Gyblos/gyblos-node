@@ -44,7 +44,11 @@ import { handleIrohConnection } from './iroh-connection';
 import { createPeerLimiter } from './limiter';
 import { loopbackRequest } from './loopback';
 import { relayOnlyAllows } from './paths';
-import { createPeerConnections, slotOf } from './peer-connections';
+import {
+  createPeerConnections,
+  servePeerListeners,
+  slotOf,
+} from './peer-connections';
 import { createReceiptServer } from './receipt-server';
 import type { ReceiptService } from './receipt-service';
 import { decodeRequest, encodeResponse } from './wire';
@@ -62,6 +66,7 @@ export function serveIroh(
   limits: TransportLimits = TRANSPORT_LIMITS,
   receipts?: ReceiptService,
   batchSessions?: BatchChannelService,
+  onListenerEnd?: (endpoint: Peer.SellerEndpoint) => void,
 ) {
   const receiptServer = receipts ? createReceiptServer(receipts) : undefined;
   const limiter = createPeerLimiter(Date.now, limits);
@@ -380,22 +385,14 @@ export function serveIroh(
       }
     }
   }
-  const endpoints = 'acceptNext' in listeners ? [listeners] : listeners;
-  const running = Promise.all(endpoints.map(accept)).then(() => undefined);
-  const stop = async () => {
-    if (closed) return;
-    closed = true;
-    for (const connection of connections) connection.close(streamCloseCode, []);
-    await Promise.all(endpoints.map((endpoint) => endpoint.close()));
-  };
-  void running.catch(() => {
-    void stop().catch(() => {});
-  });
-  return {
-    running,
-    async close() {
-      await stop();
-      await running;
+  return servePeerListeners(
+    listeners,
+    accept,
+    () => {
+      closed = true;
+      for (const connection of connections)
+        connection.close(streamCloseCode, []);
     },
-  };
+    onListenerEnd,
+  );
 }

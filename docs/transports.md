@@ -91,9 +91,16 @@ compatible indexes, the sellers and models queries accept `transport=https` for
 HTTPS-capable entries and `transport=auto` for all eligible routes. The combined
 view counts a dual seller once. Publication is opt-in. Publication off does not
 disable peer access for configured buyers. A degraded dual seller advertises
-only the active route. The origin can identify the host, including its public IP
-through DNS. Keep the local bind address, engine URL and TLS private key
-private.
+only the active route. If a listener stops accepting connections, the process
+queues a new presence for the remaining route and refreshes local status. Loss
+of the final listener marks the seller failed and requests a withdrawal.
+Publication quotas, outages and cache lifetimes can delay these changes. A
+running listener does not prove DNS, external routing or relay reachability. Fix
+the cause, drain active work and restart to restore a lost route. Inspect
+`gyblos logs --component seller-transport` for static failure codes.
+
+The origin can identify the host, including its public IP through DNS. Keep the
+local bind address, engine URL and TLS private key private.
 
 For a configured buyer, add fields to the existing `[[sellers]]` entry
 containing the independently verified owner and NodeId. Keep its trust policy. A

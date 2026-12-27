@@ -275,6 +275,7 @@ export async function sellerTransport(
     model,
     node,
     bind,
+    closeIroh: binding?.close,
     target: {
       nodeId: role.nodeId,
       owner: role.owner,

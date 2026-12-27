@@ -103,8 +103,11 @@ aunque abra una nueva conexión HTTPS hacia el nodo.
 1. Ejecuta `gyblos doctor` como usuario del vendedor. Revisa el modelo, el certificado para HTTPS y los
    relays para Iroh. Corrige los errores antes de [iniciar o reiniciar](/es/sellers/operate).
 2. Revisa `gyblos seller status`. Si [publicas](/es/sellers/register-publish), agrega `--online`.
-   Si configuraste `both` y aparece `degraded`, solo arrancó la ruta de `transport`. Revisa el servicio
-   que falta. Aparecer en el índice por sí solo no demuestra que la conexión pública funcione.
+   Si configuraste `both` y aparece `degraded`, solo la ruta de `transport` acepta conexiones.
+   El vendedor actualiza su anuncio si una ruta deja de escuchar. Si pierde la última, marca el servicio
+   como fallido y solicita el retiro del índice. Puede quedar una copia en caché.
+   Revisa `gyblos logs --component seller-transport`, corrige la causa y reinicia para recuperar la ruta.
+   Aparecer en el índice por sí solo no demuestra que la conexión pública funcione.
 3. Usa un [comprador](/es/buyers/command-line#transport) compatible con sesión iniciada en otro equipo.
    Con una oferta gratuita y un límite de gasto de cero, elige tu NodeId y comprueba una respuesta por
    cada ruta activa. Mantén el mismo modelo y vendedor. Una visita al dominio desde el navegador no
