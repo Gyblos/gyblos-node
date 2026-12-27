@@ -189,6 +189,11 @@ export const SELLER_VERSION = {
   domain: 'gyblos/seller-version/v1\n',
   maxCharacters: 64,
 } as const;
+export const SELLER_HTTPS = {
+  header: 'x-gyblos-https-proof',
+  domain: 'gyblos/seller-https/v1\n',
+  transport: 'transport',
+} as const;
 export const PUBLIC_V2_DOMAINS = {
   [PUBLIC_RECORD_KINDS.CATALOG]: 'gyblos/catalog/v2\n',
   [PUBLIC_RECORD_KINDS.PRESENCE]: 'gyblos/presence/v2\n',
