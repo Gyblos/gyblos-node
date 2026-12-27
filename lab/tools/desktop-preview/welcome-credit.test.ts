@@ -19,7 +19,14 @@ after(async () => {
   if (root) await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
-for (const welcome of ['eligible', 'expired', 'full', 'young', 'spent']) {
+for (const welcome of [
+  'eligible',
+  'expired',
+  'full',
+  'young',
+  'spent',
+  'unavailable',
+]) {
   void test(
     'welcome credit requires an explicit claim: ' + welcome,
     async () => {
@@ -104,6 +111,23 @@ void test('the desktop Billing renderer uses explicit Claim through the login br
     },
     width: DESKTOP.MIN_WIDTH,
   });
+  const unavailable = await probePreview({
+    root,
+    dist: desktop,
+    source,
+    invoke: 'checkWelcome()',
+    params: {
+      desktop: 'true',
+      screen: 'chat',
+      'connection-state': 'ready',
+      'seller-budget': 'ready',
+      network: 'mainnet',
+      funding: 'ready',
+      welcome: 'unavailable',
+    },
+    width: DESKTOP.MIN_WIDTH,
+  });
+  assert.equal(unavailable.passed, 'true', unavailable.error);
   assert.equal(wallet.passed, 'true', wallet.error);
   assert.equal(closed.passed, 'true', closed.error);
   assert.equal(result.passed, 'true', result.error);

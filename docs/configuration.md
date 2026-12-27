@@ -767,9 +767,12 @@ Fixed values, not configurable:
   control connection and take turns on it. A buyer that switches a channel
   between checkpointed and whole-response requests closes one data connection
   before it opens the other. A new paid connection replaces the same buyer's
-  previous one when no request is being served on it, so a buyer that ended
-  without closing its connection can pay again at once. A connection with a
-  request in progress is never replaced.
+  previous one when it sends its first request and no request is being served on
+  the previous one, so a buyer that ended without closing its connection can pay
+  again at once. A connection with a request in progress is never replaced.
+- Up to 4 connections per buyer, and 8 in total, can wait for that first request
+  for 30 seconds next to the connections that `max_connections` counts. One more
+  replaces the previous connection at once.
 - Wire sizes and deadlines protect the protocol, not capacity.
 
 `[limits]` is file-only: no `GYBLOS_*` variable sets it, and the buyer ignores

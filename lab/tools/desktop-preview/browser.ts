@@ -99,6 +99,15 @@ export function startPreview() {
           });
           return;
         }
+        if (query.get('welcome') === W.UNAVAILABLE) {
+          useUsdc ||= action === A.CREDIT_USDC;
+          notify({
+            ...active(),
+            useUsdc,
+            welcome: { status: W.UNAVAILABLE },
+          });
+          return;
+        }
         if (action === A.CREDIT_STATUS || action === A.CREDIT_CLAIM) {
           if (query.get('welcome') !== 'eligible') return;
           if (action === A.CREDIT_CLAIM) expiry ||= Date.now() + validity;

@@ -168,14 +168,13 @@ export function serveIroh(
   }
 
   async function batchConnection(
+    alpn: string,
     connection: Connection,
     signal: AbortSignal,
     peer: string,
     mine: ReturnType<typeof held.hold>,
   ) {
     if (!batchSessions) return;
-    const blocks =
-      Buffer.from(connection.alpn()).toString() === SESSION_BLOCKS.alpn;
     await handleBatchChannelConnection(
       connection,
       mine.watch(batchSessions),
@@ -207,7 +206,8 @@ export function serveIroh(
         admit: () => limiter.consume(peer),
         delivered: () => limiter.delivered(peer),
       },
-      blocks,
+      alpn === SESSION_BLOCKS.alpn,
+      mine.first,
     );
   }
 
@@ -232,7 +232,7 @@ export function serveIroh(
         allowed,
       );
     if (alpn !== SESSION_STOP.alpn)
-      return batchConnection(connection, signal, peer, mine);
+      return batchConnection(alpn, connection, signal, peer, mine);
     const stops = held.stopping(service);
     return handleStopConnection(connection, stops, signal, isClosed, allowed);
   }
@@ -258,14 +258,13 @@ export function serveIroh(
     const alpn = Buffer.from(connection.alpn()).toString();
     const paid = isPaidAlpn(alpn) && batchSessions !== undefined;
     const refusal = () => refusalClose(alpn, limiter.limitedMs(peer));
+    const first = await held.firstStream(peer, alpn, connection);
     const leases = leasesFor(peer, alpn, paid);
     if (!leases) return connection.close(...refusal());
     connections.add(connection);
     const controller = new AbortController();
-    void connection.closed().then(
-      () => controller.abort(),
-      () => controller.abort(),
-    );
+    const abort = () => controller.abort();
+    void connection.closed().then(abort, abort);
     try {
       if (alpn === RECEIPT_CHANNEL.alpn && receiptServer) {
         await receiptConnection(connection, controller.signal, peer);
@@ -304,7 +303,7 @@ export function serveIroh(
         return;
       }
       if (paid) {
-        const mine = held.hold(slotOf(peer, alpn), connection, leases);
+        const mine = held.hold(slotOf(peer, alpn), connection, leases, first);
         await servePaid(
           alpn,
           connection,
