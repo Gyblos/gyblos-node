@@ -20,10 +20,20 @@ export function restoredSellerAddress(
     relayOnly,
   );
 }
+export function defaultDualRelay(seller: StaticControlSeller) {
+  if (
+    seller.irohAvailable &&
+    !seller.relayUrl &&
+    !seller.directAddresses.length
+  )
+    return { ...seller, relayUrl: primaryRelayUrl() };
+  return seller;
+}
 export function sellerAddress(
-  seller: StaticControlSeller,
+  source: StaticControlSeller,
   relayOnly: boolean,
 ): PeerAddress {
+  const seller = defaultDualRelay(source);
   if (seller.httpsOrigin !== undefined) {
     if (!seller.irohAvailable) {
       if (

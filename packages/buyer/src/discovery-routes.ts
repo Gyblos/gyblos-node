@@ -8,6 +8,7 @@ import { primaryRelayUrl } from '@gyblos/transport-iroh/endpoint';
 
 import type { BuyerDiscoveryState } from './discovery-storage';
 import type { StaticControlSeller } from './selection-config';
+import { defaultDualRelay } from './seller-address';
 
 function httpsOnly(
   { irohAvailable: _dual, ...seller }: StaticControlSeller,
@@ -20,7 +21,11 @@ export function pinnedRoute(seller: StaticControlSeller, mode: BuyerTransport) {
   if (seller.httpsOrigin) {
     if (mode === MODE.HTTPS) return httpsOnly(seller, seller.httpsOrigin);
     if (mode === MODE.AUTO) return seller;
-    const { irohAvailable, httpsOrigin: _origin, ...iroh } = seller;
+    const {
+      irohAvailable,
+      httpsOrigin: _origin,
+      ...iroh
+    } = defaultDualRelay(seller);
     return irohAvailable ? iroh : undefined;
   }
   if (
