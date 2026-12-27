@@ -31,8 +31,8 @@ always send tools, could not use it.
 - Definitions, call arguments and results may not contain template-control
   tokens. An argument name is checked together with the `>` the template writes
   after it, because `<|im_end|` followed by that character is a control token.
-- Every recounted profile refuses only the control tokens of its pinned
-  artifacts, not any text between `<|` and `|>`. `qwen3-v1` keeps its name
+- No recounted profile refuses text only because it sits between `<|` and `|>`;
+  each names its control markers of that form. `qwen3-v1` keeps its name
   although it now accepts more text, an exception to ADR 0076: its counts for
   text it already accepted do not change, and a new name would not stop an older
   buyer from refusing the answer.
