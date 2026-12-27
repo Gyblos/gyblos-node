@@ -62,19 +62,21 @@ function text(content: string) {
   return content;
 }
 
-function controlFreeJsonValue(value: unknown) {
+function controlFreeJsonValue(value: unknown, depth = 0) {
+  if (depth > MODEL_LIMITS.maxToolJsonDepth)
+    throw rejected('Unsupported content for the chat template.');
   if (typeof value === 'string') {
     text(value);
     return;
   }
   if (Array.isArray(value)) {
-    for (const item of value) controlFreeJsonValue(item);
+    for (const item of value) controlFreeJsonValue(item, depth + 1);
     return;
   }
   if (value && typeof value === 'object')
     for (const [key, item] of Object.entries(value)) {
       text(key);
-      controlFreeJsonValue(item);
+      controlFreeJsonValue(item, depth + 1);
     }
 }
 

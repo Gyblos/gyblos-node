@@ -144,7 +144,9 @@ For seller fees and channel closure, see
   carries tool turns is refused.
 - The DeepSeek V4.1 recount writes tool calls as the model's reference encoding
   does. A server that renders tools in another way, or keeps the offered tools
-  under tool choice `none`, can use more or fewer tokens than are billed.
+  under tool choice `none`, can use more or fewer tokens than are billed. An
+  answer whose tool call contains a control marker, or JSON nested deeper than
+  512 levels, fails and is not charged.
 - The Qwen3.6 and DeepSeek V4.1 tokenizers have no certified output boundaries,
   so their recounted answers use whole-response execution even when they offer
   no tools. The pinned recount is a metering compatibility boundary:

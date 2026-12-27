@@ -230,11 +230,12 @@ export async function realProvider({
         const partial = (row.cut && tools > 0) || (oneTool && tools > 1);
         row.input = input;
         row.output = output;
+        const leastPartial = meter ? 0 : 1;
         const paidInput = meter ? recountInput(meter, chat) : input;
         const paidOutput =
           meter && !partial ? recountOutput(meter, text, written) : output;
         row.paid = {
-          least: [paidInput, partial ? Number(!meter) : paidOutput],
+          least: [paidInput, partial ? leastPartial : paidOutput],
           most: [paidInput, paidOutput],
         };
         paid =

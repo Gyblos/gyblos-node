@@ -54,22 +54,6 @@ interface TokenizerRenderer {
 
 type RendererFactory = (count: (text: string) => number) => TokenizerRenderer;
 
-function textOnlyRenderer(
-  render: (messages: readonly ChatMessage[]) => string,
-): Pick<TokenizerRenderer, 'input' | 'chat'> {
-  return {
-    input: (prompt) => render([{ role: 'user', content: prompt }]),
-    chat: (messages) => {
-      if (!textOnly(messages))
-        throw new TokenizerError(
-          ENGINE_ERROR_CODES.REJECTED,
-          'Unsupported conversation for the chat template.',
-        );
-      return render(messages);
-    },
-  };
-}
-
 const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
   Object.freeze({
     [TOKENIZER_PROFILES.QWEN3]: (count) => ({
@@ -83,7 +67,16 @@ const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
       streamCounter: () => qwenStreamCounter(count),
     }),
     [TOKENIZER_PROFILES.QWEN3_6_TEXT]: (count) => ({
-      ...textOnlyRenderer(renderQwen36Conversation),
+      input: (prompt) =>
+        renderQwen36Conversation([{ role: 'user', content: prompt }]),
+      chat: (messages) => {
+        if (!textOnly(messages))
+          throw new TokenizerError(
+            ENGINE_ERROR_CODES.REJECTED,
+            'Unsupported conversation for the chat template.',
+          );
+        return renderQwen36Conversation(messages);
+      },
       streamCounter: () => qwenStreamCounter(count),
     }),
     [TOKENIZER_PROFILES.DEEPSEEK_V41]: (count) => ({

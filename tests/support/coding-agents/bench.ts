@@ -73,7 +73,7 @@ export interface AgentBenchOptions<Engine extends AgentEngine> {
   readonly engine: (stepsDone: (task: string) => number) => Promise<Engine>;
   readonly model?: { readonly id: string; readonly custom: boolean };
   readonly engineToken?: string;
-  readonly env?: Readonly<Record<string, string>>;
+  readonly tokenizerEnv?: Readonly<Record<string, string>>;
   readonly hostMs?: number;
   readonly depositAtomic?: bigint;
   readonly prompt?: (task: string) => string;
@@ -96,7 +96,7 @@ export async function agentBench<Engine extends AgentEngine>(
   } = options;
   const host = await cliE2eHost(
     {
-      ...options.env,
+      ...options.tokenizerEnv,
       ...(engineToken !== undefined && { [ENGINE_TOKEN_ENV]: engineToken }),
     },
     undefined,
@@ -124,6 +124,9 @@ export async function agentBench<Engine extends AgentEngine>(
       undefined,
       {
         engine,
+        ...(options.tokenizerEnv && {
+          beforeStart: ['tokenizer', '--model', model.id],
+        }),
         config: (indexUrl, engineUrl) =>
           [
             'version = 1',
