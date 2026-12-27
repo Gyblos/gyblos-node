@@ -1,19 +1,21 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
-import { Endpoint, EndpointAddr, EndpointId, RelayMode } from '@number0/iroh';
-import { generateKeyPairSigner } from '@solana/kit';
-
-import { connectBuyerControl } from '@gyblos/buyer/control';
+import type { StaticControlSeller } from '@gyblos/buyer/selection-config';
 import {
   DEVNET,
   DEVNET_USDC,
-  LOCALHOST,
   MAINNET,
   MAINNET_USDC,
+  ROUTES,
 } from '@gyblos/config';
+import { FREE_CONTEXT_TOKENS } from '@gyblos/engine-ollama/constants';
 import { MODEL } from '@gyblos/engine-ollama/model';
-import { NODE_ERROR_CODES } from '@gyblos/node/constants';
+import {
+  NODE_ERROR_CODES,
+  SELLER_TRANSPORT_MODES,
+  type SellerTransportMode,
+} from '@gyblos/node/constants';
 import { NodeError } from '@gyblos/node/errors';
 import { listReceipts } from '@gyblos/node/receipts';
 import { loadRole } from '@gyblos/node/roles';
@@ -43,7 +45,11 @@ import { createFreeExecutionClient } from '@gyblos/transport-iroh/free-client';
 import { batchDeferred } from '../support/batch-deferred';
 import { NATIVE_CAPABILITY, waitFor } from '../support/native-runtime';
 import { paidAcceptanceMeter } from '../support/paid-acceptance-engine';
-import { startVllmSeller, VLLM_QUESTION } from '../support/seller-vllm-iroh';
+import { connectFreeBuyer } from '../support/seller-engine-buyer';
+import {
+  ENGINE_QUESTION,
+  startEngineSeller,
+} from '../support/seller-engine-host';
 import { sessionProductHost } from '../support/session-product-host';
 import { within } from '../support/test-deadline';
 
@@ -62,35 +68,7 @@ const ANSWER: EngineResult = {
   },
 };
 
-interface Seller {
-  nodeId: string;
-  owner: string;
-  directAddresses: string[];
-}
-
-async function connectFreeBuyer(t: TestContext, seller: Seller) {
-  const builder = Endpoint.builder();
-  builder.applyMinimal();
-  builder.relayMode(RelayMode.disabled());
-  builder.bindAddr(`${LOCALHOST}:0`);
-  const endpoint = await builder.bind();
-  t.after(() => endpoint.close());
-  const { address } = await generateKeyPairSigner();
-  const remote = new EndpointAddr(
-    EndpointId.fromString(seller.nodeId),
-    undefined,
-    seller.directAddresses,
-  );
-  const control = await connectBuyerControl(endpoint, remote, {
-    ...seller,
-    relayAllowed: () => false,
-    now: Date.now,
-  });
-  t.after(() => control.close());
-  return { endpoint, remote, control, address };
-}
-
-async function freeBuyer(t: TestContext, seller: Seller) {
+async function freeBuyer(t: TestContext, seller: StaticControlSeller) {
   const { endpoint, remote, control, address } = await connectFreeBuyer(
     t,
     seller,
@@ -167,6 +145,7 @@ void test(
     const seller = {
       nodeId: role.nodeId,
       owner: role.owner!,
+      relayUrl: null,
       directAddresses: host.binding.directAddresses(),
     };
     const buyers = await Promise.all(
@@ -203,18 +182,39 @@ void test(
   },
 );
 
-async function streamingBuyer(t: TestContext, seller: Seller) {
-  const { endpoint, remote, control, address } = await connectFreeBuyer(
-    t,
-    seller,
-  );
+const vllm = {
+  kind: ENGINE_KINDS.OPENAI,
+  model: MODEL_IDS.QWEN3_6_35B_A3B,
+  upstream: 'Qwen3.6-35B-A3B',
+  context: 65_536,
+  metering: CONTROL_METERING_MODES.DECLARED,
+  usage: { inputTokens: 11, outputTokens: 7 },
+};
+const ollama = {
+  kind: ENGINE_KINDS.OLLAMA,
+  model: MODEL_IDS.QWEN3_0_6B,
+  upstream: MODEL.name,
+  context: FREE_CONTEXT_TOKENS,
+  metering: CONTROL_METERING_MODES.RECOUNTED,
+  usage: { inputTokens: 5, outputTokens: 12 },
+};
+
+async function streamingBuyer(
+  t: TestContext,
+  host: Awaited<ReturnType<typeof startEngineSeller>>,
+  target: typeof vllm | typeof ollama,
+  irohOffline: boolean,
+) {
+  const { seller, dial } = host;
+  const { endpoint, remote, control, address, verifyRoute } =
+    await connectFreeBuyer(t, seller, dial, irohOffline);
   const { record } = await control.getCatalog();
   assert.ok(record.kind === PUBLIC_RECORD_KINDS.CATALOG);
   assert.equal(record.models.length, 1);
   const [model] = record.models;
   assert.ok(model);
-  assert.equal(model.modelId, MODEL_IDS.QWEN3_6_35B_A3B);
-  assert.equal(model.contextTokens, 65_536);
+  assert.equal(model.modelId, target.model);
+  assert.equal(model.contextTokens, target.context);
   assert.deepEqual(model.reasoning, [REASONING_LEVELS.OFF]);
   const { modelId, variant, quantization } = model;
   const quote = () =>
@@ -229,14 +229,11 @@ async function streamingBuyer(t: TestContext, seller: Seller) {
       asset: MAINNET_USDC,
     });
   const request = buildFreeExecutionRequest(await quote(), {
-    messages: [{ role: FREE_CHAT_ROLES.USER, content: VLLM_QUESTION }],
+    messages: [{ role: FREE_CHAT_ROLES.USER, content: ENGINE_QUESTION }],
     maxTokens: MAX_TOKENS,
   });
-  assert.equal(request.quote.offer.model.contextTokens, 65_536);
-  assert.equal(
-    request.quote.offer.meteringMode,
-    CONTROL_METERING_MODES.DECLARED,
-  );
+  assert.equal(request.quote.offer.model.contextTokens, target.context);
+  assert.equal(request.quote.offer.meteringMode, target.metering);
   const firstDelta = batchDeferred<void>();
   const deltas: string[] = [];
   const client = createFreeExecutionClient(endpoint, remote, seller, {
@@ -246,6 +243,7 @@ async function streamingBuyer(t: TestContext, seller: Seller) {
     },
   });
   return {
+    verifyRoute,
     request,
     quote,
     deltas,
@@ -260,77 +258,130 @@ async function streamingBuyer(t: TestContext, seller: Seller) {
   };
 }
 
-for (const upstream of ['Qwen3.6-35B-A3B', 'Qwen/Qwen3.6-35B-A3B'])
-  void test(
-    `a single-slot vLLM seller streams ${upstream} over Iroh and signs final provider usage`,
-    { skip: NATIVE_CAPABILITY.transportSkip, timeout: 30_000 },
-    async (t) => {
-      const { seller, engine, node, environment } = await startVllmSeller(
-        t,
-        upstream,
-      );
-      const first = await streamingBuyer(t, seller);
-      const second = await streamingBuyer(t, seller);
-      const answer = first.execute();
-      try {
-        await within(Promise.race([first.firstDelta, answer]));
-        assert.deepEqual(first.deltas, ['first ']);
-        await assert.rejects(second.quote(), { code: CONTROL_CODES.BUSY });
-        await assert.rejects(second.execute(), {
-          code: FREE_EXECUTION_CODES.BUSY,
+function scenarios(mode: SellerTransportMode) {
+  const cases = [vllm, ollama];
+  if (mode === SELLER_TRANSPORT_MODES.IROH)
+    cases.push({ ...vllm, upstream: 'Qwen/' + vllm.upstream });
+  return cases;
+}
+
+for (const mode of Object.values(SELLER_TRANSPORT_MODES))
+  for (const target of scenarios(mode))
+    void test(
+      `auto streams ${target.kind === ENGINE_KINDS.OPENAI ? 'vLLM' : 'Ollama'} ${target.upstream} from a single-slot ${mode} seller and verifies ${target.metering} usage`,
+      {
+        skip:
+          mode !== SELLER_TRANSPORT_MODES.HTTPS &&
+          NATIVE_CAPABILITY.transportSkip,
+        timeout: 30_000,
+      },
+      async (t) => {
+        const host = await startEngineSeller(t, target, mode);
+        const { seller, engine, node, environment } = host;
+        const both = mode === SELLER_TRANSPORT_MODES.BOTH;
+        const first = await streamingBuyer(
+          t,
+          host,
+          target,
+          both && target.kind === ENGINE_KINDS.OLLAMA,
+        );
+        const second = await streamingBuyer(
+          t,
+          host,
+          target,
+          both && target.kind === ENGINE_KINDS.OPENAI,
+        );
+        const answer = first.execute();
+        try {
+          await within(Promise.race([first.firstDelta, answer]));
+          assert.deepEqual(first.deltas, ['first ']);
+          await assert.rejects(second.quote(), { code: CONTROL_CODES.BUSY });
+          await assert.rejects(second.execute(), {
+            code: FREE_EXECUTION_CODES.BUSY,
+          });
+          assert.deepEqual(second.deltas, []);
+          assert.equal(engine.questions().length, 1);
+        } finally {
+          engine.release();
+        }
+        const result = await within(answer);
+        assert.equal(result.text, 'first second');
+        assert.deepEqual(first.deltas, ['first ', 'second']);
+        assert.deepEqual(result.usage, target.usage);
+        await second.quote();
+        first.verifyRoute();
+        second.verifyRoute();
+        const openai = target.kind === ENGINE_KINDS.OPENAI;
+        assert.ok(
+          engine.seen.some(
+            (seen) => seen.url === (openai ? '/v1/models' : ROUTES.ollamaTags),
+          ),
+        );
+        for (const seen of engine.seen) {
+          assert.equal(seen.authorization, undefined);
+          if (
+            seen.url !==
+            (openai ? '/v1/chat/completions' : ROUTES.ollamaGenerate)
+          )
+            continue;
+          const body: unknown = JSON.parse(seen.body);
+          assert.partialDeepStrictEqual(body, {
+            model: target.upstream,
+            stream: true,
+            ...(openai
+              ? {
+                  stream_options: { include_usage: true },
+                  chat_template_kwargs: { enable_thinking: false },
+                }
+              : { raw: true, options: { num_ctx: target.context } }),
+          });
+        }
+        await waitFor(
+          () => {
+            const work = node.health().receipts;
+            return Boolean(work && (work.saved || work.failed || work.dropped));
+          },
+          undefined,
+          'the seller receipt after streaming',
+        );
+        const work = node.health().receipts;
+        assert.ok(work);
+        const { saved: count, failed, dropped } = work;
+        assert.deepEqual(
+          { count, failed, dropped },
+          { count: 1, failed: 0, dropped: 0 },
+        );
+        const saved = await listReceipts({
+          environment,
+          role: P2P_ROLES.SELLER,
+          nodeId: seller.nodeId,
         });
-        assert.deepEqual(second.deltas, []);
-        assert.equal(engine.questions().length, 1);
-      } finally {
-        engine.release();
-      }
-      const result = await within(answer);
-      assert.equal(result.text, 'first second');
-      assert.deepEqual(first.deltas, ['first ', 'second']);
-      assert.deepEqual(result.usage, { inputTokens: 11, outputTokens: 7 });
-      await second.quote();
-      assert.ok(engine.seen.some((seen) => seen.url === '/v1/models'));
-      for (const seen of engine.seen) {
-        assert.equal(seen.authorization, undefined);
-        if (seen.url !== '/v1/chat/completions') continue;
-        const body: unknown = JSON.parse(seen.body);
-        assert.partialDeepStrictEqual(body, {
-          model: upstream,
-          stream: true,
-          stream_options: { include_usage: true },
-          chat_template_kwargs: { enable_thinking: false },
+        assert.equal(saved.length, 1);
+        const { seller: signed } = await verifyReceipt(saved[0]!.receipt);
+        const receipt = signed.record;
+        assert.equal(receipt.requestId, first.request.requestId);
+        assert.equal(
+          receipt.buyerNodeId,
+          first.request.quote.offer.buyerNodeId,
+        );
+        assert.equal(receipt.sellerNodeId, seller.nodeId);
+        assert.equal(
+          receipt.requestDigest,
+          await freeExecutionDigest(first.request),
+        );
+        assert.equal(receipt.streaming, true);
+        assert.equal(receipt.engineKind, target.kind);
+        assert.equal(receipt.metering, target.metering);
+        assert.equal(receipt.outcome, RECEIPT_OUTCOMES.COMPLETED);
+        assert.equal(receipt.amountAtomic, '0');
+        assert.equal(receipt.feeAtomic, '0');
+        assert.deepEqual(receipt.usage, {
+          ...target.usage,
+          reasoningTokens: null,
         });
-      }
-      await waitFor(() => node.health().receipts?.saved === 1);
-      const saved = await listReceipts({
-        environment,
-        role: P2P_ROLES.SELLER,
-        nodeId: seller.nodeId,
-      });
-      assert.equal(saved.length, 1);
-      const { seller: signed } = await verifyReceipt(saved[0]!.receipt);
-      const receipt = signed.record;
-      assert.equal(receipt.requestId, first.request.requestId);
-      assert.equal(receipt.buyerNodeId, first.request.quote.offer.buyerNodeId);
-      assert.equal(receipt.sellerNodeId, seller.nodeId);
-      assert.equal(
-        receipt.requestDigest,
-        await freeExecutionDigest(first.request),
-      );
-      assert.equal(receipt.streaming, true);
-      assert.equal(receipt.engineKind, ENGINE_KINDS.OPENAI);
-      assert.equal(receipt.metering, CONTROL_METERING_MODES.DECLARED);
-      assert.equal(receipt.outcome, RECEIPT_OUTCOMES.COMPLETED);
-      assert.equal(receipt.amountAtomic, '0');
-      assert.equal(receipt.feeAtomic, '0');
-      assert.deepEqual(receipt.usage, {
-        inputTokens: 11,
-        outputTokens: 7,
-        reasoningTokens: null,
-      });
-      const stored = JSON.stringify(saved);
-      assert.ok(!stored.includes(VLLM_QUESTION));
-      assert.ok(!stored.includes(result.text));
-      assert.ok(!stored.includes(engine.base));
-    },
-  );
+        const stored = JSON.stringify(saved);
+        assert.ok(!stored.includes(ENGINE_QUESTION));
+        assert.ok(!stored.includes(result.text));
+        assert.ok(!stored.includes(engine.base));
+      },
+    );
