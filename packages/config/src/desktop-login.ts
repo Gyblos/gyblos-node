@@ -173,13 +173,8 @@ export const WELCOME_NODES = [
     node: '7eb0d7b64e283fd12c9bdbb50ddfba0a525d1405cb26d1cdaefab8ee3f897503',
   },
   {
-    id: 'kimi-k2.7-code',
-    model: 'Kimi K2.7 Code',
-    node: '2392def8abc49f6b5eab05991d6f25cd978b1c0dc39b4645631611a7e8299dfe',
-  },
-  {
-    id: 'glm-5.4',
-    model: 'GLM 5.4',
+    id: 'glm-5.2',
+    model: 'GLM 5.2',
     node: '2392def8abc49f6b5eab05991d6f25cd978b1c0dc39b4645631611a7e8299dfe',
   },
   {

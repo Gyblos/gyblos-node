@@ -450,11 +450,11 @@ Open `?screen=payments&funding=ready&welcome=eligible` and choose **View
 offer**. Only **Claim** starts the 30 days. Cancel and sign-in grant nothing.
 The first 100 eligible GitHub accounts (at least six months old) can each claim
 one USD 5 balance shared across Qwen3.8 Flash, DeepSeek V4.1 Flash 1214, Qwen4
-35B A3B, Kimi K2.7 Code, GLM 5.4 and DeepSeek V4 Pro 0813. Only the listed model
-and node pairs qualify. Select a node ID to open its seller page in Gyblos
-Explorer before or after claiming. Other nodes serving the same model are
-excluded. The credit never refills or automatically charges the wallet. A grant
-does not count as a paying buyer in growth reporting.
+35B A3B, GLM 5.2 and DeepSeek V4 Pro 0813. Only the listed model and node pairs
+qualify. Select a node ID to open its seller page in Gyblos Explorer before or
+after claiming. Other nodes serving the same model are excluded. The credit
+never refills or automatically charges the wallet. A grant does not count as a
+paying buyer in growth reporting.
 
 Use `welcome=offer`, `active`, `full`, `young`, `spent`, `expired` or
 `unavailable` to inspect each state. This synthetic preview resets on reload and
@@ -466,13 +466,12 @@ Abre `?screen=payments&funding=ready&welcome=eligible` y elige **View offer**.
 Solo **Claim** inicia los 30 días. Cancelar o iniciar sesión no asigna crédito.
 Las primeras 100 cuentas de GitHub con al menos seis meses de antigüedad que lo
 soliciten recibirán un saldo único de 5 USD compartido entre Qwen3.8 Flash,
-DeepSeek V4.1 Flash 1214, Qwen4 35B A3B, Kimi K2.7 Code, GLM 5.4 y DeepSeek V4
-Pro 0813. Solo se admiten las combinaciones de modelo y nodo indicadas.
-Selecciona el ID del nodo para abrir la ficha del vendedor en Gyblos Explorer
-antes o después de reclamar el crédito. Otros nodos quedan excluidos aunque
-ofrezcan el mismo modelo. El saldo no se renueva ni genera cargos automáticos en
-la billetera. Recibirlo no cuenta como comprador de pago en el informe de
-crecimiento.
+DeepSeek V4.1 Flash 1214, Qwen4 35B A3B, GLM 5.2 y DeepSeek V4 Pro 0813. Solo se
+admiten las combinaciones de modelo y nodo indicadas. Selecciona el ID del nodo
+para abrir la ficha del vendedor en Gyblos Explorer antes o después de reclamar
+el crédito. Otros nodos quedan excluidos aunque ofrezcan el mismo modelo. El
+saldo no se renueva ni genera cargos automáticos en la billetera. Recibirlo no
+cuenta como comprador de pago en el informe de crecimiento.
 
 Usa `welcome=offer`, `active`, `full`, `young`, `spent`, `expired` o
 `unavailable` para ver cada estado. Es una simulación local que se reinicia al
