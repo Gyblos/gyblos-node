@@ -39,6 +39,7 @@ import {
 import { HTTPS_TEST_ORIGIN, loopbackDial, peerCredentials } from './https-peer';
 import { run } from './init-fixture';
 import { paidAcceptanceMeter } from './paid-acceptance-engine';
+import { installQwenTokenizer } from './qwen36-fixture';
 import { ollamaServer } from './seller-engine-ollama';
 
 export const ENGINE_QUESTION = 'synthetic streaming question';
@@ -149,6 +150,7 @@ export async function startEngineSeller(
       : await peerCredentials(workspace.root);
   const socket = tls ? '127.0.0.1:' + (await freePort()) : undefined;
   const openai = target.kind === ENGINE_KINDS.OPENAI;
+  if (openai) await installQwenTokenizer(workspace.environment);
   const engine = openai
     ? await vllm(target.upstream)
     : await ollamaServer(ENGINE_QUESTION);
@@ -165,7 +167,7 @@ export async function startEngineSeller(
         ...prepared,
         readiness: { ...readiness, localResources: false },
         metering:
-          metering.mode === CONTROL_METERING_MODES.RECOUNTED
+          !openai && metering.mode === CONTROL_METERING_MODES.RECOUNTED
             ? { ...metering, tokenizer: async () => paidAcceptanceMeter }
             : metering,
       };

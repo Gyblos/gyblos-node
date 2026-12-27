@@ -187,8 +187,8 @@ const vllm = {
   model: MODEL_IDS.QWEN3_6_35B_A3B,
   upstream: 'Qwen3.6-35B-A3B',
   context: 65_536,
-  metering: CONTROL_METERING_MODES.DECLARED,
-  usage: { inputTokens: 11, outputTokens: 7 },
+  metering: CONTROL_METERING_MODES.RECOUNTED,
+  usage: { inputTokens: 16, outputTokens: 2 },
 };
 const ollama = {
   kind: ENGINE_KINDS.OLLAMA,

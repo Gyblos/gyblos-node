@@ -193,8 +193,11 @@ function syntheticIndex(
       )
         return Response.json(grant);
       assert.equal(address.origin, new URL(chain.discoveryUrl).origin);
+      const transport = address.searchParams.get('transport');
+      assert.equal(transport, 'auto');
       if (address.pathname.endsWith('/models'))
         return Response.json({
+          transport,
           models: [{ id: seller.config.request.selection.modelId, sellers: 1 }],
           generatedAt: Date.now(),
         });
