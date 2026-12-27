@@ -129,7 +129,7 @@ toward the per-buyer budget below. Tool choice `none` can still use payment in p
 usage its provider reports, such as a hosted API, answers in one piece and is billed at the end. Qwen3.6, Qwen4 and
 DeepSeek V4.1 have no certified output boundaries yet, so their recounted answers also use that whole-response
 path. Their pinned recounts are new in this release, so mixed-version buyer and seller software rejects a paid
-request for either model instead of changing metering modes; update both sides together.
+request for any of these models instead of changing metering modes; update both sides together.
 
 Paying the last part first changed the protocol, and this version and earlier ones can't pay each other in parts.
 Update your seller before buyers update their apps.

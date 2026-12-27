@@ -147,7 +147,8 @@ For seller fees and channel closure, see
   in doubt until it is reconciled. Updating the buyer avoids it.
 - The Qwen4 recount accepts control markers in any text and counts them as
   ordinary text, as the model's reference encoder does. A server that uses the
-  model's compatibility tokenizer instead can count such text differently.
+  model's compatibility tokenizer instead can count such text differently, and
+  can read the markers in it as real turn boundaries.
 - The Qwen3.6 recount writes tool calls as the model's chat template does, and
   the Qwen4 and DeepSeek V4.1 recounts as their reference encoders do. A server
   that renders tools in another way, or keeps the offered tools under tool

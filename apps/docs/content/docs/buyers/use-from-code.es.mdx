@@ -301,6 +301,8 @@ Las solicitudes de herramientas de pago se responden completas: el comprador ver
 de pagar. Esto incluye las solicitudes largas de pago en un modelo cuyo uso se recuenta. Todos los modelos del
 catálogo aceptan herramientas, incluidos Qwen3.6, Qwen4 y DeepSeek V4.1. Los recuentos de Qwen3.6 y DeepSeek V4.1 rechazan una conversación que contiene un marcador de control del modelo, como `<think>`,
 aunque esté en una respuesta anterior, en la definición de una herramienta o en su resultado.
+Qwen4 los acepta como texto común, pero el servidor de algunos vendedores igual puede leerlos como límites reales
+de turno, así que ten cuidado con el texto no confiable en una solicitud.
 
 Para recibir como máximo una llamada a herramienta por respuesta, envía `parallel_tool_calls: false` (Anthropic:
 `disable_parallel_tool_use: true` dentro de `tool_choice`). El vendedor se detiene cuando el modelo empieza una

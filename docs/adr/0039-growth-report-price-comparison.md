@@ -78,11 +78,14 @@ from another market is a buyer price too.
   are different models. The DeepSeek entry now names that release: the record's
   Hugging Face ID is `deepseek-ai/DeepSeek-V4.1-Flash-1214`, the repository that
   `docs/configuration.md` cites.
-- `glm-5.3` and `qwen4-35b-a3b` are not cited in `docs/configuration.md`, so
-  their match rests on the model name the index serves (GLM 5.3, Qwen4 35B A3B)
-  and the record's Hugging Face ID (`zai-org/GLM-5.3`, `Qwen/Qwen4-35B-A3B`).
-  Their basis is `name-and-hugging-face-id`. Maintainers confirmed both matches
-  on 2026-12-21, so they stay `matched`. The protocol catalog has
+- `docs/configuration.md` cites the `Qwen/Qwen4-35B-A3B` card since the catalog
+  added `qwen4-35b-a3b`, so that entry's basis is `hugging-face-card`.
+- On 2026-12-21 `glm-5.3` and `qwen4-35b-a3b` were not cited in
+  `docs/configuration.md`, so their match rests on the model name the index
+  serves (GLM 5.3, Qwen4 35B A3B) and the record's Hugging Face ID
+  (`zai-org/GLM-5.3`, `Qwen/Qwen4-35B-A3B`). Their basis was
+  `name-and-hugging-face-id`, and `glm-5.3` keeps it. Maintainers confirmed both
+  matches on 2026-12-21, so they stay `matched`. The protocol catalog has
   `glm-5.3-flash`, a different model (`zai-org/GLM-5.3-Flash`), and `glm-5.3` is
   not mapped to it.
 - A maintainer can reject any match, and the entry then becomes

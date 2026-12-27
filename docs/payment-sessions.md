@@ -1737,6 +1737,14 @@ downgrade.
   journal if the seller comes back: don't downgrade a buyer after it freed a
   row.
 
+- `qwen4-35b-a3b` joined the catalog with a pinned tokenizer, so its offers
+  change from declared usage to the recount. Before updating a seller that
+  offers it, set `reasoning = ["off"]` on that offer and remove `custom = true`
+  after the update. Right after updating, run
+  `gyblos tokenizer --model qwen4-35b-a3b` and start the seller again: without
+  the tokenizer the whole seller does not start, its other offers included. The
+  earlier release can't prepare it in advance. Buyers and sellers on different
+  releases refuse each other's paid quotes for this model before payment.
 - Long requests (above 128 output tokens or 64 KiB of input) need an updated
   seller. Update sellers first: an older seller refuses the long-request PREPARE
   before any deposit, and the buyer tries another seller or explains the refusal

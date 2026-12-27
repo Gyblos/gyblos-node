@@ -156,6 +156,10 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   turn reasoning off. Leave them out of production until the budgets are validated. For every other model, including the other
   catalog IDs, the usage is declared by the seller and capped by the text's size. Only buyers on
   0.1.0-beta.13 or later accept such an offer.
+- **If you already offer `qwen4-35b-a3b`:** this release adds it to the catalog and buyers now recount it. Before you
+  update, set `reasoning = ["off"]` on that offer. Right after you update, run `gyblos tokenizer --model qwen4-35b-a3b`,
+  remove `custom = true` and start the seller again. Without the tokenizer the seller doesn't start, not even for your
+  other offers. Only buyers on the same release can pay for this model.
 - Ollama's `qwen3:4b` and `qwen3:30b-a3b` tags are not catalog aliases: they can name builds with another
   chat template. Use the catalog ID and name a hybrid tag, never the bare one, in `upstream_model`, for example
   `model = "qwen3-30b-a3b"` with `upstream_model = "qwen3:30b-a3b-q4_K_M"`.

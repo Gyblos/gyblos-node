@@ -63,7 +63,7 @@ profile version and fresh reference vectors.
 
 The count is the reference encoder's. A server that tokenizes the compatibility
 template as one flat string can use a different number of tokens for text that
-looks like a control marker.
+looks like a control marker, and can read that text as a real turn boundary.
 
 The artifact pin's directory field is generic profile data, not a Qwen4-only
 download branch. Buyers and sellers that lack this profile reject its
