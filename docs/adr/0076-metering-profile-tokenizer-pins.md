@@ -1,6 +1,6 @@
 # ADR 0076: Key recount tokenizers by metering profile
 
-- Status: Accepted
+- Status: Accepted; its text-only Qwen3.6 profile is superseded by 0079
 - Date: 2026-12-21
 - Owners: Gyblos maintainers
 - Scope: catalog tokenizer pins, local recount artifacts and payment-session

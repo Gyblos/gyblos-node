@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 
 import { Tokenizer } from '@huggingface/tokenizers';
 
-import type { ChatMessage } from '@gyblos/protocol/chat';
 import {
   ENGINE_ERROR_CODES,
   TOKENIZER_PROFILES,
@@ -14,12 +13,11 @@ import {
   tokenizerProfileSpec,
   type PublicTokenizer,
 } from '@gyblos/protocol/models';
-import {
-  TOOL_ROLE,
-  type ToolCall,
-  type ToolChatMessage,
-  type ToolChoice,
-  type ToolDefinition,
+import type {
+  ToolCall,
+  ToolChatMessage,
+  ToolChoice,
+  ToolDefinition,
 } from '@gyblos/protocol/tools';
 
 import { qwenStablePrefixTracker } from './checkpoint-prefix';
@@ -28,7 +26,10 @@ import {
   renderDeepSeekV41Output,
 } from './deepseek-v41-encoding';
 import { renderChat } from './model';
-import { renderQwen36Conversation } from './qwen36-template';
+import {
+  renderQwen36Conversation,
+  renderQwen36Output,
+} from './qwen36-template';
 import { qwenStablePrefix } from './stable-prefix';
 import { qwenStreamCounter } from './stream-counter';
 import { TokenizerError } from './tokenizer-error';
@@ -46,29 +47,13 @@ interface TokenizerRenderer {
     tools?: readonly ToolDefinition[],
     toolChoice?: ToolChoice,
   ): string;
-  output?(text: string, toolCalls?: readonly ToolCall[]): string;
+  output(text: string, toolCalls?: readonly ToolCall[]): string;
   stablePrefix?: NonNullable<ChatTokenizer['stablePrefix']>;
   stablePrefixTracker?: NonNullable<ChatTokenizer['stablePrefixTracker']>;
   streamCounter?: NonNullable<ChatTokenizer['streamCounter']>;
 }
 
 type RendererFactory = (count: (text: string) => number) => TokenizerRenderer;
-
-function textOnlyRenderer(
-  render: (messages: readonly ChatMessage[]) => string,
-): Pick<TokenizerRenderer, 'input' | 'chat'> {
-  return {
-    input: (prompt) => render([{ role: 'user', content: prompt }]),
-    chat: (messages) => {
-      if (!textOnly(messages))
-        throw new TokenizerError(
-          ENGINE_ERROR_CODES.REJECTED,
-          'Unsupported conversation for the chat template.',
-        );
-      return render(messages);
-    },
-  };
-}
 
 const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
   Object.freeze({
@@ -82,8 +67,11 @@ const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
       stablePrefixTracker: () => qwenStablePrefixTracker(count),
       streamCounter: () => qwenStreamCounter(count),
     }),
-    [TOKENIZER_PROFILES.QWEN3_6_TEXT]: (count) => ({
-      ...textOnlyRenderer(renderQwen36Conversation),
+    [TOKENIZER_PROFILES.QWEN3_6]: (count) => ({
+      input: (prompt) =>
+        renderQwen36Conversation([{ role: 'user', content: prompt }]),
+      chat: renderQwen36Conversation,
+      output: renderQwen36Output,
       streamCounter: () => qwenStreamCounter(count),
     }),
     [TOKENIZER_PROFILES.DEEPSEEK_V41]: (count) => ({
@@ -94,14 +82,6 @@ const RENDERERS: Readonly<Partial<Record<TokenizerProfile, RendererFactory>>> =
       streamCounter: () => qwenStreamCounter(count),
     }),
   });
-
-function textOnly(
-  messages: readonly ToolChatMessage[],
-): messages is readonly ChatMessage[] {
-  return messages.every(
-    (message) => message.role !== TOOL_ROLE && !('toolCalls' in message),
-  );
-}
 
 function verifiedTokenizer(
   artifacts: {
@@ -162,9 +142,6 @@ export function createModelTokenizer(
       'Unsupported tokenizer metering profile.',
     );
   const renderer = factory(count);
-  const output = spec.output.assistantTemplate
-    ? requiredCapability(renderer.output)
-    : undefined;
   const stablePrefix = spec.output.certifiedPrefix
     ? requiredCapability(renderer.stablePrefix)
     : undefined;
@@ -177,20 +154,9 @@ export function createModelTokenizer(
   return {
     count,
     input: (prompt) => count(renderer.input(prompt)),
-    chat: (messages, tools, choice) => {
-      if (
-        !spec.input.tools &&
-        (tools?.length || choice !== undefined || !textOnly(messages))
-      )
-        throw new TokenizerError(
-          ENGINE_ERROR_CODES.REJECTED,
-          'Unsupported conversation for the chat template.',
-        );
-      return count(renderer.chat(messages, tools, choice));
-    },
-    ...(output
-      ? { output: (text, toolCalls) => count(output(text, toolCalls)) }
-      : {}),
+    chat: (messages, tools, choice) =>
+      count(renderer.chat(messages, tools, choice)),
+    output: (text, toolCalls) => count(renderer.output(text, toolCalls)),
     ...(stablePrefix ? { stablePrefix } : {}),
     ...(stablePrefixTracker ? { stablePrefixTracker } : {}),
     ...(streamCounter ? { streamCounter } : {}),

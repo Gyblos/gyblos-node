@@ -37,7 +37,7 @@ Three vLLM options matter to a seller:
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--host 127.0.0.1`                                   | Keeps vLLM reachable only from this machine. Buyers reach the seller, never vLLM. If vLLM runs in Docker, leave this option out and publish its port with `-p 127.0.0.1:8000:8000` |
 | `--max-model-len`                                    | The longest conversation plus answer, in tokens. The seller must not promise more                                                                                                  |
-| `--enable-auto-tool-choice` and `--tool-call-parser` | Coding agents call tools. Without these options, vLLM can refuse those requests. The parser depends on the model                                                                   |
+| `--enable-auto-tool-choice` and `--tool-call-parser` | Coding agents call tools. Without these options, vLLM can refuse those requests. The parser depends on the model: `qwen3_coder` for Qwen3.6                                        |
 
 <Callout type="warn" title="Buyers' messages reach your machine">
   Your vLLM receives buyers' messages as plain text. Turn off any logging of

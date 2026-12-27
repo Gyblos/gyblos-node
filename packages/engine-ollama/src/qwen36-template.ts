@@ -1,13 +1,53 @@
-import type { ChatMessage } from '@gyblos/protocol/chat';
 import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
+import {
+  hasToolTurns,
+  isToolConversation,
+  TOOL_CHOICES,
+  TOOL_ROLE,
+  type ToolCall,
+  type ToolChatMessage,
+  type ToolChoice,
+  type ToolDefinition,
+} from '@gyblos/protocol/tools';
 
 import { MODEL_LIMITS } from './constants';
+import { readPythonJson } from './python-json';
 import { TokenizerError } from './tokenizer-error';
 
 function rejected(message: string) {
   return new TokenizerError(ENGINE_ERROR_CODES.REJECTED, message);
 }
 
+const TOOLS_HEADER = `# Tools
+
+You have access to the following functions:
+
+<tools>`;
+const TOOLS_FOOTER = `
+</tools>
+
+If you choose to call a function ONLY reply in the following format with NO suffix:
+
+<tool_call>
+<function=example_function_name>
+<parameter=example_parameter_1>
+value_1
+</parameter>
+<parameter=example_parameter_2>
+This is the value for the second parameter
+that can span
+multiple lines
+</parameter>
+</function>
+</tool_call>
+
+<IMPORTANT>
+Reminder:
+- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags
+- Required parameters MUST be specified
+- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after
+- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls
+</IMPORTANT>`;
 const CONTROL = /<\|[^|\n]*\|>|<\/?think>|<\/?tool_call>|<\/?tool_response>/;
 const PYTHON_WHITESPACE =
   '\\t\\n\\x0B\\x0C\\r\\x1C-\\x1F \\x85\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000';
@@ -21,38 +61,86 @@ function pythonTrim(content: string) {
   return content.slice(start, end);
 }
 
-function text(content: string) {
-  const trimmed = pythonTrim(content);
-  if (CONTROL.test(trimmed))
+function checked(content: string) {
+  if (CONTROL.test(content))
     throw rejected('Unsupported content for the chat template.');
-  return trimmed;
+  return content;
+}
+
+const text = (content: string) => checked(pythonTrim(content));
+
+function toolsBlock(tools: readonly ToolDefinition[]): string {
+  const lines = tools.map((tool) => {
+    const parameters: unknown = JSON.parse(tool.parameters);
+    const definition = JSON.stringify({
+      type: 'function',
+      function: {
+        name: tool.name,
+        ...(tool.description !== undefined
+          ? { description: tool.description }
+          : {}),
+        parameters,
+      },
+    });
+    return `\n${checked(readPythonJson(definition).text)}`;
+  });
+  return `${TOOLS_HEADER}${lines.join('')}${TOOLS_FOOTER}`;
+}
+
+function invocation(call: ToolCall): string {
+  const parameters = [...(readPythonJson(call.arguments).entries ?? [])].map(
+    ([key, value]) =>
+      `<parameter=${key}>\n${value.string ?? value.text}\n</parameter>\n`,
+  );
+  return `<tool_call>\n<function=${call.name}>\n${parameters.join('')}</function>\n</tool_call>`;
+}
+
+export function renderQwen36Output(
+  content: string,
+  calls: readonly ToolCall[] = [],
+): string {
+  if (!calls.length) return content;
+  const separator = pythonTrim(content) ? '\n\n' : '';
+  return `${content}${separator}${calls.map(invocation).join('\n')}`;
+}
+
+function checkedCalls(calls: readonly ToolCall[]): readonly ToolCall[] {
+  for (const call of calls) {
+    const { text: json, entries } = readPythonJson(call.arguments);
+    checked(json);
+    for (const key of entries?.keys() ?? []) checked(`${key}>`);
+  }
+  return calls;
+}
+
+function systemTurn(
+  message: ToolChatMessage,
+  tools: readonly ToolDefinition[] = [],
+): string {
+  const system = message.role === 'system' ? text(message.content) : undefined;
+  const parts = tools.length
+    ? [toolsBlock(tools), ...(system ? [system] : [])]
+    : [system];
+  return parts[0] === undefined
+    ? ''
+    : `<|im_start|>system\n${parts.join('\n\n')}<|im_end|>\n`;
 }
 
 export function renderQwen36Conversation(
-  messages: readonly ChatMessage[],
+  messages: readonly ToolChatMessage[],
+  tools?: readonly ToolDefinition[],
+  choice?: ToolChoice,
 ): string {
   if (!messages.length) throw rejected('No messages provided.');
+  if (hasToolTurns(messages) && !isToolConversation(messages))
+    throw rejected('Unsupported conversation for the chat template.');
+  const lastQueryIndex = messages.map(({ role }) => role).lastIndexOf('user');
+  if (lastQueryIndex === -1) throw rejected('No user query found in messages.');
 
-  let multiStepTool = true;
-  let lastQueryIndex = messages.length - 1;
-  for (let index = messages.length - 1; index >= 0; index--) {
-    const message = messages[index]!;
-    if (!multiStepTool || message.role !== 'user') continue;
-    const content = text(message.content);
-    const toolResponse =
-      content.startsWith('<tool_response>') &&
-      content.endsWith('</tool_response>');
-    if (!toolResponse) {
-      multiStepTool = false;
-      lastQueryIndex = index;
-    }
-  }
-  if (multiStepTool) throw rejected('No user query found in messages.');
-
-  let rendered = '';
-  if (messages[0]!.role === 'system')
-    rendered += `<|im_start|>system\n${text(messages[0]!.content)}<|im_end|>\n`;
-
+  let rendered = systemTurn(
+    messages[0]!,
+    choice === TOOL_CHOICES.NONE ? undefined : tools,
+  );
   for (const [index, message] of messages.entries()) {
     if (message.role === 'system') {
       if (index !== 0)
@@ -62,13 +150,18 @@ export function renderQwen36Conversation(
     const content = text(message.content);
     if (message.role === 'user') {
       rendered += `<|im_start|>user\n${content}<|im_end|>\n`;
-      continue;
-    }
-    if (message.role !== 'assistant')
-      throw rejected('Unexpected message role.');
-    rendered += '<|im_start|>assistant\n';
-    if (index > lastQueryIndex) rendered += '<think>\n\n</think>\n\n';
-    rendered += `${content}<|im_end|>\n`;
+    } else if (message.role === TOOL_ROLE) {
+      if (messages[index - 1]!.role !== TOOL_ROLE)
+        rendered += '<|im_start|>user';
+      rendered += `\n<tool_response>\n${content}\n</tool_response>`;
+      if (messages[index + 1]?.role !== TOOL_ROLE) rendered += '<|im_end|>\n';
+    } else if (message.role === 'assistant') {
+      rendered += '<|im_start|>assistant\n';
+      if (index > lastQueryIndex) rendered += '<think>\n\n</think>\n\n';
+      const calls =
+        'toolCalls' in message ? checkedCalls(message.toolCalls) : [];
+      rendered += `${renderQwen36Output(content, calls)}<|im_end|>\n`;
+    } else throw rejected('Unexpected message role.');
   }
 
   if (rendered.length > MODEL_LIMITS.maxConversationCharacters)
