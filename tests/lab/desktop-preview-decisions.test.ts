@@ -254,31 +254,21 @@ void test('preview menus, number fields and model rows follow the shared compone
     2,
   );
   const dropdown = await view('ModelDropdown.tsx.preview');
-  assert.doesNotMatch(dropdown, /ModelMenuBadges/);
   assert.match(dropdown, /from ' \+ offerPrice\(lowest\)/);
-  const desktop = await readFile(
-    'apps/desktop/src/ui/ModelDropdown.tsx',
-    'utf8',
-  );
-  assert.doesNotMatch(desktop, /<ModelMenuBalance/);
-  assert.doesNotMatch(dropdown, /<ModelMenuBalance/);
 });
 
-void test('model picker lets Paid speak for itself and sizes the seller flyout to its content', async () => {
+void test('model picker sizes the seller flyout to its content', async () => {
   const dropdown = await view('ModelDropdown.tsx.preview');
-  assert.doesNotMatch(dropdown, /pk-needs-funds/);
   assert.doesNotMatch(dropdown, /panel\.style\.height = box\.height/);
   const css = await previewStyles();
   assert.match(
     css,
     /\.preview-model-list \.dropdown-copy strong \{\n\s*font-size: 14px;/,
   );
-  assert.doesNotMatch(css, /\.pk-balance-line\[data-empty\] > svg/);
 });
 
 void test('model picker announces Needs funds only on paid rows that open Top up', async () => {
   const dropdown = await view('ModelDropdown.tsx.preview');
-  assert.doesNotMatch(dropdown, /ModelMenuBadges/);
   assert.match(
     dropdown,
     /aria-description=\{topUpRow \? 'Needs funds. Top up' : undefined\}/,

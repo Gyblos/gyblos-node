@@ -7,6 +7,7 @@ import { selectAffected, shardIndexes } from './affected-tests';
 import { isRecord } from './boundaries/graph';
 
 const ROOT = join(import.meta.dirname, '..');
+const LAUNCHER = 'tests/support/cli-e2e-process.ts';
 
 const TREE: Record<string, string> = {
   'packages/core/package.json': JSON.stringify({
@@ -23,6 +24,8 @@ const TREE: Record<string, string> = {
   'tests/support/child.ts': "import '../../apps/node/src/cli';",
   'tests/support/spawn.ts': "const CHILD = join(HERE, 'child.ts');",
   'tests/lab/cli.test.ts': "import '../support/spawn';",
+  [LAUNCHER]: readFileSync(join(ROOT, LAUNCHER), 'utf8'),
+  'tests/lab/launcher.test.ts': "import '../support/cli-e2e-process';",
   'tests/price.test.ts': "import '@gyblos/core';",
   'tests/sql.test.ts': "join(ROOT, 'packages', 'core/migrations');",
   'tests/install.test.ts': "run('scripts/install.sh');",
@@ -50,6 +53,14 @@ void test('a source change selects its importers and the tests that spawn them',
     build: true,
     windows: true,
   });
+});
+
+void test('the CLI launcher follows both children without selecting unrelated helpers', () => {
+  for (const child of ['cli-e2e-child.ts', 'cli-e2e-desktop-child.ts'])
+    assert.deepEqual(select('tests/support/' + child).tests, [
+      'tests/lab/launcher.test.ts',
+    ]);
+  assert.deepEqual(select('tests/support/other.ts').tests, []);
 });
 
 void test('a file nothing uses, or prose, selects no tests', () => {

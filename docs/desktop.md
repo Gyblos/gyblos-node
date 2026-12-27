@@ -34,7 +34,8 @@ When signed out, choose **Help → Recover funds and close channels** and select
 Mainnet or Testnet. This mode keeps local wallet protection in place and allows
 encrypted backup, restore and channel closure. The recovery worker denies
 inference. Chat, private key export and API key handlers remain unregistered.
-**Back to sign-in** restarts Desktop.
+**Back to sign-in** restarts Desktop. A damaged profile on the other network
+blocks sign-in but not this recovery; each new sign-in attempt reads it again.
 
 ## Screens
 

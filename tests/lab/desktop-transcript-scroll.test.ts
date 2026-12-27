@@ -125,8 +125,8 @@ void test('repeated upward wheel input interrupts a smooth Latest jump and is no
 void test('keyboard PageUp interrupts a smooth Latest jump without a later yank to bottom', async () => {
   const { keyboard } = await normal();
   assert.ok(
-    keyboard.initial.bottom - keyboard.initial.top > 1000,
-    `PageUp did not start during the jump ${keyboard.initial.top}/${keyboard.initial.bottom}`,
+    keyboard.before.bottom - keyboard.before.top > 1000,
+    `PageUp did not start during the jump ${keyboard.before.top}/${keyboard.before.bottom}`,
   );
   assert.ok(
     keyboard.after.top < keyboard.before.top - 100,
@@ -141,8 +141,8 @@ void test('keyboard PageUp interrupts a smooth Latest jump without a later yank 
 void test('direct upward scrollbar-like scrolling interrupts a smooth Latest jump without a later yank', async () => {
   const { direct } = await normal();
   assert.ok(
-    direct.initial.bottom - direct.initial.top > 1000,
-    `direct scrolling did not start during the jump ${direct.initial.top}/${direct.initial.bottom}`,
+    direct.before.bottom - direct.before.top > 1000,
+    `direct scrolling did not start during the jump ${direct.before.top}/${direct.before.bottom}`,
   );
   assert.ok(
     direct.after.top < direct.before.top - 100,

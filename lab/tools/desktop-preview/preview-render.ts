@@ -49,8 +49,8 @@ function devtoolsEndpoint(value: string) {
 
 class EarlyBrowserExit extends Error {}
 
-async function chromeProcess(chrome: string, args: string[]) {
-  const child = spawn(chrome, args, {
+async function chromeProcess(args: string[]) {
+  const child = spawn(process.env.CHROME_BIN || 'google-chrome', args, {
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   const listening = new Promise<string>((resolve, reject) => {
@@ -293,7 +293,7 @@ async function connectedChrome(root: string, args: string[]) {
   for (let attempt = 1; ; attempt++) {
     let child: ChildProcess | undefined;
     try {
-      const browser = await chromeProcess(chromeExecutable(), [
+      const browser = await chromeProcess([
         ...args,
         '--user-data-dir=' + join(root, 'browser-' + attempt),
         'about:blank',
@@ -324,8 +324,12 @@ export async function withPreviewPage<T>(
   }
 }
 
-export async function openPreviewSession(root: string, width: number) {
-  const browser = await openBrowser(root, width, false);
+export async function openPreviewSession(
+  root: string,
+  width: number,
+  reduceMotion: boolean,
+) {
+  const browser = await openBrowser(root, width, reduceMotion);
   return {
     close: browser.close,
     render: (url: URL) =>
@@ -393,8 +397,4 @@ async function visit<T>(
   );
   await devtools.command('Page.navigate', { url: url.href }, sessionId);
   return run(devtools, sessionId);
-}
-
-function chromeExecutable() {
-  return process.env.CHROME_BIN || 'google-chrome';
 }

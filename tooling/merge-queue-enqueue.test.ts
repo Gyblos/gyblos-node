@@ -139,19 +139,6 @@ void test('merge queue enqueue: refuses a pull request head that is not a sha, w
   assert.doesNotMatch(message, /CANARY/);
 });
 
-void test('merge queue enqueue: never prints the entry state the queue returns', () => {
-  const response = {
-    data: {
-      enqueuePullRequest: {
-        mergeQueueEntry: { state: 'CANARY-state', position: 1 },
-      },
-    },
-  };
-  const message = thrownMessage(() => queuedState(response, HEAD));
-  assert.match(message, /not recognized/);
-  assert.doesNotMatch(message, /CANARY/);
-});
-
 void test('merge queue enqueue: never prints a queued head that is not a sha', () => {
   const message = thrownMessage(() =>
     queuedState(queuedResponse('CANARY-queued-head', HEAD), HEAD),

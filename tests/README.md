@@ -358,14 +358,15 @@ each output and compacts at the size its settings give.
 
 The cases of 80 quick steps and of the long conversation have one file per
 agent, because the cases of a file run one after another and the four together
-set the time of the whole `lab` job.
+set the time of the whole `lab` job. The ten-step and provider-limit scenarios
+run their Codex cases together in a separate file for the same reason.
 
 The tools are pinned in `lab/tools/coding-agents`, outside the workspace,
 because they take about 1 GB:
 
 ```sh
 pnpm --dir lab/tools/coding-agents install --frozen-lockfile
-node --import tsx --test tests/lab/cli-e2e-coding-agents-steps.test.ts
+node --import tsx --test "tests/lab/cli-e2e-coding-agents-steps*.test.ts"
 ```
 
 A missing tool skips its cases by name, and CI fails on a skip. Each agent runs
