@@ -16,7 +16,7 @@ export const PRICES = {
   outputAtomicPerMtok: '1000000',
 };
 export const DECLARED_SELECTION = {
-  modelId: MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
+  modelId: MODEL_IDS.LLAMA_3_3_70B,
   variant: null,
   quantization: null,
 } as const;

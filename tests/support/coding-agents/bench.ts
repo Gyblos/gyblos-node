@@ -73,6 +73,7 @@ export interface AgentBenchOptions<Engine extends AgentEngine> {
   readonly engine: (stepsDone: (task: string) => number) => Promise<Engine>;
   readonly model?: { readonly id: string; readonly custom: boolean };
   readonly engineToken?: string;
+  readonly tokenizerEnv?: Readonly<Record<string, string>>;
   readonly hostMs?: number;
   readonly depositAtomic?: bigint;
   readonly prompt?: (task: string) => string;
@@ -94,7 +95,10 @@ export async function agentBench<Engine extends AgentEngine>(
     price = AGENT_BENCH.price,
   } = options;
   const host = await cliE2eHost(
-    engineToken === undefined ? {} : { [ENGINE_TOKEN_ENV]: engineToken },
+    {
+      ...options.tokenizerEnv,
+      ...(engineToken !== undefined && { [ENGINE_TOKEN_ENV]: engineToken }),
+    },
     undefined,
     undefined,
     options.hostMs ?? AGENT_BENCH.hostMs,
@@ -120,6 +124,9 @@ export async function agentBench<Engine extends AgentEngine>(
       undefined,
       {
         engine,
+        ...(options.tokenizerEnv && {
+          beforeStart: ['tokenizer', '--model', model.id],
+        }),
         config: (indexUrl, engineUrl) =>
           [
             'version = 1',
@@ -161,6 +168,10 @@ export async function agentBench<Engine extends AgentEngine>(
         }),
       },
     );
+    if (options.tokenizerEnv) {
+      const prepared = await buyer.run(['tokenizer', '--model', model.id]);
+      assert.equal(prepared.code, 0, prepared.stderr);
+    }
     await buyer.start();
     const key = await cliE2eApiKey(buyer, AGENT_BENCH.keyLimit);
     const gateway = await agentGateway(buyer.url, join(folder, 's'));

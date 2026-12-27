@@ -415,13 +415,14 @@ an input count above what it believes the text it sent holds, is still paid, but
 the buyer then prefers another seller at the same reasoning level or a closer
 one, and three in 24 hours, without counting a small excess in the input, stop
 that seller for paid requests for one hour (see [limitations](limitations.md)).
-A recounted offer (the catalog's Qwen3 hybrids and `qwen3.6-35b-a3b`) bills the
-tokenizer's count of the delivered output, so hidden thinking it emits is never
-counted. Offer defaults keep thinking off where a model allows it, although the
-Qwen3 cards default to thinking on. gpt-oss always reasons. Its vendor default
-is `medium` and the offer default is `low`. Leave it out of production while the
-budgets remain unvalidated. "Not verified" means the vendor's levels do not map
-one-to-one onto the closed set, so the catalog holds `null` for them.
+A recounted offer (the catalog's Qwen3 hybrids, `qwen3.6-35b-a3b` and
+`deepseek-v4.1-flash-1214`) bills the tokenizer's count of the delivered output,
+so hidden thinking it emits is never counted. Offer defaults keep thinking off
+where a model allows it, although the Qwen3 cards default to thinking on.
+gpt-oss always reasons. Its vendor default is `medium` and the offer default is
+`low`. Leave it out of production while the budgets remain unvalidated. "Not
+verified" means the vendor's levels do not map one-to-one onto the closed set,
+so the catalog holds `null` for them.
 
 The catalog alias for Qwen3 30B is the hybrid `qwen3:30b-a3b-q4_K_M`. Ollama's
 bare `qwen3:30b-a3b` tag points at a thinking-only build that cannot turn
@@ -482,18 +483,18 @@ start succeeds.
 
 ### Engine compatibility
 
-| Engine      | Allowed `url`                                                                                                     | Required keys                   | Usage counted by                                                                                                                                                     | Readiness check                                            |
-| ----------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `ollama`    | `http://127.0.0.1:PORT/` or `http://[::1]:PORT/`, no path                                                         | none; no `api_key_env`          | The pinned public tokenizer                                                                                                                                          | Warmup generation and memory check                         |
-| `openai`    | API base ending in its version: `https://...` on any host, or `http://127.0.0.1:PORT/v1` / `http://[::1]:PORT/v1` | `context_tokens`                | The model's pinned public tokenizer for the catalog's Qwen3 hybrid models and `qwen3.6-35b-a3b`; the provider for other models                                       | Loopback: warmup and memory check. Remote: lists the model |
-| `anthropic` | API root without `/v1` (`https://api.anthropic.com`), or a literal loopback proxy                                 | `api_key_env`, `context_tokens` | The model's pinned public tokenizer for the catalog's Qwen3 hybrid models and `qwen3.6-35b-a3b`; the provider for other models, input including cached prompt tokens | `GET /v1/models/{model}`, even on loopback                 |
+| Engine      | Allowed `url`                                                                                                     | Required keys                   | Usage counted by                                                                                                                                                                                 | Readiness check                                            |
+| ----------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| `ollama`    | `http://127.0.0.1:PORT/` or `http://[::1]:PORT/`, no path                                                         | none; no `api_key_env`          | The pinned public tokenizer                                                                                                                                                                      | Warmup generation and memory check                         |
+| `openai`    | API base ending in its version: `https://...` on any host, or `http://127.0.0.1:PORT/v1` / `http://[::1]:PORT/v1` | `context_tokens`                | The model's pinned public tokenizer for the catalog's Qwen3 hybrid models, `qwen3.6-35b-a3b` and `deepseek-v4.1-flash-1214`; the provider for other models                                       | Loopback: warmup and memory check. Remote: lists the model |
+| `anthropic` | API root without `/v1` (`https://api.anthropic.com`), or a literal loopback proxy                                 | `api_key_env`, `context_tokens` | The model's pinned public tokenizer for the catalog's Qwen3 hybrid models, `qwen3.6-35b-a3b` and `deepseek-v4.1-flash-1214`; the provider for other models, input including cached prompt tokens | `GET /v1/models/{model}`, even on loopback                 |
 
 Every engine refuses plain `http` to `localhost`, `host.docker.internal` or any
 host other than a literal loopback address, and a URL with a query or fragment,
 with `SELLER_OFFER_ENGINE_UNSUPPORTED`. A LAN server needs `https`. An engine
 serves reasoning `["off"]` only (`SELLER_OFFER_REASONING_UNSUPPORTED`
 otherwise), except `openai` with `thinking` set and a model other than the
-catalog's Qwen3 hybrids and `qwen3.6-35b-a3b`.
+catalog's Qwen3 hybrids, `qwen3.6-35b-a3b` and `deepseek-v4.1-flash-1214`.
 
 `ollama`:
 
@@ -514,8 +515,8 @@ OpenAI-compatible APIs):
 - A remote API is ready once it lists the model, so readiness never spends the
   seller's credit.
 - Turn reasoning off on the server, for example with a non-thinking chat
-  template. For the catalog's Qwen3 hybrid models and Qwen3.6 on a loopback
-  server the seller also sends
+  template. For the catalog's Qwen3 hybrid models, Qwen3.6 and DeepSeek V4.1 on
+  a loopback server the seller also sends
   `chat_template_kwargs: { enable_thinking: false }`, which vLLM, SGLang and
   llama.cpp honor, and `reasoning: { effort: "none" }`, which Ollama's `/v1`
   honors. LM Studio honors neither, so turn thinking off on the server there. An
@@ -527,10 +528,10 @@ OpenAI-compatible APIs):
   quarter (`low`), half (`medium`) or three quarters (`high`) of the request's
   answer limit, so room is always left for the answer. With a limit of 4096
   tokens that is 1024, 2048 or 3072. On a loopback server, the existing switch
-  for recounted Qwen3 and Qwen3.6 models is still sent. Alibaba Model Studio's
-  compatible mode documents `enable_thinking` for its hybrid models; a
-  thinking-only model cannot turn thinking off. Set the switch only for a
-  provider that accepts these fields; a strict provider could refuse the
+  for recounted Qwen3, Qwen3.6 and DeepSeek V4.1 models is still sent. Alibaba
+  Model Studio's compatible mode documents `enable_thinking` for its hybrid
+  models; a thinking-only model cannot turn thinking off. Set the switch only
+  for a provider that accepts these fields; a strict provider could refuse the
   request. A config that still sets `disable_thinking` is refused and names
   `thinking` and `reasoning` as its replacement.
 - OpenAI's own API (`api.openai.com` and its regional hosts) gets
@@ -565,9 +566,9 @@ split; the proposed exact-fee migration is in
 when:
 
 - Its engine meters it: recounted with the model's pinned public tokenizer (the
-  catalog's Qwen3 hybrid models and `qwen3.6-35b-a3b` have one), or the
-  provider's declared usage, which the buyer accepts only within the request's
-  byte bounds.
+  catalog's Qwen3 hybrid models, `qwen3.6-35b-a3b` and
+  `deepseek-v4.1-flash-1214` have one), or the provider's declared usage, which
+  the buyer accepts only within the request's byte bounds.
 - The seller role was set up with a payout and payment keys
   (`SELLER_PAYMENT_ROLE_MISSING` otherwise), and the payout is neither the fee
   payer nor the authorizer key (`SELLER_PAYMENT_DESCRIPTION_INVALID`).

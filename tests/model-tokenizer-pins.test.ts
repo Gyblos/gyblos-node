@@ -76,6 +76,31 @@ void test('Qwen3.6 pins its own tokenizer profile and is recountable', () => {
   assert.equal(usesCertifiedOutputPrefixes(MODEL_IDS.QWEN3_6_35B_A3B), false);
 });
 
+void test('DeepSeek V4.1 Flash pins its own tokenizer profile and is recountable', () => {
+  const entry = MODEL_CATALOG.find(
+    (model) => model.id === MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214,
+  );
+  assert.ok(entry?.tokenizer);
+  assert.equal(
+    entry.tokenizer.repository,
+    'deepseek-ai/DeepSeek-V4.1-Flash-1214',
+  );
+  assert.equal(
+    entry.tokenizer.revision,
+    '1589ebaad349c28fa53ee02584ff0b48c1728522',
+  );
+  assert.equal(
+    entry.tokenizer.meteringProfile,
+    TOKENIZER_PROFILES.DEEPSEEK_V41,
+  );
+  assert.equal(entry.tokenizer.chatTemplateSha256, null);
+  assert.equal(usesPinnedTokenizer(MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214), true);
+  assert.equal(
+    usesCertifiedOutputPrefixes(MODEL_IDS.DEEPSEEK_V4_1_FLASH_1214),
+    false,
+  );
+});
+
 void test('models sharing a metering profile pin exactly the same artifacts', () => {
   const profiles = new Map<string, string>();
   for (const model of MODEL_CATALOG) {
@@ -139,6 +164,22 @@ void test('tokenizer profile mismatches and unsafe directory names have typed co
   );
   assert.throws(() => tokenizerProfileLayout({}, '../private'), {
     code: CONFIG_PATH_ERROR.INVALID_TOKENIZER_PROFILE,
+  });
+});
+
+void test('the DeepSeek V4.1 profile renders tools, without certified prefixes and with a stream counter', () => {
+  const deepseekSpec = tokenizerProfileSpec(TOKENIZER_PROFILES.DEEPSEEK_V41);
+  assert.equal(deepseekSpec.renderer, TOKENIZER_PROFILES.DEEPSEEK_V41);
+  assert.equal(
+    deepseekSpec.artifacts.layout,
+    TOKENIZER_ARTIFACT_LAYOUTS.PROFILE,
+  );
+  assert.equal(deepseekSpec.artifacts.chatTemplate, false);
+  assert.equal(deepseekSpec.input.tools, true);
+  assert.deepEqual(deepseekSpec.output, {
+    assistantTemplate: true,
+    certifiedPrefix: false,
+    streamCounter: true,
   });
 });
 

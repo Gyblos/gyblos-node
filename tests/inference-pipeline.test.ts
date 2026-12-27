@@ -8,6 +8,7 @@ import {
   verifyInferenceUsage,
 } from '@gyblos/inference/conversation';
 import { recountedMeter } from '@gyblos/node/free-meter';
+import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
 import type {
   ChatTokenizer,
   Engine,
@@ -161,4 +162,24 @@ void test('a failing observation cannot change a generated answer or its metered
   });
   assert.deepEqual(result, RESULT);
   assert.equal(seen.length, 1);
+});
+
+void test('an answer whose tool calls the tokenizer refuses is an invalid engine answer', async () => {
+  const meter = recountedMeter({
+    ...tokenizer(),
+    output: () => {
+      throw new Error('synthetic refusal');
+    },
+  });
+  await assert.rejects(
+    generateInference({
+      engine: engine([]),
+      input: INPUT,
+      meter,
+      contextTokens: 256,
+      inputTokens: 20,
+      signal: new AbortController().signal,
+    }),
+    { code: ENGINE_ERROR_CODES.INVALID_RESPONSE },
+  );
 });
