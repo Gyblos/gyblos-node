@@ -4,8 +4,11 @@ import type { KnownSeller } from '@gyblos/core/seller-selection';
 import {
   PUBLIC_RECORD_KINDS,
   PUBLIC_RECORD_LIMITS,
+  SELLER_HTTPS,
 } from '@gyblos/protocol/constants';
 import { ControlError } from '@gyblos/protocol/control-validation';
+import { HTTPS_PEER } from '@gyblos/protocol/https-peer';
+import { verifiedSellerHttpsOrigin } from '@gyblos/protocol/https-route';
 import { parsePublicV2, verifyPublicV2 } from '@gyblos/protocol/public-v2';
 
 import {
@@ -30,6 +33,7 @@ import {
 export type DiscoveredSeller = Pick<KnownSeller, 'catalog'> & {
   presence: NonNullable<KnownSeller['presence']>;
   withdrawal: null;
+  httpsOrigin?: string;
 };
 
 export interface FetchSellersInput {
@@ -42,6 +46,7 @@ export interface FetchSellersInput {
   signal?: AbortSignal;
   limit?: number;
   cursor?: string;
+  https?: boolean;
   // The caller's persisted high-water sequence for a NodeId (shared by all record kinds), if any.
   // Entries whose presence sequence is at or below it are dropped as replays.
   lastSequence?: (nodeId: string) => number | undefined;
@@ -61,6 +66,14 @@ const MODEL_PATTERN =
 const CURSOR_PATTERN = /^[A-Za-z0-9._~-]+$/;
 const RESPONSE_KEYS = ['sellers', 'next', 'generatedAt'] as const;
 const ENTRY_KEYS = ['catalog', 'presence'] as const;
+const HTTPS_ENTRY_KEYS = [...ENTRY_KEYS, 'httpsProof'] as const;
+const HTTPS_QUERY = SELLER_HTTPS.transport + '=' + HTTPS_PEER.scheme;
+
+function checkHttps(value: unknown) {
+  if (value !== undefined && typeof value !== 'boolean')
+    return discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
+  return value === true;
+}
 
 function checkModel(value: unknown): string {
   if (
@@ -126,6 +139,7 @@ type LastSequence = (nodeId: string) => number | undefined;
 interface VerifyContext {
   model: string;
   now: number;
+  https: boolean;
   lastSequence: LastSequence | undefined;
 }
 
@@ -146,7 +160,8 @@ async function verifyEntry(
   context: VerifyContext,
 ): Promise<DiscoveredSeller | null> {
   const { model, now } = context;
-  if (!isPlainObject(entry, ENTRY_KEYS)) return null;
+  if (!isPlainObject(entry, context.https ? HTTPS_ENTRY_KEYS : ENTRY_KEYS))
+    return null;
   try {
     const signed = entry.catalog;
     const claimed = parsePublicV2(
@@ -166,7 +181,19 @@ async function verifyEntry(
       lastSequence: knownSequence(context, catalog.nodeId),
     });
     if (presence.kind !== PUBLIC_RECORD_KINDS.PRESENCE) return null;
-    return { catalog, presence, withdrawal: null };
+    if (!context.https) return { catalog, presence, withdrawal: null };
+    if (
+      !isPlainObject(entry.presence, ['record', 'signature']) ||
+      typeof entry.presence.signature !== 'string'
+    )
+      return null;
+    const httpsOrigin = await verifiedSellerHttpsOrigin(
+      { record: presence, signature: entry.presence.signature },
+      entry.httpsProof,
+    );
+    return httpsOrigin
+      ? { catalog, presence, withdrawal: null, httpsOrigin }
+      : null;
   } catch (error) {
     if (error instanceof ControlError) return null;
     throw error;
@@ -220,13 +247,14 @@ export async function fetchSellers(
   )
     discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
   const model = checkModel(input.model);
+  const https = checkHttps(input.https);
   const limit = checkLimit(input.limit);
   if (input.cursor !== undefined && !isCursor(input.cursor))
     discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
   const url = indexUrl(
     input.baseUrl,
     DISCOVERY_PATHS.sellers,
-    sellersQuery(model, limit, input.cursor),
+    sellersQuery(model, limit, input.cursor) + (https ? '&' + HTTPS_QUERY : ''),
   );
   const request = {
     url,
@@ -254,17 +282,33 @@ export async function fetchSellers(
   const now = input.now();
   if (!Number.isSafeInteger(now) || now < 0)
     discoveryFail(DISCOVERY_ERROR_CODES.INVALID_INPUT);
-  return verifyPage(page, { model, now, lastSequence: input.lastSequence });
+  return verifyPage(page, {
+    model,
+    now,
+    https,
+    lastSequence: input.lastSequence,
+  });
 }
 
 // Model names are discovery hints. The seller pages still verify each signed listing.
 export async function fetchModels(
-  input: Pick<FetchSellersInput, 'baseUrl' | 'fetch' | 'timeoutMs' | 'signal'>,
+  input: Pick<
+    FetchSellersInput,
+    'baseUrl' | 'fetch' | 'timeoutMs' | 'signal' | 'https'
+  >,
 ): Promise<string[]> {
+  const https = checkHttps(input.https);
+  const keys = https
+    ? ['models', 'generatedAt', SELLER_HTTPS.transport]
+    : ['models', 'generatedAt'];
   return withDeadline(
     {
       ...input,
-      url: indexUrl(input.baseUrl, DISCOVERY_PATHS.models),
+      url: indexUrl(
+        input.baseUrl,
+        DISCOVERY_PATHS.models,
+        https ? '?' + HTTPS_QUERY : '',
+      ),
       init: { method: 'GET', headers: { accept: 'application/json' } },
       timeoutMs: timeoutOf(input.timeoutMs),
     },
@@ -281,7 +325,8 @@ export async function fetchModels(
         aborted,
       );
       if (
-        !isPlainObject(body, ['models', 'generatedAt']) ||
+        !isPlainObject(body, keys) ||
+        (https && body[SELLER_HTTPS.transport] !== HTTPS_PEER.scheme) ||
         !Array.isArray(body.models)
       )
         return discoveryFail(DISCOVERY_ERROR_CODES.MALFORMED_RESPONSE);

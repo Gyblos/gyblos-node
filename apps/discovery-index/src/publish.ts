@@ -11,6 +11,7 @@ import type {
   PublicModelV2,
   PublicRecordV2,
 } from '@gyblos/protocol/control-types';
+import { verifiedSellerHttpsOrigin } from '@gyblos/protocol/https-route';
 import { catalogDigestV2 } from '@gyblos/protocol/public-v2';
 import { verifiedSellerVersion } from '@gyblos/protocol/seller-version';
 
@@ -129,6 +130,7 @@ export async function acceptRecord(
   bytes: ArrayBuffer,
   context: PublishContext,
   versionProof?: string,
+  httpsProof?: string,
 ) {
   const { storage, now } = context;
   const { envelope, json } = readPublishBody(bytes);
@@ -146,6 +148,11 @@ export async function acceptRecord(
   if (state && state.lastSequence >= record.sequence)
     indexFail(INDEX_ERRORS.STALE_RECORD);
   await verifyAgainstStored(record, state?.catalog ?? null, now);
+  if (
+    httpsProof !== undefined &&
+    !(await verifiedSellerHttpsOrigin({ record, signature }, httpsProof))
+  )
+    indexFail(INDEX_ERRORS.INVALID_SIGNATURE);
   if (!state) {
     await context.prune(now);
   }
@@ -157,6 +164,7 @@ export async function acceptRecord(
         maxPublications: context.maxPublications,
       })),
       version: await verifiedSellerVersion({ record, signature }, versionProof),
+      ...(httpsProof !== undefined && { httpsProof }),
     }))
   )
     indexFail(INDEX_ERRORS.STALE_RECORD);

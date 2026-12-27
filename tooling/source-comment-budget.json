@@ -212,7 +212,6 @@
   "apps/discovery-index/src/github-claims.ts": 23,
   "apps/discovery-index/src/github-gist.ts": 8,
   "apps/discovery-index/src/limits.ts": 5,
-  "apps/discovery-index/src/models.ts": 3,
   "apps/discovery-index/src/network.ts": 17,
   "apps/discovery-index/src/publish.ts": 17,
   "apps/discovery-index/src/publishers.ts": 9,

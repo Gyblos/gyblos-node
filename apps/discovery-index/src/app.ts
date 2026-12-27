@@ -3,7 +3,7 @@
 import { Hono, type Context, type Next } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
-import { SELLER_VERSION } from '@gyblos/protocol/constants';
+import { SELLER_HTTPS, SELLER_VERSION } from '@gyblos/protocol/constants';
 import { isJsonContentType } from '@gyblos/worker/json';
 import { allowed } from '@gyblos/worker/rate-limit';
 import { isSecureRequest } from '@gyblos/worker/secure-request';
@@ -127,6 +127,7 @@ function publishHandler(settings: IndexSettings) {
         bytes,
         publish,
         context.req.header(SELLER_VERSION.header),
+        context.req.header(SELLER_HTTPS.header),
       );
     } catch (error) {
       if (error instanceof IndexError) return rejection(context, error.code);
@@ -198,19 +199,19 @@ function readRoutes(app: Hono<IndexEnv>, settings: IndexSettings) {
   app.get(
     INDEX_ROUTES.MODELS,
     cachedRead(settings, async (context) => {
-      parseModelsQuery(context.req.url);
       const url = new URL(context.req.url);
+      const query = parseModelsQuery(url, true);
       return {
-        key: `${url.origin}${INDEX_ROUTES.MODELS}`,
-        body: () => modelsPage(context.get('storage'), settings.now()),
+        key: `${url.origin}${INDEX_ROUTES.MODELS}${query}`,
+        body: () => modelsPage(context.get('storage'), settings.now(), !!query),
       };
     }),
   );
   app.get(
     INDEX_ROUTES.MODEL_CATALOG,
     cachedRead(settings, async (context) => {
-      parseModelsQuery(context.req.url);
       const url = new URL(context.req.url);
+      parseModelsQuery(url);
       return {
         key: `${url.origin}${INDEX_ROUTES.MODEL_CATALOG}`,
         body: () => modelCatalogPage(context.get('storage'), settings),
