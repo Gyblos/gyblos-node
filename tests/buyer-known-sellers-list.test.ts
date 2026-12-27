@@ -14,6 +14,7 @@ import { listingRenewal } from '@gyblos/buyer/listing-renewal';
 import { selectVerifiedBuyerQuote } from '@gyblos/buyer/selection';
 import type { LocalSellerStats } from '@gyblos/buyer/selection-stats';
 import type { SellerFailureReporter } from '@gyblos/buyer/seller-failures';
+import { BUYER_TRANSPORT } from '@gyblos/config/network';
 
 import { memoryEndpoint } from './support/memory-endpoint';
 import {
@@ -150,7 +151,11 @@ void test('a known seller not seen on the public list for five minutes makes the
     ...host.config,
     sellers: [],
     identity: { rpcUrl: 'https://rpc.test' },
-    discovery: { ...host.config.discovery, open: true },
+    discovery: {
+      ...host.config.discovery,
+      open: true,
+      transport: BUYER_TRANSPORT.AUTO,
+    },
   };
   const ask = async (
     config: Config & { excluded?: ReadonlySet<string> } = open,

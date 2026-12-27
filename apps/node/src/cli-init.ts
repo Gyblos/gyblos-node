@@ -2,7 +2,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createInterface, type Interface } from 'node:readline/promises';
 
-import { FILE_MODES, RUN_MODES, runMode } from '@gyblos/config';
+import { FILE_MODES, ROLE_FILES, RUN_MODES, runMode } from '@gyblos/config';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
 import { NodeError } from '@gyblos/node/errors';
 import { parseNodeConfig, type NodeConfig } from '@gyblos/node/node-config';
@@ -19,6 +19,7 @@ import { restrictDirectory } from '@gyblos/runtime/windows-acl';
 
 import { failureEntry } from './cli-failure';
 import { issueLine, urlOrigin } from './cli-format';
+import { publicationNotice, transportAnswers } from './cli-init-transport';
 import { jsonFailure, jsonSuccess } from './cli-json';
 import { commandsFor } from './cli-next';
 import {
@@ -28,18 +29,25 @@ import {
   SELLER_DOCS,
   type InitErrorCode,
 } from './constants';
-import { initToml, ollamaTag, type InitAnswers } from './init';
+import {
+  initToml,
+  ollamaTag,
+  type InitAnswers,
+  type TransportFlags,
+} from './init';
 import { checkTarget, InitError, writeConfigFile } from './init-file';
 
 // Answers a question typed at the terminal; rejects when the operator cancels.
 export type Prompt = (question: string) => Promise<string>;
 
-export interface InitOptions {
+export interface InitOptions extends TransportFlags {
   engine?: string;
   url?: string;
   model?: string;
   upstreamModel?: string;
   contextTokens?: string;
+  thinking?: string;
+  maxConcurrentRequests?: string;
   apiKeyEnv?: string;
   dailyCap?: string;
   perBuyerCap?: string;
@@ -59,7 +67,6 @@ interface InitOutput {
 
 // Typed for "no API key" (a local OpenAI-compatible server such as LM Studio).
 const NO_KEY = 'none';
-const YES = /^y(es)?$/i;
 const POSITIVE_INTEGER = /^[1-9][0-9]*$/;
 // Stands in for the API key while startup's rules check the file; init never reads the real one.
 const KEY_PRESENT = 'present';
@@ -177,18 +184,11 @@ async function freeAnswers(options: InitOptions, prompt: Prompt | undefined) {
     ),
     '--per-buyer-cap',
   );
-  const publish =
-    options.publish ??
-    (prompt
-      ? YES.test(
-          (
-            await prompt(
-              'List this seller in the public discovery index? [y/N]: ',
-            )
-          ).trim(),
-        )
-      : false);
-  return { dailyTokenCap, perBuyerCap, publish };
+  return {
+    dailyTokenCap,
+    perBuyerCap,
+    ...(await transportAnswers(options, prompt)),
+  };
 }
 
 async function answersFrom(
@@ -231,6 +231,11 @@ async function answersFrom(
     url,
     model,
     ...remote,
+    thinking: options.thinking,
+    maxConcurrentRequests:
+      options.maxConcurrentRequests === undefined
+        ? undefined
+        : count(options.maxConcurrentRequests, '--max-concurrent-requests'),
     ...(await freeAnswers(options, prompt)),
   };
 }
@@ -249,8 +254,20 @@ function startupRefusal(config: NodeConfig, answers: InitAnswers) {
   }
 }
 
-function nextSteps(answers: InitAnswers, platform: NodeJS.Platform) {
+function nextSteps(
+  answers: InitAnswers,
+  platform: NodeJS.Platform,
+  config: NodeConfig,
+  explicitPublish: boolean | undefined,
+) {
   const steps: string[] = [];
+  if (config.transport?.https) {
+    if (explicitPublish) steps.push(publicationNotice(config.transport.mode));
+    else if (!answers.publish)
+      steps.push(
+        'Discovery is off. The seller keeps its origin out of the index and can still accept direct connections.',
+      );
+  }
   if (answers.apiKeyEnv)
     steps.push(
       platform === 'win32'
@@ -260,6 +277,10 @@ function nextSteps(answers: InitAnswers, platform: NodeJS.Platform) {
   if (answers.engine === ENGINE_KINDS.OLLAMA)
     steps.push(
       `Pull the model into that Ollama: OLLAMA_HOST=${new URL(answers.url).host} ollama pull ${ollamaTag(answers.model)}`,
+    );
+  if (config.transport?.https)
+    steps.push(
+      `For ${config.transport.mode} mode, save the certificate chain in seller/${ROLE_FILES.tlsCert} and the matching private key in seller/${ROLE_FILES.tlsKey} under the Gyblos home. Set both files to mode 600.`,
     );
   steps.push(
     platform === 'win32'
@@ -293,14 +314,15 @@ function initSuccess(
   output: InitOutput,
   path: string,
   network: SolanaNetwork,
-  version: number,
+  config: NodeConfig,
   answers: InitAnswers,
   steps: readonly string[],
 ) {
   jsonSuccess(output, {
     path,
     network,
-    version,
+    version: config.version,
+    transportMode: config.transport?.mode,
     offer: {
       engine: answers.engine,
       model: answers.model,
@@ -363,6 +385,7 @@ export async function initCommand(
   prompt?: Prompt,
 ) {
   const json = output.json === true;
+  const platform = output.platform ?? process.platform;
   const write = json ? () => undefined : output.stderr;
   const fail = (
     code: InitErrorCode,
@@ -375,11 +398,7 @@ export async function initCommand(
     const network = await checkTargetNetwork(options, path, output.env);
     let answers: InitAnswers;
     try {
-      answers = await answersFrom(
-        options,
-        prompt,
-        output.platform ?? process.platform,
-      );
+      answers = await answersFrom(options, prompt, platform);
     } catch (error) {
       if (error instanceof InitError) throw error;
       return fail(
@@ -421,9 +440,9 @@ export async function initCommand(
       if (created && WINDOWS) await restrictDirectory(dirname(path));
     }
     await writeConfigFile(path, text, options.force);
-    const steps = nextSteps(answers, output.platform ?? process.platform);
+    const steps = nextSteps(answers, platform, parsed.config, options.publish);
     if (json) {
-      initSuccess(output, path, network, parsed.config.version, answers, steps);
+      initSuccess(output, path, network, parsed.config, answers, steps);
       return EXIT.ok;
     }
     output.stdout(

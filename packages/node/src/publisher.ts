@@ -17,6 +17,7 @@ import {
   ControlError,
   controlInteger,
 } from '@gyblos/protocol/control-validation';
+import { sellerHttpsProof } from '@gyblos/protocol/https-route';
 import { sellerVersionProof } from '@gyblos/protocol/seller-version';
 import type { Signer } from '@gyblos/protocol/signing';
 
@@ -28,9 +29,11 @@ import {
 import type { SellerPublicRecords } from './public-records';
 
 export async function publishSellerRecord(
-  input: Omit<PublishRecordInput, 'versionProof'>,
+  input: Omit<PublishRecordInput, 'versionProof' | 'httpsProof'>,
   environment: Readonly<Record<string, string | undefined>>,
   signer: Signer,
+  httpsOrigin?: string,
+  irohAvailable = false,
 ) {
   // Version metadata is optional. A signer failure must not hide an already signed presence.
   const versionProof = await sellerVersionProof(
@@ -38,7 +41,13 @@ export async function publishSellerRecord(
     environment[NODE_ENVIRONMENT.version],
     signer,
   ).catch(() => undefined);
-  return publishRecord({ ...input, versionProof });
+  const httpsProof = await sellerHttpsProof(
+    input.record,
+    httpsOrigin,
+    signer,
+    irohAvailable,
+  );
+  return publishRecord({ ...input, versionProof, httpsProof });
 }
 
 interface SellerPublisherOptions {

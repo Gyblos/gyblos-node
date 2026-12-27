@@ -2,16 +2,14 @@
 // Never overwrites existing keys. Every seller gets its payment keys (authorizer and fee payer) with its
 // owner as payout, so any offer can be free or priced; setup adds them to a seller created without them,
 // keeping its NodeId, owner and registration. The paid fields exist all together or not at all.
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { lstat, mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { SecretKey } from '@number0/iroh';
 import {
   address,
   createKeyPairSignerFromBytes,
   generateKeyPairSigner,
-  getAddressEncoder,
 } from '@solana/kit';
 
 import {
@@ -28,7 +26,10 @@ import {
 import { chainForMint, solanaChain } from '@gyblos/config/chain';
 import { CONFIG_ASSET_LABELS } from '@gyblos/config/constants';
 import { SOLANA_NETWORKS, type SolanaNetwork } from '@gyblos/config/network';
-import { detachedSignerFromNodeSecret } from '@gyblos/identity';
+import {
+  detachedSignerFromNodeSecret,
+  nodeIdFromAddress,
+} from '@gyblos/identity';
 import { P2P_ROLES, type P2PRole } from '@gyblos/protocol/constants';
 import { saveJson } from '@gyblos/runtime';
 
@@ -236,28 +237,29 @@ export async function nodeSecret(role: P2PRole, home?: HomeEnvironment) {
   ];
 }
 
+export async function peerIdentity(secret: number[]) {
+  const key = await detachedSignerFromNodeSecret(Uint8Array.from(secret));
+  return { nodeId: nodeIdFromAddress(key.address), signer: key.signDetached };
+}
+
+async function roleNodeSigner(role: P2PRole, home?: HomeEnvironment) {
+  return detachedSignerFromNodeSecret(
+    Uint8Array.from(await nodeSecret(role, home)),
+  );
+}
+
 // Signs bytes with the role's node key, the Ed25519 key its NodeId names, for detached proofs such as an
 // identity claim. The secret never leaves this function's signer.
 export async function nodeKeySigner(role: P2PRole, home?: HomeEnvironment) {
-  const signer = await detachedSignerFromNodeSecret(
-    Uint8Array.from(await nodeSecret(role, home)),
-  );
+  const signer = await roleNodeSigner(role, home);
   return (bytes: Uint8Array) => signer.signDetached(bytes);
 }
 
 // The payment fields for a seller whose payout is its owner: creates (or reuses) the authorizer and fee
 // payer keys, which must differ from the payout and from the node key.
 async function sellerPayment(owner: string): Promise<SellerPayment> {
-  const payoutBytes = getAddressEncoder().encode(address(owner));
-  if (
-    Buffer.from(payoutBytes).equals(
-      Buffer.from(
-        SecretKey.fromBytes(await nodeSecret(P2P_ROLES.SELLER))
-          .public()
-          .toBytes(),
-      ),
-    )
-  )
+  const node = await roleNodeSigner(P2P_ROLES.SELLER);
+  if (address(owner) === node.address)
     throw new Error('Payout cannot be the hot node key.');
   const authorizer = await wallet(P2P_ROLES.SELLER, 'authorizer');
   const facilitator = await wallet(P2P_ROLES.SELLER, 'facilitator');
@@ -309,16 +311,14 @@ export async function setupRole(options: SetupOptions) {
   });
   await restrict();
   await ensureRoleKey(file(role, ROLE_FILES.nodeKey), () =>
-    SecretKey.generate().toBytes(),
+    randomBytes(NODE_KEY_BYTES),
   );
   const common: CommonRole = {
     schemaVersion: ROLE_CONFIG_SCHEMA_VERSION,
     rpcUrl,
     mint: options.mint,
     assetLabel: CONFIG_ASSET_LABELS.TEST_TOKEN,
-    nodeId: SecretKey.fromBytes(await nodeSecret(role))
-      .public()
-      .toString(),
+    nodeId: nodeIdFromAddress((await roleNodeSigner(role)).address),
   };
   let config: RoleConfig;
   if (options.role === P2P_ROLES.BUYER)

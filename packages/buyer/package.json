@@ -124,7 +124,9 @@
     "@gyblos/payments-upto": "workspace:*",
     "@gyblos/protocol": "workspace:*",
     "@gyblos/transport-iroh": "workspace:*",
-    "@number0/iroh": "1.2.0",
     "@gyblos/discovery-http": "workspace:*"
+  },
+  "optionalDependencies": {
+    "@number0/iroh": "1.2.0"
   }
 }

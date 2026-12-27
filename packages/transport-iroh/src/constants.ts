@@ -2,6 +2,7 @@
 // framing limits and internal stream deadlines. Operator-tunable capacity lives in @gyblos/config.
 
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { HTTPS_PEER } from '@gyblos/protocol/https-peer';
 
 // Wire-visible framing limits; tests pin these values.
 export const HTTP_OVER_IROH = {
@@ -14,10 +15,9 @@ export const HTTP_OVER_IROH = {
   streamCloseCode: 1n,
 } as const;
 
-export const CONTROL_REFUSAL = {
-  closeCode: 2n,
-  limit: 'limit',
-  busy: 'busy',
+export const IROH_RELAY_COUNTERS = {
+  connected: 'socket:relay_conns_success',
+  closed: 'socket:relay_conns_closed',
 } as const;
 
 export const IROH_DEADLINES = {
@@ -42,6 +42,7 @@ export const IP_FAMILIES = { V4: 4, V6: 6 } as const;
 export const LOOPBACK = { v4FirstOctet: '127', v6: '::1' } as const;
 export const TRANSPORT_ROUTES = {
   LOOPBACK: 'loopback',
+  HTTPS: HTTPS_PEER.scheme,
   DIRECT: 'iroh-direct',
   RELAY: 'iroh-relay',
   UNKNOWN: 'unknown',

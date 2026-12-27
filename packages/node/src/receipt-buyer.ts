@@ -2,8 +2,6 @@
 import { randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import type { Endpoint, EndpointAddr } from '@number0/iroh';
-
 import {
   buildFreeBuyerReceipt,
   buildPaidBuyerReceipt,
@@ -20,6 +18,10 @@ import {
   RECEIPT_CHANNEL_METHODS,
   type ControlMeteringMode,
 } from '@gyblos/protocol/constants';
+import type {
+  BuyerEndpoint as Endpoint,
+  PeerAddress as EndpointAddr,
+} from '@gyblos/protocol/peer';
 import {
   confirmedReceipt,
   type BuyerReceiptV1,

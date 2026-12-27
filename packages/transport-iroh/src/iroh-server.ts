@@ -1,7 +1,5 @@
 // Seller-side Iroh server: admits connections, rate-limits peers and bridges each bounded request to the
 // local inference origin under ingress and egress deadlines.
-import type { BiStream, Connection, Endpoint } from '@number0/iroh';
-
 import {
   HTTP_STATUS,
   TRANSPORT_LIMITS,
@@ -16,6 +14,7 @@ import {
   GYBLOS_ALPN,
   RECEIPT_CHANNEL,
 } from '@gyblos/protocol/constants';
+import type * as Peer from '@gyblos/protocol/peer';
 import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import { SESSION_TOP_UP } from '@gyblos/protocol/session-top-up';
@@ -45,7 +44,11 @@ import { handleIrohConnection } from './iroh-connection';
 import { createPeerLimiter } from './limiter';
 import { loopbackRequest } from './loopback';
 import { relayOnlyAllows } from './paths';
-import { createPeerConnections, slotOf } from './peer-connections';
+import {
+  createPeerConnections,
+  servePeerListeners,
+  slotOf,
+} from './peer-connections';
 import { createReceiptServer } from './receipt-server';
 import type { ReceiptService } from './receipt-service';
 import { decodeRequest, encodeResponse } from './wire';
@@ -55,7 +58,7 @@ const { connectMs, requestMs } = TRANSPORT_TIMEOUTS;
 const REQUEST_BYTES = HTTP_OVER_IROH.bodyBytes + HTTP_OVER_IROH.headerBytes;
 
 export function serveIroh(
-  endpoint: Endpoint,
+  listeners: Peer.SellerEndpoint | readonly Peer.SellerEndpoint[],
   origin: string,
   relayOnly = false,
   control?: ControlService,
@@ -63,24 +66,25 @@ export function serveIroh(
   limits: TransportLimits = TRANSPORT_LIMITS,
   receipts?: ReceiptService,
   batchSessions?: BatchChannelService,
+  onListenerEnd?: (endpoint: Peer.SellerEndpoint) => void,
 ) {
   const receiptServer = receipts ? createReceiptServer(receipts) : undefined;
   const limiter = createPeerLimiter(Date.now, limits);
   const admission = createConnectionAdmission(undefined, limits);
   const sessionQueries = new ControlAdmission(() => performance.now());
-  const connections = new Set<Connection>();
+  const connections = new Set<Peer.SellerConnection>();
   const streamPeers = new Set<string>();
   const held = createPeerConnections();
   let streamsActive = 0;
   let closed = false;
 
   // Relay-only refuses every path except the relay and a same-machine loopback path.
-  const routeAllowed = (connection: Connection) =>
+  const routeAllowed = (connection: Peer.SellerConnection) =>
     !relayOnly || relayOnlyAllows(connection);
 
   async function respond(
-    stream: BiStream,
-    connection: Connection,
+    stream: Peer.PeerStream,
+    connection: Peer.SellerConnection,
     signal: AbortSignal,
   ) {
     const peer = connection.remoteId().toString();
@@ -152,9 +156,8 @@ export function serveIroh(
   }
 
   async function receiptConnection(
-    connection: Connection,
+    connection: Peer.SellerConnection,
     signal: AbortSignal,
-    peer: string,
   ) {
     // Receipts and control queries follow a request the buyer already paid quota for; they keep their own
     // admission and are not counted as requests again.
@@ -168,7 +171,7 @@ export function serveIroh(
   }
 
   async function batchConnection(
-    connection: Connection,
+    connection: Peer.SellerConnection,
     signal: AbortSignal,
     peer: string,
     mine: ReturnType<typeof held.hold>,
@@ -213,7 +216,7 @@ export function serveIroh(
 
   async function servePaid(
     alpn: string,
-    connection: Connection,
+    connection: Peer.SellerConnection,
     service: BatchChannelService,
     { signal }: AbortController,
     mine: ReturnType<typeof held.hold>,
@@ -253,7 +256,7 @@ export function serveIroh(
     return undefined;
   }
 
-  async function handle(connection: Connection) {
+  async function handle(connection: Peer.SellerConnection) {
     const peer = connection.remoteId().toString();
     const alpn = Buffer.from(connection.alpn()).toString();
     const paid = isPaidAlpn(alpn) && batchSessions !== undefined;
@@ -268,7 +271,7 @@ export function serveIroh(
     );
     try {
       if (alpn === RECEIPT_CHANNEL.alpn && receiptServer) {
-        await receiptConnection(connection, controller.signal, peer);
+        await receiptConnection(connection, controller.signal);
         return;
       }
       if (alpn === CONTROL_ALPN && control) {
@@ -330,7 +333,7 @@ export function serveIroh(
     }
   }
 
-  const running = (async () => {
+  async function accept(endpoint: Peer.SellerEndpoint) {
     while (!closed) {
       const incoming = await endpoint.acceptNext();
       if (!incoming) break;
@@ -353,7 +356,7 @@ export function serveIroh(
         void (async () => {
           let expired = false;
           const native = (async () => (await incoming.accept()).connect())();
-          let connection: Connection;
+          let connection: Peer.SellerConnection;
           try {
             connection = await withDeadline(native, connectMs, () => {
               expired = true;
@@ -381,20 +384,15 @@ export function serveIroh(
         await incoming.ignore().catch(() => undefined);
       }
     }
-  })();
-  void running.catch(() => {
-    closed = true;
-    for (const connection of connections) connection.close(streamCloseCode, []);
-    void endpoint.close();
-  });
-  return {
-    running,
-    async close() {
+  }
+  return servePeerListeners(
+    listeners,
+    accept,
+    () => {
       closed = true;
       for (const connection of connections)
         connection.close(streamCloseCode, []);
-      await endpoint.close();
-      await running;
     },
-  };
+    onListenerEnd,
+  );
 }

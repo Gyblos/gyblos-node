@@ -81,7 +81,7 @@ export function servedCatalog(
   const listed = withModelLookup(
     settings.catalogRoutes,
     request,
-    discovery.baseUrl,
+    discovery,
     diagnostics,
   );
   const catalogRoutes = config.sellers.length

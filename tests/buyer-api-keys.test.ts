@@ -1,5 +1,6 @@
 // Synthetic key authorities use an in-memory private store, never wallets or network services.
 import assert from 'node:assert/strict';
+import { webcrypto } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -39,7 +40,12 @@ void test('a USDC API key reserves before spending and retains its lifetime cap 
   const keys = await createBuyerApiKeys({ files, scope });
   const created = await keys.create('Coding tools', '100');
   assert.equal(keys.authenticate(created.secret), created.id);
-  assert.doesNotMatch(files.value() ?? '', new RegExp(created.secret));
+  assert.ok(!files.value()?.includes(created.secret));
+  const persisted = await webcrypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(created.secret),
+  );
+  assert.ok(files.value()?.includes(Buffer.from(persisted).toString('hex')));
   const first = keys.operation(created.id);
   await first.reserve(quote('60'));
   assert.equal((await keys.snapshot()).keys[0]?.reservedAtomic, '60');

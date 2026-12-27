@@ -1,0 +1,161 @@
+import type { D1Database } from '@gyblos/worker/d1';
+
+import {
+  CREDITS,
+  LIMITS,
+  PLAYGROUND,
+  RESULT,
+  type Outcome,
+  type Provider,
+} from '../constants';
+import type { Counts } from '../usage';
+import type { GatewayEnv, Principal } from './types';
+
+export function day(now: number) {
+  return now - (now % LIMITS.day);
+}
+export async function summary(bindings: GatewayEnv, actor: Principal) {
+  const { DB } = bindings;
+  const { owner, account } = actor;
+  const now = Date.now();
+  const today = day(now);
+  const month = today - (LIMITS.month - 1) * LIMITS.day;
+  const usageRows =
+    ' FROM requests r LEFT JOIN managed_calls m ON m.id=r.id AND m.owner=r.owner AND m.key_id=r.key_id ';
+  const measures =
+    'COUNT(*) AS total, SUM(status=?) AS success, SUM(COALESCE(m.input,r.input)) AS input, SUM(COALESCE(m.output,r.output)) AS output, COUNT(COALESCE(m.input,r.input)) AS metered, ROUND(AVG(latency)) AS latency, ROUND(AVG(first_token)) AS ttft';
+  const [keys, connections, recent, days, byModel, byKey] = await DB.batch([
+    DB.prepare(
+      'SELECT k.id,k.name,k.created_at AS created,p.daily,p.external,p.managed,p.tail,p.revoked, (SELECT count(*) FROM requests r WHERE r.owner=k.reference_id AND r.key_id=k.id AND r.started>=?) AS used, (SELECT max(started) FROM requests r WHERE r.owner=k.reference_id AND r.key_id=k.id) AS lastUsed FROM apikey k JOIN key_policy p ON p.id=k.id WHERE k.reference_id=? AND (p.revoked IS NULL OR p.revoked>=?) ORDER BY p.revoked IS NULL DESC,k.created_at DESC LIMIT ?',
+    ).bind(today, owner, month, LIMITS.history),
+    DB.prepare(
+      'SELECT provider,model,tail,updated FROM connections WHERE owner=? ORDER BY provider',
+    ).bind(owner),
+    DB.prepare(
+      'SELECT r.id,r.key_id AS keyId,k.name,r.provider,r.model,r.status,r.code,r.started,r.latency,r.first_token AS ttft,COALESCE(m.input,r.input) AS input,COALESCE(m.output,r.output) AS output,m.cost AS costMicros, CASE WHEN m.resolved IS NULL THEN COALESCE(m.ceiling,0) ELSE 0 END AS heldMicros' +
+        usageRows +
+        'LEFT JOIN apikey k ON k.id=r.key_id AND k.reference_id=r.owner WHERE r.owner=? AND r.started>=? ORDER BY r.started DESC LIMIT ?',
+    ).bind(owner, month, LIMITS.history),
+    DB.prepare(
+      'SELECT CAST(started / ? AS INTEGER) * ? AS day, ' +
+        measures +
+        usageRows +
+        'WHERE r.owner=? AND started>=? GROUP BY day ORDER BY day',
+    ).bind(LIMITS.day, LIMITS.day, RESULT.OK, owner, month),
+    DB.prepare(
+      'SELECT r.provider,r.model,' +
+        measures +
+        usageRows +
+        'WHERE r.owner=? AND started>=? GROUP BY r.provider,r.model ORDER BY total DESC LIMIT ?',
+    ).bind(RESULT.OK, owner, month, LIMITS.history),
+    DB.prepare(
+      'SELECT r.key_id AS keyId,k.name,p.tail,' +
+        measures +
+        usageRows +
+        'LEFT JOIN apikey k ON k.id=r.key_id AND k.reference_id=r.owner LEFT JOIN key_policy p ON p.id=k.id WHERE r.owner=? AND r.started>=? GROUP BY r.key_id ORDER BY total DESC,r.key_id LIMIT ?',
+    ).bind(RESULT.OK, owner, month, LIMITS.history),
+  ]);
+  return {
+    login: account.login,
+    ...(!('secret' in account) && { buyer: false }),
+    workspace: account.id,
+    apiOrigin: bindings.API_ORIGIN,
+    creditsEnabled: bindings.CREDITS_ENABLED === CREDITS.enabled,
+    now,
+    limit: LIMITS.accountDaily,
+    keys: keys?.results ?? [],
+    connections: connections?.results ?? [],
+    recent: recent?.results ?? [],
+    days: days?.results ?? [],
+    byModel: byModel?.results ?? [],
+    byKey: byKey?.results ?? [],
+  };
+}
+export interface Entry {
+  id: string;
+  started: number;
+  owner: string;
+}
+export function requestSlot(
+  db: D1Database,
+  actor: Principal,
+  entry: Entry,
+  provider: Provider,
+  model: string,
+  operation: string | null = null,
+) {
+  const { owner, keyId, daily } = actor;
+  const { id, started } = entry;
+  const today = day(started);
+  return db
+    .prepare(
+      'INSERT INTO requests (id,owner,key_id,provider,model,status,started) SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM managed_calls WHERE operation=?) AND (SELECT COUNT(*) FROM requests WHERE owner=? AND started>=?)<? AND (SELECT COUNT(*) FROM requests WHERE owner=? AND key_id=? AND started>=?)<? AND (SELECT COUNT(*) FROM requests WHERE owner=? AND started>=? AND status=?)<? AND (?=? OR EXISTS (SELECT 1 FROM apikey k JOIN key_policy p ON k.id=p.id WHERE k.id=? AND k.reference_id=? AND k.enabled=1 AND p.revoked IS NULL))',
+    )
+    .bind(
+      id,
+      owner,
+      keyId,
+      provider,
+      model,
+      RESULT.RUNNING,
+      started,
+      operation,
+      owner,
+      today,
+      LIMITS.accountDaily,
+      owner,
+      keyId,
+      today,
+      daily,
+      owner,
+      started - LIMITS.cliTimeout,
+      RESULT.RUNNING,
+      LIMITS.parallel,
+      keyId,
+      PLAYGROUND,
+      keyId,
+      owner,
+    );
+}
+export async function finish(
+  db: D1Database,
+  entry: Entry,
+  status: Outcome,
+  code: number,
+  tokens: Counts | null,
+  firstToken: number | null = null,
+) {
+  await db
+    .prepare(
+      'UPDATE requests SET status=?,code=?,latency=?,input=?,output=?,first_token=? WHERE owner=? AND id=? AND status=?',
+    )
+    .bind(
+      status,
+      code,
+      Math.max(0, Date.now() - entry.started),
+      tokens?.input ?? null,
+      tokens?.output ?? null,
+      firstToken,
+      entry.owner,
+      entry.id,
+      RESULT.RUNNING,
+    )
+    .run();
+}
+export async function expire(db: D1Database, now: number) {
+  const stale = now - LIMITS.cliTimeout;
+  const month = day(now) - (LIMITS.month - 1) * LIMITS.day;
+  await db.batch([
+    db
+      .prepare('UPDATE requests SET status=? WHERE status=? AND started<?')
+      .bind(RESULT.INTERRUPTED, RESULT.RUNNING, stale),
+    db.prepare('DELETE FROM requests WHERE started<?').bind(month),
+    db.prepare('DELETE FROM session WHERE expires_at<=?').bind(now),
+    db.prepare('DELETE FROM verification WHERE expires_at<=?').bind(now),
+    db
+      .prepare(
+        'DELETE FROM apikey WHERE id IN (SELECT id FROM key_policy WHERE revoked<?) OR (created_at<? AND NOT EXISTS (SELECT 1 FROM key_policy p WHERE p.id=apikey.id))',
+      )
+      .bind(month, stale),
+  ]);
+}

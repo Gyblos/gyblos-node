@@ -178,7 +178,7 @@ export function mergeDiscoveryRow(
   };
 }
 
-function unblocked(row: DiscoveryRow) {
+export function unblocked(row: DiscoveryRow) {
   // A withdrawal/conflict must be newer than a nonnegative catalog sequence; zero means absent.
   const through = Math.max(row.withdrawnThrough, row.conflictedThrough);
   return through === 0 || row.catalogSequence > through;

@@ -161,6 +161,12 @@ void test('each platform folder leaves as one generic placeholder and returns', 
     const content = sentContent(mask, text);
     assert.equal(content, `cwd ${placeholder}/src, also ${placeholder}\\lib`);
     assert.equal(mask.shown(content), text);
+    const terminated = personalMask({
+      ...identity,
+      home: identity.home + '/\\/',
+    });
+    assert.equal(sentContent(terminated, text), content);
+    assert.equal(terminated.shown(content), text);
   }
 });
 

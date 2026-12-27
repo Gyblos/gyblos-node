@@ -2,8 +2,6 @@
 // Seller selection, payment admission and the buyer proxy are outside this client.
 import { randomBytes } from 'node:crypto';
 
-import type { Endpoint, EndpointAddr } from '@number0/iroh';
-
 import { IPV6_LOOPBACK, LOCALHOST } from '@gyblos/config';
 import { CONTROL_CAPACITY } from '@gyblos/core/constants';
 import { acceptControlQuote } from '@gyblos/core/control-quotes';
@@ -27,6 +25,10 @@ import type {
 } from '@gyblos/protocol/control-types';
 import { ControlError, controlFail } from '@gyblos/protocol/control-validation';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
+import type {
+  BuyerEndpoint as Endpoint,
+  PeerAddress as EndpointAddr,
+} from '@gyblos/protocol/peer';
 import { verifyPromoCode } from '@gyblos/protocol/promo-code';
 import {
   catalogDigestV2,
@@ -38,6 +40,7 @@ import {
   type ControlTransport,
 } from '@gyblos/transport-iroh/control-client';
 import { SellerBusyClose } from '@gyblos/transport-iroh/control-refusal';
+import { irohAddress } from '@gyblos/transport-iroh/endpoint';
 
 import { BUYER_SELECTION } from './constants';
 import type { StaticControlSeller } from './selection-config';
@@ -308,7 +311,6 @@ export async function connectBuyerControl(
   trust: ControlSellerTrust,
   relayOnly = false,
 ) {
-  const { EndpointAddr } = await import('@number0/iroh');
   const relay = remote.relayUrl();
   if (
     remote.id().toString() !== trust.nodeId ||
@@ -327,11 +329,7 @@ export async function connectBuyerControl(
         ))
   )
     return controlFail(CONTROL_CODES.POLICY);
-  const address = new EndpointAddr(
-    remote.id(),
-    relay,
-    relayOnly ? [] : remote.directAddresses(),
-  );
+  const address = relayOnly ? irohAddress(trust.nodeId, relay, []) : remote;
   return createBuyerControlClient(
     createControlTransport(endpoint, address, trust.nodeId, {
       queryMs: CONTROL_CAPACITY.queryMs,

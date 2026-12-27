@@ -8,6 +8,7 @@
     "./buyer-api-keys": "./src/buyer-api-keys.ts",
     "./session-policy": "./src/session-policy.ts",
     "./session-backend": "./src/session-backend.ts",
+    "./merchant-backend": "./src/merchant-backend.ts",
     "./seller-sessions": "./src/seller-sessions.ts",
     "./paid-answer-time": "./src/paid-answer-time.ts",
     "./stopped-generation": "./src/stopped-generation.ts",
@@ -30,6 +31,7 @@
     "./engine-registry-ollama": "./src/engine-registry-ollama.ts",
     "./lifecycle": "./src/lifecycle.ts",
     "./roles": "./src/roles.ts",
+    "./peer": "./src/peer.ts",
     "./role-rpc": "./src/role-rpc.ts",
     "./configuration": "./src/configuration.ts",
     "./errors": "./src/errors.ts",
@@ -123,10 +125,13 @@
     "@gyblos/protocol": "workspace:*",
     "@gyblos/runtime": "workspace:*",
     "@gyblos/telemetry-file": "workspace:*",
+    "@gyblos/transport-https": "workspace:*",
     "@gyblos/transport-iroh": "workspace:*",
-    "@number0/iroh": "1.2.0",
     "@solana/kit": "8.7.0",
     "smol-toml": "1.9.1",
     "@gyblos/inference": "workspace:*"
+  },
+  "optionalDependencies": {
+    "@number0/iroh": "1.2.0"
   }
 }

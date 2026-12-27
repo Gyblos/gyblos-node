@@ -25,6 +25,7 @@ import {
   DOCTOR_CODES,
   DOCTOR_STATUS,
   NODE_ERROR_CODES,
+  SELLER_TRANSPORT_MODES,
   type DoctorCheckName,
   type DoctorCode,
   type DoctorStatus,
@@ -46,6 +47,7 @@ import {
   type PaymentAccountsProbes,
 } from './seller-payment-accounts';
 import {
+  loadSellerTls,
   sellerBaseSettings,
   sellerSettings,
   type SellerBaseSettings,
@@ -334,15 +336,6 @@ export function engineStatuses<
   );
 }
 
-function relaysCheck(settings: SellerBaseSettings): Result {
-  try {
-    relayModeFromEnv(settings.relayEnvironment);
-    return OK;
-  } catch (error) {
-    return fail(errorCode(error));
-  }
-}
-
 export async function sellerDoctor(
   options: DoctorOptions,
 ): Promise<DoctorReport> {
@@ -350,48 +343,58 @@ export async function sellerDoctor(
   const checks: DoctorCheck[] = [];
   const add = (check: DoctorCheckName, result: Result) =>
     checks.push({ check, ...result });
+  const inspect = async (check: DoctorCheckName, probe: () => unknown) => {
+    try {
+      await probe();
+      add(check, OK);
+    } catch (error) {
+      add(check, fail(errorCode(error)));
+    }
+  };
   const notChecked = warn(DOCTOR_CODES.NOT_CHECKED);
   const config = await configCheck(options);
+  const { base, settings } = config;
   add(DOCTOR_CHECKS.CONFIG, config.result);
   add(DOCTOR_CHECKS.HOME, await homeCheck(environment));
   const role = await roleChecks(environment);
   add(DOCTOR_CHECKS.ROLE, role.role);
   add(DOCTOR_CHECKS.KEYS, role.keys ?? notChecked);
   add(DOCTOR_CHECKS.SEQUENCE, role.sequence ?? notChecked);
-  add(
-    DOCTOR_CHECKS.TOKENIZER,
-    await tokenizerCheck(options, config.settings?.offers),
-  );
-  if (config.settings) {
+  add(DOCTOR_CHECKS.TOKENIZER, await tokenizerCheck(options, settings?.offers));
+  if (settings) {
     const engines: Result[] = [];
-    for (const { engine } of config.settings.offers)
+    for (const { engine } of settings.offers)
       engines.push(await engineCheck(engine, options));
     for (const result of engineStatuses(engines))
       add(DOCTOR_CHECKS.ENGINE, result);
-    checks.push(...(await engineCapacity(config.settings, engines, options)));
+    checks.push(...(await engineCapacity(settings, engines, options)));
   } else add(DOCTOR_CHECKS.ENGINE, notChecked);
-  add(
-    DOCTOR_CHECKS.RELAYS,
-    config.base ? relaysCheck(config.base) : notChecked,
-  );
+  if (!base) add(DOCTOR_CHECKS.RELAYS, notChecked);
+  else if (base.transportMode !== SELLER_TRANSPORT_MODES.HTTPS)
+    await inspect(DOCTOR_CHECKS.RELAYS, () =>
+      relayModeFromEnv(base.relayEnvironment),
+    );
+  const origin = base?.https?.origin;
+  if (origin)
+    await inspect(DOCTOR_CHECKS.TLS, () => loadSellerTls(environment, origin));
   if (
-    config.settings?.offers.some(
+    settings?.offers.some(
       ({ offer }) => offer.kind === OFFER_PRICING_KINDS.PAID,
     )
   )
     add(
       DOCTOR_CHECKS.PAYMENTS,
-      await paymentsCheck(role.config, options, config.settings.chain),
+      await paymentsCheck(role.config, options, settings.chain),
     );
-  const index = config.settings?.publication?.baseUrl;
+  const index = settings?.publication?.baseUrl;
   if (options.online && index)
     add(DOCTOR_CHECKS.CLOCK, await clockCheck(index, options.probes?.fetch));
   return {
     checks,
     configIssues: config.issues,
     seller: role.seller,
-    offers: config.settings?.offers.map(({ offer }) => offer),
-    publication: config.settings?.publication?.baseUrl,
-    limits: config.settings?.limits,
+    offers: settings?.offers.map(({ offer }) => offer),
+    publication: settings?.publication?.baseUrl,
+    limits: settings?.limits,
   };
 }

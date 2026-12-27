@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { discoveryFeed } from '@gyblos/config/network';
 import {
   PINNED_REJECTIONS,
   SELLER_BADGES,
@@ -62,6 +63,8 @@ type Execute = Awaited<ReturnType<BuyerExecutionFactory>>['execute'];
 
 interface IndexReader {
   baseUrl: string;
+  https?: boolean;
+  auto?: boolean;
   fetch: DiscoveryFetch;
   now: () => number;
   signal: AbortSignal;
@@ -183,6 +186,7 @@ function refusalReason(
       pinned,
       {
         baseUrl: config.discovery.baseUrl,
+        ...discoveryFeed(config.discovery),
         fetch,
         now,
         signal: AbortSignal.any([signal, lookup]),

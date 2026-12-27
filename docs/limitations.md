@@ -262,6 +262,11 @@ For seller fees and channel closure, see
 
 ## Transport and privacy
 
+- [HTTPS peer transport](transports.md) requires a compatible buyer and
+  end-to-end HTTP/2 with TLS at the seller. An older buyer sees a dual seller
+  only over Iroh and cannot use an HTTPS-only seller. The HTTPS hostname becomes
+  public with discovery. A buyer requesting relay-only excludes HTTPS. A seller
+  requiring relay-only cannot enable HTTPS.
 - Route labels are sampled observations, not proof of every packet's path.
 - A direct connection reveals each peer's IP address. The relay always sees both
   IPs. Relay-only modes (`GYBLOS_RELAY_ONLY`, `GYBLOS_BUYER_RELAY_ONLY`) are

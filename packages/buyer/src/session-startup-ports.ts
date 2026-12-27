@@ -168,7 +168,7 @@ export function sessionSelection(
         { pinnedNodeId: choice.nodeId, question: route.question },
       ).then((winner) => {
         verifyChosenOffer(choice, winner);
-        return { ...winner, seller: chosen.seller, unlisted: undefined };
+        return { ...chosen.attach(winner), unlisted: undefined };
       });
     }
     return select(

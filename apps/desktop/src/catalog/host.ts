@@ -2,7 +2,7 @@
 import { ipcMain, session, type BrowserWindow } from 'electron';
 
 import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
-import type { SolanaNetwork } from '@gyblos/config/network';
+import { buyerTransport, type SolanaNetwork } from '@gyblos/config/network';
 import {
   createCatalogSession,
   createOfferResolver,
@@ -52,6 +52,7 @@ export function registerNetworkCatalog(
       signal,
       (record) => console.error(JSON.stringify(record)),
       initial,
+      buyerTransport(process.env),
     );
   const catalog = createSession();
   const search = createSession();

@@ -1,10 +1,9 @@
 // Serves one canonical receipt RPC per stream after endpoint admission; no HTTP or inference forwarding.
-import type { Connection } from '@number0/iroh';
-
 import { CONTROL_CAPACITY } from '@gyblos/core/constants';
 import { ControlAdmission } from '@gyblos/core/control-admission';
 import { RECEIPT_CHANNEL } from '@gyblos/protocol/constants';
 import { controlInteger } from '@gyblos/protocol/control-validation';
+import type { SellerConnection as Connection } from '@gyblos/protocol/peer';
 
 import { HTTP_OVER_IROH } from './constants';
 import {

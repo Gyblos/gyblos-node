@@ -9,12 +9,13 @@ import type {
   BatchClientOptions,
   BatchDestination,
   BatchEndpoint,
+  BatchTarget,
 } from './batch-client-types';
 import { createControlExchange } from './control-exchange';
 
 export function createSessionStopClient<Remote extends BatchDestination>(
   endpoint: BatchEndpoint<Remote>,
-  destination: Remote,
+  destination: BatchTarget<Remote>,
   sellerNodeId: string,
   options: BatchClientOptions = {},
 ) {

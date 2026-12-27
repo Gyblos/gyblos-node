@@ -1,0 +1,15 @@
+{
+  "name": "@gyblos/transport-https",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./lookup": "./src/lookup.ts",
+    "./stream": "./src/stream.ts"
+  },
+  "dependencies": {
+    "@gyblos/config": "workspace:*",
+    "@gyblos/protocol": "workspace:*"
+  }
+}

@@ -140,6 +140,24 @@ refuses a file that validates, run doctor. Defaults and ranges are in the
 | `SELLER_ENGINE_WARMUP_FAILED`              | The check of the engine and this machine failed. The reason is in `engine-readiness.json`, in the seller folder                                                                                                                                                                                                           |
 | Docker seller fails after Ollama restarted | Run `docker compose restart seller`, then check status: both share one network namespace                                                                                                                                                                                                                                  |
 
+### The seller does not answer over HTTPS [#seller-https]
+
+Check the [connection setup](/en/sellers/transports) in this order.
+
+1. **Version and mode.** Confirm the installed `seller init` supports `--transport`. Use `https` or
+   `both` and a public `https_origin` without a path. Neither mode accepts relay-only. In HTTPS-only mode
+   also remove Iroh bind and external address settings from the file and the service environment.
+2. **Engine.** If `gyblos doctor` cannot reach the model, check the vLLM served ID and local `/v1`
+   address or the Ollama model and port. Keep those ports private.
+3. **Certificate.** For `SELLER_TLS_INVALID`, check the hostname, validity dates, complete certificate chain,
+   matching key, ownership and permissions. Check the seller role directory used by the service.
+4. **Public route.** Check that DNS and TCP 443 lead to the Gyblos HTTPS listener. Pass TLS through intact
+   and allow HTTP/2. A web proxy that decrypts the connection cannot relay the node identity check.
+5. **Buyer.** Use a compatible buyer with [HTTPS selected](/en/buyers/command-line#transport).
+   Relay-only buyers and older clients cannot reach an HTTPS-only seller. Check the index on the correct
+   network. If a paid request lost its response, preserve the channel and its records. Do not replay it
+   on Iroh to see if it worked.
+
 ### Relay [#relay]
 
 | Code or symptom                                     | Remedy                                                                                                                                                     |

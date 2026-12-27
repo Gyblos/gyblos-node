@@ -6,6 +6,7 @@ import {
   type SessionState,
 } from './sessions/constants';
 
+export { merchantBatchBytes, merchantLineBytes } from './sessions/merchant';
 export type { SessionState, SessionCode } from './sessions/constants';
 export {
   PAYMENT_SESSION,
@@ -92,6 +93,7 @@ export interface SessionSeller {
   open(payload: string): Promise<SessionSnapshot>;
   reserve(request: SessionRequest, peer: string): Promise<void>;
   finish(requestId: string, chargedAtomic: string): Promise<SessionBill>;
+  recoverBill?(requestId: string): Promise<SessionBill | undefined>;
   releaseUnbilled?(requestId: string): Promise<boolean>;
   accept(
     bill: SessionBill,

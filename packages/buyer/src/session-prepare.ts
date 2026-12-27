@@ -151,7 +151,7 @@ async function prepareQuotedChannel(
   return prepareWinner(
     manager,
     state,
-    { ...winner, ...(chosen && { seller: chosen.seller }) },
+    chosen?.attach(winner) ?? winner,
     { request: prepared.config.request, role },
     signal,
     check,

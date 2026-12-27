@@ -64,6 +64,7 @@ void test('lowering the configured deposit cannot block read-only recovery of th
     rig.terms,
   );
   let created = 0;
+  let lookups = 0;
   const inspect = () => inspectBatchSession(rig.buyerOptions.paths);
   const manager = createBuyerSessionManager({
     ...wire,
@@ -82,7 +83,10 @@ void test('lowering the configured deposit cannot block read-only recovery of th
         return rig.buyer;
       },
     }),
-    destination: () => wire.destination,
+    destination: () => async () => {
+      lookups++;
+      return wire.destination;
+    },
     meter: { input: () => 0, chat: () => 0, count: () => 0 },
     now: rig.now,
     unresolved: async () => false,
@@ -98,5 +102,6 @@ void test('lowering the configured deposit cannot block read-only recovery of th
     undefined,
   );
   assert.equal(created, 1);
+  assert.equal(lookups, 0);
   assert.deepEqual(rig.calls, []);
 });

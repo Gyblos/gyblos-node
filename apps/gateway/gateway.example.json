@@ -1,0 +1,14 @@
+{
+  "name": "my-inference-gateway",
+  "databaseId": "replace-with-the-new-d1-uuid",
+  "consoleHost": "console.example.org",
+  "apiHost": "api.example.org",
+  "accounts": [
+    {
+      "login": "replace-with-github-handle",
+      "id": "replace-with-github-numeric-id"
+    }
+  ],
+  "sellers": [],
+  "welcome": false
+}

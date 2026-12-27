@@ -1,0 +1,55 @@
+import type {
+  DurableObjectState,
+  WebSocket as Peer,
+} from '@cloudflare/workers-types';
+
+import { BUS, ERRORS, STATUS, UPGRADE } from '../constants';
+import { uuid } from '../wire';
+import { Connections } from './connections';
+import { problem } from './http';
+
+declare const WebSocketPair: typeof import('@cloudflare/workers-types').WebSocketPair;
+declare const WebSocketRequestResponsePair: typeof import('@cloudflare/workers-types').WebSocketRequestResponsePair;
+
+export class BuyerBridge {
+  private readonly connections: Connections<Peer>;
+  constructor(private readonly state: DurableObjectState) {
+    this.connections = new Connections(state);
+    state.setWebSocketAutoResponse(
+      new WebSocketRequestResponsePair(BUS.PING, BUS.PONG),
+    );
+  }
+  fetch(request: Request) {
+    const path = new URL(request.url).pathname;
+    const id = path.slice(BUS.CALL.length);
+    if (
+      request.headers.get('upgrade') !== UPGRADE ||
+      (path !== BUS.CONNECT && (!path.startsWith(BUS.CALL) || !uuid(id)))
+    )
+      return problem(ERRORS.BAD, STATUS.BAD);
+    const binding = request.headers.get(BUS.BINDING);
+    const slot =
+      path === BUS.CONNECT
+        ? this.connections.connect(
+            request.headers.get(BUS.ACCOUNT),
+            request.headers.get(BUS.CAPACITY),
+            binding,
+          )
+        : this.connections.call(id, binding);
+    if (!slot) return problem(ERRORS.UNAVAILABLE, STATUS.DOWN);
+    const pair = new WebSocketPair();
+    this.state.acceptWebSocket(pair[1], [slot.tag]);
+    pair[1].serializeAttachment(slot.attachment);
+    const init = { status: STATUS.UPGRADE, webSocket: pair[0] };
+    return new Response(null, init);
+  }
+  webSocketMessage(socket: Peer, raw: string | ArrayBuffer) {
+    this.connections.message(socket, raw);
+  }
+  webSocketClose(socket: Peer) {
+    this.connections.close(socket);
+  }
+  webSocketError(socket: Peer) {
+    this.connections.close(socket);
+  }
+}

@@ -1,4 +1,5 @@
 import type { SolanaNetwork } from '@gyblos/config/network';
+import { SELLER_TRANSPORT_MODES } from '@gyblos/node/constants';
 import {
   MODEL_CLASSIFICATIONS,
   type EngineKind,
@@ -7,13 +8,21 @@ import { resolveModel } from '@gyblos/protocol/models';
 
 import { SELLER_DOCS } from './constants';
 
-export interface InitAnswers {
+export interface TransportFlags {
+  transport?: string;
+  httpsOrigin?: string;
+  httpsBind?: string;
+}
+
+export interface InitAnswers extends TransportFlags {
   engine: EngineKind;
   url: string;
   model: string;
   // Remote engines only; the parser requires context_tokens for them and refuses it for Ollama.
   upstreamModel?: string;
   contextTokens?: number;
+  thinking?: string;
+  maxConcurrentRequests?: number;
   apiKeyEnv?: string;
   dailyTokenCap: number;
   perBuyerCap: number;
@@ -33,6 +42,8 @@ function engineTable(answers: InitAnswers) {
     fields.push(`upstream_model = ${quote(answers.upstreamModel)}`);
   if (answers.contextTokens !== undefined)
     fields.push(`context_tokens = ${answers.contextTokens}`);
+  if (answers.thinking !== undefined)
+    fields.push(`thinking = ${quote(answers.thinking)}`);
   return `{ ${fields.join(', ')} }`;
 }
 
@@ -60,6 +71,21 @@ export function ollamaTag(model: string) {
   return model;
 }
 
+function transportTable({ transport, httpsOrigin, httpsBind }: TransportFlags) {
+  if (
+    (transport === undefined || transport === SELLER_TRANSPORT_MODES.IROH) &&
+    httpsOrigin === undefined &&
+    httpsBind === undefined
+  )
+    return [];
+  const lines = ['[transport]'];
+  if (transport !== undefined) lines.push(`mode = ${quote(transport)}`);
+  if (httpsOrigin !== undefined)
+    lines.push(`https_origin = ${quote(httpsOrigin)}`);
+  if (httpsBind !== undefined) lines.push(`https_bind = ${quote(httpsBind)}`);
+  return [...lines, ''];
+}
+
 export function initToml(answers: InitAnswers, network: SolanaNetwork) {
   const custom = isCustom(answers.model);
   return [
@@ -70,6 +96,14 @@ export function initToml(answers: InitAnswers, network: SolanaNetwork) {
     '[node]',
     `network = ${quote(network)}`,
     '',
+    ...transportTable(answers),
+    ...(answers.maxConcurrentRequests === undefined
+      ? []
+      : [
+          '[limits]',
+          `max_concurrent_requests = ${answers.maxConcurrentRequests}`,
+          '',
+        ]),
     '[discovery]',
     `publish = ${answers.publish}`,
     '',

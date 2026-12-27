@@ -1,12 +1,15 @@
 // Dials one independently chosen seller on the control ALPN; never opens a paid HTTP stream.
-import type { Connection, Endpoint, EndpointAddr } from '@number0/iroh';
-
 import {
   CONTROL_ALPN,
   CONTROL_CODES,
   CONTROL_LIMITS,
 } from '@gyblos/protocol/constants';
 import { controlFail } from '@gyblos/protocol/control-validation';
+import type {
+  BuyerConnection as Connection,
+  BuyerEndpoint as Endpoint,
+  PeerAddress as EndpointAddr,
+} from '@gyblos/protocol/peer';
 
 import {
   controlDeadline,
@@ -31,7 +34,7 @@ export function createControlTransport(
   options: { queryMs: number; relayOnly?: boolean },
 ): ControlTransport & { settled(): Promise<void> } {
   const lifetime = new AbortController();
-  const link = joinControlLink(endpoint, expectedNodeId);
+  const link = joinControlLink(endpoint, expectedNodeId, remote);
   let querying = false;
   let replaced = false;
   const ask = (value: unknown, deadline: AbortSignal) =>

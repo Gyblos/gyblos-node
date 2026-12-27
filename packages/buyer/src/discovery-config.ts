@@ -3,6 +3,11 @@
 import { LOOPBACK_HOST_NAMES } from '@gyblos/config';
 import { chainForCaip2 } from '@gyblos/config/chain';
 import {
+  BUYER_TRANSPORT,
+  buyerTransport,
+  type BuyerTransport,
+} from '@gyblos/config/network';
+import {
   controlFail,
   controlInteger,
   controlObject,
@@ -12,11 +17,34 @@ import {
 import { BUYER_DISCOVERY, BUYER_SELECTION } from './constants';
 
 export interface BuyerDiscoveryConfig {
+  transport?: BuyerTransport;
   baseUrl: string;
   maxPages: number;
   // Also use sellers found only in the index, never configured here: each must hold a registered
   open?: true;
   paidAuto?: true;
+}
+export function discoveryScope(
+  discovery: BuyerDiscoveryConfig | undefined,
+  modelId: string,
+) {
+  return JSON.stringify([
+    discovery?.baseUrl,
+    discovery?.transport ?? BUYER_TRANSPORT.IROH,
+    modelId,
+  ]);
+}
+export function withBuyerTransport<
+  Config extends { discovery?: BuyerDiscoveryConfig },
+>(
+  config: Config,
+  environment: Readonly<Record<string, string | undefined>>,
+): Config {
+  if (!config.discovery) return config;
+  return {
+    ...config,
+    discovery: { ...config.discovery, transport: buyerTransport(environment) },
+  };
 }
 export function parseBuyerDiscoveryConfig(
   value: unknown,

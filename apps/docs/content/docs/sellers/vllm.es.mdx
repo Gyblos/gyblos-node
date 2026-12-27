@@ -16,8 +16,7 @@ No necesitas experiencia con Solana. Hay dos pasos que gastan dinero real, y los
   Deben quedar libres al menos 0,5 GiB de memoria con tu modelo cargado.
 - **Una cuenta de usuario normal** en ese equipo, no `root`. Usa la misma cuenta para todos los comandos.
 - **Node.js con npm**, solo para instalar el comando. El vendedor trae su propio entorno de ejecución.
-- **Salida a internet** por HTTPS y por el puerto UDP 7842. El vendedor no abre ningún puerto de entrada, así que
-  no cambias nada en tu router ni en tu firewall para el tráfico entrante.
+- **Acceso saliente por HTTPS y UDP 7842** si usas Iroh como en esta guía. Para trabajar sin UDP, revisa los requisitos de [HTTPS](/es/sellers/transports) antes de cambiar el firewall.
 - **Unos 0,02 SOL**, la moneda de Solana, para registrarte una vez. Puedes comprarlos en un exchange y enviarlos
   en el paso 7.
 - **Un modelo cuya licencia te permita vender su uso.**
@@ -66,6 +65,8 @@ gyblos --version
 
 ## 3. Configura [#configura]
 
+El comando usa Iroh. Si tu versión admite `--transport`, puedes [agregar HTTPS](/es/sellers/transports#https) al crear la configuración. Mantén `--url` apuntando a vLLM en loopback. Instala los archivos TLS tras crear las claves en el paso 4 y antes de ejecutar `gyblos doctor`.
+
 Este comando escribe los ajustes de tu vendedor en `~/.gyblos/config.toml`, con una oferta gratuita que queda sin
 publicar:
 
@@ -80,6 +81,13 @@ gyblos seller init \
   --daily-cap 200000 \
   --per-buyer-cap 50000
 ```
+
+Para una primera prueba, agrega `--max-concurrent-requests 1` si aparece en
+`gyblos --help`. Así el vendedor comparte un cupo entre todas las rutas. El
+vendedor desactiva el razonamiento automáticamente para el modelo Qwen3.6 del
+ejemplo. Si otro modelo necesita el ajuste de plantilla descrito más abajo,
+usa `--thinking chat_template` al configurarlo si está disponible. Comprueba
+el ID exacto del servidor, con sus mayúsculas y su prefijo si lo tiene.
 
 Antes de ejecutarlo, cambia estos valores por los de tu servidor:
 
@@ -341,6 +349,8 @@ Debes ver `listed in the index` en unos dos minutos. Las demás respuestas posib
 [Comprueba el listado](/es/sellers/register-publish#confirma-la-publicación).
 
 ## 9. Pruébalo como comprador [#prueba]
+
+Con `both`, [prueba cada transporte](/es/buyers/command-line#transport) con el mismo modelo gratuito y el mismo NodeId. El chat automático puede usar cualquiera de las dos rutas.
 
 Usa otro equipo, para probar el mismo camino que usa un comprador. La forma más simple es la
 [app de escritorio](/es/buyers/desktop-app): elige tu modelo y pregunta algo.

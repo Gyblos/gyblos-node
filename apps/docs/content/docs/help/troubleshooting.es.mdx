@@ -143,6 +143,25 @@ sigue rechazando un archivo que valida, ejecuta doctor. Los valores por defecto 
 | `SELLER_ENGINE_WARMUP_FAILED`                    | Falló la comprobación del motor y de este equipo. El motivo está en `engine-readiness.json`, en la carpeta del vendedor                                                                                                                                                                                                       |
 | El vendedor Docker falla tras reiniciarse Ollama | Ejecuta `docker compose restart seller` y revisa el estado: ambos comparten un mismo espacio de red                                                                                                                                                                                                                           |
 
+### El vendedor no responde por HTTPS [#seller-https]
+
+Revisa la [configuración de conexión](/es/sellers/transports) en este orden.
+
+1. **Versión y modo.** Comprueba que tu versión de `seller init` acepta `--transport`. Usa `https` o
+   `both` y un `https_origin` público sin ruta. Ambos son incompatibles con el modo solo relay. Si solo usas
+   HTTPS, quita también la escucha y dirección externa de Iroh del archivo y del entorno del servicio.
+2. **Motor.** Si `gyblos doctor` no encuentra el modelo, revisa el ID servido por vLLM y su dirección local
+   con `/v1`, o el modelo y puerto de Ollama. Mantén esos puertos privados.
+3. **Certificado.** Si aparece `SELLER_TLS_INVALID`, comprueba el dominio, las fechas de validez, la cadena
+   completa, que la clave corresponda al certificado, el propietario y los permisos. Revisa el directorio
+   del rol vendedor que usa el servicio.
+4. **Ruta pública.** Revisa que el DNS y el puerto TCP 443 lleguen al servicio HTTPS de Gyblos. Deja pasar
+   TLS intacto y permite HTTP/2. Un proxy que descifra la conexión impide verificar la identidad del nodo.
+5. **Comprador.** Usa un comprador compatible con [HTTPS seleccionado](/es/buyers/command-line#transport).
+   Los compradores antiguos o limitados a relays no llegan a vendedores que solo ofrecen HTTPS. Revisa el
+   índice de la red correcta. Si se perdió la respuesta de una solicitud pagada, conserva el canal y sus
+   registros. Evita enviarla otra vez por Iroh para ver si funcionó.
+
 ### Relay [#relay]
 
 | Código o síntoma                                    | Solución                                                                                                                                                            |

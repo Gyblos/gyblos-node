@@ -1,4 +1,5 @@
 // How one selection is set up: the policy for this request and route, and the sellers discovery confirms.
+import { BUYER_TRANSPORT } from '@gyblos/config/network';
 import type { BuyerRoutePorts } from '@gyblos/node/buyer-routing';
 import { REQUEST_TIMING } from '@gyblos/node/request-timing-constants';
 import { timedStep } from '@gyblos/runtime/request-timing';
@@ -27,7 +28,12 @@ export async function withDiscovered(
       known,
       listings: rememberedFor(prepared.stats).listings,
       ...renewal?.reading(),
-      ...(open ? { openRelay: primaryRelayUrl(), excluded } : {}),
+      allowOpen: Boolean(open),
+      excluded,
+      ...(open &&
+        configured.transport !== BUYER_TRANSPORT.HTTPS && {
+          openRelay: primaryRelayUrl(),
+        }),
     }).catch((error: unknown) => {
       options.signal?.throwIfAborted();
       if (renewal) return renewal.failed(error);

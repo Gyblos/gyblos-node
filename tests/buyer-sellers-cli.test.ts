@@ -49,7 +49,11 @@ void test('gyblos buyer sellers lists index sellers with model, price, free/paid
   assert.equal(calls.length, 2);
   assert.match(calls[0]!.url, /\/sellers\?/);
   assert.match(calls[0]!.url, /model=/);
-  assert.match(calls[1]!.url, /\/models$/);
+  assert.deepEqual(
+    calls.map(({ url }) => new URL(url).searchParams.get('transport')),
+    ['auto', 'auto'],
+  );
+  assert.match(new URL(calls[1]!.url).pathname, /\/models$/);
   const text = out.join('');
   assert.match(text, new RegExp(run.known.catalog.nodeId.slice(0, 8)));
   assert.match(text, /alive/);
@@ -119,7 +123,7 @@ void test('gyblos buyer sellers says how to see the served models when nobody se
     const code = await sellersMain(args, {
       environment: home.environment,
       fetchImpl: async (url) =>
-        String(url).endsWith('/models')
+        new URL(url).pathname.endsWith('/models')
           ? models()
           : new Response(
               JSON.stringify({ sellers: [], next: null, generatedAt: 0 }),
@@ -136,6 +140,7 @@ void test('gyblos buyer sellers says how to see the served models when nobody se
       () =>
         new Response(
           JSON.stringify({
+            transport: 'auto',
             models: served.map((id) => ({ id, sellers: 1 })),
             generatedAt: 0,
           }),

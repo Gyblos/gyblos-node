@@ -38,7 +38,9 @@
     "@gyblos/config": "workspace:*",
     "@gyblos/core": "workspace:*",
     "@gyblos/protocol": "workspace:*",
-    "@gyblos/runtime": "workspace:*",
+    "@gyblos/runtime": "workspace:*"
+  },
+  "optionalDependencies": {
     "@number0/iroh": "1.2.0"
   }
 }

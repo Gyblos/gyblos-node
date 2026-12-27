@@ -1,6 +1,4 @@
 // Bounded session RPC over one bidirectional stream; generation and payment remain in the service.
-import type { Connection } from '@number0/iroh';
-
 import { TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import {
   AGENT_REQUEST_LIMITS,
@@ -21,6 +19,7 @@ import { CONTROL_LIMITS } from '@gyblos/protocol/constants';
 import { encodeControlFrame } from '@gyblos/protocol/control-framing';
 import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import type { SellerConnection as Connection } from '@gyblos/protocol/peer';
 import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
 import { respondBlockApproval } from './batch-block-resume';

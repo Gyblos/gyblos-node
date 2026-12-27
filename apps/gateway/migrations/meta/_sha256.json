@@ -1,0 +1,6 @@
+{
+  "0000_gateway.sql": "4349433ee4d7bfaf4dc578e448ec04bd854d5647dd569c59e216db25b4868bc7",
+  "0001_flat_zuras.sql": "41f5364128bd58289ca029409f3a39bd11524d1d37b0374450015f39092a88ce",
+  "0002_managed_inference.sql": "a9dc164f8efee490b04cd6c1cd2d8c6a4a065696a230240c518cf10b052e0da8",
+  "0003_managed_receipt_checks.sql": "e05eb08089f058b014f5cc2a486f5bf6ab0b3b841a1a0708457397dc7a9abe05"
+}

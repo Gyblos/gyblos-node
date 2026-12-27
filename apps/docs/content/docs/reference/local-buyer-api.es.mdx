@@ -11,7 +11,7 @@ La API es la versión `2` (`BUYER_API.VERSION` en `@gyblos/protocol`); la instan
 
 ## Rutas del operador [#rutas-del-operador]
 
-Un token de propietario alcanza todas las rutas. Una clave de API delegada alcanza `GET /v1/models` y `POST /v1/messages/count_tokens`; alcanza `POST /v1/chat/completions`, `POST /v1/messages` y `POST /v1/responses` bajo su propio límite, y `POST /v1/gyblos/chat` solo con el `If-Match` vigente. Las rutas solo del propietario la rechazan.
+El token del propietario da acceso a las rutas de esta tabla. Una clave de API delegada alcanza `GET /v1/models` y `POST /v1/messages/count_tokens`; alcanza `POST /v1/chat/completions`, `POST /v1/messages` y `POST /v1/responses` bajo su propio límite, y `POST /v1/gyblos/chat` solo con el `If-Match` vigente. Las rutas solo del propietario la rechazan.
 
 | Método y ruta                         | Propósito                                                                                                                            | Éxito                                               |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
@@ -29,6 +29,15 @@ Un token de propietario alcanza todas las rutas. Una clave de API delegada alcan
 En `POST /v1/gyblos/channel-eligibility`, la app de escritorio envía `gyblos-channel-picker: 1` para consultar si puedes volver a elegir al mismo vendedor tras verificar la liquidación con Continuar sin límite. Sin la cabecera, el canal usado sigue apareciendo cerrado. La cabecera no autoriza depósitos ni pagos.
 
 El documento de estado también anuncia en las cabeceras `gyblos-queued-cancellation`, `gyblos-pool-reconciliation` y `gyblos-paid-preparation` las rutas que sirve este comprador.
+
+## Inferencia gestionada [#managed]
+
+El [gateway alojado](/es/buyers/gateway#credits) usa una ruta local independiente en el comprador del operador. Esta ruta solo acepta una clave delegada con un límite de gasto superior a cero. El comprador debe usar canales de pago en USDC en mainnet y tener fijado el vendedor solicitado. Una clave de API del gateway solo sirve para autenticarse ante el gateway público.
+
+- `GET /v1/gyblos/managed-chat` comprueba el comprador antes de que el conector envíe el mensaje. Si la comprobación tiene éxito, devuelve `204` con el identificador de la solicitud, el vendedor y la etiqueta `ETag` de la política.
+- `POST /v1/gyblos/managed-chat` acepta una solicitud de Chat Completions con la etiqueta `ETag` recibida en la cabecera `If-Match`. Una política desactualizada impide el envío. Si la solicitud tiene éxito, la respuesta llega completa o por streaming.
+
+Ambas solicitudes llevan los mismos valores en `x-request-id` (UUID v4), `gyblos-managed-seller` (identificador de nodo), `gyblos-managed-model` (identificador de modelo), `gyblos-managed-max-atomic` (máximo por solicitud en micro-USDC), `gyblos-managed-input-per-mtok` y `gyblos-managed-output-per-mtok` (tarifas brutas en micro-USDC por millón de tokens). Estos límites protegen el canal del operador. El gateway registra por separado el saldo de créditos del usuario en USD.
 
 ## Documento de política [#documento-de-política]
 

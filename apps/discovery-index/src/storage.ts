@@ -13,6 +13,7 @@ import {
   type OfferContent,
   type OfferHistoryStorage,
 } from './offer-history';
+import { matchesTransport, type Transport } from './transport';
 import { memoryUptime, type UptimeStorage } from './uptime';
 
 // The NodeId's current catalog; `json` is its signed envelope exactly as published.
@@ -44,6 +45,7 @@ export interface StoredEntry {
   models: string[];
   signature: string;
   version?: string | null;
+  httpsProof?: string;
   retainUntil: number;
   json: string;
   offers?: OfferContent;
@@ -58,6 +60,7 @@ export interface SellerRow {
   nodeId: string;
   catalogJson: string;
   presenceJson: string;
+  httpsProof?: string;
 }
 
 export interface SellerQuery {
@@ -65,6 +68,7 @@ export interface SellerQuery {
   now: number;
   limit: number;
   after: SellerCursor | null;
+  transport?: Transport;
 }
 
 // A model listed by live, non-withdrawn catalogs with a live presence, and how many sellers list it.
@@ -99,7 +103,7 @@ export interface DiscoveryStorage extends UptimeStorage, OfferHistoryStorage {
   // never skips one that stays listed.
   list(query: SellerQuery): Promise<SellerRow[]>;
   // Every model those catalogs list, most sellers first, then model ID ascending; at most `limit`.
-  models(now: number, limit: number): Promise<ModelRow[]>;
+  models(now: number, limit: number, mode?: Transport): Promise<ModelRow[]>;
   // Unexpired stored records of all three kinds.
   count(now: number): Promise<number>;
   // Stored catalogs' status by NodeId, at most `limit` NodeIds and `maxModels` model rows (by NodeId,
@@ -120,6 +124,7 @@ interface MemoryNode {
 
 interface MemoryRecord {
   version?: string | null;
+  httpsProof?: string;
   sequence: number;
   issuedAt: number;
   expiresAt: number;
@@ -187,10 +192,12 @@ function modelsMemory(
   tables: MemoryTables,
   now: number,
   limit: number,
+  transport?: Transport,
 ): ModelRow[] {
   const counts = new Map<string, number>();
   for (const [nodeId, catalog] of tables.catalogs) {
-    if (!activePresence(tables, nodeId, catalog, now)) continue;
+    const alive = activePresence(tables, nodeId, catalog, now);
+    if (!alive || !matchesTransport(alive.httpsProof, transport)) continue;
     for (const model of new Set(catalog.models))
       counts.set(model, (counts.get(model) ?? 0) + 1);
   }
@@ -235,17 +242,14 @@ function catalogStatusMemory(
 }
 
 function listMemory(tables: MemoryTables, query: SellerQuery): SellerRow[] {
-  const { model, now, limit, after } = query;
+  const { model, now, limit, after, transport } = query;
   const rows: SellerRow[] = [];
   for (const [nodeId, catalog] of tables.catalogs) {
-    const alive = tables.presence.get(nodeId);
+    const alive = activePresence(tables, nodeId, catalog, now);
     if (
       !alive ||
       !catalog.models.includes(model) ||
-      alive.digest !== catalog.digest ||
-      tables.withdrawn(nodeId, catalog.digest) ||
-      !live(catalog, now) ||
-      !live(alive, now)
+      !matchesTransport(alive.httpsProof, transport)
     )
       continue;
     if (!after || nodeId > after.nodeId)
@@ -253,6 +257,7 @@ function listMemory(tables: MemoryTables, query: SellerQuery): SellerRow[] {
         nodeId,
         catalogJson: catalog.json,
         presenceJson: alive.json,
+        ...(transport && alive.httpsProof && { httpsProof: alive.httpsProof }),
       });
   }
   return rows.sort(compareRows).slice(0, limit);
@@ -313,6 +318,7 @@ const memoryRecord = (entry: StoredEntry): MemoryRecord => ({
   models: entry.models,
   json: entry.json,
   version: entry.version,
+  httpsProof: entry.httpsProof,
 });
 
 // Same semantics as the D1 adapter, in process memory.
@@ -378,7 +384,8 @@ export function createMemoryStorage(): DiscoveryStorage {
     list: async (query) => listMemory(tables, query),
     activeVersions: async (now, limit, nodeId) =>
       versionsMemory(tables, now, limit, nodeId),
-    models: async (now, limit) => modelsMemory(tables, now, limit),
+    models: async (now, limit, transport) =>
+      modelsMemory(tables, now, limit, transport),
     async catalogStatus(now, limit, maxModels) {
       return catalogStatusMemory(tables, now, limit, maxModels);
     },

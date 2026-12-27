@@ -8,6 +8,7 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import { executeApiKeySession, recordApiKeyPayment } from './api-key-execution';
 import { recheckListing, type ListingGuard } from './confirmed-listing';
 import type { ChatDelta, ChatResult } from './free-sse';
+import { checkManagedQuote } from './managed-permission';
 import {
   attemptRouteStarted,
   questionSent,
@@ -40,6 +41,7 @@ export async function executePaidSession(
 ): Promise<ChatResult> {
   const { quote } = winner;
   current.throwIfAborted();
+  checkManagedQuote(permission, quote);
   await manager.preflight(quote, input, current);
   current.throwIfAborted();
   const confirmed = await manager.checkChannel(

@@ -1,7 +1,5 @@
 // Executes one independently verified free quote against one authenticated seller.
 // Tracks possible prompt transmission conservatively; never selects sellers or enables payments.
-import type { Connection, Endpoint, EndpointAddr } from '@number0/iroh';
-
 import { TRANSPORT_TIMEOUTS } from '@gyblos/config';
 import {
   CONTROL_LIMITS,
@@ -21,6 +19,11 @@ import {
   FreeExecutionResponseReader,
 } from '@gyblos/protocol/free-execution-framing';
 import { validateOfferV2Time } from '@gyblos/protocol/offer-v2';
+import type {
+  BuyerConnection as Connection,
+  BuyerEndpoint as Endpoint,
+  PeerAddress as EndpointAddr,
+} from '@gyblos/protocol/peer';
 
 import { HTTP_OVER_IROH, IROH_DEADLINES } from './constants';
 import type { ControlStream } from './control-io';

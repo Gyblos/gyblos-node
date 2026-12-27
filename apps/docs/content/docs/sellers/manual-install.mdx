@@ -8,6 +8,8 @@ signature yourself, or to write each file of the Docker seller by hand. This pag
 only; the native seller installs only through the installer, and Windows installs with npm (see the
 [seller guide](/en/sellers/beta-guide#windows)).
 
+The Compose file below uses Iroh. To [add HTTPS](/en/sellers/transports), you also need a path from TCP 443 to the container’s Gyblos listener. Keep the Ollama port inside the private Compose network.
+
 ## Prerequisites
 
 - Docker with Compose v2.17 or later, on a machine that meets the [requirements](/en/getting-started/beta).
