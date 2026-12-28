@@ -148,8 +148,21 @@ export function startPreview() {
     document.documentElement.dataset.font = 'inter';
   const screen = query.get('screen') ?? '';
   const target = SCREEN_VIEW[screen];
-  if (!target || target === UI_VIEW.CHAT) return;
+  if (!target) return;
   const observer = new MutationObserver(() => {
+    if (target === UI_VIEW.CHAT) {
+      const chat = document.querySelector<HTMLButtonElement>(
+        '.side-nav [aria-label="Chat"]',
+      );
+      if (!chat) return;
+      observer.disconnect();
+      if (chat.hasAttribute('aria-current')) return;
+      const matchMedia = window.matchMedia.bind(window);
+      window.matchMedia = () => matchMedia('all');
+      chat.click();
+      window.matchMedia = matchMedia;
+      return;
+    }
     if (!window.previewNavigate) return;
     observer.disconnect();
     window.previewNavigate(target);
