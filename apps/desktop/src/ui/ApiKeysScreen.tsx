@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { WELCOME_STATUS } from '@gyblos/config/desktop-login';
 import {
@@ -7,7 +7,7 @@ import {
 } from '@gyblos/protocol/buyer-api-keys';
 
 import { USDC_API_ACTION, usdcApiNotice } from '../usdc-api-model';
-import { toolNames, toolOfKey, type ToolChoice } from './AgentTools';
+import { toolOfKey, type ToolChoice } from './AgentTools';
 import { ApiKeyTable } from './ApiKeyTable';
 import { COPY_RESULT, writeClipboardText } from './clipboard';
 import { BUTTON_VARIANT } from './constants';
@@ -124,12 +124,32 @@ function KeyDetail({
   );
 }
 
-type Created = { id: string; tool: ToolChoice; first: boolean };
+type Created = {
+  id: string;
+  policyId: string | null;
+  tool: ToolChoice;
+  first: boolean;
+};
 function useKeyCreation({
+  state,
   run,
   dismissCreated,
 }: ReturnType<typeof useUsdcApiKeys>) {
-  const [created, setCreated] = useState<Created>();
+  const [made, setCreated] = useState<Created>();
+  const mounted = useRef(false);
+  const replaced =
+    !!made &&
+    !!state.snapshot &&
+    (made.policyId !== state.policyId ||
+      !state.snapshot.keys.some((key) => key.id === made.id));
+  if (replaced) setCreated(undefined);
+  const created = replaced ? undefined : made;
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const createdId = created?.id;
   useEffect(() => {
     if (!createdId) return;
@@ -149,17 +169,16 @@ function useKeyCreation({
     const key = result?.snapshot?.keys.find(
       (item) => !old.some((known) => known.id === item.id),
     );
-    if (key && !result?.error)
-      setCreated({ id: key.id, tool, first: !old.length });
+    if (!key || !result || result.error) return;
+    if (!mounted.current) return void dismissCreated(key.id);
+    setCreated({
+      id: key.id,
+      policyId: result.policyId,
+      tool,
+      first: !old.length,
+    });
   }
   return { created, create, clear: () => setCreated(undefined) };
-}
-
-function dialogTitle(created: Created | undefined, tool?: ToolChoice) {
-  if (created) return 'API key created';
-  return tool && tool !== 'other'
-    ? 'New API key for ' + toolNames[tool]
-    : 'Create an API key';
 }
 
 function FirstKey({
@@ -220,6 +239,7 @@ function KeyStep({
     );
   return (
     <KeyMaker
+      key={api.state.policyId}
       snapshot={snapshot}
       initialTool={initialTool}
       disabled={blocked}
@@ -237,13 +257,50 @@ const blockedByState = ({
 }: ReturnType<typeof useUsdcApiKeys>['state']) =>
   !!error || !!snapshot?.stopped;
 
+function CreateDialog({
+  open,
+  created,
+  close,
+  children,
+}: {
+  open: boolean;
+  created: boolean;
+  close(): void;
+  children: ReactNode;
+}) {
+  return (
+    <MotionPresence>
+      {open && (
+        <Modal
+          size="lg"
+          title={created ? 'API key created' : 'Create an API key'}
+          close={close}
+        >
+          {children}
+        </Modal>
+      )}
+    </MotionPresence>
+  );
+}
+
+const FULL = `You have ${BUYER_API_KEYS.MAX_KEYS} API keys, the maximum for one buyer.`;
+
+function showsCredit(credit: WelcomeCreditState) {
+  return (
+    !!credit &&
+    (credit.claimed || credit.credit.status === WELCOME_STATUS.ELIGIBLE)
+  );
+}
+
 export function ApiKeysScreen({
   request,
+  onRequestDone,
   credit,
   onPayments,
   onConnect,
 }: {
   request?: KeyRequest;
+  onRequestDone(): void;
   credit: WelcomeCreditState;
   onPayments(): void;
   onConnect(id: string, tool: ToolChoice): void;
@@ -254,21 +311,23 @@ export function ApiKeysScreen({
   const { created, create, clear } = useKeyCreation(api);
   const [creating, setCreating] = useState(!!request);
   const [detail, setDetail] = useState('');
+  const notice = usdcApiNotice(state);
+  const alert = notice && <p role="alert">{notice}</p>;
   if (!snapshot)
     return (
       <div className="ui-connection-page">
         <BuyerMissing onPayments={onPayments} />
+        {alert}
       </div>
     );
   const blocked = blockedByState(state);
   const locked = busy || blocked;
   const full = snapshot.keys.length >= BUYER_API_KEYS.MAX_KEYS;
-  const notice = usdcApiNotice(state);
-  const alert = notice && <p role="alert">{notice}</p>;
   const first = created ? created.first : !snapshot.keys.length;
   const close = () => {
     setCreating(false);
     clear();
+    onRequestDone();
   };
   const maker = (
     <KeyStep
@@ -298,22 +357,19 @@ export function ApiKeysScreen({
           onManage={setDetail}
         />
       )}
-      {credit?.credit.status === WELCOME_STATUS.ELIGIBLE && (
-        <WelcomeCredit {...credit} />
-      )}
+      {full && <p className="ui-help-text">{FULL}</p>}
+      {credit && showsCredit(credit) && <WelcomeCredit {...credit} />}
       {alert}
-      <MotionPresence>
-        {!first && (creating || created) && (
-          <Modal
-            size="lg"
-            title={dialogTitle(created, request?.tool)}
-            close={close}
-          >
-            {maker}
-            {alert}
-          </Modal>
-        )}
-      </MotionPresence>
+      <CreateDialog
+        open={!first && (creating || !!created)}
+        created={!!created}
+        close={close}
+      >
+        <KeyReview api={api} onPayments={onPayments} />
+        {full && !created && <p role="status">{FULL}</p>}
+        {maker}
+        {alert}
+      </CreateDialog>
       <KeyDetail
         api={api}
         id={detail}

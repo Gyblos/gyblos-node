@@ -34,10 +34,16 @@ function keyLimit(value: string, scope: BuyerKeyScope) {
     return null;
   }
 }
-function suggestedName(tool: ToolChoice, keys: readonly { name: string }[]) {
+export function suggestedName(
+  tool: ToolChoice,
+  keys: readonly { name: string }[],
+) {
   const base = tool === 'other' ? OTHER_NAME : toolNames[tool];
-  const same = keys.filter((key) => key.name.startsWith(base)).length;
-  return same ? `${base} ${same + 1}` : base;
+  const used = new Set(keys.map((key) => key.name));
+  if (!used.has(base)) return base;
+  let next = 2;
+  while (used.has(`${base} ${next}`)) next += 1;
+  return `${base} ${next}`;
 }
 export function limitText(atomic: string | null, scope: BuyerKeyScope) {
   if (atomic === null) return 'No limit set';

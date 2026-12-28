@@ -53,7 +53,10 @@ export const TOOL_CHOICES = [
 export function toolOfKey(name: string): ToolChoice {
   return (
     TOOL_CHOICES.find(
-      (tool) => tool !== 'other' && name.startsWith(toolNames[tool]),
+      (tool) =>
+        tool !== 'other' &&
+        name.startsWith(toolNames[tool]) &&
+        /^( \d+)?$/.test(name.slice(toolNames[tool].length)),
     ) ?? 'other'
   );
 }

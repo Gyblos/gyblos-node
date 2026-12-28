@@ -143,6 +143,7 @@ export function DesktopApp() {
     setKeyRequest({ tool });
   }
   function goBack() {
+    setKeyRequest(undefined);
     animateChange(
       () => setRoute(back),
       SLIDE_DIRECTION.BACKWARD,
@@ -150,6 +151,7 @@ export function DesktopApp() {
     );
   }
   function goForward() {
+    setKeyRequest(undefined);
     animateChange(
       () => setRoute(forward),
       SLIDE_DIRECTION.FORWARD,
@@ -638,6 +640,7 @@ export function DesktopApp() {
           {view === UI_VIEW.KEYS && (
             <ApiKeysScreen
               request={keyRequest}
+              onRequestDone={() => setKeyRequest(undefined)}
               credit={credit}
               onPayments={() => navigate(UI_VIEW.PAYMENTS)}
               onConnect={(id, tool) => {

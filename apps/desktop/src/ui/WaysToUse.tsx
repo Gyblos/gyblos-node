@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { CODE_LANGUAGE } from './code-highlight';
 import { CodeBlock } from './CodeBlock';
 import { Computer, Globe, Terminal } from './Icons';
+import { FEE_PERCENT } from './model-price';
 
 const FACTS = [
   'What you install',
@@ -22,7 +23,7 @@ const WAYS = [
       'The app, on macOS or Linux',
       'You, in your wallet',
       'The seller',
-      '4%',
+      FEE_PERCENT,
     ],
   },
   {
@@ -36,7 +37,7 @@ const WAYS = [
       'The CLI, on macOS, Linux or Windows',
       'You, in your wallet',
       'The seller',
-      '4%',
+      FEE_PERCENT,
     ],
     code: 'npm install -g gyblos',
   },

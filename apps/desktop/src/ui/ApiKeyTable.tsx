@@ -65,6 +65,13 @@ export function ApiKeyTable({
                     Revoked
                   </Tag>
                 )}
+                {!item.revoked &&
+                  item.limitAtomic !== '0' &&
+                  item.spentAtomic === item.limitAtomic && (
+                    <Tag tone={TONE.NEUTRAL} dot>
+                      Limit reached
+                    </Tag>
+                  )}
               </div>
             </DataCell>
             <DataCell label="API key">

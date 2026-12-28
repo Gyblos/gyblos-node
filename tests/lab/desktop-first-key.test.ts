@@ -45,3 +45,19 @@ void test('the app opens on API keys, creates a masked first key and hands it to
   assert.equal(result.error, undefined);
   assert.equal(result.passed, 'first-key');
 });
+
+void test('API keys closes an abandoned creation, forgets a key of another buyer and explains why creating is unavailable', async () => {
+  const result = await probePreview({
+    root,
+    dist: shipped,
+    source: await readFile(
+      'lab/tools/desktop-preview/check-key-edges.ts',
+      'utf8',
+    ),
+    invoke: 'checkKeyEdges()',
+    params: { keys: 'empty', 'connection-state': 'ready' },
+    width: DESKTOP.MIN_WIDTH,
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.passed, 'key-edges');
+});

@@ -35,6 +35,7 @@ export function useWelcomeCredit() {
     wallet: wallet === true,
     creditSelected: wallet === false,
     pending,
+    claimed,
     useWallet: () => {
       setPending(true);
       window.desktopLogin?.send(A.CREDIT_USDC);

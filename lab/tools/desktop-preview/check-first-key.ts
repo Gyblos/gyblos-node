@@ -52,6 +52,9 @@ export async function checkFirstKey() {
   await until(() => submit() && !submit()?.disabled);
   submit()?.click();
   await until(() => button('Copy API key'));
+  await until(
+    () => document.activeElement?.textContent?.trim() === 'Your key is ready',
+  );
   const page = document.body.textContent ?? '';
   check(page.includes('Up to 2.5 USDC'), 'The chosen limit is not shown');
   check(!/gyb_[A-Za-z0-9_-]{43}/.test(page), 'The full key is on screen');

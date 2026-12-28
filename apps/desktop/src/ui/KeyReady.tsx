@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type {
   BuyerApiKeySummary,
@@ -18,9 +18,13 @@ type Api = ReturnType<typeof useUsdcApiKeys>;
 
 function CopyStep({ api: { state, run, busy }, id }: { api: Api; id: string }) {
   const [copied, setCopied] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
   return (
     <div>
-      <h3>Your key is ready</h3>
+      <h3 ref={heading} tabIndex={-1}>
+        Your key is ready
+      </h3>
       <p className="ui-help-text">
         Copy it now. The full key can be copied only on this step, for 10
         minutes.
