@@ -1,4 +1,11 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+import {
+  index,
+  integer,
+  sqliteTable,
+  sqliteView,
+  text,
+} from 'drizzle-orm/sqlite-core';
 
 import { CREDIT_RESERVATION_STATES } from './constants';
 
@@ -46,3 +53,15 @@ export const creditReservations = sqliteTable(
   },
   (table) => [index('credit_reservations_by_grant').on(table.grantId)],
 );
+
+export const creditUsageTotals = sqliteView('credit_usage_totals', {
+  budget: integer('budget'),
+  remaining: integer('remaining'),
+  reserved: integer('reserved'),
+  consumed: integer('consumed'),
+}).as(sql`SELECT
+ COALESCE(SUM(budget_usd_micros),0) AS budget,
+ COALESCE(SUM(remaining_usd_micros),0) AS remaining,
+ (SELECT COALESCE(SUM(reserved_usd_micros),0) FROM ${creditReservations} WHERE state=${CREDIT_RESERVATION_STATES.RESERVED}) AS reserved,
+ (SELECT COALESCE(SUM(actual_usd_micros),0) FROM ${creditReservations} WHERE state=${CREDIT_RESERVATION_STATES.REPORTED}) AS consumed
+ FROM ${creditGrants}`);

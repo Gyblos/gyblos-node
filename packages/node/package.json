@@ -8,6 +8,7 @@
     "./buyer-api-keys": "./src/buyer-api-keys.ts",
     "./session-policy": "./src/session-policy.ts",
     "./session-backend": "./src/session-backend.ts",
+    "./merchant-backend": "./src/merchant-backend.ts",
     "./seller-sessions": "./src/seller-sessions.ts",
     "./paid-answer-time": "./src/paid-answer-time.ts",
     "./stopped-generation": "./src/stopped-generation.ts",

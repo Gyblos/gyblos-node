@@ -34,6 +34,7 @@ interface BuyerKeyReservation {
   requestDigest: string;
   sellerNodeId: string;
   executionDigest?: string;
+  managedRequestId?: string;
 }
 export interface FollowedKeys {
   reviewable(): readonly Readonly<BuyerKeyReservation>[];
@@ -79,11 +80,19 @@ function reservation(value: unknown): BuyerKeyReservation {
     'sellerNodeId',
     ...(value &&
     typeof value === 'object' &&
+    Object.hasOwn(value, 'managedRequestId')
+      ? ['managedRequestId']
+      : []),
+    ...(value &&
+    typeof value === 'object' &&
     Object.hasOwn(value, 'executionDigest')
       ? ['executionDigest']
       : []),
   ]);
   if (
+    (row.managedRequestId !== undefined &&
+      (typeof row.managedRequestId !== 'string' ||
+        !BUYER_API.POLICY_PATTERN.test(row.managedRequestId))) ||
     (row.executionDigest !== undefined &&
       (typeof row.executionDigest !== 'string' ||
         !BUYER_API_KEYS.DIGEST_PATTERN.test(row.executionDigest))) ||
@@ -108,6 +117,9 @@ function reservation(value: unknown): BuyerKeyReservation {
     requestId: row.requestId,
     requestDigest: row.requestDigest,
     sellerNodeId: row.sellerNodeId,
+    ...(typeof row.managedRequestId === 'string' && {
+      managedRequestId: row.managedRequestId,
+    }),
     ...(typeof row.executionDigest === 'string' && {
       executionDigest: row.executionDigest,
     }),
@@ -136,7 +148,11 @@ export function buyerKeyState(
       return buyerKeyFail();
     const keys = row.keys.map(parseKey);
     const pending = row.pending.map(reservation);
+    const managed = pending.flatMap((item) =>
+      item.managedRequestId ? [item.keyId + '/' + item.managedRequestId] : [],
+    );
     if (
+      new Set(managed).size !== managed.length ||
       new Set(keys.map((key) => key.id)).size !== keys.length ||
       new Set(keys.map((key) => key.digest)).size !== keys.length ||
       new Set(pending.map((item) => item.id)).size !== pending.length ||
@@ -179,7 +195,20 @@ export function keyReservation(
   value: Omit<BuyerKeyReservation, 'id' | 'keyId'>,
   id: string,
   keyId: string,
+  pending: readonly BuyerKeyReservation[] = [],
 ) {
+  if (
+    pending.some(
+      (item) =>
+        item.id === id ||
+        (value.managedRequestId !== undefined &&
+          item.keyId === keyId &&
+          item.managedRequestId === value.managedRequestId),
+    )
+  )
+    return buyerKeyFail();
+  if (pending.length >= BUYER_API_KEYS.MAX_KEYS)
+    return buyerKeyFail(BUYER_KEY_CODES.CAPACITY);
   return reservation({ ...value, id, keyId });
 }
 

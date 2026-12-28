@@ -8,6 +8,11 @@ and, in the mainnet launch, on mainnet. Each payment channel opens with 1 USDC.
 For safety, 1 USDC is also the maximum for now; the buyer can lower it to 0.01
 USDC. Choosing a higher amount is planned.
 
+The optional [managed gateway](managed-merchant.md) also uses payment sessions.
+Its HTTPS buyer can bind concurrent requests to one ordered batch approval with
+separate customer receipts. The buyer and seller processes own the payment
+channel. The Worker handles the customer credit ledger.
+
 Guided setup uses a payment session for priced offers. This page also owns how
 the buyer chooses between free and paid execution and what it does when a seller
 is busy ([Buyer routing](#buyer-routing)).

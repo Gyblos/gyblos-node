@@ -91,6 +91,8 @@ void test('all executable modules are inert when imported', async (context) => {
     await import('@gyblos/metrics-collector/worker');
     await import('@gyblos/buyer-auth/worker');
     await import('@gyblos/free-credits/worker');
+    await import('@gyblos/gateway/worker');
+    await import('@gyblos/gateway/init');
     await import('@gyblos/node/receipt-uploader');
     await import('@gyblos/node/receipt-uploader-startup');
     await import('@gyblos/node/observation-buffer');
@@ -110,6 +112,8 @@ void test('all executable modules are inert when imported', async (context) => {
       { skip: NATIVE_CAPABILITY.bindingSkip },
       async () => {
         await import('@gyblos/node-app/daemon');
+        await import('@gyblos/gateway/host-main');
+        await import('@gyblos/gateway/merchant-main');
         await import('@gyblos/node-app/setup');
         await import('@gyblos/node-app/buyer-free-main');
         await import('@gyblos/node-app/buyer-chat-cli');

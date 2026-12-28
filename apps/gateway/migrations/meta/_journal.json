@@ -1,0 +1,41 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1798265213456,
+      "tag": "0000_gateway",
+      "breakpoints": false
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798312063954,
+      "tag": "0001_flat_zuras",
+      "breakpoints": false
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798313527996,
+      "tag": "0002_managed_inference",
+      "breakpoints": false
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798314919650,
+      "tag": "0003_managed_receipt_checks",
+      "breakpoints": false
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798482160616,
+      "tag": "0004_gateway_cohorts",
+      "breakpoints": false
+    }
+  ]
+}

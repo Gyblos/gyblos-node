@@ -42,6 +42,7 @@ import type { ChatDelta, ChatResult } from './free-sse';
 import { servedCatalog } from './known-routes';
 import type { KnownAnswers } from './known-sellers';
 import type { RoutedModel } from './model-routes';
+import { pinnedFallback } from './pinned-policy';
 import { sessionRequest } from './profile-login';
 import { buyerProfile } from './profile-session';
 import { routedRpc } from './rpc-route';
@@ -174,6 +175,7 @@ function buyerHttp(
         run(input, signal, undefined, model, permission),
       {
         sellerChoice: execution?.sellerChoice,
+        pinnedNodeId: pinnedFallback(config) ? undefined : config.pinnedNodeId,
         parallel: execution?.parallel ?? BUYER_LIMITS.maxConcurrent,
         paidAuto: discovery?.paidAuto,
         paidAnswers: session !== undefined && request.maxAtomic !== '0',

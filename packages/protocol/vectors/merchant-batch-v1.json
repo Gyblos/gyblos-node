@@ -1,0 +1,47 @@
+{
+  "offer": {
+    "model": "small-chat",
+    "maxInputTokens": 4096,
+    "maxOutputTokens": 1024,
+    "inputAtomicPerMtok": "60000",
+    "outputAtomicPerMtok": "600000",
+    "capacity": 200,
+    "maxBatchAtomic": "1000000"
+  },
+  "purchase": {
+    "requestId": "00000000-0000-4000-8000-000000000123",
+    "seller": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "prices": {
+      "inputAtomicPerMtok": "62400",
+      "outputAtomicPerMtok": "624000"
+    },
+    "chat": {
+      "model": "small-chat",
+      "messages": [
+        {
+          "role": "user",
+          "content": ""
+        }
+      ],
+      "temperature": 0.25,
+      "max_tokens": 1024
+    },
+    "maxAtomic": "895"
+  },
+  "manifest": {
+    "channelId": "11111111111111111111111111111111",
+    "baseAtomic": "7",
+    "lines": [
+      {
+        "requestId": "00000000-0000-4000-8000-000000000123",
+        "requestDigest": "6a7579e8db7b83d0417ee0a5515db6b8ed31d68c2c4ccc43ca6733133308a684",
+        "maxAtomic": "895"
+      }
+    ]
+  },
+  "sessionRequest": {
+    "requestId": "ca552e457927ff4ceda32a25a5c88f73",
+    "requestDigest": "ca552e457927ff4ceda32a25a5c88f730a7c76edd23f94d26441ad998fdbd3f8",
+    "maxAtomic": "895"
+  }
+}

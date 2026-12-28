@@ -1,8 +1,10 @@
 // Verifies and persists cumulative SDK vouchers before ACK; runtime execution leases never survive a restart.
 import {
   SESSION_CODES,
+  SESSION_STATES,
   sessionFail,
   type SessionRequest,
+  type SessionSeller,
   type SessionVoucher,
 } from '@gyblos/protocol/payment-session';
 import {
@@ -19,9 +21,10 @@ import {
   progressFor,
   sameBlock,
 } from './batch-block-operations';
-import { voucherFor } from './batch-session-checks';
+import { billFor, voucherFor } from './batch-session-checks';
 import { active, reserve } from './batch-session-common';
 import { releaseRequest } from './batch-session-released-requests';
+import type { serial } from './batch-session-store';
 import type { BatchSellerContext } from './batch-session-types';
 import { waitBatch } from './batch-session-wait';
 
@@ -133,7 +136,30 @@ export async function reserveSuperseding(
   (blocks ? blockExecutions : wholeExecutions).add(next.requestId);
 }
 
-export async function releaseUnbilledSeller(
+export function sellerInvoiceRecovery(
+  context: BatchSellerContext,
+  exclusive: ReturnType<typeof serial>,
+): Pick<SessionSeller, 'recoverBill' | 'releaseUnbilled'> {
+  return {
+    recoverBill: (requestId) =>
+      exclusive(async () => {
+        const state = context.store.read();
+        const pending = state.requests[requestId];
+        if (
+          !pending?.bill ||
+          pending.accepted ||
+          state.blocks?.[requestId] ||
+          state.state !== SESSION_STATES.OPEN ||
+          context.options.now() >= state.terms.expiresAt
+        )
+          return undefined;
+        return billFor(pending.bill);
+      }),
+    releaseUnbilled: (requestId) =>
+      exclusive(() => releaseUnbilledSeller(context, requestId)),
+  };
+}
+async function releaseUnbilledSeller(
   context: BatchSellerContext,
   requestId: string,
 ) {

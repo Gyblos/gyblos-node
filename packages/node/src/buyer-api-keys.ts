@@ -196,11 +196,7 @@ export class BuyerApiKeys {
       const key = this.key(keyId);
       if (key.revoked || controller.signal.aborted)
         return buyerKeyFail(BUYER_KEY_CODES.REVOKED);
-      if (this.state.pending.some((item) => item.id === id))
-        return buyerKeyFail();
-      if (this.state.pending.length >= BUYER_API_KEYS.MAX_KEYS)
-        return buyerKeyFail(BUYER_KEY_CODES.CAPACITY);
-      const pending = keyReservation(quote, id, keyId);
+      const pending = keyReservation(quote, id, keyId, this.state.pending);
       if (
         !permitsBuyerKeyReservation(
           key.limitAtomic,

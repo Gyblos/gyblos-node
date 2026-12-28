@@ -1,0 +1,62 @@
+import { Checkbox } from './components/ui/checkbox';
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
+} from './components/ui/field';
+
+export interface Permissions {
+  external: boolean;
+  managed: boolean;
+}
+export function KeyPermissions({
+  credits,
+  values,
+  set,
+}: {
+  credits: boolean;
+  values: Permissions;
+  set: (values: Permissions) => void;
+}) {
+  return (
+    <>
+      {credits && (
+        <Field orientation="horizontal">
+          <Checkbox
+            id="credit-access"
+            checked={values.managed}
+            onCheckedChange={(managed) => set({ ...values, managed })}
+            aria-describedby="credit-info"
+          />
+          <FieldContent>
+            <FieldLabel htmlFor="credit-access">
+              Allow spending Gyblos credits
+            </FieldLabel>
+            <FieldDescription id="credit-info">
+              Anyone with this key can use your available balance and future
+              top-ups on managed models. The daily limit counts requests.
+            </FieldDescription>
+          </FieldContent>
+        </Field>
+      )}
+      <Field orientation="horizontal">
+        <Checkbox
+          id="external-access"
+          checked={values.external}
+          onCheckedChange={(external) => set({ ...values, external })}
+          aria-describedby="external-info"
+        />
+        <FieldContent>
+          <FieldLabel htmlFor="external-access">
+            Allow my external providers
+          </FieldLabel>
+          <FieldDescription id="external-info">
+            Anyone with this key can use connected providers, including those
+            added later. Your providers may charge you.
+          </FieldDescription>
+        </FieldContent>
+      </Field>
+    </>
+  );
+}

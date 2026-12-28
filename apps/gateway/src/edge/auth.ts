@@ -1,0 +1,238 @@
+import { apiKey } from '@better-auth/api-key';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { createAuthEndpoint } from 'better-auth/api';
+import { setSessionCookie } from 'better-auth/cookies';
+import { betterAuth } from 'better-auth/minimal';
+import type { Context } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+
+import { createD1Orm } from '@gyblos/worker/d1';
+
+import {
+  COMMANDS,
+  DEVICE_COOKIE,
+  DEVICE_URL,
+  ERRORS,
+  LIMITS,
+  PATHS,
+  PLAYGROUND,
+  STATUS,
+  TOKEN_PREFIX,
+  WORKSPACE_HEADER,
+} from '../constants';
+import {
+  limitedText,
+  parseAccounts,
+  parseInvitations,
+  parseJson,
+  record,
+  type Invitation,
+} from '../contract';
+import { githubEndpoints } from './github';
+import { payload, reject } from './http';
+import * as schema from './schema';
+import type { GatewayEnv, GatewayPorts, Principal } from './types';
+
+export function auth(
+  bindings: GatewayEnv,
+  verified?: Invitation,
+  ports?: GatewayPorts,
+) {
+  const orm = createD1Orm(bindings.DB, schema, 'gateway');
+  return betterAuth({
+    secret: bindings.AUTH_SECRET,
+    baseURL: bindings.ORIGIN,
+    basePath: PATHS.auth,
+    database: drizzleAdapter(orm, {
+      provider: 'sqlite',
+      schema,
+      transaction: false,
+    }),
+    logger: { disabled: true },
+    telemetry: { enabled: false },
+    advanced: {
+      useSecureCookies: true,
+      ipAddress: { disableIpTracking: true },
+      defaultCookieAttributes: {
+        sameSite: 'lax',
+        httpOnly: true,
+        secure: true,
+      },
+    },
+    session: { expiresIn: LIMITS.session, disableSessionRefresh: true },
+    plugins: [
+      apiKey({
+        defaultPrefix: LIMITS.prefix,
+        requireName: true,
+        rateLimit: { enabled: false },
+      }),
+      {
+        id: 'gyblos-buyer',
+        endpoints: {
+          ...githubEndpoints(bindings, ports),
+          buyerSession: createAuthEndpoint(
+            '/device',
+            { method: 'POST' },
+            async (ctx) => {
+              if (!verified) return reject(ERRORS.AUTH, STATUS.AUTH);
+              const email = 'github-' + verified.id + '@accounts.invalid';
+              const adapter = ctx.context.internalAdapter;
+              const existing = await adapter.findUserByEmail(email);
+              const user =
+                existing?.user ??
+                (await adapter.createUser(
+                  { name: verified.id, email, emailVerified: false },
+                  {
+                    method:
+                      'secret' in verified ? 'github-device' : 'github-web',
+                  },
+                ));
+              if (user.name !== verified.id)
+                return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
+              const session = await adapter.createSession(user.id);
+              await setSessionCookie(ctx, { session, user });
+              return ctx.json({ ok: true });
+            },
+          ),
+        },
+      },
+    ],
+  });
+}
+export type Scope = Context<{ Bindings: GatewayEnv }>;
+const cookie = {
+  secure: true,
+  httpOnly: true,
+  sameSite: 'Strict',
+  path: PATHS.auth,
+} as const;
+export async function begin(context: Scope, ports: GatewayPorts) {
+  const { login } = await payload(context.req.raw);
+  const list = parseAccounts(context.env.ACCOUNTS);
+  const account =
+    login === undefined && list.length === 1
+      ? list[0]
+      : list.find(
+          (member) =>
+            typeof login === 'string' &&
+            member.login === login.trim().toLowerCase(),
+        );
+  if (!account) return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
+  const challenge = crypto.randomUUID();
+  const reply = await ports.bridge(
+    account,
+    COMMANDS.START,
+    { challenge },
+    context.req.raw.signal,
+  );
+  if (reply.status === STATUS.BUSY) return reject(ERRORS.RATE, STATUS.BUSY);
+  if (!reply.ok) return reject(ERRORS.UNAVAILABLE, STATUS.DOWN);
+  const data = parseJson(await limitedText(reply, LIMITS.console));
+  if (
+    !record(data) ||
+    typeof data.userCode !== 'string' ||
+    !/^([A-Z0-9]{4}-?[A-Z0-9]{4})$/.test(data.userCode) ||
+    typeof data.expiresIn !== 'number' ||
+    !Number.isSafeInteger(data.expiresIn) ||
+    data.expiresIn <= 0
+  )
+    return reject(ERRORS.UNAVAILABLE, STATUS.DOWN);
+  const expiresIn = Math.min(data.expiresIn, LIMITS.deviceExpires);
+  setCookie(context, DEVICE_COOKIE, account.login + '.' + challenge, {
+    ...cookie,
+    maxAge: expiresIn,
+  });
+  return context.json({ userCode: data.userCode, url: DEVICE_URL, expiresIn });
+}
+export async function complete(context: Scope, ports: GatewayPorts) {
+  const parts = getCookie(context, DEVICE_COOKIE)?.split('.');
+  const account = parseAccounts(context.env.ACCOUNTS).find(
+    (member) => member.login === parts?.[0],
+  );
+  if (
+    !account ||
+    parts?.length !== 2 ||
+    !parts[1] ||
+    !/^[0-9a-f-]{36}$/.test(parts[1])
+  )
+    return reject(ERRORS.EXPIRED, STATUS.AUTH);
+  const cancel = (await payload(context.req.raw)).cancel === true;
+  const reply = await ports.bridge(
+    account,
+    COMMANDS.POLL,
+    { challenge: parts[1], cancel },
+    context.req.raw.signal,
+  );
+  if (cancel) {
+    deleteCookie(context, DEVICE_COOKIE, cookie);
+    return context.json({ ok: true });
+  }
+  if (reply.status >= STATUS.SERVER)
+    return reject(ERRORS.UNAVAILABLE, STATUS.DOWN);
+  if (reply.status === STATUS.ACCEPTED)
+    return context.json({ pending: true }, STATUS.ACCEPTED);
+  if (!reply.ok) return reject(ERRORS.EXPIRED, STATUS.AUTH);
+  const data = parseJson(await limitedText(reply, LIMITS.console));
+  if (!record(data) || data.accountId !== account.id)
+    return reject(ERRORS.DENIED, STATUS.FORBIDDEN);
+  const response = await auth(context.env, account).api.buyerSession({
+    headers: new Headers({ origin: context.env.ORIGIN }),
+    asResponse: true,
+  });
+  deleteCookie(context, DEVICE_COOKIE, cookie);
+  return response;
+}
+export async function browser(context: Scope): Promise<Principal> {
+  const session = await auth(context.env).api.getSession({
+    headers: context.req.raw.headers,
+  });
+  const account = parseInvitations(context.env.ACCOUNTS).find(
+    (member) => member.id === session?.user.name,
+  );
+  if (
+    !session ||
+    !account ||
+    (context.req.path !== PATHS.summary &&
+      context.req.header(WORKSPACE_HEADER) !== account.id)
+  )
+    return reject(ERRORS.AUTH, STATUS.AUTH);
+  return {
+    owner: session.user.id,
+    keyId: PLAYGROUND,
+    daily: LIMITS.accountDaily,
+    external: true,
+    managed: true,
+    account,
+  };
+}
+export async function identify(context: Scope): Promise<Principal> {
+  const line = context.req.header('authorization') ?? '';
+  if (
+    !line.startsWith(TOKEN_PREFIX + LIMITS.prefix) ||
+    line.length > LIMITS.connectionKeyMax
+  )
+    return reject(ERRORS.KEY, STATUS.AUTH);
+  const { valid, key } = await auth(context.env).api.verifyApiKey({
+    body: { key: line.slice(TOKEN_PREFIX.length) },
+  });
+  if (!valid || !key) return reject(ERRORS.KEY, STATUS.AUTH);
+  const { results } = await context.env.DB.prepare(
+    'SELECT u.name, p.daily,p.external,p.managed FROM key_policy p JOIN apikey k ON k.id=p.id JOIN user u ON k.reference_id=u.id WHERE p.id=? AND u.id=? AND k.enabled=1 AND p.revoked IS NULL',
+  )
+    .bind(key.id, key.referenceId)
+    .all();
+  const policy = results[0];
+  const account = parseInvitations(context.env.ACCOUNTS).find(
+    (member) => member.id === policy?.name,
+  );
+  if (!account || !policy || typeof policy.daily !== 'number')
+    return reject(ERRORS.KEY, STATUS.AUTH);
+  return {
+    owner: key.referenceId,
+    keyId: key.id,
+    external: policy.external === 1,
+    managed: policy.managed === 1,
+    daily: policy.daily,
+    account,
+  };
+}

@@ -1,4 +1,8 @@
 // Catalogs for reusable payment sessions; existing execution and payment contracts stay independent.
+export const MERCHANT_DOMAINS = {
+  batch: 'gyblos/merchant-batch/v1\n',
+  line: 'gyblos/merchant-line/v1\n',
+} as const;
 export const SESSION_CODES = {
   OPENING_ABSENT: 'PAYMENT_SESSION_OPENING_ABSENT',
   OPENING_RETURNED: 'PAYMENT_SESSION_OPENING_RETURNED',
