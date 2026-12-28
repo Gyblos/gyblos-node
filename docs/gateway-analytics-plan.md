@@ -1,0 +1,520 @@
+# Gateway analytics implementation and acceptance plan
+
+**Local SDK and offline projections implemented. Live collection and dashboards
+pending.** This contributor plan describes three independent releases. It does
+not enable tracking, payments or a public API. A field in source is evidence of
+a capability only. Verify deployed versions, consent, collection coverage and
+actual retention before reporting live figures. No production data was used to
+prepare this plan.
+
+Start with [phase 1](#phase-1-preserve-conversion-evidence). Keep the current
+developer console and public Explorer. Build private operator views only after
+the underlying events and aggregates reconcile. No PostHog installation, new
+inference protocol, payment path or change to a seller is required.
+
+## Evidence and ownership
+
+Start from the hosted gateway code with the key policy, usage totals, successful
+timing and daily cohort corrections. The archive preserves daily external
+successes and distinct active owners by signup and activity day through day 89.
+The previous 30-day request window remains in effect. These daily buckets cannot
+reconstruct distinct weekly users, per-account journeys or already deleted data.
+Review [cleanup](../apps/gateway/src/edge/store.ts) and
+[the regression fixtures](../tests/gateway-cohorts.test.ts) before extending it.
+
+Gateway filenames below are relative to its source directory. Recheck these
+points if a file moved or a new integration already supplies the signal.
+
+| Owner and evidence                                                                                                                            | Reuse                                                                                                                                                  | Remaining gap                                                                                                                                                                                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Separate landing repository, web source analytics.ts                                                                                          | Consent, approved page views, sanitized referrals, social and download clicks. GA4 initialization checks the configured ID and the gyblos.tech host.   | Verify the live host and current consent. Add an explicit gateway CTA and approved attribution handoff. Never count an outbound click as signup.                                                          |
+| Gateway edge web-login.ts, auth.ts, github.ts and schema.ts                                                                                   | GitHub flow, account and session creation, invite check and web session.                                                                               | Distinguish successful account creation, repeat login and initial dashboard render. Expired sessions disappear. Check every enabled entry path.                                                           |
+| Gateway edge manage.ts and connections.ts                                                                                                     | Key policy, permissions, revocation time and current BYOK connections.                                                                                 | Preserve transitions, copy interactions and first successful use. Key creation can roll back after the initial insert. Never infer connection history from the current connection.                        |
+| Gateway edge store.ts, inference.ts and usage.ts                                                                                              | Admitted request ID, owner, key or Playground marker, provider, model, outcome, HTTP code, elapsed time, first delta and reported input/output counts. | No complete pre-admission denominator, stream flag or separate text/tool timing in the request row. The catalog knows funding, but a historical provider name alone cannot distinguish all funding modes. |
+| Gateway web Overview, Activity, Breakdown and UsageChart                                                                                      | Account totals, reported tokens, success, recent rows, daily and model/key breakdowns with averages.                                                   | Preserve the console. Add coverage and distributions. The recent list and breakdowns are capped at 80, so they cannot supply population statistics.                                                       |
+| Gateway edge ledger.ts, holds.ts, recheck.ts and schema.ts                                                                                    | Credit orders, immutable ledger operations, reviews and managed calls with seller, rates, transport, holds and resolution.                             | Build administrative projections. Verify cost semantics separately from seller payouts. Confirm which payment methods are enabled.                                                                        |
+| [Free Credits schema](../apps/free-credits/src/schema.ts) and [usage](../apps/free-credits/src/usage.ts)                                      | Grant budget, remaining balance, claim, expiry, reserved maximum and reported actual.                                                                  | Separate promotion consumption and reserved funds. Prove account linkage or show aggregate figures only.                                                                                                  |
+| [Collector](metrics-collector.md), [statistics](../apps/metrics-collector/src/stats-shape.ts) and [Explorer](../apps/explorer/lib/latency.ts) | Public receipt coverage, seller and buyer latency, first text, decode speed, route, unserved demand, errors and independent probes.                    | Preserve privacy suppression and separate probes. Node identities can represent shared buyers or multiple keys per person. Never derive registered users or sales from receipts.                          |
+| [Telemetry](telemetry.md), [OTel](../packages/telemetry-otel/src/metrics.ts) and [Desktop](../apps/desktop/src/response-metrics.ts)           | Existing observations, optional histogram export and local response measurements.                                                                      | Verify which exporters are actually wired. Preserve independent controls. Benchmark percentiles measure lab runs only.                                                                                    |
+
+The current gateway uses a rolling window of 30 UTC calendar days for requests.
+Cleanup also removes old revoked keys and expired sessions. Financial records
+have their own lifecycle. Preserve required milestones before this window
+closes. Mark incomplete backfills as **first observed since** a date. Do not
+call them lifetime firsts.
+
+## Internal SDK
+
+The private TypeScript package
+[@gyblos/sdk-analytics](../packages/sdk-analytics/package.json) has no workspace
+dependencies. The only approved product consumer is the
+[offline gateway report](../apps/gateway/scripts/analytics.ts). The browser
+entry exposes intent validation without the server factory. The root entry also
+exports the server factory and fact parser. Production callers must be
+registered explicitly in [boundary rules](../tooling/boundaries/config.ts) with
+positive and negative fixtures. There is no hosted collection endpoint.
+
+| Export  | Responsibility                                                                                                                                                              |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Root    | One event catalog, version, exact payload type per event, runtime parser, result codes and synthetic fixtures in tests. Reject unknown fields and incompatible versions.    |
+| Browser | A small factory with an injected consent check, clock, ID generator and bounded transport. No automatic page capture or import-time listeners.                              |
+| Server  | A factory for trusted facts, injected sink and request-local scope. Each app derives the principal, outcome and source identity internally. No mutable global user context. |
+
+Example for a future host after consent and boundary review. Supply a fresh
+lowercase UUIDv4 per intent, a UTC millisecond clock, and a sender returning a
+boolean promise that honors cancellation. An omitted browser configuration
+disables tracking. No automatic listeners, storage or background flush are
+installed. Call withdraw immediately on consent revocation. It cancels the
+current signal and clears the queue. Bytes already received cannot be recalled.
+
+```ts
+import { createBrowser, EVENT } from '@gyblos/sdk-analytics/browser';
+
+const ui = createBrowser({
+  consent,
+  now: Date.now,
+  id: () => crypto.randomUUID(),
+  send,
+});
+ui.track(EVENT.LOGIN, { provider: 'github' });
+ui.track(EVENT.COPY, { language: 'python' });
+ui.track(EVENT.TOPUP, { surface: 'balance' });
+await ui.flush();
+```
+
+Create one trusted recorder per request with an opaque internal account
+reference, never an OAuth ID, API key, wallet or session token. The stable
+operation UUID and original occurrence time must be reused on replay. Schedule
+the returned promise outside the product path. Sinks must be asynchronous,
+respect abort and enforce uniqueness independently. The three-second timeout
+bounds waiting for asynchronous delivery. It cannot interrupt synchronous work.
+
+```ts
+import { createServer, EVENT } from '@gyblos/sdk-analytics';
+
+const facts = createServer({ owner, now: () => occurredAt, sink });
+await facts.record(EVENT.SESSION, operation);
+```
+
+Version 1 accepts the three intents above and trusted signup, login, committed
+key creation and effective revocation. Financial and request activity come from
+their own projections. Server metadata, origin enforcement and visit linkage in
+the rollout requirements below are pending. A valid shape cannot establish
+authority on its own.
+
+- A UI call returns immediately with a bounded local result such as queued,
+  disabled or dropped. This is never proof of delivery. A copy counts only after
+  the clipboard operation succeeds. Send the action label only.
+- Inject the sender at app composition. The gateway UI uses a same-origin Worker
+  handler. The Worker validates origin, session when applicable, body size,
+  rate, schema and source. Reject attempts to provide an owner, trusted outcome
+  or financial fact. A browser cannot submit server events.
+- Start with explicit events in the gateway. Reuse the contract in other
+  authorized surfaces through public package exports. The landing lives in
+  another repo. Use the versioned wire contract and matching fixtures there
+  until a distribution mechanism is approved. Never import across checkouts. CLI
+  and Desktop retain their existing telemetry. Product tracking on either needs
+  its own decision, disclosure and controls.
+- Use a closed envelope with version, event ID, catalog name, source,
+  environment, event time, server receipt time, approved properties and optional
+  opaque visit reference. Generate the event ID once and keep it across retries.
+  Derive an internal account reference on the server. Keep account references
+  out of public telemetry. Use a separate stable operation identity to
+  deduplicate the same backend fact emitted through multiple paths.
+- Keep browser collection disabled by default for independent installations.
+  Check consent before generating analytics identifiers, sending or flushing.
+  Clear pending optional events on withdrawal. Use a short-lived, single-use
+  opaque handoff for consented attribution across origins. Never put analytics
+  data into OAuth state, callback URLs or credentials. Without linkage, report
+  anonymous visits and authenticated accounts as separate populations.
+- Allow only catalog values, bounded integers and generated identifiers. Reject
+  raw URLs, query strings, arbitrary model searches, user text, prompts,
+  reasoning, answers, tool names or arguments, emails, IPs, raw user agents,
+  credentials, key fragments, wallet addresses, signatures and error messages.
+  Classify known clients locally and keep an unknown category. Never serialize
+  arbitrary event objects into diagnostics.
+- Isolate failures. Browser bounds are 20 events or 16 KiB per batch, 100 in
+  memory and one retry with the same IDs. Drop on overflow, count losses by
+  reason and honor withdrawal. Optional work must never delay the first token,
+  change cancellation, trigger inference retries or affect a balance. Schedule
+  bounded background writes. Rebuild authoritative facts from the owning store
+  when delivery fails. Flag unrecoverable click gaps.
+- Add an event by defining its owner, purpose, schema, unit, deduplication key,
+  consent, retention and consumers. Add positive and rejection vectors before a
+  call site. Deploy readers before writers, maintain a compatibility window and
+  reject unsupported versions without breaking the product. Document public
+  behavior and privacy in both site languages before enabling it.
+
+### First integration and adoption
+
+1. Introduce the catalog, browser and server factories with a disabled sink and
+   deterministic memory sink for tests. Export only the public contract. Use one
+   generic event-to-properties map derived from runtime schemas. Reject an
+   unknown event, a known name with the wrong payload and a trusted event passed
+   to the browser factory in compile-time fixtures.
+2. Pilot the SDK on the sign-in button and the authoritative session creation
+   path. Validate one journey from visitor through registration to first
+   external completion. Repeat using the other supported GitHub flow. Instrument
+   the common completion boundary once. Never use a page reload or an OAuth
+   redirect as proof of login.
+3. Connect the console, keys, Playground and provider flows. Use bounded
+   projections for existing request, grant and ledger data. Reserve per-call
+   product events for missing transitions. If a projection already owns a fact,
+   a server notification may wake that projector, never add a second increment.
+   Gateway and collector populations must remain separate.
+4. Extend the landing contract after consent review. For any future service,
+   require a source owner, explicit purpose, fixture and scoped writer. A new
+   app should initialize the factory once, supply its own transport, and select
+   a catalog event without assembling an envelope by hand.
+
+Keep one analytics deployment initially. A proposed path is UI batch to
+same-origin Worker, then an authenticated internal binding to an analytics
+Worker and a separate D1 store. Scheduled aggregation runs in that service. The
+admin UI reads authorized projections from it. Source Workers own the read
+projections for sensitive tables. No cross-database transaction, public
+ingestion of server facts or generic SQL proxy is assumed.
+
+### SDK acceptance before rollout
+
+- [ ] Verify importing the package performs no I/O, reads no environment and
+      registers no listeners. Check browser bundles for server bindings and
+      prove the disabled mode creates no requests or identifiers.
+- [ ] Run identical fixtures through browser and Worker parsers. Interleave two
+      sessions on one Worker isolate and prove there is no context leak.
+      Simulate a version mismatch, duplicate batch, clock skew and full buffer.
+- [ ] Confirm no application bypasses the catalog with ad hoc event names or
+      sends request bodies. Add boundary and privacy regression tests with
+      synthetic secrets in nested properties, client headers and thrown errors.
+
+## Phase 1. Preserve conversion evidence
+
+**Goal.** Reconstruct signup, activation, credit use and paid conversion without
+waiting for the admin UI. Start with a Worker endpoint and a separate D1
+analytics database. Use Drizzle schema and generated migrations. Keep the
+application's ledger as the only balance authority.
+
+### Event contract and integration points
+
+Names outside the version 1 catalog are proposed. A lifecycle milestone is
+derived from accepted facts once per account, not independently emitted by the
+UI and server.
+
+| Stage          | Client intent                                                                       | Trusted completion or authoritative source                                                                                                                                               |
+| -------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Discovery      | Existing consented page view, `gateway_cta_clicked`, `login_clicked`                | `oauth_started` after challenge issuance. Count distinct visit IDs and separate attempts.                                                                                                |
+| Authentication | `dashboard_viewed` on first authenticated render per visit                          | `signup_completed` once on persisted eligible account creation, `login_completed` once per successful new session, `oauth_failed` with bounded reason. Never count session refresh.      |
+| Setup          | `model_selected`, `code_example_copied`, `base_url_copied`, `api_key_copied`        | `api_key_created` after policy success, `api_key_revoked` on the first effective transition. Count distinct owners as well as keys.                                                      |
+| Usage          | `playground_started`                                                                | Derive admitted, completed, failed, cancelled and interrupted from request state. Separate Playground from external key usage. Record pre-admission refusal class without guessed owner. |
+| BYOK           | `provider_connect_started`                                                          | `provider_connected`, `provider_disconnected`, connection failure and first successful external-provider inference. Do not equate saving a connection with usage.                        |
+| Welcome        | `welcome_claim_clicked`                                                             | Distinguish a new grant, existing grant returned, refusal, expiry, pending reservation and reported consumption. Count a grant once.                                                     |
+| Purchases      | `topup_opened`, `topup_method_selected`, `topup_amount_selected` using amount bands | Order creation, confirmation when independently observable, accredited ledger entry, review and explicit expiry or failure. A pending order is not a failure.                            |
+
+### Storage and counting rules
+
+Suggested D1 keys for the first migration, subject to the approved retention and
+access model:
+
+| Proposed projection | Unique identity                                                       | Update policy                                                                      |
+| ------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Optional events     | Source, environment, event ID                                         | Insert once, expire by policy. No generic payload blob.                            |
+| Milestones          | Account reference, milestone kind                                     | Earliest verified timestamp, evidence source and history completeness.             |
+| Account activity    | UTC date, account reference                                           | Rebuild daily flags and distinct usage counts from authoritative facts.            |
+| Daily totals        | UTC date, source, metric, bounded dimension tuple, definition version | Replace recomputed partition. Distinct users across days require account activity. |
+| Projection progress | Source and partition                                                  | Last safe watermark, last reconciliation and gap indicator.                        |
+
+- Keep a deduplicated optional event table, a unique account/milestone table,
+  daily account activity keyed by UTC date and account, and aggregate daily
+  counts by bounded dimension. Index event time and milestone date. Avoid
+  high-cardinality user-by-model-by-key cross products. Derive cohorts from
+  these tables before materializing more tables.
+- Project from each owner's authenticated read interface or export. Apps cannot
+  import one another. Use bounded pages, a source-specific cursor, overlap for
+  late updates and idempotent upserts. Revisit running requests and unresolved
+  orders until terminal. Recompute affected day partitions instead of
+  incrementing on replay. Persist a cursor only after the write. Reconcile
+  before source cleanup and flag any gap beyond available history.
+- Proposed pilot retention is 30 days for optional raw events and 90 days for
+  daily account activity. Define a deletion schedule for milestones, account
+  unlinking, suppression and aggregate retention before launch. Do not extend
+  financial or operational retention as a side effect. Exclude staff, test
+  tenants, bots and probes using trusted classification. Show unknown coverage.
+
+### Acceptance
+
+- [ ] A synthetic visit clicks login twice, completes OAuth once and returns
+      later. Expect one visitor, two clicks, one signup and two successful
+      sessions. Denial, invalid callback, failed invite and refresh do not add
+      conversions.
+- [ ] Fail key policy insertion, then create and revoke a valid key twice.
+      Expect one creation and one effective revocation. A Playground response, a
+      failed key request and a successful external call produce one activated
+      developer and one first successful external use.
+- [ ] Replay delivery, reorder facts across midnight UTC, interrupt the
+      projector between write and cursor advance and rerun. Counts stay stable,
+      earliest trusted timestamp wins and late terminal states replace pending
+      ones.
+- [ ] Synthetic secret canaries, oversized batches, forged principals and
+      unknown versions are rejected. Denied consent produces no optional events.
+      A failing sink or full buffer leaves the original response and ledger
+      intact.
+- [ ] Simulate expired source rows and deletion requests. Verify retained
+      aggregates, cleared links, missing-history markers and fresh replay
+      behavior. Verify no raw event store can reintroduce a deleted identity.
+
+## Phase 2. Measure inference consistently
+
+**Goal.** Extend the existing developer dashboard with comparable latency
+distributions, outcomes and measurement coverage. Keep old averages labeled.
+Never claim that network observations, Worker measurements and the user's device
+share a clock.
+
+| Measurement                  | Start and end                                                                                                                     | Historical availability                                                                                                          |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Seller first token and total | Seller receipt clock                                                                                                              | Collector p50/p95 bucket upper bounds. Preserve free and paid sides.                                                             |
+| Buyer first token            | Buyer observation associated with a receipt                                                                                       | Collector histograms where the observation exists.                                                                               |
+| Buyer first text             | Buyer HTTP entry through seller selection, quote, opening, chain reads and dispatch to first answer text                          | Available for qualifying streaming observations. Distinct from seller time and from external SDK latency.                        |
+| Gateway legacy first delta   | After route selection to the first recognized content, reasoning or tool delta                                                    | Nullable per stream. Current averages include any recorded sample, including interrupted streams. Preserve its original meaning. |
+| Gateway legacy total         | Same post-route start until request finalization                                                                                  | Includes terminal processing. Missing finalization may leave gaps.                                                               |
+| New gateway times            | Worker HTTP entry to first eligible output delta, first answer text, first reasoning delta, first tool delta and terminal outcome | New versioned fields. Keep all absent measurements null. Never inspect or retain content beyond existing parsing.                |
+| Client-visible first text    | External client send to first text delivered to application code                                                                  | Requires opt-in client instrumentation. A Worker cannot prove this observation.                                                  |
+
+### Implementation sequence
+
+1. Start a monotonic timer at HTTP ingress. Keep UTC timestamps for grouping.
+   Use one local clock for each duration. Record observation point, timing
+   version, stream flag, route class, funding class and bounded refusal reason.
+   Keep pre-admission rejects separate from admitted attempts. Never attach an
+   invalid key to a guessed account. Count models-list calls separately.
+2. Extend the existing stream parser and completion path. Exclude empty,
+   role-only, keepalive and usage frames. Distinguish nonempty content,
+   reasoning and tool deltas. Use the terminal outcome, not HTTP 200 alone.
+   Non-streaming requests have total latency and no fabricated first token.
+   Handle disconnect, interruption after first text, payment review and late
+   completion separately. Report missing finalization.
+3. Compute p50, p90, p95 and p99 on known successful stream samples by metric
+   version. Use nearest rank `ceil(p × n)` on sorted individual values for
+   bounded windows. Publish sample count, eligible count and coverage. Display
+   missing as unavailable. Track cancellation before first output and failed or
+   interrupted timing separately. Low sample tails require a warning.
+4. For larger windows, aggregate fixed histograms by UTC hour and then day.
+   Merge matching buckets before computing percentiles. Never average hourly
+   percentiles. Retain bounds and overflow count. Existing collector upper
+   bounds run from 100 to 60,000 ms. A p95 in the 1,000–2,000 ms bucket is
+   displayed as at most 2,000 ms. Expose overflow explicitly. Derive p90/p99
+   from retained counts where available. Finer bins require new samples or
+   retained raw observations. Keep the public API unchanged unless separately
+   approved. Reuse the calculation contract and vectors without app imports.
+5. Segment by model, provider, funding, client class, transport and key where
+   known and authorized. Preserve per-owner access. Do not assume that an
+   external-provider key implies a local credit debit. Keep unknown counts
+   distinct from zero. Add cached and reasoning counts only when supplied and
+   validated. Document whether they are subsets of another token count.
+6. Preserve existing seller decode speed and engine generation speed as separate
+   series. Decode rate requires at least two output tokens and positive time
+   after the first token. A reasoning or tool delta alone cannot anchor a text
+   decode rate. Do not estimate queue, signing, channel open or journal time by
+   subtracting percentiles. Instrument each phase locally only if the owner can
+   provide a reliable aggregate.
+
+### Acceptance
+
+- [ ] For the ordered samples 1 through 100 ms expect 50, 90, 95 and 99 ms. Test
+      empty, one sample, duplicates, zero, exact boundaries, overflow and
+      unequal hourly sample counts. Compare merged counts with a raw reference.
+- [ ] Inject deterministic fragments at 20 ms for role, 60 ms for reasoning, 90
+      ms for a tool and 150 ms for text. Expect first output at 60 ms and first
+      text at 150 ms. Split frames across chunks. A usage trailer must not reset
+      the clock. Repeat with a tool-only stream and a non-streaming reply.
+- [ ] Cancel before text, cancel after text, send an error after HTTP 200 and
+      force a finalization write failure. No false successes or zero-filled
+      latencies. Verify coverage and the incomplete-data indicator.
+- [ ] Use two tenants with identical model labels. Check ownership, Playground
+      separation, revoked keys, timezone boundaries and the difference between a
+      summary over all rows and a truncated activity list.
+- [ ] Compare disabled and enabled collection with the same synthetic requests,
+      paths, concurrency and deadlines. Alternate order, record p50/p95/p99,
+      throughput, CPU, D1 reads/writes, dropped events and errors. Agree on a
+      regression budget before rollout. Reject a build if a sink failure changes
+      output, cancellation, reservation, approval or settlement behavior.
+
+## Phase 3. Operate the business dashboard
+
+**Goal.** A private operator application using the existing React, shadcn,
+Hugeicons and chart patterns. Keep account usage in the developer console and
+public aggregates in Explorer. Serve authenticated, read-only, scoped queries.
+Authorize each server request with a separate operator role, deny by default and
+audit privileged access. An ordinary valid GitHub login is insufficient. Never
+grant an analytics reader credential access or a payment action.
+
+### KPI contract
+
+Use UTC half-open intervals and exact distinct accounts for people metrics.
+Count attempts separately. Display numerator, denominator, period, source,
+freshness and missing coverage. Proposed windows below are product choices to
+confirm before launch. Show unavailable for disabled features, missing sources,
+immature cohorts or zero denominators.
+
+| View          | Definition and action                                                                                                                                                                                                                                 |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Acquisition   | Distinct consented visits with a CTA click / eligible visits. Successful logins / started OAuth attempts linked by a one-time flow reference. Report unmatched traffic. Keep first-touch source separate from later sessions.                         |
+| Activation    | New accounts with a successful external inference within seven days / new accounts with a full seven-day observation window. Show Playground, direct API and BYOK paths separately. Do not require a Playground visit.                                |
+| Time to value | First successful completion minus signup, separately for Playground and external API. Report median, p95 and share still unactivated. Prior usage before signup or missing timestamps invalidate that interval.                                       |
+| Keys          | Owners creating, using, successfully using and revoking keys. Count active keys and distinct owners separately. Measure seven-day non-use among keys old enough to qualify. A denied request does not prove valid use.                                |
+| Retention     | Daily, trailing seven-day and trailing 30-day distinct external API users. D1/D7/D30 retention uses a successful external call on the exact UTC day after signup. Show activated cohorts separately.                                                  |
+| Core usage    | Distinct accounts with successful external calls on at least two different UTC days over the last seven complete days. Compare with confirmed paid Network consumption for the same dates.                                                            |
+| BYOK          | First BYOK users who subsequently complete a Network request within 30 days / eligible first BYOK users. Show BYOK-only, mixed and Network-only accounts. Compute Network share by successful requests and separately by known tokens, with coverage. |
+| Conversion    | First accredited top-up within 30 days of signup, second distinct accredited order within 30 days of the first and time from exhaustion to payment. Include people who purchased before exhausting welcome credit.                                    |
+| Reliability   | Outcome rates by admitted request. Show pre-admission refusals, cancellations, missing terminal states, time to first text, blocked holds, unresolved amount and age. Compare latency bands with retention as association only.                       |
+| Supply        | Collector demand, refusals, seller reliability, model availability and routes. Separate active probes, public network observations and gateway requests. Do not sum observations of the same inference across systems.                                |
+
+### Financial reconciliation
+
+- Use integer USD micros for reporting credit balances. Convert order cents
+  exactly once. Keep chain atomic units, assets and seller obligations separate.
+  Do not sum cumulative channel authorizations or treat a deposit as an expense.
+  Report margin only when matched cost and consumption data are independently
+  available.
+- Read each account's latest ledger sequence at the reporting cutoff. Sum
+  available and held separately. Count distinct credited order references and
+  distinct owners. Separate order starts, confirmed payments, ledger credits,
+  captures, releases, disputes and manual reviews. A hold is not consumption. Do
+  not derive spend from HTTP status or total top-ups. Deduplicate managed costs
+  against the corresponding capture. An uncertain payment remains held under
+  [seller-scoped uncertainty](adr/0050-payment-in-doubt-blocks-one-seller.md).
+- Free Credits reduces remaining balance by the reserved maximum, then restores
+  the unused part on report. Sum reported actuals, pending maxima and remaining
+  separately. Distinguish expired and spendable balances. Never infer grant
+  consumption from budget minus remaining while reservations are open.
+- Do not join a grant to a gateway account by a shared node key. Require an
+  authorized owner-level mapping or report unlinked population totals. Never
+  expose raw GitHub IDs or identities through the public collector.
+
+### Acceptance
+
+- [ ] With ten eligible signups, six external activations and three first
+      accredited top-ups, expect 60% activation and 30% signup-to-paid. Add an
+      immature cohort and a Playground-only account. Verify denominator rules,
+      overlapping routes, UTC midnight and exact-day retention.
+- [ ] Credit 1,000 cents once, replay confirmation, hold 2,000,000 micros and
+      capture 1,250,000. Expect 8,750,000 available and zero held. A second hold
+      of 500,000 under review leaves 8,250,000 available and 500,000 held. Full
+      release restores 8,750,000. Expect one credited order and one paying
+      owner.
+- [ ] On a synthetic 5,000,000-micro grant reserve 500,000 and report 200,000.
+      Check the intermediate 4,500,000 remaining with zero reported spend and
+      final 4,800,000 remaining. Replay, expiry and concurrent reservations must
+      not inflate spend or paying-user counts.
+- [ ] Two accounts use the same buyer. Confirm two distinct developers, one node
+      and no account-level attribution from public receipts. Verify denied
+      anonymous and ordinary-user access, cross-tenant isolation, small-cohort
+      suppression, stale exports and source outages.
+- [ ] Verify keyboard navigation, narrow and wide tables, loading, empty,
+      partial and disabled states. Compare every dashboard total with a
+      separately computed fixture. A stale balance must show its cutoff and
+      warning.
+
+## Delivery and evidence log
+
+Update this table with each behavioral change. Keep live acceptance boxes open
+until their complete assertions pass. Repeat focused checks on the exact tree
+being reviewed.
+
+| Phase | Verified locally                                                                                                                                                                                                                                                                                                                     | Still required                                                                                                                                                                   |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | [SDK fixtures](../tests/sdk-analytics.test.ts) exercise disabled consent, withdrawal during delivery, retry identity, overflow, invalid envelopes, canaries, request isolation and timeout. [Boundary test](../tooling/boundaries/analytics.test.ts) checks allowed and prohibited imports.                                          | Deployment checks, consent UI, authenticated ingestion, persistent deduplication, real auth and key hooks, first-use milestones, recovery and privacy review.                    |
+| 2     | [Report fixtures](../tests/gateway-analytics.test.ts) feed 1–100 ms and assert exact p50/p90/p95/p99, missing and zero values, interrupted streams, non-streaming exclusion and impossible timing rejection.                                                                                                                         | HTTP ingress clocks, parser-level text, reasoning and tools, comparable TPS, source coverage, histogram merging, segmented load and overhead.                                    |
+| 3     | The same report fixtures reconcile ten mature signups, six external activations, three payers, immature accounts and an excluded Playground user. One 10,000,000 micro credit, capture of 1,250,000 and pending hold of 500,000 leave 8,250,000 available. Release restores 8,750,000. Replays and inconsistent balances are tested. | Authorized source projections, independent reconciliation against real stores, Free Credits reporting, restricted operator UI, small cohort protection and tenant authorization. |
+
+### Local acceptance checklist
+
+- [x] Versioned browser payloads reject trusted outcomes, extra properties,
+      unknown versions, excessive skew and repeated identifiers within a batch.
+- [x] Test type exclusions, disabled collection, withdrawal during delivery,
+      bounded retries, full queue, failed sink and interleaved request scopes.
+- [x] Bundle the browser entry in memory with esbuild (browser platform,
+      minified ESM). The SDK inputs are browser, constants and delivery. The
+      root server module is absent.
+- [x] Verify the offline fixtures for nearest rank, mature cohorts, replay,
+      order counts, captures, unresolved holds and release.
+- [ ] Verify a consented browser through an authorized Worker and persisted
+      facts. Confirm real collection coverage before interpreting conversion.
+- [ ] Verify stream timing on live request boundaries and reconcile the
+      protected dashboard with independent source queries.
+
+### Run the offline projection
+
+Use only synthetic input in this stage. Run from the repository root.
+
+```sh
+node --import tsx --test tests/sdk-analytics.test.ts tests/gateway-analytics.test.ts
+node --import tsx --test tooling/boundaries/analytics.test.ts
+printf '%s' '{"from":0,"until":86400000,"batches":[],"facts":[],"calls":[],"ledger":[]}' | pnpm --filter @gyblos/gateway analytics
+```
+
+The CLI reads one JSON document up to 4 MiB on standard input. The report
+returns aggregates only. Invalid or conflicting records reject the whole
+snapshot. The CLI emits a generic error and exits unsuccessfully. See the
+[fixture builders](../tests/gateway-analytics.test.ts) for populated records.
+
+- Use UTC milliseconds and the half-open window from the inclusive start to the
+  exclusive cutoff. Supply all four arrays. Empty means known empty. Do not
+  substitute an empty array for a missing feed.
+- Batches contain a JSON string body and a trusted receipt time in received. The
+  parser checks a five-minute clock tolerance, size, version, exact fields and
+  unique IDs within each batch. Retries across batches count once. Login clicks
+  and login sessions are independent counts without attribution.
+- Facts use version, name, owner, operation and time. Replay identity is event
+  name plus operation. Duplicate rows must agree. Each signup owner is unique.
+- Calls require a unique id, owner, started, external and stream flags, status
+  and nullable first and total milliseconds. Supply the stream flag explicitly.
+  The legacy first delta may be reasoning or a tool. Avoid labeling it first
+  text. Timing combines successful Playground and external calls. Activation and
+  retention count only external successes by start time. Report samples and
+  eligible counts together. A missing percentile or rate is null.
+- Supply the entire ledger from inception through the cutoff in USD micros.
+  Include seq, owner, ref, kind, amount, time, available and held. Use a common
+  opaque reference for a hold and its resolution. Replay by sequence and
+  reconcile every resulting balance. Window totals are flows while available and
+  held are closing balances. A consistent prefix cannot prove completeness. The
+  CLI neither loads credentials nor reads databases.
+
+Implement each phase incrementally on the branch that actually contains the
+relevant service. First write failing tests for new behavior, then implement and
+rerun. Use temporary homes, synthetic accounts, local D1 and mocked provider
+callbacks. Do not activate payments, access real wallets, run operational gates
+or deploy for these checks.
+
+| Phase | Existing checks to extend where available                                                                                                                                             | Evidence required before checking boxes                                                         |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| 1     | Gateway web-auth, auth, console and trial tests, Free Credits claims and usage races                                                                                                  | Versioned event fixtures, privacy canaries, deduplication, consent matrix, retention and replay |
+| 2     | Gateway stream, managed-stream, view and console tests, [collector first text](../tests/metrics-collector-first-text.test.ts) and [buyer telemetry](../tests/buyer-telemetry.test.ts) | Timing vectors, coverage, histogram bounds, load comparison and failure isolation               |
+| 3     | Gateway credits, billing UI, managed recheck and USDC tests, [Free Credits atomicity](../tests/free-credits-usage-atomicity.test.ts)                                                  | Independent ledger reconciliation, access matrix, cohort fixtures and UI evidence               |
+
+On a gateway checkout, examples of focused checks are:
+
+```sh
+export GYBLOS_HOME="$(mktemp -d)"
+export GYBLOS_LAB_HOME="$(mktemp -d)"
+node --import tsx --test tests/gateway-web-auth.test.ts tests/gateway-console.test.ts
+node --import tsx --test tests/gateway-stream.test.ts tests/gateway-managed-stream.test.ts
+node --import tsx --test tests/gateway-credits.test.ts tests/gateway-managed-recheck.test.ts
+node --import tsx --test tests/metrics-collector-first-text.test.ts tests/free-credits-usage-atomicity.test.ts
+pnpm boundaries
+pnpm typecheck
+```
+
+Register teardown for the two temporary homes before running checks and remove
+only owned disposable data after processes exit. Keep unresolved failure
+evidence private. Run relevant new SDK and operator tests too. Record each
+case's owner, source revision, fixture, assertion, result and remaining gap with
+its implementation. Report red and green counts and skips separately in the
+handoff. Leave boxes open if data is missing.
+
+Roll out disabled first. Validate a synthetic tenant, then approved internal
+traffic before broader enablement. Track ingestion lag, version rejects, drops,
+duplicate rate, projection drift, reads, writes, storage and cost per thousand
+requests. Disable optional emitters and pause projections on a regression
+without changing the ledger. Add Queues only after measuring backlog or delivery
+gaps. Consider Analytics Engine only for high-volume operational series after
+measuring query load. Keep exact lifecycle and financial counts on authoritative
+sources.

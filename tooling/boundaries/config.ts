@@ -40,6 +40,7 @@ export const BOUNDARY_LAYERS = {
   BUYER: 'buyer',
   CONFIG: 'config',
   RUNTIME: 'runtime',
+  ANALYTICS: 'sdk-analytics',
   WORKER: 'worker',
   APPS: 'apps',
   LAB: 'lab',
@@ -74,6 +75,7 @@ export function layerOf(source: string): BoundaryLayer | null {
     name === BOUNDARY_LAYERS.PROTOCOL ||
     name === BOUNDARY_LAYERS.CONFIG ||
     name === BOUNDARY_LAYERS.RUNTIME ||
+    name === BOUNDARY_LAYERS.ANALYTICS ||
     name === BOUNDARY_LAYERS.WORKER ||
     name === BOUNDARY_LAYERS.NODE ||
     name === BOUNDARY_LAYERS.BUYER
@@ -104,6 +106,18 @@ function standaloneRules(name: string): IRegularForbiddenRuleType[] {
 
 function workerRules(): IRegularForbiddenRuleType[] {
   return [
+    rule(
+      'analytics-independent',
+      { path: '^packages/sdk-analytics/' },
+      { path: '^(?:packages/(?!sdk-analytics/)|apps/|tests/|lab/|tooling/)' },
+    ),
+    rule(
+      'analytics-consumers',
+      {
+        path: '^(?:packages/(?!sdk-analytics/)|apps/(?!gateway/scripts/)|lab/|tooling/)',
+      },
+      { path: '^packages/sdk-analytics/' },
+    ),
     rule(
       'gateway-isolate-merchant',
       { path: '^apps/gateway/src/(?!(?:merchant|host)/)' },
