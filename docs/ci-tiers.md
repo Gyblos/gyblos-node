@@ -74,6 +74,10 @@ predict elapsed time on a runner that executes multiple files at once. The
 selector caps each suite at its full matrix size and at the number of selected
 files.
 
+Only lab shards that exercise the older buyer check out and install its pinned
+revision. The coding agent fixtures have their own selection. A skipped CLI
+end-to-end case still fails its shard.
+
 Everything runs when the change touches a lockfile, a patch, a `tsconfig`, a
 `package.json`, the CI workflow, its scripts or the selector, or a data file
 nothing names. Release pull requests into `main`, pushes to `main` and the

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
@@ -191,7 +190,7 @@ void test('the buyer status reports whether the connected buyer is managed by th
   assert.equal(parseX402Result({ summary, policy: null }).managed, undefined);
 });
 
-void test('Billing → Overview shows balances, paid models and payment methods in that order, without the old spending cards', async () => {
+void test('Billing → Overview shows balances, paid models and payment methods in that order', async () => {
   const payments = await readFile('apps/desktop/src/ui/Payments.tsx', 'utf8');
   const overview = payments.slice(
     payments.indexOf("tab === 'overview'"),
@@ -212,8 +211,6 @@ void test('Billing → Overview shows balances, paid models and payment methods 
     order,
     [...order].sort((a, b) => a - b),
   );
-  assert.doesNotMatch(overview, /SpendingOverview/);
-  assert.equal(existsSync('apps/desktop/src/ui/SpendingOverview.tsx'), false);
 });
 
 void test('Billing → Overview reads the channel list once, shared by the balance cards, the channels row and the Channels tab', async () => {
@@ -253,20 +250,9 @@ void test('the Limits tab replaces the API key table with one row that opens API
     'utf8',
   );
   assert.match(limits, /aria-label="API key limits"/);
-  assert.match(limits, /label="Open API keys"/);
-  assert.doesNotMatch(
-    limits,
-    /Manage keys|key-limit-table|<caption className="sr-only">API key limits/,
-  );
-});
-
-void test('the chat budget dialog no longer carries its own Auto switch', async () => {
-  const x402Payments = await readFile(
-    'apps/desktop/src/ui/X402Payments.tsx',
-    'utf8',
-  );
-  assert.doesNotMatch(x402Payments, /AutoSellerSettings/);
-  assert.equal(existsSync('apps/desktop/src/ui/AutoSellerSettings.tsx'), false);
+  assert.match(limits, /label="Open API keys"\s+onClick=\{manage\}/);
+  assert.match(limits, /each with its own limit\./);
+  assert.match(limits, /API keys have separate limits\./);
 });
 
 void test('a saved zero price stays zero in the draft instead of falling back to the default', () => {
@@ -334,14 +320,6 @@ void test('the status bar follows the balance refresh that the Overview starts',
     statusBalance,
     /useBuyerFunding\(\s*payer,\s*undefined,\s*!!payer,\s*\{\s*followRefresh: true,/,
   );
-});
-
-void test('the API key limits row does not claim keys share the chat spending limit', async () => {
-  const limits = await readFile(
-    'apps/desktop/src/ui/SpendingLimits.tsx',
-    'utf8',
-  );
-  assert.doesNotMatch(limits, /inside the spending limit/);
 });
 
 void test('saved zero prices with paid models on stay zero instead of showing the defaults', () => {

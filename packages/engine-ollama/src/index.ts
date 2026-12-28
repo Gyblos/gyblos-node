@@ -13,6 +13,7 @@ import {
   FrameFailure,
   type EngineAttempt,
 } from '@gyblos/core/engine-failures';
+import { reportCachedInput } from '@gyblos/core/engine-provider';
 import {
   ENGINE_DONE_REASONS,
   ENGINE_ERROR_CODES,
@@ -205,9 +206,15 @@ async function readGeneration(
     }
     if (buffer.trim() || !terminal || !attempt.fragments)
       throw new BrokenStream();
-    return await finishGeneration(text, terminal, tools, async () => {
+    const result = await finishGeneration(text, terminal, tools, async () => {
       if (splitter) await deliver(splitter.held());
     });
+    reportCachedInput(
+      input,
+      terminal.prompt_eval_cached_count,
+      result.usage.prompt_eval_count,
+    );
+    return result;
   } finally {
     signal.removeEventListener('abort', cancel);
     await reader.cancel().catch(() => {});

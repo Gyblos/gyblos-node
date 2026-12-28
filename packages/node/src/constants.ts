@@ -33,6 +33,7 @@ export const TOKENIZER_DOWNLOAD_MAX_BYTES = 64 * 1024 * 1024;
 export const NODE_ERROR_CODES = {
   TOKENIZER_DOWNLOAD_FAILED: 'TOKENIZER_DOWNLOAD_FAILED',
   TOKENIZER_DOWNLOAD_TOO_LARGE: 'TOKENIZER_DOWNLOAD_TOO_LARGE',
+  TOKENIZER_ARTIFACT_INVALID: 'TOKENIZER_ARTIFACT_INVALID',
   INVALID_ROLE_CONFIGURATION: 'INVALID_ROLE_CONFIGURATION',
   SELLER_ROLE_MISSING: 'SELLER_ROLE_MISSING',
   SELLER_ROLE_NOT_SELLER: 'SELLER_ROLE_NOT_SELLER',
@@ -770,6 +771,18 @@ export const SELLER_CHANNEL_DIAGNOSTICS = {
   unbilledReleaseFailedCode: 'SELLER_UNBILLED_RELEASE_FAILED',
   chainStaleCode: 'SELLER_CHAIN_STALE',
   undeliveredUnbilledCode: 'SELLER_UNDELIVERED_OUTPUT_UNBILLED',
+} as const;
+export const CACHED_INPUT = {
+  version: 1,
+  days: 7,
+  dayMs: 86_400_000,
+  maxBytes: 512 * 1024,
+} as const;
+export const CACHED_INPUT_DIAGNOSTICS = {
+  component: 'seller-cached-input',
+  operation: 'record',
+  phase: 'write',
+  code: 'SELLER_CACHED_INPUT_WRITE_FAILED',
 } as const;
 export const SELLER_ENGINE_FAILURE = Symbol.for('gyblos.seller.engineFailure');
 export const SELLER_UNBILLED_RELEASE_FAILED = Symbol.for(

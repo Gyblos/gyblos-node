@@ -124,6 +124,10 @@ void test('the welcome balance uses the shared formatter so sub-cent spend stays
     'utf8',
   );
   assert.match(source, /creditAmount\(credit\.remaining\b/);
+  assert.doesNotMatch(source, /current offer is \$10/);
+  assert.match(source, /creditAmount\(WELCOME_OFFER\.valueUsdMicros\)/);
+  assert.match(source, /WELCOME_OFFER\.grantTtlDays/);
+  assert.equal(creditAmount(5_000_000), '$5.00');
   assert.equal(creditAmount(9_999_744), '$9.999744');
   assert.equal(creditAmount(10_000_000), '$10.00');
 });

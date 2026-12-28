@@ -56,7 +56,7 @@ export async function welcomeFixture(
   options?: RequestOption[],
 ) {
   const { credit, grant } = await claimedFixture();
-  const id = CREDIT_MODELS.KIMI_K3;
+  const id = CREDIT_MODELS.QWEN3_8_FLASH;
   const node = bytesHex(publicAddressBytes(seller.address));
   const peer = bytesHex(publicAddressBytes(buyer.address));
   const source = await controlFixture();

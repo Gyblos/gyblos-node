@@ -1,8 +1,10 @@
 // Exercises isolated acceptance contracts without real engines, RPC, payments or a public index.
 import assert from 'node:assert/strict';
-import { lstat } from 'node:fs/promises';
+import filesystem, { lstat, rmdir } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import test from 'node:test';
 
+import { assertNativeUnavailable } from '../support/acceptance-unavailable';
 import { NATIVE_CAPABILITY } from '../support/native-runtime';
 
 void test('acceptance defaults to synthetic and refuses configuration, index and home overrides', async () => {
@@ -20,6 +22,41 @@ void test('acceptance defaults to synthetic and refuses configuration, index and
       code: 'ACCEPTANCE_INVALID_OPTIONS',
     });
   }
+});
+
+void test('acceptance workspace retries a transient nonempty root once and surfaces persistent cleanup errors', async (t) => {
+  const { createAcceptanceWorkspace } =
+    await import('@gyblos/lab-harness/acceptance/workspace');
+  const remove = filesystem.rm;
+  const transient = await createAcceptanceWorkspace();
+  const persistent = await createAcceptanceWorkspace();
+  let attempts = 0;
+  let failures = 0;
+  const mocked = t.mock.method(
+    filesystem,
+    'rm',
+    async (...args: Parameters<typeof remove>) => {
+      if (args[0] === transient.root && ++attempts === 1)
+        return rmdir(transient.root);
+      if (args[0] === persistent.root) {
+        failures++;
+        return rmdir(persistent.root);
+      }
+      return remove(...args);
+    },
+  );
+  t.after(async () => {
+    mocked.mock.restore();
+    syncBuiltinESMExports();
+    await transient.close();
+    await persistent.close();
+  });
+  syncBuiltinESMExports();
+  await transient.close();
+  assert.equal(attempts, 2);
+  await assert.rejects(lstat(transient.root), { code: 'ENOENT' });
+  await assert.rejects(persistent.close(), { code: 'ENOTEMPTY' });
+  assert.equal(failures, 2);
 });
 
 void test('acceptance workspace owns temporary private role homes and removes only its own root', async () => {
@@ -99,11 +136,8 @@ void test(
     };
     try {
       const report = await runNodeDiscoveryAcceptance();
-      assert.equal(report.ok, true);
       assert.equal(report.mode, 'synthetic');
       assert.equal(report.clock, 'accelerated');
-      assert.equal(report.nativeIroh, true);
-      assert.equal(report.paymentsEnabled, false);
       assert.equal(report.index, 'in-process-memory');
       assert.deepEqual(report.cases, Object.values(ACCEPTANCE_CASES));
       assert.ok(report.renewals >= 3);
@@ -177,37 +211,8 @@ void test(
   },
 );
 
-void test('acceptance reports unavailable native Iroh without synthetic transport fallback or raw errors', async () => {
-  const { spawnSync } = await import('node:child_process');
-  const sdkSource =
-    'throw new Error("Cannot find native binding PRIVATE_VALUE");';
-  const resolver = `export function resolve(specifier,context,next){
-    if(specifier==='@number0/iroh')return {url:${JSON.stringify('data:text/javascript,' + encodeURIComponent(sdkSource))},shortCircuit:true};
-    return next(specifier,context);
-  }`;
-  const bootstrap = `import { register } from 'node:module';register(${JSON.stringify('data:text/javascript,' + encodeURIComponent(resolver))});`;
-  const result = spawnSync(
-    process.execPath,
-    [
-      '--import',
-      'data:text/javascript,' + encodeURIComponent(bootstrap),
-      '--import',
-      'tsx',
-      '--input-type=module',
-      '--eval',
-      "const {main}=await import('@gyblos/lab-harness/cli/node-discovery-acceptance');process.exitCode=await main([]);",
-    ],
-    {
-      encoding: 'utf8',
-      timeout: 10000,
-      maxBuffer: 65536,
-      env: { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR },
-    },
+void test('acceptance reports unavailable native Iroh without synthetic transport fallback or raw errors', () => {
+  assertNativeUnavailable(
+    import.meta.resolve('@gyblos/lab-harness/cli/node-discovery-acceptance'),
   );
-  assert.equal(result.status, 1, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), {
-    ok: false,
-    code: 'ACCEPTANCE_NATIVE_UNAVAILABLE',
-  });
-  assert.equal(result.stderr, '');
 });

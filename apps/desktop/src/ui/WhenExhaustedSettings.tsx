@@ -16,6 +16,7 @@ import {
   continueLimitAtomic,
   continueLimitDraft,
   continueLimitError,
+  continueLimitToSelect,
   WHEN_EXHAUSTED_OPTIONS,
 } from './when-exhausted';
 
@@ -32,9 +33,7 @@ function useWhenExhausted(buyer: X402View) {
   const [failure, setFailure] = useState('');
   const depositAtomic =
     policy?.depositAtomic ?? BUYER_SESSION_DEFAULT_POLICY.depositAtomic;
-  const budgetAtomic =
-    channels?.continueBudgetAtomic ??
-    BUYER_SESSION_DEFAULT_POLICY.renewalBudgetAtomic;
+  const budgetAtomic = continueLimitToSelect(channels, depositAtomic);
   const disabled = !policy || buyer.state.summary.blocked || buyer.busy;
   async function save(setting: WhenExhaustedSetting) {
     if (!policy || disabled) return;

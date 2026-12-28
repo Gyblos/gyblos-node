@@ -315,7 +315,7 @@ void test('sign-in never claims credit and a status proof cannot authorize Claim
           ? Response.json({ error: 'CAMPAIGN_FULL' }, { status: 429 })
           : Response.json({
               status: 'eligible',
-              valueUsdMicros: 10000000,
+              valueUsdMicros: 5000000,
               grantTtlDays: 30,
               privateField: 'canary',
             });
@@ -331,7 +331,7 @@ void test('sign-in never claims credit and a status proof cannot authorize Claim
   };
   assert.deepEqual(await (await post(PATH.CREDIT_STATUS, read, env)).json(), {
     status: 'eligible',
-    valueUsdMicros: 10000000,
+    valueUsdMicros: 5000000,
     grantTtlDays: 30,
   });
   assert.equal((await post(PATH.CREDIT_CLAIM, read, env)).status, 401);

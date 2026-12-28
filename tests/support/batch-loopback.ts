@@ -38,6 +38,7 @@ export async function batchLoopback(
 ) {
   const sockets = new Set<Socket>();
   const serverSockets = new Set<Socket>();
+  const cutPorts = new Set<number>();
   const running = new Set<Promise<void>>();
   let connections = 0;
   // Iroh admits one data connection per buyer whichever batch protocol it asks for
@@ -213,10 +214,22 @@ export async function batchLoopback(
           });
           void lost.catch(() => undefined);
           await Promise.race([once(socket, 'connect'), lost]);
-          controllers.add(
-            await Promise.race([peer(socket.localPort!).promise, lost]),
-          );
-          return stream;
+          const localPort = socket.localPort!;
+          cutPorts.delete(localPort);
+          controllers.add(await Promise.race([peer(localPort).promise, lost]));
+          const { recv, send } = stream;
+          return {
+            recv: {
+              readExact: (size) => recv.readExact(size),
+              async read(size) {
+                const bytes = await recv.read(size);
+                if (!bytes.length && cutPorts.has(localPort))
+                  throw new Error('Synthetic connection cut');
+                return bytes;
+              },
+            },
+            send,
+          };
         },
       };
       const idle =
@@ -236,7 +249,10 @@ export async function batchLoopback(
     connections: () => connections,
     settled: () => Promise.allSettled([...running]),
     reset() {
-      for (const socket of serverSockets) socket.resetAndDestroy();
+      for (const socket of serverSockets) {
+        cutPorts.add(socket.remotePort!);
+        socket.resetAndDestroy();
+      }
     },
     async close() {
       for (const socket of sockets) socket.destroy();

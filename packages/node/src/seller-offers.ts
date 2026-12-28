@@ -16,6 +16,7 @@ import {
   type MemorySnapshot,
 } from '@gyblos/runtime/memory';
 
+import type { CachedInputRecorder } from './cached-input';
 import { NODE_ERROR_CODES } from './constants';
 import { checkedControlOffer } from './control-offers';
 import { observeControlReadiness } from './control-readiness';
@@ -45,6 +46,7 @@ export interface SellerOfferDependencies extends EngineDependencies {
   create?: typeof createSellerEngine;
   capacity?: { perOffer: number; slots?: GenerationSlots };
   now?: () => number;
+  cachedInput?: CachedInputRecorder;
 }
 
 export interface PendingSellerOffer {
@@ -147,13 +149,18 @@ export async function offerMeter(metering: OfferMetering): Promise<FreeMeter> {
 // The warmed offer as the seller serves it: its readiness renews in the background once started.
 export async function liveSellerOffer(
   warmed: WarmedSellerOffer,
-  dependencies: Pick<SellerOfferDependencies, 'snapshot' | 'now' | 'capacity'>,
+  dependencies: Pick<
+    SellerOfferDependencies,
+    'snapshot' | 'now' | 'capacity' | 'cachedInput'
+  >,
 ): Promise<LiveSellerOffer> {
   const { prepared, settings } = warmed;
   const { perOffer = 1, slots = new GenerationSlots(perOffer) } =
     dependencies.capacity ?? {};
   // Every generation teaches the offer how fast it reads, so its quotes refuse what it cannot read in time.
-  const reading = readingSpeedEngine(prepared.engine);
+  const reading = readingSpeedEngine(prepared.engine, (answer) =>
+    dependencies.cachedInput?.record(settings.offer.modelId, answer),
+  );
   const observation = observeControlReadiness(
     reading.engine,
     warmed.offerExpiresAt,
@@ -168,19 +175,22 @@ export async function liveSellerOffer(
     },
     { perOffer, slots },
   );
+  const meter = await offerMeter(prepared.metering);
   const live: LiveSellerOffer = {
     index: settings.engine.index,
     selection: prepared.selection,
     offer: settings.offer,
     model: warmed.model,
     capabilities: prepared.engine.capabilities(),
-    tools: prepared.engine.supportsTools?.() ?? false,
+    tools:
+      (prepared.engine.supportsTools?.() ?? false) &&
+      meter.supportsToolCalls === true,
     meteringMode: prepared.metering.mode,
     readiness: observation.readiness,
     readingTokensPerSecond: reading.tokensPerSecond,
     engine: observation.engine,
     reserve: observation.reserve,
-    meter: await offerMeter(prepared.metering),
+    meter,
     ...(prepared.metering.mode === CONTROL_METERING_MODES.DECLARED
       ? { estimate: createDeclaredEstimate() }
       : {}),

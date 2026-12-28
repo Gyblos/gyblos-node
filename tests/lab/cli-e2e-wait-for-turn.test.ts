@@ -97,7 +97,6 @@ const sawBusy = (buyer: Buyer) =>
   );
 
 for (const [name, channel, anySeller, leftMs, limits] of [
-  ['with its own channel, from the list', true, true, 5_000],
   ['with its own channel, from the list', true, true, 20_000],
   ['with no channel, from the list', false, true, 5_000],
   ['with no channel, of its only seller', false, false, 5_000],

@@ -3,8 +3,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { DISCOVERY_INDEX_URLS } from '@gyblos/config/discovery';
-import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import {
   DISCOVERY_ERROR_CODES,
   fetchSellers,
@@ -27,13 +25,6 @@ import {
 
 const MODEL = 'qwen3-0.6b';
 const now = () => DISCOVERY_NOW;
-
-void test('the default index URL is the operator value from config', () => {
-  assert.equal(
-    DISCOVERY_INDEX_URLS[SOLANA_NETWORKS.DEVNET],
-    'https://discovery.gyblos.com/v1',
-  );
-});
 
 void test('fetchSellers returns verified sellers shaped for selectSellers', async () => {
   const first = await discoverySeller();

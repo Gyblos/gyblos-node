@@ -56,7 +56,14 @@ import {
 } from './constants';
 import { completionRequest } from './request';
 import { applyToolDeltas } from './tools';
-import { endAtFirstCall, providerUsage, runningCount, usageOf } from './usage';
+import {
+  endAtFirstCall,
+  finalUsageOf,
+  readUsage,
+  runningCount,
+  usageOf,
+  type CountedCalls,
+} from './usage';
 
 export interface OpenAiEngineSettings {
   // The API base, ending in its version (https://api.example.com/v1).
@@ -141,15 +148,12 @@ async function describeModel(
 }
 
 // What the stream has said so far; a completion needs a finish reason and the provider's usage.
-interface Completion {
+interface Completion extends CountedCalls {
   text: string;
   reasoning: string;
   finish?: EngineDoneReason | typeof TOOL_CALLS_DONE;
-  usage?: ReturnType<typeof providerUsage>;
   toolProgress: boolean;
-  hidden: boolean;
   calls: { id: string; name: string; arguments: string }[];
-  firstCall?: { tokens: number; length: number };
 }
 
 const hasChoice = ({ choices }: JsonFields) =>
@@ -163,7 +167,7 @@ function applyEvent(
   thinks: boolean,
 ) {
   if (event.error !== undefined) throw new FrameFailure(true);
-  if (isJsonFields(event.usage)) completion.usage = providerUsage(event.usage);
+  if (isJsonFields(event.usage)) readUsage(completion, event.usage);
   const { choices } = event;
   // Some servers send the final usage alone, without choices.
   if (choices === undefined && isJsonFields(event.usage)) return NO_FRAGMENTS;
@@ -293,7 +297,7 @@ function resultOf(
   input: EngineInput,
   started: number,
 ): EngineResult {
-  const { text, reasoning, finish, usage, calls } = completion;
+  const { text, reasoning, finish, usage, cached, calls } = completion;
   if (!finish) throw new BrokenStream();
   // Declared usage is the provider's or nothing: a completion without it is not served.
   // So is a completion with neither visible text nor calls: its budget went to hidden reasoning.
@@ -308,7 +312,7 @@ function resultOf(
       text,
       reasoning,
       calls,
-      usage: usageOf(usage, started),
+      usage: finalUsageOf(input, { usage, cached }, started),
     }),
   };
 }

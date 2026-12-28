@@ -40,7 +40,15 @@ void test('a channel answers far more questions than its journal keeps whole, an
   t.after(rig.dispose);
   await rig.open();
   const asked = 3 * maxRequests + 5;
-  for (let index = 1; index <= asked; index++) await answer(rig, index);
+  for (let index = 1; index <= maxRequests; index++) await answer(rig, index);
+  for (const paths of journals(rig)) {
+    const record = JSON.parse(await readFile(paths.state, 'utf8'));
+    assert.equal(Object.keys(record.requests).length, maxRequests);
+    assert.equal(record.folded, undefined);
+    assert.equal(record.archive, undefined);
+  }
+  for (let index = maxRequests + 1; index <= asked; index++)
+    await answer(rig, index);
   for (const paths of journals(rig)) {
     const stored = await inspectBatchSession(paths);
     assert.equal(stored?.snapshot.cumulativeAtomic, String(3 * asked));
@@ -60,19 +68,6 @@ void test('a channel answers far more questions than its journal keeps whole, an
   }
   const settlement = await rig.seller().close();
   assert.equal(settlement.chargedAtomic, String(3 * asked));
-});
-
-void test('a channel with as many questions as before keeps a journal that an earlier release reads', async (t) => {
-  const rig = await sessionRig({ depositAtomic: '1000000' });
-  t.after(rig.dispose);
-  await rig.open();
-  for (let index = 1; index <= maxRequests; index++) await answer(rig, index);
-  for (const paths of journals(rig)) {
-    const record = JSON.parse(await readFile(paths.state, 'utf8'));
-    assert.equal(Object.keys(record.requests).length, maxRequests);
-    assert.equal(record.folded, undefined);
-    assert.equal(record.archive, undefined);
-  }
 });
 
 for (const stopped of [0, 1])

@@ -1,7 +1,10 @@
 import { GiftIcon } from '@hugeicons/core-free-icons';
 import { useState } from 'react';
 
-import { WELCOME_STATUS as W } from '@gyblos/config/desktop-login';
+import {
+  WELCOME_STATUS as W,
+  WELCOME_OFFER,
+} from '@gyblos/config/desktop-login';
 
 import { HOST, PATHS } from '../constants';
 import { Confirmation, date, Icon, useClient } from './common';
@@ -77,7 +80,8 @@ export function Welcome({ credit, refresh }: Props) {
           confirm={() => void activate()}
         >
           <p>
-            The current offer is $10 for 30 days, once per eligible GitHub
+            The current offer is {creditAmount(WELCOME_OFFER.valueUsdMicros)}{' '}
+            for {WELCOME_OFFER.grantTtlDays} days, once per eligible GitHub
             account. It stays with this hosted buyer and cannot be moved to your
             desktop or CLI.
           </p>

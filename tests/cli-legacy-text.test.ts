@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -115,7 +115,9 @@ void test('characterization: buyer chat text turn is unchanged', async () => {
 });
 
 void test('characterization: logs text record is unchanged', async (t) => {
-  const root = await mkdtemp(join(tmpdir(), 'gyb-legacy-logs-'));
+  const root = await mkdtemp(
+    join(await realpath(tmpdir()), 'gyb-legacy-logs-'),
+  );
   const environment = { GYBLOS_HOME: root };
   t.after(() => rm(root, { recursive: true, force: true }));
   const log = createDiagnosticLog(

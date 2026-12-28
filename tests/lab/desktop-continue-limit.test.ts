@@ -61,7 +61,7 @@ async function run(root: string): Promise<unknown> {
   return JSON.parse(match[1]);
 }
 
-void test('clearing the Continue limit and leaving it or pressing Enter removes the saved limit', async (t) => {
+void test('clearing the Continue limit removes it, and Ask me keeps it for Continue', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'gyblos-continue-limit-'));
   t.after(() =>
     rm(root, {
@@ -89,6 +89,7 @@ void test('clearing the Continue limit and leaving it or pressing Enter removes 
       error: 'Enter at least 1 USDC.',
     },
     restored: { ...empty, saves: ['5000000'], value: '5' },
+    askedAndBack: { hidden: true, saves: ['5000000'], value: '5' },
     refused: {
       ...empty,
       saves: [NO_SPENDING_CAP_ATOMIC],

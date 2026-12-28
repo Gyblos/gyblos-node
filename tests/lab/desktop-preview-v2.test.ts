@@ -60,7 +60,6 @@ void test('preview rows display every supplied category and share the desktop fi
   const row = await source('views/ModelRow.tsx.preview');
   assert.ok(row.includes('model.categories.map'));
   assert.ok(row.includes('<CatalogFilter models='));
-  assert.doesNotMatch(row, /PREVIEW_CATEGORIES|MODEL_CATEGORY\./);
 });
 
 void test('each protocol category has a named icon in the compact catalog and filter', async () => {

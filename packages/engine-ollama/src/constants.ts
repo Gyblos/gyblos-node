@@ -21,6 +21,10 @@ export const MODEL = {
     'conversation/no-tools/enable_thinking=false/add_generation_prompt=true',
 } as const;
 
+export const QWEN_CONTROL_MARKER =
+  /<\|(?:endoftext|(?:im|object_ref|box|quad|vision|audio)_(?:start|end)|(?:vision|image|video|audio|fim)_pad|fim_(?:prefix|middle|suffix)|repo_name|file_sep)\|>/
+    .source;
+
 export const READINESS_GENERATION = {
   prompt: 'Reply OK.',
   maxTokens: 1,
@@ -48,6 +52,7 @@ export const MODEL_LIMITS = {
   maxPromptCharacters: INFERENCE_REQUEST_LIMITS.maxPromptCharacters,
   maxContextTokens: 32768,
   maxSchemaValues: 1000,
+  maxToolJsonDepth: 512,
   maxSchemaChoices: 50,
   schemaNamesPerChoice: 5,
   maxSchemaLength: 100_000,

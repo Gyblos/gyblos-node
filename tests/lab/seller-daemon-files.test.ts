@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { ROLE_FILES, rolePathIn } from '@gyblos/config';
 import { chatSession } from '@gyblos/node-app/buyer-chat-cli';
+import { parseCachedInput } from '@gyblos/node/cached-input';
 import { SELLER_DAEMON_STATES } from '@gyblos/node/constants';
 import { OFFER_PRICING_KINDS, P2P_ROLES } from '@gyblos/protocol/constants';
 
@@ -36,6 +37,16 @@ async function telemetryRecords() {
   return [];
 }
 
+async function cachedInputDays() {
+  const path = sellerFile(ROLE_FILES.cachedInput);
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const text = await readFile(path, 'utf8').catch(() => undefined);
+    if (text !== undefined) return parseCachedInput(text);
+    await delay(50);
+  }
+  return undefined;
+}
+
 void test(
   'a free sale through the real daemon leaves its status, telemetry and public sequence',
   { skip: NATIVE_CAPABILITY.transportSkip, timeout: 120_000 },
@@ -57,6 +68,10 @@ void test(
     const records = await telemetryRecords();
     assert.ok(records.length > 0, 'the telemetry log holds no record');
     for (const record of records) JSON.parse(record);
+    const [day] = (await cachedInputDays()) ?? [];
+    assert.ok(day, 'the sale is not in cached-input.json');
+    assert.equal(day.answers, 1);
+    assert.equal(day.reported, 0);
     assert.ok((await stat(sellerFile(ROLE_FILES.publicSequence))).size > 0);
   },
 );

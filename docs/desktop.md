@@ -34,7 +34,8 @@ When signed out, choose **Help → Recover funds and close channels** and select
 Mainnet or Testnet. This mode keeps local wallet protection in place and allows
 encrypted backup, restore and channel closure. The recovery worker denies
 inference. Chat, private key export and API key handlers remain unregistered.
-**Back to sign-in** restarts Desktop.
+**Back to sign-in** restarts Desktop. A damaged profile on the other network
+blocks sign-in but not this recovery; each new sign-in attempt reads it again.
 
 ## Screens
 
@@ -492,16 +493,18 @@ app reads it back with `channel-settings` after each managed connect; **Billing
 → Limits** shows it read-only. Without a limit the **Continue limit** field is
 empty and reads "No limit"; clearing a saved limit and leaving the field or
 pressing Enter saves `NO_SPENDING_CAP_ATOMIC` through the same
-`configure-when-exhausted` action. Below it, **Most channels open at once** (1
-to 16, default 5) is written with `set-max-channels` into `max_channels` and
-restarts the idle buyer the same way. In Chat, an answer that continued on a new
-channel shows the deposit and the seller label. A never-sent refusal follows the
-current choice: Stop offers **Change setting**; Ask me offers **Open a
-channel**, whose dialog resends the question with a one-time replacement
-confirmation for the seller of the stored channel; the continue limit offers
-**Raise limit** or **Ask me**. Without a continue limit the app never shows an
-amount for it, and a refusal with that reason says that a new channel can't open
-yet and offers **Check channels**. These turns have no response details.
+`configure-when-exhausted` action. **Ask me** and **Stop** keep a saved limit in
+the buyer config without applying it, and choosing **Continue** again selects
+it. Below it, **Most channels open at once** (1 to 16, default 5) is written
+with `set-max-channels` into `max_channels` and restarts the idle buyer the same
+way. In Chat, an answer that continued on a new channel shows the deposit and
+the seller label. A never-sent refusal follows the current choice: Stop offers
+**Change setting**; Ask me offers **Open a channel**, whose dialog resends the
+question with a one-time replacement confirmation for the seller of the stored
+channel; the continue limit offers **Raise limit** or **Ask me**. Without a
+continue limit the app never shows an amount for it, and a refusal with that
+reason says that a new channel can't open yet and offers **Check channels**.
+These turns have no response details.
 
 The chat model button keeps the last price listed by the seller you picked, also
 while its listing is refreshed or missing. If the seller raised the rate, the
@@ -522,7 +525,8 @@ when its text is true; every other refusal keeps its short notice.
 
 The signed quote decides whether an answer is free or paid. Paid execution keeps
 the buyer's devnet, model, reasoning, identity and journal checks. The buyer
-recounts usage for the catalog's Qwen3 models with the pinned tokenizer. For
+recounts usage for the catalog's Qwen3 models, `qwen3.6-35b-a3b`,
+`qwen4-35b-a3b` and `deepseek-v4.1-flash-1214` with their pinned tokenizers. For
 other models, it refuses a declared input count above its byte-based bound. It
 checks the declared input against the text that was sent, and the declared
 output against the delivered text. An answer with a count above what that text

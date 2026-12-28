@@ -10,6 +10,7 @@ import { isConversation, type ChatMessage } from './chat';
 import {
   ENGINE_ERROR_CODES,
   REQUEST_OPTIONS,
+  type ControlMeteringMode,
   type EngineDoneReason,
   type EngineErrorCode,
   type ReasoningLevel,
@@ -91,6 +92,7 @@ export type EngineInput = (
   signal?: AbortSignal;
   onFinalMetering?: (generated: string, usage: EngineUsage) => void;
   onRunningUsage?: (usage: RunningUsage) => void;
+  onCachedInput?: (tokens: number) => void;
   onBegan?: () => void;
   onFragment?: () => Promise<void>;
   // Text only: calls arrive whole in the result.
@@ -184,6 +186,14 @@ export interface ChatTokenizer extends RecountTokenizer {
   // What a result that called tools costs: its text and calls as the template writes an assistant turn.
   output?(text: string, toolCalls?: readonly ToolCall[]): number;
 }
+
+export type MeterFor = (
+  modelId: string,
+  mode: ControlMeteringMode,
+) => ChatTokenizer;
+export type MeteringPorts =
+  | { meter: ChatTokenizer; meterFor?: MeterFor }
+  | { meter?: undefined; meterFor: MeterFor };
 
 export function inferenceWireUsage(usage: EngineUsage): EngineWireUsage {
   return {

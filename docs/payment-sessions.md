@@ -92,15 +92,15 @@ lifetime_ms = 85800000
 withdraw_delay_seconds = 900
 ```
 
-| Key                      | Meaning                                                                                                 | Allowed values                                                                                                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `deposit_usdc`           | Deposit for each seller channel, as a decimal USDC string                                               | New channels: `"0.01"` to `"1"` (0.01 to 1 USDC)                                                                                                                                     |
-| `lifetime_ms`            | How long the seller serves the session                                                                  | 5 minutes to 24 hours                                                                                                                                                                |
-| `max_channels`           | Most seller channels open at once                                                                       | 1 to 16; 5 when omitted                                                                                                                                                              |
-| `withdraw_delay_seconds` | Grace for the seller to claim after a buyer-forced close                                                | 900 to 3600; 900 when omitted                                                                                                                                                        |
-| `automatic`              | Open (or replace) a channel automatically for a chosen paid seller                                      | `true` when omitted; `false` requires the explicit consent path                                                                                                                      |
-| `when_exhausted`         | What happens when the open channel can't cover the next request                                         | Omitted means `"continue"` with no continue limit (your wallet balance is the limit); explicit values are `"continue"` with `continue_budget_usdc`, `"ask"` alone, or `"stop"` alone |
-| `continue_budget_usdc`   | Optional limit on the live amount: the [committed amount](#multiple-sellers) plus the next full deposit | Only with `"continue"`; when set, a positive decimal USDC string of at least `deposit_usdc`                                                                                          |
+| Key                      | Meaning                                                                                                 | Allowed values                                                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deposit_usdc`           | Deposit for each seller channel, as a decimal USDC string                                               | New channels: `"0.01"` to `"1"` (0.01 to 1 USDC)                                                                                                                        |
+| `lifetime_ms`            | How long the seller serves the session                                                                  | 5 minutes to 24 hours                                                                                                                                                   |
+| `max_channels`           | Most seller channels open at once                                                                       | 1 to 16; 5 when omitted                                                                                                                                                 |
+| `withdraw_delay_seconds` | Grace for the seller to claim after a buyer-forced close                                                | 900 to 3600; 900 when omitted                                                                                                                                           |
+| `automatic`              | Open (or replace) a channel automatically for a chosen paid seller                                      | `true` when omitted; `false` requires the explicit consent path                                                                                                         |
+| `when_exhausted`         | What happens when the open channel can't cover the next request                                         | Omitted means `"continue"` with no continue limit (your wallet balance is the limit); explicit values are `"continue"` with `continue_budget_usdc`, `"ask"` or `"stop"` |
+| `continue_budget_usdc`   | Optional limit on the live amount: the [committed amount](#multiple-sellers) plus the next full deposit | Applies only with `"continue"`: a positive decimal USDC string of at least `deposit_usdc`. With `"ask"` or `"stop"` it is the kept limit and has no effect              |
 
 Before any deposit, the buyer compares the wallet's token balance with the
 deposit about to be made. When the wallet is still short after any idle channels
@@ -507,8 +507,14 @@ pnpm gyblos buyer when-exhausted ask
 pnpm gyblos buyer when-exhausted stop
 ```
 
-`stop` uses only channels that are already open and opens no new one. `stop` and
-`continue` remove each other's value, so exactly one mode is stored.
+`stop` uses only channels that are already open and opens no new one. Exactly
+one mode is stored. `ask` and `stop` keep an earlier continue limit in
+`continue_budget_usdc` without applying it, so choosing **Continue** again in
+the desktop app brings it back, or brings back one channel deposit if the
+deposit was raised above the kept limit. The command always takes the total. "No
+limit" is not kept: the key is left out. Earlier versions refuse a file that has
+`continue_budget_usdc` with `"ask"` or `"stop"`; remove that line before going
+back to one.
 
 ### Recharging an open channel
 
@@ -1070,8 +1076,9 @@ sellers before buyers when rolling out these higher bounds
   the input, so a long whole-response PREPARE is admitted and the distinction is
   enforced at EXECUTE. A long request that offers callable tools uses the
   whole-response protocol; tool choice `none` can still use blocks. A long
-  request for a model without certified boundaries (declared usage) also runs
-  whole. A channel opened without blocks, for example by a declared first
+  request for a model without certified boundaries (declared usage, or a
+  recounted profile such as Qwen3.6, Qwen4 or DeepSeek V4.1 without them) also
+  runs whole. A channel opened without blocks, for example by a declared first
   request, can't carry a long request that needs them: that seller refuses it
   and the buyer tries another. This lasts until a request within the former
   bounds opens that seller's next channel.
@@ -1211,15 +1218,17 @@ uses whole-response execution even when its model can checkpoint text: the
 seller generates the answer, the buyer verifies the complete result, and only
 then does the buyer sign. For a recounted offer that verification recounts the
 result; for a declared offer it validates provider-reported usage against byte
-bounds. The request uses this path even when the answer is text only, because
-its shape is unknowable before generation. Because requests are sequential, the
-seller does not start another request on that channel while that approval is
-pending. Tool choice `none`, and tool-result history without currently offered
-tools, still use block checkpoints. Long requests that offer callable tools use
-the same whole-response path, under the deadlines and per-buyer unpaid budget
-above. Tool definitions and results count toward the input bound, and tool-call
-output counts toward tokens even when the text is empty. The API client runs the
-tools, never the node, the chat or the desktop app.
+bounds. Every recounted profile renders tools
+([ADR 0079](adr/0079-recount-tools-for-every-model.md)), and the request uses
+this path even when the answer is text only, because its shape is unknowable
+before generation. Because requests are sequential, the seller does not start
+another request on that channel while that approval is pending. Tool choice
+`none`, and tool-result history without currently offered tools, still use block
+checkpoints. Long requests that offer callable tools use the same whole-response
+path, under the deadlines and per-buyer unpaid budget above. Tool definitions
+and results count toward the input bound, and tool-call output counts toward
+tokens even when the text is empty. The API client runs the tools, never the
+node, the chat or the desktop app.
 
 ## Buyer routing
 
@@ -1733,6 +1742,25 @@ downgrade.
   journal if the seller comes back: don't downgrade a buyer after it freed a
   row.
 
+- `qwen4-35b-a3b` joined the catalog with a pinned tokenizer, so its offers
+  change from declared usage to the recount. Before updating a seller that
+  offers it, set `reasoning = ["off"]` on that offer and remove `custom = true`
+  after the update. The new release then needs
+  `gyblos tokenizer --model qwen4-35b-a3b`, which the earlier release can't run.
+  Without the tokenizer the whole seller does not start, its other offers
+  included.
+  - npm: run the command right after updating and start the seller again.
+  - `install.sh`: the update stops at `doctor` with `TOKENIZER_UNAVAILABLE` and
+    keeps the earlier release in place. Run the command with the new release,
+    `<seller home>/app/gyblos-<version>-<target>/bin/gyblos`, and the same
+    `GYBLOS_HOME`, then update again.
+  - Docker: the update stops at the same check. In the seller folder, run
+    `docker compose run --rm seller tokenizer --model qwen4-35b-a3b`, then
+    update again.
+
+  Buyers and sellers on different releases refuse each other's paid quotes for
+  this model before payment.
+
 - Long requests (above 128 output tokens or 64 KiB of input) need an updated
   seller. Update sellers first: an older seller refuses the long-request PREPARE
   before any deposit, and the buyer tries another seller or explains the refusal
@@ -1799,10 +1827,11 @@ downgrade.
   [wire specification](../packages/protocol/SPEC.md) owns the formats.
 - Admission: endpoint connection and rate limits and request quotas apply before
   the session's own one-call budget. A new paid connection replaces the same
-  buyer's earlier one when that one has no request in progress, or only the
-  request that buyer stopped. The seller's worker belongs to the financial
-  service, not the connection, so closing the buyer's connection doesn't stop
-  settlement.
+  buyer's earlier one when it sends its first request and the earlier one has no
+  request in progress, or only the request that buyer stopped
+  ([ADR 0078](adr/0078-a-connection-takes-over-with-its-first-request.md)). The
+  seller's worker belongs to the financial service, not the connection, so
+  closing the buyer's connection doesn't stop settlement.
 - Trust: hosts supply identity, catalog, request and budget verification and
   finalized-chain observers as trusted ports, never as callbacks from discovery.
   They verify the RPC genesis before providing chain signers. Mainnet terms are

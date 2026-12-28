@@ -24,13 +24,15 @@ void test(
   options,
   async () => {
     const meter = await tokenizer();
+    const stablePrefix = meter.stablePrefix;
+    assert.ok(stablePrefix);
     assert.equal(meter.count('internationa'), 3);
     assert.equal(meter.count('internationalization'), 2);
-    assert.deepEqual(meter.stablePrefix('internationa'), {
+    assert.deepEqual(stablePrefix('internationa'), {
       characters: 0,
       tokens: 0,
     });
-    assert.deepEqual(meter.stablePrefix('internationalization '), {
+    assert.deepEqual(stablePrefix('internationalization '), {
       characters: 20,
       tokens: 2,
     });
@@ -41,6 +43,8 @@ void test(
   options,
   async () => {
     const meter = await tokenizer();
+    const stablePrefix = meter.stablePrefix;
+    assert.ok(stablePrefix);
     for (const text of [
       'a ',
       'hello world ',
@@ -48,7 +52,7 @@ void test(
       'a\u0301 b ',
       '\u1100\u1161 a ',
     ]) {
-      const stable = meter.stablePrefix(text);
+      const stable = stablePrefix(text);
       assert.equal(stable.characters, text.length - 1);
       assert.equal(
         stable.tokens,
@@ -72,6 +76,8 @@ void test(
   options,
   async () => {
     const meter = await tokenizer();
+    const stablePrefix = meter.stablePrefix;
+    assert.ok(stablePrefix);
     assert.equal(meter.count('<|im_start'), 4);
     assert.equal(meter.count('<|im_start|>'), 1);
     for (const text of [
@@ -79,7 +85,7 @@ void test(
       'abcdefghijklmnopqrstuvwxyz'.repeat(30),
       '你好世界',
     ]) {
-      assert.deepEqual(meter.stablePrefix(text), { characters: 0, tokens: 0 });
+      assert.deepEqual(stablePrefix(text), { characters: 0, tokens: 0 });
     }
   },
 );
@@ -88,8 +94,10 @@ void test(
   options,
   async () => {
     const meter = await tokenizer();
+    const stablePrefix = meter.stablePrefix;
+    assert.ok(stablePrefix);
     const text = 'one two three four five six seven eight nine ten ';
-    const frontier = meter.stablePrefix(text, 3);
+    const frontier = stablePrefix(text, 3);
     assert.ok(frontier.characters > 0 && frontier.characters < text.length - 1);
     assert.ok(frontier.tokens >= 3);
     assert.equal(text[frontier.characters], ' ');
@@ -106,6 +114,8 @@ void test(
     const meter = await tokenizer();
     const factory = meter.stablePrefixTracker;
     assert.ok(factory);
+    const stablePrefix = meter.stablePrefix;
+    assert.ok(stablePrefix);
     for (const pieces of [
       ['a ', 'b ', 'c '],
       ['internationa', 'lization ', 'next '],
@@ -118,13 +128,14 @@ void test(
       ["we'", 're safe ', 'done '],
     ]) {
       const tracker = factory();
+      assert.ok(tracker);
       let text = '';
       for (const piece of pieces) {
         text += piece;
         for (const target of [undefined, 0, 1, 2, 3, 7, 31, 64, 1000])
           assert.deepEqual(
             tracker.stablePrefix(text, target),
-            meter.stablePrefix(text, target),
+            stablePrefix(text, target),
           );
       }
     }
@@ -138,7 +149,10 @@ void test(
     const meter = await tokenizer();
     const factory = meter.stablePrefixTracker;
     assert.ok(factory);
+    const stablePrefix = meter.stablePrefix;
+    assert.ok(stablePrefix);
     const tracker = factory();
+    assert.ok(tracker);
     let text = '';
     for (const piece of [
       'internationa',
@@ -155,7 +169,7 @@ void test(
       for (const target of [0, 1, 2, 3, 7, 31, 64, 1000])
         assert.deepEqual(
           tracker.stablePrefix(text, target),
-          meter.stablePrefix(text, target),
+          stablePrefix(text, target),
         );
     }
   },
@@ -168,7 +182,10 @@ void test(
     const meter = await tokenizer();
     const factory = meter.stablePrefixTracker;
     assert.ok(factory);
+    const stablePrefix = meter.stablePrefix;
+    assert.ok(stablePrefix);
     const tracker = factory();
+    assert.ok(tracker);
     for (const text of [
       'alpha beta gamma delta ',
       'alpha ',
@@ -182,7 +199,7 @@ void test(
       for (const target of [undefined, 1, 2, 3, 1000])
         assert.deepEqual(
           tracker.stablePrefix(text, target),
-          meter.stablePrefix(text, target),
+          stablePrefix(text, target),
         );
   },
 );
@@ -193,7 +210,10 @@ void test(
     const meter = await tokenizer();
     const factory = meter.stablePrefixTracker;
     assert.ok(factory);
+    const stablePrefix = meter.stablePrefix;
+    assert.ok(stablePrefix);
     const tracker = factory();
+    assert.ok(tracker);
     const vocabulary = [
       'the',
       'quick',
@@ -216,7 +236,7 @@ void test(
       for (const target of [undefined, block * 64 + 1, block * 64 + 64])
         assert.deepEqual(
           tracker.stablePrefix(text, target),
-          meter.stablePrefix(text, target),
+          stablePrefix(text, target),
         );
     }
     assert.equal(text.length > 49000, true);

@@ -20,7 +20,6 @@ const FEE = 20_000;
 
 void test('a signed registration can be saved before it is ever submitted', async () => {
   const { prepareOwnerRegistration } = await import('@gyblos/identity');
-  assert.equal(typeof prepareOwnerRegistration, 'function');
   const fake = await startFakeRpc(new Map(), {
     ownerBalance: BALANCE,
     ownerAfterProbe: BALANCE - RENT - FEE,
@@ -48,7 +47,6 @@ void test('a signed registration can be saved before it is ever submitted', asyn
 void test('submitting the persisted signed bytes sends once and checks finality', async () => {
   const { prepareOwnerRegistration, submitOwnerRegistration } =
     await import('@gyblos/identity');
-  assert.equal(typeof submitOwnerRegistration, 'function');
   const fake = await startFakeRpc(new Map(), {
     ownerBalance: BALANCE,
     ownerAfterProbe: BALANCE - RENT - FEE,

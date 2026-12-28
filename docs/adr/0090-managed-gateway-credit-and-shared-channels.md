@@ -1,4 +1,4 @@
-# ADR 0077: Prepaid inference credits and shared seller channels
+# ADR 0090: Prepaid inference credits and shared seller channels
 
 - Status: Accepted
 - Date: 2026-12-26
@@ -7,7 +7,7 @@
 ## Context
 
 A developer can already use a dedicated wallet-free buyer under
-[ADR 0076](0076-hosted-gateway.md). Free and welcome usage depend on that
+[ADR 0089](0089-hosted-gateway.md). Free and welcome usage depend on that
 buyer's node identity. Requiring a persistent buyer, a wallet or a deposit from
 each customer of a paid gateway would also tie customer onboarding to the seller
 network. A single seller may have room for many concurrent requests, while the

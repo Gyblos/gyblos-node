@@ -28,6 +28,11 @@ import {
 import { sessionBlockRequestDigest } from '@gyblos/protocol/session-blocks';
 
 import { blockProduct } from './support/batch-block-product';
+import {
+  DECLARED_MODEL,
+  DECLARED_SELECTION,
+  useDeclaredModel,
+} from './support/batch-declared-seller';
 import { batchPrepareFixture } from './support/batch-prepare';
 import { failure } from './support/ending-price';
 import { REFUSALS, UNREAD } from './support/free-fallback';
@@ -259,10 +264,13 @@ for (const shown of [true, false])
     const { live } = f.offers;
     live.meter = DECLARED_METER;
     live.meteringMode = CONTROL_METERING_MODES.DECLARED;
+    useDeclaredModel(f.offers);
     live.offer.reasoning = [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH];
     const terms = {
       reasoning: REASONING_LEVELS.HIGH,
       meteringMode: CONTROL_METERING_MODES.DECLARED,
+      selection: DECLARED_SELECTION,
+      model: DECLARED_MODEL,
     };
     await f.buyer.execute(await f.offers.quote(1, terms), f.offers.input);
     f.intercept(async (...args) => {

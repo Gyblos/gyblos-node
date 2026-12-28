@@ -70,8 +70,7 @@ export async function context(state: ObserverState, external?: AbortSignal) {
   const { options, rpc, terms } = state;
   const reader = evidenceReader(rpc, external, BUYER_OBSERVATION.maxScanMs);
   const { signal, history } = reader;
-  const record = await verifiedOpeningRecord(state, signal, reader.sdk);
-  const tip = await beforeAbort(signal, () => history.tip());
+  const { record, tip } = await verifiedOpeningRecord(state, reader);
   const proof = state.openings(options, record);
   const checkpoint = await readBatchScanCheckpoint(
     options.paths,
@@ -365,6 +364,7 @@ export function batchSessionObserver(options: BatchObserverOptions) {
       const current = await context(state, signal);
       if (canonicalJson(current.record.opening) !== canonicalJson(opening))
         return sessionFail(SESSION_CODES.BINDING);
+      current.signatures().catch(() => {});
       const found = await accountState(state, current, channel);
       if (!found) return false;
       if (found.status !== UPTO_CHANNEL_ACCOUNT.statuses.OPEN)

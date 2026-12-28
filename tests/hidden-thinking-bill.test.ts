@@ -19,6 +19,8 @@ import type {
 
 import { blockProduct } from './support/batch-block-product';
 import {
+  DECLARED_MODEL,
+  DECLARED_SELECTION,
   declaredSeller,
   inputFor,
   PRICES,
@@ -130,6 +132,8 @@ async function sale(
     async ask(index: number) {
       const quote = await product.offers.quote(index, {
         meteringMode: CONTROL_METERING_MODES.DECLARED,
+        selection: DECLARED_SELECTION,
+        model: DECLARED_MODEL,
         prices: PRICES,
         maxTokens: 1000,
         maxAtomic: '2000',

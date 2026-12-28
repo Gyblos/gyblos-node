@@ -173,11 +173,6 @@ void test('preview menu arrow keys skip disabled options', async () => {
   assert.match(dropdown, /filter\(\(item\) => !item\.matches\(':disabled'\)\)/);
 });
 
-void test('preview buyer config block uses the default copy that confirms success', async () => {
-  const settings = await view('Settings.tsx.preview');
-  assert.doesNotMatch(settings, /onCopy=\{\(\) => navigator\.clipboard/);
-});
-
 void test('preview title bar and composer read the same network after the Testnet switch changes', async () => {
   const network = await view('NetworkSwitch.tsx.preview');
   assert.match(network, /const network = usePreviewNetwork\(\);/);
@@ -245,15 +240,6 @@ void test('preview free fallback never bypasses unfinished payments, expired lis
   );
 });
 
-void test('preview switch geometry uses the shared radius tokens', async () => {
-  const css = await previewStyles();
-  const rules = css.slice(css.indexOf('/* Switch: global on/off setting. */'));
-  assert.doesNotMatch(
-    rules.slice(0, rules.indexOf('/* Seller modes')),
-    /border-radius: (999px|50%)/,
-  );
-});
-
 void test('preview menus, number fields and model rows follow the shared component recipe', async () => {
   const css = await previewStyles();
   assert.match(css, /--pk-menu-motion: 150ms/);
@@ -268,31 +254,21 @@ void test('preview menus, number fields and model rows follow the shared compone
     2,
   );
   const dropdown = await view('ModelDropdown.tsx.preview');
-  assert.doesNotMatch(dropdown, /ModelMenuBadges/);
   assert.match(dropdown, /from ' \+ offerPrice\(lowest\)/);
-  const desktop = await readFile(
-    'apps/desktop/src/ui/ModelDropdown.tsx',
-    'utf8',
-  );
-  assert.doesNotMatch(desktop, /<ModelMenuBalance/);
-  assert.doesNotMatch(dropdown, /<ModelMenuBalance/);
 });
 
-void test('model picker lets Paid speak for itself and sizes the seller flyout to its content', async () => {
+void test('model picker sizes the seller flyout to its content', async () => {
   const dropdown = await view('ModelDropdown.tsx.preview');
-  assert.doesNotMatch(dropdown, /pk-needs-funds/);
   assert.doesNotMatch(dropdown, /panel\.style\.height = box\.height/);
   const css = await previewStyles();
   assert.match(
     css,
     /\.preview-model-list \.dropdown-copy strong \{\n\s*font-size: 14px;/,
   );
-  assert.doesNotMatch(css, /\.pk-balance-line\[data-empty\] > svg/);
 });
 
 void test('model picker announces Needs funds only on paid rows that open Top up', async () => {
   const dropdown = await view('ModelDropdown.tsx.preview');
-  assert.doesNotMatch(dropdown, /ModelMenuBadges/);
   assert.match(
     dropdown,
     /aria-description=\{topUpRow \? 'Needs funds. Top up' : undefined\}/,

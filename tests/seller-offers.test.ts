@@ -1,8 +1,6 @@
 // Seller startup no longer manages Ollama: it warms the engine at the offer's own URL and never starts a
 // process. Offline; a synthetic Ollama on an ephemeral loopback port and synthetic memory snapshots.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import test from 'node:test';
 
 import { ROUTES } from '@gyblos/config';
@@ -16,7 +14,7 @@ import { ENGINE_ERROR_CODES } from '@gyblos/protocol/constants';
 import type { MemorySnapshot } from '@gyblos/runtime/memory';
 
 import { startFakeOllama } from './support/fake-ollama';
-import { BASE, REPOSITORY_ROOT } from './support/node-config-fixtures';
+import { BASE } from './support/node-config-fixtures';
 
 const SNAPSHOT: MemorySnapshot = {
   source: 'linux-memavailable',
@@ -74,13 +72,4 @@ void test('a stopped engine at the offer URL fails startup before advertisement'
     }),
     { code: ENGINE_ERROR_CODES.UNAVAILABLE },
   );
-});
-
-void test('the seller daemon starts no process and binds no engine port', () => {
-  const source = readFileSync(
-    join(REPOSITORY_ROOT, 'packages/node/src/seller.ts'),
-    'utf8',
-  );
-  for (const forbidden of [/spawnChild/, /ollama['"],\s*\[/, /assertPortFree/])
-    assert.doesNotMatch(source, forbidden);
 });

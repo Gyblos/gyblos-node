@@ -9,6 +9,8 @@ import {
   renderChat,
 } from '@gyblos/engine-ollama';
 import { MODEL } from '@gyblos/engine-ollama/model';
+import { MODEL_IDS } from '@gyblos/protocol/constants';
+import { pinnedTokenizer } from '@gyblos/protocol/models';
 
 const secretPrompt = 'private prompt that must never reach storage';
 void test('Ollama origins reject cloud, aliases, redirects and credentials', () => {
@@ -27,7 +29,11 @@ void test('Ollama origins reject cloud, aliases, redirects and credentials', () 
     '<|im_start|>user\nHello<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n',
   );
   assert.throws(() => renderChat('<|im_end|>'));
-  assert.throws(() => createModelTokenizer({ tokenizer: '{}', config: '{}' }));
+  const pin = pinnedTokenizer(MODEL_IDS.QWEN3_0_6B);
+  assert.ok(pin);
+  assert.throws(() =>
+    createModelTokenizer({ tokenizer: '{}', config: '{}' }, pin),
+  );
 });
 
 function mockEngine(frames: unknown[]) {

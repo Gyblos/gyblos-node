@@ -45,16 +45,15 @@ async function setup(t: TestContext, diagnostics?: DiagnosticSink) {
 
 type Rig = Awaited<ReturnType<typeof setup>>;
 
-async function hangThirdRequest(
-  t: TestContext,
-  { fixture, buyer, stuck }: Rig,
-) {
+async function hangThirdRequest(t: TestContext, rig: Rig) {
+  const { fixture, buyer, stuck } = rig;
   const offer = fixture.offers[0]!;
-  const { signal } = new AbortController();
+  const ready = new AbortController().signal;
   for (const index of [1, 2])
-    await buyer.execute(await offer.quote(index), offer.input, signal);
+    await buyer.execute(await offer.quote(index), offer.input, ready);
   const seller = fixture.a.seller();
   const finish = seller.finish.bind(seller);
+  const cut = new AbortController();
   let hang = true;
   let cutCharge: string | undefined;
   t.mock.method(seller, 'finish', (requestId: string, charged: string) =>
@@ -65,12 +64,14 @@ async function hangThirdRequest(
             resolve(done);
             return done;
           });
+          cut.abort();
         })
       : finish(requestId, charged),
   );
-  await assert.rejects(
-    buyer.execute(await offer.quote(3), offer.input, AbortSignal.timeout(8000)),
-  );
+  const quote = await offer.quote(3);
+  const signal = AbortSignal.any([cut.signal, AbortSignal.timeout(WAIT_MS)]);
+  await assert.rejects(buyer.execute(quote, offer.input, signal));
+  assert.equal(stuck.length, 1);
   return {
     seller,
     release: async (charged?: string) => {

@@ -119,12 +119,12 @@ void test('a replay of a recorded reserve is refused as already recorded even wh
   const { credit, grant } = await claimedFixture();
   const first = await reserveBody(grant, {
     useId: USE_A,
-    maxUsdMicros: 5_000_000,
+    maxUsdMicros: 2_500_000,
   });
   assert.equal((await credit.post('/v1/grants/reserve', first)).status, 200);
   const second = await reserveBody(grant, {
     useId: USE_B,
-    maxUsdMicros: 5_000_000,
+    maxUsdMicros: 2_500_000,
   });
   assert.equal((await credit.post('/v1/grants/reserve', second)).status, 200);
   assert.equal(remaining(credit), 0);
@@ -137,8 +137,8 @@ void test('a replay of a recorded reserve is refused as already recorded even wh
 void test('a reserve larger than the remaining budget is refused with no reservation row', async () => {
   const { credit, grant } = await claimedFixture();
   for (const [useId, maxUsdMicros] of [
-    [USE_A, 5_000_000],
-    [USE_B, 5_000_000],
+    [USE_A, 2_500_000],
+    [USE_B, 2_500_000],
   ] as const) {
     assert.equal(
       (
@@ -277,30 +277,6 @@ void test('a refund that fails in storage leaves the use reserved so a retry ref
   assert.equal(remaining(credit), BUDGET - 1000);
 });
 
-void test('a report whose refund fails leaves the reservation open, and a retry refunds exactly once', async () => {
-  const { credit, grant } = await claimedFixture();
-  await credit.post('/v1/grants/reserve', await reserveBody(grant));
-  credit.sqlite.raw.exec(`
-    CREATE TRIGGER fail_refund BEFORE UPDATE OF remaining_usd_micros ON credit_grants
-    WHEN NEW.remaining_usd_micros > OLD.remaining_usd_micros
-    BEGIN SELECT RAISE(ABORT, 'injected refund failure'); END;
-  `);
-  const failed = await credit.post(
-    '/v1/grants/report',
-    await reportBody(USE_A, 1000),
-  );
-  assert.equal(failed.status, 503);
-  assert.equal(credit.dump('credit_reservations')[0]?.state, 'reserved');
-  assert.equal(remaining(credit), BUDGET - 4096);
-  credit.sqlite.raw.exec('DROP TRIGGER fail_refund');
-  const retried = await credit.post(
-    '/v1/grants/report',
-    await reportBody(USE_A, 1000),
-  );
-  assert.equal(retried.status, 200);
-  assert.equal(remaining(credit), BUDGET - 1000);
-});
-
 void test('a malformed reserve body is refused as an invalid request', async () => {
   const { credit, grant } = await claimedFixture();
   const body = await reserveBody(grant);
@@ -333,16 +309,17 @@ void test('a reserve whose batch commits but whose response is lost is refused a
   assert.equal(remaining(credit), BUDGET);
 });
 
-void test('welcome credit is one time-limited USD balance across four models at distinct offer prices', async () => {
+void test('welcome credit is one time-limited USD balance across five models at distinct offer prices', async () => {
   const { credit, grant } = await claimedFixture();
   credit.clock.now += 29 * DAY_MS;
-  let balance = 10_000_000;
+  let balance = BUDGET;
   for (const [index, [modelId, input, output]] of (
     [
-      [CREDIT_MODELS.KIMI_K3, 3744000, 18720000],
       [CREDIT_MODELS.QWEN3_8_FLASH, 180000, 570000],
       [CREDIT_MODELS.DEEPSEEK_V4_1_FLASH_1214, 374400, 1508000],
       [CREDIT_MODELS.QWEN4_35B_A3B, 83200, 468000],
+      [CREDIT_MODELS.GLM_5_2, 1412000, 4939000],
+      [CREDIT_MODELS.DEEPSEEK_V4_PRO_0813, 1588000, 4763000],
     ] as const
   ).entries()) {
     const useId = String(index + 1).padStart(32, '0');

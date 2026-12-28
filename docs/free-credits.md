@@ -1,11 +1,12 @@
 # Welcome credit
 
-The first 100 eligible GitHub accounts to choose **Claim** receive one USD 10
+The first 100 eligible GitHub accounts to choose **Claim** receive one USD 5
 balance each, valid for 30 days from that action. The default campaign
-authorizes up to USD 1,000 at offer prices. This is inference credit only. It
-cannot be transferred, withdrawn or exchanged for USDC. It opens no payment
-channel and does not qualify as paid buyer activity. Exhaustion must never
-trigger a wallet charge.
+authorizes up to USD 500 at offer prices, plus the difference on any grant
+issued earlier at a higher amount. This is inference credit only. It cannot be
+transferred, withdrawn or exchanged for USDC. It opens no payment channel and
+does not qualify as paid buyer activity. Exhaustion must never trigger a wallet
+charge.
 
 The Worker in `apps/free-credits` serves `https://credits.gyblos.com` from the
 `mainnet` environment. Access stays closed until its `CREDIT_CLAIM_ACCESS`
@@ -23,7 +24,11 @@ selection without wallet funds. Its channel chat request carries
 request if the buyer reads a different payment choice at admission. The desktop
 records a successful answer at zero wallet cost. After an interrupted claim,
 even an eligible status can precede a late grant. Billing keeps the explicit
-wallet switch available without silently restoring wallet payments.
+wallet switch available without silently restoring wallet payments, also while
+the credit status cannot be read. A Claim that is refused before any place is
+allocated returns the buyer to the payment choice saved before it. Any other
+failed Claim may have been granted, so credit stays selected until the buyer
+explicitly switches; a later status read shows whether it was granted.
 
 ## Flow
 
@@ -65,6 +70,14 @@ Only an operator of a designated Mainnet seller can enable the handler with
 and node must match one row of `WELCOME_NODES` and the Worker configuration. The
 release targets `https://credits.gyblos.com`. Verify its ownership and routing
 before enabling any seller. Keep claims disabled until acceptance.
+
+A credit model with a pinned tokenizer, `deepseek-v4.1-flash-1214` and
+`qwen4-35b-a3b` today, is recounted like any other offer of that model. Its
+seller must run `gyblos tokenizer --model <model>` for each one it serves right
+after installing the version that pins it, and then start the seller again: a
+seller whose tokenizer is missing does not start. The steps for each kind of
+installation are in
+[Payment sessions](payment-sessions.md#upgrading-and-downgrading).
 
 The seller verifies the signed quote, buyer node proof, USDC mint and current
 listed rates. It reserves the signed maximum before generation, then checks the
@@ -155,22 +168,28 @@ uses a synthetic test key.
 
 Worker variables. Integers must be plain decimal strings within the range.
 
-| Variable                        | Required | Default                                                        | Meaning                                                       |
-| ------------------------------- | -------- | -------------------------------------------------------------- | ------------------------------------------------------------- |
-| `CREDIT_AUTH_PUBLIC_KEY`        | yes      | none                                                           | Base58 public key of the trusted buyer authentication issuer. |
-| `CREDIT_GRANT_PUBLIC_KEY`       | yes      | none                                                           | Base58 Ed25519 public key that verifies grants.               |
-| `CREDIT_DESIGNATED_SELLERS`     | no       | empty                                                          | Base58 node keys paired by position with CREDIT_MODELS.       |
-| `CREDIT_MODELS`                 | no       | `kimi-k3,qwen3.8-flash,deepseek-v4.1-flash-1214,qwen4-35b-a3b` | Unique model identifiers, comma-separated.                    |
-| `CREDIT_GRANT_VALUE_USD_MICROS` | no       | `10000000`                                                     | Positive grant value for new claims in millionths of USD.     |
-| `CREDIT_GRANT_TTL_DAYS`         | no       | `30`                                                           | Days from the explicit claim, 1 to 365.                       |
-| `CREDIT_CLAIM_CAP`              | no       | `100`                                                          | Positive campaign-wide account limit.                         |
-| `CREDIT_MIN_ACCOUNT_AGE_MONTHS` | no       | `6`                                                            | Minimum GitHub account age in calendar months, from 1 to 120. |
+| Variable                        | Required | Default                                                                             | Meaning                                                       |
+| ------------------------------- | -------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `CREDIT_AUTH_PUBLIC_KEY`        | yes      | none                                                                                | Base58 public key of the trusted buyer authentication issuer. |
+| `CREDIT_GRANT_PUBLIC_KEY`       | yes      | none                                                                                | Base58 Ed25519 public key that verifies grants.               |
+| `CREDIT_DESIGNATED_SELLERS`     | no       | empty                                                                               | Base58 node keys paired by position with CREDIT_MODELS.       |
+| `CREDIT_MODELS`                 | no       | `qwen3.8-flash,deepseek-v4.1-flash-1214,qwen4-35b-a3b,glm-5.2,deepseek-v4-pro-0813` | Unique model identifiers, comma-separated.                    |
+| `CREDIT_GRANT_VALUE_USD_MICROS` | no       | `5000000`                                                                           | Positive grant value for new claims in millionths of USD.     |
+| `CREDIT_GRANT_TTL_DAYS`         | no       | `30`                                                                                | Days from the explicit claim, 1 to 365.                       |
+| `CREDIT_CLAIM_CAP`              | no       | `100`                                                                               | Positive campaign-wide account limit.                         |
+| `CREDIT_MIN_ACCOUNT_AGE_MONTHS` | no       | `6`                                                                                 | Minimum GitHub account age in calendar months, from 1 to 120. |
 
 The mainnet example in `apps/free-credits/wrangler.jsonc` maps each model to the
 Ed25519 node key at the same index. Convert the public hex ID to base58 without
-changing its bytes. A wallet address cannot identify a node. The configuration
-test compares every pair with the desktop offer. Change both together before
-enabling a different campaign.
+changing its bytes. A wallet address cannot identify a node. One node may cover
+several models: repeat its key at each index and give the seller one
+`[[offers]]` entry per model. `glm-5.2` and `deepseek-v4-pro-0813` share one
+node. Credit requests always use reasoning `off`, and the credit does not pay
+for hidden reasoning that the provider reports. List only models whose provider
+can turn reasoning off, and set the offer's `engine.thinking` when they reason
+by default (`enable_thinking` for Alibaba Model Studio); otherwise the seller
+pays for those tokens. The configuration test compares every pair with the
+desktop offer. Change both together before enabling a different campaign.
 
 The defaults live in `apps/free-credits/src/constants.ts` (`CREDIT_DEFAULTS` and
 `CREDIT_LIMITS`).
@@ -296,15 +315,18 @@ model. Each step needs approval:
 Do not update the seller first: the earlier app and services still agree, so an
 account could claim for a model that seller no longer covers.
 
-A build with the earlier digest cannot use the credit until it updates. Its
-Billing page hides the credit section, including the switch to USDC, so a buyer
-who had chosen the credit can use only free sellers in that build. To pause
-claims during a rollout, restrict `CREDIT_CLAIM_ACCESS`. Until access is
-restored, every account outside the list also cannot see or spend credit it
-already claimed, on any model, and Billing hides the switch to USDC.
+A build with the earlier digest cannot use the credit until it updates. A buyer
+who had chosen the credit can use only free sellers in that build until they
+choose **Switch to USDC…** in Billing. To pause claims during a rollout,
+restrict `CREDIT_CLAIM_ACCESS`. Until access is restored, every account outside
+the list also cannot see or spend credit it already claimed, on any model. For a
+buyer who had chosen the credit, Billing says that it cannot be checked and
+keeps the switch to USDC.
 
-Issued grants name no model, so they keep their balance and expiry and cover the
-new list. Open reservations still settle while their seller stays designated.
+Issued grants name no model, so they cover the new list, and they keep their own
+balance and expiry. The app accepts balances up to USD 10 for that reason. A
+change of amount applies only to new claims and follows the same steps. Open
+reservations still settle while their seller stays designated.
 
 ## Known limits
 

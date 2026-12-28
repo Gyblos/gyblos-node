@@ -15,6 +15,7 @@ import {
   type ToolDefinition,
 } from '@gyblos/protocol/tools';
 
+import { QWEN_CONTROL_MARKER } from './constants';
 import { renderConversation } from './model';
 
 const TOOLS_HEADER =
@@ -24,7 +25,9 @@ const TOOLS_FOOTER =
 export const TOOL_CALL_OPEN = '<tool_call>';
 const TOOL_CALL_CLOSE = '</tool_call>';
 // Template control tokens, thinking and tool tags are never content: they would let text forge turns.
-const CONTROL = /<\|.*?\|>|<\/?think>|<\/?tool_call>|<\/?tool_response>/;
+const CONTROL = new RegExp(
+  `${QWEN_CONTROL_MARKER}|</?(?:think|tool_call|tool_response)>`,
+);
 
 // The template's tojson: Python json.dumps(ensure_ascii=False) with its default separators.
 export function pythonJson(value: unknown): string {

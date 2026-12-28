@@ -27,7 +27,7 @@ Every command accepts `--help` or `-h`: it prints that command's usage and exits
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `gyblos seller start`                       | None                                                                                           | Runs until stopped                                                                                                                     |
 | `gyblos setup`                              | `--role buyer\|seller --mint MINT`                                                             | 0 keys ready; non-zero on failure                                                                                                      |
-| `gyblos tokenizer`                          | `--json`                                                                                       | 0 verified; non-zero on failure                                                                                                        |
+| `gyblos tokenizer`                          | `--model ID`, `--json`                                                                         | 0 verified; non-zero on failure                                                                                                        |
 | `gyblos --version`                          | None                                                                                           | 0                                                                                                                                      |
 | `gyblos --help` / `gyblos -h`               | None                                                                                           | 0 prints usage to stdout                                                                                                               |
 | `gyblos config validate`                    | `--config PATH`, `--json`                                                                      | 0 valid; 1 invalid or usage error                                                                                                      |
@@ -86,8 +86,10 @@ It accepts no arguments; extra ones are rejected with a usage error.
 `gyblos setup --role seller --mint MINT` creates the seller's owner, node and payment keys and prints its
 public role. It keeps keys that already exist, and adds payment keys to a seller that lacks them. It
 contacts no RPC and funds nothing. `gyblos tokenizer` downloads and verifies the pinned public tokenizer
-and prints `Pinned tokenizer verified.` The installer runs both for you. `gyblos tokenizer` accepts only
-`--json`; extra arguments are rejected with a usage error.
+for the catalog's Qwen3 family and prints `Pinned tokenizer verified.` The installer runs both for you.
+`gyblos tokenizer --model qwen3.6-35b-a3b`, `gyblos tokenizer --model qwen4-35b-a3b` or `gyblos tokenizer --model deepseek-v4.1-flash-1214` prepares the
+named model's pinned artifacts instead. The command
+accepts only `--model` and `--json`; extra arguments are rejected with a usage error.
 
 ### --version [#version]
 
@@ -149,7 +151,9 @@ presence over the last 24 hours, 7 days and 30 days, and either `online, last pr
 state; those lookups send the public NodeId to the index. The
 activity summary comes from signed receipts kept on the machine; it is not a quota balance. The
 `receipt queue` line shows receipts waiting to upload to the metrics collector, the bytes reserved for
-them and any rejected writes. `FULL` means new receipts can't be saved until some are uploaded. On a
+them and any rejected writes. `FULL` means new receipts can't be saved until some are uploaded. A
+`cached input` line per model shows how much input the engine read from its cache in the last 7 days (see
+[Returning buyers get a faster start](/en/sellers/requests-at-once#prefix-cache)). On a
 release build, status also reports when a newer release exists (see
 [Data and privacy](/en/reference/data-and-privacy#update-checks)).
 

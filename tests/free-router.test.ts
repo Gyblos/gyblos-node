@@ -106,9 +106,12 @@ void test('a selection no offer serves is refused as UNSUPPORTED without reachin
 
 void test('a value that is not a free request rejects, as a single offer did', async () => {
   const router = createSellerFreeRouter(() => []);
-  const pending = router.respond({ nope: 1 }, 'peer', freeSellerSignal());
-  assert.ok(pending instanceof Promise);
-  await assert.rejects(pending);
+  await assert.rejects(
+    router.respond({ nope: 1 }, 'peer', freeSellerSignal()),
+    {
+      code: FREE_EXECUTION_CODES.INVALID,
+    },
+  );
 });
 
 void test('an enforcing seller refuses pre-upgrade free quotes and requires a signed access decision for streams too', async () => {

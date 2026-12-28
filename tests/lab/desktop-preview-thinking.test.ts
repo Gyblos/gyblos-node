@@ -232,7 +232,7 @@ void test('outside the thinking answers the composer keeps its own model and sel
   assert.equal(plain.selection, null);
 });
 
-void test('the thinking demo is a paid declared GLM offer, and a recounted qwen3 offer can only be off', async () => {
+void test('the thinking demo is a paid declared GLM offer, and recounted offers can only be off', async () => {
   const { PREVIEW_THINKING_MODEL, previewReasoningSupport } =
     await import('../../lab/tools/desktop-preview/thinking');
   const { MODEL_IDS, REASONING_LEVELS } =

@@ -67,7 +67,8 @@ El gateway registra identificadores de solicitud, referencias a claves, proveedo
 
 ## Descarga del tokenizador en escritorio [#tokenizador-de-escritorio]
 
-Al iniciar el comprador, la app comprueba el tokenizador local si el perfil tiene el chat pagado activado. Si falta uno de los dos archivos públicos o falla la verificación, descarga ambos desde Hugging Face. El proveedor recibe la revisión del modelo y los nombres de archivo en la URL, además de datos de conexión como tu dirección IP. La petición no incluye el texto del chat, credenciales ni datos de la billetera. El comprador verifica los dos hashes SHA-256 antes de instalar los archivos. La copia verificada se puede reutilizar sin conexión. Un perfil configurado solo para uso gratis no inicia la descarga.
+Al iniciar el comprador, la app comprueba los artefactos locales del modelo recontable predeterminado si el perfil tiene el chat pagado activado, y otra vez cuando otro modelo pagado necesita artefactos que todavía no están locales. Si falta un archivo público requerido, la app descarga los archivos fijados desde Hugging Face: dos para el tokenizador Qwen3 compartido o DeepSeek V4.1, o tres para un modelo como Qwen3.6 o Qwen4 que publica una
+plantilla de chat separada. Si un archivo local existe pero falla la verificación de integridad, el uso pagado se detiene en lugar de reemplazarlo. El proveedor recibe el repositorio del modelo, la revisión y los nombres de archivo en la URL, además de datos de conexión como tu dirección IP. La petición no incluye el texto del chat, credenciales ni datos de la billetera. El comprador verifica cada hash SHA-256 antes de instalar los archivos. La copia verificada se puede reutilizar sin conexión. Un perfil configurado solo para uso gratis no inicia la descarga.
 
 ## Quién puede leer tus mensajes [#quién-lee-tus-mensajes]
 
@@ -570,6 +571,11 @@ conectas.
 
 Si ejecutaste `gyblos seller verify github`, la carpeta `seller/` del vendedor (en el volumen o en `~/.gyblos`)
 también guarda `github-verification.json` hasta que canceles.
+
+La carpeta `seller/` del vendedor también guarda `cached-input.json`: por modelo y por día de los últimos 7 días,
+cuántas respuestas dio, en cuántas el motor informó su caché, cuántos tokens de entrada tuvieron esas respuestas y
+cuántos de esos tokens leyó el motor de su caché. No nombra a ningún comprador y
+nunca se sube.
 
 La carpeta de datos de aplicaciones es `~/Library/Application Support` en macOS y
 `~/.config` en Linux.

@@ -287,17 +287,17 @@ export function completePaidRun(
     ),
   };
 }
-export function recordCharge(
+function awaitsRecordedCharge(message: ChatMessage) {
+  return (
+    !message.metrics &&
+    (message.state === MESSAGE_STATE.STOPPED ||
+      message.state === MESSAGE_STATE.FAILED)
+  );
+}
+function withRecordedCharge(
   message: ChatMessage,
-  records: readonly KnownCharge[],
+  record: KnownCharge | undefined,
 ): ChatMessage {
-  if (
-    message.metrics ||
-    (message.state !== MESSAGE_STATE.STOPPED &&
-      message.state !== MESSAGE_STATE.FAILED)
-  )
-    return message;
-  const record = records.find(({ id }) => `${id}-assistant` === message.id);
   return record && !record.free
     ? {
         ...message,
@@ -305,13 +305,28 @@ export function recordCharge(
       }
     : message;
 }
+export function recordCharge(
+  message: ChatMessage,
+  records: readonly KnownCharge[],
+): ChatMessage {
+  if (!awaitsRecordedCharge(message)) return message;
+  const record = records.find(({ id }) => `${id}-assistant` === message.id);
+  return withRecordedCharge(message, record);
+}
 export function recordCharges(
   snapshot: ChatSnapshot,
   records: readonly KnownCharge[],
 ): ChatSnapshot {
+  const firstByMessage = new Map<string, KnownCharge>();
+  for (const record of records) {
+    const key = `${record.id}-assistant`;
+    if (!firstByMessage.has(key)) firstByMessage.set(key, record);
+  }
   const sessions = snapshot.sessions.map((session) => {
     const messages = session.messages.map((item) =>
-      recordCharge(item, records),
+      awaitsRecordedCharge(item)
+        ? withRecordedCharge(item, firstByMessage.get(item.id))
+        : item,
     );
     return messages.some((item, index) => item !== session.messages[index])
       ? { ...session, messages }

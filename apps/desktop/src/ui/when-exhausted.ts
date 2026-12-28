@@ -1,4 +1,7 @@
-import { NO_SPENDING_CAP_ATOMIC } from '@gyblos/config/batch-session';
+import {
+  BUYER_SESSION_DEFAULT_POLICY,
+  NO_SPENDING_CAP_ATOMIC,
+} from '@gyblos/config/batch-session';
 import { channelBlockerMessage } from '@gyblos/node/buyer-channel-message';
 import {
   CHANNEL_WHEN_EXHAUSTED,
@@ -93,6 +96,15 @@ export function continueLimitError(value: string, depositAtomic: string) {
   return atomic < BigInt(depositAtomic)
     ? 'Enter at least ' + fundingAmount(depositAtomic) + '.'
     : '';
+}
+export function continueLimitToSelect(
+  settings: ChannelSettings | undefined,
+  depositAtomic: string,
+): string {
+  if (settings?.continueBudgetAtomic) return settings.continueBudgetAtomic;
+  const saved = settings?.savedContinueBudgetAtomic;
+  if (!saved) return BUYER_SESSION_DEFAULT_POLICY.renewalBudgetAtomic;
+  return BigInt(saved) < BigInt(depositAtomic) ? depositAtomic : saved;
 }
 export function continueLimitShown(budgetAtomic: string | null | undefined) {
   return budgetAtomic && budgetAtomic !== NO_SPENDING_CAP_ATOMIC

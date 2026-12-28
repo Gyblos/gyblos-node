@@ -22,7 +22,8 @@ Auto lets your buyer pick a seller for you. By default it uses free offers only.
 - the most one answer may cost, in USDC (**Most per answer**);
 - the highest input price and the highest output price, in USDC per million tokens (**Highest input price** and **Highest output price**).
 
-Then choose **Save**. Saving restarts the buyer for a few seconds. While a paid chat session is open, the section is read-only: choose **Finish session** first. The switch works only when your buyer finds sellers on its own (open discovery); otherwise it stays off and explains why. You can change it only for the buyer the app manages: for a buyer you connected separately, the section is read-only and shows **Managed by your buyer**. In chat, open the model and select **Auto**. Paid Auto covers any model in the catalog: each answer is charged on the usage the buyer recounts for Qwen3 models, or on the usage the seller declares for other models, within your limits. From the model menu you can pick a specific paid seller whether or not paid Auto is on.
+Then choose **Save**. Saving restarts the buyer for a few seconds. While a paid chat session is open, the section is read-only: choose **Finish session** first. The switch works only when your buyer finds sellers on its own (open discovery); otherwise it stays off and explains why. You can change it only for the buyer the app manages: for a buyer you connected separately, the section is read-only and shows **Managed by your buyer**. In chat, open the model and select **Auto**. Paid Auto covers any model in the catalog: each answer is charged on the usage the buyer recounts for the Qwen3 family, Qwen3.6, Qwen4 and DeepSeek V4.1, or on the usage the seller declares
+for other models, within your limits. From the model menu you can pick a specific paid seller whether or not paid Auto is on.
 When you select Auto in Chat, the app checks the listed input and output prices against your saved limits before counting a seller’s channel funds. If the catalog is partial, Chat checks more listings for that model. You can retry with your draft intact if it still cannot verify a seller within your limits.
 If a later page fails, the desktop app can write a local diagnostic code without the model, seller, or search details.
 
@@ -169,7 +170,9 @@ last part before receiving it only when the claimed increase over already certif
 bound; a larger uncertified ending fails before payment. Within that bound, it pays at the count the seller
 states, and then checks that count and the content. If they don't match, the request fails and that part stays
 paid, within the request's spending limit. For these models, your app and the seller need the same release to pay
-in parts.
+in parts. Qwen3.6, Qwen4 and DeepSeek V4.1 have no certified output boundaries yet, so their recounted answers arrive
+whole instead. Their pinned recounts are new in this release, so mixed-version buyer and seller software rejects
+a paid request for any of these models instead of changing metering modes; update both sides together.
 
 A priced request that offers callable tools instead runs as one whole answer: the seller generates it, your buyer
 verifies the complete result, and only then signs. For a recounted model, the buyer recounts that result; for
@@ -264,7 +267,7 @@ In every client, turn off HTTP and stream retries.
 
 ## Reasoning [#reasoning]
 
-The default is `off`. Check `reasoning_levels` in `GET /v1/models` when the buyer knows the offers. If no seller offers the level you ask for, Gyblos uses the closest lower one, down to `off`, and never a higher one. A conversation can move to another seller, with its own channel, to get a closer level, and the answer can take a few seconds longer to start when a seller that lists the level doesn't respond. The catalog's Qwen3 models, whose usage the buyer recounts, always answer at `off`. Free answers always use `off` too, so if your key allows paid answers, naming a level can choose a paid seller over a free one. When your request names a level, the answer reports the one used in `gyblos_reasoning_level`; in a stream, it comes with the usage at the end. Reasoning counts toward the output limit and price even if you hide it.
+The default is `off`. Check `reasoning_levels` in `GET /v1/models` when the buyer knows the offers. If no seller offers the level you ask for, Gyblos uses the closest lower one, down to `off`, and never a higher one. A conversation can move to another seller, with its own channel, to get a closer level, and the answer can take a few seconds longer to start when a seller that lists the level doesn't respond. The catalog's Qwen3 models and `qwen3.6-35b-a3b`, whose usage the buyer recounts, always answer at `off`. Free answers always use `off` too, so if your key allows paid answers, naming a level can choose a paid seller over a free one. When your request names a level, the answer reports the one used in `gyblos_reasoning_level`; in a stream, it comes with the usage at the end. Reasoning counts toward the output limit and price even if you hide it.
 
 - **Chat Completions** accepts `"reasoning_effort": "low"` or OpenRouter's `"reasoning": {"effort": "low"}`. Read `message.reasoning` or `delta.reasoning`. Set `exclude: true` inside `reasoning` to hide the text. If you also send a stop sequence, it cuts only the answer.
 - **Messages** accepts `"output_config": {"effort": "low"}` or `"thinking": {"type": "enabled", "budget_tokens": 2048}`. Read the `thinking` blocks and `thinking_delta` events. Set `"display": "omitted"` inside `thinking` to hide the text.
@@ -286,7 +289,11 @@ Claude Code and pi ask for reasoning by default, so an answer can cost more with
 ## Tools [#tools]
 
 Priced tool requests are answered whole: the buyer verifies the complete result before paying. This includes
-long priced requests on a recounted Qwen3 model.
+long priced requests on a recounted model. Every catalog model accepts tools, including Qwen3.6, Qwen4 and
+DeepSeek V4.1. The recounts of Qwen3.6 and DeepSeek V4.1 refuse a conversation that contains one of the model's
+control markers, such as `<think>`, even inside an earlier answer, a tool definition or a tool result.
+Qwen4 accepts them as ordinary text, but some sellers' servers can still read them as real turn boundaries, so
+treat untrusted text in a prompt with care.
 
 To get at most one tool call in an answer, send `parallel_tool_calls: false` (Anthropic:
 `disable_parallel_tool_use: true` inside `tool_choice`). The seller stops when the model starts a second call, and

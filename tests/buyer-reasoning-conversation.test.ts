@@ -11,6 +11,11 @@ import {
 } from '@gyblos/protocol/constants';
 
 import { batchConversation } from './support/batch-conversation';
+import {
+  DECLARED_MODEL,
+  DECLARED_SELECTION,
+  useDeclaredModel,
+} from './support/batch-declared-seller';
 import { OPERATOR_TOKEN, operatorFetch } from './support/buyer-http-auth';
 import {
   chunk,
@@ -27,6 +32,7 @@ void test('three API turns reuse a synthetic channel and bill hosted reasoning a
   const live = f.offers.live;
   live.meter = DECLARED_METER;
   live.meteringMode = CONTROL_METERING_MODES.DECLARED;
+  useDeclaredModel(f.offers);
   live.offer.reasoning = [REASONING_LEVELS.OFF, REASONING_LEVELS.HIGH];
   let turn = 0;
   const provider = await startFakeOpenAi((response) => {
@@ -55,6 +61,8 @@ void test('three API turns reuse a synthetic channel and bill hosted reasoning a
     const quote = await f.quote(++turn, {
       reasoning,
       meteringMode: CONTROL_METERING_MODES.DECLARED,
+      selection: DECLARED_SELECTION,
+      model: DECLARED_MODEL,
     });
     const result = await f
       .buyer()
