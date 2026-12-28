@@ -17,18 +17,13 @@ import type {
 import { pinnedTokenizer, usesPinnedTokenizer } from '@gyblos/protocol/models';
 import { grossAtomicPerMtok } from '@gyblos/protocol/payment-binding';
 
-import type { OfferModel } from './node-config';
+import type { OfferModel, OfferPricing } from './node-config';
 
 // Token caps from config.toml `free = {...}`; the free execution handler enforces them.
-export interface FreeOfferCaps {
-  // Total tokens this offer gives away per day, across all buyers.
-  dailyTokenCap: number;
-  // Tokens per buyer NodeId per day; best effort, since NodeIds are free to create.
-  perBuyerCap: number;
-  // The longest answer one request may ask for; the model's context bounds it too.
-  maxOutputTokens: number;
-  promoRequired?: boolean;
-}
+export type FreeOfferCaps = Omit<
+  Extract<OfferPricing, { kind: typeof OFFER_PRICING_KINDS.FREE }>,
+  'kind'
+>;
 
 export type SellerCatalogOffer = {
   // The catalog model id the offer's engine plugin serves.

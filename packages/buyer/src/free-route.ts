@@ -57,15 +57,13 @@ export function routedPolicy(
     sellers: policy.sellers.filter((seller) => !excluded.has(seller.nodeId)),
   };
 }
-export interface SelectionRoute {
-  pinnedNodeId?: string;
+export interface SelectionRoute extends Pick<
+  BuyerSelectionConfig,
+  'pinnedNodeId' | 'previousSeller' | 'warmSeller' | 'awaitClosed' | 'question'
+> {
   waitingFor?: string;
-  previousSeller?: string;
-  warmSeller?: string;
   // Admit identity-verified sellers from the index.
   open?: true;
-  awaitClosed?: true;
-  question?: QuestionBound | undefined;
 }
 
 export function withQuestion<T>(

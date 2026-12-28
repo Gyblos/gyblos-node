@@ -208,12 +208,14 @@ function stepCode(error: unknown): DiagnosticStepCode {
   return stepCodeFor(DIAGNOSTIC_OUTCOMES.FAILURE, diagnosticCause(error));
 }
 
+interface TimedStep<T> {
+  phase: RequestTimingPhase;
+  index?: number;
+  failed?: (value: T) => boolean;
+}
+
 export function timedStep<T>(
-  step: {
-    phase: RequestTimingPhase;
-    index?: number;
-    failed?: (value: T) => boolean;
-  },
+  step: TimedStep<T>,
   run: () => Promise<T>,
 ): Promise<T> {
   const timer = currentRequestTimer();
@@ -222,11 +224,7 @@ export function timedStep<T>(
 
 async function timedRun<T>(
   timer: RequestTimer,
-  step: {
-    phase: RequestTimingPhase;
-    index?: number;
-    failed?: (value: T) => boolean;
-  },
+  step: TimedStep<T>,
   run: () => Promise<T>,
 ): Promise<T> {
   const begin = timer.now();

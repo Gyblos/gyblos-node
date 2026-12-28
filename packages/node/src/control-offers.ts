@@ -13,21 +13,19 @@ import type {
 
 import { servedOptions, type SellerCatalogOffer } from './seller-offer';
 
-export interface ControlOffer {
-  // From the engine plugin: what the catalog lists and how delivered tokens are counted.
-  selection: ModelSelection;
+export interface ControlOffer extends Pick<
+  QuoteModel,
+  | 'selection'
+  | 'model'
+  | 'capabilities'
+  | 'meteringMode'
+  | 'tools'
+  | 'readingTokensPerSecond'
+> {
   // The listing: from config.toml in the daemon, chosen by the caller in lab acceptance.
   offer: SellerCatalogOffer;
-  // The warmed engine's description, which quotes carry.
-  model: EngineDescription;
-  capabilities: EngineCapabilities;
-  meteringMode: ControlMeteringMode;
   // This offer's own readiness; each quote is bound to it.
   readiness: () => QuoteReadiness;
-  // Whether the offer has tool-capable execution available.
-  tools?: boolean;
-  // The engine's measured prompt reading speed (input tokens per second); undefined until measured.
-  readingTokensPerSecond?: () => number | undefined;
 }
 
 export interface ControlOffers {

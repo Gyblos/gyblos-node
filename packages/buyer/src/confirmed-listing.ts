@@ -8,7 +8,11 @@ import {
 } from '@gyblos/node/buyer-quote-execution';
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import type { BuyerSellerChoice } from '@gyblos/protocol/buyer-api';
-import type { TokenPricesV2 } from '@gyblos/protocol/control-types';
+import type {
+  InferenceOfferV2,
+  ModelSelection,
+  TokenPricesV2,
+} from '@gyblos/protocol/control-types';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import type { FreeWinner } from './free-execution';
@@ -26,31 +30,19 @@ import type { ConfirmedListing } from './selection-config';
 import type { BuyerStartupOptions } from './session-requirements';
 import { refusePriceRise } from './session-seller-choice';
 
-export interface IndexListing extends TokenPricesV2 {
+export interface IndexListing extends ModelSelection, TokenPricesV2 {
   owner: string;
   nodeId: string;
-  modelId: string;
-  variant: string | null;
-  quantization: string | null;
   contextTokens: number;
 }
 
-export interface GuardedWinner {
-  nodeId: string;
-  listedPrices?: TokenPricesV2;
-  promoAccepted?: boolean;
-  listed?: readonly IndexListing[];
-  indexPartial?: boolean;
+export interface GuardedWinner extends Pick<
+  FreeWinner,
+  'nodeId' | 'listedPrices' | 'promoAccepted' | 'listed' | 'indexPartial'
+> {
   quote: {
-    offer: {
-      owner: string;
-      selection: {
-        modelId: string;
-        variant: string | null;
-        quantization: string | null;
-      };
-      model: { contextTokens: number };
-      prices: TokenPricesV2;
+    offer: Pick<InferenceOfferV2, 'owner' | 'selection' | 'prices'> & {
+      model: Pick<InferenceOfferV2['model'], 'contextTokens'>;
     };
   };
 }

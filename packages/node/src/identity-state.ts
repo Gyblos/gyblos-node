@@ -12,6 +12,7 @@ import {
   IDENTITY_POLICY_CODES,
   type IdentityLookup,
   type IdentityPolicyDecision,
+  type IdentityPolicyInput,
   type IdentityRegistryScope,
   type IdentityState,
 } from '@gyblos/core/identity-policy';
@@ -41,12 +42,7 @@ import {
   recordIdentityDecision,
 } from './identity-state-schema';
 
-interface BuyerIdentityInput {
-  nodeId: string;
-  owner: string;
-  manual?: { nodeId: string; owner: string };
-  lookup?: IdentityLookup;
-}
+type BuyerIdentityInput = Omit<IdentityPolicyInput, 'scope' | 'previous'>;
 export async function openBuyerIdentityState(
   environment: HomeEnvironment,
   value: IdentityRegistryScope,

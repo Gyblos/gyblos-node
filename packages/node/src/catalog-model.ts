@@ -1,5 +1,9 @@
 // Detached public model announcements only; excludes owners, node IDs, endpoints and errors.
 import { PUBLIC_RECORD_LIMITS } from '@gyblos/protocol/constants';
+import type {
+  ModelSelection,
+  TokenPricesV2,
+} from '@gyblos/protocol/control-types';
 
 import { CATALOG_STATE, NETWORK_CATALOG } from './catalog-constants';
 
@@ -24,20 +28,14 @@ export function isSellerLabel(value: unknown): value is string {
     ).test(value)
   );
 }
-export interface AnnouncedModel {
+export interface AnnouncedModel extends ModelSelection, TokenPricesV2 {
   offerId?: string;
   sellerFingerprint?: string;
-  modelId: string;
-  variant: string | null;
-  quantization: string | null;
   contextTokens: number;
   announcements: number;
   expiresAt: number;
   // Free announcements are grouped. Each paid row identifies a single seller.
   free: boolean;
-  // Advertised input and output prices in atomic devnet USDC per million tokens.
-  inputAtomicPerMtok: string;
-  outputAtomicPerMtok: string;
 }
 export interface NetworkCatalog {
   state: CatalogState;

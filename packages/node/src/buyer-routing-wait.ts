@@ -35,15 +35,16 @@ import {
 import { BUYER_PAID_TIMEOUTS, PAID_BUYER_CODES } from './constants';
 import { bounded } from './operation';
 
+export interface RouteCoreOptions {
+  policy: BuyerRoutingPolicy;
+  now?: () => number;
+  pinnedNodeId?: string;
+  priceCeilings: TokenPricesV2;
+  unresolved(nodeId: string): Promise<boolean>;
+  noCandidates?(error: unknown): boolean;
+}
 export interface RouteCore {
-  options: {
-    now?(): number;
-    policy: BuyerRoutingPolicy;
-    pinnedNodeId?: string;
-    priceCeilings: TokenPricesV2;
-    unresolved(nodeId: string): Promise<boolean>;
-    noCandidates?(error: unknown): boolean;
-  };
+  options: RouteCoreOptions;
   owners: Map<string, symbol>;
   queue: ReturnType<typeof createBuyerQueue>;
   idlers: ReturnType<typeof createIdleWaiters>;

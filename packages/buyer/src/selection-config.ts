@@ -23,7 +23,10 @@ import {
   PROMO_CODE,
   PUBLIC_RECORD_KINDS,
 } from '@gyblos/protocol/constants';
-import type { SignedPublicV2 } from '@gyblos/protocol/control-types';
+import type {
+  SignedPublicV2,
+  TokenPricesV2,
+} from '@gyblos/protocol/control-types';
 import {
   controlAddress,
   controlArray,
@@ -78,12 +81,10 @@ export interface StaticControlSeller {
 export const BUYER_FAILOVER = { SAFE: 'safe', NEVER: 'never' } as const;
 export type BuyerFailover =
   (typeof BUYER_FAILOVER)[keyof typeof BUYER_FAILOVER];
-export interface ConfirmedListing {
+export interface ConfirmedListing extends TokenPricesV2 {
   owner: string;
   nodeId: string;
   modelId: string;
-  inputAtomicPerMtok: string;
-  outputAtomicPerMtok: string;
 }
 export type { QuestionBound };
 export interface BuyerSelectionConfig {

@@ -15,7 +15,10 @@ import {
   tokenizerProfileLayout,
   type HomeEnvironment,
 } from '@gyblos/config';
-import { createModelTokenizer } from '@gyblos/engine-ollama';
+import {
+  createModelTokenizer,
+  type TokenizerArtifacts,
+} from '@gyblos/engine-ollama';
 import {
   MODEL_IDS,
   TOKENIZER_ARTIFACT_LAYOUTS,
@@ -38,12 +41,7 @@ import { assertTokenizerHome } from './home';
 
 const DEFAULT_TOKENIZER_MODEL = MODEL_IDS.QWEN3_0_6B;
 
-type ArtifactName = 'tokenizer' | 'config' | 'chatTemplate';
-type ArtifactFiles = {
-  tokenizer: string;
-  config: string;
-  chatTemplate?: string;
-};
+type ArtifactName = keyof TokenizerArtifacts;
 
 class TokenizerArtifactError extends NodeError {
   constructor(message: string) {
@@ -68,7 +66,7 @@ function artifactNames(pin: Readonly<PublicTokenizer>): ArtifactName[] {
 function artifactLayout(
   environment: HomeEnvironment,
   pin: Readonly<PublicTokenizer>,
-): { directory: string; files: ArtifactFiles } {
+): { directory: string; files: TokenizerArtifacts } {
   const layout = tokenizerProfileSpec(pin.meteringProfile).artifacts.layout;
   if (layout === TOKENIZER_ARTIFACT_LAYOUTS.LEGACY_SHARED) {
     const artifacts = homeLayout(environment).artifacts;
@@ -228,7 +226,7 @@ function expectedArtifactHash(
 
 async function verifyPresentArtifacts(
   pin: Readonly<PublicTokenizer>,
-  files: ArtifactFiles,
+  files: TokenizerArtifacts,
   names: readonly ArtifactName[],
 ) {
   for (const name of names) {

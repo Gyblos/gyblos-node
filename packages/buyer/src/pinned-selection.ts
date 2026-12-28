@@ -6,7 +6,6 @@ import {
 import { UnsentSellerChoiceError } from '@gyblos/node/buyer-session';
 import { BUYER_PAYMENT_REVIEW } from '@gyblos/node/constants';
 import type { RoleConfig } from '@gyblos/node/roles';
-import type { UnsentOpeningFlights } from '@gyblos/payments-upto/batch-session';
 import type { PaidChannelEligibility } from '@gyblos/protocol/buyer-api';
 import { P2P_ROLES } from '@gyblos/protocol/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
@@ -16,10 +15,8 @@ import {
   credentialGateFor,
   openingReconcilerFor,
   reconciledEligibility,
-  type CheckHeld,
   type CredentialGate,
-  type ReleaseHeld,
-  type ReleaseOpening,
+  type OpeningHolder,
 } from './channel-reconcile-observer';
 import { BUYER_SELECTION_CODES } from './constants';
 import { FreeSelectionFailure } from './free-execution';
@@ -37,11 +34,7 @@ interface PinnedContext {
   diagnostics?: DiagnosticSink;
 }
 
-interface PinnedState extends retiring.RetirementState {
-  releaseOpening?: ReleaseOpening;
-  releaseHeldOpening?: ReleaseHeld;
-  checkHeldOpening?: CheckHeld;
-  unsentOpenings?: UnsentOpeningFlights;
+interface PinnedState extends retiring.RetirementState, OpeningHolder {
   keysBlocked?: CredentialGate;
   activeRequest?(id: string, sellerNodeId: string): boolean;
 }

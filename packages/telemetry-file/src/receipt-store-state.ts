@@ -4,12 +4,9 @@ import type { FileHandle } from 'node:fs/promises';
 import type { PrivateFreeReceipt } from '@gyblos/core/receipt-collector';
 import type { ProcessLock } from '@gyblos/runtime/private-file';
 
-export interface ReceiptFileSettings {
-  path: string;
-  maxEntries: number;
-  maxBytes: number;
-  maxPending: number;
-}
+import type { ReceiptFileOptions } from './receipt-store-types';
+
+export type ReceiptFileSettings = Required<ReceiptFileOptions>;
 export interface ReceiptSnapshotState {
   settings: ReceiptFileSettings;
   parent: FileHandle;

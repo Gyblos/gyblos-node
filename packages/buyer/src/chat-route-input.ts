@@ -10,6 +10,7 @@ import { withoutStop } from './chat-stop';
 import { FREE_BUYER_CODES, OPENROUTER } from './constants';
 import { FreeBuyerError } from './free-chat';
 import type { RouteContext } from './free-context';
+import type { ModelListSettings } from './model-list';
 import {
   endpointRoutes,
   namesNoModel,
@@ -29,19 +30,11 @@ function routesForBody(
   return routes;
 }
 
-export interface ChatSettings {
-  selection: ModelSelection;
-  maxTokens: number;
+export interface ChatSettings extends ModelListSettings {
   sellerChoice?: boolean;
   parallel?: number;
   paidAuto?: true;
   tools?: boolean;
-  // The models served by name; absent, `selection` is the one model.
-  models?: readonly ModelRoute[];
-  // The context every eligible seller of a route accepts, from verified catalogs; undefined if unknown.
-  contextTokens?: RouteContext<ModelRoute>;
-  catalogRoutes?: CatalogRoutes;
-  routeVisible?: RouteVisible;
   freeOnlyCaller?: boolean;
 }
 function parseDesktopMode(

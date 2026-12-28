@@ -23,6 +23,7 @@ import type { LocalReceiptStore } from './receipt-store';
 import {
   createReceiptUploader,
   type ReceiptUploader,
+  type ReceiptUploaderOptions,
 } from './receipt-uploader';
 
 const DEVELOPMENT_VERSION = '0.0.0-dev';
@@ -96,13 +97,11 @@ export function uploadClient(
   };
 }
 
-export interface RoleUploaderOptions {
+export interface RoleUploaderOptions extends Pick<
+  ReceiptUploaderOptions,
+  'store' | 'nodeId' | 'role' | 'signer' | 'observations'
+> {
   environment: NodeJS.ProcessEnv;
-  store: Pick<LocalReceiptStore, 'listPending' | 'markUploaded'>;
-  nodeId: string;
-  role: P2PRole;
-  signer: Signer;
-  observations?: ObservationBuffer;
   caip2: string;
 }
 // Started uploader for this role, or undefined when uploading is off. The caller closes it on stop.

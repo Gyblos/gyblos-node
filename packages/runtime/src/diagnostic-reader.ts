@@ -17,11 +17,9 @@ import type { DiagnosticRecord, DiagnosticSink } from './diagnostics';
 import { checkPrivateDirectory } from './private-file';
 import { hasPrivateMode } from './private-mode';
 
-export interface DiagnosticFilter {
-  level?: DiagnosticLevel;
-  component?: string;
-  operation?: string;
-  correlationId?: string;
+export interface DiagnosticFilter extends Partial<
+  Pick<DiagnosticRecord, 'level' | 'component' | 'operation' | 'correlationId'>
+> {
   limit?: number;
 }
 function unavailable(): never {

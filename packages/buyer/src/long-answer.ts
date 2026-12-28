@@ -4,17 +4,16 @@ import type { SellerCandidate } from '@gyblos/core/seller-selection';
 import type { QuestionBound } from '@gyblos/node/buyer-routing';
 import { BATCH_CHANNEL } from '@gyblos/protocol/batch-channel';
 import { CONTROL_CODES } from '@gyblos/protocol/constants';
+import type { ControlOfferParams } from '@gyblos/protocol/control-types';
 
 import { SellerRefusal } from './control';
 import { LONG_ANSWER } from './long-answer-constants';
 import type { BuyerSelectionConfig } from './selection-config';
 
-export interface AnswerTerms {
-  maxTokens: number;
-  maxAtomic: string;
-  longAnswer?: true;
-  longInput?: true;
-}
+export type AnswerTerms = Pick<
+  ControlOfferParams,
+  'maxTokens' | 'maxAtomic' | 'longAnswer' | 'longInput'
+>;
 
 export class LongInputRefusal extends Error {}
 

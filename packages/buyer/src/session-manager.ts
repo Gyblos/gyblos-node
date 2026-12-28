@@ -14,7 +14,6 @@ import {
   batchSessionTerminal,
   inspectBatchPool,
   retiredLegacyTotal,
-  type UnsentOpeningFlights,
 } from '@gyblos/payments-upto/batch-session';
 import { canonicalJson } from '@gyblos/protocol';
 import { batchFail } from '@gyblos/protocol/batch-channel';
@@ -43,9 +42,7 @@ import {
 import {
   credentialGateFor,
   openingReconcilerFor,
-  type CheckHeld,
-  type ReleaseHeld,
-  type ReleaseOpening,
+  type OpeningHolder,
 } from './channel-reconcile-observer';
 import { desktopPermissions, selectionConfirmed } from './desktop-permissions';
 import {
@@ -84,13 +81,10 @@ export type SelectionEntry = Awaited<ReturnType<typeof selectWinner>> & {
   progress?: () => void;
 } & TurnPorts;
 
-export interface SessionState extends retiring.RetirementState, KeyReviewState {
+export interface SessionState
+  extends retiring.RetirementState, KeyReviewState, OpeningHolder {
   activeRequest?: (id: string, seller: string) => boolean;
-  releaseOpening?: ReleaseOpening;
-  releaseHeldOpening?: ReleaseHeld;
-  checkHeldOpening?: CheckHeld;
   closedReview?: ChannelReview;
-  unsentOpenings?: UnsentOpeningFlights;
   openingIntent?: AsyncLocalStorage<string | undefined>;
   selections: Map<string, SelectionEntry>;
   sending: Map<string, () => void>;
