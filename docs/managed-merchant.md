@@ -248,9 +248,12 @@ merchant bearer token. They are separate from the public Worker API.
   any funds. If the seller closed after an acknowledgement was lost, the buyer
   can confirm the original approved batch from a matching final settlement. Both
   the channel ID and cumulative charge must agree with the local evidence. A
-  reservation with no execution started can be declined at its unchanged
-  starting total. A settlement alone cannot resolve partial work or an unknown
-  line.
+  proven charge can have an unknown refund. When the channel account is gone and
+  the distribution cannot be verified, the signed total alone cannot confirm the
+  batch. Keep the journal and reconcile again when the distribution is
+  available. A reservation with no execution started can be declined at its
+  unchanged starting total. A settlement alone cannot resolve partial work or an
+  unknown line.
 - This pilot uses one fixed agreement per private home. It never rotates,
   increases the deposit or refills an exhausted channel automatically. Account
   for each outstanding voucher and refund before provisioning a new generation.
