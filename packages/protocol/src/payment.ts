@@ -22,6 +22,7 @@
 //    caller signal rejects with signal.reason (as Engine.generate does).
 import type { PaymentChannelState, PaymentErrorCode } from './constants';
 import type { InferenceOfferV2 } from './control-types';
+import type { SessionSettlement } from './payment-session';
 
 // The message is the static code; RPC URLs, keys and upstream text never reach it.
 export class PaymentError extends Error {
@@ -75,13 +76,9 @@ export interface PaymentSplit {
 
 // sellerAtomic and feeAtomic are what payTo and treasury actually received; the program floors
 // each share, so their sum may fall short of chargedAtomic by rounding dust.
-export interface PaymentSettlement {
-  channelId: string;
-  chargedAtomic: string;
-  refundedAtomic: string;
+export interface PaymentSettlement extends SessionSettlement {
   sellerAtomic: string;
   feeAtomic: string;
-  transaction: string;
 }
 
 export interface PaymentReconciliation {

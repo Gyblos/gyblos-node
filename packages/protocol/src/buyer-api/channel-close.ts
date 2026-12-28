@@ -3,6 +3,7 @@ import {
   controlAtomic,
   controlObject,
 } from '../control-validation';
+import type { SettledAmounts } from '../payment-session';
 import { SESSION_CODES } from '../sessions/constants';
 import { BUYER_SIDECAR } from './constants';
 
@@ -17,7 +18,7 @@ export type ChannelCloseFailure = (typeof CHANNEL_CLOSE_FAILURES)[number];
 export type ChannelCloseReply =
   | {
       channelId: string;
-      settlement: { chargedAtomic: string; refundedAtomic: string } | null;
+      settlement: SettledAmounts | null;
     }
   | { code: ChannelCloseFailure };
 

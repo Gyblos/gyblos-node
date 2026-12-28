@@ -72,10 +72,7 @@ export interface SessionSnapshot {
   cumulativeAtomic: string;
   reservedAtomic: string;
 }
-export function returnsDeposit(
-  settled: Pick<SessionSettlement, 'chargedAtomic' | 'refundedAtomic'>,
-  depositAtomic: string,
-) {
+export function returnsDeposit(settled: SettledAmounts, depositAtomic: string) {
   return (
     settled.chargedAtomic === '0' &&
     BigInt(settled.refundedAtomic) >= BigInt(depositAtomic)
@@ -87,6 +84,10 @@ export interface SessionSettlement {
   refundedAtomic: string;
   transaction: string;
 }
+export type SettledAmounts = Pick<
+  SessionSettlement,
+  'chargedAtomic' | 'refundedAtomic'
+>;
 export interface SessionSeller {
   observeSettlement?(): Promise<SessionSettlement | undefined>;
   open(payload: string): Promise<SessionSnapshot>;

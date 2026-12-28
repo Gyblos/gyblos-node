@@ -3,6 +3,7 @@ import type { ownedChat } from '@gyblos/buyer/chat-owned';
 import { CHAT_TURN_STATUSES } from '@gyblos/buyer/constants';
 import { SESSION_VERDICTS } from '@gyblos/node/constants';
 import { atomicToUsdc } from '@gyblos/node/node-config-price';
+import type { SettledAmounts } from '@gyblos/protocol/payment-session';
 import type { DiagnosticTiming } from '@gyblos/runtime/diagnostics';
 
 import { chatFailureEntry } from './buyer-chat-json';
@@ -44,7 +45,7 @@ export function amountText(atomic: string, usdc?: boolean): string {
 }
 
 function settlementText(
-  settled: { chargedAtomic: string; refundedAtomic: string } | undefined,
+  settled: SettledAmounts | undefined,
   usdc?: boolean,
 ): string {
   return settled

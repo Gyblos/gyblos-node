@@ -1,6 +1,9 @@
 // Private buyer portfolio ports; each slot retains one original session and independently observed refund.
 import type { BatchPoolPaths } from '@gyblos/config/home-payments';
-import type { PaymentSessionTerms } from '@gyblos/protocol/payment-session';
+import type {
+  PaymentSessionTerms,
+  SettledAmounts,
+} from '@gyblos/protocol/payment-session';
 import type { SessionTopUp } from '@gyblos/protocol/session-top-up';
 
 import type { openBatchBuyerBackend } from './batch-session-backend';
@@ -11,14 +14,7 @@ import type {
   UnconfirmedDeposit,
 } from './batch-session-types';
 
-export interface BatchPoolEntry {
-  terms: PaymentSessionTerms;
-  legacy: boolean;
-  ready: boolean;
-  requestId: string | null;
-  uncertain: boolean;
-  refundedAtomic: string;
-  priorSpentAtomic?: string;
+export interface BatchPoolEntry extends Omit<PoolRow, 'replacing'> {
   stored: BatchStoredSession | undefined;
 }
 export interface BatchPoolOptions {
@@ -67,7 +63,7 @@ export interface BatchBuyerPool {
   retiredLegacy(nodeId: string): Promise<
     | {
         channelId: string;
-        settlement: { chargedAtomic: string; refundedAtomic: string };
+        settlement: SettledAmounts;
       }
     | undefined
   >;

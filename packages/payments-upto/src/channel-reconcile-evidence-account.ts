@@ -5,6 +5,7 @@ import {
   SESSION_CODES,
   sessionFail,
   type SessionSettlement,
+  type SettledAmounts,
 } from '@gyblos/protocol/payment-session';
 
 import { savedWithdrawal } from './batch-recovery-attempt';
@@ -51,9 +52,7 @@ export function landedOrTooLong(current: Current, landed: Promise<boolean>) {
   });
 }
 
-type Paid = Pick<SessionSettlement, 'chargedAtomic' | 'refundedAtomic'>;
-
-function closes(found: Account, paid: Paid | undefined) {
+function closes(found: Account, paid: SettledAmounts | undefined) {
   if (found?.status !== DISTRIBUTED || !paid) return false;
   const charged = BigInt(paid.chargedAtomic);
   return (

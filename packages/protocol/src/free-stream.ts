@@ -28,10 +28,10 @@ import {
   freeExecutionText,
 } from './free-execution-validation';
 
-interface FreeStreamHeader {
-  version: typeof FREE_EXECUTION.version;
-  requestId: string;
-  requestDigest: string;
+interface FreeStreamHeader extends Pick<
+  FreeExecutionResponse,
+  'version' | 'requestId' | 'requestDigest'
+> {
   sequence: number;
 }
 export type FreeStreamEvent = FreeStreamHeader &

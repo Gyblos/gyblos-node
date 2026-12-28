@@ -26,6 +26,7 @@ import {
 } from '@gyblos/node/telemetry-startup';
 import { P2P_ROLES, REASONING_LEVELS } from '@gyblos/protocol/constants';
 import type { FreeExecutionBuildInput } from '@gyblos/protocol/free-execution';
+import type { SettledAmounts } from '@gyblos/protocol/payment-session';
 import type { TelemetrySink } from '@gyblos/protocol/telemetry';
 import type { DiagnosticSink } from '@gyblos/runtime/diagnostics';
 import { bindEndpoint } from '@gyblos/transport-iroh/endpoint';
@@ -102,7 +103,7 @@ export type BuyerExecutionFactory = (context: {
   inspect?(
     digest: string,
     signal?: AbortSignal,
-  ): Promise<{ chargedAtomic: string; refundedAtomic: string } | undefined>;
+  ): Promise<SettledAmounts | undefined>;
 }>;
 
 // A startup refusal with a static reason; it never carries paths or file contents.

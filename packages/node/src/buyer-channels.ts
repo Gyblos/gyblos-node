@@ -8,7 +8,11 @@ import {
   inspectBatchPool,
   type BatchPoolEntry,
 } from '@gyblos/payments-upto/batch-session';
-import { SESSION_STATES, sessionFail } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_STATES,
+  sessionFail,
+  type SettledAmounts,
+} from '@gyblos/protocol/payment-session';
 
 import {
   readChannelUsage,
@@ -46,7 +50,7 @@ interface BuyerChannelListing extends BuyerChannelRow {
 
 export interface BuyerChannelClose {
   channelId: string;
-  settlement?: { chargedAtomic: string; refundedAtomic: string };
+  settlement?: SettledAmounts;
 }
 
 function depositPending(entry: BatchPoolEntry) {

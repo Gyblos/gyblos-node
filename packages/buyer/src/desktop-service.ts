@@ -1,4 +1,5 @@
 // Owns a buyer sidecar lifetime. Credentials cross only its private parent port, never stdout.
+import type { BuyerChannelClose } from '@gyblos/node/buyer-channels';
 import {
   BUYER_SIDECAR,
   channelCloseFailure,
@@ -16,10 +17,7 @@ interface Host {
   closeChannel?(
     nodeId: string,
     signal: AbortSignal,
-  ): Promise<{
-    channelId: string;
-    settlement?: { chargedAtomic: string; refundedAtomic: string };
-  }>;
+  ): Promise<BuyerChannelClose>;
   close(): Promise<void>;
 }
 const NODE_ID = /^[0-9a-f]{64}$/;

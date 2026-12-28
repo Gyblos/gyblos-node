@@ -29,7 +29,7 @@ import { withBatchState } from './batch-session-io';
 import { emptyPreparation } from './batch-session-opening-release';
 import { readBatchRecord } from './batch-session-state';
 import type {
-  AwaitedQuestions,
+  BatchCommonOptions,
   BatchGeneration,
   BatchPaths,
   BatchRecord,
@@ -40,12 +40,8 @@ import {
   BATCH_RENEWAL_STATE,
 } from './constants';
 
-export interface BatchRenewalOptions {
-  paths: BatchPaths;
+export interface BatchRenewalOptions extends BatchCommonOptions {
   expectedChannelId: string;
-  terms: PaymentSessionTerms;
-  now: () => number;
-  awaited?: AwaitedQuestions;
   observe(channelId: string): Promise<SessionSettlement | undefined>;
   channelExists?(channelId: string, minSlot: bigint): Promise<boolean>;
   retire?: boolean;

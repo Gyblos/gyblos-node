@@ -1,3 +1,5 @@
+import type { SettledAmounts } from '@gyblos/protocol/payment-session';
+
 import { withdrawEntry } from './buyer-withdraw-paid';
 import { jsonFailure, jsonSuccess } from './cli-json';
 import { BUYER_CHANNELS_COMMANDS } from './constants';
@@ -5,7 +7,7 @@ import { BUYER_CHANNELS_COMMANDS } from './constants';
 export interface CloseReport {
   seller?: string;
   outcome?: string;
-  settlement?: { chargedAtomic: string; refundedAtomic: string };
+  settlement?: SettledAmounts;
   returnsAtomic?: string;
   retryAfterSeconds?: number | null;
 }

@@ -15,6 +15,7 @@ import type {
   PublicCatalog,
   PublicModelListing,
   PublicPresence,
+  PublicRecordTrust,
   PublicWithdrawal,
 } from './public-types';
 
@@ -27,11 +28,10 @@ export interface PublicPricesV2 extends TokenPricesV2 {
   asset: string;
   unit: typeof V2_PRICING.unit;
 }
-export interface ModelSelection {
-  modelId: string;
-  variant: string | null;
-  quantization: string | null;
-}
+export type ModelSelection = Pick<
+  PublicModelListing,
+  'modelId' | 'variant' | 'quantization'
+>;
 export interface ControlOfferParams {
   buyer: string;
   buyerNodeId: string;
@@ -93,11 +93,7 @@ export interface SignedPublicV2 {
   record: PublicRecordV2;
   signature: string;
 }
-export interface PublicTrustV2 {
-  owner: string;
-  nodeId: string;
-  now: number;
-  lastSequence?: number;
+export interface PublicTrustV2 extends Omit<PublicRecordTrust, 'catalog'> {
   catalog?: PublicCatalogV2;
 }
 export interface InferenceOfferV2 {

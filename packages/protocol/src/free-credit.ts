@@ -329,14 +329,15 @@ export async function verifyFreeCreditClaim(
   return payload;
 }
 
-export async function creditOfferDigest(terms: {
+export interface CreditOfferTerms {
   claimCap: number;
   grantTtlDays: number;
   grantValueUsdMicros: number;
   minAccountAgeMonths: number;
   models: readonly string[];
   designatedSellers: readonly string[];
-}) {
+}
+export async function creditOfferDigest(terms: CreditOfferTerms) {
   const {
     claimCap,
     grantTtlDays,

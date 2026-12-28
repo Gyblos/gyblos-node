@@ -30,11 +30,11 @@ import { SESSION_CODES, sessionFail } from '@gyblos/protocol/payment-session';
 import type { BatchBuyerOptions, BatchRecord } from './batch-session-types';
 import { BATCH_OPENING_LIMITS, WITHDRAW_STEPS } from './constants';
 
-export interface BatchControlIntent {
-  step: UptoWithdrawalAttempt['step'];
+export interface BatchControlIntent extends Pick<
+  UptoWithdrawalAttempt,
+  'step' | 'lastValidBlockHeight' | 'checkedSlot'
+> {
   wire: string;
-  lastValidBlockHeight: string;
-  checkedSlot: string;
 }
 
 async function expectedMessage(

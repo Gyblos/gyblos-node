@@ -23,6 +23,7 @@ import {
   FREE_CHAT_ROLES,
   type ReasoningLevel,
 } from '@gyblos/protocol/constants';
+import type { SettledAmounts } from '@gyblos/protocol/payment-session';
 
 import { parseChatArgs } from './buyer-chat-args';
 import { chatInput } from './buyer-chat-input';
@@ -88,13 +89,7 @@ type ChatStarter = (options: { port: number }) => Promise<{
 type PaymentInspector = (
   requestDigest: string,
   signal?: AbortSignal,
-) => Promise<
-  | {
-      chargedAtomic: string;
-      refundedAtomic: string;
-    }
-  | undefined
->;
+) => Promise<SettledAmounts | undefined>;
 export async function runTerminal(
   start: ChatStarter,
   inputStream: Readable,
