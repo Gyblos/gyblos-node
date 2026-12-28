@@ -13,7 +13,7 @@ their defaults, and where you can see or change them: in the [desktop app](/en/b
 | Open channels automatically (`automatic`)      | On                          | **Settings → Payment channels → Open payment channels automatically**            | `--no-auto-channel` on `chat`, `start` and `free`                     |
 | Deposit per channel (`deposit_usdc`)           | 1 USDC                      | **Settings → Payment channels → Deposit per channel** (0.01 to 1 USDC)           | Fixed at 1 USDC for new profiles                                      |
 | When a channel runs out: continue / ask / stop | Continue, no continue limit | **Settings → Payment channels → When a channel runs out** and **Continue limit** | `gyblos buyer when-exhausted continue <total USDC>`, `ask`, or `stop` |
-| Most channels open at once (`max_channels`)    | 5                           | Not in the app yet                                                               | `gyblos buyer max-channels <1-16>`                                    |
+| Most channels open at once (`max_channels`)    | 5                           | **Settings → Payment channels → Most channels open at once** (1 to 16)           | `gyblos buyer max-channels <1-16>`                                    |
 
 ## Where these settings live [#config-file]
 
@@ -97,7 +97,7 @@ Paid Auto checks channel funds one seller at a time. With automatic opening on a
 
 `stop` writes `when_exhausted = "stop"` and keeps your continue limit in the same way. Your tools use only channels that are already open, even after a restart, and no new channel is opened. When a channel runs out, settles or expires, paid requests to that seller fail before any new deposit or answer. In the desktop app the turn says so and offers **Change setting**. If a `config.toml` from an older version still has `channel_id`, the desktop app removes that line by itself when it starts, and you don't need to do anything. `gyblos buyer` refuses to start with a message to remove that line. Running any buyer settings command (`gyblos buyer when-exhausted`, `max-channels`, `auto` or `code`) rewrites the file without it and prints `Removed the retired channel_id setting.`
 
-Before you go back to an older version that did not keep the limit, remove the `continue_budget_usdc` line from `config.toml` if you use `ask` or `stop`: that version refuses the file with it.
+Don't go back to an earlier version after updating to 0.1.0-beta.20.
 
 A seller whose channel was closed, by the seller, by you or because its time ended, isn't lost: under `continue` the next request to that seller opens a new channel, `ask` waits for your confirmation, and `stop` refuses the request before any deposit. A request with an API key opens that channel too, within the key's own limit. The exception is a channel that you closed yourself, with **Close**, `gyblos buyer channels close`, `/settle` or a withdrawal: a key is then refused until you send that seller a question, unless you set a continue limit or the closed channel was never charged. The buyer remembers up to 16 sellers. When a new one needs a place, it can drop a seller whose channel is closed, and a key can then open a new channel with that seller without waiting for you.
 
