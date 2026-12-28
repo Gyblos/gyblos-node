@@ -151,6 +151,8 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   para modelos híbridos, y un modelo solo de pensamiento no puede apagarlo. Una configuración que todavía
   ponga `disable_thinking` se rechaza: después de instalar esta versión, reemplázalo por
   `thinking = "enable_thinking"` (alojado) o `thinking = "chat_template"` (un servidor local como vLLM).
+  Con `install.sh` o Docker, la actualización se detiene con `REMOVED_KEY` y tu versión anterior sigue en marcha: haz
+  el cambio y actualiza otra vez.
 - Los compradores recuentan los tokens de la familia Qwen3 del catálogo, de `qwen3.6-35b-a3b`, de `qwen4-35b-a3b` y de
   `deepseek-v4.1-flash-1214`. Antes de servir Qwen3.6, Qwen4 o DeepSeek V4.1, prepara sus artefactos fijados, por ejemplo
   con `gyblos tokenizer --model deepseek-v4.1-flash-1214` (vendedor
@@ -162,7 +164,8 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
 - **Si ya ofreces `qwen4-35b-a3b`:** esta versión lo agrega al catálogo y ahora los compradores lo recuentan. Antes de
   actualizar, pon `reasoning = ["off"]` en esa oferta. La versión nueva
   también necesita el tokenizador de este modelo; sin él el vendedor no arranca, ni siquiera para tus otras ofertas:
-  - **npm:** apenas actualices, ejecuta `gyblos tokenizer --model qwen4-35b-a3b` y vuelve a iniciar el vendedor.
+  - **npm:** apenas actualices, ejecuta `gyblos tokenizer --model qwen4-35b-a3b` y después
+    `gyblos seller service restart` (en Windows, vuelve a iniciar `gyblos seller start`).
   - **`install.sh`:** la actualización se detiene con `TOKENIZER_UNAVAILABLE` y tu versión anterior sigue en su lugar. Ejecuta
     `~/.gyblos/app/gyblos-VERSION-TARGET/bin/gyblos tokenizer --model qwen4-35b-a3b`, con el nombre de la carpeta de la
     versión nueva (y tu `GYBLOS_HOME` si definiste uno), y actualiza otra vez.

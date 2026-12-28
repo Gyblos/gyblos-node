@@ -61,6 +61,7 @@ El índice retira el vendedor en dos minutos; Ollama sigue en marcha. Vuelve a i
 
 En un vendedor nativo en macOS o Linux, `gyblos seller service uninstall` detiene el vendedor y quita su servicio
 en segundo plano; tus llaves y archivos se conservan. Ejecuta `gyblos seller service install` para volver a iniciarlo.
+Si se detuvo solo, corrige el código que muestra el estado y ejecuta en su lugar `gyblos seller service restart`.
 
 <Callout type="error" title="Nunca añadas -v al detener">
   `docker compose down` quita los contenedores y conserva los volúmenes, pero

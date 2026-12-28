@@ -753,6 +753,14 @@ void test('docs: upgrade errors, native commands and Windows steps match the rel
     const operate = await page('sellers/operate');
     assert.ok(operate.includes('gyblos seller service restart'));
     assert.doesNotMatch(operate, /\| `sh install\.sh` +\|/);
+    const stopped = troubleshooting
+      .split('\n')
+      .find((line) => line.startsWith('| `STOPPED`'));
+    assert.match(stopped ?? '', /`gyblos seller service restart`/);
+    assert.doesNotMatch(
+      await page('reference/data-and-privacy'),
+      /`gyblos seller service install`/,
+    );
     const offers = await page('sellers/models-offers');
     for (const model of ['qwen3.6-35b-a3b', 'deepseek-v4.1-flash-1214'])
       assert.ok(offers.includes(`--model ${model}\``), model);

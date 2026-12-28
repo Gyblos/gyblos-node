@@ -189,7 +189,7 @@ To turn observations off, set `GYBLOS_OBSERVATIONS=off` in the environment of th
   ```
 
 - **Native seller:** add the same line to `seller.env` in the seller's home (`~/.gyblos` or
-  a custom `GYBLOS_HOME`), then run `gyblos seller service install`. On Windows nothing reads `seller.env`: set
+  a custom `GYBLOS_HOME`), then run `gyblos seller service restart`. On Windows nothing reads `seller.env`: set
   `$env:GYBLOS_OBSERVATIONS = 'off'` in the PowerShell window before `gyblos seller start`.
 - **Command-line buyer:** start it with the variable set: `GYBLOS_OBSERVATIONS=off gyblos buyer start`.
   In PowerShell, run `$env:GYBLOS_OBSERVATIONS = 'off'` first, then `gyblos buyer start`.
