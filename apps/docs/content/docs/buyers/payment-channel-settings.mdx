@@ -115,7 +115,7 @@ In the desktop app, open **Settings → Payment channels**, enter a number from 
 
 ## When a channel expires [#expired]
 
-Your buyer checks channels at startup and every minute in small groups. It also looks for refunds on idle channels before they expire. If a seller closes a prepared channel before you use it, your buyer verifies the full refund. With automatic opening enabled and within your limits, your next question can open a new channel. Checks take longer when the network is slow or a channel is busy.
+Your buyer checks channels at startup and every minute in small groups. It also looks for refunds on idle channels before they expire. If a seller closes a prepared channel before you use it, your buyer verifies the full refund. A seller that is full can also close a channel you haven't used for 10 minutes, to serve someone else: you pay only what you already signed and the rest of the deposit comes back. With automatic opening enabled and within your limits, your next question can open a new channel. Checks take longer when the network is slow or a channel is busy.
 
 When the seller has already closed an expired channel, the buyer records the refund and that deposit stops counting against your limit, with nothing for you to do. If the seller still hasn't closed it ten minutes after it expired, the buyer closes it on its own: it requests the close, waits out the channel's grace period (15 minutes by default) and gets the unspent part back, paying the network fees. The buyer skips channels with a request in flight.
 
@@ -148,6 +148,14 @@ The seller is asked to settle now and your refund arrives right away. If the sel
   comes back to your wallet automatically while the buyer runs (the desktop app or `gyblos buyer start`). If the
   buyer isn't running at that moment, it resumes the checks the next time it starts.
 - **It needs a small SOL network fee**, paid from your wallet for the on-chain transactions.
+
+<Callout type="warn">
+  Don't close your wallet's USDC account while you have an open channel, even if
+  it shows a zero balance, because your refund arrives there. If the account
+  doesn't exist when the seller closes the channel, you lose that refund. The
+  app and the command line create the account again when you start them again
+  and use the channel, if your wallet has a little SOL.
+</Callout>
 
 You cannot manually close a channel with a request in flight. If an answer you already received still has a payment
 pending, the close sends that payment first.

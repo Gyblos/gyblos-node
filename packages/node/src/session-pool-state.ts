@@ -10,6 +10,7 @@ import type { PreparedChannel } from './buyer-channel-prepare';
 import {
   createPoolAdmissions,
   poolChannelBackend,
+  type PoolLease,
 } from './buyer-pool-admission';
 import type { summarizePool } from './buyer-pool-summary';
 import {
@@ -83,6 +84,15 @@ export async function awaitsDeposit<Remote extends BatchDestination>(
     return true;
   }
 }
+export async function releaseUnsent<Remote extends BatchDestination>(
+  options: Options<Remote>,
+  lease: PoolLease,
+) {
+  if (!lease.sent)
+    await options
+      .unsentRelease?.(lease.requestId)?.()
+      .catch(() => undefined);
+}
 export async function resolveUnsentQuestion<Remote extends BatchDestination>(
   state: PoolState<Remote>,
   id: string,
@@ -110,7 +120,7 @@ export function manager<Remote extends BatchDestination>(
       transport: {
         ...state.options.transport,
         beforeExecute: (request, path) => {
-          state.admission.beforeExecute(id);
+          state.admission.beforeExecute(id, request.quote.offer.requestId);
           markRequestDispatch(path);
           state.options.transport?.beforeExecute?.(request, path);
         },

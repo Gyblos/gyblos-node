@@ -72,7 +72,6 @@ export function quoteUsesWholeResponse(
   if (quote.offer.meteringMode === CONTROL_METERING_MODES.DECLARED) return true;
   return !meterForModel(options, quote.offer).stablePrefix;
 }
-export class RefusedChannelPreparation extends BatchChannelError {}
 export function verifyOpeningQuote<Remote extends BatchDestination>(
   options: BuyerSessionOptions<Remote>,
   quote: SignedOfferV2,
@@ -312,7 +311,7 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
     BuyerSessionOptions<Remote>,
     'endpoint' | 'destination' | 'transport' | 'now' | 'openingSupportsBlocks'
   > &
-    MeteringPorts,
+    MeteringPorts & { openingHeld?: boolean },
   quote: SignedOfferV2,
   terms: PaymentSessionTerms,
   signal: AbortSignal,
@@ -371,8 +370,9 @@ export async function prepareNewChannel<Remote extends BatchDestination>(
       if (error.code === PAID_EXECUTION_CODES.EXPIRED)
         throw new UnopenedQuoteError(terms.sellerNodeId);
       const unreached = connectionLost(error) && !signal.aborted;
+      const waits = unreached || !options.openingHeld;
       if (remoteBusy(error) || unreached)
-        throw new UnsentSellerBusyError(terms.sellerNodeId, true, unreached);
+        throw new UnsentSellerBusyError(terms.sellerNodeId, waits, unreached);
     }
     rejectRefusedQuestion(terms.sellerNodeId, error, signal, extended);
     throw error;

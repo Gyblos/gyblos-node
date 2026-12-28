@@ -75,7 +75,7 @@ export function chargedQuestion(record: Generation) {
   const cut = cutQuestion(record);
   return cut &&
     record.state === SESSION_STATES.CLOSED &&
-    record.settlement?.transaction &&
+    record.settlement &&
     BigInt(record.settlement.chargedAtomic) > BigInt(cut.baseAtomic)
     ? cut.questionDigest
     : undefined;

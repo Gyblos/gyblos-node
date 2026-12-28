@@ -25,9 +25,11 @@ export const CONTROL_REFUSAL = {
 export const IROH_DEADLINES = {
   engineProgressMs: 10_000,
   ingressMs: 5_000,
+  turnWaitMs: 2_500,
   egressMs: 5_000,
   topUpMs: BATCH_SESSION_DEFAULTS.topUpMs,
   connectionIdleMs: 30_000,
+  yieldPlaceMs: 1_000,
   connectionLifetimeMs: 15 * 60_000,
   routePollMs: 100,
 } as const;

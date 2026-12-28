@@ -111,12 +111,13 @@ export function rechargedAmounts(record: BatchRecord) {
   const pendingAtomic = settlement ? undefined : topUps.inFlight?.amountAtomic;
   return {
     recharged: {
-      depositAtomic: settlement
-        ? String(
-            BigInt(settlement.chargedAtomic) +
-              BigInt(settlement.refundedAtomic),
-          )
-        : confirmedDeposit(record),
+      depositAtomic:
+        typeof settlement?.refundedAtomic === 'string'
+          ? String(
+              BigInt(settlement.chargedAtomic) +
+                BigInt(settlement.refundedAtomic),
+            )
+          : confirmedDeposit(record),
       committedAtomic: String(committedDeposit(record)),
       ...(pendingAtomic && { pendingAtomic }),
       ...(landed && { landedAtomic: landed }),

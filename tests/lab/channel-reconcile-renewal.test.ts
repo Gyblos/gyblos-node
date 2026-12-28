@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -18,12 +19,12 @@ import {
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { batchNativeFinancial } from '../support/batch-native';
+import { withOpenAccount } from '../support/open-channel-account';
 import { sessionNativeRpc } from '../support/session-native-rpc';
 import { OFFLINE_RPC_URL, withRpc } from '../support/unsent-opening';
-import { signatureOf } from '../support/upto-chain-history';
 
 for (const side of Object.values(ROLE_DIRECTORIES)) {
-  void test(`${side} renewal locates the prior opening faster but verifies it again before rotating`, async (t) => {
+  void test(`${side} renewal reads the final account again before rotating`, async (t) => {
     const now = () => 1800000000000;
     t.mock.method(Date, 'now', now);
     t.mock.method(globalThis, 'fetch', async () =>
@@ -38,57 +39,18 @@ for (const side of Object.values(ROLE_DIRECTORIES)) {
     await rig.buyer.reconcile(rig.observe);
     await rig.dispose();
     const local = sessionNativeRpc(rig.vm);
-    const extra = signatureOf(58);
-    let funded = false;
-    const later = signatureOf(59);
-    let probes = 0;
-    let originals = 0;
+    let account: 'final' | 'open' | 'lost' = 'final';
+    const held = withOpenAccount(local.rpc, close.channelId);
     const rpc = withRpc(local.rpc, {
-      getSignaturesForAddress: (
-        ...args: Parameters<typeof local.rpc.getSignaturesForAddress>
+      getAccountInfo: (
+        ...args: Parameters<typeof local.rpc.getAccountInfo>
       ) => ({
-        send: async () => [
-          ...(funded ? [{ signature: later, err: null }] : []),
-          ...(await local.rpc.getSignaturesForAddress(...args).send()),
-          { signature: extra, err: null },
-        ],
-      }),
-      getTransaction: (...args: Parameters<typeof local.getTransaction>) => ({
         send: async () => {
-          if (args[0] === later) {
-            return {
-              meta: {
-                err: null,
-                preTokenBalances: [],
-                postTokenBalances: [
-                  {
-                    owner: close.channelId,
-                    mint: rig.terms.mint,
-                    uiTokenAmount: { amount: '25' },
-                  },
-                ],
-              },
-              transaction: {
-                signatures: [later],
-                message: { accountKeys: [close.channelId] },
-              },
-            };
-          }
-          if (args[0] === extra) {
-            if (args[1].encoding === 'base64') {
-              probes++;
-              return null;
-            }
-            return {
-              meta: { err: null, preTokenBalances: [], postTokenBalances: [] },
-              transaction: {
-                signatures: [extra],
-                message: { accountKeys: [close.channelId] },
-              },
-            };
-          }
-          if (args[1].encoding === 'base64') originals++;
-          return local.getTransaction(...args).send();
+          if (account === 'lost')
+            throw new Error('Synthetic account read lost');
+          return (account === 'open' ? held : local.rpc)
+            .getAccountInfo(...args)
+            .send();
         },
       }),
     });
@@ -105,14 +67,12 @@ for (const side of Object.values(ROLE_DIRECTORIES)) {
     const payload = await next.open();
     const paths = batchSessionPathsIn({ GYBLOS_HOME: rig.root }, side);
     const options = { paths, rpcUrl: OFFLINE_RPC_URL, rpc, now };
-    let creations = 0;
     const env = { GYBLOS_HOME: rig.root };
     const openBuyer = () =>
       openBatchBuyerPool({
         paths: batchPoolPathsIn(env),
         now,
         backend: async (child) => {
-          creations++;
           return openBatchBuyerBackend({
             ...options,
             paths: child,
@@ -120,7 +80,7 @@ for (const side of Object.values(ROLE_DIRECTORIES)) {
           });
         },
       });
-    let buyer = await openBuyer();
+    const buyer = await openBuyer();
     t.after(() => buyer.dispose());
     assert.equal(await buyer.resolve(terms.sellerNodeId), true);
     const openSeller = () =>
@@ -132,12 +92,12 @@ for (const side of Object.values(ROLE_DIRECTORIES)) {
         authorizer: rig.vm.authorizer,
         signer: rig.vm.signer,
       });
-    let seller = await openSeller();
+    const seller = await openSeller();
     t.after(() => seller.dispose());
-    const renew = () => {
+    const renew = async () => {
+      await rm(paths.scan, { force: true });
       if (side === ROLE_DIRECTORIES.buyer)
         return buyer.renew(terms.sellerNodeId, close.channelId, terms, false);
-      creations++;
       return seller.backend(terms.buyerNodeId).renew!(
         close.channelId,
         terms,
@@ -145,42 +105,19 @@ for (const side of Object.values(ROLE_DIRECTORIES)) {
       );
     };
     const sends = rig.vm.sends();
-    local.failReceipts(true);
-    await assert.rejects(renew());
-    assert.equal(probes, 1);
-    assert.equal(originals, 1);
-    await assert.rejects(renew());
-    assert.equal(creations, 2);
-    assert.equal(probes, 1);
-    assert.equal(originals, 2);
-    if (side === ROLE_DIRECTORIES.buyer) {
-      options.rpc = withRpc(rpc, {});
-      await assert.rejects(renew());
-      assert.equal(probes, 2);
-      await buyer.dispose();
-      buyer = await openBuyer();
-    } else {
-      await seller.dispose();
-      seller = await openSeller();
+    for (const [state, code] of [
+      ['lost', SESSION_CODES.UNAVAILABLE],
+      ['open', SESSION_CODES.UNVERIFIED],
+    ] as const) {
+      account = state;
+      await assert.rejects(renew(), { code });
+      assert.equal(
+        (await inspectBatchSession(paths))?.snapshot.channelId,
+        close.channelId,
+      );
     }
-    const previousProbes = probes;
-    await assert.rejects(renew());
-    assert.equal(probes, previousProbes + 1);
-    local.failReceipts(false);
-    local.hideOriginal(true);
-    await assert.rejects(renew(), { code: SESSION_CODES.UNVERIFIED });
-    assert.equal(
-      (await inspectBatchSession(paths))?.snapshot.channelId,
-      close.channelId,
-    );
-    local.hideOriginal(false);
-    funded = true;
-    await assert.rejects(renew(), { code: SESSION_CODES.UNVERIFIED });
-    assert.equal(
-      (await inspectBatchSession(paths))?.snapshot.channelId,
-      close.channelId,
-    );
-    funded = false;
+    account = 'final';
+    local.failReceipts(true);
     await renew();
     assert.notEqual(
       (await inspectBatchSession(paths))?.snapshot.channelId,

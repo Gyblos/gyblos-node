@@ -109,3 +109,14 @@ export function controlText(
     return controlFail();
   return value;
 }
+
+export function controlRefundLost(value: unknown) {
+  if (!value || typeof value !== 'object' || !('refundLost' in value))
+    return { keys: [], field: undefined };
+  if (
+    value.refundLost !== true ||
+    ('refundedAtomic' in value && value.refundedAtomic !== null)
+  )
+    return controlFail();
+  return { keys: ['refundLost'], field: { refundLost: true as const } };
+}

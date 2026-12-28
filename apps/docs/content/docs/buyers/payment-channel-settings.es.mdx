@@ -119,7 +119,7 @@ En la app de escritorio, abre **Settings → Payment channels**, escribe un núm
 
 ## Cuando un canal vence [#expired]
 
-Tu comprador revisa los canales en grupos pequeños al iniciarse y cada minuto. También busca reembolsos de canales inactivos antes de que venzan. Si el vendedor cierra un canal preparado antes de que lo uses, el comprador verifica el reembolso completo. Con la apertura automática habilitada y dentro de tus límites, la siguiente pregunta puede abrir un canal nuevo. La revisión puede tardar más si la red está lenta o el canal está ocupado.
+Tu comprador revisa los canales en grupos pequeños al iniciarse y cada minuto. También busca reembolsos de canales inactivos antes de que venzan. Si el vendedor cierra un canal preparado antes de que lo uses, el comprador verifica el reembolso completo. Un vendedor lleno también puede cerrar un canal que no usaste en 10 minutos, para atender a otra persona: pagas solo lo que ya firmaste y el resto del depósito vuelve. Con la apertura automática habilitada y dentro de tus límites, la siguiente pregunta puede abrir un canal nuevo. La revisión puede tardar más si la red está lenta o el canal está ocupado.
 
 Si el vendedor ya cerró un canal vencido, el comprador registra el reembolso y ese depósito deja de contar para tu límite, sin que hagas nada. Si el vendedor todavía no lo cerró diez minutos después de vencer, el comprador lo cierra por su cuenta: pide el cierre, espera el periodo de gracia del canal (15 minutos por defecto) y recupera la parte no gastada, pagando las comisiones de red. El comprador omite los canales con una solicitud en curso.
 
@@ -154,6 +154,14 @@ Se le pide al vendedor que liquide ahora y tu reembolso llega de inmediato. Si e
   `gyblos buyer start`). Si el comprador no está en marcha en ese momento, retoma las comprobaciones
   la próxima vez que se inicia.
 - **Requiere una pequeña comisión de red en SOL**, pagada desde tu billetera por las transacciones en la cadena.
+
+<Callout type="warn">
+  No cierres la cuenta de USDC de tu billetera mientras tengas un canal abierto,
+  aunque muestre saldo cero, porque ahí llega tu devolución. Si la cuenta no
+  existe cuando el vendedor cierra el canal, pierdes esa devolución. La app y la
+  línea de comandos vuelven a crear la cuenta cuando las inicias de nuevo y usas
+  el canal, si tu billetera tiene un poco de SOL.
+</Callout>
 
 No puedes cerrar manualmente un canal con una petición en curso. Si una respuesta que ya recibiste tiene su pago
 pendiente, el cierre envía primero ese pago.

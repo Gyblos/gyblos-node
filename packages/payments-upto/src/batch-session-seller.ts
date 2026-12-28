@@ -13,6 +13,7 @@ import {
 } from '@gyblos/protocol/payment-session';
 import type { SessionBlockSeller } from '@gyblos/protocol/session-blocks';
 
+import { awaitsApproval } from './batch-approval-check';
 import {
   acceptSellerBlock,
   checkpointSeller,
@@ -35,7 +36,7 @@ import {
 import {
   closeBatch,
   observeBatchSettlement,
-  requireRecentChainRead,
+  requireServable,
   sellerPolls,
 } from './batch-session-close';
 import {
@@ -54,6 +55,7 @@ import {
   type BatchOpening,
   type OpeningLease,
 } from './batch-session-opening-release';
+import { closeQuietBatch } from './batch-session-quiet';
 import { openBatchStore, serial, type BatchStore } from './batch-session-store';
 import { stopTopUp, topUpPort } from './batch-session-top-up';
 import type {
@@ -125,6 +127,7 @@ export async function createBatchSeller(
     /* Durable state remains retryable; tick exposes the static failure to hosts. */
   });
   return {
+    awaitsApproval: (approval, peer) => awaitsApproval(context, approval, peer),
     resumeBlock: (approval, peer) =>
       exclusive(() => resumeSellerBlock(context, approval, peer)),
     reserveBlocks: (request, peer) =>
@@ -147,6 +150,8 @@ export async function createBatchSeller(
     ...topUpPort(context),
     observeSettlement: () => exclusive(() => observeBatchSettlement(context)),
     close: () => exclusive(() => closeBatch(context)),
+    closeQuiet: (starting) =>
+      exclusive(() => closeQuietBatch(context, starting)),
     tick: polls.tick,
     snapshot: () => snapshot(store),
     async dispose() {
@@ -172,7 +177,7 @@ async function verifyFirstOpening(
 }
 async function verifyOpenedVoucher(
   context: BatchSellerContext,
-  opening: BatchOpening,
+  opening: Pick<BatchOpening, 'channelConfig' | 'voucher'>,
 ) {
   const { options, facilitator, requirements } = context;
   const verdict = await waitBatch(
@@ -215,8 +220,11 @@ async function openSeller(context: BatchSellerContext, payload: string) {
     (!verified || canonicalJson(verified) !== canonicalJson(opening))
   )
     await verifyFirstOpening(context, opening);
-  return withOpeningLease(store, opening, (lease) =>
-    sendOpening(context, opening, lease),
+  return withOpeningLease(
+    store,
+    opening,
+    (lease) => sendOpening(context, opening, lease),
+    options.channels,
   );
 }
 async function sendOpening(
@@ -279,6 +287,7 @@ async function sendOpening(
     lease.depositProven(true);
     await verifyOpenedVoucher(context, opening);
   }
+  context.ownsChannel = true;
   await store.update((state) => {
     state.state = SESSION_STATES.OPEN;
     state.lastActivity = options.now();
@@ -371,28 +380,15 @@ async function reserveSeller(
   peer: string,
   blocks = false,
 ) {
-  const { options, store, facilitator, requirements } = context;
-
+  const { options, store } = context;
   if (peer !== options.terms.buyerNodeId) sessionFail(SESSION_CODES.BINDING);
   const state = store.read();
   active(state, options.now());
   if (!state.opening || !state.voucher) sessionFail(SESSION_CODES.UNAVAILABLE);
-  requireRecentChainRead(context);
-  const verdict = await waitBatch(
-    facilitator.verify(
-      {
-        x402Version: 2,
-        accepted: requirements,
-        payload: {
-          type: 'voucher',
-          channelConfig: state.opening.channelConfig,
-          voucher: state.voucher,
-        },
-      },
-      requirements,
-    ),
-    options.operationMs,
-  );
-  requireVerifiedPayer(verdict, options.terms.buyer);
+  await requireServable(context);
+  await verifyOpenedVoucher(context, {
+    channelConfig: state.opening.channelConfig,
+    voucher: state.voucher,
+  });
   await reserveSuperseding(context, request, blocks);
 }

@@ -197,12 +197,9 @@ void test('signup credit pays nothing for a refused option, and its engine recei
   assert.equal(remaining(f.credit), BUDGET);
 });
 
-void test('an option that the engine refuses does not put the seller offer in doubt', async () => {
+void test('a request that the engine refuses keeps the seller offer listed', async () => {
   const model = { name: 'synthetic', contextTokens: 2048 };
-  for (const [asked, ready] of [
-    [{ options }, true],
-    [{}, false],
-  ] as const) {
+  for (const asked of [{ options }, {}]) {
     const observed = observeControlReadiness(
       {
         describe: async () => model,
@@ -222,6 +219,6 @@ void test('an option that the engine refuses does not put the seller offer in do
       observed.engine.generate({ prompt: 'x', maxTokens: 1, ...asked }),
       { code: ENGINE_ERROR_CODES.REJECTED },
     );
-    assert.equal(observed.readiness().validUntil > 1_000, ready);
+    assert.ok(observed.readiness().validUntil > 1_000);
   }
 });

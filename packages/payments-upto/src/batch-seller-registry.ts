@@ -14,18 +14,26 @@ import {
 
 import type { OpeningsInProgress } from './batch-opening-funds';
 import {
+  highestVoucher,
+  requireUnclaimed,
+  sharedChannels,
+} from './batch-seller-channels';
+import {
+  discardSellerRecord,
   openSellerRegistryStore,
   sellerRegistryPaths,
 } from './batch-seller-store';
 import { openBatchSellerBackend } from './batch-session-backend';
+import { emptyPreparation } from './batch-session-opening-release';
 import {
   batchSessionHoldsNothing,
   batchSessionTerminal,
   batchSessionUnindexed,
+  readBatchRecord,
   type BatchStoredSession,
 } from './batch-session-state';
 import { serial } from './batch-session-store';
-import type { BatchSellerBackend, OpeningHints } from './batch-session-types';
+import type { BatchSellerBackend, SellerChannels } from './batch-session-types';
 import { BATCH_SELLER_REGISTRY } from './constants';
 
 export interface BatchSellerRegistryEntry {
@@ -44,18 +52,83 @@ export interface BatchSellerRegistry {
 }
 interface Options extends Omit<
   Parameters<typeof openBatchSellerBackend>[0],
-  'paths'
+  'paths' | 'channels'
 > {
   paths: BatchSellerPaths;
   maxSessions: number;
 }
 interface State {
   options: Options;
-  hints: OpeningHints;
   openings: OpeningsInProgress;
   store: Awaited<ReturnType<typeof openSellerRegistryStore>>;
   exclusive: ReturnType<typeof serial>;
   closing: boolean;
+  shared: ReturnType<typeof sharedChannels> & { complete: boolean };
+}
+async function readRecords(
+  store: State['store'],
+  paths: BatchSellerPaths,
+  peer?: string,
+) {
+  const records = [];
+  let complete = true;
+  for (const row of store.read().entries) {
+    if (row.buyerNodeId === peer) continue;
+    try {
+      const record = await readBatchRecord(sellerRegistryPaths(paths, row));
+      if (record) records.push(record);
+    } catch {
+      complete = false;
+    }
+  }
+  return { records, complete };
+}
+function channelsOf(state: State, peer: string): SellerChannels {
+  const others = () => readRecords(state.store, state.options.paths, peer);
+  return {
+    claim: (channelId, write) =>
+      run(state, async () => {
+        const { records, complete } = await others();
+        if (
+          !complete ||
+          !state.store.read().entries.some((row) => row.buyerNodeId === peer)
+        )
+          sessionFail(SESSION_CODES.UNAVAILABLE);
+        requireUnclaimed(records, channelId);
+        await write();
+      }),
+    signed: async (channelId) =>
+      state.shared.complete && !state.shared.named.has(channelId)
+        ? undefined
+        : highestVoucher(
+            (await others()).records.map(({ voucher }) => voucher),
+            channelId,
+          ),
+    contested: (channelId) => state.shared.active.has(channelId),
+  };
+}
+const lapsed = ({ options }: State, { empty, terms }: BatchStoredSession) =>
+  empty === true && (options.now ?? Date.now)() >= terms.expiresAt;
+async function removeRows(store: State['store'], peers: ReadonlySet<string>) {
+  await store.update((record) => {
+    record.entries = record.entries.filter(
+      (row) => !peers.has(row.buyerNodeId),
+    );
+  });
+}
+async function giveBack(
+  store: State['store'],
+  paths: BatchSellerPaths,
+  peer: string,
+) {
+  const row = store.read().entries.find((entry) => entry.buyerNodeId === peer);
+  const legacy = row?.legacy ?? store.legacyPeer === peer;
+  const own = sellerRegistryPaths(paths, { buyerNodeId: peer, legacy });
+  const record = await readBatchRecord(own);
+  if (record ? !emptyPreparation(record) : !row?.prepared) return;
+  if (record && record.terms.buyerNodeId !== peer) return;
+  if (row) await removeRows(store, new Set([peer]));
+  if (!legacy && !record?.history) await discardSellerRecord(own);
 }
 async function rows(state: State): Promise<BatchSellerRegistryEntry[]> {
   const entries = [];
@@ -71,16 +144,12 @@ async function rows(state: State): Promise<BatchSellerRegistryEntry[]> {
       return sessionFail(SESSION_CODES.UNVERIFIED);
     // A released never-funded session holds no evidence or slot: like a closed one, it leaves the index
     // and its buyer comes back through create or renew, which check capacity again.
-    if (batchSessionUnindexed(stored)) archived.add(row.buyerNodeId);
+    if (batchSessionUnindexed(stored) || lapsed(state, stored))
+      archived.add(row.buyerNodeId);
     else entries.push({ buyerNodeId: row.buyerNodeId, stored });
   }
   // Archive in place: remove only the index reference, never move or rewrite financial evidence.
-  if (archived.size)
-    await state.store.update((record) => {
-      record.entries = record.entries.filter(
-        (row) => !archived.has(row.buyerNodeId),
-      );
-    });
+  if (archived.size) await removeRows(state.store, archived);
   return entries;
 }
 async function permits(
@@ -133,7 +202,11 @@ async function create(
   const financial = await base.create(terms, payload);
   try {
     if (state.closing) return sessionFail(SESSION_CODES.UNAVAILABLE);
-    const row = { buyerNodeId: peer, legacy: false, prepared: terms };
+    const row = {
+      buyerNodeId: peer,
+      legacy: state.store.legacyPeer === peer,
+      prepared: old ? null : terms,
+    };
     await state.store.update((record) => {
       record.entries.push(row);
     });
@@ -145,21 +218,32 @@ async function create(
     throw error;
   }
 }
-function backend(state: State, peer: string): BatchSellerBackend {
-  const buyerNodeId = controlHex(peer);
+function pathsOf(state: State, buyerNodeId: string) {
   const found = state.store
     .read()
     .entries.find((row) => row.buyerNodeId === buyerNodeId);
-  const paths = found
+  return found
     ? sellerRegistryPaths(state.options.paths, found)
     : state.store.legacyPeer === buyerNodeId
       ? state.options.paths.legacy
       : batchSellerBuyerPaths(state.options.paths, buyerNodeId);
+}
+function backend(state: State, peer: string): BatchSellerBackend {
+  const buyerNodeId = controlHex(peer);
   const base = openBatchSellerBackend({
     ...state.options,
     openingsInProgress: state.openings,
-    paths,
+    paths: pathsOf(state, buyerNodeId),
+    channels: channelsOf(state, buyerNodeId),
   });
+  const release = () =>
+    run(state, () =>
+      giveBack(state.store, state.options.paths, buyerNodeId),
+    ).catch(() => undefined);
+  const releasing = async (error: unknown) => {
+    await release();
+    throw error;
+  };
   return {
     inspect: () =>
       run(state, async () => {
@@ -176,8 +260,15 @@ function backend(state: State, peer: string): BatchSellerBackend {
         if (known && !stored) return sessionFail(SESSION_CODES.UNVERIFIED);
         return stored;
       }),
-    create: (terms, payload) =>
-      run(state, () => create(state, buyerNodeId, base, terms, payload)),
+    async create(terms, payload) {
+      const session = await run(state, () =>
+        create(state, buyerNodeId, base, terms, payload),
+      ).catch(releasing);
+      return {
+        ...session,
+        dispose: () => session.dispose().finally(release),
+      };
+    },
     renew: (expected, terms, payload) =>
       run(state, async () => {
         if (terms.buyerNodeId !== buyerNodeId)
@@ -189,7 +280,9 @@ function backend(state: State, peer: string): BatchSellerBackend {
             .read()
             .entries.some((row) => row.buyerNodeId === buyerNodeId)
         ) {
-          if (!batchSessionHoldsNothing(await base.inspect()))
+          const stored = await base.inspect();
+          if (!stored && expected === '') return;
+          if (!batchSessionHoldsNothing(stored))
             return sessionFail(SESSION_CODES.UNVERIFIED);
           if (
             state.store.read().entries.length >= BATCH_SELLER_REGISTRY.maxBuyers
@@ -204,8 +297,8 @@ function backend(state: State, peer: string): BatchSellerBackend {
           });
         }
         if (!base.renew) return sessionFail(SESSION_CODES.UNAVAILABLE);
-        await base.renew(expected, terms, payload, state.hints);
-      }),
+        await base.renew(expected, terms, payload);
+      }).catch(releasing),
   };
 }
 export async function openBatchSellerRegistry(
@@ -224,8 +317,16 @@ export async function openBatchSellerRegistry(
     if (error instanceof PaymentSessionError) throw error;
     return sessionFail(SESSION_CODES.UNAVAILABLE);
   });
+  for (const { buyerNodeId } of store.read().entries)
+    await giveBack(store, options.paths, buyerNodeId).catch(() => undefined);
+  const { records, complete } = await readRecords(store, options.paths).catch(
+    async (error: unknown) => {
+      await store.dispose();
+      throw error;
+    },
+  );
   const state: State = {
-    hints: new Map(),
+    shared: { ...sharedChannels(records), complete },
     openings: { count: 0 },
     options,
     store,

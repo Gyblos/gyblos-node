@@ -32,7 +32,7 @@ import {
   type ReadinessRecord,
 } from './engine-readiness';
 import { createSellerEngine } from './engine-registry';
-import { startupErrorCode, type StartupErrorCode } from './errors';
+import { NodeError, startupErrorCode, type StartupErrorCode } from './errors';
 import { DECLARED_METER, recountedMeter, type FreeMeter } from './free-meter';
 import { readingSpeedEngine } from './reading-speed';
 import type { LiveSellerOffer } from './seller-offer-set';
@@ -140,9 +140,13 @@ export async function assertOffersHeadroom(
     assertMemoryHeadroom(observed, minimumFreeBytes);
 }
 
+function tokenizerUnavailable(cause: unknown): never {
+  if (cause instanceof NodeError) throw cause;
+  throw new NodeError(NODE_ERROR_CODES.TOKENIZER_UNAVAILABLE, { cause });
+}
 export async function offerMeter(metering: OfferMetering): Promise<FreeMeter> {
   return metering.mode === CONTROL_METERING_MODES.RECOUNTED
-    ? recountedMeter(await metering.tokenizer())
+    ? recountedMeter(await metering.tokenizer().catch(tokenizerUnavailable))
     : DECLARED_METER;
 }
 

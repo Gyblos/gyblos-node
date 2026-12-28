@@ -106,6 +106,7 @@ export async function cliE2eSellerClaim(
   assert.equal(response.success, true, JSON.stringify(response));
   return {
     channelId: journal.channelId,
+    transaction: response.transaction,
     accepts: response.extra?.accepts,
   };
 }

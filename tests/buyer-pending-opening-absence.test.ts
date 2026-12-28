@@ -214,7 +214,11 @@ void test('an opening that cannot be proven absent stays blocked: RPC outage and
     assert.equal(Reflect.get(stored!, 'notCreated'), undefined);
     assert.equal(stored!.openingPending, true);
   }
-  assert.equal(records.length, 2);
+  assert.deepEqual(
+    records.slice(2).map(({ code }) => code),
+    [SESSION_CODES.UNVERIFIED, SESSION_CODES.UNVERIFIED],
+  );
+  assert.equal(records.length, 4);
   for (const record of records) {
     assert.equal(record.phase, 'reconcile');
     assert.equal(record.outcome, 'failure');

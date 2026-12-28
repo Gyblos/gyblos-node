@@ -20,6 +20,10 @@ const PAID_ALPNS: readonly string[] = [
   SESSION_STOP.alpn,
   SESSION_TOP_UP.alpn,
 ];
+const PLACELESS: readonly ConnectionFamily[] = [
+  CONNECTION_FAMILIES.STOP,
+  CONNECTION_FAMILIES.TOP_UP,
+];
 export const isPaidAlpn = (alpn: string) => PAID_ALPNS.includes(alpn);
 
 export function connectionFamily(alpn: string): ConnectionFamily {
@@ -30,6 +34,9 @@ export function connectionFamily(alpn: string): ConnectionFamily {
     ? CONNECTION_FAMILIES.CONTROL
     : CONNECTION_FAMILIES.DATA;
 }
+
+const hasPlace = (family: ConnectionFamily) => !PLACELESS.includes(family);
+export const takesPlace = (alpn: string) => hasPlace(connectionFamily(alpn));
 
 export function connectionSource(source: IncomingAddr): string | undefined {
   if (source.kind === 'relay' && source.endpointId)
@@ -85,22 +92,32 @@ export function createConnectionAdmission(
     },
     // The per-peer connection-rate budget and the global pool are shared across families; only the
     // per-peer connection cap is per family.
-    established(peer: string, family: ConnectionFamily, replace?: () => void) {
+    established(
+      peer: string,
+      family: ConnectionFamily,
+      replace?: () => void,
+      yielding?: () => (() => void) | undefined,
+      quota: () => (() => void) | undefined = () => () => {},
+    ) {
       if (!rate.peer(peer)) return undefined;
       replace?.();
       const key = `${family}:${peer}`;
-      if (
-        established >= limits.maxConnections ||
-        (peers.get(key) ?? 0) >= limits.maxPeerConnections
-      )
-        return undefined;
-      established++;
+      const place = hasPlace(family) ? 1 : 0;
+      if ((peers.get(key) ?? 0) >= limits.maxPeerConnections) return undefined;
+      const full = established + place > limits.maxConnections;
+      const yieldPlace = full ? yielding?.() : undefined;
+      if (full && !yieldPlace) return undefined;
+      const releaseQuota = quota();
+      if (!releaseQuota) return undefined;
+      yieldPlace?.();
+      established += place;
       peers.set(key, (peers.get(key) ?? 0) + 1);
       let released = false;
       return () => {
         if (released) return;
         released = true;
-        established--;
+        releaseQuota();
+        established -= place;
         const remaining = (peers.get(key) ?? 1) - 1;
         if (remaining === 0) peers.delete(key);
         else peers.set(key, remaining);

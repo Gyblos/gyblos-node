@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import {
@@ -55,18 +55,15 @@ void test('a payout the seller took before the close is not left out of the reco
   assert.equal((await recoverBatchBuyer(options))?.settlement, null);
   clock.now += (rig.terms.withdrawDelaySeconds + 10) * 1000;
   rig.vm.time(Math.floor(clock.now / 1000));
-  assert.equal((await recoverBatchBuyer(options))?.settlement, null);
-  await assert.rejects(
-    recoverBatchBuyer({ ...options, signal: AbortSignal.timeout(3000) }),
-  );
+  let settled = await recoverBatchBuyer(options);
+  if (!settled?.settlement) settled = await recoverBatchBuyer(options);
+  assert.equal(settled?.settlement?.chargedAtomic, '700');
+  assert.equal(settled.settlement.refundedAtomic, '1100');
   assert.equal(
     await rig.vm.balance(rig.terms.buyer),
     rig.before.buyer - 700n,
     'the withdrawal still returns the unspent money',
   );
-  const stored = await inspectBatchSession(options.paths);
-  assert.notEqual(stored?.snapshot.state, SESSION_STATES.CLOSED);
-  assert.equal(stored?.settled, undefined);
 });
 
 void test('a scan saved by an earlier release past a payout does not hide it', async (t) => {
@@ -95,11 +92,10 @@ void test('a scan saved by an earlier release past a payout does not hide it', a
   assert.equal((await recoverBatchBuyer(options))?.settlement, null);
   clock.now += (rig.terms.withdrawDelaySeconds + 10) * 1000;
   rig.vm.time(Math.floor(clock.now / 1000));
-  assert.equal((await recoverBatchBuyer(options))?.settlement, null);
-  await assert.rejects(
-    recoverBatchBuyer({ ...options, signal: AbortSignal.timeout(3000) }),
-  );
-  assert.equal((await inspectBatchSession(options.paths))?.settled, undefined);
+  let settled = await recoverBatchBuyer(options);
+  if (!settled?.settlement) settled = await recoverBatchBuyer(options);
+  assert.equal(settled?.settlement?.chargedAtomic, '700');
+  assert.equal(settled.settlement.refundedAtomic, '1100');
 });
 
 void test('a buyer withdraws a recharge made after the seller took the whole first deposit', async (t) => {
@@ -109,16 +105,23 @@ void test('a buyer withdraws a recharge made after the seller took the whole fir
   assert.equal(await rig.vm.balance(rig.terms.buyer), spent - BigInt(TOP_UP));
   await withdrawRecharge(rig, clock);
   assert.equal(await rig.vm.balance(rig.terms.buyer), spent);
-  assert.equal(
-    (await inspectBatchSession(recoveryOptions(rig, clock).paths))?.settled,
-    undefined,
-  );
+  const stored = await inspectBatchSession(recoveryOptions(rig, clock).paths);
+  assert.equal(stored?.settlementChargeAtomic, '10000');
+  assert.equal(stored.settlementRefundAtomic, TOP_UP);
 });
 
 void test('a buyer withdraws a recharge made after the journal recorded the close', async (t) => {
   const { rig, clock } = await emptiedRig(t);
   const options = recoveryOptions(rig, clock);
-  assert.ok((await recoverBatchBuyer(options))?.settlement);
+  const journal = JSON.parse(await readFile(options.paths.state, 'utf8'));
+  journal.state = SESSION_STATES.CLOSED;
+  journal.settlement = {
+    channelId: journal.channelId,
+    chargedAtomic: '10000',
+    refundedAtomic: '0',
+    transaction: 'recorded by an earlier release',
+  };
+  await writeFile(options.paths.state, JSON.stringify(journal));
   await topUpChannel(rig, TOP_UP);
   await withdrawRecharge(rig, clock);
   assert.equal(
@@ -126,8 +129,8 @@ void test('a buyer withdraws a recharge made after the journal recorded the clos
     rig.before.buyer - 10_000n,
   );
   assert.equal(
-    (await inspectBatchSession(options.paths))?.snapshot.state,
-    SESSION_STATES.CLOSING,
+    (await inspectBatchSession(options.paths))?.settlementRefundAtomic,
+    TOP_UP,
   );
 });
 
@@ -169,7 +172,7 @@ void test('a failed status read is not reported as an unverified close', async (
   );
 });
 
-void test('a closed channel with an unreadable later receipt keeps its journal', async (t) => {
+void test('a closed channel with an unreadable later receipt still records its close', async (t) => {
   const { rig, clock } = await openRig(t);
   await ask(rig, '700');
   await rig.seller().close();
@@ -192,12 +195,10 @@ void test('a closed channel with an unreadable later receipt keeps its journal',
         args[0] === later ? null : rpc.getTransaction(...args).send(),
     }),
   });
-  await assert.rejects(recoverBatchBuyer({ ...options, rpc: unreadable }), {
-    code: SESSION_CODES.UNVERIFIED,
-    phase: WITHDRAW_PHASES.POOL,
-  });
+  const closed = await recoverBatchBuyer({ ...options, rpc: unreadable });
+  assert.equal(closed?.settlement?.chargedAtomic, '700');
   assert.equal(
     (await inspectBatchSession(options.paths))?.snapshot.state,
-    SESSION_STATES.OPEN,
+    SESSION_STATES.CLOSED,
   );
 });

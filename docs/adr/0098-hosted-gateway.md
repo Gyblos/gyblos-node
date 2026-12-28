@@ -1,4 +1,4 @@
-# ADR 0089: A hosted gateway with a dedicated buyer for each invited account
+# ADR 0098: A hosted gateway with a dedicated buyer for each invited account
 
 - Status: Accepted
 - Date: 2026-12-26

@@ -35,14 +35,9 @@ const GRACE_SECONDS = 900;
 const CHARGE = '40';
 
 const { UNAVAILABLE, CLOSED, UNVERIFIED } = SESSION_CODES;
-const ENDED = { state: SESSION_STATES.CLOSING, code: CLOSED };
-const POLLED = {
-  sealed: ENDED,
-  distributed: ENDED,
-  missing: { state: SESSION_STATES.OPEN, code: UNAVAILABLE },
-};
+const FINISHED = { sealed: 1, distributed: 0, missing: 0 };
 const LOCAL = ['getAddresses', 'getSigner', 'signTransaction'];
-type Exit = keyof typeof POLLED;
+type Exit = keyof typeof FINISHED;
 
 function interruptible<T extends object>(target: T, down: () => boolean): T {
   const check = () => {
@@ -194,13 +189,13 @@ async function outageRig(t: TestContext) {
       assert.equal(before.reservedAtomic, '0', reason);
       assert.equal(vm.sends(), sends, reason);
     },
-    async poll() {
+    async poll(finished = 0) {
       const sends = vm.sends();
       await seller.tick().catch((error: unknown) => {
         assert.ok(error instanceof PaymentSessionError);
       });
       await settled();
-      assert.equal(vm.sends(), sends);
+      assert.equal(vm.sends(), sends + finished);
     },
   };
 }
@@ -219,10 +214,13 @@ for (const end of ['sealed', 'distributed', 'missing'] as const) {
     await rig.refuses(UNAVAILABLE, 'during the outage');
     rig.recover();
     await rig.refuses(UNAVAILABLE, 'before the first poll');
-    for (const poll of ['first', 'second']) {
-      await rig.poll();
-      assert.equal(rig.seller().snapshot().state, POLLED[end].state);
-      await rig.refuses(POLLED[end].code, `after the ${poll} poll`);
+    for (const [poll, finished] of [
+      ['first', FINISHED[end]],
+      ['second', 0],
+    ] as const) {
+      await rig.poll(finished);
+      assert.equal(rig.seller().snapshot().state, SESSION_STATES.CLOSED);
+      await rig.refuses(CLOSED, `after the ${poll} poll`);
     }
   });
 
@@ -230,12 +228,9 @@ for (const end of ['sealed', 'distributed', 'missing'] as const) {
     const rig = await gone(t, end);
     rig.recover('without accounts');
     await rig.poll();
-    await rig.refuses(
-      POLLED[end].code,
-      'after a poll whose account refresh failed',
-    );
+    await rig.refuses(CLOSED, 'after a poll whose account refresh failed');
     rig.recover();
-    await rig.refuses(POLLED[end].code, 'once the accounts can be read');
+    await rig.refuses(CLOSED, 'once the accounts can be read');
   });
 
   void test(`a seller restarted during an outage longer than the grace period refuses work on a ${end} channel`, async (t) => {
@@ -244,10 +239,7 @@ for (const end of ['sealed', 'distributed', 'missing'] as const) {
     rig.recover();
     await rig.restart();
     await rig.refuses(UNVERIFIED, 'before the first poll');
-    await rig.poll();
-    await rig.refuses(
-      end === 'missing' ? UNVERIFIED : CLOSED,
-      'after the first poll',
-    );
+    await rig.poll(FINISHED[end]);
+    await rig.refuses(CLOSED, 'after the first poll');
   });
 }

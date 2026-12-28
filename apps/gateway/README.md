@@ -8,8 +8,8 @@ metrics. An optional [managed setup](../../docs/gateway.md#managed-inference)
 lets accounts buy inference credits and share an operator-funded buyer.
 
 [Installation and operations](../../docs/gateway.md) ·
-[Free buyers](../../docs/adr/0089-hosted-gateway.md) ·
-[Managed architecture](../../docs/adr/0090-managed-gateway-credit-and-shared-channels.md)
+[Free buyers](../../docs/adr/0098-hosted-gateway.md) ·
+[Managed architecture](../../docs/adr/0099-managed-gateway-credit-and-shared-channels.md)
 · [Connect an HTTPS seller](../../docs/managed-merchant.md) ·
 [Client guide](../docs/content/docs/buyers/gateway.mdx) ·
 [Guía en español](../docs/content/docs/buyers/gateway.es.mdx) ·

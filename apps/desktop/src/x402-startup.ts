@@ -160,6 +160,7 @@ async function connectManaged(
     setImmediate(() => service.connected?.());
     return connection;
   } catch (error) {
+    client.disconnect();
     await service.stop();
     throw error;
   }
@@ -376,15 +377,13 @@ export function automaticBuyer(
       }).then(() => result);
     },
     async retire() {
-      if (
-        closed ||
-        change !== null ||
-        !client.idle() ||
-        !service.retireWhenIdle
-      )
-        return false;
-      if (!(await service.retireWhenIdle())) return false;
-      closed = true;
+      if (closed || change !== null || !client.idle()) return false;
+      let retired = false;
+      await update(async () => {
+        retired = (await service.retireWhenIdle?.()) ?? false;
+        closed ||= retired;
+      });
+      if (!retired) return false;
       client.disconnect();
       await ready?.catch(() => {});
       return true;

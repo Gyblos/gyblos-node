@@ -16,9 +16,11 @@ export const CONFIRMED_ACCOUNT_READ = 'getAccountInfo:confirmed';
 export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
   let wrongGenesis = false;
   let hideOriginal = false;
-  let wrongFee = false;
   let missingTransactions = false;
   const missingTransactionIds = new Set<string>();
+  const unlisted = new Set<string>();
+  const omitted = new Set<string>();
+  const unreadable = new Set<string>();
   let incomplete = false;
   let failReceipts = false;
   let hideReceipts = false;
@@ -80,11 +82,16 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
       return {
         send: async () => {
           assert.equal(config.commitment, 'finalized');
-          const found = vm.history.signatures(
-            id,
-            incomplete ? undefined : config.before,
-            config.limit,
-          );
+          const found = vm.history
+            .signatures(
+              id,
+              incomplete ? undefined : config.before,
+              config.limit,
+            )
+            .filter(
+              ({ signature }) =>
+                !unlisted.has(signature) && !omitted.has(signature),
+            );
           return incomplete && found.length
             ? Array.from({ length: config.limit }, () => found[0])
             : found;
@@ -148,8 +155,12 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
       return {
         send: async () => {
           assert.equal(config.commitment, 'finalized');
+          if (unreadable.has(String(id)))
+            throw new Error('Synthetic unsupported transaction version');
           const found =
-            missingTransactions || missingTransactionIds.has(String(id))
+            missingTransactions ||
+            missingTransactionIds.has(String(id)) ||
+            unlisted.has(String(id))
               ? undefined
               : vm.history.transaction(id);
           if (!found) return null;
@@ -162,18 +173,7 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
           await beforeReceipt();
           if (failReceipts) throw new Error('Synthetic receipt read failed');
           if (hideReceipts) return null;
-          if (!wrongFee) return found;
-          return {
-            ...found,
-            meta: {
-              ...found.meta,
-              postTokenBalances: found.meta.postTokenBalances.map((balance) =>
-                balance.owner === vm.fee.address
-                  ? { ...balance, uiTokenAmount: { amount: '999999' } }
-                  : balance,
-              ),
-            },
-          };
+          return found;
         },
       };
     },
@@ -203,6 +203,9 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
       assert.ok(snapshots.has(id));
       frozen.add(id);
     },
+    unfreezeAccount: (id: string) => {
+      frozen.delete(id);
+    },
     beforeSend: (handler: (wire: string) => Promise<void>) => {
       outgoing = handler;
     },
@@ -218,8 +221,9 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
     hideOriginal: (value: boolean) => {
       hideOriginal = value;
     },
-    wrongFee: (value: boolean) => {
-      wrongFee = value;
+    hideTransaction: (id: string, value: boolean) => {
+      if (value) unlisted.add(id);
+      else unlisted.delete(id);
     },
     missingTransactions: (value: boolean) => {
       missingTransactions = value;
@@ -228,6 +232,8 @@ export function sessionNativeRpc(vm: Awaited<ReturnType<typeof nativeVm>>) {
       if (value) missingTransactionIds.add(id);
       else missingTransactionIds.delete(id);
     },
+    omitFromList: (id: string) => void omitted.add(id),
+    failTransaction: (id: string) => void unreadable.add(id),
     incomplete: (value: boolean) => {
       incomplete = value;
     },

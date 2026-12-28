@@ -98,6 +98,7 @@ export function desktopChannelClose(ports: {
       return {
         outcome: CHANNEL_CLOSE_OUTCOME.CLOSED,
         refundedAtomic: reply.settlement.refundedAtomic,
+        ...(reply.settlement.refundLost && { refundLost: true as const }),
       };
     await ports.withdraw(reply.channelId);
     return {

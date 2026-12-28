@@ -694,7 +694,8 @@ from that number:
 
 - `max_connections` is 4 per request, and at least 8. An explicit value below 3
   per request is `INVALID_LIMIT`: each request can use one connection to ask for
-  a price, one for the answer and one to stop it. Without
+  a price, one for the answer and one for its receipt. The notice that stops an
+  answer and a recharge take no place in this limit. Without
   `max_concurrent_requests`, a lower value is accepted, and a
   `global_requests_per_minute` in the file caps the derived connections.
 - `global_requests_per_minute` covers that pool, plus one paying buyer at its

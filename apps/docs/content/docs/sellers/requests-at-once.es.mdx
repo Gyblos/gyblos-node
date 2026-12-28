@@ -46,13 +46,14 @@ cobra, el canal de quien paga sigue abierto y el comprador espera de la misma ma
 | `max_sessions`            | Canales de pago abiertos, 16 como máximo, aunque no se usen | Hasta 24 horas, para muchas respuestas pagadas |
 
 Un comprador con un canal abierto que no está preguntando nada no ocupa un lugar. Por eso 16 compradores pueden tener
-un canal con un vendedor que responde 5 solicitudes a la vez.
+un canal con un vendedor que responde 5 solicitudes a la vez. Cuando los 16 están abiertos, un comprador nuevo puede
+ocupar el lugar de uno que no usó su canal en 10 minutos ([Cobra](/es/sellers/get-paid)).
 
 ## Conexiones [#conexiones]
 
 No hace falta que definas `max_connections`: pasa a 4 por cada solicitud, y al menos 8. Si lo defines, usa al menos 3 por
 cada solicitud, o tu vendedor no arranca (`INVALID_LIMIT`). Cada solicitud puede usar tres conexiones: una para pedir
-el precio, otra para la respuesta y otra para detenerla.
+el precio, otra para la respuesta y otra para su recibo.
 
 ## Configura tu motor [#configura-tu-motor]
 

@@ -184,7 +184,7 @@ void test('a recovery finishing after cancellation cannot credit the pool', asyn
   assert.equal(resolve.mock.callCount(), 0);
 });
 
-void test('cancellation during a later receipt read cannot persist a buyer settlement', async (t) => {
+void test('cancellation while the receipt of the close is read cannot persist a buyer settlement', async (t) => {
   const f = await multisellerLoopback(null);
   t.after(f.close);
   const buyer = createBuyerSessionPool(f.options);

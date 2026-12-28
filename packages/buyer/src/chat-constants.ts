@@ -210,7 +210,7 @@ export const FREE_CHAT_DETAILS = {
   duplicateTool: (index: number) =>
     `tools[${index}]: another tool already has this name`,
   toolSchema: (index: number) =>
-    `tools[${index}]: the input schema must be a JSON object of at most ${TOOL_LIMITS.jsonBytes} bytes`,
+    `tools[${index}]: the input schema must be a JSON object of at most ${TOOL_LIMITS.jsonBytes} bytes and ${TOOL_LIMITS.jsonLevels} levels`,
   jsonSchema: 'the JSON schema is not valid or is larger than 64 KB',
   jsonSchemaName: `the JSON schema needs a name of 1 to ${TOOL_LIMITS.nameCharacters} letters, digits, _ or -`,
   jsonWord: 'to use json_object, a message must contain the word JSON',

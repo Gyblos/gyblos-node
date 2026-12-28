@@ -1,6 +1,3 @@
-// The buyer's view of a claim transaction from its token balances: what payTo, the treasury and the
-// payer received, and the charge as the ceiling minus the refund once the channel's escrow is empty.
-// Synthetic transactions through an RPC double; no network.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -12,6 +9,10 @@ import {
   type UptoTransactionRpc,
 } from 'x402-upto-metered';
 
+import { TOKEN_PROGRAM_ADDRESS } from '@gyblos/config/solana-programs';
+
+import { escrowRelease } from './support/escrow-release';
+
 const MINT = 'Mint111111111111111111111111111111111111111';
 const CHANNEL = 'Chan111111111111111111111111111111111111111';
 const PAYER = 'Payer11111111111111111111111111111111111111';
@@ -21,145 +22,111 @@ const PROGRAM_TREASURY = 'Sweep11111111111111111111111111111111111111';
 // Any 64 bytes form a well-formed signature.
 const SIGNATURE = getBase58Decoder().decode(new Uint8Array(64).fill(7));
 
-interface Flow {
-  owner: string;
-  before: bigint | null;
-  after: bigint;
-  mint?: string;
-}
-
 // A claim: escrow 1000 → payTo 9, treasury 0, payer 990, one unit of dust to the program treasury.
-const CLAIM: Flow[] = [
-  { owner: CHANNEL, before: 1000n, after: 0n },
-  { owner: PAY_TO, before: 5n, after: 14n },
-  { owner: TREASURY, before: 0n, after: 0n },
-  { owner: PAYER, before: 7n, after: 997n },
-  { owner: PROGRAM_TREASURY, before: 0n, after: 1n },
-];
+const claim = await escrowRelease({
+  channelId: CHANNEL,
+  mint: MINT,
+  payouts: [
+    { owner: PAY_TO, amount: '9' },
+    { owner: TREASURY, amount: '0' },
+    { owner: PAYER, amount: '990' },
+    { owner: PROGRAM_TREASURY, amount: '1' },
+  ],
+});
+const RELEASED = {
+  sellerAtomic: 9n,
+  feeAtomic: 0n,
+  payerAtomic: 990n,
+  payerAccount: false,
+};
+
+type Found = Awaited<
+  ReturnType<ReturnType<UptoTransactionRpc['getTransaction']>['send']>
+>;
+type Balances = NonNullable<NonNullable<Found>['meta']>['preTokenBalances'];
 
 function transaction(
-  flows: Flow[],
-  overrides: { err?: unknown; keys?: string[] } = {},
-) {
-  const balance = (flow: Flow, index: number, amount: bigint) => ({
-    accountIndex: index,
-    mint: flow.mint ?? MINT,
-    owner: flow.owner,
-    uiTokenAmount: { amount: String(amount) },
-  });
+  overrides: {
+    err?: unknown;
+    keys?: string[];
+    loaded?: string[];
+    before?: Balances;
+    after?: Balances;
+  } = {},
+): NonNullable<Found> {
   return {
     meta: {
       err: overrides.err ?? null,
-      preTokenBalances: flows.flatMap((flow, index) =>
-        flow.before === null ? [] : [balance(flow, index + 1, flow.before)],
-      ),
-      postTokenBalances: flows.map((flow, index) =>
-        balance(flow, index + 1, flow.after),
-      ),
+      preTokenBalances: overrides.before ?? [],
+      postTokenBalances: overrides.after ?? [],
+      innerInstructions: claim.innerInstructions,
+      ...(overrides.loaded && {
+        loadedAddresses: { writable: overrides.loaded, readonly: [] },
+      }),
     },
     transaction: {
       signatures: [SIGNATURE],
-      message: { accountKeys: overrides.keys ?? [PAYER, CHANNEL] },
+      message: { accountKeys: overrides.keys ?? claim.accountKeys },
     },
   };
 }
 
-function rpc(found: ReturnType<typeof transaction> | null): UptoTransactionRpc {
-  return {
-    getTransaction: () => ({ send: async () => found }),
-  };
-}
-
-const read = (found: ReturnType<typeof transaction> | null) =>
-  createUptoReceiptReader(rpc(found)).settlement({
+function read(send: () => Promise<Found>, required = false) {
+  return createUptoReceiptReader({
+    getTransaction: () => ({ send }),
+  }).transfer({
     transaction: SIGNATURE,
     channelId: CHANNEL,
     mint: MINT,
-    maxAtomic: '1000',
+    tokenProgram: TOKEN_PROGRAM_ADDRESS,
     payer: PAYER,
     payTo: PAY_TO,
     treasury: TREASURY,
+    required,
   });
+}
 
-void test('a claim reports each share it paid and the charge the escrow released', async () => {
-  assert.deepEqual(await read(transaction(CLAIM)), {
-    channelId: CHANNEL,
-    chargedAtomic: '10',
-    refundedAtomic: '990',
-    sellerAtomic: '9',
-    feeAtomic: '0',
+void test('a claim reports each share the escrow paid', async () => {
+  assert.deepEqual(await read(async () => transaction()), {
+    increased: false,
+    released: RELEASED,
   });
-  // A recipient account created by the claim itself has no balance before.
-  const created = CLAIM.map((flow) =>
-    flow.owner === TREASURY ? { ...flow, before: null, after: 1n } : flow,
-  );
-  assert.equal((await read(transaction(created)))?.feeAtomic, '1');
 });
 
-void test('a missing, failed, foreign or unfinished transaction shows no settlement', async () => {
+void test('a missing, failed or foreign transaction shows no release', async () => {
   for (const found of [
     null,
-    transaction(CLAIM, { err: { InstructionError: [0, 'Custom'] } }),
-    // Does not touch this channel.
-    transaction(CLAIM, { keys: [PAYER] }),
-    // The escrow still holds tokens: not a final claim.
-    transaction(
-      CLAIM.map((flow) =>
-        flow.owner === CHANNEL ? { ...flow, after: 1n } : flow,
-      ),
-    ),
-    // Another mint moved.
-    transaction(
-      CLAIM.map((flow) => ({
-        ...flow,
-        mint: 'Other111111111111111111111111111111111111111',
-      })),
-    ),
+    transaction({ err: { InstructionError: [0, 'Custom'] } }),
+    transaction({ keys: claim.accountKeys.filter((key) => key !== CHANNEL) }),
   ])
-    assert.equal(await read(found), undefined);
+    assert.deepEqual(await read(async () => found), { increased: false });
 });
 
-void test('a payout that went down is impossible for a claim and shows no settlement', async () => {
-  const reversed = CLAIM.map((flow) =>
-    flow.owner === PAY_TO ? { ...flow, before: 14n, after: 5n } : flow,
-  );
-  assert.equal(await read(transaction(reversed)), undefined);
+void test('balances that other transfers moved never stand in for the escrow payments', async () => {
+  const balance = (owner: string, amount: string) => ({
+    mint: MINT,
+    owner,
+    uiTokenAmount: { amount },
+  });
+  const found = transaction({
+    before: [balance(CHANNEL, '1000'), balance(PAY_TO, '14')],
+    after: [balance(PAY_TO, '5'), balance(PAYER, '5000')],
+  });
+  assert.deepEqual((await read(async () => found)).released, RELEASED);
 });
 
 void test('a required history transaction missing from the RPC is unavailable', async () => {
   await assert.rejects(
-    createUptoReceiptReader(rpc(null)).settlement({
-      transaction: SIGNATURE,
-      channelId: CHANNEL,
-      mint: MINT,
-      maxAtomic: '1000',
-      payer: PAYER,
-      payTo: PAY_TO,
-      treasury: TREASURY,
-      required: true,
-    }),
+    read(async () => null, true),
     (error) =>
       error instanceof UptoError && error.code === UPTO_ERROR_CODES.UNAVAILABLE,
   );
 });
 
 void test('an unreachable RPC is unavailable', async () => {
-  const reader = createUptoReceiptReader({
-    getTransaction: () => ({
-      send: async () => {
-        throw new Error('rpc down at https://rpc.example/?api-key=secret');
-      },
-    }),
-  });
   await assert.rejects(
-    reader.settlement({
-      transaction: SIGNATURE,
-      channelId: CHANNEL,
-      mint: MINT,
-      maxAtomic: '1000',
-      payer: PAYER,
-      payTo: PAY_TO,
-      treasury: TREASURY,
+    read(async () => {
+      throw new Error('rpc down at https://rpc.example/?api-key=secret');
     }),
     (error) =>
       error instanceof UptoError &&
@@ -169,61 +136,15 @@ void test('an unreachable RPC is unavailable', async () => {
 });
 
 void test('a channel reached through an address lookup table still counts as touched', async () => {
-  const found = transaction(CLAIM, { keys: [PAYER] });
-  const loaded = {
-    ...found,
-    meta: {
-      ...found.meta,
-      loadedAddresses: { writable: [CHANNEL], readonly: [] },
-    },
-  };
-  assert.equal((await read(loaded))?.chargedAtomic, '10');
+  const [, ...loaded] = claim.accountKeys;
+  const found = transaction({ keys: [CHANNEL], loaded });
+  assert.deepEqual((await read(async () => found)).released, RELEASED);
 });
 
-void test('a top-up that leaves the escrow below the ceiling is reported as an increase and no settlement', async () => {
-  const topUp: Flow[] = [
-    { owner: CHANNEL, before: 0n, after: 500n },
-    { owner: PAYER, before: 990n, after: 490n },
-  ];
-  assert.deepEqual(
-    await createUptoReceiptReader(rpc(transaction(topUp))).transfer({
-      transaction: SIGNATURE,
-      channelId: CHANNEL,
-      mint: MINT,
-      maxAtomic: '1000',
-      payer: PAYER,
-      payTo: PAY_TO,
-      treasury: TREASURY,
-    }),
-    {
-      settled: undefined,
-      deposited: false,
-      increased: true,
-      decreased: false,
-    },
-  );
-});
-
-void test('a payout that leaves money in the escrow is reported as a decrease and no settlement', async () => {
-  const payout: Flow[] = [
-    { owner: CHANNEL, before: 1800n, after: 1100n },
-    { owner: PAY_TO, before: 0n, after: 700n },
-  ];
-  assert.deepEqual(
-    await createUptoReceiptReader(rpc(transaction(payout))).transfer({
-      transaction: SIGNATURE,
-      channelId: CHANNEL,
-      mint: MINT,
-      maxAtomic: '1000',
-      payer: PAYER,
-      payTo: PAY_TO,
-      treasury: TREASURY,
-    }),
-    {
-      settled: undefined,
-      deposited: false,
-      increased: false,
-      decreased: true,
-    },
-  );
+void test('a top-up is reported as an increase and no release', async () => {
+  const found = transaction({
+    keys: [CHANNEL],
+    after: [{ mint: MINT, owner: CHANNEL, uiTokenAmount: { amount: '500' } }],
+  });
+  assert.deepEqual(await read(async () => found), { increased: true });
 });

@@ -1,6 +1,6 @@
 # ADR 0066: Use the channel account when its history is too long
 
-- Status: Accepted
+- Status: Superseded by [ADR 0085](0085-channel-close-from-account-state.md)
 - Date: 2026-12-25
 - Owners: Gyblos maintainers
 - Amends: [ADR 0030](0030-channel-reconciliation.md), for a history longer than

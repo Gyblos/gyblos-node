@@ -61,6 +61,7 @@ export interface UptoChannelHistory {
   // False when the bound was reached first: older transactions may exist.
   complete: boolean;
   newest?: string;
+  oldest?: string;
 }
 
 export function createUptoChannelHistory(rpc: UptoSignaturesRpc) {
@@ -75,11 +76,13 @@ export function createUptoChannelHistory(rpc: UptoSignaturesRpc) {
       channelId: string,
       minContextSlot?: bigint,
       scannedThrough?: string,
+      pages: number = UPTO_HISTORY_PAGES,
+      olderThan?: string,
     ): Promise<UptoChannelHistory> {
       const found: { signature: Signature; err: unknown }[] = [];
-      let before: Signature | undefined;
+      let before = olderThan as Signature | undefined;
       let newest: string | undefined;
-      for (let page = 0; page < UPTO_HISTORY_PAGES; page++) {
+      for (let page = 0; page < pages; page++) {
         // The RPC lists newest first.
         const batch = await read(() =>
           rpc
@@ -113,7 +116,12 @@ export function createUptoChannelHistory(rpc: UptoSignaturesRpc) {
           return { signatures: successful(found), complete: true, newest };
         before = batch[batch.length - 1]!.signature;
       }
-      return { signatures: successful(found), complete: false, newest };
+      return {
+        signatures: successful(found),
+        complete: false,
+        newest,
+        oldest: before,
+      };
     },
     // The oldest slot this RPC still serves both blocks and ledger for; history before it may be gone.
     async oldestSlot() {

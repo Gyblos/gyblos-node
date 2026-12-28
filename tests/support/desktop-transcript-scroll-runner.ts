@@ -28,6 +28,7 @@ const CLEANUP_RETRIES = 10;
 const CLEANUP_RETRY_MS = 100;
 const PROBE_READY_MS = 5000;
 const SCROLL_STEP_PX = 600;
+const SMOOTH_SAMPLES_MS = [60, 150, 500, 1000, 1600, 2200];
 
 async function runNormal(
   root: string,
@@ -86,18 +87,21 @@ async function runNormal(
           windowsVirtualKeyCode: 33,
         });
       }
-      async function timedSamples(times: number[]) {
-        const started = Date.now();
-        const samples: TimedScrollSample[] = [];
-        for (const time of times) {
-          const wait = time - (Date.now() - started);
-          if (wait > 0) await delay(wait);
-          samples.push({
-            elapsed: time,
-            ...(await metrics()),
-          });
+      async function traceUntil(at: number) {
+        let recorded = 0;
+        let deadline = Date.now() + PROBE_READY_MS;
+        while (Date.now() < deadline) {
+          const trace = await read<ScrollTraceEntry[]>(
+            'window.transcriptScrollProbe.trace()',
+          );
+          if (trace.some((entry) => entry.at >= at)) return trace;
+          if (trace.length > recorded) {
+            recorded = trace.length;
+            deadline = Date.now() + PROBE_READY_MS;
+          }
+          await delay(100);
         }
-        return samples;
+        throw new Error('transcript page stopped drawing frames');
       }
       async function startJump() {
         const preparation = await read<JumpPreparation>(
@@ -130,17 +134,15 @@ async function runNormal(
       );
 
       await freshPage();
+      await read<void>('window.transcriptScrollProbe.stepClockByFrame()');
       const smoothStart = await startJump();
-      const samples = await timedSamples([60, 150, 500, 1000, 1600, 2200]);
-      let final: ScrollMetrics = samples.at(-1)!;
-      const deadline = Date.now() + 4000;
-      while (final.bottom - final.top > 1 && Date.now() < deadline) {
-        await delay(100);
-        final = await metrics();
-      }
-      const trace = await read<ScrollTraceEntry[]>(
-        'window.transcriptScrollProbe.trace()',
-      );
+      const { startedAt } = smoothStart.start;
+      const trace = await traceUntil(startedAt + SMOOTH_SAMPLES_MS.at(-1)!);
+      const samples = SMOOTH_SAMPLES_MS.map((elapsed): TimedScrollSample => {
+        const entry = trace.find((item) => item.at >= startedAt + elapsed)!;
+        return { ...entry, elapsed };
+      });
+      const final: ScrollMetrics = samples.at(-1)!;
       const smooth = {
         ...smoothStart,
         final,

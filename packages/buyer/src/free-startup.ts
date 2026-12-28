@@ -103,7 +103,7 @@ export type BuyerExecutionFactory = (context: {
   inspect?(
     digest: string,
     signal?: AbortSignal,
-  ): Promise<{ chargedAtomic: string; refundedAtomic: string } | undefined>;
+  ): Promise<BuyerChannelClose['settlement']>;
 }>;
 
 // A startup refusal with a static reason; it never carries paths or file contents.

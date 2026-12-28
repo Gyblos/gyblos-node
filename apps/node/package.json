@@ -36,6 +36,8 @@
     "./buyer-free-main": "./src/buyer-free-main.ts",
     "./buyer-init": "./src/buyer-init.ts",
     "./buyer-channel-close-cli": "./src/buyer-channel-close-cli.ts",
+    "./buyer-channel-close-json": "./src/buyer-channel-close-json.ts",
+    "./buyer-chat-report": "./src/buyer-chat-report.ts",
     "./buyer-channels-cli": "./src/buyer-channels-cli.ts",
     "./buyer-sellers-cli": "./src/buyer-sellers-cli.ts",
     "./buyer-setup": "./src/buyer-setup.ts",
