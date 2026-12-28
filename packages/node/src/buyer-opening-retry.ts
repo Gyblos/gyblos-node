@@ -239,6 +239,31 @@ export async function observeOpening(
   if (!signal.aborted) waitedOpenings.add(evidence);
   return OPENING_STATUS.UNKNOWN;
 }
+export async function observeResentOpening(
+  evidence: OpeningRecovery,
+  signal: AbortSignal,
+  progress: ReturnType<typeof openingProgress>,
+  resend: (enough: AbortSignal) => Promise<unknown>,
+) {
+  const enough = new AbortController();
+  const handing = handOver(
+    () => resend(enough.signal),
+    AbortSignal.any([signal, enough.signal]),
+  );
+  const sending = waitedOpenings.has(evidence)
+    ? undefined
+    : progress.during(handing).catch(() => undefined);
+  const status = await observeOpening(evidence, signal, progress);
+  if (sending && status === OPENING_STATUS.PRESENT)
+    await Promise.race([
+      sending,
+      delay(BATCH_SESSION_DEFAULTS.openingProbeMs, undefined, {
+        signal: AbortSignal.any([signal, enough.signal]),
+      }).catch(() => undefined),
+    ]);
+  enough.abort();
+  await sending;
+}
 function unsentOpening(status: OpeningStatus) {
   if (status === OPENING_STATUS.ABSENT)
     return new UnsentOpeningError(SESSION_CODES.OPENING_ABSENT);

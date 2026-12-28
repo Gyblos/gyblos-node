@@ -5,6 +5,7 @@ import {
   hasUptoTransactionStatus,
   UPTO_COMMITMENT,
   UPTO_FINAL_COMMITMENT,
+  UPTO_PROGRAM,
 } from 'x402-upto-metered';
 
 import { TIMEOUTS } from '@gyblos/config';
@@ -18,44 +19,40 @@ import { BUYER_OBSERVATION } from './constants';
 type Rpc = ReturnType<typeof createSolanaRpc>;
 export type EvidenceReader = ReturnType<typeof evidenceReader>;
 
-export function evidenceReader(
-  rpc: Rpc,
-  external?: AbortSignal,
-  maxScanMs = Infinity,
-) {
+export function evidenceReader(rpc: Rpc, external?: AbortSignal) {
   const signal = AbortSignal.any([
     AbortSignal.timeout(TIMEOUTS.rpc),
     ...(external ? [external] : []),
   ]);
   let remaining: number = BUYER_OBSERVATION.maxEvidenceReads;
-  const startedAt = performance.now();
-  let exhausted = false;
+  let failed = false;
   function read<T>(call: () => Promise<T>) {
     return beforeAbort(signal, () => {
-      if (remaining === 0 || performance.now() - startedAt > maxScanMs) {
-        exhausted = true;
-        return sessionFail(SESSION_CODES.UNVERIFIED);
-      }
+      if (remaining === 0) return sessionFail(SESSION_CODES.UNVERIFIED);
       remaining--;
       return call();
+    }).catch((error: unknown) => {
+      failed = true;
+      throw error;
     });
   }
   const sdk = observationSdk(rpc, signal, read);
   return {
     read,
+    failed: () => failed,
+    spare: () => remaining > BUYER_OBSERVATION.reservedReads,
     signal,
-    exhausted: () => exhausted,
     sdk,
     history: createUptoChannelHistory(sdk),
     receipts: createUptoReceiptReader(sdk, UPTO_FINAL_COMMITMENT),
-    account(
+    async account(
       channelId: string,
       minContextSlot?: bigint,
       commitment:
         | typeof UPTO_COMMITMENT
         | typeof UPTO_FINAL_COMMITMENT = UPTO_FINAL_COMMITMENT,
     ) {
-      return read(() =>
+      const found = await read(() =>
         rpc
           .getAccountInfo(address(channelId), {
             encoding: 'base64',
@@ -64,6 +61,9 @@ export function evidenceReader(
           })
           .send({ abortSignal: signal }),
       );
+      return found.value?.owner === UPTO_PROGRAM.systemProgram
+        ? { ...found, value: null }
+        : found;
     },
     async opening(
       requested: Signature,

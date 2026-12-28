@@ -4,10 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { settlementShares } from '@gyblos/protocol/payment-binding';
 
-import {
-  CLI_E2E_SLOW_PACE,
-  cliE2eAllLanded,
-} from '../support/cli-e2e-chain-pace';
+import { cliE2eAllLanded } from '../support/cli-e2e-chain-pace';
 import { CLI_E2E } from '../support/cli-e2e-constants';
 import { cliE2eHost } from '../support/cli-e2e-host';
 import {
@@ -75,7 +72,11 @@ void test(
       assert.deepEqual(claim.accepts, [
         { channelId, totalClaimed: String(3n * CHARGE) },
       ]);
-      if (CLI_E2E.slowChain) await delay(CLI_E2E_SLOW_PACE.finalMs);
+      await cliE2eUntil(
+        async () => host.chain.final(claim.transaction) || undefined,
+        () => undefined,
+        'the early settlement to be final',
+      );
       const sent = host.chain.sent().length;
       const generations = seller.generations();
 

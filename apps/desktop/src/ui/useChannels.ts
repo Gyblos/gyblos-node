@@ -125,7 +125,7 @@ export function useChannels(
       return next;
     });
     if (result?.outcome === CHANNEL_CLOSE_OUTCOME.CLOSED)
-      notify(CHANNEL_COPY.closeDone(result.refundedAtomic));
+      notify(CHANNEL_COPY.closeDone(result.refundedAtomic, result.refundLost));
     else if (result?.outcome === CHANNEL_CLOSE_OUTCOME.NO_ANSWER) {
       const wait = minutes(result.withdrawDelaySeconds);
       setNoAnswer((current) => new Map(current).set(row.channelId, wait));

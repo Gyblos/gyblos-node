@@ -38,12 +38,16 @@ export function createControlExchange<Remote extends BatchDestination>(
 ) {
   let connecting: Promise<BatchConnection> | undefined;
   let closed = false;
-  const close = () => {
-    closed = true;
+  const drop = () => {
     void connecting?.then(
       (connection) => connection.close(HTTP_OVER_IROH.streamCloseCode, []),
       () => undefined,
     );
+    connecting = undefined;
+  };
+  const close = () => {
+    closed = true;
+    drop();
   };
   const connect = async () => {
     const relay = destination.relayUrl();
@@ -72,6 +76,7 @@ export function createControlExchange<Remote extends BatchDestination>(
       trusted(connection, sellerNodeId, options);
       return reply;
     },
+    drop,
     close,
   };
 }

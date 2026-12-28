@@ -28,7 +28,7 @@ import { readBatchBlocks } from './batch-block-client';
 import type { BlockStage } from './batch-block-io';
 import { recoverBlockStream } from './batch-block-resume-client';
 import type { BatchBlockClient } from './batch-block-types';
-import { deadlineMs } from './batch-client-deadline';
+import { deadlineMs, resendPreparation, track } from './batch-client-deadline';
 import {
   BatchClientError,
   notReached,
@@ -67,17 +67,6 @@ interface Context<Remote extends BatchDestination> {
   pending: Set<Promise<unknown>>;
   connection?: BatchConnection;
   active: boolean;
-}
-function track<T, Remote extends BatchDestination>(
-  state: Context<Remote>,
-  promise: Promise<T>,
-) {
-  state.pending.add(promise);
-  void promise.then(
-    () => state.pending.delete(promise),
-    () => state.pending.delete(promise),
-  );
-  return promise;
 }
 function drop<Remote extends BatchDestination>(state: Context<Remote>) {
   state.connection?.close(HTTP_OVER_IROH.streamCloseCode, []);
@@ -297,20 +286,27 @@ function exchange<Remote extends BatchDestination>(
             refresh,
             state.options.onProgress,
           );
+          const reused = state.connection;
           return track(
             state,
-            requestReply(
-              state,
+            resendPreparation(
+              () =>
+                requestReply(
+                  state,
+                  request,
+                  bytes,
+                  signal,
+                  markSent,
+                  progress.frame,
+                  async (text, reasoning) => {
+                    if (text) progress.text();
+                    await onDelta(text, reasoning);
+                  },
+                  blocks,
+                ),
               request,
-              bytes,
               signal,
-              markSent,
-              progress.frame,
-              async (text, reasoning) => {
-                if (text) progress.text();
-                await onDelta(text, reasoning);
-              },
-              blocks,
+              reused && (() => state.connection === reused && drop(state)),
             ),
           );
         },

@@ -90,11 +90,7 @@ export async function renewBatchSession(
     const observed = exempt
       ? undefined
       : await options.observe(previous.channelId);
-    if (
-      !exempt &&
-      (!observed ||
-        canonicalJson(observed) !== canonicalJson(previous.settlement))
-    )
+    if (!exempt && (!observed || !confirms(previous.settlement, observed)))
       return sessionFail(SESSION_CODES.UNVERIFIED);
     const serialized = preparedGeneration(
       kept,
@@ -117,6 +113,16 @@ export async function renewBatchSession(
   } finally {
     await lock.release();
   }
+}
+
+function confirms(stored: SessionSettlement | null, seen: SessionSettlement) {
+  return (
+    stored?.channelId === seen.channelId &&
+    (stored.refundedAtomic === null ||
+      seen.refundedAtomic === null ||
+      (stored.chargedAtomic === seen.chargedAtomic &&
+        stored.refundedAtomic === seen.refundedAtomic))
+  );
 }
 
 async function withRoom(

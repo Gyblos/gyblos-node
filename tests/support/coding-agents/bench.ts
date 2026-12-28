@@ -173,7 +173,11 @@ export async function agentBench<Engine extends AgentEngine>(
     }
     await buyer.start();
     const key = await cliE2eApiKey(buyer, AGENT_BENCH.keyLimit);
-    const gateway = await agentGateway(buyer.url, join(folder, 's'));
+    const gateway = await agentGateway(
+      buyer.url,
+      join(folder, 's'),
+      await buyer.token(),
+    );
     closing.push(gateway.close);
     const prepared = join(folder, 'home');
     await mkdir(prepared);

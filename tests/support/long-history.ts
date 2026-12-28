@@ -6,7 +6,6 @@ import {
   batchSessionObserver,
   recoverBatchBuyer,
 } from '@gyblos/payments-upto/batch-session';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import { openRig, recoveryOptions } from './recharged-channel';
 import { sessionNativeRpc } from './session-native-rpc';
@@ -57,24 +56,13 @@ export async function observedRig(
   return { ...opened, useObserver };
 }
 
-export async function recovers(
-  options: ReturnType<typeof recoveryOptions>,
-  attempts: number,
-) {
-  for (let failed = 1; failed < attempts; failed++)
-    await assert.rejects(recoverBatchBuyer(options), {
-      code: SESSION_CODES.UNAVAILABLE,
-    });
-  return recoverBatchBuyer(options);
-}
-
 export async function withdraws(
   rig: Rig,
   clock: { now: number },
   flood: () => Promise<void>,
 ) {
   const options = recoveryOptions(rig, clock);
-  assert.equal((await recovers(options, 1))?.settlement, null);
+  assert.equal((await recoverBatchBuyer(options))?.settlement, null);
   await flood();
   clock.now += (rig.terms.withdrawDelaySeconds + 10) * 1000;
   rig.vm.time(Math.floor(clock.now / 1000));

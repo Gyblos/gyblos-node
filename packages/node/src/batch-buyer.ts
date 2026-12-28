@@ -40,7 +40,11 @@ import {
   runBuyerBatch,
   verifyPreparation,
 } from './batch-buyer-execution';
-import { openBuyerBatch } from './batch-buyer-opening';
+import {
+  openBuyerBatch,
+  resendBuyerOpening,
+  type ResendSignals,
+} from './batch-buyer-opening';
 import type {
   BuyerBatchContext,
   BuyerBatchSessionOptions,
@@ -335,6 +339,8 @@ export function createBuyerBatchSession<Remote extends BatchDestination>(
       ),
     open: (quote: SignedOfferV2, signal?: AbortSignal) =>
       openBuyerBatch(context, quote, signal, exclusive),
+    resendOpening: (quote: SignedOfferV2, ...signals: ResendSignals) =>
+      resendBuyerOpening(context, quote, signals, exclusive),
     checkAgentLimits: (
       quote: SignedOfferV2,
       signal: AbortSignal,

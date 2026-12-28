@@ -109,6 +109,13 @@ a 16 (16 por defecto). Cuenta sesiones de pago abiertas, no conexiones:
 max_sessions = 16
 ```
 
+Cuando todas están abiertas y llega un comprador nuevo, tu vendedor cierra el canal que lleva más tiempo sin
+usarse, si nadie lo usó en los últimos 10 minutos. Cobra lo que ese comprador ya firmó y devuelve el resto del
+depósito. La siguiente pregunta de ese comprador puede abrir otro canal, si tiene activada la apertura automática
+y está dentro de sus límites. Tu vendedor cierra así un canal a la vez, y 16 por hora como máximo, y la comisión
+de red de cada cierre la paga tu fee payer. Nunca cierra así un canal con una pregunta, una respuesta sin firmar
+o una recarga en curso.
+
 ## Solicitudes largas [#solicitudes-largas]
 
 Los agentes de programación envían conversaciones largas y piden respuestas largas. Un canal reutilizable acepta
@@ -141,11 +148,11 @@ entre sí. Actualiza tu vendedor antes de que los compradores actualicen sus app
 Cada respuesta tiene un tiempo límite que crece con su tamaño, hasta 20 minutos. La entrada se cobra con la
 primera parte de la respuesta, así que un comprador que corta una solicitud larga mientras tu vendedor todavía
 la lee no paga nada. Tu vendedor cuenta el tiempo sin pago por comprador. Cada solicitud pagada, de cualquier
-tamaño, que el comprador corta sin firmar suma su duración: al menos 75 segundos, 75 más por cada 4.096 tokens
-adicionales que recibió, y nunca más de 300. Un comprador que detiene una respuesta de forma normal paga el
-texto que recibió y nunca suma, y tampoco suma un fallo de tu propio motor o vendedor. Una respuesta que termina
-pero no se puede usar también puede sumar. Después de 10 minutos en una hora, tu vendedor rechaza las
-solicitudes pagadas de ese comprador hasta que pase la hora.
+tamaño, que el comprador corta sin firmar suma su duración. La mayoría suma al menos 75 segundos, 75 más por
+cada 4.096 tokens adicionales que recibió, y 300 como máximo. Un comprador que detiene una respuesta paga
+normalmente por el texto que recibió, y eso nunca suma. Si todavía no había llegado texto, no paga nada. Una
+respuesta que termina pero no se puede usar también puede sumar. Después de 10 minutos en una hora, tu vendedor
+rechaza las solicitudes pagadas de ese comprador hasta que pase la hora.
 
 Para rechazar todas las solicitudes largas:
 

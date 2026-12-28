@@ -11,7 +11,7 @@ export interface UnchargedAnswer {
 }
 export type KnownCharge = Pick<
   X402Record,
-  'id' | 'free' | 'chargeAtomic' | 'sessionApproval'
+  'id' | 'free' | 'chargeAtomic' | 'sessionApproval' | 'transaction'
 > & { policy: Pick<BuyerApiPolicy, 'mint'> };
 
 function parseAnswer(input: unknown): UnchargedAnswer {
@@ -49,6 +49,7 @@ export function knownCharges({
       id,
       free: false,
       chargeAtomic: '0',
+      transaction: null,
       policy: { mint },
     })),
   ];

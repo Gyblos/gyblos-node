@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-12-25
 - Owners: Gyblos maintainers
+- Amended by: [ADR 0085](0085-channel-close-from-account-state.md), for how the
+  charge and an earlier payout are read
 
 ## Context
 
@@ -26,13 +28,10 @@ correctly.
   buyer's wallet on close.
 - What was spent is the settled charge. It is no longer the deposit minus the
   refund, because the deposit can grow.
-- The charge is read from the transaction that empties the channel. If money
-  left the channel before it, the close stays unverified, because that payout
-  would be missing from the charge. Gyblos sellers never pay themselves before
-  the close.
-- A payout that empties an open channel looks like a close until the channel is
-  recharged. The buyer can still withdraw the recharge. The journal then stays
-  unverified, and one that had already recorded the close goes back to closing.
+- The charge is the total settled in the channel account, so a payout before the
+  close is part of it. A payout that empties an open channel is not a close, and
+  the buyer can still withdraw a later recharge. A journal in which an earlier
+  release recorded such a payout as the close goes back to closing.
 - The limits on the charge do not change: a settlement above the buyer's signed
   total is refused.
 - The limit of 1 USDC applies to the unspent amount of the channel. A channel
@@ -73,9 +72,10 @@ correctly.
 - A recharge travels on its own connection and does not wait for the answer in
   progress. The buyer connects once to check that the seller accepts recharges,
   and again when the recharge is signed, because the seller closes a recharge
-  connection that stays idle for 5 seconds. The seller signs as fee payer, sends
-  it, and counts the new total only after a finalized read of the channel shows
-  it.
+  connection that stays idle for 5 seconds. It accepts one only from a buyer
+  that has an open channel with it, and the connection takes no place in its
+  pool. The seller signs as fee payer, sends it, and counts the new total only
+  after a finalized read of the channel shows it.
 - The seller pays the network fee of each recharge, also when it fails on chain.
   It accepts one only on a channel with an accepted charge, one at a time, and
   within the limits above. It makes at most 16 attempts for a channel, counting

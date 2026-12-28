@@ -289,3 +289,24 @@ void test('control queries never wait on a running request, and never hold its s
   running();
   assert.ok(limiter.enter('one'));
 });
+
+void test('a refused question of a new minute never gives back one already paid', () => {
+  let now = 0;
+  const limiter = createPeerLimiter(() => now);
+  const quote = limiter.register('buyer', CONNECTION_FAMILIES.CONTROL);
+  const data = limiter.registerQuery('buyer', CONNECTION_FAMILIES.DATA);
+  const slot = limiter.enterQuery('buyer');
+  assert.ok(quote && data && slot);
+  assert.ok(limiter.consume('buyer'));
+  now += TRANSPORT_LIMITS.rateWindowMs;
+  assert.ok(limiter.consume('buyer'));
+  limiter.delivered('buyer');
+  limiter.restore('buyer');
+  let unpaid = 0;
+  while (
+    unpaid <= TRANSPORT_LIMITS.requestsPerWindow &&
+    limiter.consume('buyer')
+  )
+    unpaid++;
+  assert.equal(unpaid, TRANSPORT_LIMITS.requestsPerWindow);
+});

@@ -80,6 +80,7 @@ export async function blockProduct(
     settleInterrupted?: boolean;
     diagnostics?: DiagnosticSink;
     route?: RouteProbe;
+    enter?: Parameters<typeof batchLoopback>[5];
     // Adjusts the seller's live offer after the block engine is set, e.g. to declare usage.
     offer?: (offers: Awaited<ReturnType<typeof batchOfferFixture>>) => void;
     declared?: boolean;
@@ -149,6 +150,8 @@ export async function blockProduct(
     f.terms,
     options.perConnection ? 'alpn' : blocks && !options.declared,
     options.route,
+    undefined,
+    options.enter,
   );
   const openingQuote = await offers.quote(
     0,

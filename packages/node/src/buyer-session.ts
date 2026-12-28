@@ -30,6 +30,7 @@ import {
   type StartChannelWork,
 } from './buyer-channel-prepare';
 import { UnopenedQuoteError, UnsentOpeningError } from './buyer-opening-retry';
+import { verifyPreparationRefusal } from './buyer-paid-error';
 import type { SummaryResult } from './buyer-pool-summary';
 import { UnsentSellerBusyError } from './buyer-routing';
 import { refundableDeposit, spendableTerms } from './buyer-session-consent';
@@ -38,7 +39,6 @@ import {
   prepareRenewal,
   replaceReturned,
   switchingPermitted,
-  verifyPreparationRefusal,
   verifyQuestion,
 } from './buyer-session-renewal';
 import { checkWalletBalance } from './buyer-wallet-check';

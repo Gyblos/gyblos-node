@@ -7,7 +7,7 @@ import {
   type SolanaNetwork,
 } from '@gyblos/config/network';
 import type { BuyerSessionPolicy } from '@gyblos/node/session-policy';
-import type { SessionSettlement } from '@gyblos/protocol/payment-session';
+import type { SettledAmounts } from '@gyblos/protocol/payment-session';
 
 import { PAID_BUYER } from './constants';
 
@@ -18,9 +18,7 @@ export function ownedChat(
   endpoint: string,
   token?: string,
   session?: BuyerSessionPolicy & {
-    settle?: () => Promise<
-      Pick<SessionSettlement, 'chargedAtomic' | 'refundedAtomic'> | undefined
-    >;
+    settle?: () => Promise<SettledAmounts | undefined>;
   },
 ) {
   const url = new URL(endpoint);
