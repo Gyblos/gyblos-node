@@ -104,74 +104,81 @@ settlement evidence. See [ADR 0031](adr/0031-expired-interrupted-requests.md).
 `channel-reconcile-evidence-reader.ts` bounds each finalized observation to 32
 logical RPC calls, including genesis, pagination and transaction reads. Each
 observation has the RPC timeout and inherits the caller's deadline. Opening
-failure and absence share a budget. A settlement and all its later receipts also
-share a budget. Transport retries remain independently limited. The scan of a
-channel's history stops after 10 seconds, so half of the RPC timeout is left for
-the account.
+failure and absence share a budget. A settlement and the transactions read for
+it also share a budget. Transport retries remain independently limited.
 
-A scan too long to finish in this budget keeps the receipts it examined as a
-checkpoint and reads the finalized channel account with a second budget of the
-same size. The account can show that no close finished, or prove a close whose
-charge equals the total the account paid and whose refund covers the rest of its
-deposit ([ADR 0066](adr/0066-long-channel-history.md)). Otherwise the scan
-cannot authorize a write, and a later observation starts from the checkpoint
-when the opening was already found.
+The final channel account decides whether a channel is closed and for how much
+([ADR 0085](adr/0085-channel-close-from-account-state.md)):
 
-Each reader retains at most 16 verified opening signatures in memory. The cache
-key binds the RPC endpoint, journal path, parties, terms, channel generation and
-original opening. Request reviews share a reader in the process, API key reviews
-within one buyer manager and renewals within one buyer pool or seller registry.
-A new backend can look up the previous signature without retaining a signer,
-credentials or an RPC client. Injected RPC clients have separate identities.
-Each call gets its own deadline, read budget and observation state.
+| Finalized account          | Closed | Charge                                          | Refund                                     |
+| -------------------------- | ------ | ----------------------------------------------- | ------------------------------------------ |
+| Holds funds                | No     |                                                 |                                            |
+| Distributed                | Yes    | The total it settled                            | Its deposit, recharges included, less that |
+| Gone, distribution found   | Yes    | What the program's transfers in it support      | What the payer received in it              |
+| Gone, no distribution left | Yes    | Buyer and keys: everything signed. Seller: zero | Unknown                                    |
 
-A historical charge review rechecks the network and journal and can reuse an
-opening only when a new finalized scan lists its signature. A rejected
-checkpoint invalidates the previous proof. A renewal may look up the original
-signature first but must verify it again and rule out later funding before
-rotating the channel. Settlement writes and checkpoint updates require opening
-evidence from the current observation. A cached opening never replaces the
-distribution or subsequent funding checks. The
+On a distributed account the buyer records that refund only after it read the
+transaction that paid it. It looks for about twenty seconds, whatever other
+transactions name the channel, and then records the charge with an unknown
+refund. Only a check whose reads were all answered can end that wait: while
+reads fail it lasts about ten minutes, as when the account is gone.
+
+Tokens sent to the channel and other transactions that name it change none of
+this. The program deletes the account in the distribution itself once the
+opening is about ten minutes old, so a missing account is normal. It counts only
+when a finalized read at least as recent as the current finalized slot shows it,
+the program can no longer keep the account, and the channel has an accepted
+charge or a proven opening. A failed read or an older one proves nothing.
+
+Each side looks first at the transactions it signed itself. If none is the
+distribution, a check reads the channel's transactions from the newest one back,
+up to its budget, and saves how far it got. The next check continues there. The
+last row applies only when everything listed was read, or a check could read
+nothing more, and that lasted about ten minutes. A read that shows the account
+with funds again starts the search and that time from zero. A buyer that
+recovers a channel repeats the check while it advances.
+
+A renewal reads the account again before it rotates the channel. The
 [open-status reuse window](adr/0040-warm-paid-requests-without-chain-reads.md)
 applies only to eligibility reads.
 
 Absence follows the [opening recovery rules](recovery.md). For a returned
 opening the journal must contain no requests, the charge must be zero and the
-refund must cover the whole initial deposit
-([ADR 0065](adr/0065-recharge-an-open-channel.md)). If the journal recorded the
-return before release failed, a seller check can finish that release after
-restart. It matches the stored channel and request without another RPC read or a
-second credit. Otherwise the adapter checks the original opening and
-distribution against finalized history, including the fee split. A later
-increase in escrow or an unreadable later receipt prevents acceptance.
+refund must be known and cover the whole initial deposit
+([ADR 0065](adr/0065-recharge-an-open-channel.md)). A history that shows another
+opening of the channel prevents it. If the journal recorded the return before
+release failed, a seller check can finish that release after restart. It matches
+the stored channel and request without another RPC read or a second credit.
 
 The seller close, buyer reconciliation and recovery writers share
-`acceptClosedSettlement`. It verifies the channel, transaction, amount and
-deposit total, and checks later transactions from the same finalized scan before
-writing. When that scan is too long, the total paid by the distributed account
-replaces the check of later transactions. Injected observers must return the
-original frozen result of `batchSessionObserver.settlement`. Its in-memory proof
-binds the opening and terms to that exact result. A copy lacks this proof.
-Successful transactions that reference the channel must have both token balance
-arrays. Empty arrays are valid. Each balance must identify its owner and mint,
-including balances at an index seen before the transaction. Owner and mint must
-be canonical Solana addresses. A missing or invalid transaction status or a
-receipt that contradicts the finalized signature history prevents verification.
-Each successful receipt in that history must list the channel as a static or
-loaded account. Each receipt must have the requested transaction signature
-first. For successful and failed openings, the decoded transaction must also
-match the saved opening message, including when revalidating a scan checkpoint.
-A valid failed transaction with a matching failure in history contributes no
-balance change.
+`acceptClosedSettlement`. It verifies the channel and the amount. Injected
+observers must return the original frozen result of
+`batchSessionObserver.settlement`. Its in-memory proof binds the opening and
+terms to that exact result. A copy lacks this proof.
 
-Request and key charge reviews use a historical read that stops at the verified
-distribution and cannot authorize a close. Writers check subsequent receipts in
-the same scan, within the observation deadline.
+A transaction read as evidence must list the channel as a static or loaded
+account and have the requested signature first. A missing or invalid status, or
+a receipt that contradicts the finalized history, is not evidence. For
+successful and failed openings, the decoded transaction must also match the
+saved opening message, including when a saved scan position is checked again.
 
-The seller requires its frozen charge exactly. The buyer and recovery reject any
-charge above the approved total. A historical read alone does not authorize a
-write. Failures use the [diagnostic envelope](diagnostics.md) without
-identifiers, signatures, balances or raw errors.
+Request and key charge reviews use the same reading and cannot authorize a
+close.
+
+The buyer and recovery reject any charge above the approved total. A seller
+whose account settled more records what was settled and its refund.
+
+A sealed channel, or a closing one past its grace period, takes no more
+vouchers. The seller then sends the distribution itself, after the seal when
+nobody sealed. While a channel is closing it tries its voucher first, whatever
+its own clock says, because only the program knows when the period ends. If the
+buyer has no usable token account, the program keeps the refund. The buyer
+records it as lost when the closing transaction proves that nothing reached it
+and that it had no token account, and as unknown otherwise. The seller records
+it as unknown. A buyer that returns to a channel recreates a missing account
+with its own SOL when it can. Failures use the
+[diagnostic envelope](diagnostics.md) without identifiers, signatures, balances
+or raw errors.
 
 After the full return is credited, the next authorized question can open a new
 channel under the buyer's automatic policy. The job never retries a payment. See

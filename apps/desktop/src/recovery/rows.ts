@@ -12,7 +12,7 @@ export interface RecoverySource {
   sellerNodeId: string;
   depositAtomic: string;
   spentAtomic: string;
-  refundedAtomic?: string;
+  refundedAtomic?: string | null;
   open: boolean;
   graceSeconds: number;
 }
@@ -29,7 +29,7 @@ export function recoveryRows(input: {
   for (const channel of input.channels) {
     const deposit = BigInt(channel.depositAtomic);
     const spent = BigInt(channel.spentAtomic);
-    if (spent > deposit) continue;
+    if (spent > deposit || channel.refundedAtomic === null) continue;
     const intent = input.intents[channel.channelId];
     const done = intent?.done === true || (intent && !channel.open);
     const gone =

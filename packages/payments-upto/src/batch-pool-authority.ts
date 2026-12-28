@@ -28,16 +28,11 @@ import { unlandedAtomic } from './batch-session-deposit';
 import { sameBatchParties, workCheckpoints } from './batch-session-history';
 import { emptyPreparation } from './batch-session-opening-release';
 import { recordedQuestion } from './batch-session-questions';
-import type {
-  BatchRecord,
-  OpeningHints,
-  UnconfirmedDeposit,
-} from './batch-session-types';
+import type { BatchRecord, UnconfirmedDeposit } from './batch-session-types';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
 
 export interface PoolContext {
   options: BatchPoolOptions;
-  hints: OpeningHints;
   total: string | undefined;
   live: PoolLive;
   backends: Map<string, ReturnType<BatchPoolOptions['backend']>>;
@@ -86,14 +81,7 @@ export async function replacePoolEntry(
   try {
     const backend = await options.backend(poolPaths(options.paths, row));
     if (!backend.renew) return sessionFail(SESSION_CODES.UNAVAILABLE);
-    await backend.renew(
-      old.channelId,
-      checked,
-      false,
-      false,
-      true,
-      context.hints,
-    );
+    await backend.renew(old.channelId, checked, false, false, true);
   } finally {
     await store.prepare(row);
     const record = await poolChild(options.paths, rowFor(checked.sellerNodeId));
@@ -282,14 +270,7 @@ export async function renewPoolEntry(
   try {
     const backend = await options.backend(poolPaths(options.paths, rowFor(id)));
     if (!backend.renew) return sessionFail(SESSION_CODES.UNAVAILABLE);
-    await backend.renew(
-      old.channelId,
-      checked,
-      false,
-      retire,
-      true,
-      context.hints,
-    );
+    await backend.renew(old.channelId, checked, false, retire, true);
   } catch (error) {
     failure = error;
   }

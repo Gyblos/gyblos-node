@@ -237,7 +237,9 @@ interface IdleRelease {
   signal: AbortSignal;
   observe?(entry: BatchPoolEntry): Promise<boolean>;
   check?(plan: readonly BatchPoolEntry[]): Promise<void>;
-  close(entry: BatchPoolEntry): Promise<{ refundedAtomic: string } | undefined>;
+  close(
+    entry: BatchPoolEntry,
+  ): Promise<{ refundedAtomic: string | null } | undefined>;
   report?(code: IdleCode): void;
 }
 function reportIdle(sink: DiagnosticSink | undefined, code: IdleCode) {
@@ -291,7 +293,7 @@ export async function freeIdleDeposits(input: IdleRelease): Promise<bigint> {
     if (settled.has(entry)) continue;
     signal.throwIfAborted();
     if (!plan.includes(entry) && (await observed(entry))) continue;
-    let settlement: { refundedAtomic: string } | undefined;
+    let settlement: { refundedAtomic: string | null } | undefined;
     try {
       settlement = await input.close(entry);
     } catch (error) {
@@ -303,7 +305,7 @@ export async function freeIdleDeposits(input: IdleRelease): Promise<bigint> {
       report?.(BUYER_IDLE_DEPOSIT_DIAGNOSTICS.codes.CLOSE_UNSETTLED);
       throw new UnsentBalanceFreeingError(sellerNodeId);
     }
-    available += BigInt(settlement.refundedAtomic);
+    available += BigInt(settlement.refundedAtomic ?? '0');
   }
   return available;
 }

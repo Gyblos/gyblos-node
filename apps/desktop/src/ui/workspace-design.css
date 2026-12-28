@@ -733,6 +733,7 @@ html
   }
   html .app.desktop-frame .content .ui-data-table .pk-tag:not(#_) {
     white-space: normal;
+    min-width: 0;
   }
 }
 html

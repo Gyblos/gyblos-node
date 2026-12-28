@@ -395,7 +395,8 @@ muestra `models`, los modelos que usaron tus peticiones de pago en el canal, del
 `closedAt`, cuándo se vio cerrado por primera vez (`null` hasta entonces), `depositPending`, que es `true` mientras
 el depósito está pendiente (no se cuenta como retenido), y `refundSettled`, que es `true` cuando el vendedor ya cerró
 el canal y su reembolso está en tu billetera, mientras el comprador espera que la red haga definitivo ese cierre
-(tampoco se cuenta como retenido).
+(tampoco se cuenta como retenido). Una fila tiene `refundLost`, con `true`, solo cuando la cadena prueba que el
+reembolso no volvió.
 
 | Estado       | Significado                                                                                                                            |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -405,7 +406,7 @@ el canal y su reembolso está en tu billetera, mientras el comprador espera que 
 | `expiring`   | Termina en menos de 10 minutos.                                                                                                        |
 | `expired`    | Terminó; normalmente el vendedor lo cierra y el depósito no usado vuelve a tu billetera.                                               |
 | `returning`  | Se está cerrando, o terminó hace más de 10 minutos sin que el vendedor lo cerrara, así que un comprador en ejecución fuerza el cierre. |
-| `closed`     | Cerrado; el importe mostrado ya volvió a tu billetera.                                                                                 |
+| `closed`     | Cerrado; el importe mostrado ya volvió a tu billetera. Puede decir `Closed: the network no longer shows if your refund came back.`.    |
 | `uncertain`  | Aún no se conoce el resultado de una petición de pago; solo este vendedor espera hasta resolverlo. Su retorno es `unknown`.            |
 
 ## Cierra un canal ahora [#close-channel]
@@ -433,6 +434,15 @@ Spent: 0.000008 USDC (paid to the seller)
 Returned to the wallet: 0.999992 USDC (final on chain)
 Details: https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel
 ```
+
+`Closed: the network no longer shows if your refund came back.` significa que el canal está cerrado, pero la cadena
+ya no muestra si volvió el resto del depósito. Revisa el saldo de tu billetera. El comprador busca ese monto
+durante unos 20 segundos, o hasta unos 10 minutos si la red no responde. Después queda desconocido, aunque la red lo
+muestre más tarde.
+
+`Not returned: your USDC account was closed when the channel ended.` (No volvió: tu cuenta USDC estaba cerrada
+cuando terminó el canal) significa que la cadena muestra que el resto del depósito fue al programa de pagos y no a ti,
+porque tu billetera no tenía cuenta USDC en ese momento. Ese dinero no vuelve.
 
 Si el vendedor no responde, el comando lo dice y cierra ese canal en la cadena por su cuenta, como hace
 [`gyblos buyer withdraw`](#withdraw). Pide el cierre, muestra cuánto tiempo puede el vendedor reclamar aún lo

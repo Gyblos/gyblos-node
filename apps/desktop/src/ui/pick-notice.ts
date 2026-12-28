@@ -1,4 +1,5 @@
 import { BATCH_SESSION_DEFAULTS } from '@gyblos/config/batch-session';
+import { BUYER_CHANNEL_STATES } from '@gyblos/node/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 
 import type { DesktopChannelList } from '../channels-model';
@@ -75,7 +76,12 @@ function nothingLeft(
 ) {
   if (!channels) return false;
   const held = channels.channels
-    .filter((row) => !row.refundSettled)
+    .filter(
+      (row) =>
+        !row.refundSettled &&
+        (row.state !== BUYER_CHANNEL_STATES.CLOSED ||
+          row.returnsAtomic !== null),
+    )
     .reduce(
       (sum, row) =>
         sum +

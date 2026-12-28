@@ -379,18 +379,19 @@ in atomic units (millionths of a USDC) and times in milliseconds. Each row also 
 paid requests used on the channel, most recent first, `closedAt`, when the channel was first seen closed
 (`null` until then), `depositPending`, which is `true` while the deposit is pending (not counted as held), and
 `refundSettled`, which is `true` when the seller already closed the channel and its refund is in your wallet, while
-the buyer waits for the network to make that close final (not counted as held either).
+the buyer waits for the network to make that close final (not counted as held either). A row has `refundLost`, with
+`true`, only when the chain proves that the refund did not come back.
 
-| State        | Meaning                                                                                                          |
-| ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `opening`    | The deposit is being opened and is not confirmed yet. A question waiting for it has not been sent.               |
-| `open`       | Ready for paid answers.                                                                                          |
-| `recharging` | A recharge is on its way and does not count in the deposit yet. The channel stays usable.                        |
-| `expiring`   | Ends within 10 minutes.                                                                                          |
-| `expired`    | Ended; the seller normally closes it and the unused deposit returns to your wallet.                              |
-| `returning`  | Being closed, or ended more than 10 minutes ago without a seller close, so a running buyer forces the close.     |
-| `closed`     | Closed; the amount shown has returned to your wallet.                                                            |
-| `uncertain`  | A paid request's outcome is not known yet; only this seller waits until it is resolved. Its return is `unknown`. |
+| State        | Meaning                                                                                                                           |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `opening`    | The deposit is being opened and is not confirmed yet. A question waiting for it has not been sent.                                |
+| `open`       | Ready for paid answers.                                                                                                           |
+| `recharging` | A recharge is on its way and does not count in the deposit yet. The channel stays usable.                                         |
+| `expiring`   | Ends within 10 minutes.                                                                                                           |
+| `expired`    | Ended; the seller normally closes it and the unused deposit returns to your wallet.                                               |
+| `returning`  | Being closed, or ended more than 10 minutes ago without a seller close, so a running buyer forces the close.                      |
+| `closed`     | Closed; the amount shown has returned to your wallet. It can read `Closed: the network no longer shows if your refund came back.` |
+| `uncertain`  | A paid request's outcome is not known yet; only this seller waits until it is resolved. Its return is `unknown`.                  |
 
 ## Close a channel now [#close-channel]
 
@@ -417,6 +418,15 @@ Spent: 0.000008 USDC (paid to the seller)
 Returned to the wallet: 0.999992 USDC (final on chain)
 Details: https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel
 ```
+
+`Closed: the network no longer shows if your refund came back.` means that the channel is closed, but the chain
+no longer shows whether the rest of the deposit came back. Check the balance of your wallet. The buyer looks for
+that amount for about 20 seconds, or up to about 10 minutes if the network doesn't answer. After that it stays
+unknown, even if the network shows it later.
+
+`Not returned: your USDC account was closed when the channel ended.` means that the chain shows the rest of the
+deposit going to the payment program and not to you, because your wallet had no USDC account at that moment. That
+money does not come back.
 
 If the seller doesn't answer, the command says so and closes that channel on chain itself, the way
 [`gyblos buyer withdraw`](#withdraw) does. It requests the close, prints how long the seller can still claim what

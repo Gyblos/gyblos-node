@@ -166,6 +166,17 @@ export function createPeerLimiter(
     return true;
   }
 
+  function restore(nodeId: string) {
+    refresh();
+    const requests = requestCounts.get(nodeId) ?? 0;
+    if (requests <= (paidCounts.get(nodeId) ?? 0)) return;
+    if (requests === 1) requestCounts.delete(nodeId);
+    else requestCounts.set(nodeId, requests - 1);
+    globalRequests--;
+    const window = windows.get(nodeId);
+    if (window && window.quotaLeases > 0) window.reserved++;
+  }
+
   function enterQuery(nodeId: string) {
     refresh();
     if (active >= limits.maxConcurrent) return undefined;
@@ -217,6 +228,7 @@ export function createPeerLimiter(
       const window = windows.get(nodeId);
       return !!window && window.active > 0 && consume(nodeId, window);
     },
+    restore,
     enter(nodeId: string) {
       refresh();
       if (

@@ -832,10 +832,30 @@ facilitator, does not check the devnet payment program or load the auxiliary
 payment signers, and advertises only control and free ALPNs. Transport allows one control connection, one data connection and one top-up connection per
 authenticated peer at a time (the global connection pool and the per-peer
 request quota stay shared). A new paid connection from the same authenticated
-peer closes and replaces its previous paid connection when no request is being
-served on it, or when that peer has already sent a stop notice for the request
-being served. Any other request in progress keeps its connection and the new one
-is refused. A new stop connection always replaces the same peer's previous one.
+peer closes and replaces its previous paid connection with its first request,
+when no request is being served on the previous one, or when that peer has
+already sent a stop notice for the request being served. Until then the new
+connection waits, for up to 30 seconds, and the previous one keeps working. At
+most four connections per peer and eight in total wait; one more replaces the
+previous one at once
+([ADR 0078](../../docs/adr/0078-a-connection-takes-over-with-its-first-request.md)).
+Any other request in progress keeps its connection and the new one is refused. When every request place is taken, or one is not free within 2.5
+seconds, the seller answers `PAID_EXECUTION_BUSY` to an execution and
+`PAYMENT_SESSION_BUSY` to any other session request, keeps the connection open
+and runs nothing. The one exception is the buyer's signature for an answer, or a
+part of one, that the seller already delivered: the seller checks it in memory
+against the bill that waits for it and then accepts it without a request place,
+at most as many at once as requests it answers at once and one for each buyer. A
+stop connection is accepted only while the seller is running a request of that
+peer or that request waits for its turn. It replaces the same peer's previous
+stop connection and takes no place in the global connection pool, so a buyer can
+stop its own answer when the pool is full. A top-up connection is accepted only
+while that peer has an open session channel, and takes no place in the pool
+either. When the pool is full and another connection arrives, the seller closes
+the one that has been quiet longest, if it has been quiet for at least one
+second. A connection with a request in progress, or with a bill that waits for
+the buyer's signature, is never closed for that reason. A buyer whose connection
+was closed opens a new one for its next request.
 The buyer still closes its control connection
 before dialing the data channel; the separate data allowance covers the moment
 when the seller, over a relay, has not yet observed that close.
@@ -1968,8 +1988,12 @@ stream stays open for the terminal and the approval.
 - The notice carries no signature and no amount. It authorizes no payment: the
   stopped request ends with the ordinary terminal and bill, or is declined with
   `PAYMENT_SESSION_REQUEST_DECLINED` when nothing was delivered.
+- A seller that is running no request of that peer, and has none of its requests
+  waiting for a turn, closes the connection. The buyer reads that as
+  `stopped: false`.
 - The notice can arrive before the seller starts the request. The buyer repeats
-  it on the same connection until it is acknowledged or the answer ends.
+  it, on a new connection if the seller closed the last one, until it is
+  acknowledged or the answer ends.
 - A seller without the protocol refuses the connection's ALPN and keeps every
   other connection.
 
@@ -2017,6 +2041,8 @@ session channel. It runs on its own connection, so an answer in progress on
   incomplete. `PAYMENT_SESSION_UNAVAILABLE`: the buyer has no open session here,
   the payment SDK refused the transaction (for example, another amount), it
   failed on chain, or it is not confirmed yet. This code does not say which.
+- The seller accepts the connection only from a buyer with an open session
+  channel, and it takes no place in the seller's global connection pool.
 - A top-up in progress keeps its connection, and a new top-up connection of the
   same buyer is refused.
 - A seller without the protocol refuses the connection's ALPN and keeps every

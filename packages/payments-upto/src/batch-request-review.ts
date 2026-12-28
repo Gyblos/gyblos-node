@@ -26,11 +26,8 @@ import {
 } from './batch-session-questions';
 import { readBatchRecord } from './batch-session-state';
 import type { BatchPaths, BatchRecord } from './batch-session-types';
-import { historicalSettlementReader } from './channel-reconcile-settlement-readers';
+import { historicalSettlement } from './channel-reconcile-settlement-readers';
 import { BATCH_BUYER_CHECKPOINTS } from './constants';
-
-let historicalSettlement:
-  ReturnType<typeof historicalSettlementReader> | undefined;
 
 interface RequestReference {
   channelId: string;
@@ -123,7 +120,7 @@ export async function finalizedRequestCharge(
   if (!read.record.settlement && read.record.topUps) return undefined;
   const confirmed =
     read.record.settlement ??
-    (await (historicalSettlement ??= historicalSettlementReader())(
+    (await historicalSettlement(
       {
         paths,
         rpcUrl,
@@ -268,7 +265,7 @@ export async function finalizedKeyCharge(
   if (!initial || (!initial.settlement && initial.topUps)) return undefined;
   const settlement =
     initial.settlement ?? (await observe(initial.terms, initial.channelId));
-  if (!settlement?.transaction || settlement.channelId !== initial.channelId)
+  if (!settlement || settlement.channelId !== initial.channelId)
     return undefined;
   const current = await read();
   if (!current || current.channelId !== initial.channelId) return undefined;

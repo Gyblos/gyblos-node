@@ -5,6 +5,7 @@ import {
   batchSessionSpent,
   finalizedKeyCharge,
   inspectBatchSession,
+  recoverBatchBuyer,
 } from '@gyblos/payments-upto/batch-session';
 import { SESSION_STATES } from '@gyblos/protocol/payment-session';
 
@@ -12,7 +13,6 @@ import {
   MORE_THAN_ONE_READ,
   nameChannel,
   observedRig,
-  recovers,
 } from './support/long-history';
 import { ask, recoveryOptions } from './support/recharged-channel';
 
@@ -40,7 +40,7 @@ for (const collected of [true, false])
     const before = await inspectBatchSession(buyerOptions.paths);
     assert.equal(before?.snapshot.state, SESSION_STATES.OPEN);
     assert.ok(before.recoverable);
-    await recovers(recoveryOptions(rig, clock), 3);
+    await recoverBatchBuyer(recoveryOptions(rig, clock));
     const stored = await inspectBatchSession(buyerOptions.paths);
     assert.equal(stored?.snapshot.state, SESSION_STATES.CLOSED);
     assert.equal(stored.settled, true);

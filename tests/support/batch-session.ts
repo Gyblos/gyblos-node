@@ -102,10 +102,12 @@ export async function sessionRig(nodes?: {
       ? {}
       : { idleMs: 1000, unusedIdleMs: 1000 }),
     openingFunds: nodes?.openingFunds,
+    openingNeverLanded: async () => false,
     chainStatus: chain.read,
     observeOpening: async () => opened,
     observe: (id) => observeAt(sellerOptions.paths, id),
     facilitator: async () => ({
+      closeSettled: async () => undefined,
       async verify(payment) {
         const raw = payment.payload;
         const voucher = raw.voucher as ReturnType<
@@ -204,6 +206,7 @@ export async function sessionRig(nodes?: {
       chainStatus = value ? CHANNEL_CLOSING : CHANNEL_OPEN;
     },
     frozenNode: chain.freeze,
+    nodeAheadBy: chain.aheadBy,
     missingAccount: () => {
       chainStatus = undefined;
     },

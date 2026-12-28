@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./buyer-proof": "./src/buyer-proof.ts",
     "./desktop-login": "./src/desktop-login.ts",
     "./busy-wait": "./src/busy-wait.ts",
     "./question-line": "./src/question-line.ts",

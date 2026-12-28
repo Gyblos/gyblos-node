@@ -16,6 +16,7 @@ import {
   controlHex,
   controlInteger,
   controlObject,
+  controlRefundLost,
 } from '@gyblos/protocol/control-validation';
 import { paymentSplits } from '@gyblos/protocol/payment-binding';
 import {
@@ -378,23 +379,22 @@ function parseClosing(value: unknown): BatchRecord['closing'] {
 }
 
 function parseSettlement(value: unknown): BatchRecord['settlement'] {
-  let settlement: BatchRecord['settlement'] = null;
-  if (value !== null) {
-    const settled = controlObject(value, [
+  if (value === null) return null;
+  const { channelId, chargedAtomic, refundedAtomic, transaction } =
+    controlObject(value, [
       'channelId',
       'chargedAtomic',
       'refundedAtomic',
       'transaction',
+      ...controlRefundLost(value).keys,
     ]);
-    if (typeof settled.transaction !== 'string' || !settled.transaction)
-      sessionFail();
-    settlement = {
-      channelId: controlAddress(settled.channelId),
-      chargedAtomic: atomic(settled.chargedAtomic),
-      refundedAtomic: atomic(settled.refundedAtomic),
-      transaction: settled.transaction,
-    };
-  }
-
-  return settlement;
+  if (transaction !== null && (typeof transaction !== 'string' || !transaction))
+    return sessionFail();
+  return {
+    channelId: controlAddress(channelId),
+    chargedAtomic: atomic(chargedAtomic),
+    refundedAtomic: refundedAtomic === null ? null : atomic(refundedAtomic),
+    transaction,
+    ...controlRefundLost(value).field,
+  };
 }

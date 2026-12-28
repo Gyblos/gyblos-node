@@ -5,18 +5,15 @@ import { SELLER_LONG_REQUESTS } from '@gyblos/config/batch-session';
 import { SELLER_ENGINE_FAILURE } from '@gyblos/node/constants';
 import { createDeclaredEstimate } from '@gyblos/node/declared-estimate';
 import { DECLARED_METER } from '@gyblos/node/free-meter';
-import { observeOutput } from '@gyblos/node/seller-long-requests';
 import { startSellerSessionHost } from '@gyblos/node/seller-session-directory';
 import type { BatchSellerRegistry } from '@gyblos/payments-upto/batch-session';
 import {
   BATCH_CHANNEL,
   BATCH_METHODS,
-  BatchChannelError,
   batchChannelResponse,
   buildBatchExecutionRequest,
   parseBatchChannelRequest,
 } from '@gyblos/protocol/batch-channel';
-import { BATCH_STREAM } from '@gyblos/protocol/batch-stream';
 import {
   CONTROL_METERING_MODES,
   ENGINE_DONE_REASONS,
@@ -194,6 +191,28 @@ void test('a buyer that stops its answers keeps being served, with or without te
   assert.deepEqual([...f.levels], [DIAGNOSTIC_LEVELS.WARN]);
 });
 
+void test('questions stopped before any text count the time they took', async (t) => {
+  const f = await seller(t, false, 3 * SELLER_LONG_REQUESTS.windowMs);
+  const ms = SELLER_LONG_REQUESTS.unpaidBudgetMs / 20;
+  for (let index = 0; index < 20; index++) {
+    const started = batchDeferred<void>();
+    f.offers.generate(async (input) => {
+      started.resolve();
+      return until(input.signal);
+    });
+    await f.rig.seller().tick();
+    const { target, answer } = await f.ask();
+    await started.promise;
+    f.rig.time(f.rig.now() + ms);
+    assert.equal(f.stop(target, f.peer), true);
+    await assert.rejects(answer, { code: SESSION_CODES.REQUEST_DECLINED });
+  }
+  const exhausted = { code: PAID_EXECUTION_CODES.BUDGET_EXHAUSTED };
+  await assert.rejects(f.prepare(), exhausted);
+  f.rig.time(f.rig.now() + SELLER_LONG_REQUESTS.windowMs);
+  assert.ok('terms' in (await f.prepare()));
+});
+
 void test('short questions cut without a signature count toward the same limit', async (t) => {
   const f = await seller(t, false, 2 * SELLER_LONG_REQUESTS.windowMs);
   for (let index = 0; index < SELLER_LONG_REQUESTS.maxCuts; index++) {
@@ -352,27 +371,6 @@ void test('no single buyer moves the estimate of the others', () => {
     125,
   );
 });
-
-for (const [code, long, published, counts] of [
-  [PAID_EXECUTION_CODES.TIMEOUT, true, false, true],
-  [PAID_EXECUTION_CODES.TIMEOUT, false, true, true],
-  [PAID_EXECUTION_CODES.TIMEOUT, false, false, false],
-  [PAID_EXECUTION_CODES.INTERNAL, true, true, false],
-  [SESSION_CODES.UNAVAILABLE, true, true, false],
-  [SESSION_CODES.BUSY, true, true, false],
-] as const)
-  void test(`${code} on a ${long ? 'long' : 'short'} question ${published ? 'after' : 'before'} text ${counts ? 'counts' : 'never counts'}`, async () => {
-    const output = observeOutput(async () => {}, undefined, long);
-    if (published) await output.onDelta?.('aa', BATCH_STREAM.events.DELTA);
-    assert.equal(
-      output.cut(
-        new BatchChannelError(code),
-        new AbortController().signal,
-        undefined,
-      ),
-      counts,
-    );
-  });
 
 void test('a stopped answer never bills more tokens than asked for', async (t) => {
   const f = await seller(t, true);

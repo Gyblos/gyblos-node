@@ -112,11 +112,11 @@ void test('every channel state reads with the approved wording and progress spin
   assert.equal(tag(CHANNEL_VIEW.RETURNING).text, 'Returning 0.75 USDC');
   assert.equal(tag(CHANNEL_VIEW.RETURNING).busy, true);
   assert.equal(tag(CHANNEL_VIEW.CLOSED).text, 'Returned 0.75 USDC');
-  assert.equal(
-    tag(CHANNEL_VIEW.CLOSED, { returnsAtomic: '0', usedAtomic: '1000000' })
-      .text,
-    'Closed, all used',
-  );
+  for (const [patch, text] of [
+    [{ returnsAtomic: '0', usedAtomic: '1000000' }, 'Closed, all used'],
+    [{ returnsAtomic: null }, CHANNEL_COPY.returnedUnknown],
+  ] as const)
+    assert.equal(tag(CHANNEL_VIEW.CLOSED, patch).text, text);
   assert.equal(tag(CHANNEL_VIEW.UNCERTAIN).text, 'Checking last payment');
   assert.equal(tag(CHANNEL_VIEW.UNCERTAIN, { returnsAtomic: null }).busy, true);
   assert.equal(

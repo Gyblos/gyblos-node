@@ -102,7 +102,12 @@ void test('a checkpoint is found across pages, while an unknown checkpoint scans
     signatureOf(1),
   );
   assert.equal(found.complete, true);
-  assert.equal(found.signatures.length, 22);
+  assert.equal(
+    found.signatures.length,
+    Array.from({ length: count - 2 }, (_, index) => index + 2).filter(
+      (index) => index % 3 !== 2,
+    ).length,
+  );
   assert.equal(
     paged.reads.filter((read) => read.call === 'signatures').length,
     2,

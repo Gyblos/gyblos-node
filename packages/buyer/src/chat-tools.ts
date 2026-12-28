@@ -2,6 +2,7 @@
 // tool_result blocks, read into the protocol's tools and turns, and the calls of a result written back.
 // Refusals name the field and a fixed reason, never the request's text.
 import {
+  nestsWithin,
   parseToolCalls,
   parseTools,
   TOOL_CHOICES,
@@ -71,17 +72,20 @@ function definitions(
   entries: { name: unknown; description: unknown; schema: unknown }[],
   positions?: readonly number[],
 ): ToolDefinition[] {
-  const tools = entries.map(({ name, description, schema }, at) => ({
-    name,
-    ...(typeof description === 'string' && description
-      ? { description: shortened(description) }
-      : {}),
-    parameters: checked(
-      'tools',
-      FREE_CHAT_DETAILS.toolSchema(positions?.[at] ?? at),
-      () => JSON.stringify(schema ?? EMPTY_SCHEMA),
-    ),
-  }));
+  const tools = entries.map(({ name, description, schema }, at) => {
+    const detail = FREE_CHAT_DETAILS.toolSchema(positions?.[at] ?? at);
+    if (!nestsWithin(schema, TOOL_LIMITS.jsonLevels))
+      throw invalidChat('tools', detail);
+    return {
+      name,
+      ...(typeof description === 'string' && description
+        ? { description: shortened(description) }
+        : {}),
+      parameters: checked('tools', detail, () =>
+        JSON.stringify(schema ?? EMPTY_SCHEMA),
+      ),
+    };
+  });
   const problem = toolProblem(tools, positions);
   if (problem) throw invalidChat('tools', problem);
   return checked('tools', FREE_CHAT_DETAILS.tools, () => parseTools(tools));
@@ -227,7 +231,9 @@ export function anthropicBlockTurns(
       calls.push({
         id: block.id,
         name: block.name,
-        arguments: JSON.stringify(block.input ?? {}),
+        arguments: checked('messages', CHAT_MESSAGE_DETAILS.toolCalls, () =>
+          JSON.stringify(block.input ?? {}),
+        ),
       });
     else if (block.type === 'tool_result' && role === 'user') {
       const text = resultText(block.content);
