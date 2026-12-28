@@ -12,7 +12,7 @@ Already running a model with vLLM? Follow [Sell from your own vLLM server](/en/s
 
 - A machine that meets the [requirements](/en/getting-started/beta), including memory headroom.
 - One of these setups:
-  - **Docker seller:** Linux, macOS or Windows with Docker and Compose v2.17 or later.
+  - **Docker seller:** Linux or macOS with Docker and Compose v2.17 or later.
   - **Native seller:** a Mac with Apple Silicon or Linux (x64 or arm64, glibc) with your own
     [Ollama](https://ollama.com/download).
   - **Windows native seller:** Windows 10 or 11 (x64) with [Ollama for Windows](https://ollama.com/download/windows).
@@ -38,8 +38,7 @@ see [Test without real funds (devnet)](#devnet).
 The installer pins one signed release of the seller image by version and digest, and its own Ollama
 engine by digest. With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 or later
 installed, it prints `Verified the Gyblos release signature` before pulling. Without cosign, it says the
-image check was skipped. Install it with `brew install cosign` on macOS, `scoop install cosign` on
-Windows (or the release binary saved as `cosign.exe` on your `PATH`), `sudo apt install cosign` on
+image check was skipped. Install it with `brew install cosign` on macOS, `sudo apt install cosign` on
 Debian testing or unstable (Debian 13 ships 2.5.0 and Ubuntu 24.04 none), the `.rpm` from
 [cosign's releases](https://github.com/sigstore/cosign/releases/latest) checked against
 `cosign_checksums.txt` on Fedora and RHEL, or

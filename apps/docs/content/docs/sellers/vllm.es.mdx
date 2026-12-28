@@ -78,7 +78,8 @@ gyblos seller init \
   --context-tokens 32768 \
   --api-key-env none \
   --daily-cap 200000 \
-  --per-buyer-cap 50000
+  --per-buyer-cap 50000 \
+  --no-publish
 ```
 
 Antes de ejecutarlo, cambia estos valores por los de tu servidor:
@@ -214,7 +215,7 @@ ls -l ~/gyblos-keys-backup
 ```
 
 Ahora mueve la carpeta a una memoria USB cifrada o a un gestor de contraseñas, comprueba que puedes abrirla allí y
-borra la copia de este equipo. Qué hace cada llave está en [Identidad y respaldos](/es/sellers/identity#llaves).
+borra la copia de este equipo. Qué hace cada llave está en [Identidad y copias de seguridad](/es/sellers/identity#llaves).
 
 ## 5. Comprueba todo [#comprueba]
 
@@ -435,7 +436,7 @@ gyblos seller service restart
 
 Los tokens de un modelo Qwen3 del catálogo, de `qwen3.6-35b-a3b`, de `qwen4-35b-a3b` o de `deepseek-v4.1-flash-1214` también los cuenta el comprador. Con cualquier otro modelo cobras los
 tokens que informa vLLM, hasta un máximo que depende del largo del texto. Cómo funcionan los pagos, y qué hacer
-antes de volver a la oferta gratuita, está en [Cobrar](/es/sellers/get-paid).
+antes de volver a la oferta gratuita, está en [Cobra](/es/sellers/get-paid).
 
 ## 11. Protege tu GPU [#protege]
 
@@ -534,7 +535,7 @@ Los demás códigos están en [Solución de problemas](/es/help/troubleshooting)
 
 ## Siguientes pasos
 
-- [Cobrar](/es/sellers/get-paid)
+- [Cobra](/es/sellers/get-paid)
 - [Opera y actualiza](/es/sellers/operate)
-- [Identidad y respaldos](/es/sellers/identity)
+- [Identidad y copias de seguridad](/es/sellers/identity)
 - [Referencia de configuración](/es/reference/configuration)

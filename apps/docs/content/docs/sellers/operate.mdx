@@ -15,8 +15,8 @@ Updated sellers require a valid buyer session for free and paid quotes. Upgrade 
 | Status          | `docker compose exec seller gyblos seller status` | `gyblos seller status`              |
 | Diagnose        | `docker compose run --rm seller gyblos doctor`    | `gyblos doctor`                     |
 | Stop            | `docker compose stop seller`                      | `gyblos seller service uninstall`   |
-| Start again     | `docker compose up -d`                            | `sh install.sh`                     |
-| Apply a change  | `docker compose up -d --force-recreate seller`    | `sh install.sh`                     |
+| Start again     | `docker compose up -d`                            | `gyblos seller service install`     |
+| Apply a change  | `docker compose up -d --force-recreate seller`    | `gyblos seller service restart`     |
 | Update          | `sh install.sh update` (on the host)              | `gyblos seller update`              |
 | Follow the logs | `docker compose logs -f seller`                   | See [logs](#inspect-logs-privately) |
 
@@ -60,7 +60,8 @@ The index withdraws the seller within two minutes; Ollama keeps running. Start t
 `docker compose up -d`.
 
 On a native seller on macOS or Linux, `gyblos seller service uninstall` stops the seller and removes its
-background service; your keys and files stay. Run the installer again to start it.
+background service; your keys and files stay. Run `gyblos seller service install` to start it again.
+If it stopped by itself, fix the code that status shows and run `gyblos seller service restart` instead.
 
 <Callout type="error" title="Never add -v to a stop">
   `docker compose down` removes the containers and keeps the volumes, but
@@ -86,9 +87,8 @@ Validation prints `OK` followed by the effective settings. If it reports an issu
 recreate. A plain `docker compose restart` does not load a changed `seller.env`; always recreate.
 
 On a native seller, validate with `gyblos config validate --config ~/.gyblos/config.toml` (Windows:
-`gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"`). On macOS or Linux, then run the
-installer again: it keeps your files and keys, runs doctor and restarts the service with the new settings. On
-Windows, stop `gyblos seller start` and start it again.
+`gyblos config validate --config "$env:USERPROFILE\.gyblos\config.toml"`). On macOS or Linux, then run
+`gyblos seller service restart`. On Windows, stop `gyblos seller start` and start it again.
 
 Startup checks more than validation does, such as whether the engine can serve the offer. If the seller does
 not reach `RUNNING`, look up the reported code in [troubleshooting](/en/help/troubleshooting).
@@ -98,6 +98,9 @@ not reach `RUNNING`, look up the reported code in [troubleshooting](/en/help/tro
 When a new release exists, `gyblos seller status` ends with an `Update:` line naming it. Every other
 `gyblos seller` command prints the same line on stderr, and the running seller writes it to its log; they ask
 GitHub at most once a day.
+
+If you offer `qwen3.6-35b-a3b`, `qwen4-35b-a3b` or DeepSeek V4.1 Flash, or your file has `disable_thinking`, read
+[what changes for those offers](/en/sellers/models-offers#sell-any-model) first.
 
 On a native seller (macOS, Linux, Windows), update with one command:
 
@@ -109,9 +112,11 @@ It keeps the same home, `config.toml`, `seller.env`, keys and network, and ends 
 
 - **Installed with `install.sh`:** it downloads the latest installer, checks it as described
   below, and runs it for the same `GYBLOS_HOME`. The installer installs the new release beside the old one,
-  reinstalls the background service and checks it with `gyblos doctor`.
+  reinstalls the background service and checks it with `gyblos doctor`. Ollama must be running, even if your
+  offers use another engine.
 - **Installed with npm on macOS or Linux:** it runs `npm install -g gyblos@VERSION` and restarts the
-  background service if you installed one.
+  background service if you installed one. If you installed with `sudo`, run `sudo npm install -g gyblos@latest`
+  and then `gyblos seller service restart` instead.
 - **Installed with npm on Windows:** Windows keeps the running `gyblos` locked, so it prints the steps instead:
   stop `gyblos` (Ctrl+C in its terminal), run `npm install -g gyblos@latest`, then start `gyblos seller start`
   again.
@@ -129,8 +134,7 @@ The installer update:
 - downloads the latest release's installer with its checksum and signature bundle;
 - checks the checksum and requires cosign 3 or later to verify the installer's release signature: it runs on
   your machine with no checksum pinned in advance, so an update whose signature cannot be verified stops.
-  Install it with `brew install cosign` on macOS, `scoop install cosign` on Windows (or the release
-  binary saved as `cosign.exe` on your `PATH`), `sudo apt install cosign` on Debian testing or unstable
+  Install it with `brew install cosign` on macOS, `sudo apt install cosign` on Debian testing or unstable
   (Debian 13 ships 2.5.0 and Ubuntu 24.04 none), the `.rpm` from
   [cosign's releases](https://github.com/sigstore/cosign/releases/latest) checked against
   `cosign_checksums.txt` on Fedora and RHEL, or
