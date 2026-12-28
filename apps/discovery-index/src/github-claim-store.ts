@@ -34,7 +34,7 @@ export interface GithubClaimRow extends GithubCheck {
   signature: string | null;
 }
 
-export type VerifiedGithubClaim = Pick<
+export type GithubClaimProof = Pick<
   GithubClaimRow,
   'nodeId' | 'account' | 'gist'
 >;
@@ -97,7 +97,7 @@ export interface GithubClaimStore {
   // Claims whose next check is due at `now`, earliest first.
   due(now: number, limit: number): Promise<GithubClaimRow[]>;
   // Verified claims by NodeId, at most `limit`, for GET /v1/network.
-  verified(limit: number): Promise<VerifiedGithubClaim[]>;
+  verified(limit: number): Promise<GithubClaimProof[]>;
 }
 
 const byNodeId = (left: string, right: string) =>

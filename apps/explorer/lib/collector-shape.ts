@@ -65,11 +65,8 @@ export interface BuyerTotals {
   allTime: BuyerCount;
   newInRange: BuyerCount;
 }
-export interface NetworkBuyers {
-  free: BuyerTotals;
-  paid: BuyerTotals;
-}
-export type PaymentSide = keyof NetworkBuyers;
+export type PaymentSide = 'free' | 'paid';
+export type NetworkBuyers = Record<PaymentSide, BuyerTotals>;
 
 function latency(value: unknown, where: string): Latency {
   const source = record(value, where);

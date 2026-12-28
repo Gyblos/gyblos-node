@@ -61,7 +61,6 @@ import {
 } from './status-system';
 
 type StatusOutput = SellerOutput;
-type HomeEnvironment = StatusOutput['env'];
 
 function daemonLine(daemon: DaemonFile) {
   if (daemon.kind === 'missing') return 'never started in this home';
@@ -235,16 +234,17 @@ function summarizeStatus(input: {
   return { lines, failure: input.failure, failureLine, next };
 }
 
-interface StatusJsonInput extends Omit<
+interface StatusJsonInput extends Pick<
   StatusDocumentInput,
-  | 'nodeId'
-  | 'owner'
-  | 'service'
-  | 'container'
-  | 'failure'
-  | 'failureLine'
-  | 'next'
-  | 'update'
+  | 'legacyService'
+  | 'daemon'
+  | 'daemonStatus'
+  | 'listing'
+  | 'online'
+  | 'receipts'
+  | 'activity'
+  | 'cachedInput'
+  | 'result'
 > {
   output: StatusOutput;
   identity: { nodeId: string; owner: string };

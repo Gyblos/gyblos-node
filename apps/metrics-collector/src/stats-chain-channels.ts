@@ -30,14 +30,21 @@ export interface ChainChannelReader {
     rows: ChainChannelRow[];
   }>;
 }
-export type ChainChannel = Omit<
+export interface ChainChannel extends Pick<
   ChainChannelRow,
-  'recipientsJson' | 'requested'
-> & {
+  | 'channel'
+  | 'payee'
+  | 'openedAt'
+  | 'depositAtomic'
+  | 'spentAtomic'
+  | 'closedAt'
+  | 'closeKind'
+  | 'closeSignature'
+> {
   recipients: string[];
   state: ChainChannelState;
   refundAtomic: string | null;
-};
+}
 export interface ChainChannelPage {
   network: string;
   programId: string;

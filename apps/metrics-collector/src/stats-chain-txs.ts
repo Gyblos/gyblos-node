@@ -32,7 +32,13 @@ export interface ChainTxRow extends ChainTxCursor {
   splitUnclassified: string | null;
   batched: number;
 }
-type SplitColumns = Extract<keyof ChainTxRow, `split${string}`>;
+type SplitColumns =
+  | 'splitPaidOut'
+  | 'splitGyblosFees'
+  | 'splitProgramTreasury'
+  | 'splitRefunded'
+  | 'splitChannels'
+  | 'splitUnclassified';
 export interface PayoutSplit {
   paidOut: string;
   gyblosFees: string;

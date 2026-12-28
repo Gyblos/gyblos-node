@@ -103,9 +103,11 @@ export type SellerSide = DecodeSide & { firstText: Latency | null };
 export interface ModelStats extends StatsEnvelope {
   models: ModelEntry<ModelSide, ModelSide>[];
 }
-export interface ProbeEntry extends ModelIdentity, SellerSide {
+export interface ProbeEntry extends ModelIdentity {
   completed: number;
   failed: number;
+  firstText: Latency | null;
+  decode: DecodeSpeed | null;
 }
 export interface SellerStats extends StatsEnvelope {
   nodeId: string;
