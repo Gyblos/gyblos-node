@@ -5,7 +5,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { SELLER_DISCOVERY } from '@gyblos/config';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
 import { SELLER_PUBLIC_RECORDS } from '@gyblos/node/constants';
-import { PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
+import {
+  PUBLIC_RECORD_KINDS,
+  type PublicRecordKind,
+} from '@gyblos/protocol/constants';
 
 import {
   CLI_E2E_OFFERS,
@@ -29,8 +32,6 @@ const { CATALOG, PRESENCE, WITHDRAWAL } = PUBLIC_RECORD_KINDS;
 const PLACES = 2;
 const BUYERS = 3;
 const TWO_PUBLISH_CHECKS_MS = 2 * SELLER_DISCOVERY.tickMs;
-const CATALOG_DUE_MS =
-  SELLER_PUBLIC_RECORDS.catalogMs - SELLER_PUBLIC_RECORDS.renewBeforeMs;
 
 async function money(buyer: Buyer) {
   const [row, ...others] = await buyer.pool();
@@ -40,7 +41,7 @@ async function money(buyer: Buyer) {
 }
 
 function acceptedRecords({ index: { storage } }: CliE2eHost) {
-  const kinds: string[] = [];
+  const kinds: PublicRecordKind[] = [];
   const { put } = storage;
   storage.put = async (entry) => {
     const accepted = await put(entry);
@@ -87,6 +88,9 @@ void test(
         buyers.push(buyer);
       }
       const [stopping, staying, waiting] = buyers as [Buyer, Buyer, Buyer];
+      const records = acceptedRecords(host);
+      const stayed = () =>
+        assert.ok(!records.includes(WITHDRAWAL), 'the full seller withdrew');
       engine.stall(true);
       const cut = new AbortController();
       const first = await stream(stopping, 'first', cut.signal);
@@ -95,14 +99,14 @@ void test(
         'second',
         AbortSignal.timeout(READ_MS),
       );
-      const records = acceptedRecords(host);
-      const stayed = () =>
-        assert.ok(!records.includes(WITHDRAWAL), 'the full seller withdrew');
+      const full = records.length;
       const renewed = () => {
-        const catalog = records.indexOf(CATALOG);
-        return catalog >= 0 && records.includes(PRESENCE, catalog);
+        const at = records.indexOf(CATALOG, full);
+        return at >= 0 && records.includes(PRESENCE, at);
       };
-      await host.advance(CATALOG_DUE_MS);
+      const { catalog } = (await host.index.storage.state(seller.role.nodeId))!;
+      const due = catalog!.expiresAt - SELLER_PUBLIC_RECORDS.renewBeforeMs;
+      await host.advance(Math.max(0, due - host.now()));
       await cliE2eUntil(
         async () => records.includes(WITHDRAWAL) || renewed() || undefined,
         () => seller.current().finished()?.stderr,
