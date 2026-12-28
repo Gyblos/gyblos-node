@@ -4,14 +4,16 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { SELLER_DISCOVERY } from '@gyblos/config';
 import { SOLANA_NETWORKS } from '@gyblos/config/network';
+import { SELLER_PUBLIC_RECORDS } from '@gyblos/node/constants';
+import { PUBLIC_RECORD_KINDS } from '@gyblos/protocol/constants';
 
 import {
-  CLI_E2E_MODEL,
   CLI_E2E_OFFERS,
   CLI_E2E_PRICES,
   cliE2eHost,
+  type CliE2eHost,
 } from '../support/cli-e2e-host';
-import { cliE2eListed } from '../support/cli-e2e-listed';
+import { cliE2eIsListed, cliE2eListed } from '../support/cli-e2e-listed';
 import { cliE2eSellerConfig } from '../support/cli-e2e-setup';
 import {
   answered,
@@ -23,16 +25,29 @@ import {
 } from '../support/cli-e2e-stop';
 import { cliE2eUntil } from '../support/cli-e2e-wait';
 
+const { CATALOG, PRESENCE, WITHDRAWAL } = PUBLIC_RECORD_KINDS;
 const PLACES = 2;
 const BUYERS = 3;
-const LOOK_MS = 500;
 const TWO_PUBLISH_CHECKS_MS = 2 * SELLER_DISCOVERY.tickMs;
+const CATALOG_DUE_MS =
+  SELLER_PUBLIC_RECORDS.catalogMs - SELLER_PUBLIC_RECORDS.renewBeforeMs;
 
 async function money(buyer: Buyer) {
   const [row, ...others] = await buyer.pool();
   assert.equal(others.length, 0);
   const { cumulativeAtomic, reservedAtomic } = row!.stored!.snapshot;
   return { paid: BigInt(cumulativeAtomic), reserved: BigInt(reservedAtomic) };
+}
+
+function acceptedRecords({ index: { storage } }: CliE2eHost) {
+  const kinds: string[] = [];
+  const { put } = storage;
+  storage.put = async (entry) => {
+    const accepted = await put(entry);
+    if (accepted) kinds.push(entry.kind);
+    return accepted;
+  };
+  return kinds;
 }
 
 void test(
@@ -80,24 +95,21 @@ void test(
         'second',
         AbortSignal.timeout(READ_MS),
       );
-      let gaps = 0;
-      let missing = 0;
-      const looksUntil = performance.now() + TWO_PUBLISH_CHECKS_MS;
-      while (performance.now() < looksUntil) {
-        const rows = await host.index.storage.list({
-          model: CLI_E2E_MODEL,
-          now: host.now(),
-          limit: BUYERS,
-          after: null,
-        });
-        const listed = rows.map((row) => row.nodeId);
-        if (listed.length) assert.deepEqual(listed, [seller.role.nodeId]);
-        gaps = listed.length ? 0 : gaps + 1;
-        if (!listed.length) missing++;
-        assert.ok(gaps < 2, 'the full seller left the list');
-        assert.ok(missing < 3, 'the full seller left the list several times');
-        await delay(LOOK_MS);
-      }
+      const records = acceptedRecords(host);
+      const stayed = () =>
+        assert.ok(!records.includes(WITHDRAWAL), 'the full seller withdrew');
+      const renewed = () => {
+        const catalog = records.indexOf(CATALOG);
+        return catalog >= 0 && records.includes(PRESENCE, catalog);
+      };
+      await host.advance(CATALOG_DUE_MS);
+      await cliE2eUntil(
+        async () => records.includes(WITHDRAWAL) || renewed() || undefined,
+        () => seller.current().finished()?.stderr,
+        'the full seller to publish a new catalog and its presence',
+      );
+      stayed();
+      assert.equal(await cliE2eIsListed(host, seller), true);
 
       const unspent = await money(waiting);
       const generations = seller.generations();
@@ -106,6 +118,7 @@ void test(
       await delay(TWO_PUBLISH_CHECKS_MS);
       assert.deepEqual(await money(waiting), unspent);
       assert.deepEqual(seller.generations(), generations);
+      stayed();
 
       const { paid } = await money(stopping);
       cut.abort();
