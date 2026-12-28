@@ -76,7 +76,7 @@ void test(
     try {
       guide.elsewhere('gyblos --version');
       await step(
-        'gyblos seller init --engine openai --url http://127.0.0.1:8000/v1 --model qwen3.6-35b-a3b --upstream-model Qwen/Qwen3.6-35B-A3B --context-tokens 32768 --api-key-env none --daily-cap 200000 --per-buyer-cap 50000',
+        'gyblos seller init --engine openai --url http://127.0.0.1:8000/v1 --model qwen3.6-35b-a3b --upstream-model Qwen/Qwen3.6-35B-A3B --context-tokens 32768 --api-key-env none --daily-cap 200000 --per-buyer-cap 50000 --no-publish',
         address,
       );
       await seller.edit(
