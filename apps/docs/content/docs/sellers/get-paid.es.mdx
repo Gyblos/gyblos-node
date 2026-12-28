@@ -8,10 +8,10 @@ de pago sin fondos reales, usa [devnet](#devnet).
 
 ## Qué puedes vender [#alcance-de-la-beta]
 
-| Cómo vendes                    | Quién puede comprar             | Herramientas (agentes) | Disponibilidad                       |
-| ------------------------------ | ------------------------------- | ---------------------- | ------------------------------------ |
-| **Gratis**                     | Cualquier comprador             | Sí                     | Todos los vendedores                 |
-| Con precio, canal reutilizable | Cualquier comprador autenticado | Sí                     | Vendedores con una oferta con precio |
+| Cómo vendes                    | Quién puede comprar                     | Herramientas (agentes) | Disponibilidad                       |
+| ------------------------------ | --------------------------------------- | ---------------------- | ------------------------------------ |
+| **Gratis**                     | Cualquier comprador con sesión iniciada | Sí                     | Todos los vendedores                 |
+| Con precio, canal reutilizable | Cualquier comprador autenticado         | Sí                     | Vendedores con una oferta con precio |
 
 Los canales reutilizables admiten conversaciones con herramientas.
 
@@ -21,7 +21,9 @@ Los canales reutilizables admiten conversaciones con herramientas.
 - Una oferta para cualquier modelo que sirva tu motor. Para los modelos Qwen3 del catálogo (`qwen3-0.6b`, `1.7b`,
   `4b`, `8b`, `14b`, `32b`, `30b-a3b`, `235b-a22b`), que comparten un tokenizador público, y para
   `qwen3.6-35b-a3b`, `qwen4-35b-a3b` y `deepseek-v4.1-flash-1214`, que tienen sus propios tokenizadores fijados, el comprador
-  recuenta los tokens, incluidos los de las herramientas. Para cualquier otro modelo se te paga el uso que informa tu proveedor. Gyblos acota ese uso por el tamaño del texto: la entrada es como mucho los bytes UTF-8 de la
+  recuenta los tokens, incluidos los de las herramientas. Antes de iniciar un vendedor con uno de estos tres, ejecuta
+  `gyblos tokenizer --model <model>` (Docker: `docker compose run --rm seller tokenizer --model <model>`); sin eso el
+  vendedor no arranca. Para cualquier otro modelo se te paga el uso que informa tu proveedor. Gyblos acota ese uso por el tamaño del texto: la entrada es como mucho los bytes UTF-8 de la
   conversación y las herramientas más 64 tokens por mensaje, y la salida es como mucho los bytes UTF-8 de la
   respuesta más 64 tokens por respuesta y por llamada a herramienta, y también como mucho el máximo de la
   solicitud. El código del vendedor de Gyblos mantiene sus conteos dentro de esos límites, así que un conteo mayor
@@ -29,8 +31,8 @@ Los canales reutilizables admiten conversaciones con herramientas.
   declaras con el texto que envió, y la salida que declaras con el texto que entregaste. Las dos se cuentan por tipo
   de texto, así que los conteos honestos con números, código o base64 quedan dentro. La entrada también deja espacio
   para la plantilla de chat de tu modelo, y el código del vendedor de Gyblos nunca cobra más entrada que esa. Si ve un
-  conteo mayor, lo paga y prefiere a otros vendedores.
-  Un exceso pequeño en la entrada no pasa de ahí. Tras tres más grandes en 24 horas, deja de enviarte solicitudes de pago durante una hora. Tus ofertas gratis siguen
+  conteo mayor, lo paga y prefiere a otros vendedores, y puede dejar de enviarte solicitudes de pago por un
+  tiempo. Tus ofertas gratis siguen
   disponibles.
 - Las llaves de pago del vendedor, que crea el instalador: el **dueño** (`owner`) recibe tus USDC y el
   **pagador de comisiones** (`fee payer`) paga los costes de las transacciones. Qué hace cada llave y cómo
@@ -99,7 +101,7 @@ Tus ganancias son el saldo de USDC de la dirección del **dueño**. Busca esa di
 Abrir un canal nuevo requiere un depósito de al menos 0,01 USDC. Cada respuesta se cobra por su uso medido, incluso cuando cuesta menos de 0,01 USDC.
 
 Un canal reutilizable permite que un solo depósito pague muchas respuestas, con herramientas. Se liquida cuando
-el comprador lo pide, se acaba el depósito, vencen los términos o el canal queda inactivo. Los compradores pueden abrir un canal en Windows, macOS y Linux.
+el comprador lo pide, se acaba el depósito y el comprador no lo recarga, vencen los términos o el canal queda inactivo. Los compradores pueden abrir un canal en Windows, macOS y Linux.
 
 `max_sessions` en `config.toml` fija cuántas sesiones reutilizables mantiene abiertas tu vendedor a la vez, de 1
 a 16 (16 por defecto). Cuenta sesiones de pago abiertas, no conexiones:
@@ -120,8 +122,7 @@ o una recarga en curso.
 
 Los agentes de programación envían conversaciones largas y piden respuestas largas. Un canal reutilizable acepta
 hasta 1 MiB de conversación y herramientas, y hasta 32.768 tokens de salida por respuesta. Una solicitud de más
-de 128 tokens de salida o 64 KiB de entrada es una solicitud larga, y solo un vendedor actualizado la acepta:
-actualiza tu vendedor antes de que los compradores las envíen, o se irán a otro vendedor.
+de 128 tokens de salida o 64 KiB de entrada es una solicitud larga, y solo un vendedor actualizado la acepta.
 
 Cuando tu modelo es uno de los modelos Qwen3 del catálogo, que se recuentan con su tokenizador público, y la
 solicitud no puede llamar herramientas, tu vendedor envía una respuesta larga por partes, y el comprador paga
@@ -142,8 +143,8 @@ fijados son nuevos en esta versión, así que un comprador y un vendedor con ver
 solicitud pagada de cualquiera de esos modelos en lugar de cambiar el modo de medición; actualiza ambos lados
 a la vez.
 
-Pagar primero la última parte cambió el protocolo, y esta versión y las anteriores no pueden pagarse por partes
-entre sí. Actualiza tu vendedor antes de que los compradores actualicen sus apps.
+Los compradores deben actualizar e iniciar sesión con GitHub primero: un vendedor actualizado rechaza a los que no
+iniciaron sesión.
 
 Cada respuesta tiene un tiempo límite que crece con su tamaño, hasta 20 minutos. La entrada se cobra con la
 primera parte de la respuesta, así que un comprador que corta una solicitud larga mientras tu vendedor todavía

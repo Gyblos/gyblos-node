@@ -149,7 +149,8 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   cuartos (`high`) del límite de la respuesta. Úsalo solo con un
   proveedor que acepte estos campos: el modo compatible de Alibaba Model Studio documenta `enable_thinking`
   para modelos híbridos, y un modelo solo de pensamiento no puede apagarlo. Una configuración que todavía
-  ponga `disable_thinking` se rechaza.
+  ponga `disable_thinking` se rechaza: después de instalar esta versión, reemplázalo por
+  `thinking = "enable_thinking"` (alojado) o `thinking = "chat_template"` (un servidor local como vLLM).
 - Los compradores recuentan los tokens de la familia Qwen3 del catálogo, de `qwen3.6-35b-a3b`, de `qwen4-35b-a3b` y de
   `deepseek-v4.1-flash-1214`. Antes de servir Qwen3.6, Qwen4 o DeepSeek V4.1, prepara sus artefactos fijados, por ejemplo
   con `gyblos tokenizer --model deepseek-v4.1-flash-1214` (vendedor
@@ -169,6 +170,12 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
     `docker compose run --rm seller tokenizer --model qwen4-35b-a3b` y actualiza otra vez.
 
   Después, quita `custom = true`. Solo los compradores con la misma versión pueden pagar este modelo.
+
+- **Si ya ofreces `qwen3.6-35b-a3b`:** ahora también necesita su tokenizador. Sigue los mismos pasos con
+  `--model qwen3.6-35b-a3b`.
+- **Si ya ofreces `deepseek-v4.1-flash`:** el nombre del catálogo ahora es `deepseek-v4.1-flash-1214`. Cambia `model` a
+  ese nombre, deja en `engine.upstream_model` el nombre que usa tu proveedor para esa versión y sigue los mismos pasos
+  con `--model deepseek-v4.1-flash-1214`. Con el nombre anterior el vendedor se detiene con `UNKNOWN_MODEL`.
 
 - Las etiquetas `qwen3:4b` y `qwen3:30b-a3b` de Ollama no son alias del catálogo: pueden nombrar
   versiones con otra plantilla de chat. Usa el ID del catálogo y pon una etiqueta híbrida, nunca la que va
@@ -217,7 +224,7 @@ free = { daily_token_cap = 200000, per_buyer_cap = 50000 }
   a la lista para que no te cobre llamadas que se cortan.
 - Si el motor rechaza una solicitud por una opción, al comprador no se le cobra y tu oferta sigue publicada.
 - Los compradores no pueden comprobar que aplicaste una opción, así que escribe solo las que sabes que funcionan.
-- Quita `options` antes de volver a la 0.1.0-beta.19 o a una anterior: esas versiones rechazan el archivo.
+- No vuelvas a una versión anterior después de actualizar a la 0.1.0-beta.20.
 
 Para cobrar por la oferta de Qwen3 en lugar de regalarla, consulta [Cobra](/es/sellers/get-paid).
 

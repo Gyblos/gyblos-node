@@ -737,3 +737,31 @@ void test('docs: the Windows npm steps set up the mint that seller init writes',
     !node.includes('change `network = "devnet"` to `network = "mainnet"`'),
   );
 });
+
+void test('docs: upgrade errors, native commands and Windows steps match the release', async () => {
+  for (const suffix of ['mdx', 'es.mdx']) {
+    const page = (name: string) =>
+      readFile(join(CONTENT, `${name}.${suffix}`), 'utf8');
+    const troubleshooting = await page('help/troubleshooting');
+    for (const code of [
+      'TOKENIZER_UNAVAILABLE',
+      'UNKNOWN_MODEL',
+      'REMOVED_KEY',
+      'BUYER_LOGIN_REQUIRED',
+    ])
+      assert.ok(troubleshooting.includes(`| \`${code}\``), code);
+    const operate = await page('sellers/operate');
+    assert.ok(operate.includes('gyblos seller service restart'));
+    assert.doesNotMatch(operate, /\| `sh install\.sh` +\|/);
+    const offers = await page('sellers/models-offers');
+    for (const model of ['qwen3.6-35b-a3b', 'deepseek-v4.1-flash-1214'])
+      assert.ok(offers.includes(`--model ${model}\``), model);
+    assert.ok((await page('buyers/command-line')).includes('gyblos tokenizer'));
+    for (const name of [
+      'reference/cli',
+      'sellers/operate',
+      'sellers/beta-guide',
+    ])
+      assert.doesNotMatch(await page(name), /scoop install cosign/);
+  }
+});
