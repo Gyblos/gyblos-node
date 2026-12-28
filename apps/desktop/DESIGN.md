@@ -120,7 +120,7 @@ separate columns, and a model name always carries its `ModelMark`.
 
 ## Navigation and screens
 
-The navigation rail opens Quick actions, Connect agents, Models, Chat, Usage, Billing, Plugins and Settings. Quick actions (⌘K or Ctrl+K) finds a screen, a model or a chat. The titlebar shows the Testnet and Mainnet switch only in Developer mode or while on Testnet. The conversation panel supports search, unread and pinned filters, date groups, and a per-row menu (pin, rename, copy as Markdown and deletion); pinned rows show a pin mark. The bottom status bar opens the node and wallet checklist, shows the available wallet balance (it opens Billing), has a Refresh control that re-reads balances and status, a GitHub icon that reports a bug (main opens the bug form with the app version), and displays the installed version. Updates use host-validated release metadata.
+The app opens on API keys. The labelled sidebar lists Quick actions, API keys, Connect agents, Models, Usage, Billing, Ways to use, Chat, Plugins and Settings; collapsed, it keeps the icons. Create API key and the welcome credit sit at its foot. The conversation list shows only while Chat is open. Quick actions (⌘K or Ctrl+K) finds a screen, a model or a chat. The titlebar shows the Testnet and Mainnet switch only in Developer mode or while on Testnet. The conversation panel supports search, unread and pinned filters, date groups, and a per-row menu (pin, rename, copy as Markdown and deletion); pinned rows show a pin mark. The bottom status bar opens the node and wallet checklist, shows the available wallet balance (it opens Billing), has a Refresh control that re-reads balances and status, a GitHub icon that reports a bug (main opens the bug form with the app version), and displays the installed version. Updates use host-validated release metadata.
 
 Chat has one transcript and draft. Only user messages
 have bubbles, with time, copy and edit actions below them. Assistant responses
@@ -160,15 +160,24 @@ Reported token usage is bounded by the buyer policy. x402 cost comes from the al
 validated settlement and keeps the actual asset unit. Optional telemetry never
 changes payment decisions. Old local conversations remain readable without it.
 
+API keys (`ApiKeysScreen`) is the main task. Without keys it shows the creation
+panel (`KeyMaker`): tool, name and limit beside a key card (`KeyCard`) that
+previews them. With keys it shows the base URLs and the table (`ApiKeyTable`),
+and creation opens in a dialog. The brand-blue primary button (`key-cta`) is
+reserved for creating and copying a key. The card's pixel vortex (`Vortex`) is
+still under reduced motion. The card never holds the full key, only its masked
+preview. Tool logos in the table come from the key's name, so a renamed key can
+show the generic one.
+
 Connect agents starts with the coding tool (`AgentTools`), then one panel with its
-numbered steps, then the API key table (`ApiKeyTable`). Model is not a connection
+numbered steps; without a key it leads to API keys. Model is not a connection
 form field. Before generation, an explicit lifetime API key spend limit is required;
 show key limit, usage and remaining using the shared form and stats primitives.
 The key cap is separate from shared-session amounts and has no automatic reset.
 An exhausted key stays visible and cannot silently receive a larger cap.
 Four named setup guides use the same key and URL; Other tools
-shows the Base URL and creates a key. The full API key can be copied only while
-its create dialog is open and within 10 minutes after creation; the table and the dialog
+shows the Base URL. The full API key can be copied only while
+its creation step is open and within 10 minutes after creation; the table and the dialog
 from a key's gear button show the masked preview, with no copy or reveal action. Guide selection does not establish a connection. Use the
 existing readiness guards: missing authorization leads to Billing, unknown
 status stays visible, and invalid/stale connections never gain copy or request

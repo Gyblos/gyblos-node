@@ -140,6 +140,10 @@ function brandSource(source: string, id: string, desktop: string) {
     ]);
     return replaceEach(funded, [
       [
+        'useState(createNavigation)',
+        'useState(() => ({ ...createNavigation(), current: UI_VIEW.CHAT }))',
+      ],
+      [
         '  const navigation = MAIN_NAV;\n',
         '  const navigation = MAIN_NAV;\n  useEffect(() => { Object.assign(window, { previewNavigate: navigate }); });\n',
       ],

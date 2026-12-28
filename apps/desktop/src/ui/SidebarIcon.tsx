@@ -6,12 +6,16 @@ import {
   ChartLineUp,
   ChatCircle,
   Globe,
+  Key,
   PlugsConnected,
+  Route,
   Wallet,
   Wrench,
 } from './Icons';
 
 const GLYPHS = {
+  [UI_VIEW.KEYS]: Key,
+  [UI_VIEW.WAYS]: Route,
   [UI_VIEW.CHAT]: ChatCircle,
   [UI_VIEW.TOOLS]: Wrench,
   [UI_VIEW.MODELS]: Globe,

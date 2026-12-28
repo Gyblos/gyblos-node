@@ -19,10 +19,12 @@ import {
 } from './funding/model';
 import { prefersLightTheme, themeStyle } from './theme';
 import { Activity } from './ui/Activity';
+import type { ConnectTarget, ToolChoice } from './ui/AgentTools';
 import {
   announcedModels,
   automaticOffersAvailable,
 } from './ui/announced-models';
+import { ApiKeysScreen, type KeyRequest } from './ui/ApiKeysScreen';
 import { Applications } from './ui/Applications';
 import { readAutoFunding } from './ui/buyer-funding-reads';
 import { AddFundsDialog } from './ui/BuyerFunding';
@@ -102,10 +104,12 @@ import { useBalanceWatch } from './ui/useBalanceWatch';
 import { observeBuyerFunding } from './ui/useBuyerFunding';
 import { useChatArchive } from './ui/useChatArchive';
 import { useDesktopVersion } from './ui/useDesktopVersion';
+import { useWelcomeCredit } from './ui/useWelcomeCredit';
 import { useX402 } from './ui/useX402';
 import { WalletBackup } from './ui/WalletBackup';
 import { BackupReminder, WalletOnboarding } from './ui/WalletOnboarding';
 import { useDesktopWallet } from './ui/WalletState';
+import { WaysToUse } from './ui/WaysToUse';
 import { WindowTitlebar } from './ui/WindowTitlebar';
 import { WALLET_STATUS } from './wallet/model';
 
@@ -115,8 +119,12 @@ export function DesktopApp() {
   const view = route.current;
   const navigation = MAIN_NAV;
   const [billingTab, setBillingTab] = useState<Tab>();
+  const [keyRequest, setKeyRequest] = useState<KeyRequest>();
+  const [connectTarget, setConnectTarget] = useState<ConnectTarget>();
+  const credit = useWelcomeCredit();
   function navigate(next: View, tab?: Tab) {
     if (next === view) return;
+    setKeyRequest(undefined);
     setBillingTab(tab);
     const currentIndex = ROUTE_ORDER.findIndex((item) => item === view);
     const nextIndex = ROUTE_ORDER.findIndex((item) => item === next);
@@ -129,6 +137,10 @@ export function DesktopApp() {
         : SLIDE_DIRECTION.BACKWARD,
       SLIDE_SURFACE.WORKSPACE,
     );
+  }
+  function createKey(tool?: ToolChoice) {
+    navigate(UI_VIEW.KEYS);
+    setKeyRequest({ tool });
   }
   function goBack() {
     animateChange(
@@ -527,6 +539,8 @@ export function DesktopApp() {
           navigate(UI_VIEW.CHAT);
         }}
         onQuickActions={() => setQuickActionsOpen(true)}
+        onCreateKey={() => createKey()}
+        credit={credit}
         notify={setToast}
       />
       <MotionPresence>
@@ -621,8 +635,22 @@ export function DesktopApp() {
               }
             />
           )}
+          {view === UI_VIEW.KEYS && (
+            <ApiKeysScreen
+              request={keyRequest}
+              credit={credit}
+              onPayments={() => navigate(UI_VIEW.PAYMENTS)}
+              onConnect={(id, tool) => {
+                setConnectTarget({ id, tool });
+                navigate(UI_VIEW.CONNECT);
+              }}
+            />
+          )}
+          {view === UI_VIEW.WAYS && <WaysToUse />}
           {view === UI_VIEW.CONNECT && (
             <UsdcApiKeys
+              target={connectTarget}
+              onCreateKey={createKey}
               contextOpen={contextOpen}
               onCloseContext={() => setContextOpen(false)}
               onPayments={() => navigate(UI_VIEW.PAYMENTS)}

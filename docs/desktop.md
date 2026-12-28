@@ -41,16 +41,19 @@ blocks sign-in but not this recovery; each new sign-in attempt reads it again.
 
 | Screen         | What it does                                                                                               |
 | -------------- | ---------------------------------------------------------------------------------------------------------- |
-| Connect agents | Agent setup, buyer API keys, their Base URL and limits ([buyer API keys](buyer-api-keys.md))               |
+| API keys       | First screen: create a key, its base URLs, usage and limits ([buyer API keys](buyer-api-keys.md))          |
+| Connect agents | Adds a key to OpenCode, Codex, Pi or Claude Code, or shows the manual steps                                |
 | Models         | Searchable model list with filters, favorites, comparison and a network check against the discovery index  |
-| Chat           | Saved conversations and drafts; the composer picks model, thinking, tools and payment method               |
 | Usage          | Chat usage history by chat or by model; pick 24h, 7d, 30d or All                                           |
 | Billing        | Overview and wallet access, payment channels, payment history and spending limits                          |
+| Ways to use    | Compares the desktop app, the CLI and the web page, which is marked Coming soon                            |
+| Chat           | Saved conversations and drafts; the composer picks model, thinking, tools and payment method               |
 | Plugins        | Web tools; unavailable services show as unavailable                                                        |
 | Settings       | Appearance, payment channels, the buyer promo code, Developer mode, the design-system preview and versions |
 
 **Quick actions** (the sidebar's magnifier, ⌘K or Ctrl+K) finds a screen, a
-model or a saved chat.
+model or a saved chat. The sidebar keeps **Create API key** and the welcome
+credit at its foot, and shows saved chats only while Chat is open.
 
 Holding Enter acts once: the window drops the repeated presses
 (`ignoreHeldEnter`), so an Enter that closes a dialog or opens a menu never also

@@ -25,6 +25,8 @@ const SCREEN_VIEW: Partial<Record<string, View>> = {
   activity: UI_VIEW.ACTIVITY,
   payments: UI_VIEW.PAYMENTS,
   settings: UI_VIEW.SETTINGS,
+  keys: UI_VIEW.KEYS,
+  ways: UI_VIEW.WAYS,
   'design-system': UI_VIEW.SETTINGS,
 };
 declare global {
