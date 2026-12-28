@@ -7,6 +7,7 @@ import { SESSION_BLOCKS } from '@gyblos/protocol/session-blocks';
 import { SESSION_STOP } from '@gyblos/protocol/session-stop';
 import { SESSION_TOP_UP } from '@gyblos/protocol/session-top-up';
 import type { RouteProbe } from '@gyblos/transport-iroh';
+import type { BatchTurn } from '@gyblos/transport-iroh/batch-admission';
 import type {
   BatchConnection,
   BatchEndpoint,
@@ -35,6 +36,8 @@ export async function batchLoopback(
   // The path the seller observes, as an Iroh connection would report it; none over plain TCP.
   route?: RouteProbe,
   topUpIdleMs?: number,
+  enter: (signal: AbortSignal) => BatchTurn | Promise<BatchTurn> = () =>
+    () => {},
 ) {
   const sockets = new Set<Socket>();
   const serverSockets = new Set<Socket>();
@@ -73,7 +76,7 @@ export async function batchLoopback(
         ids.buyerNodeId,
         () => socket.destroy(),
         connection.signal,
-        () => () => {},
+        enter,
         () => true,
         { blocks: blockStreams },
       );

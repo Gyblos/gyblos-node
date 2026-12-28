@@ -3,6 +3,7 @@ import { request as call, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 
+import { answerBuyerChallenge } from '@gyblos/buyer/buyer-proof';
 import { PAID_BUYER } from '@gyblos/buyer/constants';
 import { LOCALHOST, ROUTES } from '@gyblos/config';
 
@@ -99,7 +100,9 @@ void test(
     const { host, buyer, run, keys } = await prepared();
     let mode: 'lost' | 'slow' | 'cut' = 'lost';
     const real = Number(new URL(buyer.url).port);
+    const token = await buyer.token();
     const proxy = createServer((incoming, outgoing) => {
+      if (answerBuyerChallenge(token, incoming, outgoing)) return;
       const forward = call(
         {
           host: LOCALHOST,

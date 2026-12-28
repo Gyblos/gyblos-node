@@ -22,6 +22,7 @@ import { PAID_EXECUTION_CODES } from '@gyblos/protocol/paid/constants';
 import { SESSION_CODES } from '@gyblos/protocol/payment-session';
 import { idleTimeout } from '@gyblos/runtime/idle-timeout';
 
+import { turnlessService, type BatchTurn } from './batch-admission';
 import { respondBlockApproval } from './batch-block-resume';
 import { streamBatchBlocks } from './batch-block-server';
 import type { BatchBlockExchange } from './batch-block-types';
@@ -43,6 +44,10 @@ export { BatchReadResetError, BatchWriteResetError } from './batch-io';
 
 export type { BatchBlockExchange } from './batch-block-types';
 export interface BatchChannelService {
+  awaitsApproval?(
+    approval: import('@gyblos/protocol/session-blocks').SessionApproval,
+    peer: string,
+  ): Promise<boolean> | undefined;
   channelOpen?(peer: string): boolean;
   resumeBlock?(
     approval: import('@gyblos/protocol/session-blocks').SessionBlockApproval,
@@ -59,6 +64,7 @@ export interface BatchChannelService {
     target: import('@gyblos/protocol/session-stop').SessionStopTarget,
     peer: string,
   ): boolean;
+  running?(peer: string): boolean;
   topUp?(
     request: import('@gyblos/protocol/session-top-up').SessionTopUp,
     peer: string,
@@ -267,9 +273,7 @@ export async function serveBatchChannelStream(
   peer: string,
   close: () => void,
   external: AbortSignal,
-  enter: (
-    signal: AbortSignal,
-  ) => (() => void) | undefined | Promise<(() => void) | undefined>,
+  enter: (signal: AbortSignal) => BatchTurn | Promise<BatchTurn>,
   allowed: () => boolean = () => true,
   limits: BatchStreamLimits = {},
   quota: ExecutionQuota = UNMETERED,
@@ -303,11 +307,10 @@ export async function serveBatchChannelStream(
     const ingressLimit = limits.ingressMs ?? IROH_DEADLINES.ingressMs;
     // A peer may have received the previous FIN before its server continuation released admission.
     // Handoff and frame parsing share the original ingress budget; waiting never renews a deadline.
-    release = await batchDeadline(
-      Promise.resolve(enter(controller.signal)),
-      ingressLimit,
-      cancel,
-    );
+    const entering = Promise.resolve(enter(controller.signal));
+    const turn = await batchDeadline(entering, ingressLimit, cancel);
+    const busy = typeof turn === 'object';
+    release = busy ? turn.busy : turn;
     check();
     if (!release) return cancel();
     const ingressMs = ingressLimit - (performance.now() - ingressStarted);
@@ -317,13 +320,13 @@ export async function serveBatchChannelStream(
     }
     return respond(
       stream,
-      service,
+      busy ? turnlessService(service, turn.collect) : service,
       peer,
       controller.signal,
       check,
       cancel,
       { ...limits, ...ingressFor(open, ingressMs, ingressLimit), progress },
-      quota,
+      busy ? UNMETERED : quota,
     );
   });
   try {
@@ -342,10 +345,7 @@ export function routedBatchService(
   route: RouteProbe,
 ): BatchChannelService {
   return {
-    ...(service.resumeBlock
-      ? { resumeBlock: service.resumeBlock.bind(service) }
-      : {}),
-    channelOpen: (peer) => service.channelOpen?.(peer) ?? false,
+    ...service,
     exchange: (request, peer, signal, onDelta, blocks, blockMode, _, ...rest) =>
       service.exchange(
         request,
@@ -363,9 +363,7 @@ export function handleBatchChannelConnection(
   connection: Connection,
   service: BatchChannelService,
   signal: AbortSignal,
-  enter: (
-    signal: AbortSignal,
-  ) => (() => void) | undefined | Promise<(() => void) | undefined>,
+  enter: (signal: AbortSignal) => BatchTurn | Promise<BatchTurn>,
   isClosed: () => boolean,
   allowed: () => boolean,
   quota: ExecutionQuota,

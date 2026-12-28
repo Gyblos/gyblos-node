@@ -36,7 +36,7 @@ Todo comando acepta `--help` o `-h`: imprime el uso de ese comando y sale con 0.
 | `gyblos seller update`                      | Ninguna                                                                                            | 0 actualizado o ya al día; 1 fallo, o pasos impresos donde no puede actualizarse solo (contenedor Docker, instalación npm en Windows)                    |
 | `gyblos seller register`                    | `--json`                                                                                           | 0 registrado o ya registrado; 1 fallo                                                                                                                    |
 | `gyblos seller rpc`, `rpc set`, `rpc reset` | `--json`                                                                                           | 0 mostrado o guardado; 1 fallo, sin cambios                                                                                                              |
-| `gyblos seller verify github USER`          | `--gist URL`, `--json`; o `--status`, `--cancel` sin `USER`                                        | 0 verificado, mostrado o cancelado; 1 sin verificar o fallo                                                                                              |
+| `gyblos seller verify github USER`          | `--gist URL_OR_ID`, `--json`; o `--status`, `--cancel` sin `USER`                                  | 0 verificado, mostrado o cancelado; 1 sin verificar o fallo                                                                                              |
 | `gyblos seller promo mint`, `promo list`    | `mint COUNT DISCOUNT_BPS DAYS`; `list --json`                                                      | 0 acuñado o listado; 1 error de uso, `promo-batches.json` ilegible o lleno, o `PRIVATE_FILE_UNAVAILABLE`                                                 |
 | `gyblos seller name NAME`                   | `--json`; o `--clear`, `--status` sin `NAME`                                                       | 0 puesto, quitado o mostrado; 1 rechazado o fallo                                                                                                        |
 | `gyblos seller init`                        | Consulta [`seller init`](#opciones-de-init-para-un-checkout-nativo); `--json`                      | 0 escrito; 1 fallo; 130 pregunta cancelada                                                                                                               |
@@ -236,20 +236,20 @@ no crea llaves, no descarga modelos ni arranca un motor. El instalador escribe s
 que `seller init` solo hace falta desde el código fuente o en una instalación hecha a mano. En el vendedor
 Docker, edita el archivo del host: el contenedor monta la configuración en solo lectura.
 
-| Flag                                 | Significado y valor por defecto                                                                                                                              |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--engine ollama\|openai\|anthropic` | Tipo de motor; por defecto `ollama`                                                                                                                          |
-| `--url URL`                          | Por defecto Ollama `http://127.0.0.1:11435` (`http://127.0.0.1:11434` en Windows); OpenAI `https://api.openai.com/v1`; Anthropic `https://api.anthropic.com` |
-| `--model ID`                         | Por defecto `qwen3:0.6b` con Ollama; obligatorio, o se pregunta, con motores remotos                                                                         |
-| `--upstream-model NAME`              | El nombre del modelo en el motor; por defecto, el modelo ofrecido                                                                                            |
-| `--context-tokens N`                 | Obligatorio, o se pregunta, con OpenAI y Anthropic; omítelo con Ollama                                                                                       |
-| `--api-key-env NAME`                 | Nombre de la variable de la API key; por defecto `OPENAI_API_KEY` o `ANTHROPIC_API_KEY`                                                                      |
-| `--api-key-env none`                 | Sin API key, solo para OpenAI                                                                                                                                |
-| `--daily-cap N`                      | Por defecto `200000` tokens                                                                                                                                  |
-| `--per-buyer-cap N`                  | Por defecto `50000` tokens                                                                                                                                   |
-| `--network mainnet\|devnet`          | La red del vendedor; por defecto `mainnet`. Un hogar de devnet (su config o su rol de vendedor) se detiene salvo que este flag indique devnet                |
-| `--publish` / `--no-publish`         | Publicación; desactivada por defecto; usa uno u otro                                                                                                         |
-| `--force`                            | Reemplaza un archivo regular existente; nunca sigue un enlace simbólico                                                                                      |
+| Flag                                 | Significado y valor por defecto                                                                                                                                               |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--engine ollama\|openai\|anthropic` | Tipo de motor; por defecto `ollama`                                                                                                                                           |
+| `--url URL`                          | Por defecto Ollama `http://127.0.0.1:11435` (`http://127.0.0.1:11434` en Windows); OpenAI `https://api.openai.com/v1`; Anthropic `https://api.anthropic.com`                  |
+| `--model ID`                         | Por defecto `qwen3:0.6b` con Ollama; obligatorio, o se pregunta, con motores remotos                                                                                          |
+| `--upstream-model NAME`              | El nombre del modelo en el motor; por defecto, el modelo ofrecido                                                                                                             |
+| `--context-tokens N`                 | Obligatorio, o se pregunta, con OpenAI y Anthropic; omítelo con Ollama                                                                                                        |
+| `--api-key-env NAME`                 | Nombre de la variable de la API key; por defecto `OPENAI_API_KEY` o `ANTHROPIC_API_KEY`                                                                                       |
+| `--api-key-env none`                 | Sin API key, solo para OpenAI                                                                                                                                                 |
+| `--daily-cap N`                      | Por defecto `200000` tokens                                                                                                                                                   |
+| `--per-buyer-cap N`                  | Por defecto `50000` tokens                                                                                                                                                    |
+| `--network mainnet\|devnet`          | La red del vendedor; por defecto `mainnet`. Un hogar de devnet (su config o su rol de vendedor) se detiene salvo que pases este flag; pasa `devnet` para mantenerlo en devnet |
+| `--publish` / `--no-publish`         | Publicación; desactivada por defecto; usa uno u otro                                                                                                                          |
+| `--force`                            | Reemplaza un archivo regular existente; nunca sigue un enlace simbólico                                                                                                       |
 
 En una terminal, y sin `--json`, pregunta lo que falta; un script recibe los flags y los valores por defecto. Sin `--force`
 se niega a reemplazar un archivo existente. Comprueba la configuración con una credencial de relleno, así
@@ -333,6 +333,7 @@ El instalador lee estas variables opcionales:
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GYBLOS_MODE`              | `docker` o `native` (solo `install.sh`); por defecto, el de la instalación existente o Docker si funciona                                    |
 | `GYBLOS_DIR`               | Solo `install.sh`: carpeta del vendedor Docker; por defecto `~/gyblos-seller`                                                                |
+| `GYBLOS_RPC_URL`           | RPC de Solana para un vendedor en mainnet                                                                                                    |
 | `GYBLOS_HOME`              | Home del vendedor nativo; por defecto `~/.gyblos` (Windows: `%USERPROFILE%\.gyblos`)                                                         |
 | `GYBLOS_IMAGE`             | Solo `install.sh`: imagen del vendedor; por defecto, la versión fijada en el instalador                                                      |
 | `GYBLOS_RELAY_TOKEN`       | Solo para un relay que exige token                                                                                                           |
@@ -340,8 +341,7 @@ El instalador lee estas variables opcionales:
 | `GYBLOS_GUIDED=0`          | Imprime los pasos para registrar y publicar en lugar de preguntar                                                                            |
 
 Ambas comprobaciones de firma necesitan cosign 3 o posterior para verificar. Instálalo con
-`brew install cosign` en macOS, `scoop install cosign` en Windows (o el binario del release guardado
-como `cosign.exe` en tu `PATH`), `sudo apt install cosign` en Debian testing o unstable (Debian 13 trae
+`brew install cosign` en macOS, `sudo apt install cosign` en Debian testing o unstable (Debian 13 trae
 2.5.0 y Ubuntu 24.04 ninguna), el `.rpm` de
 [los releases de cosign](https://github.com/sigstore/cosign/releases/latest) comprobado contra
 `cosign_checksums.txt` en Fedora y RHEL, o `go install github.com/sigstore/cosign/v3/cmd/cosign@latest`

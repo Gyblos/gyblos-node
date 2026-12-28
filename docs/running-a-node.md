@@ -744,9 +744,8 @@ Behavior worth knowing when you change the script:
   checksum and requires cosign 3 or later to verify the installer's release
   signature: unlike the packaged seller, the installer has no checksum pinned in
   advance, so it must be signed. Install it with `brew install cosign` on macOS,
-  `scoop install cosign` on Windows (or the release binary saved as `cosign.exe`
-  on your `PATH`), `sudo apt install cosign` on Debian testing or unstable
-  (Debian 13 ships 2.5.0 and Ubuntu 24.04 none), the `.rpm` from
+  `sudo apt install cosign` on Debian testing or unstable (Debian 13 ships 2.5.0
+  and Ubuntu 24.04 none), the `.rpm` from
   [cosign's releases](https://github.com/sigstore/cosign/releases/latest)
   checked against `cosign_checksums.txt` on Fedora and RHEL, or
   `go install github.com/sigstore/cosign/v3/cmd/cosign@latest` anywhere else;
@@ -1587,6 +1586,10 @@ curl http://127.0.0.1:4031/v1/chat/completions \
 With an OpenAI SDK, set `baseURL` (`base_url` in Python) to
 `http://127.0.0.1:4031/v1` and `apiKey` to the token.
 
+`gyblos buyer agent` sends the token to port 4031 only after the program there
+proves that it knows it ([ADR 0084](adr/0084-buyer-proves-the-token-first.md)).
+Start your own tools while the buyer is running.
+
 > **Warning:** Anyone who can read `api-token`, or run as your user, can spend
 > up to `request.max_usdc` of the buyer wallet's USDC per request, and an
 > on-chain payment cannot be undone. Run the paid buyer only on a machine you
@@ -1822,10 +1825,14 @@ Buyer cancellation or a failed response write during generation leaves cached
 engine readiness intact. A seller that leaves discovery while it answers signs
 its catalog and publishes it again as soon as the answer ends, unless that would
 exceed the index quota or an earlier publication failed; then a later check
-publishes it. An engine failure or a seller deadline invalidates readiness,
-except when the engine refuses a request that carried options. The seller
-rechecks as soon as the engine is idle, and quotes stay closed until a check
-succeeds.
+publishes it. An engine failure or a seller deadline invalidates readiness. The
+seller rechecks as soon as the engine is idle, and quotes stay closed until a
+check succeeds. Two failures can come from one request and not from the engine:
+the engine refuses the request (HTTP 400, 413 or 422), or its answer is not
+valid, for example a tool call that the model wrote wrong. These keep the offer
+open; the seller checks the engine within about 10 seconds and closes quotes
+only when that check fails. An engine that is really broken can therefore stay
+listed for about 10 seconds more.
 
 Free quotes keep the shared quote shape: `authorizer` and `feePayer` hold the
 owner's address as placeholders, and both prices and `maxAtomic` are zero. These

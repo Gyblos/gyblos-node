@@ -8,6 +8,7 @@ import {
   TOKEN_PROGRAM_ADDRESS,
 } from '@solana-program/token';
 import {
+  getBase58Decoder,
   getBase64EncodedWireTransaction,
   getCompiledTransactionMessageDecoder,
   getSignatureFromTransaction,
@@ -17,6 +18,20 @@ import {
 } from '@solana/kit';
 import { FailedTransactionMetadata, type LiteSVM } from 'litesvm';
 
+function innerInstructions(result: ReturnType<LiteSVM['sendTransaction']>) {
+  if (result instanceof FailedTransactionMetadata) return [];
+  return result.innerInstructions().map((group, index) => ({
+    index,
+    instructions: group.map((inner) => {
+      const instruction = inner.instruction();
+      return {
+        programIdIndex: instruction.programIdIndex(),
+        accounts: [...instruction.accounts()],
+        data: getBase58Decoder().decode(instruction.data()),
+      };
+    }),
+  }));
+}
 function chainError(result: FailedTransactionMetadata) {
   const failure = result.err();
   if (typeof failure !== 'object' || !('err' in failure))
@@ -63,6 +78,13 @@ export function nativeHistory(
     return {
       signature: getSignatureFromTransaction(transaction),
       keys: message.staticAccounts,
+      instructions: ('instructions' in message ? message.instructions : []).map(
+        ({ programAddressIndex, accountIndices, data }) => ({
+          programIdIndex: programAddressIndex,
+          accounts: [...(accountIndices ?? [])],
+          data: getBase58Decoder().decode(data ?? new Uint8Array()),
+        }),
+      ),
       message: Buffer.from(transaction.messageBytes),
       wire: getBase64EncodedWireTransaction(transaction),
       pre: balances(message.staticAccounts),
@@ -71,6 +93,7 @@ export function nativeHistory(
   };
   type Observed = ReturnType<typeof before> & {
     post: ReturnType<typeof balances>;
+    inner: ReturnType<typeof innerInstructions>;
     err: ReturnType<typeof chainError> | null;
   };
   const records = new Map<Signature, Observed>();
@@ -95,6 +118,7 @@ export function nativeHistory(
       records.set(observed.signature, {
         ...observed,
         post: balances(observed.keys),
+        inner: innerInstructions(result),
         err:
           result instanceof FailedTransactionMetadata
             ? chainError(result)
@@ -124,10 +148,14 @@ export function nativeHistory(
               err: record.err,
               preTokenBalances: record.pre,
               postTokenBalances: record.post,
+              innerInstructions: record.inner,
             },
             transaction: {
               signatures: [record.signature],
-              message: { accountKeys: record.keys },
+              message: {
+                accountKeys: record.keys,
+                instructions: record.instructions,
+              },
             },
           }
         : null;

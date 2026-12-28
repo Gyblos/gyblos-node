@@ -1,5 +1,8 @@
 import type { ChannelCloseFailure } from '@gyblos/protocol/buyer-api';
-import { SESSION_CODES } from '@gyblos/protocol/payment-session';
+import {
+  SESSION_CODES,
+  SESSION_REFUND_TEXT,
+} from '@gyblos/protocol/payment-session';
 
 import {
   CHANNEL_CLOSE_OUTCOME,
@@ -41,10 +44,19 @@ export const CHANNEL_COPY = {
     "The seller is asked to settle now and your refund arrives right away. If the seller doesn't answer, your wallet closes the channel on chain: the seller has " +
     minutes +
     ' minutes to claim what you already spent, then the rest comes back to your wallet. This needs a small SOL network fee.',
-  closeDone: (refundedAtomic: string) =>
-    'Channel closed, ' +
-    usdcDigits(refundedAtomic) +
-    ' USDC back to your wallet',
+  returnedUnknown: SESSION_REFUND_TEXT.NOT_SHOWN,
+  refundLost: SESSION_REFUND_TEXT.LOST,
+  closeDone: (refundedAtomic: string | null, lost?: boolean) => {
+    if (refundedAtomic !== null)
+      return (
+        'Channel closed, ' +
+        usdcDigits(refundedAtomic) +
+        ' USDC back to your wallet'
+      );
+    return lost
+      ? 'Channel closed. ' + SESSION_REFUND_TEXT.LOST
+      : SESSION_REFUND_TEXT.NOT_SHOWN;
+  },
   closeNoAnswer: (minutes: number) =>
     "The seller didn't answer. The rest of your deposit comes back in about " +
     minutes +

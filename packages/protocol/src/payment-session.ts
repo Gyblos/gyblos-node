@@ -12,6 +12,7 @@ export {
   SESSION_CODES,
   OPENING_STATUS,
   type OpeningStatus,
+  SESSION_REFUND_TEXT,
   SESSION_STATES,
 } from './sessions/constants';
 // cause: the original failure a generic code replaced, for local diagnostics only; never sent to a peer.
@@ -78,15 +79,30 @@ export function returnsDeposit(
 ) {
   return (
     settled.chargedAtomic === '0' &&
-    BigInt(settled.refundedAtomic) >= BigInt(depositAtomic)
+    BigInt(settled.refundedAtomic ?? '0') >= BigInt(depositAtomic)
   );
 }
 export interface SessionSettlement {
   channelId: string;
   chargedAtomic: string;
-  refundedAtomic: string;
-  transaction: string;
+  refundedAtomic: string | null;
+  transaction: string | null;
+  unproven?: true;
+  refundLost?: true;
 }
+export type SettledAmounts = Pick<
+  SessionSettlement,
+  'chargedAtomic' | 'refundedAtomic' | 'refundLost'
+>;
+export const settledAmounts = ({
+  chargedAtomic,
+  refundedAtomic,
+  refundLost,
+}: SettledAmounts): SettledAmounts => ({
+  chargedAtomic,
+  refundedAtomic,
+  ...(refundLost && { refundLost }),
+});
 export interface SessionSeller {
   observeSettlement?(): Promise<SessionSettlement | undefined>;
   open(payload: string): Promise<SessionSnapshot>;
@@ -104,6 +120,7 @@ export interface SessionSeller {
     peer: string,
   ): Promise<string>;
   close(): Promise<SessionSettlement>;
+  closeQuiet?(starting: () => boolean): Promise<void>;
   tick(): Promise<SessionSettlement | undefined>;
   snapshot(): SessionSnapshot;
   dispose(): Promise<void>;

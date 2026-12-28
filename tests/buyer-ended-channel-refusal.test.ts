@@ -118,7 +118,9 @@ for (const settled of [false, true])
               ...final,
               chargedAtomic: '1',
               refundedAtomic: String(
-                BigInt(final.refundedAtomic) + BigInt(final.chargedAtomic) - 1n,
+                BigInt(final.refundedAtomic!) +
+                  BigInt(final.chargedAtomic) -
+                  1n,
               ),
             }
           : undefined,

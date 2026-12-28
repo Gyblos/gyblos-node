@@ -12,6 +12,7 @@ import {
   controlObject,
 } from './control-validation';
 import {
+  nestsWithin,
   parseTools,
   toolMessageBytes,
   toolsBytes,
@@ -78,12 +79,6 @@ const present = <Name extends string>(value: unknown, names: readonly Name[]) =>
     (name) =>
       !!value && typeof value === 'object' && Object.hasOwn(value, name),
   );
-
-const nestsWithin = (value: unknown, levels: number): boolean =>
-  !value ||
-  typeof value !== 'object' ||
-  (levels > 0 &&
-    Object.values(value).every((inner) => nestsWithin(inner, levels - 1)));
 
 function parseResponseFormat(value: unknown): ResponseFormat {
   if (!present(value, ['schema']).length)

@@ -282,6 +282,7 @@ void test('a slow deposit is bounded and cannot admit inference after timing out
   t.after(rig.dispose);
   rig.sellerOptions.operationMs = 20;
   rig.sellerOptions.facilitator = async () => ({
+    closeSettled: async () => undefined,
     verify: async () => ({ isValid: true, payer: rig.terms.buyer }),
     settle: async () => new Promise(() => {}),
   });

@@ -1,6 +1,6 @@
 ---
 title: Usa el comprador sin la app
-description: Para desarrolladores. Instala el comando gyblos, inicia un comprador local desde una terminal y conecta un agente de programación a modelos gratuitos sin la app de escritorio.
+description: Para desarrolladores. Instala el comando gyblos, inicia un comprador local desde una terminal y conecta un agente de programación sin la app de escritorio.
 ---
 
 La [app de escritorio](/es/buyers/desktop-app) es la forma más sencilla de usar Gyblos. Esta página es para
@@ -15,8 +15,9 @@ Como la app de escritorio, el comprador publicado sube recibos firmados y observ
 recolector de métricas de Gyblos. Los recibos no se pueden desactivar; las observaciones sí, con
 [`GYBLOS_OBSERVATIONS=off`](/es/reference/data-and-privacy#observaciones).
 
-Esta página cubre los modelos gratuitos. Para modelos de pago y claves de API con límite de gasto, usa las
-[claves de API de la app de escritorio](/es/buyers/use-from-code).
+El comprador empieza solo con modelos gratuitos. Para pagar respuestas, consulta
+[Fija lo máximo que puede costar una respuesta pagada](#max); para claves de API con límite de gasto, consulta
+[Gestiona claves de API desde la CLI](#keys).
 
 ## Instalación [#install]
 
@@ -76,7 +77,8 @@ gyblos buyer wallet address [--json]
 
 Muestra la dirección pública de tu billetera de comprador — la dirección que fondeas con USDC para inferencia
 pagada — y su red de Solana (por ejemplo `Solana mainnet`). Verifica que la dirección coincida con el rol de
-comprador antes de mostrarla. La dirección también se copia al portapapeles en macOS, Linux y Windows.
+comprador antes de mostrarla. La dirección también se copia al portapapeles en macOS y Windows, y en Linux si tienes
+`xclip` instalado.
 
 ## Lista vendedores [#sellers]
 
@@ -113,7 +115,7 @@ fija esta ejecución a un vendedor, y un NodeId desconocido se rechaza antes de 
 
 Puedes autorizar una opción de precios por cada proceso de `chat` o `start`.
 
-- En Auto de pago, establece los máximos de entrada y salida con `gyblos buyer auto <entrada> <salida>` en USDC por millón de tokens. Luego añade `--auto-price-ceilings` sin `--seller`. Si alguna tarifa supera el límite, Auto puede elegir otro vendedor antes de enviar la pregunta. Auto comprueba estos límites independientemente de los precios que confirmaste antes y los conserva sin cambios.
+- En Auto de pago, detén el comprador, fija un máximo por respuesta mayor que 0 con `gyblos buyer max` y luego establece los máximos de entrada y salida con `gyblos buyer auto <entrada> <salida>` en USDC por millón de tokens. Luego añade `--auto-price-ceilings` sin `--seller`. Si alguna tarifa supera el límite, Auto puede elegir otro vendedor antes de enviar la pregunta. Auto comprueba estos límites independientemente de los precios que confirmaste antes y los conserva sin cambios.
 - Para un vendedor fijo, usa `--seller <nodeId> --price-tolerance 5` para autorizar hasta un 5 % por encima de cada tarifa confirmada para ese modelo. Una tarifa confirmada de 1,00 permite 1,05. La siguiente pregunta sigue teniendo un límite de 1,05. Una tarifa de cero debe mantenerse en cero.
 
 Ninguna opción se combina con `--accept-price-change`. Los límites de gasto siguen vigentes, incluso si caduca una cotización.
@@ -166,8 +168,8 @@ escribe un documento de fallo, con `code` `CLI_USAGE` y el uso en `detail.usage`
 desconocido; sin `--json` el uso se imprime como texto.
 
 `--json` también vuelve el comando no interactivo: `gyblos buyer init --json` guarda las respuestas por
-defecto sin preguntar nada, y en mainnet `buyer withdraw --json` y `channels close --json` se niegan en
-lugar de preguntar, así que pasa `--yes` para firmar. Los valores de URL conservan solo su origen, así que
+defecto sin preguntar nada, y en mainnet `buyer withdraw --json` necesita `--yes` para firmar;
+`channels close --json` solo lo necesita cuando el vendedor no liquida y el comprador cierra en la cadena. Los valores de URL conservan solo su origen, así que
 una llave en la ruta de un proveedor nunca llega al documento.
 
 ## Mainnet [#mainnet]
@@ -323,6 +325,11 @@ que aceptas (consulta `gyblos buyer auto`), el comprador no paga a nadie y el co
 Mientras Auto de pago esté activado, ejecuta `gyblos buyer auto off` antes de fijar `0`. Consulta
 [Configuración de canales de pago](/es/buyers/payment-channel-settings).
 
+Antes de pagar respuestas, descarga el archivo público con el que el comprador cuenta los tokens:
+`gyblos buyer setup` para los modelos Qwen3, o `gyblos tokenizer --model <id>` para `qwen3.6-35b-a3b`,
+`qwen4-35b-a3b` o `deepseek-v4.1-flash-1214`. Sin él, las preguntas de pago a esos modelos se rechazan antes de
+enviarse.
+
 ## Consulta el saldo de la billetera [#balance]
 
 ```sh
@@ -395,7 +402,8 @@ muestra `models`, los modelos que usaron tus peticiones de pago en el canal, del
 `closedAt`, cuándo se vio cerrado por primera vez (`null` hasta entonces), `depositPending`, que es `true` mientras
 el depósito está pendiente (no se cuenta como retenido), y `refundSettled`, que es `true` cuando el vendedor ya cerró
 el canal y su reembolso está en tu billetera, mientras el comprador espera que la red haga definitivo ese cierre
-(tampoco se cuenta como retenido).
+(tampoco se cuenta como retenido). Una fila tiene `refundLost`, con `true`, solo cuando la cadena prueba que el
+reembolso no volvió.
 
 | Estado       | Significado                                                                                                                            |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -405,7 +413,7 @@ el canal y su reembolso está en tu billetera, mientras el comprador espera que 
 | `expiring`   | Termina en menos de 10 minutos.                                                                                                        |
 | `expired`    | Terminó; normalmente el vendedor lo cierra y el depósito no usado vuelve a tu billetera.                                               |
 | `returning`  | Se está cerrando, o terminó hace más de 10 minutos sin que el vendedor lo cerrara, así que un comprador en ejecución fuerza el cierre. |
-| `closed`     | Cerrado; el importe mostrado ya volvió a tu billetera.                                                                                 |
+| `closed`     | Cerrado; el importe mostrado ya volvió a tu billetera. Puede decir `Closed: the network no longer shows if your refund came back.`.    |
 | `uncertain`  | Aún no se conoce el resultado de una petición de pago; solo este vendedor espera hasta resolverlo. Su retorno es `unknown`.            |
 
 ## Cierra un canal ahora [#close-channel]
@@ -433,6 +441,15 @@ Spent: 0.000008 USDC (paid to the seller)
 Returned to the wallet: 0.999992 USDC (final on chain)
 Details: https://docs.gyblos.com/en/buyers/payment-channel-settings#close-a-channel
 ```
+
+`Closed: the network no longer shows if your refund came back.` significa que el canal está cerrado, pero la cadena
+ya no muestra si volvió el resto del depósito. Revisa el saldo de tu billetera. El comprador busca ese monto
+durante unos 20 segundos, o hasta unos 10 minutos si la red no responde. Después queda desconocido, aunque la red lo
+muestre más tarde.
+
+`Not returned: your USDC account was closed when the channel ended.` (No volvió: tu cuenta USDC estaba cerrada
+cuando terminó el canal) significa que la cadena muestra que el resto del depósito fue al programa de pagos y no a ti,
+porque tu billetera no tenía cuenta USDC en ese momento. Ese dinero no vuelve.
 
 Si el vendedor no responde, el comando lo dice y cierra ese canal en la cadena por su cuenta, como hace
 [`gyblos buyer withdraw`](#withdraw). Pide el cierre, muestra cuánto tiempo puede el vendedor reclamar aún lo

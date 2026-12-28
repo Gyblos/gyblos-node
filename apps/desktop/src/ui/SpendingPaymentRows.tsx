@@ -1,4 +1,5 @@
 import { usdcMint } from '../network/model';
+import { chargeStatus } from '../x402-cost';
 import {
   X402_ACTION,
   x402Amount,
@@ -24,11 +25,7 @@ export function UsdcPaymentRow({
   onOpen?(): void;
 }) {
   const date = new Date(record.at);
-  const status = record.free
-    ? 'Free'
-    : record.sessionApproval
-      ? 'Channel approval'
-      : 'Confirmed';
+  const status = chargeStatus(record);
   return (
     <TableRow>
       <th scope="row">

@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-12-20, amended 2026-12-21 and 2026-12-22
 - Owners: Gyblos maintainers
+- Amended by: [ADR 0085](0085-channel-close-from-account-state.md), for when an
+  account state counts as evidence.
 
 ## Context
 

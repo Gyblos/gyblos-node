@@ -171,12 +171,11 @@ export function createPoolAdmissions() {
       preparing.has(id)
         ? Promise.resolve()
         : expiries.run(id, run),
-    beforeExecute(id: string) {
+    beforeExecute(id: string, requestId: string) {
       const lease = leases.get(id);
       if (
         !lease ||
-        !lease.registered ||
-        !lease.running ||
+        !ownsRequest(lease, requestId) ||
         blockState.isBlocked(id) ||
         closing
       )

@@ -214,7 +214,7 @@ function parseRecord(input: unknown): X402Record {
         !x402Signature(record.transaction))) ||
     (record.free
       ? record.transaction !== null || record.chargeAtomic !== '0'
-      : !approval && record.transaction === null)
+      : !approval && record.transaction === null && record.chargeAtomic === '0')
   )
     throw new Error('Invalid payment');
   return {

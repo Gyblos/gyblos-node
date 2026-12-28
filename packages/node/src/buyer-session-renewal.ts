@@ -21,7 +21,6 @@ import { buyerQuestionDigest } from './batch-block-buyer';
 import {
   prepareNewChannel,
   recountForModel,
-  RefusedChannelPreparation,
   rejectUnfinishedClose,
   UnsentChannelRequestError,
   UnsentSellerChoiceError,
@@ -70,16 +69,6 @@ export async function switchingPermitted<Remote extends BatchDestination>(
     retiredChannel(options, opened) ||
     (await options.switchingAllowed?.(quote.offer.requestId)) === true
   );
-}
-export async function verifyPreparationRefusal(
-  error: unknown,
-  inspect: State<BatchDestination>['options']['inspect'],
-  sellerNodeId: string,
-) {
-  if (error instanceof RefusedChannelPreparation) {
-    const stored = await inspect();
-    if (!stored || stored.empty) throw new UnsentSellerBusyError(sellerNodeId);
-  }
 }
 export async function verifyQuestion<Remote extends BatchDestination>(
   state: State<Remote>,

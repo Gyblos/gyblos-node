@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
 
+import { buyerKnowsToken } from '@gyblos/buyer/buyer-proof';
 import { BUYER_KEYS_COMMANDS } from '@gyblos/buyer/command-constants';
 import { PAID_BUYER } from '@gyblos/buyer/constants';
 import { readPaidToken } from '@gyblos/buyer/paid-token';
@@ -102,18 +103,22 @@ function parseKeysArgs(argv: readonly string[]): ParsedArgs | undefined {
 
 async function readOperatorToken(): Promise<string | undefined> {
   try {
-    const tokenPath = rolePath(P2P_ROLES.BUYER, PAID_BUYER.tokenFile);
-    return await readPaidToken(tokenPath);
+    return await readPaidToken(rolePath(P2P_ROLES.BUYER, PAID_BUYER.tokenFile));
   } catch {
     return undefined;
   }
 }
 
-async function fetchStatusPolicyId(
-  baseUrl: string,
-  token: string,
-): Promise<string | undefined> {
+async function requireBuyer({ baseUrl, token }: KeysContext) {
+  const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  if (!(await buyerKnowsToken(baseUrl, token, signal)))
+    throw new Error('Not the buyer');
+}
+
+async function fetchStatusPolicyId(ctx: KeysContext) {
+  const { baseUrl, token } = ctx;
   try {
+    await requireBuyer(ctx);
     const url = new URL(BUYER_API.STATUS_PATH, baseUrl);
     const response = await fetch(url, {
       headers: { authorization: `Bearer ${token}` },
@@ -228,6 +233,7 @@ function showKeyList(ux: Ux, reply: KeysReply): void {
 
 async function handleList(ctx: KeysContext): Promise<void> {
   try {
+    await requireBuyer(ctx);
     const reply = await apiKeysRequest(ctx.baseUrl, ctx.token, 'GET');
     if (ctx.json) {
       process.exitCode = jsonSuccess(ctx.output, reply);
@@ -249,7 +255,7 @@ async function handleCreate(
     ctx.fail(CLI_FAILURE_CODES.USAGE, CREATE_USAGE);
     return;
   }
-  const policyId = await fetchStatusPolicyId(ctx.baseUrl, ctx.token);
+  const policyId = await fetchStatusPolicyId(ctx);
   if (!policyId) {
     ctx.fail(
       CLI_FAILURE_CODES.REMOTE_FAILED,
@@ -306,7 +312,7 @@ async function handleRevoke(
     ctx.fail(CLI_FAILURE_CODES.USAGE, REVOKE_USAGE);
     return;
   }
-  const policyId = await fetchStatusPolicyId(ctx.baseUrl, ctx.token);
+  const policyId = await fetchStatusPolicyId(ctx);
   if (!policyId) {
     ctx.fail(
       CLI_FAILURE_CODES.REMOTE_FAILED,
@@ -385,13 +391,8 @@ export async function keysCommand(argv: readonly string[]): Promise<void> {
     token,
     fail,
   };
-  if (subcommand === BUYER_KEYS_COMMANDS.LIST) {
-    await handleList(ctx);
-    return;
-  }
-  if (subcommand === BUYER_KEYS_COMMANDS.CREATE) {
-    await handleCreate(ctx, positional, limitAtomic);
-    return;
-  }
-  await handleRevoke(ctx, positional);
+  if (subcommand === BUYER_KEYS_COMMANDS.LIST) return handleList(ctx);
+  if (subcommand === BUYER_KEYS_COMMANDS.CREATE)
+    return handleCreate(ctx, positional, limitAtomic);
+  return handleRevoke(ctx, positional);
 }

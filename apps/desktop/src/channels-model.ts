@@ -17,6 +17,7 @@ import {
   controlIdentifier,
   controlInteger,
   controlObject,
+  controlRefundLost,
 } from '@gyblos/protocol/control-validation';
 
 export const DESKTOP_CHANNELS = {
@@ -37,6 +38,7 @@ export type DesktopChannel = {
   refundSettled: boolean;
   expiresAt: number;
   returnsAtomic: string | null;
+  refundLost?: true;
   withdrawDelaySeconds: number;
   legacy: boolean;
   withdrawRequested: boolean;
@@ -66,7 +68,8 @@ const KEYS = [
 ] as const;
 
 function parseChannel(value: unknown): DesktopChannel {
-  const row = controlObject(value, KEYS);
+  const lost = controlRefundLost(value);
+  const row = controlObject(value, [...KEYS, ...lost.keys]);
   const state = Object.values(BUYER_CHANNEL_STATES).find(
     (item) => item === row.state,
   );
@@ -101,6 +104,7 @@ function parseChannel(value: unknown): DesktopChannel {
     refundSettled: row.refundSettled,
     expiresAt: controlInteger(row.expiresAt),
     returnsAtomic: returns,
+    ...lost.field,
     withdrawDelaySeconds: controlInteger(row.withdrawDelaySeconds),
     legacy: row.legacy,
     withdrawRequested: row.withdrawRequested,
@@ -131,7 +135,11 @@ export const CHANNEL_CLOSE_OUTCOME = {
   FAILED: 'failed',
 } as const;
 export type DesktopChannelClose =
-  | { outcome: typeof CHANNEL_CLOSE_OUTCOME.CLOSED; refundedAtomic: string }
+  | {
+      outcome: typeof CHANNEL_CLOSE_OUTCOME.CLOSED;
+      refundedAtomic: string | null;
+      refundLost?: true;
+    }
   | {
       outcome: typeof CHANNEL_CLOSE_OUTCOME.NO_ANSWER;
       withdrawDelaySeconds: number;
@@ -144,8 +152,18 @@ function parseClose(value: unknown): DesktopChannelClose {
       ? value.outcome
       : undefined;
   if (outcome === CHANNEL_CLOSE_OUTCOME.CLOSED) {
-    const row = controlObject(value, ['outcome', 'refundedAtomic']);
-    return { outcome, refundedAtomic: controlAtomic(row.refundedAtomic) };
+    const lost = controlRefundLost(value);
+    const row = controlObject(value, [
+      'outcome',
+      'refundedAtomic',
+      ...lost.keys,
+    ]);
+    return {
+      outcome,
+      refundedAtomic:
+        row.refundedAtomic === null ? null : controlAtomic(row.refundedAtomic),
+      ...lost.field,
+    };
   }
   if (outcome === CHANNEL_CLOSE_OUTCOME.NO_ANSWER) {
     const row = controlObject(value, ['outcome', 'withdrawDelaySeconds']);

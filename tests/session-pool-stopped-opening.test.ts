@@ -231,6 +231,74 @@ for (const how of ['stopped', 'left without a valid quote'] as const)
     },
   );
 
+for (const how of [
+  'stopped',
+  'that cannot reach the seller',
+  'whose quote ends while it cannot reach the seller',
+] as const)
+  void test(
+    `a question ${how} as the deposit is about to leave does not keep the next one waiting for a deposit never sent`,
+    { timeout: 60_000 },
+    async (t) => {
+      const opening = await openingAt(t);
+      const { fixture, row, options, ahead } = opening;
+      const [first] = fixture.offers;
+      assert.ok(first);
+      const stop = new AbortController();
+      const failing = async () => {
+        const stored = (await row())?.stored;
+        return (
+          !stop.signal.aborted &&
+          !!stored?.snapshot.channelId &&
+          fixture.a.calls.length === 0
+        );
+      };
+      Object.assign(fixture.a.buyerOptions, {
+        openingStatus: async () =>
+          fixture.a.calls.includes('deposit')
+            ? OPENING_STATUS.PRESENT
+            : OPENING_STATUS.UNKNOWN,
+      });
+      const { endpoint } = options;
+      const buyer = createBuyerSessionPool({
+        ...options,
+        endpoint: {
+          ...endpoint,
+          connect: async (...args) => {
+            const connection = await endpoint.connect(...args);
+            const openBi = connection.openBi.bind(connection);
+            return Object.assign(connection, {
+              openBi: async () => {
+                if (!(await failing())) return openBi();
+                if (how === 'stopped') stop.abort();
+                else setTimeout(() => stop.abort(), 1000);
+                if (how.startsWith('whose'))
+                  ahead(CONTROL_LIMITS.quoteLifetimeMs + 1);
+                throw new Error('synthetic connection ended');
+              },
+            });
+          },
+        },
+      });
+      t.after(buyer.close);
+      await assert.rejects(
+        buyer.execute(await first.quote(1), first.input, stop.signal),
+      );
+      ahead(0);
+      assert.deepEqual(fixture.a.calls, []);
+      await buyer.execute(
+        await first.quote(2),
+        first.input,
+        AbortSignal.timeout(10_000),
+      );
+      assert.equal(
+        fixture.a.calls.filter((call) => call === 'deposit').length,
+        1,
+      );
+      assert.equal((await row())?.stored?.openingPending, undefined);
+    },
+  );
+
 void test(
   'a buyer killed between signing the deposit and sending it asks the chain before using that channel',
   { timeout: 60_000 },

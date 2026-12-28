@@ -13,7 +13,7 @@ usa tu comprador, sus valores predeterminados y dónde puedes verlos o cambiarlo
 | Abrir canales automáticamente (`automatic`)                 | Activado                             | **Settings → Payment channels → Open payment channels automatically**          | `--no-auto-channel` en `chat`, `start` y `free`                     |
 | Depósito por canal (`deposit_usdc`)                         | 1 USDC                               | **Settings → Payment channels → Deposit per channel** (de 0.01 a 1 USDC)       | Fijo en 1 USDC para perfiles nuevos                                 |
 | Cuando un canal se agota: continuar / preguntar / detenerse | Continuar sin límite de continuación | **Settings → Payment channels → When a channel runs out** y **Continue limit** | `gyblos buyer when-exhausted continue <total USDC>`, `ask` o `stop` |
-| Máximo de canales abiertos a la vez (`max_channels`)        | 5                                    | Aún no está en la app                                                          | `gyblos buyer max-channels <1-16>`                                  |
+| Máximo de canales abiertos a la vez (`max_channels`)        | 5                                    | **Settings → Payment channels → Most channels open at once** (de 1 a 16)       | `gyblos buyer max-channels <1-16>`                                  |
 
 ## Dónde viven estas opciones [#config-file]
 
@@ -91,7 +91,7 @@ gyblos buyer when-exhausted ask
 gyblos buyer when-exhausted stop
 ```
 
-`continue` escribe `when_exhausted = "continue"` y `continue_budget_usdc`. El reemplazo es automático con el mismo vendedor mientras el límite permita otro depósito completo; el depósito nunca se reduce para que quepa. El comprador verifica primero la oferta, el saldo, el cierre, el cobro final y el reembolso; un pago en duda con ese vendedor sigue bloqueándolo. Cuando hay un reemplazo, el resultado del turno incluye una señal informativa con el depósito nuevo y el vendedor; en la app de escritorio la respuesta muestra una nota como "Continued with a new 1.00 USDC channel with 1a2b…3c4d." Si la pregunta que abrió el reemplazo no recibe respuesta, la señal llega con la siguiente respuesta pagada de ese canal, aunque la haya pedido otro cliente que comparte el canal; si reinicias el comprador, se pierde. Cuando el límite ya no cubre un reemplazo, las peticiones de pago se detienen antes de otro depósito; en la app de escritorio el turno indica que se alcanzó el límite y ofrece **Raise limit** (abre Settings) o **Ask me**. Con la apertura automática desactivada, una continuación espera la misma confirmación explícita que `ask`. Un cambio a otro vendedor que apruebas no es una continuación, pero su depósito cuenta para el mismo límite.
+`continue` escribe `when_exhausted = "continue"` y `continue_budget_usdc`. El reemplazo es automático con el mismo vendedor mientras el límite permita otro depósito completo; el depósito nunca se reduce para que quepa. El comprador verifica primero la cotización, el saldo, el cierre, el cobro final y el reembolso; un pago en duda con ese vendedor sigue bloqueándolo. Cuando hay un reemplazo, el resultado del turno incluye una señal informativa con el depósito nuevo y el vendedor; en la app de escritorio la respuesta muestra una nota como "Continued with a new 1.00 USDC channel with 1a2b…3c4d." Si la pregunta que abrió el reemplazo no recibe respuesta, la señal llega con la siguiente respuesta pagada de ese canal, aunque la haya pedido otro cliente que comparte el canal; si reinicias el comprador, se pierde. Cuando el límite ya no cubre un reemplazo, las peticiones de pago se detienen antes de otro depósito; en la app de escritorio el turno indica que se alcanzó el límite y ofrece **Raise limit** (abre Settings) o **Ask me**. Con la apertura automática desactivada, una continuación espera la misma confirmación explícita que `ask`. Un cambio a otro vendedor que apruebas no es una continuación, pero su depósito cuenta para el mismo límite.
 
 Antes de reemplazar un canal abierto, `continue` lo recarga cuando puede: después de una respuesta que deja muy poco, el comprador agrega USDC al mismo canal, hasta volver a tu depósito por canal, sin cerrarlo. Esto mueve USDC de tu billetera al canal, nunca deja ahí más que tu depósito por canal sin gastar, y la parte no gastada vuelve cuando el canal se cierra. Una pregunta que no cabe espera la recarga hasta 60 segundos; si el vendedor no la admite o la rechaza, o tu billetera o tu límite no la cubren, el canal se reemplaza como se describe arriba. Con un límite de continuación, una pregunta que no cabe se rechaza antes de cualquier recarga si un depósito nuevo completo supera ese límite. Un canal recibe como máximo 5 USDC en toda su vida. No vuelvas a una versión anterior después de una recarga: no puede leer el canal recargado y las preguntas pagadas se detienen hasta que actualices de nuevo. `ask`, `stop` y la apertura automática desactivada nunca recargan.
 
@@ -101,7 +101,7 @@ Auto de pago comprueba los fondos de cada vendedor por turnos. Con la apertura a
 
 `stop` escribe `when_exhausted = "stop"` y conserva tu límite de continuación de la misma forma. Tus herramientas usan solo los canales que ya están abiertos, incluso tras reiniciar, y no se abre ningún canal nuevo. Cuando un canal se agota, se liquida o vence, las peticiones de pago a ese vendedor fallan antes de cualquier depósito o respuesta nueva. En la app de escritorio el turno lo indica y ofrece **Change setting**. Si un `config.toml` de una versión anterior aún tiene `channel_id`, la app de escritorio quita esa línea por sí sola al iniciar, y no necesitas hacer nada. `gyblos buyer` se niega a iniciar con un mensaje para quitar esa línea. Ejecutar cualquier comando de ajustes del comprador (`gyblos buyer when-exhausted`, `max-channels`, `auto` o `code`) reescribe el archivo sin ella e imprime `Removed the retired channel_id setting.`
 
-Antes de volver a una versión anterior que no conservaba el límite, quita la línea `continue_budget_usdc` de `config.toml` si usas `ask` o `stop`: esa versión rechaza el archivo si la tiene.
+No vuelvas a una versión anterior después de actualizar a la 0.1.0-beta.20.
 
 Un vendedor cuyo canal se cerró, porque lo cerró el vendedor, lo cerraste tú o terminó su tiempo, no se pierde: con `continue` la siguiente solicitud a ese vendedor abre un canal nuevo, `ask` espera tu confirmación y `stop` rechaza la solicitud antes de cualquier depósito. Una solicitud con una clave de API también abre ese canal, dentro del límite de la propia clave. La excepción es un canal que cerraste tú, con **Close**, `gyblos buyer channels close`, `/settle` o un retiro: la clave se rechaza hasta que le envíes una pregunta a ese vendedor, salvo que hayas puesto un límite de continuación o que el canal cerrado nunca tuviera un cargo. El comprador recuerda hasta 16 vendedores. Cuando uno nuevo necesita un lugar, puede quitar a un vendedor cuyo canal está cerrado, y entonces una clave puede abrir un canal nuevo con ese vendedor sin esperarte.
 
@@ -119,7 +119,7 @@ En la app de escritorio, abre **Settings → Payment channels**, escribe un núm
 
 ## Cuando un canal vence [#expired]
 
-Tu comprador revisa los canales en grupos pequeños al iniciarse y cada minuto. También busca reembolsos de canales inactivos antes de que venzan. Si el vendedor cierra un canal preparado antes de que lo uses, el comprador verifica el reembolso completo. Con la apertura automática habilitada y dentro de tus límites, la siguiente pregunta puede abrir un canal nuevo. La revisión puede tardar más si la red está lenta o el canal está ocupado.
+Tu comprador revisa los canales en grupos pequeños al iniciarse y cada minuto. También busca reembolsos de canales inactivos antes de que venzan. Si el vendedor cierra un canal preparado antes de que lo uses, el comprador verifica el reembolso completo. Un vendedor lleno también puede cerrar un canal que no usaste en 10 minutos, para atender a otra persona: pagas solo lo que ya firmaste y el resto del depósito vuelve. Con la apertura automática habilitada y dentro de tus límites, la siguiente pregunta puede abrir un canal nuevo. La revisión puede tardar más si la red está lenta o el canal está ocupado.
 
 Si el vendedor ya cerró un canal vencido, el comprador registra el reembolso y ese depósito deja de contar para tu límite, sin que hagas nada. Si el vendedor todavía no lo cerró diez minutos después de vencer, el comprador lo cierra por su cuenta: pide el cierre, espera el periodo de gracia del canal (15 minutos por defecto) y recupera la parte no gastada, pagando las comisiones de red. El comprador omite los canales con una solicitud en curso.
 
@@ -154,6 +154,14 @@ Se le pide al vendedor que liquide ahora y tu reembolso llega de inmediato. Si e
   `gyblos buyer start`). Si el comprador no está en marcha en ese momento, retoma las comprobaciones
   la próxima vez que se inicia.
 - **Requiere una pequeña comisión de red en SOL**, pagada desde tu billetera por las transacciones en la cadena.
+
+<Callout type="warn">
+  No cierres la cuenta de USDC de tu billetera mientras tengas un canal abierto,
+  aunque muestre saldo cero, porque ahí llega tu devolución. Si la cuenta no
+  existe cuando el vendedor cierra el canal, pierdes esa devolución. La app y la
+  línea de comandos vuelven a crear la cuenta cuando las inicias de nuevo y usas
+  el canal, si tu billetera tiene un poco de SOL.
+</Callout>
 
 No puedes cerrar manualmente un canal con una petición en curso. Si una respuesta que ya recibiste tiene su pago
 pendiente, el cierre envía primero ese pago.

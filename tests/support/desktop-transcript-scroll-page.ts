@@ -10,6 +10,7 @@ import type {
   ScrollTraceEntry,
   SpacingMetrics,
 } from './desktop-transcript-scroll-case';
+import { stepClockByFrame } from './desktop-transcript-scroll-clock';
 import {
   LAST_TURN,
   probeTurn,
@@ -39,6 +40,7 @@ type TranscriptScrollProbe = {
   pageUpStart?: ScrollMetrics;
   setActive(active: boolean): void;
   setScrollTop(top: number): void;
+  stepClockByFrame(): void;
   trace(): ScrollTraceEntry[];
 };
 
@@ -336,6 +338,7 @@ window.transcriptScrollProbe = {
   setScrollTop(top: number) {
     probeScroller().scrollTop = top;
   },
+  stepClockByFrame,
   trace() {
     return scrollTrace.slice();
   },
