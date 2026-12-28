@@ -3,7 +3,6 @@ import {
   isOpeningIntent,
   type DesktopRequestBinding,
 } from '@gyblos/node/desktop-opening';
-import type { SessionApproval } from '@gyblos/node/session-accounting';
 import { buyerAtomic, type BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 
 import { spendingScope } from './spending-scope';
@@ -12,6 +11,7 @@ import {
   spendingPolicy,
   x402Id,
   type UncertainSpending,
+  type X402Record,
   type X402Summary,
 } from './x402-model';
 import { DESKTOP_X402 } from './x402/constants';
@@ -23,11 +23,10 @@ export interface UncertainCharge {
   policy: BuyerApiPolicy;
   ref: DesktopRequestBinding;
 }
-export interface ObservedCharge {
-  chargeAtomic: string;
-  transaction: string | null;
-  sessionApproval?: SessionApproval;
-}
+export type ObservedCharge = Pick<
+  X402Record,
+  'chargeAtomic' | 'transaction' | 'sessionApproval'
+>;
 export type ObserveCharge = (
   ref: DesktopRequestBinding,
   policy: BuyerApiPolicy,

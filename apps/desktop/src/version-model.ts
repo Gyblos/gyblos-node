@@ -1,6 +1,7 @@
 import { controlText } from '@gyblos/protocol/control-validation';
 
 import { DESKTOP_VERSION } from './constants';
+import type { WindowOwner } from './window-owner';
 
 export function parseDesktopVersion(value: unknown): string | null {
   try {
@@ -10,17 +11,12 @@ export function parseDesktopVersion(value: unknown): string | null {
   }
 }
 
-interface VersionOwner {
-  contents: unknown;
-  mainFrame(): unknown;
-  destroyed(): boolean;
-}
 interface VersionSender {
   sender: unknown;
   senderFrame?: unknown;
 }
 export function createDesktopVersion(
-  owner: VersionOwner,
+  owner: WindowOwner,
   packaged: boolean,
   version: string,
 ) {

@@ -1,3 +1,4 @@
+import type { DesktopChannel } from '../channels-model';
 import { usdcDigits } from '../funding/model';
 
 const FULL_PERCENT = 100n;
@@ -11,11 +12,10 @@ const REFUND_SUMS = 4096;
 
 export type LandedMoney = {
   balanceAtomic: string;
-  landed: readonly {
-    channelId: string;
-    depositAtomic: string;
-    usedAtomic: string;
-  }[];
+  landed: readonly Pick<
+    DesktopChannel,
+    'channelId' | 'depositAtomic' | 'usedAtomic'
+  >[];
 };
 
 export function refundUnseen(last: LandedMoney, now: LandedMoney) {

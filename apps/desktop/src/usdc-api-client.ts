@@ -1,16 +1,16 @@
 // Owner-only key management through the connected buyer. Operator credentials never leave the host.
 import { ROUTES } from '@gyblos/config';
-import type { BuyerApiPolicy } from '@gyblos/protocol/buyer-api';
 import {
   BUYER_API_KEYS,
   parseBuyerApiKeysReply,
   type BuyerApiKeyCommand,
 } from '@gyblos/protocol/buyer-api-keys';
 
+import type { BuyerConnection } from './x402-http';
 import { DESKTOP_X402 } from './x402-model';
 
 export async function requestBuyerApiKeys(
-  connection: { url: URL; token: string; policy: BuyerApiPolicy },
+  connection: BuyerConnection,
   request: typeof fetch,
   signal: AbortSignal,
   command?: BuyerApiKeyCommand,

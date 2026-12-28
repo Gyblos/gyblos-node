@@ -1,11 +1,7 @@
 // Carries public startup milestones only. Progress never creates services or changes readiness.
 import { STARTUP_PROGRESS } from './constants';
+import type { WindowOwner } from './window-owner';
 
-interface StartupOwner {
-  contents: unknown;
-  mainFrame(): unknown;
-  destroyed(): boolean;
-}
 interface StartupSender {
   sender: unknown;
   senderFrame?: unknown;
@@ -26,7 +22,7 @@ export function parseStartupProgress(value: unknown): number | null {
 }
 
 export function createStartupProgress(
-  owner: StartupOwner,
+  owner: WindowOwner,
   notify: (percentage: number) => void,
   signal: AbortSignal,
 ) {

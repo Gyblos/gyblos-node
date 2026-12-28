@@ -24,6 +24,7 @@ import {
   USDC_API_ACTION,
   type UsdcApiState,
 } from './usdc-api-model';
+import type { FrameSender, WindowOwner } from './window-owner';
 import type { X402Client } from './x402-client';
 import {
   USDC_AGENT_ERRORS,
@@ -32,10 +33,8 @@ import {
   USDC_API_DIAGNOSTIC_PHASES,
 } from './x402/constants';
 
-type Owner = { contents: unknown; mainFrame(): unknown; destroyed(): boolean };
 type Client = Pick<X402Client, 'manageApiKeys' | 'policy'> &
   Partial<Pick<X402Client, 'agentEndpoint' | 'reconcileReviewedPool'>>;
-type Sender = { sender: unknown; senderFrame: unknown };
 type KeyRow = { id: string; revoked: boolean };
 class UsdcApiHost {
   private readonly secrets = new Map<string, string>();
@@ -50,7 +49,7 @@ class UsdcApiHost {
   private binding: BuyerApiPolicy | null = null;
   constructor(
     private readonly client: Client,
-    private readonly owner: Owner,
+    private readonly owner: WindowOwner,
     private readonly copy: (value: string, secret: boolean) => void,
     private readonly files: AgentSetupFiles | undefined,
     private readonly report: UsdcApiReport,
@@ -221,7 +220,7 @@ class UsdcApiHost {
     else throw new Error('Unsupported key action');
     return structuredClone(this.state);
   }
-  private request(event: Sender, args: readonly unknown[]) {
+  private request(event: FrameSender, args: readonly unknown[]) {
     if (
       this.closed ||
       this.owner.destroyed() ||
@@ -235,7 +234,10 @@ class UsdcApiHost {
       throw new Error('Unsupported API key request');
     return Object.fromEntries(Object.entries(args[0]));
   }
-  async run(event: Sender, args: readonly unknown[]): Promise<UsdcApiState> {
+  async run(
+    event: FrameSender,
+    args: readonly unknown[],
+  ): Promise<UsdcApiState> {
     const input = this.request(event, args);
     const policy = this.current();
     if (!policy) return emptyUsdcApi();
@@ -340,7 +342,7 @@ class UsdcApiHost {
 }
 export function createUsdcApiHandlers(
   client: Client,
-  owner: Owner,
+  owner: WindowOwner,
   copy: (value: string, secret: boolean) => void,
   files?: AgentSetupFiles & { sink?: DiagnosticSink },
 ) {

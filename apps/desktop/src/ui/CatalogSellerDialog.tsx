@@ -21,6 +21,7 @@ import { TONE } from './status-tone';
 import { Tag } from './Tag';
 import { Button, SearchField } from './UI';
 
+type SellerOrder = 'Price' | 'Seller';
 type Props = {
   name: string;
   policy?: Pick<
@@ -45,7 +46,7 @@ export function CatalogSellerDialog({
   const { manual, choice, expired, strategy, pickOffer, pickStrategy } = pick;
   const [reviewId, setReviewId] = useState<string>();
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<'Price' | 'Seller'>('Price');
+  const [sort, setSort] = useState<SellerOrder>('Price');
   const filtered = matchingOffers(offers, name, sort, query);
   const review = reviewId
     ? offers.find((offer) => offer.offerId === reviewId && !offer.free)
@@ -107,9 +108,9 @@ function SellerSearch({
   order,
 }: {
   query: string;
-  sort: 'Price' | 'Seller';
+  sort: SellerOrder;
   search(value: string): void;
-  order(value: 'Price' | 'Seller'): void;
+  order(value: SellerOrder): void;
 }) {
   return (
     <div className="ui-toolbar">
@@ -244,7 +245,7 @@ function StrategyControls({
 function matchingOffers(
   offers: readonly ModelOption[],
   name: string,
-  sort: 'Seller' | 'Price',
+  sort: SellerOrder,
   query: string,
 ) {
   const bySeller = (left: ModelOption, right: ModelOption) =>

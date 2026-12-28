@@ -1,5 +1,6 @@
 import type { SolanaNetwork } from '@gyblos/config/network';
 
+import type { FrameSender } from '../window-owner';
 import {
   desktopNetworkName,
   NETWORK_DIAGNOSTICS,
@@ -48,20 +49,16 @@ export function networkSelector(ports: NetworkPorts) {
   };
 }
 
-interface NetworkSender {
-  sender: unknown;
-  senderFrame: unknown;
-}
 export function networkHandlers(
   selector: Pick<ReturnType<typeof networkSelector>, 'current' | 'select'>,
-  accepts: (event: NetworkSender) => boolean,
+  accepts: (event: FrameSender) => boolean,
 ) {
   return {
-    current: (event: NetworkSender, args: readonly unknown[]) =>
+    current: (event: FrameSender, args: readonly unknown[]) =>
       accepts(event) && args.length === 0
         ? { network: selector.current() }
         : null,
-    select: async (event: NetworkSender, args: readonly unknown[]) =>
+    select: async (event: FrameSender, args: readonly unknown[]) =>
       accepts(event) && args.length === 1 ? selector.select(args[0]) : false,
   };
 }

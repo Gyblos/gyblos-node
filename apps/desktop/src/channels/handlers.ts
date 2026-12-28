@@ -6,6 +6,7 @@ import {
   type DesktopChannelList,
 } from '../channels-model';
 import { SELLER_NODE_ID_PATTERN } from '../constants';
+import type { FrameSender } from '../window-owner';
 import {
   CHANNEL_CLOSE_PHASES,
   CHANNEL_LIST_PHASES,
@@ -13,18 +14,14 @@ import {
   type ChannelListPhase,
 } from './constants';
 
-interface Sender {
-  sender: unknown;
-  senderFrame: unknown;
-}
 interface ChannelListPorts {
-  accepts(event: Sender): boolean;
+  accepts(event: FrameSender): boolean;
   list(): Promise<DesktopChannelList>;
   failed(phase: ChannelListPhase): void;
 }
 export function channelListHandlers(ports: ChannelListPorts) {
   return {
-    async list(event: Sender, args: readonly unknown[]) {
+    async list(event: FrameSender, args: readonly unknown[]) {
       if (!ports.accepts(event) || args.length) return null;
       try {
         return await ports.list();
@@ -36,7 +33,7 @@ export function channelListHandlers(ports: ChannelListPorts) {
   };
 }
 interface ChannelClosePorts {
-  accepts(event: Sender): boolean;
+  accepts(event: FrameSender): boolean;
   close(nodeId: string): Promise<DesktopChannelClose>;
   retry(nodeId: string): Promise<boolean>;
   failed(phase: ChannelClosePhase): void;
@@ -52,7 +49,7 @@ function nodeIdArgument(args: readonly unknown[]) {
 export function channelCloseHandlers(ports: ChannelClosePorts) {
   return {
     async close(
-      event: Sender,
+      event: FrameSender,
       args: readonly unknown[],
     ): Promise<DesktopChannelClose | null> {
       const nodeId = nodeIdArgument(args);
@@ -67,7 +64,7 @@ export function channelCloseHandlers(ports: ChannelClosePorts) {
         };
       }
     },
-    async retry(event: Sender, args: readonly unknown[]) {
+    async retry(event: FrameSender, args: readonly unknown[]) {
       const nodeId = nodeIdArgument(args);
       if (!ports.accepts(event) || !nodeId) return false;
       try {
